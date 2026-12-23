@@ -229,7 +229,7 @@ test("mac-steps-shared-facts: a stopped backup and an address nobody set stand t
     const steps = await readSetupSteps(new Date("2026-12-09T10:00:00Z"));
     return ["backup", "reach"].map((id) => {
       const step = steps.find((s) => s.id === id);
-      return [mac.get(id), step?.state, step?.reason?.includes("Plug it in")];
+      return [mac.get(id), step?.state, step?.reason?.includes("plug it in")];
     });
   };
   try {

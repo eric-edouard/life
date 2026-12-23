@@ -472,7 +472,9 @@ type BackupResult =
 async function verifySnapshot(
   snapshot: string,
   run: (args: string[]) => Promise<{ code: number; stderr: string }>
-): Promise<Pick<Status, "verifyError" | "verifiedAt" | "verifiedSnapshot">> {
+): Promise<
+  Pick<BackupStatus, "verifyError" | "verifiedAt" | "verifiedSnapshot">
+> {
   const result = await run(["restic", ...RESTIC_CHECK_ARGS]);
   return result.code === 0
     ? {

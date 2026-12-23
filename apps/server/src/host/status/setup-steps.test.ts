@@ -155,6 +155,15 @@ test("setup-steps-backup: tested once one was made, broken when it stopped, neve
     reason: "The last backup didn’t finish. Life tries again by itself.",
     state: "broken",
   });
+  // The copy was made, its check failed: the run's error is the check's own, whatever it says of the disk.
+  const check = "restic check --read-data-subset=5%: no such file or directory";
+  expect(of(true, { error: check, okAt, verifyError: "x" })).toEqual({
+    reason: "The last backup was made, but checking it failed.",
+    state: "broken",
+  });
+  expect(
+    of(true, { error: `restic forget --tag: x; ${check}`, okAt }).reason
+  ).not.toContain("checking it failed");
   expect(of(true, { okAt: "2026-12-15T03:10:00Z" }).state).toBe("broken");
   expect(of(true, { error: "no such disk" }).state).toBe("needed");
   expect(of(false, { okAt }).state).toBe("broken");
@@ -194,14 +203,17 @@ test("setup-steps-pendant: no pendant hides its voice steps; a silent voice serv
   expect(pendantStepsOf({ ...base, hasPendant: undefined })).toEqual({
     pendant: { state: "unknown" },
   });
-  // A computer with no speech of its own runs no voice server until it is set up.
-  expect(
-    pendantStepsOf({
-      ...base,
-      hasPendant: undefined,
-      isTranscriptionSet: false,
-    })
-  ).toEqual({
+  // A computer with no speech of its own runs no voice server until it is set up: no "unknown" that never ends.
+  const unset = {
+    ...base,
+    hasPendant: undefined,
+    isTranscriptionSet: false,
+  } as const;
+  expect(pendantStepsOf({ ...unset, ownerVoice: "down" })).toEqual({
+    transcription: { state: "needed" },
+  });
+  // One that runs and is slow to answer comes back.
+  expect(pendantStepsOf({ ...unset, ownerVoice: "unread" })).toEqual({
     pendant: { state: "unknown" },
     transcription: { state: "needed" },
   });
@@ -211,9 +223,16 @@ test("setup-steps-pendant: no pendant hides its voice steps; a silent voice serv
       undo: { key: "phone.noPendant", value: false },
     },
   });
-  expect(
-    pendantStepsOf({ ...base, ownerVoice: "unread" }).owner_voice?.state
-  ).toBe("unknown");
+  for (const ownerVoice of ["unread", "busy", "retry", "down"] as const) {
+    expect(pendantStepsOf({ ...base, ownerVoice }).owner_voice?.state).toBe(
+      "unknown"
+    );
+  }
+  // Cloud speech, or Speaker recognition off: it never will be known, so it is no step.
+  expect(pendantStepsOf({ ...base, ownerVoice: "unavailable" })).toEqual({
+    pendant: { isTested: false, state: "done" },
+    transcription: { isTested: false, state: "done" },
+  });
 });
 
 test("setup-steps-how-far-back: a new Life is asked; one with a memory, or a day picked, is not", () => {

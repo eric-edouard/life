@@ -663,6 +663,14 @@ export function backupNodeOf(r: BackupRead): OverviewNode {
   }
   const last = b.okAt === undefined ? "Stopped" : shortMomentOf(b.okAt, r.now);
   const problem = backupProblemOf(b, r.now);
+  if (problem === "unchecked") {
+    return overviewNodeOf({
+      ...base,
+      health: "broken",
+      line: "Not checked",
+      status: "The last backup was made, but checking it failed.",
+    });
+  }
   if (b.error !== undefined) {
     return overviewNodeOf({
       ...base,
@@ -694,14 +702,6 @@ export function backupNodeOf(r: BackupRead): OverviewNode {
       health: "broken",
       line: last,
       status: `The last backup is from ${dayWordsOf(b.okAt, r.now)}.`,
-    });
-  }
-  if (problem === "unchecked") {
-    return overviewNodeOf({
-      ...base,
-      health: "broken",
-      line: "Not checked",
-      status: "The last backup was made, but checking it failed.",
     });
   }
   // "Checked" is this very snapshot's: the state keeps its short id, the check its whole one.

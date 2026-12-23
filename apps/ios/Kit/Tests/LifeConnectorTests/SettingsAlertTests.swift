@@ -213,6 +213,14 @@ private func setup(
         try calm(try view(["messaging": "done"]), fine, down) == "Unknown right now: Life can’t check network:signal.")
     // Never used: nothing of his is missing.
     #expect(try calm(try view(["messaging": "done"]), fine, integration("network:line", "broken")) == "All good")
+    // No voice server runs before speech is set up; with a pendant, or recordings, it is his loss.
+    func voice(_ more: String = "") -> String {
+        integration("voice", "broken", more).replacingOccurrences(of: #""group":"sources""#, with: #""group":"voice""#)
+    }
+    let heard = "Unknown right now: Life can’t check voice."
+    #expect(try calm(try view(["transcription": "skipped"]), fine, voice()) == "All good")
+    #expect(try calm(try view(["pendant": "done"]), fine, voice()) == heard)
+    #expect(try calm(try view(["transcription": "skipped"]), fine, voice(held)) == heard)
     let old = try JSONDecoder.json().decode(SettingsView.self, from: Data(#"{"sections":[],"settings":[]}"#.utf8))
     #expect(try calm(old, fine) == "Unknown right now")
     #expect(nothing.calm(unknowns: nil, isReading: true).title == "One moment")

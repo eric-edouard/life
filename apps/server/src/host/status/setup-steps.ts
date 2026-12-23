@@ -179,9 +179,12 @@ export function pendantStepsOf({
     };
   }
   if (hasPendant === undefined) {
-    // No voice server runs before speech is set up, where the computer has none of its own: then that comes first.
+    // No voice server runs before speech is set up, where the computer has none of its own: that comes first, and
+    // nothing can tell of a pendant until then.
     return {
-      pendant: unknown,
+      ...(ownerVoice === "down" && !isTranscriptionSet
+        ? {}
+        : { pendant: unknown }),
       ...(isTranscriptionSet ? {} : { transcription: needed() }),
     };
   }
@@ -189,12 +192,15 @@ export function pendantStepsOf({
     return { pendant: needed() };
   }
   return {
-    owner_voice:
-      ownerVoice === "ready"
-        ? done(true)
-        : ownerVoice === "needed"
-          ? needed()
-          : unknown,
+    // This computer tells no voices apart (cloud speech, or Speaker recognition off): nothing to teach it.
+    ...(ownerVoice !== "unavailable" && {
+      owner_voice:
+        ownerVoice === "ready"
+          ? done(true)
+          : ownerVoice === "needed"
+            ? needed()
+            : unknown,
+    }),
     pendant: done(hasBeenHeard),
     transcription: isTranscriptionSet ? done(false) : needed(),
   };

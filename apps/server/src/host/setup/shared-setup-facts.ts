@@ -31,7 +31,7 @@ export const needed = (reason?: string): SetupStepFact => ({
 /** What is wrong and what he does there. A failed copy is tried again by itself (`decide`). */
 const REPAIR: Record<BackupProblem, string> = {
   full: "The disk for your backup is full. Free some space on it: Life tries again by itself.",
-  gone: "Life couldn’t find the disk for your backup. Plug it in: Life tries again by itself.",
+  gone: "Life couldn’t find your backup’s folder. If it’s on a drive, plug it in. Life tries again at its next backup.",
   late: "No backup finished in the last two days.",
   unchecked: "The last backup was made, but checking it failed.",
   unfinished: "The last backup didn’t finish. Life tries again by itself.",

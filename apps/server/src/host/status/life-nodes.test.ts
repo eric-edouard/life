@@ -272,6 +272,9 @@ test("backup: checked is this snapshot's alone; late, failed, off, first and unr
       backupNodeOf({ now }),
     ].map((n) => OverviewNode.parse(n).health)
   ).toEqual(["ok", "broken", "broken", "broken", "off", "ok", "unknown"]);
+  expect(node({ error: "restic check --read-data: x" }).status).toBe(
+    "The last backup was made, but checking it failed."
+  );
   // The disk's own words stay in the log.
   expect(node({ error: "open /Volumes/Sam/x: broke" }).status).not.toContain(
     "/"

@@ -502,6 +502,8 @@ struct ThreadView: View {
         .onChange(of: door?.interviewAsks ?? 0, initial: true) { _, asks in
             if asks > 0 { thread.scroll.go(.bottom) }
         }
+        // Whatever he sends, from here or a page, the question doesn't stay under it. A spoken ask is the pin below.
+        .onChange(of: thread.asksSent) { door?.interviewAsks = 0 }
         .onChange(of: thread.scroll.jump, initial: true) { _, jump in
             guard let jump else { return }
             scrollState.applyJump(jump.target)
@@ -512,6 +514,7 @@ struct ThreadView: View {
                 thread.scroll.clear(jump.token)
             case .pin(let id):
                 sentBubbleID = id
+                door?.interviewAsks = 0
                 scrollToPinnedTurn(id)
                 thread.scroll.clear(jump.token)
             case .entry(let id):

@@ -31,6 +31,9 @@ const FULL = /no space left|disk is full|disk full|enospc/i;
 const GONE =
   /no such file|not mounted|does not exist|unable to open config|enoent|can't be reached/i;
 
+/** How `runBackup` words a failed check in the run's error. It comes last, so an error that starts so has nothing else. */
+const CHECK = "restic check ";
+
 /** `unfinished`: another failure, or one before the copy reached the backup's disk (`stageForBackup`), of which it says nothing. */
 export type BackupProblem =
   | "full"
@@ -48,6 +51,9 @@ export function backupProblemOf(
   if (error !== undefined) {
     if (error.startsWith("staging: ")) {
       return "unfinished";
+    }
+    if (error.startsWith(CHECK)) {
+      return "unchecked";
     }
     return FULL.test(error) ? "full" : GONE.test(error) ? "gone" : "unfinished";
   }
