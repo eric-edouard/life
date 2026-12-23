@@ -51,6 +51,7 @@ data class PairLink(val life: LifePairing?, val server: Pairing?) {
 data class LifePairing(val origin: String, val code: String, val phoneProof: String? = null, val macLink: MacLinkAddress? = null)
 
 /** The voice server's half: its URL and this phone's token, which travels in every request. */
+@Serializable
 data class Pairing(val server: String, val token: String, val macLink: MacLinkAddress? = null) {
     val host: String get() = addressWords(server)
 }

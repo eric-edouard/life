@@ -3,6 +3,7 @@ package com.ericedouard.life.pendant
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.connector.LifeOAuth
+import com.ericedouard.life.pairing.FlipSeal
 import com.ericedouard.life.pairing.PairingStore
 import com.sun.net.httpserver.HttpServer
 import java.io.IOException
@@ -142,7 +143,7 @@ class OutboxTest {
      * and what still waits goes to the computer paired now. */
     @Test fun anUploadKeepsThePairingItBeganWith() = runBlocking {
         val outbox = Outbox(folder.newFolder())
-        val pairings = PairingStore(FakePreferences()) {}
+        val pairings = PairingStore(FakePreferences(), FlipSeal()) {}
         val got = mutableListOf<String>()
         var asked: () -> Unit = {}
         fun computer(name: String) = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
@@ -181,7 +182,7 @@ class OutboxTest {
     /** A new pairing between two reads must not join the old address with the new token. */
     @Test fun aPairingIsReadWhole() {
         val prefs = FakePreferences()
-        val pairings = PairingStore(prefs) {}
+        val pairings = PairingStore(prefs, FlipSeal()) {}
         val old = Pairing("https://old.example", "old-token")
         pairings.pairing = old
         prefs.afterRead = {

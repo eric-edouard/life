@@ -6,6 +6,7 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.ThreadItem
 import com.ericedouard.life.connector.ThreadPage
 import com.ericedouard.life.connector.parseThread
+import com.ericedouard.life.pairing.FlipSeal
 import com.ericedouard.life.pairing.PairingStore
 import java.io.File
 import org.junit.After
@@ -72,7 +73,7 @@ class ToldStoreTest {
         override fun clear() = shade.clear()
     }
     private val prefs = MemoryPreferences()
-    private val pairing = PairingStore(prefs, left = notices::clear)
+    private val pairing = PairingStore(prefs, FlipSeal(), left = notices::clear)
     private val told = ToldStore(prefs, pairing, notices)
 
     @After fun stop() = life.close()

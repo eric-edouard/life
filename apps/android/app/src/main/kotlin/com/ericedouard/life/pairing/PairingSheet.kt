@@ -1,73 +1,135 @@
 package com.ericedouard.life.pairing
 
+import android.content.ClipboardManager
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import com.ericedouard.life.PairLink
-import com.ericedouard.life.addressWords
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Line
 import com.ericedouard.life.ui.Panel
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.title
+import kotlinx.coroutines.delay
 
-/** What the last pairing did, in words; a problem is said in `flag`. */
-data class PairNote(val words: String, val isProblem: Boolean)
-
-/** Pairing: where each half stands, a link waiting for his yes, and the ways to bring one (scan, paste). */
+/** Pairing: with no link, where each half stands and the ways to bring one; with one, his yes, then how far it got. */
 @Composable
-fun PairingSheet(
-    status: PairingStatus,
-    offered: PairLink?,
-    note: PairNote?,
-    scan: () -> Unit,
-    paste: (String) -> Unit,
-    confirm: (PairLink) -> Unit,
-    dismiss: () -> Unit,
-) {
+fun PairingSheet(status: PairingStatus, model: PairingModel, scan: () -> Unit, paired: () -> Unit) {
+    model.offer?.let { Offer(status, it, model, paired) } ?: NoOffer(status, model, scan)
+}
+
+@Composable
+private fun NoOffer(status: PairingStatus, model: PairingModel, scan: () -> Unit) {
     val brand = Brand.current
-    BasicText("Pair", style = title(brand.ink))
-    Panel {
-        Line("Life", if (status.life != null) brand.ok else brand.muted, status.life ?: "Not paired")
-        Line("Voice server", if (status.server != null) brand.ok else brand.muted, status.server ?: "Not paired")
-    }
-    note?.let { BasicText(it.words, style = small(if (it.isProblem) brand.flag else brand.muted)) }
-    if (offered != null) {
-        BasicText("Pair this phone with:", style = body(brand.ink))
-        Panel {
-            offered.life?.let { Line("Life", brand.ai, addressWords(it.origin)) }
-            offered.server?.let { Line("Voice server", brand.ai, it.host) }
-        }
-        Pill("Pair", primary = true, Modifier.fillMaxWidth()) { confirm(offered) }
-        Pill("Cancel", primary = false, Modifier.fillMaxWidth(), onClick = dismiss)
+    BasicText("Pair with your computer", style = title(brand.ink))
+    var forgetting by remember { mutableStateOf<Half?>(null) }
+    forgetting?.let { half ->
+        BasicText(if (half == Half.Life) "Forget this computer?" else "Forget voice server?", style = heading(brand.ink))
+        BasicText(
+            if (half == Half.Life) "Your phone will disconnect from Life until you pair again."
+            else "Your phone will stop uploading audio to this voice server until you pair again. Audio still waiting stays on this phone.",
+            style = body(brand.muted),
+        )
+        Pill("Forget", primary = true, Modifier.fillMaxWidth()) { model.forget(half); forgetting = null }
+        Pill("Cancel", primary = false, Modifier.fillMaxWidth()) { forgetting = null }
         return
     }
-    Pill("Scan the code", primary = status.life == null, Modifier.fillMaxWidth(), onClick = scan)
-    var link by remember { mutableStateOf("") }
-    Row(
-        Modifier.fillMaxWidth().background(brand.tint, RoundedCornerShape(50)).padding(start = 18.dp, end = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
-            if (link.isEmpty()) BasicText("Or paste a pairing link", style = body(brand.muted))
-            BasicTextField(link, { link = it }, Modifier.fillMaxWidth(), singleLine = true, textStyle = body(brand.ink), cursorBrush = SolidColor(brand.ink))
+    Panel {
+        for (half in Half.entries) {
+            Line(half.title, if (status.of(half) != null) brand.ok else brand.muted, status.words(half))
         }
-        if (link.isNotBlank()) Pill("Use", primary = true) { paste(link).also { link = "" } }
+    }
+    if (status.unread.isNotEmpty()) BasicText(PairingStatus.UNREAD, style = body(brand.ink))
+    BasicText("On your computer, click Life in your menu bar or taskbar, then Pair an app. Scan the code it shows.", style = body(brand.muted))
+    model.problem?.let { BasicText(it, style = small(brand.flag)) }
+    Pill("Scan the code", primary = status.life == null, Modifier.fillMaxWidth(), onClick = scan)
+    val context = LocalContext.current
+    Pill("Paste the link", primary = false, Modifier.fillMaxWidth()) {
+        // Read on his tap alone.
+        val clip = context.getSystemService(ClipboardManager::class.java).primaryClip
+        model.offer(clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty())
+    }
+    for (half in Half.entries.filter { status.of(it) != null || it in status.unread }) {
+        Pill(if (half == Half.Life) "Forget this computer" else "Forget voice server", primary = false, Modifier.fillMaxWidth()) { forgetting = half }
     }
 }
+
+@Composable
+private fun Offer(status: PairingStatus, offer: PairOffer, model: PairingModel, paired: () -> Unit) {
+    val brand = Brand.current
+    // What was paired before this offer: its own success is no pairing replaced.
+    val before = remember(offer) { status }
+    BasicText(
+        when {
+            offer.phase == PairOffer.Phase.Confirming -> "Pair with your computer"
+            offer.phase == PairOffer.Phase.Pairing -> "Pairing"
+            offer.isPaired -> "Paired"
+            else -> "Pairing did not finish"
+        },
+        style = title(brand.ink),
+    )
+    if (offer.phase == PairOffer.Phase.Confirming) {
+        Panel { offer.halves.forEach { Line(it.title, brand.ai, offer.address(it)) } }
+        if (offer.isEncryptedLink) BasicText("End-to-end encrypted. Your data stays on your computer.", style = small(brand.muted))
+        val replaced = offer.halves.mapNotNull { half -> before.of(half)?.let { "${half.title} at $it" } ?: half.title.takeIf { half in before.unread } }
+        if (replaced.isNotEmpty()) {
+            val moved = if (offer.isElsewhere) " Pair only if it moved to the address above." else ""
+            BasicText("This replaces the pairing this phone has now: ${replaced.joinToString(" and ")}.$moved", style = body(brand.ink))
+        }
+        Pill("Pair this phone", primary = true, Modifier.fillMaxWidth()) { model.start() }
+        Pill("Cancel", primary = false, Modifier.fillMaxWidth()) { model.dismiss() }
+        return
+    }
+    for (half in offer.halves) {
+        BasicText(half.title, style = heading(brand.ink))
+        Panel {
+            for (line in offer.lines(half)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val tone = if (line.isFailed) brand.flag else if (line.isPassed == true) brand.ok else brand.muted
+                    Box(Modifier.size(8.dp).background(tone, CircleShape))
+                    BasicText(if (line.isPassed == null) "${line.words}…" else line.words, Modifier.padding(start = 12.dp), style = body(brand.ink))
+                }
+            }
+        }
+        if (offer.phase == PairOffer.Phase.Done) {
+            offer.reason(half, hadPairing = before.of(half) != null)?.let { BasicText(it, style = body(brand.flag)) }
+        }
+    }
+    when {
+        offer.phase == PairOffer.Phase.Pairing -> Pill("Cancel", primary = false, Modifier.fillMaxWidth(), onClick = offer::cancel)
+        offer.isPaired -> {
+            val view = LocalView.current
+            LaunchedEffect(offer) {
+                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                delay(PAIRED_MILLIS)
+                paired()
+            }
+        }
+        else -> {
+            Pill("Try again", primary = true, Modifier.fillMaxWidth()) { model.start() }
+            Pill("Cancel", primary = false, Modifier.fillMaxWidth()) { model.dismiss() }
+        }
+    }
+}
+
+/** How long "Paired" stays before the thread. */
+private const val PAIRED_MILLIS = 1_200L

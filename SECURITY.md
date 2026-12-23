@@ -556,7 +556,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   location to Never in the iPhone's Settings (Privacy & Security → Location Services), which records no place at all, or
   pause recording.
 - From the Android app, a pairing QR is read by Google Play services' code scanner
-  (`apps/android/app/src/main/kotlin/com/ericedouard/life/MainActivity.kt`), which reads the code on the phone; Play
+  (`apps/android/app/src/main/kotlin/com/ericedouard/life/pairing/PairingRoute.kt`), which reads the code on the phone; Play
   services may send Google its own usage data about the scanner. Off: open or paste the pairing link instead of
   scanning.
 - The Android app's notifications of his thread (the words of an answer to his ask, never a card) are made on the phone, from
