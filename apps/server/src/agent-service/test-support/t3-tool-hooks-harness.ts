@@ -534,7 +534,7 @@ export function createT3ToolHooksHarness() {
         }`
       );
       return {
-        env: { LIFE_CODEX_PRIMARY_HOME: home },
+        env: { CODEX_HOME: home },
         model: "gpt-5.5",
         value: {
           config: { binaryPath: T3_HOOKS_CODEX },

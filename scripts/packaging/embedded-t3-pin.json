@@ -66,9 +66,9 @@
       "sha256": "301548b13a750b603eff7e400ad6c695fa7c5b653207889403160275119953a0"
     },
     {
-      "file": "0009-codex-primary-home.patch",
-      "purpose": "When the embedded T3 server environment sets LIFE_CODEX_PRIMARY_HOME to an absolute path, every non-managed Codex instance with no explicit homePath or CODEX_HOME runs on it, an added account's overlay (shadowHomePath) sharing it, across status, sign-in, sign-out, turn launches and usage reads; links an overlay kept to another home are removed. Only such an instance reports hostHooks.personalConfigOff; a non-absolute value fails closed. Remove when upstream T3 supports a host-scoped Codex home.",
-      "sha256": "f19a0d8c9879fd8b464627a0a3d6523b57a4d3a7b65483f07735da03d32e5e9a"
+      "file": "0009-codex-account-local-files.patch",
+      "purpose": "An added account's home (shadowHomePath) keeps a file Codex wrote there before the shared home held it, instead of failing as a conflict and disabling the account: Life's Codex home starts empty (the server's CODEX_HOME), so an account can write its own first. Only the known shared directories must be links. Remove when upstream T3 keeps such a file on every platform.",
+      "sha256": "f7081a7a6e7fd40e3990e97d0c015d3303454b0e62bb8ca2b8dfb0a23f2b5355"
     },
     {
       "file": "0010-prompt-suggestions-allowlist.patch",

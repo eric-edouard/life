@@ -1,4 +1,13 @@
-import { constants, copyFileSync, existsSync, readFileSync } from "node:fs";
+import {
+  constants,
+  copyFileSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  unlinkSync,
+} from "node:fs";
+import { dirname, join, resolve } from "node:path";
 
 import { z } from "zod";
 
@@ -57,7 +66,7 @@ export const T3_SETTINGS_LIFE_HOLDS = {
   promptSuggestionsOnThreads: [MAIN_THREAD],
   // No workflow runs (line 1610).
   workflowsEnabled: false,
-  // Life's T3 patches 0006 and 0009: agents start fresh, with only what Life gives them (the owner's ruling of 23 Dec
+  // Life's T3 patch 0006 and the server's `CODEX_HOME`: agents start fresh, with only what Life gives them (the owner's ruling of 23 Dec
   // 2026). On Claude and Codex nothing of his own setup loads: settings, instruction files, skills, plugins, hooks, MCP
   // servers, apps and connectors; Codex runs in Life's own home. On Pi no extension of his does; its instruction files,
   // skills and MCP servers still do, until it has a home of Life's own (`plan/2026-12-23-fresh-agents.md`).
@@ -194,4 +203,32 @@ export function writeT3Settings(file: string, life?: T3LifeSettings) {
     );
   }
   writePrivate(file, `${JSON.stringify(next, null, 2)}\n`);
+}
+
+/**
+ * An account added before 23 Dec 2026 shared his own Codex home: its links to what Life's home `home` doesn't hold
+ * stay, and Codex would read his instructions and MCP servers through them. So every link of an added account's home
+ * (T3's `providers/codex/<id>/account`) that points outside `home` goes; the file it pointed at stays, and T3 links
+ * the home's own entries again. Changes nothing the second time.
+ */
+export function unlinkForeignCodexLinks(base: string, home: string) {
+  const accounts = join(base, "userdata", "providers", "codex");
+  if (!existsSync(accounts)) {
+    return;
+  }
+  for (const id of readdirSync(accounts)) {
+    const account = join(accounts, id, "account");
+    if (!existsSync(account)) {
+      continue;
+    }
+    for (const entry of readdirSync(account, { withFileTypes: true })) {
+      const link = join(account, entry.name);
+      if (
+        entry.isSymbolicLink() &&
+        dirname(resolve(account, readlinkSync(link))) !== resolve(home)
+      ) {
+        unlinkSync(link);
+      }
+    }
+  }
 }

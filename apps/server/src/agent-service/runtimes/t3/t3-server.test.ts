@@ -7,13 +7,16 @@ import {
   readFileSync,
   rmSync,
   readdirSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, win32 } from "node:path";
 
+import { memoryCodexHome } from "../../../core/codex-login";
 import { held, takeOwned } from "../../../core/lock";
 import { PI_FLASH } from "../../../core/model-selection";
+import { agentEnvOf } from "../send-guard-env";
 import type { T3Launch, T3ServerDeps } from "./t3-server";
 import {
   bootstrapTokenOf,
@@ -28,7 +31,7 @@ import {
   t3LaunchOf,
   t3SettingsOf,
 } from "./t3-server";
-import { writeT3Settings } from "./t3-settings";
+import { unlinkForeignCodexLinks, writeT3Settings } from "./t3-settings";
 
 const files = embeddedT3FilesOf("/Applications/Life.app/Contents/Resources/t3");
 const secrets = {
@@ -223,7 +226,7 @@ describe("the launch", () => {
       HOME: "/Users/someone",
       LIFE_AGENT_SERVICE_AGENT: "1",
       LIFE_BUN: "/Applications/Life.app/Contents/Helpers/life",
-      LIFE_CODEX_PRIMARY_HOME: "/state/Life/codex",
+      CODEX_HOME: "/state/Life/codex",
       LIFE_SEND_FACTS: "{}",
       PATH: "/opt/someone/bin:/usr/bin",
       TMPDIR: "/private/tmp/someone",
@@ -241,7 +244,6 @@ describe("the launch", () => {
       T3CODE_TELEMETRY_ENABLED: "false",
       TMPDIR: "/state/t3/tmp",
     });
-    expect(launch.env.CODEX_HOME).toBeUndefined();
     const win = t3LaunchOf(
       {
         agentEnv: {
@@ -734,3 +736,50 @@ test("embedded startup converts the OpenRouter backup once, preserving its accou
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("the agents' environment puts Codex in Life's home, whatever home his shell exports", () => {
+  const before = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = "/made-up/his-codex";
+  try {
+    expect(agentEnvOf().CODEX_HOME).toBe(memoryCodexHome);
+  } finally {
+    if (before === undefined) {
+      delete process.env.CODEX_HOME;
+    } else {
+      process.env.CODEX_HOME = before;
+    }
+  }
+});
+
+test.skipIf(process.platform === "win32")(
+  "an added account's links into another Codex home go before T3 starts; their targets, Life's own links and its files stay",
+  () => {
+    const base = mkdtempSync(join(tmpdir(), "life-codex-links-"));
+    try {
+      const home = join(base, "life-codex");
+      const his = join(base, "his-codex");
+      const account = join(
+        base,
+        ...["userdata", "providers", "codex", "codex_a1", "account"]
+      );
+      for (const dir of [home, his, account]) {
+        mkdirSync(dir, { recursive: true });
+      }
+      writeFileSync(join(his, "AGENTS.md"), "made up\n");
+      writeFileSync(join(account, "auth.json"), "{}");
+      symlinkSync(join(his, "AGENTS.md"), join(account, "AGENTS.md"));
+      // Broken, as after he removed it.
+      symlinkSync(join(his, "config.toml"), join(account, "config.toml"));
+      symlinkSync(join(home, "sessions"), join(account, "sessions"));
+      unlinkForeignCodexLinks(base, home);
+      unlinkForeignCodexLinks(base, home);
+      expect(readdirSync(account).toSorted()).toEqual([
+        "auth.json",
+        "sessions",
+      ]);
+      expect(readFileSync(join(his, "AGENTS.md"), "utf8")).toBe("made up\n");
+    } finally {
+      rmSync(base, { force: true, recursive: true });
+    }
+  }
+);

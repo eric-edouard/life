@@ -6,6 +6,7 @@ import {
   builtInProgramNameOf,
 } from "../../../agent-service-reads/agent-choices";
 import { clock, MIN, realTime } from "../../../core/clock";
+import { memoryCodexHome } from "../../../core/codex-login";
 import { writeJson } from "../../../core/files";
 import { isOtherOpenRouterModel } from "../../../core/model-selection";
 import type {
@@ -96,6 +97,7 @@ const Config = z
       .object({
         hostedWebSearchOffThreads: z.array(z.string()).optional(),
         personalConfig: z.boolean().optional(),
+        providerInstances: z.record(z.string(), z.unknown()).optional(),
         toolHooks: z.array(z.unknown()).optional(),
       })
       .loose()
@@ -103,6 +105,47 @@ const Config = z
   })
   .loose();
 type T3Config = z.infer<typeof Config>;
+
+/** Where T3's stored entry of a Codex instance can name its home. */
+const CodexEntry = z
+  .object({
+    config: z
+      .object({
+        homePath: z.string().optional(),
+        setupMode: z.string().optional(),
+      })
+      .loose()
+      .optional(),
+    environment: z
+      .array(
+        z.object({ name: z.string(), value: z.string().optional() }).loose()
+      )
+      .optional(),
+  })
+  .loose();
+
+/**
+ * Whether T3's entry of a Codex instance takes it off Life's home, which the server's `CODEX_HOME` gives every one that
+ * names none: another `homePath` or `CODEX_HOME` of its own (Windows ignores a name's case), or managed setup, which
+ * T3 runs in homes of its choosing. No entry names none.
+ */
+function isOffLifesCodexHome(stored: unknown) {
+  if (stored === undefined) {
+    return false;
+  }
+  const entry = CodexEntry.safeParse(stored).data;
+  if (entry === undefined || entry.config?.setupMode === "managed") {
+    return true;
+  }
+  const homePath = entry.config?.homePath?.trim() ?? "";
+  return (
+    (homePath !== "" && homePath !== memoryCodexHome) ||
+    (entry.environment ?? []).some(
+      (v) =>
+        v.name.toUpperCase() === "CODEX_HOME" && v.value !== memoryCodexHome
+    )
+  );
+}
 
 /** What the catalog read needs of a T3 client (`T3Client.config`). */
 export interface T3CatalogClient {
@@ -147,7 +190,10 @@ function settingsRefusalOf(settings: T3Config["settings"]): string | undefined {
   return undefined;
 }
 
-function missingHostHooksOf(p: T3CatalogInstance): string[] {
+function missingHostHooksOf(
+  p: T3CatalogInstance,
+  settings: T3Config["settings"]
+): string[] {
   const missing: string[] = [];
   if (p.hostHooks?.toolHooks !== true) {
     missing.push("the send guard's tool hooks");
@@ -156,10 +202,14 @@ function missingHostHooksOf(p: T3CatalogInstance): string[] {
     missing.push("host instructions");
   }
   if (p.hostHooks?.personalConfigOff !== true) {
+    missing.push("keeping his own provider setup out");
+  }
+  if (
+    p.driver === "codex" &&
+    isOffLifesCodexHome(settings?.providerInstances?.[p.instanceId])
+  ) {
     missing.push(
-      p.driver === "codex"
-        ? "Life's own Codex home (this account names a home of its own, or is set up as managed)"
-        : "keeping his own provider setup out"
+      "Life's own Codex home (this account names a home of its own, or is set up as managed)"
     );
   }
   return missing;
@@ -222,7 +272,7 @@ export function classifyT3Refusal(
       refusal: { program, reason: "signed_out" },
     };
   }
-  const missing = missingHostHooksOf(p);
+  const missing = missingHostHooksOf(p, config.settings);
   return missing.length === 0
     ? undefined
     : {

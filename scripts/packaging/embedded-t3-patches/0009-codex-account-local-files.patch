@@ -1,0 +1,94 @@
+Keeps an added Codex account's own file where the shared home holds the same name: unpatched T3 fails the account as a
+conflict (except on Windows), and Life's Codex home starts empty, so an account writes its own files first.
+
+diff --git a/apps/server/src/provider/Drivers/CodexHomeLayout.test.ts b/apps/server/src/provider/Drivers/CodexHomeLayout.test.ts
+index 789324f..5a3a099 100644
+--- a/apps/server/src/provider/Drivers/CodexHomeLayout.test.ts
++++ b/apps/server/src/provider/Drivers/CodexHomeLayout.test.ts
+@@ -251,15 +251,15 @@ it.layer(NodeServices.layer)("CodexHomeLayout", (it) => {
+     );
+ 
+     it.effect.skipIf(!symlinksSupported)(
+-      "rejects shared entries that already exist in the shadow home as real files",
++      "rejects a shared directory that already exists in the shadow home",
+       () =>
+         Effect.gen(function* () {
++          const fileSystem = yield* FileSystem.FileSystem;
+           const path = yield* Path.Path;
+           const sharedHome = yield* makeTempDir("t3code-codex-shared-");
+           const shadowRoot = yield* makeTempDir("t3code-codex-shadow-root-");
+           const shadowHome = path.join(shadowRoot, "shadow");
+-          yield* writeTextFile(path.join(sharedHome, "config.toml"), 'model = "gpt-5-codex"\n');
+-          yield* writeTextFile(path.join(shadowHome, "config.toml"), 'model = "local"\n');
++          yield* fileSystem.makeDirectory(path.join(shadowHome, "sessions"), { recursive: true });
+ 
+           const layout = yield* resolveCodexHomeLayout(
+             decodeCodexSettings({
+@@ -275,14 +275,35 @@ it.layer(NodeServices.layer)("CodexHomeLayout", (it) => {
+ 
+           expect(error).toBeInstanceOf(CodexShadowHomeEntryConflictError);
+           expect(error).toMatchObject({
+-            sharedHomePath: sharedHome,
+-            effectiveHomePath: shadowHome,
+-            entryName: "config.toml",
+-            linkPath: path.join(shadowHome, "config.toml"),
+-            targetPath: path.join(sharedHome, "config.toml"),
++            entryName: "sessions",
++            linkPath: path.join(shadowHome, "sessions"),
+           });
+           expect(error.message).toBe(
+-            `Cannot create Codex shadow home entry 'config.toml' because '${path.join(shadowHome, "config.toml")}' already exists and is not a symlink.`,
++            `Cannot create Codex shadow home entry 'sessions' because '${path.join(shadowHome, "sessions")}' already exists and is not a symlink.`,
++          );
++        }),
++    );
++
++    it.effect.skipIf(!symlinksSupported)(
++      "keeps a file the account wrote before the shared home held it",
++      () =>
++        Effect.gen(function* () {
++          const fileSystem = yield* FileSystem.FileSystem;
++          const path = yield* Path.Path;
++          const shared = yield* makeTempDir("t3code-codex-shared-");
++          const shadow = yield* makeTempDir("t3code-codex-shadow-");
++          const prepare = resolveCodexHomeLayout(
++            decodeCodexSettings({ homePath: shared, shadowHomePath: shadow }),
++          ).pipe(
++            Effect.flatMap(materializeCodexShadowHome),
++            Effect.provideService(HostProcess.Platform, "linux"),
++          );
++          yield* prepare;
++          yield* writeTextFile(path.join(shadow, "installation_id"), "shadow\n");
++          yield* writeTextFile(path.join(shared, "installation_id"), "shared\n");
++          yield* prepare;
++          expect(yield* fileSystem.readFileString(path.join(shadow, "installation_id"))).toBe(
++            "shadow\n",
+           );
+         }),
+     );
+diff --git a/apps/server/src/provider/Drivers/CodexHomeLayout.ts b/apps/server/src/provider/Drivers/CodexHomeLayout.ts
+index 0882ade..b03459b 100644
+--- a/apps/server/src/provider/Drivers/CodexHomeLayout.ts
++++ b/apps/server/src/provider/Drivers/CodexHomeLayout.ts
+@@ -484,14 +484,17 @@ export const materializeCodexShadowHome = Effect.fn("materializeCodexShadowHome"
+         effectiveHomePath,
+         entryName,
+       });
+-      // Without Developer Mode, Windows refuses to symlink a file, and Codex then creates its own
+-      // copy in the shadow home. Either way the entry stays local instead of disabling the provider.
+-      return isWindows && !KNOWN_SHARED_DIRECTORY_NAMES.has(entryName)
++      // Codex writes its own files in a shadow home before the shared one holds them (a new shared home, or
++      // Windows refusing to symlink a file without Developer Mode). Such an entry stays local instead of
++      // disabling the provider; only the known shared directories must be one.
++      return !KNOWN_SHARED_DIRECTORY_NAMES.has(entryName)
+         ? linked.pipe(
+             Effect.catchIf(
+               (error) =>
+                 error._tag === "CodexShadowHomeEntryConflictError" ||
+-                (error._tag === "CodexShadowHomeFileSystemError" && error.operation === "symlink"),
++                (isWindows &&
++                  error._tag === "CodexShadowHomeFileSystemError" &&
++                  error.operation === "symlink"),
+               (error) =>
+                 Effect.logDebug("Codex shadow home entry is not shared.", {
+                   entryName,
