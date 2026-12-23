@@ -27,6 +27,7 @@ import com.ericedouard.life.pendant.UploadWorker
 import com.ericedouard.life.settings.PairedApps
 import com.ericedouard.life.settings.AutomationModel
 import com.ericedouard.life.settings.InstructionsModel
+import com.ericedouard.life.settings.AgentsModel
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.settings.SleepChoices
@@ -76,6 +77,7 @@ class Store(context: Context) {
     val settingsModel by lazy { SettingsModel(::api, scope, settings::follow) }
     val instructions by lazy { InstructionsModel(::api, scope) }
     val automation by lazy { AutomationModel(settingsModel, scope) }
+    val agents by lazy { AgentsModel(::api, scope) }
     val sleepChoices by lazy { SleepChoices(settingsModel, scope) }
     val pairedApps by lazy { PairedApps(settingsModel, scope) { pairing.load()?.endpoint?.clientId } }
 

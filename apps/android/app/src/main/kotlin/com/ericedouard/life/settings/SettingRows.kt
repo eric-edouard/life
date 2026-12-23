@@ -88,26 +88,26 @@ fun SettingsHeading(words: String) =
 
 /** The whole row turns its switch. */
 @Composable
-fun SwitchRow(title: String, detail: String? = null, isOn: Boolean, set: (Boolean) -> Unit) {
+fun SwitchRow(title: String, detail: String? = null, isOn: Boolean, isEnabled: Boolean = true, set: (Boolean) -> Unit) {
     val haptics = LocalHapticFeedback.current
-    val toggle = Modifier.toggleable(isOn, role = Role.Switch) {
+    val toggle = Modifier.toggleable(isOn, isEnabled, role = Role.Switch) {
         haptics.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
         set(it)
     }
     PlainRow(title, detail, toggle, trailing = {
-        Switch(isOn, onCheckedChange = null, colors = SwitchDefaults.colors(uncheckedTrackColor = Brand.current.tint, uncheckedBorderColor = Color.Transparent))
+        Switch(isOn, onCheckedChange = null, enabled = isEnabled, colors = SwitchDefaults.colors(uncheckedTrackColor = Brand.current.tint, uncheckedBorderColor = Color.Transparent))
     })
 }
 
 /** One of a few, in a column marked `selectableGroup`. */
 @Composable
-fun ChoiceRow(title: String, isPicked: Boolean, pick: () -> Unit) {
+fun ChoiceRow(title: String, isPicked: Boolean, isEnabled: Boolean = true, pick: () -> Unit) {
     val haptics = LocalHapticFeedback.current
-    val select = Modifier.selectable(isPicked, role = Role.RadioButton) {
+    val select = Modifier.selectable(isPicked, isEnabled, role = Role.RadioButton) {
         haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
         pick()
     }
-    PlainRow(title, modifier = select, leading = { RadioButton(isPicked, onClick = null) })
+    PlainRow(title, modifier = select, leading = { RadioButton(isPicked, onClick = null, enabled = isEnabled) })
 }
 
 @Composable
