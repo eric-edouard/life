@@ -8,7 +8,8 @@ import Foundation
 
 signal(SIGPIPE, SIG_IGN)
 let listener = Listener()
-FileHandle.standardInput.readabilityHandler = { input in
+// Called on a queue of its own, so never the main actor's, whatever the SDK says of the property.
+FileHandle.standardInput.readabilityHandler = { @Sendable input in
     guard input.availableData.isEmpty else { return }
     input.readabilityHandler = nil
     Task { @MainActor in await listener.leave() }

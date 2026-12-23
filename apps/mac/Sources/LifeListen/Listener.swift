@@ -64,7 +64,11 @@ import ScreenCaptureKit
 
     private func begin() async {
         do {
-            let capture = try CallCapture(page: Self.write) { [weak self] in self?.stopped($0) }
+            let capture = try CallCapture {
+                Self.write($0)
+            } ended: { [weak self] in
+                self?.stopped($0)
+            }
             self.capture = capture
             try await capture.start()
             (lacksMicrophone, failure) = (false, nil)
