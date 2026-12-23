@@ -43,10 +43,11 @@
       "label": "The phone’s keys",
       "runs": "phone",
       "summary": "The phone makes one secret, keeps it in its protected storage, and derives its keys from it.",
-      "details": "One key is for the app. The other is for the small extension that fetches a notification’s words. Each process has its own id, so both can be connected at the same time.\n\nThe secret is made once per installation. If the Keychain is still locked after a restart, the phone waits instead of connecting under a new identity.",
+      "details": "An iPhone has two keys: one for the app, and one for the small extension that fetches a notification’s words. Each process has its own id, so both can be connected at the same time. An Android phone has one key.\n\nThe secret is made once per installation. It is kept in the iPhone’s Keychain, or sealed by a key of Android’s Keystore. If the Keychain is still locked after a restart, the phone waits instead of connecting under a new identity.",
       "code": [
         "apps/ios/Kit/Sources/MacLink/MacLinkSecret.swift",
-        "apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift"
+        "apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/maclink/MacLinkSecret.kt"
       ],
       "see": "notification-privacy"
     },
