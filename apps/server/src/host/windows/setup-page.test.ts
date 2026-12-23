@@ -1340,8 +1340,8 @@ test.skipIf(!browser)(
 
       await says("Life couldn’t read the address.");
       await captureOf(page, "windows-p2-address-failed");
+      // Life restarting for a moment: the page reads again by itself.
       isReadable = true;
-      await page.locator("[data-retry-web]").click();
       await says("Ready. Nothing to do.");
       await captureOf(page, "windows-p2-address-ready");
 

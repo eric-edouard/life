@@ -96,7 +96,7 @@ more case of `App.openRef`.
 - Both pairings live in app-private preferences, sealed by a Keystore key (`PairingStore`, `Kept`, no backup). Life's has a pairing id new on
   each pairing: every call, refresh and clear is bound to the pairing it started under (`TokenStore.swap`), and
   pairing again drops the thread and what was under way.
-- What the Keystore cannot open now is `unread`, never "none": nothing is written, erased or called "Not paired" for it. A
+- What the Keystore cannot open now, or was written in a shape this version does not know, is `unread`, never "none": nothing is written, erased or called "Not paired" for it. A
   key is dropped only as he pairs, when it fails and another key works (`Seal.renewIfBroken`).
 - `api/` is the voice server's client, generated at build time from `apps/voice-server/openapi.json` cut to the one call the
   phone makes, the page upload (`api/build.gradle.kts`, `trimSpec`): the whole contract doesn't compile in Kotlin.

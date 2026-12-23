@@ -15,6 +15,7 @@ import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.maclink.Seal
 import com.ericedouard.life.thread.MemoryPreferences
 import com.ericedouard.life.thread.ToldStore
+import java.util.Base64
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -110,6 +111,23 @@ class PairingStoreTest {
         late.isBusy = true
         started.look()
         assertEquals("once read it stays read", emptySet<Half>(), started.status.value.unread)
+    }
+
+    /** Another version of the app wrote it, in a shape this one does not know: no crash, nothing erased, never "Not paired". */
+    @Test fun aPairingInAnotherShapeIsUnreadAndStays() {
+        val other = listOf("not json", """{"later":1}""", "[]")
+        for (value in other) {
+            val stored = Base64.getEncoder().encodeToString(seal.close(value.toByteArray()))
+            prefs.edit().putString("sealedVoicePairing", stored).putString("sealedLifePairing", stored).commit()
+            val started = restarted()
+            assertNull(started.pairing)
+            assertNull(started.load())
+            assertEquals(PairingStatus(unread = Half.entries.toSet()), started.status.value)
+            assertFalse(started.swap("one", null))
+            assertEquals(setOf(stored), prefs.all.values.toSet())
+        }
+        restarted().save(credentials())
+        assertEquals("pairing again replaces it", credentials(), restarted().load())
     }
 
     /** One key seals both halves: replacing it as he pairs one keeps the other. */
@@ -228,5 +246,9 @@ class PairingStoreTest {
         assertTrue(store.isElsewhere(PairLink(null, home.copy(server = "https://work.example"))))
         assertTrue(store.isElsewhere(PairLink(LifePairing("https://work.example", "ABC234"), null)))
         assertTrue("the same loopback address, another computer", store.isElsewhere(PairLink(null, home.copy(macLink = other))))
+        store.forget(Half.Life)
+        val unread = restarted(FlipSeal(isBusy = true))
+        assertTrue("where an unread one leads is not known", unread.isElsewhere(PairLink(null, home)))
+        assertFalse("the half not paired replaces nothing", unread.isElsewhere(PairLink(LifePairing("https://home.example", "ABC234"), null)))
     }
 }
