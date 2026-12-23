@@ -465,6 +465,15 @@ describe("why it is followed", () => {
     expect(m.now()).toMatchObject({ followedFor: "legal", lifecycle: "open" });
   });
 
+  it("sweep-instruction-raised: one followed for an instruction is stored as legal once a look says so", async () => {
+    const m = nightsOf({
+      followedFor: "instruction",
+      nextLook: "2026-12-19T09:00:00Z",
+    });
+    await m.night(0, { actions: [], followedFor: "legal" });
+    expect(m.now().followedFor).toBe("legal");
+  });
+
   it("sweep-asked-is-never-none: what he asked for, himself or through an agent, is never judged optional, nor looked at forever for a reason", async () => {
     const revised = {
       actions: [
@@ -819,31 +828,33 @@ describe("sweep-next-look-table: whatever a look answers, the matter comes back,
     ],
   ];
   for (const [name, seed, nothing, refusedDrop, bad] of table) {
-    it(name, async () => {
-      const looksOf = async (turn: object | Error) => {
-        const m = nightsOf(seed);
-        const looks: number[] = [];
-        for (let n = 0; n < 18; n += 1) {
-          // One night after the other, on one log.
-          if ((await m.night(n, turn)) > 0) {
-            looks.push(n);
+    it(
+      name,
+      async () => {
+        const looksOf = async (turn: object | Error) => {
+          const m = nightsOf(seed);
+          const looks: number[] = [];
+          for (let n = 0; n < 18; n += 1) {
+            // One night after the other, on one log.
+            if ((await m.night(n, turn)) > 0) {
+              looks.push(n);
+            }
           }
+          return looks.join(" ");
+        };
+        expect(await looksOf(settled.nothing)).toBe(nothing);
+        expect(await looksOf(settled.refusedDrop)).toBe(refusedDrop);
+        for (const [answer, turn] of Object.entries(unsettled)) {
+          expect([answer, await looksOf(turn)]).toEqual([answer, bad]);
         }
-        return looks.join(" ");
-      };
-      expect(await looksOf(settled.nothing)).toBe(nothing);
-      expect(await looksOf(settled.refusedDrop)).toBe(refusedDrop);
-      for (const [answer, turn] of Object.entries(unsettled)) {
-        expect([answer, await looksOf(turn)]).toEqual([answer, bad]);
-      }
-    }, 60_000);
+      },
+      60_000
+    );
   }
 
   // A good look that itself picks the very date a retry would get.
   const tomorrow = {
-    actions: [
-      { ...withoutLook(RAISED), nextLook: "2026-12-21T03:00:00.000Z" },
-    ],
+    actions: [{ ...withoutLook(RAISED), nextLook: "2026-12-21T03:00:00.000Z" }],
   };
   const down = unsettled.throws;
   const { unusable } = unsettled;

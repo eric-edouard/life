@@ -57,10 +57,7 @@ const REFUSED_REST = SWEEP_NIGHTS * DAY;
 
 /** When an active matter is next due: its stored dates (`datedLookAtOf`) or `askLookOf`. */
 export const dueAtOf = (m: GateMatter, prefs?: AskPreferences) =>
-  Math.min(
-    datedLookAtOf(m),
-    askLookOf(m, prefs) ?? Number.POSITIVE_INFINITY
-  );
+  Math.min(datedLookAtOf(m), askLookOf(m, prefs) ?? Number.POSITIVE_INFINITY);
 
 /** Due active matters: owed tonight first, then due by date before policy-stale, not judged yet or kept as `none`, open before closing, oldest first; the dynamic cap drains within `SWEEP_NIGHTS`. */
 export function dueMatters(
@@ -184,11 +181,10 @@ function lookMarkOf(
     .toSorted((a, b) => Date.parse(b) - Date.parse(a));
   const isJudging =
     m.followedFor === undefined ||
-    (m.followedFor === "none" && isOneOfTheFour(look.followedFor));
+    (!isOneOfTheFour(m.followedFor) && isOneOfTheFour(look.followedFor));
   const followedFor = isJudging ? look.followedFor : undefined;
   const retryAt = nowMs + RETRY_AFTER;
-  const restAt =
-    look.restFor === undefined ? null : iso(nowMs + look.restFor);
+  const restAt = look.restFor === undefined ? null : iso(nowMs + look.restFor);
   const next = ahead ?? (look.isRetry ? iso(retryAt) : restAt);
   // Only a retry has its exact date (`isRetryLook`): a good look's own choice of it moves a millisecond earlier.
   const isRetryDate = next !== null && Date.parse(next) === retryAt;
@@ -279,11 +275,7 @@ async function lookAtOneMatter(
       ctx.applied.push(...res.applied);
       return;
     }
-    const refused = ctx.commitDrafts(
-      events,
-      res.readInRun,
-      expectedOf(events)
-    );
+    const refused = ctx.commitDrafts(events, res.readInRun, expectedOf(events));
     // An episode's look settles one line: the night's own look stays due as it was.
     if (opts.shownOf) {
       return;
