@@ -12,6 +12,7 @@ import XCTest
         let room = field.frame.minY - said.frame.maxY
         XCTAssertTrue((0..<130).contains(room), "right above the composer, not \(room) pt over it")
         XCTAssertNotEqual(question.frame.minY, pinned, accuracy: 20)
+        XCTAssertEqual(app.staticTexts.matching(identifier: "Plan my week").count, 1, "his question once")
         keep("Life spoke")
     }
 
