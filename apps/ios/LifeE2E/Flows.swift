@@ -752,14 +752,13 @@ import XCTest
         comesToRest(field)
         let oneLineHeight = field.frame.height
         // Send is there once he has words (acceptance #10); the microphone always is, on the same row.
-        let dictate = app.buttons["Dictate"]
         // In the field, his words take their own row above the keys, all above the keyboard.
         XCTAssertLessThan(field.frame.midY, dictate.frame.minY)
         XCTAssertLessThanOrEqual(dictate.frame.maxY, keyboard.frame.minY)
         field.typeText(
             "Could you plan a weekend trip with a few options for each day and some time to explore the town?")
         let send = app.buttons["Send"]
-        appears(send, "Send")
+        poll("Send") { send.isHittable }
         comesToRest(field)
         XCTAssertGreaterThan(field.frame.height, oneLineHeight)
         XCTAssertLessThan(field.frame.midY, send.frame.minY)
@@ -770,7 +769,8 @@ import XCTest
         poll("the beginning of the long answer is visible") { text("Weekend plans").isHittable }
         // Out of the field, the words and the keys share one row again.
         let isOneRow = {
-            abs(self.field.frame.height - oneLineHeight) <= 1 && abs(self.field.frame.midY - dictate.frame.midY) <= 1
+            abs(self.field.frame.height - oneLineHeight) <= 1
+                && abs(self.field.frame.midY - self.dictate.frame.midY) <= 1
         }
         poll("the composer, one row again", isOneRow)
         app.scrollViews.firstMatch.swipeDown()
@@ -778,8 +778,7 @@ import XCTest
         keyboardComesUp("keyboard while reading earlier")
         comesToRest(dictate)
         XCTAssertLessThanOrEqual(dictate.frame.maxY, keyboard.frame.minY)
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.3)).press(
-            forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.97)))
+        dragTheKeyboardAway()
         vanishes(keyboard, "interactive keyboard dismissal")
         poll("the composer, one row after the drag", isOneRow)
     }
@@ -793,24 +792,36 @@ import XCTest
         let tabs = element(AID.messagingTab)
         appears(tabs, "the compact tabs")
         XCTAssertLessThanOrEqual(field.frame.maxY, tabs.frame.minY, "the field above the tabs")
-        // Read at once: the tabs may leave between a look for them and a look at their frame.
-        let tabsFrame = { (try? tabs.snapshot())?.frame }
         let keyboard = app.keyboards.firstMatch
         var lowest = field.frame.minY
         field.tap()
         poll("the keyboard up and the tabs gone") {
-            let top = field.frame.minY
-            XCTAssertLessThanOrEqual(top, lowest + 1, "the field only moves up")
-            lowest = min(lowest, top)
-            if let shown = tabsFrame() { XCTAssertFalse(field.frame.intersects(shown), "the field over the tabs") }
+            if let shown = fieldAndTabs() {
+                XCTAssertLessThanOrEqual(shown.field.minY, lowest + 1, "the field only moves up")
+                lowest = min(lowest, shown.field.minY)
+            }
             return keyboard.exists && !tabs.exists
         }
         keyboardComesUp("the software keyboard")
-        app.scrollViews.firstMatch.swipeDown()
+        dragTheKeyboardAway()
         poll("the keyboard down and the tabs back under the field") {
-            if let shown = tabsFrame() { XCTAssertFalse(field.frame.intersects(shown), "the field over the tabs") }
+            _ = fieldAndTabs()
             return !keyboard.exists && tabs.exists
         }
+    }
+
+    /// Both frames from one look at the screen, the tabs' nil once gone: asked one by one, each is of another moment.
+    private func fieldAndTabs() -> (field: CGRect, tabs: CGRect?)? {
+        func find(_ node: any XCUIElementSnapshot, _ isIt: (any XCUIElementSnapshot) -> Bool) -> CGRect? {
+            if isIt(node) { return node.frame }
+            for child in node.children { if let found = find(child, isIt) { return found } }
+            return nil
+        }
+        guard let screen = try? app.snapshot(), let field = find(screen, { $0.label == "Ask Life or hold to talk" })
+        else { return nil }
+        let tabs = find(screen) { $0.identifier == AID.messagingTab }
+        if let tabs { XCTAssertFalse(field.intersects(tabs), "the field over the tabs") }
+        return (field, tabs)
     }
 }
 

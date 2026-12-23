@@ -40,7 +40,6 @@ struct DictationKeys: View {
             let hasStop = stop != nil && dictation.phase == .rest
             let showsSparkle = sparkle?.isShown == true && !hasStop && !showsSend
             let showsTrailing = hasStop || sparkle?.holdsSlot == true || (send != nil && showsSend)
-            // Each key hides itself from VoiceOver: a key that says it isn't hidden undoes the slot saying it is.
             ZStack(alignment: .trailing) {
                 DictationMic(dictation: dictation, press: $press, start: start, isCard: true)
                     .frame(width: slot, height: Metrics.tapTarget)
@@ -60,16 +59,14 @@ struct DictationKeys: View {
                         }
                     }
                     .crossFades(isShown: !showsSparkle)
-                    .accessibilityHidden(showsSparkle || !showsTrailing)
                     if let sparkle {
-                        SparkleKey(sparkle: sparkle)
-                            .crossFades(isShown: showsSparkle)
-                            .accessibilityHidden(!showsSparkle || !showsTrailing)
+                        SparkleKey(sparkle: sparkle).crossFades(isShown: showsSparkle)
                     }
                 }
                 .offset(x: showsTrailing ? 0 : slot)
                 .opacity(showsTrailing ? 1 : 0)
                 .allowsHitTesting(showsTrailing)
+                .accessibilityHidden(!showsTrailing)
                 .motion(Motion.keyboard, value: showsTrailing)
                 .frame(width: slot, height: Metrics.tapTarget)
                 .clipped()
@@ -107,6 +104,7 @@ extension View {
     /// One of two keys sharing a slot. Only its opacity animates here: where it stands moves with the field.
     fileprivate func crossFades(isShown: Bool) -> some View {
         allowsHitTesting(isShown)
+            .accessibilityHidden(!isShown)
             .animation(Motion.standard) { $0.opacity(isShown ? 1 : 0) }
     }
 }
