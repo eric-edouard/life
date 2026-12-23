@@ -208,8 +208,11 @@ public enum Metrics {
         /// The pill behind the selected tab, as ChatGPT's app draws it (owner, 23 Dec 2026).
         public static let pill: CGFloat = 66
         public static let pillHeight: CGFloat = 40
-        /// The ink in the pill at rest.
-        public static let pillFill = 0.16
+        /// The system bar's own pill, which Life's is cut down from.
+        public static let systemPill = CGSize(width: 94, height: 54)
+        /// The ink in the pill at rest, over the little its glass keeps in motion.
+        public static let pillFill = 0.11
+        public static let lensFill = 0.06
         /// From one tab's middle to the next: the system bar's own.
         public static let pitch: CGFloat = 86
         /// The system bar around the pills, room for its lens to swell included.

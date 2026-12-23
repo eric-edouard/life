@@ -96,15 +96,21 @@ private final class LensTabBar: UITabBar {
         if let backing = platter.layer.superlayer, backing !== layer {
             for sheet in backing.sublayers ?? [] where sheet !== platter.layer { sheet.opacity = 0 }
         }
+        // The platter gives under a finger, moving every icon with it: the lens alone answers here.
+        for flex in platter.interactions where String(describing: type(of: flex)) == "_UIFlexInteraction" {
+            platter.removeInteraction(flex)
+        }
         guard let lens = platter.subviews.first(where: { Self.name(of: $0) == "_UILiquidLensView" }),
             let face = lens.subviews.first
         else { return }
-        let pill = CGSize(width: Metrics.CompactTab.pill, height: Metrics.CompactTab.pillHeight)
-        // Never the lens's own transform, which UIKit moves and stretches it with.
-        lens.layer.sublayerTransform = CATransform3DMakeScale(
-            pill.width / lens.bounds.width, pill.height / lens.bounds.height, 1)
+        // Against its resting size, so it still swells as it lifts. Never the lens's own transform, which UIKit moves
+        // and stretches it with.
+        let system = Metrics.CompactTab.systemPill
+        let across = Metrics.CompactTab.pill / system.width, down = Metrics.CompactTab.pillHeight / system.height
+        lens.layer.sublayerTransform = CATransform3DMakeScale(across, down, 1)
         // What it draws takes its corners from the nearest shape around it: the pill's, not the larger lens's.
         face.cornerConfiguration = .capsule()
+        face.backgroundColor = UIColor(Palette.fg.opacity(Metrics.CompactTab.lensFill))
         // At rest the system tints what is behind the lens, which over the bare page shows nothing: a flat fill.
         if let rest = face.subviews.first(where: { Self.name(of: $0) == "_UITabSelectionView" }) {
             rest.layer.filters = nil
@@ -114,10 +120,9 @@ private final class LensTabBar: UITabBar {
         if let cutout = platter.subviews.first(where: { Self.name(of: $0) == "DestOutView" }) {
             let hole = cutout.layer.mask ?? CALayer()
             hole.backgroundColor = UIColor.black.cgColor
-            hole.frame = CGRect(
-                x: (lens.bounds.width - pill.width) / 2, y: (lens.bounds.height - pill.height) / 2,
-                width: pill.width, height: pill.height)
-            hole.cornerRadius = pill.height / 2
+            let size = cutout.bounds.size
+            hole.frame = cutout.bounds.insetBy(dx: size.width * (1 - across) / 2, dy: size.height * (1 - down) / 2)
+            hole.cornerRadius = hole.bounds.height / 2
             cutout.layer.mask = hole
         }
     }
