@@ -18,12 +18,12 @@ class ShellPictures : Pictures() {
         "thread", "Life", "His thread: two asks answered, two cards, and his newest ask still being worked on.", Light, Dark, LargeText, Wide,
     ) { see(MadeUpDay.WORKING) }
 
-    @Test fun inbox() = picture("inbox", "Inbox", "Two cards waiting on him and one question.", Light, Dark) {
+    @Test fun inbox() = picture("inbox", "Inbox", "Two cards waiting on him and one question.", Light, Dark, LargeText) {
         tap("Inbox")
         see("Waiting on you")
     }
 
-    @Test fun card() = picture("card", "A card, from Inbox", "A message Life drafted, whole, with its answers.", Light, Dark) {
+    @Test fun card() = picture("card", "A card, from Inbox", "A message Life drafted, whole, with its answers.", Light, Dark, LargeText) {
         tap("Inbox")
         tap(MadeUpDay.DRAFT_TITLE)
         see("Hi Inês")
@@ -34,18 +34,18 @@ class ShellPictures : Pictures() {
         see("Your chats")
     }
 
-    @Test fun settings() = picture("settings", "Settings", "Settings today: only what this phone is paired with.") {
+    @Test fun settings() = picture("settings", "Settings", "Settings today: only what this phone is paired with.", Light, Dark, LargeText) {
         tapIcon("Settings")
-        see("Forget this computer")
+        see("Paired with your computer")
     }
 
-    @Test fun outOfReach() = picture("out-of-reach", "Life", "The computer cannot be reached: the toast over the thread read last.") {
+    @Test fun outOfReach() = picture("out-of-reach", "Life", "The computer cannot be reached: the toast over the thread read last.", Light, Dark) {
         see(MadeUpDay.WORKING)
         loseTheComputer()
         // The thread uncovered reads at once: no wait for its next half minute.
         tap("Inbox")
         tap("Life")
-        see("Can’t reach your computer")
+        see("Your computer isn’t answering")
     }
 
     private companion object {

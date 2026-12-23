@@ -147,6 +147,10 @@
     "apps/server/src/host/agents/registered-agents.ts": {
       "name": "Registered agent list",
       "description": "Answers what every agent is doing and what will wake it, for the connector, apps and nightly report."
+    },
+    "apps/server/src/agent-service-reads/owner-day.ts": {
+      "name": "Owner day start",
+      "description": "Works out when the owner day began from app openings and requests, never at night."
     }
   }
 }

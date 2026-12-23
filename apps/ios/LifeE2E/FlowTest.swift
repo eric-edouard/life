@@ -15,8 +15,8 @@ class FlowTest: XCTestCase {
 
     /// `bun run e2e:phone --watch <flow>`: animations on, a pause after each step, for a person watching.
     private static let isWatched: Bool = ProcessInfo.processInfo.environment["E2E_WATCH"] != nil
-    /// Flows that keep animations on: with them off the system never ends a swipe back.
-    private static let animatedFlows: Set<String> = ["NP1SwipeBackTests"]
+    /// Flows that keep animations on: with them off the system never ends a swipe back, nor does a jump travel.
+    private static let animatedFlows: Set<String> = ["NP1SwipeBackTests", "SF1SpeaksFirstTests"]
     private func watchPause() { if Self.isWatched { Thread.sleep(forTimeInterval: 1.5) } }
 
     override func setUp() async throws {

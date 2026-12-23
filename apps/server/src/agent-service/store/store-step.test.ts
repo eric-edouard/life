@@ -18,6 +18,7 @@ import {
   storeVersionOf,
 } from "../../agent-service-reads/agent-service-shape";
 import { openWritable } from "../../core/sqlite";
+import { lifeRefsOf } from "../../memory/refs/refs";
 import {
   checkpointToRollbackJournal,
   openAgentServiceStore,
@@ -1019,4 +1020,126 @@ it("handed-work-per-ask keeps every row, rowid and record, by its told ask, exac
     now.close();
     clean.close();
   }
+});
+
+describe("retired-answer-blocks", () => {
+  const fenced = (kind: string, body: unknown) =>
+    `\`\`\`life:${kind}\n${JSON.stringify(body)}\n\`\`\``;
+  const ref = "life:msg:whatsapp|m(1";
+  const table = fenced("table", {
+    columns: ["Bead", "Colour", "Bags"],
+    from: "life:payments-days:2026-11-01/2026-11-30",
+    rows: [
+      ["Tila | half", "red_ish", 19],
+      ["Round", "[blue]", 14.5],
+    ],
+    total: 33.5,
+  });
+  const timeline = fenced("timeline", {
+    items: [
+      { ref, state: "failure", title: "Bounced", when: "2026-11-05T14:30" },
+      {
+        detail: "2 * 90 THB",
+        state: "waiting",
+        stretch: "expected",
+        title: "Refund",
+        when: "2026-11-12",
+      },
+      { stretch: "unclear", title: "1. Asked", when: "2026-11-05" },
+      { state: "success", title: "Paid", when: "2026-11-02" },
+      { state: "cancelled", title: "- Visit", when: "2026-11-20" },
+      { state: "done", title: "Packed", when: "2026-11-21" },
+    ],
+  });
+  const paper = fenced("document", {
+    from: "life:msg:whatsapp|1",
+    kind: "receipt",
+    lines: ["2 coffees", 90],
+    title: "Cafe",
+    total: 90,
+  });
+  const items = fenced("items", ["life:matter_aaaaaaaaaaaa"]);
+  const kept = [
+    "  Plain words, | a | b |\n",
+    `Two:\n${items}`,
+    "How to write ```life:table in words",
+    null,
+  ];
+
+  it("turns each into Markdown that says the same, once, behind one copy, leaving every other row and column as it was", () => {
+    const { dir, path } = freshAt(STORE_VERSION - 1);
+    const seed = openWritable(path, WAIT_MS, { strict: true });
+    for (const answer of [
+      `So far:\n${table}\nThat is all.`,
+      `${timeline}\n${items}`,
+      paper,
+      fenced("table", { columns: ["Only"], from: ref, rows: [[1]], total: 1 }),
+      "Odd:\n```life:timeline\n{not json\n```",
+      ...kept,
+    ]) {
+      seed.run(
+        "insert into thread_entry (asked_at, words, answer, refs) values ('2026-12-01T00:00:00Z', 'Made up?', ?, '[\"msg:whatsapp|1\"]')",
+        [answer]
+      );
+    }
+    const others = "select * from thread_entry order by id";
+    const before = seed.query<{ answer: string | null }, []>(others).all();
+    seed.close();
+
+    runStoreSteps(path, dir);
+    runStoreSteps(path, dir);
+
+    const db = openAgentServiceStore(path);
+    try {
+      const after = db.query<{ answer: string | null }, []>(others).all();
+      const answers = after.map((row) => row.answer);
+      expect(answers).toEqual([
+        `So far:
+
+| Bead | Colour | Bags |
+| --- | --- | ---: |
+| Tila \\| half | red\\_ish | 19 |
+| Round | \\[blue\\] | 14.5 |
+| **Total** |  | **33.5** |
+
+[Source](life:payments-days%3A2026-11-01%2F2026-11-30)
+
+That is all.`,
+        `- **2026-11-02** Paid (succeeded)
+- **2026-11-05** 1\\. Asked (what happened before it is unclear)
+- **2026-11-05 14:30** [Bounced](life:msg%3Awhatsapp%7Cm%281) (failed)
+- **2026-11-12** Refund (waiting; not happened yet): 2 \\* 90 THB
+- **2026-11-20** \\- Visit (cancelled)
+- **2026-11-21** Packed (done)
+
+${items}`,
+        `**Cafe** (receipt)
+
+- 2 coffees
+- 90
+
+**Total: 90**
+
+[Source](life:msg%3Awhatsapp%7C1)`,
+        `| Only |
+| ---: |
+| 1 |
+| **Total 1** |
+
+[Source](life:msg%3Awhatsapp%7Cm%281)`,
+        "Odd:\n```\n{not json\n```",
+        ...kept,
+      ]);
+      expect(lifeRefsOf(answers[1] ?? "")).toEqual(["msg:whatsapp|m(1"]);
+      expect(after.map((row) => ({ ...row, answer: null }))).toEqual(
+        before.map((row) => ({ ...row, answer: null }))
+      );
+      expect(storeVersionOf(db)).toBe(STORE_VERSION);
+    } finally {
+      db.close();
+    }
+    expect(
+      readdirSync(dir).filter((f) => f.startsWith("agent-service-before-"))
+    ).toHaveLength(1);
+  });
 });

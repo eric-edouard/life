@@ -35,7 +35,8 @@
   <!-- Grounded in Settings/SettingsAnswerBlock.swift, FaceIDRow.swift, AppearanceRow.swift, ServerRow.swift; PhoneAccess in Kit/Sources/LifeConnector/Onboarding.swift.
        Product: ../../product.md; decisions: ../philosophy.md (30 Nov). -->
   <script type="module">
-    import { SettingsAnswerBlock, QuestionBlock, TableBlock } from "../system/index.js";
+    import { SettingsAnswerBlock, QuestionBlock } from "../system/index.js";
+    import { TableBlock } from "./table.js";
     const into = (id, html) => { document.getElementById(id).innerHTML = html; };
 
     const action = (label) => QuestionBlock({answers:[label],recommended:label});

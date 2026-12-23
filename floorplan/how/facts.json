@@ -22,7 +22,7 @@
       "label": "The day's material",
       "runs": "computer",
       "summary": "Lists each conversation, chat, email thread or note of one day as one unit. A unit refers to the words and does not copy them.",
-      "details": "A unit is one conversation, chat, email thread, note or code project on one local day. It stores the times, the people, a title, references to the original lines and a fingerprint of the content. When the content changes, the fingerprint changes, and Life knows that the unit must be read again.\n\nNew recordings are added every minute. Today's units from the other sources are rebuilt every 5 minutes. If a source cannot be read, its earlier units stay as they were.",
+      "details": "A unit is one conversation, chat, email thread, note or code project on one local day. It stores the times, the people, a title, references to the original lines and a fingerprint of the content. When the content changes, the fingerprint changes, and Life knows that the unit must be read again.\n\nNew recordings are added every minute. Today's units from the other sources are rebuilt about 5 seconds after a new message is copied, and otherwise every 5 minutes. If a source cannot be read, its earlier units stay as they were.",
       "code": [
         "apps/server/src/memory/units/units.ts",
         "apps/server/src/memory/units/build-units.ts",
@@ -59,7 +59,7 @@
       "label": "Episodes of the day",
       "runs": "outside",
       "summary": "A model reads one whole day, groups what belongs together, and rates each unit from 0 to 3.",
-      "details": "A chat about dinner, the recorded conversation at the restaurant and the booking email are three units, but one episode. Seeing them together lets the next step understand a sentence such as “he agreed”. The model reads one day across all sources, the oldest day first, and may continue an episode of the day before.\n\nA rating of 2 or 3 means that the unit is read for facts. A 1 stays searchable, and is read only if its episode contains a more important unit. A 0 is noise. The model runs at the AI provider the owner chose, and this step uses its most capable level.\n\nIf the answer rates none of the new units, it counts as a failure and the day waits. A day with an unreadable source also waits.",
+      "details": "A chat about dinner, the recorded conversation at the restaurant and the booking email are three units, but one episode. Seeing them together lets the next step understand a sentence such as “he agreed”. The model reads one day across all sources, the oldest day first, and may continue an episode of the day before.\n\nA rating of 2 or 3 means that the unit is read for facts. A 1 stays searchable, and is read only if its episode contains a more important unit. A 0 is noise. The model runs at the AI provider the owner chose. On a subscription, the default is its lightest level.\n\nIf the answer rates none of the new units, it counts as a failure and the day waits. A day with an unreadable source also waits.",
       "code": [
         "apps/server/src/memory/episodes/episodes.ts",
         "apps/server/src/memory/episodes/episode-reply.ts",
@@ -104,14 +104,14 @@
       "label": "People in the fact",
       "runs": "computer",
       "summary": "Connects names, numbers and voices to a person. The owner's word comes first and a model's guess comes last.",
-      "details": "Life trusts, in this order: the owner's corrections, the owner's directory of people, the address book, then a guess. A guess must quote the words it rests on. It is used from a confidence of 0.5. A contact card that fits two people is given to neither.\n\nThe identity is worked out each time a fact is read. When the owner corrects who someone is, old facts follow at once, and no conversation needs to be read again.\n\nWhat a person says about somebody else in a recording gets a confidence of 0.6 at most, and Life shows it as unsure.",
+      "details": "Life trusts the owner's word first and a model's guess last. A guess must quote the words it rests on.\n\nThe identity is worked out each time a fact is read. When the owner corrects who someone is, old facts follow at once, and no conversation needs to be read again.\n\nWhat a person says about somebody else in a recording gets a confidence of 0.6 at most, and Life shows it as unsure.",
       "code": [
         "apps/server/src/memory/people/who.ts",
         "apps/server/src/memory/people/name-reading.ts",
         "apps/server/src/memory/episodes/episode-people.ts",
         "apps/server/src/memory/people/read-people.ts"
       ],
-      "see": "speakers"
+      "see": "identity"
     },
     {
       "id": "store",

@@ -33,6 +33,8 @@ public protocol LifeAPI: Sendable {
     func readSettings(ifNot: String?) async throws -> VersionedReadResponse<SettingsView>
     /// What Life asked or told him yesterday: `read_settings` gives it with its notifications section alone.
     func readYesterdayNotifications() async throws -> YesterdayNotifications?
+    /// The setup steps he said he doesn't need: a setting no list shows, read by its key.
+    func readSkippedSetupSteps() async throws -> SettingValue
     /// The AI accounts with each one's plan usage: `read_settings` gives the usage with its AI section alone.
     func readAIAccounts() async throws -> AIAccountsOverview?
     /// `month` is `YYYY-MM`; nil: his current one.
@@ -163,8 +165,6 @@ public protocol LifeAPI: Sendable {
     func reportToDeveloper(_ report: PhoneReport) async throws
     /// A Live Activity push token (hex): push-to-start when `askId` is nil, else one ask's (`PUT /live-activity-token`).
     func setLiveActivityToken(_ hex: String, askId: UUID?) async throws
-    /// His phone's unlock key, kept pending until his Mac's admin prompt trusts it (`POST /unlock/key`).
-    func sendUnlockKey(_ key: HostUnlock.Key) async throws -> HostUnlock.KeyKept
     /// A fresh challenge from the locked Mac (`POST /unlock/challenge`).
     func readUnlockChallenge() async throws -> HostUnlock.Challenge
     /// His Face ID signature of it, handed to the lock screen (`POST /unlock/grant`).
@@ -176,6 +176,16 @@ public protocol LifeAPI: Sendable {
     func readComputerStill() async throws -> ComputerScreen.Still
     /// One batch of his hands on it (`POST /computer-screen/input`); `refused` once its view is over.
     func sendComputerScreenInput(_ batch: ComputerScreen.Batch) async throws
+}
+
+extension LifeAPI {
+    /// One setup step he doesn't need, or needs again: the others stay as Life holds them now, not as a screen last saw.
+    public func changeSkippedSetupStep(_ id: String, isSkipped: Bool) async throws -> String {
+        let skipped = try await readSkippedSetupSteps()
+        return try await changeSetting(
+            SettingChangeRequest(
+                key: "setupSkipped", value: skipped.with(.string(id), isIn: isSkipped), confirmed: true))
+    }
 }
 
 public struct MCPLifeAPI: LifeAPI {
@@ -253,6 +263,11 @@ public struct MCPLifeAPI: LifeAPI {
     }
     public func readYesterdayNotifications() async throws -> YesterdayNotifications? {
         try SettingsView.parsed(try await client.call("read_settings", ["section": "notifications"])).yesterday
+    }
+    public func readSkippedSetupSteps() async throws -> SettingValue {
+        let read = try SettingsView.parsed(try await client.call("read_settings", ["key": "setupSkipped"]))
+        guard let skipped = read.setting("setupSkipped") else { throw URLError(.cannotParseResponse) }
+        return skipped.value
     }
     public func readAIAccounts() async throws -> AIAccountsOverview? {
         try SettingsView.parsed(try await client.call("read_settings", ["section": "ai"])).aiOverview
@@ -533,10 +548,6 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func disconnectOnePassword() async throws -> VaultOnePassword.Status {
         try await client.disconnectOnePassword()
-    }
-
-    public func sendUnlockKey(_ key: HostUnlock.Key) async throws -> HostUnlock.KeyKept {
-        try await client.unlock("key", body: key, as: HostUnlock.KeyKept.self)
     }
 
     public func readUnlockChallenge() async throws -> HostUnlock.Challenge {

@@ -282,7 +282,7 @@ for t in ${=LANE_TARGETS[$LANE]}; do
   (( again )) || { [[ -n $files ]] && touches $t <<<"$files" } || { print $HEAD >$ST/$t.released; continue }
   [[ $(cat $ST/$t.failed 2>/dev/null) == $HEAD ]] && continue
   if [[ $t == mac && -s $ST/mac.busy-at ]] && (( NOW - $(<$ST/mac.busy-at) < 900 )); then
-    HELD+=("mac waits for open agent turns"); continue
+    HELD+=("mac waits for open agent turns or the running heavy job"); continue
   fi
   if [[ $t == phone && -s $ST/phone.at ]] && (( NOW - $(<$ST/phone.at) < 900 )); then
     HELD+=("phone waits 15 min since the last phone build"); continue
@@ -399,13 +399,18 @@ release_mac() {
     [[ ${(M)${(f)"$(security find-identity -v -p codesigning)"}:#*$LIFE_SIGN_IDENTITY*} == *"Developer ID"* ]] && { fail mac "build failed" "LIFE_SIGN_IDENTITY in .env is the Developer ID"; return }
     # A hung build (bun install, scripts/packaging/app.ts) would hold $ST/lock: bounded, and a timeout fails like any non-swap.
     swap_rc=0
+    local build_log=${LIFE_TOOLS_STATE:-/private/tmp/life-tools}/build.log
     for i in 1 2; do
-      swap_rc=0
+      swap_rc=0; rm -f "$build_log"
       out=$(child "$t" timeout -k 30 45m zsh tools/build-and-swap.sh "$HEAD" 2>&1 | mask) || swap_rc=$?
       [[ $out == *BUILD_BAD* ]] || break
     done
     # An open agent turn holds the swap: nothing changed, so it is tried again after 15 min, never marked failed.
     [[ $out == *DRAIN_BUSY* ]] && { date +%s >$ST/mac.busy-at; say "mac waits for open agent turns (${HEAD:0:9})"; return }
+    # The time ran out in heavy.sh's queue, before the build's first step: nothing was built, so the same wait.
+    if (( swap_rc == 124 )) && grep -qF '[heavy] waiting' "$build_log" 2>/dev/null && ! grep -qE '^\[[0-9.]+s\] ' "$build_log"; then
+      date +%s >$ST/mac.busy-at; say "mac waits for the Mac's heavy job (${HEAD:0:9})"; return
+    fi
     # Held during the build: nothing was swapped.
     [[ $out == *SWAP_HELD* ]] && { say "mac waits: held during the build of ${HEAD:0:9}"; return }
     # Another agent's pull moved the checkout during this pass, so nothing was built: the next tick takes the new head.
@@ -418,7 +423,7 @@ release_mac() {
       [[ $out == *SWAP_ROLLBACK_OK* ]] && outcome=restored
       [[ $out == *SWAP_RECOVERY_FAILED* ]] && outcome=recovery
       [[ $out == *SWAP_STOPPED* ]] && outcome=stopped
-      [[ $out == *BUILD_BAD* ]] && out+=$'\n'"$(tail -200 "${LIFE_TOOLS_STATE:-/private/tmp/life-tools}/build.log" 2>/dev/null | mask)"
+      [[ $out == *BUILD_BAD* ]] && out+=$'\n'"$(tail -200 "$build_log" 2>/dev/null | mask)"
       fail mac "$reason" "$(excerpt $out)" "$outcome" "$(print -r -- $out | sed -n 's/^SWAP_ROLLBACK_OK previous //p')"
     fi
 }

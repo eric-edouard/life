@@ -228,7 +228,7 @@ word timing was available retain their original text and charge. An interrupted 
 
 While recording on the iPhone, raw 16 kHz mono PCM is written progressively to a local recovery journal (`lifelog/dictation-recovery/`, excluded from backup) and is deleted only after transcribed words land in the draft or the user explicitly discards it, or after 7 days unlanded. Any transcription failure keeps the audio on disk for **Try again**.
 
-By default (`phone.dictation`: `apple` in Settings → Pendant → Speech to text), iOS dictation records with **no live streaming** and transcribes once after stop using Apple's on-device `SpeechAnalyzer` (`SpeechTranscriber`, with on-device `DictationTranscriber` fallback). No audio goes to Apple's servers. When Apple can't hear the recording (an unsupported device or language, a missing model, a failed transcription, an empty result of a second or more, or words below 0.5 mean confidence, which is how another language than the phone's shows: Apple writes sound-alikes rather than failing), the phone sends that recording once, in memory, to the paired computer's `POST /dictation/transcript` (`AppleThenHost`, the owner's ruling of 21 Dec 2026). That route follows the host's own `transcriber` switch and language handling, so under `hybrid` MAI hears the nonlocal turns; `/dictation/composer` is not used because it is Parakeet only and returns nothing for other languages. The composer shows its usual writing state meanwhile. Doubtful words wait 15 s for the computer and otherwise stand. Apple's failure or empty result waits up to 90 s and then shows the computer's own reason ("did not answer" for a silent one); a computer that hears nothing locally (503 `identity_busy`) leaves Apple's own error. With no paired computer, Apple's own result or error stands.
+By default (`phone.dictation`: `phone` in Settings → Pendant → Speech to text), iOS dictation records with **no live streaming** and transcribes once after stop using Apple's on-device `SpeechAnalyzer` (`SpeechTranscriber`, with on-device `DictationTranscriber` fallback). No audio goes to Apple's servers. When Apple can't hear the recording (an unsupported device or language, a missing model, a failed transcription, an empty result of a second or more, or words below 0.5 mean confidence, which is how another language than the phone's shows: Apple writes sound-alikes rather than failing), the phone sends that recording once, in memory, to the paired computer's `POST /dictation/transcript` (`AppleThenHost`, the owner's ruling of 21 Dec 2026). That route follows the host's own `transcriber` switch and language handling, so under `hybrid` MAI hears the nonlocal turns; `/dictation/composer` is not used because it is Parakeet only and returns nothing for other languages. The composer shows its usual writing state meanwhile. Doubtful words wait 15 s for the computer and otherwise stand. Apple's failure or empty result waits up to 90 s and then shows the computer's own reason ("did not answer" for a silent one); a computer that hears nothing locally (503 `identity_busy`) leaves Apple's own error. With no paired computer, Apple's own result or error stands.
 
 When the owner chooses **Mac** (`phone.dictation`: `host`), the Life and Messaging composers stream accumulated Ogg Opus previews (`X-Preview: 1`, every 300 ms or as soon as the last answer is in; every heard word shows at once, and words two previews agree on no longer change) and, the moment he stops, the complete recording to `POST /dictation/composer` (device token only). Only the loopback speech helper (`POST /dictate`) can answer it, running Parakeet Ultra directly with **full voice-pipeline priority** (background `/transcribe` and `/embed-ranges` yield between stages and 30 s Parakeet slices, and `voice-server` defers new background dispatches while composer dictation is active). Previews run Parakeet alone; finals add VoxLingua107 on each phrase, with no speaker turns.
 
@@ -510,6 +510,14 @@ call in one track. They go through the next section's steps as a thin phone's do
   the call, and the computer may miss his (a muted headset, another microphone). Life hides the words heard twice.
 - **Quiet ranges are the source's own.** A range the phone or the Pendant opened cuts the Pendant's audio, never the call.
 
+## Several Omis
+
+An Android phone sends each Omi's pages as a source of its own, `android-omi-<its address>`. Several may record at once, so each
+is heard whole, as a computer is (`isOwnRecorder`): none's audio covers another's, a turn joins a conversation of the same
+Omi only, and the ids of two conversations that start on the same millisecond differ. An iPhone's pendants and what came
+before Android's Omis had their own source share one timeline. Two Omis that hear the same words give them twice: nothing
+hides that yet.
+
 ## Phones send pages, the server decides
 
 A thin phone (first the Android app) labels nothing and renders nothing. It sends its raw pages, byte
@@ -551,7 +559,9 @@ the Mac and on the 5-minute tick, one bounded pass per source (`page-processing.
    compare-and-set: a fragment the cutter withdraws, or a late page, moves it back meanwhile, and those pages are cut
    again (without the range).
 4. **Progress.** Heard-through is the labeled audio less 3 s (the record being written when the phone drained), or
-   all of it once every page is labeled and nothing came for 10 minutes; sent-through is where the first kept second
+   all of it and up to 5 minutes of silence after it (so the last conversation closes) once every page is labeled and nothing
+   came for 10 minutes: whatever the source, for an Omi put away or a computer between calls sends nothing more. Audio that
+   comes later still extends that conversation. Sent-through is where the first kept second
    not cut starts. The cutter closes blocks on them as on the iPhone's. `GET /sources/{id}/ingest` says where the labels
    reach (`labeledUntil`).
 

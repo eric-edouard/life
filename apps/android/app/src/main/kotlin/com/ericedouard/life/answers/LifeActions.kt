@@ -31,14 +31,14 @@ class LifeActions(
                 emit(ActionEvent.Passed(ActionEvent.CONNECTION_RETRY, now(), detail))
                 pause()
             }
-            if (!isPaired()) return emit(failed(CallError.NotPaired))
+            if (!isPaired()) return emit(failed(CallError.NotPaired, wasCut = dropped == CallError.StreamDropped))
             val text = try {
                 call.answer(request, key, pairingId) { message -> ActionEvent.ofProgress(message, now())?.let(emit) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val error = CallError.of(e)
-                if (!error.isTransient) return emit(failed(error))
+                if (!error.isTransient) return emit(failed(error, wasCut = dropped == CallError.StreamDropped))
                 // One try that was cut off may have run, whatever became of the others.
                 if (dropped != CallError.StreamDropped) dropped = error
                 continue
@@ -67,8 +67,10 @@ class LifeActions(
     companion object {
         const val TRIES = 3
 
-        private fun failed(error: CallError, step: String? = null) = ActionEvent.Failed(ActionFailure.of(error, step))
-        private fun unsure(reason: String) = ActionFailure(reason, isRetryAllowed = false, mayHaveHappened = true)
+        /** `wasCut`: an earlier try of the same tap was cut off, and a refusal of this one never says that one did not run. */
+        private fun failed(error: CallError, step: String? = null, wasCut: Boolean = false) =
+            ActionEvent.Failed(ActionFailure.of(error, step).let { it.copy(mayHaveHappened = it.mayHaveHappened || (wasCut && !it.isSameTap)) })
+        private fun unsure(reason: String) = ActionFailure(reason, isRetryAllowed = false, mayHaveHappened = true, kind = ActionFailure.LIFES_WORD)
         private val unreadable = unsure("Life answered, but this app couldn’t read it.")
 
         /** How Life's answer ends his. Only `sent` is a send that went; a state this app does not know may have gone. */

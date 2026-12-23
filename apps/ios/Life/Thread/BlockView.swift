@@ -13,16 +13,6 @@ struct BlockView: View {
         switch block {
         case .items(let refs): CardList(rows: CardRow.itemsRows(of: refs, ask: cards.ask))
         case .pictures(let refs): PicturesBlock(refs: refs)
-        case .table(let table):
-            TableBlock(columns: table.columns, rows: table.rows, total: table.total)
-                .contextMenu {
-                    copy(
-                        ([table.columns] + table.rows).map { $0.joined(separator: "\t") }
-                            + (table.total.map { [$0] } ?? []))
-                }
-        case .document(let doc):
-            DocumentBlock(title: doc.title, lines: doc.lines, total: doc.total, kind: doc.kind)
-                .contextMenu { copy([doc.title] + doc.lines + (doc.total.map { [$0] } ?? [])) }
         case .phrase(let phrase):
             PhraseBlock(text: phrase.text, mine: phrase.mine, lang: phrase.lang)
                 .contextMenu { copy([phrase.text]) }
@@ -34,15 +24,6 @@ struct BlockView: View {
         case .whichPerson(let people):
             // Faces always draw: they say who the people are. Only the latest turn takes a tap.
             WhichPersonBlock(people: people, say: { _ = actions.say?($0) }).disabled(actions.say == nil)
-        case .timeline(let timeline):
-            TimelineBlock(timeline: timeline)
-                .contextMenu {
-                    copy(
-                        timeline.items.map { item in
-                            ([item.day, item.time, item.title, item.detail] as [String?]).compactMap(\.self)
-                                .joined(separator: " ")
-                        })
-                }
         case .visual(let visual):
             RichVisualView(visual: visual)
         case .settings(let keys, let offer):

@@ -47,7 +47,7 @@ struct ChatSearchRow: View {
             if faces.count > 1 {
                 StackedFaces(faces: Array(faces.prefix(2)), size: size / 1.76)
             } else {
-                Face(name: faces.first?.name ?? name, pictureID: faces.first?.pictureID, size: size)
+                (faces.first ?? ChatFace(name: name, kind: nil)).drawn(size: size)
             }
         }
         .frame(width: size, height: size)

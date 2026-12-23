@@ -43,10 +43,10 @@ import type { Descriptor, Holding } from "../../sources/shared/contract";
 import { readCaughtUpStore, storeFiles } from "../../voice-server/voice-store";
 import { conversationsHeldIn } from "../../voice-server/voice-turns";
 import type { Overview } from "../../wire/overview";
-import { readBackup } from "../backups/backup";
 import { latestBridgeChecks } from "../bridges/bridge-check";
 import { connectorOrigin } from "../connector/connector-http";
 import { readPairedApps } from "../connector/oauth-store";
+import { readBackup } from "../health/backup-status";
 import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
 import { readInboxRequestsForOwner } from "../inbox/inbox";
 import {
@@ -665,6 +665,11 @@ export function createOverview(
                 q.kind === "credits" ||
                 (q.kind === "key" && q.optional === true)
             ),
+            // Broken with its own key not done: refused, never an outage.
+            ...(ai.state === "broken" &&
+              ai.requirements.some(
+                (q) => q.kind === "key" && q.optional !== true && !q.done
+              ) && { keyRefusedWhy: ai.why }),
           },
         }),
         isNew,

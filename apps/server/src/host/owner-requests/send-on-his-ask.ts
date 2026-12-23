@@ -44,6 +44,10 @@ export function sendNowProblemOf(
   if (stateOf(d, clock()) !== "open" || !isSendable(draft)) {
     return { why: "this card has no draft Life can send from this Mac now." };
   }
+  if (draft.replacesMessage !== undefined)
+    return {
+      why: "Every edit needs approval on the card in Life on his phone.",
+    };
   const outgoing = d.options.filter((o) => o.outgoing);
   const [only] = outgoing;
   if (

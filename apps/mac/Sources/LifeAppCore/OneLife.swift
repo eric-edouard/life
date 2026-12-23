@@ -17,20 +17,6 @@ public enum OneLife {
         case ask, endRunning, leave, run
     }
 
-    /// What a second launch asks the running Life, sent as JSON.
-    public struct Ask: Codable, Equatable, Sendable {
-        public let pid: Int32
-        /// A person opened it: Life's window shows. A machine's launch shows nothing.
-        public let showsLife: Bool
-        public let links: [URL]
-
-        public init(pid: Int32, showsLife: Bool, links: [URL]) {
-            self.pid = pid
-            self.showsLife = showsLife
-            self.links = links
-        }
-    }
-
     /// Between two looks at the lock. Looks are counted, not timed: a Mac that slept meanwhile ends no healthy Life.
     public static let pause: Duration = .milliseconds(500)
     /// 20 s without an answer: the running Life hangs, or its app was replaced under it.

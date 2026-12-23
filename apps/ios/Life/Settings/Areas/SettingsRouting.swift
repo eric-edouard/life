@@ -56,6 +56,7 @@ extension OutsideThreadDoor {
     func openSettings(_ found: SettingsFind, in view: SettingsView?) {
         switch found.target {
         case .path(let path): openSettings(path)
+        case .computerScreen: open(.computerScreen)
         case .setting(let key):
             guard let view, let setting = view.setting(key), let place = SettingsMap.place(of: key, in: view) else {
                 return

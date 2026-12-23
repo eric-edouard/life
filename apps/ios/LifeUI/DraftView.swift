@@ -473,7 +473,8 @@ public struct DraftView: View {
     private func quote(_ quoted: RequestForOwner.Draft.Quoted, onSent: Bool = false) -> some View {
         let accent = onSent ? look.bar : look.accent
         return VStack(alignment: .leading, spacing: Metrics.Spacing.hairlineGap) {
-            Text(quoted.sender).font(.heading).foregroundStyle(accent)
+            Text(draft.replacesMessage == nil ? quoted.sender : "Original message").font(.heading).foregroundStyle(
+                accent)
             if let file = quoted.file { receivedFile(file).font(.line) }
             if !quoted.text.isEmpty {
                 Text(quoted.text).font(.line).fixedSize(horizontal: false, vertical: true).opacity(
@@ -803,7 +804,7 @@ private struct ChatHead: View {
             if !isGuessed, let party = recipient.party {
                 Face(party: party, size: Metrics.disc)
             } else {
-                Face(name: name, size: Metrics.disc)
+                Face(name: name, kind: recipient.party?.kind, size: Metrics.disc)
             }
             VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                 Text(name).font(.rowTitle).foregroundStyle(Palette.fg)

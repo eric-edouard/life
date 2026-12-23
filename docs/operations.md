@@ -678,7 +678,7 @@ case (`OWNER_DATA_DIR/docs/evals/cases/`), and ends with a proposal.
   7. **Hypotheses,** and the counterexamples that killed them.
   8. **Cause:** proven, or the observability that is missing. Never one dressed as the other.
   9. **Tools used:** the tools used, the caps hit, what was unavailable. What an agent read is its `mcp.call` lines in
-     the log; what a report listed is its run's `listed` (`read_processing_runs`).
+     the log (one over a second also says the processor time the whole process used meanwhile, `cpuMs`, and which of its parts took the time, `ms.<part>`); what a report listed is its run's `listed` (`read_processing_runs`).
   10. **Adversarial pass:** what it found and how each point was settled.
   11. **Proposal:** a bounded fix, its regression case, success criteria.
 
