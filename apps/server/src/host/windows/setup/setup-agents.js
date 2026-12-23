@@ -887,10 +887,7 @@ const memoryReadinessOf = (
     (aiInt?.state === "waiting_on_user" && flow?.done !== true)
   ) {
     return {
-      detail:
-        isClosing && aiInt.state === "waiting_on_user"
-          ? `Memory needs ${label}. Open AI accounts to sign in.`
-          : (aiInt.why ?? `${label} needs attention for memory.`),
+      detail: aiInt.why ?? `${label} needs attention for memory.`,
       kind: "not_ready",
       label: "Not ready",
     };
@@ -908,8 +905,11 @@ const memoryReadinessOf = (
   return { kind: "checking", label: `Checking ${label}…` };
 };
 
-/** Ready only on what was read: T3's own row for the account Ask Life runs on, else T3's catalog (`choicesAt`), which
- * lists ready accounts alone.
+/** The agent service reads T3's catalog every 30 seconds: an older one says T3 stopped answering, not what is ready now. */
+const CATALOG_FRESH_MS = 5 * 60_000;
+
+/** Ready only on what was read: T3's own row for the account Ask Life runs on, else T3's catalog while it is fresh
+ * (`choicesAt`), which lists ready accounts alone.
  * @param {string} engine
  * @param {AIOverview | undefined} overview */
 const agentsReadinessOf = (engine, overview) => {
@@ -933,7 +933,9 @@ const agentsReadinessOf = (engine, overview) => {
     (!followsPick && overview?.agents.hasNoAccount === true);
   if (
     askLife?.source === "memory_only" ||
-    (engine === "openrouter" && (!followsPick || hasNoAccount))
+    (engine === "openrouter" &&
+      askLife?.source !== "inherited_setup" &&
+      (!followsPick || hasNoAccount))
   ) {
     return {
       detail:
@@ -959,15 +961,17 @@ const agentsReadinessOf = (engine, overview) => {
   if (status !== "") {
     return notReady(status);
   }
-  const isListed = overview?.choicesAt !== undefined && !hasNoAccount;
-  if (row !== undefined || isListed) {
+  const isCatalogRead =
+    overview?.choicesAt !== undefined &&
+    Date.parse(overview.at) - Date.parse(overview.choicesAt) < CATALOG_FRESH_MS;
+  if (row !== undefined || (isCatalogRead && !hasNoAccount)) {
     const name = hasNoAccount ? row?.label : askLife?.effective;
     return { kind: "ready", label: `✓ ${name ?? row?.label}` };
   }
   if (rows === undefined && why !== "") {
     return notReady(why);
   }
-  if (rows === undefined && overview?.choicesAt === undefined) {
+  if (rows === undefined && !isCatalogRead) {
     return { kind: "checking", label: "Checking agent account…" };
   }
   return notReady(

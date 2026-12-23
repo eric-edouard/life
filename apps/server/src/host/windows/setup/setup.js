@@ -1099,7 +1099,8 @@ async function poll() {
     }
   } else {
     await readState(shownStep() === "pair");
-    if (shownStep() === "done" && S.app?.started === true) {
+    // Nobody looks at a hidden tab; shown again, the next poll reads.
+    if (shownStep() === "done" && S.app?.started === true && !document.hidden) {
       void pollAccounts();
     }
     if (

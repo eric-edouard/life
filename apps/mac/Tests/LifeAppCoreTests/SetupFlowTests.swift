@@ -2026,6 +2026,7 @@ internal func unreadAgentAccountIsChecking() async throws {
                     """.utf8))
         }
         setup.agents = nil
+        setup.agentsWhy = nil
         setup.ai = .claude
         replay.info = try info(choicesAt: "")
         await setup.supervisor.refresh()
@@ -2034,6 +2035,18 @@ internal func unreadAgentAccountIsChecking() async throws {
         replay.info = try info(choicesAt: #""choicesAt":"2026-12-21T22:29:00Z","#)
         await setup.supervisor.refresh()
         #expect(setup.aiReadiness?.agents == .ready("Claude"))
+        // "Claude and DeepSeek": memory runs on OpenRouter, agents on Claude.
+        setup.ai = .openrouter
+        #expect(setup.aiReadiness?.agents == .ready("Claude"))
+        setup.ai = .claude
+
+        // A catalog saved before T3 stopped answering says nothing of now.
+        replay.info = try info(choicesAt: #""choicesAt":"2026-12-21T22:20:00Z","#)
+        await setup.supervisor.refresh()
+        #expect(setup.aiReadiness?.agents == .checking("Checking agent account…"))
+        replay.replies["agent-service providers"] = (1, "", "Life could not reach your agents.")
+        await setup.readAgents()
+        #expect(setup.aiReadiness?.agents == .notReady("Life could not reach your agents."))
 
         replay.replies["agent-service providers"] = (0, signedOut, "")
         await setup.readAgents()

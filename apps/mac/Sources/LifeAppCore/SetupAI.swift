@@ -141,8 +141,19 @@ extension Setup {
         return .checking("Checking \(providerLabel)…")
     }
 
-    /// Ready only on what was read: T3's own row for the account Ask Life runs on, else T3's catalog (`choicesAt`),
-    /// which lists ready accounts alone.
+    /// The agent service reads T3's catalog every 30 seconds: an older one says T3 stopped answering, not what is ready now.
+    private static let catalogFreshSeconds: TimeInterval = 5 * 60
+
+    /// Whether the overview's T3 catalog is fresh enough to say what is ready.
+    private static func isCatalogRead(_ overview: AIAccountsOverview?) -> Bool {
+        guard let overview, let choicesAt = overview.choicesAt,
+            let at = AgentAccount.parseISO8601(overview.at), let read = AgentAccount.parseISO8601(choicesAt)
+        else { return false }
+        return at.timeIntervalSince(read) < catalogFreshSeconds
+    }
+
+    /// Ready only on what was read: T3's own row for the account Ask Life runs on, else T3's catalog while it is
+    /// fresh, which lists ready accounts alone.
     private func agentReadiness(engine: String) -> AIReadiness.Status {
         let overview = supervisor.info?.aiOverview
         let askLife = overview?.askLife
@@ -153,7 +164,9 @@ extension Setup {
         let followsPick =
             askLife?.source == .custom || askLife?.source == .inheritedAgents || askLife?.source == .handOver
         let hasNoAccount = askLife?.hasNoAccount == true || (!followsPick && overview?.agents.hasNoAccount == true)
-        if askLife?.source == .memoryOnly || (engine == "openrouter" && (!followsPick || hasNoAccount)) {
+        if askLife?.source == .memoryOnly
+            || (engine == "openrouter" && askLife?.source != .inheritedSetup && (!followsPick || hasNoAccount))
+        {
             return .memoryOnly("DeepSeek covers memory only. Add an agent account for Ask Life when you’re ready.")
         }
         let setupId: String? = followsPick ? nil : (engine == "codex" ? "codex" : "claudeAgent")
@@ -169,12 +182,13 @@ extension Setup {
             return .notReady(row.note ?? "\(row.label) is not ready for agents yet.")
         }
         if let status { return .notReady(status) }
-        if let askLife, !hasNoAccount, row != nil || overview?.choicesAt != nil {
+        let isCatalogRead = Self.isCatalogRead(overview)
+        if let askLife, !hasNoAccount, row != nil || isCatalogRead {
             return .ready(askLife.effective)
         }
         if let row { return .ready(row.label) }
         if agents == nil, let why = agentsWhy { return .notReady(why) }
-        if agents == nil, overview?.choicesAt == nil { return .checking("Checking agent account…") }
+        if agents == nil, !isCatalogRead { return .checking("Checking agent account…") }
         return .notReady(
             hasNoAccount
                 ? "No agent account is ready yet. Open AI accounts to sign in."

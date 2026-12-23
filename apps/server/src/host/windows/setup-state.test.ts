@@ -1337,10 +1337,16 @@ describe("D4 independent AI readiness follows effective agent selection", () => 
     "%s: an account nobody has read yet is being checked, never ready",
     (source) => {
       const savedRows = AGENTS.rows;
-      const readinessOf = (choicesAt?: string, isClosing = false) =>
+      const savedWhy = AGENTS.why;
+      const readinessOf = (
+        choicesAt?: string,
+        isClosing = false,
+        engine = "claude"
+      ) =>
         aiReadinessOf(
           {
-            ai: "claude",
+            // A reload keeps no pick: only the saved engine.
+            ai: null,
             app: {
               aiOverview: {
                 agents: { configured: "c", effective: "Claude" },
@@ -1363,9 +1369,9 @@ describe("D4 independent AI readiness follows effective agent selection", () => 
                 why: "Cancelled. Try again, or press Change account.",
               },
             },
-            settings: { engine: "claude" },
+            settings: { engine },
           },
-          { state: "waiting_on_user" },
+          { state: "waiting_on_user", why: "Add credits on OpenRouter." },
           isClosing
         );
       const row = {
@@ -1393,6 +1399,23 @@ describe("D4 independent AI readiness follows effective agent selection", () => 
           label: "✓ Claude",
         });
 
+        // A catalog saved before T3 stopped answering says nothing of now.
+        const staleAt = "2026-12-21T22:20:00Z";
+        expect(readinessOf(staleAt)?.agents.kind).toBe("checking");
+        AGENTS.why = "Life could not reach your agents.";
+        expect(readinessOf(staleAt)?.agents).toEqual({
+          detail: "Life could not reach your agents.",
+          kind: "not_ready",
+          label: "Not ready",
+        });
+        expect(readinessOf(readAt)?.agents.kind).toBe("ready");
+        AGENTS.why = savedWhy;
+
+        // "Claude and DeepSeek": memory runs on OpenRouter, agents on Claude.
+        expect(readinessOf(readAt, false, "openrouter")?.agents.kind).toBe(
+          "ready"
+        );
+
         // T3's own row, signed out, wins over an older catalog that still lists it.
         AGENTS.rows = [row];
         for (const at of [undefined, readAt]) {
@@ -1408,10 +1431,11 @@ describe("D4 independent AI readiness follows effective agent selection", () => 
         // The buttons it names are on the AI page alone.
         expect(readinessOf()?.memory.detail).toContain("Change account");
         expect(readinessOf(readAt, true)?.memory.detail).toBe(
-          "Memory needs Claude. Open AI accounts to sign in."
+          "Add credits on OpenRouter."
         );
       } finally {
         AGENTS.rows = savedRows;
+        AGENTS.why = savedWhy;
       }
     }
   );
