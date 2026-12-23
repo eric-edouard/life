@@ -42,7 +42,10 @@ struct UnlockSheet: View {
         }
         .sheetScroll { SheetHeader(close: close) }
         .fittedSheet()
-        .onChange(of: state) { _, now in if failure?.at != now { failure = nil } }
+        .onChange(of: state) { was, now in
+            if failure?.at != now { failure = nil }
+            if case .approveOnComputer = was, now == .ready { Haptics.play(.success) }
+        }
         .task { _ = await life.rereadUnlock() }
     }
 

@@ -192,7 +192,7 @@ const readPendingKey = () => readJson<{ key: string }>(PENDING_FILE())?.key;
 
 /** What macOS' install prompt says for a key's short code; its process carries these words while it waits. */
 const installPromptOf = (code: string) =>
-  `Life will let your iPhone unlock this Mac. Your iPhone shows ${code}: check it matches.`;
+  `Life will let your iPhone unlock this computer. Your iPhone shows ${code} too. If it doesn’t, cancel.`;
 
 /** Since when macOS asks for his password to install unlock: that fact alone, there only while the prompt waits. */
 export const ASKING_FILE = () =>
@@ -250,6 +250,11 @@ export const readIsLocked = async () => {
  * the sudoers rule, and whether macOS asks for his password now.
  */
 export async function readUnlock() {
+  const pending = readPendingKey();
+  const pendingCode = pending === undefined ? undefined : shortCodeOf(pending);
+  // Read first: an install that ends meanwhile then reads as installed below, never as half done with no prompt.
+  const isAskingPassword =
+    pendingCode !== undefined && (await readIsAskingPassword(pendingCode));
   const [right, ioreg] = await Promise.all([
     run(["/usr/bin/security", "authorizationdb", "read", RIGHT]).then((r) =>
       r.code === 0 ? r.stdout : null
@@ -261,8 +266,6 @@ export async function readUnlock() {
   const trusted = existsSync(TRUSTED_KEY)
     ? readFileSync(TRUSTED_KEY).toString("hex")
     : null;
-  const pending = readPendingKey();
-  const pendingCode = pending === undefined ? undefined : shortCodeOf(pending);
   return {
     hasRule: hasOurRuleOf(right),
     isInstalled:
@@ -270,8 +273,7 @@ export async function readUnlock() {
       existsSync(BUNDLE) &&
       existsSync(UNLOCK_HELPER) &&
       existsSync(RULE_FILE),
-    isAskingPassword:
-      pendingCode !== undefined && (await readIsAskingPassword(pendingCode)),
+    isAskingPassword,
     isLocked: isLockedOf(ioreg),
     ...(pendingCode === undefined ? {} : { pendingCode }),
     ...(trusted === null ? {} : { trustedCode: shortCodeOf(trusted) }),

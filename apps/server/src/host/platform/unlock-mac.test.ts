@@ -240,7 +240,7 @@ test.skipIf(process.platform !== "darwin")(
     const waiting = Bun.spawn([
       "osascript",
       "-e",
-      `-- ${"x".repeat(6000)}\ndelay 20 -- Life will let your iPhone unlock this Mac. Your iPhone shows 0000-00: check it matches.`,
+      `-- ${"x".repeat(6000)}\ndelay 20 -- Life will let your iPhone unlock this computer. Your iPhone shows 0000-00 too. If it doesn’t, cancel.`,
     ]);
     try {
       expect(await readIsAskingPassword("0000-00")).toBe(true);

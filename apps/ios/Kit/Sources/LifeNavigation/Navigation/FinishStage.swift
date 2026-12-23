@@ -39,7 +39,7 @@ public struct FinishStage: Hashable, Sendable {
         /// No window waits there: his tap opens it.
         case ask
         case open
-        /// Its button was pressed: macOS asks for the password over Unlock's code. Only the computer can say so.
+        /// Its button was pressed: macOS asks for the password, showing Unlock's number. Only the computer can say so.
         case check
         /// The window waits behind the lock.
         case locked
@@ -105,8 +105,9 @@ public struct FinishStage: Hashable, Sendable {
             isRepair: step == .backup && isOn == true, code: code, system: system)
     }
 
-    /// The code at the size to compare it, only while the password prompt shows it too.
-    public var codeToCheck: String? { state == .check ? code : nil }
+    /// The number to compare, only while the password prompt shows it too. Never called a code on screen: he looked for
+    /// where to type it (the owner, 23 Dec 2026).
+    public var numberToCompare: String? { state == .check ? code : nil }
 
     public var window: FinishWindow? { .of(step, isRepair: isRepair, on: system) }
 
@@ -116,7 +117,7 @@ public struct FinishStage: Hashable, Sendable {
     public var title: String {
         switch state {
         case .open: "Finish at your computer"
-        case .check: "Check the code"
+        case .check: "Same number on both?"
         case .locked: "Unlock your computer there"
         case .noAnswer: "No answer"
         case .done:
@@ -144,7 +145,7 @@ public struct FinishStage: Hashable, Sendable {
             system == .windows
                 ? "Look for this Life page in your browser there. Another window may cover it."
                 : "Look for this Life window. Another window may cover it."
-        case .check: "Your computer must show the same one. Then enter its password there."
+        case .check: "Nothing to type but your computer’s password. If the numbers differ, cancel there."
         case .locked: "Life’s window is waiting behind the lock."
         case .noAnswer: "Your computer may be asleep or offline. Wake it there, then open the window again."
         case .done:
@@ -191,8 +192,7 @@ public struct FinishStage: Hashable, Sendable {
             FinishLine(first(isDone: isFirstDone), mark(0)),
             FinishLine(isRepair ? "Check the folder it names" : pressed, mark(1), note: press),
         ]
-        let willBe = codeToCheck == nil ? code.map { "The code will be \($0)" } : nil
-        return isRepair ? lines : lines + [FinishLine(atTheEnd, mark(2), note: willBe)]
+        return isRepair ? lines : lines + [FinishLine(atTheEnd, mark(2))]
     }
 
     /// Nil: there is nothing to tap.
@@ -222,7 +222,7 @@ public struct FinishStage: Hashable, Sendable {
 
     private var atTheEnd: String {
         switch step {
-        case .unlock: "Check the code, enter your password"
+        case .unlock: "See the same number, enter your password"
         case .neverSleep: "Enter your computer’s password"
         case .backup: "Save the recovery key it shows"
         case .screen: "Allow Life when your computer asks"

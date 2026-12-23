@@ -32,6 +32,8 @@ public enum UnlockState: Hashable, Sendable {
         let canUnlock = held.isInstalled && held.trustedCode.map(myCodes.contains) == true
         // The computer keeps a key it agreed to as the last one sent.
         if let sent, sent != held.trustedCode { return .approveOnComputer(code: sent, stillUnlocks: canUnlock) }
+        // His password was typed and the parts go in one by one: the key is trusted a moment before the rest is there.
+        if let sent, held.isAskingPassword == true, !held.isInstalled { return .approveOnComputer(code: sent) }
         if held.hasRule && !held.isInstalled { return .broken(code: sent) }
         if canUnlock { return .ready }
         return held.trustedCode == nil ? .sendKey : .otherKey
@@ -130,7 +132,7 @@ public enum UnlockState: Hashable, Sendable {
             hasKey
                 ? FinishLine("Press the button at your computer", failure == nil ? .now : stopped, note: failure)
                 : FinishLine("Press the button at your computer", .next),
-            FinishLine("Check the code, enter your password", .next),
+            FinishLine("See the same number, enter your password", .next),
         ]
     }
 
@@ -168,7 +170,7 @@ public enum UnlockState: Hashable, Sendable {
         case .off, .sendKey: "Not set up"
         case .otherKey: "Not set up for this iPhone"
         case .broken: "Needs a fix"
-        case .approveOnComputer(let code, _): "Finish at your computer. Code \(code)"
+        case .approveOnComputer: "Finish at your computer"
         }
     }
 }
