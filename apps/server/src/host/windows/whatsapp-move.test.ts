@@ -14,10 +14,10 @@ function oldLink(choice: string) {
   const dir = join(mkdtempSync(join(tmpdir(), "wa-move-")), "whatsapp-link");
   const file = join(dir, "live.json");
   const session = join(dir, "session.sqlite");
-  const sent: { id: number; mode?: string }[] = [];
+  const sent: { id: number; mode: string }[] = [];
   const peer = {
-    send: (msg: { adopt: string } | { id: number; mode: string }) => {
-      sent.push({ id: 0, ...msg });
+    send: (msg: { id: number; mode: string }) => {
+      sent.push(msg);
     },
   };
   const bridge = { isWriting: false };
@@ -168,7 +168,12 @@ test("what setup reads: the old link can move until the bridge is signed in, the
 
 test("his Yes reaches the archive process alone, and a write that fails there stops nothing", () => {
   const adopted: string[] = [];
-  const reader = (adopt: (login: string) => void) =>
+  const f = oldLink("sync");
+  const live = f.start();
+  expect(live.adopt("33600000001")).toBe(false);
+  live.receive({ type: "ready" }, f.peer);
+  expect(live.adopt("33600000001")).toBe(true);
+  const reader = (adopt: (login: string) => boolean) =>
     whatsappReader(
       () => undefined,
       () => undefined,
@@ -179,12 +184,12 @@ test("his Yes reaches the archive process alone, and a write that fails there st
     );
   reader((login) => {
     adopted.push(login);
-  }).request({ adopt: "33600000001" });
+    return true;
+  }).request(f.sent.at(-1));
   expect(adopted).toEqual(["33600000001"]);
   reader(() => {
     throw new Error("disk full");
-  }).request({ adopt: "33600000001" });
-  expect(oldLink("off").start().adopt("33600000001")).toBe(false);
+  }).request(f.sent.at(-1));
 });
 
 test("while the old link reads, its check stands for WhatsApp; an import alone has none", async () => {

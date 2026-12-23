@@ -36,8 +36,14 @@ interface Request {
   id: number;
 }
 
+/** His Yes about the account of the bridge named `login`: no change of what the old link does. */
+interface Adopt {
+  login: string;
+  mode: "adopt";
+}
+
 interface Peer {
-  send: (msg: Request | { adopt: string }) => void;
+  send: (msg: Request | (Omit<Request, "mode"> & Adopt)) => void;
 }
 
 export function whatsappLive(
@@ -223,7 +229,7 @@ export function whatsappLive(
     /** Hands his Yes about the account to the archive, the one process that writes its checkpoint; false with none there. */
     adopt(login: string) {
       try {
-        peer?.send({ adopt: login });
+        peer?.send({ id, login, mode: "adopt" });
         return peer !== undefined;
       } catch {
         return false;
@@ -458,18 +464,15 @@ export function whatsappReader(
   }
   return {
     request(value: unknown) {
-      if (!isObject(value)) {
+      if (!isObject(value) || typeof value.id !== "number") {
         return;
       }
-      if (typeof value.adopt === "string") {
+      if (value.mode === "adopt" && typeof value.login === "string") {
         try {
-          adopt(value.adopt);
+          adopt(value.login);
         } catch {
           // Unwritten, the question stays on setup's page for him to answer again.
         }
-        return;
-      }
-      if (typeof value.id !== "number") {
         return;
       }
       const { id, mode } = value;
