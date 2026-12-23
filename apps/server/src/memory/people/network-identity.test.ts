@@ -492,10 +492,10 @@ test("a mail draft names who holds its one address, beside `networkIdentity`, an
   const shown = (to: string, cc?: string, confirm: Card[] = []) => {
     const card: Card = {
       confirm,
-      draft: { channel: "gmail", to, ...(cc ? { cc } : {}) },
+      draft: { channel: "gmail", to, ...(cc === undefined ? {} : { cc }) },
       ref: "dec_mail",
     };
-    const read = withNetworkIdentity(card, new Map(), people as never);
+    const read = withNetworkIdentity(card, new Map(), people);
     // Never a chat: what reads `networkIdentity` as one stays right.
     expect(read.networkIdentity).toBeNull();
     return read.mailParty?.ref;

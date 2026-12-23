@@ -280,21 +280,21 @@ type IdentityPeople = Pick<
 
 /** Who a mail draft goes to: the one person or organization holding its one address, no one copied; undefined when unknown, shared, or his own. */
 function mailPartyOf(d: DraftChat | null | undefined, people: IdentityPeople) {
-  const source = SOURCES.find((s) => s.name === d?.channel);
-  if (
-    !d ||
-    source?.kind !== "mail" ||
-    (d.cc ?? "") !== "" ||
-    !isMailAddress(d.to)
-  ) {
-    return;
-  }
-  const [holder, ...others] = people.holdersOf(d.to);
+  const source = SOURCES.find(
+    (s) => s.name === d?.channel && s.kind === "mail"
+  );
+  const address =
+    d && source && (d.cc ?? "") === "" && isMailAddress(d.to)
+      ? d.to
+      : undefined;
+  const [holder, ...others] =
+    address === undefined ? [] : people.holdersOf(address);
   // The resolver has the last word: his corrections can say the address is not theirs.
-  return holder !== undefined &&
+  return address !== undefined &&
+    holder !== undefined &&
     others.length === 0 &&
     holder !== OWNER &&
-    people.resolve(d.to, source.name) === holder
+    people.resolve(address, source?.name) === holder
     ? people.partyOf(holder)
     : undefined;
 }
