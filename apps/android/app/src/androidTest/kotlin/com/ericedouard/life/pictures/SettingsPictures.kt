@@ -32,7 +32,7 @@ class SettingsPictures : Pictures() {
         see("Search settings")
     }
 
-    @Test fun choice() = at("settings-choice", "Settings, Interruptions", "One of a few choices, then its other settings.", "interruptions") { see("More") }
+    @Test fun choice() = at("settings-choice", "Settings, Interruptions", "One of a few choices, then its other settings.", "interruptions") { see("Alerts and wording") }
 
     @Test fun question() = at("settings-question", "Settings, a question before a change", "What turning App connections off does, before it is sent.", "connector", Light, Dark) {
         tap("App connections")

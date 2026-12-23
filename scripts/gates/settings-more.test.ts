@@ -62,7 +62,7 @@ const undrawnIn = (text: string) =>
     ...text.matchAll(
       /static let drawn\b[^=]*=([\s\S]*?)\n\s*(?=\n|\}|@|static|private|var|let)/g
     ),
-    ...text.matchAll(/\bNamedPlaceFoot\([^\n]*?\bdrawn: ([^\n]*)/g),
+    ...text.matchAll(/\bNamedPlaceFoot\([^()]*?\bdrawn: ([^\n]*)/g),
   ].flatMap(([whole, keys = ""]) => {
     const rest = text.replace(whole, "");
     // The list's own words, and a page handing its tiles' list to the foot.
@@ -95,7 +95,7 @@ test("a key a named place says it draws, and doesn't, is caught", () => {
 
 test("every key a named place says it draws has its picture or row there", () => {
   const undrawn = [...new Glob("**/*.swift").scanSync(APP)].flatMap((file) =>
-    undrawnIn(readFileSync(join(APP, file), "utf8")).map(
+    undrawnIn(swiftCodeOf(readFileSync(join(APP, file), "utf8"))).map(
       (key) => `${file}: ${key}`
     )
   );
