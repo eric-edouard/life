@@ -8,7 +8,7 @@ import {
   renameSync,
   rmSync,
   statSync,
-  writeSync,
+  writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 
@@ -75,7 +75,13 @@ const readPages = (dir: string): SpooledPage[] => {
 };
 
 /** Whether a page is still to be sent: the process stays wanted until none is, even once he turned listening off. */
-export const hasCallSoundToSend = (dir: string) => readPages(dir).length > 0;
+export const hasCallSoundToSend = (dir: string) => {
+  try {
+    return readdirSync(dir).some((name) => PAGE.test(name));
+  } catch {
+    return false;
+  }
+};
 
 export function openCallSpool(dir: string, limit = SPOOL_BYTES) {
   mkdirSync(dir, { mode: 0o700, recursive: true });
@@ -97,7 +103,10 @@ export function openCallSpool(dir: string, limit = SPOOL_BYTES) {
   let held = pages.reduce((n, p) => n + p.bytes, 0);
 
   return {
-    /** Keeps a page on disk; false when the spool is full, and then the page is lost and no index is used. */
+    /**
+     * Keeps a page on disk; false when the spool is full, and then the page is lost and no index is used. A disk that
+     * takes no more throws, the same way: nothing half-written stays.
+     */
     add(startMs: number, bytes: Uint8Array) {
       if (held + bytes.length > limit) {
         return false;
@@ -105,14 +114,19 @@ export function openCallSpool(dir: string, limit = SPOOL_BYTES) {
       const index = (pages.at(-1)?.index ?? sent.next - 1) + 1;
       const file = join(dir, `${String(index).padStart(12, "0")}-${startMs}`);
       const part = `${file}.part`;
-      const fd = openSync(part, "w", 0o600);
       try {
-        writeSync(fd, bytes);
-        fsyncSync(fd);
-      } finally {
-        closeSync(fd);
+        const fd = openSync(part, "w", 0o600);
+        try {
+          writeFileSync(fd, bytes);
+          fsyncSync(fd);
+        } finally {
+          closeSync(fd);
+        }
+        renameSync(part, file);
+      } catch (error) {
+        rmSync(part, { force: true });
+        throw error;
       }
-      renameSync(part, file);
       pages.push({ bytes: bytes.length, file, index, startMs });
       held += bytes.length;
       return true;

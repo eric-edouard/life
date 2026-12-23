@@ -25,6 +25,8 @@ const DIR = join(MACHINE_DIR, "call-sound");
 const EVERY_MS = 15 * SECOND;
 /** How long a helper that ended waits before it starts again. */
 const RESTART_MS = 5 * SECOND;
+/** How long a helper told to leave has before it is killed. */
+const LEAVES_WITHIN_MS = 3 * SECOND;
 
 /** What the helper writes: a length (4 bytes, big-endian, of what follows), a kind, its content. */
 const HEAD = 5;
@@ -33,8 +35,13 @@ const FRAME_BYTES = 1024 * 1024;
 const PAGE = 1;
 /** One of `HELPER_STATES`, in words. */
 const STATE = 2;
-/** `waiting` for a call, `listening` to one, or `not-allowed` (Microphone or Screen Recording is off for Life). */
-const HELPER_STATES = ["waiting", "listening", "not-allowed"] as const;
+/** `waiting` for a call, `listening` to one, `no-microphone` (a call, but no microphone opens) or `not-allowed` (Microphone or Screen Recording is off for Life). */
+const HELPER_STATES = [
+  "waiting",
+  "listening",
+  "no-microphone",
+  "not-allowed",
+] as const;
 type HelperState = (typeof HELPER_STATES)[number];
 
 const listensToCalls = () => settings().voice?.listensToCalls === true;
@@ -129,9 +136,24 @@ const helperCommand = () => {
     : [join(dirname(helper), "life-listen")];
 };
 
+/** What each state of the helper keeps from being kept, in the job's words. */
+const STATE_TROUBLE: Partial<Record<HelperState, string>> = {
+  "no-microphone":
+    "Life can't hear the owner's side of calls: this computer's microphone can't be opened",
+  "not-allowed":
+    "Life can't hear calls: Microphone or Screen Recording is off for Life in System Settings",
+};
+
+interface Helper {
+  /** He turned listening off: nothing more of it is kept. */
+  isOff: boolean;
+  proc: Bun.Subprocess<"pipe", "pipe", "inherit">;
+}
+
 /**
- * Listens and sends until stopped: `tick` starts or ends the helper as the setting says, then sends what waits. Its job
- * status says what keeps a call from being kept: no permission, a full spool, the voice server away.
+ * Listens and sends until stopped. `listen` follows the setting every second in a loop of its own, so Off stops the sound at
+ * once whatever an upload is waiting for; the sending pass runs beside it. The job status says what keeps a call from
+ * being kept: no permission, no microphone, a full spool or disk, the voice server away.
  */
 export function callSound({
   command = helperCommand,
@@ -149,31 +171,60 @@ export function callSound({
   upload?: (batch: CallBatch) => Promise<void>;
 } = {}) {
   const spool = openCallSpool(dir, limit);
-  let helper: Bun.Subprocess<"pipe", "pipe", "inherit"> | undefined;
+  let helper: Helper | undefined;
   let endedAt = Number.NEGATIVE_INFINITY;
   let state: HelperState = "waiting";
-  let isFull = false;
+  /** Why the helper is not running, or its last page was not kept. */
+  let helperTrouble: string | undefined;
+  let pageTrouble: string | undefined;
 
-  const hear = async (proc: Bun.Subprocess<"pipe", "pipe", "inherit">) => {
+  /** Says why in the job status, and once in the log however often it is tried again. */
+  const failHelper = (error: unknown) => {
+    const why = errorOf(error);
+    if (helperTrouble !== why.error) {
+      log("run.error", { ...why, step: "call-sound" });
+    }
+    helperTrouble = why.error;
+  };
+
+  const keep = (startMs: number, bytes: Uint8Array) => {
+    helperTrouble = undefined;
     try {
-      await readCallFrames(proc.stdout, {
+      pageTrouble = spool.add(startMs, bytes)
+        ? undefined
+        : "the calls waiting for the voice server fill their space: new ones are not kept";
+    } catch (error) {
+      // The helper goes on: started again it would only fail again.
+      pageTrouble = `this computer's disk takes no more, new calls are not kept: ${errorOf(error).error}`;
+    }
+  };
+
+  const hear = async (heard: Helper) => {
+    try {
+      await readCallFrames(heard.proc.stdout, {
         page: (startMs, bytes) => {
-          isFull = !spool.add(startMs, bytes);
+          if (!heard.isOff && isOn()) {
+            keep(startMs, bytes);
+          }
         },
         state: (next) => {
           state = next;
         },
       });
     } catch (error) {
-      log("run.error", { ...errorOf(error), step: "call-sound" });
-      proc.kill();
+      failHelper(error);
+      heard.proc.kill();
     }
-    await proc.exited;
+    await heard.proc.exited;
     helper = undefined;
     endedAt = now();
   };
 
-  const start = (cmd: string[]) => {
+  const start = () => {
+    const cmd = command();
+    if (!cmd) {
+      throw new Error("no listener: Life.app is not running Life");
+    }
     // Its input is its life: Life gone or done with it, the input ends and it leaves.
     const proc = Bun.spawn(cmd, {
       env: allowlistEnv(["HOME", "TMPDIR"]),
@@ -181,9 +232,42 @@ export function callSound({
       stdin: "pipe",
       stdout: "pipe",
     });
-    helper = proc;
+    helper = { isOff: false, proc };
     state = "waiting";
-    void hear(proc);
+    void hear(helper);
+  };
+
+  /** Ends the helper's input, and the helper itself when it is still there a moment later. */
+  const turnOff = (off: Helper) => {
+    off.isOff = true;
+    void off.proc.stdin.end();
+    const kill = setTimeout(() => {
+      off.proc.kill("SIGKILL");
+    }, LEAVES_WITHIN_MS);
+    void off.proc.exited.then(() => {
+      clearTimeout(kill);
+    });
+  };
+
+  /** One look at the setting: the helper starts or ends as it says. A setting that can't be read is Off. */
+  const listen = () => {
+    try {
+      if (!isOn()) {
+        helperTrouble = undefined;
+        pageTrouble = undefined;
+        if (helper && !helper.isOff) {
+          turnOff(helper);
+        }
+      } else if (!helper && now() - endedAt >= RESTART_MS) {
+        start();
+      }
+    } catch (error) {
+      failHelper(error);
+      endedAt = now();
+      if (helper && !helper.isOff) {
+        turnOff(helper);
+      }
+    }
   };
 
   const job = supervisedJob({
@@ -191,45 +275,55 @@ export function callSound({
     isQuietWhileFailing: true,
     name: "call-sound",
     run: async () => {
-      const on = isOn();
-      if (!on) {
-        void helper?.stdin.end();
-      } else if (!helper && now() - endedAt >= RESTART_MS) {
-        const cmd = command();
-        if (!cmd) {
-          throw new Error("no listener: Life.app is not running Life");
-        }
-        start(cmd);
+      let sending: unknown;
+      try {
+        await sendCallSound(spool, upload);
+      } catch (error) {
+        sending = error;
       }
-      await sendCallSound(spool, upload);
-      if (on && isFull) {
-        throw new Error(
-          "the calls waiting for the voice server fill their space: new ones are not kept"
-        );
+      const trouble =
+        helperTrouble ??
+        pageTrouble ??
+        (isOn() ? STATE_TROUBLE[state] : undefined);
+      // A call not heard now is lost; one not sent yet waits.
+      if (trouble !== undefined) {
+        throw new Error(trouble);
       }
-      if (on && state === "not-allowed") {
-        throw new Error(
-          "Life can't hear calls: Microphone or Screen Recording is off for Life in System Settings"
-        );
+      if (sending !== undefined) {
+        throw sending;
       }
     },
   });
+  const tick = () => {
+    listen();
+    return job.run();
+  };
   return {
+    /** Both loops, until `signal` (for good without one). */
+    async run(signal?: AbortSignal) {
+      const listening = async () => {
+        while (signal?.aborted !== true) {
+          listen();
+          await Bun.sleep(SECOND);
+        }
+      };
+      const sending = async () => {
+        while (signal?.aborted !== true) {
+          await job.run();
+          await Bun.sleep(EVERY_MS);
+        }
+      };
+      await Promise.all([listening(), sending()]);
+    },
     /** Ends the helper and waits for what it had left to write. */
     async stop() {
-      const last = helper;
+      const last = helper?.proc;
       void last?.stdin.end();
       await last?.exited;
     },
-    tick: () => job.run(),
+    tick,
   };
 }
 
-/** The supervised process (`life call-sound`): one pass every `EVERY_MS`, for good. */
-export async function runCallSound(): Promise<never> {
-  const { tick } = callSound();
-  for (;;) {
-    await tick();
-    await Bun.sleep(EVERY_MS);
-  }
-}
+/** The supervised process (`life call-sound`), for good. */
+export const runCallSound = () => callSound().run();

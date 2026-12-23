@@ -3,7 +3,13 @@ import { existsSync } from "node:fs";
 import { HOUR, iso } from "../core/clock";
 import { sha256Hasher } from "../core/hash";
 import type { LedgerEntry } from "../records/ledger-entry";
-import { readStore, type Store, storeFiles } from "./voice-store";
+import {
+  IS_COMPUTER,
+  readStore,
+  requireCaughtUp,
+  type Store,
+  storeFiles,
+} from "./voice-store";
 import { dbOf } from "./voice-store-db";
 
 // The recorded turns and conversations Life reads from its store of the voice server's feed, and the hearing's marks.
@@ -535,23 +541,67 @@ export const isHeardTurn = (store: Store, jobId: string, turnIndex: number) =>
 /** How far two sources may place the same words apart (their clocks). */
 const SAME_ASK_S = 2;
 
-/** The refs of the turns another source recorded at the same time as this one, within `SAME_ASK_S`: the same words, heard twice. */
+/** Turns `o` another source recorded at the same time as turns `t` of recording `j`, within `SAME_ASK_S`: the same words, heard twice. */
+const TWINS = `turns t
+        join transcription_jobs j on j.id = t.job_id
+        join turns o on o.start_at >= strftime('%Y-%m-%dT%H:%M:%fZ', t.start_at, '-1 hour')
+          and o.start_at <= strftime('%Y-%m-%dT%H:%M:%fZ', coalesce(t.end_at, t.start_at), '+${SAME_ASK_S} seconds')
+          and julianday(coalesce(o.end_at, o.start_at)) >= julianday(t.start_at) - ${SAME_ASK_S} / 86400.0
+        join transcription_jobs k on k.id = o.job_id and k.source_id <> j.source_id`;
+
+/** The refs of one turn's twins (`TWINS`). */
 export const twinTurnRefs = (store: Store, jobId: string, turnIndex: number) =>
   dbOf(store)
     .query<
       { job_id: string; start_at: string; turn_index: number },
       [string, number]
     >(
-      `select o.job_id, o.turn_index, o.start_at from turns t
-        join transcription_jobs j on j.id = t.job_id
-        join turns o on o.start_at >= strftime('%Y-%m-%dT%H:%M:%fZ', t.start_at, '-1 hour')
-          and o.start_at <= strftime('%Y-%m-%dT%H:%M:%fZ', coalesce(t.end_at, t.start_at), '+${SAME_ASK_S} seconds')
-          and julianday(coalesce(o.end_at, o.start_at)) >= julianday(t.start_at) - ${SAME_ASK_S} / 86400.0
-        join transcription_jobs k on k.id = o.job_id and k.source_id <> j.source_id
+      `select o.job_id, o.turn_index, o.start_at from ${TWINS}
         where t.job_id = ? and t.turn_index = ?`
     )
     .all(jobId, turnIndex)
     .map((o) => turnRef(o.job_id, o.turn_index, o.start_at));
+
+/**
+ * The twins between a computer and another source of every turn of these recordings, each with its conversation, whoever
+ * is said to speak and whichever of the two is hidden. While the feed replays, a computer's recording, or one the store
+ * lacks, can't be told apart from one with no twin: it throws.
+ */
+export const computerTwinsOf = (store: Store, jobIds: string[]) =>
+  store.transaction(() => {
+    const db = dbOf(store);
+    const jobs = JSON.stringify([...new Set(jobIds)]);
+    const isUnsure =
+      db
+        .query<unknown, [string]>(
+          `select 1 from json_each(?) w left join transcription_jobs j on j.id = w.value
+            where j.id is null or ${IS_COMPUTER("j.source_id")} limit 1`
+        )
+        .get(jobs) !== null;
+    if (isUnsure) {
+      requireCaughtUp(store);
+    }
+    return db
+      .query<
+        {
+          job: string;
+          turn: number;
+          twinAt: string;
+          twinConversation: string;
+          twinJob: string;
+          twinTurn: number;
+        },
+        [string]
+      >(
+        `select t.job_id as job, t.turn_index as turn, o.job_id as twinJob, o.turn_index as twinTurn,
+          o.start_at as twinAt, o.conversation_id as twinConversation from ${TWINS}
+          where t.job_id in (select value from json_each(?))
+            and (${IS_COMPUTER("j.source_id")} or (${IS_COMPUTER("k.source_id")}
+              and exists (select 1 from transcription_jobs c where ${IS_COMPUTER("c.source_id")}
+                and c.capture_start <= j.capture_end and c.capture_end >= j.capture_start)))`
+      )
+      .all(jobs);
+  });
 /** The people the voice server names in the store's turns: its person id and the name it gave. */
 export function speakers(store: Store) {
   return dbOf(store)

@@ -10,6 +10,9 @@ import ScreenCaptureKit
 @MainActor final class CallCapture {
     enum Failure: Error { case noDisplay, noMicrophone }
 
+    /// Whether his own side is heard; Life's status says so when it is not.
+    private(set) var hasMicrophone = false
+
     private let page: (Data) -> Void
     private let ended: (any Error) -> Void
     private let encoder: OpusEncoder
@@ -60,8 +63,11 @@ import ScreenCaptureKit
     func followMicrophone() {
         guard AVCaptureDevice.default(for: .audio)?.uniqueID != microphoneID else { return }
         microphone?.stopRunning()
-        // None right now: looked for again at the next beat, the computer's side going on.
-        try? openMicrophone()
+        do { try openMicrophone() } catch {
+            // Looked for again at the next beat, the computer's side going on.
+            if hasMicrophone { FileHandle.standardError.write(Data("life-listen: no microphone: \(error)\n".utf8)) }
+            hasMicrophone = false
+        }
     }
 
     /// Ends the capture and hands over what was left.
@@ -105,6 +111,7 @@ import ScreenCaptureKit
         session.startRunning()
         microphone = session
         microphoneID = device.uniqueID
+        hasMicrophone = true
     }
 
     private func add(_ samples: [Float], from side: CallMixer.Side, at time: CMTime) {

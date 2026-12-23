@@ -193,3 +193,71 @@ test("what the Pendant alone heard stays: before the call, and a source with no 
     store.close();
   }
 });
+
+test("the owner's words stay while the computer has only the other person's near them", () => {
+  const call = callOn("2026-10-22", 4);
+  const store = voiceStore();
+  const me = { basis: null, isOwner: true, personId: "p-me", personName: "Me" };
+  const nobody = {
+    basis: null,
+    isOwner: false,
+    personId: null,
+    personName: null,
+  };
+  const mac = (speaker: typeof nobody | typeof me) => {
+    const [job] = call.computer.page.jobs;
+    const turnOf = (
+      i: number,
+      from: number,
+      to: number,
+      who: typeof me | typeof nobody
+    ) => ({
+      conversationId: call.computer.c,
+      endAt: call.iso(to),
+      jobId: "jm-4",
+      speaker: who,
+      startAt: call.iso(from),
+      turnIndex: i,
+    });
+    return pageFixture({
+      conversations: call.computer.page.conversations,
+      jobs: [job],
+      turns: [
+        turnOf(0, 1, 5, nobody),
+        turnOf(1, 6, 12, speaker),
+        turnOf(2, 20, 25, nobody),
+      ].filter((t) => t.turnIndex !== 1 || speaker !== nobody),
+    });
+  };
+  try {
+    apply(
+      store,
+      pageFixture({
+        conversations: call.pendant.page.conversations,
+        jobs: call.pendant.page.jobs,
+        turns: [
+          {
+            ...turnFixture(0, call.iso(6), "p-me", "Me", "pendant-4", true),
+            endAt: call.iso(12),
+            jobId: "jp-4",
+          },
+          {
+            ...turnFixture(1, call.iso(21), null, null, "pendant-4"),
+            endAt: call.iso(26),
+            jobId: "jp-4",
+          },
+        ],
+      }),
+      call.iso(62)
+    );
+    const shown = () =>
+      turnsBetween(store, "pendant-4").map((t) => t.turnIndex);
+    apply(store, mac(nobody), call.iso(63));
+    expect(shown()).toEqual([0]);
+    // The computer has them as his: once is enough.
+    apply(store, mac(me), call.iso(64));
+    expect(shown()).toEqual([]);
+  } finally {
+    store.close();
+  }
+});

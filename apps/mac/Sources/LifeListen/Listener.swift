@@ -14,6 +14,12 @@ import ScreenCaptureKit
     /// He stopped the recording in macOS' own menu: this call is left alone to its end.
     private var isRefused = false
     private var said: ListenFrame.State?
+    /// Why the last capture ended, until one is heard: a failure tried again every second is one log line.
+    private var failure: String?
+    /// The last capture failed for want of a microphone.
+    private var lacksMicrophone = false
+    private var sleep = SleepWatch()
+    private let started = (continuous: ContinuousClock.now, suspending: SuspendingClock.now)
 
     func run() async {
         guard await isAllowed() else {
@@ -42,15 +48,18 @@ import ScreenCaptureKit
 
     private func beat() async {
         gate.see(AudioUses.now(), own: getpid(), at: ProcessInfo.processInfo.systemUptime)
+        let asleep = started.continuous.duration(to: .now) - started.suspending.duration(to: .now)
+        if sleep.sleptSinceLast(asleep: asleep) { await end() }
         if !gate.isCall {
-            isRefused = false
+            (isRefused, lacksMicrophone, failure) = (false, false, nil)
             await end()
         } else if let capture {
             capture.followMicrophone()
         } else if !isRefused {
             await begin()
         }
-        say(capture == nil ? .waiting : .listening)
+        let isMuted = capture.map { !$0.hasMicrophone } ?? lacksMicrophone
+        say(isMuted ? .noMicrophone : capture == nil ? .waiting : .listening)
     }
 
     private func begin() async {
@@ -58,6 +67,7 @@ import ScreenCaptureKit
             let capture = try CallCapture(page: Self.write) { [weak self] in self?.stopped($0) }
             self.capture = capture
             try await capture.start()
+            (lacksMicrophone, failure) = (false, nil)
         } catch { stopped(error) }
     }
 
@@ -70,7 +80,11 @@ import ScreenCaptureKit
     /// A capture that failed or was stopped: what it heard is kept, and the next beat tries again unless he stopped it.
     private func stopped(_ error: any Error) {
         isRefused = (error as? SCStreamError)?.code == .userStopped
-        FileHandle.standardError.write(Data("life-listen: capture ended: \(error)\n".utf8))
+        lacksMicrophone = (error as? CallCapture.Failure) == .noMicrophone
+        if failure != "\(error)" {
+            FileHandle.standardError.write(Data("life-listen: capture ended: \(error)\n".utf8))
+        }
+        failure = "\(error)"
         Task { await end() }
     }
 

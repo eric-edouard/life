@@ -5,6 +5,8 @@ import Foundation
 public enum ListenFrame {
     public enum State: String, CaseIterable, Sendable {
         case listening
+        /// A call, but no microphone opens: the computer's side at most is heard.
+        case noMicrophone = "no-microphone"
         case notAllowed = "not-allowed"
         case waiting
     }

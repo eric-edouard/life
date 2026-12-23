@@ -261,10 +261,16 @@ test("a computer's transcript covers the Pendant's fragment, never the other way
   expect(bought(env.db, mapOf(T, T + 40 * SECOND), PENDANT)).toBe(false);
   await transcribe(world);
   expect(bought(env.db, mapOf(T, T + 40 * SECOND), PENDANT)).toBe(true);
-  // Mostly said before the call: still bought.
-  expect(bought(env.db, mapOf(T - 50 * SECOND, T + 10 * SECOND), PENDANT)).toBe(
-    false
-  );
+  // Any of it said beside the call is still bought: before it, after it, or a second the call never reached.
+  for (const [from, to] of [
+    [-30, 40],
+    [-3, 40],
+    [-1.5, 0.2],
+  ] as const) {
+    expect(
+      bought(env.db, mapOf(T + from * SECOND, T + to * SECOND), PENDANT)
+    ).toBe(false);
+  }
 });
 
 test("the phone's quiet range takes nothing out of a call", async () => {

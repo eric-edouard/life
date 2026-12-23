@@ -1,3 +1,18 @@
+/// Whether the computer slept since the last look. The sound clock stands still in sleep, so a capture that went on across
+/// it would place every later page too early: it is started again instead.
+public struct SleepWatch: Sendable {
+    private var asleep: Duration?
+
+    public init() { /* Nothing seen yet. */  }
+
+    /// `asleep`: how much longer the clock that counts sleep has run than the one that doesn't.
+    public mutating func sleptSinceLast(asleep now: Duration) -> Bool {
+        defer { asleep = now }
+        guard let asleep else { return false }
+        return now - asleep > .seconds(1)
+    }
+}
+
 /// Whether a call is going on, from who uses the microphone and the speakers now: an app that uses both at once is on a
 /// call. A film or music uses the speakers alone and dictation the microphone alone, so neither ever counts.
 public struct CallGate: Sendable {

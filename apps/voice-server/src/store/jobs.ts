@@ -202,8 +202,9 @@ export interface AdmissionRequest extends BlockIdentity {
 }
 export const QUIET_RANGES_FROM = Date.parse("2026-10-10T07:14:59.703Z");
 export const BOUGHT_OVERLAP_MS = 2000;
-// A computer's transcript covers a Pendant's fragment once its words are in and it heard at least half of it: Life
-// hides a Pendant's turn by the same half (`heard_turns`), and what he said before the call is still bought.
+// A computer's transcript covers a Pendant's fragment once its words are in and one computer heard all of it but
+// `BOUGHT_OVERLAP_MS`: a covered fragment's audio is dropped, so what he said beside the call is never lost with it. The
+// call paid for twice is the lesser harm; Life hides the Pendant's copy (`heard_turns`).
 function isCoveredByComputer(
   db: Pick<Db, "all">,
   map: JobMap,
@@ -217,8 +218,11 @@ function isCoveredByComputer(
     where j.state = 'completed' and j.source_id >= 'computer:' and j.source_id < 'computer;'
       and j.capture_start < ${range.end} and j.capture_end > ${range.start}
       and b.value ->> 0 < s.value ->> 1 and s.value ->> 0 < b.value ->> 1
-      and exists (select 1 from turns t where t.job_id = j.id)`);
-  return kept > 0 && (heard?.ms ?? 0) * 2 >= kept;
+      and exists (select 1 from turns t where t.job_id = j.id)
+    group by j.source_id order by ms desc limit 1`);
+  const ms = heard?.ms ?? 0;
+  // The half: of a fragment shorter than what may be left over, some must have been heard too.
+  return ms * 2 >= kept && ms > 0 && kept - ms <= BOUGHT_OVERLAP_MS;
 }
 export function alreadyBought(
   db: Pick<Db, "all">,

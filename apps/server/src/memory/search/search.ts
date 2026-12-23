@@ -45,6 +45,7 @@ import type { DayRange, InstantRange } from "../time/zone-time";
 import { daysMeet, inDays } from "../time/zone-time";
 import { readPassageCandidates } from "../units/passages";
 import { listening } from "../units/sources";
+import { turnsWithDeletedTwin } from "../units/twin-deletions";
 import { chatHits, MAIL_HITS, mailHits } from "./chat-hits";
 import type { IndexRow, UnitRow } from "./index-rows";
 import {
@@ -246,22 +247,27 @@ function matchedLines(
   ];
 }
 
-/** A passage of `search` as it shows: a turn of its span gone whole or cut in drops it, since its words are the voice server's as they were. */
+/** A passage of `search` as it shows: a turn of its span gone whole or cut in, here or in the other recording of that moment (`turnsWithDeletedTwin`), drops it, since its words are the voice server's as they were. */
 export const shownVoiceHitsOf = <
   H extends { firstTurn: number; jobId: string; lastTurn: number },
 >(
   hits: H[],
   d: Deletions = deletionsNow()
-) =>
-  hits.filter((h) => {
+) => {
+  const twinDeleted = turnsWithDeletedTwin(
+    hits.map((h) => h.jobId),
+    d
+  );
+  return hits.filter((h) => {
     for (let i = h.firstTurn; i <= h.lastTurn; i += 1) {
       const ref = `${h.jobId}:${i}`;
-      if (isGone(ref, d) || isCut(ref, d)) {
+      if (isGone(ref, d) || isCut(ref, d) || twinDeleted.has(ref)) {
         return false;
       }
     }
     return true;
   });
+};
 
 /**
  * The voice section of `search`: the voice server's best passages for the words, each under its first turn's ref, which

@@ -120,6 +120,8 @@ and `histories/` never remove a file.
 - A deletion is one `deleted` line in `corrections.jsonl`, never a rewrite of `memory/`.
 - Every read of words goes through `deletedWordsOf`, of a source's messages through `deletedReadOf`. What was read
   from deleted words is gone, never replaced (`isDeleted`).
+- A call the computer and the Pendant both recorded is deleted once: a turn's words are blank when its copy in the other
+  recording, or that copy's unit, is deleted or cut (`turnsWithDeletedTwin`), by time alone, never by `heard_turns`.
 - A send path reads the source raw, as he approved it (`draft-send.ts`).
 - A deletion's matter layers read the SQLite matter index; `matterEventsReachedOf` matches the log's individual
   events by bare or channel-qualified evidence refs, rejected closures, quoted and written words, and `said`.

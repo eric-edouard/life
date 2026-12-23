@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -215,3 +221,106 @@ test("no permission shows as the job's failure, and a frame Life can't read ends
   );
   await expect(read).rejects.toThrow("can't read");
 });
+
+/** A made-up helper that writes a page every 50 ms and will not leave when its input ends; `pid` is its process. */
+const stubbornHelper = (dir: string) => {
+  const file = join(dir, "stubborn.js");
+  writeFileSync(
+    file,
+    `require("node:fs").appendFileSync(${JSON.stringify(join(dir, "pids"))}, process.pid + "\\n");
+     const page = Buffer.from("${pageFrame(0).toString("base64")}", "base64");
+     process.on("SIGTERM", () => {});
+     setInterval(() => process.stdout.write(page), 50);`
+  );
+  return {
+    command: () => [process.execPath, file],
+    pids: () =>
+      readFileSync(join(dir, "pids"), "utf8").trim().split("\n").map(Number),
+  };
+};
+const isAlive = (pid: number) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
+test("Off stops the sound at once, while an upload hangs and though the helper won't leave", async () => {
+  const dir = tmp("life-call-sound-");
+  const at = join(dir, "spool");
+  const helper = stubbornHelper(dir);
+  let on = true;
+  let uploads = 0;
+  const hangs = Promise.withResolvers<void>();
+  // A page left from before, so the first pass is already hanging.
+  openCallSpool(at).add(T, page(1));
+  const stopped = new AbortController();
+  const running = callSound({
+    command: helper.command,
+    dir: at,
+    isOn: () => on,
+    upload: () => {
+      uploads += 1;
+      return hangs.promise;
+    },
+  }).run(stopped.signal);
+  await until(() => files(at).length > 3);
+  expect(uploads).toBe(1);
+  on = false;
+  const kept = files(at).length;
+  const [pid = 0] = helper.pids();
+  expect(isAlive(pid)).toBe(true);
+  await Bun.sleep(500);
+  // It still writes: nothing of it is kept.
+  expect(files(at)).toHaveLength(kept);
+  await until(() => !isAlive(pid));
+  expect(files(at)).toHaveLength(kept);
+  expect(uploads).toBe(1);
+  expect(helper.pids()).toHaveLength(1);
+  stopped.abort();
+  hangs.reject(new Error("over"));
+  void running;
+}, 15_000);
+
+test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "a disk that takes no more shows in the job status and starts no helper again",
+  async () => {
+    const dir = tmp("life-call-sound-");
+    const at = join(dir, "spool");
+    const helper = stubbornHelper(dir);
+    let clock = 0;
+    let on = true;
+    const sound = callSound({
+      command: helper.command,
+      dir: at,
+      isOn: () => on,
+      // Any restart would be due at once.
+      now: () => (clock += 60_000),
+      upload: () => Promise.resolve(),
+    });
+    // No page can be written: what a full disk answers too.
+    chmodSync(at, 0o500);
+    try {
+      let why = "";
+      for (let i = 0; i < 300 && why === ""; i += 1) {
+        const done = await sound.tick();
+        why = done && !done.ok ? String(done.error) : "";
+        await Bun.sleep(20);
+      }
+      expect(why).toContain("disk takes no more");
+      for (let i = 0; i < 5; i += 1) {
+        await sound.tick();
+        await Bun.sleep(50);
+      }
+      expect(helper.pids()).toHaveLength(1);
+      expect(files(at)).toEqual([]);
+    } finally {
+      chmodSync(at, 0o700);
+      on = false;
+      await sound.tick();
+      await until(() => !isAlive(helper.pids()[0] ?? 0));
+    }
+  },
+  15_000
+);

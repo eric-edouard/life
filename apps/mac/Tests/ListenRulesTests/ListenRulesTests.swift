@@ -39,6 +39,14 @@ import Testing
         #expect(!gate.isCall)
     }
 
+    @Test func onlyASleepSinceTheLastLookStartsTheCaptureAgain() {
+        var watch = SleepWatch()
+        #expect(!watch.sleptSinceLast(asleep: .seconds(40)))
+        #expect(!watch.sleptSinceLast(asleep: .seconds(40)))
+        #expect(watch.sleptSinceLast(asleep: .seconds(3640)))
+        #expect(!watch.sleptSinceLast(asleep: .seconds(3640)))
+    }
+
     @Test func bothSidesAreOneTrackPlacedByWhenTheyWereHeard() {
         var mixer = CallMixer(start: 100)
         mixer.add([Float](repeating: 0.25, count: 640), from: .computer, at: 100)
