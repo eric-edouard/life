@@ -438,6 +438,7 @@ test("case-8-weekly-unknown-and-expired-reset: weekly limit, unknown reset, and 
   expect(expired.askLife.status).toBeUndefined();
   expect(expired.agents.status).toBeUndefined();
   expect(expired.backup).toBe("Claude · Claude Sonnet 5.5");
+  expect(expired.backupInstanceId).toBe("claudeAgent");
 
   // 3. Unknown reset: memory reserve pause without resetsAt, and thread usage_limit without reset time
   using unreadReset = spyOn(PROVIDERS.codex, "quota").mockResolvedValue({
@@ -574,6 +575,7 @@ test("two accounts of one provider keep their own usage, memory's stays apart, a
     "read_settings_ai_accounts",
     readAIAccountsOverview({
       catalog: baseCatalog({
+        backup: { instanceId: "claude_2", model: "claude-sonnet-5-5" },
         planUsages: [
           {
             ...usage("claudeAgent", 90, "2026-12-21T22:00:00Z"),

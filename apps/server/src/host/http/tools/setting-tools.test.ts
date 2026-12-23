@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
+import { join } from "node:path";
 
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import { insideDataTagOf } from "../../../core/data-tag";
 import { rowsOf } from "../../../core/jsonl";
+import { OWNER_DATA_DIR } from "../../../core/paths";
 import { readSettings, SETTINGS, writeSettings } from "../../../core/settings";
 import { OwnerChange } from "../../../records/owner-change";
 import {
@@ -134,6 +136,42 @@ test("settings-reads-budget: read_settings stays under the reads server's 30 KB 
 
   const one = JSON.parse(await callReads({ key: "budget.monthlyUsd" }));
   expect(one.settings[0].info?.title).toBe("Monthly limit");
+});
+
+test("ai-by-project-names: only his phone reads the names AI by project picks from, a finished project only while it holds a choice", async () => {
+  const dir = join(OWNER_DATA_DIR, "truth", "projects");
+  const files = ["zz-done", "zz-set", "zz-open"].map((id) =>
+    join(dir, `${id}.md`)
+  );
+  for (const [i, status] of ["done", "done", "waiting"].entries()) {
+    const id = ["zz-done", "zz-set", "zz-open"][i];
+    await Bun.write(
+      files[i] ?? "",
+      `---\nid: ${id}\nname: The ${id}\nschemaVersion: 1\nstatus: ${status}\narea: home\n---\n`
+    );
+  }
+  try {
+    writeSettings(SETTINGS, {
+      ...BEFORE,
+      agentService: {
+        ...BEFORE.agentService,
+        scopes: { "project:zz-set": { allowed: ["codex"] } },
+      },
+    });
+    const read = async (bearer: string, args: object) =>
+      JSON.parse((await call(bearer, "read_settings", args)).text)
+        .agentScopes as { id: string; name: string }[] | undefined;
+    const names = await read(await his(), {});
+    expect(names?.filter((s) => s.id.startsWith("project:zz-"))).toEqual([
+      { area: "area:home", id: "project:zz-open", name: "The zz-open" },
+      { area: "area:home", id: "project:zz-set", name: "The zz-set" },
+    ]);
+    expect(await read(await his(), { section: "agents" })).toEqual(names);
+    expect(await read(await his(), { section: "ai" })).toBeUndefined();
+    expect(await read(await token(), {})).toBeUndefined();
+  } finally {
+    await Promise.all(files.map((f) => rm(f, { force: true })));
+  }
 });
 
 test("settings-non-phone-cannot-confirm: only verified phone tokens may omit words or assert confirmation", async () => {

@@ -422,6 +422,8 @@ public struct AIAccountsOverview: Decodable, Sendable, Equatable {
     public let askLife: AskLife
     public let agents: Agents
     public let backup: String?
+    /// The backup's own account, a row of `accounts`; nil when none is chosen, or from a computer that names it alone.
+    public let backupInstanceId: String?
     /// Each signed-in account's plan usage; nil before T3 is read.
     public let accounts: [AccountPlanUsage]?
 }
@@ -433,6 +435,8 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     public let aiOverview: AIAccountsOverview?
     public let automation: Automation?
     public let yesterday: YesterdayNotifications?
+    /// His areas and projects, which AI by project picks from; nil from a computer that sends no names.
+    public let agentScopes: [AgentScopeName]?
 
     public struct Section: Decodable, Hashable, Sendable, Identifiable {
         public let id: String
@@ -486,7 +490,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
 
     private enum CodingKeys: String, CodingKey {
         case version, aiOverview, sections, settings, macSteps, macStepWords, pairedApps, connectorAddress, profile,
-            hostPower, hostUnlock, automation, yesterday, setupSteps, openPairingExpiresAt,
+            hostPower, hostUnlock, automation, yesterday, setupSteps, agentScopes, openPairingExpiresAt,
             lockedPairingExpiresAt, usedPairingExpiresAt
     }
 
@@ -496,6 +500,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         aiOverview = try c.decodeIfPresent(AIAccountsOverview.self, forKey: .aiOverview)
         automation = try c.decodeIfPresent(Automation.self, forKey: .automation)
         yesterday = try c.decodeIfPresent(YesterdayNotifications.self, forKey: .yesterday)
+        agentScopes = try c.decodeIfPresent([AgentScopeName].self, forKey: .agentScopes)
         sections = try c.decode([Section].self, forKey: .sections)
         macSteps = try c.decodeIfPresent([MacStep].self, forKey: .macSteps) ?? []
         setupSteps = try c.decodeIfPresent([ListedSetupStep].self, forKey: .setupSteps)

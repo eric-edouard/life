@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 import { notDone } from "../../../core/refused";
+import { settings } from "../../../core/settings";
+import { readAgentScopeNames } from "../../../memory/identity/read-truth";
 import {
   SettingChange,
   settingDefinitionOf,
@@ -28,10 +30,19 @@ export const READ_SETTINGS = connectorTool({
     if (q.section === "notifications" && caller.isHisPhone === true) {
       return { ...view, yesterday: await readYesterdayNotifications() };
     }
+    // The names AI by project picks from, for his own screen alone; every other reader has his areas and projects already.
+    const scopes = settings().agentService?.scopes ?? {};
+    const names =
+      caller.isHisPhone === true &&
+      q.key === undefined &&
+      (q.section ?? "agents") === "agents"
+        ? readAgentScopeNames(Object.keys(scopes))
+        : undefined;
+    const agentScopes = names === undefined ? {} : { agentScopes: names };
     if (!caller.isBudgeted || q.key !== undefined) {
       return q.key === undefined && q.section === undefined
-        ? { ...view, setupSteps: await readSetupSteps() }
-        : view;
+        ? { ...view, ...agentScopes, setupSteps: await readSetupSteps() }
+        : { ...view, ...agentScopes };
     }
     const { aiOverview, profile, ...rest } = view;
     // Each account's plan usage stays on the section reads, so the whole read fits.

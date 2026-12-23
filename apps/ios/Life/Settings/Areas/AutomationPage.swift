@@ -9,6 +9,7 @@ struct AutomationPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(ReadStore<InstructionsView>.self) private var instructionsRead
+    @Environment(HostUpdates.self) private var hostUpdates: HostUpdates?
     @Environment(OutsideThreadDoor.self) private var door
     @State private var pending: Automation.Level?
     /// One change at a time, Undo included.
@@ -58,8 +59,10 @@ struct AutomationPage: View {
                     .appears()
                 }
                 if automation?.needsTodoApp == true {
-                    SettingsRowButton(title: "Add a to-do app", detail: "Life can’t add to-dos without one") {
-                        if let list = view?.setting("todoList") { door.openSetting(list) }
+                    let list = view?.setting(TodoApp.key)
+                    let missing = TodoApp.missing(list?.value, isWindows: hostUpdates?.status?.platform == .windows)
+                    SettingsRowButton(title: missing.title, detail: missing.detail) {
+                        if let list { door.openSetting(list) }
                     }
                 }
                 SettingsFailure(text: failure)
