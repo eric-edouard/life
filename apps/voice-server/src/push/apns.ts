@@ -61,9 +61,9 @@ export function pusherFor(config: PushConfig, transport?: Transport): Pusher {
 // answered and its number of requests, and the token's first characters;
 // `apns.failed` when no answer came; `apns.skipped` without a token, so it sends nothing. A
 // token APNs calls dead (410: the app was removed; or BadDeviceToken) is dropped independently,
-// without disturbing the owner's other paired devices. Never throws. `sent` as soon as one device's push is taken, the
-// others still going (Life waits 2 s for a `thread.heard`, and a slow Google must not hold the iPhone's yes); else the
-// reason none was (`no_token`, `not_for_android` when only Android phones are paired and none takes this kind, Apple's
+// without disturbing the owner's other paired devices. Never throws. `sent` once every iPhone's push is answered and one was
+// taken, Google's still going (Life waits 2 s for a `thread.heard`, sent before its answer, which must come after it on the
+// iPhone too); with no yes from Apple, Google's counts; else the reason none was (`no_token`, `not_for_android` when only Android phones are paired and none takes this kind, Apple's
 // or Google's, or `failed`).
 export async function sendPush(
   db: Db,
@@ -88,24 +88,25 @@ export async function sendPush(
     if (tokens.length === 0) {
       return { reason: "excepted", sent: false };
     }
-    const sending = tokens.map((pushToken) =>
-      sendPushToToken(db, pusher, pushToken, push, baseLogged)
+    const sendTo = (some: string[]) =>
+      Promise.all(
+        some.map((pushToken) =>
+          sendPushToToken(db, pusher, pushToken, push, baseLogged)
+        )
+      );
+    const google = sendTo(tokens.filter((token) => GOOGLE_TOKEN.test(token)));
+    // Not waited for below when an iPhone took it: its failure then is nobody's.
+    google.catch(() => undefined);
+    const apple = await sendTo(
+      tokens.filter((token) => !GOOGLE_TOKEN.test(token))
     );
-    const isTaken = await Promise.any(
-      sending.map(async (one) => {
-        if (!(await one).sent) {
-          throw new Error("not taken");
-        }
-      })
-    ).then(
-      () => true,
-      () => false
-    );
-    if (isTaken) {
+    const results = apple.some((r) => r.sent)
+      ? apple
+      : [...apple, ...(await google)];
+    if (results.some((r) => r.sent)) {
       return { sent: true };
     }
-    const [first] = await Promise.all(sending);
-    return { reason: first?.reason ?? "failed", sent: false };
+    return { reason: results[0]?.reason ?? "failed", sent: false };
   } catch (error) {
     record(db, "apns.failed", { ...baseLogged, error: String(error) });
     return { reason: "failed", sent: false };
