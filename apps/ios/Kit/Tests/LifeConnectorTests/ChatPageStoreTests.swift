@@ -117,6 +117,21 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(page.messages.isEmpty)
 }
 
+/// He writes to Ben on WhatsApp and picks Telegram, quiet for months, with none of its messages read yet: his send still
+/// says what he had seen there, or it could never go.
+@Test @MainActor func aQuieterChatOfAMergedPageHasItsNewest() async throws {
+    let life = FakeLife()
+    let text = try edited("read_messaging_chat_page_person") { page in
+        page["messages"] = (page["messages"] as? [[String: Any]])?.filter { ($0["chat"] as? String) == ben.description }
+    }
+    life.paged = { _ in text }
+    let page = quietMessaging(life).page(.person("person:ben"))
+    await page.open()
+    #expect(!page.messages.isEmpty && page.messages.allSatisfy { $0.chat == ben })
+    #expect(page.newest(in: telegram) == msg(7, in: telegram))
+    #expect(page.newest(in: ben) == page.messages.last?.id)
+}
+
 /// A late answer for a page no longer open applies nothing.
 @Test @MainActor func aLatePageAnswerAppliesNothing() async throws {
     let life = FakeLife()

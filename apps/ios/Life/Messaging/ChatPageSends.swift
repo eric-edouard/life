@@ -28,7 +28,7 @@ struct ChatPageSends: View {
                 let joins: Bool = one.id != sends.outgoing.first?.id || continuesRun(one.card.draft.channel)
                 outgoing(one, joins: joins)
                     .padding(.top, joins ? Metrics.Spacing.optical : Metrics.Spacing.row)
-                    .transition(.identity)
+                    .appears(Self.launchThenGone, reduced: Self.fadeThenGone)
             }
             ForEach(slots) { slot in
                 let joins: Bool =
@@ -40,6 +40,7 @@ struct ChatPageSends: View {
             }
         }
         .motion(Motion.turn, value: slots.map(\.pose))
+        .motion(Motion.turn, value: sends.launched)
         // An edited message's words landed: his edit stands in for them no more.
         .onChange(of: editedTexts, initial: true) { _, texts in sends.shown(texts: texts) }
     }
@@ -62,6 +63,8 @@ struct ChatPageSends: View {
         removal: .scale(scale: 0.9, anchor: .bottomTrailing).combined(with: .opacity).animation(Motion.leave))
     /// Sent, its messages took its place: nothing of it fades over them.
     private static let launchThenGone = AnyTransition.asymmetric(insertion: rises, removal: .identity)
+    /// The same under Reduce Motion: it fades in where it stands.
+    private static let fadeThenGone = AnyTransition.asymmetric(insertion: Motion.fade, removal: .identity)
     private static let rises = AnyTransition(BubbleRise()).animation(Motion.turn)
 
     /// The drafts he sent from here that the page no longer lists, its open drafts in their order (each network's on a

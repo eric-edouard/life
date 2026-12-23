@@ -43,12 +43,15 @@ struct SendKey: View {
                 Menu {
                     ComposerNetworkPicker(network: network)
                 } label: {
-                    face
+                    face.wearsNetwork(network.into.source).contentShape(.rect)
                 } primaryAction: {
-                    press()
+                    if isLit { press() }
                 }
+                // Open even while this app can't send: another one may.
+                .disabled(dictation.isSending || dictation.phase == .writing)
                 .menuStyle(.button)
                 .menuOrder(.fixed)
+                .accessibilityHint(isLit ? "" : "Not ready to send")
                 .accessibilityValue("With \(NetworkName.name(network.into.source))")
                 .accessibilityActions {
                     ForEach(network.chats.filter { $0 != network.into }, id: \.self) { chat in
@@ -56,11 +59,10 @@ struct SendKey: View {
                     }
                 }
             } else {
-                Button(action: press) { face }
+                Button(action: press) { face }.disabled(!isLit || dictation.isSending)
             }
         }
         .buttonStyle(.plain)
-        .disabled(!isLit || dictation.isSending)
         .accessibilityLabel(act.label)
     }
 
@@ -95,7 +97,6 @@ struct SendKey: View {
         .frame(
             width: width ?? (isCard ? Metrics.Dictation.cardDiscMin : Metrics.tapTarget), height: Metrics.tapTarget
         )
-        .wearsNetwork(network?.into.source)
         .contentShape(.rect)
     }
 

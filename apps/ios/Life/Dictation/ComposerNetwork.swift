@@ -32,23 +32,20 @@ struct ComposerNetworkPicker: View {
 extension View {
     /// The app's mark over Send's lower right corner, a thin gap cut around it instead of a ring (the no-borders rule).
     /// It stays inside Send's 44 pt target.
-    func wearsNetwork(_ network: String?) -> some View {
+    func wearsNetwork(_ network: String) -> some View {
         let corner: CGFloat = (Metrics.tapTarget - Metrics.Chat.badge) / 2 - 1
         let hole: CGFloat = Metrics.Chat.badge + Metrics.Spacing.xs
         return mask {
             Rectangle().overlay {
-                if network != nil {
-                    Circle().frame(width: hole, height: hole).offset(x: corner, y: corner).blendMode(.destinationOut)
-                }
+                Circle().frame(width: hole, height: hole).offset(x: corner, y: corner).blendMode(.destinationOut)
             }
             .compositingGroup()
         }
         .overlay {
-            if let network {
-                NetworkMark(network: network, size: Metrics.Chat.badge)
-                    .id(network).transition(Motion.fade)
-                    .offset(x: corner, y: corner)
+            ZStack {
+                NetworkMark(network: network, size: Metrics.Chat.badge).id(network).transition(Motion.fade)
             }
+            .offset(x: corner, y: corner)
         }
         .motion(Motion.standard, value: network)
     }

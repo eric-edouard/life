@@ -242,13 +242,14 @@ struct ChatComposer: View {
 
     private var reply: DraftReply { DraftReply(life: life, target: target) }
 
-    /// Send's place while he has nothing here: a draft from Life. With one open, its own row has the sparkle.
+    /// Send's place while he has nothing here: a draft from Life. With one open, its own row has the sparkle. Once he has
+    /// something Send stands there, ready or not, so he can always pick another app on it.
     private var sparkle: ComposerSparkle {
         let hasDraft = !reply.openDrafts.isEmpty
         let canDraft = reply.chat != nil && !reply.isDrafting && !hasDraft && !life.isOutOfReach
         return ComposerSparkle(
             label: DraftReplyAsk.words, isShown: draftEdit == nil && slot.isEmpty && !hasDraft,
-            holdsSlot: !hasDraft || draftEdit != nil, act: canDraft ? { reply.start() } : nil)
+            holdsSlot: !hasDraft || draftEdit != nil || !slot.isEmpty, act: canDraft ? { reply.start() } : nil)
     }
 
     /// "Shorter", "Warmer": the change he would have written, sent at once.

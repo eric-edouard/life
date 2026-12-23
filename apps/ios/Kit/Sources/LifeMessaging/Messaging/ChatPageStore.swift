@@ -228,8 +228,12 @@ public final class ChatPageStore {
         return ids.firstIndex(of: id).map { ids.count - $0 - 1 } ?? 0
     }
 
-    /// The newest message of `chat` drawn: what a send into it has seen up to.
-    public func newest(in chat: ChatRef) -> MessageRef? { shown.last { $0.message.chat == chat }?.message.id }
+    /// The newest message of `chat` drawn: what a send into it has seen up to. On a merged page none of a quieter chat's
+    /// may be read yet: then its last one, as the page names it.
+    public func newest(in chat: ChatRef) -> MessageRef? {
+        shown.last { $0.message.chat == chat }?.message.id
+            ?? read.value?.chat.merged?.first { $0.ref == chat }?.last.id
+    }
 
     /// The other messages drawn stamped in `id`'s second, as refs: a typed card's `sameSecond`.
     public func sameSecond(as id: MessageRef) -> [String] {
