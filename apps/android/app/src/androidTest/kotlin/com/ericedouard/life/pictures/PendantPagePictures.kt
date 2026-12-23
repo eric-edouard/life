@@ -126,7 +126,7 @@ class PendantPagePictures : Pictures() {
             val activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).single() as MainActivity
             ViewModelProvider(activity)[App::class.java].pages.open(WidgetPage)
         }
-        see("Bring it within")
+        see("Widget")
     }
 
     private object WidgetPage : Page {
