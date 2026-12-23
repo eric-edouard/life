@@ -444,7 +444,11 @@ export const OVERVIEW_READS = {
       ? (await hostPlatform.screenAccess.read()).screen_recording === "done"
       : true,
   engines: readReadyEngines,
-  power: () => hostPlatform.power.read(),
+  /** Whose hold it is, read with whether there is one: apart, a hold just lifted would be blamed on another app. */
+  power: async () => {
+    const isLifes = isHeldByLife();
+    return { ...(await hostPlatform.power.read()), isHeldByLife: isLifes };
+  },
   credits: async () => {
     const engine = readEngine();
     return engine === "openrouter"
@@ -726,7 +730,6 @@ export function createOverview(
       ...catalogNow(),
       ...(engines && { engines }),
       host,
-      isHeldByLife: isHeldByLife(),
       ...(isScreenAllowed !== undefined && { isScreenAllowed }),
       ...(power && { power }),
       settings: saved,

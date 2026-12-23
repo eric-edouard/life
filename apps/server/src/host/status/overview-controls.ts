@@ -31,7 +31,7 @@ import type {
 } from "../platform/host-platform-contract";
 import { neverSleepOf } from "../platform/never-sleep";
 import { changeSetting } from "../settings/settings-gate";
-import { dayWordsOf, onThisComputer } from "./overview-words";
+import { momentOf, onThisComputer } from "./overview-words";
 
 // The settings on the panels of Life's window (`plan/2026-12-23-overview-controls.md`): the phone controls how Life treats
 // the owner, the computer what Life reads and runs on. One table makes both what a panel shows and what a press saves, so
@@ -67,11 +67,10 @@ export interface ControlsRead {
     HostPlatform,
     "callListener" | "computerWord" | "readsScreenWords"
   >;
-  /** Whether what keeps it awake, if anything, is Life's own hold. */
-  isHeldByLife?: boolean;
   /** Whether macOS lets Life see the screen; always so on Windows. */
   isScreenAllowed?: boolean;
-  power?: PowerNow;
+  /** With whose hold keeps it awake, where that was read. */
+  power?: PowerNow & { isHeldByLife?: boolean };
   settings: Settings;
 }
 
@@ -219,11 +218,7 @@ function switchOf({
   };
 }
 
-function sleepOf({
-  isHeldByLife,
-  power,
-  settings: now,
-}: ControlsRead): Control[] {
+function sleepOf({ power, settings: now }: ControlsRead): Control[] {
   // Unread, what holds now can't be said, nor what choosing Never needs.
   if (!power) {
     return [];
@@ -254,7 +249,7 @@ function sleepOf({
     needsGrant: "Never isn’t finished: this Mac still asks for your password.",
     // Life lifts its own hold a moment after the choice: until then it is no other app's.
     off:
-      power.isHeld && isHeldByLife === false
+      power.isHeld && power.isHeldByLife === false
         ? "Another app keeps it awake now."
         : null,
     on: null,
@@ -516,10 +511,8 @@ export const appControlsOf = ({
   apps.map(({ client, name, usedAt }) => {
     // Two under one name are told apart by when each was last used.
     const isTwin = apps.some((a) => a.client !== client && a.name === name);
-    const day = dayWordsOf(usedAt.toISOString(), clock());
-    const used = /^(To|Yester)day$/u.test(day)
-      ? `Last used ${day.toLowerCase()}`
-      : `Last used ${day}`;
+    const at = momentOf(usedAt.toISOString(), clock());
+    const used = `Last used ${at.replace(/^(?:To|Yester)day/u, (day) => day.toLowerCase())}`;
     return {
       ...plain({
         choices: [

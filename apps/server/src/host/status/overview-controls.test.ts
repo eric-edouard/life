@@ -300,7 +300,7 @@ test("overview-disconnect: an app goes after a yes, told from its twin by its da
       "app:app-3",
     ]);
     const [first, second, alone] = shown;
-    expect(first?.detail).toBe("Last used today.");
+    expect(first?.detail).toMatch(/^Last used today at \d+:\d\d\.$/u);
     expect(second?.detail).toMatch(/^Last used \d/u);
     expect(second?.choices[0]?.confirm?.words).toStartWith("Last used ");
     expect(alone?.detail).toBeNull();
@@ -370,7 +370,12 @@ test("overview-sleep-own-hold: another app is named only when the hold isn't Lif
   setSettings({ host: { neverSleep: false } });
   const said = (isHeldByLife?: boolean) =>
     computerControlsOf(
-      read({ ...(isHeldByLife !== undefined && { isHeldByLife }) })
+      read({
+        power: {
+          ...awake,
+          ...(isHeldByLife !== undefined && { isHeldByLife }),
+        },
+      })
     )[0]?.detail;
   expect([said(true), said()]).toEqual([null, null]);
   expect(said(false)).toBe("Another app keeps it awake now.");
