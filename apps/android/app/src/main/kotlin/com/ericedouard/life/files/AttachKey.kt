@@ -109,7 +109,7 @@ fun AttachKey(app: App, subject: String) {
 /** The app's window as he sees it, the keyboard left out: it is a window of its own. */
 private suspend fun drawTo(file: File, window: Window): Boolean {
     val picture = createBitmap(window.decorView.width, window.decorView.height)
-    val isDrawn = suspendCoroutine { drawn -> PixelCopy.request(window, picture, { drawn.resume(it == PixelCopy.SUCCESS) }, Handler(Looper.getMainLooper())) }
+    val isDrawn = suspendCoroutine<Boolean> { drawn -> PixelCopy.request(window, picture, { drawn.resume(it == PixelCopy.SUCCESS) }, Handler(Looper.getMainLooper())) }
     return isDrawn && withContext(Dispatchers.IO) {
         try {
             file.parentFile?.mkdirs()

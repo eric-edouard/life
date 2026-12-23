@@ -137,7 +137,7 @@ private fun OtherFile(app: App, file: ThreadFile, copy: File) {
         Icon(painterResource(R.drawable.ic_doc), contentDescription = null, Modifier.size(48.dp), tint = brand.muted)
         BasicText(file.name, style = heading(brand.ink))
         BasicText(Formatter.formatShortFileSize(context, copy.length()), style = small(brand.muted))
-        Pill("Open", primary = true) { handed.open()?.let(app.toasts::say) }
+        Pill("Open", primary = true) { handed.open()?.let { app.toasts.say(it) } }
     }
 }
 
