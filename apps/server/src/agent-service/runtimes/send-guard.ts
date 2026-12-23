@@ -11,6 +11,7 @@ import { isOtherOpenRouterModel } from "../../core/model-selection";
 import { changesOf } from "../../core/session-exchanges";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
 import { briefText } from "../../models/prompt-parts";
+import { NETWORKS } from "../../sources/shared/networks";
 import { AGENT_TOOL_PREFIX, CONNECTOR_TOOL } from "./tool-results";
 
 /** A tool call as the guard reads it (`send-guard-hook.ts` maps T3's call to it): a shell's is `Bash`. */
@@ -30,10 +31,20 @@ export interface SendFacts {
 /** The environment variable that carries `SendFacts` to the guard outside the agent service's process (the hook). */
 export const SEND_FACTS_ENV = "LIFE_SEND_FACTS";
 
-const MESSAGING_SITES =
-  /\b(web\.whatsapp\.com|wa\.me|messenger\.com|instagram\.com\/direct|mail\.google\.com|linkedin\.com\/messaging|web\.telegram\.org|line\.me|chat\.line\.biz)/i;
-const MESSAGING_APPS =
-  /\b(Messages|WhatsApp|Mail|Telegram|LINE|Beeper|Signal|Messenger)\b/;
+const GUARDED = NETWORKS.map((n) => n.guard);
+/** The message pages and the apps an agent never opens or drives: each network's own (`NETWORKS`), then the rest. */
+export const MESSAGING_SITES = new RegExp(
+  `\\b(${[
+    ...GUARDED.flatMap((g): readonly string[] => g.sites),
+    "mail.google.com",
+  ]
+    .map((site) => site.replaceAll(".", "\\."))
+    .join("|")})`,
+  "i"
+);
+export const MESSAGING_APPS = new RegExp(
+  `\\b(${[...GUARDED.flatMap((g): readonly string[] => g.apps), "Messages", "Mail", "Beeper", "Signal"].join("|")})\\b`
+);
 const COMPUTER_USE = /computer.?use/i;
 const AGENT_DESKTOP = /\bagent-desktop\b/;
 const SEND_TOOL = /(^|_)(send|reply|forward)(_|$)/i;

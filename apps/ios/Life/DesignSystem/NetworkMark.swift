@@ -1,4 +1,5 @@
 import LifeUI
+import LifeWire
 import SwiftUI
 import WidgetKit
 
@@ -12,9 +13,7 @@ struct NetworkMark: View {
 
     init(network: String?, size: CGFloat = 16) { (self.network, self.size) = (network?.lowercased(), size) }
 
-    private static let ownMarks: Set = [
-        "whatsapp", "imessage", "messenger", "instagram", "linkedin", "telegram", "line",
-    ]
+    private static let ownMarks = Set(BridgedNetworks.names.keys).union(["imessage"])
 
     var body: some View {
         Group {

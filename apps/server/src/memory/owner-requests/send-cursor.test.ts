@@ -89,6 +89,7 @@ function fakeChat(name: "imessage" | "line", chat: string) {
         reply: true,
       }),
     },
+    onMap: false,
     silentAfter: 0,
     view: [],
   } as unknown as Descriptor;

@@ -428,6 +428,7 @@ const chatReading = (read: () => SourceEvent[]) =>
     label: "WhatsApp",
     name: "whatsapp",
     read,
+    onMap: false,
     silentAfter: 1,
   }) as unknown as Descriptor;
 

@@ -63,45 +63,22 @@ const textOf = (value: unknown) => (typeof value === "string" ? value : "");
 export const isFailedLine = (line: Line) =>
   line.level === "error" || line.ok === false;
 
-/** A source where the map has no name for it, or not one that reads well after "read". */
-const SOURCE_NAMES: Record<string, string> = {
-  agent: "your coding sessions",
-  "apple-health": "your health data",
+/** What Life reads that is no source of its own. */
+const OTHER_READS: Record<string, string> = {
   contacts: "your contacts",
-  git: "your code",
   "google accounts": "your Google accounts",
   "google contacts": "your Google contacts",
   "openrouter credits": "your OpenRouter credit",
-  phone: "your calls",
-  photos: "your photos",
-  screen: "your screen time",
-  "told-life": "what you told Life",
-  voice: "your recordings",
 };
+const sourceNamed = (source: unknown) => SOURCES.find((s) => s.name === source);
 export const sourceNameOf = (source: unknown) =>
-  SOURCE_NAMES[textOf(source)] ??
+  OTHER_READS[textOf(source)] ??
+  sourceNamed(source)?.activity?.name ??
   MAP_SOURCES.find((s) => s.id === source)?.name ??
   "a source";
 
 const isHidden = (line: Line, { hidden }: ActivityNames) =>
   hidden.includes(textOf(line.source));
-
-/** What one unit of a source is, saved. The rest are said by the source: "Saved your calls". */
-const SAVED_NOUN: Record<string, string> = {
-  agent: "coding session",
-  gmail: "Gmail conversation",
-  imessage: "iMessage conversation",
-  instagram: "Instagram conversation",
-  line: "LINE conversation",
-  linkedin: "LinkedIn conversation",
-  mail: "Mail conversation",
-  messenger: "Messenger conversation",
-  notes: "note",
-  telegram: "Telegram conversation",
-  whatsapp: "WhatsApp conversation",
-  chatgpt: "ChatGPT conversation",
-  claude: "Claude conversation",
-};
 
 const savedOf: Word = (line, names) => {
   const units = Array.isArray(line.units)
@@ -114,14 +91,15 @@ const savedOf: Word = (line, names) => {
     units.length === 1
       ? `${verb} ${/^[aeio]/i.test(noun) ? "an" : "a"} ${noun}`
       : `${verb} ${countWordsOf(units.length, noun)}`;
-  if (SOURCES.find((s) => s.name === line.source)?.kind === "voice") {
+  if (sourceNamed(line.source)?.kind === "voice") {
     return {
       isAlone: true,
       opens: units,
       words: some("Recorded", "conversation"),
     };
   }
-  const noun = SAVED_NOUN[textOf(line.source)];
+  // None: said by the source itself, "Saved your calls".
+  const noun = sourceNamed(line.source)?.activity?.saved;
   return {
     opens: units,
     words:

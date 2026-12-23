@@ -5,6 +5,8 @@ import type { GuardedCall } from "./send-guard";
 import {
   agentActOf,
   delegationRefusalOf,
+  MESSAGING_APPS,
+  MESSAGING_SITES,
   programsOf,
   READS_THREAD,
   readsRefusalOf,
@@ -560,4 +562,23 @@ test("a task delegated under a scope that limits its recipients names one of the
     delegationRefusalOf("mcp__t3-code__task_status", {}, ["codex"])
   ).toBeUndefined();
   expect(delegationRefusalOf("Bash", to("pi"), ["codex"])).toBeUndefined();
+});
+
+test("send-guard-patterns-whole: the two patterns built from the networks are exactly the ones guarded, bounds, dots and case included", () => {
+  /** A pattern with its alternatives in one order. */
+  const sorted = ({ flags, source }: RegExp) => [
+    source.replace(/\((.+)\)/, (_, all: string) =>
+      all.split("|").toSorted().join("|")
+    ),
+    flags,
+  ];
+  expect(sorted(MESSAGING_SITES)).toEqual(
+    sorted(
+      /\b(web\.whatsapp\.com|wa\.me|messenger\.com|instagram\.com\/direct|mail\.google\.com|linkedin\.com\/messaging|web\.telegram\.org|line\.me|chat\.line\.biz)/i
+    )
+  );
+  // Instagram's and LinkedIn's apps are not guarded: issue #4820, the owner's to decide.
+  expect(sorted(MESSAGING_APPS)).toEqual(
+    sorted(/\b(Messages|WhatsApp|Mail|Telegram|LINE|Beeper|Signal|Messenger)\b/)
+  );
 });

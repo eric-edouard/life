@@ -41,6 +41,7 @@ const replaySourceOf = (list: SourceEvent[], cap?: number): ListenedSource => ({
   label: "whatsapp",
   name: "whatsapp",
   read: (since: Date) => list.filter((e) => e.at >= since.toISOString()),
+  onMap: false,
   silentAfter: 0,
 });
 
@@ -73,6 +74,7 @@ test("fallbackSince zero-end replay delivers replayed rows, does not loop on nex
     name: "whatsapp",
     read: (s: Date) =>
       [...replayed, ...live].filter((e) => e.at >= s.toISOString()),
+    onMap: false,
     silentAfter: 0,
   };
 
