@@ -323,7 +323,8 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
     // Life's own words when the Mac's disk is full or his chat can't take it; nothing for a minute reads as a dropped
     // connection.
     let full = MCPError.failed("The Mac’s disk is full.")
-    for (status, error) in [(507, full), (422, full), (408, .streamDropped)] {
+    let old = MCPError.failed("Update Life on your computer to send files over 25 MB.")
+    for (status, error) in [(507, full), (422, full), (413, old), (408, .streamDropped)] {
         let refusing = newHost()
         let refused = client(host: refusing) { _ in
             Reply(status: status, chunks: [Data("The Mac’s disk is full.".utf8)])

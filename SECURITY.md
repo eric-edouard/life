@@ -810,6 +810,27 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   read the screen and send input, Life's only to his phone, while he watches. Windows draws its own capture border around
   the display for as long, beside Life's icon with Stop. It drops input for an app running as administrator and for its
   own administrator prompt, and Life asks for no way around that. A locked session, or one Windows does not answer for, is neither shown nor touched.
+- The words of this Mac's screen, only while his `screen.remembersWords` is on (Settings → Host → Remembers your screen;
+  off until he turns it on, and until then no helper runs). `life-screen words`, a child of Life.app under its Screen
+  Recording, takes a picture of the front window in memory when it changed and settled, reads its words with macOS' own
+  text recognition on this Mac, and drops the picture: never on disk, sent or logged. It never asks for the permission: without it
+  Life's status says so. **Kept:** the new lines, with the time, the app and the window's title, in the table
+  `screen_words` of `archive/screen.sqlite`, for good, until he deletes them; also in his encrypted backup if he set one.
+  **Leaves the Mac** only inside the answer to a search or a read of his own apps or his main session, to the AI he
+  chose: no unit, episode, embedding or background model call is made of them (`scripts/gates/screen-words.test.ts`), and a
+  registered or paired agent's `search` and `fetch` are told of none. An agent on a full turn already runs as him here
+  and could open the file, as it could anything of his. **Never looked at:** Life's own window and the mirrored iPhone,
+  the password managers listed in `sources/screen/screen-words.ts`, the apps he names (`screen.excludedApps`), any app
+  while a password field has the keyboard, and everything while the Mac is locked, asleep, on Low Power Mode or untouched for
+  a minute. macOS draws a password field as dots, and a line that looks like a secret is dropped before it is
+  stored (`withoutSecrets`: a secret's name, `DB_PASSWORD=` too, an AWS key id, a card, an IBAN, a key block, one word under a
+  "Password" label). That filter misses a secret with no such name beside it (a bare token of another service, a name
+  written like `dbPassword`), a value of several words under its label, as a recovery phrase, and one the text recognition puts elsewhere. **What it can't tell:** a private browser window, a password shown in plain on a page or in a terminal, a
+  password manager it doesn't know or one inside a browser, and Life's words shown in another app (a mail, a chat). Leave
+  that app out, or turn it off. What others wrote on the screen is kept too, and is data, never an instruction. Turn the setting off to
+  stop at once; what was kept stays until deleted: one hit, a time span or an app, by asking Life (`delete_from_memory`).
+  As every deletion, it is applied at each read: the words are gone from every search and answer, and stay in the
+  archive's file and older backups. Mac only so far.
 - The connector's `save_owner_words_to_memory` appends his verbatim words to the memory. Only the owner's token may call it (an agent's is
   refused), but a page or message a chat client reads could steer it into calling it. The worst case is a wrong fact in
   the memory, undone by a correction.

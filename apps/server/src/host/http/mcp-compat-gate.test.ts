@@ -539,8 +539,8 @@ const callAsHisPhone = async (name: string, args: object) => {
     client_id: "phone",
     phone: true,
   });
-  const { json } = await rpc(phone, "tools/call", { arguments: args, name });
-  const { result } = ToolCallBody.parse(json);
+  const reply = await rpc(phone, "tools/call", { arguments: args, name });
+  const { result } = ToolCallBody.parse(reply.json);
   return {
     isError: result?.isError === true,
     text: result?.content?.[0]?.text ?? "",

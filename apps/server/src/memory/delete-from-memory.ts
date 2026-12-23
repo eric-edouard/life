@@ -102,9 +102,9 @@ const instructionsHolding = (holds: HoldsDeleted) =>
     holds([i.said, i.text, i.scope, i.understood ?? ""], []) ? [i.id] : []
   );
 
-/** What goes alone when named, its own copy and nothing it rests on: his instruction line, his entry on the thread. */
+/** What goes alone when named, its own copy and nothing it rests on: his instruction line, his entry on the thread, his screen's words. */
 const isAloneOf = (kind: string) =>
-  kind === "instruction" || kind === "thread entry";
+  kind === "instruction" || kind === "thread entry" || kind === "screen words";
 
 /** `HoldsDeleted` for `words` (the deleted words) and `refs` (the deleted refs, a turn however it is spelled). Pure. */
 export function copyMatchOf(
@@ -140,14 +140,14 @@ export const DeletionRequest = z
       .max(50)
       .default([])
       .describe(
-        "Words to blank inside one line (a `msg:…` message or a `…@…` turn), by a quote of them"
+        "Words to blank inside one line (a `msg:…` message, a `…@…` turn or one `screen-words:<number>`), by a quote of them"
       ),
     refs: z
       .array(z.string().min(1).max(400))
       .max(200)
       .default([])
       .describe(
-        "What goes whole: a unit_…, an obs_…, an ep_…, a msg:<source>|<id>, a turn, a file:…, a matter, a card, a matching quiet:… or mev_… from retained, an instruction (ins_…), one of his asks on the Life thread (thread:<id>: that entry and its files alone; a spoken ask's recording stays in memory)"
+        "What goes whole: a unit_…, an obs_…, an ep_…, a msg:<source>|<id>, a turn, a file:…, a matter, a card, a matching quiet:… or mev_… from retained, an instruction (ins_…), words seen on his screen (one hit screen-words:<number>, a time span screen-words:<from>/<to>, or one app's screen-words:<from>/<to>/<app's bundle id>, instants with their offset, `to` not in the future), one of his asks on the Life thread (thread:<id>: that entry and its files alone; a spoken ask's recording stays in memory)"
       ),
     said: z.string().trim().min(1).max(300),
   })
@@ -341,7 +341,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   const days = [
     ...new Set(named.flatMap((n) => (n.day ? [n.day] : []))),
   ].sort();
-  // His instructions and thread entries go alone: neither is a record anything rests on, so none cascades (`citedOf`,
+  // His instructions, thread entries and screen's words go alone: none is a record anything rests on, so none cascades (`citedOf`,
   // `matter-events.ts`).
   const rules = new Set(
     named.flatMap((n) => (isAloneOf(n.kind) ? [n.id] : []))
@@ -512,11 +512,19 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   ];
   const whole = named.filter((n) => wholeRefs.includes(n.id));
   const words = resolved.flatMap((r) =>
-    r.text !== undefined && r.text !== "" && wholeRefs.includes(r.named.id)
+    r.text !== undefined &&
+    r.text !== "" &&
+    r.isKnownByRefAlone !== true &&
+    wholeRefs.includes(r.named.id)
       ? [r.text]
       : []
   );
-  const related = [...reachedRefs, ...reaches.cards, ...reaches.matters];
+  const related = [
+    ...reachedRefs,
+    ...reaches.cards,
+    ...reaches.matters,
+    ...resolved.flatMap((r) => r.holds ?? []),
+  ];
   const copiesOf = (match: HoldsDeleted): DeletionCopy[] => [
     ...thread.holding(match),
     ...instructionsHolding(match).map((id) => ({
@@ -736,7 +744,7 @@ export async function deleteFromMemory(ask: unknown, host: DeletionHostReads) {
       withdrawn: await withdrawRequestsForDeletedSources(plan.reaches.cards),
     };
   });
-  // His instructions and thread entries are in no day and no index: deleting only them reads nothing again.
+  // His instructions, thread entries and screen's words are in no day and no index: deleting only them reads nothing again.
   const rebuild: RebuildOutcome | null = plan.named.every((n) =>
     isAloneOf(n.kind)
   )

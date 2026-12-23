@@ -425,6 +425,18 @@ export const Settings = z
      */
     updateChecks: z.boolean().optional(),
     /**
+     * The words of his computer's screen (`host/processes/remember-screen.ts`). `remembersWords`: off unless `true`, and off
+     * no helper runs. `excludedApps`: the apps he leaves out, by bundle id or name, beside the ones Life always does
+     * (`sources/screen/screen-words.ts`).
+     */
+    screen: z
+      .object({
+        excludedApps: z.array(z.string().trim().min(1)).optional(),
+        remembersWords: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
+    /**
      * Voice's processes on this Mac (`host/processes/voice.ts`): `speakers`, speaker recognition, on unless false; `url`,
      * optional override for the voice server's loopback address (absent: `VOICE_URL`). The voice server snapshots into
      * Life's backup repository whenever `backup` is set.

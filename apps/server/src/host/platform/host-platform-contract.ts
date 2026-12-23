@@ -105,6 +105,8 @@ export interface HostPlatform {
       }>;
   /** Whether the session is locked now; null when the OS gives no answer (never taken for unlocked). */
   readIsLocked: () => Promise<boolean | null>;
+  /** Whether `life-screen words` reads the front window's words here (`host/processes/remember-screen.ts`): the Mac's alone so far. */
+  readsScreenWords: boolean;
   resources: (helpers: string) => string;
   resticPlatform: "win32" | "darwin";
   runChild: (
