@@ -564,7 +564,9 @@ export const readReadyEngines = async (): Promise<Engine[]> => {
         return readOpenRouterKey() !== undefined ? [engine] : [];
       }
       const met = await PROVIDERS[engine].check?.();
-      return met?.installed !== false && met?.signedIn !== false
+      // A check that couldn’t ask proves nothing: a slow program doesn’t take its AI off the menu.
+      return met?.isUnread === true ||
+        (met?.installed !== false && met?.signedIn !== false)
         ? [engine]
         : [];
     })

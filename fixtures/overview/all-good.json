@@ -365,10 +365,6 @@
         {
           "label": "Remote access",
           "value": "On"
-        },
-        {
-          "label": "Connected apps",
-          "value": "ChatGPT, Claude"
         }
       ],
       "group": 1,
