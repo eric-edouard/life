@@ -55,15 +55,20 @@ const val PICTURES_AT_ONCE = 64
 data class ChatList(
     val version: String, val chats: List<ChatRow>, val earlier: String?, val unreadChats: Int, val archivedCount: Int,
     val networks: List<ListedNetwork>,
+    /** Whether his receipts and messages may go from this phone, by how it was paired; null: not said. */
+    val sendsFromHere: Boolean?,
 )
 
 @Serializable private data class WireChatList(
     val version: String, val chats: List<JsonElement>, val earlier: String? = null, val unreadChats: Int = 0,
     val archivedCount: Int = 0, val networkReach: List<ListedNetwork> = emptyList(),
+    val owner: Owner = Owner(),
 ) {
+    @Serializable data class Owner(val sendsFromHere: Boolean? = null)
+
     fun read() = ChatList(
         version, chats.mapNotNull { runCatching { LifeAPI.json.decodeFromJsonElement<ChatRow>(it) }.getOrNull() },
-        earlier, unreadChats, archivedCount, networkReach,
+        earlier, unreadChats, archivedCount, networkReach, owner.sendsFromHere,
     )
 }
 
@@ -85,6 +90,8 @@ data class ChatList(
     val reads: Boolean = false,
     /** Its chats with something unread. */
     val unread: Int = 0,
+    /** How a draft for one of its chats notifies, his pick. */
+    val notify: String? = null,
 )
 
 /** One chat, or (`merged`) one person's chats on every network. */
@@ -100,6 +107,10 @@ data class ChatList(
     val picture: ChatPicture? = null,
     val isGroup: Boolean = false,
     val last: Last,
+    /** Its newest message from someone else. */
+    val lastIncoming: Newest? = null,
+    val signals: Receipts? = null,
+    val takes: Receipts? = null,
     val marks: Marks = Marks(),
     val merged: List<Member>? = null,
     val unread: Int = 0,
@@ -109,16 +120,20 @@ data class ChatList(
 
     /** Its newest message; `preview` its words cut short, or its kind's ("Photo"). */
     @Serializable data class Last(
-        val at: WireInstant, val fromMe: Boolean = false, val kind: String = "text", val preview: String = "", val senderName: String? = null,
+        val id: String, val at: WireInstant, val fromMe: Boolean = false, val kind: String = "text", val preview: String = "", val senderName: String? = null,
     )
 
-    /** His own marks, kept by Life alone. `mutedUntil`: an instant, or `always`. */
-    @Serializable data class Marks(val pinned: Int? = null, val mutedUntil: String? = null, val markedUnread: Boolean = false)
+    /** His own marks, kept by Life alone. `mutedUntil`: an instant, or `always`. `notify`: `on`, `quiet`, `off`, or null: the default. */
+    @Serializable data class Marks(
+        val pinned: Int? = null, val mutedUntil: String? = null, val markedUnread: Boolean = false, val archived: Boolean = false, val notify: String? = null,
+    )
 
-    @Serializable data class Member(val ref: String, val last: At) {
+    @Serializable data class Newest(val id: String, val at: WireInstant)
+
+    @Serializable data class Member(
+        val ref: String, val last: Newest, val lastIncoming: Newest? = null, val signals: Receipts? = null, val takes: Receipts? = null,
+    ) {
         val source: String get() = sourceOf(ref)
-
-        @Serializable data class At(val at: WireInstant)
     }
 
     /** A message Life drafted for this chat, waiting on him. */

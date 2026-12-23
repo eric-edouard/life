@@ -77,10 +77,16 @@ dependencies {
     implementation(libs.code.scanner)
     // The scanner brings 1.1, too old for the way this app asks for permissions.
     constraints { implementation(libs.fragment) }
+    implementation(libs.commonmark)
+    implementation(libs.commonmark.strikethrough)
+    implementation(libs.commonmark.tables)
+    implementation(libs.commonmark.tasks)
     implementation(libs.iroh.android)
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.play)
     implementation(libs.work)
+    // Draws a QR code, on the phone alone.
+    implementation(libs.zxing.core)
     testImplementation(libs.junit)
     // The tests run the real link: iroh's desktop library is in its jar, its loader here.
     testRuntimeOnly(libs.jna)
@@ -100,8 +106,10 @@ tasks.withType<Test>().configureEach {
     inputs.files(
         rootDir.resolve("../../assets/brand/tokens.css"),
         rootDir.resolve("../../fixtures/design/read_settings.json"),
+        rootDir.resolve("../ios/Kit/Tests/PendantProtocolTests/Fixtures/omi").listFiles(),
         rootDir.resolve("../server/src/wire/settings/setting-rows.json"),
         rootDir.resolve("../ios/Life/Pendant/OmiFirmware/omi-cv1-3.0.26.bin"),
+        file("src/main/AndroidManifest.xml"),
     ).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 

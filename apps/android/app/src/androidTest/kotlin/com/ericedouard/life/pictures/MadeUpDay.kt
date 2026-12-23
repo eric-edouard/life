@@ -84,7 +84,7 @@ object MadeUpDay {
     /** An open card; with no `options`, the fixture's own: send, wait, discard, no reply. */
     fun card(
         ref: String, at: String, title: String, question: String, context: String,
-        options: List<JsonObject>?, recommended: String, draft: JsonObject? = null,
+        options: List<JsonObject>?, recommended: String, draft: JsonObject? = null, more: JsonObject = JsonObject(emptyMap()),
     ): JsonObject {
         val given = Json.parseToJsonElement(MadeUpLife.fixture("read_life_conversation_draft")!!).jsonObject.getValue("items").jsonArray[0].jsonObject
         val instant = JsonPrimitive("$DAY$at:00.000Z")
@@ -100,7 +100,7 @@ object MadeUpDay {
             put("networkIdentity", JsonNull)
             if (options != null) put("options", JsonArray(options))
         }
-        val card = JsonObject(given.getValue("requestForOwner").jsonObject + words)
+        val card = JsonObject(given.getValue("requestForOwner").jsonObject + words + more)
         return JsonObject(given + mapOf("ref" to JsonPrimitive(ref), "at" to instant, "timeZone" to JsonPrimitive("UTC"), "requestForOwner" to card))
     }
 }

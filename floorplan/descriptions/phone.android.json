@@ -651,6 +651,22 @@
     "apps/android/app/src/main/kotlin/com/ericedouard/life/ui/Face.kt": {
       "name": "Android face",
       "description": "Draws someone's picture, or their initial in their own colour."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/ChatMarksAPI.kt": {
+      "name": "Android chat marks and receipts, sent",
+      "description": "Sends Life one change of a chat's marks, or the read receipt the owner allowed."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatMarking.kt": {
+      "name": "Android chat marks",
+      "description": "Works out what a tap on a chat changes, and shows it until Life has it."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatMarksMenu.kt": {
+      "name": "Android chat menu",
+      "description": "Draws the swipes and the menu that pin, mute, archive or mark a chat."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatInfo.kt": {
+      "name": "Android chat info",
+      "description": "Draws who a chat is with and what Life alone keeps about it."
     }
   }
 }

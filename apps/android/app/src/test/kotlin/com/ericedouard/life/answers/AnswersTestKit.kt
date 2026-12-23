@@ -55,6 +55,9 @@ internal fun card(
     "options":$options,"clips":[],"likelyPeople":[],"links":[]${if (more.isEmpty()) "" else ",$more"}}""",
 )
 
+@OptIn(SaysItIsHim::class) internal fun passed(): OwnerCheck.Outcome.Passed = OwnerCheck.Outcome.Passed()
+@OptIn(SaysItIsHim::class) internal fun unlocked(): HostUnlock.Outcome.Unlocked = HostUnlock.Outcome.Unlocked()
+
 internal fun RequestForOwner.option(id: String) = options.first { it.id == id }
 
 /** Every card `file` holds under `requestsForOwner`, with the role the server gives an option by its id where the fixture

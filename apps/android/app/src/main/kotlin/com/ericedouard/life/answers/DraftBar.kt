@@ -81,6 +81,8 @@ class DraftAnswers(options: List<Option>, private val askAgainAt: Instant? = nul
     /** When a one-tap Later brings it back; null: no Later, since Life names the time and the phone never picks one. */
     val laterAt: Instant? = options.firstOrNull { it.isPutOff }?.askAgainAt ?: askAgainAt
     val hasLater: Boolean get() = laterAt != null
+    /** Every answer but Later, in the order a card draws them: Send, the asker's own, what the iPhone keeps in •••, Discard. */
+    val inOrder: List<Option> get() = (listOfNotNull(send) + others + menu + listOfNotNull(discard)).distinctBy { it.id }
 
     fun isDrop(option: Option): Boolean = option.id != closes?.id && option.isDrop(true)
     fun effect(option: Option, now: Instant, clock: HisClock): String? =

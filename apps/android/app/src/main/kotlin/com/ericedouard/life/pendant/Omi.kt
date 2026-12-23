@@ -23,6 +23,10 @@ object OmiGatt {
     /** One byte: 1 charging, 0 not (`transport.c`). */
     val charging: UUID = UUID.fromString("19B10013-E8F2-537E-4F6C-D104768A1214")
 
+    val buttonService: UUID = UUID.fromString("23BA7924-0000-1000-7450-346EAC492E92")
+
+    /** Notifies what its button did, as a number: 1 is a single tap (`docs/voice/research/omi.md`). */
+    val button: UUID = UUID.fromString("23BA7925-0000-1000-7450-346EAC492E92")
     val deviceInformation: UUID = UUID.fromString("0000180A-0000-1000-8000-00805F9B34FB")
     val firmwareRevision: UUID = UUID.fromString("00002A26-0000-1000-8000-00805F9B34FB")
     val modelNumber: UUID = UUID.fromString("00002A24-0000-1000-8000-00805F9B34FB")

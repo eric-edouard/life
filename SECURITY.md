@@ -596,10 +596,17 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   dialer), which then sees its address.
   In the Android app, a file of his thread that he opens goes to the phone's app for it on his tap: that app reads a copy of
   that one file while its page is open, and may keep what it read.
-- The Android app's notifications of his thread (the words of an answer to his ask, never a card) are made on the phone, from
-  what it reads of Life itself: no push service sees them. Android keeps them until he opens the thread, dismisses them
-  or pairs again; what was notified is kept as entry ids, never words. Off: Android's notification settings
-  for Life, or sync off.
+- The Android app's notifications of his thread (the words of an answer to his ask or of a reminder he set, and a card Life marks as one that may
+  notify: its title, who asks, its question or its draft whole) are made on the phone, from what it reads of Life itself:
+  no push service sees them. How an answer from a card's notification went takes its place, with the words he typed until
+  they went. Any app he gave Android's notification access (a watch's companion, a car's, an automation) can read them all
+  whole and press their buttons as he would; Life marks a card's as not for other devices, which Android's own watch link follows and such
+  an app need not. He sees and stops those apps in Android's Settings, Notifications, Device and app notifications. An answer tapped on a card's
+  notification goes to his computer as one tapped in the app does: only for the version it showed, and, but for Later, only
+  while the phone is unlocked, whoever pressed it. So does his Done or Later on a reminder, and a reply he types on an answer, sent as his words
+  in the thread: only while the phone is unlocked too. Android keeps them until he opens or dismisses them, the card or the reminder is
+  answered, the reminder's time is over or he pairs again;
+  what was notified is kept as entry and card ids, never words. Off: Android's notification settings for Life, or sync off.
 - The Android app asks Android itself to check it is him (`BiometricPrompt`, the `USE_BIOMETRIC` permission) before it answers
   a Face ID check card. Android keeps his fingerprint, his face and his screen lock to itself: Life hears only that the check passed
   or why it did not, and sends only `ownerVerified: true` to his own computer.
@@ -718,14 +725,21 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   removes their notifications.
 - To Apple's push service (`api.push.apple.com`; `api.sandbox.push.apple.com` for a development build), from an
   install holding the app's own APNs key: the same pushes as above, ids only.
+- To Google's push service (`fcm.googleapis.com`, Firebase Cloud Messaging; the relay signs in at `oauth2.googleapis.com`),
+  once an Android phone has given its push token: the same
+  pushes as to Apple, ids only: a kind, a level and opaque push ids, never a word, a name, a title or a count, not even an
+  alert's fixed words, and never the Live Activity's. They go through Life's push relay from every install, which alone
+  holds the sending key, limited to sending messages; the relay sees the phone's Google push token as it sees Apple's.
+  Life's Android app gives no token yet, so nothing goes to Google until a version that does, which says here what Google
+  sees of the phone itself and how to turn it off.
 - To Life's push relay (`life-push.fly.dev`, `apps/push-relay`), from any install without the app's
-  own APNs key: the same pushes, ids only, plus the phone's push token, which is where they go. It sees one push's
-  kind, its ids and its level and the token, signs them with that key and sends them to Apple's push service, keeping
+  own APNs key, and from every install for an Android phone: the same pushes, ids only, plus the phone's push token, which is where they go. It sees one push's
+  kind, its ids and its level and the token, signs them with that key and sends them to Apple's push service (or Google's), keeping
   none of them but, in memory only, which Apple host last accepted each token (at most 10,000 tokens, the oldest
   forgotten first, gone on restart) so the next push goes there first; a log line has the kind, the token's first 8
   characters, the host that answered and its number of requests. Fly, and the relay's hourly limit per
   caller (in memory), see the Mac's IP address. It stops when no phone app is paired, or when the app is removed from
-  the phone: Apple then refuses its token, which is dropped.
+  the phone: Apple, or Google, then refuses its token, which is dropped.
 - Life's Live Activity, the one exception to ids only (the owner's rulings of 21 Dec 2026, for "Hey Life": "privacy
   not an issue, it's literally their phone and they decided to talk to it", and of 22 Dec 2026, for what he types in
   the app and for his agents' work): for an ask he spoke after "Hey Life" or typed in the phone's app, Life composes
@@ -770,6 +784,14 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   and requested files. The offline check uses a bundled sample. Inference uses local files.
   Skip the speech step to avoid these downloads. Cloud transcription requires its own selection. A Mac under 16 GB
   fetches the same software and the speaker model from the same hosts once cloud transcription is chosen.
+- ONNX Runtime reports its use to Microsoft (`mobile.events.data.microsoft.com`) unless told not to. Life turns that off in the
+  three places that load a build able to: the speech service on Windows and Linux (`apps/voice-identity/app.py`; on macOS
+  it doesn't use it), the "Hey Life" trainer on macOS and Windows (`apps/voice-server/scripts/retrain-wake-model.py`), and
+  the embedded T3 server on macOS and Windows (`t3-server.ts`). `ORT_DISABLE_TELEMETRY=1`, set before it loads, stops the
+  builds that send the reports themselves. The speech service's and the trainer's Windows build hands them to Windows
+  instead: Life calls `disable_telemetry_events()` right after loading it. One start event may come first, and Windows can
+  turn the events back on when a trace session starts or changes. Windows' diagnostic data setting decides whether any
+  of it leaves.
 - Downloads, which carry nothing of his but the Mac's IP address: the local semantic search model (EmbeddingGemma-300M,
   ~318 MB, `EMBEDDER_FILE`, `host/processes/embedder-model.ts`) downloaded on demand on macOS as soon as setup is
   complete and a phone is paired (`isSetUp() && hasPairedPhone()`) from Hugging Face

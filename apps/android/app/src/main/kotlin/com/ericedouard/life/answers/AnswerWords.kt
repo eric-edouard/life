@@ -26,6 +26,14 @@ sealed interface DraftDelivery {
         Sent, MayHaveGone -> false
     }
 
+    /** What TalkBack says message `i` (from 0) is: "sent" only of one its network has. */
+    fun spoken(i: Int): String = when {
+        isDrafted(i) -> "Draft"
+        this == Sent || this is PartlySent -> "Sent"
+        this == MayHaveGone -> "May have gone"
+        else -> "Sending"
+    }
+
     /** A send that ended, in one word: the same on its card and in its notification. */
     val word: String get() = when (this) {
         Sent -> "Sent."
@@ -48,8 +56,9 @@ sealed interface DraftDelivery {
                         stopped != null -> if (stopped.remainder == null) MayHaveGone else PartlySent(stopped.sent, stopped.of)
                         isAllConfirmed -> Sent
                         state.failure.mayHaveHappened || (state.failure.isSameTap && !state.failure.hasNeverLeft) -> MayHaveGone
-                        // Handed over, then no word: never "not sent".
-                        state.steps.any { it.id == "handed" && it.passedAt != null } && state.failure.isSameTap -> MayHaveGone
+                        // Handed over, then no word or an error of Life's: never "not sent". Its own "not sent" is no error.
+                        state.steps.any { it.id == "handed" && it.passedAt != null } &&
+                            (state.failure.isSameTap || state.failure.kind == CallError.REFUSED) -> MayHaveGone
                         else -> NotSent
                     }
                 }

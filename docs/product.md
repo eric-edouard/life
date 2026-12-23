@@ -368,14 +368,14 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   answers with `ownerVerified: true`, while cancelling or failing sends nothing. Android then says why under the card, as it does with no
   screen lock set, or when the card changed or Life went out of reach meanwhile. Out of reach, `It's me` goes and the card
   reads "Confirming needs your computer." Any other app gets the server's refusal ("Confirm on your phone.").
-- Asked during his own Ask Life ask typed on his phone (not spoken, not Siri, not a worker's), the check is confirmed in
+- Asked during his own Ask Life ask typed on his iPhone (not spoken, not Siri, not a worker's), the check is confirmed in
   place on the live answer instead (his pick of 21 Dec 2026, auto-prompt): Life streams a `face_id` line with the card's
   `ref` and `cardVersion`, and the row reads "Confirming it's you" beside the device's own glyph (Face ID, Touch ID or
   Optic ID, a lock with none) pulsing softly while the system sheet opens at once, no tap, only while the app is
   active. Passed, the glyph becomes a tick, "Verified", and the row fades after about 0.8 s as the answer streams; not
   recognised or cancelled, "Not confirmed" with one glass Try again. No card shows in his thread and no push goes while
   it is handled there; still open after about 20 s (`FACE_ID_INLINE_GRACE_MS`: he left), the card is delivered and
-  pushed as above.
+  pushed as above. Android has no check in place yet: there the card comes once those 20 s are over.
 - An unlock ask card (none new while Unlock is paused; "Unlock your computer", asked by `ask_owner_to_unlock_host` when an agent needs his computer
   unlocked) draws no new visible element: `Unlock`, `Not now`. `Unlock` (`unlocksHost`) runs Unlock from iPhone (Face
   ID signs the computer's challenge) and answers the card only once the computer unlocked; a cancel sends nothing, a

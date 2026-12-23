@@ -488,8 +488,8 @@ force-quit, so the next Bluetooth sync or launch catches up. Each push APNs answ
 alert of the server's own, "Open Life" when the Pendant's audio has waited on the phone past the owner's delay (see
 Latency), and the ones Life asks for. Every push is a `Push` (`@life/push-relay/push`): a kind, a level and opaque
 ids, never words, a count or a badge; an alert's fixed words per kind live in `apps/push-relay/apns-request.ts`. An install holding
-the app's own APNs key signs and sends its pushes itself; any other sends them through Life's push relay
-(`life-push.fly.dev`, `apps/push-relay/relay.ts`), which holds that key. Without a push token yet, the push is recorded as an
+the app's own APNs key signs and sends an iPhone's pushes itself; any other sends them, and every install an Android
+phone's, through Life's push relay (`life-push.fly.dev`, `apps/push-relay/relay.ts`), which holds that key and Google's. Without a push token yet, the push is recorded as an
 `apns.skipped` event.
 
 ### Location

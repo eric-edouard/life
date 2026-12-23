@@ -79,12 +79,12 @@ data object PendantPage : Page {
                 ScrollingColumn(padding) {
                     PendantSheet(
                         reading, status, isSyncOn, pairing, store, now,
-                        setSync = {
-                            // Looking for one, he has one after all.
-                            if (it && app.setup.record.hasNoPendant) app.sayNoPendant(false)
-                            sync.set(it)
+                        setSync = sync::set, syncNow = syncNow, fix = { fix(app, context, it, syncNow) },
+                        pair = {
+                            sync.askToLook()
+                            app.pages.open(PairPendantPage)
                         },
-                        syncNow = syncNow, fix = { fix(app, context, it, syncNow) },
+                        replace = { app.pages.open(ReplacePendantPage) },
                     )
                 }
             }
@@ -94,7 +94,7 @@ data object PendantPage : Page {
 
 /** How the pendant is at `now`, for every screen that says it. */
 @Composable
-private fun pendantReading(app: App, now: Long): PendantReading {
+internal fun pendantReading(app: App, now: Long): PendantReading {
     val store = app.store.pendant
     val status by store.status.collectAsStateWithLifecycle()
     val chosen by store.chosen.collectAsStateWithLifecycle()
@@ -117,7 +117,7 @@ private const val REFRESH_MILLIS = 15_000L
 
 /** The time, while he looks: what depends on it alone (out of range, time left) follows. */
 @Composable
-private fun tickingNow(): Long {
+internal fun tickingNow(): Long {
     val owner = LocalLifecycleOwner.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(owner) {
@@ -135,7 +135,7 @@ private const val CLOCK_MILLIS = 10_000L
 
 /** While a backlog moves and he watches it, the screen stays lit. */
 @Composable
-private fun KeepScreenOn(isOn: Boolean) {
+internal fun KeepScreenOn(isOn: Boolean) {
     val view = LocalView.current
     DisposableEffect(view, isOn) {
         view.keepScreenOn = isOn
@@ -144,9 +144,14 @@ private fun KeepScreenOn(isOn: Boolean) {
 }
 
 @SuppressLint("MissingPermission") // Bluetooth is only said off once Nearby devices is allowed.
-private fun fix(app: App, context: Context, fix: PendantFix, syncNow: () -> Unit) {
+internal fun fix(app: App, context: Context, fix: PendantFix, syncNow: () -> Unit) {
     val screen = when (fix) {
         PendantFix.SyncNow -> return syncNow()
+        PendantFix.PairAgain -> {
+            forgetPendant(context, app.store)
+            app.pages.open(PairPendantPage)
+            return
+        }
         PendantFix.OpenSettings -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())
         PendantFix.TurnOnBluetooth -> Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)
         PendantFix.FreeSpace -> Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)

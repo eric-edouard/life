@@ -50,6 +50,16 @@ class GattEventsTest {
         assertTrue(held.await().exceptionOrNull() is LinkLost)
     }
 
+    @Test fun whatIsHeardByItselfIsNoAnswer() = runBlocking {
+        val events = GattEvents(timeoutMillis = 1_000L)
+        val taps = mutableListOf<List<Byte>>()
+        events.listeners[OmiGatt.button] = { taps += it.toList() }
+        events.onNotification(byteArrayOf(1, 0, 0, 0), OmiGatt.button)
+        events.onNotification(byteArrayOf(7), OmiGatt.storageControl)
+        assertEquals(listOf(listOf<Byte>(1, 0, 0, 0)), taps)
+        assertEquals(7.toByte(), events.awaitNotification().single())
+    }
+
     @Test fun aLateReadIsNeverTheNextOnes() = runBlocking {
         val events = GattEvents(timeoutMillis = 1_000L)
         events.onRead(byteArrayOf(1))

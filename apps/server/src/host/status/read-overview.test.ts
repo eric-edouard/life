@@ -743,7 +743,7 @@ test("overview-press-then-read: a window already open shows what was just saved,
       backup: "ok",
       now: { backup: "on", login: "on", "source:gmail": "shown" },
     });
-    expect(first.now).toHaveProperty(["app:c1"]);
+    expect(first.now).toHaveProperty(["app:Claude"]);
 
     setSettings({
       backup: { off: true, repository: "/Volumes/Made up" },
@@ -759,7 +759,7 @@ test("overview-press-then-read: a window already open shows what was just saved,
       fix: "Allow",
       now: { backup: "off", login: "off", "source:gmail": "hidden" },
     });
-    expect(after.now).not.toHaveProperty(["app:c1"]);
+    expect(after.now).not.toHaveProperty(["app:Claude"]);
   } finally {
     writeSettings(SETTINGS, before);
   }

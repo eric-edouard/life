@@ -30,6 +30,17 @@ val RequestForOwner.isRedoing: Boolean get() = revision?.state == RequestForOwne
 fun RequestForOwner.canSend(drawn: Set<String>): Boolean =
     !isRecipientGuessed && !isRedoing && wroteSince == null && draft?.isShownWhole(drawn) != false
 
+/** Why its Send is off on a screen that draws the draft's fields `drawn`; null when it may go. */
+fun RequestForOwner.whyNotSend(drawn: Set<String>): String? = when {
+    canSend(drawn) -> null
+    // Life's own reason: the draft is his to copy, and says it.
+    draft?.sendBlocked != null -> null
+    isRedoing -> "Life is changing it. Send waits for the new words."
+    wroteSince != null -> "They wrote since. Life is redrafting it, and Send waits."
+    isRecipientGuessed -> "Life isn’t sure who this goes to. Say who on iPhone or Mac, then send."
+    else -> "Review and send on iPhone or Mac"
+}
+
 fun RequestForOwner.picked(request: AnswerRequest): List<Option> = options.filter { it.id in request.options }
 
 /** His answer sends what the card holds. Words beside the option go to the asker instead. */
@@ -42,11 +53,16 @@ data class UnsureSend(val cardVersion: String?, val isLifesWord: Boolean)
 /** Whether his answer may have gone already, so only Life's record tells and nothing offers or sends it again: this very
  * answer ended unsure (`state`, of the `given` one), or a send of this version did (`Answers.unsureSends`). */
 fun RequestForOwner.mayHaveGone(request: AnswerRequest, state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>): Boolean {
-    val next = request.retried(state)
-    if (isSend(request) && unsureSends[next.ref]?.let { it.cardVersion == next.cardVersion } == true) return true
-    if (state !is ActionState.Failed || given?.copy(ownerVerified = null) != next) return false
+    if (isSend(request) && unsureSends[request.ref]?.let { it.cardVersion == request.cardVersion } == true) return true
+    if (state !is ActionState.Failed || given?.copy(ownerVerified = null) != request) return false
     return state.failure.mayHaveHappened || (isSend(request) && DraftDelivery.of(state) == DraftDelivery.MayHaveGone)
 }
+
+/** Whether his send of this version stopped partway (`state`, of the `given` answer): its first messages went, so nothing is
+ * answered here again. Life asks the unsent ones on a card of their own, whose Send shows exactly what goes. */
+fun RequestForOwner.isSentInPart(state: ActionState?, given: AnswerRequest?): Boolean =
+    state != null && given != null && given.ref == ref && given.cardVersion == cardVersion &&
+        DraftDelivery.of(state) is DraftDelivery.PartlySent
 
 fun RequestForOwner.verifiesOwner(request: AnswerRequest): Boolean = picked(request).any { it.verifiesOwner }
 
