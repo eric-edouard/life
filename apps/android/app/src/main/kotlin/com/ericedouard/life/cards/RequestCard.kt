@@ -1,5 +1,6 @@
 package com.ericedouard.life.cards
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,71 +10,87 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.ericedouard.life.connector.ThreadItem
-import com.ericedouard.life.thread.ThreadModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ericedouard.life.answers.Answers
+import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.RequestForOwner.Option
+import com.ericedouard.life.answers.RequestThreadItem
+import com.ericedouard.life.answers.SendTap
+import com.ericedouard.life.answers.answer
+import com.ericedouard.life.answers.canSend
+import com.ericedouard.life.answers.isHandOver
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
+import java.time.ZoneId
 
 /**
  * A card Life asks him: its title, why, the draft exactly as it would go (in its dashed outline), and its one-tap
- * answers, the recommended one full width. Answers that take more (a time, a name) stay on the iPhone and the Mac.
+ * answers, the recommended one full width. Answers that take more (a person, his words) stay on the iPhone and the Mac.
  */
 @Composable
-fun RequestCard(ask: ThreadItem.OwnerRequest, answering: ThreadModel.Answering?, answer: (String) -> Unit) {
+fun RequestCard(ask: RequestThreadItem, answers: Answers) {
     val brand = Brand.current
     val card = ask.card
+    val states by answers.states.collectAsStateWithLifecycle()
+    val queued by answers.queued.collectAsStateWithLifecycle()
+    val saving by answers.savingRefs.collectAsStateWithLifecycle()
+    val isOutOfReach by answers.isOutOfReach.collectAsStateWithLifecycle()
+    val unsure by answers.unsureSends.collectAsStateWithLifecycle()
+    val state = states[ask.ref]
+    val given = answers.answerGiven(ask.ref)
+    val clock = HisClock(ZoneId.systemDefault(), DateFormat.is24HourFormat(LocalContext.current))
     Column(
         Modifier.fillMaxWidth().background(brand.card, RoundedCornerShape(Brand.block)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        BasicText(card?.title ?: card?.question ?: ask.ref, style = heading(brand.ink))
-        card?.question?.takeIf { it != card.title }?.let { BasicText(it, style = body(brand.ink)) }
-        card?.context?.let { BasicText(it, style = body(brand.muted)) }
-        card?.draft?.let { DraftBlock(it) }
+        BasicText(ask.title ?: ask.question ?: ask.ref, style = heading(brand.ink))
+        ask.question?.takeIf { it != ask.title }?.let { BasicText(it, style = body(brand.ink)) }
+        ask.context?.let { BasicText(it, style = body(brand.muted)) }
+        // Handing over hands the agent this goal: he sees it before he does.
+        card?.goal?.takeIf { card.options.any(card::isHandOver) }?.let { BasicText(it, style = body(brand.ink)) }
+        ask.draft?.let { DraftBlock(it) }
         if (!ask.isAnswerable || card == null) {
-            val (words, isProblem) = closedWords(ask, answering)
-            BasicText(words, style = small(if (isProblem) brand.flag else brand.muted))
+            Line(closedLine(ask, state, given, clock))
             return@Column
         }
-        when (answering) {
-            ThreadModel.Answering.Sending -> BasicText("Sending…", style = small(brand.muted))
-            is ThreadModel.Answering.Failed -> BasicText(answering.reason, style = small(brand.flag))
-            null -> {}
+        if (queued.any { it.request.ref == ask.ref }) {
+            if (ask.ref in saving) return@Column Line(CardLine("Saving…"))
+            Line(CardLine("Goes when your computer is back. If anything changed by then, Life shows you again before closing."))
+            Pill("Cancel", primary = false) { answers.cancelQueued(ask.ref) }
+            return@Column
         }
-        if (!card.canSendHere) {
-            BasicText("Review and send on iPhone or Mac", style = small(brand.muted))
-        } else if (card.options.size > card.oneTapOptions.size) {
-            BasicText("More answers on your iPhone or Mac", style = small(brand.muted))
+        liveLine(state, given, card, clock)?.let { Line(it) }
+        val oneTap = card.oneTapOptions
+        val options = card.offered(state, given, unsure, isOutOfReach)
+        if (card.options.any { it.outgoing } && !card.canSend(DRAWN_DRAFT_FIELDS)) {
+            Line(CardLine("Review and send on iPhone or Mac"))
+        } else if (card.options.size > oneTap.size) {
+            Line(CardLine("More answers on your iPhone or Mac"))
         }
-        val options = card.oneTapOptions
-        val recommended = card.primaryOption
-        recommended?.let { Pill(it.label, primary = true, Modifier.fillMaxWidth()) { answer(it.id) } }
+        if (isOutOfReach) oneTap.firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
+        val recommended = card.primaryOption?.takeIf { it in options }
+        val tap = { option: Option ->
+            card.answer(option)?.let { answers.answer(it, card, DRAWN_DRAFT_FIELDS) }
+            Unit
+        }
+        recommended?.let { Pill(it.label, primary = true, Modifier.fillMaxWidth()) { tap(it) } }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             options.filter { it != recommended }.forEach {
-                Pill(it.label, primary = false, modifier = Modifier.weight(1f)) { answer(it.id) }
+                Pill(it.label, primary = false, modifier = Modifier.weight(1f)) { tap(it) }
             }
         }
     }
 }
 
-/** What a card he can no longer answer says, and whether it is a problem. Life's own record of the send comes first: he may
- * have sent it since from another device. Then why this phone's tap did not do what he asked. */
-internal fun closedWords(ask: ThreadItem.OwnerRequest, answering: ThreadModel.Answering?): Pair<String, Boolean> = when {
-    ask.isSendUnconfirmed -> "Not confirmed as sent. Check the chat." to true
-    ask.card?.sent != null -> "Sent" to false
-    answering is ThreadModel.Answering.Failed -> answering.reason to true
-    else -> stateWords(ask.state) to false
-}
-
-private fun stateWords(state: String) = when (state) {
-    "later" -> "Later"
-    "answered" -> "Answered"
-    "outdated" -> "No longer needed"
-    "needs_you" -> "Open on your iPhone or Mac"
-    else -> state.replace('_', ' ').replaceFirstChar(Char::uppercase)
+@Composable
+private fun Line(line: CardLine) {
+    val brand = Brand.current
+    BasicText(line.words, style = small(if (line.isProblem) brand.flag else brand.muted))
 }

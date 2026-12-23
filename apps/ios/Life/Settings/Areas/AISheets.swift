@@ -154,7 +154,8 @@ struct AIAccountSheet: View {
             ForEach(account.windows) { window in
                 AILimitBar(
                     name: window.label, left: window.usedPercent.map { min(1, max(0, 1 - $0 / 100)) },
-                    resetsAt: window.resetsAt, isInUse: models.isCounted(by: window) != false)
+                    resetsAt: window.resetsAt, pace: window.pace(now: .now),
+                    isInUse: models.isCounted(by: window) != false)
             }
         }
         if let said { AIActSaid(result: said) }
@@ -218,28 +219,30 @@ struct AILimitBar: View {
     let name: String
     let left: Double?
     let resetsAt: Date?
+    var pace: UsagePace?
     var color = Palette.ai
     /// False: it counts a model nobody runs on.
     var isInUse = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(name).font(.rowTitle)
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+                    Text(name).font(.rowTitle).foregroundStyle(Palette.fg)
+                    if !isInUse { Text("Not the model in use").font(.line).foregroundStyle(Palette.muted) }
+                }
                 Spacer(minLength: Metrics.Spacing.m)
-                Text(left.map { "\(AccountShare.percent($0))% left" } ?? "Unknown").font(.header)
-                    .contentTransition(.numericText())
+                VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
+                    Text(left.map { "\(AccountShare.percent($0))% left" } ?? "Unknown").font(.settingsFigure)
+                        .foregroundStyle(Palette.fg).contentTransition(.numericText())
+                    Text(AccountShare.reset(resetsAt, now: .now) ?? "Reset time unknown").font(.line)
+                        .foregroundStyle(Palette.muted)
+                }
+                .multilineTextAlignment(.trailing)
             }
-            .foregroundStyle(Palette.fg)
-            UsageBar(left: left, color: color, height: Metrics.Settings.usageWindowBar)
+            UsageBar(left: left, color: color, height: Metrics.Settings.usageWindowBar, pace: pace)
                 .opacity(isInUse ? 1 : Metrics.Opacity.earlier)
-            Text(
-                [
-                    isInUse ? nil : "Not the model in use",
-                    AccountShare.reset(resetsAt, now: .now) ?? "Reset time unknown",
-                ].compactMap(\.self).joined(separator: ". ")
-            )
-            .font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            if let pace { UsageFoot(pace: pace) }
         }
         .accessibilityElement(children: .combine)
     }

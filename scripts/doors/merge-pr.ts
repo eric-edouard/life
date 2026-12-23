@@ -14,6 +14,7 @@ import {
   runGitGrep,
 } from "../gates/retiring";
 import { execSyncResult } from "../shared/script-cli";
+import { creditLinesOf, readCommitAuthors } from "./commit-credits";
 import {
   baseFetchOf,
   blockersOf,
@@ -336,6 +337,8 @@ export interface MergeTarget extends Pick<
   "baseRefName" | "headRefOid" | "title"
 > {
   admittedBaseOid: string;
+  /** A line for each commit author but the PR's opener (`creditLinesOf`). */
+  credits?: string[];
   cwd?: string;
   expectedTree: string;
   label: string;
@@ -502,6 +505,7 @@ export const mergeArgs = (t: MergeTarget): string[] => {
         ...(t.proof === undefined || t.proof === ""
           ? []
           : [`Shown-outcome: #${t.number} Focused review`]),
+        ...(t.credits ?? []),
       ].join("\n")}`,
     ].flatMap((x: string): string[] => ["-f", x]),
   ];
@@ -655,8 +659,9 @@ const checkRetiringForMerge = (
 const main = (): void => {
   const { checkOnly, ignoreBase, pr } = parseMergeArgs();
   const prFields =
-    "baseRefName,body,closingIssuesReferences,headRefOid,mergeable,number,title,url";
+    "author,baseRefName,body,closingIssuesReferences,headRefOid,mergeable,number,title,url";
   const data = JSON.parse(gh("pr", "view", pr, "--json", prFields)) as {
+    author?: { login?: string };
     baseRefName?: string;
     body?: string;
     closingIssuesReferences?: { number: number }[];
@@ -756,6 +761,10 @@ const main = (): void => {
     }
     return;
   }
+  const credits = creditLinesOf(
+    readCommitAuthors(data.number, repository),
+    data.author?.login ?? ""
+  );
   const refApi = `repos/${repository}/git/ref/heads/${baseRefName}`;
   const currentBase = gh("api", refApi, "--jq", ".object.sha")
     .trim()
@@ -771,6 +780,7 @@ const main = (): void => {
   mergePullRequest({
     admittedBaseOid: baseOid,
     baseRefName,
+    credits,
     expectedTree: mergedTree,
     headRefOid: data.headRefOid,
     label: data.url ?? pr,

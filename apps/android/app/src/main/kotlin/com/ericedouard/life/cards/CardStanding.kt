@@ -1,0 +1,84 @@
+package com.ericedouard.life.cards
+
+import com.ericedouard.life.answers.ActionState
+import com.ericedouard.life.answers.AnswerOutcome
+import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.DraftDelivery
+import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.answers.RequestForOwner.Option
+import com.ericedouard.life.answers.RequestThreadItem
+import com.ericedouard.life.answers.RequestThreadItem.State
+import com.ericedouard.life.answers.SendTap
+import com.ericedouard.life.answers.answer
+import com.ericedouard.life.answers.canSend
+import com.ericedouard.life.answers.createsOrganizationBySheet
+import com.ericedouard.life.answers.heldAnswerWords
+import com.ericedouard.life.answers.isSend
+import com.ericedouard.life.answers.mayHaveGone
+import com.ericedouard.life.answers.optionsInOrder
+import com.ericedouard.life.answers.picked
+import com.ericedouard.life.answers.sendOutcome
+
+/** What a card says under its words, and whether it is a problem. */
+data class CardLine(val words: String, val isProblem: Boolean = false)
+
+/** Whether the card draws all this option needs: an answer that takes more (a person, words, several ticks), or one
+ * this phone cannot carry out yet, waits for the iPhone or the Mac. Life sends only a draft exactly as he saw it. */
+private fun RequestForOwner.isOneTapHere(option: Option): Boolean =
+    option.takes == null && !option.signsIn && !option.verifiesOwner && !option.unlocksHost && !option.showsComputer && !option.adds &&
+        !createsOrganizationBySheet(option) && (!multiSelect || option.plainNo) && (!option.outgoing || canSend(DRAWN_DRAFT_FIELDS))
+
+val RequestForOwner.oneTapOptions: List<Option> get() = optionsInOrder.filter(::isOneTapHere)
+
+/** The answer drawn full width: Life's pick, or the first when it has none. A pick this phone cannot offer leaves none,
+ * so no other answer takes its place. */
+val RequestForOwner.primaryOption: Option?
+    get() = (recommended ?: optionsInOrder.firstOrNull()?.id).let { pick -> oneTapOptions.firstOrNull { it.id == pick } }
+
+/** The one-tap answers he may give now, his last one standing as `state`: no outward act while Life is out of reach, and
+ * none that may have gone already. */
+fun RequestForOwner.offered(
+    state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, String?>, isOutOfReach: Boolean,
+): List<Option> = oneTapOptions.filter { option ->
+    !(isOutOfReach && SendTap.isOutwardAction(option, this)) &&
+        answer(option)?.let { mayHaveGone(it, state, given, unsureSends) } != true
+}
+
+/** What his answer `given` says as it stands on the card he can still answer; null with nothing to say. */
+fun liveLine(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?, clock: HisClock): CardLine? {
+    if (state == null || state == ActionState.Idle) return null
+    val outcome = AnswerOutcome.of(state, given?.let { card?.picked(it) }?.firstOrNull(), card?.needs.orEmpty(), card?.doneSeenBy, clock = clock)
+    if (outcome != null) return CardLine(outcome.line)
+    val isSend = card != null && given != null && card.isSend(given)
+    if (state.isRunning) return CardLine(if (isSend) "Sending…" else "Confirming…")
+    if (!isSend) return state.heldAnswerWords("Done", clock)?.takeIf { !it.isDone }?.let { CardLine(it.words, isProblem = true) }
+    val said = state.sendOutcome(card.draft?.to, card.title, card.draft?.channel)
+    return when (DraftDelivery.of(state)) {
+        DraftDelivery.Sent -> CardLine(said.line)
+        // Its reason already says that nothing went.
+        DraftDelivery.NotSent, is DraftDelivery.Handed -> CardLine(said.line, isProblem = true)
+        DraftDelivery.MayHaveGone, is DraftDelivery.PartlySent -> CardLine("${said.word} ${said.line}", isProblem = true)
+    }
+}
+
+/** What a card he can no longer answer says. Life's own record of the send comes first: he may have sent it since from
+ * another device. Then why this phone's tap did not do what he asked, then what Life saw come of it. */
+fun closedLine(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest?, clock: HisClock): CardLine {
+    if (ask.isSendUnconfirmed) return CardLine("Not confirmed as sent. Check the chat.", isProblem = true)
+    if (ask.closed?.sent != null) return CardLine("Sent")
+    val live = liveLine(state, given, ask.card ?: ask.asked, clock)
+    // A send is said as gone by Life's record alone.
+    if (live != null && (live.isProblem || state?.isRunning == true)) return live
+    AnswerOutcome.of(ask.closed, ask.asked)?.let { return CardLine(it.line) }
+    return CardLine(
+        when (ask.state) {
+            State.LATER -> "Later"
+            State.UNDER_WAY -> "Under way"
+            State.WAITING_ON_SOMEONE -> "Waiting on someone"
+            State.SETTLED -> "Settled"
+            State.OUTDATED -> "No longer needed"
+            State.NEEDS_YOU, State.UNKNOWN -> "Open on your iPhone or Mac"
+        },
+    )
+}

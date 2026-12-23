@@ -13,7 +13,8 @@ import java.nio.file.StandardOpenOption
  * The records drained from the Omi and not yet with the server: one file per drain, `outbox/<started ms>.bin`, of
  * `[page u64][record]` entries in page order. A record is durable once `append` returns (fsync'd), and only then is it
  * advanced on the Omi. A file goes once the server holds its last page; a crash before that sends it again, which the
- * server accepts. A torn tail (a crash mid-append) ends its file's reading; the next drain writes a new file.
+ * server accepts. A torn tail (a crash mid-append) ends its file's reading, so nothing is ever written after one: a write that
+ * fails is cut back to its last whole record, and the next drain writes a new file.
  */
 class Outbox(dir: File) {
     private val dir = File(dir, "outbox").apply { mkdirs() }
@@ -43,15 +44,28 @@ class Outbox(dir: File) {
 
         fun append(records: List<Pair<Long, ByteArray>>) {
             if (records.isEmpty()) return
-            val target = file ?: File(dir, "${System.currentTimeMillis()}.bin").also {
-                it.createNewFile()
+            val target = file ?: newFile().also {
                 // The new file's entry is durable too before anything in it is advanced on the Omi.
                 FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { d -> d.force(true) }
                 file = it
             }
-            write(target, records)
+            try {
+                write(target, records)
+            } catch (e: Throwable) {
+                // Whole records that landed stay: they may be the only copy, and one written again is accepted once. The
+                // torn one would garble every record after it. Not cut off: the next append is a new file's.
+                file = null
+                runCatching {
+                    FileChannel.open(target.toPath(), StandardOpenOption.WRITE).use { it.truncate(it.size() / ENTRY * ENTRY).force(true) }
+                    file = target
+                }
+                throw e
+            }
         }
     }
+
+    /** Named by the time, and never a file that is there already. */
+    private fun newFile() = generateSequence(System.currentTimeMillis()) { it + 1 }.map { File(dir, "$it.bin") }.first { it.createNewFile() }
 
     private fun write(target: File, records: List<Pair<Long, ByteArray>>) =
         FileOutputStream(target, true).use { out ->
