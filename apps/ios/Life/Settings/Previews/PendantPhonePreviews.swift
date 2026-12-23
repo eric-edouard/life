@@ -58,8 +58,8 @@
             ),
             (
                 "phone.dictation", "Dictation", "general",
-                pills([("On your phone", #""apple""#), ("On your computer", #""host""#), ("Cloud", #""remote""#)]),
-                #""apple""#
+                pills([("On your phone", #""phone""#), ("On your computer", #""host""#), ("Cloud", #""remote""#)]),
+                #""phone""#
             ),
             (
                 "voice.heyLifeTranscriber", "Transcribe “Hey Life” with", "pendant",

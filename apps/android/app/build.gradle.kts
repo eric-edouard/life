@@ -51,6 +51,8 @@ android {
             systemImageSource = "google_apis"
         }
     }
+    // The design basics (`design-basics.json`), the one copy every app reads.
+    sourceSets.getByName("main").resources.directories += "../../ios/LifeWire/Sources/LifeWire/Resources"
 
     // Compressed in the file, as people download it by hand.
     packaging.jniLibs.useLegacyPackaging = true
@@ -86,7 +88,7 @@ dependencies {
     androidTestImplementation(libs.mockwebserver)
 }
 
-// The tests open the shared fixtures, the brand's tokens and the design basics by path: a changed fixture must run them again, never restore a cached pass.
+// The tests open the shared fixtures, the brand's tokens and the settings list by path: a changed fixture must run them again, never restore a cached pass.
 tasks.withType<Test>().configureEach {
     // iroh's classes are Java 21's.
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
@@ -95,7 +97,6 @@ tasks.withType<Test>().configureEach {
     inputs.dir(rootDir.resolve("../../fixtures/wire")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(
         rootDir.resolve("../../assets/brand/tokens.css"),
-        rootDir.resolve("../ios/LifeWire/Sources/LifeWire/Resources/design-basics.json"),
         rootDir.resolve("../../fixtures/design/read_settings.json"),
         rootDir.resolve("../server/src/wire/settings/setting-rows.json"),
     ).withPathSensitivity(PathSensitivity.RELATIVE)

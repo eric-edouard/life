@@ -134,7 +134,7 @@ export interface VoiceInputs {
   heyLifeTranscriber?: "local" | "mai";
   /** Configured OpenRouter key (`readOpenRouterKey`), passed to voice ONLY with explicit cloud authorization. */
   openRouterKey?: string;
-  /** Explicit stored `phone.dictation` choice (`apple`, `host`, or `remote`). */
+  /** Explicit stored `phone.dictation` choice (`phone`, `host`, or `remote`). */
   phoneDictation?: PhoneDictation;
   /** The address the phone reaches the server at: Life's origin and `/voice`, else this Mac alone. */
   publicUrl: string;

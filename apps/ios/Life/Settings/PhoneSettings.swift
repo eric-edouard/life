@@ -25,7 +25,7 @@ import SwiftUI
     )
     /// Targets from the most recent `apply`, used to flush deferred carry-out once an in-flight upload completes.
     private static var targets: (life: LifeStore, capture: CaptureStore, onboarding: OnboardingStore)?
-    /// Guards the one-shot reset of `phone.dictation` back to `apple` on Life after a Voice-only pairing change.
+    /// Guards the one-shot reset of `phone.dictation` back to its default on Life after a Voice-only pairing change.
     private static var isRevokingHostOnLife: Bool = false
 
     /// Each pick of his in the chat list's menu, counted: only the newest is written, once the one before is done.
@@ -52,8 +52,7 @@ import SwiftUI
         if outcome.shouldResetHostOnLife, !isRevokingHostOnLife {
             isRevokingHostOnLife = true
             Task {
-                _ = await life.changePhoneSettings(
-                    to: PhoneSettingValues(dictation: .appleOnDevice), onlyUnset: false)
+                _ = await life.clearDictation()
                 isRevokingHostOnLife = false
             }
         }

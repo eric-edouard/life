@@ -22,6 +22,7 @@ import {
   openAgentServiceStore,
   writing,
 } from "./agent-service-writes";
+import { answersWithRetiredBlocks } from "./retired-blocks";
 
 // The agent service's store steps (.claude/rules/memory.md): post-v8 schema changes append one numbered step
 // here and bump `STORE_VERSION`. Pre-v8 stores are never auto-migrated at startup: `openAgentServiceStore` refuses
@@ -396,6 +397,16 @@ export const STORE_STEPS: readonly StoreStep[] = [
             )
             .get() !== null
       ),
+  },
+  {
+    // An answer holding a retired block (`table`, `document`, `timeline`) keeps saying it, as Markdown.
+    change: (db) => {
+      for (const { answer, id } of answersWithRetiredBlocks(db)) {
+        db.run("update thread_entry set answer = ? where id = ?", [answer, id]);
+      }
+    },
+    id: "retired-answer-blocks",
+    isBefore: (db) => answersWithRetiredBlocks(db).length > 0,
   },
 ];
 

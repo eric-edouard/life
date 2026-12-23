@@ -4,29 +4,11 @@ import { join } from "node:path";
 const {
   AskCard,
   CardNotification,
-  DocumentBlock,
   DraftView,
   ItemRow,
   ItemsBlock,
   SettingsAnswerBlock,
-  TableBlock,
 } = await import(join(import.meta.dir, "../../../docs/design/system/index.js"));
-
-test("a total occupies exactly the table's columns, including a single column", () => {
-  for (const columns of [
-    ["Cost"],
-    ["Name", "Cost"],
-    ["Name", "Pack", "Unit", "Cost"],
-  ]) {
-    const props = { columns, rows: [columns.map(() => "Sample")] };
-    expect(TableBlock(props)).not.toContain("xtot");
-    const html = TableBlock({ ...props, total: "4 < 5" });
-    const total = html.slice(html.lastIndexOf('<tr class="xtot">'));
-    expect(total.match(/<td>/g)).toHaveLength(columns.length);
-    expect(total).toContain("Total");
-    expect(total).toContain("4 &lt; 5");
-  }
-});
 
 test("the settings preview draws only recognized keys and explicitly composed rows", () => {
   const html = SettingsAnswerBlock({
@@ -39,19 +21,6 @@ test("the settings preview draws only recognized keys and explicitly composed ro
   expect(
     SettingsAnswerBlock({ rows: [{ title: "Custom switch", value: true }] })
   ).toContain("Custom switch");
-});
-
-test("a document prints its label and copied lines without exposing its reference", () => {
-  const html = DocumentBlock({
-    from: "life:sample",
-    kind: "receipt",
-    lines: ["Ink < 5"],
-    title: "Stationery",
-    total: "4",
-  });
-  expect(html).toContain("Receipt");
-  expect(html).toContain("Ink &lt; 5");
-  expect(html).not.toContain("life:sample");
 });
 
 const card = {

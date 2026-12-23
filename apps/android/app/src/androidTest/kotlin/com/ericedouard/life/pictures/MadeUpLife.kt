@@ -1,6 +1,7 @@
 package com.ericedouard.life.pictures
 
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ericedouard.life.Pairing
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.LifeEndpoint
 import com.ericedouard.life.connector.LifeTokens
@@ -21,10 +22,12 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * A made-up Life on the phone's own loopback. A tool answers `says`' words for it, else the server's own shared fixture
- * of that name (`fixtures/wire/life/<tool>.json`), else a refusal.
+ * of that name (`fixtures/wire/life/<tool>.json`), else a refusal. `voice` is its voice
+ * server's answers by path; none: the phone is not paired with one.
  */
 class MadeUpLife(
     private val says: Map<String, String> = mapOf("read_life_conversation" to MadeUpDay.thread),
+    private val voice: Map<String, String> = emptyMap(),
     /** The page of his thread before the newest one, given after a while. */
     private val older: String? = null,
 ) : AutoCloseable {
@@ -34,6 +37,7 @@ class MadeUpLife(
     private val server = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                voice[request.url.encodedPath]?.let { return MockResponse.Builder().addHeader("content-type", "application/json").body(it).build() }
                 val tool = request.headers["mcp-name"] ?: return MockResponse(code = 404)
                 if (tool == "answer_request_for_owner") answers += request.body?.utf8().orEmpty()
                 val isOlder = older != null && tool == "read_life_conversation" && "\"before\"" in request.body?.utf8().orEmpty()
@@ -62,6 +66,8 @@ class MadeUpLife(
                 LifeTokens("made-up-access", "made-up-refresh", expiresAt = Long.MAX_VALUE), UUID.randomUUID().toString(),
             )
         }
+
+    val voicePairing: Pairing? get() = if (voice.isEmpty()) null else Pairing("http://127.0.0.1:${server.port}", "made-up-token-0001")
 
     /** The computer goes out of reach. */
     override fun close() = server.close()

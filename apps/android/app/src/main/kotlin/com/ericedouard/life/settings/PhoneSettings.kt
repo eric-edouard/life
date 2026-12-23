@@ -1,5 +1,6 @@
 package com.ericedouard.life.settings
 
+import android.app.UiModeManager
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,10 +27,14 @@ import kotlinx.serialization.json.JsonNull
     val pendantStorageWarning: Int? = null,
     val hasNoPendant: Boolean? = null,
 ) {
-    @Serializable enum class Appearance {
-        @SerialName("auto") Auto,
-        @SerialName("light") Light,
-        @SerialName("dark") Dark,
+    @Serializable enum class Appearance(val value: String, val nightMode: Int) {
+        @SerialName("auto") Auto("auto", UiModeManager.MODE_NIGHT_AUTO),
+        @SerialName("light") Light("light", UiModeManager.MODE_NIGHT_NO),
+        @SerialName("dark") Dark("dark", UiModeManager.MODE_NIGHT_YES);
+
+        companion object {
+            fun of(value: String?): Appearance? = entries.firstOrNull { it.value == value }
+        }
     }
 
     /** One row per app's chat, or one per person. */
@@ -43,12 +48,7 @@ import kotlinx.serialization.json.JsonNull
     fun followed(view: SettingsView): PhoneSettings {
         fun value(key: String) = view.setting(key)?.value?.takeIf { it != JsonNull }
         return PhoneSettings(
-            appearance = when (value("phone.appearance")?.text) {
-                "auto" -> Appearance.Auto
-                "light" -> Appearance.Light
-                "dark" -> Appearance.Dark
-                else -> appearance
-            },
+            appearance = Appearance.of(value(APPEARANCE)?.text) ?: appearance,
             messagingRows = when (value(MESSAGING_ROWS)?.text) {
                 "chat" -> MessagingRows.Chat
                 "person" -> MessagingRows.Person
@@ -64,6 +64,7 @@ import kotlinx.serialization.json.JsonNull
     }
 
     companion object {
+        const val APPEARANCE = "phone.appearance"
         const val MESSAGING_ROWS = "phone.messagingRows"
         const val NO_PENDANT = "phone.noPendant"
         /** His pendant sync switch: carried out by `SyncSwitch`, which asks for the permissions it needs. */

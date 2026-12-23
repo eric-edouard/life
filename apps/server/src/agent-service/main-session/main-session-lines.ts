@@ -3,26 +3,19 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { recordSpan } from "../../core/trace";
 import { readLifeConversation } from "../../host/life-thread/life-thread";
-import { readPeopleAndOrganizations } from "../../host/matters/matter-rows";
 import type { SharedReads } from "../../memory/lookups/find-refs";
 import { readRefsProblem, readsOnce } from "../../memory/lookups/find-refs";
-import { openById } from "../../memory/reads/open-by-id";
 import { lifeRefsOf, parseRef } from "../../memory/refs/refs";
 import type {
   AnswerBlock,
   FencedBlock,
-  TimelineBody,
   VisualBody,
 } from "../../wire/answer-blocks";
 import {
   BLOCKS,
   blockRefsOf,
-  blockSourceOf,
   blockSplitter,
   parseBlock,
-  tableLastColumnSumOf,
-  timelineOf,
-  valueProblemOf,
   visualOf,
 } from "../../wire/answer-blocks";
 import type { MainSessionLine } from "../../wire/main-session-wire";
@@ -46,18 +39,7 @@ async function readVisibleRequestsForOwner() {
   );
 }
 
-type BlockCheck =
-  | { block: AnswerBlock; dropped: string[] }
-  | { fallback?: string; refs?: string[]; why: string };
-
-/** Visible fallback when a `table` or `document` block fails value grounding, so the answer never silently disappears. */
-function unverifiedFallbackOf(b: AnswerBlock, from: string): string {
-  if (b.kind === "document") {
-    const d = b.body as { title?: string };
-    return `Could not verify exact lines for "${d.title ?? "document"}" — see [the original source](life:${from}).\n`;
-  }
-  return `Could not verify all numbers in that table against [its source](life:${from}).\n`;
-}
+type BlockCheck = { block: AnswerBlock; dropped: string[] } | { why: string };
 
 /** A turn's log line for a block that failed (`block.miss`) or lost refs (`block.trim`, the `dropped` ones); none when drawn whole. */
 export function logBlockCheck(
@@ -88,11 +70,10 @@ export function logBlockCheck(
 }
 
 /**
- * What of block `f` can be drawn: the block, or `why` it can't (a ref of the wrong kind or that opens nothing, a
- * written value not in its `from`: `valueProblemOf`, over the text `fetch` shows of it — with a visible fallback
- * linking `from` — or a check that threw: `check: <error>`, so the blocks and words after it still reach him). A list
- * block (`items`, `pictures`) keeps the refs that open and names the `dropped` ones, failing only when none is left; a
- * `timeline` keeps every row, a ref that does not open taken off its row.
+ * What of block `f` can be drawn: the block, or `why` it can't (a ref of the wrong kind or that opens nothing, or a
+ * check that threw: `check: <error>`, so the blocks and words after it still reach him). A list block (`items`,
+ * `pictures`) keeps the refs that open and names the `dropped` ones, failing only when none is left; a `visual` stays,
+ * without the refs that do not open.
  */
 export const checkedBlockOf = (
   ...args: Parameters<typeof readBlockCheck>
@@ -116,21 +97,6 @@ const visualWithoutRefsOf = (
     return rest;
   }
   return { ...body, refs: kept };
-};
-const timelineWithoutRefsOf = (
-  body: TimelineBody,
-  dropped: string[]
-): TimelineBody => {
-  const gone = new Set(dropped);
-  return {
-    items: body.items.map((row) => {
-      if (!(row.ref && gone.has(row.ref.slice("life:".length)))) {
-        return row;
-      }
-      const { ref: _gone, ...rest } = row;
-      return rest;
-    }),
-  };
 };
 
 async function readBlockCheck(
@@ -174,58 +140,19 @@ async function readBlockCheck(
   };
   const bad = await Promise.all(all.map(isBad));
   const isList = b.kind === "items" || b.kind === "pictures";
-  // A list fails only when none of its refs opens; a timeline or visual never fails on refs (unverified refs are dropped).
-  const isRefusedOnRefs = isList
-    ? bad.every(Boolean) && all.length > 0
-    : b.kind !== "timeline" && b.kind !== "visual" && bad.some(Boolean);
-  if (isRefusedOnRefs) {
+  // A list fails only when none of its refs opens; a visual never fails on refs (unverified refs are dropped).
+  if (isList && bad.every(Boolean)) {
     return { why: "refs" };
   }
   const dropped = all.filter((_, i) => bad[i]);
-  const timeline = timelineOf(b);
   const visual = visualOf(b);
   let block: AnswerBlock = b;
   if (isList) {
     block = { ...b, body: (b.body as string[]).filter((_, i) => !bad[i]) };
-  } else if (timeline) {
-    block = { ...b, body: timelineWithoutRefsOf(timeline, dropped) };
   } else if (visual) {
     block = { ...b, body: visualWithoutRefsOf(visual, dropped) };
   }
-  const from = blockSourceOf(b);
-  if (!from) {
-    return { block, dropped };
-  }
-  const shown = await openById(
-    from,
-    undefined,
-    undefined,
-    readPeopleAndOrganizations,
-    reads
-  );
-  const source = typeof shown === "string" ? shown : JSON.stringify(shown);
-  const problem = valueProblemOf(b, source);
-  if (!problem) {
-    return { block, dropped };
-  }
-  // If only a table's `total` arithmetic was off, recompute it deterministically (or omit it) instead of dropping the table.
-  if (b.kind === "table" && problem.startsWith("its total ")) {
-    const body = b.body as {
-      columns: string[];
-      from: string;
-      rows: (string | number)[][];
-      total?: number;
-    };
-    const sum = tableLastColumnSumOf(body);
-    const { total: _badTotal, ...rest } = body;
-    const fixedBody = sum === undefined ? rest : { ...rest, total: sum };
-    return { block: { ...b, body: fixedBody }, dropped };
-  }
-  return {
-    fallback: unverifiedFallbackOf(b, from),
-    refs: [from],
-    why: "values",
-  };
+  return { block, dropped };
 }
 
 /** Only categories cross this boundary. Even a name, path or query may contain private text. */
@@ -490,13 +417,6 @@ export function hearAnswer(
         }
         logBlockCheck(entry, f.kind, c, traceId);
         if ("why" in c) {
-          if (c.fallback !== undefined && c.fallback.length > 0) {
-            parts.push(c.fallback);
-            if (c.refs !== undefined) {
-              refs.push(...c.refs);
-            }
-            say({ kind: "words", text: c.fallback });
-          }
           return;
         }
         const b = c.block;
@@ -581,10 +501,7 @@ export async function checkedTextOf(db: AgentService["db"], text: string) {
       parts.push(
         checkedBlockOf(db, f, isOpen, undefined, reads).then((c) => {
           if ("why" in c) {
-            if (c.refs !== undefined) {
-              refs.push(...c.refs);
-            }
-            return c.fallback ?? "";
+            return "";
           }
           refs.push(...blockRefsOf(c.block));
           return `\`\`\`life:${c.block.kind}\n${JSON.stringify(c.block.body)}\n\`\`\`\n`;

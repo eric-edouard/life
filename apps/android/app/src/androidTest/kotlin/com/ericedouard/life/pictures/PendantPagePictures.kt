@@ -45,7 +45,8 @@ class PendantPagePictures : Pictures() {
     private val store = Store.of(instrumentation.targetContext)
 
     @Before fun anOmi() {
-        for (permission in listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.POST_NOTIFICATIONS)) {
+        // Not notifications: setup's pictures need them not allowed yet, and taking one back ends the app.
+        for (permission in listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)) {
             instrumentation.uiAutomation.grantRuntimePermission(instrumentation.targetContext.packageName, permission)
         }
         store.pairing.pairing = Pairing("http://127.0.0.1:4747/voice", "made-up-token-0001", null)

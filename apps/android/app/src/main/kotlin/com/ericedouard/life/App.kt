@@ -10,15 +10,26 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ericedouard.life.cards.CardPage
+import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.openComputerSetup
 import com.ericedouard.life.connector.readDesignCatalog
 import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.evidence.EvidenceReads
 import com.ericedouard.life.maclink.AppMacLink
+import com.ericedouard.life.onboarding.Setup
+import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingModel
+import com.ericedouard.life.pairing.PairingStatus
 import com.ericedouard.life.pendant.PendantPage
+import com.ericedouard.life.pendant.PendantStep
+import com.ericedouard.life.settings.LookChanges
+import com.ericedouard.life.settings.PairPage
+import com.ericedouard.life.settings.PhoneSettings
+import com.ericedouard.life.settings.SettingSave
+import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsPage
+import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.shell.LifeRef
 import com.ericedouard.life.shell.LinkAction
 import com.ericedouard.life.shell.Page
@@ -28,18 +39,21 @@ import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.shell.WaitingLink
 import com.ericedouard.life.thread.EntryToShow
 import com.ericedouard.life.thread.FieldWords
+import com.ericedouard.life.thread.NotificationsStep
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.thread.ThreadModel
 import com.ericedouard.life.thread.add
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
 import com.ericedouard.life.ui.Design
+import com.ericedouard.life.voice.OwnerVoice
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonPrimitive
 
 /** What the app holds while it runs, kept through a rotation, a fold or a resize: its models, its pages, its toasts. */
 class App(application: Application) : AndroidViewModel(application) {
@@ -48,9 +62,17 @@ class App(application: Application) : AndroidViewModel(application) {
     val toasts = Toasts()
     val thread = ThreadModel(store::api, store.answers, viewModelScope, store.askRecords, store.reads, { store.network.isThere }) { pairingId, page ->
         // An ask may end after he left the app, or behind a page: only the thread in front tells him.
-        if (pages.isThreadInFront) withContext(Dispatchers.IO) { store.told.shown(pairingId, page) }
+        if (pages.isThreadInFront && !setup.record.isOpen) withContext(Dispatchers.IO) { store.told.shown(pairingId, page) }
     }
     val pairing = PairingModel(store.pairing, AppMacLink.of(application), viewModelScope, readThread = ::paired)
+
+    /** Setup's steps, in the order they are asked: a feature adds its own here. */
+    val setup: Setup = Setup(
+        listOf(NotificationsStep, PendantStep), { store.setup.record }, { store.setup.record = it }, isDone = { it.isDone(this) },
+    )
+
+    /** Setup fills the screen. A pairing link followed from it is answered on its own page instead. */
+    fun isInSetup(pairedWith: PairingStatus) = pairedWith.life != null && setup.record.isOpen && pairing.offer == null
 
     private val fields = FieldWords(store.askRecords)
 
@@ -107,19 +129,26 @@ class App(application: Application) : AndroidViewModel(application) {
 
     var design by mutableStateOf(Design.builtIn)
         private set
+    val voice = OwnerVoice(store::ownerVoice, store::api, store.scope)
+    val look = LookChanges(store::api, viewModelScope, ::tookLook)
 
     init {
+        if (store.pairing.status.value.let { it.life != null || Half.Life in it.unread }) setup.beginClosed()
         // Life no longer knows this phone: nothing of it stays, on screen or on disk.
         viewModelScope.launch {
             store.pairing.status.map { it.isPairedWithLife }.distinctUntilChanged().drop(1).collect { if (!it) forget() }
         }
-        viewModelScope.launch { store.pairing.status.collect { status -> waitingLink.due(status, pairing.isUnderWay)?.let(::openLink) } }
-        // A link nobody said yes to goes as Settings closes. One he did goes on, and says how it ended.
+        // Said on another phone, or in Settings.
         viewModelScope.launch {
-            var wasOnSettings = false
-            snapshotFlow { pages.isOpen(SettingsPage) to pairing.isUnderWay }.collect { (isOnSettings, isUnderWay) ->
-                if (!isOnSettings && !isUnderWay) pairing.leave(wasSeen = wasOnSettings)?.let(toasts::post)
-                wasOnSettings = isOnSettings
+            store.settings.phone.map { it.hasNoPendant }.distinctUntilChanged().collect { it?.let(setup::setNoPendant) }
+        }
+        viewModelScope.launch { store.pairing.status.collect { status -> waitingLink.due(status, pairing.isUnderWay)?.let(::openLink) } }
+        // A link nobody said yes to goes as its page closes. One he did goes on, and says how it ended.
+        viewModelScope.launch {
+            var wasOnPairing = false
+            snapshotFlow { pages.isOpen(PairPage) to pairing.isUnderWay }.collect { (isOnPairing, isUnderWay) ->
+                if (!isOnPairing && !isUnderWay) pairing.leave(wasSeen = wasOnPairing)?.let(toasts::post)
+                wasOnPairing = isOnPairing
             }
         }
         viewModelScope.launch {
@@ -130,13 +159,30 @@ class App(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Paired with Life, perhaps another: every page of the last one closes but Settings, which says how pairing goes.
+    /** Paired with Life, perhaps another: every page of the last one closes but the pairing page, which says how pairing goes.
      * Why his thread did not read, or null. */
     private suspend fun paired(): String? {
-        forget(kept = SettingsPage)
+        setup.begin()
+        forget(kept = PairPage)
         viewModelScope.launch { store.settingsModel.refresh() }
         viewModelScope.launch { readLook() }
         return if (thread.refresh()) null else thread.problem
+    }
+
+    /** "Open Life" at setup's end: his thread, whatever was open behind. */
+    fun finishSetup() {
+        pages.closeAll()
+        setup.close()
+        refresh()
+    }
+
+    /** Whether he has no pendant, for Life too (`phone.noPendant`), so it stops asking about one. */
+    fun sayNoPendant(hasNone: Boolean) {
+        setup.setNoPendant(hasNone)
+        store.scope.launch {
+            val save = store.settingsModel.save(PhoneSettings.NO_PENDANT, JsonPrimitive(hasNone))
+            if (save is SettingSave.Refused || save is SettingSave.Unknown) toasts.say("Your computer wasn’t told about your pendant.")
+        }
     }
 
     private suspend fun forget(kept: Page? = null) {
@@ -146,6 +192,8 @@ class App(application: Application) : AndroidViewModel(application) {
         evidence.words.clear()
         entryToShow = null
         design = Design.builtIn
+        look.forget()
+        voice.forget()
         withContext(Dispatchers.IO) { store.reads.dropOthers() }
     }
 
@@ -153,12 +201,37 @@ class App(application: Application) : AndroidViewModel(application) {
     suspend fun readLook() {
         val api = store.api() ?: return
         try {
-            val text = api.readDesignCatalog()
-            // Paired again meanwhile: another Life's answer.
-            if (store.pairing.load()?.pairingId != api.pairingId) return
-            design = Design.of(text) ?: return
-            withContext(Dispatchers.IO) { store.reads.write(api.pairingId, DESIGN, text) }
+            // Never between a change of his and its answer: what it read would be older.
+            look.inTurn { tookLook(api, api.readDesignCatalog()) }
         } catch (_: LifeError) {
+        }
+    }
+
+    private suspend fun tookLook(api: LifeAPI, text: String) {
+        // Paired again meanwhile: another Life's answer.
+        if (store.pairing.load()?.pairingId != api.pairingId) return
+        design = Design.of(text) ?: return
+        withContext(Dispatchers.IO) { store.reads.write(api.pairingId, DESIGN, text) }
+    }
+
+    /** Settings, then the page `place` names once Life's settings say where it is, unless he went elsewhere meanwhile. */
+    private fun openSettingsAt(place: String?) {
+        pages.replace(SettingsPage)
+        if (place == null) return
+        viewModelScope.launch {
+            val model = store.settingsModel
+            if (model.view == null) model.refresh()
+            val opening = model.view?.let { SettingsMap.openingOfLink(place, it) } ?: return@launch
+            if (pages.top.page == SettingsPage) openSettings(opening)
+        }
+    }
+
+    /** He asks for his settings again. */
+    fun refreshSettings() {
+        viewModelScope.launch {
+            thread.refresh()
+            store.settingsModel.refresh()
+            store.settingsModel.refreshIntegrations()
         }
     }
 
@@ -177,7 +250,7 @@ class App(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { thread.refresh() }
     }
 
-    /** A pairing link he scanned: offered on Settings, opened again if he left it meanwhile. False: it is no link of Life's. */
+    /** A pairing link he scanned: offered on its page, opened again if he left it meanwhile. False: it is no link of Life's. */
     fun offerPairing(link: String): Boolean = offer(link, pages::open)
 
     private fun offer(link: String, open: (Page) -> Unit): Boolean {
@@ -185,7 +258,10 @@ class App(application: Application) : AndroidViewModel(application) {
             toasts.say("Still pairing. Open that link again once it’s done.")
             return true
         }
-        return pairing.offer(link).also { open(SettingsPage) }
+        val isOffered = pairing.offer(link)
+        // The pairing page would be behind setup: said where he is.
+        if (!isOffered && isInSetup(store.pairing.status.value)) toasts.say(pairing.problem.orEmpty()) else open(PairPage)
+        return isOffered
     }
 
     /** A link in Life's words. False: it is no link of Life's. A pairing link there is only words: he scans, opens or pastes one. */
@@ -204,6 +280,7 @@ class App(application: Application) : AndroidViewModel(application) {
             return
         }
         val endpoint = store.pairing.load()?.endpoint ?: return waitingLink.keep(link, store.pairing.status.value)
+        if (action != LinkAction.Ignore) setup.makeWay()
         when (action) {
             is LinkAction.Open ->
                 if (action.isForAnotherPairing(endpoint)) toasts.say("That link is from another pairing.")
@@ -222,7 +299,7 @@ class App(application: Application) : AndroidViewModel(application) {
         ScreenLink.Thread, ScreenLink.Share -> pages.closeAll(Tab.Life)
         ScreenLink.Pendant -> pages.replace(PendantPage)
         ScreenLink.Messaging -> pages.closeAll(Tab.Messaging)
-        is ScreenLink.Settings -> pages.replace(SettingsPage)
+        is ScreenLink.Settings -> openSettingsAt(screen.place)
         is ScreenLink.Entry -> {
             pages.closeAll(Tab.Life)
             entryToShow = EntryToShow(screen.id, thread.pagesRead)

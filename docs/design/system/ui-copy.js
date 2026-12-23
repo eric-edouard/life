@@ -23,7 +23,6 @@ export const uiCopy = {
   queuedAsk: "Waiting for your last ask",
   received: "Life has it",
   sending: "Sending…",
-  total: "Total",
   undoing: "Undoing…",
   markAsRead: "Mark as read",
   markAsUnread: "Mark as unread",

@@ -130,13 +130,10 @@ In the same change, stop reading `pending`, "may have gone" and a stopped run as
 | A084 | A web link shows as a card with its site's name, else opens the browser | `L/Items/LinkCard`, `W/Models/LinkHost` | – | missing | Custom Tabs | – |
 | A085 | Block, list of cards and matters | `L/Thread/BlockView`, `L/Items/CardList` | ask_life; *ask_blocks* | missing: shows the fence as text | Column | – |
 | A086 | Block, faces; a tap opens the profile | `L/Items/PicturesBlock` | ask_life; *ask_blocks* | missing | FlowRow | – |
-| A087 | Block, table with a total; long-press copies it | `L/Blocks/TableBlock` | –; *ask_blocks* | missing | Custom layout with horizontal scroll | – |
-| A088 | Block, document such as an invoice | `L/Blocks/DocumentBlock` | –; *ask_blocks* | missing | Column | – |
 | A089 | Block, phrase: said aloud in its language, or shown full screen to someone with the controls hidden | `L/Blocks/PhraseBlock` | –; *ask_blocks* | missing | TextToSpeech; full-screen dialog | – |
 | A090 | Block, place: opens in the maps apps on the phone | `L/Blocks/PlaceBlock`, `L/Thread/PlaceAnswer` | –; *ask_blocks* | missing | `geo:` intent; the system asks which app | Block names Apple and Google Maps on the phone side only |
 | A091 | Block, question: tap an answer; only the latest answer's stay live | `L/Blocks/QuestionBlock` | ask_life (`tap`); *ask_blocks* | missing | Buttons | – |
 | A092 | Block, which person: a tap picks one, once | `L/Blocks/WhichPersonBlock`, `L/People/PersonCards` | ask_life (`tap`); *ask_blocks* | missing | Cards | – |
-| A093 | Block, timeline: dates, state dots, dashed or dotted lines between; events open | `L/Blocks/TimelineBlock`, `L/Blocks/TimelineDot`, `L/Blocks/TimelineSegment`, `W/Thread/LifeBlock+Timeline` | –; *ask_blocks* | missing | Canvas | – |
 | A094 | Block, visual: a small sealed web page with no network, only tapped `life:` links leave it, plain words when it fails | `L/Blocks/RichVisualView`, `K/LifeNavigation/Navigation/RichVisualWebKit` | –; *ask_blocks* | missing | Android System WebView, `blockNetworkLoads`, no JS bridge but a message port | Host shell and CSP were written for WebKit; test on Chromium |
 | A095 | Block, settings: change a setting from the answer | `L/Settings/SettingsAnswerBlock` | read_settings, change_setting; *read_settings, change_setting* | missing | Same rows | Rows in inventory B |
 | A096 | A setting Life changed on his words applies on the phone once | `K/LifeThreadState/Thread/LifeThread` | read_settings; *change_setting* | missing | Same rule | – |
@@ -404,7 +401,7 @@ Port each with its Swift suite as the spec. Test files are in `apps/ios/Kit/Test
 ### The thread and the queue
 
 - **Files:** `K/LifeThreadState/Thread/` (`LifeThread`, `ThreadRequests`, `ThreadTimeline`, `ThreadScroll`, `Composer`, `ComposerOwner`, `InboxState`, `CardViewResolution`, `OpenedCards`, `PushedCards`, `PushedExchange`, `InlineFaceID`, `MatterHoldLease`, `HeyLifeAsks`, `MainSessionLine`).
-- **Suites:** `LifeThreadTests` (47), `ThreadRequestsTests` (37), `ThreadAdoptTests` (15), `PureChatAndInboxTests` (14), `LifeThreadHandoffTests`, `LifeThreadRoutingTests`, `ComposerAndAskScreenTests`, `InlineFaceIDTests` (4), `MemoryReceiptTests` (4), `ThreadScrollTests` (2), `AskViewResolutionTests` (2), `TimelineBlockTests` (1).
+- **Suites:** `LifeThreadTests` (47), `ThreadRequestsTests` (37), `ThreadAdoptTests` (15), `PureChatAndInboxTests` (14), `LifeThreadHandoffTests`, `LifeThreadRoutingTests`, `ComposerAndAskScreenTests`, `InlineFaceIDTests` (4), `MemoryReceiptTests` (4), `ThreadScrollTests` (2), `AskViewResolutionTests` (2), .
 - The queue flushes in order and is bound to the pairing and the Life it was written for. Expired or outdated answers leave with a word on why.
 - A dropped stream repeats the same ask with the same key, with waits that double to 30 s.
 - A steer shares the answer it steers. Stop ends the first ask not yet stopped.

@@ -32,14 +32,15 @@ import { readMatterTalk } from "../../matters/matter-talk-read";
 import { readMatterSpending } from "../../status/spending-read";
 import { connectorTool, IfNot } from "../mcp-tool";
 
-/** A matter row as an agent reads it: its people by ref and name, without what only a screen draws; no `newestOpenStep`, its `nextStep` says what is open. Pure. */
+/** A matter row as an agent reads it: its people by ref and name, without what only a screen draws; no `newestOpenStep`, its `nextStep` says what is open; no `lastWords`, which only the main session's digest tells. Pure. */
 const rowForAgentOf = <
-  R extends Pick<MatterRow, "icon" | "newestOpenStep" | "people">,
+  R extends Pick<MatterRow, "icon" | "lastWords" | "newestOpenStep" | "people">,
 >(
   row: R
 ) => ({
   ...row,
   icon: undefined,
+  lastWords: undefined,
   newestOpenStep: undefined,
   people:
     row.people &&
