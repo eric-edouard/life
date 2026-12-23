@@ -637,6 +637,8 @@ export function createT3ToolHooksHarness() {
       env?: Record<string, string>;
       his?: { home: string };
       name: string;
+      /** Added to each scenario's message, for what a message itself can ask of a driver. */
+      say?: string;
       threadPrefix?: string;
       toolHooks: unknown[];
     }
@@ -697,7 +699,7 @@ export function createT3ToolHooksHarness() {
           initialMessage: {
             attachments: [],
             messageId,
-            text: `SCEN-${scenario} go`,
+            text: `SCEN-${scenario} go${o.say ?? ""}`,
           },
           interactionMode: "default",
           modelSelection: {
@@ -736,7 +738,8 @@ export function createT3ToolHooksHarness() {
     provider: "claude" | "codex",
     home: string,
     env: Record<string, string> = {},
-    more: T3HooksScenarios = {}
+    more: T3HooksScenarios = {},
+    say = ""
   ) =>
     runTurns(
       provider,
@@ -750,6 +753,7 @@ export function createT3ToolHooksHarness() {
         },
         his: { home },
         name: "his-hooks",
+        say,
         toolHooks: guardToolHooksOf(
           join(import.meta.dir, "..", "runtimes", "send-guard-hook.ts")
         ),

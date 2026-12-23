@@ -342,7 +342,7 @@ test.skipIf(BUILT === undefined || CODEX === null)(
       mkdirSync(join(at, ".agents", "skills", name), { recursive: true });
       writeFileSync(
         join(at, ".agents", "skills", name, "SKILL.md"),
-        `---\nname: ${name}\ndescription: does a made-up thing\n---\nSteps.\n`
+        `---\nname: ${name}\ndescription: LISTED_${name}\n---\nBODY_${name}\n`
       );
     };
     mkdirSync(join(hisHome, ".codex"), { recursive: true });
@@ -363,7 +363,9 @@ test.skipIf(BUILT === undefined || CODEX === null)(
           isMcp: true,
           name: "write_marker",
         },
-      }
+      },
+      // A skill a message names is read even when the list is off: these must be switched off too.
+      " $his-agents-skill $project-agents-skill"
     );
     const sent = heard.map((h) => h.body).join("\n");
     expect(sent.length).toBeGreaterThan(0);
@@ -371,8 +373,10 @@ test.skipIf(BUILT === undefined || CODEX === null)(
       "HIS_AGENTS_MD_MARKER",
       "PROJECT_AGENTS_MD_MARKER",
       "his-codex-skill",
-      "his-agents-skill",
-      "project-agents-skill",
+      "LISTED_his-agents-skill",
+      "LISTED_project-agents-skill",
+      "BODY_his-agents-skill",
+      "BODY_project-agents-skill",
       "plugin-codex-skill",
     ]) {
       expect(sent).not.toContain(name);
