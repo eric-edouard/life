@@ -87,7 +87,7 @@ public struct MCPClient: Sendable {
     /// Asking a card with files gives up after this many seconds: the Mac reads every file whole before it answers.
     static let askWithFilesTimeoutSeconds: TimeInterval = 300
 
-    private let session: LifeSession
+    let session: LifeSession
     let http: LifeHTTP
     internal var readBody: @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
     private let fileHTTP: LifeHTTP
@@ -201,7 +201,8 @@ public struct MCPClient: Sendable {
         sent: @escaping @Sendable (Int64) -> Void
     ) async throws -> String {
         let data = try await files(
-            method: "POST", path: "files", type: type, timeout: Self.fileIdleSeconds, for: target,
+            method: "POST", path: "files", type: type, timeout: Self.fileIdleSeconds,
+            of: try await session.pairing(for: target),
             words: Self.refusal,
             exchange: { [http] in
                 var request = $0
@@ -232,7 +233,8 @@ public struct MCPClient: Sendable {
         _ path: String, query: [URLQueryItem] = [], for target: PairingTarget
     ) async throws -> URL {
         try await files(
-            method: "GET", path: path, query: query, type: nil, timeout: Self.fileIdleSeconds, for: target,
+            method: "GET", path: path, query: query, type: nil, timeout: Self.fileIdleSeconds,
+            of: try await session.pairing(for: target),
             words: { _ in "" },
             exchange: { [http] in
                 let (file, answer) = try await http.download(for: $0)
@@ -360,7 +362,8 @@ public struct MCPClient: Sendable {
         let isChatFile = method == "GET" && path.hasPrefix("chat-files/")
         let transport = path.hasPrefix("chat-files/") ? fileHTTP : http
         return try await files(
-            method: method, path: path, query: query, type: type, timeout: timeout, for: target,
+            method: method, path: path, query: query, type: type, timeout: timeout,
+            of: try await session.pairing(for: target),
             words: Self.refusal,
             exchange: { [fileCache] in
                 var request = $0
@@ -380,14 +383,13 @@ public struct MCPClient: Sendable {
             })
     }
 
-    /// One exchange with Life's file door, with the pairing's bearer, again once with a fresh one after a 401. `words`
+    /// One exchange with Life's file door, with `pairing`'s bearer, again once with a fresh one after a 401. `words`
     /// reads a refusal's from its answer.
     func files<Answer>(
         method: String, path: String, query: [URLQueryItem] = [], type: String?, timeout: TimeInterval,
-        for target: PairingTarget?, words: (Answer) -> String,
+        of pairing: LifeEndpoint, words: (Answer) -> String,
         exchange: (URLRequest) async throws -> (Answer, HTTPURLResponse)
     ) async throws -> Answer {
-        let pairing = try await session.pairing(for: target)
         var bearer = try await session.bearer(of: pairing)
         for attempt in 0...1 {
             // Query items, never a `?` in the path (`appending(path:)` percent-encodes it); none, no bare `?` either.

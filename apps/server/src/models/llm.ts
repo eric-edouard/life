@@ -313,7 +313,7 @@ export async function askOnce(
     return await timedLocalModel("describer", 1, () => askLocalPhoto(opts));
   }
   const { llm, reads } = opts;
-  const dir = opts.ephemeral ? undefined : opts.dir;
+  const dir = opts.ephemeral === true ? undefined : opts.dir;
   if (!Object.values(reads).some((n) => (n ?? 0) > 0)) {
     throw new Error(
       `a model call names what it reads: ${opts.prompt} named nothing`
@@ -346,7 +346,8 @@ export async function askOnce(
   let fields: Answer["fields"];
   try {
     const answer = await PROVIDERS[llm.engine].ask({
-      deadline: opts.timeoutMs && started + opts.timeoutMs,
+      deadline:
+        opts.timeoutMs === undefined ? undefined : started + opts.timeoutMs,
       dir,
       images: opts.images ?? [],
       input: opts.input,
@@ -372,7 +373,7 @@ export async function askOnce(
     // Marked, so every catch above logs it by its type too (a thrown string becomes such an error).
     if (
       opts.timeoutMs &&
-      !opts.ephemeral &&
+      opts.ephemeral !== true &&
       e instanceof Error &&
       e.name === "timed_out" &&
       !retried
