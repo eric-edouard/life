@@ -35,6 +35,7 @@ import XCTest
         keep("2 still listening")
         // Read after the picture: the step has settled by then.
         let (place, stepPlace) = (request.frame, step.frame)
+        XCTAssertTrue(line.exists)
         vanishes(line, "Still listening, once the window closed")
         XCTAssertEqual(step.frame, stepPlace)
         XCTAssertEqual(request.frame, place)
