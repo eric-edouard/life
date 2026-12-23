@@ -91,6 +91,7 @@ const NOT_CALLED: Record<string, string> = {
   "developers.openai.com": "a price's source, cited",
   "openai.com": "a price's source, cited",
   "platform.claude.com": "a price's source, cited",
+  "play.google.com": "a bank app's Google Play page, opened by his tap",
   "schemas.android.com":
     "the Android XML namespace in a vector drawable, written by scripts/gen/draw-life-l.ts; never fetched",
   "t.me": "a Telegram link, parsed or shown",
@@ -108,6 +109,7 @@ const NOT_CALLED: Record<string, string> = {
 const isTestFile = (path: string) =>
   path.endsWith(".test.ts") ||
   path.includes("/Tests/") ||
+  /^apps\/android\/.*\/src\/test\//.test(path) ||
   path.includes("/E2E/") ||
   basename(path).startsWith("test_");
 
