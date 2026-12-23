@@ -140,6 +140,8 @@ public enum VoiceSampleLength {
     public static let enough: TimeInterval = 10
     public static let most: TimeInterval = 20
 
+    public static func isEnough(_ seconds: TimeInterval) -> Bool { seconds >= enough }
+
     public static func line(after seconds: TimeInterval) -> String {
         let left = Int((enough - seconds).rounded(.up))
         if left <= 0 { return "Listening. Stop when you like." }

@@ -78,7 +78,7 @@ import ServerAPI
 
     /// Too short for his computer is a cancel, never a sample it would turn down.
     func stopOrCancel() {
-        guard case .listening(let start) = phase, Date.now.timeIntervalSince(start) >= VoiceSampleLength.enough else {
+        guard case .listening(let start) = phase, VoiceSampleLength.isEnough(Date.now.timeIntervalSince(start)) else {
             discard()
             return
         }
@@ -116,9 +116,9 @@ import ServerAPI
             guard !Task.isCancelled else { return }
             switch status.state {
             case .ready: go(.idle)
-            case .busy: go(.review(sample), note: status.unknownLine)
+            case .busy, .unavailable: go(.review(sample), note: status.unknownLine)
             case .needed, .retry: go(.idle, note: "Life needs more of you talking, on your own. Try once more.")
-            case .unavailable, .unknown: go(.idle, note: status.unknownLine)
+            case .unknown: go(.idle, note: status.unknownLine)
             }
         }
     }

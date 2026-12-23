@@ -36,17 +36,20 @@ struct VoiceRecognitionPage: View {
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(Toasts.self) private var toasts
     @Environment(\.scenePhase) private var scene
-    @State private var status: OwnerVoiceStatus?
+    @State private var standing = VoiceStanding()
     @State private var clips = VoiceClips()
     @State private var recorder = VoiceSampleRecorder()
+    @State private var clipPlay = ClipPlay()
     @State private var isReading = true
     @State private var canPractice = false
     @State private var reports = PhoneReport.Screen()
 
     var body: some View {
         VoiceRecognitionContent(
-            status: status, isReading: isReading, isAway: life.isOutOfReach, canPractice: canPractice, clips: clips,
-            recorder: recorder, answer: answer, save: save, readAgain: { Task { await read() } }
+            status: standing.status, isReading: isReading, isAway: life.isOutOfReach, canPractice: canPractice,
+            clips: clips, recorder: recorder, clipPlay: clipPlay,
+            actions: VoiceActions(
+                answer: answer, save: save, record: record, forget: forget, readAgain: { Task { await read() } })
         )
         // Read again once his computer is back.
         .task(id: life.isOutOfReach) {
@@ -58,15 +61,28 @@ struct VoiceRecognitionPage: View {
         .onChange(of: scene) { _, now in
             if now == .background, recorder.isRecording { recorder.interrupted() }
         }
-        .onDisappear {
-            recorder.discard()
-            if isPlayingHere { playback.stop() }
-        }
+        // Another clip in front, or none: the last one is never heard over it.
+        .onChange(of: clips.waiting.first?.id) { if recorder.phase == .idle { hush() } }
+        .onChange(of: life.isOutOfReach) { _, isAway in if isAway, recorder.phase == .idle { hush() } }
+        .onDisappear { forget() }
     }
 
-    private var isPlayingHere: Bool {
-        guard let playing = playback.playingID else { return false }
-        return playing == recorder.playbackID || clips.waiting.contains { $0.source?.playbackID == playing }
+    /// What this page plays ends, one still on its way too.
+    private func hush() {
+        if let id = clipPlay.cancel(), playback.playingID == id { playback.stop() }
+    }
+
+    /// The microphone takes the audio: whatever plays ends first.
+    private func record() {
+        hush()
+        playback.stop()
+        clips.note = nil
+        recorder.start(sync)
+    }
+
+    private func forget() {
+        hush()
+        recorder.discard()
     }
 
     private func report(_ state: String) {
@@ -75,10 +91,12 @@ struct VoiceRecognitionPage: View {
     }
 
     private func read() async {
-        isReading = status == nil
+        isReading = standing.status == nil
+        let ticket = standing.ask()
         let now = await sync.readVoice()
         guard !Task.isCancelled else { return }
-        (status, isReading) = (now, false)
+        standing.take(now, asked: ticket)
+        isReading = false
         async let found = readClips()
         async let seeds = readWakeSeeds()
         let (read, practice) = await (found, seeds)
@@ -100,33 +118,43 @@ struct VoiceRecognitionPage: View {
         } catch { return nil }
     }
 
-    /// "That's me" teaches Life his voice; "Not me" only puts the clip away. A clip Life can't use goes without a word,
-    /// and without a ray.
+    /// "That's me" teaches Life his voice; "Not me" only puts the clip away. A clip Life can't use goes without a word
+    /// and without a ray; one his computer never answered for stays, and says so.
     private func answer(_ clip: OwnerVoiceCandidate, isHim: Bool) {
         guard clips.confirming == nil else { return }
-        if let id = clip.source?.playbackID, playback.playingID == id { playback.stop() }
-        guard isHim, let client = sync.client else {
+        hush()
+        clips.note = nil
+        guard isHim else {
             Motion.animate { clips.putAway(clip) }
+            return
+        }
+        let notConfirmed = "Your computer didn’t confirm it. Try again."
+        guard let client = sync.client else {
+            clips.note = notConfirmed
             return
         }
         clips.confirming = clip.id
         Task {
-            var isAdded = false
+            defer { clips.confirming = nil }
+            let reply: OwnerVoiceConfirmation
             do {
-                let reply = try await client.confirmOwnerVoice(
+                reply = try await client.confirmOwnerVoice(
                     jobId: clip.jobId, turnIndex: clip.turnIndex, start: clip.start, end: clip.end)
-                isAdded = reply.state == .added
-            } catch { /* said by the clip going, and by where his voice still stands */  }
-            let now = isAdded ? await sync.readVoice() : nil
+            } catch {
+                Motion.animate { clips.note = notConfirmed }
+                return
+            }
+            if reply.state == .added {
+                let ticket = standing.ask()
+                added(await sync.readVoice(), asked: ticket)
+            }
             Motion.animate { clips.putAway(clip) }
-            clips.confirming = nil
-            if isAdded { added(now) }
         }
     }
 
     private func save(_ sample: Data) {
         guard let client = sync.client else { return }
-        if playback.playingID == recorder.playbackID { playback.stop() }
+        hush()
         recorder.save(sample) { sample in
             let reply: OwnerVoiceStatus
             do { reply = try await client.saveOwnerVoice(sample) } catch {
@@ -137,7 +165,7 @@ struct VoiceRecognitionPage: View {
             if reply.state == .ready {
                 report("profile_saved")
                 sync.keepVoice(reply, sync.voiceChecks.begin())
-                added(reply)
+                added(reply, asked: standing.ask())
             } else {
                 report(reply.state == .busy ? "busy" : "retry")
             }
@@ -146,8 +174,8 @@ struct VoiceRecognitionPage: View {
     }
 
     /// The ray comes only with his computer's own new count.
-    private func added(_ now: OwnerVoiceStatus?) {
-        if let now { status = now }
+    private func added(_ now: OwnerVoiceStatus?, asked ticket: Int) {
+        standing.take(now, asked: ticket)
         toasts.post(
             Toast(mark: .tick, isDone: true, title: "Added to your voice"), about: .notice("voice"), stay: .seconds(3))
     }
@@ -160,6 +188,8 @@ struct VoiceClips {
     var hasLooked = false
     /// The clip whose "That's me" is on its way.
     var confirming: String?
+    /// Why the last "That's me" didn't work.
+    var note: String?
     /// Answered on this visit: a second read of the page never brings one back.
     private var answered: Set<String> = []
 
@@ -178,6 +208,16 @@ struct VoiceClips {
     }
 }
 
+/// What he can do on the page.
+private struct VoiceActions {
+    var answer: (OwnerVoiceCandidate, Bool) -> Void = { _, _ in /* made up */ }
+    var save: (Data) -> Void = { _ in /* made up */ }
+    var record: () -> Void = { /* made up */  }
+    /// The recording goes, and what plays ends.
+    var forget: () -> Void = { /* made up */  }
+    var readAgain: () -> Void = { /* made up */  }
+}
+
 private struct VoiceRecognitionContent: View {
     /// Nil: his computer hasn't said.
     let status: OwnerVoiceStatus?
@@ -186,21 +226,20 @@ private struct VoiceRecognitionContent: View {
     let canPractice: Bool
     let clips: VoiceClips
     let recorder: VoiceSampleRecorder
-    let answer: (OwnerVoiceCandidate, Bool) -> Void
-    let save: (Data) -> Void
-    let readAgain: () -> Void
+    let clipPlay: ClipPlay
+    let actions: VoiceActions
 
     var body: some View {
         PicturePage(
             title: "Voice recognition", subtitle: VoiceRecognitionWords.subtitle(status, isReading: isReading)
         ) {
             VoicePicture(
-                status: status, isReading: isReading, isAway: isAway, clips: clips, recorder: recorder, answer: answer,
-                save: save)
+                status: status, isReading: isReading, isAway: isAway, clips: clips, recorder: recorder,
+                clipPlay: clipPlay, actions: actions)
         } choices: {
             VoiceChoices(
                 status: status, isReading: isReading, isAway: isAway, canPractice: canPractice, recorder: recorder,
-                readAgain: readAgain)
+                actions: actions)
         }
     }
 }
@@ -213,11 +252,9 @@ private struct VoicePicture: View {
     let isAway: Bool
     let clips: VoiceClips
     let recorder: VoiceSampleRecorder
-    let answer: (OwnerVoiceCandidate, Bool) -> Void
-    let save: (Data) -> Void
-    @Environment(SyncStore.self) private var sync
+    let clipPlay: ClipPlay
+    let actions: VoiceActions
     @Environment(PlaybackStore.self) private var playback
-    @State private var isLoadingClip = false
 
     /// What the picture is about now.
     private enum Moment {
@@ -286,15 +323,25 @@ private struct VoicePicture: View {
     @ViewBuilder private func key(in moment: Moment) -> some View {
         switch moment {
         case .recording(let since):
-            RoundVoiceKey(
-                label: "Stop recording", mark: since == nil ? nil : .stop, isDisabled: recorder.phase == .closing,
-                action: recorder.stopOrCancel)
+            if let since {
+                TimelineView(.explicit([since.addingTimeInterval(VoiceSampleLength.enough)])) { context in
+                    let isEnough = VoiceSampleLength.isEnough(context.date.timeIntervalSince(since))
+                    RoundVoiceKey(
+                        label: isEnough ? "Stop recording" : "Cancel", mark: isEnough ? .stop : .close,
+                        isDisabled: false, action: recorder.stopOrCancel)
+                }
+            } else {
+                let isClosing = recorder.phase == .closing
+                RoundVoiceKey(
+                    label: isClosing ? "Finishing" : "Cancel", mark: nil, isDisabled: isClosing,
+                    action: recorder.stopOrCancel)
+            }
         case .review(let sample, let isSaving):
             playKey(in: moment, label: "Play your recording", isDisabled: isSaving) { hear(sample) }
         case .clip(let clip):
             playKey(in: moment, label: "Play this clip", isDisabled: clips.confirming != nil) { hear(clip) }
         case .refused, .away, .standing:
-            RoundVoiceKey(label: "Record your voice", mark: .mic, isDisabled: !canRecord) { recorder.start(sync) }
+            RoundVoiceKey(label: "Record your voice", mark: .mic, isDisabled: !canRecord, action: actions.record)
         }
     }
 
@@ -305,27 +352,19 @@ private struct VoicePicture: View {
     ) -> RoundVoiceKey {
         let isOn = isPlaying(in: moment)
         return RoundVoiceKey(
-            label: isOn ? "Stop" : label, mark: isLoadingClip ? nil : isOn ? .pause : .play, isDisabled: isDisabled
+            label: isOn ? "Stop" : label, mark: clipPlay.isLoading ? nil : isOn ? .pause : .play, isDisabled: isDisabled
         ) { isOn ? playback.stop() : play() }
     }
 
     private func hear(_ clip: OwnerVoiceCandidate) {
-        guard let source = clip.source, !isLoadingClip else { return }
-        isLoadingClip = true
-        Task {
-            _ = await playback.play(source, at: 0, id: source.playbackID)
-            isLoadingClip = false
-        }
+        guard let source = clip.source, !clipPlay.isLoading else { return }
+        clipPlay.start(source.playbackID, play: { await playback.play(source, at: 0, id: source.playbackID) })
     }
 
     private func hear(_ sample: Data) {
-        guard !isLoadingClip else { return }
-        isLoadingClip = true
+        guard !clipPlay.isLoading else { return }
         let id = recorder.playbackID
-        Task {
-            if !(await playback.playVoiceSample(sample, id: id)) { recorder.couldNotPlay() }
-            isLoadingClip = false
-        }
+        clipPlay.start(id, play: { await playback.playVoiceSample(sample, id: id) }, failed: recorder.couldNotPlay)
     }
 
     // MARK: The words
@@ -346,10 +385,13 @@ private struct VoicePicture: View {
             }
         case .review(_, let isSaving):
             VoiceWords(title: "Is that just you?") {
-                Text(
-                    recorder.note
-                        ?? (isSaving
-                            ? "Your computer is learning from it" : "Your computer learns from it, then deletes it."))
+                if isSaving {
+                    Text("Your computer is learning from it")
+                } else if isAway {
+                    Text("Your computer is out of reach. Stay here to keep your recording.")
+                } else {
+                    Text(recorder.note ?? "Your computer learns from it, then deletes it.")
+                }
             }
         case .refused:
             VoiceWords(title: "The microphone is off") { Text("Allow it for Life in iPhone Settings.") }
@@ -357,7 +399,7 @@ private struct VoicePicture: View {
             VoiceWords(title: "Can’t reach your computer") { Text("Life keeps what it knows of your voice there.") }
         case .clip(let clip):
             VoiceClipWords(clip: clip, isPlaying: isPlaying(in: moment), left: clips.waiting.count)
-            if let note = recorder.note { VoiceNoteLine(text: note) }
+            if let note = clips.note ?? recorder.note { VoiceNoteLine(text: note) }
         case .standing:
             if isReading {
                 Spinner().frame(minHeight: Metrics.Settings.row)
@@ -377,21 +419,18 @@ private struct VoicePicture: View {
         case .clip(let clip):
             let isBusy = clips.confirming == clip.id
             VoiceAnswers {
-                Button("Not me") { answer(clip, false) }
+                Button("Not me") { actions.answer(clip, false) }
                     .buttonStyle(.pill(.quiet)).disabled(isBusy)
                     .accessibilityHint("Puts this clip away")
-                Button("That’s me") { answer(clip, true) }
+                Button("That’s me") { actions.answer(clip, true) }
                     .buttonStyle(.pill(.filled, isBusy: isBusy))
                     .accessibilityHint("Teaches Life this is your voice")
             }
         case .review(let sample, let isSaving):
             VoiceAnswers {
-                Button("Record again") {
-                    if isPlaying(in: moment) { playback.stop() }
-                    recorder.start(sync)
-                }
-                .buttonStyle(.pill(.quiet)).disabled(isSaving)
-                Button("That’s me") { save(sample) }
+                Button("Record again", action: actions.record)
+                    .buttonStyle(.pill(.quiet)).disabled(isSaving)
+                Button("That’s me") { actions.save(sample) }
                     .buttonStyle(.pill(.filled, isBusy: isSaving))
                     .disabled(isAway && !isSaving)
             }
@@ -501,9 +540,7 @@ private struct VoiceChoices: View {
     let isAway: Bool
     let canPractice: Bool
     let recorder: VoiceSampleRecorder
-    let readAgain: () -> Void
-    @Environment(SyncStore.self) private var sync
-    @Environment(PlaybackStore.self) private var playback
+    let actions: VoiceActions
     @Environment(CaptureStore.self) private var pendant
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
@@ -536,28 +573,22 @@ private struct VoiceChoices: View {
         switch recorder.phase {
         case .idle:
             if canRecord {
-                Button((status?.samples ?? 1) > 0 ? "Record another sample" : "Record your voice") {
-                    // The microphone takes the audio: a clip still playing ends first.
-                    playback.stop()
-                    recorder.start(sync)
-                }
+                Button(
+                    (status?.samples ?? 1) > 0 ? "Record another sample" : "Record your voice", action: actions.record
+                )
                 .buttonStyle(.pill(.quiet)).disabled(isAway)
             } else if !isReading, status?.isConfirmed == nil {
-                Button("Check again", action: readAgain).buttonStyle(.pill(.quiet))
+                Button("Check again", action: actions.readAgain).buttonStyle(.pill(.quiet))
             }
         case .opening: Button("Cancel", action: recorder.discard).buttonStyle(.pill(.quiet))
         case .listening(let start):
             TimelineView(.explicit([start.addingTimeInterval(VoiceSampleLength.enough)])) { context in
-                let isEnough = context.date.timeIntervalSince(start) >= VoiceSampleLength.enough
+                let isEnough = VoiceSampleLength.isEnough(context.date.timeIntervalSince(start))
                 Button(isEnough ? "Stop" : "Cancel", action: recorder.stopOrCancel).buttonStyle(.pill(.quiet))
             }
         case .closing: Button("Finishing") { /* its own spinner */  }.buttonStyle(.pill(.quiet, isBusy: true))
         case .review:
-            Button("Delete recording") {
-                if playback.playingID == recorder.playbackID { playback.stop() }
-                recorder.discard()
-            }
-            .buttonStyle(.pill(.quiet))
+            Button("Delete recording", action: actions.forget).buttonStyle(.pill(.quiet))
         case .saving, .refused: EmptyView()
         }
     }
@@ -614,7 +645,7 @@ extension ReadAlongSource {
                 status: isAnswered ? OwnerVoiceStatus(state: state, exemplars: samples) : nil, isReading: isReading,
                 isAway: isAway, canPractice: true, clips: clips,
                 recorder: VoiceSampleRecorder(phase: phase, note: note, trace: sampleSound),
-                answer: { _, _ in /* made up */ }, save: { _ in /* made up */ }, readAgain: { /* made up */  })
+                clipPlay: ClipPlay(), actions: VoiceActions())
         }
     }
 
@@ -659,6 +690,9 @@ extension ReadAlongSource {
         VoiceSample(
             phase: .review(Data([0])), note: "Your computer didn’t confirm it. Your recording is still here."
         ).areaPreview()
+    }
+    #Preview("Voice, your recording, out of reach") {
+        VoiceSample(isAway: true, phase: .review(Data([0]))).areaPreview()
     }
     #Preview("Voice, not known yet") { VoiceSample(state: .needed, samples: 0).areaPreview() }
     #Preview("Voice, not known yet, dark") {
