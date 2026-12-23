@@ -60,6 +60,7 @@ import {
   ADD_ON_STEPS,
   situationReadingsNow,
 } from "../../personal/personal-add-ons";
+import { prepareFirstMessage } from "../life-thread/first-message";
 import {
   openMattersForIcons,
   runNightlyMatterSweep,
@@ -104,6 +105,7 @@ interface ProcessingStepResults extends AddOnStepResults {
     | { calls: number; exchanges: number; failed: number }
     | { failed: number };
   extract: Awaited<ReturnType<typeof extract>>;
+  "first-message": Awaited<ReturnType<typeof prepareFirstMessage>>;
   gather: Evidence;
   "hear-voice-notes": Awaited<ReturnType<typeof hearChatVoiceNotes>>;
   "historical-units": Awaited<ReturnType<typeof collectHistorical>>;
@@ -588,6 +590,16 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
         : { failed: 0 },
   }),
   defineStep({
+    inNight: true,
+    logStep: "memory.first-message",
+    enrichment: true,
+    name: "first-message",
+    nightName: "first message",
+    perNight:
+      "The open matters, what he owes on none, two days' unheld observations and a month of Life's own first messages: one call.",
+    run: () => prepareFirstMessage(),
+  }),
+  defineStep({
     name: "hear-voice-notes",
     run: (_ctx, opts = {}) => {
       const window =
@@ -701,7 +713,7 @@ async function runNightProcessing(
   return results;
 }
 
-/** What the day pass runs, in order: from what arrived to the index, then the situations, which readers check against it. */
+/** What the day pass runs, in order: from what arrived to the index, then the situations, which readers check against it, and Life's first message. */
 const DAY_STEPS = [
   "units",
   "episodes",
@@ -710,8 +722,10 @@ const DAY_STEPS = [
   "index",
   "project-situations",
   "situations",
-  // Last: its calls are slow, and no page waits for them.
+  // After the pages: its calls are slow, and none waits for them.
   "matter-episodes",
+  // Last: it is shown his situation and the matters as this pass left them, those just made true included.
+  "first-message",
 ] as const satisfies readonly ProcessingStepName[];
 
 /**

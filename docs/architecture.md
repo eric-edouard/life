@@ -226,7 +226,7 @@ Capture, tool-free memory processing and the external Life connector must work w
 | Photos            | Qwen3.5-9B under llama.cpp, on the Mac, describes each photo when `describePhotos` is set (`models/describer.ts`).                                                                                                                                                                                                                                                                                                                                                                              |
 | Arrivals          | Cross-platform single-stage Attention pipeline (`memory/observer/matter-arrival.ts`): tool-free bounded read-request Observer (`memory/observer/matter-observer.ts`, max 3 rounds, zero native tools) writing validated matters to `memory/matter-log.jsonl`, alongside real-time `arrival_appointment` calendar sync and local exact alerts (`host/matters/exact-alerts.ts`).                                                                                                                    |
 | Server            | Bun, Hono and TypeScript; the connector is an MCP server with its own OAuth sign-in and pairing codes.                                                                                                                                                                                                                                                                                                                                                                                          |
-| Apps              | Life.app, a SwiftUI menu-bar app that keeps it all running, voice included; the phone app and its Watch app in Swift 6, and its Android capture app in Kotlin.                                                                                                                                                                                                                                                                                                                                  |
+| Apps              | Life.app, a SwiftUI app with a window, a Dock icon and a menu bar item that keeps it all running, voice included; the phone app and its Watch app in Swift 6, and its Android capture app in Kotlin.                                                                                                                                                                                                                                                                                                                                  |
 | Memory            | Plain text (Markdown and JSON lines) in a git repository with no remote; SQLite for the archive, the search index and the vectors.                                                                                                                                                                                                                                                                                                                                                              |
 | Bridges           | A local Matrix server (Synapse) with mautrix bridges, one background job, for the networks with no Mac app.                                                                                                                                                                                                                                                                                                                                                                                     |
 | Voice             | The pendant pipeline's processes (the voice server, speaker recognition, the embedder), each a launchd job Life's helper installs (`host/processes/voice.ts`): they outlive a Life crash, quit or update, since the server holds the only copy of the pendant's audio. Each job runs `life voice run <child>`, which works out the child's environment (token hashes, never tokens) and replaces itself with it; `life voice start` rewrites a job only when its plist changed. On Windows the supervisor keeps the server and speaker recognition instead, and there is no embedder. Where the cloud transcribes and the computer can't (Windows, a Mac under 16 GB), the speech service runs voice recognition alone (`speechModeOf`), told apart from being able to transcribe (`canRecognizeHere`, `isCapableHere`). |
@@ -381,7 +381,7 @@ rows in `scripts/gates/exemptions.json`, for the zones that already use it.
 
 ## The app
 
-`Life.app` (`apps/mac/`, SwiftUI, menu bar) is how Life is installed. It runs the compiled helper (`scripts/packaging/helper.ts`): the
+`Life.app` (`apps/mac/`, SwiftUI) is how Life is installed. It runs the compiled helper (`scripts/packaging/helper.ts`): the
 helper commands `life app` lists as supervised kept running, the nightly every 30 minutes, data and state under
 `~/Library/Application Support/Life`, secrets as the files `SECRETS` names there (`core/secret.ts`). The app never reads
 Life's files: it asks the helper (`app`, `computer`, `settings`, `init`, `ai`, `backup start`, `pair`, `sign-in`), so their
@@ -390,7 +390,14 @@ The supervisor applies changes from the helper’s `app` answer. A manual check 
 The pure `Wire` and `LifeWire` modules live in `apps/ios/LifeWire`, shared by the Mac and phone packages.
 They have no external dependencies and support macOS 14 independently of the phone runtime's Kit package.
 
-Its menu bar and setup window are native SwiftUI, reading the integrations and running local messaging bridge sign-ins
+It is in the Dock and in the menu bar. A person's launch opens its window: setup until its last page, then the
+[computer overview](glossary.md). A machine's launch (login, an update, a swap, a recovery) never opens one
+(`LaunchOrigin.swift`), and says so: `--by-machine` from a script, a mark left before Sparkle installs, macOS's own login
+event. The window reads `/status/overview` every 5 seconds while it can be seen and nothing once closed. Closing it leaves
+Life running. Never sleep is lifted only when the owner quits Life from its menu, Cmd-Q or the Dock (`Quitting.swift`),
+never by a script, an update or a restart.
+
+Its menu bar and windows are native SwiftUI, reading the integrations and running local messaging bridge sign-ins
 against the gateway's local port (`apps/server/src/host/http/status-reads.ts` on `LOCAL_PORT` (`connector-http.ts`), behind loopback
 `Host` checks, no-`Origin` rejection, and its local key (`keyRefusal`, `local-key.ts`; `LIFE_STATE_DIR/local.key`, mode 600);
 no tunnel ever points there): `docs/status-reads.md`.

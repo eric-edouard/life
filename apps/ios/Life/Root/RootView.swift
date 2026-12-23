@@ -5,6 +5,7 @@ import LifeNavigation
 import LifeThreadState
 import LifeWire
 import LifeUI
+import Library
 import OwnerSettings
 import Sharing
 import SwiftUI
@@ -46,6 +47,7 @@ struct RootView: View {
     @Environment(ReadStore<DesignCatalog>.self) private var designs
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(CaptureStore.self) private var capture
+    @Environment(\.library) private var library
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -161,6 +163,7 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
                 door.wentAway(at: life.now())
+                thread.wentToBackground()
                 life.uploads.left()
             } else if phase == .active {
                 door.cameBack(at: life.now())
@@ -211,7 +214,13 @@ struct RootView: View {
             await life.refreshOnForeground()
             await flushOnReconnect()
             await thread.keepWarm()
-            await life.proveWebAddress()
+            // On its own: Life's first message never waits for it, nor it for Life.
+            Task { await life.proveWebAddress() }
+            await thread.opened(
+                field: ComposerRest(
+                    text: text, isFocused: isAsking,
+                    isDictating: library?.hasActiveDictation(at: .now) == true || thread.heyLifeBubble != nil,
+                    hasAttachments: !attachments.isEmpty))
         }
         // A new card's push reads the asks again; a tapped notification opens the full-screen Ask directly with zero
         // flash of chat and zero keyboard autofocus.

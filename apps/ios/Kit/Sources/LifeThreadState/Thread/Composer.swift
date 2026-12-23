@@ -51,3 +51,19 @@ public enum Composer {
         return offered
     }
 }
+
+/// What he is doing in Ask Life's field, read when Life might speak first (`LifeThread.opened`).
+public struct ComposerRest: Equatable, Sendable {
+    let text: String
+    let isFocused: Bool
+    let isDictating: Bool
+    let hasAttachments: Bool
+
+    public init(text: String, isFocused: Bool, isDictating: Bool, hasAttachments: Bool) {
+        (self.text, self.isFocused) = (text, isFocused)
+        (self.isDictating, self.hasAttachments) = (isDictating, hasAttachments)
+    }
+
+    /// Empty, unfocused, nothing attached, nothing being said.
+    public var isAtRest: Bool { text.isEmpty && !isFocused && !isDictating && !hasAttachments }
+}

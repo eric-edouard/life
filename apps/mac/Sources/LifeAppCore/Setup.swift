@@ -15,25 +15,13 @@ public final class Setup {
     public static let keptNeverSleep = "setupNeverSleep"
     public static let returningFromSettings = "setupReturningFromSettings"
 
-    /// Closing screen state shown after pairing confirmation (`.connected`) or explicit deferral (`.pairLater`).
+    /// Whether setup's last page was ever reached: from then on Life opens on the map, a phone paired or not.
+    public static let reachedEnd = "setupReachedEnd"
+
+    /// Setup's end: the phone paired (`.connected`), or left for later (`.pairLater`).
     public enum ClosingState: Equatable, Sendable {
         case connected
         case pairLater
-    }
-
-    /// One deterministic next useful action surfaced on `"You're connected"` over verified host state.
-    public struct NextUsefulAction: Equatable, Sendable {
-        public let step: SetupStep
-        public let title: String
-        public let detail: String
-        public let button: String
-
-        public init(step: SetupStep, title: String, detail: String, button: String) {
-            self.step = step
-            self.title = title
-            self.detail = detail
-            self.button = button
-        }
     }
 
     /// Confirmed identity & power snapshot frozen at `"That’s me"` so late discovery or edits never silently alter `init`.
@@ -53,8 +41,8 @@ public final class Setup {
 
     /// An ordinary reopen only resumes unfinished onboarding, or shows a backup key he hasn't saved. Explicit setup links
     /// remain available afterward.
-    public static func needsSetup(_ info: Info) -> Bool {
-        !info.started || !info.phonePaired || info.backupKeyUnsaved == true
+    public static func needsSetup(_ info: Info, in defaults: UserDefaults = .standard) -> Bool {
+        !info.started || info.backupKeyUnsaved == true || !(info.phonePaired || defaults.bool(forKey: reachedEnd))
     }
 
     /// Backup, while his key was made and not saved: what a launch opens before anything else.
@@ -63,7 +51,7 @@ public final class Setup {
     }
 
     /// Where "Set up Life…" opens setup (Windows' `startupPageOf`): a key still to save, pairing while no phone is
-    /// paired, else where he was (nil), which is the closing screen once nothing is left.
+    /// paired, else where he was (nil), which is the first page again once nothing is left.
     public static func startPage(_ info: Info?) -> SetupStep? {
         guard let info, info.started else { return nil }
         return unsavedKeyPage(info) ?? (info.phonePaired ? nil : .pair)
@@ -97,8 +85,6 @@ public final class Setup {
     public internal(set) var savesAIAfterSignIn = false
     /// Engine configured in `settings.json`, when read.
     public internal(set) var configuredEngine: String?
-    /// Where voice is transcribed (`voice.transcriber`), once chosen.
-    private var transcriber: String?
     /// Compatible models reported by the managed Codex binary.
     public internal(set) var codexModels: [CodexMemoryModel] = []
     /// Model currently selected by the owner during Codex setup.
@@ -123,7 +109,7 @@ public final class Setup {
     internal var codexUsesInitialSetup = false
     internal var flowTasks: [String: Task<Void, Never>] = [:]
     internal var codexTask: Task<Void, Never>?
-    internal var backupInFlightTask: Task<Void, Never>?
+    internal var backupInFlightTask: Task<Void, Never>? { didSet { holdUpdates() } }
     internal var backupCancelled = false
     /// He said he saved the key shown: a read under way must not bring it back.
     internal var saidKeySaved = false
@@ -181,7 +167,7 @@ public final class Setup {
     // Step 8: the copy.
     public internal(set) var folders: [CloudFolder] = []
     public internal(set) var folder: CloudFolder?
-    public internal(set) var backupKey: String?
+    public internal(set) var backupKey: String? { didSet { holdUpdates() } }
     /// The page he opened that the unsaved key came before: shown once he saved it.
     var afterKey: SetupStep?
     public internal(set) var backupWhy: String?
@@ -204,8 +190,22 @@ public final class Setup {
     var codeShown: Task<Void, Never>?
     public internal(set) var paired = false
     public internal(set) var pairedAtEntry = false
-    /// Non-nil while showing the calm closing screen (`"You're connected"` or `"Almost ready"`).
-    public internal(set) var closingState: ClosingState?
+    /// Non-nil once setup ended, until a page opens again.
+    public internal(set) var closingState: ClosingState? {
+        didSet {
+            guard closingState != oldValue else { return }
+            if let closingState {
+                host.defaults.set(true, forKey: Self.reachedEnd)
+                // Paired, there is no place to come back to; pairing left for later keeps its own.
+                if closingState == .connected { forgetPlace() }
+                onEnd?(closingState)
+            }
+        }
+    }
+    /// Setup ended.
+    @ObservationIgnored public var onEnd: ((ClosingState) -> Void)?
+    /// A backup made its recovery key, which only setup shows, whether or not its window is still open.
+    @ObservationIgnored public var onBackupKey: (() -> Void)?
     var pairEntered = false
     // His agent accounts on the embedded T3: as T3 lists them, a sign-in he started, and why an ask failed.
     public internal(set) var agents: [AgentAccount]?
@@ -273,12 +273,6 @@ public final class Setup {
         }
     }
 
-    /// Whether any non-voice data source is already enabled or working on this Mac.
-    public var hasConnectedNonVoiceSources: Bool {
-        sources.contains { $0 != "voice" }
-            || supervisor.integrations.contains { $0.group == .sources && $0.isSwitchedOn }
-    }
-
     /// Whether host voice transcription still requires setup (`transcriptionStepStatus` from `life app`, falling back to
     /// missing `"voice"` source when older/minimal fixtures omit the field).
     public var needsTranscriptionSetup: Bool {
@@ -286,66 +280,6 @@ public final class Setup {
             return status != "done"
         }
         return !sources.contains("voice")
-    }
-
-    /// Where his voice notes are transcribed, for the closing screen: nil while voice isn't set up.
-    public var voiceWhere: String? {
-        guard sources.contains("voice"), !needsTranscriptionSetup else { return nil }
-        return switch transcriber {
-        case "local": "Voice notes are transcribed here on this Mac."
-        case "mai": "Voice notes are transcribed in the cloud, as you chose."
-        default: "Voice notes are transcribed as you chose in setup."
-        }
-    }
-
-    /// Deterministic next useful action over verified host state for the `"You're connected"` closing screen.
-    public var nextUsefulAction: NextUsefulAction? {
-        if let readiness = aiReadiness {
-            switch readiness.agents {
-            case .memoryOnly, .notReady:
-                return NextUsefulAction(
-                    step: .agents,
-                    title: "Set up Ask Life",
-                    detail: "Connect an agent account so Ask Life can answer from your phone.",
-                    button: "Open AI accounts"
-                )
-            case .ready, .checking:
-                break
-            }
-        }
-        if !hasConnectedNonVoiceSources {
-            return NextUsefulAction(
-                step: .sources,
-                title: "Connect your sources",
-                detail: "Pick which notes, mail and chats Life should read on this Mac.",
-                button: "Connect sources"
-            )
-        }
-        if needsTranscriptionSetup {
-            return NextUsefulAction(
-                step: .langs,
-                title: "Set up voice transcription",
-                detail: "Choose how Life transcribes recordings from your pendant.",
-                button: "Set up voice"
-            )
-        }
-        if !hasBackup {
-            return NextUsefulAction(
-                step: .backup,
-                title: "Turn on encrypted backup",
-                detail: "Keep an encrypted nightly copy in iCloud, Google Drive or OneDrive.",
-                button: "Set up backup"
-            )
-        }
-        if address.canChange && address.pendingName == nil {
-            return NextUsefulAction(
-                step: .address,
-                title: "Choose a custom web address",
-                detail: "Keep your random address, or rename it once.",
-                button: "Web address"
-            )
-        }
-        return nil
     }
 
     /// The page starts from the languages he saved, so opening it again never replaces them with this Mac's own.
@@ -376,8 +310,9 @@ public final class Setup {
             resolvePage()
             return
         }
-        jump(to: nil)
-        if let info = supervisor.info, !Self.needsSetup(info) { closingState = .connected }
+        // Nothing left to set up: he goes through the first-run pages again, from the first.
+        let isFinished = supervisor.info.map { !Self.needsSetup($0, in: host.defaults) } ?? false
+        jump(to: isFinished ? .computer : nil)
     }
 
     private func resolvePage() {
@@ -483,9 +418,6 @@ public final class Setup {
         }
         if (step == .sources || step == .messaging), sourceProgress == nil { askForFullDiskAccess() }
         watchPhone()
-        if closingState == .connected && address.readyAddress == nil {
-            await address.read()
-        }
     }
 
     private func poll() {
@@ -510,7 +442,6 @@ public final class Setup {
         hasBackup = ready
         backupRepository = read.backup?.repository
         configuredEngine = read.engine
-        transcriber = read.voice?.transcriber
         sources = read.sources ?? []
         if let answered = read.host?.neverSleep, neverSleepAnswered == nil {
             keepsAwake = answered
@@ -646,11 +577,6 @@ public final class Setup {
         if step == .voice { voice.enter() } else { voice.stop() }
     }
 
-    /// Opens a deferred or recovery step directly from the closing screen.
-    public func openFromClosing(_ step: SetupStep) {
-        jump(to: step)
-    }
-
     /// The answer's tap: the next step, kept, so a Quit & Reopen comes back to it.
     /// Required Full Disk Access blocks advancing until granted. Deferred source setup chains
     /// `sources -> messaging -> far` (when sources are enabled and no range is picked yet), then finishes cleanly.
@@ -674,19 +600,23 @@ public final class Setup {
                 return
             }
             inSourceFlow = false
-            closingState = (paired || supervisor.info?.phonePaired == true) ? .connected : .pairLater
+            end()
             return
         }
         if step == live.last {
             inSourceFlow = false
-            if paired || supervisor.info?.phonePaired == true {
-                closingState = .connected
-            } else {
-                closingState = .pairLater
-            }
+            end()
             return
         }
         move(1)
+    }
+
+    func end() { end(paired || supervisor.info?.phonePaired == true ? .connected : .pairLater) }
+
+    /// The one way setup ends: never over a recovery key he has not saved, read yet or not.
+    func end(_ state: ClosingState) {
+        guard backupKey == nil, !isKeyUnread else { return jump(to: .backup) }
+        closingState = state
     }
 
     public func back() {

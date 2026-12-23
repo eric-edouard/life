@@ -102,7 +102,7 @@ internal enum RenderedSetupHarness {
                 // no browser opened in tests
             },
             activate: {
-                // activation verified via SetupWindow.policy
+                // activation verified via SetupWindow.activate
             },
             closeWindow: {
                 // window close verified directly
@@ -191,5 +191,21 @@ internal enum RenderedSetupHarness {
         view.cacheDisplay(in: view.bounds, to: rep)
         let data = try #require(rep.representation(using: .png, properties: [:]))
         try data.write(to: url)
+    }
+}
+
+extension MenuBar {
+    /// The menu with nothing behind its two window rows.
+    internal static func made(
+        _ supervisor: Supervisor,
+        openLife: @escaping () -> Void = {
+            // no window in tests
+        }
+    ) -> MenuBar {
+        MenuBar(
+            supervisor: supervisor, updates: nil, openLife: openLife,
+            quit: {
+                // tests never quit
+            })
     }
 }

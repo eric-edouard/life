@@ -342,6 +342,47 @@ private func answerWithCommands(
         #expect(await supervisor.drainForUpdate())
     }
 
+    // Regression case: update-waits-for-recovery-key.
+    @Test("an update waits while a backup makes its recovery key and until that key is saved")
+    func updateWaitsForTheRecoveryKey() async throws {
+        let info = try answer(wanted: [["gateway"]])
+        let supervisor = Supervisor(
+            readInfo: { .success(info) },
+            process: { _ in
+                let sleeping = Process()
+                sleeping.executableURL = URL(fileURLWithPath: "/bin/sleep")
+                sleeping.arguments = ["60"]
+                return sleeping
+            }, refreshVoice: { 0 }, readIntegrations: { _ in .success([]) },
+            readHandoffs: { _, _, _ in .failure(.unreachable) })
+        defer { supervisor.stop() }
+        let replay = try Replay()
+        let (gate, release) = AsyncStream<Void>.makeStream()
+        defer { release.finish() }
+        replay.holdRun = { args in
+            guard args.starts(with: ["backup", "start"]) else { return }
+            for await _ in gate { break }
+        }
+        replay.replies["backup folders"] = (0, #"[{"name":"iCloud Drive","path":"/fake/drive"}]"#, "")
+        replay.replies["backup start /fake/drive"] = (0, "MADE-UP-KEY", "")
+        let setup = Setup(supervisor: supervisor, step: .backup, host: replay.setup().host)
+        await supervisor.start()
+        await setup.readFolders()
+        setup.select(folder: try #require(setup.folders.first))
+        try await eventually { supervisor.canDrain }
+
+        let backup = Task { await setup.startBackup() }
+        try await eventually { setup.isBackupInFlight }
+        #expect(!supervisor.canDrain)
+        release.yield()
+        await backup.value
+        #expect(setup.backupKey == "MADE-UP-KEY")
+        #expect(await supervisor.drainForUpdate() == false)
+        #expect(supervisor.updateWorkers != nil)
+        await setup.savedKey()
+        try await eventually { supervisor.canDrain }
+    }
+
     // Regression case: update-waits-out-a-refresh.
     @Test("a routine refresh under way delays the update, never skips it")
     func updateWaitsOutARefresh() async throws {
