@@ -285,7 +285,7 @@ struct AskActionsSection: View {
                     return AnswerPills.Answer(
                         id: option.id,
                         label: label(option, look: look),
-                        icon: option.role == .showOnComputer ? .computer : nil,
+                        icon: option.role == .showOnComputer || option.showsComputer == true ? .computer : nil,
                         effect: requestForOwner.effect(for: option, now: now),
                         disabledReason: outOfReachWhy
                     )
@@ -326,6 +326,11 @@ struct AskActionsSection: View {
                 if id == AppPillID.donePicks {
                     let all = ticked(requestForOwner)
                     return answerPicks(requestForOwner.options.map(\.id).filter(all.contains))
+                }
+                // See my computer opens its screen and answers nothing: the card is still here when he is back.
+                if requestForOwner.options.contains(where: { $0.id == id && $0.showsComputer == true }) {
+                    door?.open(.computerScreen)
+                    return
                 }
                 // A sign-in card's Sign in opens its form: only the site, signed in, answers it.
                 if requestForOwner.options.contains(where: { $0.id == id && $0.signsIn == true }) {

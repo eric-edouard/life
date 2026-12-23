@@ -97,6 +97,14 @@
       "status": "needed"
     },
     {
+      "label": "Let your computer reach you",
+      "caption": "Your screen on your phone, and your calls remembered",
+      "id": "computer_screen",
+      "section": "host",
+      "canOpen": true,
+      "status": "needed"
+    },
+    {
       "label": "Never sleep setup",
       "caption": "Lets Life keep your computer awake with its lid closed",
       "id": "power",
@@ -130,7 +138,7 @@
     },
     {
       "label": "Accessibility",
-      "caption": "Lets Life react, reply, and edit in Messages",
+      "caption": "Lets you click and type from your phone, and Life react in Messages",
       "id": "permission:accessibility",
       "section": "host",
       "canOpen": false,
@@ -156,6 +164,22 @@
       "label": "Photos",
       "caption": "Lets Life describe photos for your memory",
       "id": "permission:photos",
+      "section": "host",
+      "canOpen": false,
+      "status": "needed"
+    },
+    {
+      "label": "Screen and computer sound",
+      "caption": "Shows your screen on your phone and hears your calls",
+      "id": "permission:screen_recording",
+      "section": "host",
+      "canOpen": false,
+      "status": "needed"
+    },
+    {
+      "label": "Microphone",
+      "caption": "Remembers your side of a call",
+      "id": "permission:microphone",
       "section": "host",
       "canOpen": false,
       "status": "needed"
@@ -2896,6 +2920,30 @@
       "rules": ["typed"],
       "section": "host",
       "value": false
+    },
+    {
+      "caption": "See your computer from your phone, and click and type there",
+      "control": {
+        "kind": "switch"
+      },
+      "default": true,
+      "info": {
+        "default": "On once you turn it on in setup. Not now in setup leaves it off.",
+        "effect": "Only your phone can see it, only while you look, over the encrypted link between the two. Nothing you see or type is kept. When off, your phone can't open the screen.",
+        "note": "On a Mac, it also needs Screen & System Audio Recording and Accessibility for Life, in System Settings.",
+        "title": "Screen on your phone",
+        "what": "Shows your computer's screen on your phone when you open it, so you can click and type from there when something needs you."
+      },
+      "isChanged": false,
+      "key": "host.screenOnPhone",
+      "label": "Screen on your phone",
+      "macStep": {
+        "id": "computer_screen",
+        "status": "needed"
+      },
+      "rules": ["typed"],
+      "section": "host",
+      "value": true
     },
     {
       "caption": "Remembers your calls on your computer, both sides",

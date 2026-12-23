@@ -13,6 +13,8 @@ import ScreenCaptureKit
     /// Whether his own side is heard; Life's status says so when it is not.
     private(set) var hasMicrophone = false
 
+    /// He allowed the microphone; off, only the computer's side is heard and no microphone is opened.
+    private let usesMicrophone: Bool
     private let page: (Data) -> Void
     private let ended: (any Error) -> Void
     private let encoder: OpusEncoder
@@ -25,7 +27,10 @@ import ScreenCaptureKit
     private var voice: MicrophoneSound?
 
     /// `page` takes each page's frame; `ended`, why the capture stopped by itself.
-    init(page: @escaping (Data) -> Void, ended: @escaping (any Error) -> Void) throws {
+    init(
+        usesMicrophone: Bool, page: @escaping (Data) -> Void, ended: @escaping (any Error) -> Void
+    ) throws {
+        self.usesMicrophone = usesMicrophone
         self.page = page
         self.ended = ended
         encoder = try OpusEncoder()
@@ -36,7 +41,7 @@ import ScreenCaptureKit
     private static var now: Double { CMClockGetTime(CMClockGetHostTimeClock()).seconds }
 
     func start() async throws {
-        try openMicrophone()
+        if usesMicrophone { try openMicrophone() }
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
         guard let display = content.displays.first else { throw Failure.noDisplay }
         let configuration = SCStreamConfiguration()
@@ -61,7 +66,7 @@ import ScreenCaptureKit
 
     /// Follows the microphone he speaks into: headphones put on or taken off mid-call.
     func followMicrophone() {
-        guard AVCaptureDevice.default(for: .audio)?.uniqueID != microphoneID else { return }
+        guard usesMicrophone, AVCaptureDevice.default(for: .audio)?.uniqueID != microphoneID else { return }
         microphone?.stopRunning()
         do { try openMicrophone() } catch {
             // Looked for again at the next beat, the computer's side going on.

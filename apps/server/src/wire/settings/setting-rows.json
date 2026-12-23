@@ -1454,6 +1454,22 @@
     "macStep": "unlock"
   },
   {
+    "key": "host.screenOnPhone",
+    "label": "Screen on your phone",
+    "caption": "See your computer from your phone, and click and type there",
+    "section": "host",
+    "default": true,
+    "rules": ["typed"],
+    "info": {
+      "title": "Screen on your phone",
+      "what": "Shows your computer's screen on your phone when you open it, so you can click and type from there when something needs you.",
+      "effect": "Only your phone can see it, only while you look, over the encrypted link between the two. Nothing you see or type is kept. When off, your phone can't open the screen.",
+      "default": "On once you turn it on in setup. Not now in setup leaves it off.",
+      "note": "On a Mac, it also needs Screen & System Audio Recording and Accessibility for Life, in System Settings."
+    },
+    "macStep": "computer_screen"
+  },
+  {
     "key": "voice.listensToCalls",
     "label": "Listens to calls",
     "caption": "Remembers your calls on your computer, both sides",

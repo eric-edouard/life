@@ -214,7 +214,7 @@ test("no permission shows as the job's failure, and a frame Life can't read ends
     await Bun.sleep(20);
   }
   await sound.stop();
-  expect(why).toContain("Screen Recording is off");
+  expect(why).toContain("Screen & System Audio Recording is off");
   const read = readCallFrames(
     new Blob([new Uint8Array([0, 0, 0, 2, 9, 9])]).stream(),
     { page: () => undefined, state: () => undefined }

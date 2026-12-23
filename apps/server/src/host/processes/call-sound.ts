@@ -35,7 +35,7 @@ const FRAME_BYTES = 1024 * 1024;
 const PAGE = 1;
 /** One of `HELPER_STATES`, in words. */
 const STATE = 2;
-/** `waiting` for a call, `listening` to one, `no-microphone` (a call, but no microphone opens) or `not-allowed` (Microphone or Screen Recording is off for Life). */
+/** `waiting` for a call, `listening` to one, `no-microphone` (a call, but no microphone opens) or `not-allowed` (Screen Recording is off for Life; a microphone he refused leaves the other side of the call). */
 const HELPER_STATES = [
   "waiting",
   "listening",
@@ -141,7 +141,7 @@ const STATE_TROUBLE: Partial<Record<HelperState, string>> = {
   "no-microphone":
     "Life can't hear the owner's side of calls: this computer's microphone can't be opened",
   "not-allowed":
-    "Life can't hear calls: Microphone or Screen Recording is off for Life in System Settings",
+    "Life can't hear calls: Screen & System Audio Recording is off for Life in System Settings",
 };
 
 interface Helper {

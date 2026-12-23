@@ -760,6 +760,8 @@ func replayEverySetupPage() async throws {
     await setup.refresh()
     #expect(setup.step == .computer)
     setup.begin()
+    #expect(setup.step == .computerScreen)
+    await setup.leaveScreenOff()
     #expect(setup.step == .you)
     setup.name = "Sample Owner"
     #expect(setup.youAnswer != nil)
@@ -1404,6 +1406,7 @@ internal func wp1IdentityConfirmationAndSuggestedEmail() async throws {
     #expect(setup.suggestedEmail == "hidden-icloud@example.test")
     #expect(setup.email.isEmpty)
     setup.begin()
+    setup.advance()
     #expect(setup.step == .you)
     setup.name = "Sample Person"
     setup.confirmYou()
@@ -1442,6 +1445,7 @@ internal func wp1IdentityConfirmationAndSuggestedEmail() async throws {
     defer { releaseGrant.finish(); grantReplay.supervisor.stop(); grantSetup.pause() }
     await grantSetup.refresh()
     grantSetup.begin()
+    grantSetup.advance()
     grantSetup.name = "Sample Person"
     grantSetup.confirmYou()
     let pickTask: Task<Void, Never> = Task { await grantSetup.pick(.claude) }
@@ -2006,7 +2010,7 @@ internal func preInitDeepLinkAndAlwaysOnPersistence() async throws {
     #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, explicit: .ai, live: liveWithFDA) == .fullDiskAccess)
 
     // 2. Opening life-setup://ai before init with Full Disk Access missing clamps to .fullDiskAccess (non-explicit),
-    // refuses init, and auto-advances cleanly to .you once Full Disk Access is granted.
+    // refuses init, and auto-advances cleanly to the next page once Full Disk Access is granted.
     let missingFDA = try Replay(started: false, fullDiskAccess: false)
     defer { missingFDA.supervisor.stop() }
     let blockedSetup = missingFDA.setup(pageID: "ai")
@@ -2019,7 +2023,7 @@ internal func preInitDeepLinkAndAlwaysOnPersistence() async throws {
     #expect(!missingFDA.ran.contains { $0.first == "init" })
     missingFDA.info = try answer(started: false, paired: false, wanted: [], fullDiskAccess: true)
     await blockedSetup.refresh()
-    #expect(blockedSetup.step == .you)
+    #expect(blockedSetup.step == .computerScreen)
 
     // 3. With Full Disk Access granted before init, both life-setup://pair and life-setup://ai land on YouStep so Always On is disclosed.
     let withFDA = try Replay(started: false, fullDiskAccess: true)

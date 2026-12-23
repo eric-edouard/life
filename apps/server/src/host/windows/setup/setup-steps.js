@@ -586,6 +586,7 @@ export function createStepsUI(ctx) {
     LANGS,
     aiIntegration,
     aiPicks,
+    computerScreenPage,
     hasEnabledSources,
     integrationWithId,
     phoneOriginProblem,
@@ -755,6 +756,7 @@ export function createStepsUI(ctx) {
         : "";
       return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p><div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? (pc === false ? "Couldn’t read this PC" : "Reading this PC…"))}</b></div>${pcBody}</div><label class="priv"><input type="checkbox" data-setup-report${reportChecked ? " checked" : ""}> Send setup progress (steps, errors, how long they take; never your data) to Life’s developer until setup is done</label>${reportErr}`;
     },
+    computer_screen: () => /** @type {() => string} */ (computerScreenPage)(),
     far() {
       if (!hasEnabledSources()) {
         return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">No sources connected yet. Life starts from today, and you can add sources any time.</p>`;

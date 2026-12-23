@@ -263,6 +263,8 @@ export const Settings = z
       .object({
         /** Keep the host awake, lid closed included (`host/platform/never-sleep.ts`); on unless `false`. */
         neverSleep: z.boolean().optional(),
+        /** His computer's screen on his phone, to click and type there (`host/http/computer-screen.ts`); on unless `false`, which setup's Not now stores. */
+        screenOnPhone: z.boolean().optional(),
         /** Unlock this Mac from his iPhone with Face ID (`host/platform/unlock-mac.ts`); off unless `true`. */
         unlockFromPhone: z.boolean().optional(),
       })

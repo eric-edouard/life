@@ -12,7 +12,7 @@ import {
 } from "./computer-mac";
 import type { HostPlatform } from "./host-platform-contract";
 import { MAC_JOBS } from "./launchd-mac";
-import { showAccessStepOnMac } from "./mac-access";
+import { readAccessNow, showAccessStepOnMac } from "./mac-access";
 import { MAC_POWER } from "./power-mac";
 import { readIsLocked } from "./unlock-mac";
 
@@ -82,6 +82,22 @@ export const MAC_HOST: HostPlatform = {
     return Promise.resolve(1);
   },
   sampleResources: true,
+  screenAccess: {
+    ask: async (check) => {
+      const { statuses } = await readAccessNow();
+      await showAccessStepOnMac(check, statuses[check] ?? "missing");
+    },
+    read: async () => {
+      const {
+        statuses: {
+          accessibility = "missing",
+          microphone = "missing",
+          screen_recording = "missing",
+        },
+      } = await readAccessNow();
+      return { accessibility, microphone, screen_recording };
+    },
+  },
   // Beside the permissions helper in Life.app; none outside it.
   screenHelper: () => {
     const helper = permissionsHelperPath();

@@ -20,6 +20,10 @@
       "label": "Backup setup",
       "caption": "Keeps an encrypted copy of your memory"
     },
+    "computer_screen": {
+      "label": "Let your computer reach you",
+      "caption": "Your screen on your phone, and your calls remembered"
+    },
     "power": {
       "label": "Never sleep setup",
       "caption": "Lets Life keep your computer awake with its lid closed"
@@ -42,7 +46,7 @@
     },
     "permission:accessibility": {
       "label": "Accessibility",
-      "caption": "Lets Life react, reply, and edit in Messages"
+      "caption": "Lets you click and type from your phone, and Life react in Messages"
     },
     "permission:calendars": {
       "label": "Calendars",
@@ -55,6 +59,14 @@
     "permission:photos": {
       "label": "Photos",
       "caption": "Lets Life describe photos for your memory"
+    },
+    "permission:screen_recording": {
+      "label": "Screen and computer sound",
+      "caption": "Shows your screen on your phone and hears your calls"
+    },
+    "permission:microphone": {
+      "label": "Microphone",
+      "caption": "Remembers your side of a call"
     }
   },
   "network": {
