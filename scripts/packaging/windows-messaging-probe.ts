@@ -26,11 +26,12 @@ export const ROOT = join(import.meta.dir, "../..");
 export const env = (name: string) => z.string().min(1).parse(process.env[name]);
 export const temp = env("RUNNER_TEMP");
 
-// Setup.exe installs in the user's own folder; Life's data goes in one with a space, as many Windows user names have.
+// Setup.exe installs in the user's own folder; Life's data goes in one
+// with an accent and a space, as many Windows user names have: every check below runs under it.
 export const installRoot = join(env("LOCALAPPDATA"), "LifeApp");
 export const app = join(installRoot, "current");
 export const exe = join(app, "life.exe");
-export const local = join(temp, "Life Messaging Proof");
+export const local = join(temp, "José Test");
 export const machine = join(local, "Life");
 export const bridges = join(machine, "bridges");
 export const synapse = join(bridges, "synapse");
@@ -223,7 +224,8 @@ export const powershell = async (script: string, ms = MIN) =>
         "-NoProfile",
         "-NonInteractive",
         "-Command",
-        `$ErrorActionPreference='Stop'; ${script}`,
+        // Its answers hold paths: UTF-8, or the accent comes back as another letter.
+        `$ErrorActionPreference='Stop'; [Console]::OutputEncoding=New-Object Text.UTF8Encoding $false; ${script}`,
       ],
       ms
     )

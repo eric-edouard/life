@@ -336,7 +336,7 @@ await check(
 );
 
 await check(
-  "the first network is added by Life's command: server installed, started, its account made",
+  "under a folder with an accent and a space, the first network is added by Life's command: server installed, started, its account made",
   12 * MIN,
   async () => {
     const done = await lifeOk(["bridge", "add", FIRST], 11 * MIN);
