@@ -50,6 +50,22 @@ extension LifeStore {
         }
     }
 
+    /// One more setup step he doesn't need, added to those Life holds now.
+    func skipSetupStep(_ id: String) async -> String? {
+        await write({
+            let skipped = try await $0.readSkippedSetupSteps()
+            return try await $0.changeSetting(
+                SettingChangeRequest(key: "setupSkipped", value: skipped.with(.string(id), isIn: true), confirmed: true)
+            )
+        }) {
+            await self.refreshSettings()
+        }
+    }
+
+    func undoSkip(_ undo: SetupStep.Undo) async -> String? {
+        await sendSetting(undo.key, undo.value, confirmed: true)
+    }
+
     /// His automation level, or the Undo of an earlier one: what stands now and what puts it back, or Life's reason.
     func changeAutomation(_ request: SettingChangeRequest) async -> (change: AutomationChange?, failure: String?) {
         if let why = whyOutOfReach { return (nil, why) }

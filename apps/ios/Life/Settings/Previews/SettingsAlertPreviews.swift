@@ -35,10 +35,10 @@
 
     private enum SetupPreview {
         static let steps = [
-            ("backup", "Backup", "Your memory survives a broken computer."),
-            ("power", "Never sleep", "Life keeps working with the lid closed."),
-            ("google", "Google sign-in", "Life reads your Gmail, Calendar and Drive."),
-        ].map { SetupStep(id: $0.0, name: $0.1, gain: $0.2, landing: .computerStep($0.0), wayOut: nil) }
+            ("backup", "Backup", "An encrypted copy of your memory, if your computer breaks"),
+            ("power", "Never sleep", "Life works at night, even with the lid closed"),
+            ("google", "Google sign-in", "Life knows your mail and your calendar"),
+        ].map { SetupStep(id: $0.0, label: $0.1, gain: $0.2, macStep: $0.0) }
         static let some = SetupProgress(done: 9, left: steps)
     }
 
@@ -54,13 +54,19 @@
             let step = { (id: String, name: String, status: String) in
                 #"{"id":"\#(id)","label":"\#(name)","section":"host","status":"\#(status)","canOpen":true}"#
             }
+            let setup = { (id: String, label: String, gain: String, state: String) in
+                #"{"id":"\#(id)","label":"\#(label)","gain":"\#(gain)","by":"computer","state":"\#(state)","isSkippable":true,"macStep":"\#(id)"}"#
+            }
             let settings = """
                 {"sections":[],"settings":[
                  {"key":"host.neverSleep","label":"Never sleep","section":"host","value":true,"isChanged":false},
                  {"key":"backup","label":"Backup","section":"host","value":\(backup == "broken"),"isChanged":false},
                  {"key":"sources","label":"Sources","section":"sources","value":["whatsapp"],"isChanged":false}],
                  "macSteps":[\(step("ai", "Memory sign-in", "done")),\(step("google", "Google sign-in", "done")),
-                             \(step("power", "Never sleep setup", power)),\(step("backup", "Backup setup", backup))]}
+                             \(step("power", "Never sleep setup", power)),\(step("backup", "Backup setup", backup))],
+                 "setupSteps":[\(setup("ai", "Memory AI", "Life builds your memory", "done")),
+                               \(setup("power", "Never sleep", "Life works at night, even with the lid closed", power)),
+                               \(setup("backup", "Backup", "An encrypted copy of your memory, if your computer breaks", backup))]}
                 """
             let integrations = """
                 [{"id":"network:whatsapp","name":"WhatsApp","icon":"whatsapp","privacy":"","group":"messaging",

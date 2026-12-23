@@ -57,7 +57,8 @@ extension SettingsAlert {
         case .signedOut(let source, let name):
             SettingsFix("Sign in", .page(.reconnectNetwork(source: source, label: name)))
         case .pendantFull: SettingsFix("Sync now", .syncPendant)
-        case .stepStopped(let id, _, _): SettingsFix("Fix it", .computerStep(id))
+        case .stepStopped(let id, _, _):
+            SettingsFix("Fix it", SetupStep.landing(of: id, macStep: nil) ?? .computerStep(id))
         }
     }
 

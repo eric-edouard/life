@@ -71,7 +71,7 @@ struct SettingsSetupCard: View {
                 }
             }
             Button(setup.done == 0 ? "Start" : "Continue") {
-                if let next = setup.next { door.open(next.landing, isRepair: false) }
+                if let landing = setup.next?.landing { door.open(landing, isRepair: false) }
             }
             .buttonStyle(.pill(.filled, size: .row))
             .accessibilityIdentifier(AID.settingsSetupContinue)
@@ -122,8 +122,8 @@ struct SettingsRestRow: View {
                     door.open(.settingsWaiting)
                 } else if let alert = alerts.first {
                     door.open(alert.fix.landing, isRepair: true)
-                } else if let next = setup?.next {
-                    door.open(next.landing, isRepair: false)
+                } else if let landing = setup?.next?.landing {
+                    door.open(landing, isRepair: false)
                 }
             } label: {
                 HStack(spacing: Metrics.Spacing.m) {
@@ -175,10 +175,12 @@ struct SettingsWaitingSheet: View {
     @Environment(LifeStore.self) private var life
     @Environment(CaptureStore.self) private var capture
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @AppStorage(SettingsReminders.key) private var reminders = SettingsReminders()
 
     var body: some View {
-        let needs = SettingsNeeds.now(life: life, capture: capture, reminders: reminders)
+        let needs = SettingsNeeds.now(
+            life: life, capture: capture, onboarding: onboarding, reminders: reminders)
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             ForEach(needs.alerts) { alert in
                 row(alert.words().title, alert.words().line, id: alert.id) {
@@ -187,7 +189,7 @@ struct SettingsWaitingSheet: View {
                     door.open(alert.fix.landing, isRepair: true)
                 }
             }
-            if let setup = needs.setup, let next = setup.next {
+            if let setup = needs.setup, let landing = setup.next?.landing {
                 row(
                     "Finish your setup",
                     [setup.words + ".", setup.nextWords].compactMap(\.self).joined(separator: " "),
@@ -195,7 +197,7 @@ struct SettingsWaitingSheet: View {
                 ) {
                     SetupRing(setup: setup, size: Metrics.Settings.waitingIcon)
                 } open: {
-                    door.open(next.landing, isRepair: false)
+                    door.open(landing, isRepair: false)
                 }
             }
         }
@@ -232,7 +234,6 @@ struct SetupStepSheet: View {
     let close: () -> Void
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
-    @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(OutsideThreadDoor.self) private var door
     @State private var isLeaving = false
     @State private var failure: String?
@@ -244,8 +245,8 @@ struct SetupStepSheet: View {
             } else {
                 ComputerStepView(id: opening.id, isRepair: opening.isRepair, onDone: close)
             }
-            if let step = skippable, let wayOut = step.wayOut {
-                Button("I don’t need this") { ask(step, wayOut) }
+            if let step = skippable {
+                Button("I don’t need this") { ask(step) }
                     .buttonStyle(.pill(.quiet, isBusy: isLeaving))
                     .disabled(isLeaving || life.isOutOfReach)
                     .accessibilityIdentifier(AID.settingsSetupSkip)
@@ -258,26 +259,24 @@ struct SetupStepSheet: View {
 
     /// Only before its window opens there, and only for what was never set up.
     private var skippable: SetupStep? {
-        guard !opening.isRepair, settings.value?.macStep(opening.id)?.status == .needed else { return nil }
-        return SetupProgress.now(in: settings.value, integrations: integrations.value, alerts: [])?
-            .left.first { $0.id == opening.id }
-    }
-
-    private func ask(_ step: SetupStep, _ wayOut: SetupStep.WayOut) {
-        switch wayOut {
-        case .stopUsing(let source):
-            let name = integrations.value?.all.first { $0.id == step.id }?.name ?? step.name
-            door.confirmStopUsing(name) { leave(.source(source, name: name)) }
-        case .turnOff where step.id == FinishStep.backup.rawValue:
-            door.confirmNoBackup(isStopped: false) { leave(.backup(isStopped: false)) }
-        case .turnOff(let keys): leave(.step(step, switches: keys))
+        guard !opening.isRepair else { return nil }
+        return settings.value?.setupSteps?.first {
+            $0.macStep == opening.id && $0.state == .needed && $0.isSkippable
         }
     }
 
-    private func leave(_ what: LeftOut) {
+    private func ask(_ step: SetupStep) {
+        if step.id == FinishStep.backup.rawValue {
+            door.confirmNoBackup(isStopped: false) { skip(step) }
+        } else {
+            skip(step)
+        }
+    }
+
+    private func skip(_ step: SetupStep) {
         (isLeaving, failure) = (true, nil)
         Task {
-            failure = await life.leaveOut(what)
+            failure = await life.skip(step)
             isLeaving = false
             if failure == nil { close() }
         }

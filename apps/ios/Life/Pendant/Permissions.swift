@@ -22,6 +22,8 @@ final class PermissionsStore {
     private(set) var appleHealth = Status.notAsked
     private(set) var microphone = Status.notAsked
     private(set) var bluetooth = Status.notAsked
+    /// iOS has answered once: before, the values above are guesses.
+    private(set) var hasRead = false
     /// Each Allow's tap: asking iOS, then its answer for 2 s, or why iOS never asked (`RowState.tap`).
     private(set) var asks: [Kind: RowState] = [:]
     /// Always was asked this run and iOS gave While Using: its provisional Always, which it asks to upgrade later.
@@ -90,6 +92,7 @@ final class PermissionsStore {
             case .denied, .restricted: .off
             default: .notAsked
             }
+        hasRead = true
     }
 
     /// Each permission read again, its state noted on the thread for his next words (`LifeThread.noteState`: only a

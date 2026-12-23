@@ -7,6 +7,9 @@ import Wire
 
 private let now = Date(timeIntervalSince1970: 1_790_000_000)
 
+/// Done on this phone: no window opens at the computer.
+private let noMacStep = ["health", "interview", "location", "messaging", "notifications", "pendant"]
+
 private func view(
     _ steps: [String: String] = [:], _ settings: [String: String] = [:], usedPercent: Double? = nil
 ) throws -> SettingsView {
@@ -16,9 +19,17 @@ private func view(
     let macSteps = steps.sorted { $0.key < $1.key }.map {
         #"{"id":"\#($0.key)","label":"\#($0.key)","section":"host","status":"\#($0.value)","canOpen":true}"#
     }
+    // The same facts as the setup steps say them (`setupSteps`).
+    let setupSteps = steps.sorted { $0.key < $1.key }.map {
+        let id = $0.key == "permission:full_disk_access" ? "full_disk_access" : $0.key
+        let mac = noMacStep.contains(id) ? "" : #","macStep":"\#($0.key)""#
+        return
+            #"{"id":"\#(id)","label":"\#(id)","gain":"It works","by":"computer","state":"\#($0.value)","isSkippable":true\#(mac)}"#
+    }
     let usage = usedPercent.map { #","usage":{"usedPercent":\#($0),"resetsAt":4000000000}"# } ?? ""
     let text = """
         {"sections":[],"settings":[\(rows.joined(separator: ","))],"macSteps":[\(macSteps.joined(separator: ","))],
+         "setupSteps":[\(setupSteps.joined(separator: ","))],
          "aiOverview":{"at":"2026-12-01T00:00:00Z","memory":{"provider":"Claude"\(usage)},
                        "askLife":{"effective":"Claude","configured":"Claude","source":"unset"},
                        "agents":{"effective":"Claude","configured":"Claude","source":"unset"}}}
@@ -43,8 +54,10 @@ private func alerts(_ view: SettingsView?, _ integrations: IntegrationList? = ni
     SettingsAlert.inOrder(isOutOfReach: false, view: view, integrations: integrations, now: now)
 }
 
-private func setup(_ view: SettingsView?, _ integrations: IntegrationList? = nil) -> SetupProgress? {
-    .now(in: view, integrations: integrations, alerts: alerts(view, integrations))
+private func setup(
+    _ view: SettingsView?, _ integrations: IntegrationList? = nil, phone: [String: Bool] = [:]
+) -> SetupProgress? {
+    .now(in: view, phone: phone, alerts: alerts(view, integrations))
 }
 
 @Test func theMostSeriousComesFirst() throws {
@@ -63,7 +76,7 @@ private func setup(_ view: SettingsView?, _ integrations: IntegrationList? = nil
 @Test func neverSetUpIsAStepAndStoppedIsAnAlert() throws {
     let fresh = try view([
         "ai": "needed", "backup": "needed", "power": "needed", "google": "needed",
-        "permission:full_disk_access": "needed", "reach": "done",
+        "permission:full_disk_access": "needed", "reach": "done", "messaging": "needed",
     ])
     let lacking = try list(
         integration("ai", "waiting_on_user", requirements: noSignIn),
@@ -73,7 +86,7 @@ private func setup(_ view: SettingsView?, _ integrations: IntegrationList? = nil
     let progress = try #require(setup(fresh, lacking))
     #expect(
         Set(progress.left.map(\.id)) == [
-            "ai", "backup", "power", "google", "permission:full_disk_access", "network:signal",
+            "ai", "backup", "power", "google", "full_disk_access", "messaging",
         ])
     #expect(progress.done == 1 && progress.total == 7)
 
@@ -83,8 +96,12 @@ private func setup(_ view: SettingsView?, _ integrations: IntegrationList? = nil
         integration("ai", "broken"), integration("messages", "waiting_on_user", requirements: noAccess, held),
         integration("source:gmail", "waiting_on_user", requirements: noGoogle, held),
         integration("network:signal", "waiting_on_user", signedOut + held))
-    #expect(alerts(fresh, worked).map(\.id) == ["memoryAI", "access", "network:signal", "step:google"])
-    #expect(setup(fresh, worked)?.left.map(\.id).sorted() == ["backup", "power"])
+    let stopped = try view([
+        "ai": "needed", "backup": "needed", "power": "needed", "google": "broken",
+        "permission:full_disk_access": "needed", "reach": "done", "messaging": "broken",
+    ])
+    #expect(alerts(stopped, worked).map(\.id) == ["memoryAI", "access", "network:signal", "step:google"])
+    #expect(setup(stopped, worked)?.left.map(\.id).sorted() == ["backup", "power"])
 }
 
 @Test func anAccessGivenBackIsNoAlert() throws {
@@ -122,15 +139,15 @@ private func setup(_ view: SettingsView?, _ integrations: IntegrationList? = nil
         integration("messages", "off", requirements: noAccess, held))
     #expect(alerts(done, off).isEmpty)
     #expect(setup(done, off)?.left.isEmpty == true)
-    // A messaging app he never chose is no step.
-    #expect(
-        setup(try view(["network:telegram": "needed"]), try list(integration("network:telegram", "off")))?.total == 0)
+    #expect(setup(try view(["power": "skipped", "google": "working"]))?.total == 0)
 }
 
 @Test func theUnknownIsNeverBroken() throws {
     #expect(alerts(nil).isEmpty && setup(nil) == nil)
-    let nothing = try view()
-    #expect(setup(nothing) == nil)
+    let old = #"{"sections":[],"settings":[]}"#
+    #expect(setup(try JSONDecoder.json().decode(SettingsView.self, from: Data(old.utf8))) == nil)
+    #expect(
+        setup(try view(["unlock": "newer than this app", "newer step": "needed"]))?.left.map(\.id) == ["newer step"])
     #expect(alerts(try view(["backup": "newer than this app"])).isEmpty)
     let unread = #"{"kind":"credits","done":false,"isUnread":true}"#
     let unsure = try list(
@@ -145,21 +162,25 @@ private func setup(_ view: SettingsView?, _ integrations: IntegrationList? = nil
     #expect(setup(try view(["backup": "waiting"], ["backup": "false"]))?.left.map(\.id) == ["backup"])
 }
 
-@Test func noThanksChangesASettingHeAlreadyHas() throws {
-    let steps = try view(
-        [
-            "power": "needed", "backup": "needed", "computer_screen": "needed", "reach": "needed",
-            "network:signal": "needed",
-        ],
-        ["host.neverSleep": "true", "host.screenOnPhone": "false", "voice.listensToCalls": "true"])
-    let left = try #require(setup(steps, try list(integration("network:signal", "waiting_on_user")))).left
-    let ways = Dictionary(uniqueKeysWithValues: left.map { ($0.id, $0.wayOut) })
-    #expect(ways["power"] == .turnOff(["host.neverSleep"]))
-    #expect(ways["backup"] == .turnOff(["backup"]))
-    #expect(ways["computer_screen"] == .turnOff(["voice.listensToCalls"]))
-    #expect(ways["network:signal"] == .stopUsing(source: "signal"))
-    // Nothing he has says no to it: no button that would do nothing.
-    #expect(ways["reach"] == .some(nil))
+@Test func thePhoneAnswersForItsOwnSteps() throws {
+    let steps = try view(["health": "unknown", "location": "unknown", "notifications": "unknown"])
+    let progress = try #require(setup(steps, phone: ["health": true, "location": false]))
+    // Nobody told of notifications.
+    #expect(progress.done == 1 && progress.left.map(\.id) == ["location"])
+    #expect(setup(steps)?.total == 0)
+    // The computer's own word stands: he skipped it.
+    #expect(setup(try view(["health": "skipped"]), phone: ["health": false])?.total == 0)
+}
+
+@Test func aSkippedStepSaysHowToAskForItAgain() throws {
+    let text = """
+        {"sections":[],"settings":[],"setupSteps":[{"id":"power","label":"Never sleep","gain":"Life works at night",
+         "by":"computer","state":"skipped","isSkippable":true,"macStep":"power",
+         "undo":{"key":"setupSkipped","value":["reach"]}}]}
+        """
+    let step = try #require(JSONDecoder.json().decode(SettingsView.self, from: Data(text.utf8)).setupSteps?.first)
+    #expect(step.state == .skipped && step.undo?.key == "setupSkipped")
+    #expect(step.undo?.value == .list([.string("reach")]))
 }
 
 @Test func aWindowLeftOpenIsGoneBackTo() throws {
@@ -172,12 +193,13 @@ private func setup(_ view: SettingsView?, _ integrations: IntegrationList? = nil
 }
 
 @Test func theNextStepIsSaidInASentence() {
-    func progress(_ gain: String) -> SetupProgress {
+    func progress(_ gain: String, _ reason: String? = nil) -> SetupProgress {
         SetupProgress(
-            done: 0, left: [SetupStep(id: "x", name: "x", gain: gain, landing: .computerStep("x"), wayOut: nil)])
+            done: 0, left: [SetupStep(id: "x", label: "Unlock", gain: gain, macStep: "x", reason: reason)])
     }
-    #expect(progress("Your memory survives.").nextWords == "Next: your memory survives.")
-    #expect(progress("Face ID here unlocks.").nextWords == "Next: Face ID here unlocks.")
+    #expect(progress("Your memory survives").nextWords == "Next: your memory survives.")
+    #expect(progress("Life works at night").nextWords == "Next: Life works at night.")
+    #expect(progress("x", "It isn’t trusted yet.").nextWords == "Unlock: It isn’t trusted yet.")
     #expect(progress("x").words == "1 step left")
 }
 
@@ -229,13 +251,14 @@ private func everyStep() throws -> [String] {
     }
 }
 
-/// The setup steps' shared list, in its order (`read_settings`' `setupSteps`).
+/// The setup steps' shared list as the server defines it (`SETUP_STEPS`), each with its computer step.
 @Test func everySetupStepLandsWhereItIsDone() throws {
-    let ids = [
-        "full_disk_access", "ai", "power", "unlock", "reach", "backup", "how_far_back", "agents", "health",
-        "notifications", "google", "location", "pendant", "transcription", "owner_voice", "messaging",
-        "computer_screen", "interview",
-    ]
+    var root = URL(filePath: #filePath)
+    for _ in 0..<6 { root.deleteLastPathComponent() }
+    let file = root.appending(path: "apps/server/src/wire/settings/setup-step-catalog.ts")
+    let ids = try String(contentsOf: file, encoding: .utf8)
+        .matches(of: /stepOf\(\s*"([a-z_]+)"/).map { String($0.output.1) }
+    #expect(ids.count == 18)
     let steps = Set(try everyStep())
     for id in ids {
         switch SetupStep.landing(of: id, macStep: nil) {

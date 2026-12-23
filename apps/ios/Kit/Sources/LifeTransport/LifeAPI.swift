@@ -33,6 +33,8 @@ public protocol LifeAPI: Sendable {
     func readSettings(ifNot: String?) async throws -> VersionedReadResponse<SettingsView>
     /// What Life asked or told him yesterday: `read_settings` gives it with its notifications section alone.
     func readYesterdayNotifications() async throws -> YesterdayNotifications?
+    /// The setup steps he said he doesn't need: a setting no list shows, read by its key.
+    func readSkippedSetupSteps() async throws -> SettingValue
     /// The AI accounts with each one's plan usage: `read_settings` gives the usage with its AI section alone.
     func readAIAccounts() async throws -> AIAccountsOverview?
     /// `month` is `YYYY-MM`; nil: his current one.
@@ -251,6 +253,11 @@ public struct MCPLifeAPI: LifeAPI {
     }
     public func readYesterdayNotifications() async throws -> YesterdayNotifications? {
         try SettingsView.parsed(try await client.call("read_settings", ["section": "notifications"])).yesterday
+    }
+    public func readSkippedSetupSteps() async throws -> SettingValue {
+        let read = try SettingsView.parsed(try await client.call("read_settings", ["key": "setupSkipped"]))
+        guard let skipped = read.setting("setupSkipped") else { throw URLError(.cannotParseResponse) }
+        return skipped.value
     }
     public func readAIAccounts() async throws -> AIAccountsOverview? {
         try SettingsView.parsed(try await client.call("read_settings", ["section": "ai"])).aiOverview

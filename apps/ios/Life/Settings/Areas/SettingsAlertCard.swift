@@ -53,7 +53,7 @@ extension SettingsAlert {
                 title: "Your pendant is full", line: "It stopped recording. It records again once its audio is in Life."
             )
         case .stepStopped(_, let name, let about):
-            Words(title: "\(name) stopped working", line: about.map { "\($0)." } ?? "It worked before.")
+            Words(title: "\(name) stopped working", line: about ?? "It worked before.")
         }
     }
 }
@@ -219,7 +219,10 @@ struct SettingsAlertCard: View {
     }
 
     private func fix() {
-        guard alert.fix.landing == .syncPendant else { return door.open(alert.fix.landing, isRepair: true) }
+        guard alert.fix.landing == .syncPendant else {
+            door.open(alert.fix.landing, isRepair: true)
+            return
+        }
         run(.fix) {
             await capture.syncNow()
             return capture.isPendantFull ? "Still full. Keep it near this iPhone, with Life open." : nil
@@ -229,7 +232,7 @@ struct SettingsAlertCard: View {
     private func leave() {
         switch alert {
         case .backupStopped:
-            door.confirmNoBackup(isStopped: true) { run(.wayOut) { await life.leaveOut(.backup(isStopped: true)) } }
+            door.confirmNoBackup(isStopped: true) { run(.wayOut) { await life.leaveOut(.backup) } }
         case .signedOut(let source, let name):
             door.confirmStopUsing(name) { run(.wayOut) { await life.leaveOut(.source(source, name: name)) } }
         case .offline, .outOfReach, .memoryAIStopped, .accessGone, .pendantFull, .stepStopped: break

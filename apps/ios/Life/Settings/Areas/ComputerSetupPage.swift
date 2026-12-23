@@ -24,7 +24,7 @@ struct ComputerSetupPage: View {
         ) {
             if let view = settings.value {
                 RemindAgain(
-                    ids: [SettingsReminders.setup, "access"] + view.macSteps.map { "step:\($0.id)" },
+                    ids: [SettingsReminders.setup, "access", "step:messaging"] + view.macSteps.map { "step:\($0.id)" },
                     about: "When a step here is not done, or stops")
                 ComputerSteps(
                     steps: view.macSteps, isWindows: hostUpdates.status?.platform == .windows

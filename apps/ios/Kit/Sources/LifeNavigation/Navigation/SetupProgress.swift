@@ -1,103 +1,48 @@
 import LifeWire
 
-/// One step of setup he hasn't done yet: what it gives him, where it is done, and the settings that say he doesn't want it.
-public struct SetupStep: Hashable, Sendable, Identifiable {
-    /// How "I don't need this" is kept: a setting he already has, never a list of skipped steps.
-    public enum WayOut: Hashable, Sendable {
-        case turnOff([String])
-        case stopUsing(source: String)
-    }
-
-    public let id: String
-    public let name: String
-    public let gain: String
-    public let landing: SettingsFix.Landing
-    /// Its window waits on the computer now.
-    public let isWaiting: Bool
-    /// Nil: nothing he has says no to it yet.
-    public let wayOut: WayOut?
-
-    public init(
-        id: String, name: String, gain: String, landing: SettingsFix.Landing, isWaiting: Bool = false,
-        wayOut: WayOut? = nil
-    ) {
-        (self.id, self.name, self.gain, self.landing) = (id, name, gain, landing)
-        (self.isWaiting, self.wayOut) = (isWaiting, wayOut)
-    }
-}
-
-/// Setup as the first screen's card shows it. Read from the computer's own steps until the setup steps have one shared
-/// list; the card knows only this.
+/// Setup as the first screen's card shows it, from Life's one list (`SettingsView.setupSteps`).
 public struct SetupProgress: Hashable, Sendable {
     public let done: Int
     public let left: [SetupStep]
     public var total: Int { done + left.count }
     /// The one he already opened on the computer first.
-    public var next: SetupStep? { left.first(where: \.isWaiting) ?? left.first }
+    public var next: SetupStep? { left.first { $0.state == .waiting } ?? left.first }
 
     public init(done: Int, left: [SetupStep]) { (self.done, self.left) = (done, left) }
 
     /// "1 step left".
     public var words: String { left.count == 1 ? "1 step left" : "\(left.count) steps left" }
 
-    /// "Next: your memory survives a broken computer."
+    /// "Next: your iPhone unlocks your computer from anywhere."
     public var nextWords: String? {
         next.map { step in
-            if step.isWaiting { return "Life’s window is open on your computer." }
-            let isName = ["Life", "Claude", "Face", "Gmail", "Agents"].contains { step.gain.hasPrefix($0) }
-            return "Next: " + (isName ? step.gain : step.gain.prefix(1).lowercased() + step.gain.dropFirst())
+            if step.state == .waiting { return "Life’s window is open on your computer." }
+            // A first try that failed says why.
+            if let reason = step.reason { return "\(step.label): \(reason)" }
+            let isName = step.gain.hasPrefix("Life")
+            return "Next: " + (isName ? step.gain : step.gain.prefix(1).lowercased() + step.gain.dropFirst()) + "."
         }
     }
 
-    /// Nil until the computer has said its steps. A step Life can't read counts nowhere, and one that stopped is in
-    /// `alerts`.
+    /// Nil until the computer has said its list. What is unknown, skipped or Life's own work counts nowhere, and one
+    /// that stopped is in `alerts`.
+    /// - Parameter phone: whether the steps only this phone can tell of are done, by id.
     public static func now(
-        in view: SettingsView?, integrations: IntegrationList?, alerts: [SettingsAlert]
+        in view: SettingsView?, phone: [String: Bool] = [:], alerts: [SettingsAlert]
     ) -> SetupProgress? {
-        guard let view, !view.macSteps.isEmpty else { return nil }
-        let apps = integrations?.all ?? []
-        let isStopped = Set(alerts.compactMap(\.stepID))
-        // A part of "Let your computer reach you", and a messaging app he never chose, are no step of their own.
-        let steps = view.macSteps.filter { step in
-            guard let network = step.network else { return !partsOfTheScreen.contains(step.id) }
-            return apps.contains { $0.network == network && $0.state != .off }
-        }
-        let left = steps.filter { [.needed, .waiting].contains($0.status) && !isStopped.contains($0.id) }
-            .compactMap { step in
-                SetupStep.landing(of: step.id, macStep: step.id).map {
-                    SetupStep(
-                        id: step.id, name: step.label, gain: ComputerStepWords.gain(step), landing: $0,
-                        isWaiting: step.status == .waiting, wayOut: wayOut(step, view))
-                }
-            }
-        // Chosen, never signed in, and this phone can do it.
-        let signIns = apps.compactMap { app -> SetupStep? in
-            guard app.state != .off, app.isSignedOut, app.holds == nil, let source = app.network,
-                !left.contains(where: { $0.id == app.id })
-            else { return nil }
-            return SetupStep(
-                id: app.id, name: app.name, gain: ComputerStepWords.chats(app.name),
-                landing: .page(.reconnectNetwork(source: source, label: app.name)), wayOut: .stopUsing(source: source))
-        }
-        return SetupProgress(done: steps.count { $0.status == .done }, left: left + signIns)
+        guard let steps = view?.setupSteps else { return nil }
+        let red = Set(alerts.compactMap(\.setupStep))
+        let asked = steps.filter { !red.contains($0.id) && SetupStep.landing(of: $0.id, macStep: $0.macStep) != nil }
+        return SetupProgress(
+            done: asked.count { $0.state == .done || $0.state == .unknown && phone[$0.id] == true },
+            left: asked.filter {
+                [.needed, .waiting].contains($0.state) || $0.state == .unknown && phone[$0.id] == false
+            })
     }
+}
 
-    private static let partsOfTheScreen = ["permission:screen_recording", "permission:microphone"]
-
-    private static func wayOut(_ step: MacStep, _ view: SettingsView) -> SetupStep.WayOut? {
-        if let network = step.network { return .stopUsing(source: network) }
-        // Never set up, it has no value yet: off is his answer.
-        if step.id == FinishStep.backup.rawValue { return .turnOff([FinishStep.backup.setting]) }
-        let keys: [String] =
-            switch step.id {
-            case FinishStep.neverSleep.rawValue: [FinishStep.neverSleep.setting]
-            case FinishStep.unlock.rawValue: [FinishStep.unlock.setting]
-            case FinishStep.screen.rawValue: SettingsMap.computerScreen
-            default: []
-            }
-        let on = keys.filter { view.setting($0)?.value.isOn == true }
-        return on.isEmpty ? nil : .turnOff(on)
-    }
+extension SetupStep {
+    public var landing: SettingsFix.Landing? { Self.landing(of: id, macStep: macStep) }
 }
 
 extension MacStep {
@@ -105,13 +50,13 @@ extension MacStep {
 }
 
 extension SettingsAlert {
-    /// The computer step it is about, so setup doesn't ask for it too.
-    fileprivate var stepID: String? {
+    /// The setup step it is about, so setup doesn't ask for it too.
+    fileprivate var setupStep: String? {
         switch self {
         case .memoryAIStopped: "ai"
-        case .accessGone: Self.fullDiskAccess
+        case .accessGone: "full_disk_access"
         case .backupStopped: "backup"
-        case .signedOut(let source, _): "network:\(source)"
+        case .signedOut: "messaging"
         case .stepStopped(let id, _, _): id
         case .offline, .outOfReach, .pendantFull: nil
         }

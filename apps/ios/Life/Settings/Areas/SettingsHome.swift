@@ -14,6 +14,7 @@ struct SettingsHome: View {
     @Environment(ReadStore<IntegrationList>.self) private var integrationsRead
     @Environment(ReadStore<RegisteredAgents>.self) private var agentsRead
     @Environment(CaptureStore.self) private var capture
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(OutsideThreadDoor.self) private var door
     @State private var scope = UUID()
     @State private var accounts: [AccountShare]?
@@ -24,7 +25,8 @@ struct SettingsHome: View {
 
     var body: some View {
         let view = settingsRead.value
-        let needs = SettingsNeeds.now(life: life, capture: capture, reminders: reminders)
+        let needs = SettingsNeeds.now(
+            life: life, capture: capture, onboarding: onboarding, reminders: reminders)
         SettingsPageScaffold(
             title: needs.isEmpty ? calm(view, needs) : "", titleFont: .settingsState, bar: GlanceCopy.settings,
             ask: .home
@@ -70,6 +72,7 @@ struct SettingsHome: View {
             async let settings: Void = life.refreshSettings()
             async let integrations: Void = life.refreshIntegrations()
             async let agents: Void = life.refreshRegisteredAgents()
+            await onboarding?.permissions.refresh()
             async let shares = life.readAccountShares()
             let read = await shares
             Motion.animate {
@@ -91,13 +94,15 @@ struct SettingsHome: View {
     private func lookAgain() async {
         async let settings: Void = life.refreshSettings()
         async let integrations: Void = life.refreshIntegrations()
+        await onboarding?.permissions.refresh()
         _ = await (settings, integrations)
         forgetSolved()
     }
 
     /// A reminder put off ends with what it was about; only what is known now can end one.
     private func forgetSolved() {
-        let needs = SettingsNeeds.now(life: life, capture: capture, reminders: SettingsReminders())
+        let needs = SettingsNeeds.now(
+            life: life, capture: capture, onboarding: onboarding, reminders: SettingsReminders())
         let hasRead = !life.isOutOfReach && settingsRead.value != nil && integrationsRead.value != nil
         let isPendantHere = if case .ready = capture.status.connection { true } else { false }
         reminders.forgetSolved(
@@ -218,14 +223,16 @@ struct SettingsHome: View {
 
 extension SettingsNeeds {
     /// What needs him from everything the phone holds now.
-    @MainActor static func now(life: LifeStore, capture: CaptureStore, reminders: SettingsReminders) -> SettingsNeeds {
+    @MainActor static func now(
+        life: LifeStore, capture: CaptureStore, onboarding: OnboardingStore?, reminders: SettingsReminders
+    ) -> SettingsNeeds {
         let (view, integrations) = (life.settings.value, life.integrations.value)
         let alerts = SettingsAlert.inOrder(
             isOutOfReach: life.isOutOfReach, isOffline: life.isOffline, view: view, integrations: integrations,
             isPendantFull: capture.isPendantFull, now: .now)
         // Out of reach, its steps can't be finished nor known.
         let setup =
-            life.isOutOfReach ? nil : SetupProgress.now(in: view, integrations: integrations, alerts: alerts)
+            life.isOutOfReach ? nil : SetupProgress.now(in: view, phone: onboarding?.setupFacts ?? [:], alerts: alerts)
         return SettingsNeeds(all: alerts, setup: setup, reminders: reminders, now: .now)
     }
 }

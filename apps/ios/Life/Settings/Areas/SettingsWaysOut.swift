@@ -7,11 +7,8 @@ import SwiftUI
 
 /// What he can say no to from the first screen. Each is a setting he already has, changed, with Undo.
 enum LeftOut {
-    /// Never set up, it can't be turned on by an Undo: his choice is forgotten, and he is asked again.
-    case backup(isStopped: Bool)
+    case backup
     case source(String, name: String)
-    /// "I don't need this" on a setup step that has its own switches.
-    case step(SetupStep, switches: [String])
 }
 
 extension LifeStore {
@@ -22,21 +19,14 @@ extension LifeStore {
         let off: (SettingValue) -> SettingValue
         let back: (SettingValue) -> SettingValue
         switch what {
-        case .backup(let isStopped):
+        case .backup:
             (keys, said) = (["backup"], "Backup is off")
-            (off, back) = ({ _ in .bool(false) }, { _ in isStopped ? .bool(true) : .null })
+            (off, back) = ({ _ in .bool(false) }, { _ in .bool(true) })
         case .source(let source, let name):
             (keys, said) = (["sources"], "Life stopped using \(name)")
             (off, back) = (
                 { $0.with(.string(source), isIn: false) }, { $0.with(.string(source), isIn: true) }
             )
-        case .step(let step, let switches):
-            keys = switches
-            said =
-                step.id == FinishStep.neverSleep.rawValue
-                ? "Your computer can sleep. Life pauses with it."
-                : "Skipped: \(step.name). It stays in Computer setup."
-            (off, back) = ({ _ in .bool(false) }, { _ in .bool(true) })
         }
         let changed = keys.compactMap { settings.value?.setting($0) }
         guard changed.count == keys.count else { return SettingSaves.unread }
@@ -61,6 +51,29 @@ extension LifeStore {
         toasts.post(
             Toast(mark: .settings, title: said, action: undo), about: subject, stay: .seconds(DraftTaps.undoSeconds))
         await refreshIntegrations()
+        return nil
+    }
+
+    /// "I don't need this": Life stops offering the step, on every phone, with Undo. Nil, or why it couldn't be.
+    func skip(_ step: SetupStep) async -> String? {
+        if let why = await skipSetupStep(step.id) { return why }
+        let subject = Toast.Subject.notice("setup-\(step.id)")
+        // Life says itself what asks for it again.
+        let undo = settings.value?.setupSteps?.first { $0.id == step.id }?.undo.map { change in
+            Toast.Action(label: GlanceCopy.undo) { [toasts] in
+                toasts.withdraw(subject)
+                Task {
+                    if let why = await self.undoSkip(change) {
+                        toasts.post(
+                            Toast(mark: .alert, title: "Undo didn’t work", more: why), about: subject,
+                            stay: .seconds(DraftTaps.undoSeconds))
+                    }
+                }
+            }
+        }
+        toasts.post(
+            Toast(mark: .settings, title: "Skipped: \(step.label)", action: undo), about: subject,
+            stay: .seconds(DraftTaps.undoSeconds))
         return nil
     }
 }

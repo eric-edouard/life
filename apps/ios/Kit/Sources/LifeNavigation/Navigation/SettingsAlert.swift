@@ -94,11 +94,14 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
         }
         if isPendantFull { alerts.append(.pendantFull) }
         let isGoogleGone = on.contains { $0.holds != nil && $0.isMissing("sign_in", with: "google") }
-        for step in view?.macSteps ?? [] where !["ai", "backup", fullDiskAccess].contains(step.id) {
-            guard step.status == .broken || step.id == "google" && step.status != .done && isGoogleGone else {
+        let isSignedOut = on.contains { $0.isSignedOut && $0.holds != nil }
+        // Each of these has its own card above.
+        let said = ["ai", "full_disk_access", "backup"] + (isSignedOut ? ["messaging"] : [])
+        for step in view?.setupSteps ?? [] where !said.contains(step.id) {
+            guard step.state == .broken || step.id == "google" && step.state == .waiting && isGoogleGone else {
                 continue
             }
-            alerts.append(.stepStopped(id: step.id, name: step.label, about: step.caption))
+            alerts.append(.stepStopped(id: step.id, name: step.label, about: step.reason))
         }
         return alerts
     }
@@ -122,10 +125,10 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
 
     /// Opening the step on the computer settles nothing: `waiting` is still what it was. Off by his choice is `done`.
     private static func isBackupStopped(_ view: SettingsView?) -> Bool {
-        switch view?.macStep("backup")?.status {
+        switch view?.setupSteps?.first(where: { $0.id == "backup" })?.state {
         case .broken: true
         case .waiting: view?.setting("backup")?.value.isOn == true
-        case .needed, .done, .unknown, nil: false
+        case .needed, .working, .done, .skipped, .unknown, nil: false
         }
     }
 }
