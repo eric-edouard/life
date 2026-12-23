@@ -9,11 +9,12 @@ from a thin phone"). Kotlin, Jetpack Compose, Android 13 (API 33) and later.
 
 ```sh
 cd apps/android
-./gradlew testDebugUnitTest assembleDebug       # the gate's step; needs JDK 17+ and the Android SDK
+./gradlew testDebugUnitTest assembleDebug       # as `.github/workflows/android.yml` runs it; needs JDK 17+ and the Android SDK
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The SDK is found through `ANDROID_HOME`, else `~/Library/Android/sdk`; the gate skips the step without one.
+The SDK is found through `ANDROID_HOME`, else `~/Library/Android/sdk`. The gate (`bun run check`) never builds Android: the workflow does,
+on a push to main that touches the app, the shared fixtures or the voice server's contract.
 
 ## Worth knowing
 
@@ -23,7 +24,7 @@ The SDK is found through `ANDROID_HOME`, else `~/Library/Android/sdk`; the gate 
   loopback without a Mac link (`adb reverse tcp:<port> tcp:<port>` to a Life on the Mac); an address only the Mac
   link reaches is refused with why, never tried.
 - `connector/` is Life's connector client, ported from the iPhone's `LifeConnector`: `LifeOAuth` (discovery,
-  registration, PKCE, the pairing code as the approval, refresh), `MCPClient` (JSON-RPC `tools/call` over POST, JSON
+  registration, PKCE, the pairing code as the approval, refresh), `MCPClient` (JSON-RPC tool calls over POST, JSON
   or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` (the one place tool names appear: `read_life_conversation`,
   `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
   `ConnectorTest` runs the sign-in and calls against a made-up Life on the loopback.
@@ -40,7 +41,7 @@ The SDK is found through `ANDROID_HOME`, else `~/Library/Android/sdk`; the gate 
 - Omi only. The Limitless Pendant speaks another protocol (protobuf fragments, `apps/ios/Kit/Sources/PendantProtocol`);
   porting it is a project of its own. Read `docs/voice/research/omi.md` first, as for any Omi work.
 - `Omi.kt` ports the ring commands and notifications of the iPhone's `Omi.swift`; both test suites read
-  `fixtures/wire/omi-ring.json`, so a drift fails the gate. The phone never reads inside a record; the server does.
+  `fixtures/wire/omi-ring.json`, so a drift fails the Android run. The phone never reads inside a record; the server does.
 - The source id is `android-omi`, never the iPhone's `omi-pendant`. Page indices are the flash life times 2^40 plus the
   ring number; a new ring id (custody firmware, 3.0.24) or a write number at or below the newest stored record starts
   a new life (`Store.newLife`).

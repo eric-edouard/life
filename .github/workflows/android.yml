@@ -4,7 +4,7 @@ run-name: "Android · ${{ github.ref_name }}"
 # It reads the shared fixtures and the voice server's contract, so a change there runs it too.
 on:
   push:
-    branches: [ main, t3/android-hosted ]
+    branches: [ main ]
     paths:
       - apps/android/**
       - fixtures/wire/**
@@ -17,7 +17,8 @@ permissions:
 
 concurrency:
   group: android-${{ github.ref }}
-  cancel-in-progress: true
+  # A main run ends, so the commit that broke Android shows.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:
