@@ -10,6 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.ericedouard.life.Store
+import com.ericedouard.life.maclink.AppMacLink
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
@@ -22,7 +23,10 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
         val store = Store.of(applicationContext)
         val pairing = store.pairing.pairing ?: return Result.success()
         val upload = attempt {
-            Uploader(pairing, store.outbox, applicationContext.cacheDir, store.pendant::rebandFrom).upload()
+            Uploader(
+                pairing, store.outbox, applicationContext.cacheDir, AppMacLink.of(applicationContext).client(pairing.macLink),
+                store.pendant::rebandFrom,
+            ).upload()
         }
         if (upload.getOrNull() == true) store.pendant.lastUpload = System.currentTimeMillis()
         store.pendant.status.update {
@@ -46,9 +50,12 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
                 .build()
-            val policy = if (now && !uploading.isLocked) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
-            WorkManager.getInstance(context).enqueueUniqueWork(NAME, policy, work)
+            WorkManager.getInstance(context).enqueueUniqueWork(NAME, policy(now, uploading.isLocked), work)
         }
+
+        /** Replacing ends the wait after a failure, but would also break off an upload under way. */
+        internal fun policy(now: Boolean, isUploading: Boolean) =
+            if (now && !isUploading) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
 
         fun stop(context: Context) {
             WorkManager.getInstance(context).cancelUniqueWork(NAME)

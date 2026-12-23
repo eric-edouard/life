@@ -89,13 +89,12 @@ class SyncService : Service() {
         val awake = wakeLock()
         combine(isBluetoothOn(), store.pendant.chosen) { isOn, omi -> isOn to omi }.distinctUntilChanged()
             .collectLatest { (isOn, omi) ->
-                when {
-                    omi == null -> say(store, "Choose your Omi below")
-                    !isOn -> say(store, "Bluetooth is off")
-                    else -> LinkKeeper(
+                if (omi == null || !isOn) say(store, whyNoLink(isOn))
+                else {
+                    LinkKeeper(
                         // Already as it connects: the phone may sleep again before the link is set up.
                         open = { GattLink.open(this, omi, onConnected = { awake.acquire(AWAKE_MILLIS) }) },
-                        serve = { link, settled -> serveOmi(store, link, Uploader.sourceOf(omi), awake, settled) },
+                        serve = { link, settled -> serveOmi(store, link, omi, awake, settled) },
                         report = {
                             awake.release()
                             say(store, it.words())
@@ -105,7 +104,7 @@ class SyncService : Service() {
             }
     }
 
-    private suspend fun serveOmi(store: Store, link: GattLink, source: String, awake: PowerManager.WakeLock, settled: () -> Unit) {
+    private suspend fun serveOmi(store: Store, link: GattLink, address: String, awake: PowerManager.WakeLock, settled: () -> Unit) {
         val omi = OmiLink(link)
         omi.listen()
         while (true) {
@@ -113,7 +112,7 @@ class SyncService : Service() {
             awake.acquire(AWAKE_MILLIS)
             omi.setClock(System.currentTimeMillis())
             var ready = 0
-            val drained = RingDrain(omi, source, store.pendant, store.outbox) {
+            val drained = RingDrain(omi, address, store.pendant, store.outbox) {
                 // A minute at a time: a copy that stalls lets the phone sleep.
                 awake.acquire(AWAKE_MILLIS)
                 store.pendant.status.update { it.copy(queued = store.outbox.count) }
@@ -134,22 +133,8 @@ class SyncService : Service() {
 
     /** Connected is not the same as recording (#4635): a copy that brings nothing says since when. */
     private fun copied(store: Store, records: Int): String {
-        val last = store.pendant.lastRecordAt
-        return when {
-            records > 0 -> "Copied $records records"
-            last > 0 -> "Nothing new since ${DateFormat.getMediumDateFormat(this).format(Date(last))}, ${DateFormat.getTimeFormat(this).format(Date(last))}"
-            else -> "Nothing recorded yet"
-        }
-    }
-
-    private fun LinkState.words() = when (this) {
-        LinkState.Waiting -> "Looking for your Omi"
-        LinkState.LetGo -> null // What was copied stays said.
-        is LinkState.Failed -> when (cause) {
-            is LinkLost -> "Your Omi disconnected"
-            is TimeoutCancellationException -> "Your Omi didn’t answer"
-            else -> cause.message ?: "Copying failed"
-        }
+        val last = store.pendant.lastRecordAt.takeIf { it > 0 }?.let(::Date)
+        return copiedWords(records, last?.let { "${DateFormat.getMediumDateFormat(this).format(it)}, ${DateFormat.getTimeFormat(this).format(it)}" })
     }
 
     private fun say(store: Store, words: String?, isConnected: Boolean = false) =
@@ -194,7 +179,7 @@ class SyncService : Service() {
         return Notification.Builder(this, "sync")
             .setSmallIcon(R.drawable.ic_mark)
             .setContentTitle("Life")
-            .setContentText("Copying your Omi’s recordings")
+            .setContentText("Omi sync is on")
             .setContentIntent(open)
             .setOngoing(true)
             .build()
@@ -207,17 +192,37 @@ class SyncService : Service() {
         /** The one way in, from the app, a restart, an update or the pendant coming in range: only while the owner left sync on and
          * Nearby devices is still granted. Started twice, it goes on as it was. */
         fun start(context: Context) {
-            if (!Store.of(context).pendant.isSyncOn) return
-            val granted = listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-                .all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
-            if (!granted) return
+            if (!mayRun(Store.of(context).pendant.isSyncOn) { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) return
             try {
                 context.startForegroundService(Intent(context, SyncService::class.java))
             } catch (_: ForegroundServiceStartNotAllowedException) {
                 // Out of the background without an exemption: opening the app starts it.
             }
         }
+
+        internal fun mayRun(isSyncOn: Boolean, isGranted: (String) -> Boolean) =
+            isSyncOn && isGranted(Manifest.permission.BLUETOOTH_SCAN) && isGranted(Manifest.permission.BLUETOOTH_CONNECT)
     }
+}
+
+/** Null: what was copied stays said. */
+internal fun LinkState.words() = when (this) {
+    LinkState.Waiting -> "Looking for your Omi"
+    LinkState.LetGo -> null
+    is LinkState.Failed -> when (cause) {
+        is LinkLost -> "Your Omi disconnected"
+        is TimeoutCancellationException -> "Your Omi didn’t answer"
+        else -> cause.message ?: "Copying failed"
+    }
+}
+
+internal fun whyNoLink(isBluetoothOn: Boolean) = if (isBluetoothOn) "Choose your Omi below" else "Bluetooth is off"
+
+/** `last`: when a copy last brought something, as he reads it; null before any. */
+internal fun copiedWords(records: Int, last: String?) = when {
+    records > 0 -> "Copied $records records"
+    last != null -> "Nothing new since $last"
+    else -> "Nothing recorded yet"
 }
 
 /**

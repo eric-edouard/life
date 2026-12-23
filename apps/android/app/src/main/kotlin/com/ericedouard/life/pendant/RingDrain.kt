@@ -23,8 +23,8 @@ interface OmiRing {
  */
 class RingDrain(
     private val ring: OmiRing,
-    /** Where this Omi's records go (`Uploader.sourceOf`). */
-    private val source: String,
+    /** Its address. */
+    private val omi: String,
     private val store: PendantStore,
     private val outbox: Outbox,
     /** After each window saved and freed: how many of the ring's records are left, as of INFO. */
@@ -35,7 +35,10 @@ class RingDrain(
     suspend fun run(): Drained {
         val info = info()
         synchronized(outbox) {
-            if (store.source != source || info.startsNewLife(store.lastSeq, store.ringId)) store.newLife(source, info.ringId)
+            // A life from before its Omi was noted is this one's: until then no other could be chosen.
+            val isAnother = store.lifeOmi.let { it != null && it != omi }
+            if (isAnother || info.startsNewLife(store.lastSeq, store.ringId)) store.newLife(omi, info.ringId)
+            else if (store.lifeOmi == null) store.lifeOmi = omi
         }
         val window = if (info.ringId != null) WINDOW else WINDOW_FREED_ON_DELIVERY
         var next = info.read
@@ -100,10 +103,10 @@ class RingDrain(
         var left = records
         while (left.isNotEmpty()) {
             val base = store.lifeBase
-            val durable = outbox.append(source, left.map { (seq, record) -> base + seq to record })
+            val durable = outbox.append(left.map { (seq, record) -> base + seq to record })
             if (durable > 0) store.lastSeq = maxOf(store.lastSeq, left.take(durable).maxOf { it.first })
             left = left.drop(durable)
-            if (left.isNotEmpty()) store.newLife(source, store.ringId)
+            if (left.isNotEmpty()) store.newLife(omi, store.ringId)
         }
     }
 

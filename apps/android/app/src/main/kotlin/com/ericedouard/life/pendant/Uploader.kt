@@ -10,9 +10,12 @@ import com.ericedouard.life.api.models.PageBatchPagesInner
 import com.ericedouard.life.api.models.PageConflict as ServerConflict
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
 
 /**
  * Sends the outbox's records to the server as raw pages (`PUT /sources/{id}/pages/{firstPage}`), oldest first,
@@ -23,10 +26,17 @@ class Uploader(
     pairing: Pairing,
     private val outbox: Outbox,
     private val scratch: File,
+    /** The client of this pairing's Mac link, or the direct one (`MacLink.client`). */
+    http: OkHttpClient,
     /** A fresh band for the pages from a 409 at the given page on, and its base (`PendantStore.rebandFrom`). */
     private val rebandFrom: (Long) -> Long,
 ) {
-    private val api = DefaultApi(pairing.server.trimEnd('/')).also { ApiClient.accessToken = pairing.token }
+    private val api = DefaultApi(
+        pairing.server.trimEnd('/'),
+        // As long as its bytes keep going, an upload may last.
+        http.newBuilder().callTimeout(0, TimeUnit.SECONDS)
+            .readTimeout(SILENCE_SECONDS, TimeUnit.SECONDS).writeTimeout(SILENCE_SECONDS, TimeUnit.SECONDS).build(),
+    ).also { ApiClient.accessToken = pairing.token }
 
     /** Sends every file that is ready, those a drain closes meanwhile too. True when the server confirmed a batch. */
     suspend fun upload(): Boolean {
@@ -37,7 +47,7 @@ class Uploader(
             try {
                 for (batch in batches(Outbox.records(file))) {
                     currentCoroutineContext().ensureActive()
-                    send(Outbox.sourceOf(file), batch)
+                    runInterruptible { send(batch) }
                     uploaded = true
                 }
                 outbox.remove(file)
@@ -58,7 +68,7 @@ class Uploader(
         }
     }
 
-    private fun send(source: String, batch: List<Pair<Long, ByteArray>>) {
+    private fun send(batch: List<Pair<Long, ByteArray>>) {
         val bytes = concat(batch)
         val metadata = PageBatch(
             codec = PageBatch.Codec.omi,
@@ -67,12 +77,13 @@ class Uploader(
         )
         val file = File(scratch, "pages").apply { writeBytes(bytes) }
         val response = api.sourcesSourceIdPagesFirstPagePutWithHttpInfo(
-            source, batch.first().first, Json.encodeToString(metadata), file,
+            SOURCE, batch.first().first, Json.encodeToString(metadata), file,
         )
         if (response.statusCode == 409 && response is ClientError) {
             val conflict = json.decodeFromString<ServerConflict>(response.body as String)
             if (conflict.error == ServerConflict.Error.page_conflict && batch.any { it.first == conflict.page }) throw PageConflict(conflict.page)
         }
+        check(response.statusCode != 401) { "Your computer does not know this phone any more. Pair again." }
         check(response.statusCode == 200 && response is Success &&
             (response.data?.highestPage ?: -1L) >= batch.last().first) { "Pages unconfirmed (HTTP ${response.statusCode})" }
     }
@@ -81,15 +92,9 @@ class Uploader(
     private class PageConflict(val page: Long) : Exception("Page conflict at $page")
 
     companion object {
-        /** Every Omi copied by Android had this one source until each had its own. */
-        const val SHARED_SOURCE = "android-omi"
-
-        /**
-         * The source of the Omi at `address`, never the iPhone's `omi-pendant`. The server hears a source as one
-         * recorder, its pages in the order they were recorded: of two in one source, it leaves out what overlaps or comes
-         * older, and mixes the rest. An Omi keeps its source whichever phone holds it.
-         */
-        fun sourceOf(address: String) = "$SHARED_SOURCE-${address.replace(":", "").lowercase()}"
+        /** Android's own source, never the iPhone's `omi-pendant`. */
+        const val SOURCE = "android-omi"
+        private const val SILENCE_SECONDS = 60L
         const val MAX_PAGES = 500
         private const val MAX_REBANDS = 8
 

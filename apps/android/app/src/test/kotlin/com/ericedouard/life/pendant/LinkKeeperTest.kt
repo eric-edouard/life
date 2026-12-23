@@ -32,9 +32,15 @@ class LinkKeeperTest {
         assertEquals(listOf(LinkState.Waiting, LinkState.LetGo, LinkState.Waiting, LinkState.LetGo), states)
     }
 
-    @Test fun aLinkLostAfterACopyIsOpenedAgainAtOnce() {
-        hold({ it(); throw LinkLost() }, { it(); throw LinkLost() })
-        assertEquals(List(2) { LinkKeeper.RETRY_MILLIS }, pauses)
+    /** At the edge of range every link copies, then drops. */
+    @Test fun aLinkThatCopiesThenDropsWaitsLongerEachTime() {
+        hold({ it(); throw LinkLost() }, { it(); throw LinkLost() }, { it(); throw LinkLost() })
+        assertEquals(listOf(2_000L, 4_000L, 8_000L), pauses)
+    }
+
+    @Test fun aLinkThatHeldIsOpenedAgainAtOnce() {
+        hold({ throw LinkLost() }, { it(); throw LinkLost() }, { it(); it(); throw LinkLost() })
+        assertEquals(listOf(2_000L, 4_000L, 2_000L), pauses)
     }
 
     @Test fun failuresInARowWaitLongerUpToACopysPause() {

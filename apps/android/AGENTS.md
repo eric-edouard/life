@@ -21,7 +21,7 @@ on a push to main that touches the app, the shared fixtures or the voice server'
 One package per feature under `com.ericedouard.life`, so a feature is added as files, not as edits to shared ones:
 
 - `<feature>/`: its `…Route.kt` (what `MainActivity` shows, wired to the store), its screen, its model, its `…Store.kt`.
-  Today `thread`, `cards` (a card and its draft, drawn), `pairing`, `pendant` (with what drains and uploads its records). `ui` holds the brand and the shared parts.
+  Today `thread`, `cards` (a card and its draft, drawn), `pairing`, `pendant` (with what drains and uploads its records), `settings` (its engine; screens to come). `ui` holds the brand and the shared parts.
 - `answers/` decides what is sent in his name, and draws nothing: a card's shapes and rules, its answer, the queue, its words.
   Every screen and notification answers through `Answers` (`Store.answers`), the only caller of `answerRequestForOwner`.
 - `Store` only joins the features' parts, all over one preferences file. A value that ends with a pairing starts its
@@ -33,13 +33,19 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
 
 - `Pairing.kt` reads the Mac's pairing link as the iPhone's `PairLink.swift` does, both halves (Life's `life`+`code`,
   the voice server's `url`+`token`) and the Mac link (`mac`+`relay`); `PairingTest` reads the shared
-  `fixtures/wire/pairing-links.json`. Android has no iroh yet: `LifeTransport` reaches HTTPS (Tailscale) and the
-  loopback without a Mac link (`adb reverse tcp:<port> tcp:<port>` to a Life on the Mac); an address only the Mac
-  link reaches is refused with why, never tried.
+  `fixtures/wire/pairing-links.json`.
+  An `http` address without a Mac link is taken for Life on the loopback alone (`adb reverse` to a demo Life).
+- `maclink/` is the Mac link, over iroh's own Android build, the server's version. `MacLink.client(address)` is one
+  `OkHttpClient` per pairing, given to sign-in, the connector and the uploads: its interceptor writes each request once,
+  as HTTP/1.0 on a stream of its own, and never falls back to the network. A computer that does not know the phone is
+  `MacLinkNotPaired` (`LifeError.UnknownPhone`), never a 401. iroh cannot see a network change on Android, so each new
+  network, and each minute unused, starts a new endpoint. The phone's key comes from `MacLinkSecret`, sealed by a
+  Keystore key. Tests run both ends of real iroh in one process (`MadeUpComputer`), on JDK 21 as its classes ask;
+  what only a phone shows is `docs/plans/2026-12-23-android-parity/mac-link-proof.md`.
 - `connector/` is Life's connector client, ported from the iPhone's `LifeConnector`: `LifeOAuth` (discovery,
   registration, PKCE, the pairing code as the approval, refresh), `MCPClient` (JSON-RPC tool calls over POST, JSON
   or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` with its `…API.kt` files (the one place tool names appear: `read_life_conversation`,
-  `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
+  `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`, `read_integrations`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
   `ConnectorTest` runs the sign-in and calls against a made-up Life on the loopback.
 - `answers/` ports the iPhone's `LifeActions`, `ActionRuns`, `AnswerRoute`, `AnswerTaps`, `QueuedAnswers` and the rules of
   `RequestForOwner` and `Need`; its tests are the iPhone's cases, on the same fixtures. Change both or say why not.
@@ -64,9 +70,8 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
   porting it is a project of its own. Read `docs/voice/research/omi.md` first, as for any Omi work.
 - `Omi.kt` ports the ring commands and notifications of the iPhone's `Omi.swift`; both test suites read
   `fixtures/wire/omi-ring.json`, so a drift fails the Android run. The phone never reads inside a record; the server does.
-- Each Omi is its own source, `android-omi-<its address>` (`Uploader.sourceOf`), whichever phone holds it; never the iPhone's
-  `omi-pendant`, never one per phone. The server hears a source as one recorder in order: of two recorders in one source, what
-  overlaps or comes older is stored but never transcribed. A waiting file's name carries its source. Page indices are the flash life times 2^40 plus the
+- The source id is `android-omi`, never the iPhone's `omi-pendant`. The server hears a source as one recorder in order: speech of two Omis
+  that overlaps, or comes older, may never be transcribed, though every page is stored (a source per Omi needs the server's part). Page indices are the flash life times 2^40 plus the
   ring number; a new ring id (custody firmware, 3.0.24) or a write number at or below the newest stored record starts
   a new life (`PendantStore.newLife`).
 - `RingDrain` copies window after window from the ring's oldest record, and frees (the ACK) only up to `DrainedRun.advanceTo`: one
@@ -86,15 +91,21 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
   ADVANCE, when the outbox is the only copy. Custody firmware's ring id makes the clash rare: only a reinstall. A
   re-band takes a fresh band (`Bands`); it moves the active life only when the clash is in it, so an older ring's
   pages never detach the active ring from its id.
-- Sync on is his setting on the Mac (`phone.androidSyncOn`): his switch goes to Life, the app follows Life's on every foreground resume without echoing the value back
-  (its own value goes up once, the first time), and `PendantStore.isSyncOn` is the copy a reboot reads. Sync starts
-  again only if it is on and Nearby devices is still granted.
+- `settings/` is the iPhone's Settings logic, one file per job: `SettingsModel` is the one path that reads and changes a
+  setting (asks first, shows the pick at once, puts it back with why), `SettingsMap` says where each is found,
+  `SettingsStore` keeps the `phone.*` values this phone uses out of reach. A setting that needs a permission or an
+  upload first is handed over with `carryOut`. A change whose answer was lost shows as not known (`shown` is null). A new row in `setting-rows.json` without a place fails `SettingsMapTest`.
+- Sync on is his setting on the Mac (`phone.androidSyncOn`), read and changed through `SettingsModel`: the app follows
+  Life's on every foreground resume without echoing the value back. What he sets here holds at once and is owed to Life
+  (`PendantStore.syncOwed`) until Life has it, as is a sync already on before Life held the switch;
+  `PendantStore.isSyncOn` is the copy a reboot reads. Sync starts again
+  after a reboot or an update of the app only if it is on (`BootReceiver`) and Nearby devices is still granted.
 - `SyncService` alone owns the pendant's link (`LinkKeeper`). Nothing scans but the choice of an Omi: a pending connect waits in the
   Bluetooth controller. It holds the link when INFO says the ring is written meanwhile (`OmiRingInfo.recordsWhileHeld`), copying
   every 5 minutes; an older Omi drops its audio while a phone holds it, so it is let go of between copies. Never
   subscribe to live audio to keep a link: it wakes the phone 50 times a second. A wakelock lasts only while a copy moves.
 - `SyncService.start` is the one way in, from the app in front, `BootReceiver` (a reboot, an update) and `PendantPresence` (Android sees the paired Omi in range,
-  even after it ended the app). `UploadWorker` sends the outbox, whether or not the service lives.
+  even after it ended the app; its scan takes an address for a public one, an Omi's is random: not proved to see it). `UploadWorker` sends the outbox, whether or not the service lives.
 - The Limitless Pendant will be a second `serve` for `LinkKeeper` with its own codec, never a second service.
 - Android gets no push yet (Life's pushes go through Apple). Every few minutes the service reads his thread and posts one
   local notification per answer to his asks he was not told of (`Told`, `ToldStore`). Never a card or an agent's own
@@ -115,5 +126,5 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
    phone's Omi app.
 4. Record a minute on the Omi, wait for a copy (up to 5 minutes): Recorder says "Copied N records", Queue goes to 0
    and Last upload shows the time.
-5. On the Mac, `GET /sources/android-omi-<the Omi's address, lower case, no colons>/ingest` shows `highestPage`. Transcripts follow once the server processes page
+5. On the Mac, `GET /sources/android-omi/ingest` shows `highestPage`. Transcripts follow once the server processes page
    sources (`docs/voice/processing.md`).

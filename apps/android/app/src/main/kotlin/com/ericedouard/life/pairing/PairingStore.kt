@@ -2,12 +2,13 @@ package com.ericedouard.life.pairing
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.ericedouard.life.MacLinkAddress
 import com.ericedouard.life.Pairing
+import com.ericedouard.life.addressWords
 import com.ericedouard.life.answers.AnswerStore
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.TokenStore
 import com.ericedouard.life.thread.ToldStore
-import java.net.URI
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
@@ -17,10 +18,12 @@ import kotlinx.serialization.json.Json
 class PairingStore(private val prefs: SharedPreferences, private val left: () -> Unit) : TokenStore {
     var pairing: Pairing?
         // One snapshot: read one by one around a new pairing, the old address could take the new token.
-        get() = prefs.all.let { all -> (all["server"] as? String)?.let { Pairing(it, all["token"] as String) } }
+        get() = prefs.all.let { all -> (all["server"] as? String)?.let { Pairing(it, all["token"] as String, MacLinkAddress.of(all["mac"] as? String, all["relay"] as? String)) } }
         set(value) = prefs.edit(commit = true) {
             putString("server", value?.server)
             putString("token", value?.token)
+            putString("mac", value?.macLink?.mac)
+            putString("relay", value?.macLink?.relay)
         }.also { status.update { it.copy(server = value?.host) } }
 
     /** Life's connector: its endpoint, tokens and pairing id; null once Life no longer knows the phone. */
@@ -42,7 +45,7 @@ class PairingStore(private val prefs: SharedPreferences, private val left: () ->
             prefs.all.keys.filter { name -> OF_PAIRING.any(name::startsWith) }.forEach(::remove)
         }
         left()
-        status.update { it.copy(life = credentials?.endpoint?.origin?.let { o -> URI(o).host }) }
+        status.update { it.copy(life = credentials?.endpoint?.origin?.let(::addressWords)) }
     }
 
     init {
@@ -51,7 +54,7 @@ class PairingStore(private val prefs: SharedPreferences, private val left: () ->
         if (left.isNotEmpty()) prefs.edit { left.forEach(::remove) }
     }
 
-    val status = MutableStateFlow(PairingStatus(server = pairing?.host, life = load()?.endpoint?.origin?.let { URI(it).host }))
+    val status = MutableStateFlow(PairingStatus(server = pairing?.host, life = load()?.endpoint?.origin?.let(::addressWords)))
 
     private companion object {
         /** What belongs to one pairing with Life, by the start of its name: gone in the same write as the pairing. */
