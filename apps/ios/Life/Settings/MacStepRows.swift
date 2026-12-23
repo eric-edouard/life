@@ -2,6 +2,8 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+/// A section's Mac steps, each with its status as Life reads it: done calm, waiting subtle, needed or broken in `flag`
+/// with "On your Mac", which opens it there.
 struct MacStepRows: View {
     let steps: [MacStep]
     let words: MacStepWords

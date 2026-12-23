@@ -85,8 +85,8 @@ interface HeldWake extends WakeMark {
   // The phone's ask it opened or joined, and when that ask's first wake began: the ask listens from there.
   ask?: string;
   askStart: number;
-  // Its job completed. Kept for his speech going on after it: his continuation's block closes at his next speech end.
-  isDone: boolean;
+  // Its job, once completed. Kept for his speech going on after it: his continuation's block closes at his next speech end.
+  jobId?: string;
 }
 
 // Who transcribes the next blocks: MAI whole ONLY on explicit `mai` mode; otherwise the local
@@ -613,9 +613,13 @@ export function jobWorker(
       const wake = wakeOf(w, job);
       if (wake) {
         held = held.map((m) =>
-          coversWake(job, m) ? { ...m, isDone: true } : m
+          coversWake(job, m) ? { ...m, jobId: job.id } : m
         );
-        recordJobWake(db, job.id, { end: wake.end, start: wake.start });
+        // One block may hold two wakes of his ask: a request closed after either is closed.
+        const { closed, speechEnd } =
+          held.find((m) => m.jobId === job.id && m.closed === true) ?? wake;
+        const { end, start } = wake;
+        recordJobWake(db, job.id, { closed, end, speechEnd, start });
         // A future MAI send of the wake clip routes exactly this range (route-turns.ts `maiRanges`),
         // nothing else of the block. `start` is also the block's seconds left out before the greeting.
         const clip = wakeClipOf(job, wake);
@@ -628,7 +632,8 @@ export function jobWorker(
     config,
     db,
     wakeHeard: (job, predicted) => onWakeHeard(job, predicted),
-    marks: () => (switches().heyLife ? held.filter((m) => !m.isDone) : []),
+    marks: () =>
+      switches().heyLife ? held.filter((m) => m.jobId === undefined) : [],
     paidComposerSend: paidComposerSendOf(config, slots),
     paidSend: paidSendOf(config, slots),
     sending: (job) => {
@@ -741,15 +746,24 @@ export function jobWorker(
               m.sourceId === next.sourceId &&
               Math.abs(m.start - next.start) <= WAKE_TOLERANCE_MS
             ) &&
-            !(m.isDone && now() - m.askStart > HEY_LIFE_LONGEST_LISTENING_MS)
+            !(
+              m.jobId !== undefined &&
+              now() - m.askStart > HEY_LIFE_LONGEST_LISTENING_MS
+            )
         ),
-        { ...next, ask, askStart, isDone: false },
+        { ...next, ask, askStart },
       ].slice(-WAKES_KEPT);
       return true;
     },
     // His speech after a held wake (the nearest to `start`, within the wake's own tolerance), its job done or not (he
-    // spoke on: a continuation), ended at `at`, within the longest its ask listens: the cut closes there.
-    markSpeechEnd(sourceId: string, start: number, at: number) {
+    // spoke on: a continuation), ended at `at`, within the longest its ask listens: the cut closes there. `closed` ends
+    // his request for good: no later end reopens it. A done job's wake says so too, for the feed.
+    markSpeechEnd(
+      sourceId: string,
+      start: number,
+      at: number,
+      { closed = false }: { closed?: boolean } = {}
+    ) {
       if (!switches().heyLife || stopped) {
         return false;
       }
@@ -764,10 +778,14 @@ export function jobWorker(
         .toSorted(
           (a, b) => Math.abs(a.start - start) - Math.abs(b.start - start)
         );
-      if (!wake) {
+      if (!wake || (wake.closed === true && !closed)) {
         return false;
       }
-      held = held.map((m) => (m === wake ? { ...m, speechEnd: at } : m));
+      const ended = { ...wake, closed, speechEnd: at };
+      held = held.map((m) => (m === wake ? ended : m));
+      if (wake.jobId !== undefined) {
+        recordJobWake(db, wake.jobId, { closed, speechEnd: at });
+      }
       return true;
     },
     // What follows a job holding the marked wake going to transcription (services.ts).

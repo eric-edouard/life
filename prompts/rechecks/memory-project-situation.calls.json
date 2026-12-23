@@ -41,15 +41,11 @@
       "parts": [
         {
           "markdown": "You are working toward reopening the Corner bakery before winter. The flour order is the piece currently moving: supplier Molina confirmed the flour on 4 Nov.",
-          "cites": [
-            "obs_000000000001"
-          ]
+          "cites": ["obs_000000000001"]
         },
         {
           "markdown": "The next date is 12 Nov, when that flour is due to arrive.",
-          "cites": [
-            "obs_000000000001"
-          ]
+          "cites": ["obs_000000000001"]
         }
       ]
     },
@@ -105,15 +101,11 @@
       "parts": [
         {
           "markdown": "You are working to reopen the bakery before winter. The oven is fixed: Rossi replaced it on 5 Nov and it works.",
-          "cites": [
-            "obs_000000000002"
-          ]
+          "cites": ["obs_000000000002"]
         },
         {
           "markdown": "Bianchi had been due to come and look at the oven on 3 Nov.",
-          "cites": [
-            "obs_000000000001"
-          ]
+          "cites": ["obs_000000000001"]
         }
       ]
     },

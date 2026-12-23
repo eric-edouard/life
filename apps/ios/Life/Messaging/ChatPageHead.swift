@@ -3,6 +3,10 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// A chat page's head in the navigation bar (§10.4): its face, or a group's faces, beside the name over a subline (the
+/// network and who is in it, or "typing…" in `ai`), on the bar's leading edge and fitted to its height, a tap opening the
+/// chat's info. On no glass of its own. A merged chat shows its networks' marks in the subline. A page takes it with
+/// `chatPageHead(_:)`, which puts its `ChatOpenLink` on the page under the bar, where a tap reaches it.
 struct ChatPageHead: View {
 
     let faces: [ChatFace]

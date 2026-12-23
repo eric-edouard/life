@@ -44,6 +44,8 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var wakeStart: Date?
     /// Actual captured audio start of a tapped or verified "Hey Life" send (may precede `wakeStart` by pre-roll).
     public var speechStart: Date?
+    /// That request ended for good because he turned to something else: Life leaves its message card for his Send.
+    public var closed: Bool?
     /// Interrupted while Life worked on it: Continue takes it up, and its words are never sent again.
     public var isInterrupted: Bool { phase == .failed && code == .interrupted && entry != nil }
     /// Interrupted during an active provider block with no alternative: never raw-retried as a fresh ask.
@@ -803,8 +805,8 @@ public final class LifeThread {
     }
 
     /// His speech after the wake at `wakeStart` ended (`HeyLifeAsks.speechEnded`).
-    public func speechEnded(wakeStart: Date, at end: Date? = nil) {
-        heyLife.speechEnded(wakeStart: wakeStart, at: end)
+    public func speechEnded(wakeStart: Date, at end: Date? = nil, request: String? = nil) {
+        heyLife.speechEnded(wakeStart: wakeStart, at: end, request: request)
     }
 
     /// The pendant's live level (0 to 1) now, while an ask listens (`HeyLifeAsks.heard(level:at:joinGap:)`).
@@ -931,7 +933,8 @@ public final class LifeThread {
     /// Submit words or files and preserve the screen for retries.
     @discardableResult public func ask(
         _ text: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false, matter: String? = nil,
-        continues: Int? = nil, wakeStart: Date? = nil, speechStart: Date? = nil, at: Date? = nil, key: String? = nil
+        continues: Int? = nil, wakeStart: Date? = nil, speechStart: Date? = nil, closed: Bool = false,
+        at: Date? = nil, key: String? = nil
     ) -> UUID? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !files.isEmpty else { return nil }
@@ -939,7 +942,7 @@ public final class LifeThread {
             id: UUID(), at: at ?? now(), timeZone: TimeZone.current.identifier, words: text,
             files: files.isEmpty ? nil : files,
             key: key ?? UUID().uuidString, phase: .sending, tap: tap ? true : nil, matter: matter, continues: continues,
-            wakeStart: wakeStart, speechStart: speechStart, screen: screen)
+            wakeStart: wakeStart, speechStart: speechStart, closed: closed ? true : nil, screen: screen)
         promptSuggestion = nil
         pending.append(entry)
         traces[entry.key] = AskTrace(began: entry.at)
@@ -964,7 +967,7 @@ public final class LifeThread {
         guard let bounds = heyLife.sent(ask: shown.id, words: preview.words, localKey: key) else { return nil }
         return ask(
             preview.words, screen: screen, wakeStart: bounds.wakeStart,
-            speechStart: min(bounds.start, bounds.wakeStart),
+            speechStart: min(bounds.start, bounds.wakeStart), closed: heyLife.isClosed(ask: shown.id),
             at: bounds.end,
             key: key)
     }
@@ -1004,7 +1007,8 @@ public final class LifeThread {
                 localKey: key)
         else { return nil }
         return ask(
-            words, screen: MainSessionScreen(), wakeStart: wake, speechStart: min(start, wake), at: end, key: key)
+            words, screen: MainSessionScreen(), wakeStart: wake, speechStart: min(start, wake),
+            closed: heyLife.isClosed(ask: id), at: end, key: key)
     }
 
     /// Called synchronously when the owner cancels an active "Hey Life" wake so the app can abort in-flight verification.
@@ -1264,7 +1268,7 @@ public final class LifeThread {
                 .ask(
                     e.words, files: e.files ?? [], screen: e.screen ?? screen, tap: e.tap == true, wroteAt: e.at,
                     phoneChanges: sent, matter: e.matter, continues: e.continues, wakeStart: e.wakeStart,
-                    speechStart: e.speechStart),
+                    speechStart: e.speechStart, closed: e.closed == true),
                 answerKey: e.key
             ) { feed.yield($0) }
             outcome = .success(MainSessionResult(text))

@@ -2438,8 +2438,15 @@
                 "wakeRange": {
                   "type": ["object", "null"],
                   "properties": {
+                    "closed": {
+                      "type": "boolean"
+                    },
                     "end": {
                       "type": "string",
+                      "format": "date-time"
+                    },
+                    "speechEnd": {
+                      "type": ["string", "null"],
                       "format": "date-time"
                     },
                     "start": {
@@ -2447,8 +2454,8 @@
                       "format": "date-time"
                     }
                   },
-                  "required": ["end", "start"],
-                  "description": "Matched on-device wake detector interval when a live wake mark covered this job"
+                  "required": ["closed", "end", "speechEnd", "start"],
+                  "description": "Matched on-device wake detector interval when a live wake mark covered this job; `speechEnd`, when his speech after it ended as his phone heard it; `closed`, that his request ended there: nothing starting later joins it"
                 }
               },
               "required": [
@@ -7410,7 +7417,7 @@
     },
     "/sources/{sourceId}/wakes/speech-end": {
       "post": {
-        "description": "His speech after the wake marked at `start` ended at `speechEnd`, as the phone's live loudness heard it: the cut closes the wake's block at the fragment reaching it, without waiting for a pause the phone's sent-through proves. Only for a wake the server still holds (`start` as posted). Not accepted while the `heyLife` switch is off.",
+        "description": "His speech after the wake marked at `start` ended at `speechEnd`, as the phone's live loudness heard it: the cut closes the wake's block at the fragment reaching it, without waiting for a pause the phone's sent-through proves. `closed`: his request ended there for good (he turned to something else), so nothing said later joins his ask. Only for a wake the server still holds (`start` as posted). Not accepted while the `heyLife` switch is off.",
         "parameters": [
           {
             "schema": {
@@ -7431,6 +7438,9 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "closed": {
+                    "type": "boolean"
+                  },
                   "speechEnd": {
                     "type": "string",
                     "format": "date-time"

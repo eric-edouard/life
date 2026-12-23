@@ -3,6 +3,8 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// "How am I doing?": one quiet pill under a settled ask, its own row. A tap keeps the picked mark, says "Thanks" and
+/// dims the row; the cross takes it away.
 struct RatingRow: View {
     var question = "How am I doing?"
     /// The mark he gave: the others and the cross go, the row says "Thanks" and dims.

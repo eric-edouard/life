@@ -23,6 +23,7 @@ import {
 import type { LedgerEntry, MarkedWakeEnd } from "../../records/ledger-entry";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
 import { hasHeardOwner } from "../../voice-server/voice-server-speakers";
+import { hasRequestClosedBetween } from "../../voice-server/voice-server-speech";
 import { parseTurnRef } from "../../voice-server/voice-turns";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import {
@@ -134,7 +135,7 @@ const turnsSaidOf = (a: LedgerEntry) =>
  * The turns of spoken ask `a` he said after his tap or speech-end send went (`sentAt`, ms), when the send holds it and
  * one span held both (both recordings heard together): what he said after it is words of their own, asked as a
  * continuation, never dropped with the words the send already took — unless a later verified send or cancellation
- * already covers that turn (`tappedEntryHolding`).
+ * already covers that turn (`tappedEntryHolding`), or his request had closed before it (`hasRequestClosedBetween`).
  */
 const laterWordsOf = (
   db: AgentService["db"],
@@ -144,7 +145,8 @@ const laterWordsOf = (
   const later = turnsSaidOf(a).filter(
     (t) =>
       Date.parse(t.at) > sentAt &&
-      tappedEntryHolding(db, { saidAt: t.at }) === undefined
+      tappedEntryHolding(db, { saidAt: t.at }) === undefined &&
+      !hasRequestClosedBetween(a.instruction?.at ?? a.at, t.at)
   );
   const first = later[0];
   return first && { at: first.at, words: later.map((t) => t.quote).join(" ") };

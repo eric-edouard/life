@@ -24,7 +24,5 @@
   "outputsSha256": "18cfb62836b28db7bf6fbcedec1d7b39fe9da7e40d22a3ece8ac803ba7b6d653",
   "promptSha256": "c167c45cd392272691dbc0df289af60f4fcad7382a792124057edbd37a8dcb40",
   "realCalls": 2,
-  "routes": [
-    "openrouter:DeepInfra"
-  ]
+  "routes": ["openrouter:DeepInfra"]
 }
