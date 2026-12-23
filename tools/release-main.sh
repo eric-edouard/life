@@ -29,7 +29,7 @@ lane_stop() {
   for t in ${=LANE_TARGETS[$1]}; do [[ -s $ST/$t.recovery ]] && { print -r -- "held: $(<$ST/$t.recovery)"; return }; done
   return 1
 }
-start_lane() { launchctl kickstart gui/$UID/$LABEL >/dev/null 2>&1 || print "its LaunchAgent did not start: run install" }
+start_lane() { launchctl kickstart gui/$UID/$LABEL >/dev/null 2>&1 || print "The update job on this Mac did not start: run tools/release-main.sh install." }
 # The repair builder's launcher is the promoter's private one (tools/promote.sh): $1 title, $2 role, the brief on stdin;
 # it prints the started thread. Without an executable launcher there, a failure only mails.
 : ${LIFE_RELEASE_AGENT:=$HOME/.local/state/life-local/promotion-agent.sh}
@@ -122,7 +122,7 @@ now)
   git -C $REPO merge-base --is-ancestor $sha $(cat $ST/mac.released 2>/dev/null) 2>/dev/null && { print "The Mac already has ${sha:0:9}."; exit 0 }
   # Landings that change nothing in the Mac app never restart Life: no update is promised for them.
   files=$(git -C $REPO diff --no-renames --name-only "$(cat $ST/mac.released 2>/dev/null)" $sha 2>/dev/null) && [[ ! -e $ST/mac.again ]] &&
-    ! touches mac <<<"$files" && { print "The Mac already has the newest Life."; exit 0 }
+    { [[ -z $files ]] || ! touches mac <<<"$files" } && { print "The Mac already has the newest Life."; exit 0 }
   print $sha >$ST/mac.now; say "mac update asked at ${sha:0:9}"
   wait=$(( $(cat $ST/mac.swap-at 2>/dev/null || print 0) + 900 - $(date +%s) ))
   # Life's menu shows the first line alone, so a job that did not start says so first.

@@ -16,7 +16,8 @@ function stub(binDir: string, name: string, body: string) {
 async function runBuildAndSwap(
   swapScript: string,
   {
-    bunStub = "exit 0",
+    // regression case: mac-update-from-its-menu (without the job's path, the app hides Check for Updates…)
+    bunStub = 'case "$1:$LIFE_MAIN_UPDATER" in scripts/packaging/app.ts:*/tools/release-main.sh) ;; scripts/packaging/app.ts:*) exit 1 ;; esac; exit 0',
     drain = "echo 0",
     held,
     isServiceRunning = true,
