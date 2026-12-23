@@ -230,7 +230,7 @@ class LimitlessCopies(
 
     private suspend fun take(device: LimitlessDevice, reply: LimitlessReply, pages: Pages?) {
         if (reply.isRefused && reply.request != null && reply.request == confirming?.command) {
-            recording.failed(now())
+            recording.failed()
             tellRecording()
         }
         when (val message = reply.content) {
@@ -278,7 +278,7 @@ class LimitlessCopies(
     private var confirming: Confirming? = null
 
     private suspend fun askRecording(device: LimitlessDevice, toRecord: Boolean) {
-        if (!recording.ask(toRecord, now())) return
+        if (!recording.ask(toRecord)) return
         tellRecording()
         val command = device.send(if (toRecord) LimitlessCommand.StartRecording else LimitlessCommand.StopRecording)
         confirming = Confirming(command, until = System.nanoTime() + waits.reply * 1_000_000, question = null, askAt = System.nanoTime())
@@ -290,7 +290,7 @@ class LimitlessCopies(
         if (recording.asked == null) confirming = null
         else if (System.nanoTime() >= open.until) {
             confirming = null
-            recording.failed(now())
+            recording.failed()
             tellRecording()
         } else {
             open.question = device.send(LimitlessCommand.DeviceStatus)

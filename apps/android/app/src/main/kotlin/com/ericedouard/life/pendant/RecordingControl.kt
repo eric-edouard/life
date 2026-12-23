@@ -1,16 +1,16 @@
 package com.ericedouard.life.pendant
 
-/** Whether a Limitless Pendant records, as far as it said so itself. Times are epoch ms. */
+/** Whether a Limitless Pendant records, as far as it said so itself. */
 sealed interface RecordingState {
     data object Unknown : RecordingState
-    data class Recording(val at: Long) : RecordingState
-    data class Paused(val at: Long) : RecordingState
+    data object Recording : RecordingState
+    data object Paused : RecordingState
 
     /** He asked; it hasn't confirmed. */
-    data class Asked(val toRecord: Boolean, val since: Long) : RecordingState
+    data class Asked(val toRecord: Boolean) : RecordingState
 
     /** It refused, or never confirmed: it may or may not have happened. */
-    data class Failed(val toRecord: Boolean, val at: Long) : RecordingState
+    data class Failed(val toRecord: Boolean) : RecordingState
 }
 
 /** What the Pendant reports. Sources disagree on the rest. */
@@ -20,7 +20,7 @@ enum class RecordingReport { NotRecording, Recording, Listening, Unknown;
     }
 }
 
-/** The newest sign of its mode on its pages: on, or switched to idle. */
+/** The newest sign of its mode on its pages: on, or switched to idle. `at`: epoch ms. */
 data class RecordingSign(val isOn: Boolean, val at: Long)
 
 /**
@@ -38,7 +38,7 @@ class RecordingControl {
         private set
 
     private var isToggled = false
-    private var report: Pair<RecordingReport, Long>? = null
+    private var report: RecordingReport? = null
 
     /** Whether its recording is on, by the newest sign on this link; null until something says. */
     private var sign: RecordingSign? = null
@@ -50,25 +50,25 @@ class RecordingControl {
     val asked: Boolean? get() = (state as? RecordingState.Asked)?.toRecord
 
     /** He wants it to record, or to pause. False when it already does: nothing to send. */
-    fun ask(toRecord: Boolean, now: Long): Boolean {
+    fun ask(toRecord: Boolean): Boolean {
         if (if (toRecord) state is RecordingState.Recording else state is RecordingState.Paused) return false
-        state = RecordingState.Asked(toRecord, now)
+        state = RecordingState.Asked(toRecord)
         return true
     }
 
     /** It refused, or its time to confirm is over. */
-    fun failed(now: Long) {
-        asked?.let { state = RecordingState.Failed(it, now) }
+    fun failed() {
+        asked?.let { state = RecordingState.Failed(it) }
     }
 
     /** `isAnswer`: the reply to a status asked for after his command. Only that confirms it. */
     fun reported(value: RecordingReport, now: Long, isAnswer: Boolean) {
-        report = value to now
+        report = value
         val isOn = value == RecordingReport.Recording || value == RecordingReport.Listening
         asked?.let { toRecord ->
             if (!isAnswer || value == RecordingReport.Unknown || isOn != toRecord) return
             note(RecordingSign(toRecord, now))
-            state = if (toRecord) RecordingState.Recording(now) else RecordingState.Paused(now)
+            state = if (toRecord) RecordingState.Recording else RecordingState.Paused
             return
         }
         val isDeliberate = isToggled
@@ -103,15 +103,14 @@ class RecordingControl {
     }
 
     private fun interpret(isDeliberate: Boolean) {
-        val (value, at) = report ?: return
-        val isOn = when (value) {
+        val isOn = when (report ?: return) {
             RecordingReport.Recording, RecordingReport.Listening -> true
             RecordingReport.NotRecording -> sign?.isOn
             RecordingReport.Unknown -> null
         }
         val was = state
         if (was is RecordingState.Failed && !isDeliberate && isOn != was.toRecord) return
-        state = when (isOn) { true -> RecordingState.Recording(at); false -> RecordingState.Paused(at); null -> RecordingState.Unknown }
+        state = when (isOn) { true -> RecordingState.Recording; false -> RecordingState.Paused; null -> RecordingState.Unknown }
         if (was is RecordingState.Recording && isOn == false && !isDeliberate) hasStoppedByItself = true
     }
 }
