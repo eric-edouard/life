@@ -36,7 +36,8 @@
       "code": [
         "apps/server/src/memory/pages/pages.ts",
         "apps/server/src/memory/people/closeness.ts"
-      ]
+      ],
+      "see": "identity"
     },
     {
       "id": "changed",

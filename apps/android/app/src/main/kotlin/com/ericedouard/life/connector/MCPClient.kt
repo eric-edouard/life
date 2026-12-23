@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -218,7 +219,11 @@ class MCPClient(
             if (message["id"]?.jsonPrimitive?.intOrNull != 1) return null
             val content = result["content"]?.jsonArray?.firstOrNull() as? JsonObject
             val text = content?.get("text")?.jsonPrimitive?.contentOrNull ?: return null
-            if (result["isError"]?.jsonPrimitive?.booleanOrNull == true) throw LifeError.Refused(text)
+            if (result["isError"]?.jsonPrimitive?.booleanOrNull == true) {
+                // The refusal's kind is read here, never from its words.
+                val kind = ((result["_meta"] as? JsonObject)?.get("life/refusal") as? JsonPrimitive)?.contentOrNull
+                throw LifeError.Refused(text, isInvalid = kind == "invalid_arguments")
+            }
             return text
         }
     }

@@ -1,0 +1,264 @@
+package com.ericedouard.life.thread
+
+import android.text.format.DateFormat
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.ericedouard.life.App
+import com.ericedouard.life.R
+import com.ericedouard.life.connector.FailureAction
+import com.ericedouard.life.connector.Handed
+import com.ericedouard.life.settings.SettingsPage
+import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.DesignBasic
+import com.ericedouard.life.ui.LocalDesign
+import com.ericedouard.life.ui.LocalOpenLink
+import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.ui.SelectableWords
+import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.copier
+import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.sized
+import com.ericedouard.life.ui.small
+import java.time.Instant
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.delay
+
+/** His words in a quiet bubble on the right, then what Life does and says. `isLatest`: his last ask, the one a failure
+ * offers its way on. `drawn` runs each time it is drawn again, so a thread at its bottom stays there. */
+@Composable
+internal fun Turn(line: ThreadTimeline.Line.Turn, app: App, isLatest: Boolean, drawn: () -> Unit) {
+    SideEffect(drawn)
+    val entry = line.entry
+    val response = line.response
+    Column(verticalArrangement = Arrangement.spacedBy(LocalDesign.current[DesignBasic.SpeakerGap].dp)) {
+        if (line.hasQuestion) Question(entry, app, isLatest)
+        if (line.origin != null) LateReply(line.origin, entry, app)
+        else if (response != null && line.showsLife(app.thread.live[response.id], app.thread.working?.id == response.id)) Answer(response, app, isLatest, drawn)
+        // Its answer stands under a later ask of his; how the ask itself went still shows under it.
+        if (response?.id != entry.id && (entry.phase == ThreadEntry.Phase.Failed || entry.phase == ThreadEntry.Phase.Stopped)) Ending(entry, app, isLatest)
+    }
+}
+
+/** A quiet line naming the day. */
+@Composable
+internal fun DayMark(day: LocalDate, modifier: Modifier = Modifier) {
+    val locale = LocalConfiguration.current.locales[0]
+    BasicText(
+        dayName(day, LocalDate.now(), DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale),
+        modifier.fillMaxWidth().semantics { heading() }, style = small(Brand.current.muted).copy(textAlign = TextAlign.Center),
+    )
+}
+
+internal fun dayName(day: LocalDate, today: LocalDate, pattern: String, locale: Locale): String = when (day) {
+    today -> "Today"
+    today.minusDays(1) -> "Yesterday"
+    else -> day.format(DateTimeFormatter.ofPattern(pattern, locale))
+}
+
+@Composable
+private fun Question(entry: ThreadEntry, app: App, isLatest: Boolean) {
+    val brand = Brand.current
+    val design = LocalDesign.current
+    val haptics = LocalHapticFeedback.current
+    val copy = copier()
+    var isMenuOpen by remember { mutableStateOf(false) }
+    fun openMenu() {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        isMenuOpen = true
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(start = design[DesignBasic.OwnerInset].dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End,
+    ) {
+        Box {
+            BasicText(
+                entry.words,
+                Modifier.clip(RoundedCornerShape(Brand.block)).background(brand.tint)
+                    .pointerInput(Unit) { detectTapGestures(onLongPress = { openMenu() }) }
+                    .semantics { onLongClick("Copy, or edit and ask again") { openMenu(); true } }
+                    .padding(horizontal = design[DesignBasic.OwnerHorizontalPadding].dp, vertical = design[DesignBasic.OwnerVerticalPadding].dp),
+                style = body(brand.ink).sized(design[DesignBasic.OwnerSize], design[DesignBasic.OwnerLineSpacing]),
+            )
+            DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
+                fun item(run: () -> Unit) = { isMenuOpen = false; run() }
+                DropdownMenuItem({ Text("Copy") }, item { copy(entry.words) })
+                DropdownMenuItem({ Text("Edit and ask again") }, item { app.write(entry.words) })
+                if (entry.canAskAgain && !isLatest) DropdownMenuItem({ Text("Try again") }, item { app.thread.askAgain(entry.id) })
+            }
+        }
+        if (entry.isSpoken || entry.isFromWake) Caption(R.drawable.ic_wave, "From the pendant")
+        if (entry.phase == ThreadEntry.Phase.Waiting) {
+            Caption(R.drawable.ic_clock, "Waiting for a connection")
+            Pill("Don’t send", primary = false) { app.thread.drop(entry.id) }
+        }
+    }
+}
+
+@Composable
+private fun Caption(icon: Int, words: String) = Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+    val muted = Brand.current.muted
+    Icon(painterResource(icon), contentDescription = null, Modifier.size(14.dp), tint = muted)
+    BasicText(words, style = small(muted))
+}
+
+/** An agent's late reply: his ask as a quiet line, which takes him back to it, then the reply. */
+@Composable
+private fun LateReply(origin: ThreadEntry, late: ThreadEntry, app: App) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    if (origin.words.isNotEmpty()) {
+        BasicText(
+            origin.words,
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.control))
+                .clickable(onClickLabel = "Go to your question") { app.thread.go(Jump.Target.Row(origin.id)) }
+                .heightIn(min = 48.dp).padding(vertical = 12.dp),
+            style = small(Brand.current.muted), maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+    }
+    if (!late.answer.isNullOrBlank()) SettledWords(late, app) else if (late.phase == ThreadEntry.Phase.Failed) Failure(late.failure)
+}
+
+/** What Life does and says for one ask: its words, the step it is at, the work it handed over, or how it ended. */
+@Composable
+private fun Answer(entry: ThreadEntry, app: App, isLatest: Boolean, drawn: () -> Unit) {
+    // Read here: a streamed word draws this answer alone again.
+    val live = app.thread.live[entry.id]
+    SideEffect(drawn)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (live != null) {
+            val style = answerStyle()
+            live.runs.forEach { Text(it, style = style) }
+        } else if (!entry.answer.isNullOrBlank()) {
+            SettledWords(entry, app)
+        }
+        val isWorking = app.thread.working?.id == entry.id
+        if (isWorking || live?.isCutOff == true) {
+            BasicText(
+                live?.line ?: entry.progress?.let { step(it.verb, it.what) } ?: "Thinking…",
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = body(Brand.current.muted),
+            )
+        }
+        if (live == null) {
+            Ending(entry, app, isLatest)
+            HandedRows(entry.handed)
+        }
+    }
+}
+
+@Composable
+private fun answerStyle() = LocalDesign.current.let { body(Brand.current.ink).sized(it[DesignBasic.AnswerSize], it[DesignBasic.AnswerLineSpacing]) }
+
+/** An answer that ended, with Copy and Reply under it. Life knows an answer by its number: one with none yet can't be named. */
+@Composable
+private fun SettledWords(entry: ThreadEntry, app: App) = SelectableWords(entry.answer.orEmpty(), answerStyle(), copy = "Copy the answer") {
+    if (entry.entry != null) {
+        IconButton({ app.reply(entry) }) {
+            Icon(painterResource(R.drawable.ic_reply), contentDescription = "Reply to this answer", tint = Brand.current.muted)
+        }
+    }
+}
+
+private fun step(verb: String, what: String) = if (what.isEmpty()) verb else "$verb $what"
+
+private val LiveAnswer.line: String
+    get() = when (stage) {
+        LiveAnswer.Stage.Sending -> "Sending…"
+        LiveAnswer.Stage.Received -> "Life has it"
+        LiveAnswer.Stage.Queued -> "Waiting for your last ask"
+        LiveAnswer.Stage.Reconnecting -> "Reconnecting…"
+        LiveAnswer.Stage.Thinking -> step?.let { step(it.verb, it.what) } ?: "Thinking…"
+    }
+
+/** How an ask ended with no answer, and the way on: Life's own fix, Continue for one cut short, else the same words again. */
+@Composable
+private fun Ending(entry: ThreadEntry, app: App, isLatest: Boolean) {
+    if (entry.phase == ThreadEntry.Phase.Stopped) return QuietNote("Stopped")
+    if (entry.phase != ThreadEntry.Phase.Failed) return
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Failure(entry.failure)
+        when {
+            entry.action == FailureAction.AGENTS_SETTINGS -> Pill("Settings › AI usage", primary = false) { app.pages.open(SettingsPage) }
+            entry.action == FailureAction.AI_ACCOUNTS -> Pill("AI accounts on your computer", primary = false, onClick = app::openAccountsOnComputer)
+            entry.action == FailureAction.SIGN_IN -> Pill("Sign in on your computer", primary = false, onClick = app::openAccountsOnComputer)
+            !isLatest -> {}
+            entry.isInterrupted -> Pill("Continue", primary = false) { app.thread.continueAsk(entry.id) }
+            entry.canAskAgain -> Pill("Try again", primary = false) { app.thread.askAgain(entry.id) }
+            // What the pendant heard is his to read before it is asked again.
+            entry.isSpoken && entry.words.isNotEmpty() && !entry.isBlocked -> Pill("Edit and ask again", primary = false) { app.write(entry.words) }
+        }
+    }
+}
+
+@Composable
+private fun Failure(why: String) = BasicText(why, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = body(Brand.current.flag))
+
+/** Work an agent took over: what it does, how far it is. A tap opens its matter. */
+@Composable
+private fun HandedRows(handed: List<Handed>) {
+    val rows = handed.filter { it.standing != null }
+    if (rows.isEmpty()) return
+    val now by produceState(Instant.now(), rows) {
+        while (rows.any { it.running }) {
+            value = Instant.now()
+            delay(60_000)
+        }
+    }
+    val brand = Brand.current
+    val open = LocalOpenLink.current
+    rows.forEach { work ->
+        val left = work.left(now)
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card)
+                .then(work.matter?.let { matter -> Modifier.clickable(onClickLabel = "Open") { open("life:$matter") } } ?: Modifier)
+                .semantics(mergeDescendants = true) {}.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (left != null) CircularProgressIndicator({ left.done }, Modifier.size(20.dp), color = brand.ai, trackColor = brand.tint, strokeWidth = 3.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                BasicText(work.title, style = heading(brand.ink))
+                BasicText(listOfNotNull(work.standing, left?.words).joinToString(" · "), style = small(brand.muted))
+            }
+        }
+    }
+}

@@ -84,9 +84,18 @@ const lookChanges = (map, look) => [
   // The guided tour starts only from its button: it dims the map.
   ["  SC.on('ready', maybeAuto);\n  if (SC.state.layout) maybeAuto();\n", ""],
 
+  // Motion: the next page is laid out before anything moves (see the end of draw.js).
+  ["  draw(view, res);\n  renderContext();", "  if (opts.before) { await opts.before(); if (token !== renderToken) return; } else moving?.cancel();\n  draw(view, res);\n  renderContext();"],
+  ["const stageRect = () => svg.getBoundingClientRect();", "const stageRect = () => $('#stage').getBoundingClientRect();"],
+  ["  state.t = t;\n  if (animate) { vp.classList.add('anim'); requestAnimationFrame(applyTransform); setTimeout(() => vp.classList.remove('anim'), 520); } else applyTransform();",
+    "  const from = state.t;\n  state.t = t;\n  applyTransform();\n  if (animate && from) glide(from, t);"],
+  ["  const changed = container !== state.container;\n", "  const changed = container !== state.container, old = state.container;\n"],
+  ["  if (c) {\n    const r = stageRect();\n    const k = Math.min(r.width / c.width, r.height / c.height) * 0.6;\n    setT({ k, x: r.width / 2 - (c.x + c.width / 2) * k, y: r.height / 2 - (c.y + c.height / 2) * k }, true);\n    vp.style.opacity = '0';\n    await new Promise((ok) => setTimeout(ok, 260));\n  }\n  vp.classList.remove('anim'); vp.style.opacity = '0';\n  await render({ after: () => { vp.classList.add('anim'); requestAnimationFrame(() => { vp.style.opacity = '1'; }); setTimeout(() => vp.classList.remove('anim'), 340); renderPanel(); if (after) after(); } });",
+    "  let above = parentOf.get(old);\n  while (above && above !== container) above = parentOf.get(above);\n  await render({ before: () => leave(c, above ? -1 : 1), after: () => { renderPanel(); arrive(); if (after) after(); } });"],
+
   // A phone starts at a size that can be read, from the top left, and the map moves under the finger.
   ["  const k = Math.min(a.w / (b.w + 40), a.h / (b.h + 20), 1.1);\n  setT({ k, x: a.x + (a.w - b.w * k) / 2 - b.x * k,",
-    "  const front = state.container === 'root' && (FRONT.rows || FRONT.columns);\n  const k = Math.max(Math.min(a.w / (b.w + 40), a.h / (b.h + 20), 1.1), isPhone() ? (front ? a.w / b.w : 0.5) : 0);\n  setT({ k, x: a.x + Math.max(0, (a.w - b.w * k) / 2) - b.x * k,"],
+    "  const front = state.container === 'root' && (FRONT.rows || FRONT.columns);\n  if (front && !isPhone()) a.h -= 44; // the zoom buttons stay clear of the cards\n  const k = Math.max(Math.min(a.w / (b.w + 40), a.h / (b.h + 20), 1.1), isPhone() ? (front ? a.w / b.w : 0.5) : 0);\n  setT({ k, x: a.x + Math.max(0, (a.w - b.w * k) / 2) - b.x * k,"],
 
   // Pointing at a box brings out its lines.
   ["g.addEventListener('mouseenter', (ev) => tipSoon(ev, () => cardTip(c.id)));", "g.addEventListener('mouseenter', (ev) => { for (const x of state.edgeEls.values()) x.g.classList.toggle('near', x.e.a === c.id || x.e.b === c.id); tipSoon(ev, () => cardTip(c.id)); });\n    g.addEventListener('mouseleave', () => { for (const x of state.edgeEls.values()) x.g.classList.remove('near'); });"],
@@ -95,7 +104,19 @@ const lookChanges = (map, look) => [
   // One click opens a box that has boxes inside; other boxes show their details. The details stay closed until then.
   ["g.addEventListener('click', (ev) => { ev.stopPropagation(); select(c.id); });",
     "g.addEventListener('click', (ev) => { ev.stopPropagation(); if (ev.detail > 1) return; const part = ev.target.closest?.('[data-open]'); if (part) reveal(part.dataset.open); else if (isBox(c.id) && boxesIn(c.id).length) open(c.id); else select(c.id); });"],
-  ["if (sel && isPhone() && document.body.classList.contains('no-panel'))", "if (!sel && !isPhone() && !document.body.classList.contains('no-panel')) setPanel(false);\n  if (sel && document.body.classList.contains('no-panel'))"],
+  ["if (sel && isPhone() && document.body.classList.contains('no-panel'))", "if (!sel && !document.body.classList.contains('no-panel')) { if (!isPhone()) setPanel(false); if (state.t === shifted.to) setT(shifted.from, true); }\n  if (sel && document.body.classList.contains('no-panel'))"],
+  // A note for whoever maintains the map, not for its readers.
+  ["${undescribed ? `<div class=\"callout\">", "${false ? `<div class=\"callout\">"],
+  // Only the Technical map has files to count.
+  ['<div class="stats" style="margin-top:14px">', `<div class="stats" style="margin-top:14px\${G.files.length ? '' : ';display:none'}">`],
+  ['<div class="sec"><div class="stats"><div><b>${fmt(s.files)}</b>', `<div class="sec"><div class="stats"\${s.files ? '' : ' style="display:none"'}><div><b>\${fmt(s.files)}</b>`],
+  // The map moves aside for the details, and back when they close.
+  ["function bringIntoView(item) {", "let shifted = {};\nfunction bringIntoView(item) {"],
+  ["  if (dx || dy) setT({ k, x: x + dx, y: y + dy }, true);", "  if (dx || dy) { const from = state.t; setT({ k, x: x + dx, y: y + dy }, true); shifted = { from, to: state.t }; }"],
+  // The details of a box close when its page is left. Going back shows the whole page, not one box of it.
+  ["  state.container = container; state.selected = sel;\n", "  if (!sel && state.selected) { if (!isPhone()) setPanel(false); if (!changed && state.t === shifted.to) setT(shifted.from, true); }\n  state.container = container; state.selected = sel;\n"],
+  ["go(item, { select: path[idx + 1] || null })", "go(item)"],
+  ["go(parentOf.get(from) || 'root', { select: from }); }", "go(parentOf.get(from) || 'root'); }"],
   ["  if (!isPhone()) store.set('panel', on);\n  if (was !== on && !isPhone()) fit(true);\n", ""],
   ["isPhone() || !store.get('panel', true)", "true"],
   ["if (matchMedia('(max-width: 700px)').matches && !/[#&]s=/.test(location.hash))", "if (!/[#&]s=/.test(location.hash))"],

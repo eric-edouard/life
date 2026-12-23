@@ -11,11 +11,11 @@ import { hostPlatform } from "./host-platform";
  * when no backup is set, or when the password can't be read.
  */
 export async function readBackupTarget() {
-  const target = settings().backup;
-  return target && isOn("backup")
-    ? await readBackupPassword(target.password).then((password) =>
+  const { password: command, repository } = settings().backup ?? {};
+  return repository !== undefined && isOn("backup")
+    ? await readBackupPassword(command).then((password) =>
         password !== undefined && password !== ""
-          ? { password, repository: expand(target.repository) }
+          ? { password, repository: expand(repository) }
           : undefined
       )
     : undefined;

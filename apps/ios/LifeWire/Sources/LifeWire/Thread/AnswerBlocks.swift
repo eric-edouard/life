@@ -7,11 +7,6 @@ import Foundation
 /// shapes it draws and drops any other: an unknown kind, a kind newer than `catalog`, bad JSON. Nothing in a block acts
 /// but Life's own items.
 public enum LifeBlock: Equatable, Sendable {
-    public struct Document: Equatable, Sendable {
-        public let from, kind, title: String
-        public let lines: [String]
-        public let total: String?
-    }
     public struct Phrase: Equatable, Sendable, Identifiable {
         public var id: String { text }
         public let lang, mine, text: String
@@ -29,11 +24,6 @@ public enum LifeBlock: Equatable, Sendable {
     /// One setting offered where it helps: `key` the setting, `label` the question, sent as his words on a tap.
     public struct Offer: Equatable, Sendable {
         public let key, label: String
-    }
-    public struct Table: Equatable, Sendable {
-        public let columns: [String]
-        public let rows: [[String]]
-        public let total: String?
     }
     public struct Visual: Equatable, Sendable {
         public static let maxHTMLBytes = 64_000
@@ -112,15 +102,12 @@ public enum LifeBlock: Equatable, Sendable {
             )
         }
     }
-    case document(Document)
     case items([String])
     case phrase(Phrase)
     case pictures([String])
     case place(Place)
     case question(Question)
     case settings(keys: [String]?, offer: Offer?)
-    case table(Table)
-    case timeline(Timeline)
     case visual(Visual)
     /// Several people a name could be, drawn as face tiles; a tap sends the tile's words, `<name> (<line>)`, as his words.
     case whichPerson([Party])
@@ -154,24 +141,9 @@ public enum LifeBlock: Equatable, Sendable {
         case "question":
             guard let answers = strings(o["answers"]), answers.count >= 2 else { return nil }
             self = .question(Question(answers: answers, recommended: string("recommended")))
-        case "table":
-            guard let columns = strings(o["columns"]), let rows = o["rows"] as? [[Any]] else { return nil }
-            self = .table(
-                Table(columns: columns, rows: rows.map { $0.map(Self.cell) }, total: (o["total"]).map(Self.cell)))
-        case "document":
-            guard let from = string("from"), let kind = string("kind"), let title = string("title"),
-                let lines = o["lines"] as? [Any]
-            else { return nil }
-            self = .document(
-                Document(
-                    from: from, kind: kind, title: title, lines: lines.map(Self.cell), total: o["total"].map(Self.cell))
-            )
         case "which_person":
             guard let people = Self.people(o["people"]) else { return nil }
             self = .whichPerson(people)
-        case "timeline":
-            guard let timeline = Timeline(rows: o["items"]) else { return nil }
-            self = .timeline(timeline)
         case "visual":
             guard let rawHTML = string("html")?.trimmingCharacters(in: .whitespacesAndNewlines),
                 !rawHTML.isEmpty,
@@ -215,14 +187,6 @@ public enum LifeBlock: Equatable, Sendable {
 
     /// What a `which_person` tile's tap sends as his words: `<name> (<line>)`, its ref without the `unknown:`.
     public static func whichPersonWords(of party: Party) -> String { "\(party.name) (\(party.line ?? ""))" }
-
-    /// A cell as it reads: a number without a needless ".0".
-    private static func cell(_ value: Any) -> String {
-        if let n = value as? NSNumber, !(value is String) {
-            return n.doubleValue == n.doubleValue.rounded() ? String(n.intValue) : String(n.doubleValue)
-        }
-        return value as? String ?? ""
-    }
 }
 
 /// A stretch of an answer: Markdown, or one of Life's blocks.

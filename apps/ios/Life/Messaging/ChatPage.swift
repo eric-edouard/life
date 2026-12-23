@@ -345,7 +345,7 @@ struct ChatPage: View {
     @ViewBuilder private func typing(in chat: ChatPageChat) -> some View {
         if let typer = page.typing.first {
             HStack(alignment: .bottom, spacing: Metrics.Spacing.s) {
-                if chat.isGroup { Face(name: typer, size: Metrics.Chat.headFace) }
+                if chat.isGroup { Face(name: typer, kind: nil, size: Metrics.Chat.headFace) }
                 MessageBubble(tone: .theirs, look: .of(chat.networks.first)) { TypingDots() }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

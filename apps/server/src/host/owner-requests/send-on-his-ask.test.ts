@@ -26,13 +26,13 @@ const readChat = () =>
     chat: "155@s.whatsapp.net",
     to: "Kit Moreau (WA) (155@s.whatsapp.net)",
   });
-const ownerCard = () =>
+const ownerCard = (replacesMessage?: string) =>
   submitOwnerRequest(
     OWNER_ASKER,
     {
       context: "He asked to tell Kit he is on his way.",
       deadline: new Date(Date.now() + DAY).toISOString(),
-      draft,
+      draft: { ...draft, replacesMessage },
       onSilence: "wait",
       options: [
         { id: "send", label: "Send", outgoing: true as const },
@@ -42,7 +42,7 @@ const ownerCard = () =>
       title: "Tell Kit",
     },
     undefined,
-    readChat,
+    async () => ({ ...(await readChat()), replacesMessage }),
     { silent: true }
   );
 /** People who know the chat's handle as Kit, settled unless `isGuess`; `resolve` sees the handle the chat holds. */
@@ -107,6 +107,15 @@ test("his Always ask before sending on the person, read through the resolved cha
     answered: false,
     why: "he asked to approve each message here himself (Always ask before sending).",
   });
+  expect(sends).not.toHaveBeenCalled();
+  expect(readAll().get(asked.id)?.answer).toBeUndefined();
+});
+
+test("even an explicit send leaves an edit open for phone approval", async () => {
+  const asked = await ownerCard("mine");
+  expect((await sendCardOnHisAsk(asked, call, peopleOf())).answered).toBe(
+    false
+  );
   expect(sends).not.toHaveBeenCalled();
   expect(readAll().get(asked.id)?.answer).toBeUndefined();
 });

@@ -10,7 +10,7 @@ import { ME } from "../../records/people-file";
 import type { SourceEvent, SourceFile } from "../../records/source";
 import { isPhoneNumber, shownChatNameOf } from "../../sources/archive/archived";
 import type { SendPath } from "../../sources/shared/chat-contract";
-import { takesWordsOf, windowProblemOf } from "../../sources/shared/chat-takes";
+import { takesWordsOf } from "../../sources/shared/chat-takes";
 import type { Descriptor, SentMail } from "../../sources/shared/contract";
 import { isMailAddress, messageIdOfMail } from "../../sources/shared/normalize";
 import type { Cursor, RecentMessage, StoredDraft } from "../asks/draft";
@@ -20,7 +20,6 @@ import {
   forwardDigestOf,
   MessageDraft,
   refuseGoneTarget,
-  refuseNotHisMessage,
   secondOf,
   shownRecentFileNameOf,
 } from "../asks/draft";
@@ -34,6 +33,7 @@ import { enabledSources, sourceOf } from "../units/sources";
 import { oneLineOf, speakerOf, UNKNOWN } from "../units/units";
 import type { Sending } from "./draft-send-parts";
 import { isSending, readPathRefusal, readRaw } from "./draft-send-parts";
+import { readEditOriginal } from "./edit-original";
 
 // A card's draft as it is asked (.claude/rules/acts-and-sends.md, "Life sends only…"): which chat it names and what of it
 // the chat takes, checked and stamped when the card is asked (`resolveDraft`), and what the card shows beside it. The
@@ -256,7 +256,8 @@ async function readWhere(
   draft: MessageDraft,
   s: Sending,
   send: SendPath,
-  now: Date
+  now: Date,
+  origin: "typed" | "proposal" = "proposal"
 ) {
   const mail = s.kind === "mail";
   const people = await readPeople();
@@ -279,9 +280,17 @@ async function readWhere(
     );
   }
   refuseGoneTarget(found, name, now);
-  refuseNotHisMessage(draft.replacesMessage, there, name, (at) =>
-    windowProblemOf(send.takes(chat ?? ""), "edit", at, now)
-  );
+  let original: string | undefined;
+  if (draft.replacesMessage !== undefined && chat !== undefined) {
+    try {
+      original = readEditOriginal(s, chat, draft.replacesMessage, now);
+    } catch (error) {
+      throw notAsked(error instanceof Error ? error.message : String(error));
+    }
+    if (origin === "typed") original = undefined;
+    else if (redact(original) !== original)
+      throw notAsked("Life can't show the full original text for approval.");
+  }
   const stranger = draft.mentions?.find(
     (m) => !there.some((e) => !e.fromMe && e.sender === m.sender)
   );
@@ -317,7 +326,13 @@ async function readWhere(
         Date.parse(e.at) <= now.getTime()
     )
     .map((e) => e.id);
-  return { chat, name, quoted, recent, since };
+  return {
+    chat,
+    name,
+    quoted: original !== undefined ? { sender: ME, text: original } : quoted,
+    recent,
+    since,
+  };
 }
 
 /**
@@ -437,7 +452,8 @@ export async function resolveDraft(
   asked: MessageDraft,
   now = clock(),
   sources = enabledSources(),
-  onSeen?: (since: Cursor) => void
+  onSeen?: (since: Cursor) => void,
+  origin: "typed" | "proposal" = "proposal"
 ): Promise<StoredDraft> {
   const sending = sources.filter(
     (x): x is Sending => Boolean(x.send) && isSending(x)
@@ -463,7 +479,8 @@ export async function resolveDraft(
     draft,
     s,
     s.send,
-    now
+    now,
+    origin
   );
   onSeen?.(since);
   const { files: paths, ...fields } = draft;

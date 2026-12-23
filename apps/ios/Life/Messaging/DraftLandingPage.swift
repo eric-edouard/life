@@ -82,7 +82,8 @@ private struct NamedHead: ViewModifier {
     func body(content: Content) -> some View {
         if let name {
             content.toolbar(.hidden, for: .tabBar)
-                .chatPageHead(ChatPageHead(faces: ChatFace.of(nil, name: name).faces, name: name, subline: ""))
+                .chatPageHead(
+                    ChatPageHead(faces: ChatFace.of(nil, name: name, kind: nil).faces, name: name, subline: ""))
         } else {
             content
         }

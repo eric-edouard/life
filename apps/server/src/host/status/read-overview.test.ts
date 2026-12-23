@@ -256,6 +256,29 @@ test("OpenRouter's balance that can't be read is not checked, never ready nor us
   });
 });
 
+test("a key OpenRouter refuses reaches the overview as refused, never as an outage", async () => {
+  const o = await read({
+    integrations: async () =>
+      (await well.integrations())?.map((i) => ({
+        ...i,
+        requirements: [
+          {
+            done: false,
+            kind: "key" as const,
+            name: "OPENROUTER_API_KEY",
+            opens: "https://openrouter.ai",
+          },
+        ],
+        state: "broken" as const,
+        why: "OpenRouter refused the key",
+      })),
+  });
+  expect(o.life.find((n) => n.id === "ai")).toMatchObject({
+    health: "broken",
+    line: "Key refused",
+  });
+});
+
 test("two broken nodes: counted, both red, the first one named", async () => {
   const o = await read({
     backup: () => ({ error: "no space left", isOn: true, okAt: ago(30) }),

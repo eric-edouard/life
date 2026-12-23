@@ -157,13 +157,17 @@ export function openCardsByChat(list: readonly SubmittedRequestForOwner[]) {
   return byChat;
 }
 
-/** Whether the drafts of `a` and `b` go into the same chat. */
+/** Only edits of the same message compete. The underlying chat key still serializes all sends. */
 export const isSameChat = (
   a: Pick<SubmittedRequestForOwner, "draft">,
   b: Pick<SubmittedRequestForOwner, "draft">
 ) => {
   const key = chatKeyOf(a);
-  return Boolean(key) && key === chatKeyOf(b);
+  return (
+    Boolean(key) &&
+    key === chatKeyOf(b) &&
+    a.draft?.replacesMessage === b.draft?.replacesMessage
+  );
 };
 
 /**
@@ -415,6 +419,13 @@ export function contestOfAskIn(
   if (replacing && !revised) {
     return { at: now.toISOString(), replacing };
   }
+  if (
+    revised &&
+    (draft?.replacesMessage !== undefined ||
+      revised.draft?.replacesMessage !== undefined) &&
+    !isSameChat(revised, { draft })
+  )
+    throw notDone("A revision cannot change the edit target.");
   const merging = merged ? [merged.held.id, merged.waiting.id] : [];
   if (revised) {
     merging.push(revised.id);
@@ -511,6 +522,13 @@ export function contestOfMainSessionAsk(
   } else if (!merged && isRedraftOf(ask.changed)) {
     revised = onlyOwnOf(own);
   }
+  if (
+    revised &&
+    (draft?.replacesMessage !== undefined ||
+      revised.draft?.replacesMessage !== undefined) &&
+    !isSameChat(revised, { draft })
+  )
+    throw notDone("A revision cannot change the edit target.");
   const others = same.filter(
     (d) => d.asker !== OWNER_ASKER && d.state !== "withdrawn"
   );

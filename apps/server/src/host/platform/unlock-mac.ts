@@ -32,6 +32,13 @@ const UNLOCK_DIR = "/var/db/LifeUnlock";
 const TRUSTED_KEY = `${UNLOCK_DIR}/trusted.pub`;
 const BUNDLE = "/Library/Security/SecurityAgentPlugins/LifeUnlock.bundle";
 const RULE_FILE = "/etc/sudoers.d/life-unlock";
+/** Everything an install puts on this Mac's disk, and `removeScriptOf` deletes. */
+export const UNLOCK_FILES = [
+  UNLOCK_HELPER,
+  RULE_FILE,
+  BUNDLE,
+  UNLOCK_DIR,
+] as const;
 const RULE = "app.life.unlock";
 const RIGHT = "system.login.screensaver";
 /** The helper's verbs his user may run through sudo, listed literally. */
@@ -244,7 +251,7 @@ export async function readUnlock() {
  */
 export const hasUnlockToRemove = (
   hasRule: boolean,
-  files: readonly string[] = [UNLOCK_HELPER, RULE_FILE, BUNDLE, TRUSTED_KEY]
+  files: readonly string[] = UNLOCK_FILES
 ) => hasRule || files.some((file) => existsSync(file));
 
 /** Where Life.app keeps the helper and plug-in it installs (beside its permissions helper); none outside the app. */

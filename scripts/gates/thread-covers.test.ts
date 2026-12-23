@@ -232,7 +232,7 @@ const children = (file: string, after: string, start: string) => {
   return found;
 };
 
-test("the thread is only turns: its scroll content draws the turn list, pending wake, empty state and notices, nothing beside them", () => {
+test("the thread is only turns: its scroll content draws the turn list, pending wake, empty state, the interview he asked for from Settings and notices, nothing beside them", () => {
   const thread = "Thread/ThreadView.swift";
   expect(
     children(
@@ -244,6 +244,7 @@ test("the thread is only turns: its scroll content draws the turn list, pending 
     "if thread.hasEarlier {",
     "if timeline.lines.isEmpty { empty }",
     "ForEach(Array(lines.enumerated())[first...], id: \\.element.turnID) { index, item in",
+    "if !lines.isEmpty, asksInterview(isThreadEmpty: false) { interview }",
     "Notices()",
   ]);
   expect(code(thread).join("\n")).not.toContain("openingRows");

@@ -5,6 +5,7 @@
     {
       "chat": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },
@@ -22,6 +23,7 @@
     {
       "chat": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },

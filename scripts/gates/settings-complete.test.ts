@@ -278,6 +278,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   lastLibrarySwitch: "last library export/import result shown locally",
   lastPairedVoiceServerID:
     "last Voice server identity; preserves upload state when reconnecting",
+  "life.hostPlatform":
+    "whether the paired computer is a Mac or Windows, as it last said; pictures its own window while out of reach",
   "life.hostUpdateAttempt":
     "expected host version after an approved update tap so confirmation survives launch",
   "life.hostUpdatePhoneHandoff":
@@ -287,6 +289,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
     "last brightness applied to this pendant; phone.pendantLight owns the setting",
   macReach: "last connector reachability state",
   haptics: "local cache of phone.haptics, followed by PhoneSettings",
+  "settings.reminders":
+    "until when he put a first-screen card off with its ✕; it changes no setting and stays on this phone",
   "settings.developer.shown":
     "whether Settings lists Developer on this phone; its settings live in Life",
   "messaging.rows":

@@ -4,6 +4,14 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+extension SettingsView {
+    /// The step at the computer a switch still waits for.
+    func missingStep(of setting: Setting) -> MacStep? {
+        SettingsMap.setupStep(of: setting.key).flatMap(macStep)
+            .flatMap { $0.status.needsHim || $0.status == .waiting ? $0 : nil }
+    }
+}
+
 /// A `SettingRow` that writes: his change shows at once and goes through `change_setting` (after "Are you sure?" when
 /// its rules ask), then Life's read; a refusal shows Life's reason under it and the value goes back.
 struct LiveSettingRow: View {
@@ -41,10 +49,7 @@ struct LiveSettingRow: View {
 
     /// The step at the computer that a switch he turned on still waits for.
     private var missingStep: MacStep? {
-        guard setting.value.isOn, let id = SettingsMap.setupStep(of: setting.key),
-            let step = settings?.value?.macStep(id), step.status.needsHim || step.status == .waiting
-        else { return nil }
-        return step
+        setting.value.isOn ? settings?.value?.missingStep(of: setting) : nil
     }
 
     private func change(_ value: SettingValue) {

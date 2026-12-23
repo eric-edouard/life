@@ -55,12 +55,12 @@ test("reach: per app every account once, newest first; a title is the name shown
   });
   expect(reach.map((r) => r.network)).toEqual([
     "whatsapp",
+    "call",
     "imessage",
     "telegram",
     "mail",
-    "call",
   ]);
-  const [whatsapp, messages, telegram, mail, call] = reach;
+  const [whatsapp, call, messages, telegram, mail] = reach;
   expect(whatsapp?.accounts).toEqual([
     {
       handle: "+33600000002",
@@ -116,5 +116,79 @@ test("reach: nothing that opens, no app at all; an account with no title is show
       label: "Mail",
       network: "mail",
     },
+  ]);
+});
+
+test("reach-instagram-line-missing: an app no link opens is reached in Life's own chat; apps by last use, a call second, the never used last", () => {
+  const room = "!cam:life.local";
+  const reach = reachOf({
+    cards: [card],
+    seen: [
+      {
+        chat: `chat:instagram|${room}`,
+        handle: "17800000000000001",
+        // Another offset: later than WhatsApp's by the clock, earlier as text.
+        lastAt: "2026-11-17T04:30:00.000-05:00",
+        shownName: "cam.testa",
+        source: "instagram",
+      },
+      {
+        chat: "chat:line|!old:life.local",
+        handle: "u0000001",
+        lastAt: "2026-10-01T09:00:00.000Z",
+        source: "line",
+      },
+      {
+        chat: "chat:line|!new:life.local",
+        handle: "u0000001",
+        lastAt: "2026-10-02T09:00:00.000Z",
+        source: "line",
+      },
+      {
+        chat: "chat:whatsapp|33600000001@s.whatsapp.net",
+        handle: "+33600000001",
+        lastAt: "2026-11-17T09:14:00.000Z",
+        source: "whatsapp",
+      },
+      // No link, and no chat Life can open: left out.
+      {
+        handle: "200000001",
+        lastAt: "2026-11-18T09:14:00.000Z",
+        source: "telegram",
+      },
+    ],
+  });
+  expect(reach.map((r) => r.network)).toEqual([
+    "instagram",
+    "call",
+    "whatsapp",
+    "line",
+    "imessage",
+    "mail",
+  ]);
+  const [instagram, , whatsapp, line] = reach;
+  expect(instagram).toEqual({
+    accounts: [
+      {
+        handle: "17800000000000001",
+        lastAt: "2026-11-17T04:30:00.000-05:00",
+        open: {
+          lands: "chat",
+          url: "life://open?kind=chat&ref=chat%3Ainstagram%7C%21cam%3Alife.local",
+        },
+        title: "cam.testa",
+      },
+    ],
+    label: "Instagram",
+    network: "instagram",
+  });
+  // An app a link opens keeps it, wherever Life holds the chat.
+  expect(whatsapp?.accounts[0]?.open.url).toBe("https://wa.me/33600000001");
+  // One account however many chats, its newest the one opened.
+  expect(line?.accounts.map((a) => [a.lastAt, a.open.url])).toEqual([
+    [
+      "2026-10-02T09:00:00.000Z",
+      "life://open?kind=chat&ref=chat%3Aline%7C%21new%3Alife.local",
+    ],
   ]);
 });
