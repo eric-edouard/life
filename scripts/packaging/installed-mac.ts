@@ -127,7 +127,10 @@ export const pidsOf = (pattern: string) =>
   run(["pgrep", "-f", pattern]).stdout.split("\n").filter(Boolean).map(Number);
 export const voicePid = async () =>
   (await statusOf(VOICE))
-    ? pidsOf(`^${HELPER} .*/voice-server/index\\.js`)[0]
+    ? // 0.14.0's was a program of its own.
+      pidsOf(
+        `^${APP}/Contents/Helpers/(life .*/voice-server/index\\.js|voice-server)`
+      )[0]
     : undefined;
 
 /** Installs `zip` and sets Life up for a made-up owner. A runner is too small for local speech, and the voice server then

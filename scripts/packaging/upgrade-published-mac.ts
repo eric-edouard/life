@@ -61,6 +61,15 @@ const MIGRATIONS = join(
   import.meta.dir,
   "../../packages/voice-db/src/migrations"
 );
+const PROTOCOL = "2026-07-28";
+const META = {
+  "io.modelcontextprotocol/clientCapabilities": {},
+  "io.modelcontextprotocol/clientInfo": {
+    name: "Life for iPhone",
+    version: "1",
+  },
+  "io.modelcontextprotocol/protocolVersion": PROTOCOL,
+};
 /** What a person changes, through the published version's own command; `isKept`: the new version still has it as it was. */
 const CHANGES = [
   { isKept: true, key: "updateChecks", value: false },
@@ -248,33 +257,56 @@ async function upgrade(zip: string, next: string) {
   );
   for (const [file, lines] of owned) {
     assert(existsSync(file), `${file} is gone`);
-    // A conversion may rewrite a line, never drop one.
-    assert(linesOf(file).length >= lines.length, `${file} lost lines`);
+    const now = linesOf(file);
+    // A conversion may rewrite a line of the memory, never drop one; nothing touches what the owner wrote.
+    assert(
+      file.startsWith(join(DATA, "truth"))
+        ? now.join("\n") === lines.join("\n")
+        : now.length >= lines.length,
+      `${file} changed`
+    );
   }
+  // A real answer, not a 401: a gateway that failed to start whole still refuses strangers.
   const { accessToken } = phone;
-  await until(
-    "the phone to still be paired",
-    60,
-    async () =>
-      (
-        await statusOf(`${PUBLIC}/host-update`, {
-          headers: { authorization: `Bearer ${accessToken}` },
-        })
-      )?.status === 200
-  );
+  await until("the same phone to get Life's status", 180, async () => {
+    const answer = await statusOf(`${PUBLIC}/mcp`, {
+      body: JSON.stringify({
+        id: 1,
+        jsonrpc: "2.0",
+        method: "tools/call",
+        params: { _meta: META, arguments: {}, name: "read_life_status" },
+      }),
+      headers: {
+        accept: "application/json, text/event-stream",
+        authorization: `Bearer ${accessToken}`,
+        "content-type": "application/json",
+        "mcp-method": "tools/call",
+        "mcp-name": "read_life_status",
+        "mcp-protocol-version": PROTOCOL,
+      },
+      method: "POST",
+    });
+    return (
+      answer?.status === 200 &&
+      answer.text.includes('"result"') &&
+      !answer.text.includes('"isError":true')
+    );
+  });
   answerOf(["admit"]);
   answerOf(["status"]);
 
   // 4. It stays up: a helper that keeps failing starts again and again.
   const helpers = async () => [
     await voicePid(),
-    ...["gateway", "watch", "archive", "agent-service"].map(
+    ...["gateway", "watch", "archive", "chat-sync", "agent-service"].map(
       (name) => pidsOf(`^${HELPER} ${name}`)[0]
     ),
   ];
-  const up = await helpers();
+  const up = await until("every helper to run", 240, async () => {
+    const pids = await helpers();
+    return pids.every((pid) => pid !== undefined) && pids;
+  });
   assert(up[0] === voice, "the voice server started again");
-  assert(up[1] !== undefined, "the gateway isn't running");
   await Bun.sleep(90_000);
   const later = await helpers();
   assert(
