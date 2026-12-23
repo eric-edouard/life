@@ -27,8 +27,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.answers.Party
+import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.cards.CardPage
@@ -89,9 +91,10 @@ private fun Head(app: App, party: Party?, name: String) {
 @Composable
 private fun Known(app: App, read: PersonNow) {
     val brand = Brand.current
+    val gone by app.discards.gone.collectAsStateWithLifecycle()
     ReachRow(app, read)
     read.requestsForOwner.mapNotNull { app.thread.page?.card(it.ref) }.forEach { ask ->
-        CardRow(ask, app.store.answers) { app.pages.open(CardPage(ask.ref)) }
+        CardRow(ask, app.store.answers, ask.isDiscarded(gone)) { app.pages.open(CardPage(ask.ref)) }
     }
     if (read.open.isNotEmpty()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
