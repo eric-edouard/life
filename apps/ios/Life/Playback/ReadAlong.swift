@@ -5,7 +5,8 @@ import SwiftUI
 /// A passage of what was said, only its words with a Play (owner, 26 Nov 2026: "the clip is only its words read
 /// along"): a card's voice clip, or a chat's voice note (§10.6). While it plays, the words said so far are `fg` and the
 /// ones to come `muted`: colour only, so no line moves. A tap on a word plays from it. Without word timings the words
-/// show whole; without audio there is no Play. Under Play, its speed (`SpeedPill`, remembered across clips).
+/// show whole; without audio there is no Play. Under Play, its speed (`SpeedPill`, remembered across clips). The app's one
+/// way to hear words: a chat's voice note is this in its bubble (`VoiceNoteBubble`).
 struct ReadAlong: View {
     let source: ReadAlongSource
     /// Keep unplayed words readable silently without tapping Play (voice naming cards, SHARED-RULES §10).
@@ -19,11 +20,19 @@ struct ReadAlong: View {
     /// Vertical spacing between wrapped word rows in `ReadAlongWords`.
     var wordRowSpacing: CGFloat = 0
     /// Ink for upcoming (unspoken) words; callers can lift contrast on dark surfaces while keeping the lit highlight.
-    var unlitStyle: AnyShapeStyle = AnyShapeStyle(Palette.muted)
+    var unlitStyle: Color = Palette.muted
+    /// Ink for the words said and Play's mark: the bubble's own in a chat.
+    var ink: Color = Palette.fg
+    /// What stands in for its words while there are none ("Transcribing…").
+    var waiting: String?
+    /// Its words are still coming: what stands in for them shimmers.
+    var isComing = true
     /// Optional action to cycle to another clip of the same voice.
     var anotherMoment: (() -> Void)?
     /// Reads a chat note's bytes (`MessagingStore.readChatFile(token:form: .playable)`); a clip needs none.
     var read: ((String) async throws -> Data)?
+    /// In a chat's bubble: Play on the first line, no speed under it.
+    var isInBubble = false
 
     @Environment(PlaybackStore.self) private var playback
     @AppStorage(SpeedPill.key) private var speed: Double = 1
@@ -44,9 +53,9 @@ struct ReadAlong: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: Metrics.Spacing.m) {
+        HStack(alignment: .top, spacing: isInBubble ? Metrics.Spacing.s : Metrics.Spacing.m) {
             if source.audio != nil {
-                if isVoiceCard {
+                if isVoiceCard || isInBubble {
                     playButton
                 } else {
                     VStack(spacing: Metrics.Spacing.zero) {
@@ -60,15 +69,31 @@ struct ReadAlong: View {
                     precedingLine(before)
                 }
 
-                ReadAlongWords(
-                    source: source,
-                    isCurrent: isCurrent,
-                    isDimmedBeforePlay: isDimmedBeforePlay,
-                    unlit: unlitStyle,
-                    rowSpacing: wordRowSpacing
-                ) { begin(at: $0) }
-                .font(transcriptFont ?? (isVoiceCard ? .threadBody : .body15))
-                .padding(.top, isVoiceCard ? Metrics.Spacing.optical : Metrics.Spacing.s)
+                Group {
+                    if let waiting, source.text.isEmpty {
+                        // A status, not words: muted and small.
+                        Group {
+                            if isComing { ShimmerText(text: Text(waiting)) } else { Text(waiting) }
+                        }
+                        .font(.line).foregroundStyle(unlitStyle).transition(.opacity)
+                    } else {
+                        ReadAlongWords(
+                            source: source,
+                            isCurrent: isCurrent,
+                            isDimmedBeforePlay: isDimmedBeforePlay,
+                            lit: ink,
+                            unlit: unlitStyle,
+                            rowSpacing: wordRowSpacing
+                        ) { begin(at: $0) }
+                        .font(transcriptFont ?? (isVoiceCard ? .threadBody : .body15))
+                        .transition(.opacity)
+                    }
+                }
+                .padding(
+                    .top,
+                    isVoiceCard ? Metrics.Spacing.optical : isInBubble ? Metrics.Spacing.compact : Metrics.Spacing.s
+                )
+                .motion(Motion.standard, value: source.text.isEmpty)
 
                 if isVoiceCard, isCurrent {
                     Rectangle()
@@ -98,7 +123,7 @@ struct ReadAlong: View {
                     }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: isInBubble ? nil : .infinity, alignment: .leading)
         }
         .onDisappear {
             fetch?.cancel()
@@ -124,21 +149,26 @@ struct ReadAlong: View {
         Button {
             if isPlaying { playback.pause() } else if isCurrent { playback.resume() } else { begin(at: 0) }
         } label: {
-            Group {
-                if isFetching {
-                    Spinner(size: .small)
-                } else if failed {
-                    Image(systemName: "exclamationmark").font(.lineStrong).accessibilityHidden(true)
-                } else {
-                    Image(systemName: isPlaying ? "pause.fill" : "play.fill").font(.lineStrong).accessibilityHidden(
-                        true)
-                }
+            ZStack {
+                // One mark that turns into the next, never two swapped.
+                (failed
+                    ? Image(systemName: "exclamationmark") : Image(systemName: isPlaying ? "pause.fill" : "play.fill"))
+                    .contentTransition(.symbolEffect(.replace.downUp))
+                    .font(.lineStrong).accessibilityHidden(true)
+                    .opacity(isFetching ? 0 : 1)
+                if isFetching { Spinner(size: .small).transition(.opacity) }
             }
-            .foregroundStyle(failed ? Palette.flag : Palette.fg)
-            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-            .background(isVoiceCard ? Palette.glass : Palette.bg.opacity(0), in: .circle)
-            // The whole target takes the tap, not only the drawn mark (a plain button's default).
-            .contentShape(.circle)
+            .motion(Motion.standard, value: isPlaying)
+            .motion(Motion.standard, value: failed)
+            // A recording that is there at once shows no spinner.
+            .animation(Motion.standard.delay(isFetching ? 0.25 : 0), value: isFetching)
+            .foregroundStyle(failed ? Palette.flag : ink)
+            .frame(width: disc, height: disc)
+            .background(
+                isVoiceCard ? Palette.glass : isInBubble ? ink.opacity(Metrics.Opacity.wash) : .clear, in: .circle
+            )
+            // In a bubble the disc is small and its target reaches past it.
+            .contentShape(.circle.inset(by: (disc - Metrics.tapTarget) / 2))
         }
         .buttonStyle(.plain).disabled(isFetching)
         .accessibilityLabel(
@@ -147,6 +177,8 @@ struct ReadAlong: View {
                 : failed ? PhoneCopy.couldntLoadTheRecording : isPlaying ? GlanceCopy.pause : GlanceCopy.play
         )
     }
+
+    private var disc: CGFloat { isInBubble ? Metrics.VoiceNote.playDisc : Metrics.tapTarget }
 
     private func begin(at seconds: Double) {
         guard !isFetching else { return }

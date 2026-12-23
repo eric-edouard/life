@@ -25,6 +25,7 @@ import {
   llmFor,
   llmOverride,
   llmSpec,
+  mainSessionLlm,
   quota,
   readEngine,
   readEngineCheck,
@@ -969,6 +970,26 @@ test("subscription memory runs on the cheapest level unless he picks another, wh
   } finally {
     setSettings({ memoryTier: before ?? null });
   }
+});
+
+test("a single call for the main session runs on the model he picked for it, else on his engine's judge", () => {
+  const picked = (instanceId: string, model?: string) =>
+    mainSessionLlm({ defaultSelection: { instanceId, model } }).model;
+  expect(picked("claudeAgent", "claude-sonnet-5-6")).toBe("claude-sonnet-5-6");
+  expect(
+    mainSessionLlm({
+      defaultSelection: { instanceId: "claudeAgent" },
+      instanceDefaults: { claudeAgent: { model: "claude-opus-5-6" } },
+    })
+  ).toMatchObject({ engine: "claude", model: "claude-opus-5-6" });
+  expect(
+    mainSessionLlm({
+      defaultSelection: { instanceId: "claudeAgent", model: "claude-opus-5-6" },
+      roleSelections: { main: { instanceId: "codex", model: "gpt-6.3-astra" } },
+    })
+  ).toMatchObject({ engine: "codex", model: "gpt-6.3-astra" });
+  expect(picked("opencode", "some-model")).toBe(llmFor("judge").model);
+  expect(mainSessionLlm(undefined).model).toBe(llmFor("judge").model);
 });
 
 test("a pinned level keeps its model past his pick of memory's level, and the portraits' engine follows his main one unless he picks", () => {

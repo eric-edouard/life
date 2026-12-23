@@ -3,7 +3,7 @@ import SwiftUI
 
 /// How fast a voice clip or a recorded conversation plays (1×, 1.5×, 2×): a small pill that steps to the next speed on
 /// each tap. Its speed is remembered on the phone (`SpeedPill.key`), so naming voice after voice keeps the pace he
-/// picked; a chat's voice note keeps its own (`VoiceNoteBubble`).
+/// picked.
 internal struct SpeedPill: View {
     /// The phone's remembered speed for clips and recordings (`@AppStorage`).
     internal static let key = "playback.clipSpeed"
@@ -12,6 +12,7 @@ internal struct SpeedPill: View {
     internal static let speeds: [Double] = [1, faster, fastest]
 
     @Binding internal var speed: Double
+    internal var ink: Color = Palette.fg
     /// Told the new speed, so what plays changes at once.
     internal var changed: (Double) -> Void = { _ in }
 
@@ -22,9 +23,9 @@ internal struct SpeedPill: View {
             changed(next)
         } label: {
             Text(speed.formatted() + "×").font(.metaStrong).monospacedDigit().accessibleLineLimit().fixedSize()
-                .foregroundStyle(Palette.fg)
+                .foregroundStyle(ink)
                 .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.xs)
-                .pillFill(Palette.wash)
+                .pillFill(ink.opacity(Metrics.Opacity.well))
                 .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
                 .contentShape(.rect)
         }

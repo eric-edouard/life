@@ -51,6 +51,7 @@ import {
   fromAppleS,
   idPartsOf,
   toAppleS,
+  withoutForwardedLine,
 } from "../shared/normalize";
 import {
   isWhatsappGroup,
@@ -252,9 +253,10 @@ function messageOf(
   const kind = isGif
     ? "gif"
     : (KINDS[r.type] ?? kindOfFiles(files, link !== null));
+  const text = withoutForwardedLine(r.text);
   const isBlank = isSticker
     ? file?.present !== true
-    : r.text === "" && files.length === 0 && link === null && r.type !== CALL;
+    : text === "" && files.length === 0 && link === null && r.type !== CALL;
   return {
     at: r.at,
     call: callOf(r),
@@ -274,7 +276,7 @@ function messageOf(
     sticker: isSticker
       ? { alt: null, animated: format !== "image", format }
       : null,
-    text: r.text,
+    text,
     ...(isBlank ? { unavailable: unavailableOf(r, kept) } : {}),
   };
 }
@@ -755,7 +757,7 @@ function readVersions(ctx: Ctx, id: string) {
         ? []
         : texts.map((t, i) => ({
             at: i === 0 ? t.at : t.seenAt,
-            text: t.text,
+            text: withoutForwardedLine(t.text),
           }));
     },
     []

@@ -354,7 +354,6 @@ const APPLE_PRIMITIVES = new Set([
   "CheckLines",
   "Components",
   "CountBadge",
-  "DeliveryTicks",
   "FieldBar",
   "GroupedRowStyle",
   "ItemDisc",

@@ -15,13 +15,15 @@ struct DictationKeys: View {
     /// A chat's sparkle: while it has the slot the microphone never moves. Else Send comes and goes.
     var sparkle: ComposerSparkle?
     var act = SendKey.Act.send
+    /// The app a merged chat's Send goes through.
+    var network: ComposerNetwork?
 
     @State private var press: DictationPress
 
     init(
         dictation: Dictation, hasWords: Bool, send: (() -> Void)?, start: @escaping () -> Void, isCard: Bool = false,
         isDictating: Bool? = nil, stop: (() -> Void)? = nil, sparkle: ComposerSparkle? = nil,
-        act: SendKey.Act = .send
+        act: SendKey.Act = .send, network: ComposerNetwork? = nil
     ) {
         (self.dictation, self.hasWords, self.send, self.start) = (dictation, hasWords, send, start)
         self.isCard = isCard
@@ -29,6 +31,7 @@ struct DictationKeys: View {
         self.stop = stop
         self.sparkle = sparkle
         self.act = act
+        self.network = network
         _press = State(initialValue: DictationPress(canSend: send != nil))
     }
 
@@ -54,7 +57,7 @@ struct DictationKeys: View {
                             SendKey(
                                 dictation: dictation,
                                 isLit: (isRunning || hasWords && dictation.phase == .rest) && !press.isArmed,
-                                send: send, isCard: true, act: act, width: slot
+                                send: send, isCard: true, act: act, width: slot, network: network
                             )
                         }
                     }

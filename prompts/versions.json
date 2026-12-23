@@ -223,9 +223,15 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage messaging-chat-filters: 10/10 passed on the fast model the job uses (live Claude, Haiku)",
     "sha256": "0224eca28f2e80233578a574dea926402cdda161ffd4c90da1376e57fb72c8ff"
   },
-  "messaging-translate.v1.md": {
-    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
-    "sha256": "26af92bfdfda4daa7f228229bcd20666be88d25813dd787087cae96749f8bec6"
+  "messaging-translate-received.v1.md": {
+    "receipt": "prompts/rechecks/messaging-translate-received.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage messaging-translate-received: 5/5 passed (live claude/sonnet, fabricated inputs)",
+    "sha256": "a770104e5ffe7fa08c745e3f759ae378c7ec9f16c80d16ea1fa6c1447f7d4614"
+  },
+  "messaging-translate.v2.md": {
+    "receipt": "prompts/rechecks/messaging-translate.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage messaging-translate: 5/5 passed (live claude/sonnet, fabricated inputs)",
+    "sha256": "0651cf1bf79d125d42a7f7307f81aba30a357d7806e50b19aa08a9be8bcb53dd"
   },
   "move-lines.v1.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",

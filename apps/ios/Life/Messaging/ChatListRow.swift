@@ -14,7 +14,7 @@ struct ChatListRow: View {
 
     /// One face: a person, or a group's own picture; more: a group's members.
     let faces: [ChatFace]
-    /// The row's networks, newest first (a merged row's two marks at most).
+    /// The row's networks, newest first (a merged row's four marks at most).
     var networks: [String] = []
     let name: String
     /// "08:12", "Tue", "3 Dec".
@@ -60,7 +60,8 @@ struct ChatListRow: View {
                         Glyph(.pinned, size: Metrics.Chat.badge * 0.8).foregroundStyle(Palette.faint)
                             .accessibilityHidden(true)
                     }
-                    Text(time).font(.line).monospacedDigit().lineLimit(1)
+                    // Never cut: a long name gives way.
+                    Text(time).font(.line).monospacedDigit().lineLimit(1).fixedSize()
                         .foregroundStyle(isUnread ? newColour : Palette.muted)
                 }
                 HStack(alignment: .top, spacing: Metrics.Spacing.m) {
@@ -113,12 +114,13 @@ struct ChatListRow: View {
         }
         .frame(width: slot, height: slot)
         .overlay(alignment: .bottomTrailing) {
-            // Each network's mark, newest first, on a ring of the page's ground: a merged row shows its two.
+            // Each network's mark on a ring of the page's ground, stacked, the newest whole on top (the owner, 23 Dec 2026).
             if !networks.isEmpty {
-                HStack(spacing: Metrics.Spacing.zero) {
-                    ForEach(networks.prefix(2), id: \.self) { network in
+                HStack(spacing: -Metrics.Chat.badgeOverlap) {
+                    ForEach(Array(networks.enumerated()), id: \.element) { place, network in
                         NetworkMark(network: network, size: Metrics.Chat.badge)
                             .padding(Metrics.Spacing.optical).background(Palette.bg, in: .circle)
+                            .zIndex(Double(networks.count - place))
                     }
                 }
                 .offset(x: Metrics.Spacing.xs, y: Metrics.Spacing.optical)

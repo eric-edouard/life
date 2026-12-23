@@ -38,6 +38,7 @@
     "Field",
     "Items",
     "Playback",
+    "Profile",
     "Root",
     "Settings",
     "Toasts"
@@ -62,7 +63,7 @@
   ],
   "People": ["Root"],
   "Playback": ["Root", "Sync"],
-  "Profile": ["Blocks", "Connector", "Items", "Settings", "Thread"],
+  "Profile": ["Blocks", "Connector", "Items", "Root", "Settings", "Thread"],
   "Root": [
     "AgentWork",
     "ComputerScreen",

@@ -59,8 +59,6 @@ public struct DraftView: View {
     public var step: String?
     /// How its words come to the page.
     public var reveal: DraftReveal
-    /// Now, as a sent bubble's foot says it; nil where the draft never turns into its message (the notification).
-    public var time: String?
     /// Life's check line, in its flag tone ("Guess: …"), under the draft.
     public var check: String?
     /// Life changes it: the words it has stand, dimmed, until the new ones land.
@@ -95,7 +93,7 @@ public struct DraftView: View {
     public init(
         card: String, draft: RequestForOwner.Draft, recipient: Recipient, context: Context,
         delivery: DraftDelivery = .notSent, note: String? = nil, isHandEdited: Bool = false, isSending: Bool = false,
-        confirmed: Int = 0, step: String? = nil, reveal: DraftReveal = .still, time: String? = nil,
+        confirmed: Int = 0, step: String? = nil, reveal: DraftReveal = .still,
         check: String? = nil, isRedrafting: Bool = false, edit: ((Int) -> Void)? = nil, editing: Int? = nil,
         isAside: Bool = false, thumbnails: DraftThumbnails? = nil, landed: Int = 0, continuesRun: Bool = false,
         isBoxed: Bool = false, maxChatHeight: CGFloat? = nil, openChat: (() -> Void)? = nil, section: Section = .all,
@@ -106,7 +104,7 @@ public struct DraftView: View {
         self.section = section
         (self.delivery, self.note, self.check, self.isRedrafting) = (delivery, note, check, isRedrafting)
         (self.isHandEdited, self.isSending, self.confirmed) = (isHandEdited, isSending, confirmed)
-        (self.step, self.reveal, self.time) = (step, reveal, time)
+        (self.step, self.reveal) = (step, reveal)
         (self.edit, self.thumbnails, self.landed, self.isBoxed) = (edit, thumbnails, landed, isBoxed)
         (self.editing, self.isAside) = (editing, isAside)
         (self.continuesRun, self.maxChatHeight, self.openChat) = (continuesRun, maxChatHeight, openChat)
@@ -343,7 +341,10 @@ public struct DraftView: View {
                         .asymmetric(
                             insertion: .opacity.combined(with: .offset(y: -Metrics.Spacing.xl))
                                 .animation(Motion.turn.delay(Double(i) * DraftReveal.beat)),
-                            removal: .identity),
+                            // Rewritten into fewer, it folds back into the one above; sent, its message took its place.
+                            removal: isRedrafting
+                                ? .opacity.combined(with: .offset(y: -Metrics.Spacing.xl)).animation(Motion.yields)
+                                : .identity),
                         reduced: .asymmetric(insertion: Motion.fade, removal: .identity)
                     )
                     .zIndex(-Double(i))
@@ -366,13 +367,15 @@ public struct DraftView: View {
                 if let file = line.file {
                     receivedFile(file)
                 }
-                // Its words, its time at their last line's foot (the prototype's `.tm`).
-                HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) {
-                    if let text = line.text { Text(text) }
-                    Text(line.at.clock(in: calendar.atZone(line.timeZone).timeZone)).font(.meta).foregroundStyle(
-                        Palette.muted)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                    // Its words, its time at their last line's foot (the prototype's `.tm`).
+                    HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) {
+                        if let text = line.text { Text(text) }
+                        Text(line.at.clock(in: calendar.atZone(line.timeZone).timeZone)).font(.meta).foregroundStyle(
+                            Palette.muted)
+                    }
+                    if let text = line.text, !line.isMine { MessageTranslation(text: text) }
                 }
-                if let text = line.text, !line.isMine { MessageTranslation(text: text) }
             }
             .font(.body15)
         }
@@ -456,12 +459,11 @@ public struct DraftView: View {
 
     @ViewBuilder private func draftBubbleText(_ body: Text, index: Int) -> some View {
         let shown = DraftWords(
-            text: body, look: look, reveal: reveal.after(index), time: time, isConfirmed: isConfirmed(bubble: index))
+            text: body, reveal: reveal.after(index))
         if let translation = inlineTranslation(for: index) {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 shown
-                Text(translation).font(.meta).opacity(Metrics.Opacity.notSent)
-                    .fixedSize(horizontal: false, vertical: true)
+                TranslationInset(ink: look.ink(isDrafted ? .washed : .sent)) { Text(translation) }
             }
         } else {
             shown
@@ -577,7 +579,7 @@ public struct DraftView: View {
                 }
             }
         }
-        .opacity(isRedrafting ? Metrics.Opacity.dim : 1)
+        .beingRewritten(isRedrafting)
         .foregroundStyle(Palette.fg).padding(Metrics.Spacing.content).frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.glass, in: .rect(cornerRadius: Metrics.Radius.control))
         .overlay {

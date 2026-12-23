@@ -32,7 +32,7 @@ struct NetworkMark: View {
         .accessibilityHidden(true)
     }
 
-    private var asset: String? {
+    var asset: String? {
         switch network {
         case "gmail", "mail": "network.gmail"
         case let app? where Self.ownMarks.contains(app): "network.\(app)"

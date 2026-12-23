@@ -163,6 +163,16 @@ export const ChatMessage = z
   .strict();
 export type ChatMessage = z.infer<typeof ChatMessage>;
 
+/**
+ * A received message in his language (glossary "message translation"), as its chat page carries it: its words in `into`
+ * (a BCP 47 code), or `pending` while they are being made. None on a message he reads as it is.
+ */
+export const MessageTranslation = z.union([
+  z.object({ into: z.string(), text: z.string() }).strict(),
+  z.object({ into: z.string(), pending: z.literal(true) }).strict(),
+]);
+export type MessageTranslation = z.infer<typeof MessageTranslation>;
+
 /** A message's voice note: its file of kind voice, if any (one rule for the page and its words). */
 export const voiceNoteOf = (m: ChatMessage) =>
   m.files.find((f) => f.kind === "voice");

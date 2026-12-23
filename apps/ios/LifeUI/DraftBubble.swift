@@ -3,8 +3,8 @@ import SwiftUI
 
 /// One of his messages while it is Life's draft: the same view from the tap that asks for it until its message takes its
 /// place. Life's step shimmers in it in the network's colour; the words land and it grows once to hold them; sent, its
-/// dashes and wash give way to the sent fill where it stands. Its insides are a sent bubble's (`TextBubble`) and
-/// its foot joins them at Send, so nothing moves when the message replaces it.
+/// dashes and wash give way to the sent fill where it stands. Its insides are a sent bubble's (`TextBubble`),
+/// so nothing moves when the message replaces it.
 struct DraftBubble<Content: View>: View {
     let look: ChatLook
     var isFirstOfRun = true
@@ -13,7 +13,7 @@ struct DraftBubble<Content: View>: View {
     let isSolid: Bool
     /// What Life is doing while it writes; nil once there are words.
     var step: String?
-    /// Life changes these words: they stand, dimmed, until the new ones land.
+    /// Life changes these words: they stand, muted, a light running through them, until the new ones land.
     var isChanging = false
     /// He edits another message of the draft: this one steps back.
     var isAside = false
@@ -27,7 +27,7 @@ struct DraftBubble<Content: View>: View {
             if let step {
                 StepShimmer(words: step, colour: look.accent).appears(Motion.fade)
             } else {
-                content.opacity(isChanging ? Metrics.Opacity.dim : 1).appears(Motion.fade)
+                content.beingRewritten(isChanging).appears(Motion.fade)
             }
         }
         .foregroundStyle(look.ink(isSolid ? .sent : .washed))
@@ -94,50 +94,49 @@ private struct StepShimmer: View {
     }
 }
 
-/// A drafted message's words with a sent message's foot after their last line, wrapping under them when the line is full
-/// (`TextBubble`). A draft has no time, so the bubble fits its words; sent, it grows once to hold the foot.
-struct DraftWords: View {
-    let text: Text
-    let look: ChatLook
-    let reveal: DraftReveal
-    /// When it goes; nil where the draft is not a message of a chat page (the notification): no foot.
-    let time: String?
-    /// Nil while it is a draft; then whether its network has it.
-    let isConfirmed: Bool?
+/// Words Life is rewriting: muted where they stand, the shimmer of a step running through them (muted alone under Reduce
+/// Motion), so a change shows he was heard without moving anything (the owner, 23 Dec 2026).
+private struct BeingRewritten: ViewModifier {
+    let isOn: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) {
-                words
-                foot
-            }
-            VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
-                words.frame(maxWidth: .infinity, alignment: .leading)
-                foot
-            }
-        }
-        .font(.body15)
-    }
-
-    private var words: some View {
-        SweptText(text, from: reveal.start).contentTransition(.identity).opacity(reveal == .waiting ? 0 : 1)
-    }
-
-    @ViewBuilder private var foot: some View {
-        if let time, isConfirmed != nil {
-            HStack(spacing: Metrics.Spacing.xs) {
-                Text(time).monospacedDigit()
-                ZStack {
-                    Glyph(.clock, size: Metrics.pieSmall).opacity(isConfirmed == true ? 0 : 1)
-                    Glyph(.tick, size: Metrics.Chat.badge * 0.75).opacity(isConfirmed == true ? 1 : 0)
+    func body(content: Content) -> some View {
+        content.mask {
+            ZStack {
+                Color.black.opacity(isOn ? Metrics.Opacity.dim : 1)
+                if isOn, !reduceMotion {
+                    TimelineView(.animation) { frame in
+                        let through =
+                            frame.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Motion.shimmer)
+                            / Motion.shimmer
+                        let at = -0.3 + 1.6 * through
+                        LinearGradient(
+                            stops: [
+                                .init(color: .clear, location: at - 0.25), .init(color: .black, location: at),
+                                .init(color: .clear, location: at + 0.25),
+                            ], startPoint: .leading, endPoint: .trailing)
+                    }
+                    .transition(.opacity)
                 }
             }
-            .font(.meta)
-            .foregroundStyle(look.ink(.sent).opacity(Metrics.Opacity.dim * 1.4))
-            .fixedSize()
-            .accessibilityHidden(true)
-            .appears(Motion.fade)
+            // A mask cuts at its own edge: room for what overhangs the words.
+            .padding(-Metrics.Spacing.s)
         }
+    }
+}
+
+extension View {
+    func beingRewritten(_ isOn: Bool) -> some View { modifier(BeingRewritten(isOn: isOn)) }
+}
+
+/// A drafted message's words, sweeping in as they land.
+struct DraftWords: View {
+    let text: Text
+    let reveal: DraftReveal
+
+    var body: some View {
+        SweptText(text, from: reveal.start).contentTransition(.identity).opacity(reveal == .waiting ? 0 : 1)
+            .font(.body15)
     }
 }
 
