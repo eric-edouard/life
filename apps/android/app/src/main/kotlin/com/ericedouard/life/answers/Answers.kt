@@ -38,6 +38,8 @@ class Answers(
     private val actions = LifeActions(call, now, pause)
     /** The last answer that ran on each card: what its state is of. */
     private val given = mutableMapOf<String, AnswerRequest>()
+    /** By card, the version whose send left and may have gone: it is never sent again, whatever he answered since. */
+    private val unsure = MutableStateFlow(emptyMap<String, String?>())
     /** The cards whose tap has not reached Life yet: his check may still be up. */
     private val leaving = mutableSetOf<String>()
     private val outOfReach = MutableStateFlow(false)
@@ -48,6 +50,7 @@ class Answers(
     val queued: StateFlow<List<AnswerQueue.Entry>> get() = queue.entries
     val savingRefs: StateFlow<Set<String>> get() = queue.savingRefs
     val isOutOfReach: StateFlow<Boolean> get() = outOfReach
+    val unsureSends: StateFlow<Map<String, String?>> get() = unsure
     /** A card's answer ended: Life's read is due. */
     val settled: SharedFlow<String> get() = ended
 
@@ -58,12 +61,13 @@ class Answers(
      * gone, an outward act while Life is out of reach, or a tap on this card still on its way. */
     fun answer(request: AnswerRequest, card: RequestForOwner, drawn: Set<String>): Job? {
         follow()
-        if (!isOfCard(request, card) || (card.isSend(request) && !card.canSend(drawn))) return null
+        val isSend = card.isSend(request)
+        if (!isOfCard(request, card) || (isSend && !card.canSend(drawn))) return null
         val delivery = SendTap.delivery(request, card)
         if (delivery == DeliveryMode.SEND_NOW && outOfReach.value) return null
+        if (card.mayHaveGone(request, runs[request.ref], given[request.ref], unsure.value)) return null
         val next = request.retried(runs[request.ref])
-        if (mayHaveGone(next)) return null
-        return leave(next, delivery) {
+        return leave(next, delivery, isSend) {
             when {
                 card.unlocksHost(request) -> when (val outcome = unlock.unlock()) {
                     HostUnlock.Outcome.Unlocked -> next.copy(ownerVerified = OwnerProof.from(HostUnlock.Outcome.Unlocked))
@@ -118,15 +122,8 @@ class Answers(
             (request.cardVersion == card.cardVersion || (request.cardVersion == null && picked.isNotEmpty() && picked.all { it.isPutOff }))
     }
 
-    /** This very answer ran and may have gone through: only Life's record tells, never a second try. */
-    private fun mayHaveGone(request: AnswerRequest): Boolean {
-        val last = given[request.ref] ?: return false
-        return last.copy(ownerVerified = null) == request &&
-            (runs[request.ref] as? ActionState.Failed)?.failure?.mayHaveHappened == true
-    }
-
     /** The answer `ready` gives (null: none), sent to the pairing held at the tap and no other. One at a time per card. */
-    private fun leave(request: AnswerRequest, delivery: DeliveryMode, ready: suspend () -> AnswerRequest?): Job? {
+    private fun leave(request: AnswerRequest, delivery: DeliveryMode, isSend: Boolean = false, ready: suspend () -> AnswerRequest?): Job? {
         val target = pairing()
         if (!leaving.add(request.ref)) return null
         return scope.launch {
@@ -135,11 +132,11 @@ class Answers(
             } finally {
                 leaving -= request.ref
             }
-            if (answer != null) send(answer, target, delivery)
+            if (answer != null) send(answer, target, delivery, isSend)
         }
     }
 
-    private suspend fun send(request: AnswerRequest, target: String?, delivery: DeliveryMode) {
+    private suspend fun send(request: AnswerRequest, target: String?, delivery: DeliveryMode, isSend: Boolean) {
         follow()
         val isRunning = runs[request.ref]?.isRunning == true
         val route = AnswerRoute.of(
@@ -153,7 +150,8 @@ class Answers(
             is AnswerRoute.SendNow -> {
                 // The newest answer stands: one kept for later never follows it.
                 queue.cancel(request.ref)
-                run(request, taps.key(request, route.pairingId), route.pairingId)
+                val state = run(request, taps.key(request, route.pairingId), route.pairingId)
+                if (isSend && DraftDelivery.of(state) == DraftDelivery.MayHaveGone) unsure.value += request.ref to request.cardVersion
                 ended.tryEmit(request.ref)
             }
         }
@@ -187,5 +185,6 @@ class Answers(
         taps.startOver()
         queue.startOver()
         given.clear()
+        unsure.value = emptyMap()
     }
 }

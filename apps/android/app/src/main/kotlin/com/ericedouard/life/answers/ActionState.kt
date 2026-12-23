@@ -41,7 +41,7 @@ data class ActionFailure(
     val canTryAgain: Boolean get() = isRetryAllowed && !mayHaveHappened
 
     /** No byte of any try left this phone (`MCPClient` tells such a call from one cut off), so nothing can have gone. */
-    val hasNeverLeft: Boolean get() = kind == CallError.Unreachable.kind || kind == CallError.Offline.kind
+    val hasNeverLeft: Boolean get() = kind == CallError.Unreachable.kind
 
     /** The line a failed answer shows, as is: who wrote since, else its reason, then, on a send that may have gone, where
      * to look before sending again (`channel`, else "the chat"). */
@@ -60,7 +60,7 @@ data class ActionFailure(
         fun of(error: CallError, step: String? = null): ActionFailure {
             val failure = ActionFailure(error.reason, isRetryAllowed = false, step = step, kind = error.kind)
             return when (error) {
-                is CallError.Refused, is CallError.InvalidArguments, CallError.NotPaired, CallError.WrongCode -> failure
+                is CallError.Refused, CallError.NotPaired, CallError.WrongCode -> failure
                 // The tap keeps its key; no button repeats it.
                 CallError.TimedOut -> failure.copy(mayHaveHappened = true, isSameTap = true)
                 else -> failure.copy(isRetryAllowed = true, isSameTap = true)
@@ -158,8 +158,6 @@ sealed interface ActionEvent {
 sealed class CallError(val reason: String, val kind: String) : Exception(reason) {
     /** His computer cannot be reached from here. */
     data object Unreachable : CallError("Your computer cannot be reached.", "unreachable")
-    /** No internet from here at all: nothing was sent, and trying again at once cannot help. */
-    data object Offline : CallError("This phone has no internet connection.", "offline")
     /** No byte in time of a call that acts: it may have run. Never repeated by itself. */
     data object TimedOut :
         CallError("Life did not answer in time. It may not have gone: check before answering again.", "timedOut")
@@ -168,7 +166,6 @@ sealed class CallError(val reason: String, val kind: String) : Exception(reason)
     data object NotPaired : CallError("This phone is not paired with Life.", "refused")
     data object WrongCode : CallError("That pairing code did not match, or it expired.", "refused")
     data class Refused(val why: String) : CallError(why, "refused")
-    data class InvalidArguments(val why: String) : CallError(why, "refused")
     data class Failed(val why: String) : CallError(why, "failed")
 
     /** A drop worth repeating with the same key. */
@@ -181,6 +178,7 @@ sealed class CallError(val reason: String, val kind: String) : Exception(reason)
             is CancellationException -> throw error
             is LifeError.Unreachable -> Unreachable
             LifeError.StreamDropped -> StreamDropped
+            LifeError.TimedOut -> TimedOut
             LifeError.NotPaired -> NotPaired
             LifeError.WrongCode -> WrongCode
             is LifeError.Refused -> Refused(error.reason)

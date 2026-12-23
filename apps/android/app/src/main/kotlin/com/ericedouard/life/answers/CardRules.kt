@@ -36,6 +36,15 @@ fun RequestForOwner.picked(request: AnswerRequest): List<Option> = options.filte
 /** His answer sends what the card holds. Words beside the option go to the asker instead. */
 fun RequestForOwner.isSend(request: AnswerRequest): Boolean = picked(request).any { it.outgoing }
 
+/** Whether his answer may have gone already, so only Life's record tells and nothing offers or sends it again: this very
+ * answer ended unsure (`state`, of the `given` one), or a send of this version did (`Answers.unsureSends`). */
+fun RequestForOwner.mayHaveGone(request: AnswerRequest, state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, String?>): Boolean {
+    val next = request.retried(state)
+    if (isSend(request) && next.ref in unsureSends && unsureSends[next.ref] == next.cardVersion) return true
+    if (state !is ActionState.Failed || given?.copy(ownerVerified = null) != next) return false
+    return state.failure.mayHaveHappened || (isSend(request) && DraftDelivery.of(state) == DraftDelivery.MayHaveGone)
+}
+
 fun RequestForOwner.verifiesOwner(request: AnswerRequest): Boolean = picked(request).any { it.verifiesOwner }
 
 fun RequestForOwner.unlocksHost(request: AnswerRequest): Boolean = picked(request).any { it.unlocksHost }

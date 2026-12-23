@@ -248,4 +248,6 @@ sealed class LifeError(val reason: String) : Exception(reason) {
     class Failed(why: String) : LifeError(why)
     /** The stream ended with no result: the call may or may not have run. */
     data object StreamDropped : LifeError("The connection dropped before Life answered.")
+    /** A tap of his left, then no byte in time: it may have run, so nothing repeats it by itself. */
+    data object TimedOut : LifeError("Life did not answer in time.")
 }

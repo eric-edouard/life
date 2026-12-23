@@ -42,6 +42,7 @@ fun RequestCard(ask: RequestThreadItem, answers: Answers) {
     val queued by answers.queued.collectAsStateWithLifecycle()
     val saving by answers.savingRefs.collectAsStateWithLifecycle()
     val isOutOfReach by answers.isOutOfReach.collectAsStateWithLifecycle()
+    val unsure by answers.unsureSends.collectAsStateWithLifecycle()
     val state = states[ask.ref]
     val given = answers.answerGiven(ask.ref)
     val clock = HisClock(ZoneId.systemDefault(), DateFormat.is24HourFormat(LocalContext.current))
@@ -67,7 +68,7 @@ fun RequestCard(ask: RequestThreadItem, answers: Answers) {
         }
         liveLine(state, given, card, clock)?.let { Line(it) }
         val oneTap = card.oneTapOptions
-        val options = card.offered(state, given, isOutOfReach)
+        val options = card.offered(state, given, unsure, isOutOfReach)
         if (card.options.any { it.outgoing } && !card.canSend(DRAWN_DRAFT_FIELDS)) {
             Line(CardLine("Review and send on iPhone or Mac"))
         } else if (card.options.size > oneTap.size) {

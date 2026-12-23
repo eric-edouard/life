@@ -10,10 +10,12 @@ import com.ericedouard.life.answers.RequestForOwner.Option
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.RequestThreadItem.State
 import com.ericedouard.life.answers.SendTap
+import com.ericedouard.life.answers.answer
 import com.ericedouard.life.answers.canSend
 import com.ericedouard.life.answers.createsOrganizationBySheet
 import com.ericedouard.life.answers.heldAnswerWords
 import com.ericedouard.life.answers.isSend
+import com.ericedouard.life.answers.mayHaveGone
 import com.ericedouard.life.answers.optionsInOrder
 import com.ericedouard.life.answers.picked
 import com.ericedouard.life.answers.sendOutcome
@@ -35,13 +37,12 @@ val RequestForOwner.primaryOption: Option?
     get() = (recommended ?: optionsInOrder.firstOrNull()?.id).let { pick -> oneTapOptions.firstOrNull { it.id == pick } }
 
 /** The one-tap answers he may give now, his last one standing as `state`: no outward act while Life is out of reach, and
- * no second send of a draft that may have gone. */
-fun RequestForOwner.offered(state: ActionState?, given: AnswerRequest?, isOutOfReach: Boolean): List<Option> {
-    val mayHaveGone = given != null && isSend(given) && given.cardVersion == cardVersion &&
-        (state as? ActionState.Failed)?.failure?.mayHaveHappened == true
-    return oneTapOptions.filter {
-        !(isOutOfReach && SendTap.isOutwardAction(it, this)) && !(mayHaveGone && it.outgoing)
-    }
+ * none that may have gone already. */
+fun RequestForOwner.offered(
+    state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, String?>, isOutOfReach: Boolean,
+): List<Option> = oneTapOptions.filter { option ->
+    !(isOutOfReach && SendTap.isOutwardAction(option, this)) &&
+        answer(option)?.let { mayHaveGone(it, state, given, unsureSends) } != true
 }
 
 /** What his answer `given` says as it stands on the card he can still answer; null with nothing to say. */

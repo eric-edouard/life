@@ -148,13 +148,6 @@ class LifeActionsTest {
         }
     }
 
-    @Test fun anAnswerWithNoInternetEndsAtTheFirstTry() {
-        val call = ScriptedCall({ throw CallError.Offline })
-        val failure = failure(run(call))
-        assertEquals(1, call.keys.size)
-        assertTrue(failure.kind == "offline" && !failure.mayHaveHappened)
-    }
-
     /** An answer decided for one Life, its connection dropped while the phone was paired with another: refused before a
      * repeat leaves, a one-tap answer and a draft's Send alike. */
     @Test fun aRepeatAfterARepairingNeverReachesTheNewLife() {

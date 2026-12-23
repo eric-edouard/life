@@ -37,6 +37,9 @@ class AnswersTest {
     private fun drafted(more: String = "", fields: String = """"text":"Hi"""") = card(options, """"draft":{"to":"Kit","channel":"whatsapp",$fields}$more""")
     private fun Answers.tap(card: RequestForOwner, id: String): Job? = answer(card.answer(card.option(id))!!, card, DRAWN_DRAFT_FIELDS)
 
+    private fun Answers.offered(card: RequestForOwner) =
+        card.offered(states.value[card.ref], answerGiven(card.ref), unsureSends.value, isOutOfReach = false).map { it.id }
+
     @Test fun onlyTheCardDrawnIsAnswered() = runBlocking {
         val call = says(done)
         val answers = answers(call)
@@ -77,12 +80,43 @@ class AnswersTest {
             answers.tap(card, "send")!!.join()
             assertNull(answers.tap(card, "send"))
             assertEquals(
-                listOf("wait", "later"), card.offered(answers.states.value["dec_1"], answers.answerGiven("dec_1"), isOutOfReach = false).map { it.id },
+                listOf("wait", "later"), answers.offered(card),
             )
             // Any other answer still goes, under a key of its own.
             answers.tap(card, "wait")!!.join()
             assertNotEquals(call.keys[0], call.keys[1])
         }
+    }
+
+    /** Three drops, or his computer silent for good: "May have gone" and no Send, whatever he answers next. */
+    @Test fun anUnsureSendStaysUnsureThroughHisOtherAnswers() = runBlocking {
+        val drop: suspend ((String) -> Unit) -> String = { throw CallError.StreamDropped }
+        val refuse: suspend ((String) -> Unit) -> String = { throw CallError.Refused("Not now.") }
+        for (unsure in listOf(List(LifeActions.TRIES) { drop }, listOf<suspend ((String) -> Unit) -> String>({ throw CallError.TimedOut }))) {
+            val call = ScriptedCall(*unsure.toTypedArray(), refuse, { sent })
+            val answers = answers(call)
+            val card = drafted()
+            answers.tap(card, "send")!!.join()
+            assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(answers.states.value.getValue("dec_1")))
+            assertEquals(listOf("wait", "later"), answers.offered(card))
+            answers.tap(card, "wait")!!.join()
+            assertEquals(listOf("wait", "later"), answers.offered(card))
+            assertNull(answers.tap(card, "send"))
+            assertEquals(unsure.size + 1, call.requests.size)
+            // Another version is another draft: he may send that one.
+            answers.tap(card.copy(cardVersion = "another"), "send")!!.join()
+            assertEquals(unsure.size + 2, call.requests.size)
+        }
+    }
+
+    /** A send that surely never left stays his to send. */
+    @Test fun aSendThatNeverLeftIsOfferedAgain() = runBlocking {
+        val never: suspend ((String) -> Unit) -> String = { throw CallError.Unreachable }
+        val answers = answers(ScriptedCall(never, never, never, { sent }))
+        answers.tap(drafted(), "send")!!.join()
+        assertEquals(listOf("send", "wait", "later"), answers.offered(drafted()))
+        answers.tap(drafted(), "send")!!.join()
+        assertTrue(answers.states.value.getValue("dec_1").isConfirmed(isSend = true))
     }
 
     @Test fun twoTapsAtOnceAreOneSend() = runBlocking {
@@ -105,7 +139,7 @@ class AnswersTest {
         val answers = answers(call)
         answers.lost()
         assertNull(answers.tap(drafted(), "send"))
-        assertEquals(listOf("wait", "later"), drafted().offered(null, null, isOutOfReach = true).map { it.id })
+        assertEquals(listOf("wait", "later"), drafted().offered(null, null, emptyMap(), isOutOfReach = true).map { it.id })
         assertNull(answers.tell(AnswerRequest.undoing("dec_1")))
         answers.tap(drafted(), "wait")!!.join()
         answers.tell(AnswerRequest.later("dec_2"))!!.join()
@@ -164,9 +198,7 @@ class AnswersTest {
     @Test fun aDroppedTapKeepsItsKeyAcrossARestart() = runBlocking {
         val call = drops(2 * LifeActions.TRIES, then = sent)
         answers(call).tap(drafted(), "send")!!.join()
-        val again = answers(call)
-        again.tap(drafted(), "send")!!.join()
-        again.tap(drafted(), "send")!!.join()
+        repeat(2) { answers(call).tap(drafted(), "send")!!.join() }
         assertEquals(2 * LifeActions.TRIES + 1, call.keys.size)
         assertEquals(1, call.keys.toSet().size)
         // His words are not on disk beside it.

@@ -8,9 +8,14 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.net.InetSocketAddress
 import java.net.URLDecoder
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 
 /** A made-up Life on the loopback, answering as `oauth.ts` and `/mcp` do. Tests swap `mcp` and `token` to misbehave. */
 class FakeLife : AutoCloseable {
+    private val threads = Executors.newCachedThreadPool()
+    private val ending = CountDownLatch(1)
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
     val origin = "http://127.0.0.1:${server.address.port}"
     var accessToken = "access-1"
@@ -19,7 +24,7 @@ class FakeLife : AutoCloseable {
     @Volatile var approval: Map<String, String> = emptyMap()
 
     /** Each `/mcp` body received, in order. */
-    val bodies = mutableListOf<String>()
+    val bodies: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
     /** What a tool answers (its text); `mcp` replaces the whole exchange. */
     var answer: (tool: String) -> String = { """{"ok":true}""" }
@@ -83,13 +88,31 @@ class FakeLife : AutoCloseable {
             val progress = """{"jsonrpc":"2.0","method":"notifications/progress","params":{"progressToken":"$token","message":"{\"kind\":\"thinking\"}"}}"""
             it.answer(200, ": hi\n\ndata: $progress\n\ndata: $result\n\n", "text/event-stream")
         }
+        // One thread per call: a call left hanging never hides the next one.
+        server.executor = threads
         server.start()
     }
 
     /** The `_meta` of the `index`th `/mcp` call. */
     fun meta(index: Int) = Json.parseToJsonElement(bodies[index]).jsonObject["params"]!!.jsonObject["_meta"]!!.jsonObject
 
-    override fun close() = server.stop(0)
+    /** Holds the exchange with no byte until the test ends, `first` sent before (none: not even its headers). */
+    fun HttpExchange.hang(first: String? = null) {
+        if (first != null) {
+            responseHeaders.add("content-type", "text/event-stream")
+            sendResponseHeaders(200, 0)
+            responseBody.write(first.toByteArray())
+            responseBody.flush()
+        }
+        ending.await()
+        close()
+    }
+
+    override fun close() {
+        ending.countDown()
+        server.stop(0)
+        threads.shutdown()
+    }
 
     companion object {
         fun HttpExchange.answer(code: Int, body: String = "", type: String = "application/json") {
