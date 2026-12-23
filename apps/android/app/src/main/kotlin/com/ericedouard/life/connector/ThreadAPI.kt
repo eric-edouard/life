@@ -4,6 +4,7 @@ import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.WireInstant
 import com.ericedouard.life.answers.orNull
 import com.ericedouard.life.answers.wireJson
+import java.time.Instant
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -120,6 +121,9 @@ data class Handed(
     val matter: String? = null,
     val matterStatus: String? = null,
     val activity: String? = null,
+    val since: WireInstant? = null,
+    /** How long Life thinks it takes in all. */
+    val estimateMs: Long? = null,
 ) {
     /** What is being done: its agent's words, else its kind's, never his ask again. */
     val title: String
@@ -140,6 +144,17 @@ data class Handed(
             "project" -> "Working on the project"
             else -> "An agent is on it"
         }
+
+    /** How far along it is and what is left, by Life's estimate: never done before Life says so, never under a minute. */
+    fun left(now: Instant): Left? {
+        if (!running || since == null || estimateMs == null || estimateMs <= 0) return null
+        val leftMs = estimateMs - (now.toEpochMilli() - since.toEpochMilli())
+        val minutes = (maxOf(leftMs, 60_000) + 59_999) / 60_000
+        val done = (1 - leftMs.toFloat() / estimateMs).coerceIn(0f, 0.9f)
+        return Left(done, if (done < 0.1f) "About $minutes min" else "About $minutes min left")
+    }
+
+    data class Left(val done: Float, val words: String)
 
     /** Where it stands, in a few words; null: its outcome came as a reply of its own, and it has no row. */
     val standing: String?

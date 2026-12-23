@@ -18,7 +18,8 @@ data class Jump(val token: Long, val target: Target) {
 data class ThreadScrollState(
     val mode: Mode = Mode.Bottom,
     val isAtBottom: Boolean = true,
-    private val hasScrolled: Boolean = false,
+    /** He moved it himself since it was last asked to go somewhere. */
+    val hasScrolled: Boolean = false,
 ) {
     sealed interface Mode {
         data object Bottom : Mode

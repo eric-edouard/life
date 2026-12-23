@@ -90,6 +90,13 @@ more case of `App.openRef`.
   is behind: the read of his coming back sends it. Life's record takes an ask over in the same row, matched by its key, never by
   its words or its time.
 - What Life is at work on for another phone is seen only by reading again: every 10 seconds while `isFollowing`.
+- `ThreadScrollState` alone says how the thread scrolls (`docs/design/thread-scroll-acceptance.md`): its rows run oldest first, so
+  what grows below or is read above never moves what he reads. A streaming answer draws only its own row again, and the last row
+  is always the list's last item: what stands under it is drawn inside it. A row never changes for what comes in above it: the gap
+  and the day over the next row are drawn under it.
+- In a field each key keeps its own place, and what fills the field never moves one under his finger: a second tap never sends or stops.
+- `FieldWords` holds the words not sent of every Ask Life field, on disk as he leaves the app and as he sends. `PhoneNotes` tells Life the page he
+  opened and a permission that changed, with his next words only.
 - An answer that may have gone offers Check (`Answers.checked`): Life's read showing the card open with no answer held settles it,
   and only that brings Send back.
 - An answer names the version of the card drawn. Its key is made at the tap and kept on disk until Life gives a result

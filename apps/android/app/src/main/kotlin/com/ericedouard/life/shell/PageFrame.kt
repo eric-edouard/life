@@ -1,5 +1,6 @@
 package com.ericedouard.life.shell
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,8 +67,9 @@ fun PageFrame(
         },
         bottomBar = {
             if (field != null) {
+                // Opaque: a list runs on under the bars, and a field's own fill lets it through.
                 Box(
-                    Modifier.fillMaxWidth()
+                    Modifier.fillMaxWidth().background(brand.page)
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
                     contentAlignment = Alignment.Center,
                 ) { Box(Modifier.widthIn(max = READING_WIDTH)) { field() } }
