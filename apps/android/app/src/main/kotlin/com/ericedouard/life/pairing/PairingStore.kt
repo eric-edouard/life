@@ -35,16 +35,30 @@ class PairingStore(
 
     val status = MutableStateFlow(now())
 
-    private fun now() = PairingStatus(
-        server = pairing?.host, life = load()?.endpoint?.origin?.let(::addressWords),
-        unread = Half.entries.filter { kept.isUnread(if (it == Half.Life) LIFE else VOICE) }.toSet(),
-    )
+    private fun now(): PairingStatus {
+        val voice = pairing
+        val life = load()
+        return PairingStatus(
+            server = voice?.host, life = life?.endpoint?.origin?.let(::addressWords),
+            unread = setOfNotNull(Half.Life.takeIf { life == null && LIFE in kept }, Half.Voice.takeIf { voice == null && VOICE in kept }),
+        )
+    }
+
+    /** What is kept under `name`, or null: none, or `unread`, as is a value another version of the app wrote in a shape this one
+     * does not know. That one stays stored too. */
+    private inline fun <reified T> read(name: String): T? = kept[name]?.let {
+        try {
+            Json.decodeFromString<T>(it)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
 
     /** Tries again what could not be read, and says where both halves stand. */
     fun look() = status.update { now() }
 
     var pairing: Pairing?
-        get() = kept[VOICE]?.let { Json.decodeFromString<Pairing>(it) }
+        get() = read(VOICE)
         set(value) {
             put(VOICE, value?.let { Json.encodeToString(it) })
             look()
@@ -52,7 +66,7 @@ class PairingStore(
         }
 
     /** Life's connector: its endpoint, tokens and pairing id; null once Life no longer knows the phone. */
-    override fun load(): LifeCredentials? = kept[LIFE]?.let { Json.decodeFromString<LifeCredentials>(it) }
+    override fun load(): LifeCredentials? = read(LIFE)
 
     /** A new pairing: what belonged to the last one goes with it (`OF_PAIRING`). */
     override fun save(credentials: LifeCredentials) = synchronized(prefs) { write(credentials) }
@@ -70,11 +84,14 @@ class PairingStore(
         true
     }
 
-    /** Whether `link` leads to another place than the pairing it replaces: another address, or another computer's key. */
+    /** Whether `link` leads to another place than the pairing it replaces: another address, or another computer's key.
+     * One that cannot be read now may be anywhere, so he is warned. */
     fun isElsewhere(link: PairLink): Boolean {
         val life = load()?.endpoint
         val voice = pairing
-        return (life != null && link.life != null && (life.origin != link.life.origin.trimEnd('/') || life.macLink?.mac != link.life.macLink?.mac)) ||
+        val unread = now().unread
+        return (link.life != null && Half.Life in unread) || (link.server != null && Half.Voice in unread) ||
+            (life != null && link.life != null && (life.origin != link.life.origin.trimEnd('/') || life.macLink?.mac != link.life.macLink?.mac)) ||
             (voice != null && link.server != null && (voice.server != link.server.server || voice.macLink?.mac != link.server.macLink?.mac))
     }
 
