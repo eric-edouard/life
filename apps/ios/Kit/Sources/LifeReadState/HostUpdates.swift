@@ -43,10 +43,20 @@ public final class HostUpdates {
         let openedAt: Date
     }
 
+    /// What the paired computer runs: it stays true while the computer can't be reached or reports no update.
+    private struct Known: Codable, Equatable {
+        let origin: URL
+        let client: String?
+        let platform: HostUpdate.Platform
+    }
+
     private let defaults: UserDefaults
     private let key = "life.hostUpdateAttempt"
     private let handoffKey = "life.hostUpdatePhoneHandoff"
+    private let platformKey = "life.hostPlatform"
     private var pairing: PairedLife?
+    /// The paired computer's, as it last said; nil until it did once.
+    public private(set) var platform: HostUpdate.Platform?
     private var attempt: Attempt?
     private var handoff: PhoneHandoff?
     private var showSuccess = false
@@ -82,8 +92,21 @@ public final class HostUpdates {
         checkingNow = false
         lastCheckConfirmed = false
         manualCheckState = .idle
+        platform = nil
+        defaults.removeObject(forKey: platformKey)
         clearAttempt()
         clearHandoff()
+    }
+
+    private func keepPlatform(_ fresh: HostUpdate.Platform, of life: PairedLife) {
+        guard fresh != platform else { return }
+        platform = fresh
+        do {
+            let known = Known(origin: life.origin, client: life.clientID, platform: fresh)
+            defaults.set(try JSONEncoder().encode(known), forKey: platformKey)
+        } catch {
+            defaults.removeObject(forKey: platformKey)
+        }
     }
 
     private func clearAttempt() {
@@ -302,6 +325,14 @@ public final class HostUpdates {
     }
 
     private func loadPersisted(for life: PairedLife) {
+        if let data = defaults.data(forKey: platformKey) {
+            do {
+                let known: Known = try JSONDecoder().decode(Known.self, from: data)
+                if known.origin == life.origin, known.client == life.clientID { platform = known.platform }
+            } catch {
+                defaults.removeObject(forKey: platformKey)
+            }
+        }
         if let data = defaults.data(forKey: key) {
             do {
                 let saved: Attempt = try JSONDecoder().decode(Attempt.self, from: data)
@@ -351,6 +382,7 @@ public final class HostUpdates {
             let priorCheckedAt = status?.lastCheckedAt
             let priorOffer = status?.offer
             status = fresh
+            keepPlatform(fresh.platform, of: life)
             if manualCheckState == .unconfirmed,
                 (fresh.lastCheckedAt != nil && fresh.lastCheckedAt != priorCheckedAt) || fresh.offer != priorOffer
             {

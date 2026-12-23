@@ -12,7 +12,7 @@ struct PowerStep: View {
             setup: setup, answer: setup.powerAnswer, isAnswerOn: !setup.grantingNeverSleep,
             act: { submit() }
         ) {
-            Part(at: 0) { Question("Keep your Mac always on?") }
+            Part(at: 0) { Question("Keep your computer always on?") }
             Part(at: 1) {
                 Lead(
                     "Your phone and your agents reach Life only while your Mac is awake, so Life works best as a small server."
