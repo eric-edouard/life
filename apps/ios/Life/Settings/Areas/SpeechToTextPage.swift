@@ -175,7 +175,7 @@ private struct SpeechPicture: View {
                     to: CGPoint(x: 228, y: end), control1: CGPoint(x: 160, y: row.y),
                     control2: CGPoint(x: 150, y: end))
                 context.stroke(
-                    way, with: .color(isCloud(index) ? Palette.ai : Palette.fg),
+                    way, with: .color(isCloud(index) ? ProductTile.color(.microsoft) : Palette.fg),
                     style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [3, 8]))
             }
         }
@@ -191,9 +191,7 @@ private struct SpeechPicture: View {
                 Text("Your computer").font(.lineStrong).foregroundStyle(Palette.fg).fixedSize()
                     .position(x: 292 * scale, y: 112 * scale)
                 Group {
-                    Text("M").font(.settingsFigure).foregroundStyle(Palette.on)
-                        .frame(width: disc, height: disc)
-                        .background(Palette.ai, in: .circle)
+                    ProductTile(product: .microsoft, name: "Microsoft", size: disc, isRound: true)
                         .position(x: 292 * scale, y: 176 * scale)
                     Text("Microsoft").font(.lineStrong).foregroundStyle(Palette.fg).fixedSize()
                         .position(x: 292 * scale, y: 224 * scale)

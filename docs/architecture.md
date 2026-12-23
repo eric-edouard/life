@@ -6,6 +6,9 @@ Life is a memory of one person's life, built from their own sources and kept on 
 shape and the reasons for it. Record formats are in `docs/SCHEMA.md`, sources in `docs/sources.md`, the agent and the
 connector in `docs/tasks.md`, how it runs in `docs/operations.md`.
 
+One host runs his Life, and any number of phones pair with it. A phone paired with a new computer follows his Life there
+([moving it](use/move.md)): what still waits on the phone goes to the computer paired now.
+
 ## Voice and Life
 
 Voice is Life's voice layer: the pendant, through the phone, feeds the voice server, and Life builds voice units from
