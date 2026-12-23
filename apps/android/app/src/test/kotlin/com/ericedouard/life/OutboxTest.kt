@@ -5,6 +5,7 @@ import com.sun.net.httpserver.HttpServer
 import java.io.IOException
 import java.net.InetSocketAddress
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -80,16 +81,27 @@ class OutboxTest {
 
     private fun pages(outbox: Outbox) = outbox.files().map { file -> Outbox.records(file).map { it.first }.toList() }
 
-    @Test fun aWriteThatFailsPartwayLeavesNothingInItsFile() {
+    @Test fun aWriteThatFailsPartwayKeepsItsWholeRecordsAndNoTornOne() {
         val outbox = Outbox(folder.root)
         val drain = outbox.drain()
         drain.append(listOf(page(0)))
-        val whole = outbox.files().single().length()
-        var torn = 0L
-        assertThrows(IOException::class.java) { drain.append(failing { torn = outbox.files().single().length() }) }
-        assertTrue("some of it was written", torn > whole)
+        val file = outbox.files().single()
+        val entry = file.length()
+        // The disk stays full: the drain's last flush fails as its first one did, and then there is room again.
+        repeat(2) {
+            var torn = 0L
+            assertThrows(IOException::class.java) { drain.append(failing { torn = file.length() }) }
+            assertTrue("a record was torn", torn % entry != 0L)
+        }
         drain.append(listOf(page(1)))
-        assertEquals(listOf(listOf(0L, 1L)), pages(outbox))
+        val kept = pages(outbox).single()
+        val landed = (kept.size - 2) / 2
+        assertTrue("whole records landed", landed > 0)
+        val run = List(landed) { 1000L + it }
+        assertEquals(listOf(0L) + run + run + 1L, kept)
+        // What was written twice goes to the server in batches it accepts: each one without a gap.
+        assertEquals(listOf(1, landed, landed, 1), Uploader.batches(Outbox.records(file)).map { it.size }.toList())
+        Outbox.records(file).forEach { (page, record) -> assertArrayEquals(record(page.toInt()), record) }
     }
 
     @Test fun aFileThatCannotBeCutBackIsNeverWrittenAgain() {

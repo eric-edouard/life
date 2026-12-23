@@ -14,7 +14,7 @@ import java.nio.file.StandardOpenOption
  * `[page u64][record]` entries in page order. A record is durable once `append` returns (fsync'd), and only then is it
  * advanced on the Omi. A file goes once the server holds its last page; a crash before that sends it again, which the
  * server accepts. A torn tail (a crash mid-append) ends its file's reading, so nothing is ever written after one: a write that
- * fails is cut back off, and the next drain writes a new file.
+ * fails is cut back to its last whole record, and the next drain writes a new file.
  */
 class Outbox(dir: File) {
     private val dir = File(dir, "outbox").apply { mkdirs() }
@@ -49,14 +49,14 @@ class Outbox(dir: File) {
                 FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { d -> d.force(true) }
                 file = it
             }
-            val whole = target.length()
             try {
                 write(target, records)
             } catch (e: Throwable) {
-                // Bytes left of it would garble every record after them. Not cut off: the next append is a new file's.
+                // Whole records that landed stay: they may be the only copy, and one written again is accepted once. The
+                // torn one would garble every record after it. Not cut off: the next append is a new file's.
                 file = null
                 runCatching {
-                    FileChannel.open(target.toPath(), StandardOpenOption.WRITE).use { it.truncate(whole).force(true) }
+                    FileChannel.open(target.toPath(), StandardOpenOption.WRITE).use { it.truncate(target.length() / ENTRY * ENTRY).force(true) }
                     file = target
                 }
                 throw e
