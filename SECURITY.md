@@ -576,6 +576,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   answers again (`apps/android/app/src/main/kotlin/com/ericedouard/life/ReadCache.kt`), his words not sent yet, and his asks until Life's record holds
   them (`thread/ThreadRecord.kt` beside it): in the app's own files, never backed up, deleted as the pairing ends (if Android
   stops the app at that very moment, when it next opens).
+  The photos and files he puts in a field are kept there too (`files/PhoneFiles.kt` beside it), until his ask carries them or he
+  removes them, then go only to his own computer; a copy of those he sent stays in the app's cache while his thread shows them.
   What he shares from another app waits in the app's own files too, until the thread's field holds it, paired or not
   (`apps/android/app/src/main/kotlin/com/ericedouard/life/share/SharedInbox.kt`).
   What he deletes goes from the entries kept at the next read. A link he taps in Life's words opens in the phone's app for it (a browser, mail, the

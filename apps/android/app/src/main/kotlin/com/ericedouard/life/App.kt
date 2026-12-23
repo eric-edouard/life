@@ -2,6 +2,7 @@ package com.ericedouard.life
 
 import android.app.Application
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.getValue
@@ -18,6 +19,8 @@ import com.ericedouard.life.connector.openComputerSetup
 import com.ericedouard.life.connector.readDesignCatalog
 import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.evidence.EvidenceReads
+import com.ericedouard.life.files.FileIntake
+import com.ericedouard.life.files.FileTray
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.messaging.ChatPage
 import com.ericedouard.life.messaging.Chats
@@ -65,6 +68,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
+import java.io.File
+import java.util.UUID
 
 /** What the app holds while it runs, kept through a rotation, a fold or a resize: its models, its pages, its toasts. */
 class App(application: Application) : AndroidViewModel(application) {
@@ -91,6 +96,26 @@ class App(application: Application) : AndroidViewModel(application) {
      * elsewhere, and once he left the app too. */
     fun draft(subject: String): TextFieldState = fields.of(subject)
 
+    /** The photos and files in those fields. */
+    val tray = FileTray(store.files, store::api, viewModelScope)
+    private val intake = FileIntake(application, toasts)
+
+    /** Puts what he picked or took in the field that speaks to `subject`, copied first; `copied` runs once it is, or could not be. */
+    fun attach(subject: String, uris: List<Uri>, from: FileIntake.From, copied: () -> Unit = {}) {
+        val pairingId = store.api()?.pairingId
+        viewModelScope.launch {
+            val home = File(getApplication<Application>().cacheDir, "$ADDING/${UUID.randomUUID()}")
+            try {
+                val items = intake.take(uris, home, from)
+                // Paired again meanwhile: he picked them for another Life.
+                if (items.isNotEmpty() && pairingId == store.api()?.pairingId && !tray.put(items, subject)) sayNotKept()
+            } finally {
+                home.deleteRecursively()
+                copied()
+            }
+        }
+    }
+
     /** The thread's field is asked to take the keyboard, until it did. */
     var wantsField by mutableStateOf(false)
 
@@ -100,18 +125,24 @@ class App(application: Application) : AndroidViewModel(application) {
         wantsField = true
     }
 
-    /** What another app shared goes to the thread's field, for him to read, change and send. */
+    /** What another app shared, words and files, goes to the thread's field, for him to read, change and send. */
     fun share(intent: Intent) {
         val shared = Shared.of(intent)
-        if (shared.words != null && !store.shares.add(shared.words)) return sayNotKept()
-        shared.leftOut?.let { toasts.post(Toast(it, tone = Toast.Tone.Problem)) }
-        if (shared.words == null) return
+        if (shared.isEmpty) return toasts.post(Toast("There was nothing Life can take.", tone = Toast.Tone.Problem))
         setup.makeWay()
-        if (!canTakeShares) return toasts.say("What you shared waits in the Life chat")
-        pages.closeAll(Tab.Life)
-        thread.go(Jump.Target.Bottom)
-        takeShares()
-        wantsField = true
+        if (canTakeShares) {
+            pages.closeAll(Tab.Life)
+            thread.go(Jump.Target.Bottom)
+        }
+        viewModelScope.launch {
+            if (!store.shares.add(shared.words) { intake.take(shared.files, it, FileIntake.From.Share) }) return@launch sayNotKept()
+            if (canTakeShares) {
+                takeShares()
+                wantsField = true
+            } else if (store.shares.waiting().isNotEmpty()) {
+                toasts.say("What you shared waits in the Life chat")
+            }
+        }
     }
 
     private fun sayNotKept() {
@@ -122,7 +153,7 @@ class App(application: Application) : AndroidViewModel(application) {
     private val canTakeShares get() = canTakeShares(store.pairing.status.value, setup.record.isOpen, pairing.offer)
 
     private fun takeShares() {
-        if (canTakeShares) store.shares.moveTo(draft(""), fields::keep)
+        if (canTakeShares) store.shares.moveTo(draft(""), fields::keep) { tray.put(it, "") }
     }
 
     /** His next words answer this answer of Life's; the words already in the field stay. */
@@ -140,7 +171,10 @@ class App(application: Application) : AndroidViewModel(application) {
     /** He left the app, or it is made again (`isLeaving` false: a rotation, a fold). */
     fun wentAway(isLeaving: Boolean) {
         fields.keep()
-        if (isLeaving) thread.wentToBackground()
+        if (isLeaving) {
+            thread.wentToBackground()
+            tray.left()
+        }
     }
 
     /** What a failed ask needs, on his computer: its page of AI accounts. */
@@ -184,7 +218,17 @@ class App(application: Application) : AndroidViewModel(application) {
             store.settings.phone.map { it.hasNoPendant }.distinctUntilChanged().collect { it?.let(setup::setNoPendant) }
         }
         viewModelScope.launch {
-            combine(store.pairing.status, snapshotFlow { setup.record.isOpen to pairing.offer }) { _, _ -> }.collect { takeShares() }
+            combine(store.pairing.status, snapshotFlow { setup.record.isOpen to pairing.offer }) { _, _ -> }.collect {
+                tray.open()
+                takeShares()
+            }
+        }
+        // Life answered: what waited for it goes, and what his thread shows no more goes from this phone.
+        viewModelScope.launch {
+            snapshotFlow { thread.pagesRead }.drop(1).collect {
+                tray.goAgain()
+                tray.keepSent(thread.entries.flatMap { it.files }.map { it.id }.toSet())
+            }
         }
         viewModelScope.launch { store.pairing.status.collect { status -> waitingLink.due(status, pairing.isUnderWay)?.let(::openLink) } }
         // A link nobody said yes to goes as its page closes. One he did goes on, and says how it ended.
@@ -198,6 +242,9 @@ class App(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 store.reads.dropOthers()
+                store.files.dropOthers()
+                // What the app's end cut as it was copied.
+                File(application.cacheDir, ADDING).deleteRecursively()
                 store.api()?.let { store.reads.read(it.pairingId, DESIGN) }
             }?.let(Design::of)?.let { design = it }
         }
@@ -234,6 +281,7 @@ class App(application: Application) : AndroidViewModel(application) {
         pages.closeAll(kept)
         toasts.clear()
         fields.clear()
+        tray.open()
         evidence.words.clear()
         chats.forget()
         entryToShow = null
@@ -243,7 +291,10 @@ class App(application: Application) : AndroidViewModel(application) {
         voice.forget()
         sleptComputer.forget()
         store.pairedApps.forget()
-        withContext(Dispatchers.IO) { store.reads.dropOthers() }
+        withContext(Dispatchers.IO) {
+            store.reads.dropOthers()
+            store.files.dropOthers()
+        }
     }
 
     /** The look he set, as Life keeps it. Unreachable, or a catalog this build cannot draw whole: it stays as it is. */
@@ -361,5 +412,6 @@ class App(application: Application) : AndroidViewModel(application) {
     private companion object {
         const val DESIGN = "design"
         const val FULL_BYTES = 1L shl 20
+        const val ADDING = "adding"
     }
 }

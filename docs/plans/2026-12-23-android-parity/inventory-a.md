@@ -95,15 +95,15 @@ In the same change, stop reading `pending`, "may have gone" and a stopped run as
 | A054 | Placeholder says what the field speaks to: Ask Life, this card, this matter, who it is | `L/Field/AskField`, `L/Root/RootView` | – | missing | Placeholder | – |
 | A055 | Grows from one to eight lines | `L/Field/AskComposer` | – | partial: unverified | BasicTextField maxLines | – |
 | A056 | Unsent words stay across tabs, pages and restarts of a page | `K/LifeThreadState/Thread/ComposerOwner`, `L/Field/AskField` | – | partial: lost on failure | rememberSaveable plus store | – |
-| A057 | Attach a photo from the camera | `L/Root/OutsideThread`, `L/Field/AskAttachment` | POST /files; *files* | missing | ActivityResultContracts.TakePicture | – |
-| A058 | Attach several photos | `L/Field/AttachmentPhotos` | POST /files; *files* | missing | PickMultipleVisualMedia | – |
-| A059 | Attach any files | `L/Field/AskAttachment`, `L/Root/OutsideThread` | POST /files; *files* | missing | OpenMultipleDocuments | – |
+| A057 | Attach a photo from the camera | `L/Root/OutsideThread`, `L/Field/AskAttachment` | POST /files; *files* | done | Android's camera app through `files/AttachKey`, no camera permission | – |
+| A058 | Attach several photos | `L/Field/AttachmentPhotos` | POST /files; *files* | done | Android's photo picker, `files/AttachKey` | – |
+| A059 | Attach any files | `L/Field/AskAttachment`, `L/Root/OutsideThread` | POST /files; *files* | done | Android's file picker, `files/AttachKey` | – |
 | A060 | Attach the current screen (developer setting) | `L/Field/AskAttachment` | POST /files; *files* | missing | PixelCopy of the app's window | – |
-| A061 | Tray shows thumbnail, upload ring, failure with retry, and remove; three upload at once; Send waits for all | `L/Field/AttachmentTray`, `K/LifeTransport/Uploads` | POST /files; *files* | missing | Coroutines with a semaphore of 3 | – |
-| A062 | Photos are shrunk to 3072 px and JPEG before upload | `L/Field/AskAttachment` | – | missing | ImageDecoder and Bitmap.compress | – |
-| A063 | Leaving the app mid-upload does not mark it failed | `K/LifeTransport/Uploads` | POST /files | missing | Foreground coroutine, resume on return | – |
-| A064 | His sent files show as tiles and open full page | `L/Field/SentFiles`, `L/Items/FilePage` | GET /files/<id>; *read_life_conversation* | missing | Coil | – |
-| A065 | Share text, links, photos or files from another app: they land in the field unsent; a draft being edited keeps its page and the share waits | `L/Field/AskField`, `K/Sharing` | POST /files | partial | Text and links: `App.share`. Photos and files with the tray (P12a, next). No draft is edited on Android yet (P04d); notification wording half typed in Settings is lost to a share, as to a link | – |
+| A061 | Tray shows thumbnail, upload ring, failure with retry, and remove; three upload at once; Send waits for all | `L/Field/AttachmentTray`, `K/LifeTransport/Uploads` | POST /files; *files* | done | `files/AttachmentTray`, `files/FileTray`; on disk until sent, so the app’s end loses none | – |
+| A062 | Photos are shrunk to 3072 px and JPEG before upload | `L/Field/AskAttachment` | – | done | `files/FileIntake` | – |
+| A063 | Leaving the app mid-upload does not mark it failed | `K/LifeTransport/Uploads` | POST /files | done | `files/FileTray`: it goes again once Life answers | – |
+| A064 | His sent files show as tiles and open full page | `L/Field/SentFiles`, `L/Items/FilePage` | GET /files/<id>; *read_life_conversation* | partial | Tiles: `files/AttachmentTray`. The full page next | – |
+| A065 | Share text, links, photos or files from another app: they land in the field unsent; a draft being edited keeps its page and the share waits | `L/Field/AskField`, `K/Sharing` | POST /files | partial | `App.share`, `share/SharedInbox`, `files/FileTray`. No draft is edited on Android yet (P04d); notification wording half typed in Settings is lost to a share, as to a link | – |
 | A066 | Reply to an answer: a bar names it, and only the next words carry it | `L/Thread/AnswerActions`, `L/Field/AskComposer` | ask_life (`screen`) | missing | Bar over the field | – |
 | A067 | Dictate: tap to start and stop, hold to talk, hold and slide up to send | `K/FieldDictation/DictationPress`, `L/Dictation/DictationMic` | – | missing: no microphone permission | pointerInput; RECORD_AUDIO | – |
 | A068 | Live words while he speaks, a level meter, the time, and Cancel | `L/Dictation/ListeningLine`, `L/Dictation/DictationStream`, `L/Field/DictationPreview` | POST /dictation/composer (`X-Preview`) | missing | SpeechRecognizer partial results | – |

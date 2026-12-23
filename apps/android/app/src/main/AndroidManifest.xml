@@ -54,13 +54,20 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="life" android:host="open" />
             </intent-filter>
-            <!-- Text and links shared from another app: they land in the thread's field, unsent (`App.share`). -->
+            <!-- What another app shares, words and files: it lands in the thread's field, unsent (`App.share`). -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
+                <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+
+        <!-- The camera app writes the photo he takes for Life through this, on a leave given for that one file. -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.camera"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/camera_photos" />
+        </provider>
 
         <service android:name=".pendant.SyncService" android:exported="false"
             android:foregroundServiceType="connectedDevice" />

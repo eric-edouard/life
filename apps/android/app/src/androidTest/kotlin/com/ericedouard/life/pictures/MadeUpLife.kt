@@ -15,6 +15,7 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import okio.Buffer
 import java.io.IOException
 import java.net.InetAddress
 import java.util.UUID
@@ -32,6 +33,8 @@ class MadeUpLife(
     private val voice: Map<String, String> = emptyMap(),
     /** The page of his thread before the newest one, given after a while. */
     private val older: String? = null,
+    /** Why it takes no file; null: it takes each one. */
+    private val refusesFiles: String? = null,
 ) : AutoCloseable {
     /** The arguments of each answer he gave to a card. */
     val answers = CopyOnWriteArrayList<String>()
@@ -42,6 +45,12 @@ class MadeUpLife(
             override fun dispatch(request: RecordedRequest): MockResponse {
                 voice[request.url.encodedPath]?.let { return MockResponse.Builder().addHeader("content-type", "application/json").body(it).build() }
                 if (request.headers["mcp-method"] == "events/poll") return poll(isHeld = "\"wait\"" in request.body?.utf8().orEmpty())
+                if (request.url.encodedPath.startsWith("/files")) return when {
+                    request.method == "GET" -> MockResponse.Builder().addHeader("content-type", "image/jpeg").body(Buffer().write(MadeUpFiles.photo)).build()
+                    refusesFiles != null -> MockResponse.Builder().code(507).addHeader("content-type", "text/plain").body(refusesFiles).build()
+                    else -> MockResponse.Builder().addHeader("content-type", "application/json")
+                        .body("""{"id":"file_${request.body!!.sha256().hex()}","size":${request.bodySize}}""").build()
+                }
                 val tool = request.headers["mcp-name"] ?: return MockResponse(code = 404)
                 if (tool == "answer_request_for_owner") answers += request.body?.utf8().orEmpty()
                 val isOlder = older != null && tool == "read_life_conversation" && "\"before\"" in request.body?.utf8().orEmpty()

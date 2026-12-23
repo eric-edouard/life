@@ -11,6 +11,7 @@ import com.ericedouard.life.connection.SystemComputerNotice
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.answerRequestForOwner
+import com.ericedouard.life.files.PhoneFiles
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.maclink.KeystoreSeal
 import com.ericedouard.life.onboarding.PermissionRefusals
@@ -55,6 +56,9 @@ class Store(context: Context) {
     val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), pendant::isSyncOn) { settings.phone.value }
     val outbox by lazy { Outbox(context.filesDir) }
     val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }
+    val files = PhoneFiles(
+        File(context.filesDir, "tray"), File(context.cacheDir, "files"), isUnread = { Half.Life in pairing.status.value.unread },
+    ) { pairing.load()?.pairingId }
     val shares = SharedInbox(File(context.filesDir, "shares"))
     val told = ToldStore(prefs, pairing, notices)
     val settings = SettingsStore(prefs)
@@ -79,6 +83,7 @@ class Store(context: Context) {
         notices.clear()
         computerNotice.clear()
         reads.dropOthers()
+        files.dropOthers()
     }
 
     /** Life's connector under the pairing held now; null when not paired. */
