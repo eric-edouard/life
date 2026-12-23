@@ -150,7 +150,13 @@ describe("Hey Life live words", (): void => {
         durationSeconds: SECONDS,
         models: {},
         turns: [],
-        words: [spokenWord(0, " "), greeting, book, spokenWord(1.1, ""), table],
+        words: [
+          spokenWord(0, " "),
+          greeting,
+          book,
+          spokenWord(1.1, ""),
+          table,
+        ],
       };
       const later = [book, { ...table, text: "a table" }];
       const anchored = Preview.parse(
