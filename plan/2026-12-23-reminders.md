@@ -70,6 +70,16 @@ What to get right:
 | How often | As he said. No cap | Once, unless something changed |
 | Stops | On his word, or when done | When it no longer matters |
 
+### With Settings
+
+The owner, 23 Dec: he likes the choices in Settings and wants the two to play well. They stay as they are; nothing here adds a setting. **Interruptions** says what may ring. **Automation** says what Life may work on alone. A reminder he asked for is neither: it always rings, at every level of both.
+
+- **Life's own alerts** read his Interruptions level as a fact beside the matter, and the model judges. Code enforces one thing alone: at Only what I ask, none rings (`isOnlyWhatHeAsks`), it waits in the chat. His exceptions (`interrupt`, `quiet`, `sensitive`) hold for them as for cards.
+- **"Not things like this"** writes an exception in his words, on the Interruptions page, where he can edit or remove it. No second list.
+- **The page's picture of yesterday** must include reminders and Life's own alerts, or it lies: reminders come through at every level, Life's own only where they would.
+- **The first message** makes no sound, so Interruptions doesn't stop it.
+- **"Does small tasks" needs a connected to-do app** to add things by itself (`autoAdd`). With things kept in Life, it shouldn't. To settle once reminders are in, with the settings threads.
+
 ### Not answered
 
 Life decides from his words and what it knows, and he can overrule it in words ("don't let me forget"). Examples for the model, never types in code:
