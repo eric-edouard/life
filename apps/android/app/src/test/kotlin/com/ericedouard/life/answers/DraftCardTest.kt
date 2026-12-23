@@ -167,6 +167,7 @@ class DraftCardTest {
         val chat = DraftDestination("Jonas Weber", "WhatsApp")
         assertEquals("Send to Jonas" to "To Jonas Weber on WhatsApp", chat.sendLabel to chat.sentTo)
         assertEquals("Send to group", DraftDestination("Atelier Nord", "LINE", people = 6).sendLabel)
+        assertEquals("Send to group", DraftDestination("Ana, Ben", "LINE", people = 2).sendLabel)
         assertEquals("Send to nora@example.test + 1", DraftDestination("nora@example.test", null, cc = "pierre@example.test").sendLabel)
     }
 

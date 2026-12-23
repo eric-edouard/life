@@ -1,5 +1,6 @@
-import { clock, HOUR } from "../../core/clock";
+import { HOUR } from "../../core/clock";
 import type { StoreShape } from "../../core/sqlite";
+import { readStoreStamp } from "../../core/sqlite";
 import {
   ARCHIVE,
   incomingArchived,
@@ -7,6 +8,7 @@ import {
   readArchivedMessageAt,
 } from "../archive/archived";
 import {
+  bridgeDbFile,
   BRIDGES,
   chatPicturesOf,
   ghostPicturesOf,
@@ -53,46 +55,54 @@ export function portalsOf(bridge: string, bridges = BRIDGES) {
   );
 }
 
-/** How long a bridge's portals are read whole for its open links: a list page asks one per row. */
-const PORTALS_FRESH_MS = 60_000;
-const portalReads = new Map<
-  string,
-  { at: number; rooms: Map<string, NonNullable<ChatOpenFacts["portal"]>> }
->();
+type Portals = Map<string, NonNullable<ChatOpenFacts["portal"]>>;
+/** Each bridge's portals as last read well, and its database's stamp then. */
+const portalReads = new Map<string, { stamp: string; rooms: Portals }>();
 
 /**
- * A bridged room's portal (its own id on the network, the other person's id and that ghost's identifiers), the bridge's
- * portals read whole at most once a minute; none for a room it has no portal for, or a bridge not on this Mac.
+ * A bridge's portals by room, read whole again only once its database moved (`readStoreStamp`: a list page asks one per
+ * row); none for a bridge not on this Mac. A read that fails keeps the last good rows and is tried again; undefined
+ * while there are none.
  */
-export function portalOf(
-  bridge: string,
-  room: string,
-  now = clock().getTime(),
-  bridges = BRIDGES
-) {
+function portalsByRoom(bridge: string, bridges: string): Portals | undefined {
   const key = `${bridges}/${bridge}`;
   const kept = portalReads.get(key);
-  if (kept && now - kept.at < PORTALS_FRESH_MS) {
-    return kept.rooms.get(room);
-  }
-  const rooms = new Map(portalRowsOf(bridge, bridges));
-  portalReads.set(key, { at: now, rooms });
-  return rooms.get(room);
-}
-
-/** Whether the bridge's own record names a room a group: a portal with no one other person. False for a 1:1, and for a room it has no portal for. */
-export function isPortalGroup(bridge: string, room: string, bridges = BRIDGES) {
-  const portal = portalOf(bridge, room, undefined, bridges);
-  return portal !== undefined && (portal.other ?? "") === "";
-}
-
-/** A bridge's portals by room; none from one that can't be read: its chats open at the app's root, and a page is still read. */
-function portalRowsOf(bridge: string, bridges: string) {
   try {
-    return readPortalRows(bridge, bridges);
+    const stamp = readStoreStamp(bridgeDbFile(bridge, bridges));
+    if (kept?.stamp === stamp) {
+      return kept.rooms;
+    }
+    const rooms = new Map(readPortalRows(bridge, bridges));
+    portalReads.set(key, { rooms, stamp });
+    return rooms;
   } catch {
-    return [];
+    return kept?.rooms;
   }
+}
+
+/**
+ * A bridged room's portal (its own id on the network, the other person's id and that ghost's identifiers); none for a
+ * room the bridge has no portal for, or a bridge not on this Mac or never read.
+ */
+export function portalOf(bridge: string, room: string, bridges = BRIDGES) {
+  return portalsByRoom(bridge, bridges)?.get(room);
+}
+
+/**
+ * What the bridge's own record says of a room: a group (a portal with no one other person) or a 1:1; undefined with no
+ * portal for it. A record never yet read says group: no room is a private chat on a failed read.
+ */
+export function recordedGroupOf(
+  bridge: string,
+  room: string,
+  bridges = BRIDGES
+) {
+  const rooms = portalsByRoom(bridge, bridges);
+  if (!rooms) {
+    return true;
+  }
+  const portal = rooms.get(room);
+  return portal && (portal.other ?? "") === "";
 }
 
 /** A ghost may have JSON null instead of a list. A bad field affects only this ghost's optional identifiers. */
@@ -114,38 +124,32 @@ function readPortalRows(bridge: string, bridges: string) {
   return (
     withBridgeDb(
       bridge,
-      (db) => {
-        try {
-          return db
-            .query<
-              {
-                id: string;
-                identifiers: string | null;
-                other: string | null;
-                room: string;
-              },
-              []
-            >(
-              `select p.mxid as room, p.id as id, p.other_user_id as other, g.identifiers as identifiers from portal p
+      (db) =>
+        db
+          .query<
+            {
+              id: string;
+              identifiers: string | null;
+              other: string | null;
+              room: string;
+            },
+            []
+          >(
+            `select p.mxid as room, p.id as id, p.other_user_id as other, g.identifiers as identifiers from portal p
               left join ghost g on g.id = p.other_user_id and g.bridge_id = p.bridge_id where p.mxid is not null`
-            )
-            .all()
-            .map(
-              (p) =>
-                [
-                  p.room,
-                  {
-                    id: p.id,
-                    identifiers: identifiersOf(p.identifiers),
-                    other: p.other,
-                  },
-                ] as const
-            );
-        } catch {
-          // A bridge on another schema: its chats open at the app's root.
-          return [];
-        }
-      },
+          )
+          .all()
+          .map(
+            (p) =>
+              [
+                p.room,
+                {
+                  id: p.id,
+                  identifiers: identifiersOf(p.identifiers),
+                  other: p.other,
+                },
+              ] as const
+          ),
       BRIDGE_PORTAL_FACTS_SHAPE,
       bridges
     ) ?? []
@@ -180,7 +184,7 @@ export const bridgedSource = (network: Network): Descriptor => {
       isBridgeAdded(name)
         ? [...ghostPicturesOf(name), ...chatPicturesOf(name)]
         : [],
-    isPortalGroup: (room) => isPortalGroup(name, room),
+    isPortalGroup: (room) => recordedGroupOf(name, room) === true,
     portalHandleOf: (room) => portalOf(name, room)?.other ?? undefined,
     ...(network.reach ? { reach: network.reach } : {}),
     read: (since, before) => readBridged(network, since, before),

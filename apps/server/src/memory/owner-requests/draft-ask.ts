@@ -172,7 +172,7 @@ function oneToOneNameOf(
       return party.name;
     }
   }
-  if (send.people?.(chat) !== 2) {
+  if (s.isPortalGroup?.(chat) === true || send.people?.(chat) !== 2) {
     return undefined;
   }
   const parties = events
@@ -545,12 +545,17 @@ export async function resolveDraft(
     draft,
     files.map((f) => f.sha256)
   );
+  // Kept on a group's draft only, so a phone reads any count as "Send to group": over 2 with him, or a group by its
+  // bridge's record however few are left.
   const people = chat ? (s.send.people?.(chat) ?? 0) : 0;
+  const isGroup =
+    people > 2 ||
+    (chat !== undefined && chat !== "" && s.isPortalGroup?.(chat) === true);
   const stored: StoredDraft = {
     ...fields,
     channel: s.name,
     ...(chat ? { chat } : {}),
-    ...(people > 2 ? { people } : {}),
+    ...(isGroup ? { people: Math.max(people, 1) } : {}),
     ...(files.length > 0 ? { files } : {}),
     ...(quoted ? { quoted } : {}),
     recent,

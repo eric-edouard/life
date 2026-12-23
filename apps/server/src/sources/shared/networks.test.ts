@@ -1,12 +1,12 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, cpSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { clock } from "../../core/clock";
 import { bridgedSource, portalOf } from "../bridges/bridged";
 import { imessageSource } from "../imessage/imessage-source";
+import { BRIDGES } from "../matrix/matrix-homeserver";
 import { whatsappSource } from "../whatsapp/whatsapp-source";
 import type { ChatOpenFacts, Network } from "./networks";
 import { NETWORKS, networkNamed, telegramCallOf } from "./networks";
@@ -157,7 +157,7 @@ test("chat-open-link-exact-or-root: a bridged room's portal is read from the bri
   try {
     for (const [, id] of cases) {
       const chat = `!${id}:life.local`;
-      const portal = portalOf("instagram", chat, 1, bridges);
+      const portal = portalOf("instagram", chat, bridges);
       expect(portal).toEqual({ id, identifiers: [], other: id });
       expect(
         networkNamed("instagram").chatOpenOf?.({
@@ -168,21 +168,21 @@ test("chat-open-link-exact-or-root: a bridged room's portal is read from the bri
         })
       ).toBe(`https://www.instagram.com/direct/t/${id}/`);
     }
-    expect(portalOf("instagram", "!a:life.local", 1, bridges)).toEqual({
+    expect(portalOf("instagram", "!a:life.local", bridges)).toEqual({
       id: "340282",
       identifiers: ["instagram:mai.t"],
       other: "17841",
     });
-    expect(portalOf("instagram", "!g:life.local", 2, bridges)).toEqual({
+    expect(portalOf("instagram", "!g:life.local", bridges)).toEqual({
       id: "340283",
       identifiers: [],
       other: null,
     });
-    expect(
-      portalOf("instagram", "!none:life.local", 3, bridges)
-    ).toBeUndefined();
-    // Read now, so the source answers from these portals: a 1:1 names the other person, a group no one.
-    portalOf("instagram", "", clock().getTime(), bridges);
+    expect(portalOf("instagram", "!none:life.local", bridges)).toBeUndefined();
+    // The source reads Life's own bridges folder: a 1:1 names the other person, a group no one.
+    cpSync(join(bridges, "instagram"), join(BRIDGES, "instagram"), {
+      recursive: true,
+    });
     const { portalHandleOf } = bridgedSource(networkNamed("instagram"));
     expect(
       ["!a:life.local", "!g:life.local", "!none:life.local"].map((room) =>
@@ -195,7 +195,7 @@ test("chat-open-link-exact-or-root: a bridged room's portal is read from the bri
       join(bridges, "line", "line.db"),
       "not a database".repeat(99)
     );
-    expect(portalOf("line", "!a:life.local", 1, bridges)).toBeUndefined();
+    expect(portalOf("line", "!a:life.local", bridges)).toBeUndefined();
   } finally {
     rmSync(bridges, { force: true, recursive: true });
   }

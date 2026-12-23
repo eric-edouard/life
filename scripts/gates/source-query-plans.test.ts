@@ -125,8 +125,10 @@ const READ_PATHS: Record<
   ownAccounts: "plan",
   photos: "plan",
   pictures: "plan",
+  isPortalGroup:
+    "no: the bridge's own portals, read whole once its database moved",
   portalHandleOf:
-    "no: the bridge's own portals, read whole at most once a minute",
+    "no: the bridge's own portals, read whole once its database moved",
   proveAutomation: "no: Messages.app automation, on his tap",
   reach: "no: pure, handles from a directory entry",
   read: "plan",

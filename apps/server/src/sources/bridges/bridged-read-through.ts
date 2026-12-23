@@ -10,7 +10,7 @@ import { NO_NETWORK_MARKS } from "../../wire/chat-message";
 import { archivedMessageId } from "../archive/archived";
 import { BRIDGES, withHomeserver } from "../matrix/matrix-homeserver";
 import { isBridgeAdded } from "../matrix/matrix-login";
-import { portalOf } from "./bridged";
+import { recordedGroupOf } from "./bridged";
 import { bridgeContextOf } from "./bridged-copy";
 import { bridgedHandleOf } from "./bridged-details";
 
@@ -93,9 +93,9 @@ export function isBridgedGroup(
   members: readonly string[],
   bridges = BRIDGES
 ) {
-  const portal = portalOf(bridge, chat, undefined, bridges);
-  if (portal !== undefined) {
-    return (portal.other ?? "") === "";
+  const recorded = recordedGroupOf(bridge, chat, bridges);
+  if (recorded !== undefined) {
+    return recorded;
   }
   const [only, ...others] = members;
   if (only === undefined || others.length > 0) {
