@@ -69,7 +69,7 @@ fun PendantSheet(
         }
         return
     }
-    if (status.catchUp != null && OmiFirmware.freesOnDelivery(status.omi.firmware)) {
+    if (status.catchUp != null && store.kind == PendantKind.Omi && OmiFirmware.freesOnDelivery(status.omi.firmware)) {
         BasicText(
             "This Omi erases audio as it sends it. Keep it near your phone, with the phone on, until this ends.", style = small(brand.muted),
         )

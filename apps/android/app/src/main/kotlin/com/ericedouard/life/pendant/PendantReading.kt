@@ -148,7 +148,7 @@ sealed class PendantProblem(val means: String, val todo: String, val fix: Pendan
             CopyFailure.StorageNotReady -> "Turn the Omi off and on."
             CopyFailure.PhoneFull, CopyFailure.CantSave -> "Free some space on this phone."
             is CopyFailure.TooOld -> "Update it with Life on an iPhone, then try again."
-            CopyFailure.Interrupted -> "Keep your pendant close and try again."
+            CopyFailure.Interrupted -> "Keep your pendant close and try again. If it stops each time, restart it."
         },
         when (failure) {
             CopyFailure.PhoneFull, CopyFailure.CantSave -> PendantFix.FreeSpace

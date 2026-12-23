@@ -13,7 +13,7 @@ enum class PendantAlert(val title: String, val body: String) {
     StorageNotReady("Your Omi may not be recording", "Its storage didn’t answer. Turn the Omi off and on."),
     NoContact("No sync with your Pendant for a day", "Open Life near your Pendant so it can sync."),
     BatteryLow("Pendant battery low", "Charge it soon. It stops recording when the battery runs out."),
-    Disconnected("Pendant not answering", "If it’s with you, turn it off and on. If not, bring it near your phone."),
+    Disconnected("Pendant not answering", "Bring it near your phone."),
     Reconnected("Pendant reconnected", "It had nothing new to copy."),
 }
 
@@ -37,6 +37,7 @@ class PendantAlerts(
     private val prefs: SharedPreferences,
     private val notices: PendantNotices,
     private val isSyncOn: () -> Boolean,
+    private val kind: () -> PendantKind,
     private val now: () -> Long = System::currentTimeMillis,
     private val settings: () -> PhoneSettings,
 ) {
@@ -48,7 +49,7 @@ class PendantAlerts(
         get() = prefs.getStringSet("pendantTold", null).orEmpty()
         set(value) = prefs.edit(commit = true) { putStringSet("pendantTold", value) }
 
-    /** The contact the day without one counts from; 0 before any. */
+    /** What the day without a copy counts from: the last one, or its first answer; 0 before any. */
     private var contactAt: Long
         get() = prefs.getLong("pendantContactAt", 0)
         set(value) = prefs.edit(commit = true) { putLong("pendantContactAt", value) }
@@ -61,21 +62,15 @@ class PendantAlerts(
     /** Since when the phone waits for it to connect; null when it doesn't. Never kept: a phone that restarted isn't looking yet. */
     private var lookingSince: Long? = null
 
-    /** Links in a row whose storage didn't answer. */
+    /** Links whose storage didn't answer, since the last time anything was copied. */
     private var storageFailures = 0
 
-    /** The pendant answers, with `left` records still on it. */
+    /** The pendant answers, with `left` records still on it. That says nothing yet of whether they can be read (`copied`): it only
+     * begins the first day. */
     @Synchronized fun answered(left: Long) {
         if (!mayTell()) return
-        val sinceContact = now() - contactAt
-        if (sinceContact >= CONTACT_STEP_MILLIS || sinceContact < 0) {
-            contactAt = now()
-            clear(PendantAlert.NoContact)
-            notices.schedule(PendantAlert.NoContact, NO_CONTACT_MILLIS)
-        }
+        if (contactAt == 0L) beginDay()
         if (!isMet) isMet = true
-        storageFailures = 0
-        clearIfTold(PendantAlert.StorageNotReady)
         if (PendantAlert.Disconnected.name !in told) return
         clear(PendantAlert.Disconnected)
         // News, not a problem: nothing clears it but the next loss, or the end of the copy it speaks of.
@@ -83,6 +78,20 @@ class PendantAlerts(
             told += PendantAlert.Reconnected.name
             notices.post(PendantAlert.Reconnected, "Copying what it recorded meanwhile.")
         } else notices.post(PendantAlert.Reconnected)
+    }
+
+    /** Some of its records were stored here and freed there, or it has none left: it can be read. */
+    @Synchronized fun copied() {
+        if (!mayTell()) return
+        if (now() - contactAt !in 0 until CONTACT_STEP_MILLIS) beginDay()
+        storageFailures = 0
+        clearIfTold(PendantAlert.StorageNotReady)
+    }
+
+    private fun beginDay() {
+        contactAt = now()
+        clear(PendantAlert.NoContact)
+        notices.schedule(PendantAlert.NoContact, NO_CONTACT_MILLIS)
     }
 
     /** A copy ended, whole or not. */
@@ -93,10 +102,10 @@ class PendantAlerts(
     /** It connected, and its storage didn't answer: just after a start its card may still be mounting, so said when it lasts. */
     @Synchronized fun storageNotReady() {
         if (++storageFailures < STORAGE_FAILURES) return
-        settle(PendantAlert.StorageNotReady, isActive = true, isOver = false)
-        // It is here, and this is what is wrong with it.
+        // It is here, and this is what is wrong with it. A day without a copy that ends after this was said is said too, and stays.
         clearIfTold(PendantAlert.Disconnected)
-        clearIfTold(PendantAlert.NoContact)
+        if (PendantAlert.StorageNotReady.name !in told) clearIfTold(PendantAlert.NoContact)
+        settle(PendantAlert.StorageNotReady, isActive = true, isOver = false)
     }
 
     /** `connect` waits for the pendant: 10 minutes of that is a pendant that doesn't answer. The phone's own pauses, a
@@ -172,7 +181,11 @@ class PendantAlerts(
             else -> false
         }
         // Its storage answers nothing: what it recorded since may not be on it.
-        val body = if (PendantAlert.StorageNotReady.name in told) PendantAlert.StorageNotReady.body else alert.body
+        val body = when {
+            PendantAlert.StorageNotReady.name in told -> PendantAlert.StorageNotReady.body
+            alert == PendantAlert.Disconnected -> "${alert.body} If it’s with you already: ${kind().restart}"
+            else -> alert.body
+        }
         if (isTrue) settle(alert, isActive = true, isOver = false, body)
     }
 
@@ -221,7 +234,7 @@ class PendantAlerts(
         const val DISCONNECTED_MILLIS = 10 * 60_000L
         const val NO_CONTACT_MILLIS = 24 * 3_600_000L
 
-        /** The day without contact is counted anew at most this often, so it may end this much early. */
+        /** The day without a copy is counted anew at most this often, so it may end this much early. */
         const val CONTACT_STEP_MILLIS = 15 * 60_000L
     }
 }

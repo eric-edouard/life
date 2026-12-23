@@ -77,7 +77,9 @@ class GattLink private constructor(private val gatt: BluetoothGatt, private val 
                 // A random static address. The stack must be told: it may have forgotten the device since.
                 PendantKind.Omi -> adapter.getRemoteLeDevice(address, BluetoothDevice.ADDRESS_TYPE_RANDOM)
                 // It answers only a phone it is bonded with, whose stack knows its address.
-                PendantKind.Limitless -> adapter.bondedDevices.firstOrNull { it.address.equals(address, ignoreCase = true) } ?: throw BondLost()
+                PendantKind.Limitless -> adapter.bondedDevices.firstOrNull { it.address.equals(address, ignoreCase = true) }
+                    // Going off, Bluetooth lists no bond at all: that is no bond lost.
+                    ?: throw if (adapter.isEnabled) BondLost() else LinkLost()
             }
             val events = GattEvents(REPLY_MILLIS)
             val gatt = device.connectGatt(context, true, Callback(events, onConnected), BluetoothDevice.TRANSPORT_LE)
