@@ -496,11 +496,9 @@ test("a draft to someone Life only guesses says so with no guess asked beside it
 });
 
 test("a mail draft names who holds its one address, beside `networkIdentity`, and no one when unsure", () => {
-  interface Card {
+  interface Card extends NetworkIdentified {
     confirm: Card[];
     draft?: { cc?: string; channel: string; to: string };
-    mailParty?: { ref: string };
-    networkIdentity?: NetworkIdentity | null;
     ref: string;
   }
   const holders: Record<string, string[]> = {
