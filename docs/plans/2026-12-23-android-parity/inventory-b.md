@@ -204,7 +204,7 @@ macOS only, on iPhone and Android alike.
 | B137 | Agent programs update by themselves | `Life/Settings/UpdatesPage.swift` | `agentService.autoUpdateProviders` | missing | Switch | none |
 | B138 | An update waits in the Inbox and counts in its badge | `Life/Settings/HostUpdateRow.swift`, `Kit/LifeReadState/HostUpdates.swift` | `GET /host-update` | missing | Same (Inbox: area A) | none |
 | B139 | A phone too old or too new for the computer is told which one to update first | `Kit/LifeTransport/PhoneVersionFit.swift`, `Life/Settings/UpdatesPage.swift` | `Life-Protocol` header | missing: an incompatible Life just fails | Port `PhoneVersionFit` | none: the range is platform-neutral |
-| B140 | A new phone build is offered, and its button opens where to get it | `Life/Settings/UpdatesPage.swift`, `Kit/LifeTransport/PhoneVersionFit.swift` | `Life-Pilot-Build` header | missing | Play in-app updates, or the APK channel chosen | Yes: `pilot-build.ts` reads `pilot-ios.json`; an Android channel, and a header or field that names the platform, don't exist |
+| B140 | A new phone build is offered, and its button opens where to get it | `Life/Settings/UpdatesPage.swift`, `Kit/LifeTransport/PhoneVersionFit.swift` | `Life-Pilot-Build` header | present: the computer passes the version, the browser downloads the file | `update/NewVersion.kt` | `GET /host-update?phone=android` |
 
 ## Backup and export
 
