@@ -57,6 +57,8 @@ export interface SourcesRead {
   now: Date;
   screen?: { devices: number; ms: number };
   speech?: { conversations: number; ms: number };
+  /** Whether Life's last read of the voice server worked: then one health check it missed is a busy computer. */
+  isVoiceRead?: boolean;
   /** The sources whose count failed: whether Life holds anything of them is not known. */
   uncounted?: readonly string[];
   transcriber: "hybrid" | "local" | "mai";
@@ -438,7 +440,16 @@ function pendantStateOf(one: One, speech: Integration | undefined): State {
       action: page("Connect a phone", "pair"),
     };
   }
-  if (speech?.state === "broken") {
+  const isSpeechBroken = speech?.state === "broken";
+  if (isSpeechBroken && r.isVoiceRead === true && i.state !== "broken") {
+    return {
+      action: null,
+      health: "unknown",
+      line: "Slow to answer",
+      status: "Speech to text is slow to answer. Recordings wait safely.",
+    };
+  }
+  if (isSpeechBroken && r.isVoiceRead !== true) {
     return {
       action: tryAgain(PARTS.speech(r.host)),
       health: "broken",
@@ -690,7 +701,9 @@ export function sourceNodesOf(
     const isReading =
       !IMPORTED.has(id) &&
       !r.hidden.includes(id) &&
-      (state.health === "ok" || state.health === "broken");
+      (state.health === "ok" ||
+        state.health === "broken" ||
+        (id === "voice" && state.health === "unknown"));
     return [
       overviewNodeOf({
         ...base,

@@ -330,6 +330,20 @@ export async function stageWhatsApp(app: string) {
   await rm(source, { force: true, recursive: true });
 }
 
+/** `life-screen.exe` beside `life.exe`, from its pinned toolchain and `Cargo.lock` (apps/windows-screen). It builds on
+ * Windows alone: a package made elsewhere has none, and its phone says so. */
+async function stageScreen(app: string) {
+  const cwd = join(ROOT, "apps", "windows-screen");
+  await execOk(["cargo", "build", "--release", "--locked"], {
+    cwd,
+    timeout: 900_000,
+  });
+  await copyFile(
+    join(cwd, "target", "release", "life-screen.exe"),
+    join(app, "life-screen.exe")
+  );
+}
+
 async function build(version: string) {
   // Bun skips foreign optional dependencies on a normal Mac install. A bundle
   // without the Windows binding would install but leave phone pairing unusable.
@@ -386,7 +400,7 @@ async function build(version: string) {
   );
   if (!isWindows) {
     console.log(
-      "windows: built off Windows, so this life.exe gets no icon or version metadata (Setup.exe's icon comes from vpk)"
+      "windows: built off Windows, so this life.exe gets no icon or version metadata (Setup.exe's icon comes from vpk), and no life-screen.exe: a phone can't see this computer's screen"
     );
   }
   if (!feed) {
@@ -413,6 +427,7 @@ async function build(version: string) {
     join(ROOT, "licenses", "Apache-2.0.txt"),
     join(APP, "licenses", "Apache-2.0.txt")
   );
+  await copyFile(join(ROOT, "NOTICE"), join(APP, "licenses", "NOTICE"));
   await copyWindowsT3(process.env.LIFE_WINDOWS_T3_BUNDLE, join(APP, "t3"));
   const resticDest = resticBinaryPath(APP, "win32");
   const bin = dirname(resticDest);
@@ -429,6 +444,9 @@ async function build(version: string) {
     await execOk([TAR, "-xf", uv, "-C", APP, "uv.exe"], { timeout: 300_000 });
   }
   await stageWhatsApp(APP);
+  if (isWindows) {
+    await stageScreen(APP);
+  }
   await buildServer(join(APP, "resources", "voice-server"));
 
   if (!existsSync(VPK)) {

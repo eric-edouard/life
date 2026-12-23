@@ -22,12 +22,12 @@ struct ComputerScreenNotice: View {
                 let words = Self.words(phase)
                 VStack(spacing: Metrics.Spacing.s) {
                     Text(words.title).font(.header).foregroundStyle(Palette.fg)
-                    if let line = failure ?? words.line {
+                    if let line = failure ?? (needsHim ? "Unlock it at the computer to see its screen." : words.line) {
                         Text(line).font(.body15).foregroundStyle(Palette.muted)
                     }
                 }
                 .multilineTextAlignment(.center)
-                if phase == .ended(.locked), canUnlock {
+                if phase == .ended(.locked), !needsHim {
                     Button("Unlock", action: unlock)
                         .buttonStyle(.pill(.filled, isBusy: isUnlocking))
                         .accessibilityIdentifier(AID.computerScreenUnlock)
@@ -41,6 +41,9 @@ struct ComputerScreenNotice: View {
         .frame(maxWidth: Metrics.cardReadingWidth)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+
+    /// Locked, and not to be unlocked from here: a Windows computer, or a Mac where that is off.
+    private var needsHim: Bool { phase == .ended(.locked) && !canUnlock }
 
     /// Unlock from iPhone is on and set up with this phone (`HostUnlockRows`).
     private var canUnlock: Bool {
@@ -83,7 +86,11 @@ struct ComputerScreenNotice: View {
                 )
             case .revoked: ("This iPhone is no longer paired", "Pair it again from your computer.")
             case .stopped: ("Stopped on your computer", nil)
-            case .unsupported: ("This computer can’t show its screen yet", nil)
+            case .unsupported:
+                (
+                    "This computer can’t show its screen",
+                    "A Windows computer needs graphics that can make HEVC video. Try its newest graphics driver."
+                )
             }
         }
     }

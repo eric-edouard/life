@@ -1,5 +1,6 @@
 import { clock } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
+import { readPreferences } from "../../core/settings";
 import type { MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
 import { goalsOf } from "../../records/owner-text";
@@ -16,7 +17,7 @@ import { rankContextOf, rankedMattersOf } from "../lookups/read-open-items";
 import type { AgentHold, StandingAgent } from "../matters/held-matters";
 import { isHeldOf, selectWorkerOf } from "../matters/held-matters";
 import { matterOverridesNow } from "../matters/instructions";
-import { nextLookOfMatter } from "../matters/matter-attention";
+import { nextLookOfMatter, workLevelOf } from "../matters/matter-attention";
 import { isMoveEndBack } from "../matters/matter-controls";
 import type { GateMatter } from "../matters/matter-delivery";
 import { askLookOf, readGateMatters } from "../matters/matter-delivery";
@@ -473,7 +474,15 @@ export async function readMattersForAutomaticAssignment(
   const waiting = waitingIdsOf(stored, clock());
   const owned = ownerHeldIdsOf(stored);
   const hidden = ids(
-    ranked.filter(isMoveHiddenOf(moveGateNow(stored, dayNow())))
+    ranked.filter(
+      isMoveHiddenOf(
+        moveGateNow(
+          stored,
+          dayNow(),
+          workLevelOf(readPreferences().minInterruptImpact)
+        )
+      )
+    )
   );
   return {
     facts: {

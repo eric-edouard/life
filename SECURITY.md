@@ -343,7 +343,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   connector (`connector.off: true`).
 - To his own paired iPhone, over that same encrypted link alone, only while he has it open there: his computer's screen
   (`GET /computer-screen`, `host/http/computer-screen-routes.ts`; below). Nobody else gets it, and nothing keeps it. Off:
-  close it, Stop in the menu bar, or turn off Screen Recording for Life in System Settings.
+  close it, Stop in the menu bar (on Windows, on the iPhone icon by the clock), or turn off Screen Recording for Life in
+  System Settings (Windows has no such switch).
 - For the web address (`host/http/web-address.ts`), from the first phone pairing on, with the connector on; off with
   the connector (`connector.off: true`):
   - to the web relay (`relay.hostedbyme.app`, run by Life's developer, through the iroh relay above): this Mac's id, its
@@ -623,7 +624,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   phone, ids only (his yes of 28 Nov 2026; `apps/push-relay/push.ts`): a push kind from a fixed list (a new card, an appointment
   added to his calendar, a voice ask heard, answered or failed, cards gone from his inbox, the
   Pendant's audio waiting or processed, a new Life for his computer ready to install: its kind alone, never the version,
-  off with `updateChecks`), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
+  off with `updateChecks`; under his Only what I ask neither the appointment nor the update is pushed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
   key that never leaves the Mac. Never a word of his or Life's, a ref, a name, a title or a count, and no badge: the
   phone counts its inbox itself. An alert's words are fixed per kind ("Life needs your answer", "Added to your calendar", "Life heard
   you"…), the same for everyone, written where it is sent (`apps/push-relay/apns-request.ts`); his phone then reads the card or the
@@ -784,6 +785,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   sign with Stop is in the menu bar for exactly as long. Screen, taps and words are never stored, logged or shown to a model: one
   `owner-changes.jsonl` line says when and how long. An agent on a full turn already runs as him on this Mac, so Life.app's
   two grants may reach what it starts: it can do whatever those permissions allow, with or without this.
+  On Windows (`life-screen.exe` beside `life.exe`, `apps/windows-screen`) no grant exists to ask for: any program of his may
+  read the screen and send input, Life's only to his phone, while he watches. Windows draws its own capture border around
+  the display for as long, beside Life's icon with Stop. It drops input for an app running as administrator and for its
+  own administrator prompt, and Life asks for no way around that. A locked session, or one Windows does not answer for, is neither shown nor touched.
 - The connector's `save_owner_words_to_memory` appends his verbatim words to the memory. Only the owner's token may call it (an agent's is
   refused), but a page or message a chat client reads could steer it into calling it. The worst case is a wrong fact in
   the memory, undone by a correction.

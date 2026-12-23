@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import { repoFiles } from "@life/server/src/core/git";
 import { PI_FLASH } from "@life/server/src/core/model-selection";
@@ -37,6 +38,7 @@ import { testWorkspace } from "../shared/test-workspace";
 // - Category B (derived SQLite user_version bumps): stale stores auto-rebuild cleanly -> passes with zero ceremony.
 // - Category C/D (breaking durable-shape changes without a forward migration step): fails loudly with one unified directive.
 
+const EVERYTHING = { preferences: { minInterruptImpact: "low" } };
 const FIXTURE_DIR = join(LIFE_CODE_DIR, "fixtures/migrations/v0.14");
 
 const FrozenRecordsFixture = z.object({
@@ -240,14 +242,15 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     // The pacing numbers retired after v0.14 leave through the settings converter; everything else is as frozen.
     using numbers = testWorkspace();
     const numbersPath = join(numbers.path, "settings.json");
-    writeFileSync(
-      numbersPath,
-      JSON.stringify(fixture.settings.withOptionalFields)
-    );
-    expect(migrateSettingsFile(numbersPath, numbers.path).changed).toBe(true);
-    const withOptionalFields = z
-      .record(z.string(), z.unknown())
-      .parse(JSON.parse(readFileSync(numbersPath, "utf8")));
+    /** `frozen` as the settings converter leaves it on disk. */
+    const convertedOf = (frozen: unknown) => {
+      writeFileSync(numbersPath, JSON.stringify(frozen));
+      expect(migrateSettingsFile(numbersPath, numbers.path).changed).toBe(true);
+      return z
+        .record(z.string(), z.unknown())
+        .parse(JSON.parse(readFileSync(numbersPath, "utf8")));
+    };
+    const withOptionalFields = convertedOf(fixture.settings.withOptionalFields);
     expect(
       checkFrozenRecord(
         "v0.14:settings.json(optional)",
@@ -294,7 +297,8 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       const problem = checkFrozenRecord(
         `v0.14:settings.json(variant:${idx})`,
         Settings,
-        variant
+        // "Everything" (`low`), retired on 22 Dec 2026, is the one choice that converts.
+        isDeepStrictEqual(variant, EVERYTHING) ? convertedOf(variant) : variant
       );
       expect(problem).toBeUndefined();
     }

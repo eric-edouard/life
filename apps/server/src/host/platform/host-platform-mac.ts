@@ -1,7 +1,7 @@
-import { resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import type { LifeCommand } from "../../core/life-processes";
-import { isMac } from "../../core/platform";
+import { isMac, permissionsHelperPath } from "../../core/platform";
 import { exec, execOk } from "../../core/proc";
 import { keepAppsOpen } from "./archive-mac";
 import { macCloudFolders } from "./backup-mac";
@@ -14,6 +14,7 @@ import type { HostPlatform } from "./host-platform-contract";
 import { MAC_JOBS } from "./launchd-mac";
 import { showAccessStepOnMac } from "./mac-access";
 import { MAC_POWER } from "./power-mac";
+import { readIsLocked } from "./unlock-mac";
 
 const SETUP_LINK = "life-setup";
 
@@ -42,7 +43,6 @@ export const MAC_HOST: HostPlatform = {
   importsRecordings: true,
   phoneNeedsReachableAddress: false,
   runsEmbedder: true,
-  showsScreenToPhone: true,
   signsInToSites: true,
   // A checkout on Linux takes this host too.
   unlocksFromPhone: isMac,
@@ -70,6 +70,7 @@ export const MAC_HOST: HostPlatform = {
   },
   readClipboard: () => execOk(["pbpaste"]),
   readComputer: readComputerOnMac,
+  readIsLocked,
   resources: (helpers) => resolve(helpers, "..", "Resources"),
   resticPlatform: "darwin",
   runChild: (binary, args, env) => {
@@ -81,6 +82,13 @@ export const MAC_HOST: HostPlatform = {
     return Promise.resolve(1);
   },
   sampleResources: true,
+  // Beside the permissions helper in Life.app; none outside it.
+  screenHelper: () => {
+    const helper = permissionsHelperPath();
+    return helper === undefined
+      ? undefined
+      : join(dirname(helper), "life-screen");
+  },
   sectionTitle: (_id, title) => title,
   setTerminalEcho: (isOn: boolean): void => {
     Bun.spawnSync(["stty", isOn ? "echo" : "-echo"], { stdin: "inherit" });

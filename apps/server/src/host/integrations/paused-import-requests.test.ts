@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { DEVELOPER_CONTACT } from "../../core/life-names";
+import { setSettings } from "../../core/settings";
+import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { offerPausedImportReports } from "./paused-import-requests";
 import type { PausedImport } from "./paused-imports";
@@ -78,6 +81,38 @@ describe("offerPausedImportReports", () => {
     // Second pass with same digest creates nothing more.
     const second = await offerPausedImportReports(deps);
     expect(second).toEqual([]);
+  });
+
+  test("only-what-i-ask: the card waits quietly in Life, and notifies at any other level", async () => {
+    const delivered = async (digest: string) => {
+      // Its last card there would hold the next one back.
+      rmSync(OWNER_REQUESTS, { force: true });
+      const [id] = await offerPausedImportReports({
+        mailSource: () => ({
+          name: "gmail",
+          send: { block: () => Promise.resolve(undefined) },
+        }),
+        now: () => NOW,
+        offeredFile: tempOffered(),
+        ownAddresses: () => Promise.resolve(["owner@example.com"]),
+        paused: () => Promise.resolve([{ ...PAUSED, digest }]),
+        readChat: fakeResolve,
+      });
+      const card = agentQuestionsNow(NOW).find((c) => c.id === id);
+      expect(card?.state).toBe("open");
+      return card && deliveryOf(card, NOW);
+    };
+    try {
+      setSettings({ preferences: { minInterruptImpact: "asked" } });
+      expect(await delivered("abc123def457")).toEqual({
+        silent: true,
+        state: "delivered",
+      });
+      setSettings({ preferences: { minInterruptImpact: "high" } });
+      expect(await delivered("abc123def458")).toEqual({ state: "delivered" });
+    } finally {
+      setSettings({ preferences: {} });
+    }
   });
 
   test("skips cleanly when no mail sending source is enabled", async () => {

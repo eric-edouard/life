@@ -71,6 +71,7 @@ const well: OverviewReads = {
     ]),
   jobs: () =>
     Promise.resolve({
+      isVoiceRead: true,
       nights: { failedAt: null, nextAt: ago(-9), okAt: ago(7) },
       phone: null,
       watcher: "ok",
@@ -170,6 +171,34 @@ test("two broken nodes: counted, both red, the first one named", async () => {
     healthOf(o, "agents"),
     healthOf(o, "backup"),
   ]).toEqual(["2 things need you", "agents", "broken", "broken"]);
+});
+
+test("one health check the voice server missed is not a stop while Life still reads from it", async () => {
+  const row = (id: string, state: "broken" | "working") => ({
+    group: "voice" as const,
+    icon: "voice",
+    id,
+    name: "Voice",
+    privacy: "",
+    requirements: [],
+    source: "voice",
+    state,
+    value: { answer: "", ask: "" },
+  });
+  const nights = { failedAt: null, nextAt: ago(-9), okAt: ago(7) };
+  const seen = async (isVoiceRead: boolean) => {
+    const o = await read({
+      integrations: () =>
+        Promise.resolve([row("pendant", "working"), row("voice", "broken")]),
+      jobs: () =>
+        Promise.resolve({ isVoiceRead, nights, phone: null, watcher: "ok" }),
+    });
+    return [healthOf(o, "voice"), o.needsHim];
+  };
+  expect([await seen(true), await seen(false)]).toEqual([
+    ["unknown", null],
+    ["broken", "voice"],
+  ]);
 });
 
 test("with the pendant off, a watcher that doesn't run has stopped", () => {

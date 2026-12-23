@@ -6,6 +6,7 @@ import { appendJsonl } from "../../core/jsonl";
 import { LIFE_ASKER, OWNER_ASKER } from "../../core/life-names";
 import { log } from "../../core/log";
 import { notDone } from "../../core/refused";
+import { isOnlyWhatHeAsks } from "../../core/settings";
 import type { Cursor, StoredDraft } from "../asks/draft";
 import { isNewMessageDraft } from "../asks/draft";
 import { signInNeedOf } from "../asks/needs";
@@ -14,6 +15,7 @@ import {
   readRequestRefsProblem,
   readsOnce,
 } from "../lookups/find-refs";
+import { effectOf } from "../matters/instructions";
 import {
   isAwaitingHisWord,
   matterOfSteps,
@@ -42,6 +44,7 @@ import {
   optionProblemsOf,
   outgoingProblemOf,
   pageHintOf,
+  requestInstructionsOf,
   requestSubmissionProblemsOf,
   timeAndQuestionProblemsOf,
 } from "../owner-requests/owner-request-problems";
@@ -419,6 +422,11 @@ async function submitRequestForOwner(
     typed,
     verifiesOwner,
   });
+  if (ask.answersAsk !== undefined && assignment === undefined) {
+    throw notDone(
+      "`answersAsk` is for an agent's card on work he handed it; leave it out."
+    );
+  }
   // A step no open matter holds would never be listed: refused, so no question goes unseen. A matter's own id rides on
   // its newest step: a step outlives a re-group, a matter id doesn't.
   const reads = readsOnce();
@@ -492,6 +500,19 @@ async function submitRequestForOwner(
   const { instructions = [], sourceVersions } = await checkAgent(draft);
   warnIfRecentOwnerMail(asker, ask, now, typed, acknowledgeRecentMail);
   const shown = { shown: requestShownOf(ask, draft) };
+  const isAgentsUnderOnlyAsked = assignment !== undefined && isOnlyWhatHeAsks();
+  // No gate reads Life's own card or a paired agent's (its Face ID check aside: its caller waits for it): nothing here
+  // shows he asked for it, so only his `interrupt` lets it push.
+  const isUnasked =
+    assignment === undefined &&
+    asker !== OWNER_ASKER &&
+    !verifiesOwner &&
+    isOnlyWhatHeAsks() &&
+    effectOf(
+      requestInstructionsOf({ draft, matter: matter?.id }, now),
+      "interrupt",
+      "quiet"
+    ) !== true;
   const id = newId("dec");
   const { draft: _asked, ...given } = ask; // Stored as Life resolved it.
   // The contest, the claim and the write in one turn across processes, the cards read again in it: a card it
@@ -549,11 +570,13 @@ async function submitRequestForOwner(
           schemaVersion: OWNER_REQUESTS_VERSION,
         },
         // His typed card is never pushed nor in his inbox: delivered silently in its own append, so no reader ever sees it undelivered.
-        // So is the main session's card it sends at once on his ask (`silent`): he is in the conversation.
-        // A Face ID check (`verifiesOwner`) delivers immediately (not silent) so it pushes while the caller waits in-turn.
-        ...(typed || silent
+        // So is the main session's card it sends at once on his ask (`silent`): he is in the conversation; and, under
+        // his Only what I ask, one that is no agent's of Life (`isUnasked`): it waits quietly in Life.
+        // A Face ID check (`verifiesOwner`) delivers immediately (not silent) so it pushes while the caller waits in-turn;
+        // an agent's under his Only what I ask is the gate's, like its other cards.
+        ...(typed || silent || isUnasked
           ? [silentDeliveryOf(id, at)]
-          : verifiesOwner
+          : verifiesOwner && !isAgentsUnderOnlyAsked
             ? [faceIdDeliveryOf(id, at, faceIdHeldUntil)]
             : revisionDeliveryOf(revised, id, now)),
       ]);
@@ -601,7 +624,7 @@ const askContestOf = (
       }
     : contestOfAskIn(cards, ask, asker, draft, isSendingOf, now);
 
-/** The silent delivery of his typed card `id`, at its ask (`at`). */
+/** The silent delivery of card `id`, at its ask (`at`): in Life, never pushed. */
 const silentDeliveryOf = (id: string, at: string): Delivered => ({
   at,
   id,

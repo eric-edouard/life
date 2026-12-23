@@ -1,9 +1,9 @@
 {
-  "codeSha256": "3e94420bc296cac201ae6cc3c4962abde365f2555030d971685668682bc98c52",
+  "codeSha256": "784bdda1d2b4219d0b4019d6b40d70daf1b57a7fdfb79faa1d32997e1b134620",
   "engine": "claude",
   "file": "owner-request-self-check.v2.md",
   "mode": "live",
-  "model": "sonnet",
+  "model": "haiku",
   "outcomes": [
     {
       "id": "q4-self-check-checks-before-asking",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/owner-request-self-check.calls.json",
-  "outputsSha256": "c41cd7349cebead69f513ad3098460cf0643a9780a0fc0621ace944e3787be6f",
+  "outputsSha256": "1d19b5bccfe53ce8cb0a98ea542bb04615d07570ef7242ff893a08a1f936489f",
   "promptSha256": "f419b3fee68fe03438c655712a64a07fb4f1615ee6b38dab35beedd15bd144c4",
   "realCalls": 2
 }

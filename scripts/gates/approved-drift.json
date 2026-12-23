@@ -3427,5 +3427,21 @@
     "before": ["sha256:0adc3ca6c559b557"],
     "key": "prompt:prompts/memory-voice-naming.v5.md",
     "ruling": "Owner approved on 22 Dec 2026 (\"yes\" to the four-part voice naming plan, plan/2026-12-22-voice-naming-sure.md): the model judges its own confidence, and is told the recorder splits one person into several voices."
+  },
+  {
+    "after": null,
+    "before": ["[\"low\",\"medium\",\"high\"]"],
+    "key": "const:IMPACTS",
+    "ruling": "The owner's pick of 22 Dec 2026, three interruption choices (`asked` Only what I ask, `high` Urgent only, `medium` Life decides; plan/2026-12-22-visual-settings.md, PR 1): the level is no longer an impact, so no list ranks the two together (`isBelow`)."
+  },
+  {
+    "after": [
+      "[\"offer\",\"private\",\"high-impact\",\"low-impact\",\"direct\",\"no-direct\",\"interrupt\",\"quiet\"]"
+    ],
+    "before": [
+      "[\"offer\",\"private\",\"high-impact\",\"low-impact\",\"direct\",\"no-direct\"]"
+    ],
+    "key": "const:MATTER_OVERRIDES",
+    "ruling": "The owner's pick of 22 Dec 2026, three interruption choices (`asked` Only what I ask, `high` Urgent only, `medium` Life decides; plan/2026-12-22-visual-settings.md, PR 1): under Only what I ask a matter his `interrupt` covers is one he asked to hear of."
   }
 ]
