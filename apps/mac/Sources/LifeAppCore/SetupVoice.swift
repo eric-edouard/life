@@ -153,18 +153,8 @@ public final class SetupVoice {
     /// One `life voice` command's answer, or nil when it failed or took longer than `limit`: then its process is ended.
     private func readAnswer<T: Decodable>(_ args: [String], limit: Duration, as type: T.Type) async -> T? {
         var lines: [String] = []
-        let command = Task { await host.stream(args) { lines.append($0) } }
-        let deadline = Task {
-            do { try await host.sleep(limit) } catch { return }
-            command.cancel()
-        }
-        defer { deadline.cancel() }
-        let code = await withTaskCancellationHandler {
-            await command.value
-        } onCancel: {
-            command.cancel()
-        }
-        guard !command.isCancelled,
+        let code = await host.within(limit) { [host] in await host.stream(args) { lines.append($0) } }
+        guard let code,
             case .success(let answer) =
                 HelperRead.parse(type, code: code, out: lines.joined(separator: "\n"))
         else { return nil }

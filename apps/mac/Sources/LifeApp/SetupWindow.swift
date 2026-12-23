@@ -139,7 +139,8 @@ extension SetupHost {
         return SetupHost(
             progress: progress,
             run: {
-                $0.first == "connect-google" ? await Helper.runCancellable($0) : await Helper.run($0, input: $1)
+                $0.first == "connect-google" || $0 == ["backup", "unsaved-key"]
+                    ? await Helper.runCancellable($0) : await Helper.run($0, input: $1)
             },
             stream: { await Helper.stream($0, $1) },
             computer: { await Helper.computer() },
