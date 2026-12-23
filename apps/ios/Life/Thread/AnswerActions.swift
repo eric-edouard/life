@@ -76,12 +76,16 @@ private struct AnswerActions: View {
         .motion(Motion.react, value: isCopied)
         .haptic(.success, trigger: isCopied) { _, isCopied in isCopied }
         .task(id: isCopied) {
-            guard isCopied else { return }
-            do {
-                try await Task.sleep(for: .seconds(2))
-                isCopied = false
-            } catch {}
+            await clearCopied()
         }
+    }
+
+    private func clearCopied() async {
+        guard isCopied else { return }
+        do {
+            try await Task.sleep(for: .seconds(2))
+            isCopied = false
+        } catch {}
     }
 
     /// Small to the eye, a full target to the finger: the room around the words takes taps but no height. Most of it is

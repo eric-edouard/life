@@ -447,10 +447,15 @@ export type OverviewReads = {
 };
 
 const S = 1000;
+/** How many waits a look at what is connected may take before the answer goes out without it: 15 s. */
+const LOOK_WAITS = 6;
 
 /**
  * The whole answer, read anew at each ask, its facts kept between two. A read that fails or is slow is its own fact's
  * loss alone. `own`: a test's reads in place of these.
+ *
+ * Null while what is connected is still being read and nothing recent is known of it. That one read
+ * waits for the slowest part (the voice server, the to-do list): "not checked" on every source would not be true yet.
  */
 export function createOverview(
   readWebAddress: ReadWebAddress,
@@ -464,13 +469,16 @@ export function createOverview(
     sources?: readonly Descriptor[];
     waitMs?: number;
   } = {}
-): () => Promise<Overview> {
+): () => Promise<Overview | null> {
   const reads: OverviewReads = { ...OVERVIEW_READS, ...own };
   const kept = (everyMs: number, staleMs?: number) => ({
     everyMs,
     ...(staleMs !== undefined && { staleMs }),
     ...(waitMs !== undefined && { waitMs }),
   });
+  const wait = waitMs ?? WAIT_MS;
+  /** When the look at what is connected that still runs began. */
+  let lookingSince: number | undefined;
   const facts = {
     accounts: factWithin("accounts", reads.accounts, kept(30 * S)),
     backup: factWithin("backup", reads.backup, kept(5 * S)),
@@ -481,10 +489,22 @@ export function createOverview(
     holdings: factWithin("holdings", reads.holdings, kept(5 * MIN, 24 * HOUR)),
     imports: factWithin("imports", reads.imports, kept(5 * S)),
     // Every source's state is this one read: cut short, a busy computer shows them all as not checked.
-    integrations: factWithin("integrations", reads.integrations, {
-      ...kept(5 * S),
-      waitMs: 2 * (waitMs ?? WAIT_MS),
-    }),
+    integrations: factWithin(
+      "integrations",
+      async () => {
+        const since = performance.now();
+        lookingSince = since;
+        try {
+          return await reads.integrations();
+        } finally {
+          // One replaced because it hung never ends the newer one's.
+          if (lookingSince === since) {
+            lookingSince = undefined;
+          }
+        }
+      },
+      { ...kept(5 * S), waitMs: 2 * wait }
+    ),
     jobs: factWithin("jobs", reads.jobs, kept(5 * S)),
     origin: factWithin("origin", reads.origin, kept(5 * S)),
     paired: factWithin("paired", reads.paired, kept(5 * S)),
@@ -533,6 +553,14 @@ export function createOverview(
       facts.work(),
       facts.web(),
     ]);
+    // One that hangs is said in the end: past this, the answer goes out without it.
+    if (
+      integrations === undefined &&
+      lookingSince !== undefined &&
+      performance.now() - lookingSince < LOOK_WAITS * wait
+    ) {
+      return null;
+    }
     // Last and alone: its first read holds the process for seconds, and would cost every other fact its time.
     const waiting = await facts.waiting();
     const now = clock();
