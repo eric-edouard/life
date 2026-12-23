@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { clock } from "../../core/clock";
+import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import type { VisualBody } from "../../wire/answer-blocks";
@@ -33,8 +33,20 @@ const CONCURRENCY = 2;
 const MAX_CONSECUTIVE_FAILURES = 3;
 /** A card that failed this often is left as text until the host restarts or the card changes, never asked every pass. */
 const MAX_TRIES = 2;
+/** The second try waits this long, so a short provider problem doesn't use up both. */
+const RETRY_AFTER = 5 * MIN;
+/** A drawing takes about 17 s; one hung call must not hold every later card. */
+const TIMEOUT_MS = 3 * MIN;
 /** Failures by input hash, since the host started. */
-const failures = new Map<string, number>();
+const failures = new Map<string, { at: number; count: number }>();
+
+const mayTry = (inputHash: string, now: Date) => {
+  const failed = failures.get(inputHash);
+  return (
+    !failed ||
+    (failed.count < MAX_TRIES && now.getTime() - failed.at >= RETRY_AFTER)
+  );
+};
 
 const BackfillReply = z.object({
   visual: BLOCKS.visual.body.nullable(),
@@ -109,7 +121,7 @@ export async function backfillOpenAskVisuals(
       (d) =>
         isAskVisualBackfillEligible(d) &&
         readCachedAskVisualEntry(d, dir) === undefined &&
-        (failures.get(askVisualInputHashOf(d)) ?? 0) < MAX_TRIES
+        mayTry(askVisualInputHashOf(d), now)
     )
     .slice(0, MAX_PER_PASS);
   if (todo.length === 0) {
@@ -147,6 +159,7 @@ export async function backfillOpenAskVisuals(
           input,
           prompt: ASK_VISUAL_PROMPT,
           reads: readsOf([{ source: "memory", unit: card.id }]),
+          timeoutMs: TIMEOUT_MS,
         });
         const reply = BackfillReply.parse(raw);
         consecutiveFailures = 0;
@@ -175,7 +188,10 @@ export async function backfillOpenAskVisuals(
       } catch (error) {
         failed += 1;
         consecutiveFailures += 1;
-        failures.set(inputHash, (failures.get(inputHash) ?? 0) + 1);
+        failures.set(inputHash, {
+          at: clock().getTime(),
+          count: (failures.get(inputHash)?.count ?? 0) + 1,
+        });
         log("run.error", {
           ...errorOf(error),
           id: card.id,

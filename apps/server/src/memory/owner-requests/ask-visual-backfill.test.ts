@@ -1,9 +1,9 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { clock, DAY } from "../../core/clock";
+import { clock, DAY, MIN } from "../../core/clock";
 import * as models from "../../models/llm";
 import * as voices from "../../voice-server/voice-server-speakers";
 import { findRef, readsOnce } from "../lookups/find-refs";
@@ -213,19 +213,25 @@ test("a visual drawn after its card was read gives the list a new key and shows 
   }
 });
 
-test("a card whose drawing keeps failing is asked twice, then left as text", async () => {
+test("a card whose drawing keeps failing is asked twice, five minutes apart, then left as text", async () => {
   const ask = spyOn(models, "askOnce").mockRejectedValue(
     new Error("no answer")
   );
   try {
     cleanUp();
     await submit("Failing visual");
+    const start = clock().getTime();
     await backfillOpenAskVisuals(noRefs);
+    // The card's next line starts another pass at once: too soon to try again.
     await backfillOpenAskVisuals(noRefs);
-    const { failed } = await backfillOpenAskVisuals(noRefs);
-    expect(failed).toBe(0);
+    expect(ask).toHaveBeenCalledTimes(1);
+    for (const minutes of [6, 12]) {
+      setSystemTime(new Date(start + minutes * MIN));
+      await backfillOpenAskVisuals(noRefs);
+    }
     expect(ask).toHaveBeenCalledTimes(2);
   } finally {
+    setSystemTime();
     cleanUp();
     ask.mockRestore();
   }
