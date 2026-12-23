@@ -32,7 +32,7 @@ busy() { [ -e "$1" ] && ! lockf -k -s -t 0 "$1" true; }
 
 # Every process of this user that belongs to slot $1: by its marker, its program's path or its working directory. A path
 # merely named in arguments does not count: a log line quoted back would kill the other slot's job. An
-# Apple-signed process that left the slot and names no slot path escapes; it can waste CPU, not touch the checkout.
+# Apple-signed process that left the slot escapes; it can waste CPU, and is unlikely to touch the checkout.
 slot_pids() {
   local n="$1" dir="$HOME/slots/$1" me=$$ all
   # Read before filtering: a filter running beside ps would find its own pattern and never end.
