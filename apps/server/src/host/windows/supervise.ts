@@ -18,6 +18,7 @@ import {
   WINDOWS,
 } from "../../core/platform";
 import { settings, usesLocalSpeech } from "../../core/settings";
+import { WINDOWS_POWERSHELL } from "../../core/windows-powershell";
 import {
   computerHandoffsVersionOf,
   readComputerHandoff,
@@ -688,7 +689,7 @@ export async function superviseCommand(): Promise<number> {
 
   const tray = Bun.spawn(
     [
-      "powershell.exe",
+      WINDOWS_POWERSHELL,
       "-NoProfile",
       "-ExecutionPolicy",
       "Bypass",

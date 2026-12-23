@@ -9,7 +9,9 @@ const SVG = "http://www.w3.org/2000/svg";
 function filled(el, props, children) {
   for (const [name, value] of Object.entries(props)) {
     if (typeof value === "function") {
-      el.addEventListener(name, value);
+      el.addEventListener(name, (event) => {
+        value(event);
+      });
     } else if (value !== undefined && value !== null && value !== false) {
       el.setAttribute(name, value === true ? "" : String(value));
     }
@@ -44,7 +46,9 @@ const drawn = new WeakMap();
  * @param {(item: T) => unknown} [seen] what of an item decides whether it is drawn again
  */
 export function keyed(parent, items, keyOf, make, seen = (item) => item) {
+  /** @type {Map<string, { el: HTMLElement, sig: string }>} */
   const before = drawn.get(parent) ?? new Map();
+  /** @type {Map<string, { el: HTMLElement, sig: string }>} */
   const now = new Map();
   for (const [index, item] of items.entries()) {
     const key = keyOf(item);
@@ -58,8 +62,8 @@ export function keyed(parent, items, keyOf, make, seen = (item) => item) {
       was.el.replaceWith(el);
       refocus(el, at);
     }
-    if (parent.children[index] !== el) {
-      const next = parent.children[index];
+    const next = parent.children.item(index);
+    if (next !== el) {
       if (next) {
         next.before(el);
       } else {

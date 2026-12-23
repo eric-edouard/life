@@ -1,5 +1,7 @@
 # FrozenAfterTicks: the shipped bound is its default; only the tray's own CI probe passes a shorter one.
 param([string]$Icon, [string]$BrokenIcon, [int]$SupervisorPid, [string]$Exe, [string]$Logs, [int]$FrozenAfterTicks = 450)
+# Windows' own modules alone (core/windows-powershell.ts).
+$env:PSModulePath = $PSHOME + '\Modules'
 
 # Life's tray: the Windows supervisor's menu (the Mac's menu bar here). It reads the supervisor's menu on its stdin, one
 # JSON line ("rows" of text, dot and line, whether anything is broken, and any pending "update" offer), draws it, shows
