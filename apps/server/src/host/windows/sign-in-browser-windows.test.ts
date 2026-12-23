@@ -16,6 +16,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { findSignInBrowser, verifyChrome } from "../../core/chrome";
 import type { SignInBrowser } from "../../core/chrome";
 import { WINDOWS } from "../../core/platform";
@@ -46,6 +48,8 @@ const browserNamed = (name: SignInBrowser["name"]): SignInBrowser => {
   return found;
 };
 
+const OPENED = z.object({ lines: z.array(z.string()), shown: z.number() });
+
 /** What Windows says of a sign-in's browser: its processes' command lines, and how many windows of it are shown. */
 const readOpened = () => {
   const out = Bun.spawnSync(
@@ -56,7 +60,7 @@ const readOpened = () => {
     ),
     { stderr: "inherit", windowsHide: true }
   ).stdout.toString();
-  return JSON.parse(out) as { lines: string[]; shown: number };
+  return OPENED.parse(JSON.parse(out));
 };
 
 describe

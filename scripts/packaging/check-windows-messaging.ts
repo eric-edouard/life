@@ -41,11 +41,9 @@ import {
   installRoot,
   kill,
   killLife,
-  left,
   life,
   lifeOk,
   listeners,
-  local,
   logins,
   machine,
   MB,
@@ -85,7 +83,6 @@ import {
   temp,
   tray,
   until,
-  windows,
 } from "./windows-messaging-probe";
 
 const { values: given } = parseScriptArgs({

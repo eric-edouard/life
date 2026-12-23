@@ -85,7 +85,7 @@ export async function rustLicensesOf(tree: string, sources: string) {
   const crates = new Map<string, string>();
   for (const line of tree.split("\n")) {
     const [, name, version, license, url] = CRATE.exec(line) ?? [];
-    if (!name || name === "synapse") {
+    if (name === undefined || name === "" || name === "synapse") {
       continue;
     }
     const id = `${name}-${version}`;
@@ -193,7 +193,7 @@ async function builtWindowsSynapse(tar: string) {
       await rustLicensesOf(tree, join(registries, registry))
     );
     const wheels = (await readdir(partial)).filter((f) => f.endsWith(".whl"));
-    if (wheels.length !== 1 || !wheels[0]?.startsWith(`${name}-`)) {
+    if (wheels.length !== 1 || wheels[0]?.startsWith(`${name}-`) !== true) {
       throw new Error(
         `windows: expected one ${name} wheel, built ${wheels.join(", ") || "none"}`
       );
@@ -230,7 +230,7 @@ if (import.meta.main) {
   const {
     positionals: [dest],
   } = parseScriptArgs({ allowPositionals: true });
-  if (!dest || existsSync(dest)) {
+  if (dest === undefined || dest === "" || existsSync(dest)) {
     throw new Error(
       "usage: bun scripts/packaging/windows-synapse.ts <new folder for the patched source>"
     );

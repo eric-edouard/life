@@ -30,13 +30,13 @@ export const temp = env("RUNNER_TEMP");
 export const installRoot = join(env("LOCALAPPDATA"), "LifeApp");
 export const app = join(installRoot, "current");
 export const exe = join(app, "life.exe");
-export const local = join(temp, "Life Messaging Proof");
+const local = join(temp, "Life Messaging Proof");
 export const machine = join(local, "Life");
 export const bridges = join(machine, "bridges");
 export const synapse = join(bridges, "synapse");
 export const HOME = "http://127.0.0.1:8008";
 export const OWNER = "@owner:life.local";
-export const windows = env("SystemRoot");
+const windows = env("SystemRoot");
 export const system32 = join(windows, "System32");
 export const POWERSHELL = join(
   system32,
@@ -339,7 +339,7 @@ export async function openLife(env: Record<string, string> = {}) {
   }).unref();
   await until("Life's gateway", 2 * MIN, isUp);
 }
-export const left = async () =>
+const left = async () =>
   (await processes()).filter(
     (p) => p.name !== "powershell.exe" || p.cmd.includes("tray.ps1")
   );
