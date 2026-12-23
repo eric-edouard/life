@@ -313,6 +313,10 @@ it("episode-look-never-lifts-protection: it may say one of the four, never a les
             },
           ],
           title: `Pay the plumber (${followedFor})`,
+          watch: {
+            expects: "P One confirms the payment",
+            triggers: [{ person: "person:p-one" }],
+          },
         },
       ],
       { isWhole: true }

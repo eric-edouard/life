@@ -133,25 +133,25 @@ describe("nothing stuck", () => {
     ]);
     expect(m.now().watch?.until).toBe("2026-12-19T09:00:00Z");
 
-    const again = nightsOf({
-      followedFor: "money",
-      watch: watchUntil("2026-12-19T09:00:00Z"),
-    });
-    await again.night(0, {
+    // Life's own waits: one of his (a seed's) is never Life's to change.
+    const again = nightsOf({ followedFor: "money" });
+    const waitAgain = (until: string) => ({
       actions: [
         {
           action: "revise",
           id: ID,
           sources: [RAISED],
-          watch: watchUntil("2026-12-24T09:00:00Z"),
+          watch: watchUntil(until),
         },
       ],
     });
+    await again.night(0, waitAgain("2026-12-24T09:00:00Z"));
     expect([
       await again.night(1),
-      await again.night(5),
+      await again.night(5, waitAgain("2026-12-28T09:00:00Z")),
       await again.night(6),
-    ]).toEqual([0, 1, 0]);
+      await again.night(9),
+    ]).toEqual([0, 1, 0, 1]);
   });
 
   it("sweep-passed-until-looked-once: a wait still ahead is not looked at", async () => {

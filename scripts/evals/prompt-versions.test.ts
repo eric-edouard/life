@@ -42,6 +42,14 @@ test("a case's `oneOf` takes any listed value and refuses the rest", () => {
     false,
   ]);
   expect(casePasses(item, {})).toBe(false);
+  const either = { checks: [{ equals: 2, path: "acts.kind=b.n" }], id: "any" };
+  const acts = [
+    { kind: "a", n: 1 },
+    { kind: "b", n: 2 },
+  ];
+  expect(casePasses(either, { acts })).toBe(true);
+  expect(casePasses(either, { acts: acts.toReversed() })).toBe(true);
+  expect(casePasses(either, { acts: acts.slice(0, 1) })).toBe(false);
 });
 
 test("every prompt file is frozen by its digest, with its re-check recorded", async (): Promise<void> => {
