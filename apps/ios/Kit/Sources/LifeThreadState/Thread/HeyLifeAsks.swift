@@ -2,6 +2,18 @@ import Foundation
 import Glance
 import LifeWire
 
+/// What his × cancels on Life's side: a whole wake, or, once its request shows as sent, by him or from the
+/// recording, only the `rest`: what he said from there on, never the request or its answer.
+public struct HeyLifeCancel: Hashable, Sendable {
+    public let wakeStart: Date
+    public let rest: Date?
+
+    public init(wakeStart: Date, rest: Date?) {
+        self.wakeStart = wakeStart
+        self.rest = rest
+    }
+}
+
 /// The one reducer of his "Hey Life" asks (`HeyLifeState`): pure, every input an event with its own time, so a replay
 /// of the same events always lands in the same state.
 ///
@@ -68,6 +80,10 @@ public struct HeyLifeAsks: Equatable, Sendable {
         var active: ActiveSpeech?
         var lastWords: String?
         var windowClosed = false
+        /// Where the words he sent end, by his tap or hands-free. Life's own entry may cover less of them.
+        private(set) var sentThrough: Date?
+
+        mutating func noteSent(through end: Date) { sentThrough = max(sentThrough ?? end, end) }
 
         /// The latest instant `joinsUntil` may reach, however many wakes join.
         var listensUntilAtMost: Date {
@@ -82,6 +98,9 @@ public struct HeyLifeAsks: Equatable, Sendable {
             }
             return (sent ?? wakes.first)?.start
         }
+
+        /// Where the newer words start, once a request of this ask was sent or Life has its entry.
+        var restStart: Date? { [sentThrough, active?.uncoveredAfter].compactMap(\.self).max() ?? active?.startedAt }
 
         var maxCoveredEnd: Date? {
             entries.compactMap { $0.coverage?.end }.max()
@@ -466,19 +485,20 @@ public struct HeyLifeAsks: Equatable, Sendable {
         rebuildProjected()
     }
 
-    /// Dismisses an ended local "Hey Life" notice from the UI. Active wakes require host-side cancellation.
-    /// Dismisses a local "Hey Life" ask bubble or cancels an active listening/confirming wake before Life has an entry
-    /// for it. Returns the cancelled `wakeStart` when an active wake should also be cancelled on the host, or `nil`
-    /// when merely dismissing an ended notice.
+    /// His × on `ask`: dismisses its ended notice, or stops what is still listening or being confirmed. Returns what the
+    /// host must cancel too, or nil for a notice. Once the request shows as sent, by him or from the recording, what follows
+    /// it is all that goes.
     @discardableResult
-    public mutating func cancel(ask: UUID) -> Date? {
+    public mutating func cancel(ask: UUID) -> HeyLifeCancel? {
         guard let index = tracked.firstIndex(where: { $0.id == ask }),
             let active = tracked[index].active
         else { return nil }
-        let hostWakeStart: Date? =
+        let onHost: HeyLifeCancel? =
             switch active.kind {
             case .listening, .transcribing:
-                active.wakeStart ?? tracked[index].followedWake
+                (active.wakeStart ?? tracked[index].followedWake).map {
+                    HeyLifeCancel(wakeStart: $0, rest: active.isContinuation ? tracked[index].restStart : nil)
+                }
             case .ended:
                 nil
             }
@@ -490,7 +510,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
             tracked[index].windowClosed = true
         }
         rebuildProjected()
-        return hostWakeStart
+        return onHost
     }
 
     /// Quietly clears a `.transcribing` wake that was held by a quiet range (no error card, no host cancel needed).
@@ -563,6 +583,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
                 entryId: nil, localKey: localKey, wakeStart: activeWake, phase: .transcribing, words: words,
                 coverage: coverage, isTapOrVerified: true, sendHeld: nil))
         tracked[index].lastWords = words
+        tracked[index].noteSent(through: coverage.end)
         let uncoveredWake = tracked[index].wakes.first {
             $0.start > coverage.end.addingTimeInterval(Self.matchTolerance)
         }
@@ -612,6 +633,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
                 entryId: nil, localKey: localKey, wakeStart: activeWake, phase: .transcribing, words: words,
                 coverage: SpeechInterval(start: start, end: end), isTapOrVerified: true, sendHeld: nil))
         tracked[index].lastWords = words
+        tracked[index].noteSent(through: end)
         let uncoveredWake = tracked[index].wakes.first {
             $0.start > end.addingTimeInterval(Self.matchTolerance)
         }
@@ -653,6 +675,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
                 entryId: nil, localKey: localKey, wakeStart: nil, phase: .transcribing, words: words,
                 coverage: SpeechInterval(start: audioStart, end: end), isTapOrVerified: true, sendHeld: nil))
         tracked[index].lastWords = words
+        tracked[index].noteSent(through: end)
         tracked[index].active = nil
         rebuildProjected()
         return true

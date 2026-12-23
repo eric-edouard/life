@@ -23,6 +23,13 @@ export function keepThreadEntryAct(
   });
 }
 
+/** Keeps where the speech of `thread_entry` `id`, sent under a wake, starts. */
+const writeSpeechStart = (db: Database, id: number, speechStart: string) =>
+  runWrite(db, "insert or replace into cursor (name, value) values (?, ?)", [
+    `thread_speech_start:${id}`,
+    speechStart,
+  ]);
+
 /** Inserts a new `thread_entry` and its `thread_entry_file` rows in order. Returns the new entry id. */
 export function insertThreadEntryWithFiles(
   db: Database,
@@ -51,10 +58,7 @@ export function insertThreadEntryWithFiles(
     ).lastInsertRowid
   );
   if (e.wake?.speechStart !== undefined) {
-    runWrite(db, "insert or replace into cursor (name, value) values (?, ?)", [
-      `thread_speech_start:${id}`,
-      e.wake.speechStart,
-    ]);
+    writeSpeechStart(db, id, e.wake.speechStart);
   }
   for (const [position, f] of (e.files ?? []).entries()) {
     runWrite(
@@ -67,20 +71,25 @@ export function insertThreadEntryWithFiles(
 }
 
 /**
- * Inserts a deleted tombstone `thread_entry` for a cancelled "Hey Life" wake so neither a racing verified send nor a
- * later batch upload runs it, while keeping it invisible in the chat thread.
+ * Inserts a deleted tombstone `thread_entry` for a cancelled "Hey Life" wake, or for only what he said after a send of
+ * it (`speechStart`), so neither a racing verified send nor a later batch upload runs it, while keeping it invisible in
+ * the chat thread.
  */
 export function insertCancelledWakeEntry(
   db: Database,
-  e: { at: string; wakeStart: string }
+  e: { at: string; speechStart?: string; wakeStart: string }
 ) {
-  return Number(
+  const id = Number(
     runWrite(
       db,
       "insert into thread_entry (ask_key, asked_at, words, screen, wake_start, wake_sent_at, deleted_at) values (null, ?, '', null, ?, ?, ?)",
       [e.at, e.wakeStart, e.at, e.at]
     ).lastInsertRowid
   );
+  if (e.speechStart !== undefined) {
+    writeSpeechStart(db, id, e.speechStart);
+  }
+  return id;
 }
 
 /** The `ask_key` of a live (non-deleted) `thread_entry`, or null. */
@@ -361,14 +370,16 @@ export const threadEntriesAskedBetweenOf = (
     .query<
       {
         askKey: string | null;
+        askedAt: string;
         id: number;
         isCancelled: number;
+        sentAt: string | null;
         speechStart: string | null;
         wakeStart: string | null;
       },
       [string, string]
     >(
-      "select id, ask_key as askKey, wake_start as wakeStart, speech.value as speechStart, (deleted_at is not null and words = '') as isCancelled from thread_entry left join cursor speech on speech.name = 'thread_speech_start:' || thread_entry.id where asked_at >= ? and asked_at <= ?"
+      "select id, ask_key as askKey, asked_at as askedAt, wake_start as wakeStart, wake_sent_at as sentAt, speech.value as speechStart, (deleted_at is not null and words = '') as isCancelled from thread_entry left join cursor speech on speech.name = 'thread_speech_start:' || thread_entry.id where asked_at >= ? and asked_at <= ?"
     )
     .all(fromIso, toIso);
 
