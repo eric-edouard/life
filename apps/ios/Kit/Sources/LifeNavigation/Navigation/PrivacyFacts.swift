@@ -68,6 +68,8 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
         case ai([AccountShare.Job])
         /// An AI account that runs some agents or projects only.
         case someAgents
+        /// The memory's AI, which some agents or projects run on too.
+        case memoryAndSomeAgents
         case microsoft, apple, developer
     }
 
@@ -79,11 +81,17 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
     /// Nil for a company this app doesn't know.
     public let product: KnownProduct?
 
-    public var buildsMemory: Bool { if case .ai(let jobs) = kind { jobs.contains(.memory) } else { false } }
+    public var buildsMemory: Bool {
+        switch kind {
+        case .ai(let jobs): jobs.contains(.memory)
+        case .memoryAndSomeAgents: true
+        case .someAgents, .microsoft, .apple, .developer: false
+        }
+    }
     public var runsAgents: Bool {
         switch kind {
         case .ai(let jobs): jobs.contains(.askLife) || jobs.contains(.agents)
-        case .someAgents: true
+        case .someAgents, .memoryAndSomeAgents: true
         case .microsoft, .apple, .developer: false
         }
     }
@@ -122,8 +130,14 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
             let label = agents?.choices.label(of: id) ?? id
             let company = company(ofAccount: id, in: overview)
             if let company,
-                recipients.contains(where: { $0.runsAgents && self.company(ofAccount: $0.id, in: overview) == company })
+                let same = recipients.firstIndex(where: { self.company(ofAccount: $0.id, in: overview) == company })
             {
+                let known = recipients[same]
+                if !known.runsAgents {
+                    recipients[same] = DataRecipient(
+                        id: known.id, name: known.name, kind: .memoryAndSomeAgents,
+                        gets: "Messages, notes, some agents’ work", product: known.product)
+                }
                 continue
             }
             let name = company.flatMap { names[$0] } ?? (label == id ? product(ofAccount: id) : label)

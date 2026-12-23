@@ -95,6 +95,19 @@ private func account(_ id: String, _ driver: String, _ label: String) -> String 
     #expect(pis.map(\.name) == ["Claude", "Pond", "Garden", "Apple"])
 }
 
+@Test func theMemorysAIThatAProjectRunsOnIsOneRecipientThatSaysBoth() throws {
+    let apart = try overview(engine: "claude", driver: "codex", named: "Work")
+    let scope = row(
+        "agentService.scopes",
+        #"{"project:garden":{"selection":{"instanceId":"claudeAgent"}},"project:pond":{"selection":{"instanceId":"claudeAgent_0123456789ab"}}}"#
+    )
+    let all = DataRecipient.all(in: try view([scope]), overview: apart, agents: nil).recipients
+    #expect(all.map(\.name) == ["Claude", "ChatGPT", "Apple"])
+    let claude = try #require(all.first)
+    #expect(claude.id == AccountShare.memoryID && claude.kind == .memoryAndSomeAgents)
+    #expect(claude.buildsMemory && claude.runsAgents && claude.gets == "Messages, notes, some agents’ work")
+}
+
 @Test func anAccountLifeHasNoNameForIsCalledByItsProduct() {
     #expect(DataRecipient.product(ofAccount: "codex_0123456789ab") == "ChatGPT")
     #expect(

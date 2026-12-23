@@ -209,7 +209,7 @@ extension DataRecipient {
     /// How wide its line is drawn: what it gets, by eye, never a measure.
     fileprivate var flow: CGFloat {
         switch kind {
-        case .ai: buildsMemory ? (runsAgents ? 12 : 10) : 7
+        case .ai, .memoryAndSomeAgents: buildsMemory ? (runsAgents ? 12 : 10) : 7
         case .someAgents: 4
         case .microsoft: 3
         case .apple, .developer: 2
