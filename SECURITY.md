@@ -583,6 +583,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (`apps/android/app/src/main/kotlin/com/ericedouard/life/share/SharedInbox.kt`).
   What he deletes goes from the entries kept at the next read. A link he taps in Life's words opens in the phone's app for it (a browser, mail, the
   dialer), which then sees its address.
+  In the Android app, a file of his thread that he opens goes to the phone's app for it on his tap: that app reads a copy of
+  that one file while its page is open, and may keep what it read.
 - The Android app's notifications of his thread (the words of an answer to his ask, never a card) are made on the phone, from
   what it reads of Life itself: no push service sees them. Android keeps them until he opens the thread, dismisses them
   or pairs again; what was notified is kept as entry ids, never words. Off: Android's notification settings
