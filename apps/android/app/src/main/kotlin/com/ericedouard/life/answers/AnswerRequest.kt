@@ -106,12 +106,18 @@ class OwnerProof private constructor() {
     }
 }
 
+/** Only what the system itself told may say it is him: making a pass is an error anywhere that does not opt in, which the
+ * check alone does (`SystemOwnerPrompt`). */
+@RequiresOptIn("Only the check that it is him makes this.", RequiresOptIn.Level.ERROR)
+@Target(AnnotationTarget.CONSTRUCTOR)
+annotation class SaysItIsHim
+
 /** His face, finger or the phone's own screen lock, checked by the system's prompt, `reason` its title (`OwnerPrompt`). */
 fun interface OwnerCheck {
     suspend fun check(reason: String): Outcome
 
     sealed interface Outcome {
-        data object Passed : Outcome
+        class Passed @SaysItIsHim constructor() : Outcome
         /** A cancel, a lockout, a phone with no screen lock or an error: `why` in words for him. */
         data class NotPassed(val why: String) : Outcome
     }
@@ -122,7 +128,7 @@ fun interface HostUnlock {
     suspend fun unlock(): Outcome
 
     sealed interface Outcome {
-        data object Unlocked : Outcome
+        class Unlocked @SaysItIsHim constructor() : Outcome
         data object Cancelled : Outcome
         data class Failed(val why: String) : Outcome
     }

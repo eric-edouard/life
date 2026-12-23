@@ -8,6 +8,7 @@ import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
 import com.ericedouard.life.answers.OwnerCheck
 import com.ericedouard.life.answers.OwnerCheck.Outcome
+import com.ericedouard.life.answers.SaysItIsHim
 import kotlinx.coroutines.CompletableDeferred
 
 /**
@@ -73,7 +74,8 @@ class SystemOwnerPrompt(private val activity: Activity) : OwnerPrompt.Screen {
             signal, activity.mainExecutor,
             // A finger it did not know (`onAuthenticationFailed`) ends nothing: the prompt stays up.
             object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) = ended(Outcome.Passed)
+                @OptIn(SaysItIsHim::class)
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) = ended(Outcome.Passed())
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) = ended(OwnerPrompt.failed(errorCode))
             },
         )

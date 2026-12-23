@@ -214,7 +214,7 @@ In the same change, stop reading `pending`, "may have gone" and a stopped run as
 
 | Id | Feature | iPhone source | Calls; fixtures | Android today | On Android | Assumes an iPhone |
 | --- | --- | --- | --- | --- | --- | --- |
-| A154 | A draft shows exactly what would go: chat, recipient, last messages, each bubble in the network's look, or a mail's fields | `U/DraftView`, `U/DraftBubble`, `L/Items/DraftCard`, `W/Models/DraftDestination` | read_life_conversation; *read_life_conversation_draft* | partial: text, reply quote and mail fields; several bubbles, files or mentions block Send | Composables by network | – |
+| A154 | A draft shows exactly what would go: chat, recipient, last messages, each bubble in the network's look, or a mail's fields | `U/DraftView`, `U/DraftBubble`, `L/Items/DraftCard`, `W/Models/DraftDestination` | read_life_conversation; *read_life_conversation_draft* | partial: all but files, which block Send (A167); in Life's own look, not each network's | Composables by network | – |
 | A155 | The same draft, with the same buttons, on its card, its matter and its chat | `L/Items/DraftCard`, `L/Items/DraftAnswerBar`, `L/Messaging/ChatPageSends` | read_messaging_chat_page; *read_messaging_chat_page_draft* | missing: one place | One composable | – |
 | A156 | Send, once: only what he saw, checked against the card's version and the chat's newest message | `K/LifeMessaging/Messaging/MessagingStore`, `K/LifeActions/LifeActions` | answer_request_for_owner; *answer_request_for_owner_sent* | partial: sends without the version, so Life refuses | Port | – |
 | A157 | Each bubble turns solid as its network confirms it | `U/DraftView`, `K/LifeMessaging/Messaging/ChatSends` | answer progress; *read_messaging_chat_page_draft_sending_1, read_messaging_chat_page_draft_sending_2* | missing | Animated state | – |
@@ -226,12 +226,12 @@ In the same change, stop reading `pending`, "may have gone" and a stopped run as
 | A163 | Ask for a change in words or by a quick chip (Shorter, Warmer); Stop keeps the old words | `L/DesignSystem/EditChips`, `L/Items/DraftAnswerBar` | answer_request_for_owner (`revise`, `stopRevise`); *answer_request_for_owner_revising, read_messaging_chat_page_draft_quick_edits* | missing | Chips | – |
 | A164 | Discard leaves at once with Undo for 5 s; Life hears it after, or when he leaves the app | `K/LifeMessaging/Messaging/DraftTaps`, `L/Connector/LifeStore+Actions` | answer_request_for_owner | missing | Snackbar; flush on stop | – |
 | A165 | Later and "No reply needed" on the card and matter | `L/Items/DraftAnswerBar`, `W/Cards/DraftAnswers` | answer_request_for_owner | partial: if listed | Text buttons | – |
-| A166 | A guessed recipient is marked "~" and asked beside the draft | `U/DraftView`, `W/Models/RequestForOwner` | – | missing | Text | – |
+| A166 | A guessed recipient is marked "~" and asked beside the draft | `U/DraftView`, `W/Models/RequestForOwner` | – | partial: marked, and why Send is off; the question itself comes with the name checks (A147-A153) | Text | – |
 | A167 | Attached photos, videos and files show and open | `U/DraftView`, `L/Items/FilePage` | GET /files/<card>/<index>?form=thumb; *read_messaging_chat_page_draft* | missing: blocks Send | Coil | – |
-| A168 | A draft in another language shows its translation, never sent | `U/DraftView`, `U/MessageTranslation` | – | partial: text drafts | Text | – |
-| A169 | A draft Life cannot send is his to copy, bubble by bubble | `U/DraftView`, `U/CopyButton` | – | partial: reason only | Copy buttons | – |
-| A170 | Send off always says why; never queued offline | `L/Items/DraftAnswerBar`, `W/SendTap`, `K/LifeMessaging/Messaging/MessagingStore` | –; *read_chat_list_draft_send* | missing | Text | – |
-| A171 | "You wrote this yourself", or what it replaces | `W/Cards/DraftProvenance`, `U/DraftView` | – | missing | Text | – |
+| A168 | A draft in another language shows its translation, never sent | `U/DraftView`, `U/MessageTranslation` | – | present | Text | – |
+| A169 | A draft Life cannot send is his to copy, bubble by bubble | `U/DraftView`, `U/CopyButton` | – | present | Copy buttons | – |
+| A170 | Send off always says why; never queued offline | `L/Items/DraftAnswerBar`, `W/SendTap`, `K/LifeMessaging/Messaging/MessagingStore` | –; *read_chat_list_draft_send* | present: the reason in the row; never queued | Text | – |
+| A171 | "You wrote this yourself", or what it replaces | `W/Cards/DraftProvenance`, `U/DraftView` | – | present | Text | – |
 | A172 | Words of a new draft sweep in once | `K/LifeMessaging/Messaging/ChatSends`, `U/DraftView` | – | missing | Optional animation | – |
 
 ## 10. Matters

@@ -55,7 +55,7 @@ class AnswersTest {
         val wait = card.answer(card.option("wait"))!!
         for (wrong in listOf(
             wait.copy(cardVersion = "another"), wait.copy(cardVersion = null), wait.copy(ref = "dec_2"), wait.copy(options = listOf("gone")),
-            wait.copy(options = listOf("wait", "gone")), wait.copy(ownerVerified = OwnerProof.from(OwnerCheck.Outcome.Passed)),
+            wait.copy(options = listOf("wait", "gone")), wait.copy(ownerVerified = OwnerProof.from(passed())),
         )) assertNull(wrong.toString(), answers.answer(wrong, card, DRAWN_DRAFT_FIELDS))
         answers.answer(wait, card, DRAWN_DRAFT_FIELDS)!!.join()
         assertEquals(listOf(wait), call.requests)
@@ -243,7 +243,7 @@ class AnswersTest {
         refusing.lost()
         assertNull(refusing.tap(card, "confirm"))
 
-        val passing = answers(call, check = { OwnerCheck.Outcome.Passed }, unlock = { HostUnlock.Outcome.Unlocked })
+        val passing = answers(call, check = { passed() }, unlock = { unlocked() })
         passing.tap(card, "confirm")!!.join()
         passing.tap(card, "unlock")!!.join()
         assertTrue(call.requests.size == 2 && call.requests.all { it.ownerVerified != null })
@@ -264,7 +264,7 @@ class AnswersTest {
             assertEquals(listOf("confirm", "decline"), answers.offered(card))
         }
         assertTrue(call.requests.isEmpty() && answers.queued.value.isEmpty() && records.held.values.none { "dec_1" in it })
-        outcome = OwnerCheck.Outcome.Passed
+        outcome = passed()
         answers.tap(card, "confirm")!!.join()
         assertEquals(listOf("confirm"), call.requests.single().options)
     }
@@ -274,38 +274,38 @@ class AnswersTest {
         val call = says(done)
         val card = card(itsMe)
         for (now in listOf(card(itsMe, version = "0000000000000002"), null)) {
-            val answers = answers(call, check = { OwnerCheck.Outcome.Passed })
+            val answers = answers(call, check = { passed() })
             answers.tap(card, "confirm") { now }!!.join()
             assertEquals("This changed while you confirmed. Nothing was sent from this phone.", answers.whyNot())
         }
         // A caller that cannot say which card stands sends nothing either.
-        val unsaid = answers(call, check = { OwnerCheck.Outcome.Passed })
+        val unsaid = answers(call, check = { passed() })
         unsaid.answer(card.answer(card.option("confirm"))!!, card, DRAWN_DRAFT_FIELDS)!!.join()
         assertNotNull(unsaid.whyNot())
 
         lateinit var lost: Answers
-        lost = answers(call, check = { lost.lost(); OwnerCheck.Outcome.Passed })
+        lost = answers(call, check = { lost.lost(); passed() })
         lost.tap(card, "confirm")!!.join()
         assertEquals("Your computer stopped answering while you confirmed. Nothing was sent.", lost.whyNot())
         assertTrue(lost.queued.value.isEmpty())
 
-        val moved = answers(call, check = { pairing = "new"; OwnerCheck.Outcome.Passed })
+        val moved = answers(call, check = { pairing = "new"; passed() })
         moved.tap(card, "confirm")!!.join()
         assertTrue(moved.states.value.isEmpty() && call.requests.isEmpty())
     }
 
     @Test fun aSecondTapWhileTheCheckIsUpOrTheAnswerRunsAsksAndSendsNothingMore() = runBlocking {
-        val passed = CompletableDeferred<OwnerCheck.Outcome>()
+        val prompt = CompletableDeferred<OwnerCheck.Outcome>()
         val answered = CompletableDeferred<Unit>()
         val call = ScriptedCall({ answered.await(); done })
         var prompts = 0
-        val answers = answers(call, check = { prompts++; passed.await() })
+        val answers = answers(call, check = { prompts++; prompt.await() })
         val card = card(itsMe)
         val first = answers.tap(card, "confirm")!!
         yield()
         assertNull(answers.tap(card, "confirm"))
         assertNull(answers.tap(card, "decline"))
-        passed.complete(OwnerCheck.Outcome.Passed)
+        prompt.complete(passed())
         while (call.requests.isEmpty()) yield()
         assertNull(answers.tap(card, "confirm"))
         answered.complete(Unit)
@@ -320,7 +320,7 @@ class AnswersTest {
         val cut = answers(call, check = { CompletableDeferred<OwnerCheck.Outcome>().await() }).tap(card, "confirm")!!
         yield()
         cut.cancel()
-        answers(call, check = { OwnerCheck.Outcome.Passed }).tap(card, "confirm")!!.join()
+        answers(call, check = { passed() }).tap(card, "confirm")!!.join()
         assertEquals(LifeActions.TRIES, call.requests.size)
         assertTrue(records.held.values.none { "ownerVerified" in it })
         val again = answers(call)

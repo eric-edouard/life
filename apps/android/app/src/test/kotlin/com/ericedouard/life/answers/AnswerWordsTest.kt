@@ -135,7 +135,7 @@ class AnswerWordsTest {
         assertEquals(DeliveryMode.SEND_NOW, SendTap.delivery(request, card))
         assertFalse(card.verifiesOwner(card.answer(decline)!!))
         assertNull(request.arguments["ownerVerified"])
-        val verified = request.copy(ownerVerified = OwnerProof.from(OwnerCheck.Outcome.Passed))
+        val verified = request.copy(ownerVerified = OwnerProof.from(passed()))
         assertEquals(JsonPrimitive(true), verified.arguments["ownerVerified"])
         // Never read back: no stored or received text makes one.
         assertTrue(runCatching { decoded<AnswerRequest>(verified.arguments.toString()) }.isFailure)

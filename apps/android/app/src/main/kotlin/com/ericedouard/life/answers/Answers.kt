@@ -76,9 +76,9 @@ class Answers(
         return leave(next, delivery, isSend) {
             when {
                 card.unlocksHost(request) -> when (val outcome = unlock.unlock()) {
-                    HostUnlock.Outcome.Unlocked -> next.copy(ownerVerified = OwnerProof.from(HostUnlock.Outcome.Unlocked))
+                    is HostUnlock.Outcome.Unlocked -> next.copy(ownerVerified = OwnerProof.from(outcome))
                     HostUnlock.Outcome.Cancelled -> null
-                    is HostUnlock.Outcome.Failed -> null.also { fail(next, ActionFailure(outcome.why, isRetryAllowed = true)) }
+                    is HostUnlock.Outcome.Failed -> null.also { fail(next, ActionFailure(outcome.why, isRetryAllowed = true, kind = CallError.UNSENT)) }
                 }
                 card.verifiesOwner(request) -> {
                     val outcome = check.check("Confirm it’s you")
@@ -91,7 +91,7 @@ class Answers(
                         else -> null
                     }
                     if (outcome is OwnerCheck.Outcome.Passed && why == null) next.copy(ownerVerified = OwnerProof.from(outcome))
-                    else null.also { fail(next, ActionFailure(why.orEmpty(), isRetryAllowed = true)) }
+                    else null.also { fail(next, ActionFailure(why.orEmpty(), isRetryAllowed = true, kind = CallError.UNSENT)) }
                 }
                 else -> next
             }

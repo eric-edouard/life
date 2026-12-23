@@ -21,9 +21,13 @@ import com.ericedouard.life.answers.mayHaveGone
 import com.ericedouard.life.answers.optionsInOrder
 import com.ericedouard.life.answers.picked
 import com.ericedouard.life.answers.sendOutcome
+import com.ericedouard.life.connector.ThreadPage
 
 /** What a card says under its words, and whether it is a problem. */
 data class CardLine(val words: String, val isProblem: Boolean = false)
+
+/** The card `ref` as he could answer it now, by the thread read last; null once it closed, went, or waits for later. */
+fun ThreadPage?.cardToAnswer(ref: String): RequestForOwner? = this?.card(ref)?.takeIf { it.isAnswerable }?.card
 
 /** Whether the card draws all this option needs: an answer that takes more (a person, words, several ticks), or one
  * this phone cannot carry out yet, waits for the iPhone or the Mac. Life sends only a draft exactly as he saw it. */
@@ -83,8 +87,10 @@ fun closedLine(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest
     if (ask.isSendUnconfirmed) return CardLine("Not confirmed as sent. Check the chat.", isProblem = true)
     if (ask.closed?.sent != null) return CardLine("Sent")
     val live = liveLine(state, given, ask.card ?: ask.asked, clock)
+    // What never left this phone is no news once the card closed: he answered it from another device.
+    val isMoot = ask.closed != null && (state as? ActionState.Failed)?.failure?.hasNeverLeft == true
     // A send is said as gone by Life's record alone.
-    if (live != null && (live.isProblem || state?.isRunning == true)) return live
+    if (live != null && !isMoot && (live.isProblem || state?.isRunning == true)) return live
     AnswerOutcome.of(ask.closed, ask.asked)?.let { return CardLine(it.line) }
     return CardLine(
         when (ask.state) {
