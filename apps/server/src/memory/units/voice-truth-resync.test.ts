@@ -41,7 +41,7 @@ describe("voice truth resync", () => {
         "update feed_state set refolding = 1 where id = 1"
       );
       await expect(syncVoiceUnits(f.store, new Date(0))).rejects.toThrow(
-        "refolding"
+        "rebuilding its recordings"
       );
       expect(hasTruthChanged()).toBe(true);
     } finally {
