@@ -213,9 +213,10 @@ class PendantPagePictures : Pictures() {
     ) { fine(it) }
 
     private fun pendant(
-        name: String, shows: String, says: String, vararg looks: Look = arrayOf(Light), page: Page? = null, status: (Long) -> PendantStatus,
+        name: String, shows: String, says: String, vararg looks: Look = arrayOf(Light), link: String = ScreenLink.PENDANT_LINK, page: Page? = null,
+        status: (Long) -> PendantStatus,
     ) =
-        picture(name, "Pendant", shows, *looks, life = { MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread, "read_settings" to syncOn)) }, link = ScreenLink.PENDANT_LINK) {
+        picture(name, "Pendant", shows, *looks, life = { MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread, "read_settings" to syncOn)) }, link = link) {
             see("Pendant")
             // The sync service runs here too, and says once that it finds no Omi or no Bluetooth: what is made up comes after.
             runBlocking {
