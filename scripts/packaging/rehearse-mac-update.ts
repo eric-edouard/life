@@ -141,13 +141,18 @@ const digestOfData = () => {
       ])
   );
 };
-const isWaitingToInstall = () => {
+const readStatus = () => {
   try {
     const status = readFileSync(join(UPDATE, "status.json"), "utf8");
-    return Status.parse(JSON.parse(status)).phase === "waiting";
+    return Status.parse(JSON.parse(status));
   } catch {
-    return false;
+    return undefined;
   }
+};
+/** Downloaded, and about to stop everything. Life also says "waiting" right after the tap, with a stage. */
+const isWaitingToInstall = () => {
+  const status = readStatus();
+  return status?.phase === "waiting" && status.stage === undefined;
 };
 /** The data as the previous version left it. Life writes `install` once everything but the app itself has stopped, and
  * can be gone 10 ms later. It quits only when Sparkle's installer asks, and the new version starts only after that: the
@@ -158,8 +163,9 @@ const digestBetweenVersions = async (id: string) => {
     while (!isReached()) {
       assert(realTime() < end, "Life never handed over to the installer");
       assert(
-        readJournal()?.phase === "installing",
-        "the update moved on without a hand-over"
+        readJournal()?.phase === "installing" &&
+          readStatus()?.phase !== "failed",
+        "the update ended without a hand-over"
       );
       await Bun.sleep(20);
     }
@@ -231,6 +237,7 @@ const Status = z.looseObject({
   current: z.string(),
   offerId: z.string().optional(),
   phase: z.string(),
+  stage: z.string().optional(),
   target: z.string().optional(),
 });
 const phoneAsks = async (phone: PairedPhone, body?: object) =>
