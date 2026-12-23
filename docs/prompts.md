@@ -1843,7 +1843,7 @@ figure its cites don't hold.
 
 | Prompt | Version | Used when |
 |---|---|---|
-| [life-first-message](#life-first-message) | v1 | Last in the day pass and the night, step `first message`, until Life spoke first today: when nothing is prepared, what is prepared no longer holds, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run. |
+| [life-first-message](#life-first-message) | v1 | Last in the day pass and the night, step `first message`, until Life spoke first in his day: when nothing is prepared, what is prepared no longer holds, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run. |
 | [matter-visual](#matter-visual) | v1 | On host startup and watcher ticks for eligible open Matters without a current briefing (`backfillOpenMatterVisuals`, `memory/matters/matter-visual-backfill.ts`). |
 | [memory-appointments](#memory-appointments) | v3 | Night step `appointments`, while `appointmentsCalendar` is on; also `life memory appointments`. |
 | [memory-icons](#memory-icons) | v1 | Night step `icons`; by day by the watcher for open matters and asks with none (`pickIconsOnArrival`). |
@@ -1857,11 +1857,11 @@ figure its cites don't hold.
 | | |
 |---|---|
 | File | [prompts/life-first-message.v1.md](../prompts/life-first-message.v1.md), v1 |
-| Used when | Last in the day pass and the night, step `first message`, until Life spoke first today: when nothing is prepared, what is prepared no longer holds, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run. |
+| Used when | Last in the day pass and the night, step `first message`, until Life spoke first in his day: when nothing is prepared, what is prepared no longer holds, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run. |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage life-first-message: 5/5 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 23 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/host/life-thread/first-message.ts](../apps/server/src/host/life-thread/first-message.ts) |
 | Frame | [A model call](#ask-frame) |
-| Shown | Input: `now` with its weekday, `today`, his `situation`, the open `matters`, what he owes on none (`owed`), what was `noted` since yesterday on none of these, what Life `said` first before and what he did next, his last `asks` and today's, his standing `instructions`. Context: `me`, `areas`, Life's `voice`. |
+| Shown | Input: `now` with its weekday, `today`, his `situation`, the open `matters`, his agents' open cards (`waitingForAnswer`: `firstMessage` in `DRAFT_READERS`, none on a sensitive subject), what he owes on none (`owed`), what was `noted` since yesterday on none of these, what Life `said` first before and what he did next, his last `asks` and today's, his standing `instructions`. Context: `me`, `areas`, Life's `voice`. |
 | Parts | none |
 | Params | `{{language}}`, `{{owner}}` |
 

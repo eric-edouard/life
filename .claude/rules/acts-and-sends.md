@@ -202,7 +202,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - `ask_life` (his token, over the door's loopback, keeping nothing but the files he attached, uploaded first by `POST /files`; with `matter`, his words told by code to
   that matter's worker; with `wakeStart`, a "Hey Life" wake's words his phone sent, verbatim: the live words by his tap in its bubble, or by itself at his
   speech end only the words the paired computer verified as his (`POST /dictation/hey-life/verified`, the owner's rulings of 21 Dec 2026), asked once per wake, his phone only: the pendant's asks of
-  what he said from that wake to that send then open no entry, and what he said after it is asked on its own); with `opened` alone, his phone only, his app opened on the thread (a cold launch or back from the background, his field and thread at rest: `LifeThread.opened`): writes at most one entry a day,
+  what he said from that wake to that send then open no entry, and what he said after it is asked on its own); with `opened` alone, his phone only, his app opened on the thread (a cold launch or back from the background, his field and thread at rest: `LifeThread.opened`): writes at most one entry in his day (`ownerDayAt`: from his first opening or ask after a rest, not midnight),
   Life's first message (`speakFirstOnOpen`), prepared by a call with no tools (`prepareFirstMessage`), its records re-read
   first and refused when closed, deleted or changed since; no turn, no push, no act
 - `change_directory_entry`; `delete_from_memory` (his token, or the main session through the agent tool server on his words; preview,

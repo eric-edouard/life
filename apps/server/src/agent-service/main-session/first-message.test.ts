@@ -2,11 +2,18 @@ import {
   afterEach,
   beforeEach,
   expect,
+  onTestFinished,
   setSystemTime,
   spyOn,
   test,
 } from "bun:test";
-import { existsSync, rmSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname } from "node:path";
 
 import { z } from "zod";
@@ -33,7 +40,14 @@ import type {
   MatterView,
 } from "../../memory/matters/matters";
 import * as mattersMod from "../../memory/matters/matters";
-import { CORRECTIONS } from "../../memory/store/memory-paths";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import * as requestProblems from "../../memory/owner-requests/owner-request-problems";
+import {
+  CORRECTIONS,
+  OWNER_REQUESTS,
+  ZONES,
+} from "../../memory/store/memory-paths";
 import { dayStart, localTime } from "../../memory/time/zone-store";
 import * as models from "../../models/llm";
 import { Correction } from "../../records/correction";
@@ -544,4 +558,181 @@ test("the thread shows it as Life's answer with no words of his, its links as th
   setSystemTime(new Date(NOW.getTime() + 60_000));
   const read = await readLifeConversation();
   expect(JSON.stringify(read)).toContain("can move. Want me to book it?");
+});
+
+/** The app opened at `hm` on `day`, a pass having prepared what it could just before. */
+const openedAt = async (day: string, hm: string) => {
+  const now = dayStart(day, undefined, hm);
+  setSystemTime(now);
+  await prepareFirstMessage(now);
+  return await opened(now);
+};
+
+test("life-first-message-late-night: an opening at 03:00 neither says the morning's message nor takes its place", async () => {
+  // No sign of him before it.
+  expect(await openedAt("2026-12-16", "03:00")).toBe(false);
+  expect(await openedAt("2026-12-16", "09:00")).toBe(true);
+  // One a day: a long quiet afternoon starts no second one, nor does his late night.
+  expect(await openedAt("2026-12-16", "20:00")).toBe(false);
+  expect(await openedAt("2026-12-16", "23:30")).toBe(false);
+  expect(await openedAt("2026-12-17", "03:00")).toBe(false);
+  // Prepared before he comes back, and said when he does.
+  expect(await openedAt("2026-12-17", "07:00")).toBe(true);
+  expect(await openedAt("2026-12-17", "09:00")).toBe(false);
+  expect(entries()).toHaveLength(2);
+});
+
+test("life-first-message-asked-first: his ask after the night begins his day, whatever opens next", async () => {
+  expect(await openedAt("2026-12-16", "09:00")).toBe(true);
+  asks(
+    "What time is it?",
+    dayStart("2026-12-17", undefined, "08:00").toISOString()
+  );
+  expect(await openedAt("2026-12-17", "08:30")).toBe(true);
+  expect(await openedAt("2026-12-17", "12:00")).toBe(false);
+});
+
+test("life-first-message-no-rest: he opens Life every hour, day and night: one a day still, 24 hours apart", async () => {
+  const spoke: string[] = [];
+  for (let h = 9; h < 9 + 72; h += 1) {
+    const day = `2026-12-${16 + Math.floor(h / 24)}`;
+    const hm = `${String(h % 24).padStart(2, "0")}:00`;
+    // oxlint-disable-next-line no-await-in-loop -- one opening after the other
+    if (await openedAt(day, hm)) {
+      spoke.push(`${day} ${hm}`);
+    }
+  }
+  expect(spoke).toEqual([
+    "2026-12-16 09:00",
+    "2026-12-17 09:00",
+    "2026-12-18 09:00",
+  ]);
+});
+
+test("life-first-message-night-worker: awake all night, he hears it when he comes back in the afternoon, not on his shift", async () => {
+  const spoke: string[] = [];
+  for (const [day, hm] of [
+    ["2026-12-16", "16:00"],
+    ["2026-12-16", "21:30"],
+    ["2026-12-17", "00:30"],
+    ["2026-12-17", "03:00"],
+    ["2026-12-17", "05:30"],
+    ["2026-12-17", "16:00"],
+    ["2026-12-18", "03:00"],
+    ["2026-12-18", "05:30"],
+    ["2026-12-18", "16:00"],
+  ] as const) {
+    // oxlint-disable-next-line no-await-in-loop -- one opening after the other
+    if (await openedAt(day, hm)) {
+      spoke.push(`${day} ${hm}`);
+    }
+  }
+  expect(spoke).toEqual([
+    "2026-12-16 16:00",
+    "2026-12-17 16:00",
+    "2026-12-18 16:00",
+  ]);
+});
+
+test("life-first-message-zone-change: after a flight his day begins with the morning where he is", async () => {
+  const kept = readFileSync(ZONES, "utf-8");
+  onTestFinished(() => writeFileSync(ZONES, kept));
+  const zone = (from: string, tz: string) =>
+    appendFileSync(
+      ZONES,
+      `${JSON.stringify({ from, schemaVersion: 1, tz })}\n`
+    );
+  const openedAtInstant = async (iso: string) => {
+    const now = new Date(iso);
+    setSystemTime(now);
+    await prepareFirstMessage(now);
+    return await opened(now);
+  };
+  zone("2026-12-01T00:00:00.000Z", "Europe/Paris");
+  expect(await openedAtInstant("2026-12-16T08:00:00.000Z")).toBe(true);
+  zone("2026-12-16T19:00:00.000Z", "Asia/Bangkok");
+  // 02:30 in Bangkok: still night there, though a new date.
+  expect(await openedAtInstant("2026-12-16T19:30:00.000Z")).toBe(false);
+  // 08:00 in Bangkok.
+  expect(await openedAtInstant("2026-12-17T01:00:00.000Z")).toBe(true);
+});
+
+test("life-first-message-cards: an agent's open card reaches the call and can be linked; one put off or sensitive does not", async () => {
+  onTestFinished(() => rmSync(OWNER_REQUESTS, { force: true }));
+  const draft = {
+    channel: "whatsapp",
+    styleDigest: "none",
+    text: "See you at seven",
+    to: "Climbing group",
+  };
+  const card = async (title: string) => {
+    const { id } = await submitOwnerRequest(
+      "agent_service",
+      {
+        agent: "agt_0a0a",
+        context: `Made-up reason: ${title}.`,
+        deadline: "2026-12-18T09:00:00.000Z",
+        draft,
+        options: [
+          { id: "send", label: "Send it", outgoing: true },
+          { id: "skip", label: "Skip" },
+        ],
+        question: `${title}?`,
+        title,
+      },
+      undefined,
+      () => Promise.resolve({ ...draft, chat: `${title}@g.us` })
+    );
+    recordDelivered(id, { rules: ["good moment"], verdict: "deliver" });
+    return id;
+  };
+  const climbers = await card("Answer the climbers");
+  const paint = await card("Choose the paint");
+  const putsOff = (ref: string) =>
+    appendFileSync(
+      CORRECTIONS,
+      `${JSON.stringify({ at: NOW.toISOString(), kind: "deferred", ref, schemaVersion: 1, until: "2026-12-17T09:00:00.000Z" })}\n`
+    );
+  putsOff(paint);
+  reply(`Should I [answer the climbers](life:${climbers})?`);
+  await prepareFirstMessage(NOW);
+  expect(shownInput().waitingForAnswer).toMatchObject([
+    {
+      draft: { text: "See you at seven", to: "Climbing group" },
+      question: "Answer the climbers?",
+      ref: climbers,
+      title: "Answer the climbers",
+    },
+  ]);
+  expect(JSON.stringify(shownInput())).not.toContain("Choose the paint");
+  expect(Object.keys(readPreparedFirstMessage()?.refs ?? {})).toEqual([
+    climbers,
+  ]);
+
+  // His instruction keeps its subject from being brought up.
+  const sensitive = spyOn(
+    requestProblems,
+    "requestInstructionsOf"
+  ).mockReturnValue([
+    {
+      at: NOW.toISOString(),
+      effect: { about: "all", kind: "sensitive" },
+      id: "ins_0123456789ab",
+      said: "Never mention it",
+      schemaVersion: 2,
+      scope: "Everything",
+      text: "Never mention it.",
+    },
+  ]);
+  try {
+    await prepareFirstMessage(NOW, true);
+    expect(shownInput().waitingForAnswer).toEqual([]);
+  } finally {
+    sensitive.mockRestore();
+  }
+
+  // Put off after it was prepared: the message that names it is not said.
+  putsOff(climbers);
+  expect(await opened()).toBe(false);
+  expect(entries()).toEqual([]);
 });

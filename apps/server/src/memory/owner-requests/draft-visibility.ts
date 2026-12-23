@@ -105,6 +105,17 @@ export const DRAFT_READERS = {
     "deleted",
     "unsafe",
   ],
+  /** What Life may bring up first when he opens the app (`host/life-thread/first-message.ts`): only a card his screens show now, never one he put off. */
+  firstMessage: [
+    "not open",
+    "waiting",
+    "pending",
+    "held",
+    "sent back",
+    "later",
+    "deleted",
+    "unsafe",
+  ],
   /** `read_matter`'s `requestsForOwner` (`matter-tools.ts`): a card the gate has not read yet shows; Later cards stay, with `laterUntil`. */
   readMatter: ["not open", "waiting", "held", "sent back", "deleted", "unsafe"],
   /** A matter's row in his list (`openAgentQuestions` → `nextStepNow`, "waits on his answer"): what its page shows, so a row never says he owes a card its page doesn't have. */
