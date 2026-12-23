@@ -189,7 +189,7 @@
             let words = #"{"button":"Set up on your computer","buttonCaption":"","statuses":{"done":"Done"}}"#
             return """
                 {"macSteps":[\(step)],"macStepWords":\(words),
-                 "agentScopes":[{"id":"area:home","name":"Home"},{"id":"project:kitchen","name":"Kitchen renovation"},
+                 "agentScopes":[{"id":"area:home","name":"Home"},{"id":"project:kitchen","name":"Kitchen renovation","area":"area:home"},
                   {"id":"project:trip","name":"\(trip)"}],
                  "sections":[{"id":"ai","title":"AI"},{"id":"agents","title":"Agents"}],"settings":[\(rows.joined(separator: ","))],
                  "aiOverview":{\(backup)"at":"\(inDays(0))","memory":{"provider":"OpenRouter","engine":"openrouter"},

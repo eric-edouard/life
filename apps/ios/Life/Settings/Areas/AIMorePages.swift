@@ -46,7 +46,10 @@ private struct AIPlaceTiles: View {
                     act: { door.open(.aiSheet(.accounts)) }
                 ) { AIMarks(marks: accountMarks(overview), size: Metrics.Settings.placeMark) }
                 PlaceTile(
-                    title: "Backup AI", words: backup.map { $0.name ?? "Nobody" } ?? "Unknown",
+                    title: "Backup AI",
+                    words: backup.map { backup in
+                        backup.name.map { backup.unused == nil ? $0 : "Not used now" } ?? "Nobody"
+                    } ?? "Unknown",
                     act: { door.open(.aiSheet(.backup)) }
                 ) { relay(backup, overview) }
                 PlaceSettingTile(key: SettingsMap.spendingLimit) { AIPlacePicture(what: .limit(isSet: $0 != .null)) }
@@ -98,7 +101,7 @@ private struct AIPlaceTiles: View {
     /// The AIs of the first project he set.
     private func scopeMarks(_ value: SettingValue, _ overview: AIAccountsOverview?) -> [AIMarks.Mark] {
         guard let scope = AgentScopes(value).list(named: view.agentScopes ?? []).first else { return [] }
-        return (scope.allowed ?? [scope.starts].compactMap(\.self)).prefix(3).map { id in
+        return (scope.only ?? [scope.starts].compactMap(\.self)).prefix(3).map { id in
             let name = DataRecipient.product(ofAccount: id)
             return .init(
                 id: id, product: overview?.product(ofAccount: id, named: name) ?? KnownProduct(id: id), name: name)
@@ -115,7 +118,7 @@ private struct AIPlaceTiles: View {
         return HStack(spacing: Metrics.Spacing.content) {
             mark(backup?.usual).opacity(Metrics.Opacity.faded)
             Image(systemName: "arrow.right").font(.rowTitle).foregroundStyle(Palette.fg)
-            if backup?.account == nil {
+            if backup?.account == nil || backup?.unused != nil {
                 Glyph(.pause, size: Metrics.Settings.placeMark).foregroundStyle(Palette.faint)
             } else {
                 mark(backup?.account)

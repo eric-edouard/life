@@ -10,20 +10,52 @@ public struct AgentScope: Sendable, Equatable, Identifiable {
     public let allowed: [String]?
     /// What its work starts on, as Agent AI's value; nil: his usual AI.
     public let selection: SettingValue?
+    /// The area a project is in, whose own choice holds for it too.
+    public let area: Area?
 
-    public init(id: String, name: String, allowed: [String]? = nil, selection: SettingValue? = nil) {
-        (self.id, self.name, self.allowed, self.selection) = (id, name, allowed, selection)
+    public struct Area: Sendable, Equatable {
+        public let name: String
+        public let allowed: [String]?
+        public let starts: String?
     }
 
-    public var starts: String? { selection.flatMap(AISelection.init)?.instanceId }
+    public init(
+        id: String, name: String, allowed: [String]? = nil, selection: SettingValue? = nil, area: Area? = nil
+    ) {
+        (self.id, self.name, self.allowed, self.selection, self.area) = (id, name, allowed, selection, area)
+    }
 
-    public func mayBeSeen(by account: String) -> Bool { allowed?.contains(account) ?? true }
+    /// The account he picked for it; nil: its area's, else his usual AI.
+    public var picked: String? { selection.flatMap(AISelection.init)?.instanceId }
+    public var starts: String? { picked ?? area?.starts }
+
+    /// Both its own list and its area's must let `account` in, as the computer holds it (`scopeRecipientsOf`).
+    public func mayBeSeen(by account: String) -> Bool {
+        allowed?.contains(account) != false && !isLeftOutByArea(account)
+    }
+
+    public func isLeftOutByArea(_ account: String) -> Bool { area?.allowed?.contains(account) == false }
+
+    /// The only accounts that may see it; nil: every one.
+    public var only: [String]? {
+        guard let allowed else { return area?.allowed }
+        return allowed.filter { !isLeftOutByArea($0) }
+    }
+
+    /// What Remove leaves behind.
+    public var afterRemoval: String {
+        if let area, area.allowed != nil || area.starts != nil {
+            return "It then follows what you chose for \(area.name)."
+        }
+        let exception = id.hasPrefix("area:") ? "a project in it" : "its area"
+        return "It goes back to your usual AI, and every AI may see its work unless \(exception) says otherwise."
+    }
 
     /// "ChatGPT starts, only ChatGPT and Claude", "Usual AI".
     public func words(naming name: (String) -> String) -> String {
         [
             starts.map { "\(name($0)) starts" } ?? "Usual AI",
-            allowed.map { "only \($0.map(name).formatted(.list(type: .and)))" },
+            only.map { "only \($0.map(name).formatted(.list(type: .and)))" },
         ]
         .compactMap(\.self).joined(separator: ", ")
     }
@@ -36,7 +68,10 @@ public struct AgentScopes: Sendable {
 
     private let all: [String: SettingValue]
 
-    public init(_ value: SettingValue) { if case .record(let all) = value { self.all = all } else { all = [:] } }
+    /// One with nothing chosen in it is not a choice.
+    public init(_ value: SettingValue) {
+        if case .record(let all) = value { self.all = all.filter { $0.value != .record([:]) } } else { all = [:] }
+    }
 
     /// Those he set, in the order of `names`, then the ones no name came for.
     public func list(named names: [AgentScopeName]) -> [AgentScope] {
@@ -45,10 +80,15 @@ public struct AgentScopes: Sendable {
     }
 
     public func scope(_ id: String, named names: [AgentScopeName]) -> AgentScope {
-        let name = names.first { $0.id == id }?.name ?? Self.words(id)
-        guard case .record(let parts)? = all[id] else { return AgentScope(id: id, name: name) }
+        let named = names.first { $0.id == id }
+        let name = named?.name ?? Self.words(id)
+        let area = named?.area.map { id in
+            let area = scope(id, named: names.filter { $0.id == id && $0.area == nil })
+            return AgentScope.Area(name: area.name, allowed: area.allowed, starts: area.starts)
+        }
+        guard case .record(let parts)? = all[id] else { return AgentScope(id: id, name: name, area: area) }
         let allowed = parts["allowed"]?.items.compactMap(\.text)
-        return AgentScope(id: id, name: name, allowed: allowed, selection: parts["selection"])
+        return AgentScope(id: id, name: name, allowed: allowed, selection: parts["selection"], area: area)
     }
 
     /// The ones left to add.
@@ -65,19 +105,18 @@ public struct AgentScopes: Sendable {
         change(id) { $0["selection"] = selection == .null ? nil : selection }
     }
 
-    /// Whether `account` may see `id`'s work. `accounts` is every account he has: once all of them may, the list goes.
+    /// Whether `account` may see `id`'s work. `accounts` are those he sees listed. The list stays even once all of them
+    /// may: one he left out may be signed out now, and one he adds later was never let in. Only Remove ends it.
     public func letting(_ account: String, see id: String, _ maySee: Bool, of accounts: [String]) -> SettingValue {
         change(id) { parts in
             let held = parts["allowed"]?.items.compactMap(\.text) ?? accounts
             let next = held.filter { $0 != account } + (maySee ? [account] : [])
-            parts["allowed"] = accounts.allSatisfy(next.contains) ? nil : .list(next.map { .string($0) })
+            parts["allowed"] = .list(next.map { .string($0) })
         }
     }
 
     public func removing(_ id: String) -> SettingValue {
-        var next = all
-        next[id] = nil
-        return next.isEmpty ? .null : .record(next)
+        change(id) { $0 = [:] }
     }
 
     /// Why an account can't be left out; nil when it can.
@@ -105,7 +144,7 @@ public struct AgentScopes: Sendable {
         var parts = if case .record(let parts)? = all[id] { parts } else { [String: SettingValue]() }
         change(&parts)
         var next = all
-        next[id] = .record(parts)
-        return .record(next)
+        next[id] = parts.isEmpty ? nil : .record(parts)
+        return next.isEmpty ? .null : .record(next)
     }
 }

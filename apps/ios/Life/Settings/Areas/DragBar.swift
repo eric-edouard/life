@@ -129,10 +129,16 @@ private struct SidewaysDrag: UIGestureRecognizerRepresentable {
             return abs(speed.x) > abs(speed.y)
         }
 
+        /// The edge of the screen stays the way back.
+        func gestureRecognizer(
+            _ recognizer: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer
+        ) -> Bool {
+            other is UIScreenEdgePanGestureRecognizer
+        }
+
         func gestureRecognizer(
             _ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
         ) -> Bool {
-            // The edge of the screen stays the way back.
             other is UIPanGestureRecognizer && !(other is UIScreenEdgePanGestureRecognizer)
         }
     }

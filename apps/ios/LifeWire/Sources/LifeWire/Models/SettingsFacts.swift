@@ -223,4 +223,6 @@ public struct AgentScopeName: Decodable, Sendable, Equatable, Identifiable {
     /// As `agentService.scopes` keys it: `area:home`, `project:kitchen`.
     public let id: String
     public let name: String
+    /// The area a project is in, by its id here.
+    public var area: String?
 }

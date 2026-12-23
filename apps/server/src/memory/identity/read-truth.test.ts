@@ -475,10 +475,13 @@ test("agent scope names: areas as he orders them, then projects by name; a finis
     expect(readAgentScopeNames(["project:move"], data)).toEqual([
       { id: "area:work", name: "Work" },
       { id: "area:home", name: "Home" },
-      { id: "project:garden", name: "Garden" },
-      { id: "project:move", name: "Move" },
-      { id: "project:roof", name: "Roof" },
+      { area: "area:home", id: "project:garden", name: "Garden" },
+      { area: "area:home", id: "project:move", name: "Move" },
+      { area: "area:home", id: "project:roof", name: "Roof" },
     ]);
+    // Regression case `agent-scope-names-unreadable`: a file he is halfway through editing never stops Settings.
+    writeFileSync(join(data, "truth", "areas.yaml"), "areas: [\n  - id: {");
+    expect(readAgentScopeNames([], data)).toBeUndefined();
   } finally {
     rmSync(data, { force: true, recursive: true });
   }

@@ -1,3 +1,4 @@
+import Foundation
 import LifeWire
 
 /// How one of `SettingsMap.limits` is drawn: a bar he drags, what its two ends mean, and what its number means in money.

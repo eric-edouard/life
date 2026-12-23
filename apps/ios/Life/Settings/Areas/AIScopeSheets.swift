@@ -12,7 +12,7 @@ private struct ScopeAccounts {
 
     init(choices: [Setting.Choice], scopes: [AgentScope], overview: AIAccountsOverview?) {
         let listed = AgentMenu(choices: choices, value: .null).accounts.compactMap(\.agent)
-        let set = scopes.flatMap { ($0.allowed ?? []) + [$0.starts].compactMap(\.self) }
+        let set = scopes.flatMap { ($0.allowed ?? []) + ($0.area?.allowed ?? []) + [$0.starts].compactMap(\.self) }
         var seen: Set<String> = []
         ids = (listed.map(\.instanceId) + set).filter { seen.insert($0).inserted }
         names = Dictionary(listed.map { ($0.instanceId, $0.account) }) { first, _ in first }
@@ -85,7 +85,7 @@ struct AIScopesSheet: View {
                 }
             }
         } else if view.agentScopes == nil {
-            SettingsNoteLine(text: "Update Life on your computer to add a project or area here.")
+            SettingsNoteLine(text: "Life can’t list your areas and projects right now.")
         }
         DefaultLine(word: "Same for every project", differs: !list.isEmpty) { reset(setting) }
         SettingsFailure(text: write.failure)
@@ -251,9 +251,14 @@ struct AIScopeSheet: View {
         let menu = edited ?? AgentMenu(choices: life.agentChoices, stored: scope.selection ?? .null)
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             SettingsGroupTitle(title: "Starts on", isFirst: true)
-            AIChoiceLines(menu: menu, usual: "Usual AI", only: scope.allowed) { edited = $0 }
-            if scope.starts == nil, let usual, !scope.mayBeSeen(by: usual) {
-                SettingsNoteLine(text: "Your usual AI, \(name(usual)), can’t see this work. Choose who starts it.")
+            AIChoiceLines(
+                menu: menu, usual: scope.area?.starts == nil ? "Usual AI" : "Same as its area", only: scope.only
+            ) { edited = $0 }
+            if scope.picked == nil, let first = scope.area?.starts ?? usual, !scope.mayBeSeen(by: first) {
+                SettingsNoteLine(
+                    text:
+                        "\(name(first)) would start this work, but can’t see it. Choose who starts it."
+                )
             }
         }
         .disabled(write.isBusy)
@@ -275,8 +280,13 @@ struct AIScopeSheet: View {
                     RowSwitch(title: name, isOn: scope.mayBeSeen(by: account)) { maySee in
                         allow(account, maySee, scope, setting, accounts)
                     }
+                    .disabled(scope.isLeftOutByArea(account))
                 }
                 .frame(minHeight: Metrics.tapTarget)
+            }
+            if let area = scope.area, area.allowed != nil {
+                Text("\(area.name) limits this too. An AI it leaves out can’t be let in here.").font(.line)
+                    .foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             }
             // What the list stops, and what it doesn't (`agentService.scopes`).
             Text("An AI left out is never handed this work. Agents on it can still read your memory.").font(.line)
@@ -329,7 +339,7 @@ struct AIScopeSheet: View {
             .confirm(
                 .init(
                     title: "Remove \(scope.name)?",
-                    message: "It goes back to your usual AI, and every AI may see its work.", action: "Remove",
+                    message: scope.afterRemoval, action: "Remove",
                     isDestructive: true
                 ) {
                     write.send(setting, confirmed: true, life: life, done: close) { AgentScopes($0).removing(scope.id) }

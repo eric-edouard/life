@@ -94,11 +94,33 @@ private func overview(
     let own = BackupAI(try overview(source: "custom"))
     #expect(!own.takesOver && own.sentence.hasPrefix("Ask Life has an AI of its own"))
 
+    let setup = BackupAI(try overview(source: "inherited_setup"))
+    #expect(setup.unused == .fromSetup && setup.sentence.hasPrefix("When Claude is used up, Ask Life waits"))
+    let first = #""backup":"ChatGPT · Small","backupInstanceId":"codex","#
+    #expect(BackupAI(try overview(source: "inherited_setup", backup: first)).takesOver)
+
+    let same = BackupAI(try overview(backup: #""backup":"Claude · Small","backupInstanceId":"a","#))
+    #expect(!same.takesOver && same.sentence.hasSuffix("Your backup is on the same account."))
+
     let nobody = BackupAI(try overview(backup: ""))
     #expect(!nobody.takesOver && nobody.sentence == "When Claude is used up, Ask Life waits until it resets.")
 
     let unread = BackupAI(try overview(spare: nil))
     #expect(unread.takesOver && unread.room == "Life can’t see how much is left on ChatGPT.")
+}
+
+@Test func withAutomaticWorkOffNobodyTakesOver() throws {
+    func backup(_ effective: String) throws -> BackupAI {
+        let json = """
+            {"at":"2026-12-21T12:00:00Z","memory":{"provider":"OpenRouter"},"backup":"ChatGPT · Small",
+             "backupInstanceId":"b","askLife":{"effective":"\(effective)","configured":"","source":"unset"},
+             "agents":{"effective":"\(effective)","configured":""}}
+            """
+        return BackupAI(try JSONDecoder.wire.decode(AIAccountsOverview.self, from: Data(json.utf8)))
+    }
+    #expect(try backup("Off").sentence == "Automatic work is off, so nobody takes over.")
+    #expect(try backup("Not set").sentence == "Ask Life has no AI yet, so nobody takes over.")
+    #expect(try !backup("Off").takesOver)
 }
 
 @Test func anOlderComputerNamesItsBackupAlone() throws {
@@ -143,12 +165,44 @@ private let names = [
     #expect(gone.removing("project:old-shed") == .null, "the last one removed is Life's default")
 }
 
-@Test func theListOfAIsGoesOnceAllMaySee() throws {
-    let held = AgentScopes(.null)
-    let without = AgentScopes(held.letting("a", see: "area:home", false, of: ["a", "b"]))
-    #expect(without.scope("area:home", named: names).allowed == ["b"])
-    let again = AgentScopes(without.letting("a", see: "area:home", true, of: ["a", "b"]))
-    #expect(again.scope("area:home", named: names).allowed == nil)
+/// Regression case `ai-by-project-signed-out`: an AI he left out stays out while it is signed out and not listed, and
+/// one he adds later was never let in.
+@Test func lettingOneAIInNeverLetsInOneThatIsSignedOut() throws {
+    let all = ["a", "b", "signed-out"]
+    let one = AgentScopes(AgentScopes(.null).letting("a", see: "area:home", false, of: all))
+    let two = AgentScopes(one.letting("signed-out", see: "area:home", false, of: all))
+    let again = AgentScopes(two.letting("a", see: "area:home", true, of: ["a", "b"])).scope("area:home", named: names)
+    #expect(again.allowed == ["b", "a"])
+    #expect(!again.mayBeSeen(by: "signed-out") && !again.mayBeSeen(by: "added-later"))
+}
+
+@Test func backToTheUsualAIIsNoChoiceOfHis() throws {
+    let held = AgentScopes(
+        try value(#"{"area:home":{"selection":{"instanceId":"a"}},"project:kitchen":{"allowed":["b"]}}"#))
+    let next = held.starting("area:home", on: .null)
+    #expect(next == (try value(#"{"project:kitchen":{"allowed":["b"]}}"#)))
+    #expect(
+        AgentScopes(try value(#"{"area:home":{"selection":{"instanceId":"a"}}}"#)).starting("area:home", on: .null)
+            == .null)
+    #expect(AgentScopes(try value(#"{"area:home":{}}"#)).list(named: names).isEmpty)
+}
+
+@Test func aProjectFollowsItsAreaToo() throws {
+    let names = [
+        AgentScopeName(id: "area:home", name: "Home"),
+        AgentScopeName(id: "project:kitchen", name: "Kitchen", area: "area:home"),
+    ]
+    let held = AgentScopes(
+        try value(
+            #"{"area:home":{"allowed":["a","b"],"selection":{"instanceId":"a"}},"project:kitchen":{"allowed":["b","c"]}}"#
+        ))
+    let kitchen = held.scope("project:kitchen", named: names)
+    #expect(kitchen.only == ["b"] && kitchen.isLeftOutByArea("c") && !kitchen.mayBeSeen(by: "a"))
+    #expect(kitchen.starts == "a" && kitchen.picked == nil)
+    #expect(kitchen.afterRemoval == "It then follows what you chose for Home.")
+    #expect(
+        AgentScopes(.null).scope("project:kitchen", named: names).afterRemoval.hasSuffix(
+            "unless its area says otherwise."))
 }
 
 @Test func theAIThatStartsAndTheLastOneCannotBeLeftOut() {

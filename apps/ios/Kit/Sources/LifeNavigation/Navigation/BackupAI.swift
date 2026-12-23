@@ -1,3 +1,4 @@
+import Foundation
 import LifeWire
 
 /// Who takes over from his usual AI when its limit is reached, chosen on the computer. It serves Ask Life alone, and only
@@ -9,8 +10,20 @@ public struct BackupAI: Sendable, Equatable {
     public let account: Account?
     /// The model it takes over with, in Life's words.
     public let model: String?
-    /// Ask Life has an AI of its own, which no backup replaces.
-    public let isUnused: Bool
+    /// Why the backup he chose never takes over; nil when it does.
+    public let unused: Unused?
+
+    /// As the computer decides it at each turn (`selectionForTurn`, `t3-runtime.ts`).
+    public enum Unused: Sendable {
+        /// Automatic work is off, Ask Life with it.
+        case off
+        case noAccount
+        /// An AI of its own, which no backup replaces.
+        case ownAI
+        /// Its AI comes from setup, which only the first Claude or ChatGPT account may take over from.
+        case fromSetup
+        case sameAccount
+    }
 
     public struct Account: Sendable, Equatable {
         /// Nil from a computer that sends its name alone.
@@ -25,7 +38,7 @@ public struct BackupAI: Sendable, Equatable {
     public var id: String? { account?.id }
     public var name: String? { account?.name }
     /// Ask Life goes on when the usual account is used up. A backup whose own use is unknown still counts: Life tries it.
-    public var takesOver: Bool { !isUnused && account.map { !$0.isUsedUp } == true }
+    public var takesOver: Bool { unused == nil && account.map { !$0.isUsedUp } == true }
 
     /// `choices` are Agent AI's, which name an account T3 has no usage of.
     public init(_ overview: AIAccountsOverview, choices: [Setting.Choice] = []) {
@@ -40,7 +53,16 @@ public struct BackupAI: Sendable, Equatable {
         let said = overview.backup.map(Self.parts)
         self.account = said.map { account(overview.backupInstanceId, named: $0.account) }
         model = said?.model
-        isUnused = ask.source == .custom || ask.source == .handOver
+        unused = Self.unused(ask, backup: overview.backupInstanceId)
+    }
+
+    private static func unused(_ ask: AIAccountsOverview.AskLife, backup: String?) -> Unused? {
+        if ask.effective == "Off" { return .off }
+        guard let usual = ask.instanceId else { return .noAccount }
+        if ask.source == .custom || ask.source == .handOver { return .ownAI }
+        if usual == backup { return .sameAccount }
+        let isFirst = backup == "claudeAgent" || backup == "codex"
+        return ask.source == .inheritedSetup && !isFirst ? .fromSetup : nil
     }
 
     /// "Claude · Sonnet (weekly limit until Friday)" as its account and its model.
@@ -54,15 +76,24 @@ public struct BackupAI: Sendable, Equatable {
 
     /// The picture in one sentence.
     public var spoken: String {
-        guard !isUnused, let account else { return "Nobody takes over" }
+        guard unused == nil, let account else { return "Nobody takes over" }
         return "\(account.name) takes over from \(usual?.name ?? "your usual AI")"
     }
 
     public var sentence: String {
         let who = usual?.name ?? "your usual AI"
-        if isUnused { return "Ask Life has an AI of its own, so it waits when \(who) is used up." }
-        guard let account else { return "When \(who) is used up, Ask Life waits until it resets." }
-        return "When \(who) is used up, Ask Life carries on with \(account.name)."
+        let waits = "When \(who) is used up, Ask Life waits until it resets."
+        switch unused {
+        case .off: return "Automatic work is off, so nobody takes over."
+        case .noAccount: return "Ask Life has no AI yet, so nobody takes over."
+        case .ownAI: return "Ask Life has an AI of its own, so it waits when \(who) is used up."
+        case .fromSetup where account != nil:
+            return "\(waits) Only your first Claude or ChatGPT account can take over until you choose an Agent AI."
+        case .sameAccount: return "\(waits) Your backup is on the same account."
+        case .fromSetup, nil:
+            guard let account else { return waits }
+            return "When \(who) is used up, Ask Life carries on with \(account.name)."
+        }
     }
 
     /// What else he should know: his agents never move.

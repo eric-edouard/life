@@ -78,7 +78,7 @@ private struct BackupPicture: View {
     let overview: AIAccountsOverview
 
     var body: some View {
-        let goesOn = !backup.isUnused && backup.account != nil
+        let goesOn = backup.unused == nil && backup.account != nil
         HStack(spacing: Metrics.Spacing.l) {
             disc(backup.usual).opacity(Metrics.Opacity.faded)
             Capsule().fill(goesOn ? Palette.ok : Palette.line)

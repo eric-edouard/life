@@ -32,12 +32,13 @@ export const READ_SETTINGS = connectorTool({
     }
     // The names AI by project picks from, for his own screen alone; every other reader has his areas and projects already.
     const scopes = settings().agentService?.scopes ?? {};
-    const agentScopes =
+    const names =
       caller.isHisPhone === true &&
       q.key === undefined &&
       (q.section ?? "agents") === "agents"
-        ? { agentScopes: readAgentScopeNames(Object.keys(scopes)) }
-        : {};
+        ? readAgentScopeNames(Object.keys(scopes))
+        : undefined;
+    const agentScopes = names === undefined ? {} : { agentScopes: names };
     if (!caller.isBudgeted || q.key !== undefined) {
       return q.key === undefined && q.section === undefined
         ? { ...view, ...agentScopes, setupSteps: await readSetupSteps() }

@@ -163,8 +163,8 @@ test("ai-by-project-names: only his phone reads the names AI by project picks fr
         .agentScopes as { id: string; name: string }[] | undefined;
     const names = await read(await his(), {});
     expect(names?.filter((s) => s.id.startsWith("project:zz-"))).toEqual([
-      { id: "project:zz-open", name: "The zz-open" },
-      { id: "project:zz-set", name: "The zz-set" },
+      { area: "area:home", id: "project:zz-open", name: "The zz-open" },
+      { area: "area:home", id: "project:zz-set", name: "The zz-set" },
     ]);
     expect(await read(await his(), { section: "agents" })).toEqual(names);
     expect(await read(await his(), { section: "ai" })).toBeUndefined();
