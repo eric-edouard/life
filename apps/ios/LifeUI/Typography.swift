@@ -26,7 +26,8 @@ public struct TypeStep: Equatable {
             isMono: isMono, isDisplay: isDisplay, basic: name)
     }
 
-    func resolved(_ catalog: DesignCatalog) -> TypeStep {
+    /// The step as his own text and spacing have it.
+    public func resolved(_ catalog: DesignCatalog) -> TypeStep {
         guard let basic else { return self }
         return TypeStep(
             size: catalog.number(basic + ".size"), weight: catalog.number(basic + ".weight"), style: style,

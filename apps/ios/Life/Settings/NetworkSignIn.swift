@@ -44,15 +44,18 @@ struct NetworkSignIn: View {
             }
         }
         .task { if store == nil { prepare() } }
-        .task(id: isCopied) {
-            guard isCopied, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
-            isCopied = false
-        }
+        .task(id: isCopied) { await clearCopied() }
         .onChange(of: store?.phase) { _, phase in
             if case .step = phase { values = [:] }
             if phase == .done { Haptics.play(.success) }
         }
         .onDisappear { store?.stop() }
+    }
+
+    private func clearCopied() async {
+        guard isCopied else { return }
+        do { try await Task.sleep(for: .seconds(2)) } catch { return }
+        isCopied = false
     }
 
     private var stage: NetworkSignInStage {

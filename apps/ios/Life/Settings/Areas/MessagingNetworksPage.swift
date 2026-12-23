@@ -205,7 +205,9 @@ private struct NetworkList: View {
                 Button(hasPIN(network.source) ? PhoneCopy.showSignInPIN : "Sign in") { signIn(network) }
                     .buttonStyle(.pill(.filled, size: .compact)).fixedSize()
                     .disabled(isOutOfReach)
-                    .accessibilityLabel("Sign in to \(network.label)")
+                    .accessibilityLabel(
+                        hasPIN(network.source)
+                            ? "\(PhoneCopy.showSignInPIN), \(network.label)" : "Sign in to \(network.label)")
                     .accessibilityIdentifier(AID.reconnectNetwork(network.source))
             }
         }
@@ -320,7 +322,7 @@ struct MessagingNetworkPage: View {
 }
 
 #if DEBUG
-    private enum NetworkSample {
+    enum NetworkSample {
         static let reaches: [ListedReach] = CatalogView.fixture(
             #"[{"source":"whatsapp","label":"WhatsApp","unread":2,"state":"ready","notify":"on","signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":true,"typing":true}},{"source":"telegram","label":"Telegram","unread":0,"state":"signed_out","notify":"quiet","signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":true,"typing":true}},{"source":"imessage","label":"iMessage","unread":0,"state":"ready","reads":true,"notify":"quiet","signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":false,"typing":false}}]"#
         )

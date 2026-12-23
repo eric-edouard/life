@@ -182,7 +182,7 @@ private struct PhonePermissionRow: View {
 }
 
 extension PhonePermission {
-    fileprivate var mark: Glyph.Mark {
+    var mark: Glyph.Mark {
         switch self {
         case .notifications: .bell
         case .microphone: .mic

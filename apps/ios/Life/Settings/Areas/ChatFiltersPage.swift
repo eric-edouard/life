@@ -111,7 +111,7 @@ private struct ChatFilterCard: View {
     /// Up to three chats it keeps out; one word while there is none, or while Life reads them.
     private var chips: [String] {
         if filter.caught == 0 || !isOn { return names?.isEmpty == false ? names ?? [] : ["Nothing yet"] }
-        return names.flatMap { $0.isEmpty ? nil : $0 } ?? ["Reading them"]
+        return names.flatMap { $0.isEmpty ? nil : $0 } ?? ["Names not read yet"]
     }
 }
 

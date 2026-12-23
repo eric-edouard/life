@@ -28,8 +28,8 @@ public enum TextDesign {
 
     /// Your bubble's own spaces.
     public static let bubble: [Named] = [
-        Named(id: "owner.horizontalPadding", title: "Left and right"),
-        Named(id: "owner.verticalPadding", title: "Top and bottom"), Named(id: "owner.inset", title: "Outside"),
+        Named(id: "owner.horizontalPadding", title: "Inside, left and right"),
+        Named(id: "owner.verticalPadding", title: "Inside, top and bottom"), Named(id: "owner.inset", title: "Outside"),
         Named(id: "owner.statusGap", title: "Above the status"),
     ]
     public static let position = "owner.alignment"
