@@ -2917,9 +2917,7 @@ test.skipIf(!browser)(
       await closing.waitFor();
       // Still asked for behind the closing screen, which stays until there is a key to show.
       const before = reads;
-      while (reads < before + 2) {
-        await page.waitForTimeout(100);
-      }
+      await until(() => reads >= before + 2);
       expect(await closing.isVisible()).toBe(true);
       isReadable = true;
       await page.getByText("sample-recovery-key").waitFor();

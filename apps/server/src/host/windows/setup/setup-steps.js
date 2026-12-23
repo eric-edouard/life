@@ -65,9 +65,13 @@ export const createClaudeLines = ({ command, draw }) => {
       if (controller.signal.aborted || out.aborted) {
         return { ok: false, why: CANCELLED };
       }
+      const { error } = /** @type {{ error?: string }} */ (out);
       return out.code === 0
         ? { ok: true }
-        : { ok: false, why: out.error || line.why };
+        : {
+            ok: false,
+            why: error === undefined || error === "" ? line.why : error,
+          };
     } finally {
       if (line.controller === controller) {
         line.controller = undefined;
@@ -111,9 +115,11 @@ export async function runFlowSteps(flow, { before, draw, onStartLine }) {
         ? outcome.ok === true
         : Boolean(outcome);
     if (!isOk) {
-      flow.why =
-        (typeof outcome === "object" && outcome !== null && outcome.why) ||
-        line.why;
+      const why =
+        typeof outcome === "object" && outcome !== null && "why" in outcome
+          ? outcome.why
+          : "";
+      flow.why = typeof why === "string" && why !== "" ? why : (line.why ?? "");
       flow.running = false;
       draw();
       return false;
@@ -593,7 +599,11 @@ export function createStepsUI(ctx) {
    * where every card stays in sight.
    * @param {boolean} isInAccounts */
   const memoryControls = (isInAccounts) => {
-    const running = S.flows.ai?.running === true;
+    const { aiInterrupted, app, flows, keepsAI, needsAI } =
+      /** @type {{ aiInterrupted: string, app: { started?: boolean } | null, flows: { ai?: Flow }, keepsAI: boolean, needsAI: boolean }} */ (
+        /** @type {unknown} */ (S)
+      );
+    const running = flows.ai?.running === true;
     const isSigningIn = isInAccounts && AGENTS.signIn !== undefined;
     const picks =
       /** @type {{ id: string, fig?: string, figSmall?: string, line: string, name: string }[]} */ (
@@ -604,7 +614,7 @@ export function createStepsUI(ctx) {
     const selected =
       S.confirmingDeepSeek === true
         ? "openrouter"
-        : (S.ai ?? (S.app?.started ? S.settings?.engine : null));
+        : (S.ai ?? (app?.started === true ? S.settings?.engine : null));
     const readAiIntegration =
       /** @type {(() => { problem?: string, state?: string } | undefined) | undefined} */ (
         /** @type {unknown} */ (aiIntegration)
@@ -616,7 +626,7 @@ export function createStepsUI(ctx) {
       S.confirmingDeepSeek === true
         ? picks.find((p) => p.id === "openrouter")
         : !isInAccounts &&
-            S.flows.ai !== undefined &&
+            flows.ai !== undefined &&
             S.ai !== null &&
             S.ai !== ""
           ? picks.find((p) => p.id === S.ai)
@@ -638,34 +648,35 @@ export function createStepsUI(ctx) {
         ? `<div class="tile" data-deepseek-disclosure><div class="kv"><b>DeepSeek covers memory only</b><span>OpenRouter</span></div><div class="say">Ask Life and agents need a separate agent account, which you can add in AI accounts any time without a second subscription.</div><div class="say">Typical usage is $5 to $20 a month billed through OpenRouter. Separately, Life sets a $20 spending cap on your key (adjustable on OpenRouter any time) and uses zero data retention providers only.</div><div class="chips">${isInAccounts ? '<button type="button" class="chip sm" data-ai-confirm="openrouter">Continue with DeepSeek</button>' : ""}<button type="button" class="chip sm quiet" data-ai-cancel-confirm>Cancel</button></div></div>`
         : "";
     const interruptedLabel =
-      S.aiInterrupted === "codex"
+      aiInterrupted === "codex"
         ? "ChatGPT"
-        : S.aiInterrupted === "openrouter"
+        : aiInterrupted === "openrouter"
           ? "DeepSeek"
-          : S.aiInterrupted === "claude"
+          : aiInterrupted === "claude"
             ? "Claude"
-            : S.aiInterrupted === "both"
+            : aiInterrupted === "both"
               ? "Claude and DeepSeek"
               : "AI";
     const interrupted =
-      S.aiInterrupted && !S.flows.ai
-        ? `<div class="tile" data-ai-interrupted><div class="why">${esc(interruptedLabel)} sign-in was interrupted when this page reloaded.</div><div class="chips"><button type="button" class="chip sm" data-resume-ai="${esc(S.aiInterrupted)}">Try again</button></div></div>`
+      (aiInterrupted ?? "") !== "" && flows.ai === undefined
+        ? `<div class="tile" data-ai-interrupted><div class="why">${esc(interruptedLabel)} sign-in was interrupted when this page reloaded.</div><div class="chips"><button type="button" class="chip sm" data-resume-ai="${esc(aiInterrupted)}">Try again</button></div></div>`
         : "";
-    const flow = S.flows.ai
-      ? `<div class="tile">${isInAccounts ? flowLines(S, "ai").replace("press Change account", "pick another account") : flowLines(S, "ai")}</div>`
-      : "";
+    const flow =
+      flows.ai !== undefined
+        ? `<div class="tile">${isInAccounts ? flowLines(S, "ai").replace("press Change account", "pick another account") : flowLines(S, "ai")}</div>`
+        : "";
     const readiness =
       isInAccounts || S.confirmingDeepSeek === true
         ? ""
         : aiReadinessTileOf(S, readAiIntegration?.());
     const later =
       activePick !== undefined &&
-      S.app?.started &&
-      S.flows.ai?.why &&
+      app?.started === true &&
+      (flows.ai?.why ?? "") !== "" &&
       !running &&
-      (!S.needsAI || S.keepsAI) &&
+      (!needsAI || keepsAI) &&
       readAiIntegration?.()?.state !== "working"
-        ? `<div class="chips"><button type="button" class="chip" data-skip>Set up ${esc(activePick.name)} later</button></div><div class="priv">You can pair your phone now. ${S.keepsAI ? "" : `Memory needs ${esc(activePick.name)}. `}Return to setup from the Life tray icon to sign in.</div>`
+        ? `<div class="chips"><button type="button" class="chip" data-skip>Set up ${esc(activePick.name)} later</button></div><div class="priv">You can pair your phone now. ${keepsAI ? "" : `Memory needs ${esc(activePick.name)}. `}Return to setup from the Life tray icon to sign in.</div>`
         : "";
     const codex = codexControls(S);
     const privacy =

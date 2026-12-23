@@ -299,7 +299,7 @@ describe("voice recognition follows the choice of cloud transcription", () => {
     const { home } = speechPaths();
     clearSpeechRecord(home);
     const job = speechInstallation(
-      () => new Promise(() => undefined),
+      () => Promise.withResolvers<never>().promise,
       quietReporter(),
       undefined,
       () => true
