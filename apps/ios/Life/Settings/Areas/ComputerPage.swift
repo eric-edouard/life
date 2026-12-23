@@ -116,7 +116,7 @@ struct ComputerControls: View {
             ComputerStill(state: state, isOutOfReach: isOutOfReach)
             if state.power == .awake {
                 GlassEffectContainer {
-                    HStack(alignment: .top, spacing: Metrics.Spacing.xxl) {
+                    HStack(alignment: .top, spacing: Metrics.Spacing.xl) {
                         UnlockRoundKey(
                             state: unlock, isLocked: state.isLocked == true, isBusy: isUnlocking,
                             isDisabled: isOutOfReach, act: tapUnlock)

@@ -52,6 +52,10 @@ struct ComputerStill: View {
         .onChange(of: stills.seenAt) { _, seenAt in
             if seenAt != nil, isOutOfReach { Task { await life?.refreshSettings() } }
         }
+        // Turned off elsewhere: until the page knows, turning it on again changes nothing it sees, and asks for nothing.
+        .onChange(of: stills.why) { _, why in
+            if why == .off { Task { await life?.refreshSettings() } }
+        }
     }
 
     private var known: ComputerStills.Known {
@@ -138,7 +142,9 @@ struct ComputerStillLook: View {
         case .live, .drawn, .displayOff: .see
         case .off: .turnOn
         case .notAllowed: .finishSetup
-        case .first, .lost, .locked, .asleep, .unknown: nil
+        // Only the picture fails: See my computer may still open.
+        case .lost: isOutOfReach ? nil : .see
+        case .first, .locked, .asleep, .unknown: nil
         }
     }
 
@@ -160,7 +166,7 @@ struct ComputerStillLook: View {
         case .lost: isOutOfReach ? "This phone can’t reach your computer." : "Can’t get its screen. Trying again."
         case .asleep: "Wake it at the computer."
         case .displayOff: "Its display is off"
-        case .off: "Tap to turn on"
+        case .off: "Tap to see it, and tap and type from here"
         case .notAllowed: isWaiting ? "Waiting for your computer" : "Your computer hasn’t allowed it yet"
         case .locked, .unknown: nil
         }
@@ -172,6 +178,7 @@ struct ComputerStillLook: View {
         case .live, .drawn, .displayOff: "See my computer"
         case .off: "See its screen"
         case .notAllowed: "Finish setup to see its screen"
+        case .lost where !isOutOfReach: "See my computer"
         case .lost: picture == nil ? "Your computer" : "Your computer’s last picture"
         case .locked: "Your computer, locked"
         case .asleep: "Your computer, asleep"
