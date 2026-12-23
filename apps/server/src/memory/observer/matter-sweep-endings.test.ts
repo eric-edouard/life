@@ -13,6 +13,7 @@ import {
 import { NO_DELETIONS } from "../corrections/deletions";
 import { readMatterById } from "../matters/matter-index-reads";
 import { appendMatterEvents } from "../matters/matter-writer";
+import { observeMatter } from "./matter-observer";
 import type { ObserverReaders } from "./matter-observer-readers";
 import { unavailable } from "./matter-reread";
 import { dueMatters, sweepMatters } from "./matter-sweep";
@@ -601,6 +602,82 @@ describe("why it is followed", () => {
       return { ...dropOnRaisingLine, followedFor: "none" };
     });
     expect(calls).toBe(1);
+  });
+
+  it("sweep-second-ask: a second answer that raises it to one of the four takes back the first one's drop", async () => {
+    const end = { ending: "dropped", kind: "to_do", ref: RAISED.ref };
+    for (const letGo of [
+      dropOnRaisingLine.actions[0],
+      { action: "revise", id: ID, sources: [RAISED], steps: [end] },
+    ]) {
+      const m = nightsOf({
+        followedFor: "none",
+        nextLook: "2026-12-19T09:00:00Z",
+      });
+      await m.night(0, (round) =>
+        round === 1
+          ? { actions: [letGo, { action: "nonsense" }] }
+          : { actions: [], followedFor: "legal" }
+      );
+      expect(m.now()).toMatchObject({
+        followedFor: "legal",
+        lifecycle: "open",
+      });
+      expect(m.now().steps[0]?.ending).toBeUndefined();
+    }
+  });
+
+  it("sweep-second-ask: a reason the second answer puts right needs no retry", async () => {
+    const looksAfter = async (second: object) => {
+      const m = nightsOf();
+      await m.night(0, (round) =>
+        round === 1
+          ? {
+              actions: [{ action: "nonsense" }],
+              followedFor: "instruction",
+              instruction: "ins_0000000000aa",
+            }
+          : { actions: [{ ...withoutLook(RAISED), part: "p1" }], ...second }
+      );
+      return [m.now().followedFor, await m.night(1)];
+    };
+    expect(await looksAfter({ followedFor: "health" })).toEqual(["health", 0]);
+    expect(await looksAfter({})).toEqual([undefined, 1]);
+  });
+
+  it("sweep-judges-only-its-own: a look judges optional the matter it looks at, never another", async () => {
+    const other = "matter_0000000e0002";
+    const m = nightsOf({}, [seedOf({ at: "2026-12-19T10:00:00Z", id: other })]);
+    const turn = {
+      actions: [ID, other].map((id) => ({
+        ...withoutLook(RAISED),
+        followedFor: "none",
+        id,
+      })),
+    };
+    expect(await m.night(0, turn)).toBe(1);
+    expect(m.now().followedFor).toBe("none");
+    expect(m.now(other).nextStep?.text).toBe("Ask Sam about the shelf");
+    expect(m.now(other).followedFor).toBeUndefined();
+  });
+
+  it("sweep-asked-for-shown: the look is told he asked for the matter, and only then", async () => {
+    const shown: unknown[] = [];
+    for (const origin of ["ask", "inferred"] as const) {
+      await observeMatter(
+        { items: [], matters: [gateMatterFixture(seedOf({ origin }))] },
+        {
+          ask: (payload) => {
+            shown.push(payload);
+            return Promise.resolve({ actions: [] });
+          },
+          now: NOW,
+          readers,
+        }
+      );
+    }
+    expect(shown[0]).toMatchObject({ matters: [{ askedFor: true }] });
+    expect(JSON.stringify(shown[1])).not.toContain("askedFor");
   });
 
   it("sweep-unjudged-within-cap: matters not judged yet fill the night after what is due, a seventh at a time", () => {

@@ -4465,6 +4465,58 @@
         ]
       },
       {
+        "id": "night-asked-for-is-never-optional",
+        "input": {
+          "instructions": "",
+          "items": [],
+          "matters": [
+            {
+              "askedFor": true,
+              "followedFor": null,
+              "goal": "A bigger plant pot is bought.",
+              "id": "matter_0000000000e9",
+              "lifecycle": "open",
+              "matterKey": "plant-pot",
+              "nextLook": null,
+              "nextStep": null,
+              "primary": "synthjobn:9@2026-12-03T08:00:00Z",
+              "sources": [
+                {
+                  "at": "2026-12-03T08:00:00Z",
+                  "channel": "voice",
+                  "quote": "Life, keep track of getting a bigger pot for the fern for me",
+                  "ref": "synthjobn:9@2026-12-03T08:00:00Z"
+                }
+              ],
+              "steps": [
+                {
+                  "kind": "to_do",
+                  "ref": "obs_0000000000e9",
+                  "text": "Get a bigger pot for the fern"
+                }
+              ],
+              "title": "Buy a bigger plant pot",
+              "watch": null
+            }
+          ],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "now": "2026-12-20T03:00:00Z"
+        },
+        "checks": [
+          {
+            "path": "followedFor",
+            "not": "none"
+          },
+          {
+            "path": "actions",
+            "equals": []
+          }
+        ]
+      },
+      {
         "id": "night-judges-legal",
         "input": {
           "instructions": "",

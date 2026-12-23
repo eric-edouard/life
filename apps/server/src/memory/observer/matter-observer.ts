@@ -125,6 +125,7 @@ const matterViewOf = (
   notes?: { benefit?: string; delayCost?: string }
 ) => ({
   areas: m.areas ?? [],
+  ...(isAskedForMatter(m) && { askedFor: true }),
   benefit: notes?.benefit ?? null,
   closed: m.closed ?? null,
   closingAskedAt: m.closingAskedAt ?? null,
@@ -453,6 +454,29 @@ async function carryOut(
   return refused;
 }
 
+/** Takes back Life's drops of `m`, its steps' too, from what was accepted, now that a second answer judged it; whether there was one. */
+function takeBackDrops(
+  m: MatterNow,
+  byId: Map<string, MatterNow>,
+  into: Written
+): boolean {
+  const kept = into.events.filter(
+    (e) => !(e.matterId === m.id && "ending" in e && e.ending === "dropped")
+  );
+  if (kept.length === into.events.length) {
+    return false;
+  }
+  const own = kept.filter((e) => e.matterId === m.id);
+  const now = own.length > 0 ? (projectMatterDrafts(m, own) ?? m) : m;
+  into.events = kept;
+  into.applied = [
+    ...into.applied.filter((x) => x.id !== m.id),
+    ...(own.length > 0 ? [now] : []),
+  ];
+  byId.set(m.id, { ...now, followedFor: byId.get(m.id)?.followedFor });
+  return true;
+}
+
 /** Code's names for the refused parts, in order. */
 const partOf = (i: number) => `p${i + 1}`;
 
@@ -677,6 +701,7 @@ export async function observeMatter(
         [...instructions.matchAll(SHOWN_INSTRUCTION)].map(([, id = ""]) => id)
       ),
       items: input.items,
+      lookedId: looked?.id,
       lookup,
       nowMs: now.getTime(),
       policyHashOf: () => policyHash,
@@ -684,10 +709,14 @@ export async function observeMatter(
       roundNotes,
     };
     const judge = (turn: typeof outcome.finalTurn) => {
-      if (!looked || followedFor) {
+      if (!looked || isOneOfTheFour(followedFor)) {
         return false;
       }
       const judged = lookJudgementOf(looked, turn, ctx);
+      // A reason once taken only gives way to one of the four.
+      if (followedFor && !isOneOfTheFour(judged.followedFor)) {
+        return false;
+      }
       ({ followedFor } = judged);
       if (followedFor) {
         byId.set(looked.id, { ...(byId.get(looked.id) ?? looked), followedFor });
@@ -708,15 +737,13 @@ export async function observeMatter(
     );
     // Only another night may let it go: asking again now can't put that right.
     const refused = allRefused.filter((r) => r.why.reason !== JUST_JUDGED);
-    const settled: ObserveRejection[] = allRefused
+    let settled: ObserveRejection[] = allRefused
       .filter((r) => r.why.reason === JUST_JUDGED)
       .map((r) => r.why);
-    if (looked && isUnfounded) {
-      settled.push({
-        id: looked.id,
-        kind: "action",
-        reason: NO_SUCH_INSTRUCTION,
-      });
+    const settle = (reason: string) =>
+      settled.push({ id: looked?.id, kind: "action", reason });
+    if (isUnfounded) {
+      settle(NO_SUCH_INSTRUCTION);
     }
     // One still asking to read has not answered, whatever stands beside it.
     if (
@@ -726,7 +753,7 @@ export async function observeMatter(
         (finalTurn.actions === undefined &&
           finalTurn.followedFor === undefined))
     ) {
-      settled.push({ id: looked.id, kind: "action", reason: "no_answer" });
+      settle("no_answer");
     }
     if (outcome.parseFailed) {
       settled.push(UNREADABLE);
@@ -753,7 +780,22 @@ export async function observeMatter(
           refused,
           written.applied
         );
-        judge({ actions: [...answers.values()] });
+        const isStillUnfounded = judge({
+          ...second.finalTurn,
+          actions: [...answers.values()],
+        });
+        if (followedFor) {
+          settled = settled.filter((r) => r.reason !== NO_SUCH_INSTRUCTION);
+        } else if (isStillUnfounded && !isUnfounded) {
+          settle(NO_SUCH_INSTRUCTION);
+        }
+        if (
+          looked &&
+          ctx.isJustJudged === true &&
+          takeBackDrops(looked, byId, written)
+        ) {
+          settle(JUST_JUDGED);
+        }
         const left = refused.filter((_, i) => !answers.has(i));
         const still = await carryOut(
           [...answers.values()],

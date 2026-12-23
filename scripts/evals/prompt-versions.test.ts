@@ -52,6 +52,13 @@ test("a case's `oneOf` takes any listed value and refuses the rest", () => {
   expect(casePasses(either, { acts: acts.slice(0, 1) })).toBe(false);
 });
 
+test("a case's `not` refuses that value alone, and passes one left out", () => {
+  const item = { checks: [{ not: "none", path: "why" }], id: "not" };
+  expect(
+    [{ why: "none" }, { why: "legal" }, {}].map((o) => casePasses(item, o))
+  ).toEqual([false, true, true]);
+});
+
 test("a case's `excludes` refuses a text its pattern finds: a link that repeats the words before it", () => {
   const pattern = STAGES["life-first-message"]?.cases
     .flatMap((c) => c.checks ?? [])
