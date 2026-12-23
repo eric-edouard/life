@@ -428,22 +428,26 @@ const rankedRequestOf = <T extends object, M extends object>(
   meta: M
 ): T & M => ({ ...shown, ...meta });
 
-/** Everyone a step's record names; undefined when Life can't list them (an episode, or an observation that doesn't show). */
+/**
+ * Everyone a step's record names: its observation's speaker and subjects, or who sent the message it was made from
+ * (`by`, a stranger too, whom the matter's `people` never holds). Undefined when Life can't list them: an episode, an
+ * observation that doesn't show, or a voice turn, a unit or a message with no sender kept.
+ */
 const namedInStepOf = (
-  { kind, ref }: MatterId["steps"][number],
+  { by, kind, ref }: MatterId["steps"][number],
   lines: Ctx["byId"]
 ) => {
-  // A to-do item and a ledger entry name no one.
-  if (kind === "todo_item" || kind === "ledger") {
-    return [];
-  }
   const line = lines.get(ref);
-  return (
-    line &&
-    [line.speaker, ...line.subjects].filter(
+  if (line) {
+    return [line.speaker, ...line.subjects].filter(
       (r) => r.startsWith("person:") || r.startsWith(UNKNOWN)
-    )
-  );
+    );
+  }
+  if (by !== undefined) {
+    return [by];
+  }
+  // A to-do item and a ledger entry name no one.
+  return kind === "todo_item" || kind === "ledger" ? [] : undefined;
 };
 
 /**

@@ -6,6 +6,8 @@ import {
   request,
   stepsOf,
 } from "../../test-data/owner-requests-test-inputs";
+import { matterNowFixture } from "../../test-data/test-matters";
+import { matterBookOf } from "../matters/matters";
 import type { RequestInputs } from "../needs-owner/owner-request-context";
 import { requestsForOwnerOf } from "../needs-owner/owner-request-model";
 import type { RequestMatterSummary } from "./requests-for-owner";
@@ -130,12 +132,82 @@ test("a card's matter names its one other party, never one of several, a strange
     })
   ).toBeUndefined();
   // An episode keeps only its first person here: who else took part can't be told.
-  const [step] = stepsOf("epi_aaaaaaaaaaaa");
+  const [step] = stepsOf("ep_aaaaaaaaaaaa");
   expect(
     onlyPartyWith({
       ...withDana,
-      steps: step ? [...stepsOf("obs_aaaaaaaaaaaa"), step] : [],
+      steps: step
+        ? [...stepsOf("obs_aaaaaaaaaaaa"), { ...step, kind: "episode" }]
+        : [],
     })
   ).toBeUndefined();
   expect(onlyPartyWith({})).toBeUndefined();
+});
+
+test("a matter made from messages names its one other party by who wrote them, a stranger counting and the owner not", () => {
+  const onlyPartyFrom = (
+    senders: readonly (string | undefined)[],
+    people: string[]
+  ) => {
+    const sources = senders.map((by, i) => ({
+      at: `2026-12-01T09:0${i}:00.000Z`,
+      ...(by === undefined ? {} : { by }),
+      quote: "Can you send the quote?",
+      ref: `msg:whatsapp|m${i}`,
+    }));
+    const [primary] = sources;
+    const matters = matterBookOf(
+      [
+        matterNowFixture({
+          goal: "The quote is sent",
+          id: "matter_aaaaaaaaaaaa",
+          people,
+          primary,
+          sources,
+          steps: sources.map(({ ref }) => ({ kind: "to_do", ref })),
+          title: "Quote",
+        }),
+      ],
+      {
+        episodeOf: new Map(),
+        isMailer: () => false,
+        ledger: [],
+        observations: [],
+        refOf: (r) => r,
+        retired: new Map(),
+        todoItems: [],
+      },
+      "2026-12-02"
+    );
+    expect(matters[0]?.openSteps).toHaveLength(senders.length);
+    const card = requestsForOwnerOf(
+      inputs([], {
+        // A sender is kept as written, and read as who it is today.
+        folds: { "unknown:+33600000001": "person:dana" },
+        matters,
+        requestsForOwner: [
+          request(
+            "dec_00000000000a",
+            "2026-12-25T09:00:00.000Z",
+            "msg:whatsapp|m0"
+          ),
+        ],
+      })
+    ).find((c) => c.ref === "dec_00000000000a");
+    expect(card?.matter?.id).toBe("matter_aaaaaaaaaaaa");
+    return card?.matter?.onlyParty?.ref;
+  };
+  const dana = "unknown:+33600000001";
+  expect(onlyPartyFrom([dana], ["person:dana"])).toBe("person:dana");
+  expect(
+    onlyPartyFrom([dana], ["person:dana", "person:noor"])
+  ).toBeUndefined();
+  // A stranger is never among a matter's people: only who wrote says so.
+  expect(
+    onlyPartyFrom([dana, "unknown:Camille"], ["person:dana"])
+  ).toBeUndefined();
+  // The owner's own message to Dana.
+  expect(onlyPartyFrom(["person:me"], ["person:dana"])).toBe("person:dana");
+  // No sender kept: who else was there can't be told.
+  expect(onlyPartyFrom([undefined], ["person:dana"])).toBeUndefined();
 });
