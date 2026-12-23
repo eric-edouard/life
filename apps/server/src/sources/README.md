@@ -64,6 +64,8 @@ Does the app lose things Life should keep? Then Life needs its own copy. That is
 owner first. The rules are in `.claude/rules/sources.md`: `archive/archive-store.ts` alone writes it, a pass copies one
 slice, and `scripts/gates/copier-tests.test.ts` wants a test for an interrupted copy and one for a repeated copy.
 
+Life refuses to start while steps 1 and 4 disagree. The tests catch steps 5 and 6.
+
 ### Adding a chat network on a bridge
 
 It has no folder and no descriptor of its own.
@@ -82,10 +84,8 @@ It has no folder and no descriptor of its own.
 Optional, each with a fallback: its sign-in words (`messaging-words.ts`), and on the phone its colour, receipt sign and
 reconnect words.
 
-Life refuses to start while steps 1 and 4 disagree. The tests catch steps 5 and 6.
-
-The rest of Life never compares anything with a network's name: `scripts/gates/source-names.test.ts` refuses it, but for the
-few places it lists with a reason.
+Life refuses to start while steps 1 and 2 disagree. The rest of Life doesn't compare anything with a network's name:
+`scripts/gates/source-names.test.ts` refuses it, but for the few places it lists with a reason.
 
 ## Where to start
 

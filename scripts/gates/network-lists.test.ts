@@ -82,7 +82,7 @@ test("network-lists-one-copy: the phones and the Mac write no network's name bes
     (f) =>
       !(
         /\/(?:Tests|test|androidTest)\//.test(f) ||
-        /\/BridgedNetworks\./.test(f)
+        f.includes("/BridgedNetworks.")
       ) && pair.test(read(f))
   );
   expect(sorted(copies)).toEqual(SAMPLES);

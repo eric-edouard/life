@@ -20,7 +20,8 @@ class NetworkNameTest {
     fun `Messaging keeps its own words for a network, mail and an unknown one`() {
         val names = mapOf(
             "whatsapp" to "WhatsApp", "imessage" to "iMessage", "messenger" to "Messenger", "instagram" to "Instagram",
-            "linkedin" to "LinkedIn", "telegram" to "Telegram", "line" to "LINE", "gmail" to "Gmail", "newApp" to "NewApp",
+            "linkedin" to "LinkedIn", "telegram" to "Telegram", "line" to "LINE", "gmail" to "Gmail",
+            "mail" to "Mail", "newApp" to "NewApp",
         )
         assertEquals(names, names.keys.associateWith(::networkName))
     }

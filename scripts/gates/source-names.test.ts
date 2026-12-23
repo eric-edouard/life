@@ -104,15 +104,15 @@ const ASKS_FOR_ONE: Record<string, { reason: string; times: number }> = {
     times: 1,
   },
   "apps/server/src/host/windows/setup/setup-state.js": {
-    reason: "Windows' setup has a step of its own for WhatsApp.",
+    reason: "Windows' setup asks if WhatsApp is on, for its own step and icon.",
     times: 1,
   },
   "apps/server/src/host/windows/setup/setup-steps.js": {
-    reason: "Windows' setup has a step of its own for WhatsApp.",
+    reason: "Windows' setup asks if WhatsApp is on, for its own step and icon.",
     times: 2,
   },
   "apps/server/src/host/windows/setup/setup.js": {
-    reason: "Windows' setup has a step of its own for WhatsApp.",
+    reason: "Windows' setup asks if WhatsApp is on, for its own step and icon.",
     times: 1,
   },
   "apps/server/src/memory/lookups/payment-evidence.ts": {
