@@ -336,7 +336,7 @@ extension LifeStore {
                 toasts.withdraw(subject)
             } commit: {
                 let why = await self.commitDiscard(request, for: paired, in: chat)
-                // Undone or refused, the draft is back and so are the words he had begun.
+                // Undone or refused at once, the draft is back and so are the words he had begun.
                 if why == nil { self.cards.forgetDraftEdit(ref) }
                 return why
             }

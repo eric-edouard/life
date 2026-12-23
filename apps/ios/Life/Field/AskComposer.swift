@@ -102,6 +102,7 @@ struct AskComposer<Plus: View>: View {
                     )
                     .contentTransition(.identity)
                     .id(textFieldID)
+                    .transition(.identity)
                     .tint(Palette.fg)
                     .accessibilityLabel(
                         offeredSuggestion.map { "\($0), Space to use" } ?? prompt

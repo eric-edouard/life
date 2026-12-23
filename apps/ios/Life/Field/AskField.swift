@@ -158,16 +158,16 @@ struct AskField: View {
                     kind: .init(draftEdit), isBusy: isDraftEditBusy, quickEdits: draftEdit.quickEdits,
                     areEditsOff: !text.isEmpty, pickQuickEdit: pickQuickEdit, cancel: cancelDraftEdit
                 )
-                .transition(.identity)
+                .transition(Motion.settlesIn)
             } else if let messageTarget {
                 FieldBar(kind: messageTarget, cancel: cancelMessageTarget)
-                    .transition(.identity)
+                    .transition(Motion.settlesIn)
             }
             if !givenBack.wrappedValue.isEmpty {
                 GivenBackRows(rows: givenBack)
                     .padding(.horizontal, Metrics.Spacing.xs)
                     .padding(.bottom, Metrics.Spacing.s)
-                    .transition(.identity)
+                    .transition(Motion.settlesIn)
             }
             if !attachments.isEmpty, isAttaching {
                 AttachmentTray(attachments: $attachments)
