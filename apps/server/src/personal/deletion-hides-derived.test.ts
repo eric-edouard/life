@@ -112,20 +112,21 @@ const BEN = "person:test-ben";
 
 /** A whole chat-day or mail deleted through the one door, and what its line says was shown it. */
 async function deleteDay(over: Partial<Unit>) {
+  const day = over.date ?? DAY;
   const id = "unit_00000000beac";
   await writeUnits(
-    [DAY],
+    [day],
     [
       unit({
         date: DAY,
-        end: `${DAY}T10:20:00.000Z`,
+        end: `${day}T10:20:00.000Z`,
         id,
         key: "491700000001@s.whatsapp.net",
         // As stored: the source's own name for her, never her page's id.
         people: ["person:me", "unknown:Test Ana"],
         refs: ["m1"],
         source: "whatsapp",
-        start: `${DAY}T10:00:00.000Z`,
+        start: `${day}T10:00:00.000Z`,
         ...over,
       }),
     ]
@@ -145,7 +146,7 @@ beforeEach(() => {
   };
   setSettings({
     personal: { histories: { from: "2024-01" } },
-    sources: ["whatsapp", "gmail"],
+    sources: ["whatsapp", "gmail", "telegram"],
   });
   for (const page of [HER, BEN, CHAT]) {
     writeJson(communicationStylePath(page), styleOf(page));
@@ -227,6 +228,42 @@ test("a day only he wrote: the chat's person is hidden when known, everyone with
   expect(hers).not.toContain(personaShownKeyOf(BEN));
 });
 
+test("a chat the makers know with no one they know, a shop or a group, hides no one's text", async () => {
+  await Bun.write(join(PAGES, "people", "test-ben.md"), "# Test Ben\n");
+  const chats = [
+    ["whatsapp", "491700000008@s.whatsapp.net", ["+491700000008"]],
+    ["telegram", "room-1", ["one", "two", "three"]],
+    ["gmail", "thread-9", ["shop@example.com"]],
+  ] as const;
+  mkdirSync(dirname(PERIOD_CURSORS), { recursive: true });
+  const db = new Database(PERIOD_CURSORS);
+  db.run(
+    "create table chats (source text, chat text, first_at text, chat_name text, all_calls integer, senders text, he_wrote integer)"
+  );
+  for (const [source, chat, senders] of chats) {
+    db.run("insert into chats values (?, ?, '', null, 0, ?, 1)", [
+      source,
+      chat,
+      JSON.stringify(senders),
+    ]);
+  }
+  db.close();
+  for (const [source, key] of chats) {
+    const shown = await deleteDay({ key, people: ["person:me"], source });
+    for (const page of [HER, BEN]) {
+      expect(shown).not.toContain(personaShownKeyOf(page));
+    }
+    expect(readStyleOf(HER)).toBeDefined();
+    rmSync(CORRECTIONS, { force: true });
+  }
+});
+
+test("a message on the 1st hides the month before too: its exchange may have started there", async () => {
+  const shown = await deleteDay({ date: "2026-10-01" });
+  expect(shown).toContain(historyShownKeyOf(HER, "2026-09"));
+  expect(shown).toContain(historyShownKeyOf(HER, "2026-10"));
+});
+
 test("a group hides its own style, and a day only he wrote there no one's", async () => {
   await deleteDay({ key: "120363@g.us", people: ["person:me"] });
   expect(readStyleOf(CHAT)).toBeUndefined();
@@ -304,7 +341,9 @@ test("a deletion while a month is being read refuses that month: it was read fro
     await histories(pending);
     expect(ask).toHaveBeenCalledTimes(1);
     expect(readHistory(HER).months).toEqual([]);
-    // Read after it, the same month is written.
+    // Read after it, the same month is written; read before it, it is not even asked.
+    await histories(pending);
+    expect(ask).toHaveBeenCalledTimes(1);
     ask.mockResolvedValue({ quotes: [], summary: "They met." });
     await histories({ ...pending, readAt: new Date("2026-10-27T00:00:00Z") });
     expect(readHistory(HER).months.map((m) => m.month)).toEqual(["2026-09"]);

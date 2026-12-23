@@ -52,7 +52,11 @@ import { locked } from "./store/memory-lock";
 import { SITUATIONS } from "./store/memory-paths";
 import { localDate } from "./time/zone-store";
 import { contiguousDayWindows } from "./time/zone-time";
-import { PERIOD_CURSORS, readChatPersons } from "./units/changed-periods";
+import {
+  PERIOD_CURSORS,
+  readChatPersons,
+  readChatSenders,
+} from "./units/changed-periods";
 import { gather, readVoiceHashes } from "./units/gather";
 import { locate } from "./units/quote-check";
 import { readUnitDays } from "./units/read-units";
@@ -177,19 +181,19 @@ export function cutInLine(text: string, quote: string, ref: string) {
 }
 
 /**
- * Reads each folder's `*.json` files as `person:<id>` refs and maps every matching `(unit, person)` through `keyOf`
+ * Reads each folder's `*.json` files as `person:<id>` refs and maps every matching `(unit, person)` through `keysOf`
  * into sorted `{ id, units }` rows. Shared by `SITUATIONS` here and `personal/personal-add-ons.ts` (`PERSONAS`, `HISTORIES`).
  */
 export async function collectShownDerived(
   units: readonly Unit[],
   folders: readonly {
     dir: string;
-    keyOf: (ref: string, unit: Unit) => string;
+    keysOf: (ref: string, unit: Unit) => readonly string[];
   }[]
 ) {
   const sets = await Promise.all(
-    folders.map(async ({ dir, keyOf }) => ({
-      keyOf,
+    folders.map(async ({ dir, keysOf }) => ({
+      keysOf,
       refs: new Set(
         (await filesIn(dir, ".json")).map(
           (f) => `person:${f.slice(0, -".json".length)}`
@@ -202,9 +206,11 @@ export async function collectShownDerived(
     shown.set(key, [...new Set([...(shown.get(key) ?? []), unit])]);
   for (const u of units) {
     for (const ref of u.people) {
-      for (const { keyOf, refs } of sets) {
+      for (const { keysOf, refs } of sets) {
         if (refs.has(ref)) {
-          add(keyOf(ref, u), u.id);
+          for (const key of keysOf(ref, u)) {
+            add(key, u.id);
+          }
         }
       }
     }
@@ -226,7 +232,7 @@ async function readShownDerived(
 ) {
   const [situations, addOnShown, styles] = await Promise.all([
     collectShownDerived(units, [
-      { dir: SITUATIONS, keyOf: (ref) => shownKeyOf.situation(ref) },
+      { dir: SITUATIONS, keysOf: (ref) => [shownKeyOf.situation(ref)] },
     ]),
     addOnShownDerivedOf(units),
     readStylesHolding(units),
@@ -239,8 +245,8 @@ async function readShownDerived(
 /**
  * `units` with everyone whose stored text their words could be in: who each names, as they are now (`unitNow`: a stored
  * unit names its people as its source does), and who its 1:1 chat or thread is with, which a day only he wrote doesn't
- * say. Where nothing tells whom he wrote to, everyone with a page: one hidden too many costs a call, one too few shows
- * words he deleted.
+ * say. A chat the makers have not read yet could be anyone's with a page: hiding one too many costs its calls, one too
+ * few shows words he deleted.
  */
 async function readUnitsWithWhom(units: readonly Unit[]) {
   if (units.length === 0) {
@@ -249,8 +255,11 @@ async function readUnitsWithWhom(units: readonly Unit[]) {
   const people = await readPeople();
   const withWhom = withReadOnlyDb(
     PERIOD_CURSORS,
-    (db) => readChatPersons(db, people.resolve),
-    new Map<string, string>()
+    (db) => ({
+      known: readChatSenders(db),
+      persons: readChatPersons(db, people.resolve),
+    }),
+    { known: new Map<string, unknown>(), persons: new Map<string, string>() }
   );
   const paged = await pagedNow(people);
   return units.map((u) => {
@@ -258,9 +267,10 @@ async function readUnitsWithWhom(units: readonly Unit[]) {
     if (!isWithPeople(kindOf(u.source))) {
       return now;
     }
-    const who = withWhom.get(conversationKeyOf(u));
+    const who = withWhom.persons.get(conversationKeyOf(u));
+    // A chat the makers know with no one they know (a group, a shop) is in no one's text.
     const isUnsaid =
-      who === undefined &&
+      !withWhom.known.has(conversationKeyOf(u)) &&
       isDirect(u.source, u.key, 0) &&
       !u.people.some((p) => p !== OWNER);
     return {

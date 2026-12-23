@@ -753,6 +753,8 @@ export async function histories(pending: NonNullable<HistoryWork>) {
         async () => {
           const parts: HistoryPart[] = [];
           for (const [i, call] of m.calls.entries()) {
+            // Read early in the night: nothing deleted since is asked about either.
+            refuseIfDeletedSince(pending.readAt);
             const reply = await step.ask({
               callParts: call.callParts,
               dir: join(dir, `${m.month}-${i + 1}`),
