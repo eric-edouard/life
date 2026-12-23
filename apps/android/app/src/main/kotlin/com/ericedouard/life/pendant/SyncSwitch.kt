@@ -57,12 +57,26 @@ class SyncSwitch(
             return
         }
         if (lifeOn == null) return
-        if (lifeOn != pendant.isSyncOn && (!lifeOn || isGranted())) turn(lifeOn, owed = null)
+        if (lifeOn != pendant.isSyncOn && (!lifeOn || isGranted())) {
+            pendant.isOnToLook = false
+            turn(lifeOn, owed = null)
+        }
         pendant.syncKept(lifeOn)
     }
 
     /** His switch: on once Nearby devices is granted, off at once, and Life told. */
-    fun set(on: Boolean) = if (on) askPermissions() else hold(false)
+    fun set(on: Boolean) {
+        pendant.isOnToLook = false
+        if (on) askPermissions() else hold(false)
+    }
+
+    /** Setup's "Look for my Omi": on, as his switch is. Only this is undone by `stopLooking`, so not where sync was on
+     * already, here or in Life, or where nobody knows what Life has. */
+    fun look() {
+        val lifes = settings.view?.setting(ANDROID_SYNC_ON)?.let(settings::shown)
+        pendant.isOnToLook = !pendant.isSyncOn && lifes != null && !lifes.isOn
+        askPermissions()
+    }
 
     /** Whether Nearby devices was granted; `isForGood`: Android asks no more. Refused, sync is off in Life too. */
     fun answered(isGranted: Boolean, isForGood: Boolean = false) {
@@ -71,6 +85,7 @@ class SyncSwitch(
             isForGood -> NearbyAccess.Refused
             else -> NearbyAccess.NotAsked
         }
+        if (!isGranted) pendant.isOnToLook = false
         hold(isGranted)
     }
 
@@ -82,12 +97,13 @@ class SyncSwitch(
     /** The Omi he picked: the only one ever copied from. */
     fun pair(address: String) {
         pendant.recorder = address
+        pendant.isOnToLook = false
         watch(address)
     }
 
-    /** He stops before picking an Omi: sync, turned on to look for one, goes off again. */
+    /** He stops before picking an Omi: sync, turned on by `look`, goes off again. */
     fun stopLooking() {
-        if (pendant.isSyncOn && pendant.recorder == null) set(false)
+        if (pendant.isSyncOn && pendant.isOnToLook) set(false)
     }
 
     private fun hold(on: Boolean) {
@@ -105,6 +121,8 @@ class SyncSwitch(
     }
 
     companion object {
+        /** Android asks and answers for both at once: one stands for the two. */
+        private const val ASKED = Manifest.permission.BLUETOOTH_CONNECT
         private val nearbyDevices = arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
 
         /** For `activity`, made in its `onCreate`: a permission request is registered before the activity starts. */
@@ -127,6 +145,7 @@ class SyncSwitch(
                 isGranted = { nearbyDevices.all { activity.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } },
                 askPermissions = {
                     // Notifications are setup's to ask (`NotificationsStep`): the service runs without its own showing.
+                    store.refusals.asking(ASKED, activity.shouldShowRequestPermissionRationale(ASKED))
                     permissions.launch(nearbyDevices)
                 },
                 watch = { address ->
@@ -136,10 +155,8 @@ class SyncSwitch(
                 },
             )
             permissions = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-                sync.answered(
-                    isGranted = nearbyDevices.all { name -> it[name] == true },
-                    isForGood = !activity.shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT),
-                )
+                val isGranted = nearbyDevices.all { name -> it[name] == true }
+                sync.answered(isGranted, store.refusals.isForGood(ASKED, isGranted, activity.shouldShowRequestPermissionRationale(ASKED)))
             }
             activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_START) cameForward(activity, store)

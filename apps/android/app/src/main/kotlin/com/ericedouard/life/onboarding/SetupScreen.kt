@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -54,6 +55,7 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.readReporting
 import com.ericedouard.life.connector.setReporting
 import com.ericedouard.life.shell.ScrollingColumn
+import com.ericedouard.life.toasts.ToastRoom
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
@@ -83,17 +85,20 @@ fun SetupScreen(app: App) {
     }
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(
-                title = { if (step != null) Progress(setup.asked.indexOf(step), setup.asked.size) },
-                navigationIcon = {
-                    if (setup.stages.size > 1 || canClose) {
-                        IconButton(back) {
-                            Icon(painterResource(R.drawable.ic_back), contentDescription = "Back")
+            Column {
+                CenterAlignedTopAppBar(
+                    title = { if (step != null) Progress(setup.asked.indexOf(step), setup.asked.size) },
+                    navigationIcon = {
+                        if (setup.stages.size > 1 || canClose) {
+                            IconButton(back) {
+                                Icon(painterResource(R.drawable.ic_back), contentDescription = "Back")
+                            }
                         }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = brand.page, scrolledContainerColor = brand.page),
-            )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = brand.page, scrolledContainerColor = brand.page),
+                )
+                ToastRoom(app.toasts)
+            }
         },
         containerColor = brand.page,
         contentWindowInsets = WindowInsets.safeDrawing,
