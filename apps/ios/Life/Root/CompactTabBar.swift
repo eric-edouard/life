@@ -33,7 +33,6 @@ struct CompactTabBar: View {
         // The icons, the pill and every touch are the system bar's; the items above it only count and speak.
         .background(alignment: .top) {
             LensTabs(selection: $selection, reselected: reselected)
-                .accessibilityHidden(true)
                 .frame(width: Metrics.CompactTab.bar.width, height: Metrics.CompactTab.bar.height, alignment: .top)
                 .padding(.top, (Metrics.CompactTab.pillHeight - Metrics.CompactTab.bar.height) / 2)
         }
@@ -83,6 +82,16 @@ struct CompactTabBar: View {
 private final class LensTabBar: UITabBar {
     /// The bar sits where Life puts it, partly in the home indicator's room: its items never move away from that.
     override var safeAreaInsets: UIEdgeInsets { .zero }
+
+    /// Life's own items speak for it (`CompactTabBar.item`), each with its id and count.
+    override var accessibilityElements: [Any]? {
+        get { [] }
+        set {}
+    }
+    override var accessibilityElementsHidden: Bool {
+        get { true }
+        set {}
+    }
 
     /// Beside its items the page behind takes the touch.
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
