@@ -81,7 +81,7 @@ Nothing new is stored, nothing new leaves the computer, no new permission.
 ## Milestones
 
 - [x] Independent plan review: eight corrections, then three, all taken · C0
-- [ ] Contract, host words, the verb and its refusals · C1
+- [x] Contract, host words, the verb and its refusals · C1
 - [ ] Mac panels, the centre opens, pictures · C2
-- [ ] Windows page, same controls · C3
+- [x] Windows page, same controls (seen in Chrome, not yet on Windows itself) · C3
 - [ ] Review, land, pictures to the owner · C4
