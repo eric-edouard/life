@@ -17,7 +17,7 @@ struct ChatPageBar: ViewModifier {
     @MainActor private static var known: [[CGFloat]: CGFloat] = [:]
     private var key: [CGFloat] { [width, CGFloat(opens.count)] }
     /// A place in the bar, good only while the bar is as it was then: folded or turned, the Duo lays out another one.
-    private struct Measured: Equatable {
+    nonisolated private struct Measured: Equatable {
         let at: CGFloat
         let key: [CGFloat]
     }
