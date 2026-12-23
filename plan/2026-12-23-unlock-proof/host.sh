@@ -4,6 +4,7 @@
 # also when it fails or is stopped. `host.sh all keep` keeps the image for another go; `host.sh down` deletes it then.
 # Disk: the image is 40.5 GB written straight into place, plus about 5 the VM writes, and the Mac keeps 30 GB free on top.
 # So it wants 71 GiB free and gives up, deleting everything, when less than 28 are left.
+# Without the disk: `host.sh hosted` runs the same cases on the machine it is on, a throwaway hosted runner only.
 set -euo pipefail
 cd "$(dirname "$0")"
 export TART_HOME="$HOME/.life-unlock-proof" TART_NO_AUTO_PRUNE=1
@@ -38,23 +39,31 @@ up() {
   tart clone "$IMAGE" "$VM"
   tart run --no-graphics "$VM" >/dev/null 2>&1 &
   for _ in {1..120}; do inside true 2>/dev/null && break; sleep 2; done
-  inside sw_vers; inside csrutil status
-  case $(inside sw_vers -productVersion) in 27.*) ;; *) echo "not macOS 27"; return 1 ;; esac
   inside mkdir -p "$AT"
   for f in probe.swift guest.sh remove-old-install.sh removal-cases.sh; do tart exec -i "$VM" tee "$AT/$f" < "$f" >/dev/null; done
+  ready
+}
+# The machine's own state, the probe and its permission, then the gate: it locks and asks for a password, or nothing runs.
+ready() {
+  inside sw_vers; inside csrutil status || true
+  echo "console user $(inside stat -f %Su /dev/console), running as $(inside id -un) in $(inside launchctl managername)"
+  case $(inside sw_vers -productVersion) in 27.*) ;; *) echo "GATE FAIL: not macOS 27"; return 1 ;; esac
   inside swiftc -O "$AT/probe.swift" -o "$AT/probe"
   # Accessibility for the probe and what starts it: the user's own session, never root.
-  for client in "$AT/probe" /bin/bash "$(inside sh -c 'readlink -f "$(command -v tart-guest-agent)"')"; do
-    inside sudo -n sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
-      "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier) VALUES ('kTCCServiceAccessibility','$client',1,2,4,1,'UNUSED');"
+  for client in "$AT/probe" /bin/bash "$(inside sh -c 'readlink -f "$(command -v tart-guest-agent || echo /bin/sh)"')"; do
+    for service in Accessibility PostEvent; do
+      inside sudo -n sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
+        "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier) VALUES ('kTCCService$service','$client',1,2,4,1,'UNUSED');"
+    done
   done
   inside sudo -n launchctl kickstart -k system/com.apple.tccd || true
-  inside "$AT/probe" state | grep "trusted=true" || { echo "the probe has no Accessibility"; return 1; }
-  LINE=$(one ax prepare | tail -1); echo "$LINE"
-  case $LINE in PASS*) ;; *) echo "the locked VM isn't ready"; return 1 ;; esac
+  STATE=$(inside "$AT/probe" state); echo "$STATE"
+  case $STATE in *screen=open*) ;; *) echo "GATE FAIL: not in the session on the console"; return 1 ;; esac
+  case $STATE in *trusted=true*) ;; *) echo "GATE FAIL: the probe has no Accessibility"; return 1 ;; esac
+  one ax prepare | tee prepare.log | tail -1
+  grep -q "^PASS" prepare.log || { echo "GATE FAIL: no proper lock screen here"; cat prepare.log; return 1; }
 }
 prove() {
-  REMOVAL=$(inside sudo -n bash "$AT/removal-cases.sh" || echo "FAIL removal | the script stopped"); echo "$REMOVAL"
   SHIPS=none
   for way in ax keys; do
     MISSING=""
@@ -65,6 +74,7 @@ prove() {
     if [ -z "$MISSING" ]; then SHIPS=$way; break; fi
     echo "== $way may not ship:$MISSING"
   done
+  REMOVAL=$(inside sudo -n bash "$AT/removal-cases.sh" || echo "FAIL removal | the script stopped"); echo "$REMOVAL"
   WAY=$SHIPS; [ "$WAY" != none ] || WAY=ax
   one "$WAY" waiting; one "$WAY" other-user # last: it leaves the VM at the login window
   case $REMOVAL in *FAIL*) echo "== THE BUILD STOPS: the old install isn't removed cleanly"; return ;; esac
@@ -104,6 +114,14 @@ case ${1:-} in
 all) "$BASH" "$PWD/host.sh" steps "${2:-delete}" 2>&1 | tee results.txt ;;
 steps) steps "$2" ;;
 up | prove | down) "$1" ;;
+hosted)
+  [ "${GITHUB_ACTIONS:-}" = true ] && [ "$(sysctl -n kern.hv_vmm_present)" = 1 ] || { echo "a hosted runner only"; exit 2; }
+  AT=$PWD
+  # In the desktop session, whichever one the runner's own agent is in.
+  if [ "$(launchctl managername)" = Aqua ]; then inside() { "$@"; }; else
+    inside() { sudo -n launchctl asuser "$(id -u)" sudo -n -E -u "$USER" "$@"; }
+  fi
+  { ready; prove; } 2>&1 | tee results.txt ;; # not &&: it would switch off -e inside `ready`
 ax | keys) one "$@" ;;
-*) echo "all [keep] | down | up | prove | <ax|keys> <case>"; echo "must pass: $MUST" ;;
+*) echo "all [keep] | hosted | down | up | prove | <ax|keys> <case>"; echo "must pass: $MUST" ;;
 esac

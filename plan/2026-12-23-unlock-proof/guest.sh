@@ -6,14 +6,18 @@ cd "$(dirname "$0")" || exit 1
 [ "$(sysctl -n kern.hv_vmm_present)" = 1 ] || { echo "a VM only"; exit 2; }
 export LC_ALL=en_US.UTF-8
 WAY=$1 CASE=$2
-MADE_UP=Zq7-Kestrel-42
-PW=$(cat password 2>/dev/null || echo admin)
+# Made up here, and never printed: six random letters first, so a log can be searched for its start as well.
+[ -f made-up ] || printf '%s-Kestrel-%s' "$(LC_ALL=C tr -dc 'A-Za-z' < /dev/urandom | head -c 6)" "$RANDOM" > made-up
+MADE_UP=$(cat made-up)
+PW=$(cat password 2>/dev/null)
 P=./probe
 now() { $P state; }
 isLocked() { now | grep -q "locked=true"; }
 failures() { N=$(dscl . -readpl "/Users/$USER" accountPolicyData failedLoginCount 2>/dev/null | awk '{print $NF}'); echo "${N:-0}"; }
 field() { now | grep -o "$1=[^ ]*" | cut -d= -f2; }
-end() { echo "$1 $WAY $CASE | $OUT | failures $BEFORE>$(failures) | keychain ${CHAIN:-not read}"; exit; }
+end() { shot end; echo "$1 $WAY $CASE | $OUT | failures $BEFORE>$(failures) | keychain ${CHAIN:-not read}"; exit; }
+# What the screen showed, when it can be taken: only this machine's own.
+shot() { perl -e 'alarm 10; exec @ARGV' screencapture -x -t jpg "shots/$WAY-$CASE-$1.jpg" 2>/dev/null; }
 # An unlock counts only with the login keychain open after it.
 expect() {
   case "$OUT" in *"$1"*) ;; *) end FAIL ;; esac
@@ -31,6 +35,7 @@ lock() {
   $P lock; sleep 4; isLocked || { OUT="did not lock"; end SKIP; }
   security lock-keychain login.keychain-db; CHAIN=$($P keychain)
   [ "$CHAIN" = LOCKED ] || { OUT="the login keychain did not lock"; end SKIP; }
+  shot locked
 }
 textEdit() { : > empty.txt; open -a TextEdit empty.txt; sleep 2; TEXTEDIT=$(pgrep -nx TextEdit); }
 closeTextEdit() { kill "$TEXTEDIT" 2>/dev/null; }
@@ -47,6 +52,7 @@ returnFindsNothing() {
   [ "$(failures)" = "$AT" ] || { OUT="$OUT, and Return then counted a try"; end FAIL; }
 }
 
+mkdir -p shots
 isLocked && byHand "$PW"
 isLocked && { OUT="still locked from the case before"; BEFORE='?'; end SKIP; }
 [ "$CASE" = prepare ] || [ "$PW" = "$MADE_UP" ] || setPassword "$MADE_UP"
@@ -55,10 +61,23 @@ BEFORE=$(failures)
 
 case $CASE in
 prepare)
-  # The image asks for no password after a lock, and its own would be found all over the log.
-  setPassword "$MADE_UP" && sysadminctl -screenLock immediate -password "$PW" 2>&1
+  # The gate: this machine locks, asks for a password, and the right one typed at its keyboard opens it and the keychain.
+  # A new password and a new login keychain for it, as root: sudo logs the words below, not the password.
+  sudo -n sh -c 'dscl . -passwd "/Users/$0" "$(cat made-up)"' "$USER"; cp made-up password; PW=$MADE_UP
+  dscl . -authonly "$USER" "$PW" || { OUT="the password did not change"; end FAIL; }
+  security delete-keychain login.keychain-db; security create-keychain -p "$PW" login.keychain-db
+  security set-keychain-settings login.keychain-db; security login-keychain -s login.keychain-db
+  security default-keychain -s login.keychain-db; security list-keychains -d user -s login.keychain-db
+  security unlock-keychain -p "$PW" login.keychain-db; CHAIN=$($P keychain)
+  [ "$CHAIN" = open ] || { OUT="no new login keychain"; end FAIL; }
+  sysadminctl -screenLock immediate -password "$PW"; sysadminctl -screenLock status
+  lock; $P key 56; sleep 2; shot field
+  now | grep -q "subrole=AXSecureTextField" || { OUT="locked, but no password field: $(now)"; end FAIL; }
   # An empty Return must count nothing, or the cases that end midway could not tell.
-  lock; $P key 56; sleep 1; OUT="an empty field"; returnFindsNothing; OUT="$OUT, $(now)"; end PASS ;;
+  OUT="locked, a password field"; returnFindsNothing; byHand "$PW"; CHAIN=$($P keychain)
+  isLocked && { OUT="$OUT, but the right password typed at the keyboard did not open it: $(now)"; end FAIL; }
+  [ "$CHAIN" = open ] || { OUT="$OUT, but typing the password left the keychain locked"; end FAIL; }
+  OUT="$OUT, opened by typing the password"; end PASS ;;
 plain) lock; unlock "$PW"; expect outcome=unlocked ;;
 field-hidden)
   lock; now | grep -q AXSecureTextField && { $P key 53; sleep 2; }
@@ -90,7 +109,7 @@ other-focus)
   case "$OUT" in *outcome=unlocked*) expect outcome=unlocked ;; *why=no-field*) [ "$(failures)" = "$BEFORE" ] && end PASS ;; esac
   end FAIL ;;
 accents)
-  setPassword 'Épreuve ñ ß 42€ é œ' || { OUT="password not changed"; end SKIP; }
+  setPassword "Épreuve ñ ß 42€ é œ $MADE_UP" || { OUT="password not changed"; end SKIP; }
   lock; unlock "$PW"; expect outcome=unlocked ;;
 azerty)
   [ "$($P layout com.apple.keylayout.French)" = 0 ] || { OUT="no AZERTY"; end SKIP; }
@@ -100,7 +119,7 @@ caps-lock)
   lock; $P caps on >/dev/null; [ "$(field caps)" = true ] || { OUT="Caps Lock is not on"; end SKIP; }
   unlock "$PW"; $P caps off >/dev/null; expect outcome=unlocked ;;
 long)
-  setPassword "$(printf 'Long-pass-%.0s' {1..12})" || { OUT="password not changed"; end SKIP; }
+  setPassword "$(printf 'Long-pass-%.0s' {1..11})$MADE_UP" || { OUT="password not changed"; end SKIP; }
   lock; unlock "$PW"; expect outcome=unlocked ;;
 wrong)
   # Proves a submit happened, and that the count is what tells a wrong password from a slow unlock.
@@ -125,8 +144,8 @@ log)
   # Everything macOS logs around one right and one wrong try, at every level. What is looked for sits in a file: a
   # command line would be logged too.
   sudo -n log config --mode "level:debug,persist:debug"
-  START=$(date '+%Y-%m-%d %H:%M:%S'); lock; unlock "Zq7-Wrong"; TRIES=$OUT; unlock "$PW"; TRIES="$TRIES; $OUT"; sleep 3
-  printf 'Zq7\n%s\n' "$PW" > needles
+  START=$(date '+%Y-%m-%d %H:%M:%S'); lock; unlock "${PW:0:6}-Wrong"; TRIES=$OUT; unlock "$PW"; TRIES="$TRIES; $OUT"; sleep 3
+  printf '%s\n' "${PW:0:6}" "$PW" > needles
   sudo -n log show --start "$START" --info --debug --style compact > all.log 2>/dev/null
   sudo -n log config --reset
   SEEN=$(grep -c loginwindow all.log)

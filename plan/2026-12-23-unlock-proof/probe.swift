@@ -114,7 +114,8 @@ func reveal() -> String? {
 }
 
 func refuse(_ why: String, _ more: [(String, Any)] = []) -> Never {
-    say([("outcome", "refused"), ("why", why), ("screen", screen())] + more)
+    let pairs: [(String, Any)] = [("outcome", "refused"), ("why", why), ("screen", screen())]
+    say(pairs + more)
     exit(3)
 }
 
@@ -228,8 +229,8 @@ func unlock(byKeys: Bool, holdFilled: UInt32) {
     guard isStillThere() else { stop("field-changed") }
 
     let began = Date()
-    let sent: Any = step {
-        byKeys ? post(36, to: pid) : AXUIElementPerformAction(field, kAXConfirmAction as CFString).rawValue as Any
+    let sent: String = step {
+        byKeys ? "\(post(36, to: pid))" : "\(AXUIElementPerformAction(field, kAXConfirmAction as CFString).rawValue)"
     }
     // Submitted: a signal ends nothing now, only the answer or the limit does. A count that rose says macOS counted a
     // failed try.
@@ -317,17 +318,23 @@ case "unlock":
     unlock(byKeys: words[1] == "keys", holdFilled: words.count > 2 ? UInt32(words[2]) ?? 0 : 0)
 case "state":
     let field = focused()
-    say([
-        ("locked", isLocked()), ("screen", screen()), ("trusted", AXIsProcessTrusted()),
-        ("focusIn", field.map(pathOf) ?? "nothing"),
-        ("role", field.flatMap { value(kAXRoleAttribute, of: $0) as? String } ?? "none"),
-        ("subrole", field.flatMap { value(kAXSubroleAttribute, of: $0) as? String } ?? "none"),
-        ("length", field.flatMap { (value(kAXValueAttribute, of: $0) as? String)?.count } ?? -1),
-        ("help", helpButton() != nil),
-        ("disabled", hasDisabledField()), ("elements", lockWindowElements().count),
-        ("caps", CGEventSource.flagsState(.hidSystemState).contains(.maskAlphaShift)),
-        ("asleep", CGDisplayIsAsleep(CGMainDisplayID()) != 0), ("layout", layoutInUse()),
-    ])
+    // One by one: the compiler gives up on a long list of mixed values.
+    var pairs: [(String, Any)] = []
+    func add(_ name: String, _ value: Any) { pairs.append((name, value)) }
+    add("locked", isLocked())
+    add("screen", screen())
+    add("trusted", AXIsProcessTrusted())
+    add("focusIn", field.map(pathOf) ?? "nothing")
+    add("role", field.flatMap { value(kAXRoleAttribute, of: $0) as? String } ?? "none")
+    add("subrole", field.flatMap { value(kAXSubroleAttribute, of: $0) as? String } ?? "none")
+    add("length", field.flatMap { (value(kAXValueAttribute, of: $0) as? String)?.count } ?? -1)
+    add("help", helpButton() != nil)
+    add("disabled", hasDisabledField())
+    add("elements", lockWindowElements().count)
+    add("caps", CGEventSource.flagsState(.hidSystemState).contains(.maskAlphaShift))
+    add("asleep", CGDisplayIsAsleep(CGMainDisplayID()) != 0)
+    add("layout", layoutInUse())
+    say(pairs)
 case "lock", "login-window":
     typealias Lock = @convention(c) () -> Int32
     let login = dlopen("/System/Library/PrivateFrameworks/login.framework/Versions/Current/login", RTLD_NOW)
