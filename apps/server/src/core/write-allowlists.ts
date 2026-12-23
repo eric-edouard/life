@@ -23,7 +23,8 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   agents: ["change"],
   ai: true,
   ask: true,
-  backup: ["start"],
+  // `unsaved-key` prints his recovery key: setup alone shows it.
+  backup: ["start", "unsaved-key", "key-saved"],
   bridge: ["add", "link", "remove"],
   "change-directory-entry": true,
   "chat-marks": true,

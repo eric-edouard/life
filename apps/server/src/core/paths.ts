@@ -102,6 +102,8 @@ export const EMBEDDED_T3_BASE = agentServicePath("t3");
 export const AGENT_CHOICES = agentServicePath("agent-choices.json");
 /** Latest memory-provider subscription quota reading written by `quota()` (`models/llm.ts`). Rebuildable. */
 export const MEMORY_QUOTA_STATE = stateFile("memory-quota.json");
+/** What Life would say first when he opens the app, or that it would say nothing (`host/life-thread/first-message.ts`). Rebuildable, never exported. */
+export const FIRST_MESSAGE_STATE = stateFile("first-message.json");
 /** Rebuildable host-local folder for generated visuals (`visuals/asks/`, `visuals/matters/`; `KEPT_OUT`, `.claude/rules/derived.md`). */
 export const VISUALS_STATE_DIR = stateFile("visuals");
 /** Why the agent service's helper last parked: the store step's error and when (`agent-service.ts`); the Agents card reads it against the helper's start. */
@@ -132,6 +134,8 @@ export const PROJECT_WORK_FOLDERS = join(LIFE_STATE_DIR, "projects");
 export const IMESSAGE_CLI_DIR = join(LIFE_STATE_DIR, "imessage-cli");
 /** A worker's files saved from a signed-in site, one folder per card, deleted with its browser (`sign-in-by-his-word.ts`); never exported. */
 export const SIGN_IN_FILES = join(LIFE_STATE_DIR, "sign-in-files");
+/** An assistant's export he gave Life's window on Windows, while it waits for Import (`host/windows/overview/export-upload.ts`). Never exported: his own file is where he chose it. */
+export const EXPORT_UPLOADS_DIR = join(LIFE_STATE_DIR, "export-uploads");
 /** Private artifact drafts, preferences and local publication state (`host/artifacts/artifact-store.ts`), outside memory and imports. */
 export const ARTIFACTS_DIR = join(LIFE_STATE_DIR, "artifacts");
 // A test run's goes with its temp folder (`scripts/shared/test-temp.ts`). A process it spawned gets the outer temp folder

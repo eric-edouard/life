@@ -11,6 +11,7 @@ import {
   installClaude,
   signInClaude,
   signInOpenRouter,
+  waitForOpenRouterCredits,
 } from "../setup/provider-sign-in";
 import type { ExitSlot } from "./cli-output";
 import { setExit } from "./cli-output";
@@ -378,8 +379,23 @@ export function buildSignInCommand(
   const cmd = new Command("sign-in").description(
     "Sign in to OpenRouter, Codex or Claude in his browser"
   );
-  cmd
+  const openrouter = cmd
     .command("openrouter")
+    .description("Sign in to OpenRouter, or wait for his credits");
+  openrouter
+    .command("credits")
+    .description("Wait until his OpenRouter account holds credits")
+    .action(
+      setExit(slot, () =>
+        withProcessAbort(
+          async (activeSignal) =>
+            resultCode(await waitForOpenRouterCredits(activeSignal)),
+          signal
+        )
+      )
+    );
+  openrouter
+    .command("login", { hidden: true, isDefault: true })
     .description("Sign in to OpenRouter")
     .action(
       setExit(slot, () =>

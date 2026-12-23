@@ -19,11 +19,14 @@ import {
 import type { Observation } from "../../records/observation";
 import { deletionsNow } from "../corrections/corrections";
 import {
+  isHiddenUntilRedone,
   isObservationDeleted,
   refKeyOf,
+  shownKeyOf,
   sourceRefOf,
 } from "../corrections/deletions";
 import { isSourceHidden } from "../corrections/hidden-sources";
+import { OWNER } from "../identity/read-truth";
 import { policyHashOf, standingInstructionsFor } from "../matters/instructions";
 import { readOpenMatters } from "../matters/matter-index-reads";
 import type { MatterReading } from "../matters/matter-steps";
@@ -149,10 +152,14 @@ interface ShownStep {
   step: MatterReading;
 }
 
+/** A step he ticked, reworded, deleted or gave a matter while the look ran: asked again another night, never this one. */
+const CHANGED = "changed_meanwhile";
+
 /**
  * The raw line a step rests on, holding its quote: read again by its ref, else found in the unit it was read from, by
  * its key then by its words (Notes and Told Life open no message by id; a recording cut again moves its turns; a mail is
- * kept under another source's name). None left: the quote extraction checked, as kept (`isKept`).
+ * kept under another source's name). A line that opens without it (edited, or the quote ran on into the next one) is
+ * quoted as it stands now (`isChanged`). None left: the quote extraction checked, as kept (`isKept`).
  */
 async function readLine(
   o: Pick<Observation, "at" | "quote" | "source" | "unit">,
@@ -171,24 +178,39 @@ async function readLine(
     hasRawSupportOf([{ ...line, ref }], new Map([[ref, read]]));
   const exact = await readers.source(line);
   if (exact && isHeldBy(line.ref, exact)) {
-    return { isKept: false, line, read: exact };
+    return { line, read: exact };
   }
   const { fresh } = await readers.unit({ kind: "unit", unitId: o.unit });
   const held = Object.entries(fresh).filter(([ref, r]) => isHeldBy(ref, r));
   const [ref, read] =
     held.find(([r]) => refKeyOf(r) === refKeyOf(line.ref)) ?? held[0] ?? [];
-  return ref !== undefined && read
-    ? { isKept: false, line: { ...line, ref }, read }
+  if (ref !== undefined && read) {
+    return { line: { ...line, ref }, read };
+  }
+  const current = exact?.text?.trim();
+  return exact && current
+    ? {
+        isChanged: true,
+        line: { ...line, quote: current.slice(0, 300) },
+        read: exact,
+      }
     : { isKept: true, line, read: { at: o.at, text: o.quote } };
 }
 
-/** One owner step with the raw line it rests on; none once he deleted its words, whatever the run read before. */
+/**
+ * Whether he deleted anything read into memory since `at`. A quote kept from then may run on into a line he deleted that
+ * its fact never cites, and no line opens to check it against, so it is not used again.
+ */
+const isDeletedSince = (at: string) =>
+  isHiddenUntilRedone(shownKeyOf.situation(OWNER), at, deletionsNow());
+
+/** One owner step with the raw line it rests on, or why it can't be shown: never words he deleted, whatever the run read before. */
 async function readShown(
   step: MatterReading,
   world: World,
   readers: ObserverReaders,
   fresh: Map<string, FreshRead>
-): Promise<ShownStep | undefined> {
+): Promise<ShownStep | Refusal> {
   const words = wordsOf(step, world);
   const items = step.steps.flatMap((s) => {
     const item = world.todoItems.get(s.ref);
@@ -207,19 +229,22 @@ async function readShown(
   const o = world.observations.get(step.id);
   if (!o) {
     const own = items.find((r) => r.ref === step.id);
-    return (
-      own && {
-        ...base,
-        line: own,
-        own,
-        shown: { ...words, ...own, kind: "todo_item" },
-      }
-    );
+    return own
+      ? {
+          ...base,
+          line: own,
+          own,
+          shown: { ...words, ...own, kind: "todo_item" },
+        }
+      : { reason: CHANGED };
   }
-  const { isKept, line, read } = await readLine(o, readers);
+  const { isChanged, isKept, line, read } = await readLine(o, readers);
   // The run read its records once, at its start, and a kept quote is one of them.
   if (isObservationDeleted(o, deletionsNow())) {
-    return undefined;
+    return { reason: CHANGED };
+  }
+  if (isKept && isDeletedSince(o.at)) {
+    return { reason: "kept_quote_before_deletion" };
   }
   // Two steps may rest on one line, one by its words and one by a kept quote: both stay evidence.
   const other = fresh.get(line.ref)?.text;
@@ -241,7 +266,11 @@ async function readShown(
         ...new Set([...step.owedTo, ...step.waitingOn, ...step.with]),
       ].map(world.nameOf),
       saidBy: world.nameOf(o.speaker),
-      source: { ...line, ...(isKept && { kept: true }) },
+      source: {
+        ...line,
+        ...(isChanged && { changed: true }),
+        ...(isKept && { kept: true }),
+      },
       unit: o.unit,
     },
   };
@@ -505,9 +534,6 @@ interface Judged {
   seen: Seen;
 }
 
-/** A step he ticked, reworded or gave a matter while the model read: asked again another night, never this one. */
-const CHANGED = "changed_meanwhile";
-
 /** Checks each verdict and carries it out, onto `into`: a refused one leaves its steps there with why. */
 async function judge(
   verdicts: readonly unknown[],
@@ -523,7 +549,7 @@ async function judge(
   for (const [id, s] of shown) {
     const live = after.ownerSteps.get(s.step.id);
     const isSame = live !== undefined && digestOf(live, after) === s.digest;
-    if (!isSame) {
+    if (!isSame || (s.isKept === true && isDeletedSince(s.line.at))) {
       refused.set(id, { reason: CHANGED });
     } else if (!refused.has(id)) {
       refused.set(id, { reason: "no_verdict" });
@@ -738,14 +764,15 @@ export async function lookAtOwnerSteps(opts: {
     const read = await Promise.all(
       batch.map((s) => readShown(s, world, readers, fresh))
     );
-    const steps = read.filter((s) => s !== undefined);
+    const steps = read.filter((s) => !("reason" in s));
     for (const [i, s] of batch.entries()) {
-      if (!read[i]) {
-        unresolved(s, { reason: CHANGED });
+      const why = read[i];
+      if (why && "reason" in why) {
+        unresolved(s, why);
       }
     }
     result.left -= batch.length;
-    result.keptQuotes += steps.filter((s) => s.isKept).length;
+    result.keptQuotes += steps.filter((s) => s.isKept === true).length;
     if (steps.length === 0) {
       mark(batch, {});
       continue;

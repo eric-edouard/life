@@ -2,7 +2,7 @@
 // the status the owner's sessions read.
 import { createRoute, z } from "@hono/zod-openapi";
 import { PUSH_TOKEN } from "@life/push-relay/apns-request";
-import { HeyLifePhase, Push } from "@life/push-relay/push";
+import { ActivityAround, EntryPhase, Push } from "@life/push-relay/push";
 import { diagnosticKinds } from "@voice/db/schema";
 
 import {
@@ -36,7 +36,15 @@ import {
   storePushToken,
   tokenPrefix,
 } from "../store/index";
-import { ApiError, json, Notified, router, Stored, sizeLimit } from "./common";
+import {
+  ActivityAskId,
+  ApiError,
+  json,
+  Notified,
+  router,
+  Stored,
+  sizeLimit,
+} from "./common";
 
 const MAX_EVENT_BYTES = 8 * 1024;
 const LiveStatus = z
@@ -183,7 +191,7 @@ export function healthRoutes(
               "application/json": {
                 schema: z
                   .object({
-                    askId: z.uuid().optional(),
+                    askId: ActivityAskId.optional(),
                     clientId: z.string().min(1).max(500),
                     token: z.string().regex(PUSH_TOKEN),
                   })
@@ -241,22 +249,33 @@ export function healthRoutes(
     .openapi(
       createRoute({
         description:
-          "Life's state of a Hey Life ask, for its Live Activity on the phone: answering (its step), the answer's " +
-          "first line, or its end, with the words he asked. The one push that carries words (the owner's ruling of " +
-          "21 Dec 2026). Sent to the activity of the ask holding the wake that started at `wakeStart`, at priority " +
-          "10, or kept until the phone hands its token over. `stored` is true once nothing more is owed here (sent, " +
-          "kept for the token, or the activity gone); false when Apple couldn't take it now, so Life tries again.",
+          "What Life says of an ask, for its Live Activity on the phone: where it stands (answering and its step, the " +
+          "answer's first line, or its end), the words asked, what needs the owner and the agents at work. The one push " +
+          "that carries words (the owner's rulings of 21 and 22 Dec 2026). `ask` names one by voice by the start of a " +
+          "wake it holds, one typed in the app by the phone's id. Sent to the ask's activities, or kept until the phone " +
+          "hands a token over. `isEnd` ends it (one by voice once no follow-up can still join); `isNews` false lets " +
+          "Apple hold it. `stored` is true once nothing more is owed here (sent, kept for the token, or the activity " +
+          "gone); false when Apple couldn't take it now, so Life tries again.",
         method: "post",
-        path: "/notifications/hey-life",
+        path: "/notifications/live-activity",
         request: {
           body: {
             content: {
               "application/json": {
                 schema: z
                   .object({
+                    around: ActivityAround,
+                    ask: z.union([
+                      z.object({ wakeStart: OffsetInstant }).strict(),
+                      z
+                        .object({ askedAt: OffsetInstant, id: ActivityAskId })
+                        .strict(),
+                    ]),
                     asked: z.string().max(4000).optional(),
-                    phase: HeyLifePhase,
-                    wakeStart: OffsetInstant,
+                    isDeleted: z.boolean().optional(),
+                    isEnd: z.boolean(),
+                    isNews: z.boolean(),
+                    phase: EntryPhase,
                   })
                   .strict(),
               },
@@ -276,12 +295,15 @@ export function healthRoutes(
         },
       }),
       async (c) => {
-        const { asked, phase, wakeStart } = c.req.valid("json");
-        const answer = await s.heyLife.told(
-          Date.parse(wakeStart),
-          phase,
-          asked
-        );
+        const { ask, ...snapshot } = c.req.valid("json");
+        const answer =
+          "id" in ask
+            ? await s.heyLife.toldTyped(
+                ask.id,
+                Date.parse(ask.askedAt),
+                snapshot
+              )
+            : await s.heyLife.told(Date.parse(ask.wakeStart), snapshot);
         return c.json(
           { held: answer.held, sent: answer.sent, stored: answer.taken },
           200

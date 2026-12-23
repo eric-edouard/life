@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -11,11 +12,12 @@ struct HowLifeHandles: View {
     let subject: InstructionSubject
     let name: String
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<InstructionsView>.self) private var instructions
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var failure: String?
 
     var body: some View {
-        let view = life.instructions.value
+        let view = instructions.value
         let lines = view?.handling(own: Set(subject.own), reaching: subject.reaching) ?? (own: [], broader: [])
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             MatterSectionHeading(title)
@@ -37,7 +39,7 @@ struct HowLifeHandles: View {
                 .disabled(life.isOutOfReach)
             }
         }
-        .task { if life.instructions.value == nil { await life.refreshInstructions() } }
+        .task { if instructions.value == nil { await life.refreshInstructions() } }
     }
 
 }

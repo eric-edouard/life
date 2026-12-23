@@ -43,12 +43,6 @@ extension OutsideThreadDoor? {
     }
 }
 
-/// A `SettingRow` that writes: his change shows at once and goes through `change_setting` (after "Are you sure?" when
-/// its rules ask), then Life's read; a refusal shows Life's reason under it and the value goes back.
-
-/// A setting typed, picked from a list or with parts, on its own page: its name and "i", then its editor by control
-/// kind; a value with parts reads as its lines (changed through Ask Life).
-
 /// The editor of one value-page setting, writing through the row's confirm-and-write.
 struct LiveSettingEditor: View {
     let setting: Setting

@@ -1,25 +1,73 @@
 # FrozenAfterTicks: the shipped bound is its default; only the tray's own CI probe passes a shorter one.
-param([string]$Icon, [string]$BrokenIcon, [int]$SupervisorPid, [string]$Exe, [string]$Logs, [string]$CheckLog, [int]$FrozenAfterTicks = 450)
+param([string]$Icon, [string]$BrokenIcon, [int]$SupervisorPid, [string]$Exe, [string]$Logs, [int]$FrozenAfterTicks = 450)
 
 # Life's tray: the Windows supervisor's menu (the Mac's menu bar here). It reads the supervisor's menu on its stdin, one
 # JSON line ("rows" of text, dot and line, whether anything is broken, and any pending "update" offer), draws it, shows
 # a nonblocking native update prompt when offered or reopened from the menu, and writes its clicks/decisions on stdout,
-# one JSON line each: {"click":"agent-accounts"}, {"click":"set-up-life"}, {"click":"pair-an-app"}, {"click":"quit"},
-# or {"update":{"action":"accept"|"later","version":"..."}}. Run by the supervisor, never by hand.
+# one JSON line each: {"click":"open-life"}, {"click":"agent-accounts"}, {"click":"set-up-life"}, {"click":"pair-an-app"}, {"click":"quit"},
+# {"click":"teach-your-voice"}, {"click":"failure-retry:<id>"}, {"click":"failure-dismiss:<id>"},
+# {"recordings":{"action":"export"|"import","path":"..."}} or {"update":{"action":"accept"|"later","version":"..."}}. Run by the supervisor, never by hand.
 # The supervisor writes its menu every minute; silent for three, it is frozen, and the menu offers "Restart Life" itself.
 # Its state goes to Logs\tray.log (started, menu, frozen, restart-clicked, diagnostics-copied or -failed, update-*), so
-# a frozen supervisor is seen even once it is gone; "Copy diagnostics..." zips Logs to Downloads itself. Nothing is uploaded.
+# a frozen supervisor is seen even once it is gone; "Save diagnostics" zips the supervisor's last fixed summary to Downloads itself. Nothing is uploaded.
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 
 # The stdin reader runs on its own thread: the menu's clicks must be handled while the host is silent.
 # The supervisor spawns tray.ps1 hidden (STARTF_USESHOWWINDOW + SW_HIDE), so Windows overrides the process's first
 # ShowWindow call with SW_HIDE; LifeWin.EnsureVisible follows up when the HWND is still hidden.
-Add-Type -TypeDefinition @"
+# LifeFolder shows Windows' own folder window on a thread of its own, so the menu and its frozen check never wait on it.
+Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @"
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Windows.Forms;
+public static class LifeFolder {
+  // "<action>|<folder>" once he picked one, "<action>|" when the window couldn't open.
+  public static volatile string Picked;
+  static int open;
+  public static void Pick(string action) {
+    if (Interlocked.Exchange(ref open, 1) == 1) return;
+    var t = new Thread(delegate() {
+      try {
+        using (var owner = new Form()) {
+          owner.FormBorderStyle = FormBorderStyle.None;
+          owner.Opacity = 0;
+          owner.ShowInTaskbar = false;
+          owner.StartPosition = FormStartPosition.CenterScreen;
+          owner.TopMost = true;
+          owner.Show();
+          owner.Activate();
+          string path = null;
+          if (action == "export") {
+            using (var d = new SaveFileDialog()) {
+              d.AddExtension = false;
+              d.FileName = "Voice export " + DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+              d.OverwritePrompt = false;
+              d.RestoreDirectory = true;
+              if (d.ShowDialog(owner) == DialogResult.OK) path = d.FileName;
+            }
+          } else {
+            using (var d = new FolderBrowserDialog()) {
+              d.Description = "Choose a folder made by Export recordings\u2026";
+              d.ShowNewFolderButton = false;
+              if (d.ShowDialog(owner) == DialogResult.OK) path = d.SelectedPath;
+            }
+          }
+          if (path != null) Picked = action + "|" + path;
+        }
+      } catch (Exception) {
+        Picked = action + "|";
+      } finally {
+        Interlocked.Exchange(ref open, 0);
+      }
+    });
+    t.SetApartmentState(ApartmentState.STA);
+    t.IsBackground = true;
+    t.Start();
+  }
+}
 public static class LifeStdin {
   public static volatile string Line;
   public static void Start() {
@@ -67,39 +115,34 @@ function Note($state) {
   } catch { }
 }
 
-# Logs (and the speech check's log) zipped to Downloads, then shown in Explorer: done by the tray itself, so it works while
-# the supervisor is frozen. Downloads, not the Desktop: OneDrive backs the Desktop up by default, and the logs are his to
-# give. Each file is read shared, as Life's children keep theirs open for writing; one that can't be read is skipped.
+# The supervisor's last fixed summary (diagnostics.ts), zipped to Downloads and shown in Explorer: done by the tray itself,
+# so it works while the supervisor is frozen. Never a log. Downloads, not the Desktop: OneDrive backs the Desktop up by default.
 function CopyDiagnostics {
   $stage = Join-Path ([System.IO.Path]::GetTempPath()) ("life-diagnostics-" + [guid]::NewGuid().ToString('N'))
   try {
-    $files = @(Get-ChildItem -LiteralPath $Logs -File -ErrorAction SilentlyContinue)
-    if ($CheckLog -and (Test-Path -LiteralPath $CheckLog)) { $files += Get-Item -LiteralPath $CheckLog }
+    if ($null -eq $script:diagnostics) { throw "the supervisor has sent no summary" }
     [void][System.IO.Directory]::CreateDirectory($stage)
-    foreach ($f in $files) {
-      try {
-        $in = [System.IO.File]::Open($f.FullName, 'Open', 'Read', 'ReadWrite, Delete')
-        try {
-          $out = [System.IO.File]::Create((Join-Path $stage $f.Name))
-          try { $in.CopyTo($out) } finally { $out.Dispose() }
-        } finally { $in.Dispose() }
-      } catch { Note ("diagnostics-skipped " + $f.Name) }
-    }
+    $summary = $script:diagnostics.summary
+    $summary | Add-Member -NotePropertyName supervisorFrozen -NotePropertyValue $script:frozen -Force
+    [System.IO.File]::WriteAllText((Join-Path $stage 'setup-summary.json'), (ConvertTo-Json -InputObject $summary -Depth 5))
+    [System.IO.File]::WriteAllText((Join-Path $stage 'setup-events.json'), (ConvertTo-Json -InputObject @($script:diagnostics.events) -Depth 5))
     $downloads = Join-Path $env:USERPROFILE 'Downloads'
     [void][System.IO.Directory]::CreateDirectory($downloads)
     $zip = Join-Path $downloads ("Life diagnostics " + (Get-Date -Format 'yyyy-MM-dd HH.mm.ss') + ".zip")
-    Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
+    Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force -ErrorAction Stop
     Note "diagnostics-copied"
-    Start-Process explorer.exe -ArgumentList "/select,`"$zip`""
+    try { Start-Process explorer.exe -ArgumentList "/select,`"$zip`"" } catch { }
   } catch {
     Note "diagnostics-failed"
+    $script:activeBalloonHandoffId = $null
+    $notify.ShowBalloonTip(8000, "Life", ("Life couldn" + [char]0x2019 + "t save diagnostics."), [System.Windows.Forms.ToolTipIcon]::Warning)
   } finally {
     Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
   }
 }
 
 function AddDiagnostics {
-  $item = New-Object System.Windows.Forms.ToolStripMenuItem("Copy diagnostics" + [char]0x2026)
+  $item = New-Object System.Windows.Forms.ToolStripMenuItem("Save diagnostics")
   $item.add_Click({ CopyDiagnostics })
   [void]$menu.Items.Add($item)
 }
@@ -108,6 +151,46 @@ function Click($what) {
   $json = (@{ click = $what } | ConvertTo-Json -Compress)
   [Console]::Out.WriteLine($json)
   [Console]::Out.Flush()
+}
+
+# The folder he picked, handed to the supervisor. Its letters go as \u escapes: this pipe is not UTF-8.
+function SendRecordings($picked) {
+  $action, $path = $picked -split '\|', 2
+  # Picked while Life is frozen: nobody reads it, and it must not start by itself later.
+  if (-not $path -or $script:frozen) {
+    Note "folder-window-failed"
+    $script:activeBalloonHandoffId = $null
+    $notify.ShowBalloonTip(8000, "Life", ("Life couldn" + [char]0x2019 + "t " + $action + " these recordings."), [System.Windows.Forms.ToolTipIcon]::Warning)
+    return
+  }
+  $json = (@{ recordings = @{ action = $action; path = $path } } | ConvertTo-Json -Compress)
+  $json = [regex]::Replace($json, '[^\x00-\x7f]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })
+  [Console]::Out.WriteLine($json)
+  [Console]::Out.Flush()
+}
+
+# The Mac's Imports and Voice menus. Recordings under way: neither starts again until they end.
+function AddRecordings($running) {
+  $imports = New-Object System.Windows.Forms.ToolStripMenuItem("Imports")
+  $import = New-Object System.Windows.Forms.ToolStripMenuItem("Voice recordings" + [char]0x2026)
+  $import.Enabled = -not $running
+  $import.add_Click({ [LifeFolder]::Pick("import") })
+  [void]$imports.DropDownItems.Add($import)
+  [void]$menu.Items.Add($imports)
+  $voice = New-Object System.Windows.Forms.ToolStripMenuItem("Voice")
+  $export = New-Object System.Windows.Forms.ToolStripMenuItem("Export recordings" + [char]0x2026)
+  $export.Enabled = -not $running
+  $export.add_Click({ [LifeFolder]::Pick("export") })
+  [void]$voice.DropDownItems.Add($export)
+  [void]$menu.Items.Add($voice)
+}
+
+# "Try again" or "Dismiss" under one of Life's own failures.
+function AddFailureAction($text, $action, $id) {
+  $item = New-Object System.Windows.Forms.ToolStripMenuItem("      " + $text)
+  $item.Tag = "failure-" + $action + ":" + $id
+  $item.add_Click({ param($sender, $e) Click $sender.Tag })
+  [void]$menu.Items.Add($item)
 }
 
 function UpdateAction($action, $version) {
@@ -166,6 +249,7 @@ $notify.Visible = $true
 # Counted in the pump's own ticks (400 ms), not the clock: they stop while the PC sleeps, so a wake never looks frozen.
 $script:silentTicks = 0
 $script:frozen = $false
+$script:diagnostics = $null
 $script:currentUpdate = $null
 $script:shownUpdatePrompt = 0
 $script:updateForm = $null
@@ -411,6 +495,8 @@ function ShowFrozen {
   $restart = New-Object System.Windows.Forms.ToolStripMenuItem("Restart Life")
   $restart.add_Click({ Note "restart-clicked"; RestartLife })
   [void]$menu.Items.Add($restart)
+  # Greyed out: nobody would read the click.
+  AddRecordings $true
   AddDiagnostics
   SetIcon $BrokenIcon
   $notify.Text = "Life isn" + [char]0x2019 + "t responding"
@@ -419,6 +505,7 @@ function ShowFrozen {
 function Show($line) {
   ClearMenu
   $state = $line | ConvertFrom-Json
+  $script:diagnostics = Prop $state 'diagnostics'
   $update = Prop $state 'update'
   $script:wasDeferred = $script:currentUpdate -and (Prop $script:currentUpdate 'deferred')
   $script:currentUpdate = $update
@@ -426,10 +513,12 @@ function Show($line) {
   $activeHandoffIds = @{}
   $incomingHandoffs = @()
   foreach ($row in $state.rows) {
-    $item = New-Object System.Windows.Forms.ToolStripMenuItem
+    $failure = Prop $row 'failure'
+    # A failure's own line does nothing: what is under it does. A label, since Windows greys a menu item that is off.
+    $item = if ($failure) { New-Object System.Windows.Forms.ToolStripLabel } else { New-Object System.Windows.Forms.ToolStripMenuItem }
+    if ($failure) { $item.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft }
     $item.Text = [char]0x25CF + " " + $row.text
     $item.ForeColor = [System.Drawing.ColorTranslator]::FromHtml($dots[$row.dot])
-    $item.Enabled = $true
     if ($row.handoffId) {
       $hid = [string]$row.handoffId
       $item.Tag = $hid
@@ -445,6 +534,10 @@ function Show($line) {
       $under.ForeColor = [System.Drawing.ColorTranslator]::FromHtml($dots[$row.dot])
       $under.Enabled = $false
       [void]$menu.Items.Add($under)
+    }
+    if ($failure) {
+      if (Prop $failure 'canRetry') { AddFailureAction "Try again" "retry" $failure.id }
+      if (Prop $failure 'canDismiss') { AddFailureAction "Dismiss" "dismiss" $failure.id }
     }
     if ($row.handoffId) {
       $dismiss = New-Object System.Windows.Forms.ToolStripMenuItem
@@ -489,6 +582,10 @@ function Show($line) {
     [Console]::Out.Flush()
   }
   [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+  $open = New-Object System.Windows.Forms.ToolStripMenuItem("Open Life")
+  $open.add_Click({ Click "open-life" })
+  [void]$menu.Items.Add($open)
+  AddRecordings ([bool](Prop $state 'recordingsRunning'))
   $agents = New-Object System.Windows.Forms.ToolStripMenuItem("AI accounts" + [char]0x2026)
   $agents.add_Click({ Click "agent-accounts" })
   [void]$menu.Items.Add($agents)
@@ -498,6 +595,9 @@ function Show($line) {
   $pair = New-Object System.Windows.Forms.ToolStripMenuItem("Pair an app" + [char]0x2026)
   $pair.add_Click({ Click "pair-an-app" })
   [void]$menu.Items.Add($pair)
+  $voice = New-Object System.Windows.Forms.ToolStripMenuItem("Teach Life your voice" + [char]0x2026)
+  $voice.add_Click({ Click "teach-your-voice" })
+  [void]$menu.Items.Add($voice)
   AddDiagnostics
   if ($update -and (Prop $update 'version')) {
     $updateItem = New-Object System.Windows.Forms.ToolStripMenuItem("Update Life to " + [string]$update.version + [char]0x2026)
@@ -546,6 +646,11 @@ function Show($line) {
 $pump = New-Object System.Windows.Forms.Timer
 $pump.Interval = 400
 $pump.add_Tick({
+  if ([LifeFolder]::Picked) {
+    $picked = [LifeFolder]::Picked
+    [LifeFolder]::Picked = $null
+    SendRecordings $picked
+  }
   if ([LifeStdin]::Line) {
     $line = [LifeStdin]::Line
     [LifeStdin]::Line = $null

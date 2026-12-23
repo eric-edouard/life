@@ -529,8 +529,8 @@ function withDirectOf<I extends Ranked>(
   );
 }
 
-/** Which deciding model reads his standing instructions: the matter observer, an agent's turn, the main session. */
-export type StandingStep = "observer" | "agent" | "main";
+/** Which deciding model reads his standing instructions: the matter observer, an agent's turn, the main session, Life's first message. */
+export type StandingStep = "observer" | "agent" | "main" | "first_message";
 
 /** The one precedence, in words, as every deciding model reads it (code holds its effects to the same: `decidingOf`). */
 const PRECEDENCE =
@@ -540,6 +540,8 @@ const PRECEDENCE =
 const USE: Record<StandingStep, string> = {
   agent:
     "Follow them in this work wherever their scope reaches it; each is {{owner}}'s own wish, not a suggestion.",
+  first_message:
+    "Follow them in what you bring up, what you leave out and how you say it; each is {{owner}}'s own wish, not a suggestion.",
   main: "Follow them in every answer and act wherever they apply. When {{owner}} changes a preference, amend the current wording with apply_owner_instruction (replaces, alsoReplaces for a consolidation). Preserve unrelated details and exceptions. Add only a genuinely new preference.",
   observer:
     "Weigh them when you judge what to open, keep, close and how far Life goes; each is {{owner}}'s own wish, not a suggestion.",
@@ -592,7 +594,7 @@ export const lifeVoice = () => briefText("life-voice.v1");
  * for an agent, his interruption level (the main session's cards answer his ask: no level holds them).
  */
 export const readInForce = (
-  step: Exclude<StandingStep, "observer"> = "agent",
+  step: Exclude<StandingStep, "first_message" | "observer"> = "agent",
   now = clock()
 ) =>
   [

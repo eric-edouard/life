@@ -19,6 +19,7 @@ import {
   parseClaudeLoginState,
   signInClaude,
   signInOpenRouter,
+  waitForOpenRouterCredits,
 } from "./provider-sign-in";
 
 test("the challenge is the verifier's SHA-256, base64url without padding", (): void => {
@@ -355,4 +356,23 @@ test("D4: signInOpenRouter aborts during exchange without persisting credentials
     exchange.mockRestore();
     rmSync(SECRETS.signInKeys, { force: true });
   }
+});
+
+test("OpenRouter's credits are waited for until some are in; none, an unread balance or a cancel is never done", async (): Promise<void> => {
+  const balances = [null, 0, 9.5];
+  const read = () => Promise.resolve(balances.shift() ?? null);
+  const { signal } = new AbortController();
+  expect(await waitForOpenRouterCredits(signal, { everyMs: 1, read })).toEqual({
+    ok: true,
+  });
+  expect(balances).toHaveLength(0);
+  expect(
+    await waitForOpenRouterCredits(signal, { everyMs: 1, read, tries: 3 })
+  ).toEqual({ ok: false });
+
+  const cancelled = new AbortController();
+  const waiting = waitForOpenRouterCredits(cancelled.signal, { read });
+  await Bun.sleep(1);
+  cancelled.abort();
+  expect(await waiting).toEqual({ ok: false });
 });

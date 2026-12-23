@@ -55,7 +55,7 @@ private enum WakeOutcome: Equatable {
     case fire(start: Date, end: Date)
 }
 
-/// Runs the exact production wake-gating path used by `HeyLifeShadowDetector`: `candidate` -> `isQuiet` -> `accept`.
+/// Runs the exact production wake-gating path used by `HeyLifeDetector`: `candidate` -> `isQuiet` -> `accept`.
 private func evaluateWake(
     _ gate: inout HeyLifeWakeGate,
     score: Float,
@@ -352,7 +352,7 @@ private final class InFlightVerifyGate: Sendable {
     let fixture = try ScannerFixture()
     try await fixture.source.recordClockSync(
         ClockSync(firstPageIndex: 30, phoneMillis: base + 30_000, deviceMillisBeforeSet: base + 30_000),
-        deviceID: "pendant-1")
+        deviceID: "limitless-pendant")
     try await fixture.store(0..<30)
     var gate = HeyLifeWakeGate()
     let isQuiet = wakeQuietCheck(for: fixture.library)

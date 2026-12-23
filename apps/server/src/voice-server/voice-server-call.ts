@@ -97,7 +97,7 @@ export const VOICE_SERVER_WRITES = [
   "PUT /conversations/{id}/title",
   "POST /naming-queue/answer",
   "POST /notifications",
-  "POST /notifications/hey-life",
+  "POST /notifications/live-activity",
   "POST /owner-voice/confirm",
   "PUT /notifications/live-activity-token",
   "DELETE /notifications/live-activity-tokens",

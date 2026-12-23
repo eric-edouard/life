@@ -21,7 +21,7 @@ public struct NetworkReconnectRequest: Encodable, Sendable, Equatable {
 
     /// Builds a request that advances `step` of `network`, optionally carrying `answers`.
     public static func answering(
-        _ step: NetworkReconnectStep, of network: String, with answers: [String: String] = [:]
+        _ step: BridgeSignInStep, of network: String, with answers: [String: String] = [:]
     ) -> Self {
         Self(
             network: network, loginId: step.loginId, stepId: step.stepId, type: step.type.rawValue,

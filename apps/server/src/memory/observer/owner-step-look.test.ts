@@ -28,6 +28,7 @@ import { seedMatterEvents } from "../../test-data/test-matters";
 import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import { apply } from "../../voice-server/voice-server-feed";
 import { openStore, storeFiles } from "../../voice-server/voice-store";
+import { shownKeyOf } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
 import { INSTRUCTIONS } from "../matters/instructions";
 import { readMatterById, readOpenMatters } from "../matters/matter-index-reads";
@@ -52,6 +53,7 @@ import { dayStart } from "../time/zone-store";
 import { messageUnits } from "../units/build-units";
 import { recordToldLife } from "../units/record-told-life";
 import { readToldLife, TOLD_LIFE } from "../units/told-life";
+import { voiceUnitId } from "../units/unit-ids";
 import { buildObserverAction, ObserverAction } from "./matter-observer-actions";
 import type { ObserverReaders } from "./matter-observer-readers";
 import { defaultObserverReaders } from "./matter-observer-readers";
@@ -186,7 +188,12 @@ const Payload = z.object({
       notes: z.array(z.string()),
       ref: z.string().optional(),
       source: z
-        .object({ channel: z.string(), kept: z.boolean().optional() })
+        .object({
+          changed: z.boolean().optional(),
+          channel: z.string(),
+          kept: z.boolean().optional(),
+          quote: z.string().optional(),
+        })
         .optional(),
       words: z.array(z.string()),
     })
@@ -521,12 +528,14 @@ function sayIn(
   source: Unit["source"],
   text: string,
   ref: string,
-  unitLines: Record<string, FreshRead> = {}
+  unitLines: Record<string, FreshRead> = {},
+  hash?: string
 ) {
   const at = `${DAY}T09:15:00.000Z`;
   const of = unit({
     date: DAY,
     end: `${DAY}T10:00:00.000Z`,
+    ...(hash && { hash }),
     id: `unit_${idOf(n)}`,
     key: `talk-${n}`,
     source,
@@ -535,6 +544,31 @@ function sayIn(
   units.set(of.id, unitLines);
   return observe(n, text, of, { at, ref });
 }
+
+test("owner-step-look-proof-repeats-step: a proof quote that repeats the step's words is refused once, and the words that show it is over settle it", async () => {
+  const words = "renew the permit";
+  say(1, words);
+  const at = `${DAY}T12:00:00.000Z`;
+  const ref = "msg:whatsapp|later-1";
+  lines.set(ref, { at, text: "I went to renew the permit today, all done" });
+  const refused: unknown[] = [];
+  const ask: OwnerStepAsk = (input) => {
+    const again = Payload.parse(input).refused;
+    refused.push(...(again ?? []));
+    const quote = again
+      ? "all done"
+      : "I went to renew the permit today, all done";
+    return Promise.resolve({
+      verdicts: [{ proof: { at, quote, ref }, steps: ["s1"], verdict: "done" }],
+    });
+  };
+  expect(await look(ask)).toMatchObject({
+    calls: 2,
+    unresolved: [],
+    verdicts: [{ verdict: "done" }],
+  });
+  expect(refused).toMatchObject([{ reason: "proof_is_own_line", step: "s1" }]);
+});
 
 test("owner-step-look-moved-line: a line that opens under another ref is found in its unit, and the matter cites that ref", async () => {
   const at = `${DAY}T09:15:00.000Z`;
@@ -565,7 +599,7 @@ test("owner-step-look-moved-line: a line that opens under another ref is found i
 
 test("owner-step-look-kept-quote: a step whose line opens no more is judged on its kept quote, and its matter reads and changes like any", async () => {
   const gone = sayIn(1, "voice", "I'll file the appeal", "job-1:7");
-  // Its line opens, but the quote ran on into the next message.
+  // Its line opens, but it was edited or the quote ran on into the next message.
   const across = say(2, "I'll claim it back. The deposit, by Friday");
   lines.set("msg:whatsapp|m2", {
     at: `${DAY}T09:15:00.000Z`,
@@ -580,10 +614,21 @@ test("owner-step-look-kept-quote: a step whose line opens no more is judged on i
   });
   expect(await look(ask)).toMatchObject({
     calls: 1,
-    keptQuotes: 2,
+    keptQuotes: 1,
     unresolved: [],
   });
-  expect(calls[0]?.steps.map((s) => s.source?.kept)).toEqual([true, true]);
+  expect(
+    calls[0]?.steps
+      .map(({ source: { changed, kept, quote } = { channel: "" } }) => ({
+        changed,
+        kept,
+        quote,
+      }))
+      .toSorted((a, b) => (a.quote ?? "").localeCompare(b.quote ?? ""))
+  ).toEqual([
+    { changed: true, kept: undefined, quote: "I'll claim it back." },
+    { changed: undefined, kept: true, quote: "I'll file the appeal" },
+  ]);
   expect(await lone()).toEqual([]);
 
   for (const id of [gone, across]) {
@@ -595,7 +640,10 @@ test("owner-step-look-kept-quote: a step whose line opens no more is judged on i
       thread: [{ facts: [id] }],
     });
     // Its line still closed, a later look changes it on a new message; on the closed line alone it proves nothing new.
-    const stored = readMatterById(matter) as MatterNow;
+    const stored = readMatterById(matter);
+    if (!stored) {
+      throw new Error("no matter");
+    }
     const news = { at: NOW.toISOString(), text: "The office wrote back" };
     const change = (sources: MatterNow["sources"]) => {
       const evidence = new Map([["msg:whatsapp|m9", news]]);
@@ -640,7 +688,7 @@ test("owner-step-look-kept-quote: a step whose line opens no more is judged on i
 });
 
 /** His deletion of `refs`, as the reads apply it. */
-const deleted = (refs: string[]) =>
+const deleted = (refs: string[], over = {}) =>
   `${JSON.stringify({
     at: NOW.toISOString(),
     cuts: [],
@@ -651,6 +699,7 @@ const deleted = (refs: string[]) =>
     schemaVersion: 1,
     shown: [],
     withSources: false,
+    ...over,
   })}\n`;
 
 test("owner-step-look-deleted-stays-out: a kept quote never brings back what he deleted, by any of its names, before the look or during it", async () => {
@@ -679,6 +728,48 @@ test("owner-step-look-deleted-stays-out: a kept quote never brings back what he 
   expect(calls).toEqual([]);
 });
 
+test("owner-step-look-kept-quote-over-deleted-line: a quote that ran on into a line he deleted is never used again, though its fact cites the line before and was read under an older hash", async () => {
+  const quote = "I'll claim it back. The deposit, from Nina";
+  // The chat grew since: the deletion names the unit's hash then, not the one the fact was read under.
+  const id = sayIn(1, "whatsapp", quote, "msg:whatsapp|m2", {}, "a".repeat(16));
+  const deletion = deleted(["msg:whatsapp|m3"], {
+    oldHashes: ["b".repeat(16)],
+    shown: [shownKeyOf.situation(OWNER)],
+  });
+  const { ask, calls } = model({ [quote]: follow("money", "Claim it") });
+  // Deleted while the model read: its answer opens nothing.
+  const during: OwnerStepAsk = async (input, round) => {
+    writeFileSync(CORRECTIONS, deletion);
+    return await ask(input, round);
+  };
+  expect(await look(during)).toMatchObject({
+    calls: 1,
+    unresolved: [{ reason: "changed_meanwhile", ref: id }],
+    verdicts: [],
+  });
+  expect(readOpenMatters()).toEqual([]);
+  // Deleted before: the model is never shown it.
+  expect(await look(ask)).toMatchObject({
+    calls: 0,
+    keptQuotes: 0,
+    unresolved: [{ reason: "kept_quote_before_deletion", ref: id }],
+  });
+  expect(calls).toHaveLength(1);
+  // The line itself opens again: judged on what it says now, the deleted words never in its quote.
+  lines.set("msg:whatsapp|m2", {
+    at: `${DAY}T09:15:00.000Z`,
+    text: "I'll claim it back.",
+  });
+  expect(await look(ask)).toMatchObject({ calls: 1, unresolved: [] });
+  expect(calls[1]?.steps[0]?.source).toMatchObject({
+    changed: true,
+    quote: "I'll claim it back.",
+  });
+  expect(readOpenMatters().map((m) => m.primary.quote)).toEqual([
+    "I'll claim it back.",
+  ]);
+});
+
 test("owner-step-look-hidden-source: a step from a source he hid is not looked at until he shows it again", async () => {
   sayIn(1, "voice", "I'll file the appeal", "job-1:7");
   const { ask, calls } = model({ "I'll file the appeal": noticed });
@@ -692,7 +783,7 @@ test("owner-step-look-hidden-source: a step from a source he hid is not looked a
   expect(calls).toHaveLength(1);
 });
 
-test("owner-step-look-real-voice: a recorded turn is read again from the voice server, whatever time its ref was kept with, and is proof by its own time", async () => {
+test("owner-step-look-real-voice: a recorded turn is read again from the voice server, whatever time its ref was kept with, is proof by its own time, and reads nothing once its recording's day is deleted", async () => {
   const words = "I'll pay Omar back";
   const talk = (at: string, text: string) => ({
     captureTiming: { at, text, words: [] },
@@ -745,6 +836,11 @@ test("owner-step-look-real-voice: a recorded turn is read again from the voice s
     expect(read?.at).toBe(second);
     expect(read?.text).toContain(proof.quote);
     expect(read?.text).not.toContain(words);
+    // Regression case: turn-of-deleted-day-reads-nothing
+    writeFileSync(CORRECTIONS, deleted([voiceUnitId("talk-1", DAY)]));
+    expect(
+      await readSourceAgain({ at: second, ref: proof.ref })
+    ).toBeUndefined();
   } finally {
     store.close();
     const { cursor, file } = storeFiles();
@@ -815,8 +911,10 @@ test("owner-step-look-failing-group: a step whose call always fails never keeps 
   // The whole group, then all but the eleventh, then the failing step alone.
   expect(left).toEqual([11, 10, 1, 1]);
   expect(
-    calls.flatMap((c) => c.steps.map((s) => s.words[0])).toSorted()
-  ).toEqual(errands.slice(1).toSorted());
+    calls
+      .flatMap((c) => c.steps.map((s) => s.words[0] ?? ""))
+      .toSorted((a, b) => a.localeCompare(b))
+  ).toEqual(errands.slice(1).toSorted((a, b) => a.localeCompare(b)));
 });
 
 test("owner-step-look-bad-read-request: a read asked in the wrong form costs itself alone", async () => {

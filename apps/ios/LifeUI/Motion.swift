@@ -66,6 +66,8 @@ public enum Motion {
     public static let shimmer: TimeInterval = 2
     /// One unhurried pass across the whole Ask Life activity.
     public static let askShimmer: TimeInterval = 3
+    /// The one pass a Live Activity makes for each step: iOS allows two seconds at most.
+    public static let lockScreenShimmer: TimeInterval = 1.6
     /// One breath of the lit lens.
     public static let pulse: TimeInterval = 2.4
     /// The lit lens breathing: half a pulse each way, forever.

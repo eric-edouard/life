@@ -33,6 +33,7 @@ import {
   hisWordsOfThisTurn,
   isSpokenWords,
   keepAct,
+  sendHoldOf,
 } from "../main-session/main-session-turn-state";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
@@ -233,7 +234,11 @@ export function agentToolCallerOf(
                   why: error instanceof Error ? error.message : String(error),
                 };
               }
-              return { ...asked, ...(await sendCardOnHisAsk(asked, call)) };
+              const heldNow = sendHoldOf(agentService, turn?.id, said ?? "");
+              return {
+                ...asked,
+                ...(await sendCardOnHisAsk(asked, { ...call, heldNow })),
+              };
             }),
         }
       : {}),

@@ -16,7 +16,8 @@ struct PageLoading: View {
         Spinner()
             .foregroundStyle(Palette.fg)
             .fadesIn(after: Self.wait - (since.map { Date.now.timeIntervalSince($0) } ?? 0))
-            .accessibilityIdentifier(AID.pageLoading)
+            // `AID.pageLoading`, spelled here: a shared view names no feature's type.
+            .accessibilityIdentifier("page.loading")
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .ignoresSafeArea(.container, edges: .vertical)
             .transition(Motion.replaces)

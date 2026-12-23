@@ -196,7 +196,7 @@ function withPhotosStartOf(changes: readonly SettingChange[], now: Settings) {
 function assertVoiceTranscriberChange(value: unknown, from: OwnerChangeFrom) {
   if (value === "hybrid" && from !== "setup" && !hostPlatform.isCapableHere()) {
     throw new Error(
-      "Not done: `hybrid` needs a Mac that supports local speech; use `mai` for cloud-only transcription."
+      "Not done: `hybrid` needs a computer that supports local speech; use `mai` for cloud-only transcription."
     );
   }
   if ((value === "hybrid" || value === "mai") && !readOpenRouterKey()) {

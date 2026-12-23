@@ -2,6 +2,7 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+/// His paired apps, each revoked after "Are you sure?".
 struct PairedApps: View {
     let apps: [PairedApp]
     @Environment(LifeStore.self) private var life
