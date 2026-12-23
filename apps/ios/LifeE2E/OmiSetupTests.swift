@@ -43,6 +43,7 @@ import XCTest
         launch("H1", open: "life://open?screen=pendant", extraArguments: ["-fakePendant", "bluetoothOff"])
         appears(element("pendant.sheet"), "the Pendant sheet")
         tap("pendant.settings.section")
+        tap(AID.settingsMore("pendant"))
         tap("pendant.replace")
         let replaceNow = app.buttons["Replace now"]
         appears(replaceNow, "Replace now confirmation button")
@@ -59,6 +60,7 @@ import XCTest
         appears(element("pendant.sheet"), "the Pendant sheet with Bluetooth denied")
         appears(text("Bluetooth is off for Life"), "Pendant sheet Bluetooth permission denied guidance")
         tap("pendant.settings.section")
+        tap(AID.settingsMore("pendant"))
         tap("pendant.replace")
         let replaceDenied = app.buttons["Replace now"]
         appears(replaceDenied, "Replace now confirmation button (Bluetooth denied)")
