@@ -144,7 +144,16 @@ becomes "Open Life to send it". A message he approved that still goes after 3 se
 ### A reminder he asked for
 
 "Remind me to take my vitamins every day at 9" is kept and rung by Life, with no to-do app. Life answers in one line with
-exactly what it will do, and that his computer must be on for it to ring.
+exactly what it will do, and that his computer must be on for it to ring; once his iPhone rings them by itself, that it
+rings with the computer off too, once the phone has picked it up.
+
+Each of his iPhones that allows notifications sets the next rings as its own at every contact with Life (each
+reminder's next one first, then the soonest repeats),
+and an answer of Life's wakes it to do so. They ring with the computer off, and again as the reminder says. A ring a phone
+holds is not pushed to that phone. Done and Later, from a notification or in the app, stand with no network and are sent
+when it's back; a Reply typed then waits in the chat and is sent. Once an answer, a change or a deletion stands, a silent
+push has every iPhone ask again; one iOS doesn't wake, or that can't reach Life, can still ring the old way until it next
+does. With Life open on the thread and the computer off, a ring shows as its notification.
 
 Under it stands the reminder's row, drawn as [approved](design/2026-12-23-reminders/README.md): its title and when.
 

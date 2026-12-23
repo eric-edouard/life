@@ -47,17 +47,28 @@ public struct PhoneChange: Codable, Sendable, Equatable {
 public struct ReminderAnswer: Codable, Sendable, Equatable {
     public enum Word: String, Codable, Sendable { case done, later, stop, undo }
     public let answer: Word
-    /// The answer an Undo saw: Life never takes back a newer one.
+    /// The answer an Undo saw (Life never takes back a newer one), or when he said a Later.
     public let answeredAt: String?
     /// When a Later rings again (ISO).
     public let at: String?
+    /// The time the ring was for, when this phone rang it by itself: Life may not have rung it yet.
+    public let due: String?
     public let id: String
     public let revision: Int
     public let ring: Int
 
-    public init(_ answer: Word, to reminder: ThreadWireEntry.Reminder, at: Date? = nil) {
+    public init(
+        _ answer: Word, to reminder: ThreadWireEntry.Reminder, at: Date? = nil, due: Date? = nil, saidAt: Date = .now
+    ) {
         self.at = at?.ISO8601Format()
-        answeredAt = answer == .undo ? reminder.answeredAt?.formatted(.wire) : nil
+        self.due = due?.formatted(.wire)
+        // A Later says when he said it: kept on his phone, it reaches Life after its moment and still counts.
+        answeredAt =
+            switch answer {
+            case .undo: reminder.answeredAt?.formatted(.wire)
+            case .later where at != nil: saidAt.formatted(.wire)
+            case .done, .later, .stop: nil
+            }
         (self.answer, id, revision, ring) = (answer, reminder.id, reminder.revision, reminder.ring)
     }
 }
@@ -96,6 +107,8 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     public var react: Reaction?
     /// His tap on a reminder, alone.
     public var reminder: ReminderAnswer?
+    /// This phone asking what to ring by itself, alone.
+    public var ringing: PhoneRinging?
     public var screen: MainSessionScreen?
     /// Siri wrote the words down (`phone.siri`): his ask like any, its answer spoken.
     public var siri: Bool?
@@ -146,6 +159,7 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     }
     public static func react(entry: Int, with: String) -> Self { Self(react: Reaction(entry: entry, with: with)) }
     public static func reminder(_ answer: ReminderAnswer) -> Self { Self(reminder: answer) }
+    public static func ringing(_ ringing: PhoneRinging) -> Self { Self(ringing: ringing) }
     public static let present = Self()
     public static let opened = Self(opened: true)
 }

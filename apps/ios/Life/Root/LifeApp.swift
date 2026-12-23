@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeThreadState
 import LifeTransport
 import LifeWire
 import AppIntents
@@ -119,6 +120,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     let path = NetworkPath()
     private let location = LocationRecorder()
     let appleHealth = AppleHealthReader()
+    /// Rings his reminders on this phone with the computer off: told of each contact with Life.
+    lazy var ringer = ReminderRinger(api: life.api)
+    private var ringerWatches: [any NSObjectProtocol] = []
+    private func syncRings() async {
+        await ringer.sync(paired: life.pairedLife, pushToken: PushToken.kept())
+    }
     /// Life's reads (the thread's asks) and its pairing: the phone is one more app of Life's connector.
     lazy var life: LifeStore = {
         #if DEBUG
@@ -127,8 +134,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             let life = LifeStore(path: path)
         #endif
         // Replayed answers carry no acts: every completed reply reads settings and applies the phone's picks.
-        life.thread.completedReply = { [weak life] in
-            Task { await life?.refreshSettings() }
+        life.thread.completedReply = { [weak self, weak life] in
+            Task {
+                await life?.refreshSettings()
+                await self?.syncRings()
+            }
+        }
+        // His tap moved a reminder: what this phone is to ring moved with it.
+        life.thread.remindersMoved = { [weak self, weak life] in
+            Task { await self?.syncRings() }
         }
         life.appliesSettings = { [weak self, weak life] view in
             guard let self, let life else { return }
@@ -188,12 +202,17 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             }
             return ended.notificationOutcome(for: ownerRequest, request: request)
         }
+        // His Done and Later, tapped anywhere, are kept until Life has them.
+        life.thread.reminderRinger = ringer
         capture.notifier.actOnThread = { [weak self] action, route in
             guard let self else { return false }
             return await self.life.thread.actOnNotification(action, route: route, paired: self.life.pairedLife)
         }
         capture.notifier.threadArrived = { [weak self] pushId in
             await self?.life.showPushedExchange(pushId: pushId)
+        }
+        capture.notifier.ringShown = { [weak self] id, rungAt in
+            await self?.life.showOwnRing(of: id, rungAt: rungAt) == true
         }
         capture.notifier.removeAppointment = { [weak self] id, life, client in
             guard case .succeeded? = await self?.life.removeNotifiedAppointment(id, life: life, client: client) else {
@@ -354,9 +373,20 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         Task { [path, sync] in await path.follow { sync.run() } }
         // Handlers must be registered before launch ends. `.main` delivers the task on the main actor.
         if !SyncStore.backgroundTaskID.isEmpty {
+            // Each contact sets the reminders' own notifications again, a new zone's too.
+            ringerWatches = [UIApplication.didBecomeActiveNotification, .NSSystemTimeZoneDidChange].map { name in
+                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        _ = Task { await self?.syncRings() }
+                    }
+                }
+            }
             BGTaskScheduler.shared.register(forTaskWithIdentifier: SyncStore.backgroundTaskID, using: .main) {
-                [sync] task in
-                MainActor.assumeIsolated { sync.handle(task) }
+                [sync, weak self] task in
+                MainActor.assumeIsolated {
+                    sync.handle(task)
+                    Task { await self?.syncRings() }
+                }
             }
         }
         return true
@@ -549,7 +579,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             await LifeStore.removeNotifications(sparingResults: true) { gone.contains($0) }
             // The badge follows the same read: what closed no longer counts.
             await life.refreshItems(sparingResults: true)
+            await syncRings()
             if !sync.feed.pushTokenRegistered { application.registerForRemoteNotifications() }
+            return .newData
+        }
+        // An answer of Life's may have set or moved a reminder.
+        if userInfo["kind"] as? String == "thread.answered" {
+            await syncRings()
             return .newData
         }
         // A new card's alert, which also wakes the app: the Home Screen widget shows it without him opening Life.
@@ -562,6 +598,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         async let glance: Void = life.refreshHomeGlance(atMostEvery: 10 * 60)
         await sync.pushed()
         await glance
+        await syncRings()
         return .newData
     }
 }

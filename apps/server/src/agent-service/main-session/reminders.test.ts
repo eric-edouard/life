@@ -8,7 +8,7 @@ import {
   test,
 } from "bun:test";
 import { rmSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 
 import {
   openRemindersOf,
@@ -17,8 +17,14 @@ import {
   reminderRingsByEntry,
   remindersShown,
 } from "../../agent-service-reads/reminder-reads";
+import {
+  isPhoneRinging,
+  phoneRingsOf,
+  phonesHolding,
+  recordRinging,
+} from "../../agent-service-reads/reminder-ringing";
 import { clock, HOUR, MIN, SECOND } from "../../core/clock";
-import { AGENT_SERVICE_STORE } from "../../core/paths";
+import { AGENT_SERVICE_STORE, LIFE_STATE_DIR } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { deleteFromMemoryAndTodoItems } from "../../host/acts/deletion-door";
 import {
@@ -29,7 +35,8 @@ import { CORRECTIONS } from "../../memory/store/memory-paths";
 import * as zones from "../../memory/time/zone-store";
 import * as push from "../../phone-push/voice-server-push";
 import { expectWire } from "../../test-data/connector/wire-fixture";
-import { ReminderAnswer } from "../../wire/main-session-wire";
+import phoneAsks from "../../test-data/phone-reminder-asks.json";
+import { MainSessionAsk, ReminderAnswer } from "../../wire/main-session-wire";
 import { tick } from "../agent-service-cycle";
 import { register } from "../assignments/assignment-writes";
 import type { AgentService } from "../store/agent-service-writes";
@@ -61,6 +68,9 @@ let zoned: Mock<typeof zones.zoneNow>;
 
 beforeEach(() => {
   zone = "Europe/Paris";
+  for (const file of ["reminder-phones.json", "reminder-rung.json"]) {
+    rmSync(join(LIFE_STATE_DIR, file), { force: true });
+  }
   pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   zoned = spyOn(zones, "zoneNow").mockImplementation(() => zone);
 });
@@ -102,6 +112,9 @@ const answer = (
     ...more,
   });
 };
+/** The pushes that ring him: not the silent one that has his iPhones ask again. */
+const ringPushes = () =>
+  pushes.mock.calls.filter(([p]) => p.kind !== "requestsForOwner.removed");
 const ask = (db: Db, words: string) =>
   Number(
     seeding(db).run(
@@ -698,7 +711,7 @@ test.each(["done", "later", "stop"] as const)(
     advance(30 * MIN);
     startThreadPushRetries(db);
     await flush();
-    expect(pushes).toHaveBeenCalledTimes(1);
+    expect(ringPushes()).toHaveLength(1);
     expect(readUnsentThreadPushes(db)).toEqual([]);
   }
 );
@@ -1173,4 +1186,476 @@ test("an answer that names reminders draws them as they stand now: one it set, t
     setSettings({ agentService: null });
     rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   }
+});
+
+// His iPhone rings them by itself (`reminder-ringing.ts`). Made-up phones.
+
+const PHONE = "made-up-phone";
+const TABLET = "made-up-tablet";
+const tokenOf = (client: string) => `token-of-${client}`;
+/** The phones each push left out. */
+const leftOut = () => ringPushes().map(([, except = []]) => except);
+const sizes = () => leftOut().map((e) => e.length);
+const planOf = (db: Db) => phoneRingsOf(db, clock());
+/** The phone sets the whole plan and says so. */
+const holds = (db: Db, client = PHONE) =>
+  recordRinging(client, {
+    held: planOf(db).map((p) => ({
+      at: p.at,
+      id: p.id,
+      revision: p.revision,
+      ...(p.repeat === undefined ? {} : { repeat: true as const }),
+      ...(p.wall === undefined ? {} : { wall: p.wall }),
+    })),
+    isAllowed: true,
+    pushToken: tokenOf(client),
+  });
+const ONCE = {
+  action: "set",
+  said: "remind me tomorrow at 9 to call the bakery",
+  title: "Call the bakery",
+  when: { at: "2026-11-19T09:00" },
+} satisfies ReminderChange;
+
+test("the plan: soonest first, never more than iOS keeps, a plain day as one repeat", () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  const { id } = change(db, VITAMINS);
+  change(db, { ...ONCE, when: { at: "2026-11-19T10:00" } });
+  expect(planOf(db)).toMatchObject([
+    { id, repeat: "day", wall: "2026-11-19T09:00" },
+    { at: "2026-11-19T09:00:00Z", title: "Call the bakery" },
+  ]);
+  change(db, {
+    action: "set",
+    said: "every ten minutes, stretch",
+    title: "Stretch",
+    when: { every: { n: 10, unit: "minute" } },
+  });
+  expect(planOf(db)).toHaveLength(60);
+  answer(db, id, "stop", { ring: 0 });
+  expect(planOf(db).some((p) => p.id === id)).toBe(false);
+});
+
+/** Regression case `reminder-repeats-crowded-out-the-next`. */
+test("one that rings again with no end leaves every other reminder its next ring", () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  change(db, { ...ONCE, ringAgainMinutes: 1 });
+  change(db, { ...ONCE, title: "Far off", when: { at: "2026-12-19T09:00" } });
+  const plan = planOf(db);
+  expect(plan).toHaveLength(60);
+  expect(plan.at(-1)).toMatchObject({ title: "Far off" });
+});
+
+test("a ring a phone holds is not pushed to it, nor called late; any other goes to all", async () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  change(db, ONCE);
+  holds(db);
+  // Set after the phone asked.
+  change(db, { ...ONCE, title: "Water the plants" });
+  at("2026-11-19T10:00:00Z");
+  ringDueReminders(agentService);
+  await flush();
+  expect(sizes().toSorted((a, b) => a - b)).toEqual([0, 1]);
+  expect(rings(db).map((r) => r.answer)).toContain("Call the bakery");
+});
+
+test("two phones: each is left out only of what it holds itself", async () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  change(db, ONCE);
+  holds(db);
+  recordRinging(TABLET, { isAllowed: true, pushToken: tokenOf(TABLET) });
+  change(db, { ...ONCE, title: "Water the plants" });
+  holds(db, TABLET);
+  at("2026-11-19T08:00:00Z");
+  ringDueReminders(agentService);
+  await flush();
+  expect(sizes().toSorted((a, b) => a - b)).toEqual([1, 2]);
+});
+
+test("Life restarts between the confirmation and the ring: nothing rings twice or not at all", async () => {
+  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
+  let db = openAgentServiceStore(AGENT_SERVICE_STORE);
+  try {
+    at("2026-11-18T09:00:00Z");
+    change(db, ONCE);
+    holds(db);
+    change(db, { ...ONCE, title: "Water the plants" });
+    db.close();
+    db = openAgentServiceStore(AGENT_SERVICE_STORE);
+    at("2026-11-19T08:00:00Z");
+    // The push is refused, and Life restarts before its retry.
+    pushes.mockResolvedValue(false);
+    ringDueReminders({ db });
+    await flush();
+    db.close();
+    db = openAgentServiceStore(AGENT_SERVICE_STORE);
+    pushes.mockClear();
+    pushes.mockResolvedValue(true);
+    advance(HOUR);
+    ringDueReminders({ db });
+    startThreadPushRetries(db);
+    await flush();
+    expect(rings(db)).toHaveLength(2);
+    expect(sizes().toSorted((a, b) => a - b)).toEqual([0, 1]);
+  } finally {
+    db.close();
+    rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
+  }
+});
+
+test("unanswered: the phone sets the record's own again and again, until it stops mattering", async () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  change(db, { ...ONCE, ringAgainMinutes: 10, staleMinutes: 45 });
+  const moments = planOf(db).map((p) => p.at.slice(11, 16));
+  expect(moments).toEqual(["08:00", "08:10", "08:20", "08:30", "08:40"]);
+  holds(db);
+  // A tick that runs a little late keeps the beat, so each one is still the ring the phone holds.
+  for (const moment of moments) {
+    at(`2026-11-19T${moment}:40Z`);
+    ringDueReminders(agentService);
+    await flush();
+  }
+  expect(leftOut().map((e) => e.length)).toEqual([1, 1, 1, 1, 1]);
+});
+
+test("changed since the phone set it: Life pushes it to that phone too", async () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  const { id } = change(db, ONCE);
+  holds(db);
+  change(db, {
+    action: "change",
+    reminder: id,
+    said: "make it 10",
+    when: { at: "2026-11-19T10:00" },
+  });
+  at("2026-11-19T09:00:00Z");
+  ringDueReminders(agentService);
+  await flush();
+  expect(leftOut()).toEqual([[]]);
+});
+
+/** Regression case `reminder-travelled-rang-twice`: the phone rings by its own wall clock, so must be matched by it. */
+test("he travels: the phone rings at the new nine, and Life knows it did", async () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  change(db, ONCE);
+  holds(db);
+  zone = "Asia/Tokyo";
+  at("2026-11-19T00:00:00Z");
+  ringDueReminders(agentService);
+  await flush();
+  expect(rings(db)).toHaveLength(1);
+  expect(leftOut()).toEqual([[tokenOf(PHONE)]]);
+});
+
+test("answered on the phone with the computer off: rung here then, once, never pushed", async () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  const { id } = change(db, VITAMINS);
+  holds(db);
+  at("2026-11-19T12:00:00Z");
+  const done = () =>
+    answerReminder(db, {
+      answer: "done",
+      due: "2026-11-19T08:00:00Z",
+      id,
+      revision: 1,
+      ring: 0,
+    });
+  expect(done()).toBeUndefined();
+  expect(done()).toBeUndefined();
+  ringDueReminders(agentService);
+  await flush();
+  expect(reminderById(db, id)).toMatchObject({ answered: "done", ring: 1 });
+  expect(rings(db)).toHaveLength(1);
+  // Done before any push went out: none goes.
+  expect(leftOut().every((e) => e.length === 1)).toBe(true);
+});
+
+test("a Later from the phone, sent after its moment passed, still stands once", () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  const { id } = change(db, ONCE);
+  at("2026-11-19T12:00:00Z");
+  const later = () =>
+    answerReminder(db, {
+      answer: "later",
+      at: "2026-11-19T09:00:00Z",
+      due: "2026-11-19T08:00:00Z",
+      id,
+      revision: 1,
+      ring: 0,
+    });
+  expect(later()).toBeUndefined();
+  ringDueReminders(agentService);
+  expect(later()).toBeUndefined();
+  ringDueReminders(agentService);
+  expect(reminderById(db, id)).toMatchObject({ answered: null, ring: 2 });
+});
+
+test("the clocks go back: the phone's wall nine is still the ring it holds", async () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  at("2027-10-30T20:00:00Z");
+  change(db, { ...ONCE, when: { at: "2027-10-31T09:00" } });
+  holds(db);
+  at("2027-10-31T08:00:00Z");
+  ringDueReminders(agentService);
+  await flush();
+  expect(leftOut()).toEqual([[tokenOf(PHONE)]]);
+});
+
+/** A confirmation that comes after its ring takes nothing back: twice rather than never. */
+test("the phone says it holds a ring only after Life rang it: pushed, and ringing on both", async () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  change(db, ONCE);
+  recordRinging(PHONE, { isAllowed: true });
+  const plan = planOf(db);
+  at("2026-11-19T08:00:00Z");
+  ringDueReminders(agentService);
+  recordRinging(PHONE, {
+    held: plan.map((p) => ({ at: p.at, id: p.id, revision: p.revision })),
+    isAllowed: true,
+  });
+  await flush();
+  expect(leftOut()).toEqual([[]]);
+});
+
+/** Regression case `reminder-minute-repeat-rang-early`: "every minute from 15:00" rang from the moment it was set. */
+test("a minute repeat starts with single rings until it is within a minute", () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  change(db, {
+    action: "set",
+    said: "woof every minute from 3pm",
+    title: "Woof",
+    when: { at: "2026-11-18T15:00", every: { n: 1, unit: "minute" } },
+  });
+  const early = planOf(db);
+  expect(early.filter((p) => p.repeat !== undefined)).toEqual([]);
+  expect(early[0]?.at).toBe("2026-11-18T14:00:00Z");
+  at("2026-11-18T13:59:30Z");
+  expect(planOf(db)).toMatchObject([{ repeat: "minute" }]);
+});
+
+/** Regression case `reminder-other-phone-kept-ringing`: an answer on one iPhone left the other's rings set. */
+test("once an answer, a change or a deletion stands, the silent push has every iPhone ask again", async () => {
+  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
+  // The store a deletion's preview reads.
+  const db = openAgentServiceStore(AGENT_SERVICE_STORE);
+  at("2026-11-18T09:00:00Z");
+  const asked = ask(db, "remind me");
+  const { id } = change(db, VITAMINS, asked);
+  const removal: Parameters<typeof push.notifyPhone> = [
+    { kind: "requestsForOwner.removed", removed: [reminderPushIdOf(id)] },
+  ];
+  at("2026-11-19T08:00:00Z");
+  ringDueReminders({ db });
+  await flush();
+  const toldBy = async (act: () => unknown) => {
+    pushes.mockClear();
+    act();
+    await flush();
+    return pushes.mock.calls.filter(
+      ([p]) => p.kind === "requestsForOwner.removed"
+    );
+  };
+  const tap = (answer: ReminderAnswer["answer"]) => () => {
+    const r = reminderById(db, id);
+    tapReminder(db, {
+      answer,
+      ...(answer === "undo" ? { answeredAt: r?.answered_at ?? undefined } : {}),
+      id,
+      revision: r?.revision ?? 1,
+      ring: r?.ring ?? 1,
+    });
+  };
+  for (const word of ["later", "undo", "done", "stop"] as const) {
+    expect(await toldBy(tap(word))).toEqual([removal]);
+  }
+  expect(
+    await toldBy(() =>
+      change(db, {
+        action: "change",
+        reminder: id,
+        said: "at ten",
+        when: { at: "2026-11-20T10:00" },
+      })
+    )
+  ).toEqual([removal]);
+  const request = { cuts: [], refs: [`thread:${asked}`], said: "forget that" };
+  const preview = await deleteFromMemoryAndTodoItems(
+    request,
+    deletionThreadReads
+  );
+  await deleteFromMemoryAndTodoItems(
+    { ...request, confirm: "confirm" in preview ? preview.confirm : "" },
+    deletionThreadReads
+  );
+  expect(await toldBy(() => ringDueReminders({ db }))).toEqual([removal]);
+  db.close();
+});
+
+/** Regression case `reminder-put-off-done-rang-again`: Later on one notification, Done on an older one, said saved. */
+test("Done on the ring he put off is Done: nothing rings after Life said it was saved", () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  const { id } = change(db, { ...VITAMINS, ringAgainMinutes: 10 });
+  const due = "2026-11-19T08:00:00Z";
+  at("2026-11-19T08:10:05Z");
+  ringDueReminders(agentService);
+  expect(answer(db, id, "later", { due })).toBeUndefined();
+  expect(answer(db, id, "done", { due })).toBeUndefined();
+  expect(reminderById(db, id)).toMatchObject({
+    again_at: null,
+    answered: "done",
+  });
+});
+
+/** Regression case `reminder-lost-phone-kept-holding`: a phone paired again left its old pairing holding rings. */
+test("the same iPhone paired again holds only as its new pairing", () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  change(db, ONCE);
+  holds(db);
+  recordRinging(TABLET, { isAllowed: true, pushToken: tokenOf(PHONE) });
+  const [ring] = planOf(db);
+  const r = reminderById(db, ring?.id ?? "");
+  expect(r && phonesHolding(r, ring?.at ?? "", true)).toEqual([]);
+  expect(isPhoneRinging()).toBe(true);
+});
+
+/** Regression case `reminder-queued-later-was-refused`: kept offline past its moment, it said "That time has passed". */
+test("a Later said before its moment counts however late it arrives", () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  const { id } = change(db, ONCE);
+  at("2026-11-19T08:00:00Z");
+  ringDueReminders(agentService);
+  const later = {
+    answeredAt: "2026-11-19T08:01:00Z",
+    at: "2026-11-19T09:00:00Z",
+  };
+  at("2026-11-19T08:30:00Z");
+  expect(answer(db, id, "later", later)).toBeUndefined();
+  answer(db, id, "undo");
+  at("2026-11-19T09:30:00Z");
+  expect(answer(db, id, "later", later)).toBeUndefined();
+  ringDueReminders(agentService);
+  expect(reminderById(db, id)).toMatchObject({ ring: 2 });
+});
+
+/** Regression case `reminder-phone-later-was-invalid`: the schema refused what the phone sends, so it dropped his Later. */
+test("what the phone encodes passes the door's schema and is answered", () => {
+  expect(MainSessionAsk.parse(phoneAsks.reply).words).toBe("Make it 11");
+  for (const word of ["done", "later", "undo"] as const) {
+    const { agentService } = setup();
+    const { db } = agentService;
+    at("2026-11-18T10:00:00Z");
+    const { id } = change(db, ONCE);
+    at("2026-11-19T08:00:00Z");
+    ringDueReminders(agentService);
+    at("2026-11-19T08:05:00Z");
+    const sent = (name: "done" | "later" | "undo") => {
+      const { reminder } = MainSessionAsk.parse(phoneAsks[name]);
+      if (reminder === undefined) {
+        throw new Error("no reminder");
+      }
+      return { ...reminder, id };
+    };
+    // An Undo needs an answer standing.
+    const stood = word === "undo" ? tapReminder(db, sent("done")).done : true;
+    expect(stood).toBe(true);
+    expect(tapReminder(db, sent(word))).toMatchObject({ done: true });
+  }
+});
+
+/** Rings at 09:00 his time, stops mattering after half an hour, put off at 09:05 with no network. */
+const offlineLater = () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  at("2026-11-18T10:00:00Z");
+  const { id } = change(db, { ...ONCE, staleMinutes: 30 });
+  const later = {
+    answeredAt: "2026-11-19T08:05:00Z",
+    at: "2026-11-19T09:05:00Z",
+    due: "2026-11-19T08:00:00Z",
+    ring: 0,
+  };
+  return { agentService, db, id, later };
+};
+
+/** Regression case `reminder-offline-later-lost-to-the-tick`: the tick ended it, then his Later was refused. */
+test("a Later said in time stands though the computer passed its ring before hearing it", () => {
+  const { agentService, db, id, later } = offlineLater();
+  at("2026-11-19T08:40:00Z");
+  ringDueReminders(agentService);
+  ringDueReminders(agentService);
+  expect(reminderById(db, id)).toMatchObject({ state: "done" });
+  expect(answer(db, id, "later", later)).toBeUndefined();
+  expect(reminderById(db, id)).toMatchObject({ state: "open" });
+  at("2026-11-19T09:05:00Z");
+  ringDueReminders(agentService);
+  expect(reminderById(db, id)).toMatchObject({ ring: 1, state: "open" });
+});
+
+/** Regression case `reminder-offline-later-then-done-rang-again`: the Later reopened it, and the Done after it was refused. */
+test("a Later then a Done, both offline, end it whether the computer's tick came first or not", () => {
+  for (const isTickFirst of [true, false]) {
+    const { agentService, db, id, later } = offlineLater();
+    at("2026-11-19T09:10:00Z");
+    if (isTickFirst) {
+      ringDueReminders(agentService);
+      ringDueReminders(agentService);
+    }
+    expect(reminderById(db, id)?.state).toBe(isTickFirst ? "done" : "open");
+    expect(answer(db, id, "later", later)).toBeUndefined();
+    const done = {
+      answeredAt: "2026-11-19T09:06:00Z",
+      due: "2026-11-19T09:05:00Z",
+      ring: 0,
+    };
+    expect(answer(db, id, "done", done)).toBeUndefined();
+    // Its answer lost on the way, his phone sends it again.
+    expect(answer(db, id, "done", done)).toBeUndefined();
+    const { ring } = reminderById(db, id) ?? {};
+    expect(reminderById(db, id)).toMatchObject({
+      answered: "done",
+      state: "done",
+    });
+    ringDueReminders(agentService);
+    expect(reminderById(db, id)?.ring).toBe(ring ?? -1);
+  }
+});
+
+/** Regression case `reminder-done-on-the-other-phone-rang-again`: Later on one iPhone, Done on the other, for one ring. */
+test("a Done on the ring he put off from another phone ends it after the tick too", () => {
+  const { agentService, db, id, later } = offlineLater();
+  at("2026-11-19T08:40:00Z");
+  ringDueReminders(agentService);
+  ringDueReminders(agentService);
+  expect(answer(db, id, "later", later)).toBeUndefined();
+  const done = { answeredAt: "2026-11-19T08:06:00Z", due: later.due, ring: 0 };
+  expect(answer(db, id, "done", done)).toBeUndefined();
+  expect(reminderById(db, id)).toMatchObject({ state: "done" });
+  at("2026-11-19T09:05:00Z");
+  ringDueReminders(agentService);
+  expect(reminderById(db, id)).toMatchObject({ ring: 0, state: "done" });
+});
+
+test("a late Later never reopens what he finished elsewhere", () => {
+  const { agentService, db, id, later } = offlineLater();
+  at("2026-11-19T08:00:00Z");
+  ringDueReminders(agentService);
+  answer(db, id, "done");
+  at("2026-11-19T08:40:00Z");
+  expect(answer(db, id, "later", later)).toBeDefined();
+  expect(reminderById(db, id)).toMatchObject({ state: "done" });
 });

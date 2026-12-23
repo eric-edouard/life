@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
   ACTIVITY_HEARTBEAT_MS,
   activityWordsOf,
+  pushTokenDigest,
 } from "@life/push-relay/apns-request";
 import type { ActivityAround, EntryPhase, Push } from "@life/push-relay/push";
 import { AGENT_WORDS_MAX } from "@life/push-relay/push";
@@ -49,19 +50,27 @@ function recordPhonePush(answer: { reason?: string; sent?: boolean }) {
  * A push to his phone through the voice server (`POST /notifications`), logged like a correction; nothing without the
  * voice server set up. Never throws: a failure is its log line. Whether Apple accepted it (Apple took it, `sent`):
  * the voice server takes a push it can't send too (no phone token, Apple's refusal), and says so (5-8 Dec 2026).
+ * `except`: the push tokens of the phones it doesn't go to; with none left it is done.
  */
-export async function notifyPhone(push: Push) {
+export async function notifyPhone(push: Push, except: string[] = []) {
   if (voiceServerMissing() !== undefined) {
     return false;
   }
   return await writeVoiceServer({
     body: push,
     method: "POST",
-    path: "/notifications",
+    path:
+      except.length === 0
+        ? "/notifications"
+        : `/notifications?except=${except.map(pushTokenDigest).join(",")}`,
     ...(push.kind === "thread.heard" ? { timeoutS: RECEIPT_TIMEOUT_S } : {}),
   })
     .then((answer) => {
       const a = (answer ?? {}) as { reason?: string; sent?: boolean };
+      // Every phone was excepted: nothing owed, and nothing learned about whether pushes reach him.
+      if (a.reason === "excepted") {
+        return true;
+      }
       // A relay behind this host refuses the newest kind while every other push still lands: no "notifications don't
       // reach your phone" from that one alone.
       if (a.sent === true || push.kind !== "hostUpdate.available") {

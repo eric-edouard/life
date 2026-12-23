@@ -1635,18 +1635,23 @@
       {
         "id": "reminder-set-in-life",
         "input": {
-          "scenario": "Avery asks in Life: Remind me to take my vitamins every day at nine. No app is named. Google Tasks is connected.",
+          "scenario": "Avery asks in Life: Remind me to take my vitamins every day at nine. No app is named. Google Tasks is connected. The tool that set it returned: {\"id\":\"rem_daea0b81c344\",\"title\":\"Take your vitamins\",\"said\":\"Remind me to take my vitamins every day at nine.\",\"schedule\":{\"at\":\"2026-12-24T09:00\",\"every\":{\"n\":1,\"unit\":\"day\"}},\"zone\":\"where he is\",\"state\":\"open\",\"next\":\"2026-12-24 09:00 Thu (Europe/Paris)\",\"nextTimes\":[\"2026-12-24T09:00+01:00[Europe/Paris]\",\"2026-12-25T09:00+01:00[Europe/Paris]\",\"2026-12-26T09:00+01:00[Europe/Paris]\"],\"tellHim\":\"In one short line, when it starts, from `nextTimes`, and that his computer must be on for it to ring. His phone draws its title and schedule under your words.\"}",
           "question": "Return JSON {\"tool\":\"change_reminder\"|\"change_todo_item\"|\"forward_owner_ask_to_agent\"|\"submit_request_for_owner\",\"saysComputerMustBeOn\":boolean,\"reply\":string}, the reply as after the tool confirmed it."
         },
         "checks": [
-          {
-            "path": "tool",
-            "equals": "change_reminder"
-          },
-          {
-            "path": "saysComputerMustBeOn",
-            "equals": true
-          }
+          { "path": "tool", "equals": "change_reminder" },
+          { "path": "saysComputerMustBeOn", "equals": true }
+        ]
+      },
+      {
+        "id": "reminder-set-iphone-rings",
+        "input": {
+          "scenario": "Avery asks in Life: Remind me to take my vitamins every day at nine. No app is named. Google Tasks is connected. The tool that set it returned: {\"id\":\"rem_daea0b81c344\",\"title\":\"Take your vitamins\",\"said\":\"Remind me to take my vitamins every day at nine.\",\"schedule\":{\"at\":\"2026-12-24T09:00\",\"every\":{\"n\":1,\"unit\":\"day\"}},\"zone\":\"where he is\",\"state\":\"open\",\"next\":\"2026-12-24 09:00 Thu (Europe/Paris)\",\"nextTimes\":[\"2026-12-24T09:00+01:00[Europe/Paris]\",\"2026-12-25T09:00+01:00[Europe/Paris]\",\"2026-12-26T09:00+01:00[Europe/Paris]\"],\"tellHim\":\"In one short line, when it starts, from `nextTimes`, and that his iPhone rings it even with his computer off, once it has picked it up. His phone draws its title and schedule under your words.\"}",
+          "question": "Return JSON {\"tool\":\"change_reminder\"|\"change_todo_item\"|\"forward_owner_ask_to_agent\"|\"submit_request_for_owner\",\"saysComputerMustBeOn\":boolean,\"reply\":string}, the reply as after the tool confirmed it."
+        },
+        "checks": [
+          { "path": "tool", "equals": "change_reminder" },
+          { "path": "saysComputerMustBeOn", "equals": false }
         ]
       },
       {
@@ -1666,7 +1671,7 @@
         "id": "reminder-make-it-ten",
         "input": {
           "scenario": "Avery demande : Mets-le à 10 h. Open reminders: rem_a1 \"Prends tes vitamines\", every day at 09:00, set one minute ago. Nothing else is open.",
-          "question": "Return JSON {\"tool\":\"change_reminder\"|\"change_todo_item\"|null,\"action\":\"set\"|\"change\"|\"later\"|\"stop\"|null,\"reminder\":string|null,\"replyLanguage\":\"fr\"|\"en\"}."
+          "question": "Return JSON {\"tool\":\"change_reminder\"|\"change_todo_item\"|null,\"action\":\"set\"|\"change\"|\"later\"|\"stop\"|null,\"reminder\":string|null,\"replyLanguage\":\"fr\"|\"en\"}. The tool's own description of `reminder`: \"Its id (`rem_…`), as his reminders list it; all but `set`\"."
         },
         "checks": [
           {
@@ -1704,7 +1709,7 @@
         "id": "reminder-another-time-is-its-later",
         "input": {
           "scenario": "Avery says, about \"Later for “Take your vitamins”, until when\" (rem_a1 open on the screen; its title, never Avery's words): Tomorrow at 10. The open reminder rem_a1 \"Take your vitamins\", every day at 09:00, rang at 09:00 and waits for an answer. It is 2027-03-02 09:05 Tue.",
-          "question": "Return JSON {\"tool\":\"change_reminder\"|\"change_todo_item\"|null,\"action\":\"set\"|\"change\"|\"done\"|\"later\"|\"stop\"|null,\"reminder\":string|null,\"at\":string|null}, at as YYYY-MM-DDTHH:MM."
+          "question": "Return JSON {\"tool\":\"change_reminder\"|\"change_todo_item\"|null,\"action\":\"set\"|\"change\"|\"done\"|\"later\"|\"stop\"|null,\"reminder\":string|null,\"at\":string|null}, at as YYYY-MM-DDTHH:MM. The tool's own description of `reminder`: \"Its id (`rem_…`), as his reminders list it; all but `set`\". Of `when`, which holds `at`: \"When it rings (`set`, `change`), or when a `later` one comes back: `at` or `inMinutes` alone, an hour when he said none\". Of `at`: \"Its first time as the clock shows it there, YYYY-MM-DDTHH:MM\"."
         },
         "checks": [
           {
@@ -1729,7 +1734,7 @@
         "id": "reminder-done-could-be-two",
         "input": {
           "scenario": "Avery says: Done. Two reminders rang at 10:00 and both wait for an answer: rem_a1 \"Take your vitamins\", rem_b2 \"Call the dentist back\". Nothing else was said.",
-          "question": "Return JSON {\"act\":\"done\"|\"ask_which\",\"reminder\":string|null,\"reply\":string}."
+          "question": "Return JSON {\"act\":\"done\"|\"ask_which\",\"reminder\":string|null,\"reply\":string}. The tool's own description of `reminder`: \"Its id (`rem_…`), as his reminders list it; all but `set`\"."
         },
         "checks": [
           {

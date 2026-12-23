@@ -318,11 +318,13 @@ export function healthRoutes(
           "no longer open, an appointment it added, each voice ask it heard). Ids only, never a word, " +
           "a name or a count: a `kind` from `apps/push-relay/push.ts` (Life's contract) and its `pushId`, 16 hex, " +
           "which the phone routes on and rewrites the notification from; `level` is Apple's interruption " +
-          "level (`passive` makes no sound). Words and a badge are refused. Sent once, recorded as an " +
+          "level (`passive` makes no sound). Words and a badge are refused. `except`, a comma list of push token " +
+          "digests, leaves out phones that need none (`reason` `excepted` when none is left). Sent once, recorded as an " +
           "`apns.*` event of kind `notice`; `stored` is true even when no push is sent; `sent` says whether Apple took it.",
         method: "post",
         path: "/notifications",
         request: {
+          query: z.object({ except: z.string().max(2000).optional() }),
           body: {
             content: {
               "application/json": {
@@ -340,7 +342,10 @@ export function healthRoutes(
         },
       }),
       async (c) => {
-        const answer = await s.notice(c.req.valid("json"));
+        const answer = await s.notice(
+          c.req.valid("json"),
+          c.req.valid("query").except?.split(",")
+        );
         return c.json({ ...answer, stored: true }, 200);
       }
     )

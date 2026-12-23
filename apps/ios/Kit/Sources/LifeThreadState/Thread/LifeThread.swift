@@ -571,6 +571,10 @@ public final class LifeThread {
     public var canReconnect: Bool = true
     /// Read the conversation through the store before opening another stream.
     @ObservationIgnored public var refreshConversation: (@MainActor () async -> Void)?
+    /// Keeps his Done and Later until Life has them, on a phone that rings reminders itself.
+    @ObservationIgnored public var reminderRinger: ReminderRinger?
+    /// His tap moved a reminder.
+    @ObservationIgnored public var remindersMoved: (@MainActor () -> Void)?
 
     private let api: any LifeAPI
     private let cache: ReadCache?
@@ -653,6 +657,7 @@ public final class LifeThread {
 
     /// Forget the previous pairing.
     public func startOver() {
+        if let reminderRinger { Task { await reminderRinger.forget() } }
         restored = true
         epoch += 1
         deletedIDs.removeAll()
@@ -1561,16 +1566,21 @@ public final class LifeThread {
             let paired, PairingStamp(life: origin, client: client).matches(paired)
         else { return false }
         if case .reminder(let answer) = action { return await answerReminder(answer, paired: paired) }
-        let read: ThreadRead
-        do { read = try await api.readLifeConversation(pushId: push, for: paired.target, timeout: 10) } catch {
-            return false
+        let read = try? await api.readLifeConversation(pushId: push, for: paired.target, timeout: 10)
+        let entry = read?.matchedEntryId.flatMap { id in
+            shown == nil || shown == id ? read?.entries.first(where: { $0.id == id }) : nil
         }
-        guard pairing == currentPairing, let id = read.matchedEntryId, shown == nil || shown == id,
-            let entry = read.entries.first(where: { $0.id == id })
-        else { return false }
+        guard pairing == currentPairing else { return false }
+        // His words are never lost: with no entry to read, they wait in the chat's own queue all the same.
+        if case let .reply(words, about) = action {
+            let screen =
+                entry.map(ThreadNotification.replyScreen(for:))
+                ?? MainSessionScreen(tab: "thread", title: about.map { "Reply to the reminder: \($0)" })
+            return ask(words, screen: screen) != nil
+        }
+        guard let entry else { return false }
         switch action {
-        case .reply(let words):
-            return ask(words, screen: ThreadNotification.replyScreen(for: entry)) != nil
+        case .reply: return false  // Asked above.
         case .stop:
             guard let key = entry.askKey, key.hasPrefix("entry_"),
                 entry.answeredAt == nil, entry.answer == nil, entry.error == nil
@@ -1580,20 +1590,52 @@ public final class LifeThread {
         }
     }
 
-    /// His tap on a reminder, from the thread or its notification: shown once Life holds it, else nothing changed.
+    /// His tap on a reminder, from the thread or its notification: shown once Life holds it. A Done or Later that can't
+    /// reach Life stands here and is sent later; anything else changes nothing.
     public func answerReminder(_ answer: ReminderAnswer, paired: PairedLife?) async -> Bool {
         let pairing = currentPairing
-        let told: ReminderAnswered? =
-            if let paired { try? await api.answerReminder(answer, for: paired.target) } else { nil }
+        guard let paired else { return false }
+        var told: ReminderAnswered?
+        do {
+            if let reminderRinger, answer.answer == .done || answer.answer == .later {
+                told = try await reminderRinger.answer(answer, paired: paired)
+                if told == nil, pairing == currentPairing {
+                    standKept(answer)
+                    return true
+                }
+            } else {
+                told = try await api.answerReminder(answer, for: paired.target)
+            }
+        } catch {
+            // Refused or lost: this phone's own rings, which his tap may have moved, are asked for again.
+            remindersMoved?()
+        }
         let isSaved = told?.done == true
         guard pairing == currentPairing else { return isSaved }
         if let told {
             stand(told.reminder, for: answer.id)
             save()
+            remindersMoved?()
         }
         // Lost on the way: the read says how it stands.
         await refreshConversation?()
         return isSaved
+    }
+
+    /// Whether a ring of reminder `id` rung since `since` is on the thread.
+    public func showsRing(of id: String, since: Date) -> Bool {
+        wire.contains { $0.reminder?.id == id && $0.at >= since }
+    }
+
+    /// His Done or Later that Life has not heard yet, on its row. No Undo until it has.
+    private func standKept(_ answer: ReminderAnswer) {
+        let rows = wire.flatMap { ($0.reminders ?? []) + [$0.reminder].compactMap { $0 } }
+        guard var reminder = rows.last(where: { $0.id == answer.id }) else { return }
+        reminder.state = answer.answer == .done ? .done : .later
+        reminder.again = answer.at.flatMap(Date.init(wire:))
+        reminder.undo = nil
+        stand(reminder, for: answer.id)
+        save()
     }
 
     /// Puts reminder `id` as Life now has it on its row, however old its entry: a page read never reaches that far back. Gone,

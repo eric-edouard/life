@@ -427,6 +427,21 @@ final class LifeStore {
         }
     }
 
+    /// This phone rang reminder `id` itself with the thread open: whether its row came within the wait a push gets.
+    func showOwnRing(of id: String, rungAt: Date) async -> Bool {
+        // Half a minute of difference between the two clocks.
+        let since = rungAt.addingTimeInterval(-30)
+        await PushedExchange.show(pushId: nil, adoptKept: { [] }) { [weak self] in
+            // Life rings it a moment after this phone may: looked for until the wait ends.
+            for _ in 0..<6 {
+                await self?.refreshItems()
+                if self?.thread.showsRing(of: id, since: since) != false { return }
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            }
+        }
+        return thread.showsRing(of: id, since: since)
+    }
+
     /// A tapped notification that opens the thread: fetches the exact exchange (by `pushId` when present,
     /// including exchanges older than the 3-day window) alongside the full thread read, revealing it cleanly.
     func readForTap(pushId: String?, entryId: Int?, calendar: Calendar) async {
@@ -772,6 +787,8 @@ final class LifeStore {
         startOver()
         onStep(.reading)
         await refresh()
+        // The last pairing's reminders left this phone: these are set now, not at the next contact.
+        thread.remindersMoved?()
         await refreshDesignCatalog()
         Task { await proveWebAddress() }
         if let startToken = lastLiveActivityStartToken {
