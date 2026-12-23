@@ -1,5 +1,6 @@
 import { statSync } from "node:fs";
 
+import { oneAtATime } from "../../core/lock";
 import { exec } from "../../core/proc";
 
 // What a chat page says of a media file beside its bytes: a photo's or video's size as shown (its rotation applied), a
@@ -46,25 +47,38 @@ export function parseMediaFacts(report: string): MediaFacts {
   };
 }
 
-async function probe(path: string, mime: string, ffmpeg: string) {
+async function probe(
+  path: string,
+  mime: string,
+  ffmpeg: string,
+  timeout: number
+): Promise<MediaFacts> {
   if (mime.startsWith("image/")) {
     const { height, width } = await new Bun.Image(path).metadata();
     return { height, width };
   }
   // With no output named, ffmpeg reports the input and exits 1: its report is the answer.
   const said = await exec([ffmpeg, "-hide_banner", "-i", path], {
-    timeout: PROBE_MS,
+    timeout,
   });
-  return said.killed === null ? parseMediaFacts(said.stderr) : undefined;
+  return said.killed === null ? parseMediaFacts(said.stderr) : {};
 }
 
-/** Each file's facts by its path and stamp, read once. ponytail: never evicted, a few numbers per file seen; an LRU if it ever shows. */
-const known = new Map<string, MediaFacts>();
+/**
+ * Each file's facts by its path and stamp, read once, a file that failed or took too long included: it says nothing until
+ * Life restarts. ponytail: never evicted, a few numbers per file seen; an LRU if it ever shows.
+ */
+const known = new Map<string, Promise<MediaFacts>>();
+
+/** At most this many files are read at once, over every page. */
+const AT_ONCE = 4;
+const lanes = Array.from({ length: AT_ONCE }, () => oneAtATime());
 
 /** A photo's, video's or voice note's facts; none for any other file, one not on this Mac or one that can't be read. */
 export async function readMediaFacts(
   { mime, path }: { mime: string; path?: string },
-  ffmpeg = "ffmpeg"
+  ffmpeg = "ffmpeg",
+  timeout = PROBE_MS
 ): Promise<MediaFacts> {
   if (path === undefined || !/^(?:audio|image|video)\//.test(mime)) {
     return {};
@@ -78,9 +92,10 @@ export async function readMediaFacts(
   if (kept) {
     return kept;
   }
-  const facts = await probe(path, mime, ffmpeg).catch(() => ({}));
-  if (facts) {
-    known.set(key, facts);
-  }
-  return facts ?? {};
+  const lane = lanes[known.size % AT_ONCE] as (typeof lanes)[number];
+  const facts = lane(() => probe(path, mime, ffmpeg, timeout)).catch(
+    () => ({})
+  );
+  known.set(key, facts);
+  return facts;
 }

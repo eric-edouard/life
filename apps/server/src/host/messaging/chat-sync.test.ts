@@ -11,9 +11,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { chatRefOf } from "../../memory/refs/refs";
 import type { IndexedSource } from "../../memory/search/chat-search-index";
 import type { MatrixSyncAnswer as SyncAnswer } from "../../sources/matrix/matrix-service";
-import type { Descriptor } from "../../sources/shared/contract";
+import type { MessagingReads } from "../../sources/shared/chat-contract";
+import type { Descriptor, SourceEvent } from "../../sources/shared/contract";
 import { fakeMessaging } from "../../test-data/messaging-fake";
 import * as bridges from "../bridges/bridges";
 import {
@@ -29,6 +31,7 @@ import * as chatSync from "./chat-sync";
 import {
   applySyncAnswer,
   changedPass,
+  chatsOfFilesIn,
   expireTyping,
   filesPass,
   freshenChannel,
@@ -87,6 +90,7 @@ function made(more: Partial<ChatSyncDeps> = {}) {
   let now = Date.parse("2026-12-09T10:00:00.000Z");
   const joins: string[] = [];
   const deps: ChatSyncDeps = {
+    chatsOfFiles: () => [],
     copyNowDir: join(dir, "copy-now"),
     files: () => new Map(),
     imessageTyping: () => Promise.resolve(undefined),
@@ -753,22 +757,58 @@ describe("chat sync 14", (): void => {
   });
 });
 
-test("voice-note-heard-tells-the-page: a note Life read since tells an open page to read again, a photo described or nothing new does not", () => {
+test("voice-note-heard-tells-the-page: a file Life read since moves the chat that holds it alone, never every page; a photo described, one in no chat or nothing new does not", () => {
   const files = new Map<string, { madeBy?: unknown }>([["old", {}]]);
-  const m = made({ files: () => files });
+  const m = made({
+    chatsOfFiles: (refs) =>
+      refs.has("note") ? [{ chat: "ben", source: "whatsapp" }] : [],
+    files: () => files,
+  });
   const db = openChatChanges(m.deps.path);
   try {
     const seen = new Set(["old"]);
     expect(filesPass(db, m.deps, seen)).toEqual(seen);
     files.set("photo", { madeBy: { prompt: "p" } });
     expect(filesPass(db, m.deps, seen)).toEqual(seen);
+    files.set("mail", {});
+    const mailed = filesPass(db, m.deps, seen);
     expect(rowsOf(m.deps.path)).toEqual([]);
     files.set("note", {});
-    const now = filesPass(db, m.deps, seen);
-    expect(rowsOf(m.deps.path)).toEqual([{ changes: ["reread"], chat: null }]);
+    const now = filesPass(db, m.deps, mailed);
+    expect(rowsOf(m.deps.path)).toEqual([
+      { changes: ["message"], chat: chatRefOf("whatsapp", "ben") },
+    ]);
     filesPass(db, m.deps, now);
     expect(rowsOf(m.deps.path)).toHaveLength(1);
   } finally {
     db.close();
   }
+});
+
+test("chats-of-files: a file is found in its own source's messages, its chat under the canonical key, once", () => {
+  const event = (chat: string, ref: string) =>
+    ({ chat, files: [{ ref }] }) as unknown as SourceEvent;
+  const messaging = {
+    readChatKeyOf: () => (key: string) => key.replace("lid", "phone"),
+  } as MessagingReads;
+  const asked: string[] = [];
+  expect(
+    chatsOfFilesIn(
+      [
+        { messaging, name: "whatsapp" },
+        { messaging, name: "line" },
+        { name: "mail" },
+      ],
+      new Set(["whatsapp:a", "mail:b"]),
+      ({ name }) => {
+        asked.push(name);
+        return [
+          event("ben-lid", "whatsapp:a"),
+          event("ben-phone", "whatsapp:a"),
+          event("ana", "whatsapp:c"),
+        ];
+      }
+    )
+  ).toEqual([{ chat: "ben-phone", source: "whatsapp" }]);
+  expect(asked).toEqual(["whatsapp"]);
 });
