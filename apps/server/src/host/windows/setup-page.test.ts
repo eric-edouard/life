@@ -156,6 +156,7 @@ test.skipIf(!browser)(
     const page = await newSetupPage(browser);
     let starts = 0;
     let finishes = 0;
+    let isReloaded = false;
     try {
       await page.route("**/app", (route) =>
         route.fulfill({ json: { started: true } })
@@ -186,7 +187,11 @@ test.skipIf(!browser)(
           return reply({ phase: "starting", flowId: "one" });
         }
         if (ask?.op === "sign-in-state") {
-          return reply({ phase: "waiting", flowId: "one", pasteBack: "code" });
+          return reply(
+            isReloaded
+              ? { phase: "waiting", flowId: "one", pasteBack: "code" }
+              : { phase: "starting", flowId: "one" }
+          );
         }
         if (
           ask?.op === "finish-sign-in" &&
@@ -201,6 +206,7 @@ test.skipIf(!browser)(
       await page.goto(setupPageUrlOf(setup.url, "agents"));
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
       await page.getByText("Preparing to sign in.").waitFor();
+      isReloaded = true;
       await page.reload();
       const paste = page.locator("#agent-paste");
       await paste.waitFor({ timeout: 4000 });
