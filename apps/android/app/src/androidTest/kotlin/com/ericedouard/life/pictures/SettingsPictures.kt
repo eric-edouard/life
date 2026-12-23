@@ -4,6 +4,8 @@ import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
 import com.ericedouard.life.pictures.Look.Wide
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -102,6 +104,19 @@ class SettingsPictures : Pictures() {
         see("Effort")
     }
 
+    @Test fun aiUsage() = at("settings-ai-usage", "Settings, AI usage", "What is left on each account with its pace, then what Life itself used.", "ai-usage", Light, Dark, LargeText, Wide, life = { withAccounts(62) }) {
+        see("38% left")
+    }
+
+    @Test fun aiUsedUp() = at("settings-ai-used-up", "Settings, AI usage, one account used up", "What is paused, and the one tap to another account.", "ai-usage", Light, LargeText, life = { withAccounts(100) }) {
+        see("Use Spare")
+    }
+
+    @Test fun aiAccount() = at("settings-ai-account", "Settings, one AI account", "Each of its limits, when it resets, and its saved resets.", "ai-usage", Light, Dark, life = { withAccounts(62) }) {
+        tapSpoken("Work, Ask Life and agents")
+        see("Saved resets")
+    }
+
     private fun withYesterday() = MadeUpLife(
         mapOf(
             "read_life_conversation" to MadeUpDay.thread,
@@ -144,4 +159,31 @@ class SettingsPictures : Pictures() {
             "read_registered_agents" to MadeUpLife.fixture("read_registered_agents")!!.replace("\"runtime\": \"claude\"", "\"runtime\": \"studio\""),
         ),
     )
+
+    /** Two made-up accounts, the first `used` percent used. */
+    private fun withAccounts(used: Int): MadeUpLife {
+        fun at(hours: Long) = Instant.now().plusSeconds(hours * 3600).truncatedTo(ChronoUnit.HOURS).toString()
+        fun window(id: String, label: String, used: Int, hours: Long, minutes: Int) =
+            """{"id":"$id","kind":"other","label":"$label","usedPercent":$used,"resetsAt":"${at(hours)}","windowDurationMins":$minutes}"""
+        val overview = """
+            {"memory":{"provider":"OpenRouter","engine":"openrouter"},
+             "askLife":{"effective":"Work · Large","instanceId":"work"},"agents":{"effective":"Work · Large","instanceId":"work"},
+             "accounts":[
+               {"instanceId":"work","driver":"claudeAgent","label":"Work","checkedAt":"${at(0)}","savedResets":{"count":2,"nextExpiresAt":"${at(300)}"},
+                "windows":[${window("s", "Session", used, 3, 300)},${window("w", "Week", 20, 70, 10080)}]},
+               {"instanceId":"home","driver":"codex","label":"Spare","checkedAt":"${at(0)}","windows":[${window("w", "Week", 12, 70, 10080)}]}]}
+        """
+        val settings = Json.parseToJsonElement(MadeUpLife.fixture("read_settings")!!).jsonObject
+        val rows = JsonArray(settings.getValue("settings").jsonArray.map(::offeringAgents))
+        val spending = """
+            {"byKind":[{"kind":"night","tokens":18000000},{"kind":"agents","tokens":9000000}],"month":{"amount":5.8,"currency":"USD"},
+             "openRouter":{"creditLeft":{"amount":14.2,"currency":"USD"},"memoryAndVoice":{"meteredUsageCost":{"amount":5.8,"currency":"USD"}}}}
+        """
+        return MadeUpLife(
+            mapOf(
+                "read_life_conversation" to MadeUpDay.thread, "read_model_spending" to spending,
+                "read_settings" to JsonObject(settings + mapOf("settings" to rows, "aiOverview" to Json.parseToJsonElement(overview))).toString(),
+            ),
+        )
+    }
 }

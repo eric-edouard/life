@@ -22,6 +22,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Area(SettingsArea.Computer) -> ComputerArea(app)
     SettingsPath.Area(SettingsArea.Interruptions) -> InterruptionsArea(app)
     SettingsPath.Area(SettingsArea.Automation) -> AutomationArea(app)
+    SettingsPath.Area(SettingsArea.AiUsage) -> AiUsageArea(app)
     is SettingsPath.Area -> SettingsFrame(app, path.area.title, ask = SettingsAsk.of(path.area)) { AreaRows(app, it, path.area) }
     is SettingsPath.More -> SettingsFrame(app, "${path.area.title}, more", ask = SettingsAsk.of(path.area)) { MoreRows(app, it, path.area) }
     is SettingsPath.Defaults -> SettingsFrame(app, "Defaults", path.area.title, SettingsAsk.of(path.area)) { view ->
@@ -92,12 +93,6 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
     val listed = view.listed.filter { SettingsMap.home(it.key, it.section) == SettingsMap.Home.Page(area) }
 
     @Composable
-    fun page(path: SettingsPath, title: String, vararg keys: String) {
-        val on = listed.filter { it.key in keys }
-        if (on.isNotEmpty()) SettingsRow(app, path, title, lineOf(on.associateWith(model::shown)))
-    }
-
-    @Composable
     fun lines(vararg inPlace: String, except: List<String> = emptyList()) {
         inPlace.forEach { key -> listed.firstOrNull { it.key == key }?.let { SettingEditorOf(app, view, it, isNamed = it.label != area.title) } }
         listed.filter { it.key !in inPlace && it.key !in except }.forEach { SettingLine(app, view, it) }
@@ -127,11 +122,8 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
             }
             SettingsRow(app, SettingsPath.Privacy(it), it.title, line)
         }
-        SettingsArea.AiUsage -> {
-            page(SettingsPath.Ai(AiPage.Memory), AiPage.Memory.title, SettingsMap.MEMORY_AI)
-            page(SettingsPath.Ai(AiPage.Agents), AiPage.Agents.title, SettingsMap.AGENT_AI)
-            page(SettingsPath.Ai(AiPage.SpendingLimit), AiPage.SpendingLimit.title, SettingsMap.SPENDING_LIMIT)
-        }
+        // Its rows stand under the picture of `AiUsageArea`.
+        SettingsArea.AiUsage -> {}
     }
     SettingsRow(app, SettingsPath.More(area), "More")
 }
