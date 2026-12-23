@@ -263,7 +263,18 @@ public final class ChatPageStore {
     /// Typing indicators expire 15 seconds after the latest update.
     public var typing: [String] { list.typing(inChats: chats) }
 
-    /// Show the first held incoming message after each chat’s opening read position once caught up.
+    /// The messages that follow an hour or more of quiet the same day: a line over each says when (the owner, 23 Dec 2026:
+    /// no time in the bubbles; as Instagram does).
+    public var pauses: Set<MessageRef> {
+        Set(
+            days.flatMap { day in
+                zip(day.items, day.items.dropFirst())
+                    .filter { $1.message.at.timeIntervalSince($0.message.at) >= 3600 }.map(\.1.id)
+            })
+    }
+
+    /// Show the first held incoming message after each chat’s opening read position once caught up; none over a message
+    /// he watched land, as other chat apps do.
     public var unreadDividers: Set<MessageRef> {
         var dividers: Set<MessageRef> = []
         for (chat, mine) in mineAtOpen {
@@ -278,7 +289,7 @@ public final class ChatPageStore {
                 continue
             }
             let first = after.first { !$0.fromMe && $0.look(showsHidden: showsHidden) != nil }
-            if let first { dividers.insert(first.id) }
+            if let first, !arrivals.contains(first.id) { dividers.insert(first.id) }
         }
         return dividers
     }

@@ -4,8 +4,8 @@ import SwiftUI
 import UIKit
 
 // A chat page's message of words and what rides on it (§10.4): a group sender's name over a run, the message it
-// replies to, its links in indigo, and its foot (the time, "Edited", his ticks). Plain values in; the chat page maps
-// `ChatMessage` onto them.
+// replies to, its links in indigo, and the caption under it ("Edited", how far it went). Plain values in; the chat page
+// maps `ChatMessage` onto them.
 
 /// The message one replies to, as its quote shows it: who wrote it and one line of it ("Deleted" once gone). A tap jumps
 /// to it.
@@ -18,12 +18,10 @@ struct MessageQuote {
 extension TextBubble where Media == EmptyView {
     init(
         text: String, look: ChatLook, isMine: Bool = false, isFirstOfRun: Bool = true, isLastOfRun: Bool = true,
-        quote: MessageQuote? = nil, time: String, delivery: ChatMessage.Delivery? = nil, isEdited: Bool = false,
-        openVersions: @escaping () -> Void = {}
+        quote: MessageQuote? = nil
     ) {
         self.init(
-            text: text, look: look, isMine: isMine, isFirstOfRun: isFirstOfRun, isLastOfRun: isLastOfRun, quote: quote,
-            time: time, delivery: delivery, isEdited: isEdited, openVersions: openVersions
+            text: text, look: look, isMine: isMine, isFirstOfRun: isFirstOfRun, isLastOfRun: isLastOfRun, quote: quote
         ) { EmptyView() }
     }
 }
@@ -108,6 +106,8 @@ struct FocusedMessage {
     let id: MessageRef
     let frame: CGRect
     let isMine: Bool
+    /// When it was sent, and on his how far it went: "Today 21:04 · Read".
+    let when: String
     let acts: [MessageFocusAct]
     let bubble: AnyView
     /// Over the bubble: the reaction bar, where its chat takes reactions.

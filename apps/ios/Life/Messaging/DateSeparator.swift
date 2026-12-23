@@ -1,7 +1,7 @@
 import LifeUI
 import SwiftUI
 
-/// Where a day begins in a chat: "Yesterday 19:46", the day and its first message's time, quiet words between the
+/// Where a day begins in a chat, or its messages pick up after an hour or more: "Yesterday 19:46", quiet words between the
 /// messages that scroll with them and never stick (the owner, 23 Dec 2026).
 struct DateSeparator: View {
     /// "Today", "Tue 3 Dec".

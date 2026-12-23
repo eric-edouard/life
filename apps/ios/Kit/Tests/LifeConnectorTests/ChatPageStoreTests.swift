@@ -1058,6 +1058,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     life.paged = { [text] _ in text }
     await page.apply(try fact(#""message""#))
     #expect(page.arrivals == [msg(3)])
+    #expect(page.unreadDividers.isEmpty)  // he watched it land
     page.isAtNewest = false
     text = try pageText([1, 2, 3, 4, 5], fromMe: [4])
     life.paged = { [text] _ in text }
@@ -1107,4 +1108,16 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     await page.apply(try fact(#""message""#, extra: #","newest":{"at":"2027-01-15T08:02:00Z","id":"\#(msg(2))"}"#))
     await page.apply(try fact(#""edit""#))
     #expect(life.pageAsks.withLock { $0.map(\.after) } == [nil, "r1", nil, nil])
+}
+
+/// No bubble says its time: after an hour of quiet a line does, never within a conversation.
+@Test @MainActor func aLineSaysWhenAMessageFollowsAnHourOfQuiet() async throws {
+    let life = FakeLife()
+    let store = quietMessaging(life)
+    let page = store.page(.chat(ben))
+    // Message n is minute n.
+    let text = try pageText([1, 2, 61, 121, 182])
+    life.paged = { _ in text }
+    await page.open()
+    #expect(page.pauses == [msg(121), msg(182)])
 }

@@ -14,8 +14,6 @@ struct LoopingVideo: View {
     var open: ChatOpen?
     /// Fills its container (a GIF's tile), else fits inside it (a sticker's box).
     var fills = false
-    /// "21:04", on its failure tile.
-    var time: String?
     @Environment(\.accessibilityPlayAnimatedImages) private var playsAnimated
     @State private var isPlayable: Bool?
 
@@ -27,7 +25,7 @@ struct LoopingVideo: View {
             case false?:
                 // Inside its box (a GIF's tile, a sticker's), never a size of its own.
                 MediaFailed(
-                    isVideo: true, text: "Couldn’t play this video", open: open, time: time, radius: ChatLook.radius,
+                    isVideo: true, text: "Couldn’t play this video", open: open, radius: ChatLook.radius,
                     isInTile: true)
             case nil: Color.clear
             }

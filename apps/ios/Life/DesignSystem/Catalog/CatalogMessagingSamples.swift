@@ -175,8 +175,8 @@ extension CatalogView {
             },
             Sample("DeletedLine", route: ("messaging", 11)) {
                 VStack(spacing: Metrics.Spacing.m) {
-                    DeletedLine(text: "Never mind, found it", look: whatsapp, time: "20:41")
-                    DeletedLine(text: "Wrong chat, sorry", isMine: true, look: whatsapp, time: "20:44")
+                    DeletedLine(text: "Never mind, found it", look: whatsapp)
+                    DeletedLine(text: "Wrong chat, sorry", isMine: true, look: whatsapp)
                 }
             },
             Sample("DateSeparator", route: ("messaging", 12)) {
@@ -276,23 +276,23 @@ extension CatalogView {
                 }
             },
             Sample("TextBubble", route: ("messaging", 17)) {
-                // A run of theirs, then his: a quote, a link, "Edited", the ticks; then one hidden in Life, shown.
+                // A run of theirs, then his: a quote, a link, "Edited", how far it went; then one hidden in Life, shown.
                 VStack(spacing: Metrics.Spacing.optical) {
                     TextBubble(
-                        text: "Are we still on for Sunday?", look: whatsapp, isLastOfRun: false, time: "20:58")
+                        text: "Are we still on for Sunday?", look: whatsapp, isLastOfRun: false)
                     TextBubble(
-                        text: "The route is on example.com/routes/north-face", look: whatsapp, time: "20:59",
-                        isEdited: true)
+                        text: "The route is on example.com/routes/north-face", look: whatsapp)
+                    MessageCaption(openVersions: {}, isMine: false)
                 }
                 VStack(spacing: Metrics.Spacing.optical) {
                     TextBubble(
                         text: "Yes, 10 at the gym", look: whatsapp, isMine: true, isLastOfRun: false,
-                        quote: MessageQuote(sender: "Lena Moreau", preview: "Are we still on for Sunday?"),
-                        time: "21:02")
-                    TextBubble(text: "Bring the rope", look: whatsapp, isMine: true, time: "21:02", delivery: .read)
+                        quote: MessageQuote(sender: "Lena Moreau", preview: "Are we still on for Sunday?"))
+                    TextBubble(text: "Bring the rope", look: whatsapp, isMine: true)
+                    MessageCaption(status: MessageCaption.status(.read), isMine: true)
                 }
-                TextBubble(text: "Sent", look: .of("telegram"), isMine: true, time: "21:03", delivery: .sent)
-                TextBubble(text: "Wrong chat", look: whatsapp, time: "21:04").hiddenInLife(isMine: false)
+                TextBubble(text: "Sent", look: .of("telegram"), isMine: true)
+                TextBubble(text: "Wrong chat", look: whatsapp).hiddenInLife(isMine: false)
             },
             Sample("SenderName", route: ("messaging", 18)) {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
@@ -323,7 +323,7 @@ extension CatalogView {
                             FocusedMessage(
                                 id: id,
                                 frame: CGRect(x: Metrics.Spacing.l, y: Metrics.Spacing.l, width: 200, height: 40),
-                                isMine: false,
+                                isMine: false, when: "Today 21:04",
                                 acts: [
                                     .init(title: PhoneCopy.reply, isTile: true, mark: .reply),
                                     .init(title: GlanceCopy.copy, isTile: true, mark: .copy),
@@ -425,11 +425,11 @@ extension CatalogView {
                     CountBadge(count: 120, color: Palette.unread)
                 }
             },
-            Sample("DeliveryTicks", route: ("messaging", 28)) {
-                HStack(spacing: Metrics.Spacing.l) {
-                    DeliveryTicks(delivery: .sent)
-                    DeliveryTicks(delivery: .delivered)
-                    DeliveryTicks(delivery: .read)
+            Sample("MessageCaption", route: ("messaging", 28)) {
+                VStack(spacing: Metrics.Spacing.s) {
+                    MessageCaption(status: MessageCaption.sending, isMine: true)
+                    MessageCaption(status: MessageCaption.status(.delivered), openVersions: {}, isMine: true)
+                    MessageCaption(openVersions: {}, isMine: false)
                 }
             },
             Sample("GivenBackRows", route: ("messaging", 29)) {

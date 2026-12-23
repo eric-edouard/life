@@ -4,16 +4,14 @@ import SwiftUI
 import UIKit
 
 /// A message its sender deleted (D12): a bubble like any on its side, its words kept, muted and italic, and "Deleted"
-/// beside its time at its foot. His own Unsend draws the same way, its words saying so and no mark.
+/// after them. His own Unsend draws the same way, its words saying so and no mark.
 struct DeletedLine: View {
     let text: String
     var isMine = false
     var isFirstOfRun = true
     var isLastOfRun = true
     let look: ChatLook
-    /// "21:04".
-    let time: String
-    /// Beside the time; nil: the time alone.
+    /// After its words; nil where they say it.
     var mark: String? = GlanceCopy.deleted
     internal var isHighlighted: Bool = false
 
@@ -45,8 +43,7 @@ struct DeletedLine: View {
 
     private var words: some View { Text(text).italic().foregroundStyle(Palette.muted) }
 
-    private var foot: some View {
-        Text(mark.map { "\($0) · \(time)" } ?? time).font(.meta).monospacedDigit().foregroundStyle(Palette.muted)
-            .fixedSize()
+    @ViewBuilder private var foot: some View {
+        if let mark { Text(mark).font(.meta).foregroundStyle(Palette.muted).fixedSize() }
     }
 }

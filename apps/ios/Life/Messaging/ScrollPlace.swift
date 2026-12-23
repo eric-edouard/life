@@ -13,6 +13,9 @@ import UIKit
     /// Each drawn message's frame in the content, as last laid out.
     var frames: [MessageRef: CGRect] = [:]
 
+    /// Moves what is in view, at once.
+    func move(by distance: CGFloat) { scroll?.contentOffset.y += distance }
+
     /// `change` puts older messages in above; `order`: every message held, once it has.
     func keep(through change: () async -> Void, order: () -> [MessageRef]) async {
         await change()

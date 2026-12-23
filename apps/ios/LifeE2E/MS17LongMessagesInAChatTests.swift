@@ -71,13 +71,11 @@ import XCTest
         }
         Thread.sleep(forTimeInterval: 5)
         tap(AID.chatRow)
-        let translated: XCUIElement = text("In English: ")
-        appears(translated, "a translation, there with its message")
+        appears(text("In English: "), "a translation, there with its message")
+        XCTAssertTrue(isInView(newestTranslation), "over the composer, not behind it")
         var places: Set<Int> = []
         let end: Date = .now.addingTimeInterval(8)
-        while Date.now < end {
-            if translated.exists { places.insert(Int(translated.frame.minY.rounded())) }
-        }
+        while Date.now < end { places.insert(Int(newestTranslation.frame.minY.rounded())) }
         XCTAssertEqual(places.count, 1, "stood still, not at \(places.sorted())")
         let shot: XCTAttachment = .init(screenshot: app.screenshot())
         shot.lifetime = .keepAlways
@@ -91,6 +89,7 @@ import XCTest
         standsAtItsNewest(kept)
         step(1)
         standsAtItsNewest(app.staticTexts["Just parked, the blue door"].firstMatch)
+        XCTAssertFalse(app.staticTexts["New messages"].exists, "no line over a message he watched land")
         appears(app.buttons["❤️, Ben"].firstMatch, "the reaction on his message")
         app.swipeDown(velocity: .fast)
         app.swipeDown(velocity: .fast)
@@ -100,6 +99,12 @@ import XCTest
         appears(pill, "1 new message", within: 40)
         pill.tap()
         standsAtItsNewest(app.staticTexts["Bring the big umbrella"].firstMatch)
+    }
+
+    /// The newest message's, found again at each look: older messages coming in above it change its number.
+    private var newestTranslation: XCUIElement {
+        let all = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "In English: "))
+        return all.element(boundBy: max(0, all.count - 1))
     }
 
     private func openTheChat() {

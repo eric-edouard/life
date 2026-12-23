@@ -31,8 +31,6 @@ struct FileBubble: View {
     var open: ChatOpen?
     /// A photo or video its words caption: drawn bare, for the words' bubble to hold (`TextBubble.media`).
     var isCaptioned = false
-    /// "21:04": on a bare photo or video as `MediaTime`, at a file's foot; nil where the words' bubble shows it.
-    var time: String?
     internal var isHighlighted: Bool = false
     /// Its tile's size, from its message's data (`ChatTile`): the same before, while and after its thumb loads.
     var tile = CGSize(width: Metrics.Chat.thumb, height: Metrics.Chat.thumb)
@@ -105,7 +103,6 @@ struct FileBubble: View {
             }
         }
         .frame(width: tile.width, height: tile.height)
-        .overlay(alignment: .bottomTrailing) { if let time, !isCaptioned { MediaTime(time: time) } }
         // A caption's bubble clips it to its own corners.
         .clipShape(isCaptioned ? AnyShape(.rect) : AnyShape(shape))
         .contentShape(.rect)
@@ -113,19 +110,14 @@ struct FileBubble: View {
     }
 
     private var row: some View {
-        VStack(alignment: .trailing, spacing: Metrics.Spacing.xs) {
-            HStack(spacing: Metrics.Spacing.s) {
-                Glyph(kind.mark).frame(width: Metrics.disc, height: Metrics.disc)
-                    .background(look.quoteTint, in: .rect(cornerRadius: Metrics.Radius.control))
-                VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                    Text(name).font(.lineStrong).lineLimit(2)
-                    if let size { Text(size.formatted(.byteCount(style: .file))).opacity(Metrics.Opacity.dim) }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if let time {
-                Text(time).font(.meta).monospacedDigit().opacity(Metrics.Opacity.dim * 1.4)
+        HStack(spacing: Metrics.Spacing.s) {
+            Glyph(kind.mark).frame(width: Metrics.disc, height: Metrics.disc)
+                .background(look.quoteTint, in: .rect(cornerRadius: Metrics.Radius.control))
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                Text(name).font(.lineStrong).lineLimit(2)
+                if let size { Text(size.formatted(.byteCount(style: .file))).opacity(Metrics.Opacity.dim) }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

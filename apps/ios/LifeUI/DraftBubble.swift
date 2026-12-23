@@ -3,8 +3,8 @@ import SwiftUI
 
 /// One of his messages while it is Life's draft: the same view from the tap that asks for it until its message takes its
 /// place. Life's step shimmers in it in the network's colour; the words land and it grows once to hold them; sent, its
-/// dashes and wash give way to the sent fill where it stands. Its insides are a sent bubble's (`TextBubble`) and
-/// its foot joins them at Send, so nothing moves when the message replaces it.
+/// dashes and wash give way to the sent fill where it stands. Its insides are a sent bubble's (`TextBubble`),
+/// so nothing moves when the message replaces it.
 struct DraftBubble<Content: View>: View {
     let look: ChatLook
     var isFirstOfRun = true
@@ -94,50 +94,14 @@ private struct StepShimmer: View {
     }
 }
 
-/// A drafted message's words with a sent message's foot after their last line, wrapping under them when the line is full
-/// (`TextBubble`). A draft has no time, so the bubble fits its words; sent, it grows once to hold the foot.
+/// A drafted message's words, sweeping in as they land.
 struct DraftWords: View {
     let text: Text
-    let look: ChatLook
     let reveal: DraftReveal
-    /// When it goes; nil where the draft is not a message of a chat page (the notification): no foot.
-    let time: String?
-    /// Nil while it is a draft; then whether its network has it.
-    let isConfirmed: Bool?
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) {
-                words
-                foot
-            }
-            VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
-                words.frame(maxWidth: .infinity, alignment: .leading)
-                foot
-            }
-        }
-        .font(.body15)
-    }
-
-    private var words: some View {
         SweptText(text, from: reveal.start).contentTransition(.identity).opacity(reveal == .waiting ? 0 : 1)
-    }
-
-    @ViewBuilder private var foot: some View {
-        if let time, isConfirmed != nil {
-            HStack(spacing: Metrics.Spacing.xs) {
-                Text(time).monospacedDigit()
-                ZStack {
-                    Glyph(.clock, size: Metrics.pieSmall).opacity(isConfirmed == true ? 0 : 1)
-                    Glyph(.tick, size: Metrics.Chat.badge * 0.75).opacity(isConfirmed == true ? 1 : 0)
-                }
-            }
-            .font(.meta)
-            .foregroundStyle(look.ink(.sent).opacity(Metrics.Opacity.dim * 1.4))
-            .fixedSize()
-            .accessibilityHidden(true)
-            .appears(Motion.fade)
-        }
+            .font(.body15)
     }
 }
 

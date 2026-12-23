@@ -308,8 +308,10 @@ public enum Metrics {
         public static let edge: CGFloat = 26
         /// How far above their room the blur behind them starts, so it has no edge of its own: the field's middle.
         public static let veilRise: CGFloat = 36
+        /// How much of the system's blur stands behind them.
+        public static let blur = 0.25
         /// The page's colour over that blur.
-        public static let veil = 0.85
+        public static let veil = 0.65
     }
 
     /// Onboarding-only sizes from the pairing flow mockups.

@@ -8,9 +8,8 @@ private let kCaptionedMediaRim: CGFloat = 3
 private let kQuoteHighlightMultiplier: Double = 1.5
 
 /// One message of words in its network's bubble: the photo or video it captions (inside the bubble, as the network
-/// draws it), the quote it replies to, then its words with their links in `ai`, and at their last line's foot the time,
-/// "Edited" (a tap lists the versions) and, on his, how far it went: one tick sent, two delivered, two in `ai` read. Every
-/// bubble has its foot, as each network's app draws it.
+/// draws it), the quote it replies to, then its words with their links in `ai`. No time in it (the owner, 23 Dec 2026):
+/// his long press says when, and `MessageCaption` under it how far his newest went.
 struct TextBubble<Media: View>: View {
     internal let text: String
     let look: ChatLook
@@ -18,17 +17,12 @@ struct TextBubble<Media: View>: View {
     var isFirstOfRun = true
     var isLastOfRun = true
     var quote: MessageQuote?
-    /// "21:04".
-    let time: String
-    var delivery: ChatMessage.Delivery?
     var isPending = false
-    var isEdited = false
     /// Flashes a soft tint clipped strictly to this bubble's shape after a quote jump.
     internal var isHighlighted: Bool = false
     internal var mentions: [RequestForOwner.Draft.Mention] = []
     /// What it says in his language, on its own inset under the words.
     var translation: MessageTranslation?
-    var openVersions: () -> Void = {}
     /// The photo or video it captions, drawn edge to edge in the bubble but for a thin rim of its fill.
     @ViewBuilder var media: Media
 
@@ -46,17 +40,8 @@ struct TextBubble<Media: View>: View {
                     .padding(.horizontal, kCaptionedMediaRim - ChatLook.insetX)
                     .padding(.top, kCaptionedMediaRim - ChatLook.insetY)
                 if let quote { quoteView(quote) }
-                // The foot after the last line's words, wrapping under them when the line is full.
                 VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) {
-                            words; foot
-                        }
-                        VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
-                            words.frame(maxWidth: .infinity, alignment: .leading)
-                            foot
-                        }
-                    }
+                    words
                     translation
                 }
             }
@@ -77,24 +62,6 @@ struct TextBubble<Media: View>: View {
     private var words: some View {
         Text(Self.linked(text, in: Palette.ai, mentions: mentions, mentionColour: look.mention(tone)))
             .tint(Palette.ai).textSelection(.disabled)
-    }
-
-    private var foot: some View {
-        HStack(spacing: Metrics.Spacing.xs) {
-            if isEdited {
-                Button(GlanceCopy.edited, action: openVersions).buttonStyle(.plain)
-                    .accessibilityHint("Shows every version")
-            }
-            Text(time).monospacedDigit().opacity(isPending ? 0 : 1)
-            if isPending {
-                Glyph(.clock, size: Metrics.pieSmall).accessibilityHidden(true)
-            } else if let delivery {
-                DeliveryTicks(delivery: delivery)
-            }
-        }
-        .font(.meta)
-        .foregroundStyle(look.ink(tone).opacity(Metrics.Opacity.dim * 1.4))
-        .fixedSize()
     }
 
     private func quoteView(_ quote: MessageQuote) -> some View {

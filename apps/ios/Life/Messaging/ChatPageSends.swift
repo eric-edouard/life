@@ -30,6 +30,8 @@ struct ChatPageSends: View {
                     .padding(.top, joins ? Metrics.Spacing.optical : Metrics.Spacing.row)
                     .transition(.identity)
             }
+            MessageCaption(
+                status: pending.contains(true) ? MessageCaption.sending : MessageCaption.status(.sent), isMine: true)
             ForEach(slots) { slot in
                 let joins: Bool =
                     slot.active != nil && slot.id == slots.first?.id && sends.outgoing.isEmpty
@@ -133,23 +135,23 @@ struct ChatPageSends: View {
     }
 
     /// Each bubble on his side from the first whose message the page does not show yet (`landed`): pending at 60%
-    /// with a small clock; once it went, his sent bubble with its time and tick, as the page will show its message.
+    /// until it went, then his sent bubble as the page will show its message, how far they went under them.
     private func bubbles(
         _ words: [String], look: ChatLook, pending: [Bool], landed: Int, joins: Bool
     ) -> some View {
-        let time = chatTimeOf(life.now(), calendar: .autoupdatingCurrent)
-        return VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
+        VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
             ForEach(min(landed, words.count)..<words.count, id: \.self) { i in
                 let isPending = pending[i]
                 let isLast = i == words.count - 1
                 TextBubble(
                     text: words[i], look: look, isMine: true, isFirstOfRun: i == 0 && !joins, isLastOfRun: isLast,
-                    time: time,
-                    delivery: isPending ? nil : .sent, isPending: isPending
+                    isPending: isPending
                 ) { EmptyView() }
                 .sendingBubble(words[i], isPending: isPending)
                 .transition(.identity)
             }
+            MessageCaption(
+                status: pending.contains(true) ? MessageCaption.sending : MessageCaption.status(.sent), isMine: true)
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
@@ -161,14 +163,12 @@ struct ChatPageSends: View {
     ) -> some View {
         let delivery = DraftDelivery(.failed(failure, steps: []))
         let went: Int = if case .partlySent(let sent, _) = delivery { sent } else { 0 }
-        let time = chatTimeOf(life.now(), calendar: .autoupdatingCurrent)
         VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
             ForEach(words.indices, id: \.self) { i in
                 if i < went {
                     TextBubble(
                         text: words[i], look: look, isMine: true, isFirstOfRun: i == 0,
-                        isLastOfRun: i == words.count - 1,
-                        time: time, delivery: .sent
+                        isLastOfRun: i == words.count - 1
                     ) { EmptyView() }
                 } else if delivery == .mayHaveGone {
                     NotSentBubble(

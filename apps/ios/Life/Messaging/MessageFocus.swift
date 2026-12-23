@@ -4,7 +4,7 @@ import SwiftUI
 import UIKit
 
 /// A long-pressed message (owner's rulings, 9 and 23 Dec): the page and its composer blur and dim, the bubble lifts in place, one
-/// reaction bar floats just above it, and the glass menu sits just under it: the acts he uses most as tiles, the rest as
+/// reaction bar floats just above it, and the glass menu sits just under it: when it was sent, then the acts he uses most as tiles, the rest as
 /// rows, in the system menus' own type. The three rise together when the bubble sits too low for the menu, which is
 /// never cut: past the screen's room it scrolls. A tap anywhere else, or VoiceOver's escape, puts it back.
 struct MessageFocus: View {
@@ -68,6 +68,9 @@ struct MessageFocus: View {
         let hasTiles = tiles.count > 1
         return ScrollView {
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                Text(message.when).font(.line).monospacedDigit().foregroundStyle(Palette.muted)
+                    .padding(.horizontal, Metrics.Spacing.l)
+                    .padding(.top, Metrics.Spacing.xs).padding(.bottom, Metrics.Spacing.s)
                 if hasTiles {
                     HStack(spacing: Metrics.Spacing.xs) { ForEach(tiles) { tile($0) } }
                         .padding(.horizontal, Metrics.Spacing.s)

@@ -39,6 +39,8 @@ struct MessageRow: View {
     let focus: (FocusedMessage?) -> Void
     /// Lifted now: drawn by the focus, so not here.
     var isFocused = false
+    /// The chat's last word: his says how far it went under it.
+    var isNewest = false
     /// Just jumped to via a reply quote or search hit: highlight clipped strictly to the bubble's shape.
     internal var isHighlighted: Bool = false
     @Environment(LifeStore.self) private var life
@@ -72,8 +74,15 @@ struct MessageRow: View {
     private var hisEdit: ChatSends.Edit? { messaging.sends(page.target).edits[message.id] }
     /// Its words as shown: his edit's while one stands in for them.
     private var shownText: String { hisEdit?.words ?? message.text }
-    /// "21:04".
-    private var time: String { chatTimeOf(message.at, calendar: .autoupdatingCurrent) }
+    /// "Today 21:04", and on his how far it went.
+    private var when: String {
+        let day = chatDayOf(message.at, now: life.now(), calendar: .autoupdatingCurrent)
+        let sent = "\(day) \(chatTimeOf(message.at, calendar: .autoupdatingCurrent))"
+        guard let delivery = page.delivery(of: message), delivery != .sent else { return sent }
+        return "\(sent) · \(MessageCaption.status(delivery))"
+    }
+    /// Its words changed since they were sent: by their sender, or by his edit on its way.
+    private var isEdited: Bool { item.look.body == .bubble && (item.look.isEdited || hisEdit != nil) }
     private var look: ChatLook { .of(message.chat.source) }
     private var isMine: Bool { message.fromMe }
     /// A group's others: the face's gutter on every bubble, the face on a run's first.
@@ -116,6 +125,11 @@ struct MessageRow: View {
                 }
                 shown
             }
+            MessageCaption(
+                status: isNewest && isMine && !isLine ? page.delivery(of: message).map(MessageCaption.status) : nil,
+                openVersions: isEdited ? { door.open(.messageVersions(message.id)) } : nil, isMine: isMine
+            )
+            .padding(.leading, hasGutter ? Metrics.Chat.headFace + Metrics.Spacing.s : Metrics.Spacing.zero)
         }
         .padding(.top, opensRun ? Metrics.Spacing.row : Metrics.Spacing.optical)
         .task(id: message.id) { await readThumbnails() }
@@ -144,7 +158,7 @@ struct MessageRow: View {
         if let unsending {
             DeletedLine(
                 text: unsending ? "Unsending…" : "You unsent this message", isMine: true, isFirstOfRun: opensRun,
-                isLastOfRun: closesRun, look: look, time: time, mark: nil, isHighlighted: isHighlighted)
+                isLastOfRun: closesRun, look: look, mark: nil, isHighlighted: isHighlighted)
         } else {
             drawn(as: item.look.body)
         }
@@ -155,7 +169,7 @@ struct MessageRow: View {
         case .deletedByOthers:
             DeletedLine(
                 text: message.text.isEmpty ? ChatPage.word(of: message.files.first?.kind ?? .file) : message.text,
-                isMine: isMine, isFirstOfRun: opensRun, isLastOfRun: closesRun, look: look, time: time,
+                isMine: isMine, isFirstOfRun: opensRun, isLastOfRun: closesRun, look: look,
                 isHighlighted: isHighlighted)
         case .hidden:
             kind.hiddenInLife(isMine: isMine)
@@ -173,10 +187,7 @@ struct MessageRow: View {
             CallLine(text: message.text, isHighlighted: isHighlighted)
         } else if let unavailable = message.unavailable {
             MessageBubble(tone: isMine ? .sent : .theirs, look: look, isFirstOfRun: opensRun, isLastOfRun: closesRun) {
-                VStack(alignment: .trailing, spacing: Metrics.Spacing.xs) {
-                    CouldntShow(text: unavailable.line, open: open, mark: Self.mark(of: unavailable.kind))
-                    Text(time).font(.meta).monospacedDigit().opacity(Metrics.Opacity.dim * 1.4)
-                }
+                CouldntShow(text: unavailable.line, open: open, mark: Self.mark(of: unavailable.kind))
             }
             .overlay {
                 messageHighlight(
@@ -187,7 +198,7 @@ struct MessageRow: View {
         } else {
             VStack(alignment: isMine ? .trailing : .leading, spacing: Metrics.Spacing.optical) {
                 if let sticker = message.sticker {
-                    StickerView(format: sticker.format, alt: sticker.alt ?? "🙂", token: sticker.token, time: time) {
+                    StickerView(format: sticker.format, alt: sticker.alt ?? "🙂", token: sticker.token) {
                         form in try await page.readFile(token: sticker.token, form: form)
                     }
                     .overlay { messageHighlight(Metrics.Radius.control, isHighlighted) }
@@ -197,10 +208,7 @@ struct MessageRow: View {
                     TextBubble(
                         text: shownText, look: look, isMine: isMine, isFirstOfRun: opensRunWithWords,
                         isLastOfRun: closesRun, quote: quote,
-                        time: chatTimeOf(message.at, calendar: .autoupdatingCurrent),
-                        delivery: page.delivery(of: message), isEdited: item.look.isEdited || hisEdit != nil,
-                        isHighlighted: isHighlighted, translation: translation,
-                        openVersions: { door.open(.messageVersions(message.id)) }
+                        isHighlighted: isHighlighted, translation: translation
                     ) {
                         file(captioned, isCaptioned: true)
                     }
@@ -212,10 +220,7 @@ struct MessageRow: View {
                     TextBubble(
                         text: shownText, look: look, isMine: isMine, isFirstOfRun: opensRunWithWords,
                         isLastOfRun: closesRun, quote: quote,
-                        time: chatTimeOf(message.at, calendar: .autoupdatingCurrent),
-                        delivery: page.delivery(of: message), isEdited: item.look.isEdited || hisEdit != nil,
                         isHighlighted: isHighlighted, translation: translation,
-                        openVersions: { door.open(.messageVersions(message.id)) },
                         media: { EmptyView() }
                     )
                     .opacity(hisEdit?.isSent == false ? Metrics.Opacity.pending : 1)
@@ -223,8 +228,7 @@ struct MessageRow: View {
                 if let link = message.link, let url = link.url.flatMap(URL.init(string:)) {
                     LinkCard(
                         url: url, line: link.description, title: link.title,
-                        picture: link.image.flatMap(thumbnail), hasPicture: link.image != nil, time: time,
-                        delivery: page.delivery(of: message)
+                        picture: link.image.flatMap(thumbnail), hasPicture: link.image != nil
                     )
                     .overlay {
                         messageHighlight(Metrics.Radius.control, isHighlighted && shownText.isEmpty && captioned == nil)
@@ -315,13 +319,13 @@ struct MessageRow: View {
                     FileBubble(
                         kind: .video, name: ChatPage.word(of: file.kind), look: look, isMine: isMine,
                         isFirstOfRun: isFirst, isLastOfRun: isLast, hasFailed: true,
-                        failedWords: "Couldn’t load this GIF", open: open, time: time,
+                        failedWords: "Couldn’t load this GIF", open: open,
                         isHighlighted: isHighlighted && !isCaptioned, tile: tile)
                 } else {
                     ZStack {
                         Palette.tint
                         if let pageID, let url = page.loop(of: file.token, on: pageID) {
-                            LoopingVideo(url: url, open: open, fills: true, time: time)
+                            LoopingVideo(url: url, open: open, fills: true)
                                 .transition(.opacity)
                         }
                     }
@@ -342,7 +346,7 @@ struct MessageRow: View {
                 token: file.token, durationMs: message.voice?.durationMs ?? 0, transcript: message.voice?.transcript,
                 state: message.voice?.state, look: look, isMine: isMine, isFirstOfRun: isFirst, isLastOfRun: isLast,
                 read: { try await page.readFile(token: $0, form: .playable) },
-                loadWords: { await messaging.voiceNoteWords(of: message.id) }, time: time,
+                loadWords: { await messaging.voiceNoteWords(of: message.id) },
                 isHighlighted: isHighlighted, translation: translation)
         } else {
             let thumb = thumbnail(file.token)
@@ -359,7 +363,6 @@ struct MessageRow: View {
                     look: look, isMine: isMine, isFirstOfRun: isFirst, isLastOfRun: isLast, decodedThumb: thumb,
                     hasFailed: failedThumbnails.contains(file.token), isPresent: file.present, open: open,
                     isCaptioned: isCaptioned,
-                    time: isCaptioned ? nil : time,
                     isHighlighted: isHighlighted && !isCaptioned,
                     tile: Self.tile(of: file)
                 )
@@ -416,7 +419,7 @@ struct MessageRow: View {
             acts.append(.init(title: open.label, mark: .open) { ChatOpenLink.follow(open, toasts: toasts) })
         }
         return FocusedMessage(
-            id: message.id, frame: drawnAt.frame, isMine: isMine,
+            id: message.id, frame: drawnAt.frame, isMine: isMine, when: when,
             acts: acts,
             bubble: AnyView(drawn), bar: AnyView(bar))
     }

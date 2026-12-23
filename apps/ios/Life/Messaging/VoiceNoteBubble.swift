@@ -3,8 +3,7 @@ import LifeWire
 import SwiftUI
 
 /// A chat's voice note (§10.6) in its network's bubble: its words read along by the app's one player (`ReadAlong`), then
-/// its translation, and at its foot its length (the time heard while it plays), its speed while it plays, and the
-/// message's time (the owner, 23 Dec 2026: the words first, no waveform). Its word timings are read as it shows, so the
+/// its translation, and at its foot its length (the time heard while it plays), and its speed while it plays (the owner, 23 Dec 2026: the words first, no waveform). Its word timings are read as it shows, so the
 /// first tap on a word plays from it. Played from memory, never from disk.
 struct VoiceNoteBubble: View {
     /// The note's file token (`form=playable` gives its m4a).
@@ -23,8 +22,6 @@ struct VoiceNoteBubble: View {
     let read: (String) async throws -> Data
     /// Its word timings (contract `TimedWords`), `nil` when it has none.
     let loadWords: () async -> [[Int64]]?
-    /// "21:04", at its foot as on every bubble.
-    var time: String?
     /// Flashes a soft tint clipped strictly to this voice bubble's shape after a quote jump.
     internal var isHighlighted: Bool = false
     /// What it says in his language.
@@ -52,7 +49,7 @@ struct VoiceNoteBubble: View {
                     unlitStyle: look.ink(tone).opacity(Metrics.Opacity.dim), ink: look.ink(tone),
                     waiting: waiting, isComing: isComing, read: read, isInBubble: true)
                 translation
-                VoiceNoteFoot(id: token, durationMs: durationMs, ink: look.ink(tone), time: time)
+                VoiceNoteFoot(id: token, durationMs: durationMs, ink: look.ink(tone))
             }
         }
         .overlay {
@@ -64,13 +61,12 @@ struct VoiceNoteBubble: View {
     }
 }
 
-/// A voice note's foot: its length, or the time heard and its speed while it plays, and the message's time. Alone in
+/// A voice note's foot: its length, or the time heard and its speed while it plays. Alone in
 /// following the player, so nothing else redraws as it runs.
 private struct VoiceNoteFoot: View {
     let id: String
     let durationMs: Int64
     let ink: Color
-    let time: String?
     @Environment(PlaybackStore.self) private var playback
     @AppStorage(SpeedPill.key) private var speed: Double = 1
 
@@ -93,7 +89,6 @@ private struct VoiceNoteFoot: View {
                 .opacity(isCurrent ? 1 : 0).disabled(!isCurrent).accessibilityHidden(!isCurrent)
                 .motion(Motion.standard, value: isCurrent)
             Spacer(minLength: Metrics.Spacing.zero)
-            if let time { Text(time).monospacedDigit() }
         }
         .font(.meta).foregroundStyle(ink.opacity(Metrics.Opacity.dim * 1.4))
     }

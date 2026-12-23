@@ -216,7 +216,7 @@ struct DraftCard: View {
             card: card.ref, draft: draft, recipient: card.recipient, context: context, delivery: delivery,
             note: card.note, isHandEdited: card.isHandEdited, isSending: state == .sending,
             confirmed: ChatPageSends.confirmedCount(of: action, total: draft.bubbleWords.count), step: card.step,
-            reveal: reveal, time: isInChat ? chatTimeOf(life.now(), calendar: .autoupdatingCurrent) : nil,
+            reveal: reveal,
             isRedrafting: isRedrafting,
             // While he says what to change, its bubbles only show what that is about.
             edit: isOpen && card.canHandEdit && !isAsking && !life.isOutOfReach ? { beginEdit($0) } : nil,

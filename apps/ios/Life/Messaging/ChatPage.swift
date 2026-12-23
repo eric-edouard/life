@@ -137,8 +137,7 @@ struct ChatPage: View {
             if let row = heldRow {
                 // The message's own words, never the list's "You: …" line.
                 TextBubble(
-                    text: row.last.preview, look: .of(row.source), isMine: row.last.fromMe,
-                    time: chatTimeOf(row.last.at, calendar: .autoupdatingCurrent))
+                    text: row.last.preview, look: .of(row.source), isMine: row.last.fromMe)
             }
             Text("This chat opens when your computer answers").font(.line).foregroundStyle(Palette.muted)
                 .frame(maxWidth: .infinity)
@@ -159,7 +158,10 @@ struct ChatPage: View {
     private func messages(of chat: ChatPageChat) -> some View {
         let days = page.days
         let dividers = page.unreadDividers
+        let pauses = page.pauses
         let side = Metrics.Spacing.l
+        // What he is sending stands under it and says its own.
+        let newest = messaging.sends(presentation.target).outgoing.isEmpty ? page.shown.last?.id : nil
         return ScrollView {
             // The side room is each row's own: around them all, a scroll to the foot lines the rows up with the screen's
             // edge.
@@ -172,17 +174,17 @@ struct ChatPage: View {
                         .padding(.vertical, Metrics.Spacing.l).padding(.horizontal, side)
                 }
                 ForEach(days) { day in
-                    if let first = day.items.first {
-                        DateSeparator(
-                            day: chatDayOf(day.day, now: life.now(), calendar: .autoupdatingCurrent),
-                            time: chatTimeOf(first.message.at, calendar: .autoupdatingCurrent))
-                    }
                     ForEach(day.items) { item in
+                        if item.id == day.items.first?.id || pauses.contains(item.id) {
+                            DateSeparator(
+                                day: chatDayOf(day.day, now: life.now(), calendar: .autoupdatingCurrent),
+                                time: chatTimeOf(item.message.at, calendar: .autoupdatingCurrent))
+                        }
                         if dividers.contains(item.id) { UnreadDivider().padding(.horizontal, side) }
                         MessageRow(
                             page: page, item: item, chat: chat, isGroup: chat.isGroup, jump: jump(to:in:),
                             focus: { lift($0) }, isFocused: focus?.id == item.id,
-                            isHighlighted: flashed == item.id
+                            isNewest: item.id == newest, isHighlighted: flashed == item.id
                         )
                         .padding(.horizontal, side)
                         .appears(page.arrivals.contains(item.id) ? Self.arrival : .identity, reduced: .identity)
@@ -264,12 +266,13 @@ struct ChatPage: View {
         }
         // At the newest the foot sits right over the field. A page zooming open is laid out before its field has its
         // height, so where it first lands can hide the draft under the field or leave a gap: put right as soon as seen,
-        // and only until his first scroll.
+        // and only until his first scroll. By the distance itself: `scrollTo` does nothing to a position already set to
+        // the bottom, so only the first of these would be put right.
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
             Self.belowSight(geometry).rounded()
         } action: { _, off in
             let opens: Bool = !hasScrolled && phase == .idle && page.isAtNewest && focus == nil
-            if off != 0, opens { position.scrollTo(edge: .bottom) }
+            if off != 0, opens { place.move(by: off) }
         }
         // Other messages took these ones' place: a new list at its bottom, never this one's offset past their end.
         .id(page.replacements)
