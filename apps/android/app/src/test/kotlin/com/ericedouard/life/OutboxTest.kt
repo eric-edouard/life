@@ -90,8 +90,9 @@ class OutboxTest {
         // The disk stays full: the drain's last flush fails as its first one did, and then there is room again.
         repeat(2) {
             var torn = 0L
-            assertThrows(IOException::class.java) { drain.append(failing { torn = file.length() }) }
-            assertTrue("a record was torn", torn % entry != 0L)
+            val partOfOne = ByteArray(100)
+            assertThrows(IOException::class.java) { drain.append(failing { file.appendBytes(partOfOne); torn = file.length() }) }
+            assertEquals("a record was torn", 100L, torn % entry)
         }
         drain.append(listOf(page(1)))
         val kept = pages(outbox).single()

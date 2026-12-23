@@ -56,7 +56,7 @@ class Outbox(dir: File) {
                 // torn one would garble every record after it. Not cut off: the next append is a new file's.
                 file = null
                 runCatching {
-                    FileChannel.open(target.toPath(), StandardOpenOption.WRITE).use { it.truncate(target.length() / ENTRY * ENTRY).force(true) }
+                    FileChannel.open(target.toPath(), StandardOpenOption.WRITE).use { it.truncate(it.size() / ENTRY * ENTRY).force(true) }
                     file = target
                 }
                 throw e
