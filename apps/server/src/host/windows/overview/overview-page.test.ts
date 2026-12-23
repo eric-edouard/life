@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import type { Browser, Locator, Page } from "playwright-core";
 import { chromium } from "playwright-core";
+import { z } from "zod";
 
 import { settings } from "../../../core/settings";
 import type { OverviewAction } from "../../../wire/overview";
@@ -17,7 +18,7 @@ import {
 } from "../../../wire/overview";
 import { localKey } from "../../connector/local-key";
 import type { SetupRunner } from "../../platform/children";
-import type { whatsappLive } from "../../platform/whatsapp-live";
+import { whatsappLive } from "../../platform/whatsapp-live";
 import { createSetupReporter } from "../../setup/setup-reporting";
 import { serveSetup } from "../setup-server";
 
@@ -87,12 +88,17 @@ const setup = serveSetup(
     write: () => undefined,
   }),
   {
+    ...whatsappLive(
+      () => Promise.resolve(),
+      join(dir, "none", "live.json"),
+      () => false
+    ),
     command: (action: string) => {
       host.whatsapp.push(action);
       return Promise.resolve(true);
     },
     hasArchive: () => true,
-  } as unknown as ReturnType<typeof whatsappLive>,
+  },
   () => true,
   {
     isKeyUnsaved: () => host.isKeyUnsaved,
@@ -137,7 +143,7 @@ const browser: Browser | null = await chromium
   .catch(() => null);
 afterAll(async () => {
   await browser?.close();
-  void setup.close();
+  setup.close();
   await rm(dir, { force: true, recursive: true });
   // Chrome can take over ten seconds to end on a busy Mac.
 }, 40_000);
@@ -148,7 +154,7 @@ const post = (path: string, body: BodyInit, headers = {}) =>
     headers: { authorization, origin, ...headers },
     method: "POST",
   });
-const press = async (does: OverviewAction | object) => {
+const press = async (does: OverviewAction | object): Promise<unknown> => {
   const answer = await post("/overview/press", JSON.stringify(does));
   return answer.ok ? await answer.json() : answer.status;
 };
@@ -313,13 +319,15 @@ test("every action does what Windows already has for it, and refuses the rest in
 
 /** The export files on disk now. */
 const files = () => (existsSync(dir) ? readdirSync(dir) : []);
-const upload = async (body: BodyInit, source = "chatgpt") => {
+const upload = async (body: BodyInit, source = "chatgpt"): Promise<unknown> => {
   const answer = await post(`/overview/export?source=${source}`, body);
   return answer.ok ? await answer.json() : answer.status;
 };
 
+const Waiting = z.object({ id: z.string(), preview: z.unknown() });
+
 test("an export waits under Life's own name until Import, and goes once it is imported", async () => {
-  const { id, preview } = await upload("made up");
+  const { id, preview } = Waiting.parse(await upload("made up"));
   expect(preview).toEqual(previews[0]);
   const [name = ""] = files();
   expect(files()).toHaveLength(1);
@@ -328,7 +336,7 @@ test("an export waits under Life's own name until Import, and goes once it is im
   expect(host.ran).toEqual([["import", path, "--source", "chatgpt", "--dry"]]);
 
   // A second look takes the first one's place.
-  const again = await upload("made up too");
+  const again = Waiting.parse(await upload("made up too"));
   expect(files()).toHaveLength(1);
   const end = await post("/overview/import", JSON.stringify({ id }));
   expect(await end.json()).toMatchObject({ isRefused: true });
@@ -441,8 +449,9 @@ async function windowOf(size = { height: 818, width: 1100 }): Promise<Page> {
   });
   await page.addInitScript(() => {
     const every = globalThis.setInterval;
-    globalThis.setInterval = ((run: () => void) =>
-      every(run, 150)) as typeof setInterval;
+    Object.assign(globalThis, {
+      setInterval: (run: () => void) => every(run, 150),
+    });
   });
   await page.goto(setup.url.replace("/#", "/overview#"));
   return page;
@@ -565,7 +574,9 @@ for (const name of STATES) {
         expect(
           await page.evaluate(() => [
             document.querySelector(".panel")?.checkVisibility(),
-            (document.activeElement as HTMLElement).dataset.node,
+            document.activeElement instanceof HTMLElement
+              ? document.activeElement.dataset.node
+              : null,
           ])
         ).toEqual([false, node.id]);
       }
@@ -623,7 +634,9 @@ inBrowser(
     await page.locator(".first button").click();
     const panel = page.locator(".panel");
     await panel.getByText("Connecting…").waitFor();
-    expect(host.ran).toEqual([["connect-google", expect.any(String)]]);
+    expect(
+      host.ran.map(([command, ...rest]) => [command, rest.length])
+    ).toEqual([["connect-google", 1]]);
     const asked = host.asked.length;
     await page.waitForTimeout(400);
     expect(host.asked.length).toBeGreaterThan(asked);

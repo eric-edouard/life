@@ -1,4 +1,9 @@
 // The page's own files, embedded in the exe (`overview-page.ts`): each import is a path.
+declare module "*/overview-page.html" {
+  const path: string;
+  export default path;
+}
+
 declare module "*/overview.css" {
   const path: string;
   export default path;

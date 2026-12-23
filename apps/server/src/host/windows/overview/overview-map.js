@@ -77,7 +77,7 @@ export function createMap(pick) {
     const middle = mark.getBoundingClientRect();
     const from = el.getBoundingClientRect();
     if (!port || port.width === 0 || middle.width === 0) {
-      return;
+      return undefined;
     }
     const y = port.y + port.height / 2 - from.y;
     const at = port.x + port.width / 2 - from.x + (isSource ? GAP : -GAP);
@@ -109,16 +109,18 @@ export function createMap(pick) {
       const weight = 1.2 + Math.min(1.8, Math.log10(node.arrived + 1) * 0.6);
       const isStopped = node.health === "broken";
       const isOff = node.health === "off";
-      const path = svg("path", {
-        class: "flow",
-        d,
-        "data-flow": node.id,
-        "data-health": node.health,
-        "stroke-width": isLit ? weight + 0.6 : weight,
-        // A stopped line ends short of this PC.
-        ...(isStopped && { pathLength: 1, "stroke-dasharray": "0.34 1" }),
-        ...(isOff && { "stroke-dasharray": "1 6" }),
-      });
+      const path = /** @type {SVGPathElement} */ (
+        svg("path", {
+          class: "flow",
+          d,
+          "data-flow": node.id,
+          "data-health": node.health,
+          "stroke-width": isLit ? weight + 0.6 : weight,
+          // A stopped line ends short of this PC.
+          ...(isStopped && { pathLength: 1, "stroke-dasharray": "0.34 1" }),
+          ...(isOff && { "stroke-dasharray": "1 6" }),
+        })
+      );
       path.style.opacity = String(
         isStopped || isLit
           ? 0.9
@@ -202,7 +204,7 @@ export function createMap(pick) {
 
   new ResizeObserver(trace).observe(el);
   // The rows' own width is only right in the page's font.
-  void document.fonts?.ready.then(trace);
+  void document.fonts.ready.then(trace);
 
   return {
     /** Something really arrived from `id`: a dot goes in, then on to Memory. @param {string} id */

@@ -91,8 +91,14 @@ test("too little space refuses an export before a byte of it is kept", async () 
   const exports = exportUploads({ dir, run: looks });
   const full = spyOn(fs, "statfsSync").mockReturnValue({
     bavail: 1,
+    bfree: 1,
+    blocks: 1,
     bsize: 1,
-  } as ReturnType<typeof fs.statfsSync>);
+    ffree: 1,
+    files: 1,
+    frsize: 1,
+    type: 1,
+  });
   try {
     expect(await exports.preview(upload(), "chatgpt")).toEqual({
       preview: {
