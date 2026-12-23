@@ -27,6 +27,8 @@ suspend fun LifeAPI.answerRequestForOwner(ref: String, cardVersion: String?, opt
 @Serializable data class RequestForOwner(
     /** The digest of the card as Life showed it: his answer names it, so he never answers words he did not see. */
     val cardVersion: String? = null,
+    /** What kind of card it is: `agent question` is one an agent asks, the others are Life's own checks. */
+    val group: String? = null,
     val title: String? = null,
     val question: String? = null,
     val context: String? = null,

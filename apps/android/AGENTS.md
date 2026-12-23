@@ -76,10 +76,11 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
   after a reboot or an update of the app only if it is on (`BootReceiver`) and Nearby devices is still granted.
 - The service connects only to drain, every 5 minutes: an Omi before 3.0.24 drops its audio while a phone holds the link without
   streaming. A wakelock is held only during a cycle.
-- Android gets no push (Life's pushes go through Apple). After each cycle the service reads his thread and posts one
-  local notification per answer or card he was not told of (`Told`, `Store.tell`); the screen showing the thread tells
-  too, so what he read there is not notified. A first look notifies nothing. The delay is the cycle's. The app and
-  the service share one connector client (`Store.client`): two refreshing apart would end the pairing.
+- Android gets no push yet (Life's pushes go through Apple). After each cycle the service reads his thread and posts one
+  local notification per answer, and per card an agent asks, he was not told of (`Told`, `ToldStore`). The screen in
+  front tells too. A first look notifies nothing. What he was told belongs to the pairing, and pairing again takes the
+  old one's notifications down. The app and the service share one connector client (`Store.api`): two refreshing apart
+  would end the pairing.
 - The brand is Life's (`assets/brand/tokens.css`, `.claude/skills/life-design/SKILL.md`): colours copied in
   `ui/Brand.kt`, the system sans to read, IBM Plex Mono bundled to count (OFL, licence in `fonts/`), no borders but the
   draft's dashed outline.
