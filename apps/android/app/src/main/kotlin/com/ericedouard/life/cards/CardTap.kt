@@ -1,0 +1,65 @@
+package com.ericedouard.life.cards
+
+import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.Answers
+import com.ericedouard.life.answers.CardNotification
+import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.SaidOutcome
+import com.ericedouard.life.answers.notificationOutcome
+import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.ThreadPage
+import com.ericedouard.life.pendant.attempt
+
+/** A button tapped on a card's notification: under which pairing it was made, and the version of the card it showed. */
+data class CardTap(val pairingId: String, val ref: String, val version: String, val action: String) {
+    companion object
+}
+
+/**
+ * Answers a card from its notification: reads it again, and answers only the very version it showed, through `Answers`,
+ * once. How it went takes the notification's place. Used from the app's main thread.
+ */
+class CardTaps(
+    private val answers: Answers,
+    private val pairing: () -> String?,
+    private val read: suspend () -> ThreadPage,
+    private val notices: CardNotices,
+    private val clock: () -> HisClock,
+) {
+    /** Cards whose tap is under way: a second one does nothing. */
+    private val busy = mutableSetOf<String>()
+
+    suspend fun answer(tap: CardTap, typed: String? = null) {
+        // Another pairing's notification does nothing, whatever it says.
+        if (pairing() != tap.pairingId || !busy.add(tap.ref)) return
+        try {
+            val isSend = tap.action == CardNotification.SEND
+            // Stands if the phone ends the app meanwhile, so it says where to look, never how it went.
+            notices.say(tap.ref, SaidOutcome(if (isSend) "Sending…" else "Answering…", "Open Life to see how it went."))
+            val outcome = outcome(tap, typed, notDone = if (isSend) "Not sent." else "Not done")
+            if (pairing() == tap.pairingId) notices.say(tap.ref, outcome)
+        } finally {
+            busy -= tap.ref
+        }
+    }
+
+    private suspend fun outcome(tap: CardTap, typed: String?, notDone: String): SaidOutcome {
+        // His words are never lost with an answer that did not go.
+        val his = typed?.let { "\nYou wrote: “$it”" }.orEmpty()
+        fun not(why: String) = SaidOutcome(notDone, why + his)
+        val page = attempt { read() }.getOrElse {
+            return not("${(it as? LifeError)?.reason ?: "Your computer isn’t answering."} Open Life to try again.")
+        }
+        if (pairing() != tap.pairingId) return not("")
+        answers.reached()
+        val card = page.card(tap.ref)?.takeIf { it.isAnswerable }?.card ?: return not("It no longer waits for you. Open Life to see it.")
+        if (tap.action != CardNotification.LATER && card.cardVersion != tap.version) return not("It changed. Open Life to answer it.")
+        val request = CardNotification.answer(tap.action, typed, card) ?: return not("Open Life to answer it.")
+        val job = if (request == AnswerRequest.later(card.ref)) answers.tell(request) else answers.answer(request, card, CardNotification.DRAWN)
+        job?.join()
+        val state = answers.states.value[card.ref]?.takeIf { job != null && answers.answerGiven(card.ref) == request }
+            ?: return SaidOutcome("Not sure.", "Open Life to check ${card.title} before trying again.$his")
+        val said = state.notificationOutcome(card, request, clock())
+        return if (said.word in listOf("Not done", "Not sure.")) said.copy(line = said.line + his) else said
+    }
+}

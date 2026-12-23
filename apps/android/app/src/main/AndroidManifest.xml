@@ -56,6 +56,9 @@
             </intent-filter>
         </activity>
 
+        <!-- The buttons of a card's notification. -->
+        <receiver android:name=".cards.CardTapReceiver" android:exported="false" />
+
         <service android:name=".pendant.SyncService" android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 

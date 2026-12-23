@@ -13,11 +13,11 @@ import com.ericedouard.life.ui.Panel
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 
-/** Notifications: today Life's answers (`ToldStore`), the computer's silence (`ReachStore`) and the pendant's alerts (`PendantAlerts`), all with its sync alone, so it promises no more. */
+/** Notifications: today Life's answers (`ToldStore`), the cards it marks (`CardsTold`), the computer's silence (`ReachStore`) and the pendant's alerts (`PendantAlerts`), all with its sync alone, so it promises no more. */
 object NotificationsStep : SetupStep {
     override val id = "notifications"
     override val title = "Notifications"
-    override val lead = "Life tells you when it has answered you, when your computer stops answering, and when your pendant needs you, like a low battery. For now, only with your pendant’s sync on."
+    override val lead = "Life tells you when it has answered you, when something needs you, when your computer stops answering, and when your pendant does, like a low battery. For now, only with your pendant’s sync on."
 
     override fun isDone(app: App) = NotificationManagerCompat.from(app.getApplication<Application>()).areNotificationsEnabled()
 

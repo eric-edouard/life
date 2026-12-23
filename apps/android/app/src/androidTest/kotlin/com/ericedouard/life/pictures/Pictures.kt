@@ -153,6 +153,8 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
         }
     }
 
+    fun openShade() { check(device.openNotification()) { "the shade never opened" } }
+
     fun waitUntilGone(name: String) = check(device.wait(Until.gone(By.desc(name)), WAIT_MILLIS)) { "“$name” never went" }
 
     /** How far down the screen these words are. */
