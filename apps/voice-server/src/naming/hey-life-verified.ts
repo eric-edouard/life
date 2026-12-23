@@ -207,10 +207,6 @@ export function heyLifeCandidatesOf(
   heard: Pick<Heard, "turns" | "words">,
   { continuation = false }: { continuation?: boolean } = {}
 ): HeyLifeCandidates | { why: NotVerified } {
-  const words = heard.words.filter((w) => w.text.trim() !== "");
-  if (words.length === 0) {
-    return { why: "no_speech" };
-  }
   const turnsOf = (w: { end: number; start: number }): number[] => {
     const within = (slack: number) =>
       heard.turns.flatMap((t, i) =>
@@ -222,6 +218,16 @@ export function heyLifeCandidatesOf(
     const speakers = new Set(near.map((i) => heard.turns[i]?.speaker));
     return speakers.size === 1 ? near : [];
   };
+  // A mark alone that no turn holds is not a word anyone said: the local model can end quiet audio with a "." or "?"
+  // of no length, which refused his whole request (23 Dec 2026).
+  const words = heard.words.filter(
+    (w) =>
+      w.text.trim() !== "" &&
+      (LETTER_OR_DIGIT.test(w.text) || turnsOf(w).length > 0)
+  );
+  if (words.length === 0) {
+    return { why: "no_speech" };
+  }
 
   const touching = words.map((w) => turnsOf(w));
   const owners = touching.map((t) => t.at(-1) ?? null);
@@ -494,7 +500,7 @@ function outsideStatsOf(heard: Pick<Heard, "turns" | "words">): {
   let outsideCount = 0;
   let maxGapS = 0;
   for (const w of heard.words) {
-    if (w.text.trim() === "") continue;
+    if (!LETTER_OR_DIGIT.test(w.text)) continue;
     let overlaps = 0;
     let nearest = Number.POSITIVE_INFINITY;
     for (const t of heard.turns) {
@@ -568,7 +574,10 @@ export async function hearVerifiedHeyLife(
           ? { verified: false, why: answer.why }
           : { error: answer.error, verified: false }),
       ...extra,
+      // The stretch checked, to set beside his wake and speech end: a clipped greeting or a long tail shows here.
+      from,
       ms: Math.round(performance.now() - start),
+      to,
       turns,
     });
     return answer;
