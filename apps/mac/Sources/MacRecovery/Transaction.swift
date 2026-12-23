@@ -103,11 +103,8 @@ extension Health {
     }
 }
 
-/// The release that failed here, kept once its parked record is cleared (`clearParkedUpdate`, the server's).
-public struct RefusedRelease: Codable, Sendable {
+extension RefusedRelease {
     public static let file = Files.root.appending(path: "refused.json")
-    public let old: String
-    public let target: String
 
     /// The release `current` may not be updated to from the phone.
     public static func target(for current: String, root: URL = Files.root) -> String? {

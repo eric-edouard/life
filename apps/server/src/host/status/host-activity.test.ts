@@ -379,6 +379,7 @@ test("a source that fails is answered, never logged: a refresh would fill the lo
   const ready = spyOn(registry, "readySources").mockReturnValue([
     {
       ...registry.sourceOf("line"),
+      kind: "chat",
       read: () => {
         throw new Error("locked");
       },
