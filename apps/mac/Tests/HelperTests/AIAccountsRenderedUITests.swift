@@ -228,7 +228,7 @@ internal struct AIAccountsRenderedUITests {
                     }
                     return (0, rowsJSON(), "")
                 }
-                return Self.replyFor(args: args, scope: "separate\n")
+                return Self.replyFor(args: args)
             })
 
         let setup: Setup = .init(supervisor: supervisor, host: host, pageID: "ai")
@@ -327,7 +327,7 @@ internal struct AIAccountsRenderedUITests {
         let host: SetupHost = RenderedSetupHarness.makeHost(
             defaults: defaults,
             sleep: { duration in try await Task.sleep(for: duration >= .seconds(1) ? .seconds(60) : duration) },
-            run: { args, _ in Self.replyFor(args: args, scope: "separate\n") })
+            run: { args, _ in Self.replyFor(args: args) })
         let setup: Setup = .init(supervisor: supervisor, host: host, pageID: "ai")
         defer { setup.pause() }
         await setup.refresh()
