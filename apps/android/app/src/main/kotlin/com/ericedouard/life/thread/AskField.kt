@@ -18,6 +18,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -78,6 +79,9 @@ fun AskField(app: App, from: AskedFrom, prompt: String = "Ask Life anything") {
                 { draft.setTextAndPlaceCursorAtEnd(offered) },
                 { Text(offered, Modifier.padding(vertical = 8.dp), maxLines = 3, overflow = TextOverflow.Ellipsis) },
                 Modifier.padding(bottom = 4.dp).semantics { onClick("Put it in the field", null) },
+                // The brand draws no borders: filled and round, as `Pill` is.
+                shape = RoundedCornerShape(50), border = null,
+                colors = SuggestionChipDefaults.suggestionChipColors(containerColor = brand.tint, labelColor = brand.ink),
             )
         }
         Column(Modifier.fillMaxWidth().background(brand.tint, RoundedCornerShape(Brand.panel))) {
