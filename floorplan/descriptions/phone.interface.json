@@ -123,6 +123,10 @@
     "apps/ios/LifeUI/DraftBubble.swift": {
       "name": "Draft bubble",
       "description": "Draws Life's draft as a message bubble from the request until the sent message replaces it."
+    },
+    "apps/ios/Life/DesignSystem/ProductTile.swift": {
+      "name": "Product mark tiles",
+      "description": "Draws the mark of a product in its colour, alone, in a tile or in a grid."
     }
   }
 }

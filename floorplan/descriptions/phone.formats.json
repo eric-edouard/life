@@ -15,6 +15,14 @@
     "apps/ios/LifeWire/Sources/LifeWire/Models/SettingNames.swift": {
       "name": "Setting display names",
       "description": "Gives the phone's names for settings and choices where the host's labels are longer or vaguer."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/KnownProduct.swift": {
+      "name": "Known product names",
+      "description": "Maps the ids and names of sources, AIs and apps to the mark the app draws."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/UsagePace.swift": {
+      "name": "AI plan usage pace",
+      "description": "Compares the use of a plan window with the time gone by and words whether it is ahead or under."
     }
   }
 }
