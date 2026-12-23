@@ -62,6 +62,17 @@ class ThreadPictures : Pictures() {
         seeIcon("Send")
     }
 
+    @Test fun shared() = picture(
+        "thread-shared", "Life", "A page shared from the browser: its link is in the field, not sent.", Light, Dark, shared = "https://example.org/boilers",
+    ) {
+        see("https://example.org/boilers")
+        seeIcon("Send")
+    }
+
+    @Test fun sharedNotPaired() = picture(
+        "shared-not-paired", "Life", "A link shared to a phone paired with nothing yet: it waits, and he is told.", life = { null }, shared = "https://example.org/boilers",
+    ) { see("What you shared waits") }
+
     /** He is at the very top as older messages come in over it: what he reads does not move. */
     @Test fun long() = picture("thread-long", "Life", "A long thread, scrolled up while older messages came in: the button back to the newest words.", Light, Wide, life = {
         life(MadeUpDay.thread(day(11..22, "08")).with("nextEntries" to buildJsonObject {

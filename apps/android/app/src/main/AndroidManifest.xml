@@ -54,6 +54,12 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="life" android:host="open" />
             </intent-filter>
+            <!-- Text and links shared from another app: they land in the thread's field, unsent (`App.share`). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
         <service android:name=".pendant.SyncService" android:exported="false"

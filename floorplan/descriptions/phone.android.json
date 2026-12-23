@@ -348,6 +348,14 @@
       "name": "Android Settings page",
       "description": "Shows what this phone is paired with."
     },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/share/Shared.kt": {
+      "name": "Android share reading",
+      "description": "Says what of a share from another app Life takes, and why the rest stays out."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/share/SharedInbox.kt": {
+      "name": "Android shares waiting",
+      "description": "Keeps what the owner shared to Life on the phone until the thread's field holds it."
+    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/shell/LifeRef.kt": {
       "name": "Android reference kinds",
       "description": "Reads what kind of thing a reference names."

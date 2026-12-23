@@ -26,6 +26,7 @@ import com.ericedouard.life.settings.PairedApps
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.settings.SleepChoices
+import com.ericedouard.life.share.SharedInbox
 import com.ericedouard.life.thread.SystemThreadNotices
 import com.ericedouard.life.thread.ToldStore
 import com.ericedouard.life.voice.OwnerVoiceAPI
@@ -53,6 +54,7 @@ class Store(context: Context) {
     val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), pendant::isSyncOn) { settings.phone.value }
     val outbox by lazy { Outbox(context.filesDir) }
     val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }
+    val shares = SharedInbox(File(context.filesDir, "shares"))
     val told = ToldStore(prefs, pairing, notices)
     val settings = SettingsStore(prefs)
 

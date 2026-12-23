@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
         splashScreen.setOnExitAnimationListener { it.animate().alpha(0f).withEndAction(it::remove) }
         // Made again (another text size, a restart) or reopened from Recents, its link was already followed.
         val isReopened = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (!isReopened) intent.dataString?.let(app::openLink)
+        if (!isReopened) follow(intent)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // Android's Keystore may fail for a while: he is paired as soon as it answers.
@@ -58,7 +58,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.dataString?.let(app::openLink)
+        follow(intent)
+    }
+
+    private fun follow(intent: Intent) {
+        if (intent.action == Intent.ACTION_SEND) app.share(intent) else intent.dataString?.let(app::openLink)
     }
 
     override fun onStart() {

@@ -29,7 +29,7 @@ and only `release/try.sh`, on the run's emulator, shows a missing one. Its versi
 One package per feature under `com.ericedouard.life`, so a feature is added as files, not as edits to shared ones:
 
 - `<feature>/`: its `…Route.kt` (its pages, wired to `App`), its screen, its model, its `…Store.kt`. Today `thread`, `cards`,
-  `messaging`, `onboarding`, `evidence` (what a `life:` ref names, in Life's words), `pairing`, `pendant` (with what drains
+  `messaging`, `onboarding`, `evidence` (what a `life:` ref names, in Life's words), `share` (what another app shared), `pairing`, `pendant` (with what drains
   and uploads its records) and `settings`. `Pairing.kt` stands beside `Store`, in no package of its own.
 - `answers/` decides what is sent in his name, and draws nothing: a card's shapes and rules, its answer, the queue, its words.
   Every screen and notification answers through `Answers` (`Store.answers`), the only caller of `answerRequestForOwner`.
@@ -118,6 +118,7 @@ more case of `App.openRef`.
   is always the list's last item: what stands under it is drawn inside it. A row never changes for what comes in above it: the gap
   and the day over the next row are drawn under it.
 - In a field each key keeps its own place, and what fills the field never moves one under his finger: a second tap never sends or stops.
+- What another app shares goes through `App.share` to `SharedInbox`, on disk, then into the thread's field, unsent: not while he pairs or sets up, for a pairing empties every field. A share is removed only once the field's words are on disk.
 - `FieldWords` holds the words not sent of every Ask Life field, on disk as he leaves the app and as he sends. `PhoneNotes` tells Life the page he
   opened and a permission that changed, with his next words only.
 - An answer that may have gone offers Check (`Answers.checked`): Life's read showing the card open with no answer held settles it,
