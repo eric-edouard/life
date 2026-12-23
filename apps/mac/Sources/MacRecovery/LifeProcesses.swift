@@ -83,6 +83,14 @@ public enum LifeProcesses {
         readable().filter { $0.pid != getpid() && isFromApp(executable: $0.executable) }.map(\.pid)
     }
 
+    /// Ends a Life that no longer answers, first so it restarts nothing, then what it started.
+    public static func end(_ life: Int32) {
+        var ids = [Int32](repeating: 0, count: 4096)
+        let count = proc_listchildpids(life, &ids, Int32(ids.count * 4))
+        guard kill(life, SIGKILL) == 0 else { return }
+        for child in ids.prefix(Int(max(0, count))) where child > 1 { kill(child, SIGTERM) }
+    }
+
     static func launchctl(_ arguments: String...) -> Int32 {
         let process = Process()
         process.executableURL = URL(filePath: "/bin/launchctl")

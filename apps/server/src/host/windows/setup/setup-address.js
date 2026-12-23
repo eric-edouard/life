@@ -44,12 +44,14 @@ const isPicking = (/** @type {WebState} */ S) =>
   !isPending(S) &&
   (!hasAddress(S) || S.web.canChange === true);
 
-/** The address is on its way: its status is worth reading again. */
+/** The address is on its way, or its first read failed (Life restarts for a few seconds after a source is added): its
+ * status is worth reading again. */
 export const isWebAddressSettling = (/** @type {WebState} */ S) =>
-  S.web !== null &&
-  S.webPhase !== "making" &&
-  !isPicking(S) &&
-  (isPending(S) || !isSet(readyAddress(S)));
+  S.web === null
+    ? S.webState === "failed"
+    : S.webPhase !== "making" &&
+      !isPicking(S) &&
+      (isPending(S) || !isSet(readyAddress(S)));
 
 /** A name as he types it: lowercase, a space becomes a hyphen, what a name can't hold is dropped.
  * @param {string} raw */

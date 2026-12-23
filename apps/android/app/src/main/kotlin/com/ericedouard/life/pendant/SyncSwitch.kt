@@ -92,6 +92,7 @@ class SyncSwitch(
                     activity.stopService(Intent(activity, SyncService::class.java))
                     UploadWorker.stop(activity)
                     store.pendantAlerts.forget()
+                    store.reach.forget()
                 },
                 askPermissions = {
                     permissions.launch(

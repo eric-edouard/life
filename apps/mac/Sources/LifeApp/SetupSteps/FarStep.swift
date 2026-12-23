@@ -15,7 +15,7 @@ struct FarStep: View {
     private func submit() { Task { await setup.submitFar() } }
 
     private var authorizationNote: String? {
-        guard setup.hasEnabledSources, setup.aiIntegration?.howFarBack != nil else { return nil }
+        guard setup.hasEnabledSources, setup.aiIntegration?.howFarBack?.choices.isEmpty == false else { return nil }
         return
             "Read by \(setup.aiIntegration?.name ?? "the AI you chose"), on your account. Your pick is your OK: Life never asks again for this."
     }
@@ -32,7 +32,7 @@ struct FarStep: View {
                 }
             } else {
                 Part(at: 1) { Lead("Life reads in the background, newest first.") }
-                if let far = setup.aiIntegration?.howFarBack {
+                if let far = setup.aiIntegration?.howFarBack, !far.choices.isEmpty {
                     Part(at: 2) {
                         VStack(alignment: .leading, spacing: Brand.Spacing.s) {
                             if !setup.holdingSources.isEmpty {

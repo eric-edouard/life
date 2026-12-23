@@ -15,8 +15,10 @@ import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.FakeLife.Companion.cutOff
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.answerRequestForOwner
+import com.ericedouard.life.maclink.MacLinkNotPaired
 import com.ericedouard.life.pendant.Uploader
 import com.ericedouard.life.thread.ThreadModel
 import kotlinx.coroutines.CoroutineScope
@@ -40,6 +42,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
@@ -187,6 +190,48 @@ class ThreadModelTest {
         dir.deleteRecursively()
     }
 
+    /** No network on this phone is known at once, and is not the computer's silence. */
+    @Test fun aPhoneThatLostItsNetworkIsOfflineUntilLifeAnswers() {
+        var hasNetwork = true
+        life.answer = { fixture("read_life_conversation.json") }
+        val held = store.held!!
+        runBlocking {
+            val model = ThreadModel(api, answers(this), this, hasNetwork = { hasNetwork })
+            model.refresh()
+            hasNetwork = false
+            model.lostNetwork()
+            assertNotNull(model.outOfReachSince)
+            assertTrue(model.isOffline && model.answers.isOutOfReach.value)
+            // A network again, and the computer silent.
+            hasNetwork = true
+            store.held = held.copy(endpoint = held.endpoint.copy(origin = "http://127.0.0.1:1", resource = "http://127.0.0.1:1/mcp"))
+            val since = model.outOfReachSince
+            model.refresh()
+            assertFalse(model.isOffline)
+            assertEquals(since, model.outOfReachSince)
+            store.held = held
+            assertTrue(model.refresh())
+            assertNull(model.outOfReachSince)
+            // Not paired, nothing is out of reach.
+            store.held = null
+            model.lostNetwork()
+            assertNull(model.outOfReachSince)
+        }
+    }
+
+    @Test fun aNetworkThatIsBackWithTheComputerDownIsNoLongerThePhoneOffline() {
+        life.mcp = { exchange, _ -> exchange.answer(502) }
+        runBlocking {
+            val model = ThreadModel(api, answers(this), this, hasNetwork = { true })
+            model.lostNetwork()
+            val since = model.outOfReachSince
+            assertTrue(model.isOffline && since != null)
+            assertFalse(model.refresh())
+            assertFalse(model.isOffline)
+            assertEquals(since, model.outOfReachSince)
+        }
+    }
+
     /** A 502 or a cut answer is no sign Life is back; a page or a refusal is. */
     @Test fun lifeIsBackOnlyOnceItAnswers() {
         life.answer = { fixture("read_life_conversation.json") }
@@ -211,6 +256,20 @@ class ThreadModelTest {
             assertNull(model.outOfReachSince)
             assertFalse(model.answers.isOutOfReach.value)
         }
+    }
+
+    /** The computer answers, but not this phone: the outage is over and what waited still waits. */
+    @Test fun aComputerThatForgotThisPhoneEndsTheOutageAndSendsNothing() = runBlocking {
+        var refusal: IOException = IOException("silent")
+        val http = LifeOAuth.defaultHttp.newBuilder().addInterceptor { throw refusal }.build()
+        val refusing = MCPClient(store, { http })
+        val model = ThreadModel({ LifeAPI(refusing, store.held!!.pairingId) }, answers(this), this)
+        repeat(2) { model.refresh() }
+        assertNotNull(model.outOfReachSince)
+        refusal = MacLinkNotPaired()
+        model.refresh()
+        assertNull(model.outOfReachSince)
+        assertTrue("nothing leaves", model.answers.isOutOfReach.value)
     }
 
     /** Life reached but failing: the page kept says it may be old, once a second read failed. */

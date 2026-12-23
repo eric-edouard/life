@@ -42,7 +42,7 @@ class App(application: Application) : AndroidViewModel(application) {
     val store = Store.of(application)
     val pages = TabbedPages()
     val toasts = Toasts()
-    val thread = ThreadModel(store::api, store.answers, viewModelScope, store.reads) { pairingId, page ->
+    val thread = ThreadModel(store::api, store.answers, viewModelScope, store.reads, { store.network.isThere }) { pairingId, page ->
         // An ask may end after he left the app, or behind a page: only the thread in front tells him.
         if (pages.isThreadInFront) withContext(Dispatchers.IO) { store.told.shown(pairingId, page) }
     }

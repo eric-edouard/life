@@ -1,11 +1,17 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 
-import { Settings } from "../../core/settings";
+import {
+  readSettings,
+  SETTINGS,
+  Settings,
+  writeSettings,
+} from "../../core/settings";
 import { SETUP_STEPS } from "../../wire/settings/setup-step-catalog";
 import {
   GOOGLE_UNCHECKED_WHY,
   googleMissingOf,
 } from "../integrations/integration-health";
+import * as unlockMac from "../platform/unlock-mac";
 import type { SetupStepFact, SetupStepFacts } from "./setup-steps";
 import {
   aiStepOf,
@@ -14,8 +20,8 @@ import {
   howFarBackStepOf,
   messagingStepOf,
   pendantStepsOf,
+  readSetupSteps,
   setupStepsOf,
-  unlockStepOf,
 } from "./setup-steps";
 
 // The setup steps: a stop is never told from a first try by guessing, and what couldn't be read is never "not set up".
@@ -146,18 +152,25 @@ test("setup-steps-backup: tested once one was made, broken when it stopped, neve
   ).toEqual({ state: "skipped", undo: { key: "backup", value: true } });
 });
 
-test("setup-steps-unlock: turned off is not broken; half of it missing is", () => {
-  const whole = { hasRule: true, isInstalled: true, trustedCode: "A" };
-  const none = { hasRule: false, isInstalled: false };
-  expect(unlockStepOf(true, whole).state).toBe("done");
-  expect(unlockStepOf(false, none).state).toBe("needed");
-  expect(unlockStepOf(true, { ...none, hasRule: true }).state).toBe("broken");
-  expect(unlockStepOf(true, { ...whole, pendingCode: "B" }).state).toBe(
-    "needed"
-  );
+test("setup-steps-unlock-paused: with half of it in the lock screen and his switch on, it is no step and nothing broken", async () => {
+  const was = readSettings();
+  writeSettings(SETTINGS, { ...was, host: { unlockFromPhone: true } });
+  const read = spyOn(unlockMac, "readUnlock").mockResolvedValue({
+    hasRule: true,
+    isInstalled: false,
+    isLocked: false,
+  });
+  try {
+    const ids = (await readSetupSteps()).map((s) => s.id);
+    expect(ids).toContain("backup");
+    expect(ids).not.toContain("unlock");
+  } finally {
+    read.mockRestore();
+    writeSettings(SETTINGS, was);
+  }
 });
 
-test("setup-steps-pendant: no pendant hides its voice steps; a silent voice server is unknown", () => {
+test("setup-steps-pendant: the voice steps are there with or without a pendant; a silent voice server is unknown", () => {
   const base = {
     hasBeenHeard: false,
     hasPendant: true,
@@ -165,16 +178,17 @@ test("setup-steps-pendant: no pendant hides its voice steps; a silent voice serv
     isTranscriptionSet: true,
     ownerVoice: "needed",
   } as const;
-  expect(pendantStepsOf(base)).toEqual({
+  const voice = {
     owner_voice: { state: "needed" },
-    pendant: { isTested: false, state: "done" },
     transcription: { isTested: false, state: "done" },
+  } as const;
+  expect(pendantStepsOf(base)).toEqual({
+    ...voice,
+    pendant: { isTested: false, state: "done" },
   });
   expect(pendantStepsOf({ ...base, hasPendant: false })).toEqual({
+    ...voice,
     pendant: { state: "needed" },
-  });
-  expect(pendantStepsOf({ ...base, hasPendant: undefined })).toEqual({
-    pendant: { state: "unknown" },
   });
   // A computer with no speech of its own runs no voice server until it is set up.
   expect(
@@ -182,35 +196,28 @@ test("setup-steps-pendant: no pendant hides its voice steps; a silent voice serv
       ...base,
       hasPendant: undefined,
       isTranscriptionSet: false,
+      ownerVoice: "down",
     })
   ).toEqual({
+    owner_voice: { state: "unknown" },
     pendant: { state: "unknown" },
     transcription: { state: "needed" },
   });
-  expect(pendantStepsOf({ ...base, isNoPendant: true })).toEqual({
+  expect(
+    pendantStepsOf({ ...base, isNoPendant: true, ownerVoice: "ready" })
+  ).toEqual({
+    owner_voice: { isTested: true, state: "done" },
     pendant: {
       state: "skipped",
       undo: { key: "phone.noPendant", value: false },
     },
+    transcription: { isTested: false, state: "done" },
   });
-  expect(
-    pendantStepsOf({ ...base, ownerVoice: "unread" }).owner_voice?.state
-  ).toBe("unknown");
 });
 
-test("setup-steps-how-far-back: a new Life is asked; one with a memory, or a day picked, is not", () => {
-  const holding = {
-    count: 3,
-    earliest: "2026-01-02",
-    noun: "items",
-  } as const;
-  expect(howFarBackStepOf(undefined, null).state).toBe("needed");
-  expect(howFarBackStepOf(undefined, new Map()).state).toBe("needed");
-  expect(howFarBackStepOf(undefined, undefined).state).toBe("unknown");
-  expect(howFarBackStepOf(undefined, new Map([["notes", holding]])).state).toBe(
-    "done"
-  );
-  expect(howFarBackStepOf("2026-01-02", null).state).toBe("done");
+test("setup-steps-how-far-back: only a day picked answers it, never what Life holds", () => {
+  expect(howFarBackStepOf(undefined).state).toBe("needed");
+  expect(howFarBackStepOf("2026-01-02").state).toBe("done");
 });
 
 test("setup-steps-google-offline: no network says nothing of his sign-in", () => {

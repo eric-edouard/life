@@ -87,9 +87,9 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 | C50 | Saved audio reaches the computer by itself, resumes, never twice | `Kit/Upload/{Uploader,Driver}.swift` | `PUT .../speech/{firstPage}`, `/timeline`, or `PUT .../pages/{firstPage}` | present for Omi pages | `Uploader.kt` | S1 |
 | C51 | Works away from home with no setup, over the encrypted Mac link | `Kit/MacLink` | all | **missing**: HTTPS and Tailscale only | `computer.iroh:iroh-android` | |
 | C52 | New transcripts and edits show up without a refresh | `SyncStore.swift` | `GET /changes` long poll | missing | Long poll in front, push behind | S2 |
-| C53 | Uploads when the network returns, on opening, and in the background | `SyncStore.swift`, `Kit/BackgroundWork/BackgroundBudget.swift` | | partial: service cycle | Network callback, WorkManager as a safety net | |
+| C53 | Uploads when the network returns, on opening, and in the background | `SyncStore.swift`, `Kit/BackgroundWork/BackgroundBudget.swift` | | present: `UploadWorker`, while sync is on | Network callback, WorkManager as a safety net | |
 | C54 | Edits made offline are kept and sent later | `Kit/Library`, `SyncStore.swift` | several | missing | Room or file outbox | |
-| C55 | Says once when the computer stopped answering for 2 min, and once when it is back | `Kit/ServerAPI/MacReach.swift` | | missing | Notification from the service | |
+| C55 | Says once when the computer stopped answering for 2 min, and once when it is back | `Kit/ServerAPI/MacReach.swift` | | present while sync is on; a proxy’s 502, 503, 504 and 530 count as silent | Notification from the service | |
 | C56 | Pairing removed on the computer: says to pair again | `SyncStore.swift` | 401 | partial | Same | |
 | C57 | A request begun under an old pairing never finishes under a new one; audio still waiting goes to the computer paired now | `Kit/ServerAPI` fence, `PairingFenceTests` | | present: each upload keeps the pairing it began with (`Uploader`) | Same | |
 | C58 | Raw backup on Wi-Fi or power, with "Back up now" | `Kit/Upload/Uploader+Backup.swift` | `PUT /backup/packs`, `/backup/source-db` | partial: raw pages already are the full copy | Show the state. No second copy needed | S3 |
