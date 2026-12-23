@@ -54,6 +54,12 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="life" android:host="open" />
             </intent-filter>
+            <!-- Text and links shared from another app: they land in the thread's field, unsent (`App.share`). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
         <service android:name=".pendant.SyncService" android:exported="false"
@@ -65,6 +71,14 @@
                 <action android:name="android.companion.CompanionDeviceService" />
             </intent-filter>
         </service>
+
+        <!-- The pendant on the home screen. -->
+        <receiver android:name=".pendant.PendantWidget" android:exported="false" android:label="Pendant">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/pendant_widget" />
+        </receiver>
 
         <!-- Starts sync again after a reboot or an update of the app, only when the owner left it on (`PendantStore.isSyncOn`). -->
         <receiver android:name=".pendant.BootReceiver" android:exported="true">

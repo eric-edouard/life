@@ -26,7 +26,7 @@ class FakeLife : AutoCloseable {
     /** Each `/mcp` body received, in order. */
     val bodies: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
-    /** What a tool answers (its text); `mcp` replaces the whole exchange. */
+    /** What a tool answers (its text), or a poll of an event (its result); `mcp` replaces the whole exchange. */
     var answer: (tool: String) -> String = { """{"ok":true}""" }
     var mcp: ((HttpExchange, String) -> Unit)? = null
     var token: ((HttpExchange, Map<String, String>) -> Unit)? = null
@@ -87,6 +87,9 @@ class FakeLife : AutoCloseable {
             val body = it.requestBody.readBytes().decodeToString().also(bodies::add)
             mcp?.let { custom -> return@createContext custom(it, body) }
             val params = Json.parseToJsonElement(body).jsonObject["params"]!!.jsonObject
+            if (it.requestHeaders.getFirst("mcp-method") == "events/poll") {
+                return@createContext it.answer(200, """{"jsonrpc":"2.0","id":1,"result":${answer(params["name"]!!.jsonPrimitive.content)}}""")
+            }
             val text = Json.encodeToString(answer(params["name"]!!.jsonPrimitive.content))
             val result = """{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":$text}]}}"""
             val token = params["_meta"]!!.jsonObject["progressToken"]?.jsonPrimitive?.content

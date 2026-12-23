@@ -1,7 +1,7 @@
 # apps/android
 
 The Android app: Life's phone, chat first. Two tabs once paired: Life (his thread: read, ask, open a card, with
-one line at the top while something Life needs is broken) and Messaging (not built yet, and it says so), with the pendant and Settings one tap
+one line at the top while something Life needs is broken) and Messaging (his chats, read only: nothing is sent or marked read from here yet), with the pendant and Settings one tap
 from each. Under it, it drains an Omi over Bluetooth, keeps each record on disk and
 sends it raw to the voice server, which decides what is speech and what gets transcribed (`docs/voice/sync.md`, "Raw pages
 from a thin phone"). Kotlin, Jetpack Compose, Android 13 (API 33) and later.
@@ -29,7 +29,7 @@ and only `release/try.sh`, on the run's emulator, shows a missing one. Its versi
 One package per feature under `com.ericedouard.life`, so a feature is added as files, not as edits to shared ones:
 
 - `<feature>/`: its `…Route.kt` (its pages, wired to `App`), its screen, its model, its `…Store.kt`. Today `thread`, `cards`,
-  `messaging`, `onboarding`, `evidence` (what a `life:` ref names, in Life's words), `pairing`, `pendant` (with what drains
+  `messaging`, `onboarding`, `evidence` (what a `life:` ref names, in Life's words), `share` (what another app shared), `pairing`, `pendant` (with what drains
   and uploads its records) and `settings`. `Pairing.kt` stands beside `Store`, in no package of its own.
 - `answers/` decides what is sent in his name, and draws nothing: a card's shapes and rules, its answer, the queue, its words.
   Every screen and notification answers through `Answers` (`Store.answers`), the only caller of `answerRequestForOwner`.
@@ -63,6 +63,15 @@ more case of `App.openRef`.
   counts as silent. With sync off nothing watches, and what was told is forgotten.
 - `ReadCache` keeps the last answer of a read worth showing before Life answers (the thread, the look), per pairing: another
   pairing's is never read and goes as the pairing does. A pairing unread drops nothing. What waits to be sent never goes there.
+- His chats stay in memory only (`messaging/Chats`): no chat goes into `ReadCache` without a line in `SECURITY.md`. A changed list
+  has a new version, and then every page shown is read again and swapped at once. The tab's count is Life's own.
+  While Messaging is in front one held `events/poll` of `chat.changed` says when to read (`Chats.follow`): its cursor is asked before the list and kept only
+  once the list was read. Elsewhere the list is read once a minute. Nobody says when typing stops, so it ends after 15 seconds.
+- An open chat (`messaging/ChatPageModel`) keeps every page read; a change reads its newest page whole and folds it in, and with nothing in
+  common that page stands alone, so there is never a hole. Opening one marks nothing read. Its list counts from the foot (`reverseLayout`, keyed by
+  message), so older messages move nothing; only his finger, a jump, or a new message while he is at the newest does.
+- A failed read is asked again only by a tap, a wait or a successful read: never by a layout change it caused itself. A poll waits 0 only while something is owed.
+- A face is `ui/Face`; a network's mark comes from `assets/marks/networks`, packed as the app's assets.
 - The look follows his design catalog (`Design`, checked against the iPhone's `design-basics.json`) and the brand
   (`Brand`, checked against `assets/brand/tokens.css`); colours are never Material's own.
 - Every icon button has a spoken name, every heading is one, a gesture has a spoken action too, and what stands side by
@@ -97,9 +106,9 @@ more case of `App.openRef`.
 - `connection/` asks each half whether it works (`ConnectionCheck`: his thread, the voice server's `/switches`) as Settings'
   Connection opens and on Check now, line by line; the first line that failed is the last one shown.
 - `connector/` is Life's connector client, ported from the iPhone's `LifeConnector`: `LifeOAuth` (discovery,
-  registration, PKCE, the pairing code as the approval, refresh), `MCPClient` (JSON-RPC tool calls over POST, JSON
+  registration, PKCE, the pairing code as the approval, refresh), `MCPClient` (JSON-RPC tool calls and `events/poll` over POST, JSON
   or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` with its `…API.kt` files (the one place tool names appear: `read_life_conversation`,
-  `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`, `read_integrations`, `mint_pairing_code`, `open_mac_setup_step`, `sleep_host`, `change_design`, `read_hey_life_readiness`, `read_design_catalog`, `fetch`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
+  `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`, `read_integrations`, `mint_pairing_code`, `read_chat_list`, `read_messaging_chat_page`, `read_message_versions`, `read_people_and_organization_pictures`, `open_mac_setup_step`, `sleep_host`, `change_design`, `read_hey_life_readiness`, `read_design_catalog`, `fetch`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
   `ConnectorTest` runs the sign-in and calls against a made-up Life on the loopback.
 - `answers/` ports the iPhone's `LifeActions`, `ActionRuns`, `AnswerRoute`, `AnswerTaps`, `QueuedAnswers` and the rules of
   `RequestForOwner` and `Need`; its tests are the iPhone's cases, on the same fixtures. Change both or say why not.
@@ -118,6 +127,7 @@ more case of `App.openRef`.
   is always the list's last item: what stands under it is drawn inside it. A row never changes for what comes in above it: the gap
   and the day over the next row are drawn under it.
 - In a field each key keeps its own place, and what fills the field never moves one under his finger: a second tap never sends or stops.
+- What another app shares goes through `App.share` to `SharedInbox`, on disk, then into the thread's field, unsent: not over setup, nor while a pairing link is on its page (`canTakeShares`), for "Try again" there empties every field. A share is removed only once the field's words are on disk.
 - `FieldWords` holds the words not sent of every Ask Life field, on disk as he leaves the app and as he sends. `PhoneNotes` tells Life the page he
   opened and a permission that changed, with his next words only.
 - An answer that may have gone offers Check (`Answers.checked`): Life's read showing the card open with no answer held settles it,
@@ -198,6 +208,7 @@ more case of `App.openRef`.
 - `PendantStatus` holds facts, `PendantReading` turns them into one line and the problems (the iPhone's `CaptureCondition`), `PendantSheet` draws them. A new problem is
   one case of `PendantProblem`, with what it means, what to do and its fix. Neither the page nor an alert says what only the pendant knows: that it records, or keeps what it recorded. While the page is in front, a held link is copied every 10 seconds (30 in battery saver);
   an Omi that is let go of is never connected to more often, unless he taps Sync now (`NextCopy`).
+- `PendantWidget` is the pendant on the home screen: `PendantGlance` shortens the same reading. The app draws it as that changes; the launcher reads resources alone, so its colours are a tested copy of `Brand`'s.
 - `SyncSwitch.access` is Nearby devices for the page and setup alike: refused once, Android still asks; refused for good, or taken back with sync on, only its Settings help (`NearbyAccess`).
 - `SyncService.start` is the one way in, from the app in front, `BootReceiver` (a reboot, an update) and `PendantPresence` (Android sees the paired Omi in range,
   even after it ended the app; its scan takes an address for a public one, an Omi's is random: not proved to see it). `UploadWorker` sends the outbox, whether or not the service lives.

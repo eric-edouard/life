@@ -24,7 +24,7 @@ internal val clock12 = HisClock(ZoneOffset.UTC, is24Hour = false)
 internal class MemoryRecords : AnswerRecords {
     val held = mutableMapOf<String, String>()
     override fun read(name: String) = held[name]
-    override fun write(name: String, text: String) { held[name] = text }
+    override fun write(name: String, text: String) = true.also { held[name] = text }
 }
 
 /** A Life whose answers a test scripts, each one hearing how to report progress. */

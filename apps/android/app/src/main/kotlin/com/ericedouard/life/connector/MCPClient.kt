@@ -1,6 +1,7 @@
 package com.ericedouard.life.connector
 
 import com.ericedouard.life.MacLinkAddress
+import com.ericedouard.life.maclink.HeldAnswer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -10,6 +11,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
@@ -72,18 +74,31 @@ class MCPClient(
         answerKey: String? = null,
         isChange: Boolean = answerKey != null,
         onProgress: ((String) -> Unit)? = null,
+    ): String {
+        val progressToken = onProgress?.let { UUID.randomUUID().toString() }
+        // A read gives up after its silence; a call with progress after an idle stretch: its progress keeps it alive.
+        val silence = if (onProgress == null) READ_TIMEOUT_SECONDS * 1000 else actionIdleMillis
+        return post(pairingId, envelope(tool, arguments, progressToken, answerKey), tool, silence, progressToken, isTap = answerKey != null, isChange, onProgress)
+    }
+
+    /** One `events/poll` of event `name` past `cursor` (null: from now), its result as JSON: at once on news, else once
+     * `waitMillis` passed (0: at once either way). A quiet poll is no sleeping computer, so its silence may last as long. */
+    suspend fun poll(pairingId: String, name: String, cursor: String?, waitMillis: Long): String =
+        post(pairingId, pollEnvelope(name, cursor, waitMillis), tool = null, silenceMillis = waitMillis + POLL_MARGIN_MILLIS)
+
+    /** The one request path to `/mcp`: `tool` null for a poll. */
+    private suspend fun post(
+        pairingId: String, body: String, tool: String?, silenceMillis: Long, progressToken: String? = null, isTap: Boolean = false,
+        isChange: Boolean = false, onProgress: ((String) -> Unit)? = null,
     ): String = withContext(Dispatchers.IO) {
         failingAsLifeError {
-            val progressToken = onProgress?.let { UUID.randomUUID().toString() }
-            val body = envelope(tool, arguments, progressToken, answerKey)
             val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
             var bearer = bearer(pairingId, rejected = null)
             // Whether Life may have the call: once its first byte is written, no answer is no proof that a tap of his did not run.
             var hasGone = false
-            // A read gives up after its silence; a call with progress after an idle stretch: its progress keeps it alive.
             val client = http(pairing.macLink).newBuilder()
                 .callTimeout(0, TimeUnit.SECONDS)
-                .readTimeout(if (onProgress == null) READ_TIMEOUT_SECONDS * 1000 else actionIdleMillis, TimeUnit.MILLISECONDS)
+                .readTimeout(silenceMillis, TimeUnit.MILLISECONDS)
                 .eventListener(object : EventListener() {
                     override fun requestHeadersStart(call: Call) { hasGone = true }
                 })
@@ -95,8 +110,8 @@ class MCPClient(
                     .header("authorization", "Bearer $bearer")
                     .header("accept", "application/json, text/event-stream")
                     .header("mcp-protocol-version", PROTOCOL_VERSION)
-                    .header("mcp-method", "tools/call")
-                    .header("mcp-name", tool)
+                    .header("mcp-method", if (tool == null) "events/poll" else "tools/call")
+                    .apply { if (tool != null) header("mcp-name", tool) else tag(HeldAnswer::class.java, HeldAnswer) }
                     .build()
                 val exchange = {
                     val response = try {
@@ -104,9 +119,9 @@ class MCPClient(
                     } catch (e: IOException) {
                         // A phone the computer refused ran nothing, though its first bytes may have left before the refusal came.
                         val known = LifeError.of(e)
-                        throw if (hasGone && isChange && known != LifeError.UnknownPhone) cut(e, isTap = answerKey != null) else known
+                        throw if (hasGone && isChange && known != LifeError.UnknownPhone) cut(e, isTap) else known
                     }
-                    response.use { read(it, progressToken, isTap = answerKey != null, onProgress) }
+                    response.use { read(it, progressToken, isTap, onProgress) }
                 }
                 // A read ends with the screen that asked; a tap of his or a change goes on, so it is never cut half sent.
                 val result = if (isChange) exchange() else try {
@@ -194,6 +209,8 @@ class MCPClient(
         /** His computer answered, but gave no new token. Never that nothing was sent: an earlier try may have gone. */
         const val NOT_SIGNED_IN = "Life could not sign this phone in just now."
         private const val MARGIN_MILLIS = 60_000L
+        /** How long past its wait a held poll may take before the computer counts as out of reach. */
+        private const val POLL_MARGIN_MILLIS = 15_000L
         private val json = Json { ignoreUnknownKeys = true }
 
         fun envelope(tool: String, arguments: JsonObject, progressToken: String?, answerKey: String?): String =
@@ -205,19 +222,37 @@ class MCPClient(
                     put("name", tool)
                     put("arguments", arguments)
                     putJsonObject("_meta") {
-                        putJsonObject("io.modelcontextprotocol/clientCapabilities") {}
-                        putJsonObject("io.modelcontextprotocol/clientInfo") {
-                            put("name", "Life for Android")
-                            put("version", "1")
-                        }
-                        put("io.modelcontextprotocol/protocolVersion", PROTOCOL_VERSION)
+                        client()
                         progressToken?.let { put("progressToken", it) }
                         answerKey?.let { put("life/answerKey", it) }
                     }
                 }
             }.toString()
 
-        /** One JSON-RPC message: a progress of ours goes to `onProgress`; the result gives the tool's text. Null: neither. */
+        private fun pollEnvelope(name: String, cursor: String?, waitMillis: Long): String = buildJsonObject {
+            put("jsonrpc", "2.0")
+            put("id", 1)
+            put("method", "events/poll")
+            putJsonObject("params") {
+                put("name", name)
+                putJsonObject("arguments") {}
+                cursor?.let { put("cursor", it) }
+                if (waitMillis > 0) put("wait", waitMillis)
+                putJsonObject("_meta") { client() }
+            }
+        }.toString()
+
+        private fun JsonObjectBuilder.client() {
+            putJsonObject("io.modelcontextprotocol/clientCapabilities") {}
+            putJsonObject("io.modelcontextprotocol/clientInfo") {
+                put("name", "Life for Android")
+                put("version", "1")
+            }
+            put("io.modelcontextprotocol/protocolVersion", PROTOCOL_VERSION)
+        }
+
+        /** One JSON-RPC message: a progress of ours goes to `onProgress`; the result gives the tool's text, or a
+         * poll's answer whole. Null: neither. */
         fun message(text: String, progressToken: String?, onProgress: ((String) -> Unit)?): String? = failingAsLifeError {
             val message = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
                 ?: throw LifeError.Failed("Life's answer is not JSON-RPC.")
@@ -234,6 +269,7 @@ class MCPClient(
             }
             val result = message["result"] as? JsonObject ?: return null
             if (message["id"]?.jsonPrimitive?.intOrNull != 1) return null
+            if ("events" in result) return result.toString()
             val content = result["content"]?.jsonArray?.firstOrNull() as? JsonObject
             val text = content?.get("text")?.jsonPrimitive?.contentOrNull ?: return null
             if (result["isError"]?.jsonPrimitive?.booleanOrNull == true) {

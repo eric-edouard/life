@@ -1,6 +1,7 @@
 package com.ericedouard.life
 
 import android.app.Application
+import android.content.Intent
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.getValue
@@ -9,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
@@ -17,6 +19,8 @@ import com.ericedouard.life.connector.readDesignCatalog
 import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.evidence.EvidenceReads
 import com.ericedouard.life.maclink.AppMacLink
+import com.ericedouard.life.messaging.ChatPage
+import com.ericedouard.life.messaging.Chats
 import com.ericedouard.life.onboarding.Setup
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingModel
@@ -31,6 +35,8 @@ import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsPage
 import com.ericedouard.life.settings.SleptComputer
 import com.ericedouard.life.settings.openSettings
+import com.ericedouard.life.share.Shared
+import com.ericedouard.life.share.canTakeShares
 import com.ericedouard.life.shell.LifeRef
 import com.ericedouard.life.shell.LinkAction
 import com.ericedouard.life.shell.Page
@@ -40,6 +46,7 @@ import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.shell.WaitingLink
 import com.ericedouard.life.thread.EntryToShow
 import com.ericedouard.life.thread.FieldWords
+import com.ericedouard.life.thread.Jump
 import com.ericedouard.life.thread.NotificationsStep
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.thread.ThreadModel
@@ -51,6 +58,7 @@ import com.ericedouard.life.update.LaterVersion
 import com.ericedouard.life.update.installedVersion
 import com.ericedouard.life.voice.OwnerVoice
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -92,6 +100,31 @@ class App(application: Application) : AndroidViewModel(application) {
         wantsField = true
     }
 
+    /** What another app shared goes to the thread's field, for him to read, change and send. */
+    fun share(intent: Intent) {
+        val shared = Shared.of(intent)
+        if (shared.words != null && !store.shares.add(shared.words)) return sayNotKept()
+        shared.leftOut?.let { toasts.post(Toast(it, tone = Toast.Tone.Problem)) }
+        if (shared.words == null) return
+        setup.makeWay()
+        if (!canTakeShares) return toasts.say("What you shared waits in the Life chat")
+        pages.closeAll(Tab.Life)
+        thread.go(Jump.Target.Bottom)
+        takeShares()
+        wantsField = true
+    }
+
+    private fun sayNotKept() {
+        val isFull = getApplication<Application>().filesDir.usableSpace < FULL_BYTES
+        toasts.post(Toast(if (isFull) "This phone is full." else "Life couldn’t save it.", tone = Toast.Tone.Problem))
+    }
+
+    private val canTakeShares get() = canTakeShares(store.pairing.status.value, setup.record.isOpen, pairing.offer)
+
+    private fun takeShares() {
+        if (canTakeShares) store.shares.moveTo(draft(""), fields::keep)
+    }
+
     /** His next words answer this answer of Life's; the words already in the field stay. */
     fun reply(entry: ThreadEntry) {
         thread.replyingTo = entry
@@ -126,6 +159,7 @@ class App(application: Application) : AndroidViewModel(application) {
     private val waitingLink = WaitingLink()
 
     val evidence = EvidenceReads(store::api)
+    val chats = Chats(store::api) { store.settings.phone.value.messagingRows == PhoneSettings.MessagingRows.Person }
     val laterVersion = LaterVersion(installedVersion(application), store::api)
 
     /** The entry a link asked for: the thread shows it once it holds it. */
@@ -148,6 +182,9 @@ class App(application: Application) : AndroidViewModel(application) {
         // Said on another phone, or in Settings.
         viewModelScope.launch {
             store.settings.phone.map { it.hasNoPendant }.distinctUntilChanged().collect { it?.let(setup::setNoPendant) }
+        }
+        viewModelScope.launch {
+            combine(store.pairing.status, snapshotFlow { setup.record.isOpen to pairing.offer }) { _, _ -> }.collect { takeShares() }
         }
         viewModelScope.launch { store.pairing.status.collect { status -> waitingLink.due(status, pairing.isUnderWay)?.let(::openLink) } }
         // A link nobody said yes to goes as its page closes. One he did goes on, and says how it ended.
@@ -198,6 +235,7 @@ class App(application: Application) : AndroidViewModel(application) {
         toasts.clear()
         fields.clear()
         evidence.words.clear()
+        chats.forget()
         entryToShow = null
         design = Design.builtIn
         laterVersion.forget()
@@ -303,7 +341,8 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** A `life:` ref tapped in Life's words, or linked. A kind with a page of its own is one more case here. */
     fun openRef(ref: String) {
-        pages.open(if (LifeRef.of(ref).kind == "requestForOwner") CardPage(ref) else EvidencePage(ref))
+        val kind = LifeRef.of(ref).kind
+        pages.open(if (kind == "requestForOwner") CardPage(ref) else if (kind == "chat") ChatPage(ChatTarget(chat = ref), name = null) else EvidencePage(ref))
     }
 
     private fun open(screen: ScreenLink) = when (screen) {
@@ -321,5 +360,6 @@ class App(application: Application) : AndroidViewModel(application) {
 
     private companion object {
         const val DESIGN = "design"
+        const val FULL_BYTES = 1L shl 20
     }
 }

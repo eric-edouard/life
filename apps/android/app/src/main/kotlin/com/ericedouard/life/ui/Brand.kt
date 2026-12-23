@@ -24,10 +24,16 @@ class Brand(dark: Boolean) {
     val ai = Color(if (dark) 0xFF9AA8EC else 0xFF33468F)
     val ok = Color(if (dark) 0xFF78B88A else 0xFF2C7A4B)
 
+    /** A face's hue, for someone with no picture (`--face-*`, in their order). */
+    val faces = if (dark) DARK_FACES else LIGHT_FACES
+
     /** Cream at a strength: his bubble and quiet pills (`--tint`). */
     val tint = ink.copy(alpha = 0.10f)
 
     companion object {
+        private val LIGHT_FACES = listOf(0xFFA3345E, 0xFF8F5510, 0xFF7A5A24, 0xFF3F6B35, 0xFF126E66, 0xFF1F5F8B, 0xFF6A3BA6, 0xFF555963).map { Color(it) }
+        private val DARK_FACES = listOf(0xFFEE8FB1, 0xFFF2AD5B, 0xFFE3C48F, 0xFFA7CF96, 0xFF6CD0C4, 0xFF86C5F0, 0xFFC59BF0, 0xFFC4C7CF).map { Color(it) }
+
         val control = 12.dp
         val block = 18.dp
         val panel = 22.dp

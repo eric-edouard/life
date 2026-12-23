@@ -44,6 +44,18 @@ tap() { # <words on a button>
   fail "No \"$1\" on screen"
 }
 
+# Gone only when several reads in a row miss its process: one can come back empty, and a child the app just forked carries
+# its name too, so the answer can hold two.
+is_gone() {
+  local pids
+  for _ in 1 2 3; do
+    pids=$(adb shell pidof "$app" || true)
+    [ "$pids" = "$pid" ] || echo "Life is process $pid, the phone says \"$pids\""
+    [[ " $pids " != *" $pid "* ]] || return 1
+    sleep 1
+  done
+}
+
 [ -n "$pid" ] || fail "The app did not start"
 tap "Pair this phone"
 again=0
@@ -51,7 +63,7 @@ dialed=
 for _ in $(seq 45); do
   adb logcat -d > "$log"
   [ -z "$("$crashes" "$pid" < "$log")" ] || fail "The app crashed"
-  [ "$(adb shell pidof "$app" || true)" = "$pid" ] || fail "The app is gone"
+  ! is_gone || fail "The app is gone"
   if grep -q "MacLink *: not reached in" "$log"; then
     dialed=yes
     break
