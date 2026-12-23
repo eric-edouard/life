@@ -575,6 +575,8 @@ public final class Setup {
         inSourceFlow = step == .sources
         if let step { keep(step) }
         if step == .voice { voice.enter() } else { voice.stop() }
+        // The window is kept once closed, its page too: still on the last phone, it has no code and no way on.
+        if step == .pair, paired { enterPair() }
     }
 
     /// The answer's tap: the next step, kept, so a Quit & Reopen comes back to it.

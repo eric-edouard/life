@@ -217,6 +217,25 @@ struct SetupReplayGateway: WebAddressGateway {
         #expect(setup.backupKey == "MADE-UP-KEY" && !setup.isKeyUnread && !setup.isKeyReadFailed)
     }
 
+    @Test(
+        "setup-pair-again: Pair an app after a phone paired in this same setup shows a new code, never the last phone")
+    func pairPageOpensAfresh() async throws {
+        let replay = try Replay()
+        replay.replies["pair --link"] = (0, "https://example.test/pair?code=ABC123\n", "")
+        let setup = replay.setup(step: .pair)
+        defer { replay.supervisor.stop(); setup.pause() }
+        await setup.refresh()
+        setup.enterPair()
+        try await eventually { setup.pairingCode == "ABC123" }
+        replay.info = try answer(paired: true, wanted: [])
+        await setup.refresh()
+        #expect(setup.pairMode == .paired && setup.closingState == .connected && setup.pairingCode.isEmpty)
+
+        setup.openPage("pair")
+        #expect(setup.step == .pair && setup.pairMode == .app && setup.closingState == nil)
+        try await eventually { setup.pairingCode == "ABC123" }
+    }
+
     @Test("setup-backup-key-hung: a key read that hangs is ended at its limit, said, and asked for again")
     func hungKeyReadEnds() async throws {
         let replay = try Replay()
