@@ -97,7 +97,9 @@ extension LifeStore {
         case .party(let party)?:
             let picture = party.picture?.id
             let isHere = picture.map { FileManager.default.fileExists(atPath: HomeGlance.picture($0).path()) } ?? false
-            return .init(name: party.name, pictureID: isHere ? picture : nil, network: channel)
+            return .init(
+                name: party.name, isOrganization: party.kind == .organization, pictureID: isHere ? picture : nil,
+                network: channel)
         case .network(let network)?: return .init(network: network)
         default: break
         }

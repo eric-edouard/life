@@ -22,13 +22,20 @@ public struct HomeGlance: Codable, Sendable, Equatable {
         /// What stands for it: a person's face with the app the draft goes through, else that app, else an icon.
         public struct Face: Codable, Sendable, Equatable {
             public let name: String?
+            /// An organization's picture is a rounded square, anyone else's round.
+            public let isOrganization: Bool
             /// Only while the picture is on this phone.
             public let pictureID: String?
             public let network: String?
             public let icon: String?
 
-            public init(name: String? = nil, pictureID: String? = nil, network: String? = nil, icon: String? = nil) {
-                (self.name, self.pictureID, self.network, self.icon) = (name, pictureID, network, icon)
+            public init(
+                name: String? = nil, isOrganization: Bool = false, pictureID: String? = nil, network: String? = nil,
+                icon: String? = nil
+            ) {
+                (self.name, self.isOrganization, self.pictureID, self.network, self.icon) = (
+                    name, isOrganization, pictureID, network, icon
+                )
             }
         }
 

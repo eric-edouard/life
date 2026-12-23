@@ -464,16 +464,18 @@ private struct HomeFace: View {
 
     var body: some View {
         if let name = face.name {
-            Face(name: name, pictureID: face.pictureID, size: size)
-                .overlay(alignment: .bottomTrailing) {
-                    if let badge, let network = face.network {
-                        // On a disc of the page's ground, as a chat's row; one tint would fill that disc.
-                        NetworkMark(network: network, size: badge).padding(Metrics.Spacing.optical)
-                            .background(mode == .accented ? Color.clear : Palette.bg, in: .circle)
-                            .offset(x: Metrics.Spacing.xs, y: Metrics.Spacing.optical)
-                    }
+            Face(
+                name: name, kind: face.isOrganization ? .organization : nil, pictureID: face.pictureID, size: size
+            )
+            .overlay(alignment: .bottomTrailing) {
+                if let badge, let network = face.network {
+                    // On a disc of the page's ground, as a chat's row; one tint would fill that disc.
+                    NetworkMark(network: network, size: badge).padding(Metrics.Spacing.optical)
+                        .background(mode == .accented ? Color.clear : Palette.bg, in: .circle)
+                        .offset(x: Metrics.Spacing.xs, y: Metrics.Spacing.optical)
                 }
-                .privacySensitive()
+            }
+            .privacySensitive()
         } else {
             mark.frame(width: size, height: size).background(Palette.tint, in: .circle).accessibilityHidden(true)
         }
