@@ -1,5 +1,6 @@
 // What Life changes in Floorplan's viewer: its words, and how it lays out a view.
 // Each change replaces exact text of the viewer. The build stops when Floorplan changed that text.
+import { GROUPS, PLACES } from "./how.mjs";
 
 // Boxes that serve every other part of a view: their lines would cross all the others, so they stand in a row below.
 // Opening one shows its connections. `hideUses` leaves out what the box uses outside: the front page shows it.
@@ -27,7 +28,84 @@ const rows = `  // Boxes without a line stand in rows under the others, from the
   return graph;
 }`;
 
+// Product and How it works open with titled columns. A Product card also lists what is inside it.
+const COLUMNS = {
+  product: [
+    { label: "Information", pages: ["capture", "memory"] },
+    { label: "Conversation", pages: ["ask", "messaging"] },
+    { label: "Work", pages: ["commitments", "agents"] },
+    { label: "Control", pages: ["decisions", "autonomy", "privacy"] },
+    { label: "Computer", pages: ["remote", "system"] },
+  ],
+  how: GROUPS,
+};
+const front = `async function layout(view) {
+  if (view.container === 'root') {
+    const children = [], heads = [];
+    let left = 40, bottom = 0;
+    for (const group of FRONT.groups) {
+      const own = view.visible.filter((id) => group.pages.includes(id.slice(2)));
+      if (!own.length) continue;
+      const [width, base] = SIZES.node;
+      let y = 70;
+      for (const id of own) {
+        const height = base + cardExtraH(id);
+        children.push({ id, x: left, y, width, height });
+        y += height + 20;
+      }
+      heads.push({ x: left, width, label: group.label });
+      bottom = Math.max(bottom, y);
+      left += width + 44;
+    }
+    return { id: 'g', children, edges: [], heads, width: left, height: bottom + 20 };
+  }`;
+const headings = `function drawColumns(g, view, res) {
+  for (const head of res.heads || []) {
+    const text = el('text', { x: head.x + 4, y: 44, style: 'text-anchor:start;font-size:15px;font-weight:600;fill:var(--text)' }, g);
+    text.textContent = head.label;
+  }`;
+const labels = `    for (const lab of re.labels || []) {
+      const g = el('g', { class: 'line-label' }, gFx);
+      el('rect', { x: lab.x, y: lab.y, width: lab.width, height: lab.height, rx: 9, style: 'fill:var(--bg)' }, g);
+      el('text', { x: lab.x + lab.width / 2, y: lab.y + lab.height / 2 + .5, style: 'fill:var(--text-2);font:500 12px Inter,system-ui,sans-serif;text-anchor:middle;dominant-baseline:central' }, g).textContent = lab.text;
+    }
+`;
+const inside = `const insideOf = (i) => FRONT.inside && i.type === 'node' && !i.n.parent ? (kids.get('n:' + i.n.id) || []).filter((k) => k.startsWith('n:')).map((k) => info(k).name).join(' · ') : '';
+function cardExtraH(item) {`;
+const frontChanges = (map) => [
+  ["async function layout(view) {", `const FRONT = ${JSON.stringify({ groups: COLUMNS[map], inside: map === "product" })};\n${front}`],
+  ["function drawColumns(g, view, res) {", headings],
+  ["{ label: 'Apps people use', hint: 'what users and staff open', kinds: ['ui'] },", "...FRONT.groups.map((g) => ({ label: g.label, hint: '', kinds: [], pages: g.pages })),"],
+  ["const items = tops.filter((t) => g.kinds.includes(info(t).kind));", "const items = tops.filter((t) => g.pages?.includes(t.slice(2)));"],
+  ["function cardExtraH(item) {", inside],
+  ["size = sub ? plural(sub, 'module')", `size = sub ? plural(sub, '${map === "how" ? "step" : "feature"}')`],
+  ["return `<div class=\"card ${cls}\"", "if (i.type === 'node' && insideOf(i)) desc += `<div class=\"desc\" style=\"--lines:9;color:var(--text-3);font-size:12px;line-height:18px;margin-top:2px\">${h(insideOf(i))}</div>`;\n  return `<div class=\"card ${cls}\""],
+];
+// How it works: a page shows its steps in reading order, with labelled lines, and each card says where the step runs.
+const howChanges = () => {
+  const names = Object.fromEntries(Object.values(PLACES).map((place) => [place.kind, place.label]));
+  const place = "(i.n.parent ? PLACE[i.kind] : 'How it works')";
+  return [
+    ["const FOOT_H =", `const PLACE = ${JSON.stringify(names)};\nconst FOOT_H =`],
+    ["sources: [e.a], targets: [e.b] })),", "sources: [e.a], targets: [e.b], labels: [{ text: e.links[0].label, width: textW(e.links[0].label, 12) + 14, height: 18 }] })),"],
+    ["    const g = el('g', { class: `edge k-${e.k}`, style: `color:var(--k-${e.k})` }, gEdges);", `${labels}    const g = el('g', { class: \`edge k-\${e.k}\`, style: \`color:var(--k-\${e.k})\` }, gEdges);`],
+    ["'elk.layered.spacing.nodeNodeBetweenLayers': '130'", "'elk.edgeLabels.inline': 'true', 'elk.layered.wrapping.strategy': 'MULTI_EDGE', 'elk.layered.wrapping.additionalEdgeSpacing': '24', 'elk.aspectRatio': '1.7', 'elk.layered.spacing.nodeNodeBetweenLayers': '36'"],
+    ["if (i.type === 'node' && i.n.kind !== 'external') { const sub", "if (i.type === 'node' && i.n.parent) size = PLACE[i.n.kind];\n  else if (i.type === 'node') { const sub"],
+    ["i.type === 'node' ? i.kind.charAt(0).toUpperCase() + i.kind.slice(1)", `i.type === 'node' ? ${place}`],
+    ["const kind = i.type === 'node' ? i.kind : i.type === 'symbol' ? i.symKind : i.type === 'route' ? 'Endpoint'", `const kind = i.type === 'node' ? ${place} : i.type === 'symbol' ? i.symKind : i.type === 'route' ? 'Endpoint'`],
+    ["const kind = i.type === 'node' ? i.kind : i.type === 'route'", `const kind = i.type === 'node' ? ${place} : i.type === 'route'`],
+    ["text-transform: capitalize; }", "}"],
+    ["call: 'Calls', rpc: 'Calls'", "call: 'Next step', rpc: 'Calls'"],
+  ];
+};
+
 export const viewerChanges = (map) => [
+  ...(COLUMNS[map] ? frontChanges(map) : []),
+  ...(map === "how" ? howChanges() : []),
+  ...commonChanges(map).filter(([from]) => !(COLUMNS[map] && from.includes("label: 'Apps people use'")) && !(map === "how" && from.includes("'elk.layered.spacing.nodeNodeBetweenLayers'"))),
+];
+
+const commonChanges = (map) => [
   // Words: group headings as in NAMING.md, and no explanations of common words written for web shops.
   ["label: 'Apps people use', hint: 'what users and staff open'", "label: 'Apps', hint: ''"],
   ["label: 'Behind the scenes', hint: 'servers, background work, shared code'", `label: '${map === "product" ? "Capabilities" : "Programs"}', hint: ''`],
@@ -52,7 +130,7 @@ export const viewerChanges = (map) => [
   ["node: [300, 128]", "node: [256, 71]"],
   [
     "  return (cardFoot(item) ? FOOT_H : 0) +",
-    "  const lines = i.type === 'node' ? Math.min(5, Math.max(2, Math.ceil((textW(i.n.summary || '', 13, 400) * 1.1) / (w - 36)))) : 0;\n  return lines * 19 + (cardFoot(item) ? FOOT_H : 0) +",
+    "  const lines = i.type === 'node' ? Math.min(5, Math.max(2, Math.ceil((textW(i.n.summary || '', 13, 400) * 1.1) / (w - 36)))) : 0;\n  const list = typeof insideOf === 'function' && i.type === 'node' ? insideOf(i) : '';\n  return (list ? Math.ceil((textW(list, 12, 400) * 1.08) / (w - 36)) * 18 + 10 : 0) + lines * 19 + (cardFoot(item) ? FOOT_H : 0) +",
   ],
   ["desc = dsc(n.summary, 3);", "desc = dsc(n.summary, 5);"],
   ["k >= 0.42 && k < 0.65", "k >= 0.42 && k < 0.5"],
