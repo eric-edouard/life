@@ -11,7 +11,7 @@ import XCTest
 
     /// He reads older messages when it lands (`#3`): nothing under his eyes moves, and the arrow takes him to its end (`#4`).
     internal func testReadingOlderMessagesIsNeverPulledDown() {
-        relaunchAllAnswered()
+        relaunchAllAnswered(holdingTheRead: true)
         app.swipeDown(velocity: .fast)
         let arrow = app.buttons["Scroll to bottom"]
         appears(arrow, "the arrow, once he reads further up")
@@ -19,6 +19,7 @@ import XCTest
         let before = questionsInView()
         XCTAssertFalse(before.isEmpty, "older messages on the screen")
         XCTAssertFalse(answerEnd.exists, "before the read")
+        letSlowAnswersLand()
         poll("the read") { self.answerEnd.exists }
         Thread.sleep(forTimeInterval: 1)
         XCTAssertEqual(questionsInView(), before)
@@ -142,13 +143,14 @@ import XCTest
         return found
     }
 
-    private func relaunchAllAnswered() {
+    private func relaunchAllAnswered(holdingTheRead: Bool = false) {
         launch("LongAnswer")
         poll("the thread, all answered") { self.isInView(self.kept) }
         // The thread is written to disk just after it is drawn.
         Thread.sleep(forTimeInterval: 1)
         app.terminate()
         step(1)
+        if holdingTheRead { holdSlowAnswers() }
         launch("LongAnswer", reset: false)
         poll("the kept thread at its bottom") { self.isInView(self.kept) }
         XCTAssertFalse(answerEnd.exists, "the kept thread is drawn before the read")

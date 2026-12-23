@@ -15,6 +15,8 @@ struct ThreadView: View {
     /// Whole screens of turns drawn above the ones he sees.
     @State private var screensAbove = 0
     @State private var phase = ScrollPhase.idle
+    /// A jump to an entry is on its way: turns drawn above it meanwhile would leave it short of its entry.
+    @State private var isJumpingToEntry = false
     @State private var place = ThreadPlace()
     private nonisolated static let space = "thread"
     @State private var sentBubbleID: UUID?
@@ -347,7 +349,9 @@ struct ThreadView: View {
     /// Draws earlier turns before he meets the oldest one drawn: at rest, and in a fling that nears it first; never under
     /// his finger or during a jump. Those already read come first, then a page from his computer.
     private func showEarlierIfNeeded(_ lines: [ThreadTimeline.Line], before first: Int) {
-        guard viewportHeight > 0, phase != .interacting, phase != .animating, !thread.isLoadingEarlier else { return }
+        guard viewportHeight > 0, phase != .interacting, phase != .animating, !isJumpingToEntry,
+            !thread.isLoadingEarlier
+        else { return }
         guard screensAbove < (phase == .idle ? Self.screensReady : Self.screensMoving) else { return }
         if first > 0 {
             firstDrawnTurn = lines[max(0, first - Self.drawnTurns)].turnID
@@ -447,7 +451,8 @@ struct ThreadView: View {
             if thread.showsScrollToBottom != metrics.isScrolledFarUp {
                 thread.showsScrollToBottom = metrics.isScrolledFarUp
             }
-            scrollState.applyGeometry(isAtBottom: metrics.isAtBottom, isHisScroll: phase == .interacting || phase == .decelerating)
+            scrollState.applyGeometry(
+                isAtBottom: metrics.isAtBottom, isHisScroll: phase == .interacting || phase == .decelerating)
             thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
             showEarlierIfNeeded(lines, before: first)
         }
@@ -480,6 +485,7 @@ struct ThreadView: View {
         .onChange(of: lines.count) {
             if first > 0 { showEarlierIfNeeded(lines, before: first) }
         }
+        .onChange(of: isJumpingToEntry) { showEarlierIfNeeded(lines, before: first) }
         .onChange(of: door?.interviewAsks ?? 0, initial: true) { _, asks in
             if asks > 0 { thread.scroll.go(.bottom) }
         }
@@ -490,7 +496,7 @@ struct ThreadView: View {
             if jump.target == .bottom || jump.target == .firstMessage {
                 // A pinned turn gives up its room with the scroll, not in one cut.
                 Motion.animate(Motion.standard) { scrollState.applyJump(jump.target) }
-            } else {
+            } else if case .pin = jump.target {
                 scrollState.applyJump(jump.target)
             }
             thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
@@ -569,7 +575,15 @@ struct ThreadView: View {
             } catch {
                 return
             }
-            Motion.animate(Motion.standard) { position.scrollTo(id: id, anchor: .center) }
+            // Only now does he leave where he was: the turns drawn for this jump moved nothing on the screen.
+            scrollState.applyJump(.entry(id))
+            thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
+            isJumpingToEntry = true
+            Motion.animate(Motion.standard) {
+                position.scrollTo(id: id, anchor: .center)
+            } completion: {
+                isJumpingToEntry = false
+            }
             thread.scroll.clear(token)
         }
     }
