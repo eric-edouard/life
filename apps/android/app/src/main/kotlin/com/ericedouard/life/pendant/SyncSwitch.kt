@@ -156,7 +156,10 @@ class SyncSwitch(
             UploadWorker.start(activity, now = true)
             store.scope.launch(Dispatchers.IO) {
                 store.pendant.change { it.copy(queued = store.outbox.count, phoneFree = activity.filesDir.usableSpace) }
-                if (!SyncService.mayRun(activity)) store.pendantAlerts.phoneLetGo()
+                if (!SyncService.mayRun(activity)) {
+                    store.pendantAlerts.phoneLetGo()
+                    store.reach.forget()
+                }
                 store.pendantAlerts.phoneStorage(activity.filesDir.usableSpace)
                 if (store.outbox.hasRoom()) store.pendantAlerts.saved(true)
             }
