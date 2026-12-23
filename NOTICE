@@ -37,6 +37,10 @@ https://github.com/BasedHardware/omi, licensed under the MIT License:
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 
+The Android app uses ZXing's core (com.google.zxing:core,
+https://github.com/zxing/zxing), Copyright the ZXing authors, licensed under the
+Apache License 2.0 (licenses/Apache-2.0.txt), unchanged, to draw QR codes.
+
 The iPhone app links nRF Connect Device Manager (iOSMcuManagerLibrary,
 https://github.com/NordicSemiconductor/IOS-nRF-Connect-Device-Manager),
 Copyright Nordic Semiconductor ASA, licensed under the Apache License 2.0

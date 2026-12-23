@@ -6,6 +6,11 @@ import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.ui.qrSquares
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeReader
 import java.io.File
 import java.util.Collections
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -152,6 +157,19 @@ class NetworkSignInTest {
         settled()
         assertTrue((model.phase as NetworkSignIn.Phase.Failed).why.contains("newer Life app"))
         assertNull((model.phase as NetworkSignIn.Phase.Failed).wait)
+    }
+
+    @Test fun theQrCodeDrawnReadsAsWhatLifeSent() {
+        val said = "tg://login?token=refreshed"
+        val squares = qrSquares(said)!!
+        val read = QRCodeReader().decode(
+            BinaryBitmap(HybridBinarizer(RGBLuminanceSource(squares.width * 8, squares.height * 8, IntArray(squares.width * squares.height * 64) {
+                val (x, y) = it % (squares.width * 8) / 8 to it / (squares.width * 8) / 8
+                if (squares.get(x, y)) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
+            }))),
+        )
+        assertEquals(said, read.text)
+        assertNull("too long for one", qrSquares("x".repeat(5_000)))
     }
 
     @Test fun aSecretIsTakenForOne() {

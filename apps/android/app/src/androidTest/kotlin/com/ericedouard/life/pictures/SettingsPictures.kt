@@ -158,7 +158,7 @@ class SettingsPictures : Pictures() {
         see("Send read receipts")
     }
 
-    @Test fun networkSignIn() = at("settings-network-sign-in", "Signing in to a network", "What it asks, in its own words.", "messaging", Light, Dark, LargeText, life = { withNetworks("reconnect_messaging_network_step") }) {
+    @Test fun networkSignIn() = at("settings-network-sign-in", "Signing in to a network", "What it asks, in its own words, and another way to sign in.", "messaging", Light, Dark, LargeText, life = { withNetworks("reconnect_messaging_network_step") }) {
         tap("LINE")
         tap("Reconnect")
         see("Phone number")
@@ -168,6 +168,12 @@ class SettingsPictures : Pictures() {
         tap("LINE")
         tap("Reconnect")
         see("ABCD-EFGH")
+    }
+
+    @Test fun networkQr() = at("settings-network-qr", "Signing in to a network, a QR code", "The code another phone scans, black on white in dark mode too.", "messaging", Light, Dark, life = { withNetworks("network_sign_in_step_display") }) {
+        tap("LINE")
+        tap("Reconnect")
+        seeSpoken("LINE sign-in QR code")
     }
 
     private fun withNetworks() = withNetworks("reconnect_messaging_network_step")

@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -40,7 +41,9 @@ import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.CopyButton
 import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.QrCode
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.qrSquares
 import com.ericedouard.life.ui.title
 
 /** Signs in to one messaging network from this phone, one step after the other. Opening it, by his tap, starts it. */
@@ -134,7 +137,11 @@ private fun SignInField(field: SignInStep.Field, state: TextFieldState) {
 @Composable
 private fun Shown(app: App, display: SignInStep.Display, network: String, name: String) {
     val data = display.data?.takeIf { it.isNotEmpty() } ?: return
-    if (display.type == SignInStep.Display.Kind.Qr) return Said("This step shows a QR code, which isn’t on Android yet.", isProblem = true)
+    if (display.type == SignInStep.Display.Kind.Qr) {
+        val squares = remember(data) { qrSquares(data) }
+        return if (squares == null) Said("This QR code can’t be shown.", isProblem = true)
+        else QrCode(squares, "$name sign-in QR code", Modifier.inset.padding(vertical = 8.dp))
+    }
     val context = LocalContext.current
     Row(Modifier.fillMaxWidth().inset.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         SelectionContainer(Modifier.weight(1f)) { BasicText(data, style = title(Brand.current.ink).copy(fontFamily = Brand.mono)) }
@@ -156,7 +163,6 @@ private fun Context.opens(app: String): Boolean = try {
 
 @Composable
 private fun OtherWay(model: NetworkSignIn, step: SignInStep, isOff: Boolean) {
-    // This phone draws no QR code yet, so it doesn't offer that way.
-    val flow = step.fallbackFlow?.takeIf { it != "qr" } ?: return
+    val flow = step.fallbackFlow ?: return
     if (!isOff) Pill(otherWay(flow), primary = false, Modifier.inset.padding(vertical = 8.dp)) { model.start(flow) }
 }
