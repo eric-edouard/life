@@ -21,7 +21,7 @@ Pictures of the screens, for a person to look at: `gh workflow run android-pictu
 Add one with a `picture(name, screen, shows) { the taps to it }` test in a class of `Pictures` (`app/src/androidTest`, as `ShellPictures`); what Life answers is `MadeUpLife(mapOf(tool to json))`, else its shared fixture.
 
 The release build is minified (`app/proguard-rules.pro`): a class reached by name, reflection or native code needs a keep rule there,
-and only `release/try.sh`, on the run's emulator, shows a missing one. Its version is Life's (`LIFE_VERSION`), and only GitHub signs it
+and only `release/try.sh`, on the run's emulator, shows a missing one. `LIFE_FIREBASE_KEY` in the environment gives a build its pushes; without it there are none. Its version is Life's (`LIFE_VERSION`), and only GitHub signs it
 (`docs/releasing.md`, "The Android app").
 
 ## Where things go
@@ -262,8 +262,12 @@ more case of `App.openRef`.
   before the recordings (`Uploader`, again before each file) and copies a few times while his last words land on the pendant. A press
   that can't be sent holds no recording back. An Omi's taps go to their own listener (`GattLink.hear`), never among the ring's answers.
 - It takes one Bluetooth bond at a time: `BondLost` when this phone has none, `NoAnswer` when another device holds it.
-- Android gets no push yet (Life's pushes go through Apple). Every few minutes the service reads his thread and posts one
-  local notification per answer to his asks he was not told of (`Told`, `ToldStore`), never an agent's own notice, and one per card
+- `push/` receives Google's pushes, which hold a kind, a level and ids, never a word (`Push`; never log more). `PushWake` does what the
+  service does every few minutes: it reads his thread (`Store.tellNews`), which notifies what he was not told, so a push that comes twice or late tells nothing twice.
+  No answer in 8 s of Google's 10: the kind's fixed words stand in (`StandIns`), until a later read takes their place without a second sound. With his thread in front, that
+  reads and nothing is notified. `PushToken` is the one use of Firebase: no token before he is paired and lets Life notify, deleted when either
+  ends, before another computer gets one. Firebase starts nothing by itself (the manifest), and no other product of it is added.
+- The read posts one local notification per answer to his asks he was not told of (`Told`, `ToldStore`), never an agent's own notice, and one per card
   Life lets ring by its `pushLevel` (`CardsTold`: `none` is seen and never rings, no level is not decided yet and not seen). The screen in
   front tells too. A first look notifies nothing. What he was told belongs to the pairing, and pairing again takes the
   old one's notifications down. The app and the service share one connector client (`Store.api`): two refreshing apart
