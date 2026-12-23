@@ -36,7 +36,7 @@ const flowClass = (id: string) =>
   new RegExp(`class (${id}(?:[A-Z]\\w*)?Tests)\\b`).exec(
     readFileSync(join(IOS, "LifeE2E/Flows.swift"), "utf8")
   )?.[1] ?? id;
-// --watch <flow> (O7, or a class name): one visible simulator, animations on, a pause per step, recorded to
+// --watch <flow> (O7, or a class name): animations on, a pause per step, recorded to
 // docs/research/2026-11-26-ios-e2e/<flow>.mp4 (not committed).
 const parsed = parseScriptArgs({
   allowPositionals: true,
@@ -126,10 +126,9 @@ try {
   lap("simulators ready");
 
   if (flow) {
-    await execOk(["open", "-a", "Simulator"]);
     const video = join(
       IOS,
-      "../../../../docs/research/2026-11-26-ios-e2e",
+      "../../docs/research/2026-11-26-ios-e2e",
       `${flow}.mp4`
     );
     recording = recordVideo(visible, video);
