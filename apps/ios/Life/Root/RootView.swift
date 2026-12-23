@@ -256,7 +256,7 @@ struct RootView: View {
         }
         // A draft for the chat he is looking at lands on it: no banner says so again.
         .onAppear {
-            capture.notifier.isChatInFront = { [life, door] chat in
+            capture.notifier.isChatInFront = { [messaging, door] chat in
                 guard let front = door.chatInFront else { return false }
                 return front == chat || messaging.page(front).merges(chat)
             }
