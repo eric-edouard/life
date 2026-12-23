@@ -1,13 +1,17 @@
 name: Android
 run-name: "Android · ${{ github.ref_name }}"
 # The Android app's unit tests and debug build, on the runner's own JDK and Android SDK. Synthetic, secret-free, read-only.
-# It reads the shared fixtures and the voice server's contract, so a change there runs it too.
+# It reads the shared fixtures, the brand's look and the voice server's contract, so a change there runs it too.
 on:
   push:
     branches: [ main ]
     paths:
       - apps/android/**
       - fixtures/wire/**
+      - fixtures/design/**
+      - apps/server/src/wire/settings/setting-rows.json
+      - apps/ios/LifeWire/Sources/LifeWire/Resources/design-basics.json
+      - assets/brand/tokens.css
       - apps/voice-server/openapi.json
       - .github/workflows/android.yml
   workflow_dispatch: {}
@@ -17,7 +21,7 @@ permissions:
 
 concurrency:
   group: android-${{ github.ref }}
-  # A main run ends, so the commit that broke Android shows.
+  # A main run under way ends. Of the ones waiting GitHub keeps only the newest, so a failure may be an earlier commit's.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
