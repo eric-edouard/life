@@ -16,6 +16,7 @@ import {
   isAgentRepliesOn,
   requestedWorkSince,
 } from "../../core/settings";
+import { lap } from "../../core/trace";
 import type { ArrivalFacts } from "../../events/events";
 import type { MatterWake } from "../../host/matters/matter-waits";
 import { MATTER_WOKE, readMatterWakes } from "../../host/matters/matter-waits";
@@ -408,6 +409,7 @@ function loadArrivalNews(
     localDate(now.toISOString()),
   ];
   const unitList = o.units ?? readUnitDays([...new Set(days)]);
+  lap("units", unitList.length);
   const offerable = matters.filter(isFreshObserverNews);
   const start = initiativeSince();
   const items: { facts: ArrivalFacts; matter: MatterNow }[] = [];
@@ -587,6 +589,7 @@ export async function pollMatterWakes(
   const isOwnerHolding = o.isOwnerHolding ?? readIsOwnerHolding();
   const matterNow = o.matterNow ?? readMergedInto();
   const watchWakes = o.wakes ?? readMatterWakes(o.waitsCursorFile, now);
+  lap("matter_wakes", watchWakes.length);
   if (watchWakes.length > 0) {
     const people = await readPeopleNow();
     routeMatterWakes(agentService, watchWakes, {
@@ -595,6 +598,7 @@ export async function pollMatterWakes(
       matterNow,
       people,
     });
+    lap("route_matter_wakes", watchWakes.length);
   }
 
   const isRequestsOnly = requestedWorkSince() !== undefined;
@@ -604,6 +608,7 @@ export async function pollMatterWakes(
   }
   const since = new Date(now.getTime() - LOOK_BACK).toISOString();
   const people = await readPeopleNow();
+  lap("people");
   const route = {
     isOwnerHolding,
     matterFile: o.matterFile,
@@ -614,6 +619,7 @@ export async function pollMatterWakes(
     o.storedMatters ??
     readGateMatters(deletionsNow(), people.refOf, o.matterFile ?? MATTER_LOG)
   ).filter(isWakeable);
+  lap("matters", matters.length);
   // Requests-only lets through his standing asks alone: replies he asked drafted, and what a message under his `direct` serves.
   const arrivals =
     isRequestsOnly && !isReplyAsked
@@ -622,11 +628,14 @@ export async function pollMatterWakes(
   const items = isRequestsOnly
     ? arrivals.filter((x) => isAskedReplyOf(x.matter))
     : withSenders(arrivals, people);
+  lap("arrivals", items.length);
   const shown: MatterNow[] =
     items.length > 0
       ? routeArrivalNews(agentService, items, o.sources, now, route)
       : [];
+  lap("route_arrivals", items.length);
   const asks = readStandingNews(agentService.db, matters, people);
+  lap("standing_asks", asks.length);
   if (asks.length > 0) {
     const { queued } = routeMatterWakes(
       agentService,
@@ -637,6 +646,7 @@ export async function pollMatterWakes(
     shown.push(...matters.filter((m) => heard.has(m.id)));
   }
   recordMatterDelivered(shown, now.toISOString(), o.matterFile ?? MATTER_LOG);
+  lap("matters_delivered", shown.length);
 }
 
 /** Routes fresh arrival news through `routeMatterWakes`; marks only already-seen or actually-queued matters delivered so unclaimed evidence is retained. */
