@@ -911,10 +911,10 @@
     "ruling": "Clean v8 replacement (2026-12-15): retired worker-count agentCoverageOf and its REASONS table in favor of obligationsMissingNextStepOf."
   },
   {
-    "after": ["sha256:af1545f8a7406dba"],
+    "after": ["sha256:dd8db8dde636b324"],
     "before": ["sha256:733d26b1dbb9681b"],
     "key": "tool:apply_owner_instruction",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): the help says `direct` is also \"get on it whenever they ask\". The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): `understood`, how the model read his words, for him to check; `quiet` says it covers Life's notifications only."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): the help says `direct` is also \"get on it whenever they ask\". The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): `understood`, how the model read his words, for him to check; `quiet` says it covers Life's notifications only. plan/2026-12-22-quiet-attention.md, PR 3 (#4754): the help says a rule on what Life follows takes its topic as scope, never everything; help text only."
   },
   {
     "after": ["sha256:02c82ea52d0534e9"],

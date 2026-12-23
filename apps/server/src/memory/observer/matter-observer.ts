@@ -67,7 +67,7 @@ export const MAX_LOOKED_UP_MATTERS = 8;
  * words mention. One about everything says how Life acts, never what it follows.
  */
 const SHOWN_INSTRUCTION =
-  /^- \[(ins_[0-9a-f]{12}),[^\]]*\] Scope: (?!everything\.)/gm;
+  /^- \[(ins_[0-9a-f]{12}),[^\]]*\] Scope: (?!(?:all|everything)\.)/gim;
 
 const ObserverTurn = z.strictObject({
   actions: z.array(z.unknown()).optional(),
