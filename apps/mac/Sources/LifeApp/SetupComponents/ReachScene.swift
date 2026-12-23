@@ -93,7 +93,7 @@ struct ReachScene: View {
                 Text("Table booked for 8:00").foregroundStyle(Brand.ok).opacity(value(Beats.done, t))
             }
             .font(Brand.sans(Brand.FontSize.small))
-            .lineLimit(1)
+            .fixedSize()
             .padding(.top, Brand.Spacing.m)
         }
         .padding(Brand.Spacing.content)
