@@ -505,7 +505,7 @@ class DictatePriorityAndSlicing(unittest.TestCase):
     def test_dictate_preview_skips_language_and_final_runs_clip_language(self):
         lang_calls = []
         orig_scores = app.language_scores
-        app.language_scores = lambda models, samples: lang_calls.append(len(samples)) or {"en": 0.99, "fr": 0.01, "th": 0.0}
+        app.language_scores = lambda models, samples: lang_calls.append(len(samples)) or {"en": 0.99, "fr": 0.004, "th": 0.0}
         self.addCleanup(setattr, app, "language_scores", orig_scores)
         self.addCleanup(setattr, app, "levels_of", app.levels_of)
         app.levels_of = lambda samples: [0.0] * int(len(samples) / app.SAMPLE_RATE / app.LEVEL_SECONDS)
@@ -525,7 +525,7 @@ class DictatePriorityAndSlicing(unittest.TestCase):
 
         final = app.dictate(FakeModels(), samples, preview=False)
         self.assertEqual(len(lang_calls), 1)
-        self.assertEqual(final["phrases"], [{"language": "en", "scores": {"en": 0.99, "fr": 0.01}, "worded": True}])
+        self.assertEqual(final["phrases"], [{"language": "en", "scores": {"en": 0.99, "fr": 0.004, "th": 0.0}, "worded": True}])
 
     def test_interactive_transcribe_preempts_background_and_releases_gate(self):
         import io
