@@ -833,11 +833,13 @@ the chat page; nothing of them reaches units (`sources/tests/memory-reads-unchan
 - `message_details` (bridged and WhatsApp stores): one row per message version that carries details or is an edit,
   `{chat, eventId|id, stream, editedAt, replyTo, kind, preview, thumbnail, seenAt}`; `stream` the version's own order
   (a bridged event's stream ordering; WhatsApp: the archive rowid of the message's first version), `editedAt` an edit's
-  own time (bridged), `kind` `gif` or `voice` (bridged; WhatsApp's is its row's type), `preview` JSON `{url, title,
-  description, image}`. Read per field by `stream`, never by rowid; no unique key, every write deduped
+  own time (bridged events), `kind` `gif` or `voice` (WhatsApp's is its row's type, `gif` beside it when its bridge says so;
+  on a type 12 row, why its content was not given: `view-once`, `undecryptable`, `withheld`, `unsupported`), `preview`
+  JSON `{url, title, description, image}` (an Instagram post shared with its picture: its link and whole title; WhatsApp's
+  `image` is a file under `media/`). Read per field by `stream`, never by rowid; no unique key, every write deduped
   (`insertDetails`, `sources/archive/archived.ts`).
 
-The independent WhatsApp cursors in `LIFE_STATE_DIR` are `archive-whatsapp-bridge.json` (login, first link, adopted baseline, cutover, stream and pending mappings) and `archive-whatsapp-history.json` (explicit Desktop request, progress, frozen upper key and account). A prepared `.next` cursor is published only on a matching committed slice. `archive-whatsapp-bridge-issue.json` holds a blocking account or identity issue until resolved. An unverified adoption candidate there can only be used to request the two Desktop matches. It never authorizes capture or sends.
+The independent WhatsApp cursors in `LIFE_STATE_DIR` are `archive-whatsapp-bridge.json` (login, first link, adopted baseline, cutover, stream and pending mappings) and `archive-whatsapp-history.json` (explicit Desktop request, progress, frozen upper key and account). A prepared `.next` cursor is published only on a matching committed slice. `archive-whatsapp-bridge-issue.json` holds a blocking account or identity issue until resolved. `archive-whatsapp-bridge-details.json` is the range of the one-time re-read that gives messages copied since the cutover what an earlier copier left out (replies, previews, the GIF mark, calls, stickers, places, notices, with their edits and deletions): `after` and `through` its events, `from` and `to` the archive rows it added, which are history and never arrivals (`to` absent until it is done). An unverified adoption candidate in the issue file can only be used to request the two Desktop matches. It never authorizes capture or sends.
 
 ## The matter index (not in memory/)
 

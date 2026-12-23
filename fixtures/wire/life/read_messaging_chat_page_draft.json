@@ -118,6 +118,7 @@
         "token": "cf_token"
       },
       "text": "",
+      "unavailable": null,
       "voice": null
     },
     {
@@ -158,6 +159,7 @@
       "sentByCard": null,
       "sticker": null,
       "text": "See you at dinner at 8",
+      "unavailable": null,
       "voice": null
     },
     {
@@ -179,6 +181,7 @@
       "sentByCard": null,
       "sticker": null,
       "text": "Dinner on friday?",
+      "unavailable": null,
       "voice": null
     },
     {
@@ -213,6 +216,7 @@
       "sentByCard": null,
       "sticker": null,
       "text": "",
+      "unavailable": null,
       "voice": {
         "durationMs": null,
         "state": "ready",

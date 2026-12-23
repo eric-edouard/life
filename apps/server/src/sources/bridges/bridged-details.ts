@@ -3,6 +3,7 @@ import { z } from "zod";
 import { parseJsonWith } from "../../core/json";
 import type { BridgedChatRows, MessageDetail } from "../archive/archive-store";
 import { OWNER } from "../matrix/matrix-homeserver";
+import { instagramTitleOf } from "../shared/networks";
 
 // What a bridged archive keeps beside its messages (docs/SCHEMA.md): chat reactions, stickers (an `m.sticker` is no
 // message: never a `messages` row, so nothing of it reaches units) and message details. The live copier writes them in
@@ -25,13 +26,16 @@ export const COPIED_TYPES =
 
 /** A message version's content, as far as its details go. */
 export interface DetailsContent {
+  "com.beeper.meta.full_post_title"?: string;
   "com.beeper.linkpreviews"?: {
     matched_url?: string;
     "og:description"?: string;
     "og:image"?: string;
+    "og:image:type"?: string;
     "og:title"?: string;
     "og:url"?: string;
   }[];
+  external_url?: string;
   info?: {
     "fi.mau.gif"?: boolean;
     "fi.mau.loop"?: boolean;
@@ -164,6 +168,15 @@ function kindOf(
   return content["org.matrix.msc3245.voice"] ? "voice" : null;
 }
 
+/** An Instagram post shared with its picture: its own link and whole title (its message's text cuts it), as a link preview. */
+const sharedPostOf = (c: DetailsContent) =>
+  c.external_url !== undefined && instagramTitleOf(c.external_url) !== undefined
+    ? {
+        matched_url: c.external_url,
+        "og:title": c["com.beeper.meta.full_post_title"],
+      }
+    : undefined;
+
 /** A link preview as the details row keeps it (JSON), none without one. */
 const previewOf = (
   link:
@@ -199,7 +212,8 @@ export function versionDetailsOf(
   const kind = isEdit ? null : kindOf(content, info);
   const preview = previewOf(
     (shown["com.beeper.linkpreviews"] ??
-      content["com.beeper.linkpreviews"])?.[0]
+      content["com.beeper.linkpreviews"])?.[0] ??
+      sharedPostOf({ ...content, ...shown })
   );
   const thumbnail = info?.thumbnail_url ?? null;
   if (!(isEdit || replyTo || kind || preview || thumbnail)) {
