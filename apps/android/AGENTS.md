@@ -156,8 +156,7 @@ more case of `App.openRef`.
 - `api/` is the voice server's client, generated at build time from `apps/voice-server/openapi.json` cut to the one call the
   phone makes, the page upload (`api/build.gradle.kts`, `trimSpec`): the whole contract doesn't compile in Kotlin.
   Nothing generated is committed: a contract change needs only a rebuild.
-- Omi only. The Limitless Pendant speaks another protocol (protobuf fragments, `apps/ios/Kit/Sources/PendantProtocol`);
-  porting it is a project of its own. Read `docs/voice/research/omi.md` first, as for any Omi work.
+- Read `docs/voice/research/omi.md` before any Omi work, and `docs/voice/research/pendant.md` before any Limitless work.
 - `Omi.kt` ports the ring commands and notifications of the iPhone's `Omi.swift`; both test suites read
   `fixtures/wire/omi-ring.json`, so a drift fails the Android run. The phone never reads inside a record; the server does.
 - Each Omi is its own source, `android-omi-<its address>` (`Uploader.sourceOf`), whichever phone holds it: never the iPhone's
@@ -219,7 +218,16 @@ more case of `App.openRef`.
 - `PendantAlerts` decides what he is told about his Omi (the iPhone's `IncidentReducer` and `PendantChangeReducer`): each alert once, cleared only on
   proof that its problem is over. Those to come (10 minutes lost, a day without contact) wait in WorkManager and are said only if still
   true. An Omi never says it paused or stopped: those alerts are the Limitless Pendant's.
-- The Limitless Pendant will be a second `serve` for `LinkKeeper` with its own codec, never a second service.
+- The Limitless Pendant is a second `serve` for `LinkKeeper` (`LimitlessCopies`), never a second service. `Limitless.kt` ports the iPhone's
+  `PendantProtocol` on its fixtures; a command that erases, resets or unpairs is not representable. Its link is held for good: the clock is
+  set, its pages asked for once, and each new one comes by itself. One is freed only once fsync'd here, every 25 pages and at
+  each look, never across a hole: a missing page is asked for once more, then the link starts over. A page nobody can read is kept, uploaded and
+  freed like any other; the server marks the gap.
+- Its source is `android-limitless`, on the shared timeline. Its outbox entries carry a length, for its pages vary. Each page goes up with the time it
+  opened (`startMs`): its uptime plus the offset of the first page opened after this phone set its clock (`LimitlessClock`). Until that page
+  comes, those of the same start wait (`isAwaited`): the server keeps the first copy it gets. Other bytes at a page held here, or another
+  flash identity in its device info, start a new flash life.
+- It takes one Bluetooth bond at a time: `BondLost` when this phone has none, `NoAnswer` when another device holds it.
 - Android gets no push yet (Life's pushes go through Apple). Every few minutes the service reads his thread and posts one
   local notification per answer to his asks he was not told of (`Told`, `ToldStore`). Never a card or an agent's own
   notice: some are quiet by Life's rules (sensitive, muted), and the wire does not say which yet. The screen in
