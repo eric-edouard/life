@@ -59,8 +59,12 @@ export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v19";
 export const MAX_OBSERVER_ROUNDS = 3;
 export const MAX_READS = 12;
 export const MAX_LOOKED_UP_MATTERS = 8;
-/** An instruction's id where its line starts (`standingInstructionsFor`), never one his words mention. */
-const SHOWN_INSTRUCTION = /^- \[(ins_[0-9a-f]{12}),/gm;
+/**
+ * The id of an instruction that can say what to follow, where its line starts (`standingInstructionsFor`), never one his
+ * words mention. One about everything says how Life acts, never what it follows.
+ */
+const SHOWN_INSTRUCTION =
+  /^- \[(ins_[0-9a-f]{12}),[^\]]*\] Scope: (?!everything\.)/gm;
 
 const ObserverTurn = z.strictObject({
   actions: z.array(z.unknown()).optional(),

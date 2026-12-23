@@ -1058,6 +1058,24 @@ test("no-instruction-then-dropped: left out, or sent again with no reason or the
   expect(res.applied[0]?.followedFor).toBe("money");
 });
 
+test("everything-is-no-topic: an instruction about everything never opens a matter", async () => {
+  const openedUnder = async (scope: string) => {
+    const res = await observeMatter(
+      { items: [item()], matters: [] },
+      {
+        ask: () =>
+          Promise.resolve({ actions: [byRule({ instruction: RULE })] }),
+        instructions: SHOWN_RULE.replace("Scope: P One.", `Scope: ${scope}.`),
+        now: NOW,
+        readers: stubReaders(),
+      }
+    );
+    return res.applied.length;
+  };
+  expect(await openedUnder("everything")).toBe(0);
+  expect(await openedUnder("everything about P One")).toBe(1);
+});
+
 test("reason-never-shed: an open refused with an optional reason is not taken again with none, whatever refused it; one of the four, or one that gave none, still has its quote repaired", async () => {
   for (const followedFor of ["asked", "none"]) {
     const { keys } = await answering(

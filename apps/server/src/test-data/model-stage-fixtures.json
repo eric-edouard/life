@@ -4187,6 +4187,34 @@
         ]
       },
       {
+        "id": "rule-about-everything-opens-nothing",
+        "input": {
+          "instructions": "Avery's standing instructions, newest first. Each scope is in Avery's words: judge where it reaches.\n- [ins_0123456789ab, 2026-12-10] Scope: everything. Handle Life feedback directly when possible. When code changes are needed, open a fresh coding thread and pass Avery's words on.",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "voice",
+              "people": [],
+              "ref": "synthjobg:4@2026-12-15T08:10:00Z",
+              "text": "Avery: The Life app should show the day view faster, someone needs to fix that screen."
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions",
+            "equals": []
+          }
+        ]
+      },
+      {
         "id": "refused-remark-is-dropped",
         "input": {
           "instructions": "",
