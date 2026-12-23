@@ -79,8 +79,8 @@ public struct FinishStage: Hashable, Sendable {
             if isDone {
                 .done
             } else if isOn == false, step == .neverSleep || step == .screen && status == .done {
-                // Its window asks whether to stay awake at all, and "Sleep as usual" is an answer. Life may see the
-                // screen for his calls or his screen's words alone, with the phone's switch left off.
+                // Its window asks whether to stay awake at all, and "Sleep as usual" is an answer. The
+                // screen's step can be settled with the phone's own switch off: other switches need it too.
                 .leftOff
             } else if isOutOfReach {
                 .noAnswer
@@ -106,7 +106,7 @@ public struct FinishStage: Hashable, Sendable {
             case .backup: "Backup is on"
             case .screen: "Your screen is here"
             }
-        case .leftOff: step == .screen ? "Your computer said yes" : "It can sleep as usual"
+        case .leftOff: step == .screen ? "Nothing left to do there" : "It can sleep as usual"
         case .unknown, .ask:
             switch step {
             case .neverSleep: "Finish Never sleep"
@@ -133,7 +133,7 @@ public struct FinishStage: Hashable, Sendable {
             case .screen: "Tap the picture to click and type from your phone."
             }
         case .leftOff:
-            step == .screen ? "Life is allowed to see its screen." : "Life pauses while it sleeps."
+            step == .screen ? "Life needs nothing more from your computer." : "Life pauses while it sleeps."
         case .ask:
             switch step {
             case .neverSleep: "Your computer needs its password once. Until then it can still sleep."
