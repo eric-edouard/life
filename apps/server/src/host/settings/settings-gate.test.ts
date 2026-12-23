@@ -1064,3 +1064,21 @@ test("readSettingsView caches hostPower probes briefly, keeps unlock fresh, and 
     unlockProbe.mockRestore();
   }
 });
+
+test("unlock-paused-switch: it can't be turned on, and still turns off", async () => {
+  const was = readSettings();
+  const set = (value: boolean | null) =>
+    changeSetting([{ key: "host.unlockFromPhone", value }], "his tap", "tap", {
+      by: "tap",
+    });
+  try {
+    writeSettings(SETTINGS, { ...was, host: { unlockFromPhone: true } });
+    await expect(set(true)).rejects.toThrow(unlockMac.UNLOCK_PAUSED);
+    await set(false);
+    expect(readSettings().host?.unlockFromPhone).not.toBe(true);
+    await expect(set(true)).rejects.toThrow(unlockMac.UNLOCK_PAUSED);
+    expect(readSettings().host?.unlockFromPhone).not.toBe(true);
+  } finally {
+    writeSettings(SETTINGS, was);
+  }
+});

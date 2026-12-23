@@ -7,7 +7,7 @@ struct SettingsPageView: View {
     let page: SettingsPath
 
     var body: some View {
-        content.background(Palette.bg.ignoresSafeArea())
+        content.background(Palette.bg.ignoresSafeArea()).environment(\.settingsAsk, page.ask)
     }
 
     @ViewBuilder private var content: some View {
@@ -56,6 +56,24 @@ struct SettingsPageView: View {
         #if DEBUG
             case .captureDump: CaptureDump()
         #endif
+        }
+    }
+}
+
+extension SettingsPath {
+    /// What "Ask for any change" is about on this page.
+    fileprivate var ask: SettingsAsk {
+        switch self {
+        case .area(let area), .defaults(let area): area.ask
+        case .more(let area): area.ask
+        case .ai: .aiUsage
+        case .value(SettingsMap.notificationWording): .interruptions
+        case .ownerVoice, .ownerVoiceRecording, .voiceRecognition, .speechToText: .pendant
+        case .phone, .textAndSpacing: .phone
+        case .privacy, .profile, .vault: .privacy
+        case .computerSleep, .computerSetup, .updates, .developer: .computer
+        case .agents, .agent: .automation
+        default: .home
         }
     }
 }

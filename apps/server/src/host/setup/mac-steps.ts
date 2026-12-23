@@ -9,6 +9,7 @@ import { OUTPUTS } from "../../core/outputs";
 import { LIFE_STATE_DIR, TEST } from "../../core/paths";
 import { notifyArgs } from "../../core/platform";
 import { exec } from "../../core/proc";
+import { notDone } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
 import { readOpenRouterKey } from "../../core/secret";
 import type { Settings } from "../../core/settings";
@@ -36,7 +37,11 @@ import { readBackupTarget } from "../platform/backup-target";
 import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { readAccessNow } from "../platform/mac-access";
-import { readUnlock } from "../platform/unlock-mac";
+import {
+  hasUnlockToRemove,
+  readUnlock,
+  UNLOCK_PAUSED,
+} from "../platform/unlock-mac";
 
 // The Mac steps on this computer (`wire/settings/mac-step-catalog.ts`): each one's status, read live, and `openMacSetupStep`, the one way
 // his phone, Ask Life and the terminal open one: setup's page in Life.app (its `life-setup://<page>` link) or Windows'
@@ -218,20 +223,8 @@ export async function readMacStepStatuses(
           : "done";
       }
       case "unlock": {
-        // Half installed (our rule without the rest) is broken whatever the switch says; else needed while his switch
-        // and the Mac disagree: on and not installed, or off and still installed.
-        if (unlock?.hasRule === true && !unlock.isInstalled) {
-          return "broken";
-        }
-        const isWanted = currentSettings.host?.unlockFromPhone === true;
-        // A new key from his phone (a new iPhone, a re-enrolled face) waits for his admin prompt to trust it.
-        const isNewKey =
-          unlock?.pendingCode !== undefined &&
-          unlock.pendingCode !== unlock.trustedCode;
-        return isWanted === (unlock?.isInstalled === true) &&
-          !(isWanted && isNewKey)
-          ? "done"
-          : "needed";
+        // Paused: only what is still on this Mac is offered, for its removal, whatever the switch says.
+        return "needed";
       }
       case "reach": {
         return connector ? "done" : "needed";
@@ -250,6 +243,9 @@ export async function readMacStepStatuses(
   return new Map(
     steps
       .filter((step) => {
+        if (step.id === "unlock") {
+          return unlock !== undefined && hasUnlockToRemove(unlock.hasRule);
+        }
         if (step.page !== "messaging") {
           return true;
         }
@@ -314,6 +310,9 @@ export async function openMacSetupStep(
   const access = step.permission ? await readAccess() : undefined;
   const was = (await readMacStepStatuses([step], now)).get(id);
   if (was === undefined) {
+    if (id === "unlock") {
+      throw notDone(UNLOCK_PAUSED);
+    }
     throw new Error(
       "Not done: no computer setup is needed for this network. Check Settings → Phone → More → Messaging networks in Life."
     );

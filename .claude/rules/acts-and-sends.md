@@ -68,7 +68,8 @@ Models return JSON that zod validates; every quote is checked against its source
 - Whose voice is his: setup's "That's me" on a clip he played (`confirmOwnerVoice`, `life voice owner-confirm`, one of
   `OWNER_WRITES`: never an agent, which could save another person's voice as his) or his iPhone app. Finding and
   playing clips save nothing.
-- Unlocking his Mac (his yes of 21 Dec 2026, "remote unlock, yes … they should have full control over the machine"):
+- Unlocking his Mac: paused since 23 Dec 2026 (`UNLOCK_PAUSED`), every route, install and ask below refused; only its
+  repair and removal act. What it is (his yes of 21 Dec 2026, "remote unlock, yes … they should have full control over the machine"):
   only his phone's app (the `phone` claim, `POST /unlock/key`, `/unlock/challenge`, `/unlock/grant`,
   `host/http/unlock-routes.ts`) while his `host.unlockFromPhone` is on, and only with a signature his phone's Secure
   Enclave key makes after Face ID over the Mac's fresh challenge, checked at the lock screen by Life's authorization

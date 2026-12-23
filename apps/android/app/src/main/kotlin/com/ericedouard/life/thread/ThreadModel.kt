@@ -35,6 +35,7 @@ class ThreadModel(
     val answers: Answers,
     private val scope: CoroutineScope,
     private val reads: ReadCache? = null,
+    private val hasNetwork: () -> Boolean = { true },
     private val read: suspend (String, ThreadPage) -> Unit = { _, _ -> },
 ) {
     var page by mutableStateOf<ThreadPage?>(null)
@@ -55,6 +56,11 @@ class ThreadModel(
     /** Since when Life cannot be reached (epoch milliseconds); null until a second read in a row failed, and once it
      * answers, with a page or a refusal. A 502 or a dropped answer in between is no sign it is back. */
     val outOfReachSince: Long? get() = missedSince.takeIf { failuresInARow > 1 }
+
+    /** Out of reach because this phone has no network, not because the computer does not answer. As the last read, or the
+     * network lost, had it: a network that is back says nothing until Life answers, or does not. */
+    var isOffline by mutableStateOf(false)
+        private set
 
     /** Why the page on screen is not the newest, when that is not Life out of reach. */
     val staleBecause: String? get() = problem.takeIf { page != null && failuresInARow > 1 && missedSince == null }
@@ -80,6 +86,7 @@ class ThreadModel(
             asking = null
             failuresInARow = 0
             missedSince = null
+            isOffline = false
             answered = null
         }
         return api
@@ -107,6 +114,7 @@ class ThreadModel(
                 problem = null
                 failuresInARow = 0
                 missedSince = null
+                isOffline = false
                 answers.reached()
                 read(api.pairingId, newest)
                 withContext(Dispatchers.IO) { reads?.write(api.pairingId, KEPT, text) }
@@ -116,6 +124,8 @@ class ThreadModel(
             if (holds(api)) {
                 problem = e.reason
                 failuresInARow++
+                // On every failure: a proxy's 502 while the computer is down came over a network this phone has again.
+                isOffline = !hasNetwork()
                 when (e) {
                     is LifeError.Unreachable -> {
                         missedSince = missedSince ?: System.currentTimeMillis()
@@ -128,6 +138,15 @@ class ThreadModel(
             }
             return false
         }
+    }
+
+    /** This phone lost its network: out of reach now, with no read to wait for. */
+    fun lostNetwork() {
+        if (current() == null) return
+        missedSince = missedSince ?: System.currentTimeMillis()
+        failuresInARow = maxOf(failuresInARow, 2)
+        isOffline = true
+        answers.lost()
     }
 
     /** His words to Life, asked from a screen of the app. */
