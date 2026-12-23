@@ -60,6 +60,9 @@ struct SettingsScreen: View {
     var isPushed = false
     @Environment(\.dismiss) private var dismiss
     @Environment(LifeStore.self) private var life
+    @Environment(HostUpdates.self) private var hostUpdates
+    @Environment(ReadStore<SettingsView>.self) private var settingsRead
+    @Environment(ReadStore<InstructionsView>.self) private var instructions
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(OutsideThreadDoor.self) private var door
     private var path: [SettingsPath] {
@@ -141,7 +144,7 @@ struct SettingsScreen: View {
         case .newInstruction(let scope): path = [.instruction(scope)]
         case .reconnectNetwork: return
         case .setting(let key):
-            guard let view = life.settings.value else { return }
+            guard let view = settingsRead.value else { return }
             guard let section = view.setting(key)?.section ?? view.sections.first(where: { $0.id == key })?.id
             else { break }
             path = [.section(section)]
@@ -149,11 +152,11 @@ struct SettingsScreen: View {
         hasOpenedInitial = true
     }
 
-    private var view: SettingsView? { life.settings.value }
+    private var view: SettingsView? { settingsRead.value }
 
     /// His defaults on Everything that lead `section`, as its rows.
     private func defaults(in section: String) -> [Setting] {
-        (life.instructions.value?.defaults ?? []).filter { $0.section == section }.map(\.setting)
+        (instructions.value?.defaults ?? []).filter { $0.section == section }.map(\.setting)
     }
 
     private var showsPreferences: Bool {
@@ -170,7 +173,7 @@ struct SettingsScreen: View {
         group([SettingsPath.instructions]) { _ in
             Row(
                 title: GlanceCopy.instructions, icon: "text.quote",
-                detail: life.instructions.value.map { "\($0.count)" }, isInList: true
+                detail: instructions.value.map { "\($0.count)" }, isInList: true
             ) { RowValue() }
         } open: {
             $0
@@ -202,7 +205,7 @@ struct SettingsScreen: View {
                             icon: "arrow.down.circle",
                             isInList: true
                         ) {
-                            RowValue(text: life.hostUpdates.trailingSettingsSummary)
+                            RowValue(text: hostUpdates.trailingSettingsSummary)
                         }
                     } open: {
                         $0
@@ -230,7 +233,7 @@ struct SettingsScreen: View {
                             }
                         }
                     } else {
-                        ReadWait(state: life.settings)
+                        ReadWait(state: settingsRead[""])
                     }
                 }
                 if showsPreferences { preferencesGroup }
@@ -260,7 +263,7 @@ struct SettingsScreen: View {
                                 && isVisibleSetting($0, view: view)
                         } ?? []
                     if view == nil {
-                        ReadWait(state: life.settings).padding(.horizontal, Metrics.gutter)
+                        ReadWait(state: settingsRead[""]).padding(.horizontal, Metrics.gutter)
                     } else if found.isEmpty, !showsPreferences, !showsVault {
                         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                             Text("No matching settings").font(.rowTitle).foregroundStyle(Palette.fg)
@@ -285,7 +288,7 @@ struct SettingsScreen: View {
             }
             .padding(.horizontal, -Metrics.gutter)
         }
-        .task { if life.instructions.value == nil { await life.refreshInstructions() } }
+        .task { if instructions.value == nil { await life.refreshInstructions() } }
     }
 
     /// Rows in one quiet group, each pushing its page.

@@ -327,6 +327,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   authenticated setup page. Session keys and unconfirmed text buffered for delivery stay in the Windows user's local Life folder outside backups,
   exports and diagnostics. **Import chat** keeps the chosen text file locally without linking. Both options
   enable reading. The same memory, chosen model provider and backup settings apply to the saved messages.
+- Life's window on Windows (`host/windows/overview/`) sends nothing anywhere: a page on 127.0.0.1 behind the local key, its
+  `Host` and origin checked, as setup's. It can run setup's commands while it shows what other people wrote, so every word
+  goes in as text and its policy allows no script, style, picture or call but this server's own, inline ones included. An
+  export dropped on it is copied to `LIFE_STATE_DIR/export-uploads` under a name of Life's own (8 GB at most, this account
+  only, out of backups), and removed once it is refused, broken off, imported, replaced, or 30 minutes old.
 - Optional Codex downloads go to npm (`registry.npmjs.org`, `models/providers/codex/codex-package.ts`). npm sees the IP address,
   package, platform, architecture and version. No Life content, login credentials or device identifiers are sent.
   Life verifies the publisher and digest of both Codex and its code-mode host from the same package before use.
@@ -390,7 +395,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   of the people its day involves (his directory and Contacts cards), so a legal name can be tied to a nickname (his yes
   of 20 Nov 2026). A voice note's words, as text, like the rest.
   The voice naming also sees, of each possible speaker, what Life holds of who they are (their tie to him, languages, home,
-  family, work, how often they were heard) and his plan with them that day; and, for a part of a spoken conversation, the events of his calendar (`appointmentsCalendar`'s,
+  family, work, how often and when last they were heard, and the two people most often recorded the same days) and his plan with them that day; and, for a part of a spoken conversation, the events of his calendar (`appointmentsCalendar`'s,
   read only, Life's own left out) that overlap it: each guest it offers as a possible speaker (a name, or an address no
   one is known by), with the event's title and time in their brief (his yes of 22 Nov 2026: that provider already gets his
   messages).
@@ -485,6 +490,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   `~/Downloads` and uploads nothing.
 - With OpenRouter as his engine, its key alone to OpenRouter's credits API (`creditsNow`, `models/providers/api-engines.ts`), at most once a
   minute while the integrations or model spending are read, to show whether his balance is above zero and what is left: nothing of his data.
+  While he changes to OpenRouter in setup, also every 3 seconds until his credits are in, 10 minutes at most (`waitForOpenRouterCredits`).
 - What he dictates to his computer the pendant hears as ordinary speech, under the same settings as the rest (his decision of 22 Dec 2026).
 - Pendant recordings and chat voice notes (including past notes read during a backfill) stay on this Mac in local mode.
   The iPhone excludes phone dictation intervals by time. An inaccurate Omi timestamp can put the pendant's copy
@@ -634,12 +640,18 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   characters, the host that answered and its number of requests. Fly, and the relay's hourly limit per
   caller (in memory), see the Mac's IP address. It stops when no phone app is paired, or when the app is removed from
   the phone: Apple then refuses its token, which is dropped.
-- The Hey Life Live Activity, the one exception to ids only (the owner's ruling of 21 Dec 2026: "privacy not an
-  issue, it's literally their phone and they decided to talk to it"): for an ask he spoke after "Hey Life", the voice
-  server pushes its state to that ask's Live Activity on his phone (`heyLife.activity`, `apps/push-relay/push.ts`),
-  in plain text, through Life's push relay (or straight to Apple with the app's own key) and Apple's push service:
-  the words he asked, Life's latest step, the answer's first line or the line saying why it ended, with the ask's
-  instants and entry id. Only on a change of state (listening, transcribing, answering and each step, the outcome),
+- Life's Live Activity, the one exception to ids only (the owner's rulings of 21 Dec 2026, for "Hey Life": "privacy
+  not an issue, it's literally their phone and they decided to talk to it", and of 22 Dec 2026, for what he types in
+  the app and for his agents' work): for an ask he spoke after "Hey Life" or typed in the phone's app, Life composes
+  what it is doing about it and the voice server pushes that to the ask's Live Activity on his phone (`liveActivity`,
+  `apps/push-relay/push.ts`), in plain text, through Life's push relay (or straight to Apple with the app's own key)
+  and Apple's push service: the words he asked, Life's latest step, the answer's first line or the line saying why it
+  ended, with the ask's instants and entry id; whether Life waits for his Face ID (never for what); and the agents at
+  work then, at most three of them with their number: each one's task title, its own words for its step, its steps
+  done and its provider's name (Claude, Codex), and nothing else it writes, reads or finds. Sent on a change
+  (listening, transcribing, each step, the outcome, Face ID, an agent's step) and every five minutes as a sign of
+  life, from his ask until its answer, longer only while an agent works on what that ask handed over, eight hours at
+  most. An ask by Siri, from another app or from an agent sends nothing; a deleted ask ends with none of its words;
   never his words as he speaks, never the pendant's level. The relay forwards them and keeps none, and its log line
   has the kind and the token's first 8 characters, never a word; Apple sees them as it delivers them. Beside them go
   the phone's Live Activity tokens: each phone registers its push-to-start token (the newest ten) and each activity's
@@ -656,7 +668,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   has reached every activity, then 15 minutes more for a still-paired phone whose activity token comes late, and never
   past a day after the ask's first wake.
   Off with the iOS switch for Life's Live Activities (Settings, Life, Live Activities): iOS then starts no activity,
-  so no activity's token reaches the Mac and none of these words leave; only the wordless start push still goes, and
+  so no activity's token reaches the Mac and none of these words leave, his agents' included; only the wordless start push still goes, and
   iOS drops it.
 - The backup, only when he picked a cloud folder at setup (off otherwise): one restic repository, encrypted on the Mac
   with the password in `LIFE_STATE_DIR/backup.key` (mode 600), written into that folder; his cloud provider holds only

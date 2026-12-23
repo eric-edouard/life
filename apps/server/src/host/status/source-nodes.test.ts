@@ -4,6 +4,7 @@ import { SOURCES } from "../../memory/units/sources";
 import { OverviewNode } from "../../wire/overview";
 import { PHONE_SILENT_WHY } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
+import { hostPlatformFor } from "../platform/host-platform";
 import { nodeOnThisComputer } from "./overview-words";
 import type { SourcesRead } from "./source-nodes";
 import { MAP_SOURCES, NOT_ON_MAP, sourceNodesOf } from "./source-nodes";
@@ -27,6 +28,8 @@ const integration = (
   own: Partial<Integration> = {}
 ): Integration => ({
   group: MESSAGING.has(source) ? "messaging" : "sources",
+  // This computer can link each network, unless a case says otherwise.
+  ...(MESSAGING.has(source) ? { bridgeLinked: false } : {}),
   icon: source,
   id: `source:${source}`,
   name: source,
@@ -64,7 +67,7 @@ const read = (own: Partial<SourcesRead> = {}): SourcesRead => ({
   hidden: [],
   holdings: held(),
   integrations: [],
-  isWindows: false,
+  host: hostPlatformFor(false),
   now: NOW,
   today: { bySource: new Map(), unreadable: [] },
   transcriber: "local",
@@ -388,22 +391,17 @@ test("integrations that can't be read leave every source of this computer unchec
 });
 
 test("on Windows: a PC, and no button it can't do", () => {
-  const own = { isWindows: true };
+  const own = { host: hostPlatformFor(true) };
   const nodes = [
-    nodeFor(integration("whatsapp", "working"), own),
     nodeFor(integration("notes", "waiting_on_user", FDA), {
       ...own,
       holdings: held("notes"),
-    }),
-    nodeFor(integration("line", "broken"), {
-      ...own,
-      bridges: { checking: [], down: ["line"] },
     }),
     nodeFor(
       integration("photos", "waiting_on_user", { storeAbsent: true }),
       own
     ),
-  ].map((n) => nodeOnThisComputer(n, true));
-  expect(nodes.map((n) => n.action)).toEqual([null, null, null, null]);
+  ].map((n) => nodeOnThisComputer(n, "PC"));
+  expect(nodes.map((n) => n.action)).toEqual([null, null]);
   expect(JSON.stringify(nodes)).not.toMatch(/\bMac\b/);
 });

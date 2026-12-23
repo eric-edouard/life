@@ -1,4 +1,5 @@
 import LifeMessaging
+import LifeReadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -11,11 +12,13 @@ import SwiftUI
 struct ChatInfoSheet: View {
     let target: ChatPageTarget
     @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
+    @Environment(PartyBook.self) private var parties
     @Environment(\.dismiss) private var dismiss
     /// The row of his newest chat mark tap here, so a refusal shows under it.
     @State private var tapped: ChatInfoContent.Failure.Row?
 
-    private var page: ChatPageStore { life.messaging.page(target) }
+    private var page: ChatPageStore { messaging.page(target) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
@@ -50,7 +53,7 @@ struct ChatInfoSheet: View {
                 ChatNetworkNotice(
                     title: $0.title, message: PhoneCopy.everythingBelowWorks, source: $0.source, reach: $0.reach)
             },
-            receiptNote: life.messaging.isUnpairedToSend || life.isOutOfReach
+            receiptNote: messaging.isUnpairedToSend || life.isOutOfReach
                 ? nil : readReceiptNote(page.readReceiptSources),
             marks: page.marks.map(shown), person: person,
             chatDefault: person.map { $0.notify ?? personDefault } ?? personDefault, personDefault: personDefault,
@@ -62,17 +65,17 @@ struct ChatInfoSheet: View {
             },
             notifyPerson: { notify in
                 guard let person = chat.personNotify?.person else { return }
-                Task { await life.messaging.list.notify(notify, for: .person(person)) }
+                Task { await messaging.list.notify(notify, for: .person(person)) }
             },
             showHidden: { page.showsHidden = $0 }
         )
         // A group's own picture is the chat's, held in memory only; everyone else's face is a person's.
-        .environment(\.facePictures, (isOwnPicture ? life.messaging.chatPictures : life.parties.pictures).images)
+        .environment(\.facePictures, (isOwnPicture ? messaging.chatPictures : parties.pictures).images)
     }
 
     /// The page's marks as the sheet's rows show them: unread is his "Mark as unread" alone, since the open page is read.
     private func shown(_ marks: ChatMarks) -> ChatInfoContent.Marks {
-        let now = life.messaging.list.now
+        let now = messaging.list.now
         return ChatInfoContent.Marks(
             isPinned: marks.pinned != nil,
             mute: marks.isMuted(at: now) ? marks.mutedUntil?.line(now: now, calendar: .autoupdatingCurrent) : nil,
@@ -83,20 +86,20 @@ struct ChatInfoSheet: View {
     private func person(of chat: ChatPageChat) -> ChatInfoContent.Person? {
         chat.personNotify.map {
             ChatInfoContent.Person(
-                name: chat.name, notify: life.messaging.list.notify(of: .person($0.person), read: $0.notify))
+                name: chat.name, notify: messaging.list.notify(of: .person($0.person), read: $0.notify))
         }
     }
 
     /// How network `source`'s drafts notify, as Settings → Messaging shows it (On when nothing is picked).
     private func networkNotify(_ source: String?) -> ChatNotify {
-        let list = life.messaging.list
+        let list = messaging.list
         let read = list.read.value?.networkReach.first { $0.source == source }?.notify
         return source.flatMap { list.notify(of: .source($0), read: read) } ?? .on
     }
 
     private var failure: ChatInfoContent.Failure? {
         let person = page.read.value?.chat.personNotify.flatMap {
-            life.messaging.list.markRuns[.notify(.person($0.person))]
+            messaging.list.markRuns[.notify(.person($0.person))]
         }
         if case .failed(let failure, _) = person { return .init(row: .person, text: ChatListStore.notSaved(failure)) }
         if case .failed(let failure, _) = page.markRun, let tapped {

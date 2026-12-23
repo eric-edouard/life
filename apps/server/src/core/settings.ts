@@ -82,6 +82,10 @@ export type MessagingSignals = z.infer<typeof MessagingSignals>;
 /** Explicit transcription mode stored in settings (`voice.transcriber`). */
 export const VoiceTranscriber = z.enum(["local", "hybrid", "mai"]);
 export type VoiceTranscriber = z.infer<typeof VoiceTranscriber>;
+/** Whether his choice needs speech installed on this computer: alone, or beside the cloud's. */
+export const usesLocalSpeech = (
+  transcriber: VoiceTranscriber | undefined
+): boolean => transcriber === "local" || transcriber === "hybrid";
 
 /** Explicit iPhone dictation mode stored in settings (`phone.dictation`). */
 export const PhoneDictation = z.enum(["apple", "host", "remote"]);

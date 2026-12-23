@@ -73,7 +73,8 @@ export interface AgentWorkNow {
   running: AgentWork[];
 }
 
-const clip = (s: string, max: number) => {
+/** The first line of `s`, in at most `max` units. */
+export const clippedLineOf = (s: string, max: number) => {
   const line = s.split("\n")[0]?.trim() ?? "";
   return line.length > max
     ? `${sliceWellFormedOf(line, max - 1).trimEnd()}…`
@@ -137,7 +138,7 @@ function workOf(
     since: t.started_at,
     steps:
       plan && plan.total > 0 ? { done: plan.done, total: plan.total } : null,
-    title: clip(title, TITLE_MAX),
+    title: clippedLineOf(title, TITLE_MAX),
     turn: t.id,
   };
 }

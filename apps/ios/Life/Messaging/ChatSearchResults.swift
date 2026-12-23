@@ -11,6 +11,7 @@ struct ChatSearchResults: View {
     let search: ChatSearchStore
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
 
     var body: some View {
         List {
@@ -29,9 +30,9 @@ struct ChatSearchResults: View {
         .background(Palette.bg.ignoresSafeArea())
         .motion(Motion.standard, value: search.hits.map(\.message.id))
         .motion(Motion.standard, value: life.isOutOfReach)
-        .task(id: pictureIDs) { await life.messaging.chatPictures.want(pictureIDs) }
+        .task(id: pictureIDs) { await messaging.chatPictures.want(pictureIDs) }
         // Faces here may be a group's own picture: held in memory only, as every chat picture is.
-        .environment(\.facePictures, (life.messaging.chatPictures).images)
+        .environment(\.facePictures, (messaging.chatPictures).images)
         .accessibilityIdentifier(AID.chatSearch)
     }
 

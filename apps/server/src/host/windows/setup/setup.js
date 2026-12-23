@@ -54,6 +54,7 @@ import {
   isBackupSet,
   isKeyUnread,
   pageNow,
+  speechScopeOf,
   speechStatusOf,
   stepAnswerOf,
 } from "./setup-steps.js";
@@ -110,6 +111,7 @@ import { whatsappPanel, whatsappSetup } from "./setup-whatsapp.js";
  * @property {string} markSvg
  * @property {string} name
  * @property {boolean} needsAI
+ * @property {boolean} keepsAI
  * @property {string} openedUrl
  * @property {string} origin
  * @property {string} originWhy
@@ -120,6 +122,7 @@ import { whatsappPanel, whatsappSetup } from "./setup-whatsapp.js";
  * @property {Record<string, string | undefined>} rowWhy
  * @property {string} saveWhy
  * @property {SetupSettings} settings
+ * @property {boolean} isCloudForOthers
  * @property {string} speechChoice
  * @property {string} speechProgress
  * @property {boolean} voiceKeySet
@@ -434,7 +437,7 @@ function syncFooter() {
   const back = document.querySelector("#back");
   const claudeRunning =
     stepNow() === "ai" &&
-    S.ai === "claude" &&
+    (S.ai === "claude" || S.ai === "both") &&
     S.flows.ai !== undefined &&
     S.flows.ai.running === true;
   back.hidden =
@@ -670,11 +673,7 @@ async function offerVoiceOr(otherwise) {
 
 async function startVoice() {
   S.saveWhy = "";
-  const local =
-    S.computer !== null &&
-    S.computer !== false &&
-    Boolean(S.computer.speech) &&
-    S.speechChoice !== "mai";
+  const scope = speechScopeOf(S);
   const model = S.speechChoice || "ultra";
   const names = JSON.stringify(
     Object.keys(S.langs).filter((name) => S.langs[name])
@@ -682,7 +681,7 @@ async function startVoice() {
   // Nothing on the page can stop it, so one that hangs ends by itself (its twin in `setup-server.ts` ends the helper).
   const limit = AbortSignal.timeout(120_000);
   const saved = await command(
-    ["setup-languages", names, local ? "local" : "mai"],
+    ["setup-languages", names, scope],
     undefined,
     undefined,
     limit
@@ -704,7 +703,7 @@ async function startVoice() {
     draw();
     return;
   }
-  if (local) {
+  if (scope !== "mai") {
     const install = await command(["install-speech", model]);
     if (install.code !== 0) {
       S.saveWhy = install.error || "Life could not start speech setup.";
@@ -897,7 +896,24 @@ function closePage() {
 }
 
 // MARK: - Reading again, and starting
+/** The AI step opened from outside setup (the tray, his phone): once Life is set up, that is AI accounts, as on the Mac.
+ * Setup's own AI step keeps its place, a reload of it too. */
+async function openAccountsForAi() {
+  if (sessionStorage.getItem("openedStep") !== "ai") {
+    return;
+  }
+  await readApp();
+  sessionStorage.removeItem("openedStep");
+  if (S.app?.started === true) {
+    S.current = "agents";
+    S.explicitStep = "agents";
+    sessionStorage.setItem("step", "agents");
+    sessionStorage.setItem("explicitStep", "agents");
+  }
+}
+
 async function startFastStep() {
+  await openAccountsForAi();
   // Draw the accounts and follow sign-in even if the PC or integration checks stall.
   const accounts = S.explicitStep === "agents";
   if (accounts) {
@@ -908,6 +924,7 @@ async function startFastStep() {
     void readApp()
       .then(draw)
       .catch(() => undefined);
+    void pollMemoryAi();
   }
   // Pairing from the tray needs only the local app and settings. The other checks can take a minute.
   const pairing = S.explicitStep === "pair";
@@ -930,6 +947,7 @@ function initSpeechChoice() {
   ) {
     return;
   }
+  S.isCloudForOthers = S.settings.voice?.transcriber === "hybrid";
   S.speechChoice =
     S.settings.voice?.transcriber === "mai"
       ? "mai"
@@ -1001,13 +1019,13 @@ async function start() {
     S.youReviewNotice =
       "This page reloaded. Review your details before continuing.";
   }
-  if (stepNow() === "ai") {
+  if (stepNow() === "ai" || accounts) {
     const pending = sessionStorage.getItem("aiPending") ?? "";
     if (pending !== "") {
       sessionStorage.removeItem("aiPending");
       S.aiInterrupted = pending;
     }
-    if (S.app?.started === true) {
+    if (S.app?.started === true && !accounts) {
       await readAgents(true);
     }
   }
@@ -1049,12 +1067,30 @@ async function pollAccounts() {
     draw();
   }
 }
+/** Whether the poll's read of the memory AI still waits on its checks. */
+let isReadingMemoryAi = false;
+/** The memory AI on the accounts page, read beside the poll: its checks can take a minute, and never hold the accounts. */
+async function pollMemoryAi() {
+  if (isReadingMemoryAi) {
+    return;
+  }
+  isReadingMemoryAi = true;
+  try {
+    await readState();
+  } finally {
+    isReadingMemoryAi = false;
+  }
+  if (!isTyping()) {
+    draw();
+  }
+}
 /** The state again, one read after another, so a slow read never stacks up behind another. */
 async function poll() {
   if (shownStep() === "agents") {
     await readApp();
     if (!S.lost) {
       void pollAccounts();
+      void pollMemoryAi();
     }
   } else {
     await readState(shownStep() === "pair");
@@ -1107,6 +1143,7 @@ function takeAddress() {
     sessionStorage.removeItem("done");
     sessionStorage.setItem("explicitStep", step);
     sessionStorage.setItem("step", step);
+    sessionStorage.setItem("openedStep", step);
   }
   if (location.hash) {
     history.replaceState(null, "", location.pathname);

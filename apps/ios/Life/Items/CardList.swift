@@ -1,3 +1,4 @@
+import LifeReadState
 import LifeThreadState
 import LifeWire
 import LifeUI
@@ -28,6 +29,8 @@ struct CardList: View {
     /// Set once the held-back asks are shown when no pinned section header owns "Show less".
     var showLess: (() -> Void)?
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<Matter>.self) private var matters
+    @Environment(ThreadRequests.self) private var cards
 
     var body: some View {
         if !rows.isEmpty {
@@ -78,12 +81,12 @@ struct CardList: View {
             case .people(let refs): PeopleRow(refs: refs).appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
             case .ask(let ref):
                 // A matter page's rows include its own checks, which the thread's read never lists.
-                if let ask = isOnTheirMatter ? life.cards.askOnAMatter(ref) : life.cards.ask(ref) {
+                if let ask = isOnTheirMatter ? cards.askOnAMatter(ref) : cards.ask(ref) {
                     ItemRow(ask: ask, isOnTheirMatter: isOnTheirMatter)
                         .appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
                 }
             case .matter(let id):
-                if let matter = life.matters[id]?.value?.row {
+                if let matter = matters[id].value?.row {
                     MatterLinkRow(matter: matter).appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
                 }
             }
@@ -92,7 +95,7 @@ struct CardList: View {
 
     /// Reads each matter row's page not yet read.
     private func readMatters() async {
-        for case .matter(let id) in rows where life.matters[id]?.value == nil {
+        for case .matter(let id) in rows where matters[id].value == nil {
             await life.refreshMatter(id)
         }
     }

@@ -17,7 +17,7 @@ import {
   SETUP_PAGE_FILE,
   WINDOWS,
 } from "../../core/platform";
-import { settings } from "../../core/settings";
+import { settings, usesLocalSpeech } from "../../core/settings";
 import {
   computerHandoffsVersionOf,
   readComputerHandoff,
@@ -55,17 +55,29 @@ import { runStartupAdmission } from "../updates/startup-admission";
 import { enableWhatsapp } from "./connect-whatsapp";
 import { diagnosticsRecordOf } from "./diagnostics";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
+import { recordingsJobOf } from "./recordings";
 import { serveSetup } from "./setup-server";
 import { answerWithin, MENU_READ_MS, supervisorOf } from "./supervisor-loop";
-import type { TrayClick, TrayMenu, TrayUpdate, TrayUpdateAction } from "./tray";
+import type {
+  RecordingsPick,
+  TrayClick,
+  TrayFailure,
+  TrayFailureClick,
+  TrayMenu,
+  TrayUpdate,
+  TrayUpdateAction,
+} from "./tray";
 import {
   clickOf,
+  failureClickOf,
   handoffAckOf,
   handoffClickOf,
   handoffDismissOf,
+  recordingsPickOf,
   trayMenuOf,
   trayMessageOf,
   updateActionOf,
+  withFailures,
 } from "./tray";
 import trayBrokenIcon from "./tray-broken.ico" with { type: "file" };
 import trayIcon from "./tray.ico" with { type: "file" };
@@ -208,7 +220,7 @@ export function readStartupSetupState(): StartupSetupState {
   const phonePaired = hasPairedPhone();
   const needsSpeechRecheck =
     started &&
-    settings().voice?.transcriber === "local" &&
+    usesLocalSpeech(settings().voice?.transcriber) &&
     speechToRecheck() !== undefined;
   return {
     isBackupKeyUnsaved: isBackupKeyUnsaved(),
@@ -299,7 +311,7 @@ export function startupSetupOpenerOf(deps: {
         try {
           needsSpeechRecheck =
             deps.readSpeechRecheck?.() ??
-            (settings().voice?.transcriber === "local" &&
+            (usesLocalSpeech(settings().voice?.transcriber) &&
               speechToRecheck() !== undefined);
         } catch {
           needsSpeechRecheck = false;
@@ -325,12 +337,12 @@ export async function activateExistingSupervisor({
   open = openInBrowser,
   reachPage = (url: string) =>
     fetch(url, { signal: AbortSignal.timeout(1000) }),
-  stepOf = () => trayStepOf("set-up-life"),
+  urlOf = lifeUrlOf,
 }: {
   file?: string;
   open?: (url: string) => Promise<boolean>;
   reachPage?: (url: string) => Promise<unknown>;
-  stepOf?: () => string | undefined;
+  urlOf?: (url: string) => string;
 } = {}): Promise<"activated" | "activation_failed" | "takeover"> {
   let rawUrl: string;
   let probeUrl: string;
@@ -348,9 +360,7 @@ export async function activateExistingSupervisor({
     return "takeover";
   }
   try {
-    return (await open(setupPageUrlOf(rawUrl, stepOf())))
-      ? "activated"
-      : "activation_failed";
+    return (await open(urlOf(rawUrl))) ? "activated" : "activation_failed";
   } catch {
     return "activation_failed";
   }
@@ -375,7 +385,7 @@ function writeTrayFiles() {
 /** Pairing and agent accounts have their own pages, even before setup finishes; Set up Life resumes setup where a start
  * would open it (`startupPageOf`), and shows the closing screen once nothing is left. */
 export function trayStepOf(
-  click: Exclude<TrayClick, "quit">,
+  click: Exclude<TrayClick, "open-life" | "quit">,
   readState: () => StartupSetupState = readStartupSetupState
 ): string | undefined {
   if (click === "set-up-life") {
@@ -393,6 +403,23 @@ export function trayStepOf(
     "teach-your-voice": "voice",
   } as const;
   return page[click];
+}
+
+/** What Open Life, or starting Life again by hand, shows: his window. Setup instead while it is unfinished, his backup's
+ * new key isn't saved yet (the window must never let him miss it) or the settings can't be read. `url`: the page's own. */
+export function lifeUrlOf(
+  url: string,
+  readState: () => StartupSetupState = readStartupSetupState
+): string {
+  try {
+    const state = readState();
+    if (state.started && !state.isBackupKeyUnsaved) {
+      return url.replace("/#", "/overview#");
+    }
+  } catch {
+    // Setup says what to do, on its own first page.
+  }
+  return setupPageUrlOf(url, trayStepOf("set-up-life", readState));
 }
 
 /** How often the Windows supervisor checks `computer-handoffs.json` for newly queued steps so ack latency stays under ~2s. */
@@ -448,20 +475,32 @@ export function trayHandoffWritesOf(refreshTrayMenu: () => void) {
   };
 }
 
-/** Routes one line emitted by `tray.ps1` (menu click, handoff ack/click/dismiss, or update prompt action). Pure dispatch. */
+/** Routes one line emitted by `tray.ps1` (menu click, failure retry/dismiss, recordings folder, handoff ack/click/dismiss, or update prompt action). Pure dispatch. */
 export function dispatchTrayLine(
   line: string,
   handlers: {
     onClick: (click: TrayClick) => void;
+    onFailureClick: (click: TrayFailureClick) => void;
     onHandoffAck: (ids: string[]) => void;
     onHandoffClick: (id: string) => void;
     onHandoffDismiss: (id: string) => void;
+    onRecordingsPick: (pick: RecordingsPick) => void;
     onUpdateAction: (action: TrayUpdateAction) => void;
   }
 ): void {
   const click = clickOf(line);
   if (click) {
     handlers.onClick(click);
+    return;
+  }
+  const failureClick = failureClickOf(line);
+  if (failureClick) {
+    handlers.onFailureClick(failureClick);
+    return;
+  }
+  const recordingsPick = recordingsPickOf(line);
+  if (recordingsPick) {
+    handlers.onRecordingsPick(recordingsPick);
     return;
   }
   const ack = handoffAckOf(line);
@@ -509,6 +548,13 @@ export function handleWindowsHandoffClick(
   openAction(id).catch(failedAt("handoff_open"));
 }
 
+/** The integrations couldn't be read: the Mac's words. */
+const CONNECTIONS_UNREAD: TrayFailure = {
+  canRetry: true,
+  id: "integrations",
+  reason: "Life couldn’t read its connection status.",
+};
+
 /** The tray's clicks and handoff acknowledgements, one JSON line each on its stdout. */
 async function readClicks(
   stream: ReadableStream<Uint8Array>,
@@ -536,6 +582,7 @@ export async function superviseCommand(): Promise<number> {
   reached("started");
   let reconcileOnMutate = () => undefined;
   let isSetupAdmitted = () => false;
+  let retryPart = (_part: string): Promise<boolean> => Promise.resolve(false);
   // Setup's page, on a port of the system's choosing, its key in the address's fragment.
   publishLinkFailure(undefined);
   const whatsapp = whatsappLive(enableWhatsapp);
@@ -546,7 +593,8 @@ export async function superviseCommand(): Promise<number> {
       () => reconcileOnMutate(),
       reporter,
       whatsapp,
-      () => isSetupAdmitted()
+      () => isSetupAdmitted(),
+      { retry: (part) => retryPart(part) }
     );
     writeFileSync(SETUP_PAGE_FILE, page.url);
     reached("page_served");
@@ -628,6 +676,7 @@ export async function superviseCommand(): Promise<number> {
       return child;
     },
     now: realTime,
+    onFailures: () => tell(lastMenu),
     stop: stopChild,
     wait: (ms) => Bun.sleep(ms),
   });
@@ -635,6 +684,7 @@ export async function superviseCommand(): Promise<number> {
     supervisor.reconcile().catch(failedAt("reconcile"));
   };
   isSetupAdmitted = () => supervisor.isAdmitted();
+  retryPart = supervisor.retry;
 
   const tray = Bun.spawn(
     [
@@ -670,6 +720,17 @@ export async function superviseCommand(): Promise<number> {
   // frozen supervisor. Any current update offer is merged on every write so menu refreshes never clear it.
   let lastMenu: TrayMenu = { broken: false, rows: [] };
   let trayOpen = true;
+  /** The integrations' last read failed or never answered: the menu shows the ones before it. */
+  let isMenuUnread = false;
+  const recordings = recordingsJobOf({
+    onChange: () => tell(lastMenu),
+    onError: (error) => {
+      log("run.error", { ...errorOf(error), step: "windows.recordings" });
+    },
+    run: runHelper,
+    whileServerStopped: (task) =>
+      supervisor.whileStopped("voice run server", task),
+  });
   let readUpdate: () => TrayUpdate | undefined = () => undefined;
   const tell = (menu: TrayMenu) => {
     // The minute that starts an update can finish after Quit closes the pipe. EPIPE would kill Velopack's wait target.
@@ -679,7 +740,15 @@ export async function superviseCommand(): Promise<number> {
     const base: TrayMenu = { broken: menu.broken, rows: menu.rows };
     lastMenu = base;
     const update = readUpdate();
-    const message: TrayMenu = update === undefined ? base : { ...base, update };
+    const message: TrayMenu = {
+      ...withFailures(base, [
+        ...supervisor.failures(),
+        ...(isMenuUnread ? [CONNECTIONS_UNREAD] : []),
+        ...recordings.failures(),
+      ]),
+      ...(recordings.isRunning() && { recordingsRunning: true }),
+      ...(update === undefined ? {} : { update }),
+    };
     const { phonePaired, started } = supervisor.latestAnswer();
     tray.stdin.write(
       `${trayMessageOf(message, diagnostics.summary({ phonePaired, started }))}\n`
@@ -721,7 +790,7 @@ export async function superviseCommand(): Promise<number> {
   // Velopack's update: checked at start and every six hours; prompts via the tray and only downloads/applies after
   // acceptance for that version, at the first idle minute (setup done, no nightly or import running).
   const updates = updateLoopOf({
-    isIdle: supervisor.isIdle,
+    isIdle: () => supervisor.isIdle() && !recordings.isRunning(),
     onChange: () => {
       tell(lastMenu);
       updates.heartbeat();
@@ -766,8 +835,25 @@ export async function superviseCommand(): Promise<number> {
     }
   }, 5 * SECOND);
 
+  // The menu reads the integrations, some over the network: one that fails or never answers keeps the tray's last menu.
+  const menuNow = async (): Promise<TrayMenu> => {
+    try {
+      let isLate = false;
+      const menu = await answerWithin(supervisor.menu(), MENU_READ_MS, () => {
+        isLate = true;
+        failedAt("menu_timeout")(new Error("tray menu read timed out"));
+        return lastMenu;
+      });
+      isMenuUnread = isLate;
+      return menu;
+    } catch (error) {
+      isMenuUnread = true;
+      failedAt("menu_read")(error);
+      return lastMenu;
+    }
+  };
   const refreshTrayMenu = () => {
-    supervisor.menu().then(tell).catch(failedAt("menu_read"));
+    menuNow().then(tell).catch(failedAt("menu_read"));
   };
 
   const handoffWrites = trayHandoffWritesOf(refreshTrayMenu);
@@ -779,7 +865,19 @@ export async function superviseCommand(): Promise<number> {
         quit(() => liftNeverSleep().then(() => undefined, failedAt("quit")));
       } else {
         initialSetup.markOpenedManually();
-        void page.open(trayStepOf(click));
+        void (click === "open-life"
+          ? openInBrowser(lifeUrlOf(page.url))
+          : page.open(trayStepOf(click)));
+      }
+    },
+    onFailureClick: ({ action, id }) => {
+      if (action === "dismiss") {
+        recordings.dismiss(id);
+      } else {
+        void supervisor
+          .retry(id)
+          .catch(failedAt("reconcile"))
+          .then(refreshTrayMenu);
       }
     },
     onHandoffAck: (ids) => handoffWrites.ack(ids),
@@ -792,6 +890,9 @@ export async function superviseCommand(): Promise<number> {
       });
     },
     onHandoffDismiss: (id) => handoffWrites.dismiss(id),
+    onRecordingsPick: (pick) => {
+      void recordings.start(pick);
+    },
     onUpdateAction: (action) => {
       if (
         action.prompt !== updates.trayUpdate()?.prompt ||
@@ -818,13 +919,7 @@ export async function superviseCommand(): Promise<number> {
     void initialSetup.onReconcile(first);
   }
   let lastHandoffsVersion = computerHandoffsVersionOf(readComputerHandoffs());
-  // The menu reads the integrations, some over the network: one that never answers keeps the tray's last menu.
-  const menuNow = () =>
-    answerWithin(supervisor.menu(), MENU_READ_MS, () => {
-      failedAt("menu_timeout")(new Error("tray menu read timed out"));
-      return lastMenu;
-    });
-  tell(await menuNow().catch(() => lastMenu));
+  tell(await menuNow());
   reached("menu_told");
   supervisor.nightly();
   void updates.look();

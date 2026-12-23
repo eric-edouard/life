@@ -31,7 +31,7 @@ test("voice-reader-route-contract: explicit DEVICE rights cover the real phone a
       (r) =>
         r !== "GET /owner-voice/clip" &&
         r !== "POST /notifications" &&
-        r !== "POST /notifications/hey-life" &&
+        r !== "POST /notifications/live-activity" &&
         r !== "PUT /notifications/live-activity-token" &&
         r !== "DELETE /notifications/live-activity-tokens"
     );
@@ -63,7 +63,7 @@ test("voice-reader-route-contract: explicit DEVICE rights cover the real phone a
   // Setup's clip is the paired computer's read alone.
   expect(DEVICE).not.toContain("GET /owner-voice/clip");
   expect(DEVICE).not.toContain("POST /notifications");
-  expect(DEVICE).not.toContain("POST /notifications/hey-life");
+  expect(DEVICE).not.toContain("POST /notifications/live-activity");
   expect(DEVICE).not.toContain("PUT /notifications/live-activity-token");
   expect(DEVICE).not.toContain("DELETE /notifications/live-activity-tokens");
 });

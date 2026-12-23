@@ -153,18 +153,8 @@ public final class SetupVoice {
     /// One `life voice` command's answer, or nil when it failed or took longer than `limit`: then its process is ended.
     private func readAnswer<T: Decodable>(_ args: [String], limit: Duration, as type: T.Type) async -> T? {
         var lines: [String] = []
-        let command = Task { await host.stream(args) { lines.append($0) } }
-        let deadline = Task {
-            do { try await host.sleep(limit) } catch { return }
-            command.cancel()
-        }
-        defer { deadline.cancel() }
-        let code = await withTaskCancellationHandler {
-            await command.value
-        } onCancel: {
-            command.cancel()
-        }
-        guard !command.isCancelled,
+        let code = await host.within(limit) { [host] in await host.stream(args) { lines.append($0) } }
+        guard let code,
             case .success(let answer) =
                 HelperRead.parse(type, code: code, out: lines.joined(separator: "\n"))
         else { return nil }
@@ -183,7 +173,7 @@ extension Setup {
         }
     }
 
-    /// Back, and the quiet answer: from the clip to listening again, from the rest to the closing screen.
+    /// Back, and the quiet answer: from the clip to listening again, from the rest to the end of setup.
     public func leaveVoiceScreen() {
         guard !voice.isSaving else { return }
         if voice.screen == .confirm { voice.refuse() } else { leaveVoice() }
@@ -191,13 +181,13 @@ extension Setup {
 
     /// Whether setup goes on with the voice step: Life doesn't know his voice, and no backup key waits to be saved.
     func offersVoice() async -> Bool {
-        guard supervisor.info?.backupKeyUnsaved != true else { return false }
+        guard backupKey == nil, supervisor.info?.backupKeyUnsaved != true else { return false }
         return await voice.isNeeded()
     }
 
     public func leaveVoice() {
         voice.stop()
         host.defaults.removeObject(forKey: Self.keptStep)
-        closingState = (paired || supervisor.info?.phonePaired == true) ? .connected : .pairLater
+        end()
     }
 }

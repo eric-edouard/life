@@ -145,7 +145,7 @@ export const LIFE = [
   "GET /vocabulary",
   "POST /naming-queue/answer",
   "POST /notifications",
-  "POST /notifications/hey-life",
+  "POST /notifications/live-activity",
   "POST /owner-voice/candidates",
   "POST /owner-voice/confirm",
   "PUT /notifications/live-activity-token",
@@ -167,7 +167,7 @@ const UNSEARCHED = new Set([
   "/health/heartbeat",
   "/events",
   "/diagnostics",
-  "/notifications/hey-life",
+  "/notifications/live-activity",
   "/notifications/live-activity-token",
   "/notifications/live-activity-tokens",
   // Nothing of it is kept.

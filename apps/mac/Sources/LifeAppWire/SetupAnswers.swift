@@ -32,12 +32,6 @@ public struct SetupSettings: Decodable, Sendable {
     public let host: Host?
     /// Where the encrypted copy goes, once a backup is set.
     public let backup: Backup?
-    /// Where voice is transcribed, once chosen.
-    public let voice: Voice?
-
-    public struct Voice: Decodable, Sendable {
-        public let transcriber: String?
-    }
 
     public struct Backup: Decodable, Sendable {
         public let repository: String

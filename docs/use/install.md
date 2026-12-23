@@ -12,8 +12,11 @@ Then continue [on your iPhone](#on-your-iphone).
 1. Download `Life-<version>.dmg` from the link you were given and open it.
 2. Drag **Life** onto **Applications**, then open it from there. The first time, macOS says it was downloaded from the
    internet; press **Open**. Life is signed and checked by Apple, so nothing else is asked.
-3. Life appears in the menu bar as an **L**. Its setup window opens. Answer it step by step: it asks only for what
-   your computer and your choices need.
+3. Life’s window opens on setup. Answer it step by step: it asks only for what your computer and your choices need.
+   Setup ends on a map of what Life takes in and does. Choose anything on it for details.
+
+Life is in the Dock and, as an **L**, in the menu bar. Closing the window leaves it running. To stop it, choose **Quit
+Life**. After a restart or an update it comes back without opening its window.
 
 For low-cost memory, we recommend **DeepSeek Flash**. OpenRouter bills it separately, leaving your subscription for questions.
 You can also use **Claude** or **ChatGPT (Codex)** without OpenRouter. Finish signing in through your browser.
@@ -89,7 +92,7 @@ bun scripts/packaging/app.ts      # builds dist/Life.app; set LIFE_SIGN_IDENTITY
 open dist/Life.app
 ```
 
-Life appears in the menu bar as an **L**, and its setup window opens: answer it step by step, as above. An ad hoc
+Life’s window opens on setup: answer it step by step, as above. An ad hoc
 build loses its Keychain items and Full Disk Access each time you rebuild it, unless you sign it
 ([apps/mac/README.md](../../apps/mac/README.md)).
 
