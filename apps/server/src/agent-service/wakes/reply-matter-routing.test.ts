@@ -33,9 +33,15 @@ import { chatRefOf } from "../../memory/refs/refs";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { Unit } from "../../records/unit";
 import { fakeMessaging } from "../../test-data/messaging-fake";
-import { seedMatterEvents } from "../../test-data/test-matters";
+import {
+  matterNowFixture,
+  seedMatterEvents,
+} from "../../test-data/test-matters";
 import { tick } from "../agent-service-cycle";
-import { isUnaskedReplyAssignmentOf } from "../assignments/reply-assignment";
+import {
+  isAskedReplyOf,
+  isUnaskedReplyAssignmentOf,
+} from "../assignments/reply-assignment";
 import {
   advance,
   ahead,
@@ -261,6 +267,36 @@ it("reply-matter-asked: under requests-only, his Draft my replies gives a reply 
   // Still Life's inference, never his words: the dispatch's trust boundary keeps reading it.
   expect([asg?.opened_by, asg?.said]).toEqual(["agent_service", null]);
   expect(woken.map((e) => e.name)).toEqual([MATTER_WOKE]);
+});
+
+// Regression case: asked-reply-reads-every-chat. Whether one chat exists was asked beside every chat active since now: WhatsApp
+// walked its whole message index for it, twice a poll, part of it from disk each time, in the step that froze up to 2.4 s.
+it("asked-reply-reads-every-chat: whether a reply matter's chat exists reads that chat alone", () => {
+  const before = readSettings();
+  onTestFinished(() => writeSettings(SETTINGS, before));
+  setSettings({ messaging: { ...before.messaging, agentReplies: true } });
+  const line = fakeMessaging([{ chat: "!chatKai", members: ["ana"] }]);
+  line.add("!chatKai", { at: clock().toISOString(), id: "line:!chatKai/7" });
+  const listed = spyOn(line.reads, "chatList");
+  spyOn(chatMarks, "messagingNow").mockImplementation(() => line.reads);
+  const replyIn = (chat: string) =>
+    matterNowFixture({
+      at: clock().toISOString(),
+      goal: GOAL,
+      id: ID,
+      matterKey: `reply:${chat}`,
+      primary: {
+        at: clock().toISOString(),
+        channel: "line",
+        ref: refOfMessage(OPENING),
+      },
+    });
+  expect(isAskedReplyOf(replyIn("!chatKai"))).toBe(true);
+  expect(isAskedReplyOf(replyIn("!chatGone"))).toBe(false);
+  expect(listed.mock.calls.map((call) => call[2])).toEqual([
+    { chats: ["!chatKai"], only: true },
+    { chats: ["!chatGone"], only: true },
+  ]);
 });
 
 it("reply-matter-heard-wake-claims-once: a wake its matter already heard opens no fresh worker assignment once that one closed", async () => {
