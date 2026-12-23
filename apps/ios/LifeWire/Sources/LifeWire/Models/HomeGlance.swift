@@ -102,6 +102,12 @@ public struct HomeGlance: Codable, Sendable, Equatable {
                 : LaterWords.back(startsAt, now: now, calendar: calendar, locale: locale)
         }
 
+        /// "Piano lesson at 19:30", "Piano lesson, tomorrow 9:00".
+        public func line(now: Date, calendar: Calendar = .current, locale: Locale = .current) -> String {
+            title + (calendar.isDate(startsAt, inSameDayAs: now) ? " at " : ", ")
+                + when(now: now, calendar: calendar, locale: locale)
+        }
+
         public func time(calendar: Calendar = .current, locale: Locale = .current) -> String {
             startsAt.formatted(Date.FormatStyle(locale: locale, timeZone: calendar.timeZone).hour().minute())
         }
@@ -173,6 +179,9 @@ public struct HomeGlance: Codable, Sendable, Equatable {
         public var work: [String] = []
         /// When the lead was read, once that is too long ago to go unsaid.
         public var asOf: Date?
+
+        /// Before the first copy, or when it can't be read.
+        public static let nothingRead = Self(lead: .catchUp)
     }
 
     public func shown(at now: Date) -> Shown {

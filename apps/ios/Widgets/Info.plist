@@ -27,5 +27,10 @@
 		<key>NSExtensionPointIdentifier</key>
 		<string>com.apple.widgetkit-extension</string>
 	</dict>
+	<key>UIAppFonts</key>
+	<array>
+		<string>DMSans.ttf</string>
+		<string>DMSans-Italic.ttf</string>
+	</array>
 </dict>
 </plist>

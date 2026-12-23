@@ -50,10 +50,15 @@ nonisolated enum AppGroup {
 
     /// People's pictures (`PictureCache`), in the group's caches, where they have always been kept; the target's own
     /// caches where the group isn't provisioned.
-    static var pictures: URL {
-        let caches = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id)?
-            .appending(path: "Library/Caches")
-        return (caches ?? URL.cachesDirectory).appending(path: "person-pictures")
+    static var pictures: URL { caches.appending(path: "person-pictures") }
+
+    /// What the Home Screen widget draws (`HomeGlance`), and the copy it last drew from: caches, so in no backup.
+    static var homeGlance: URL { caches.appending(path: "home-glance.json") }
+    static var homeGlanceDrawn: URL { caches.appending(path: "home-glance-drawn.json") }
+
+    private static var caches: URL {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id)?
+            .appending(path: "Library/Caches") ?? URL.cachesDirectory
     }
 
     /// What he shared to Life from another app, until the composer takes it (Kit's `SharedInbox`).
@@ -70,9 +75,6 @@ nonisolated enum AppGroup {
         static let recordingGlance = "recordingGlance"
         /// The Watch face's note (`FaceNote`).
         static let faceNote = "faceNote"
-        /// `HomeGlance`: what the Home Screen widget draws, and the copy it last drew from.
-        static let homeGlance = "homeGlance"
-        static let homeGlanceDrawn = "homeGlanceDrawn"
         /// Events the notification extension recorded, waiting for the app (`keep`).
         static let keptEvents = "keptEvents"
     }

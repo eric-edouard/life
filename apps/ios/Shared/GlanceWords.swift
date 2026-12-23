@@ -3,6 +3,7 @@ nonisolated public enum GlanceCopy {
     public static let history = "History"
     public static let add = "Add"
     public static let allowed = "Allowed"
+    public static let askLife = "Ask Life"
     public static let areYouSure = "Are you sure?"
     public static let back = "Back"
     public static let battery = "Battery"

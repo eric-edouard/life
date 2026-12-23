@@ -114,6 +114,8 @@ struct HomeGlanceTests {
         let next = HomeGlance.Event(title: "T", startsAt: evening.addingTimeInterval(14 * 3600), location: nil)
         #expect(late.when(now: evening, calendar: calendar, locale: locale) == "21:00")
         #expect(next.when(now: evening, calendar: calendar, locale: locale) == "tomorrow 10:00")
+        #expect(late.line(now: evening, calendar: calendar, locale: locale) == "T at 21:00")
+        #expect(next.line(now: evening, calendar: calendar, locale: locale) == "T, tomorrow 10:00")
     }
 
     // MARK: Age

@@ -66,6 +66,13 @@
   --text-greeting: 48px;
   --text-idea: 44px;
   --text-question: 34px;
+  /* The Home Screen widget: a card's title in small and medium, then in large; its largest words; the minutes to an
+     event in medium, then in large. */
+  --text-widget-title: 24px;
+  --text-widget-title-large: 28px;
+  --text-widget-headline: 36px;
+  --text-widget-minutes: 56px;
+  --text-widget-minutes-large: 84px;
   --text-onboarding-title: 30px;
   --text-profile: 26px;
   --text-header: 19px;
