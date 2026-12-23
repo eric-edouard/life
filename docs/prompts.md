@@ -150,7 +150,7 @@ Otherwise:
 |---|---|
 | File | [prompts/memory-matter-observer.v19.md](../prompts/memory-matter-observer.v19.md), v19 |
 | Used when | On each arrival chunk, in rounds; on each matter an episode shows to be behind (`showEpisodesToMatters`); and in the night's matter sweep (`sweepMatters`). |
-| Re-checked | pending: scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer has not run on this text (cases: [scripts/evals/fact-eval.ts](../scripts/evals/fact-eval.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: 44/44 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs) (cases: [scripts/evals/fact-eval.ts](../scripts/evals/fact-eval.ts)) |
 | Called from | [apps/server/src/memory/observer/matter-observer.ts](../apps/server/src/memory/observer/matter-observer.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the `items` (with optional `chatState`), the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's standing instructions in words (`instructions`), rounds left (`roundsRemaining`). |

@@ -70,7 +70,9 @@ export interface ObserverReaders {
 }
 
 /** Each to-do item's own note by its key, words he deleted left out. */
-const todoNotesOf = (items: readonly LedgerTodoItem[]) => {
+const todoNotesOf = (
+  items: readonly Pick<LedgerTodoItem, "fields" | "key">[]
+) => {
   const d = deletionsNow();
   return new Map(
     items.flatMap((it) =>

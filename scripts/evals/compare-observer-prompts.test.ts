@@ -222,6 +222,8 @@ test("the report splits misses and noise by prompt, the held-back part apart", (
     matters: [],
     opened: false,
     rejected: 0,
+    rejections: [],
+    replies: [],
     rounds: 1,
     tokens: { input: 10, output: 1 },
     ...over,
