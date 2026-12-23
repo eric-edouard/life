@@ -504,11 +504,15 @@ public actor MacLinkDialer {
         if dropped.withLock({ $0.remove(address.mac) != nil }) {
             events("maclink.redialed", ["mac": String(address.mac.prefix(8))])
         }
+        let started = ContinuousClock.now
         do {
             let connection = try await dial.value
             return (dial, connection, try await connection.openStream())
         } catch {
             letGo(dial, of: address)
+            let ms = Int((ContinuousClock.now - started) / .milliseconds(1))
+            let why = (error as? URLError)?.code == .timedOut ? "timedOut" : "failed"
+            events("maclink.dial_failed", ["mac": String(address.mac.prefix(8)), "ms": "\(ms)", "why": why])
             if (try? await endpoint?.value) == nil { endpoint = nil }
             throw URLError(.cannotConnectToHost)
         }

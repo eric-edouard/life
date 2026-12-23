@@ -59,6 +59,7 @@ export type LogKind =
   | "draft.send"
   | "email.sent"
   | "file.read"
+  | "mac-link.relay_changed"
   | "matter.icons"
   | "matter.wait_matched"
   | "matter.written"

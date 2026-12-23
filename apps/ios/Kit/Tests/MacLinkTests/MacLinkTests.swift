@@ -394,8 +394,7 @@ private actor FirstDialFails {
     }
 }
 
-/// A dial that failed is no drop: only a link the Mac dropped makes the next dial a redial, so a Mac that was out of
-/// reach and then answered records nothing.
+/// A dial that failed is recorded as that and is no drop: only a link the Mac dropped makes the next dial a redial.
 @Test(.timeLimit(.minutes(1))) func aFailedDialIsNoRedial() async throws {
     let recorded = Mutex<[String]>([])
     let mac = String(repeating: "ef56", count: 16)
@@ -421,7 +420,7 @@ private actor FirstDialFails {
     }
     #expect(status == 200)
     #expect(await dials.count == 2)
-    #expect(recorded.withLock { $0 } == [])
+    #expect(recorded.withLock { $0 } == ["maclink.dial_failed"])
 }
 
 @Test func pairAttemptRetainsSucceededHalvesAndSkipsSpentCodeProofOnRetry() throws {
