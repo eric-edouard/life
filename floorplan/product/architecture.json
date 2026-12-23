@@ -146,7 +146,7 @@
       "parent": "capture",
       "label": "Activity and calendar",
       "kind": "feature",
-      "summary": "Reads places visited, photos, screen time, sleep and workouts. Calendar events help identify plans and people.",
+      "summary": "Reads places visited, photos, screen time, sleep, workouts and calendar events. It can keep the words on the Mac’s screen, off by default.",
       "paths": [
         "apps/server/src/sources/photos/**",
         "apps/server/src/sources/screen/**",

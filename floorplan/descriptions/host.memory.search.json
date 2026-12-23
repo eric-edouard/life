@@ -43,6 +43,10 @@
     "apps/server/src/memory/search/vectors.ts": {
       "name": "Meaning search vectors",
       "description": "Embeds new texts and queries locally and finds the passages nearest in meaning."
+    },
+    "apps/server/src/memory/search/screen-words-read.ts": {
+      "name": "Screen words search",
+      "description": "Finds words that were on the screen for the owner's own questions, without what the owner deleted."
     }
   }
 }

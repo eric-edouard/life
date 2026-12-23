@@ -55,6 +55,18 @@
     "apps/mac/unlock/plugin.m": {
       "name": "Lock screen unlock plugin",
       "description": "Unlocks the screen after the password rule only for a fresh grant signed by the paired phone, else denies."
+    },
+    "apps/mac/Sources/LifeScreen/FrontWindow.swift": {
+      "name": "Front window reader",
+      "description": "Finds the active app, its front window and the window title."
+    },
+    "apps/mac/Sources/LifeScreen/WordsReader.swift": {
+      "name": "Screen words reader",
+      "description": "Reads the words of the front window each time it changes, then discards the picture without saving it."
+    },
+    "apps/mac/Sources/ScreenRules/ScreenLook.swift": {
+      "name": "Screen reading conditions",
+      "description": "Decides when the screen may be read: never when it is locked, off or idle, or while a password is typed."
     }
   }
 }

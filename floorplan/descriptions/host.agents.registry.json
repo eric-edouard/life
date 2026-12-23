@@ -56,10 +56,6 @@
       "name": "Owner-requested work test",
       "description": "Decides whether queued work comes from something the owner asked for, and since when it has waited."
     },
-    "apps/server/src/agent-service-reads/retired-runtimes.ts": {
-      "name": "Old runtime name mapping",
-      "description": "Lists the model account and effort setting behind each old runtime name, for the one-time database upgrade."
-    },
     "apps/server/src/agent-service-reads/standing-main-read.ts": {
       "name": "Ask Life session status",
       "description": "Reads the Ask Life session's model choice, latest move and last used runtime."

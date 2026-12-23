@@ -47,6 +47,10 @@
     "apps/server/src/host/processes/call-sound.ts": {
       "name": "Call recording process",
       "description": "Runs the call sound helper while the setting is on, and uploads what it captures to the voice server."
+    },
+    "apps/server/src/host/processes/remember-screen.ts": {
+      "name": "Screen words process",
+      "description": "Runs the screen words reader while the owner keeps that setting on, and stores what it reads."
     }
   }
 }

@@ -31,6 +31,10 @@
     "apps/server/src/sources/screen/screen.ts": {
       "name": "Screen time stints",
       "description": "Turns archived records into periods spent in each app or website on each device."
+    },
+    "apps/server/src/sources/screen/screen-words.ts": {
+      "name": "Screen words source",
+      "description": "Stores the words of the owner's screen on the computer, and leaves out excluded apps and password managers."
     }
   }
 }
