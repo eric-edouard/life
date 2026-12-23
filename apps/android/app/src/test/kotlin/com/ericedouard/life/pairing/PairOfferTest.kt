@@ -1,11 +1,11 @@
 package com.ericedouard.life.pairing
 
+import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.LifePairing
 import com.ericedouard.life.PairLink
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.maclink.MadeUpComputer
-import com.ericedouard.life.thread.MemoryPreferences
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
 import kotlinx.coroutines.CompletableDeferred
@@ -111,7 +111,7 @@ class PairOfferTest {
         val computer = MadeUpComputer()
         val scope = CoroutineScope(Job())
         try {
-            val model = PairingModel(PairingStore(MemoryPreferences(), FlipSeal(), left = {}), computer.phone(), scope) { null }
+            val model = PairingModel(PairingStore(FakePreferences(), FlipSeal(), left = {}), computer.phone(), scope) { null }
             assertTrue(model.offer("life://pair?url=https%3A%2F%2Fhome.example%2Fvoice&token=home-token-1234567"))
             val offer = model.offer
             assertFalse(model.offer("life://pair?nothing=1"))

@@ -24,6 +24,7 @@ import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.RequestThreadItem
+import com.ericedouard.life.answers.UnsureSend
 import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.shell.Page
@@ -57,7 +58,7 @@ data class CardPage(val ref: String) : Page {
                             else if (hasFailed) haptics.performHapticFeedback(HapticFeedbackType.Reject)
                         }
                 }
-                RequestCard(ask, app.store.answers)
+                RequestCard(ask, app.store.answers, check = { app.check(ref) })
             }
         }
     }
@@ -68,6 +69,7 @@ data class CardPage(val ref: String) : Page {
 fun CardRow(ask: RequestThreadItem, answers: Answers, onClick: () -> Unit) {
     val brand = Brand.current
     val states by answers.states.collectAsStateWithLifecycle()
+    val unsure by answers.unsureSends.collectAsStateWithLifecycle()
     val queued by answers.queued.collectAsStateWithLifecycle()
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card).clickable(onClickLabel = "Open", onClick = onClick)
@@ -75,15 +77,17 @@ fun CardRow(ask: RequestThreadItem, answers: Answers, onClick: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         BasicText(ask.title ?: ask.question ?: ask.ref, style = heading(brand.ink))
-        rowLine(ask, states[ask.ref], answers.answerGiven(ask.ref), queued.any { it.request.ref == ask.ref }, hisClock())?.let {
+        rowLine(ask, states[ask.ref], answers.answerGiven(ask.ref), queued.any { it.request.ref == ask.ref }, unsure, hisClock())?.let {
             BasicText(it.words, style = small(if (it.isProblem) brand.flag else brand.muted), maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 /** An open card's row says how his answer goes, else what the card asks; a closed one, what became of it. */
-internal fun rowLine(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest?, isQueued: Boolean, clock: HisClock): CardLine? = when {
+internal fun rowLine(
+    ask: RequestThreadItem, state: ActionState?, given: AnswerRequest?, isQueued: Boolean, unsureSends: Map<String, UnsureSend>, clock: HisClock,
+): CardLine? = when {
     !ask.isAnswerable -> closedLine(ask, state, given, clock)
     isQueued -> CardLine("Goes when your computer is back.")
-    else -> liveLine(state, given, ask.card, clock) ?: ask.question?.takeIf { ask.title != null && it != ask.title }?.let { CardLine(it) }
+    else -> openLine(state, given, ask.card, unsureSends, clock) ?: ask.question?.takeIf { ask.title != null && it != ask.title }?.let { CardLine(it) }
 }
