@@ -9,16 +9,19 @@ import LifeWire
 // the screen shows what Life holds; a failure is Life's reason in words.
 extension LifeStore {
     /// His tap on `setting`: `value` (null: its default), `confirmed` once he said "Are you sure?". Nil when done, else
-    /// why not.
+    /// why not. Quick picks of one setting go one after the other, the newest last; one passed by a newer is not sent.
     func changeSetting(_ setting: Setting, to value: SettingValue, confirmed: Bool) async -> String? {
         PhoneDictationMode.applyOwnerSelection(
             settingKey: setting.key, value: value,
             lifeOrigin: pairedOrigin?.absoluteString, lifeClientID: pairedClientID)
-        return await write({
-            try await $0.changeSetting(SettingChangeRequest(key: setting.key, value: value, confirmed: confirmed))
-        }) {
-            await self.refreshSettings()
+        let answer = await settingTurns.run(setting.key) {
+            await write({
+                try await $0.changeSetting(SettingChangeRequest(key: setting.key, value: value, confirmed: confirmed))
+            }) {
+                await self.refreshSettings()
+            }
         }
+        return answer ?? nil
     }
 
     /// His automation level, or the Undo of an earlier one: what stands now and what puts it back, or Life's reason.

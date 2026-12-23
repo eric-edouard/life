@@ -24,9 +24,9 @@ public struct YesterdayAtLevel: Sendable, Equatable {
             guard let levels = notification.atLevels else { return nil }
             let there: YesterdayNotifications.Notification.AtLevel
             switch level.value {
+            case "asked": there = levels.asked
             case "high": there = levels.high
             case "medium": there = levels.medium
-            case "low": there = levels.low
             default: return nil
             }
             // `earlier` counts among yesterday's cards, but its push would have come before that day.

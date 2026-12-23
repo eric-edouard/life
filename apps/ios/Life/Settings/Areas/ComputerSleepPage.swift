@@ -107,9 +107,10 @@ struct ComputerSleepPage: View {
         .task { await life.refreshSettings() }
     }
 
-    /// Sets the two switches his choice stands for, asking first when Never goes off.
+    /// Sets the two switches his choice stands for, asking first when Never goes off. One choice at a time: the next
+    /// starts from where these two switches end.
     private func choose(_ choice: ComputerSleep.Choice) {
-        guard choice != pending ?? ComputerSleep(settings.value).choice,
+        guard pending == nil, choice != ComputerSleep(settings.value).choice,
             let never = settings.value?.setting("host.neverSleep")
         else { return }
         let isNever = choice == .never
@@ -193,7 +194,7 @@ private struct DayBars: View {
                 ForEach(0..<24, id: \.self) { hour in
                     let isAsleep = asleep.contains(hour)
                     RoundedRectangle(cornerRadius: Metrics.Spacing.tight, style: .continuous)
-                        .fill(isAsleep ? Palette.line : Palette.fg)
+                        .fill(isAsleep ? Palette.frame : Palette.fg)
                         .frame(height: Metrics.Settings.hours * (isAsleep ? Self.low : 1))
                 }
             }

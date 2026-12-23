@@ -84,7 +84,7 @@ struct AgentAIPage: View {
                 spoken: "Your questions go to \(name). Data kept: \(terms.dataKept). Price: \(terms.price)."
             ) {
                 HandedToAIPicture(
-                    words: "Your questions", name: name,
+                    words: ["“When is my train?”", "“Find a dentist”"], name: name,
                     facts: [("Data kept", terms.dataKept), ("Price", terms.price)])
             }
         }

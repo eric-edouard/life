@@ -83,6 +83,14 @@ struct DiagnosticsView: View {
         return rows
     }
 
+    /// What the readings add up to, for a row that opens them; nil until both computers answered and the uploads are
+    /// known.
+    static func summary(life: LifeStore, sync: SyncStore) -> String? {
+        let links = [life.link.mark, sync.link.mark]
+        if links.contains(where: { $0.glyph == .flag }) || sync.uploads?.lastError != nil { return "Needs attention" }
+        return links.allSatisfy { $0.glyph == .ok } && sync.uploads != nil ? "Everything works" : nil
+    }
+
     private var version: String { "Build \(Bundle.main.buildWords) · iOS \(UIDevice.current.systemVersion)" }
 
     var body: some View {

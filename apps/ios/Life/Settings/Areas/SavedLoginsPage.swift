@@ -76,6 +76,8 @@ private struct OnePasswordPart: View {
     @State private var status: VaultOnePassword.Status?
     @State private var token = ""
     @State private var isLoading = false
+    /// He tapped Connect: what it takes shows under it.
+    @State private var isConnecting = false
     @State private var isSaving = false
     @State private var failure: String?
 
@@ -91,15 +93,18 @@ private struct OnePasswordPart: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                Text(status.map { $0.connected ? "Connected" : "Not connected" } ?? "Unknown").font(.rowTitle)
-                    .foregroundStyle(Palette.fg)
-                Text(headerDetail).font(.line).foregroundStyle(Palette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("Life asks before it uses a login.").font(.line).foregroundStyle(Palette.muted)
+            HStack(spacing: Metrics.Spacing.m) {
+                SettingsRowWords(
+                    title: status.map { $0.connected ? "Connected" : "Not connected" } ?? "Unknown",
+                    detail: headerDetail, isFlagged: false
+                )
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if status?.connected == false, !isConnecting {
+                    GlassKey(title: "Connect") { Motion.animate { isConnecting = true } }
+                }
             }
             if let status {
-                content(for: status)
+                if status.connected || isConnecting { content(for: status).appears() }
             } else if isLoading {
                 HStack(spacing: Metrics.Spacing.s) {
                     Spinner(size: .small)
@@ -117,23 +122,11 @@ private struct OnePasswordPart: View {
         .onDisappear { token = "" }
     }
 
+    /// The vault he granted, or the one thing to know before he does.
     private var headerDetail: String {
-        guard let status else { return "For people who use the 1Password CLI" }
-        if status.connected {
-            let vault = status.vaultName ?? "1Password vault"
-            if let version = status.opVersion {
-                return "\(vault) · op \(version)"
-            }
-            return vault
-        }
-        if !status.opFound {
-            return "1Password CLI (op) not installed on your computer"
-        }
-        if !status.opSupported {
-            return status.opVersion.map { "1Password CLI \($0) is too old" }
-                ?? "Couldn’t check the 1Password CLI on your computer"
-        }
-        return "Not connected"
+        guard let status, status.connected else { return "Life asks before it uses a login" }
+        return [status.vaultName ?? "1Password vault", status.opVersion.map { "op \($0)" }].compactMap(\.self)
+            .joined(separator: ", ")
     }
 
     @ViewBuilder private func content(for status: VaultOnePassword.Status) -> some View {

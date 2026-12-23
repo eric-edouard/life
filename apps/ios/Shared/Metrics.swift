@@ -209,6 +209,9 @@ public enum Metrics {
     public enum Settings {
         /// The one choice inside its glass track.
         public static let choice: CGFloat = 48
+        /// About one letter of its label, and the track's room on the narrowest phone.
+        public static let choiceLetter: CGFloat = 7.9
+        public static let choiceRoom: CGFloat = 320
         public static let row: CGFloat = 58
         /// The field for his own words: three lines.
         public static let words: CGFloat = 90
@@ -264,6 +267,7 @@ public enum Metrics {
         public static let sourceIcon: CGFloat = 58
         public static let sourceTile: CGFloat = 76
         public static let mapIcon: CGFloat = 30
+        public static let mapDisc: CGFloat = 52
         public static let mapLaptop: CGFloat = 190
         public static let mapInflow: CGFloat = 52
         public static let mapOutflow: CGFloat = 90

@@ -88,8 +88,10 @@ struct AreaChoice: View {
         Optional(door).change(setting, to: value) { confirmed in
             (pending, failure) = (value, nil)
             Task {
-                failure = await life.changeSetting(setting, to: value, confirmed: confirmed)
-                pending = nil
+                let refused = await life.changeSetting(setting, to: value, confirmed: confirmed)
+                // A newer pick is on its way: this one's end says nothing about it.
+                guard pending == nil || pending == value else { return }
+                (pending, failure) = (nil, refused)
             }
         }
     }

@@ -96,15 +96,15 @@
         }
     }
 
+    /// Signed in nowhere.
+    nonisolated private struct NoTokens: TokenStore {
+        func load() -> LifeCredentials? { nil }
+        func save(_ credentials: LifeCredentials) -> Bool { false }
+        func clear() { /* made up */  }
+    }
+
     /// One of Privacy's pages over a store that holds only `sample`: signed in nowhere, so it reads and sends nothing.
     struct PrivacyPreview<Content: View>: View {
-        private struct NoTokens: TokenStore {
-            func load() -> LifeCredentials? { nil }
-            func reload() -> LifeCredentials? { nil }
-            func save(_ credentials: LifeCredentials) -> Bool { false }
-            func clear() { /* made up */  }
-        }
-
         @ViewBuilder let content: Content
         @State private var life: LifeStore
         @State private var door = OutsideThreadDoor()

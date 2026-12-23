@@ -57,7 +57,7 @@ private struct PendantMoreContent: View {
                 }
                 if !alerts.isEmpty {
                     SettingsRowButton(
-                        title: "Pendant alerts", detail: Self.alerts(alerts),
+                        title: "Pendant alerts", detail: SettingGroups.pendantAlerts(alerts),
                         id: AID.settingsRow(SettingsMap.pendantAlerts.joined(separator: "+"))
                     ) {
                         door.open(.settingDetail(SettingDetail(title: "Pendant alerts", keys: alerts.map(\.key))))
@@ -91,15 +91,6 @@ private struct PendantMoreContent: View {
         case [true, true, true]: "Also suggestions"
         default: "Custom"
         }
-    }
-
-    /// The alerts that are on, by name.
-    static func alerts(_ settings: [Setting]) -> String {
-        guard !settings.contains(where: \.isUnavailable) else { return "Unknown" }
-        let names = [SettingsMap.pendantAlerts[0]: "low battery", SettingsMap.pendantAlerts[1]: "full storage"]
-        let on = settings.filter { ($0.value.number ?? 0) > 0 }.map { names[$0.key] ?? "upload" }
-        guard let first = on.first else { return "Off" }
-        return ([first.prefix(1).uppercased() + first.dropFirst()] + on.dropFirst()).joined(separator: ", ")
     }
 }
 

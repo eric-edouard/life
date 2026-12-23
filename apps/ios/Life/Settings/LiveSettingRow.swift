@@ -28,7 +28,8 @@ struct LiveSettingRow: View {
         let shown = value == .null ? setting.default : value
         guard shown != (pending ?? setting.value) else { return }
         if let instruction {
-            guard let request = instruction(value) else { return }
+            // It replaces the line his last pick wrote, so that one has to land first.
+            guard pending == nil, let request = instruction(value) else { return }
             (pending, failure) = (shown, nil)
             Task {
                 failure = await life.applyOwnerInstruction(request)
@@ -38,8 +39,10 @@ struct LiveSettingRow: View {
             door.change(setting, to: value) { confirmed in
                 (pending, failure) = (shown, nil)
                 Task {
-                    failure = await life.changeSetting(setting, to: value, confirmed: confirmed)
-                    pending = nil
+                    let refused = await life.changeSetting(setting, to: value, confirmed: confirmed)
+                    // A newer pick is on its way: this one's end says nothing about it.
+                    guard pending == nil || pending == shown else { return }
+                    (pending, failure) = (nil, refused)
                 }
             }
         }

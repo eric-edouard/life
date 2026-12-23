@@ -10,6 +10,9 @@ struct PendantPicture: View {
 
     private static let box = CGSize(width: 120, height: 220)
 
+    /// The light for a level of 0 to 100: the dimmest still shows.
+    static func light(level: Int) -> Double { 0.22 + 0.78 * Double(min(max(level, 0), 100)) / 100 }
+
     var body: some View {
         // Hanging, it stands lower: the cord comes in from 30 above.
         let drop = isHanging ? 30.0 : 0

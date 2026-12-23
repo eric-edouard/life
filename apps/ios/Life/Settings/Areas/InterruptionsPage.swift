@@ -151,8 +151,8 @@ struct InterruptionExample: View {
     let level: InterruptionLevel
 
     private static let day: [(openness: Int, title: String, time: String)] = [
-        (1, "Dentist needs a yes by noon", "08:40"), (3, "A parcel arrives today", "10:40"),
-        (2, "Rent is due tomorrow", "14:30"), (1, "Your train leaves 2 hours early", "18:20"),
+        (1, "Dentist needs a yes by noon", "08:40"), (2, "Rent is due tomorrow", "14:30"),
+        (1, "Your train leaves 2 hours early", "18:20"),
         (0, "Robin can’t come on Sunday", "19:50"),
     ]
 

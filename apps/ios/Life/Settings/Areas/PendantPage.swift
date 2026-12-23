@@ -59,7 +59,7 @@ private struct PendantPageContent: View {
                         ? "The pendant with its light off."
                         : "The pendant with its light on \(setting.words(value) ?? "")."
                 ) {
-                    PendantPicture(light: isOff ? 0 : Self.glow(value.number ?? 0), isHanging: true)
+                    PendantPicture(light: isOff ? 0 : PendantPicture.light(level: value.number ?? 0), isHanging: true)
                         .frame(height: Metrics.Settings.pendantOnPage)
                         .frame(maxWidth: .infinity)
                 }
@@ -70,9 +70,6 @@ private struct PendantPageContent: View {
             }
         }
     }
-
-    /// The picture's glow for a light level of 0 to 100: the dimmest still shows.
-    private static func glow(_ level: Int) -> Double { 0.22 + 0.78 * Double(min(max(level, 0), 100)) / 100 }
 }
 
 #if DEBUG

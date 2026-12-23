@@ -554,37 +554,40 @@ struct AIModelSheet: View {
 
     private var isAccount: Bool { if case .account = target { true } else { false } }
 
+    private typealias Accounts = [(choice: String?, name: String)]
+    private typealias Efforts = [(choice: SettingValue?, name: String)]
+
     @ViewBuilder private func pickers(_ menu: AgentMenu) -> some View {
+        let unset: Accounts = menu.account == nil && menu.selected == nil ? [(choice: nil, name: "Choose")] : []
+        let accounts: Accounts = menu.accounts.map {
+            (choice: $0.agent?.instanceId, name: $0.agent?.account ?? $0.label)
+        }
+        let models: Accounts = menu.models.map { (choice: $0.modelId, name: $0.model) }
         VStack(spacing: Metrics.Spacing.s) {
             if !isAccount {
                 line("AI") {
-                    RowMenu(
-                        title: "AI",
-                        choices: (menu.account == nil && menu.selected == nil ? [(nil, "Choose")] : [])
-                            + menu.accounts.map { ($0.agent?.instanceId, $0.agent?.account ?? $0.label) },
-                        selection: menu.account
-                    ) { id in edit(menu) { $0.chooseAccount(id) } }
+                    RowMenu(title: "AI", choices: unset + accounts, selection: menu.account) { id in
+                        edit(menu) { $0.chooseAccount(id) }
+                    }
                 }
             }
             if let account = menu.account {
                 line("Model") {
                     RowMenu(
                         title: "Model",
-                        choices: [(nil, "Default model")] + menu.models.map { (Optional($0.modelId), $0.model) },
+                        choices: [(choice: nil, name: "Default model")] + models,
                         selection: menu.model
                     ) { id in
                         edit(menu) { if let id { $0.chooseModel(id) } else { $0.chooseDefaultModel(of: account) } }
                     }
                 }
                 let efforts = menu.efforts.filter { $0.agent?.effort != nil }
+                let isOpen = !efforts.contains { $0.value == menu.selected }
+                let open: Efforts = isOpen ? [(choice: nil, name: "Default")] : []
+                let named: Efforts = efforts.map { (choice: $0.value, name: $0.agent?.effort ?? "") }
                 if !efforts.isEmpty, let model = menu.model {
                     line("Thinking effort") {
-                        RowMenu(
-                            title: "Thinking effort",
-                            choices: (efforts.contains { $0.value == menu.selected } ? [] : [(nil, "Default")])
-                                + efforts.map { (Optional($0.value), $0.agent?.effort ?? "") },
-                            selection: menu.selected
-                        ) { value in
+                        RowMenu(title: "Thinking effort", choices: open + named, selection: menu.selected) { value in
                             edit(menu) { if let value { $0.chooseEffort(value) } else { $0.chooseModel(model) } }
                         }
                     }

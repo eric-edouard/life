@@ -33,6 +33,21 @@ struct SettingsAsk {
         screen: "settings/automation", examples: ["Add to-dos without asking", "Only start what I ask for"])
 }
 
+extension SettingsArea {
+    /// What the pill asks about on this area's pages one level down.
+    var ask: SettingsAsk {
+        switch self {
+        case .pendant: .pendant
+        case .phone: .phone
+        case .computer: .computer
+        case .interruptions: .interruptions
+        case .automation: .automation
+        case .aiUsage: .aiUsage
+        case .privacy: .privacy
+        }
+    }
+}
+
 /// The one way to change anything in words, floating at the foot of every Settings page.
 struct AskForChangePill: View {
     let ask: SettingsAsk

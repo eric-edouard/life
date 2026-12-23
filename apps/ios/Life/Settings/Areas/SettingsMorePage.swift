@@ -14,7 +14,7 @@ struct SettingsMorePage: View {
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        SettingsPageScaffold(title: "More", question: area.title, ask: ask) {
+        SettingsPageScaffold(title: "More", question: area.title, ask: area.ask) {
             if let view = settings.value {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                     if area == .computer { ComputerMoreRows(view: view) }
@@ -59,16 +59,6 @@ struct SettingsMorePage: View {
         }
     }
 
-    private var ask: SettingsAsk {
-        switch area {
-        case .aiUsage: .aiUsage
-        case .automation: .automation
-        case .computer: .computer
-        case .privacy: .privacy
-        default: .interruptions
-        }
-    }
-
     private var agents: String? {
         agentsRead.value.map { read in
             let count = read.agents.count { !$0.isOver }
@@ -77,7 +67,7 @@ struct SettingsMorePage: View {
     }
 
     /// His defaults on everything that live here, written as his instructions.
-    private var defaults: [InstructionsView.DefaultRow] {
+    private var defaults: [DefaultRow] {
         (instructions.value?.defaults ?? []).filter {
             SettingsMap.home(of: $0.setting.key, in: $0.section) == .more(area)
         }
@@ -91,6 +81,25 @@ struct SettingsMorePage: View {
 /// Groups of settings as lines.
 struct SettingGroups: View {
     let groups: [SettingsMap.Group]
+
+    /// Several settings read as one, in one short line: what is set of them, never each with its name.
+    private static func summary(_ settings: [Setting]) -> String {
+        if settings.contains(where: { SettingsMap.pendantAlerts.contains($0.key) }) { return pendantAlerts(settings) }
+        if settings.allSatisfy(\.isUnavailable) { return "Unknown" }
+        let set = settings.filter { !$0.isUnavailable && $0.value != .null && $0.value != .bool(false) }
+            .map { $0.control == .switch ? $0.label : $0.now }.filter { $0 != SettingRow.notSet }
+        return set.isEmpty ? SettingRow.notSet : set.joined(separator: ", ")
+    }
+
+    /// The alerts that are on, by name.
+    static func pendantAlerts(_ settings: [Setting]) -> String {
+        guard !settings.contains(where: \.isUnavailable) else { return "Unknown" }
+        let names = [SettingsMap.pendantAlerts[0]: "low battery", SettingsMap.pendantAlerts[1]: "full storage"]
+        let on = settings.filter { ($0.value.number ?? 0) > 0 }.map { names[$0.key] ?? "upload" }
+        guard let first = on.first else { return "Off" }
+        return ([first.prefix(1).uppercased() + first.dropFirst()] + on.dropFirst()).joined(separator: ", ")
+    }
+
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(OutsideThreadDoor.self) private var door
 
@@ -109,7 +118,7 @@ struct SettingGroups: View {
                     }
                 } else if let title = entry.title {
                     SettingsRowButton(
-                        title: title, detail: settings.map { "\($0.label): \($0.now)" }.joined(separator: "\n"),
+                        title: title, detail: Self.summary(settings),
                         id: AID.settingsRow(entry.id)
                     ) {
                         door.open(.settingDetail(SettingDetail(title: title, keys: entry.keys)))
@@ -126,6 +135,7 @@ struct SettingsDefaultsPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.dynamicTypeSize) private var size
     @State private var failure: String?
 
     static func changed(in area: SettingsArea, of view: SettingsView) -> [Setting] {
@@ -138,20 +148,28 @@ struct SettingsDefaultsPage: View {
 
     var body: some View {
         let changed = settings.value.map { Self.changed(in: area, of: $0) } ?? []
-        SettingsPageScaffold(title: "Defaults", question: area.title) {
+        SettingsPageScaffold(title: "Defaults", question: area.title, ask: area.ask) {
             if changed.isEmpty {
                 Text("Everything here is as Life came.").font(.titleLight).foregroundStyle(Palette.muted)
             }
             if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
             ForEach(changed) { setting in
-                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                    Text(setting.label).font(.rowTitle).foregroundStyle(Palette.fg)
-                    Text("Now \(setting.now). Default \(setting.words(setting.default) ?? SettingRow.notSet).")
-                        .font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                let row =
+                    size.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.s))
+                    : AnyLayout(HStackLayout(spacing: Metrics.Spacing.m))
+                row {
+                    SettingsRowWords(
+                        title: setting.label,
+                        detail: "\(setting.now). Default: \(setting.words(setting.default) ?? SettingRow.notSet)",
+                        isFlagged: false
+                    )
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     GlassKey(title: "Use default", isDisabled: life.isOutOfReach) { reset(setting) }
                         .accessibilityLabel("Use default for \(setting.label)")
                 }
-                .padding(.vertical, Metrics.Spacing.m)
+                .padding(.vertical, Metrics.Spacing.s)
+                .frame(minHeight: Metrics.Settings.row)
             }
         }
     }

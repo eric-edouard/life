@@ -59,7 +59,9 @@ extension AgentMenu {
     public var draft: SettingValue? {
         if let selected { return selected }
         guard let account else { return nil }
-        return .record(["instanceId": .string(account)].merging(model.map { ["model": .string($0)] } ?? [:]) { $1 })
+        var parts: [String: SettingValue] = ["instanceId": .string(account)]
+        if let model { parts["model"] = .string(model) }
+        return .record(parts)
     }
 }
 
@@ -73,8 +75,9 @@ public struct AccountDefaults: Sendable {
 
     /// `id`'s, as a whole selection; its account alone when he chose nothing.
     public func selection(of id: String) -> SettingValue {
-        guard case .record(let own)? = all[id] else { return AISelection.account(id) }
-        return .record(own.merging(["instanceId": .string(id)]) { $1 })
+        guard case .record(var own)? = all[id] else { return AISelection.account(id) }
+        own["instanceId"] = .string(id)
+        return .record(own)
     }
 
     /// The whole value with `id`'s replaced by `selection`; null once no account holds one.

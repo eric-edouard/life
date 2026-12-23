@@ -76,8 +76,10 @@ struct DataSharingMap: View {
                         open(recipient)
                     } label: {
                         VStack(spacing: Metrics.Spacing.xs) {
-                            RecipientDisc(recipient: recipient, size: Metrics.tapTarget)
-                            Text(recipient.name).font(.metaStrong).foregroundStyle(Palette.fg).lineLimit(3)
+                            RecipientDisc(recipient: recipient, size: Metrics.Settings.mapDisc)
+                            // One word shrinks a little rather than break in two.
+                            Text(recipient.name).font(.heading).foregroundStyle(Palette.fg)
+                                .lineLimit(recipient.name.contains(" ") ? 3 : 1).minimumScaleFactor(0.75)
                             Text(recipient.gets).font(.meta).foregroundStyle(Palette.muted)
                         }
                         .multilineTextAlignment(.center)
@@ -116,6 +118,8 @@ struct DataSharingMap: View {
 extension DataRecipient {
     /// Memory's lines are `fg`, his agents' `ai`, anything smaller quiet.
     var color: Color { buildsMemory ? Palette.fg : runsAgents ? Palette.ai : Palette.frame }
+    /// On its grey, only full ink reads.
+    fileprivate var isQuiet: Bool { !buildsMemory && !runsAgents }
 
     /// How wide its line is drawn: what it gets, by eye, never a measure.
     fileprivate var flow: CGFloat {
@@ -141,7 +145,7 @@ struct RecipientDisc: View {
                 Text(recipient.name.prefix(1).uppercased()).font(.rowTitle)
             }
         }
-        .foregroundStyle(Palette.on)
+        .foregroundStyle(recipient.isQuiet ? Palette.fg : Palette.on)
         .frame(width: size, height: size)
         .background(recipient.color, in: .circle)
         .accessibilityHidden(true)

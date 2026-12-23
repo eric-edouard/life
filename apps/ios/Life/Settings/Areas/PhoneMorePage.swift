@@ -12,25 +12,29 @@ struct PhoneMorePage: View {
     @Environment(ReadStore<IntegrationList>.self) private var integrationsRead
     @Environment(MessagingStore.self) private var messaging
     @Environment(OnboardingStore.self) private var onboarding
+    @Environment(SyncStore.self) private var sync
     @Environment(\.scenePhase) private var scene
     /// Permissions are read here before they are counted, so a stale count never shows.
     @State private var hasReadPermissions = false
 
     var body: some View {
-        PhoneMoreContent(permissions: permissions, networks: networks, filters: filters)
-            .task {
-                async let settings: Void = life.refreshSettings()
-                async let design: Void = life.refreshDesignCatalog()
-                async let chats: Void = messaging.list.refresh()
-                async let integrations: Void = life.refreshIntegrations()
-                if instructions.value == nil { await life.refreshInstructions() }
-                _ = await (settings, design, chats, integrations)
-            }
-            .task(id: scene) {
-                guard scene == .active else { return }
-                await onboarding.permissions.refresh()
-                hasReadPermissions = true
-            }
+        PhoneMoreContent(
+            permissions: permissions, networks: networks, filters: filters,
+            diagnostics: DiagnosticsView.summary(life: life, sync: sync)
+        )
+        .task {
+            async let settings: Void = life.refreshSettings()
+            async let design: Void = life.refreshDesignCatalog()
+            async let chats: Void = messaging.list.refresh()
+            async let integrations: Void = life.refreshIntegrations()
+            if instructions.value == nil { await life.refreshInstructions() }
+            _ = await (settings, design, chats, integrations)
+        }
+        .task(id: scene) {
+            guard scene == .active else { return }
+            await onboarding.permissions.refresh()
+            hasReadPermissions = true
+        }
     }
 
     private var permissions: String? {
@@ -68,6 +72,7 @@ private struct PhoneMoreContent: View {
     var permissions: String?
     var networks: String?
     var filters: String?
+    var diagnostics: String?
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(\.designCatalog) private var catalog
     @Environment(OutsideThreadDoor.self) private var door
@@ -86,7 +91,7 @@ private struct PhoneMoreContent: View {
                 door.openSettings(.phone(.permissions))
             }
             AreaSettingLine(key: SettingsMap.promptSuggestions)
-            SettingsRowButton(title: "Diagnostics") { door.openSettings(.phone(.diagnostics)) }
+            SettingsRowButton(title: "Diagnostics", detail: diagnostics) { door.openSettings(.phone(.diagnostics)) }
             SettingsGroupTitle(title: "Messaging")
             SettingsRowButton(
                 title: "Messaging networks", detail: networks, id: AID.settingsSection("messaging")

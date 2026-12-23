@@ -177,6 +177,7 @@ struct SourceSheet: View {
                 let key = ChatMarkKey.signal(id, signal)
                 SettingSwitchRow(
                     title: settings.value?.setting(signal.settingKey)?.label ?? signal.title,
+                    detail: signal == .readReceipts ? "People see when you read" : "People see when you type",
                     isOn: list.isOn(signal, in: network), isTicked: list.isSaved(key), refusal: list.refusal(key)
                 ) { isOn in
                     Task { await list.changeSignal(signal, on: isOn, source: id) }

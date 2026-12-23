@@ -113,8 +113,10 @@ struct SettingsLiveSwitch: View {
         door.change(setting, to: .bool(isOn)) { confirmed in
             (pending, failure) = (isOn, nil)
             Task {
-                failure = await life.changeSetting(setting, to: .bool(isOn), confirmed: confirmed)
-                pending = nil
+                let refused = await life.changeSetting(setting, to: .bool(isOn), confirmed: confirmed)
+                // A newer flip is on its way: this one's end says nothing about it.
+                guard pending == nil || pending == isOn else { return }
+                (pending, failure) = (nil, refused)
             }
         }
     }

@@ -212,8 +212,8 @@ private struct UsedByLife: View {
             Text("Used by Life in \(now.start.formatted(.dateTime.month(.wide)))").font(.rowTitle)
                 .foregroundStyle(Palette.fg).accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                legend("Memory", now.memory, color: Palette.fg)
-                legend("Agents", now.agents, color: Palette.ai)
+                legend("Memory", now.memory, color: Palette.fg, in: .circle)
+                legend("Agents", now.agents, color: Palette.ai, in: .rect(cornerRadius: Metrics.Spacing.xs))
             }
             let months = AIMonth.shown(earlier + [now])
             if !months.isEmpty { MonthBars(months: months) }
@@ -221,9 +221,9 @@ private struct UsedByLife: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func legend(_ name: String, _ tokens: Int?, color: Color) -> some View {
+    private func legend(_ name: String, _ tokens: Int?, color: Color, in shape: some Shape) -> some View {
         HStack(spacing: Metrics.Spacing.s) {
-            Circle().fill(color).frame(width: Metrics.Settings.tileMark, height: Metrics.Settings.tileMark)
+            shape.fill(color).frame(width: Metrics.Settings.tileMark, height: Metrics.Settings.tileMark)
                 .accessibilityHidden(true)
             Text("\(name): \(isReading ? "Reading" : AIMonth.words(tokens))").font(.line).foregroundStyle(Palette.fg)
         }

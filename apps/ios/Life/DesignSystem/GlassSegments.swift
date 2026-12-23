@@ -11,6 +11,8 @@ struct GlassSegments: View {
     let selection: Int?
     /// Each segment's width; none, or one not measured yet: equal ones.
     var widths: [CGFloat] = []
+    /// The lens's colour: a breath of ink where only glass should show, full ink where the choice must read at once.
+    var tint = Palette.fg.opacity(Metrics.Opacity.wash)
     let choose: (Int) -> Void
     /// The chosen one tapped again.
     var reselected: (() -> Void)?
@@ -20,7 +22,7 @@ struct GlassSegments: View {
     var body: some View {
         GeometryReader { space in
             Segments(
-                size: space.size, count: count, selection: selection, widths: widths, touches: touches,
+                size: space.size, count: count, selection: selection, widths: widths, tint: tint, touches: touches,
                 reselected: reselected
             ) {
                 choose($0)
@@ -36,6 +38,7 @@ private struct Segments: UIViewRepresentable {
     let count: Int
     let selection: Int?
     let widths: [CGFloat]
+    let tint: Color
     let touches: Int
     let reselected: (() -> Void)?
     let choose: (Int) -> Void
@@ -45,7 +48,7 @@ private struct Segments: UIViewRepresentable {
     func makeUIView(context: Context) -> TracklessSegmentedControl {
         let control = TracklessSegmentedControl(items: Array(repeating: "", count: count))
         control.selectedSegmentIndex = selection ?? UISegmentedControl.noSegment
-        control.selectedSegmentTintColor = UIColor(Palette.fg.opacity(Metrics.Opacity.wash))
+        control.selectedSegmentTintColor = UIColor(tint)
         control.backgroundColor = .clear
         control.isAccessibilityElement = false
         control.accessibilityElementsHidden = true

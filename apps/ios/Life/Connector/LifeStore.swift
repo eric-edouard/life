@@ -92,6 +92,8 @@ final class LifeStore {
         get { agentWorkStore[""] }
         set { agentWorkStore.replace(newValue) }
     }
+    /// His setting changes on their way, one at a time for each setting.
+    @ObservationIgnored let settingTurns = NewestInTurn()
     /// His act on an AI account is on its way: no second one starts, wherever he tries.
     var isActingOnAIAccount = false
     /// Everyone the reads name, and their pictures.

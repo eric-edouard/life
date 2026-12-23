@@ -1,9 +1,9 @@
 import LifeUI
 import SwiftUI
 
-/// What goes to an AI, dashes, then the AI: never moving, so it never reads as something being sent now.
+/// What goes to an AI in a few made-up lines, dashes, then the AI: never moving, so it never reads as something being sent now.
 struct HandedToAIPicture: View {
-    let words: String
+    let words: [String]
     let name: String
     var color = Palette.ai
     let facts: [(name: String, value: String)]
@@ -16,11 +16,14 @@ struct HandedToAIPicture: View {
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.m))
                 : AnyLayout(HStackLayout(spacing: Metrics.Spacing.m))
             flow {
-                Text(words).font(.titleLight).foregroundStyle(Palette.fg)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(
-                        maxWidth: size.isAccessibilitySize ? .infinity : Metrics.Settings.flowWords, alignment: .leading
-                    )
+                VStack(alignment: .leading, spacing: Metrics.Spacing.compact) {
+                    ForEach(words, id: \.self) { line in
+                        Text(line).font(.rowTitle).foregroundStyle(Palette.fg)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(
+                    maxWidth: size.isAccessibilitySize ? .infinity : Metrics.Settings.flowWords, alignment: .leading)
                 if !size.isAccessibilitySize {
                     Dashes().stroke(
                         color,
@@ -67,7 +70,7 @@ struct FactPair: View {
             ForEach(facts, id: \.name) { fact in
                 VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                     Text(fact.name).font(.line).foregroundStyle(Palette.muted)
-                    Text(fact.value).font(.rowTitle).foregroundStyle(Palette.fg)
+                    Text(fact.value).font(.header).foregroundStyle(Palette.fg)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

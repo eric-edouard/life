@@ -323,7 +323,7 @@ public struct InterruptionLevel: Hashable, Sendable {
 
     /// How many of the three made-up notifications in the first screen's picture it lets through; nil when this app
     /// doesn't know the choice.
-    public var openness: Int? { ["asked": 0, "high": 1, "medium": 2, "low": 3][value] }
+    public var openness: Int? { ["asked": 0, "high": 1, "medium": 2][value] }
 
     /// What it leaves out, said once under his exceptions.
     public var rest: String {

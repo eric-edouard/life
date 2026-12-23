@@ -189,8 +189,9 @@ private func spent(_ month: Double, left: Double?) -> ModelSpending {
         """
     }
     let cards = [
-        card(18, #"{"high":{"result":"held"},"medium":{"result":"pushed"},"low":{"result":"pushed","isAbout":true}}"#),
-        card(10, #"{"high":{"result":"earlier"},"medium":{"result":"silent"},"low":{"result":"pushed"}}"#),
+        card(
+            18, #"{"asked":{"result":"silent","isAbout":true},"high":{"result":"held"},"medium":{"result":"pushed"}}"#),
+        card(10, #"{"asked":{"result":"pushed"},"high":{"result":"earlier"},"medium":{"result":"silent"}}"#),
         card(12, nil),
     ]
     let day = try JSONDecoder.wire.decode(
@@ -198,7 +199,7 @@ private func spent(_ month: Double, left: Double?) -> ModelSpending {
         from: Data(#"{"day":"2026-12-21","notifications":[\#(cards.joined(separator: ","))]}"#.utf8))
     #expect(YesterdayAtLevel(day, at: level("high"))?.words == "0 of yesterday’s 2")
     #expect(YesterdayAtLevel(day, at: level("medium"))?.words == "1 of yesterday’s 2")
-    #expect(YesterdayAtLevel(day, at: level("low"))?.words == "About 2 of yesterday’s 2")
+    #expect(YesterdayAtLevel(day, at: level("asked"))?.words == "About 1 of yesterday’s 2")
     #expect(YesterdayAtLevel(day, at: level("medium"))?.cards.map(\.isPushed) == [false, true], "oldest first")
 
     let unanswered = try JSONDecoder.wire.decode(

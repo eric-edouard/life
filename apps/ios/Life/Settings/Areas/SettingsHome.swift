@@ -9,10 +9,12 @@ struct SettingsHome: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(ReadStore<IntegrationList>.self) private var integrationsRead
+    @Environment(ReadStore<RegisteredAgents>.self) private var agentsRead
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.dynamicTypeSize) private var size
     @State private var scope = UUID()
     @State private var accounts: [AccountShare]?
+    @State private var hasReadAccounts = false
 
     var body: some View {
         let problem = SettingsProblem.first(
@@ -26,16 +28,23 @@ struct SettingsHome: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
                 if let problem, let fix = problem.fix { SettingsProblemCard(problem: problem, fix: fix) }
                 things(view)
+                let isReading = settingsRead[""].isAwaitingFirstValue
                 let columns = Array(
                     repeating: GridItem(.flexible(), spacing: Metrics.Spacing.row),
                     count: size.isAccessibilitySize ? 1 : 2)
                 LazyVGrid(columns: columns, spacing: Metrics.Spacing.row) {
-                    tile(.interruptions, InterruptionLevel.now(in: view)?.title) {
+                    tile(.interruptions, InterruptionLevel.now(in: view)?.title, isReading: isReading) {
                         InterruptionsPicture(level: .now(in: view))
                     }
-                    tile(.automation, automationTitle(view)) { AutomationPicture(parts: view?.automationParts) }
-                    tile(.aiUsage, accounts.flatMap(AccountShare.line)) { UsagePicture(accounts: accounts ?? []) }
-                    tile(.privacy, sources(view)) { SharingPicture().frame(maxWidth: .infinity) }
+                    tile(.automation, automationTitle(view), isReading: isReading) {
+                        AutomationPicture(parts: view?.automationParts)
+                    }
+                    tile(.aiUsage, accounts.flatMap(AccountShare.line), isReading: !hasReadAccounts) {
+                        UsagePicture(accounts: accounts ?? [])
+                    }
+                    tile(
+                        .privacy, sharing(view), isReading: isReading || agentsRead[""].isAwaitingFirstValue
+                    ) { SharingPicture().frame(maxWidth: .infinity) }
                 }
             }
         }
@@ -43,9 +52,14 @@ struct SettingsHome: View {
         .task {
             async let settings: Void = life.refreshSettings()
             async let integrations: Void = life.refreshIntegrations()
+            async let agents: Void = life.refreshRegisteredAgents()
             async let shares = life.readAccountShares()
-            if let read = await shares { Motion.animate { accounts = read } }
-            _ = await (settings, integrations)
+            let read = await shares
+            Motion.animate {
+                if let read { accounts = read }
+                hasReadAccounts = true
+            }
+            _ = await (settings, integrations, agents)
         }
     }
 
@@ -59,7 +73,7 @@ struct SettingsHome: View {
     private func things(_ view: SettingsView?) -> some View {
         HStack(alignment: .bottom, spacing: Metrics.Spacing.row) {
             thing(.pendant) {
-                PendantPicture(light: light(view) ?? 0).frame(height: Metrics.Settings.pendant)
+                PendantPicture(light: light(view)).frame(height: Metrics.Settings.pendant)
             }
             thing(.phone) { HandsetPicture().frame(height: Metrics.Settings.handset) }
             thing(.computer) {
@@ -89,10 +103,12 @@ struct SettingsHome: View {
         .accessibilityIdentifier(AID.settingsArea(area.rawValue))
     }
 
-    private func tile<Picture: View>(_ area: SettingsArea, _ now: String?, @ViewBuilder picture: () -> Picture)
-        -> some View
-    {
+    /// `now` is nil when unknown; while it is still being read, its line stays empty.
+    private func tile<Picture: View>(
+        _ area: SettingsArea, _ now: String?, isReading: Bool, @ViewBuilder picture: () -> Picture
+    ) -> some View {
         let id = zoomID(scope, area.rawValue)
+        let words = now ?? (isReading ? nil : "Unknown")
         return Button {
             door.openSettings(.area(area), zoomFrom: id)
         } label: {
@@ -100,7 +116,7 @@ struct SettingsHome: View {
                 picture().frame(height: Metrics.Settings.tilePicture)
                 Spacer(minLength: Metrics.Spacing.m)
                 Text(area.title).font(.rowTitle).foregroundStyle(Palette.fg)
-                Text(now ?? "Unknown").font(.line).foregroundStyle(Palette.muted)
+                Text(words ?? " ").font(.line).foregroundStyle(Palette.muted)
             }
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, minHeight: Metrics.Settings.tile - Metrics.Spacing.l * 2, alignment: .leading)
@@ -111,15 +127,9 @@ struct SettingsHome: View {
         .buttonStyle(SpringPressStyle(pressedScale: 0.97))
         .pageZoomSource(id)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(area.title), \(now ?? "Unknown")")
+        .accessibilityLabel([area.title, words].compactMap(\.self).joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier(AID.settingsArea(area.rawValue))
-    }
-
-    /// The pendant's light as he set it, from 0 to 1; nil while Life hasn't said.
-    private func light(_ view: SettingsView?) -> Double? {
-        guard let phone = view?.phone else { return nil }
-        return phone.isPendantLightOff == true ? 0 : phone.pendantLight.map { Double($0) / 100 }
     }
 
     private func automationTitle(_ view: SettingsView?) -> String? {
@@ -128,35 +138,41 @@ struct SettingsHome: View {
             ? "Custom" : automation.levels.first { $0.id == automation.level }?.label
     }
 
-    private func sources(_ view: SettingsView?) -> String? {
-        guard let setting = view?.setting("sources"), !setting.isUnavailable else { return nil }
-        let count = setting.value.items.count
-        return count == 1 ? "1 source on" : "\(count) sources on"
+    /// The pendant's light as he set it; dark while Life hasn't said.
+    private func light(_ view: SettingsView?) -> Double {
+        guard let phone = view?.phone, phone.isPendantLightOff != true, let level = phone.pendantLight else { return 0 }
+        return PendantPicture.light(level: level)
+    }
+
+    /// Everyone on Privacy's map, counted; a count Life can't be sure of is not given.
+    private func sharing(_ view: SettingsView?) -> String? {
+        guard let view, let agents = agentsRead.value else { return nil }
+        let shared = DataRecipient.all(in: view, overview: view.aiOverview, agents: agents)
+        guard shared.unknown.isEmpty else { return "Partly unknown" }
+        return shared.recipients.count == 1 ? "1 service gets data" : "\(shared.recipients.count) services get data"
     }
 }
 
-/// Three notifications, those the level lets through lit.
+/// Three made-up notifications, those the level lets through lit.
 private struct InterruptionsPicture: View {
     let level: InterruptionLevel?
+
+    private static let examples = ["Dentist needs a yes", "Nadia answered", "A parcel arrives"]
 
     var body: some View {
         let lit = level?.openness ?? 0
         VStack(spacing: Metrics.Spacing.compact) {
-            ForEach(0..<3, id: \.self) { index in
+            ForEach(Array(Self.examples.enumerated()), id: \.element) { index, words in
                 let isLit = index < lit
-                HStack(spacing: Metrics.Spacing.compact) {
-                    RoundedRectangle(cornerRadius: Metrics.Spacing.xs, style: .continuous)
-                        .fill(isLit ? Palette.fg : Palette.frame).frame(width: Metrics.Settings.tileMark)
-                        .padding(.vertical, Metrics.Spacing.compact)
-                    RoundedRectangle(cornerRadius: Metrics.Spacing.tight, style: .continuous)
-                        .fill(isLit ? Palette.fg : Palette.frame).frame(height: Metrics.Spacing.compact)
-                        .padding(.trailing, Metrics.Spacing.xl + Metrics.Spacing.s * CGFloat(index))
-                }
-                .padding(.horizontal, Metrics.Spacing.s)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(isLit ? Palette.paper : Palette.wash, in: .rect(cornerRadius: Metrics.Spacing.s))
+                Text(words).font(isLit ? .metaStrong : .meta).foregroundStyle(isLit ? Palette.fg : Palette.muted)
+                    .accessibleLineLimit().minimumScaleFactor(0.8)
+                    .padding(.horizontal, Metrics.Spacing.s)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .background(isLit ? Palette.line : Palette.wash, in: .rect(cornerRadius: Metrics.Spacing.s))
             }
         }
+        // A picture of fixed height: its words grow only as far as it holds them.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .accessibilityHidden(true)
     }
 }
