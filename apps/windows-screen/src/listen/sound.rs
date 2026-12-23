@@ -83,8 +83,6 @@ const FLOAT: u16 = 3;
 
 /// One side being heard: a microphone, or what speakers play (loopback).
 pub struct Source {
-    pub side: Side,
-    pub endpoint: String,
     client: IAudioClient,
     buffers: IAudioCaptureClient,
 }
@@ -112,7 +110,7 @@ impl Source {
             client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, HELD, 0, &mono, None)?;
             let buffers = client.GetService()?;
             client.Start()?;
-            Ok(Self { side, endpoint: endpoint.into(), client, buffers })
+            Ok(Self { client, buffers })
         }
     }
 

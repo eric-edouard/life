@@ -1,5 +1,6 @@
 //! Waits for a call, captures it, waits again: one loop over the rules and Windows' sound.
 
+use std::collections::BTreeSet;
 use std::io::Write;
 use std::process::exit;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -8,7 +9,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use windows::Win32::Foundation::E_ACCESSDENIED;
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
-use crate::rules::{CallGate, Endpoints, Hearing, Side, State, Track, has_jumped, state_frame};
+use crate::rules::{CallGate, Hearing, Place, Side, State, Track, has_jumped, state_frame, state_of};
 use crate::sound::{self, Source};
 
 /// How often what was heard is read, well inside what Windows holds.
@@ -31,7 +32,14 @@ pub fn run() {
     });
     let mut listener = Listener::default();
     let mut looked = f64::NEG_INFINITY;
+    let mut turned = SystemTime::now();
     loop {
+        // Before anything is read: whatever the last turn was doing when the computer slept.
+        let now = SystemTime::now();
+        if has_jumped(turned, now) {
+            listener.end();
+        }
+        turned = now;
         listener.read();
         if IS_LEAVING.load(Ordering::Relaxed) {
             listener.end();
@@ -41,11 +49,7 @@ pub fn run() {
             looked = sound::now();
             listener.look();
         }
-        let before = SystemTime::now();
         std::thread::sleep(READS_EVERY);
-        if has_jumped(before, SystemTime::now()) {
-            listener.end();
-        }
     }
 }
 
@@ -54,8 +58,8 @@ struct Listener {
     gate: CallGate,
     capture: Option<Capture>,
     said: Option<State>,
-    /// What last went wrong: a failure met again every second is one log line.
-    trouble: String,
+    /// What went wrong since the state last changed: a failure met again every second is one log line.
+    trouble: BTreeSet<String>,
 }
 
 impl Listener {
@@ -75,7 +79,7 @@ impl Listener {
         }
         // None: no encoder, which is not a call's doing; the next look tries again.
         let Some(capture) = &mut self.capture else { return };
-        let state = capture.follow(call, self.gate.is_in_use(), &mut self.trouble);
+        let state = capture.follow(call, &mut self.trouble);
         if state == State::NotAllowed {
             self.end();
         }
@@ -97,7 +101,7 @@ impl Listener {
     /// Ends the capture and writes what was left.
     fn end(&mut self) {
         if let Some(mut capture) = self.capture.take() {
-            capture.sources.clear();
+            capture.devices.clear();
             match capture.track.finish() {
                 Ok(pages) => write(&pages),
                 Err(error) => report(&mut self.trouble, &error),
@@ -106,73 +110,99 @@ impl Listener {
     }
 
     fn say(&mut self, state: State) {
-        if self.said.replace(state) != Some(state) {
+        // Refused stays said once that call is over, until one is heard.
+        let is_known = self.said == Some(state) || (self.said, state) == (Some(State::NotAllowed), State::Waiting);
+        if !is_known {
+            self.said = Some(state);
+            self.trouble.clear();
             write(&[state_frame(state)]);
         }
     }
 }
 
-/// One call's capture: at most one source a side.
+/// One call's capture.
 struct Capture {
     track: Track,
-    sources: Vec<Source>,
+    devices: Vec<Device>,
+}
+
+/// A device of the call. Its source is None until it opens, and once it fails.
+struct Device {
+    endpoint: String,
     hearing: Hearing,
+    source: Option<Source>,
 }
 
 impl Capture {
     fn new() -> opus::Result<Self> {
-        let now = sound::now();
         let epoch_ms = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64;
-        Ok(Self { track: Track::new(now, epoch_ms)?, sources: vec![], hearing: Hearing::new(now) })
+        Ok(Self { track: Track::new(sound::now(), epoch_ms)?, devices: vec![] })
     }
 
     /// Hears the call where it is now: a headset put on, a device that failed or went silent is opened again. What it says
-    /// is which side is not heard.
-    fn follow(&mut self, call: &Endpoints, is_in_use: bool, trouble: &mut String) -> State {
-        let now = sound::now();
-        // Once the app is done with them, its devices owe nothing.
-        if !is_in_use {
-            self.hearing = Hearing::new(now);
-        }
-        let hearing = &self.hearing;
-        self.sources.retain(|source| source.endpoint == call.of(source.side) && !hearing.is_lost(source.side, now));
-        // The microphone first: refused, the other side is not heard either.
-        for side in [Side::Microphone, Side::Speakers] {
-            if self.sources.iter().any(|source| source.side == side) {
+    /// is which side is not heard. The microphone comes first: refused, the other side is not heard either.
+    fn follow(&mut self, call: &[Place], trouble: &mut BTreeSet<String>) -> State {
+        self.devices.retain(|device| call.iter().any(|place| place.endpoint == device.endpoint));
+        for Place { side, endpoint, is_in_use, .. } in call {
+            let now = sound::now();
+            let at = self.devices.iter().position(|device| device.endpoint == *endpoint).unwrap_or_else(|| {
+                self.devices.push(Device {
+                    endpoint: endpoint.clone(),
+                    hearing: Hearing::new(*side, now),
+                    source: None,
+                });
+                self.devices.len() - 1
+            });
+            let device = &mut self.devices[at];
+            // Once the app is done with it, it owes nothing.
+            if !is_in_use {
+                device.hearing = Hearing::new(*side, now);
+            }
+            if device.hearing.is_lost(now) {
+                device.source = None;
+            }
+            if device.source.is_some() {
                 continue;
             }
-            match Source::open(side, call.of(side)) {
-                Ok(source) => self.sources.push(source),
+            match Source::open(*side, endpoint) {
+                Ok(source) => {
+                    device.source = Some(source);
+                    device.hearing.open(sound::now());
+                }
                 Err(error) => {
                     report(trouble, &error);
-                    if side == Side::Microphone && error.code() == E_ACCESSDENIED {
+                    if *side == Side::Microphone && error.code() == E_ACCESSDENIED {
                         return State::NotAllowed;
                     }
                 }
             }
         }
-        self.hearing.state(now)
+        state_of(self.devices.iter().map(|device| &device.hearing))
     }
 
-    fn read(&mut self, trouble: &mut String) -> opus::Result<Vec<Vec<u8>>> {
-        let Self { track, sources, hearing } = self;
-        sources.retain(|source| {
-            let read = source.read(|samples, at| {
-                track.add(source.side, samples, at);
-                hearing.hear(source.side, samples, sound::now());
+    fn read(&mut self, trouble: &mut BTreeSet<String>) -> opus::Result<Vec<Vec<u8>>> {
+        let Self { track, devices } = self;
+        for Device { endpoint, hearing, source } in devices {
+            let Some(open) = source else { continue };
+            let read = open.read(|samples, at| {
+                track.add(endpoint, samples, at);
+                hearing.hear(samples, sound::now());
             });
             // Unplugged or reconfigured: the next look opens it again.
-            read.inspect_err(|error| report(trouble, error)).is_ok()
-        });
+            if let Err(error) = read {
+                report(trouble, &error);
+                *source = None;
+            }
+        }
         track.take(sound::now())
     }
 }
 
-fn report(trouble: &mut String, error: &impl std::fmt::Display) {
+fn report(trouble: &mut BTreeSet<String>, error: &impl std::fmt::Display) {
     let error = error.to_string();
-    if *trouble != error {
+    if !trouble.contains(&error) {
         eprintln!("life-listen: {error}");
-        *trouble = error;
+        trouble.insert(error);
     }
 }
 

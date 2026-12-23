@@ -515,7 +515,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   server has it. It is then a recording like the pendant's: the same archive, backups, speech settings and recipients
   as above, so it leaves the Mac only under the cloud speech permission. Turn the setting off to stop; macOS's own
   recording menu stops one call; revoking either permission stops it too. On Windows (`life-listen.exe` beside `life.exe`,
-  `apps/windows-screen`) it hears the microphone and the speakers the call's app uses, with everything else those speakers play.
+  `apps/windows-screen`) it hears the microphone the call's app opened last and every speakers that app plays on, with
+  everything else those speakers play. Speakers it leaves are heard up to 20 seconds more.
   Windows asks nothing first: its own microphone switch for desktop apps, turned off, stops it, and Windows shows its
   microphone sign meanwhile. An app that keeps a microphone and speakers open all day, as some sound mixers do, counts as a
   call for as long.

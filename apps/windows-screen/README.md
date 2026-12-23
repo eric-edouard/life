@@ -23,9 +23,11 @@ helper's frames (`apps/mac/Sources/ListenRules`), until its input ends. `rules.r
 is a call, the two sides as one track, its Opus pages. `sound.rs` is WASAPI: which app has sound running where, the
 microphone, and what the speakers play. `listener.rs` is the one loop over them.
 
-- It opens the microphone and speakers the call's app uses, by their ids, never Windows' defaults.
-- A side that brings nothing for 3 s is opened again and said: `no-microphone`, or `no-speakers`, which the Mac never says.
+- It opens the microphone the call's app opened last and every speakers that app plays on, by their ids, never Windows'
+  defaults: a browser plays a call and its music from one process.
+- A device that brings nothing for 3 s is opened again and said: `no-microphone`, or `no-speakers`, which the Mac never says.
 - A microphone that brings only exact zeros for 30 s, muted or blocked, is `no-microphone` too. The other side is still kept.
+- `not-allowed` stays said after that call, until one is heard.
 - A sleep or a clock set starts the capture again, since pages are placed from its start.
 
 It builds on Windows alone, with the pinned toolchain and `Cargo.lock`. `scripts/packaging/windows.ts` puts both beside

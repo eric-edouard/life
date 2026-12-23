@@ -70,7 +70,8 @@ Life listens while an app uses your microphone and your speakers at once, as a c
 Everything those speakers play meanwhile is heard with it. A sound mixer that holds both
 all day looks like one long call: leave this off if you use one.
 
-The calls wait on this PC until you choose how to [transcribe](#transcription).
+The calls wait on this PC until you choose how to [transcribe](#transcription). There is room for about four days of
+calls, back to back. Past that, new ones are not kept.
 
 If Life says this PC keeps the microphone from apps, open Windows **Settings → Privacy & security → Microphone** and turn on
 **Let desktop apps access your microphone**. If it says no sound comes from the microphone, check that it isn't muted, then
