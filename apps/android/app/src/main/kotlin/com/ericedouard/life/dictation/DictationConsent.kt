@@ -10,7 +10,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** Who hears what he dictates (`phone.dictation`), by Life's names. */
+/** Who hears what he dictates (`phone.dictation`), by Life's names, from the least that leaves the phone to the most. */
 @Serializable enum class DictationMode(val value: String) {
     @SerialName("phone") Phone("phone"),
     @SerialName("host") Computer("host"),

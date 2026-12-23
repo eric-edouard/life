@@ -38,7 +38,7 @@ class PairOfferTest {
         val asked = mutableListOf<String>()
         override suspend fun takesThisPhone(link: PairLink) = takes.also { asked += "proof" }
         override suspend fun pairLife(life: LifePairing) { asked += "life"; this.life?.let { throw it } }
-        override suspend fun pairVoice(voice: Pairing) { asked += "voice"; this.voice?.let { throw it } }
+        override suspend fun pairVoice(voice: Pairing, isAlone: Boolean) { asked += if (isAlone) "voice alone" else "voice"; this.voice?.let { throw it } }
         override suspend fun readThread() = thread.also { asked += "thread" }
     }
 
@@ -102,7 +102,7 @@ class PairOfferTest {
     /** A port no request can have: a reason, never a crash. */
     @Test fun anAddressNoRequestCanBeMadeOfFails() = runBlocking {
         val door = object : PairDoor by Door() {
-            override suspend fun pairVoice(voice: Pairing) = voice.check(OkHttpClient())
+            override suspend fun pairVoice(voice: Pairing, isAlone: Boolean) = voice.check(OkHttpClient())
         }
         val offer = PairOffer(PairLink(null, Pairing("https://home.example:99999/voice", "home-token-1234567")))
         offer.run(door)

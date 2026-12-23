@@ -10,6 +10,8 @@ import com.ericedouard.life.answers.AnswerStore
 import com.ericedouard.life.connection.ReachStore
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.TokenStore
+import com.ericedouard.life.dictation.DictationConsent
+import com.ericedouard.life.dictation.DictationPairing
 import com.ericedouard.life.maclink.Seal
 import com.ericedouard.life.thread.ToldStore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +37,11 @@ class PairingStore(
     }
 
     val status = MutableStateFlow(now())
+
+    /** His yes to sending what he dictates off the phone: it ends as either half changes, here and nowhere else. */
+    val dictation = DictationConsent(prefs)
+    /** The one computer such a yes can be for; null with a half missing or unread. */
+    val dictationPairing get() = DictationPairing.of(load(), pairing)
 
     private fun now(): PairingStatus {
         val voice = pairing
@@ -62,7 +69,9 @@ class PairingStore(
     var pairing: Pairing?
         get() = read<Pairing>(VOICE) { it.server }
         set(value) {
+            val before = pairing?.let(DictationPairing::voiceOf)
             put(VOICE, value?.let { Json.encodeToString(it) })
+            if (value?.let(DictationPairing::voiceOf) != before) dictation.voiceChanged()
             look()
             if (value != null) paired()
         }
@@ -107,6 +116,7 @@ class PairingStore(
         put(LIFE, credentials?.let { Json.encodeToString(it) }) {
             prefs.all.keys.filter { name -> OF_PAIRING.any(name::startsWith) }.forEach(::remove)
         }
+        pairing?.let { voice -> credentials?.let { dictation.lifePaired(it.pairingId, DictationPairing.voiceOf(voice)) } }
         // First: `left` asks where the pairing stands.
         look()
         left()

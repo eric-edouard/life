@@ -36,8 +36,8 @@ interface PairDoor {
     /** Signs in with the code and keeps Life's tokens. */
     suspend fun pairLife(life: LifePairing)
 
-    /** Keeps the voice server's token once the server takes it. */
-    suspend fun pairVoice(voice: Pairing)
+    /** Keeps the voice server's token once the server takes it. `isAlone`: Life did not pair by the same link. */
+    suspend fun pairVoice(voice: Pairing, isAlone: Boolean)
 
     /** Reads his thread; why it did not read, or null. */
     suspend fun readThread(): String?
@@ -131,7 +131,7 @@ class PairOffer(
         }
         for (half in halves) {
             if (half in pending) {
-                val failure = refusal ?: failureOf { if (half == Half.Life) door.pairLife(link.life!!) else door.pairVoice(link.server!!) }
+                val failure = refusal ?: failureOf { if (half == Half.Life) door.pairLife(link.life!!) else door.pairVoice(link.server!!, isAlone = kept[Half.Life] != true) }
                 if (failure != null) {
                     runs[half] = Run(failedAt = if (failure.isLink) 0 else 1, reason = failure.reason)
                     continue
@@ -180,9 +180,12 @@ class AppPairDoor(
         keeping { store.save(credentials) }
     }
 
-    override suspend fun pairVoice(voice: Pairing) {
+    override suspend fun pairVoice(voice: Pairing, isAlone: Boolean) {
         voice.check(macLink.client(voice.macLink))
-        keeping { store.pairing = voice }
+        keeping {
+            store.pairing = voice
+            if (isAlone) store.load()?.let { store.dictation.voicePairedAlone(it.pairingId) }
+        }
     }
 
     override suspend fun readThread() = thread()

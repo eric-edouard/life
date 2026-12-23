@@ -11,6 +11,7 @@ import com.ericedouard.life.connection.SystemComputerNotice
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.answerRequestForOwner
+import com.ericedouard.life.dictation.DictationChoice
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.maclink.KeystoreSeal
 import com.ericedouard.life.onboarding.PermissionRefusals
@@ -62,7 +63,13 @@ class Store(context: Context) {
         scope.launch(Dispatchers.IO) { settings.phone.collect { pendantAlerts.levelsChanged() } }
     }
 
-    val settingsModel by lazy { SettingsModel(::api, scope, settings::follow) }
+    val settingsModel: SettingsModel by lazy {
+        SettingsModel(::api, scope) {
+            settings.follow(it)
+            dictationChoice.follow(it)
+        }
+    }
+    private val dictationChoice by lazy { DictationChoice(pairing, settingsModel, scope) }
     val sleepChoices by lazy { SleepChoices(settingsModel, scope) }
 
     private val macLink by lazy { AppMacLink.of(context) }
