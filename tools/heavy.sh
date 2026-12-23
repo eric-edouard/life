@@ -258,7 +258,7 @@ else
   own="$D/check.lock${HEAVY_LANE:+.$HEAVY_LANE}"
   # A Life.app build is always next: a head paused by a release, a landing or low memory must not hold it.
   if [ "${HEAVY_LANE:-}" = mac ]; then
-    me="$Q/-1.$(date +%s).$$"
+    me="$Q/0.0.$(date +%s).$$"
   elif [ "${HEAVY_PRIORITY:-0}" = "1" ]; then
     me="$Q/0.$(date +%s).$$"
   else

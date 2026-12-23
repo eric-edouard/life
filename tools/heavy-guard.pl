@@ -12,7 +12,7 @@ exit 0 if $ENV{HEAVY_HELD} || !-d $release;
 local $SIG{ALRM} = sub { exit 0 };
 alarm 2;
 my $input = do { local $/; <STDIN> } // "";
-exit 0 unless $input =~ /\b(?:bunx?|npx|tsc|tsgo|gradlew|xcodebuild|swift)\b/;
+exit 0 unless $input =~ m{(?:\b|\\[nrt])(?:bunx?|npx|tsc|tsgo|gradlew|xcodebuild|swift)\b}; # raw JSON: a newline is `\n`
 exit 0 unless $input =~ /"command"\s*:\s*"((?:[^"\\]++|\\.)*+)"/s;
 my %escape = (n => "\n", t => "\t", r => "\r", b => "\b", f => "\f");
 (my $command = $1) =~ s/\\(?:u([0-9a-fA-F]{4})|(.))/defined $1 ? chr hex $1 : $escape{$2} \/\/ $2/ge;

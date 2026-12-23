@@ -19,7 +19,7 @@ const runHook = (input: string, env: Record<string, string>) => {
 };
 const call = (command: string): string =>
   JSON.stringify({
-    tool_input: { command, description: "Run bun test" },
+    tool_input: { command, description: "Do the next step" },
     tool_name: "Bash",
   });
 const isRefused = (command: string): boolean => {
@@ -70,6 +70,8 @@ const REFUSED = [
   "ls | xargs -I {} bun test {}",
   "cat <<'EOF' > note.txt\nhello\nEOF\nbun test",
   "bun \\\n  test a.test.ts",
+  "cd x\nbun test a.test.ts",
+  "cd x\n\tswift test",
   "tools/heavy.sh bun test a.test.ts && bun test b.test.ts",
   "echo 'it''s' # note\nbun test",
 ];
