@@ -55,11 +55,12 @@ struct SettingsSectionPage: View {
 private struct MessagingRefreshable: ViewModifier {
     let enabled: Bool
     @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
 
     func body(content: Content) -> some View {
         if enabled {
             content.refreshes {
-                async let chats: Void = life.messaging.list.refresh()
+                async let chats: Void = messaging.list.refresh()
                 async let integrations: Void = life.refreshIntegrations()
                 _ = await (chats, integrations)
             }

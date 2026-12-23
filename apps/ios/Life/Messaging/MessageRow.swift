@@ -42,6 +42,8 @@ struct MessageRow: View {
     /// Just jumped to via a reply quote or search hit: highlight clipped strictly to the bubble's shape.
     internal var isHighlighted: Bool = false
     @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
+    @Environment(ComposerStore<AskAttachment>.self) private var composers
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.pageID) private var pageID
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
@@ -66,7 +68,7 @@ struct MessageRow: View {
 
     private var message: ChatMessage { item.message }
     /// His edit of it on its way (`ChatSends.edits`): its new words drawn here, pending until it went.
-    private var hisEdit: ChatSends.Edit? { life.messaging.sends(page.target).edits[message.id] }
+    private var hisEdit: ChatSends.Edit? { messaging.sends(page.target).edits[message.id] }
     /// Its words as shown: his edit's while one stands in for them.
     private var shownText: String { hisEdit?.words ?? message.text }
     /// "21:04".
@@ -221,8 +223,8 @@ struct MessageRow: View {
             .onChange(of: message.reactions) { page.reactionsRead(on: message.id) }
             if !isMine, let words = translatable, isTranslated {
                 MessageTranslation(
-                    text: words, languages: life.messaging.list.read.value?.owner.languages,
-                    translateInto: life.messaging.list.read.value?.owner.translateInto,
+                    text: words, languages: messaging.list.read.value?.owner.languages,
+                    translateInto: messaging.list.read.value?.owner.translateInto,
                     visibility: $translationVisibility
                 ).padding(.horizontal, Metrics.Spacing.s).messageSide(isMine: isMine).transition(.opacity)
             }
@@ -320,7 +322,7 @@ struct MessageRow: View {
                 token: file.token, durationMs: message.voice?.durationMs ?? 0, transcript: message.voice?.transcript,
                 look: look, isMine: isMine, isFirstOfRun: isFirst, isLastOfRun: isLast,
                 read: { try await page.readFile(token: $0, form: .playable) },
-                loadWords: { await life.messaging.voiceNoteWords(of: message.id) }, time: time,
+                loadWords: { await messaging.voiceNoteWords(of: message.id) }, time: time,
                 isHighlighted: isHighlighted)
         } else {
             let thumb = thumbnail(file.token)
@@ -369,7 +371,7 @@ struct MessageRow: View {
         var acts = message.acts(takes: chat.takes(in: message.chat), isTranslated: isTranslated, now: life.now()).map {
             entry($0, isOff: !canAct)
         }
-        if life.messaging.isUnpairedToSend {
+        if messaging.isUnpairedToSend {
             acts.insert(
                 .init(title: PhoneCopy.pairAgainToSend) { door.open(.settings(.phone(.pair))) }, at: 0)
         }
@@ -457,7 +459,7 @@ struct MessageRow: View {
         guard let words = translatable else { return false }
         return ChatLanguage.isTranslated(
             ChatLanguage.detect(words),
-            owner: life.messaging.list.read.value?.owner.languages)
+            owner: messaging.list.read.value?.owner.languages)
     }
 
     private var canReply: Bool {
@@ -465,22 +467,22 @@ struct MessageRow: View {
     }
 
     /// Whether an act going to its chat may go now (`canSend`: paired to send, Life in reach, the network `ok`).
-    private var canAct: Bool { life.messaging.canSend(in: page.target, through: message.chat.source) }
+    private var canAct: Bool { messaging.canSend(in: page.target, through: message.chat.source) }
 
     /// Reply: his field quotes it.
     private func reply() {
-        life.composers[page.target].target = .reply(message.id)
+        composers[page.target].target = .reply(message.id)
     }
 
     /// Edit: his field holds its words, Send replacing it (`replacesMessage`); what he was writing comes back after.
     private func edit() {
-        life.composers[page.target].edit(message.id, in: message.chat, words: message.text)
+        composers[page.target].edit(message.id, in: message.chat, words: message.text)
     }
 
     /// His reaction `key`: a typed card in its own chat, at half strength until it went; Life's refusal under it.
     private func react(_ key: String) {
         page.react(key, on: message.id, animate: { Motion.animate(Motion.react, $0) }) { [life, message, page] in
-            await life.messaging.react(key, on: message, in: page.target).whyNotSent.map { "Reaction not sent: \($0)" }
+            await messaging.react(key, on: message, in: page.target).whyNotSent.map { "Reaction not sent: \($0)" }
         }
     }
 
@@ -488,7 +490,7 @@ struct MessageRow: View {
     private func unreact() {
         guard let key = mine else { return }
         page.unreact(on: message.id, animate: { Motion.animate(Motion.react, $0) }) { [life, message] in
-            Self.why(await life.messaging.act(.unreact(key, on: message))).map { "Reaction not removed: \($0)" }
+            Self.why(await messaging.act(.unreact(key, on: message))).map { "Reaction not removed: \($0)" }
         }
     }
 
@@ -511,7 +513,7 @@ struct MessageRow: View {
                 ) {
                     // Gone: it stays "You unsent this message"; refused, it comes back with Life's reason.
                     page.unsend(message.id, animate: { Motion.animate(Motion.standard, $0) }) { [life, message] in
-                        Self.why(await life.messaging.act(.unsend(message))).map { "Not unsent: \($0)" }
+                        Self.why(await messaging.act(.unsend(message))).map { "Not unsent: \($0)" }
                     }
                 }))
     }

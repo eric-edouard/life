@@ -20,6 +20,7 @@ struct MatterPresentation: Identifiable {
 struct MatterFullScreenView: View {
     let presentation: MatterPresentation
     @Environment(LifeStore.self) private var life
+    @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var zoomScope = UUID()
     @Environment(\.openURL) private var openURL
@@ -59,7 +60,7 @@ struct MatterFullScreenView: View {
         .task(id: presentation.matterId) {
             await reread()
         }
-        .onChange(of: life.cards.read.value?.version) {
+        .onChange(of: cards.read.value?.version) {
             refreshMatter()
         }
         .onChange(of: life.isOutOfReach) { _, isOutOfReach in
@@ -80,10 +81,10 @@ struct MatterFullScreenView: View {
             canChangeResponsibility: matter.canChangeResponsibility, isBusy: state.isRunning,
             isDisabled: life.isOutOfReach, failureReason: failure
         ) {
-            let (startPairing, target) = (life.cards.pairing, life.pairedLife)
+            let (startPairing, target) = (cards.pairing, life.pairedLife)
             Task {
                 await life.holdMatter(id, isHis: matter.control != .owner, for: target)
-                guard startPairing == life.cards.pairing else { return }
+                guard startPairing == cards.pairing else { return }
                 await reread()
             }
         }
@@ -129,7 +130,7 @@ struct MatterFullScreenView: View {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                     MatterSectionHeading("Waiting on you")
                     CardList(
-                        rows: CardRow.rows(of: remainingRequests.map(\.ref), ask: life.cards.askOnAMatter),
+                        rows: CardRow.rows(of: remainingRequests.map(\.ref), ask: cards.askOnAMatter),
                         isOnTheirMatter: true)
                 }
             }
@@ -345,10 +346,10 @@ struct MatterFullScreenView: View {
                             : "Every open step ends as done, and its to-do items are ticked.",
                         action: isDropped ? "Drop it" : "Mark done", isDestructive: true
                     ) {
-                        let startPairing = life.cards.pairing
+                        let startPairing = cards.pairing
                         Task {
                             await life.closeMatter(id, isDropped: isDropped, for: target)
-                            guard startPairing == life.cards.pairing else { return }
+                            guard startPairing == cards.pairing else { return }
                             await reread()
                         }
                     }))
@@ -359,7 +360,7 @@ struct MatterFullScreenView: View {
     private func formatted(_ date: Date) -> String { date.relativeDay(now: life.now(), withTime: true) }
 
     private func reread() async {
-        guard life.cards.pairing == presentation.pairing else { return }
+        guard cards.pairing == presentation.pairing else { return }
         guard !PairingStamp(life: presentation.origin, client: presentation.client).isMismatched(life.pairedLife) else {
             return
         }

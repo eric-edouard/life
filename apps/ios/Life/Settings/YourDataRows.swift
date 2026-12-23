@@ -6,11 +6,12 @@ import SwiftUI
 /// can be hidden from memory and shown again (`memory.hiddenSources`), his tap alone after "Are you sure?".
 struct YourDataRows: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var failure: String?
 
     var body: some View {
-        let sources = Self.sourcesOf(life.integrations.value)
+        let sources = Self.sourcesOf(integrations.value)
         let setting = life.settings.value?.setting(HiddenSources.key)
         let hidden = HiddenSources.of(setting?.value)
         // A VStack, never a Group: an empty Group has no view to hang `.task` on, so a cold open would load nothing.

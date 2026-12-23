@@ -106,6 +106,7 @@ private struct WorkRow: View {
     let now: Date
     let zoomScope: UUID
     @Environment(LifeStore.self) private var life
+    @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
 
     var body: some View {
@@ -161,7 +162,7 @@ private struct WorkRow: View {
             .matter(
                 MatterPresentation(
                     matterId: matter, title: work.title, origin: life.pairedOrigin?.absoluteString,
-                    client: life.pairedClientID, pairing: life.cards.pairing)),
+                    client: life.pairedClientID, pairing: cards.pairing)),
             zoomFrom: zoomID(zoomScope, "turn.\(work.turn)"))
     }
 }

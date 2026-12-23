@@ -74,6 +74,7 @@ private struct PermissionsPage: View {
     @Environment(AppleHealthReader.self) private var appleHealth
     @Environment(SyncStore.self) private var sync
     @Environment(LifeStore.self) private var life
+    @Environment(LifeThread.self) private var thread
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
@@ -87,7 +88,7 @@ private struct PermissionsPage: View {
         .card()
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
-            await permissions.refresh(noting: life.thread)
+            await permissions.refresh(noting: thread)
         }
     }
 

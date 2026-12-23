@@ -10,6 +10,7 @@ import TipKit
 struct MessagingTab: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
     @State private var words = ""
     @State private var pull = ListPull()
 
@@ -17,10 +18,10 @@ struct MessagingTab: View {
         PageRouter(path: Bindable(door).messagingPath) {
             // One container, not a `Group`: the search field keeps the keyboard as its answers replace the list.
             ZStack {
-                if life.messaging.search.query.isEmpty {
-                    ChatListScreen(list: life.messaging.list)
+                if messaging.search.query.isEmpty {
+                    ChatListScreen(list: messaging.list)
                 } else {
-                    ChatSearchResults(search: life.messaging.search)
+                    ChatSearchResults(search: messaging.search)
                 }
             }
             .scrollDismissesKeyboard(.immediately)
@@ -38,7 +39,7 @@ struct MessagingTab: View {
                 .motion(Motion.standard, value: hasFilter)
                 .modifier(MovesWithTitle(pull: pull))
             }
-            .onChange(of: words) { _, words in life.messaging.search.type(words) }
+            .onChange(of: words) { _, words in messaging.search.type(words) }
             .navigationTitle(GlanceCopy.messaging)
             // Large in every state: the title never jumps as the list fills or empties.
             .navigationBarTitleDisplayMode(.large)
@@ -51,13 +52,13 @@ struct MessagingTab: View {
         }
     }
 
-    private var list: ChatListStore { life.messaging.list }
+    private var list: ChatListStore { messaging.list }
     private var networks: [ListedReach] { list.read.value?.networkReach ?? [] }
 
     /// Drawn from the first frame on the list kept from the last launch. Never over search answers, which are every
     /// network's; still there with one network left while it holds a filter, so he can take that off.
     private var hasFilter: Bool {
-        life.messaging.search.query.isEmpty && (networks.count > 1 || list.sources != nil)
+        messaging.search.query.isEmpty && (networks.count > 1 || list.sources != nil)
     }
 
     private var filterRow: some View {

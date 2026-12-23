@@ -5,11 +5,12 @@ import SwiftUI
 /// and no "Archived" row of its own; Unarchive takes a chat back.
 struct ArchivedChats: View {
     @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
 
     var body: some View {
-        ChatListScreen(list: life.messaging.archived)
+        ChatListScreen(list: messaging.archived)
             .navigationTitle("Archived")
             .navigationBarTitleDisplayMode(.inline)
-            .task { await life.messaging.archived.filter(life.messaging.list.sources) }
+            .task { await messaging.archived.filter(messaging.list.sources) }
     }
 }

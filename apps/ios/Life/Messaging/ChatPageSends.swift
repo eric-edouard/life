@@ -14,8 +14,9 @@ struct ChatPageSends: View {
     let target: ChatPageTarget
     let chat: ChatPageChat
     @Environment(LifeStore.self) private var life
-    private var page: ChatPageStore { life.messaging.page(target) }
-    private var sends: ChatSends { life.messaging.sends(target) }
+    @Environment(MessagingStore.self) private var messaging
+    private var page: ChatPageStore { messaging.page(target) }
+    private var sends: ChatSends { messaging.sends(target) }
 
     var body: some View {
         let reply = DraftReply(life: life, target: target)
@@ -181,7 +182,7 @@ struct ChatPageSends: View {
                     NotSentBubble(
                         text: words[i], outcome: i == went ? .notSent(line: failure.reason) : .restOfRun, look: look,
                         canRetry: failure.canTryAgain
-                            && life.messaging.canSend(in: target, through: one.card.draft.channel)
+                            && messaging.canSend(in: target, through: one.card.draft.channel)
                     ) { Task { await sends.tryAgain(one.id) } }
                 }
             }

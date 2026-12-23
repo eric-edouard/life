@@ -25,6 +25,8 @@ struct OnboardingView: View {
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(CaptureStore.self) private var capture
     @Environment(LifeStore.self) private var life
+    @Environment(LifeThread.self) private var thread
+    @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(\.scenePhase) private var scenePhase
 
     private var showsExpanded: Bool { !isCompactByDefault || isExpanded }
@@ -208,7 +210,7 @@ struct OnboardingView: View {
         if turns.isEmpty, !pending.isEmpty {
             if !isCompactByDefault {
                 let sources =
-                    life.integrations.value?.all
+                    integrations.value?.all
                     .filter { ($0.group == .sources || $0.group == .messaging) && $0.isWorkingOrConnecting }
                     .map(\.name) ?? []
                 say(Onboarding.introduction(reading: sources) + " " + Onboarding.leaveAny(pending.count))
@@ -526,7 +528,7 @@ struct OnboardingView: View {
     /// Re-reads iOS permissions when returning from Settings and plays the checkmark morph in place for newly granted rows.
     private func refreshOnReturnFromSettings() async {
         let before = Set(onboarding.pendingAccesses)
-        await onboarding.permissions.refresh(noting: life.thread)
+        await onboarding.permissions.refresh(noting: thread)
         let newlyApproved = before.filter {
             let s = onboarding.status($0)
             return (s == .allowed || s == .asked) && !completedThisSitting.contains($0) && !inFlight.contains($0)

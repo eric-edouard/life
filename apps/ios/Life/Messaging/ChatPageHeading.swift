@@ -9,15 +9,16 @@ struct ChatPageHeading: ViewModifier {
     /// The name its row showed, for a chat no list holds.
     var name: String?
     @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
 
     func body(content: Content) -> some View { content.chatPageHead(head) }
 
     private var head: ChatPageHead {
-        let page = life.messaging.page(target)
+        let page = messaging.page(target)
         let openInfo: () -> Void = { door.open(.chatInfo(target)) }
         guard let chat = page.read.value?.chat else {
-            guard let row = life.messaging.heldRow(target) else {
+            guard let row = messaging.heldRow(target) else {
                 return ChatPageHead(faces: [], name: name ?? "", subline: "", openInfo: openInfo)
             }
             return ChatPageHead(

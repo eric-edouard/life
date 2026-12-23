@@ -27,6 +27,8 @@ struct DraftCard: View {
     var answered: ((String) -> Void)?
 
     @Environment(LifeStore.self) private var life
+    @Environment(ThreadRequests.self) private var cards
+    @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.openURL) private var openURL
     /// iPhone Duo open landscape: the chat it goes into is the left pane's (`DuoDraftContext`); here only what goes.
@@ -87,10 +89,10 @@ struct DraftCard: View {
                 // only race the send), as on the card page.
                 QueuedAnswerView(
                     chosenLabel: queuedLabel,
-                    isSending: life.cards.isSendingQueued(card.ref, isAnswerRunning: action.isRunning),
+                    isSending: cards.isSendingQueued(card.ref, isAnswerRunning: action.isRunning),
                     cancelID: AID.askCancelQueued(card.ref),
                     cancel: {
-                        guard !life.cards.isSavingQueued(card.ref) else { return }
+                        guard !cards.isSavingQueued(card.ref) else { return }
                         taps.forget(card.ref)
                         Motion.animate { life.cancelQueued(card.ref) }
                     }
@@ -111,13 +113,13 @@ struct DraftCard: View {
     /// The field his edit opens in: the chat's on its page, else Life's.
     private var field: ChatPageTarget? { context == .chat ? card.chatTarget : nil }
     /// This draft in the field: he writes in one of its messages, or says what Life should change.
-    private var inField: DraftEdit? { life.cards.draftEdit(in: field).flatMap { $0.ref == card.ref ? $0 : nil } }
+    private var inField: DraftEdit? { cards.draftEdit(in: field).flatMap { $0.ref == card.ref ? $0 : nil } }
     private var editing: Int? { inField.flatMap { $0.isByHand ? $0.bubble : nil } }
     private var isAsking: Bool { inField?.isByHand == false }
     /// The draft as he has it: his edit as he types, then as saved, until Life's read has it.
     private var shownDraft: RequestForOwner.Draft? {
         guard let draft = card.draft, card.active == nil,
-            let edited = life.cards.editedWords(of: card.ref, cardVersion: card.cardVersion, in: field)
+            let edited = cards.editedWords(of: card.ref, cardVersion: card.cardVersion, in: field)
         else { return card.draft }
         return RequestForOwner.Draft(draft, edited: edited)
     }
@@ -127,7 +129,7 @@ struct DraftCard: View {
     }
     private var actionRef: String { card.active?.activeRef ?? card.ref }
     private var action: ActionState<ActionProof> { life.state(of: .answer(ref: actionRef)) }
-    private var sends: ChatSends? { card.chatTarget.map { life.messaging.sends($0) } }
+    private var sends: ChatSends? { card.chatTarget.map { messaging.sends($0) } }
     private var isDiscarded: Bool {
         card.active == nil && life.isDraftDiscarded(card.ref, cardVersion: card.cardVersion, options: card.options)
     }
@@ -139,7 +141,7 @@ struct DraftCard: View {
     }
     /// His change of it: on its way (here, or from Ask Life's field), then where Life says it stands.
     private var change: RequestForOwner.DraftChange? {
-        card.change(sent: sends?.revising[card.ref] ?? life.cards.sentChange(card.ref))
+        card.change(sent: sends?.revising[card.ref] ?? cards.sentChange(card.ref))
     }
     /// Life redrafts it (they wrote since), or redoes it on his words, until he stops that.
     private var isRedrafting: Bool {
@@ -149,7 +151,7 @@ struct DraftCard: View {
         return card.isRedrafting || change?.state == .redoing || sends?.redrafting.contains(card.ref) == true
     }
     /// His answer out of reach waits for Life (never a send): the card says so, with Cancel.
-    private var isQueued: Bool { card.active == nil && life.cards.isQueued(card.ref) }
+    private var isQueued: Bool { card.active == nil && cards.isQueued(card.ref) }
     private var barState: DraftBarState {
         if card.step != nil { return .writing }
         if isQueued { return .done }
@@ -171,7 +173,7 @@ struct DraftCard: View {
     }
     /// What waits for Life, in his words: Later, or the option he picked.
     private var queuedLabel: String? {
-        guard let entry = life.cards.queued.entry(for: card.ref) else { return nil }
+        guard let entry = cards.queued.entry(for: card.ref) else { return nil }
         if entry.request.options == [OwnerRequestNotification.later] { return UICopy.later }
         return entry.request.options.first.flatMap { id in card.options.first { $0.id == id }?.label }
     }
@@ -229,25 +231,25 @@ struct DraftCard: View {
             canEdit: editing == nil && !life.isOutOfReach,
             // His words still translating can't be saved yet, and the change is asked of what is saved.
             canChange: !isAsking && !life.isOutOfReach
-                && life.cards.captureDraftEditSubmission(in: field)?.isTranslating != true,
+                && cards.captureDraftEditSubmission(in: field)?.isTranslating != true,
             stop: { stop() }, check: opensNetworkApp,
             // Only his edit open here: one left in a chat never dims this card's Send on its card or matter page. One on
             // its way holds Send everywhere: what goes is what Life has.
             isEditing: inField != nil
-                || life.cards.isSavingEdit(of: card.ref, cardVersion: card.cardVersion))
+                || cards.isSavingEdit(of: card.ref, cardVersion: card.cardVersion))
     }
 
     /// Send waits on the draft's own network (`canSendDraft`); mail only on Life. Off, it says why.
     private func whyNotSend(_ draft: RequestForOwner.Draft) -> String? {
         if life.isOutOfReach { return "Your computer is offline" }
-        return life.messaging.whyNotSendDraft(through: draft.isMail ? nil : draft.channel, in: card.chatTarget)
+        return messaging.whyNotSendDraft(through: draft.isMail ? nil : draft.channel, in: card.chatTarget)
     }
 
     // MARK: His taps
 
     private func pick(_ option: RequestForOwner.Option) {
         if option.isDiscard {
-            if inField != nil { life.cards.cancelDraftEdit(in: field) }
+            if inField != nil { cards.cancelDraftEdit(in: field) }
             life.discardDraft(card.ref, cardVersion: card.cardVersion, option: option.id, in: card.chatTarget)
             answered?(option.id)
             return
@@ -281,7 +283,7 @@ struct DraftCard: View {
             Task { _ = await sends.answerDraft(.card(request), ref: card.ref, shown: shown, channel: channel) }
         } else {
             answer(request.options.first ?? OwnerComposedMessage.send) {
-                await life.messaging.answerSend(.card(request), in: nil, channel: channel) != .outOfReach
+                await messaging.answerSend(.card(request), in: nil, channel: channel) != .outOfReach
             }
         }
     }
@@ -316,12 +318,12 @@ struct DraftCard: View {
     private func beginEdit(_ bubble: Int) {
         guard let words = shownDraft?.bubbleWords, bubble != editing else { return }
         if editing != nil {
-            Motion.animate(Motion.standard) { life.cards.editDraftBubble(bubble, in: field) }
+            Motion.animate(Motion.standard) { cards.editDraftBubble(bubble, in: field) }
             return
         }
         taps.forget(card.ref)
         Motion.animate(Motion.keyboard) {
-            life.cards.beginDraftEdit(
+            cards.beginDraftEdit(
                 .init(
                     ref: card.ref, title: card.title, matter: card.matter, kind: .byHand(original: words),
                     cardVersion: card.cardVersion, bubble: bubble),
@@ -333,7 +335,7 @@ struct DraftCard: View {
     private func beginChange() {
         taps.forget(card.ref)
         Motion.animate(Motion.keyboard) {
-            let left = life.cards.askForChange(
+            let left = cards.askForChange(
                 .init(
                     ref: card.ref, title: card.title, matter: card.matter, kind: .byWords,
                     cardVersion: card.cardVersion, quickEdits: card.quickEdits),

@@ -9,6 +9,7 @@ struct ChatRowCell: View {
     let row: ChatRow
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
     @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
 
     private var marks: ChatMarks { list.marks(of: row) }
@@ -105,7 +106,7 @@ struct ChatRowCell: View {
         case .tap(let mark):
             let (title, image) = Self.words(of: mark, isInMenu: isInMenu)
             let note: String? =
-                mark == .read && acts.isEnabled && !life.messaging.isUnpairedToSend
+                mark == .read && acts.isEnabled && !messaging.isUnpairedToSend
                 ? readReceiptNote(row.readReceiptSources) : nil
             Button {
                 tap(mark)

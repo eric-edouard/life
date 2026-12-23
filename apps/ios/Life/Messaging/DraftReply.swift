@@ -126,12 +126,13 @@ import SwiftUI
 struct FollowsDraftReply: ViewModifier {
     let target: ChatPageTarget
     @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
     /// How long an answered ask waits for its draft: the page hears of it a moment later.
     private static let landing: Duration = .seconds(4)
 
     func body(content: Content) -> some View {
-        let page = life.messaging.page(target)
-        let sends = life.messaging.sends(target)
+        let page = messaging.page(target)
+        let sends = messaging.sends(target)
         let reply = DraftReply(life: life, target: target)
         content
             .onChange(of: page.read.value == nil ? nil : page.drafts, initial: true) { _, drafts in

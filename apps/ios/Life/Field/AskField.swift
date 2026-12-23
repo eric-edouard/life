@@ -110,6 +110,8 @@ struct AskField: View {
 
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
+    @Environment(ThreadRequests.self) private var cards
+    @Environment(LifeThread.self) private var thread
     @Environment(\.isTopLayer) private var isTopLayer
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -180,7 +182,7 @@ struct AskField: View {
                     canSend: owner.canSend && !isDraftEditBusy && isSendReady),
                 send: send, stop: stop, plus: isAttaching ? attachMenu : nil, network: network,
                 sparkle: sparkle, act: act,
-                resetKey: "\(life.cards.pairing):\(draftKey ?? ""):\(dictationResetToken)",
+                resetKey: "\(cards.pairing):\(draftKey ?? ""):\(dictationResetToken)",
                 recoveryTarget: draftKey.map { "composer:draft:\($0)" } ?? owner.recoveryTargetKey,
                 textFieldID: draftEdit?.ref ?? "composer",
                 beganComposing: {
@@ -220,7 +222,7 @@ struct AskField: View {
     }
 
     private func keepThreadWarmWhileComposing() {
-        Task { await life.thread.keepWarm() }
+        Task { await thread.keepWarm() }
     }
 
     /// A draft edit gives the words a field of their own (`textFieldID`): the focus asked with the edit went to the one
@@ -237,7 +239,7 @@ struct AskField: View {
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
                 Button {
                     let (startPairing, startOwner, target) = (
-                        life.cards.pairing, owner, life.pairedLife
+                        cards.pairing, owner, life.pairedLife
                     )
                     door.open(
                         .camera { image in
@@ -264,7 +266,7 @@ struct AskField: View {
             }
             Button {
                 let (startPairing, startOwner, target) = (
-                    life.cards.pairing, owner, life.pairedLife
+                    cards.pairing, owner, life.pairedLife
                 )
                 door.open(
                     .photos { photos in
@@ -279,7 +281,7 @@ struct AskField: View {
             }
             Button {
                 let (startPairing, startOwner, target) = (
-                    life.cards.pairing, owner, life.pairedLife
+                    cards.pairing, owner, life.pairedLife
                 )
                 door.open(
                     .filesPicker(types: [.item]) { result in
@@ -316,7 +318,7 @@ struct AskField: View {
     private var currentScreenButton: some View {
         Button {
             let (startPairing, startOwner, target) = (
-                life.cards.pairing, owner, life.pairedLife
+                cards.pairing, owner, life.pairedLife
             )
             // The menu closes first, so the picture is the screen he was on, not the menu.
             Task {
@@ -345,7 +347,7 @@ struct AskField: View {
     ) -> Bool {
         let currentOwner: ComposerOwner =
             if case .chat = startOwner { startOwner } else { ComposerOwner.current(door: door, life: life) }
-        guard pairing == life.cards.pairing, startOwner == currentOwner || startOwner.resolvedInto(currentOwner) else {
+        guard pairing == cards.pairing, startOwner == currentOwner || startOwner.resolvedInto(currentOwner) else {
             return false
         }
         attachments.append(contentsOf: picked)
@@ -365,7 +367,7 @@ struct AskField: View {
         let inbox = SharedInbox(folder: AppGroup.shares)
         inbox.removeAbandoned(now: .now)
         for share in inbox.waiting() {
-            let (pairing, target) = (life.cards.pairing, life.pairedLife)
+            let (pairing, target) = (cards.pairing, life.pairedLife)
             let read = await AskAttachment.shared(at: share.files)
             guard !Task.isCancelled, add(read.attachments, pairing: pairing, owner: .thread, target: target) else {
                 return

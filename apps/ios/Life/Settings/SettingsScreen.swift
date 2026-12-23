@@ -94,6 +94,7 @@ struct SettingsScreen: View {
     var isPushed = false
     @Environment(\.dismiss) private var dismiss
     @Environment(LifeStore.self) private var life
+    @Environment(HostUpdates.self) private var hostUpdates
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(OutsideThreadDoor.self) private var door
     private var path: [SettingsPath] {
@@ -257,7 +258,7 @@ struct SettingsScreen: View {
                             icon: "arrow.down.circle",
                             isInList: true
                         ) {
-                            RowValue(text: life.hostUpdates.trailingSettingsSummary)
+                            RowValue(text: hostUpdates.trailingSettingsSummary)
                         }
                     } open: {
                         $0

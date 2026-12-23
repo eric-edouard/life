@@ -27,6 +27,8 @@ struct ChatPagePresentation: Hashable {
 struct ChatPage: View {
     let presentation: ChatPagePresentation
     @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
+    @Environment(PartyBook.self) private var parties
     @Environment(OutsideThreadDoor.self) private var door
     @State private var didOpen = false
     @State private var position = ScrollPosition(idType: MessageRef.self)
@@ -56,7 +58,7 @@ struct ChatPage: View {
     /// The visible top, under the bar, in the content's space: where a pinned day pill sits.
     @State private var visibleTop = VisibleTop()
 
-    private var page: ChatPageStore { life.messaging.page(presentation.target) }
+    private var page: ChatPageStore { messaging.page(presentation.target) }
     /// The chats Messaging's path still shows a page of.
     private var shownTargets: Set<ChatPageTarget> {
         Set(door.messagingPath.compactMap { if case .chatPage(let shown) = $0.what { shown.target } else { nil } })
@@ -81,10 +83,10 @@ struct ChatPage: View {
                 if let around = presentation.around { await land(on: around) }
             }
             .task(id: pictureIDs) {
-                await life.parties.pictures.want(pictureIDs)
+                await parties.pictures.want(pictureIDs)
             }
             // A tab switch hides the page without closing it; it closes once no page of this chat is left on the path.
-            .onDisappear { life.messaging.closePages(notIn: shownTargets) }
+            .onDisappear { messaging.closePages(notIn: shownTargets) }
             .timesFirstRender("chatPage", ready: canDraw, rows: page.shown.count)
             .accessibilityIdentifier(AID.chatPage)
     }
@@ -99,7 +101,7 @@ struct ChatPage: View {
             }
             .transition(Motion.replaces)
             .task(id: chat.networks) {
-                if chat.networks.count > 1 { await life.messaging.readListFirst(on: .messaging) }
+                if chat.networks.count > 1 { await messaging.readListFirst(on: .messaging) }
             }
         } else if life.isOutOfReach {
             heldOnly.transition(Motion.replaces)
@@ -113,7 +115,7 @@ struct ChatPage: View {
         }
     }
 
-    private var heldRow: ChatRow? { life.messaging.heldRow(presentation.target) }
+    private var heldRow: ChatRow? { messaging.heldRow(presentation.target) }
 
     /// Out of reach with nothing read: the mark, then what is already known, its row's last message at the foot as its
     /// bubble, and when it opens. Never a blank page.
@@ -197,7 +199,7 @@ struct ChatPage: View {
         .contentMargins(.top, Metrics.Spacing.l, for: .scrollContent)
         .scrollDismissesKeyboard(.interactively)
         .scrollPosition($position)
-        .onChange(of: life.messaging.sends(presentation.target).outgoing.map(\.id)) { old, new in
+        .onChange(of: messaging.sends(presentation.target).outgoing.map(\.id)) { old, new in
             guard let last = new.last, !old.contains(last) else { return }
             page.goToFoot()
         }
