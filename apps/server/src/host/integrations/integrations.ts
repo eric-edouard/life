@@ -41,6 +41,7 @@ import { NETWORKS } from "../../sources/shared/networks";
 import { readVoiceServerStatus } from "../../voice-server/voice-server-status";
 import { newestTurn } from "../../voice-server/voice-store";
 import type { IntegrationTerms, Requirement } from "../../wire/integration";
+import { takesOwnKeys } from "../bridges/app-keys";
 import {
   isLinkedDevice,
   isReadByOldLink,
@@ -186,7 +187,7 @@ export function requirementsOf(d: Descriptor): readonly Requirement[] {
   const n = d.bridge;
   return [
     ...(d.integration?.requirements ?? []),
-    ...(n?.appKeys
+    ...(n?.appKeys && takesOwnKeys(n)
       ? [{ kind: "key" as const, name: n.name, opens: n.appKeys.opens }]
       : []),
     ...(n ? [{ kind: "sign_in" as const, with: "network" as const }] : []),
@@ -814,7 +815,7 @@ export const networkIntegrationsOf = (
           hasMessages: lines.holds !== undefined,
           isLinkedDevice: isLinkedDevice(d) && b?.isAdded !== true,
           isOn: facts.on,
-          takesOwnKeys: n.appKeys !== undefined,
+          takesOwnKeys: takesOwnKeys(n),
         });
         return integrationOf({
           ...lines,

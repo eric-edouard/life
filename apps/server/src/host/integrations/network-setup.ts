@@ -26,7 +26,7 @@ export interface NetworkSetupFacts {
   isLinkedDevice: boolean;
   /** Its source is on. */
   isOn: boolean;
-  /** It takes keys the person makes on its own site before it can be added. */
+  /** It takes keys the person makes on its own site: this build carries none of Life's for it. */
   takesOwnKeys: boolean;
 }
 

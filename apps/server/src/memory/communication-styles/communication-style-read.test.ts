@@ -9,6 +9,7 @@ import { Correction } from "../../records/correction";
 import type { SourceEvent } from "../../records/source";
 import type { MessagingReads } from "../../sources/shared/chat-contract";
 import type { Descriptor } from "../../sources/shared/contract";
+import { fakeMessaging } from "../../test-data/messaging-fake";
 import type { ChatMessage, ChatSummary } from "../../wire/chat-message";
 import type { MessageDraft, StoredDraft } from "../asks/draft";
 import { cursorAt } from "../asks/draft";
@@ -159,6 +160,24 @@ test("drafts-always-styled: a group and an unpaged 1:1 take a chat style, a page
   expect(await styleTargetOfChat(chatRefOf("whatsapp", ONE), nobody)).toBe(
     chatRefOf("whatsapp", ONE)
   );
+  // Someone writing in another chat since the pass began never lends the group their style.
+  const { add, reads } = fakeMessaging([
+    { chat: GROUP, isGroup: true, members: ["ana", "bo"] },
+    { chat: ONE, members: ["ana"] },
+  ]);
+  add(GROUP, { at: NOW.toISOString(), id: `whatsapp:${GROUP}/1` });
+  add(ONE, {
+    at: new Date(NOW.getTime() + DAY).toISOString(),
+    id: `whatsapp:${ONE}/2`,
+  });
+  expect(
+    await styleTargetOfChat(
+      chatRefOf("whatsapp", GROUP),
+      maiPaged,
+      () => reads,
+      new Date(NOW.getTime() + DAY / 2)
+    )
+  ).toBe(chatRefOf("whatsapp", GROUP));
 
   // Drafts submit directly without requiring a styleDigest echo, while readChatStyles still computes and surfaces style guidance.
   const ask = (over: Partial<MessageDraft> = {}) =>

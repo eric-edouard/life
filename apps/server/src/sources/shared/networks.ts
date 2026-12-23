@@ -288,7 +288,7 @@ export const NETWORKS = [
     unavailableOf: metaUnavailableOf,
   },
   {
-    // Its bridge exits until its config holds his own keys from my.telegram.org (`bun life bridge link`).
+    // Its bridge exits until its config holds keys from my.telegram.org: Life's (`carriedAppKeys`), else his own (`bun life bridge link`).
     appKeys: {
       hint: "Log in there with your phone number, open API development tools and create an app. Then copy its api_id and api_hash here.",
       opens: "https://my.telegram.org",

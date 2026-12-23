@@ -362,6 +362,7 @@ function chatNameOf(chatRef: string) {
   const [summary] =
     messagingOfSource(source)?.chatList(clock(), undefined, {
       chats: [chat],
+      only: true,
     }) ?? [];
   return summary?.name ?? undefined;
 }

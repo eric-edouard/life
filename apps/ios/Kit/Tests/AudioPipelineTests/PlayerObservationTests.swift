@@ -14,8 +14,10 @@ import Timeline
     let directory = DerivedAudioDirectory(
         url: FileManager.default.temporaryDirectory.appending(path: "player-observation-\(UUID().uuidString)"))
     defer { try? FileManager.default.removeItem(at: directory.url) }
+    // Longer than the time limit: a busy main thread can hold the test past a short clip's end, and `.playing` is then
+    // never seen.
     let segment = try directory.writePlayback(
-        deviceID: "limitless-pendant", pages: 0...1, start: CaptureInstant(millis: 0), millis: 2_000
+        deviceID: "limitless-pendant", pages: 0...1, start: CaptureInstant(millis: 0), millis: 120_000
     ) { range in range.map { Float(sin(Double($0) * 0.1) * 0.2) } }
     let item = AVPlayerItem.precise(url: directory.audioURL(file: segment.file, deviceID: "limitless-pendant"))
     let player = AVPlayer(playerItem: item)

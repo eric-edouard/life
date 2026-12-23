@@ -16,8 +16,11 @@ import UniformTypeIdentifiers
     static func write() async {
         let answer: Data
         do { answer = try await take() } catch { answer = ScreenFrame.end(Capture.end(for: error)) }
-        // The server gone: no one is left to tell.
-        try? FileHandle.standardOutput.write(contentsOf: answer)
+        do {
+            try FileHandle.standardOutput.write(contentsOf: answer)
+        } catch {
+            // The server gone: no one is left to tell.
+        }
         exit(0)
     }
 

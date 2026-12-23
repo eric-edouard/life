@@ -15,6 +15,7 @@ import { dirname, join } from "node:path";
 import { resticBinaryPath } from "@life/server/src/core/platform";
 
 import { copyGoogleClient } from "./google-client";
+import { copyTelegramApp } from "./telegram-app";
 import {
   EXCLUDED_BUNDLED_GIT_TAR_PATHS,
   pruneAndVerifyBundledGit,
@@ -126,6 +127,32 @@ test("windows-google-registration: allow a Desktop app registration, never an ac
     expect(
       JSON.parse(await readFile(join(dir, "google-client.json"), "utf8"))
     ).toEqual({ installed });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("a build carries Telegram's registration alone, or says it has none", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "life-telegram-app-"));
+  const app = { api_hash: "0123456789abcdef".repeat(2), api_id: 42 };
+  try {
+    await copyTelegramApp(dir, "");
+    await expect(copyTelegramApp(dir, "{")).rejects.toThrow("Expected");
+    for (const wrong of [
+      null,
+      { ...app, api_id: "42" },
+      { ...app, api_hash: "short" },
+      { ...app, session: "sample" },
+    ]) {
+      await expect(copyTelegramApp(dir, JSON.stringify(wrong))).rejects.toThrow(
+        "Expected Telegram's registration"
+      );
+    }
+    expect(await readdir(dir)).toEqual([]);
+    await copyTelegramApp(dir, JSON.stringify(app));
+    expect(
+      JSON.parse(await readFile(join(dir, "telegram-app.json"), "utf8"))
+    ).toEqual(app);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
