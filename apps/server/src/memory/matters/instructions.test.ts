@@ -252,6 +252,21 @@ test("an agent is told what a card's push does at his level now, on its instruct
       expect(readInForce("agent")).toContain(said);
     }
     expect(readInForce("main")).not.toContain("interruption level");
+    // interruption-line-no-push-nudge: only where naming his ask changes what pushes.
+    for (const [minInterruptImpact, isSaid] of [
+      ["asked", true],
+      ["high", true],
+      ["medium", false],
+    ] as const) {
+      writeSettings(SETTINGS, {
+        ...before,
+        preferences: { minInterruptImpact },
+      });
+      for (const text of [readInForce("agent"), readAskPage("ask/push")]) {
+        expect(text).toContain("interruption level is");
+        expect(text.includes("answersAsk")).toBe(isSaid);
+      }
+    }
   } finally {
     writeSettings(SETTINGS, before);
   }
