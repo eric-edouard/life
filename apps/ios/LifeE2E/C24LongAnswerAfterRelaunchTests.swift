@@ -76,19 +76,13 @@ import XCTest
     internal func testOlderTurnsDrawnAboveAFlingNeverThrowHim() {
         launch("LongAnswer")
         poll("the thread read") { self.isInView(self.kept) }
+        // The thread fades in: a swipe before that is lost.
+        Thread.sleep(forTimeInterval: 1)
         let oldest = text("Where did I park?")
         app.swipeDown(velocity: .fast)
         Thread.sleep(forTimeInterval: 0.5)
         XCTAssertFalse(isInView(oldest), "one fling never crosses 40 turns")
-        // At rest, five screens are drawn above him: not a point of it shows.
-        var read = questionsInView()
-        poll("the fling's end") {
-            defer { read = self.questionsInView() }
-            return read == self.questionsInView()
-        }
-        XCTAssertFalse(read.isEmpty, "turns on the screen")
-        Thread.sleep(forTimeInterval: 2)
-        XCTAssertEqual(questionsInView(), read)
+        restsWhereHeReads()
         var flings = 1
         while !isInView(oldest), flings < 25 {
             app.swipeDown(velocity: .fast)
@@ -120,7 +114,22 @@ import XCTest
         Thread.sleep(forTimeInterval: 1)
         let place = app.staticTexts[question].frame
         Thread.sleep(forTimeInterval: 2)
-        XCTAssertEqual(app.staticTexts[question].frame, place, "older turns drawn above it move nothing")
+        XCTAssertEqual(app.staticTexts[question].frame, place, "and it stays there")
+        app.swipeDown(velocity: .fast)
+        restsWhereHeReads()
+        XCTAssertFalse(isInView(text("Where did I park?")), "his next fling goes no further than another")
+    }
+
+    /// At rest, five screens are drawn above him: not a point of it shows.
+    private func restsWhereHeReads() {
+        var read = questionsInView()
+        poll("the fling's end") {
+            defer { read = self.questionsInView() }
+            return read == self.questionsInView()
+        }
+        XCTAssertFalse(read.isEmpty, "turns on the screen")
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertEqual(questionsInView(), read)
     }
 
     /// The last question of the thread as it was kept.
