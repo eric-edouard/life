@@ -152,3 +152,27 @@ export function openQuestionsOf(
     return questions.filter((q) => q.name === undefined || !closed.has(q.name));
   });
 }
+
+/**
+ * Whether the question his reply under `key` answers no longer waits for it: a reply Life already has is outdated once a
+ * later one to that question came ("Not right?"); a new one, once the question isn't open.
+ */
+export function isQuestionClosedTo(db: Database, key: string | undefined) {
+  const entry = repliedEntryOf(key ?? null);
+  if (key === undefined || entry === undefined) {
+    return true;
+  }
+  const kept = db
+    .query<{ id: number }, [string]>(
+      "select id from thread_entry where ask_key = ?"
+    )
+    .get(key);
+  return kept
+    ? db
+        .query<{ askKey: string | null }, [number]>(
+          "select ask_key as askKey from thread_entry where id > ?"
+        )
+        .all(kept.id)
+        .some((e) => repliedEntryOf(e.askKey) === entry)
+    : !openQuestionsOf(db).some((q) => q.entry === entry);
+}
