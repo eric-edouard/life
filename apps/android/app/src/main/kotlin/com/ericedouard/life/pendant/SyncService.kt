@@ -122,7 +122,7 @@ class SyncService : Service() {
                     }
                 },
                 rest = awake::release,
-                pause = { millis -> store.omiUpdater.waitMillis?.let { delay(minOf(it, millis)) } ?: store.nextCopy.pause(millis) },
+                pause = { millis -> store.omiUpdater.waitMillis?.let { delay(minOf(it, millis)) } ?: store.pendant.nextCopy.pause(millis) },
             ).hold()
         }
     }
