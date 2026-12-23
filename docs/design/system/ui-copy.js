@@ -20,6 +20,7 @@ export const uiCopy = {
   show: "Show it",
   skip: "Skip",
   thinking: "Thinking…",
+  stillListening: "Still listening",
   queuedAsk: "Waiting for your last ask",
   received: "Life has it",
   sending: "Sending…",
