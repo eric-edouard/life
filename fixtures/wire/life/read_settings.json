@@ -2929,7 +2929,7 @@
       "default": false,
       "info": {
         "default": "Off until you turn it on, here or in setup.",
-        "effect": "Only your phone can see it, only while you look, over the encrypted link between the two. Nothing you see or type is kept. When off, your phone can't open the screen.",
+        "effect": "Only your phone can see it, only while you look, over the encrypted link between the two. On a Mac, a small picture of it also shows in Settings > Computer while that page is open. Nothing you see or type is kept. When off, your phone can't open the screen.",
         "note": "On a Mac, it also needs Screen & System Audio Recording and Accessibility for Life, in System Settings.",
         "title": "Screen on your phone",
         "what": "Shows your computer's screen on your phone when you open it, so you can click and type from there when something needs you."

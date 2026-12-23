@@ -41,6 +41,7 @@ struct ComputerPage: View {
     /// Sleep went from this page and nothing has answered since.
     @State private var isAsleep = false
     @State private var isUnlocking = false
+    @State private var isShown = false
     @State private var failure: String?
 
     /// The sheet over this page that a setting is changed in.
@@ -58,7 +59,7 @@ struct ComputerPage: View {
         SettingsPageScaffold(title: SettingsArea.computer.title, question: state.words, ask: .computer) {
             ComputerControls(
                 state: state, unlock: .now(view), isOutOfReach: life.isOutOfReach, isUnlocking: isUnlocking,
-                failure: failure, tapUnlock: unlock
+                failure: failure, tapUnlock: { _ in tapUnlock() }
             ) {
                 door.open(.computerSleepNow { isAsleep = true })
             }
@@ -88,6 +89,8 @@ struct ComputerPage: View {
         }
         .onChange(of: settings[""].loadedAt) { isAsleep = false }
         .task { await life.refreshSettings() }
+        .onAppear { isShown = true }
+        .onDisappear { isShown = false }
     }
 
     private var state: ComputerState {
@@ -98,20 +101,29 @@ struct ComputerPage: View {
     }
 
     /// Face ID at once, or the sheet that sets it up: never another page.
-    private func unlock(_ tap: UnlockState.Tap) {
-        guard tap == .unlock else {
-            door.open(.computerUnlock)
-            return
-        }
-        (isUnlocking, failure) = (true, nil)
+    private func tapUnlock() {
+        failure = nil
         Task {
+            defer { isUnlocking = false }
+            let tap = await UnlockState.freshTap {
+                (.now(settings.value), settings.value?.hostUnlock?.isLocked == true)
+            } reread: {
+                isUnlocking = true
+                _ = await life.rereadUnlock()
+            }
+            // He may have left while it was read.
+            guard isShown else { return }
+            guard tap == .unlock else {
+                door.open(.computerUnlock)
+                return
+            }
+            isUnlocking = true
             failure = await life.unlockHost()
-            isUnlocking = false
         }
     }
 }
 
-/// The computer drawn as it is, and the two things he can do to it.
+/// The computer as it is, and the two things he can do to it.
 struct ComputerControls: View {
     let state: ComputerState
     let unlock: UnlockState
@@ -123,7 +135,7 @@ struct ComputerControls: View {
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.xl) {
-            LaptopPicture(screen: state.screen).frame(maxWidth: Metrics.Settings.computer)
+            ComputerStill(state: state)
             if state.power == .asleep {
                 Text("Wake it at the computer.").font(.line).foregroundStyle(Palette.muted)
             } else if state.power == .awake {

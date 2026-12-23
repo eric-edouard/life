@@ -22,6 +22,10 @@ While your iPhone watches, an iPhone sign is in your Mac's menu bar, or by the c
 don't see it), where Windows also draws a border around the display. Choose **Stop** there to end it at once. It also ends
 when you close it, leave the app, lock your computer or open it on another phone.
 
+On a Mac, **Settings → Computer** also shows a small picture of its screen, new about every 5 seconds while that page is
+open on your iPhone. Tap it to open the screen. Life's sign isn't in the menu bar for it. It stops when you leave the page,
+and shows nothing while your Mac is locked.
+
 When something on your computer needs you, like a check that you are human, Life's card on your iPhone can offer **See my
 computer**. It opens the same screen; the card is still there when you come back.
 

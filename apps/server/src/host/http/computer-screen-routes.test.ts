@@ -35,6 +35,7 @@ const picture = (seq, bytes = 8) => {
 };
 process.stdout.on("error", () => undefined);
 if (verb === "release") { say("release"); process.exit(0); }
+if (verb === "still") { say("still"); frame(7, Buffer.from("a small picture")); process.exit(0); }
 say("start");
 picture(1);
 let rest = "";
@@ -173,6 +174,20 @@ function rig(change: Partial<ComputerScreenDeps> = {}) {
       reader: answer[Symbol.asyncIterator](),
     };
   };
+  /** One still: its status and what it says. */
+  const still = async (who: Extra = PHONE) => {
+    const sent = exchange("GET", "/computer-screen/still", who);
+    let all = "";
+    for await (const chunk of { [Symbol.asyncIterator]: () => sent.reader }) {
+      all += String(chunk);
+    }
+    const [head = "", body = ""] = all.split("\r\n\r\n");
+    return {
+      body,
+      head: head.toLowerCase(),
+      status: Number(all.split(" ")[1]),
+    };
+  };
   const post = async (batch: Extra, who: Extra = PHONE) => {
     const sent = exchange("POST", "/computer-screen/input", who, batch);
     let all = "";
@@ -222,6 +237,7 @@ function rig(change: Partial<ComputerScreenDeps> = {}) {
     post,
     recorded,
     screen,
+    still,
     tick: () => check(),
     view,
   };
@@ -241,7 +257,7 @@ const helperGone = async (r: ReturnType<typeof rig>) => {
   await next.gone;
 };
 
-test("computer-screen-callers: an agent, another paired app, and his phone's own token off the Mac link reach neither route", async () => {
+test("computer-screen-callers: an agent, another paired app, and his phone's own token off the Mac link reach no route", async () => {
   const r = rig();
   const callers = [
     { clientId: "agent", extra: { agent: "coder" } },
@@ -252,6 +268,7 @@ test("computer-screen-callers: an agent, another paired app, and his phone's own
   for (const who of callers) {
     for (const [method, path] of [
       ["GET", "/computer-screen"],
+      ["GET", "/computer-screen/still"],
       ["POST", "/computer-screen/input"],
     ] as const) {
       const sent = r.exchange(method, path, who, {});
@@ -263,6 +280,7 @@ test("computer-screen-callers: an agent, another paired app, and his phone's own
   const headers = { "x-who": JSON.stringify(PHONE) };
   const url = `http://127.0.0.1:${r.port}/computer-screen`;
   expect((await fetch(url, { headers })).status).toBe(403);
+  expect((await fetch(`${url}/still`, { headers })).status).toBe(403);
   expect(
     (await fetch(`${url}/input`, { body: "{}", headers, method: "POST" }))
       .status
@@ -515,3 +533,91 @@ test("computer-screen-off: turned off, nothing starts; turned off while he looks
   expect(await view.why()).toBe("off");
   await helperGone(r);
 });
+
+test("computer-still-beside-a-view: stills leave an open view alone, are taken one at a time and write no line", async () => {
+  const r = rig();
+  const view = await r.view();
+  const stills = await Promise.all([r.still(), r.still()]);
+  for (const { body, head, status } of stills) {
+    expect(status).toBe(200);
+    expect(body).toContain("a small picture");
+    expect(head).toContain("content-type: image/jpeg");
+    expect(head).toContain("cache-control: no-store");
+  }
+  // Asked twice at once, taken once; the view still takes his hands.
+  expect(r.helper()).toEqual(["start", "still"]);
+  expect(await r.post({ batch: 1, view: view.id })).toBe(200);
+  expect(r.recorded).toEqual([]);
+
+  expect(await r.post({ batch: 2, end: true, view: view.id })).toBe(200);
+  expect(await view.why()).toBe("closed");
+  await helperGone(r);
+  expect(r.recorded).toHaveLength(1);
+});
+
+test("computer-still-refused: off, locked, a lock that can't be read and no helper take no picture, and say why", async () => {
+  for (const [change, why] of [
+    [{ isOn: () => false }, "off"],
+    [{ isLocked: () => Promise.resolve(true) }, "locked"],
+    [{ isLocked: () => Promise.resolve(null) }, "locked"],
+    [{ isLocked: () => Promise.reject(new Error("no ioreg")) }, "failed"],
+    [{ command: () => undefined }, "unsupported"],
+    [{ command: () => ["/nowhere/life-screen"] }, "failed"],
+  ] as const) {
+    const r = rig(change);
+    const { body, status } = await r.still();
+    expect(status).toBe(409);
+    expect(body).toContain(why);
+    expect(r.helper()).toEqual([""]);
+    expect(r.recorded).toEqual([]);
+  }
+
+  // Turned off while it was being taken: the picture goes nowhere.
+  const asked = [true, false];
+  const r = rig({ isOn: () => asked.shift() ?? false });
+  expect(await r.still()).toMatchObject({ status: 409 });
+  expect(r.helper()).toEqual(["still"]);
+});
+
+test("computer-still-lapsed: a phone revoked, or whose token ran out, while the picture is taken gets nothing of it", async () => {
+  let isPaired = true;
+  const revoked = rig({
+    // Revoked once the taking began.
+    isLocked: () => {
+      isPaired = false;
+      return Promise.resolve(false);
+    },
+    isPaired: () => isPaired,
+  });
+  const unreadable = rig({
+    isPaired: () => {
+      throw new Error("unreadable");
+    },
+  });
+  for (const [r, who, why] of [
+    [revoked, PHONE, "revoked"],
+    [rig(), { ...PHONE, expiresAt: 1 }, "expired"],
+    [unreadable, PHONE, "failed"],
+  ] as const) {
+    const { body, status } = await r.still(who);
+    expect(status).toBe(409);
+    expect(body).toContain(why);
+    expect(body).not.toContain("picture");
+    expect(r.helper()).toEqual(["still"]);
+  }
+});
+
+test("computer-still-hung: a helper that never answers is killed at its limit, and the next still is taken", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-still-"));
+  const helper = join(dir, "life-screen.mjs");
+  writeFileSync(helper, HELPER);
+  let command = [process.execPath, "-e", "setInterval(() => undefined, 1000)"];
+  // Long enough for the real one to start on a busy computer.
+  const r = rig({ command: () => command, stillMs: 3000 });
+  const hung = await r.still();
+  expect(hung.status).toBe(409);
+  expect(hung.body).toContain("failed");
+
+  command = [process.execPath, helper, join(dir, "log")];
+  expect((await r.still()).status).toBe(200);
+}, 20_000);
