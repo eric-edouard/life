@@ -5,41 +5,53 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
+import com.ericedouard.life.answers.DraftAnswers
+import com.ericedouard.life.answers.DraftChange
 import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestForOwner.Option
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.SendTap
 import com.ericedouard.life.answers.answer
 import com.ericedouard.life.answers.canSend
+import com.ericedouard.life.answers.change
 import com.ericedouard.life.answers.isHandOver
+import com.ericedouard.life.answers.isPayment
+import com.ericedouard.life.answers.isSentInPart
 import com.ericedouard.life.answers.whyNotSend
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.MarkdownWords
+import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
+import java.time.Instant
 import java.time.ZoneId
 
 /**
  * A card Life asks him: its title, why, the draft exactly as it would go (in its dashed outline), and its one-tap
  * answers, the recommended one full width. Answers that take more (a person, his words) stay on the iPhone and the Mac.
- * `check` asks Life what became of an answer that may have gone; `cardNow` is `Answers.answer`'s.
+ * `check` asks Life what became of an answer that may have gone; `cardNow` is `Answers.answer`'s; `discard` takes a draft
+ * away with its Undo.
  */
 @Composable
-fun RequestCard(ask: RequestThreadItem, answers: Answers, cardNow: () -> RequestForOwner?, check: () -> Unit) {
+fun RequestCard(ask: RequestThreadItem, answers: Answers, cardNow: () -> RequestForOwner?, check: () -> Unit, discard: (Option) -> Unit) {
     val brand = Brand.current
     val card = ask.card
     val states by answers.states.collectAsStateWithLifecycle()
@@ -50,6 +62,7 @@ fun RequestCard(ask: RequestThreadItem, answers: Answers, cardNow: () -> Request
     val state = states[ask.ref]
     val given = answers.answerGiven(ask.ref)
     val clock = hisClock()
+    val openLink = LocalOpenLink.current
     Column(
         Modifier.fillMaxWidth().background(brand.card, RoundedCornerShape(Brand.block)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -70,10 +83,23 @@ fun RequestCard(ask: RequestThreadItem, answers: Answers, cardNow: () -> Request
             Pill("Cancel", primary = false) { answers.cancelQueued(ask.ref) }
             return@Column
         }
-        openLine(state, given, card, unsure, clock)?.let { Line(it) }
-        if (state?.isRunning != true && card.isUnsure(state, given, unsure)) Pill("Check", primary = false, onClick = check)
+        val changing = card.changeUnderWay(state, given)
+        openLine(state, given, card, unsure, clock)?.takeUnless { changing != null && state?.isRunning == true }?.let { Line(it) }
+        if (state?.isRunning != true && card.isUnsure(state, given, unsure)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill("Check", primary = false, onClick = check)
+                card.chatAddress?.let { address -> Pill("Open ${NetworkName.of(card.draft?.channel)}", primary = false) { openLink(address) } }
+            }
+        }
+        if (changing != null) {
+            Line(changing)
+            if (!isOutOfReach && !(state?.isRunning == true && given?.stopRevise == true)) Pill("Stop", primary = false) { answers.tell(AnswerRequest.stoppingRevision(ask.ref)) }
+            return@Column
+        }
+        if (card.change(null)?.state == DraftChange.State.NOT_CHANGED) Line(CardLine("Not changed"))
         val oneTap = card.oneTapOptions
-        val options = card.offered(state, given, unsure, isOutOfReach)
+        val draft = card.draft?.let { DraftAnswers(card.options, card.askAgainAt, card.isPayment) }
+        val options = card.offered(state, given, unsure, isOutOfReach).let { offered -> draft?.inOrder?.filter { it in offered } ?: offered }
         if (card.options.any { it.outgoing } && !card.canSend(DRAWN_DRAFT_FIELDS)) {
             card.whyNotSend(DRAWN_DRAFT_FIELDS)?.let { Line(CardLine(it)) }
         } else if (card.options.size > oneTap.size) {
@@ -82,7 +108,7 @@ fun RequestCard(ask: RequestThreadItem, answers: Answers, cardNow: () -> Request
         if (isOutOfReach) oneTap.firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
         val recommended = card.primaryOption?.takeIf { it in options }
         val tap = { option: Option ->
-            card.answer(option)?.let {
+            if (option.id == draft?.discard?.id && !option.verifiesOwner) discard(option) else card.answer(option)?.let {
                 val approval = if (option.outgoing) it.copy(approvedEdit = card.draft?.replacesMessage) else it
                 answers.answer(approval, card, DRAWN_DRAFT_FIELDS, cardNow)
             }
@@ -94,6 +120,24 @@ fun RequestCard(ask: RequestThreadItem, answers: Answers, cardNow: () -> Request
             options.filter { it != recommended }.forEach {
                 // As wide as its words: what doesn't fit beside the others goes under them, on one line.
                 Pill(label(it), primary = false) { tap(it) }
+            }
+            // Life names when it comes back, or there is no Later.
+            draft?.laterEffect(Instant.now(), clock)?.takeIf { !card.isSentInPart(state, given) }?.let { back ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Pill("Later", primary = false) { answers.tell(AnswerRequest.later(ask.ref)) }
+                    BasicText(back, Modifier.weight(1f, fill = false), style = small(brand.muted))
+                }
+            }
+        }
+        val edits = card.quickEdits(state, given, unsure, isOutOfReach)
+        if (edits.isNotEmpty()) {
+            Line(CardLine("Ask Life to change it"))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                edits.forEach { words ->
+                    Pill(words, primary = false) {
+                        answers.answer(AnswerRequest.revising(ask.ref, words, card.cardVersion), card, DRAWN_DRAFT_FIELDS, cardNow)
+                    }
+                }
             }
         }
     }
