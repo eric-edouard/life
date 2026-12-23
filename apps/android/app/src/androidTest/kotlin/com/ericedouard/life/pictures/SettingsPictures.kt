@@ -26,7 +26,7 @@ class SettingsPictures : Pictures() {
         see("Only use my computer")
     }
 
-    @Test fun all() = at("settings-all", "All settings", "Every setting, A to Z, with what each is now.", "", Light, LargeText) {
+    @Test fun all() = at("settings-all", "All settings", "Every setting, A to Z, with what each is now.", "", Light, LargeText, Wide) {
         tap("Ask for any change")
         tap("All settings")
         see("Search settings")

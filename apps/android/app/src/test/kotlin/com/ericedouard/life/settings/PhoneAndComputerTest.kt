@@ -7,6 +7,7 @@ import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.settings.ComputerSleep.Choice
 import com.ericedouard.life.ui.Design
 import com.ericedouard.life.ui.DesignBasic
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -49,10 +50,29 @@ class PhoneAndComputerTest {
     }
 
     @Test fun theComputerIsSaidAsLastReadAndNeverGuessed() {
-        assertEquals("Awake and unlocked, 80% battery", ComputerState.of(view, isReached = true).words)
-        assertEquals("Awake", ComputerState.of(view.copy(hostUnlock = null, hostPower = null), isReached = true).words)
-        assertNull(ComputerState.of(view, isReached = false).words)
-        assertNull(ComputerState.of(null, isReached = null).words)
+        fun line(view: SettingsView?, isReached: Boolean?, isAsleep: Boolean = false) = ComputerState.of(view, isReached, isAsleep).line(isReached)
+        assertEquals("Awake and unlocked, 80% battery", line(view, isReached = true))
+        assertEquals("Awake", line(view.copy(hostUnlock = null, hostPower = null), isReached = true))
+        assertEquals("Not connected", line(view, isReached = false))
+        assertNull(line(null, isReached = null))
+        assertEquals("just slept, whatever was read before", "Asleep", line(view, isReached = true, isAsleep = true))
+        assertEquals("Asleep", line(view, isReached = false, isAsleep = true))
+    }
+
+    @Test fun afterSleepNowItSleepsUntilLifeAnswersAgain() = runBlocking {
+        var answers = 3
+        val computer = SleptComputer(this, goingMillis = 50) { answers }
+        assertFalse(computer.isAsleep)
+        computer.slept()
+        answers++
+        assertTrue("it still answers while it goes to sleep", computer.isAsleep)
+        delay(200)
+        assertTrue(computer.isAsleep)
+        answers++
+        assertFalse("woken", computer.isAsleep)
+        computer.slept()
+        computer.forget()
+        assertFalse("another pairing", computer.isAsleep)
     }
 
     @Test fun setupSaysHowManyStepsAreLeft() {

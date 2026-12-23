@@ -168,7 +168,8 @@ more case of `App.openRef`.
   pages never detach the active ring from its id.
 - Settings' pages are `SettingsPathPage(path)` and, for one setting or a few read as one, `SettingDetailPage`; a tap or a link opens
   them through `App.openSettings`. A new page is a case of `SettingsPathContent` and leaves `isBuilt`'s list: until then no row and
-  no search leads to it. Every row shows `SettingsModel.shown`, never `setting.value`; not known, it says "Unknown".
+  no search leads to it. Every row shows `SettingsModel.shown`, never `setting.value`; a value not known
+  says nothing on a row, and `Setting.CANT_TELL` on its own page.
   "Are you sure?" (`SettingsQuestion`) shows over a `SettingsPlace` alone, and leaving Settings is a no. Pairing is its own `PairPage`.
 - The look (text size, spacing) is Life's design catalog: `Design` holds every basic of the shared `design-basics.json`, which the build puts in the
   app, and `DesignBasic` names the ones Android draws. Settings offers them all and says which Android doesn't show yet. `LookChanges` sends his changes in order.

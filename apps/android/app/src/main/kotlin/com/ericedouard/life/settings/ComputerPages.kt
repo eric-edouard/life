@@ -44,6 +44,8 @@ import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -56,7 +58,41 @@ internal val App.isLifeReached: Boolean?
         else -> null
     }
 
-internal val App.connectionWord: String? get() = when (isLifeReached) { true -> "Connected"; false -> "Not connected"; null -> null }
+internal val App.connectionWord: String? get() = connectionWord(isLifeReached)
+
+private fun connectionWord(isReached: Boolean?) = when (isReached) { true -> "Connected"; false -> "Not connected"; null -> null }
+
+/** His computer as every screen says it now. */
+internal val App.computerState: ComputerState get() = ComputerState.of(store.settingsModel.view, isLifeReached, sleptComputer.isAsleep)
+
+/**
+ * Whether his computer sleeps since his Sleep now: until Life answers again. It still answers while it goes to sleep, and
+ * those answers don't count. `answers` is another number after each answer of Life's.
+ */
+class SleptComputer(private val scope: CoroutineScope, private val goingMillis: Long = 10_000, private val answers: () -> Int) {
+    private var sleptAt by mutableStateOf<Int?>(null)
+    private var isGoing by mutableStateOf(false)
+    private var going: Job? = null
+
+    val isAsleep: Boolean get() = sleptAt != null && (isGoing || sleptAt == answers())
+
+    fun slept() {
+        forget()
+        sleptAt = answers()
+        isGoing = true
+        going = scope.launch {
+            delay(goingMillis)
+            sleptAt = answers()
+            isGoing = false
+        }
+    }
+
+    fun forget() {
+        going?.cancel()
+        sleptAt = null
+        isGoing = false
+    }
+}
 
 /** What the phone knows of his computer now, never guessed. */
 data class ComputerState(
@@ -76,9 +112,13 @@ data class ComputerState(
                 (battery?.let { ", $it% battery" } ?: "")
         }
 
+    /** Its line under its name: how it is, or else whether it answers. */
+    fun line(isReached: Boolean?): String? = words ?: connectionWord(isReached)
+
     companion object {
-        fun of(view: SettingsView?, isReached: Boolean?): ComputerState =
-            if (view == null || isReached != true) ComputerState()
+        fun of(view: SettingsView?, isReached: Boolean?, isAsleep: Boolean): ComputerState =
+            if (isAsleep) ComputerState(Power.Asleep)
+            else if (view == null || isReached != true) ComputerState()
             else ComputerState(Power.Awake, view.hostUnlock?.isLocked, view.hostPower?.battery)
     }
 }
@@ -86,15 +126,11 @@ data class ComputerState(
 /** His computer: how it is, putting it to sleep, then its settings. */
 @Composable
 internal fun ComputerArea(app: App) {
-    val model = app.store.settingsModel
-    // Each answer of Life's makes another number: until the next one after Sleep now, the computer sleeps.
-    val answers = model.landed + app.thread.pagesRead
-    var sleptAt by rememberSaveable { mutableStateOf<Int?>(null) }
-    val state = if (sleptAt == answers) ComputerState(ComputerState.Power.Asleep) else ComputerState.of(model.view, app.isLifeReached)
-    SettingsFrame(app, SettingsArea.Computer.title, state.words ?: app.connectionWord, SettingsAsk.of(SettingsArea.Computer)) { view ->
+    val state = app.computerState
+    SettingsFrame(app, SettingsArea.Computer.title, state.line(app.isLifeReached), SettingsAsk.of(SettingsArea.Computer)) { view ->
         LaptopPicture(state)
         when (state.power) {
-            ComputerState.Power.Awake -> SleepNow(app) { sleptAt = model.landed + app.thread.pagesRead }
+            ComputerState.Power.Awake -> SleepNow(app)
             ComputerState.Power.Asleep -> Said("Wake it at the computer.")
             ComputerState.Power.Unknown -> if (app.isLifeReached == false) Said("This phone can’t reach your computer.")
         }
@@ -104,7 +140,7 @@ internal fun ComputerArea(app: App) {
 
 /** Asked once more before it goes: only someone at the computer can wake it. */
 @Composable
-private fun SleepNow(app: App, slept: () -> Unit) {
+private fun SleepNow(app: App) {
     var isAsking by rememberSaveable { mutableStateOf(false) }
     var isSending by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
@@ -120,7 +156,7 @@ private fun SleepNow(app: App, slept: () -> Unit) {
         app.viewModelScope.launch {
             try {
                 api.sleepHost()
-                slept()
+                app.sleptComputer.slept()
             } catch (e: LifeError) {
                 failure = e.reason
             } finally {

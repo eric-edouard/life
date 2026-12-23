@@ -18,11 +18,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingRoute
+import com.ericedouard.life.pendant.PendantPage
+import com.ericedouard.life.pendant.pendantOnHome
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.shell.Tab
-import com.ericedouard.life.shell.word
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.title
@@ -64,9 +65,8 @@ private fun Home(app: App) {
         model.refreshIntegrations()
         isReading = false
     }
-    val pendant by app.store.pendant.status.collectAsStateWithLifecycle()
-    // A page beside it asks about itself.
-    PageFrame(app, "Settings", field = if (isBesideAnother(app)) null else { { AskForChange(app, SettingsAsk.home) } }) { padding ->
+    val pendant = pendantOnHome(app)
+    PageFrame(app, "Settings", field = if (isAskBeside(app)) null else { { AskForChange(app, SettingsAsk.home) } }) { padding ->
         SettingsColumn(padding) {
             val view = model.view
             // What was read stands while Life is out of reach: that comes first.
@@ -92,22 +92,24 @@ private fun Home(app: App) {
             }
             for (area in SettingsArea.entries) {
                 val line = when (area) {
-                    SettingsArea.Pendant -> pendant.word
-                    SettingsArea.Computer -> ComputerState.of(view, app.isLifeReached).words ?: app.connectionWord
+                    SettingsArea.Pendant -> pendant.words
+                    SettingsArea.Computer -> app.computerState.line(app.isLifeReached)
                     else -> view?.homeLine(area, model::shown)
                 }
-                SettingsRow(app, SettingsPath.Area(area), area.title, line, isFlagged = area == SettingsArea.Pendant && pendant.needsHim)
+                // What the pendant needs is done on its own page, not in its settings.
+                if (area == SettingsArea.Pendant && pendant.needsHim) SettingsRow(area.title, line, isFlagged = true) { app.pages.open(PendantPage) }
+                else SettingsRow(app, SettingsPath.Area(area), area.title, line)
             }
             SettingsRow(app, SettingsPath.All, "All settings", "A to Z")
         }
     }
 }
 
-/** Whether Settings' home shows with one of its pages at its side, on a wide window. */
+/** Whether a page of Settings shows at the home's side, on a wide window: each has its own "Ask for any change". */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-private fun isBesideAnother(app: App): Boolean =
-    app.pages.top.page != SettingsPage && calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2()).maxHorizontalPartitions > 1
+private fun isAskBeside(app: App): Boolean =
+    app.pages.top.page.let { it is SettingsPlace && it != SettingsPage } && calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2()).maxHorizontalPartitions > 1
 
 /** One setting, or a few read as one, on a page of their own. */
 data class SettingDetailPage(val title: String, val keys: List<String>) : SettingsPlace {
@@ -117,8 +119,8 @@ data class SettingDetailPage(val title: String, val keys: List<String>) : Settin
         if (settings.isEmpty()) Said("Your computer doesn’t have this setting.")
     }
 
-    private fun askOf(view: SettingsView?): SettingsAsk? =
-        keys.firstNotNullOfOrNull { view?.setting(it) }?.let { SettingsAsk.of(SettingsMap.home(it.key, it.section).inArea) }
+    private fun askOf(view: SettingsView?): SettingsAsk =
+        keys.firstNotNullOfOrNull { view?.setting(it) }?.let { SettingsAsk.of(SettingsMap.home(it.key, it.section).inArea) } ?: SettingsAsk.home
 }
 
 /** Any other page Settings pushes, by its path. */
