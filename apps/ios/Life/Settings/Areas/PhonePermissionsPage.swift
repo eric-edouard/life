@@ -1,0 +1,229 @@
+import AVFoundation
+import Intents
+import LifeNavigation
+import LifeOnboarding
+import LifeThreadState
+import LifeUI
+import SwiftUI
+
+/// What opens over the phone's settings, one sheet at a time.
+enum PhoneSheet {
+    case permissions
+    case signIn(source: String, label: String)
+}
+
+struct PhoneSheetView: View {
+    let sheet: PhoneSheet
+    let close: () -> Void
+
+    var body: some View {
+        switch sheet {
+        case .permissions:
+            PhonePermissionsView()
+                .sheetScroll { SheetHeader(title: "Permissions", close: close) }
+                .fittedSheet()
+        case .signIn(let source, let label): NetworkSignIn(source: source, label: label, close: close)
+        }
+    }
+}
+
+/// The same, where an alert's fix or setup lands on it as a page.
+struct PhonePermissionsPage: View {
+    var body: some View {
+        SettingsPageScaffold(title: "Permissions") { PhonePermissionsView() }
+    }
+}
+
+extension PermissionsStore {
+    /// What iOS says of each now; none before it answered once.
+    func lines(hasNoPendant: Bool) -> PhonePermissions {
+        guard hasRead else { return PhonePermissions([]) }
+        return PhonePermissions(
+            PhonePermission.allCases.compactMap { permission in
+                status(permission, hasNoPendant: hasNoPendant).map { PhonePermissions.Line(permission, $0) }
+            })
+    }
+
+    /// Nil: this device has none of it.
+    private func status(_ permission: PhonePermission, hasNoPendant: Bool) -> Status? {
+        switch permission {
+        case .notifications: notifications
+        case .microphone: microphone
+        case .location: location
+        case .bluetooth: hasNoPendant ? .skipped : bluetooth
+        case .health: AppleHealthReader.isAvailable ? appleHealth : nil
+        case .camera:
+            switch AVCaptureDevice.authorizationStatus(for: .video) {
+            case .authorized: .allowed
+            case .denied, .restricted: .off
+            default: .notAsked
+            }
+        case .focus:
+            switch INFocusStatusCenter.default.authorizationStatus {
+            case .authorized: .allowed
+            case .denied, .restricted: .off
+            default: .notAsked
+            }
+        }
+    }
+
+    static func kind(_ permission: PhonePermission) -> Kind? {
+        switch permission {
+        case .notifications: .notifications
+        case .microphone: .microphone
+        case .location: .location
+        case .health: .appleHealth
+        case .bluetooth, .camera, .focus: nil
+        }
+    }
+}
+
+private struct PhonePermissionsView: View {
+    @Environment(AppleHealthReader.self) private var appleHealth
+    @Environment(SyncStore.self) private var sync
+    @Environment(LifeThread.self) private var thread
+    @Environment(OnboardingStore.self) private var onboarding
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
+    /// The app's own, so setup hears of his Allow here.
+    private var permissions: PermissionsStore { onboarding.permissions }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            PhonePermissionsLook(
+                all: permissions.lines(hasNoPendant: onboarding.record.hasNoPendant),
+                asks: { PermissionsStore.kind($0).flatMap { permissions.asks[$0] } ?? .known }, ask: ask
+            ) {
+                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+            }
+            SkipSetupStep(place: .page(.phone(.permissions)))
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            await permissions.refresh(noting: thread)
+        }
+    }
+
+    private func ask(_ permission: PhonePermission) {
+        guard let kind = PermissionsStore.kind(permission) else { return }
+        Task {
+            await permissions.ask(kind)
+            if kind == .appleHealth { await appleHealth.sync(sync.client) }
+        }
+    }
+}
+
+/// How it looks: what is missing with a dashed ring and the way to allow it, the rest quiet.
+private struct PhonePermissionsLook: View {
+    let all: PhonePermissions
+    var asks: (PhonePermission) -> RowState = { _ in .known }
+    let ask: (PhonePermission) -> Void
+    let openSettings: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            Text(all.lead).font(.titleLight).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                ForEach(all.lines) { PhonePermissionRow(line: $0, state: asks($0.permission), ask: ask) }
+            }
+            Button(all.needsSettings ? "Allow in phone settings" : "Open phone settings", action: openSettings)
+                .buttonStyle(.pill(all.needsSettings ? .filled : .quiet))
+        }
+        .motion(Motion.standard, value: all)
+    }
+}
+
+private struct PhonePermissionRow: View {
+    let line: PhonePermissions.Line
+    let state: RowState
+    let ask: (PhonePermission) -> Void
+    @Environment(\.dynamicTypeSize) private var size
+
+    var body: some View {
+        let layout =
+            size.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.s))
+            : AnyLayout(HStackLayout(spacing: Metrics.Spacing.m))
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            layout {
+                HStack(spacing: Metrics.Spacing.m) {
+                    disc
+                    SettingsRowWords(title: line.permission.gain, detail: line.words, isFlagged: line.isMissing)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("pendant.settings.\(line.permission.rawValue)")
+                if line.canAsk {
+                    Button("Allow") { ask(line.permission) }
+                        .buttonStyle(.pill(.quiet, size: .compact, isBusy: state == .saving)).fixedSize()
+                        .disabled(state == .saving)
+                        .accessibilityLabel("Allow \(line.permission.name)")
+                } else if line.status == .allowed {
+                    Glyph(.tick).foregroundStyle(Palette.ok)
+                }
+            }
+            if case .refused(let why) = state { SettingsFailure(text: why) }
+        }
+        .frame(minHeight: Metrics.Settings.row)
+    }
+
+    private var disc: some View {
+        Glyph(line.permission.mark, size: 22)
+            .foregroundStyle(line.isMissing ? Palette.flag : Palette.fg)
+            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+            .background { if !line.isMissing { Circle().fill(Palette.tint) } }
+            .overlay {
+                if line.isMissing {
+                    Circle().strokeBorder(
+                        Palette.flag, style: StrokeStyle(lineWidth: Metrics.Settings.missingRing, dash: [5, 4]))
+                }
+            }
+    }
+}
+
+extension PhonePermission {
+    var mark: Glyph.Mark {
+        switch self {
+        case .notifications: .bell
+        case .microphone: .mic
+        case .location: .pin
+        case .bluetooth: .pendant
+        case .camera: .camera
+        case .health: .heart
+        case .focus: .moon
+        }
+    }
+}
+
+#if DEBUG
+    private func permissionsSample(_ lines: [PhonePermissions.Line], asks: RowState = .known) -> some View {
+        ScrollView {
+            PhonePermissionsLook(
+                all: PhonePermissions(lines), asks: { _ in asks }, ask: { _ in /* made up */ },
+                openSettings: { /* made up */  }
+            )
+            .padding(Metrics.gutter)
+        }
+        .background(Palette.raised)
+    }
+
+    private let everyPermission = PhonePermission.allCases.map { PhonePermissions.Line($0, .allowed) }
+
+    #Preview("Permissions: some missing") {
+        permissionsSample([
+            .init(.microphone, .notAsked), .init(.location, .limited(.whileOpen)), .init(.bluetooth, .off),
+            .init(.notifications, .allowed), .init(.camera, .notAsked), .init(.health, .asked),
+        ])
+    }
+    #Preview("Permissions: iOS didn’t ask") {
+        permissionsSample(
+            [.init(.microphone, .notAsked)],
+            asks: .refused("iOS didn’t ask. Try again, or allow it in iOS Settings."))
+    }
+    #Preview("Permissions: all allowed") { permissionsSample(everyPermission) }
+    #Preview("Permissions: not read yet") { permissionsSample([]) }
+    #Preview("Permissions: some missing, dark, largest text") {
+        permissionsSample([.init(.location, .off), .init(.notifications, .allowed)])
+            .preferredColorScheme(.dark).dynamicTypeSize(.accessibility5)
+    }
+#endif

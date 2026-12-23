@@ -167,6 +167,8 @@ struct SetupStage<Picture: View, Extra: View>: View {
     let button: String?
     var isMain = true
     var isBusy = false
+    /// False while something it needs is still missing.
+    var canAct = true
     let id: String
     let act: () -> Void
     @ViewBuilder let picture: Picture
@@ -223,7 +225,7 @@ struct SetupStage<Picture: View, Extra: View>: View {
         if let button {
             Button(button, action: act)
                 .buttonStyle(.pill(isMain ? .filled : .quiet, isBusy: isBusy))
-                .disabled(isBusy)
+                .disabled(isBusy || !canAct)
                 .accessibilityIdentifier(id)
         }
     }
@@ -269,6 +271,8 @@ private struct FinishLineRow: View {
         case .done: Glyph(.tick, size: mark * 0.8).foregroundStyle(Palette.ok)
         case .now: Circle().fill(Palette.fg)
         case .next: Circle().fill(Palette.tint)
+        case .stopped:
+            Circle().fill(Palette.flag).overlay { Glyph(.close, size: mark * 0.6).foregroundStyle(Palette.on) }
         }
     }
 
@@ -277,6 +281,7 @@ private struct FinishLineRow: View {
         case .done: "Done"
         case .now: "Now"
         case .next: "Next"
+        case .stopped: "Stopped here"
         }
     }
 }

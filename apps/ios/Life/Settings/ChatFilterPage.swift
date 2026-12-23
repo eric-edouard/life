@@ -182,6 +182,13 @@ enum ChatFilterWords {
     static let add = "Add a filter"
 
     static func chats(_ count: Int) -> String { count == 1 ? "1 chat" : "\(count) chats" }
+
+    /// What a filter does now, on its card.
+    static func now(_ filter: ListedChatFilter, isOn: Bool) -> String {
+        if !isOn { return "Off, so they are in your list" }
+        if filter.caught > 0 { return "\(chats(filter.caught)) kept out" }
+        return filter.toRead > 0 ? "Checking \(chats(filter.toRead))" : "No chats match right now"
+    }
 }
 
 extension ChatListStore {

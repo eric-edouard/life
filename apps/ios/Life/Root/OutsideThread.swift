@@ -42,8 +42,8 @@ enum OutsideThread {
     case savedWords(String, ref: String?)
     /// Over a page of Privacy: one source, one connected app, a new one, or the other services.
     case privacySheet(PrivacySheet)
-    /// Over Settings: part of the thread's text and spacing.
-    case textPart(TextPart)
+    /// Over the phone's settings: what iOS allows, signing in to a messaging app (`PhoneSheetView`).
+    case phoneSheet(PhoneSheet)
     /// "Ask for any change", zoomed out of its pill.
     case settingsAsk(SettingsAsk)
     /// Full-screen Ask view (pushed from a chat link, or opened immediately from a push notification).
@@ -154,8 +154,7 @@ extension OutsideThread: TabbedPage {
         switch self {
         case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .savedWords,
             .settingsAsk, .privacySheet, .computerSleepNow, .computerBackup, .computerUpdates, .computerUnlock,
-            .finishAtComputer,
-            .settingsWaiting, .setupStep, .putAway, .reachComputer, .textPart:
+            .finishAtComputer, .settingsWaiting, .setupStep, .putAway, .reachComputer, .phoneSheet:
             false
         default: true
         }
@@ -461,7 +460,7 @@ private struct ModalLevel: ViewModifier {
         case .savedWords(let words, let ref):
             SavedWordsSheet(words: words, ref: ref, api: life.api) { door.closeModal(from: level) }
         case .privacySheet(let sheet): PrivacySheetView(sheet: sheet) { door.closeModal(from: level) }
-        case .textPart(let part): TextPartSheet(part: part) { door.closeModal(from: level) }
+        case .phoneSheet(let sheet): PhoneSheetView(sheet: sheet) { door.closeModal(from: level) }
         case .settingsAsk(let ask):
             SettingsAskScreen(ask: ask) { door.closeModal(from: level) }
         case .pendantPair: PairPendantSheet().sheetStack()

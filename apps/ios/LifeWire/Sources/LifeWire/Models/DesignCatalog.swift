@@ -93,6 +93,11 @@ public struct DesignCatalog: Decodable, Equatable, Sendable, ParsedRead, NamesPa
         return catalog
     }
 
+    /// The same look with `values` over it: his changes on their way, drawn at once.
+    public func changing(_ values: [String: String]) -> DesignCatalog {
+        DesignCatalog(version: version, basics: basics.merging(values) { _, new in new })
+    }
+
     public func value(_ name: String) -> String {
         guard let value = basics[name] ?? Self.builtIn.basics[name] else {
             preconditionFailure("no design basic named \(name)")

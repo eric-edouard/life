@@ -44,7 +44,7 @@ private struct AIPlaceTiles: View {
                 PlaceTile(
                     title: "AI accounts", words: overview?.accounts.map { "\($0.count) signed in" } ?? "Unknown",
                     act: { door.open(.aiSheet(.accounts)) }
-                ) { AIMarks(marks: accountMarks(overview), size: Metrics.Settings.placeMark) }
+                ) { AIMarks(marks: accountMarks(overview), size: Metrics.Settings.aiPlaceMark) }
                 PlaceTile(
                     title: "Backup AI",
                     words: backup.map { backup in
@@ -69,7 +69,7 @@ private struct AIPlaceTiles: View {
                         // Unset, it is the memory's own.
                         let engine = value.text ?? view.setting(SettingsMap.memoryAI)?.value.text
                         ProductMark(
-                            product: KnownProduct(id: engine), name: engine ?? "AI", size: Metrics.Settings.placeMark)
+                            product: KnownProduct(id: engine), name: engine ?? "AI", size: Metrics.Settings.aiPlaceMark)
                     }
                 }
                 PlaceSettingTile(key: Self.byMeaning) {
@@ -113,13 +113,13 @@ private struct AIPlaceTiles: View {
             let name = account?.name ?? "?"
             return ProductMark(
                 product: account?.id.flatMap { overview?.product(ofAccount: $0, named: name) }
-                    ?? KnownProduct(appName: name), name: name, size: Metrics.Settings.placeMark)
+                    ?? KnownProduct(appName: name), name: name, size: Metrics.Settings.aiPlaceMark)
         }
         return HStack(spacing: Metrics.Spacing.content) {
             mark(backup?.usual).opacity(Metrics.Opacity.faded)
             Image(systemName: "arrow.right").font(.rowTitle).foregroundStyle(Palette.fg)
             if backup?.account == nil || backup?.unused != nil {
-                Glyph(.pause, size: Metrics.Settings.placeMark).foregroundStyle(Palette.faint)
+                Glyph(.pause, size: Metrics.Settings.aiPlaceMark).foregroundStyle(Palette.faint)
             } else {
                 mark(backup?.account)
             }

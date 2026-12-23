@@ -963,6 +963,35 @@ test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app d
   ]);
 });
 
+test("iMessage's own states: Messages never set up, Full Disk Access missing, nothing read yet, read", () => {
+  const at = (over: Partial<IntegrationReads>) =>
+    sourceIntegrationsOf(
+      reads({ fullDiskAccess: "done", on: new Set(["imessage"]), ...over })
+    ).filter((i) => i.id === "source:imessage");
+  const newest = (value: string | null) =>
+    new Map([["imessage", { ok: true as const, value: { at: value } }]]);
+  const absent = "Open Messages on your computer and sign in.";
+  const states = [
+    ...at({
+      missing: new Map([["imessage", absent]]),
+      storeAbsent: new Map([["imessage", true]]),
+    }),
+    ...at({
+      fullDiskAccess: "missing",
+      missing: new Map([["imessage", "Full Disk Access for Life"]]),
+    }),
+    ...at({ newest: newest(null) }),
+    ...at({ newest: newest("2026-11-28T08:30:00.000Z") }),
+  ];
+  expect(states.map((i) => [i.state, i.storeAbsent])).toEqual([
+    ["waiting_on_user", true],
+    ["waiting_on_user", undefined],
+    ["connecting", undefined],
+    ["working", undefined],
+  ]);
+  expectWire("read_integrations_imessage", states);
+});
+
 test("setup-counts-first-copy: a source just turned on is still to be counted, never priced as empty", () => {
   const since = new Map<string, number>();
   const uncopied = (

@@ -365,6 +365,22 @@ public enum Metrics {
         public static let finishMark: CGFloat = 20
         public static let stepMark: CGFloat = 22
         public static let stepColumn: CGFloat = 28
+        /// Signing in to a messaging app: its tile, Life's disc and the line between them; a network's tile in the list
+        /// and in "Add another"; the chain on Diagnostics; a missing permission's dashes; the text sample.
+        public static let signInTile: CGFloat = 68
+        public static let signInDisc: CGFloat = 72
+        public static let signInLink: CGFloat = 64
+        public static let signInLinkHeight: CGFloat = 6
+        public static let networkTile: CGFloat = 52
+        public static let networkRow: CGFloat = 76
+        public static let networkAdd: CGFloat = 56
+        public static let chainThing: CGFloat = 96
+        public static let chainLaptop: CGFloat = 118
+        public static let chainLink: CGFloat = 34
+        public static let missingRing: CGFloat = 2
+        public static let textSample: CGFloat = 336
+        public static let sliderName: CGFloat = 92
+        public static let sliderValue: CGFloat = 48
         /// A limit he drags, on its page and in its sheet, and the handle cut out of it, short of its end.
         public static let dragBar: CGFloat = 44
         public static let dragBarInSheet: CGFloat = 52
@@ -377,7 +393,7 @@ public enum Metrics {
         /// From a used-up AI to its backup; an AI in a small room; an AI on Accounts and models' tiles; one agent.
         public static let relayLine: CGFloat = 64
         public static let roomMark: CGFloat = 36
-        public static let placeMark: CGFloat = 32
+        public static let aiPlaceMark: CGFloat = 32
         public static let agentRow: CGFloat = 96
         /// Privacy and you: what he connects and the line to Life, a source's line, his name, the bar of how far back
         /// and its handle, a quote's rule, and the locked logins.

@@ -39,25 +39,50 @@ struct MessagingNetwork: Identifiable {
             // The sign-in decides, as on Data sources: "Read only" would hide why.
             if integration?.needsSignIn == true, integration?.needsFullDiskAccess != true { return "Signed out" }
             let word = reach.availability(in: integration)
-            return reach.reach.state == .ready && integration?.needsFullDiskAccess != true ? "Signed in" : word
+            return reach.reach.state == .ready && integration?.needsFullDiskAccess != true ? Self.signedIn : word
         }
         if integration?.needsFullDiskAccess == true { return "Needs access" }
         if integration?.needsSignIn == true { return "Signed out" }
         return switch integration?.state {
         case .off, .waitingOnUser: "Not connected"
         case .connecting: "Connecting"
-        case .working: "Signed in"
+        case .working: Self.signedIn
         case .broken: "Disconnected"
         case .unknown, nil: "Unknown"
         }
     }
 
+    /// Whether it works, or what is wrong with it.
     var detail: String {
-        guard let notify, !isFlagged else { return connection }
-        return "\(connection). Draft notifications: \(notify.title.lowercased())"
+        guard let notify, connection == Self.signedIn else { return connection }
+        return switch notify {
+        case .on, .unknown: "Drafts: notify you"
+        case .quiet: "Drafts: arrive quietly"
+        case .off: "Drafts: no notification"
+        }
     }
 
-    var canSignInHere: Bool { integration?.canReconnectFromPhone == true && integration?.needsFullDiskAccess != true }
+    static let signedIn = "Signed in"
+
+    /// His phone can sign in to it, or add it; Full Disk Access comes first where it is missing.
+    var canSignInHere: Bool {
+        guard integration?.needsFullDiskAccess != true else { return false }
+        return integration?.canReconnectFromPhone == true || integration?.canAddFromPhone == true || isMessagesAbsent
+    }
+
+    /// iMessage: Messages was never set up on the computer.
+    private var isMessagesAbsent: Bool { source == "imessage" && integration?.storeAbsent == true }
+
+    /// Never connected: it goes under "Add another".
+    var isOffered: Bool {
+        reach == nil && !isFlagged && [.off, .waitingOnUser].contains(integration?.state) && !isMessagesAbsent
+    }
+
+    /// What needs him first, then the rest in Life's order.
+    static func sorted(_ networks: [MessagingNetwork]) -> [MessagingNetwork] {
+        let held = networks.filter { !$0.isOffered }
+        return held.filter(\.isFlagged) + held.filter { !$0.isFlagged }
+    }
 }
 
 @MainActor extension LifeStore {
@@ -82,7 +107,7 @@ struct MessagingNetwork: Identifiable {
     }
 }
 
-/// His messaging networks, each opening its sign-in and its choices.
+/// His messaging networks: what needs him first, each opening its choices, then the ones he could add.
 struct MessagingNetworksPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<IntegrationList>.self) private var integrations
@@ -91,7 +116,12 @@ struct MessagingNetworksPage: View {
 
     var body: some View {
         let networks = life.messagingNetworks
-        SettingsPageScaffold(title: "Messaging networks", ask: .home) {
+        let isRead = messaging.list.read.value != nil && integrations.value != nil
+        SettingsPageScaffold(
+            title: "Messaging networks",
+            question: isRead && !networks.isEmpty && networks.allSatisfy(\.isOffered) ? "Choose your first one." : nil,
+            ask: .home
+        ) {
             MessagingOutOfReach()
             if networks.isEmpty {
                 if messaging.list.read.value == nil {
@@ -99,28 +129,108 @@ struct MessagingNetworksPage: View {
                 } else if integrations.value == nil {
                     ReadWait(state: integrations[""])
                 } else {
-                    Text("None yet.").font(.titleLight).foregroundStyle(Palette.muted)
+                    Text("Your computer can’t add one yet.").font(.titleLight).foregroundStyle(Palette.muted)
                 }
             }
-            NetworkRows(networks: networks) { door.openSettings(.messagingNetwork($0.source)) }
+            NetworkList(
+                networks: networks, isOutOfReach: life.isOutOfReach,
+                hasPIN: { life.signInCard(for: $0)?.signInPINRef(for: $0) != nil },
+                open: { door.openSettings(.messagingNetwork($0.source)) }, signIn: signIn)
             SkipSetupStep(place: .page(.messagingNetworks))
         }
         .refreshes { await life.refreshNetworks() }
         .task { await life.refreshNetworks() }
     }
+
+    private func signIn(_ network: MessagingNetwork) {
+        if let ref = life.signInCard(for: network.source)?.signInPINRef(for: network.source) {
+            door.openSignInCard(ref)
+        } else {
+            door.open(.phoneSheet(.signIn(source: network.source, label: network.label)))
+        }
+    }
 }
 
-private struct NetworkRows: View {
+private struct NetworkList: View {
     let networks: [MessagingNetwork]
+    var isOutOfReach = false
+    /// Its app waits for a PIN Life already has.
+    var hasPIN: (String) -> Bool = { _ in false }
     let open: (MessagingNetwork) -> Void
+    let signIn: (MessagingNetwork) -> Void
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        ForEach(networks) { network in
-            SettingsRowButton(
-                title: network.label, detail: network.detail, isFlagged: network.isFlagged,
-                tile: ProductTile(product: KnownProduct(id: network.source), name: network.label)
-            ) { open(network) }
+        let held = MessagingNetwork.sorted(networks)
+        let offered = networks.filter(\.isOffered)
+        ForEach(held, content: row)
+        if !offered.isEmpty {
+            if !held.isEmpty { SettingsGroupTitle(title: "Add another") }
+            let columns = Array(
+                repeating: GridItem(.flexible(), spacing: Metrics.Spacing.s, alignment: .top),
+                count: size.isAccessibilitySize ? 2 : 4)
+            LazyVGrid(columns: columns, spacing: Metrics.Spacing.l) { ForEach(offered, content: tile) }
+                .padding(.top, Metrics.Spacing.s)
         }
+    }
+
+    private func row(_ network: MessagingNetwork) -> some View {
+        let layout =
+            size.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.s))
+            : AnyLayout(HStackLayout(spacing: Metrics.Spacing.m))
+        let canSignIn = network.isFlagged && network.canSignInHere
+        return layout {
+            Button {
+                open(network)
+            } label: {
+                HStack(spacing: Metrics.Spacing.m) {
+                    ProductTile(
+                        product: KnownProduct(id: network.source), name: network.label,
+                        size: Metrics.Settings.networkTile)
+                    SettingsRowWords(title: network.label, detail: network.detail, isFlagged: network.isFlagged)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if network.connection == MessagingNetwork.signedIn {
+                        Glyph(.tick).foregroundStyle(Palette.ok)
+                    } else if !canSignIn {
+                        RowValue()
+                    }
+                }
+                .frame(minHeight: Metrics.tapTarget)
+                .contentShape(.rect)
+            }
+            .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+            .accessibilityElement(children: .combine)
+            if canSignIn {
+                Button(hasPIN(network.source) ? PhoneCopy.showSignInPIN : "Sign in") { signIn(network) }
+                    .buttonStyle(.pill(.filled, size: .compact)).fixedSize()
+                    .disabled(isOutOfReach)
+                    .accessibilityLabel(
+                        hasPIN(network.source)
+                            ? "\(PhoneCopy.showSignInPIN), \(network.label)" : "Sign in to \(network.label)"
+                    )
+                    .accessibilityIdentifier(AID.reconnectNetwork(network.source))
+            }
+        }
+        .frame(minHeight: Metrics.Settings.networkRow)
+    }
+
+    /// One he doesn't have: signed in to here where the phone can, else its page says what the computer needs.
+    private func tile(_ network: MessagingNetwork) -> some View {
+        Button {
+            if network.canSignInHere { signIn(network) } else { open(network) }
+        } label: {
+            VStack(spacing: Metrics.Spacing.s) {
+                ProductTile(
+                    product: KnownProduct(id: network.source), name: network.label, size: Metrics.Settings.networkAdd)
+                Text(network.label).font(.heading).foregroundStyle(Palette.fg).multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(.rect)
+        }
+        .buttonStyle(SpringPressStyle(pressedScale: 0.96))
+        .disabled(isOutOfReach && network.canSignInHere)
+        .accessibilityLabel("Add \(network.label)")
     }
 }
 
@@ -164,9 +274,9 @@ struct MessagingNetworkPage: View {
                         }
                     } else {
                         GlassKey(
-                            title: network.integration?.needsSignIn == true ? PhoneCopy.reconnect : "Connect",
+                            title: network.isOffered ? "Connect" : "Sign in",
                             isDisabled: life.isOutOfReach
-                        ) { door.openSettings(.reconnectNetwork(source: source, label: network.label)) }
+                        ) { door.open(.phoneSheet(.signIn(source: source, label: network.label))) }
                         .accessibilityIdentifier(AID.reconnectNetwork(source))
                     }
                 }
@@ -213,19 +323,49 @@ struct MessagingNetworkPage: View {
 }
 
 #if DEBUG
-    #Preview("Networks: signed in, signed out, not connected, unknown") {
-        let reaches: [ListedReach] = CatalogView.fixture(
-            #"[{"source":"whatsapp","label":"WhatsApp","unread":2,"state":"ready","notify":"on","signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":true,"typing":true}},{"source":"telegram","label":"Telegram","unread":0,"state":"signed_out","notify":"quiet","signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":true,"typing":true}},{"source":"imessage","label":"iMessage","unread":0,"state":"down","reads":true,"notify":"quiet","signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":false,"typing":false}}]"#
+    enum NetworkSample {
+        static let reaches: [ListedReach] = CatalogView.fixture(
+            #"[{"source":"whatsapp","label":"WhatsApp","unread":2,"state":"ready","notify":"on","signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":true,"typing":true}},{"source":"telegram","label":"Telegram","unread":0,"state":"signed_out","notify":"quiet","signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":true,"typing":true}},{"source":"imessage","label":"iMessage","unread":0,"state":"ready","reads":true,"notify":"quiet","signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":false,"typing":false}}]"#
         )
-        ScrollView {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                NetworkRows(
-                    networks: MessagingNetwork.all(reaches: reaches, integrations: nil)
-                        + [MessagingNetwork(source: "line", label: "LINE")]
-                ) { _ in /* made up */ }
-            }
-            .padding(.horizontal, Metrics.gutter)
+
+        static func integration(_ source: String, _ name: String, _ more: String) -> Integration {
+            CatalogView.fixture(
+                #"{"id":"network:\#(source)","name":"\#(name)","icon":"\#(source)","privacy":"","group":"messaging","requirements":[],\#(more)}"#
+            )
         }
-        .background(Palette.bg)
+
+        static let offered = [
+            ("line", "LINE"), ("instagram", "Instagram"), ("messenger", "Messenger"), ("linkedin", "LinkedIn"),
+        ]
+        .map { source, name in
+            MessagingNetwork(
+                source: source, label: name,
+                integration: integration(source, name, #""state":"off","setup":"offered","canAddFromPhone":true"#))
+        }
+
+        /// Signed out twice: LINE signs in here, Telegram's keys are the computer's.
+        static let held: [MessagingNetwork] =
+            MessagingNetwork.all(reaches: reaches, integrations: nil) + [
+                MessagingNetwork(
+                    source: "line", label: "LINE",
+                    integration: integration(
+                        "line", "LINE", #""state":"waiting_on_user","needsSignIn":true,"canReconnectFromPhone":true"#))
+            ]
+
+        static func page(_ networks: [MessagingNetwork]) -> some View {
+            SettingsPageScaffold(title: "Messaging networks") {
+                NetworkList(networks: networks, open: { _ in /* made up */ }, signIn: { _ in /* made up */ })
+            }
+            .areaPreview()
+        }
+    }
+
+    #Preview("Networks: signed out first, then the ones to add") {
+        NetworkSample.page(NetworkSample.held + NetworkSample.offered.dropFirst())
+    }
+    #Preview("Networks: signed out, dark") { NetworkSample.page(NetworkSample.held).preferredColorScheme(.dark) }
+    #Preview("Networks: none yet") { NetworkSample.page(NetworkSample.offered) }
+    #Preview("Networks: largest text") {
+        NetworkSample.page(NetworkSample.held + NetworkSample.offered.dropFirst()).dynamicTypeSize(.accessibility5)
     }
 #endif
