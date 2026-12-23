@@ -8,15 +8,25 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.App
+import com.ericedouard.life.settings.PhoneSettings
+import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.Tab
+import com.ericedouard.life.toasts.Toast
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonPrimitive
 
-/** The Messaging tab: his chats from every network. */
+/** The Messaging tab: his chats from every network, and which of them show. */
 @Composable
 fun MessagingRoute(app: App) = PageFrame(app, "Messaging", isRoot = true) { padding ->
-    ChatListScreen(app, app.chats.list, padding, openArchived = { app.pages.open(ArchivedChatsPage) })
+    val chats = app.chats
+    ChatListScreen(app, chats.list, padding, openArchived = { app.pages.open(ArchivedChatsPage) }) {
+        val networks = chats.list.newest?.networks.orEmpty()
+        // One network is no choice, but for taking off a filter he set when there were more.
+        if (networks.size > 1 || chats.sources != null) ChatFilters(networks, chats, showBy = app::showChatsBy)
+    }
 }
 
 /** The chats he archived in Life. */
@@ -29,29 +39,53 @@ data object ArchivedChatsPage : Page {
     }
 }
 
-/** The list read while the app is in front: often while he is on Messaging, now and then elsewhere for the tab's count. */
+/** The list kept as Life has it while the app is in front: live on Messaging, now and then elsewhere for the tab's count.
+ * Another choice of rows is read at once. */
 @Composable
 fun KeepChatsUpToDate(app: App, life: String?) {
+    if (life == null) return
+    val chats = app.chats
     val isLookedAt = app.pages.selected == Tab.Messaging
-    LaunchedEffect(isLookedAt) { if (!isLookedAt) app.chats.list.keepNewest() }
-    if (life != null) KeepRead(app, app.chats.list, if (isLookedAt) LOOKED_AT_MILLIS else COUNTED_MILLIS)
+    LaunchedEffect(isLookedAt) { if (!isLookedAt) chats.list.keepNewest() }
+    if (isLookedAt) InFront(app, life) { chats.follow() } else KeepRead(app, chats.list, COUNTED_MILLIS)
+    val settings by app.store.settings.phone.collectAsStateWithLifecycle()
+    LaunchedEffect(settings.messagingRows) { chats.settingsRead() }
+    InFront(app, settings.messagingRows, chats.isByPerson, chats.sources) {
+        // Not left to the poll, which may be held for most of a minute. The first read is the followers' above.
+        while (chats.list.newest != null && !chats.list.isShapeRead && !chats.list.refresh()) delay(Chats.RETRY_MILLIS)
+    }
 }
 
-/** Read now, then every `millis`; at once when the app comes forward, on another network, and when he changes what a row is. */
 @Composable
-private fun KeepRead(app: App, list: ChatListModel, millis: Long) {
+private fun KeepRead(app: App, list: ChatListModel, millis: Long) = InFront(app, list, millis) {
+    while (true) {
+        list.refresh()
+        delay(millis)
+    }
+}
+
+/** Runs `then` while the app is in front, again as it comes back, on another network and for other `keys`. */
+@Composable
+private fun InFront(app: App, vararg keys: Any?, then: suspend () -> Unit) {
     val owner = LocalLifecycleOwner.current
     val network by app.store.network.network.collectAsStateWithLifecycle()
-    val settings by app.store.settings.phone.collectAsStateWithLifecycle()
-    LaunchedEffect(owner, list, network, settings.messagingRows, millis) {
-        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                list.refresh()
-                delay(millis)
-            }
-        }
-    }
+    LaunchedEffect(owner, network, *keys) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { then() } }
 }
 
 private const val LOOKED_AT_MILLIS = 10_000L
 private const val COUNTED_MILLIS = 60_000L
+
+/** His pick of what a row is, kept in Life; put back, and said, when Life did not take it. */
+private fun App.showChatsBy(person: Boolean) {
+    store.scope.launch {
+        chats.showBy(person) {
+            val save = store.settingsModel.save(PhoneSettings.MESSAGING_ROWS, JsonPrimitive(if (person) "person" else "chat"))
+            when (save) {
+                is SettingSave.Refused -> toasts.post(Toast("How chats show wasn’t saved", detail = save.why, tone = Toast.Tone.Problem))
+                is SettingSave.Unknown -> toasts.post(Toast("How chats show may not be saved", detail = save.why, tone = Toast.Tone.Problem))
+                SettingSave.Saved, SettingSave.Passed -> {}
+            }
+            save == SettingSave.Saved
+        }
+    }
+}

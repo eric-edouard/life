@@ -568,6 +568,10 @@
       "name": "Android chat list screen",
       "description": "Draws the chats, what is wrong with a network, and the way to the archived ones."
     },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatFilters.kt": {
+      "name": "Android chat filters",
+      "description": "Picks which networks' chats show over the list, and whether a row is a person or a chat."
+    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatRowLines.kt": {
       "name": "What an Android chat row says",
       "description": "Works out a chat's second line, its time, its networks and what is read aloud."

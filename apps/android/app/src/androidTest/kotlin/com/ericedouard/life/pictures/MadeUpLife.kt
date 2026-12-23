@@ -19,6 +19,8 @@ import java.io.IOException
 import java.net.InetAddress
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * A made-up Life on the phone's own loopback. A tool answers `says`' words for it, else the server's own shared fixture
@@ -34,10 +36,12 @@ class MadeUpLife(
     /** The arguments of each answer he gave to a card. */
     val answers = CopyOnWriteArrayList<String>()
 
+    private val closing = CountDownLatch(1)
     private val server = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 voice[request.url.encodedPath]?.let { return MockResponse.Builder().addHeader("content-type", "application/json").body(it).build() }
+                if (request.headers["mcp-method"] == "events/poll") return poll(isHeld = "\"wait\"" in request.body?.utf8().orEmpty())
                 val tool = request.headers["mcp-name"] ?: return MockResponse(code = 404)
                 if (tool == "answer_request_for_owner") answers += request.body?.utf8().orEmpty()
                 val isOlder = older != null && tool == "read_life_conversation" && "\"before\"" in request.body?.utf8().orEmpty()
@@ -58,6 +62,13 @@ class MadeUpLife(
         start(InetAddress.getByName("127.0.0.1"), 0)
     }
 
+    /** What happened in his chats (`CHAT_CHANGES`, else nothing), told once; a held poll then waits, as Life's does. */
+    private fun poll(isHeld: Boolean): MockResponse {
+        if (isHeld) closing.await(1, TimeUnit.MINUTES)
+        val news = says[CHAT_CHANGES].takeIf { !isHeld } ?: """{"cursor":"made-up","events":[]}"""
+        return MockResponse.Builder().addHeader("content-type", "application/json").body("""{"jsonrpc":"2.0","id":1,"result":$news}""").build()
+    }
+
     /** The phone paired with it, as a pairing that went through leaves it. */
     val credentials: LifeCredentials
         get() {
@@ -71,11 +82,15 @@ class MadeUpLife(
     val voicePairing: Pairing? get() = if (voice.isEmpty()) null else Pairing("http://127.0.0.1:${server.port}", "made-up-token-0001")
 
     /** The computer goes out of reach. */
-    override fun close() = server.close()
+    override fun close() {
+        closing.countDown()
+        server.close()
+    }
 
     companion object {
         const val OLDER_MILLIS = 8_000L
         const val ARCHIVED_CHATS = "read_chat_list, archived"
+        const val CHAT_CHANGES = "events/poll, chat.changed"
 
         fun fixture(name: String): String? = try {
             InstrumentationRegistry.getInstrumentation().context.assets.open("$name.json").use { it.readBytes().decodeToString() }

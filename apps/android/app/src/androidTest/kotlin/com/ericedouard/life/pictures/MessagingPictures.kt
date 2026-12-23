@@ -32,6 +32,31 @@ class MessagingPictures : Pictures() {
         see("Inês Carvalho")
     }
 
+    @Test fun filtered() = picture(
+        "chats-filtered", "Messaging, one network picked", "Telegram picked over the list: its chats alone, whichever network a person wrote on last.",
+        Light, LargeText, life = ::withChats,
+    ) {
+        tap("Messaging")
+        see("Inês Carvalho")
+        tap("Telegram")
+        see("Building 12, second staircase and garage")
+    }
+
+    @Test fun nothingOnThatNetwork() = picture("chats-filtered-none", "Messaging, one network picked", "No chat on the network he picked.", life = { life(MadeUpChats.oneChat) }) {
+        tap("Messaging")
+        see("Marta Lindqvist")
+        tap("Telegram")
+        see("No chats on Telegram yet")
+    }
+
+    @Test fun typing() = picture(
+        "chats-typing", "Messaging", "Two of them are typing: by name in a group, without one alone.",
+        life = { withChats(MadeUpLife.CHAT_CHANGES to MadeUpChats.typing) },
+    ) {
+        tap("Messaging")
+        see("Rui is typing")
+    }
+
     @Test fun olderChats() = picture("chats-older", "Messaging, scrolled down", "Older chats, a bare number, and the way to the archived ones.", life = ::withChats) {
         tap("Messaging")
         see("Inês Carvalho")
@@ -59,7 +84,9 @@ class MessagingPictures : Pictures() {
         see("Inês Carvalho")
     }
 
-    private fun withChats() = life(MadeUpChats.list, MadeUpLife.ARCHIVED_CHATS to MadeUpChats.archived, "read_people_and_organization_pictures" to MadeUpChats.pictures)
+    private fun withChats(vararg more: Pair<String, String>) = life(
+        MadeUpChats.list, MadeUpLife.ARCHIVED_CHATS to MadeUpChats.archived, "read_people_and_organization_pictures" to MadeUpChats.pictures, *more,
+    )
 
     private fun life(chats: String, vararg more: Pair<String, String>) =
         MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread, "read_chat_list" to chats) + more)
@@ -85,6 +112,21 @@ private object MadeUpChats {
         chat("Yuki", "2026-11-30T08:00", "See you in spring 🌸", network = "line"),
         chat("Studio Norte", "2025-12-20T08:00", "Happy holidays from all of us", network = "instagram", isOrganization = true),
     )
+
+    val oneChat = list(archivedCount = 0, chat("Marta Lindqvist", "08:55", "Friday between 9 and 11, will you be home?"))
+
+    val typing = buildJsonObject {
+        put("cursor", "made-up")
+        putJsonArray("events") {
+            for ((chat, name) in listOf("chat:whatsapp|Família" to "Rui", "chat:telegram|Inês Carvalho" to "Inês")) addJsonObject {
+                putJsonObject("data") {
+                    put("chat", chat)
+                    put("changes", JsonArray(listOf(JsonPrimitive("typing"))))
+                    put("typing", JsonArray(listOf(JsonPrimitive(name))))
+                }
+            }
+        }
+    }.toString()
 
     val archived = list(archivedCount = 1, chat("Padel on Sundays", "2026-12-06T21:10", "Court 3 at ten?", from = "Bruno", isGroup = true))
 
@@ -125,7 +167,10 @@ private object MadeUpChats {
         put("unreadChats", 3)
         put("archivedCount", archivedCount)
         putJsonArray("networkReach") {
-            for ((source, label, state) in listOf(Triple("whatsapp", "WhatsApp", "ready"), Triple("instagram", "Instagram", "signed_out"))) addJsonObject {
+            for ((source, label, state) in listOf(
+                Triple("whatsapp", "WhatsApp", "ready"), Triple("telegram", "Telegram", "ready"), Triple("instagram", "Instagram", "signed_out"),
+                Triple("linkedin", "LinkedIn", "ready"),
+            )) addJsonObject {
                 put("source", source)
                 put("label", label)
                 put("state", state)
