@@ -165,7 +165,7 @@ class PrivacyPagesTest {
     @Test fun aPairingIsEndedAfterHisYesAndALostAnswerIsSettledByWhatLifeHolds() = runBlocking<Unit> {
         val model = model()
         model.refresh()
-        val apps = PairedApps(model, this)
+        val apps = PairedApps(model, this) { "two" }
         fun revoke(client: String) = apps.revoke(model.view!!.pairedApps.first { it.client == client }, model.view!!)
         revoke("one")
         model.answer(isYes = false)
@@ -184,6 +184,54 @@ class PrivacyPagesTest {
         assertEquals(listOf("two"), model.view!!.pairedApps.map { it.client })
         assertNull(apps.refusal)
         assertNull(apps.revoking)
+    }
+
+    @Test fun revokingThisVeryPhoneSaysSo() = runBlocking<Unit> {
+        val model = model()
+        model.refresh()
+        val apps = PairedApps(model, this) { "mine" }
+        fun said(client: String, isPhone: Boolean): String {
+            apps.revoke(PairedApp(client, "Life for Android", isPhone = isPhone), model.view!!)
+            return model.question!!.message.also { model.answer(isYes = false) }
+        }
+        assertEquals("This phone loses Life right away. Pair it again from your computer.", said("mine", isPhone = true))
+        assertEquals("It loses access right away. Pair it again from your computer.", said("other", isPhone = true))
+        assertEquals("It loses access right away. Pairing it again takes a new code.", said("other", isPhone = false))
+        assertTrue(changes.isEmpty())
+    }
+
+    @Test fun aLostRevokeStillListedSaysLifeDidNotGetIt() = runBlocking<Unit> {
+        val model = model()
+        model.refresh()
+        val apps = PairedApps(model, this) { null }
+        refusal = "Not now."
+        isAnswerLost = true
+        apps.revoke(model.view!!.pairedApps.first(), model.view!!)
+        model.answer(isYes = true)
+        settled()
+        assertEquals("one" to SettingsModel.NOT_KEPT, apps.refusal)
+    }
+
+    @Test fun aSourceShownOnAnotherPhoneIsHiddenAgainBeforeItIsRead() = runBlocking<Unit> {
+        on = """["line"]"""
+        val model = model()
+        model.refresh()
+        hidden = "[]"
+        model.choose(SourceUse.Hidden, "notes")
+        settled()
+        assertEquals(listOf(SettingsMap.HIDDEN_SOURCES to """["notes"]"""), changes)
+        assertEquals("Read Notes?", model.question!!.title)
+    }
+
+    @Test fun anOpenQuestionIsNeverReplaced() = runBlocking<Unit> {
+        val model = model()
+        model.refresh()
+        model.choose(SourceUse.Hidden, "git")
+        model.ask(model.view!!, "Another?", "M", "A", isDestructive = false) { error("never asked") }
+        assertEquals("Hide Git from memory?", model.question!!.title)
+        model.answer(isYes = true)
+        settled()
+        assertEquals(1, changes.size)
     }
 
     @Test fun oneAppPairedTwiceIsOneRow() {

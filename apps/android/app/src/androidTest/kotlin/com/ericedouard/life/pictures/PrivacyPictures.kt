@@ -38,6 +38,14 @@ class PrivacyPictures : Pictures() {
         see("Pairing 2")
     }
 
+    @Test fun thisPhone() = at("settings-app-this-phone", "Settings, revoking this phone", "Which pairing is the phone in his hand, and what ending it does.", "privacy", life = ::withApps) {
+        tap("Connected apps")
+        tap("Life for Android")
+        see("This phone")
+        tapIcon("Revoke, Life for Android, This phone")
+        see("This phone loses Life")
+    }
+
     @Test fun connect() = at("settings-connect-app", "Settings, Connect an app", "The address to add and a code that works once.", "privacy", Light, LargeText, life = ::withApps) {
         tap("Connected apps")
         tap("Connect an app")
@@ -48,6 +56,7 @@ class PrivacyPictures : Pictures() {
     private fun withApps(): MadeUpLife {
         val settings = Json.parseToJsonElement(MadeUpLife.fixture("read_settings")!!).jsonObject
         val apps = """[{"client":"a","name":"Life for iPhone","isPhone":true},{"client":"b","name":"Claude","isPhone":false},
+            {"client":"made-up-app","name":"Life for Android","isPhone":true},{"client":"e","name":"Life for Android","isPhone":true},
             {"client":"c","name":"Claude","isPhone":false},{"client":"d","name":"Lumio notes","agent":"codex","isPhone":false}]"""
         return MadeUpLife(
             mapOf(

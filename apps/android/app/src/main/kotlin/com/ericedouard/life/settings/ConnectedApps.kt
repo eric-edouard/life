@@ -17,7 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /** Ending a pairing. In the app's scope: leaving the page doesn't stop it. */
-class PairedApps(private val model: SettingsModel, private val scope: CoroutineScope) {
+class PairedApps(private val model: SettingsModel, private val scope: CoroutineScope, private val own: () -> String?) {
     /** The pairing being ended. */
     var revoking by mutableStateOf<String?>(null)
         private set
@@ -25,22 +25,39 @@ class PairedApps(private val model: SettingsModel, private val scope: CoroutineS
     var refusal by mutableStateOf<Pair<String, String>?>(null)
         private set
 
+    /** Whether it is the pairing this phone itself uses: ending it here locks him out of Life until he is at his computer. */
+    fun isThisPhone(app: PairedApp) = app.client == own()
+
     fun revoke(app: PairedApp, view: SettingsView) = model.ask(
-        view, "Revoke this app?", "It loses access right away. Pairing it again takes a new code.", "Revoke", isDestructive = true,
+        view, if (isThisPhone(app)) "Revoke this phone?" else "Revoke this app?",
+        when {
+            isThisPhone(app) -> "This phone loses Life right away. Pair it again from your computer."
+            app.isPhone -> "It loses access right away. Pair it again from your computer."
+            else -> "It loses access right away. Pairing it again takes a new code."
+        },
+        "Revoke", isDestructive = true,
     ) { api ->
         revoking = app.client
         refusal = null
         scope.launch {
-            val why = try {
+            val failure = try {
                 api.revokePairedApp(app.client)
                 null
             } catch (e: LifeError) {
-                if (e.isLost) SettingsModel.UNKNOWN else e.reason
+                e
             }
             // What Life holds now settles it, a lost answer included.
-            model.refresh()
+            val now = model.refresh()
             revoking = null
-            if (model.view?.pairedApps.orEmpty().any { it.client == app.client }) refusal = why?.let { app.client to it }
+            val isListed = now?.pairedApps?.any { it.client == app.client }
+            val why = when {
+                isListed == false -> null
+                failure == null -> if (isListed == null) "Revoked. This list isn’t up to date yet." else SettingsModel.NOT_KEPT
+                !failure.isLost -> failure.reason
+                isListed == null -> SettingsModel.UNKNOWN
+                else -> SettingsModel.NOT_KEPT
+            }
+            refusal = why?.let { app.client to it }
         }
     }
 
@@ -85,15 +102,15 @@ data class ConnectedAppPage(val name: String) : SettingsPlace {
             isLarge = true,
         )
         pairings.forEachIndexed { index, pairing ->
-            val title = if (pairings.size == 1) "Connected" else "Pairing ${index + 1}"
+            val title = if (paired.isThisPhone(pairing)) "This phone" else if (pairings.size == 1) "Connected" else "Pairing ${index + 1}"
             PlainRow(title, "Revoking…".takeIf { paired.revoking == pairing.client }, trailing = {
-                RowButton("Revoke", if (pairings.size == 1) name else "$name, pairing ${index + 1}") {
+                RowButton("Revoke", if (pairings.size == 1) name else "$name, $title") {
                     if (paired.revoking == null) paired.revoke(pairing, view)
                 }
             })
             paired.refusal?.takeIf { it.first == pairing.client }?.let { Said(it.second, isProblem = true) }
         }
-        if (pairings.isNotEmpty()) Said("To connect it again, you need a new code.")
+        if (pairings.isNotEmpty()) Said(if (pairings.any { it.isPhone }) "To connect it again, pair it from your computer." else "To connect it again, you need a new code.")
     }
 }
 

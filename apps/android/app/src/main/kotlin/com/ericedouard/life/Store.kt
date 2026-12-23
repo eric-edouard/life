@@ -64,7 +64,7 @@ class Store(context: Context) {
 
     val settingsModel by lazy { SettingsModel(::api, scope, settings::follow) }
     val sleepChoices by lazy { SleepChoices(settingsModel, scope) }
-    val pairedApps by lazy { PairedApps(settingsModel, scope) }
+    val pairedApps by lazy { PairedApps(settingsModel, scope) { pairing.load()?.endpoint?.clientId } }
 
     private val macLink by lazy { AppMacLink.of(context) }
     private val client by lazy { MCPClient(pairing, macLink::client) }

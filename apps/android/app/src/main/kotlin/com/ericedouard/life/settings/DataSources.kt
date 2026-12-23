@@ -70,7 +70,10 @@ private fun SettingsModel.read(isOn: Boolean, source: DataSource, view: Settings
 }
 
 fun SettingsModel.hide(isHidden: Boolean, source: DataSource, view: SettingsView, next: (SettingsView) -> Unit = {}) {
-    if (isHidden == source.isHidden) return next(view)
+    if (isHidden == source.isHidden) {
+        // Another phone may have shown it since: hidden for sure before anything reads it.
+        return if (isHidden) put(SettingsMap.HIDDEN_SOURCES, source, true, view, next) else next(view)
+    }
     ask(
         view, if (isHidden) "Hide ${source.name} from memory?" else "Show ${source.name} in memory?",
         if (isHidden) "Your days, search, people and matters leave it out. Life keeps what it has, so showing it again is instant. Summaries about people and projects may still mention it."
