@@ -256,7 +256,8 @@ async function readWhere(
   draft: MessageDraft,
   s: Sending,
   send: SendPath,
-  now: Date
+  now: Date,
+  origin: "typed" | "proposal" = "proposal"
 ) {
   const mail = s.kind === "mail";
   const people = await readPeople();
@@ -279,10 +280,17 @@ async function readWhere(
     );
   }
   refuseGoneTarget(found, name, now);
-  const original =
-    draft.replacesMessage !== undefined && chat !== undefined
-      ? readEditOriginal(s, chat, draft.replacesMessage, now)
-      : undefined;
+  let original: string | undefined;
+  if (draft.replacesMessage !== undefined && chat !== undefined) {
+    try {
+      original = readEditOriginal(s, chat, draft.replacesMessage, now);
+    } catch (error) {
+      throw notAsked(error instanceof Error ? error.message : String(error));
+    }
+    if (origin === "typed") original = undefined;
+    else if (redact(original) !== original)
+      throw notAsked("Life can't show the full original text for approval.");
+  }
   const stranger = draft.mentions?.find(
     (m) => !there.some((e) => !e.fromMe && e.sender === m.sender)
   );
@@ -444,7 +452,8 @@ export async function resolveDraft(
   asked: MessageDraft,
   now = clock(),
   sources = enabledSources(),
-  onSeen?: (since: Cursor) => void
+  onSeen?: (since: Cursor) => void,
+  origin: "typed" | "proposal" = "proposal"
 ): Promise<StoredDraft> {
   const sending = sources.filter(
     (x): x is Sending => Boolean(x.send) && isSending(x)
@@ -470,7 +479,8 @@ export async function resolveDraft(
     draft,
     s,
     s.send,
-    now
+    now,
+    origin
   );
   onSeen?.(since);
   const { files: paths, ...fields } = draft;

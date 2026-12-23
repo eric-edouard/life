@@ -1,4 +1,3 @@
-import { redact } from "../../core/redact";
 import { windowProblemOf } from "../../sources/shared/chat-takes";
 import type { Descriptor } from "../../sources/shared/contract";
 import { isChatMessageTouched } from "../corrections/chat-deletions";
@@ -44,7 +43,7 @@ export function readEditOriginal(
     );
   }
   const text = live?.text ?? event.text;
-  if (text.trim() === "" || redact(text) !== text || !s.send) {
+  if (text.trim() === "" || !s.send) {
     throw new Error("Life can't show the full original text for approval.");
   }
   const problem = windowProblemOf(

@@ -255,6 +255,25 @@ test("an edit names his own message still in the chat: anyone else's, or one gon
   await expect(edit("gone")).rejects.toThrow("isn't a message of his");
 });
 
+test("only an agent proposal needs to quote the full original for approval", async () => {
+  const line = chatSource("line", () => [
+    room,
+    { ...room, fromMe: true, id: "mine", text: "the gate pin is 1234" },
+  ]);
+  const edit = {
+    channel: "line",
+    replacesMessage: "mine",
+    text: "Use the side entrance",
+    to: "!kit:life.local",
+  };
+  await expect(resolveDraft(edit, NOW, [line])).rejects.toThrow(
+    "Not asked: Life can't show the full original"
+  );
+  const typed = await resolveDraft(edit, NOW, [line], undefined, "typed");
+  expect(typed.quoted).toBeUndefined();
+  expect(typed.replacesMessage).toBe("mine");
+});
+
 test("forwards stay phone-only and edits reach target validation", async () => {
   rmSync(OWNER_REQUESTS, { force: true });
   const ask = (draft: object) =>
