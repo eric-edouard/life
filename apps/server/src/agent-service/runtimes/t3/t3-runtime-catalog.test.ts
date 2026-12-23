@@ -111,9 +111,7 @@ test("a Claude ask runs on T3's Claude instance at its effort, with its rules gi
   expect(f.instructionsSet).toHaveLength(1);
   expect(f.instructionsSet[0]?.subject).toBe("agt_test");
   expect(f.instructionsSet[0]?.threadId).toBe(r.ref);
-  expect(f.instructionsSet[0]?.text).toMatch(
-    /^Test rules\.\n\nLife's skills/
-  );
+  expect(f.instructionsSet[0]?.text).toMatch(/^Test rules\.\n\nLife's skills/);
   expect((await claimT3Tools(r.ref, "mcp", t3BridgeSecret()))?.key).toBe(
     "trn_test_a"
   );
@@ -356,6 +354,11 @@ test.each(["Windows", "macOS"])(
 // 23 Dec 2026: a browser tool answered "not connected" once, and the main session stopped there.
 test("a full turn is told the computer is its to use and a closed app is its to open; a read-only turn never is", () => {
   const full = instructionsOf({ power: "full" }, [], "macOS", true);
+  // The same day: a made picture went to a provider's page, for want of a way into the thread.
+  expect(full).toContain("`keep_picture`");
+  expect(instructionsOf({ power: "full" }, [], "macOS", false)).not.toContain(
+    "`keep_picture`"
+  );
   expect(full).toContain("Open the app or the right profile yourself");
   expect(full).toContain("This is about effort, never permission.");
   // The same day: a render left in the background was promised, then stopped by the turn's end.

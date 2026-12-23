@@ -36,6 +36,6 @@ export const pictureTools = [
     isOffered: () => isOwnLife(),
     name: "keep_picture",
     run: ({ path }) => keepPicture(path),
-    says: "Show him an image file at `path`; publishes nothing.",
+    says: "Show the owner an image file at `path`; publishes nothing.",
   }),
 ];
