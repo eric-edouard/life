@@ -43,22 +43,42 @@ class DraftPictures : Pictures() {
         more = """"confirm":[{"ref":"guess_1","cardVersion":"0000000000000000","group":"guessed person","title":"Who","question":"Who?","asker":"life","options":[],"clips":[],"likelyPeople":[],"links":[]}]""",
     )
 
-    private fun drawn(name: String, shows: String, sees: String, vararg looks: Look, draft: String, more: String? = null) =
-        picture(name, "A card", shows, *looks, life = { withDraft(draft, more) }) {
+    @Test fun stoppedPartway() = drawn(
+        "draft-stopped", "The first message went, the two others did not: only the first lost its dashes, why, and no more answers here.", "1 of 3 sent", Light, Dark, LargeText,
+        draft = THREE, answer = "stopped",
+    )
+
+    @Test fun notSent() = drawn(
+        "draft-not-sent", "Nothing went: still a draft, why, and Try again in Send’s place.", "Try again", Light, LargeText,
+        draft = THREE, answer = "not_sent",
+    )
+
+    /** `answer`: he sends it, and Life answers with that fixture. */
+    private fun drawn(name: String, shows: String, sees: String, vararg looks: Look, draft: String, more: String? = null, answer: String? = null) =
+        picture(name, "A card", shows, *looks, life = { withDraft(draft, more, answer) }) {
             tap(TITLE)
+            if (answer != null) {
+                scrollTo("Send it")
+                tap("Send it")
+            }
             scrollTo(sees)
         }
 
-    private fun withDraft(draft: String, more: String?): MadeUpLife {
+    private fun withDraft(draft: String, more: String?, answer: String?): MadeUpLife {
         val card = MadeUpDay.card(
             "dec_made_up_draft", "09:30", TITLE, "Send this?", "Asked for an answer today.", options = null, recommended = "send",
             draft = Json.parseToJsonElement(draft).jsonObject, more = Json.parseToJsonElement("{${more.orEmpty()}}").jsonObject,
         )
-        return MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread(listOf(card))))
+        val said = answer?.let { MadeUpLife.fixture("answer_request_for_owner_$it")!!.replace("dec_000000000001", "dec_made_up_draft") }
+        return MadeUpLife(
+            mapOf("read_life_conversation" to MadeUpDay.thread(listOf(card))) +
+                listOfNotNull(said?.let { "answer_request_for_owner" to it }),
+        )
     }
 
     private companion object {
         const val TITLE = "Answer them today"
+        const val THREE = """{"channel":"whatsapp","to":"Kit Moreau","bubbles":["On my way","Ten minutes","Want anything from the bakery?"]}"""
 
         fun message(name: String, ref: String, text: String, at: String) =
             """{"at":"$at:00.000Z","timeZone":"UTC","sender":{"kind":"person","name":"$name","ref":"person:$ref"},"text":"$text"}"""

@@ -2,6 +2,8 @@ package com.ericedouard.life.answers
 
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.cards.CardLine
+import com.ericedouard.life.cards.buttonLabel
+import com.ericedouard.life.cards.deliveryOf
 import com.ericedouard.life.cards.isUnsure
 import com.ericedouard.life.cards.offered
 import com.ericedouard.life.cards.openLine
@@ -426,6 +428,32 @@ class AnswersTest {
         assertEquals(listOf("wait", "later"), answers.offered(card))
         assertTrue(card.isUnsure(answers.states.value[card.ref], answers.answerGiven(card.ref), answers.unsureSends.value))
         assertNull(answers.tap(card, "send"))
+    }
+
+    /** What the card draws of a send as it goes: each message loses its dashes once handed over, and only a send that surely
+     * sent nothing is tried again. */
+    @Test fun aSendIsDrawnFromProofAlone() {
+        val card = drafted(fields = """"bubbles":["One","Two"]""")
+        val ask = RequestThreadItem("dec_1", state = RequestThreadItem.State.NEEDS_YOU, card = card)
+        val send = card.answer(card.option("send"))!!
+        fun drawn(state: ActionState?, given: AnswerRequest? = send, unsure: Map<String, UnsureSend> = emptyMap()) =
+            deliveryOf(ask, state, given, unsure).let { listOf(it.spoken(0), it.spoken(1)) }
+        fun label(state: ActionState?, given: AnswerRequest? = send) = card.buttonLabel(card.option("send"), state, given)
+        assertEquals(listOf("Draft", "Draft"), drawn(null, null))
+        val first = events(ActionState.Running(), ActionEvent.Passed("handed", t0))
+        assertEquals(listOf("Sending", "Draft"), drawn(first))
+        val mayHaveGone = failed(CallError.TimedOut)
+        assertEquals(listOf("May have gone", "May have gone"), drawn(mayHaveGone))
+        assertEquals("he answered something else since", listOf("May have gone", "May have gone"), drawn(null, null, mapOf("dec_1" to UnsureSend(card.cardVersion, false))))
+        val notSent = failed(CallError.Refused("Not sent"))
+        assertEquals(listOf("Draft", "Draft"), drawn(notSent))
+        assertEquals(listOf("Send", "Try again", "Send"), listOf(label(null, null), label(notSent), label(mayHaveGone)))
+        // Another answer's end, or a send of other words, says nothing of this draft.
+        for (other in listOf(card.answer(card.option("wait"))!!, send.copy(cardVersion = "another"))) {
+            assertEquals(listOf("Draft", "Draft"), drawn(mayHaveGone, other))
+            assertEquals("Send", label(notSent, other))
+        }
+        assertEquals("Wait", card.buttonLabel(card.option("wait"), notSent, send))
     }
 
     /** With no card there, only what says nothing of its words. */

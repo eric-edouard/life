@@ -58,7 +58,7 @@ fun RequestCard(ask: RequestThreadItem, answers: Answers, cardNow: () -> Request
         ask.context?.let { BasicText(it, style = body(brand.muted)) }
         // Handing over hands the agent this goal: he sees it before he does.
         card?.goal?.takeIf { card.options.any(card::isHandOver) }?.let { BasicText(it, style = body(brand.ink)) }
-        ask.draft?.let { DraftBlock(it, card ?: ask.asked, clock) }
+        ask.draft?.let { DraftBlock(it, card ?: ask.asked, clock, deliveryOf(ask, state, given, unsure)) }
         if (!ask.isAnswerable || card == null) {
             Line(closedLine(ask, state, given, clock))
             return@Column
@@ -87,7 +87,7 @@ fun RequestCard(ask: RequestThreadItem, answers: Answers, cardNow: () -> Request
             }
             Unit
         }
-        fun label(option: Option) = if (option.outgoing && card.draft?.replacesMessage != null) "Approve edit" else option.label
+        fun label(option: Option) = card.buttonLabel(option, state, given)
         recommended?.let { Pill(label(it), primary = true, Modifier.fillMaxWidth()) { tap(it) } }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             options.filter { it != recommended }.forEach {

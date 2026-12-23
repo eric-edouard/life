@@ -83,6 +83,26 @@ fun liveLine(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?,
     }
 }
 
+/** Where the draft on `ask` stands: Life's record, else this phone's own send of the very words drawn. */
+fun deliveryOf(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>): DraftDelivery {
+    if (ask.closed?.sent != null) return DraftDelivery.Sent
+    val card = ask.card ?: ask.asked ?: return DraftDelivery.NotSent
+    val isOfThese = given != null && given.cardVersion == card.cardVersion && card.isSend(given)
+    return when {
+        isOfThese && state != null -> DraftDelivery.of(state)
+        ask.isSendUnconfirmed || unsureSends[ask.ref]?.cardVersion == card.cardVersion -> DraftDelivery.MayHaveGone
+        else -> DraftDelivery.NotSent
+    }
+}
+
+/** The word on the button of `option`: a send whose last try surely sent nothing is tried again. */
+fun RequestForOwner.buttonLabel(option: Option, state: ActionState?, given: AnswerRequest?): String = when {
+    !option.outgoing -> option.label
+    state is ActionState.Failed && given != null && given.cardVersion == cardVersion && isSend(given) && DraftDelivery.of(state) == DraftDelivery.NotSent -> "Try again"
+    draft?.replacesMessage != null -> "Approve edit"
+    else -> option.label
+}
+
 /** What a send that stopped partway says, open or closed; null for any other. */
 private fun partLine(state: ActionState?): CardLine? {
     val part = state?.let { DraftDelivery.of(it) } as? DraftDelivery.PartlySent ?: return null

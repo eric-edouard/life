@@ -26,6 +26,14 @@ sealed interface DraftDelivery {
         Sent, MayHaveGone -> false
     }
 
+    /** What TalkBack says message `i` (from 0) is: "sent" only of one its network has. */
+    fun spoken(i: Int): String = when {
+        isDrafted(i) -> "Draft"
+        this == Sent || this is PartlySent -> "Sent"
+        this == MayHaveGone -> "May have gone"
+        else -> "Sending"
+    }
+
     /** A send that ended, in one word: the same on its card and in its notification. */
     val word: String get() = when (this) {
         Sent -> "Sent."

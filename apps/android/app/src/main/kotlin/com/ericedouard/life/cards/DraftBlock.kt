@@ -26,6 +26,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.answers.ChatLine
 import com.ericedouard.life.answers.Draft
+import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.DraftDestination
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.NetworkName
@@ -55,9 +56,10 @@ val DRAWN_DRAFT_FIELDS = setOf(
 )
 
 /** A draft exactly as it would go (the iPhone's `DraftView`): the chat and its last messages, then each message he
- * sends in its own dashed bubble on his side; or a mail's fields and words in one dashed sheet. */
+ * sends in its own dashed bubble on his side; or a mail's fields and words in one dashed sheet. What was handed over, by
+ * `delivery`, loses its dashes. */
 @Composable
-fun DraftBlock(draft: Draft, card: RequestForOwner?, clock: HisClock) {
+fun DraftBlock(draft: Draft, card: RequestForOwner?, clock: HisClock, delivery: DraftDelivery) {
     val brand = Brand.current
     val isGuessed = card?.isRecipientGuessed == true
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -68,13 +70,13 @@ fun DraftBlock(draft: Draft, card: RequestForOwner?, clock: HisClock) {
             listOfNotNull(name, network, draft.people?.let { if (it > 1) "$it people" else "Group" }).joinToString(" · "),
             style = small(brand.muted).copy(fontWeight = FontWeight.SemiBold),
         )
-        if (draft.isMail) MailDraft(draft, isGuessed, card?.draftNote, clock) else ChatDraft(draft, card?.draftNote, clock)
+        if (draft.isMail) MailDraft(draft, isGuessed, card?.draftNote, clock, delivery) else ChatDraft(draft, card?.draftNote, clock, delivery)
         draft.sendBlocked?.let { BasicText(it, style = small(brand.flag)) }
     }
 }
 
 @Composable
-private fun ChatDraft(draft: Draft, note: String?, clock: HisClock) {
+private fun ChatDraft(draft: Draft, note: String?, clock: HisClock, delivery: DraftDelivery) {
     val brand = Brand.current
     for (line in draft.chatLines(clock)) Received(line, clock)
     note?.let { BasicText(it, Modifier.fillMaxWidth(), style = small(brand.muted).copy(textAlign = TextAlign.End)) }
@@ -84,8 +86,8 @@ private fun ChatDraft(draft: Draft, note: String?, clock: HisClock) {
     if (draft.reaction != null) draft.quoted?.let { Quote(draft, it) }
     for (i in 0 until count) {
         Bubble(
-            isMine = true, spoken = if (count > 1) "Draft, message ${i + 1} of $count" else "Draft",
-            Modifier.dashedOutline(brand.muted), copies = words.getOrNull(i).takeIf { draft.sendBlocked != null },
+            isMine = true, spoken = delivery.spoken(i) + if (count > 1) ", message ${i + 1} of $count" else "",
+            look(delivery.isDrafted(i)), copies = words.getOrNull(i).takeIf { draft.sendBlocked != null },
         ) {
             if (i == 0) {
                 draft.subject?.let { BasicText(it, style = heading(brand.ink)) }
@@ -96,11 +98,11 @@ private fun ChatDraft(draft: Draft, note: String?, clock: HisClock) {
             draft.bubbleTranslations.getOrNull(i)?.let { Translation(it) }
         }
     }
-    draft.reaction?.let { BasicText(it, Modifier.semantics { stateDescription = "Draft reaction" }, style = title(brand.ink)) }
+    draft.reaction?.let { BasicText(it, Modifier.semantics { stateDescription = "${delivery.spoken(0)}, reaction" }, style = title(brand.ink)) }
 }
 
 @Composable
-private fun MailDraft(draft: Draft, isGuessed: Boolean, note: String?, clock: HisClock) {
+private fun MailDraft(draft: Draft, isGuessed: Boolean, note: String?, clock: HisClock, delivery: DraftDelivery) {
     val brand = Brand.current
     val sheet = draft.mailSheet(isGuessed) ?: return
     sheet.thread?.let { thread ->
@@ -109,7 +111,7 @@ private fun MailDraft(draft: Draft, isGuessed: Boolean, note: String?, clock: Hi
     }
     note?.let { BasicText(it, style = small(brand.muted)) }
     Column(
-        Modifier.fillMaxWidth().dashedOutline(brand.muted).padding(12.dp).semantics { stateDescription = "Draft" },
+        Modifier.fillMaxWidth().then(look(delivery.isDrafted(0))).padding(12.dp).semantics { stateDescription = delivery.spoken(0) },
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         for (field in sheet.fields) {
@@ -132,6 +134,11 @@ private fun MailDraft(draft: Draft, isGuessed: Boolean, note: String?, clock: Hi
     }
     draft.bubbleTranslations.filterNotNull().forEach { Translation(it) }
 }
+
+/** Dashed while it is a draft, then the look of his own messages above it. */
+@Composable
+private fun look(isDrafted: Boolean): Modifier =
+    if (isDrafted) Modifier.dashedOutline(Brand.current.muted) else Modifier.background(Brand.current.tint, RoundedCornerShape(Brand.control))
 
 /** One of the chat's last messages, on its writer's side. */
 @Composable
