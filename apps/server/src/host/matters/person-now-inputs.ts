@@ -101,11 +101,12 @@ export async function personNowInputNow(
   };
 }
 
-/** Whether his engine can be asked now: installed, signed in (or its key set and in credit), and under its reserve. */
+/** Whether his engine can be asked now: online (offline spends no try), installed, signed in (or its key set and in credit), and under its reserve. */
 async function mayAskEngine() {
-  const { credits, installed, isKeyRefused, keys, signedIn } =
+  const { credits, installed, isKeyRefused, keys, online, signedIn } =
     await readEngineCheck();
   const isReady =
+    online &&
     installed &&
     signedIn &&
     isKeyRefused !== true &&

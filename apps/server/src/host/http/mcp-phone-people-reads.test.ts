@@ -247,7 +247,7 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     const agents = await nowOf(`${ANA}/now`, { agent: "coder", phone: true });
     expect(agents).not.toHaveProperty("personNow");
     expect(agents).not.toHaveProperty("exchangeCounts");
-    expect(agents.situation).toEqual(text.situation);
+    expect(agents.situation).toEqual(phone.situation);
     expect(agents.details).toEqual(homes);
     expectWire(
       "read_people_and_organizations_organization",

@@ -15,6 +15,7 @@ import {
 import { PERSON_NOW_DIR } from "../../memory/pages/person-now-pass";
 import { promptNameNow } from "../../memory/pages/situation-parts";
 import * as peopleReads from "../../memory/people/read-people";
+import * as schedule from "../../memory/runs/schedule";
 import {
   CORRECTIONS,
   EPISODES,
@@ -334,5 +335,30 @@ test("an organization with a project's text alone is written once, and again whe
     for (const spy of spies) {
       spy.mockRestore();
     }
+  }
+});
+
+test("offline asks nothing and spends no try: back online, the page is written at once", async () => {
+  const check = {
+    credits: null,
+    host: "model.test",
+    installed: true,
+    keys: [],
+    online: false,
+    signedIn: true,
+  };
+  const engine = spyOn(models, "readEngineCheck").mockResolvedValue(check);
+  const headroom = spyOn(schedule, "readHeadroom").mockResolvedValue("spare");
+  try {
+    for (let i = 0; i < 3; i += 1) {
+      await writePersonNowPages();
+    }
+    expect(ask).not.toHaveBeenCalled();
+    engine.mockResolvedValue({ ...check, online: true });
+    await writePersonNowPages();
+    expect((await served()).personNow?.headline).toBe("The stall opens");
+  } finally {
+    engine.mockRestore();
+    headroom.mockRestore();
   }
 });
