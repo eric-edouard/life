@@ -68,7 +68,8 @@ class LifeAPI(private val client: MCPClient, val pairingId: String) {
     }
 
     companion object {
-        val json = Json { ignoreUnknownKeys = true }
+        /** A null where a default stands reads as the default: one never drops a whole card. */
+        val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
         fun parseThread(text: String): ThreadPage = failingAsLifeError {
             val root = json.parseToJsonElement(text).jsonObject
@@ -113,6 +114,13 @@ sealed interface ThreadItem {
         @SerialName("requestForOwner") val card: RequestForOwner? = null,
     ) : ThreadItem {
         val isAnswerable: Boolean get() = state == "needs_you" && isOpen != false && card != null
+
+        /** He answered it with its send, and Life never saw it go: said on the card wherever and whenever he looks. Words
+         * beside the option go to the asker and send nothing. */
+        val isSendUnconfirmed: Boolean
+            get() = isOpen == false && card?.sent == null && card?.answer?.let { given ->
+                given.note.isNullOrBlank() && card.options.any { it.outgoing && it.id in given.options }
+            } == true
     }
 }
 
@@ -125,13 +133,30 @@ sealed interface ThreadItem {
     @SerialName("draft") private val draftFields: JsonObject? = null,
     val options: List<OwnerAnswerOption> = emptyList(),
     val recommended: String? = null,
+    /** He may pick several and send them together: not drawn here yet, so only its plain no is one tap. */
+    val multiSelect: Boolean = false,
+    /** Who the draft goes to is Life's guess, asked beside it: its send waits for the iPhone or the Mac. */
+    val confirm: List<JsonElement> = emptyList(),
+    /** What he answered, and whether its send went: on a closed card. */
+    val answer: Given? = null,
+    val sent: JsonObject? = null,
 ) {
+    @Serializable data class Given(val options: List<String> = emptyList(), val note: String? = null)
+
     val draft: Draft? get() = draftFields?.let(Draft::of)
 
     /** The answers he can give here with one tap. An outgoing one (it sends the draft) only when this phone shows the
      * draft whole: Life sends only a draft exactly as he saw it. */
     val oneTapOptions: List<OwnerAnswerOption>
-        get() = options.filter { it.isOneTap && (!it.outgoing || draft?.isShownWhole != false) }
+        get() = options.filter { it.isOneTap && (!it.outgoing || canSendHere) && (!multiSelect || it.plainNo) }
+
+    /** Whether the draft is shown whole and to someone Life knows. */
+    val canSendHere: Boolean get() = draft?.isShownWhole != false && confirm.isEmpty()
+
+    /** The answer drawn full width: Life's pick, or the first when it has none. A pick this phone cannot offer leaves
+     * none, so no other answer takes its place. */
+    val primaryOption: OwnerAnswerOption?
+        get() = oneTapOptions.let { all -> if (recommended == null) all.firstOrNull() else all.firstOrNull { it.id == recommended } }
 }
 
 /**
@@ -207,26 +232,41 @@ data class Draft(
     val unlocksHost: Boolean = false,
     val showsComputer: Boolean = false,
     val adds: Boolean = false,
+    val plainNo: Boolean = false,
 ) {
     val isOneTap: Boolean
         get() = (takes == null || takes is JsonNull) &&
             !signsIn && !verifiesOwner && !unlocksHost && !showsComputer && !adds
 }
 
-/** `answer_request_for_owner`'s answer, as far as the phone says it: whether a send surely went, and if not, why
+/** `answer_request_for_owner`'s answer, as far as the phone says it: what did not go as he asked, and why
  * (`LifeActions.ending`, the iPhone's). Only `sent` is a send that went; a state this app does not know may have gone. */
-@Serializable data class AnswerResult(val ref: String, val send: Send? = null, val stopped: Stopped? = null) {
+@Serializable data class AnswerResult(
+    val ref: String,
+    val send: Send? = null,
+    val doneSeen: DoneSeen? = null,
+    val changed: Changed? = null,
+    val start: Start? = null,
+) {
     @Serializable data class Send(val state: String, val reason: String? = null)
 
-    /** A run of bubbles stopped after `sent` of `of`. With a `remainder` the rest surely did not go, and Life asks a new
-     * card for it; without, the next may have gone. */
-    @Serializable data class Stopped(val sent: Int, val of: Int, val why: String, val remainder: String? = null)
+    /** What Life saw when it looked for the step he says is done. */
+    @Serializable data class DoneSeen(val state: String? = null, val line: String? = null)
+
+    @Serializable data class Changed(val ended: Ended? = null)
+
+    @Serializable data class Ended(val error: String? = null)
+
+    @Serializable data class Start(val state: String? = null)
 
     val failure: String?
-        get() = stopped?.let {
-            val went = "${it.sent} of ${it.of} sent."
-            if (it.remainder != null) "$went Not sent: ${it.why}" else "$went The next may have gone (${it.why})."
-        } ?: send?.let {
+        get() = sendFailure
+            ?: doneSeen?.takeIf { it.state != "seen" }?.line
+            ?: changed?.ended?.error
+            ?: "Life has your answer, but the work did not start.".takeIf { start?.state == "not_started" }
+
+    private val sendFailure: String?
+        get() = send?.let {
             val reason = it.reason?.trim()?.ifEmpty { null }
             when (it.state) {
                 "sent" -> null

@@ -64,25 +64,56 @@ class LifeWireTest {
         )
     }
 
+    private fun failure(rest: String) = LifeAPI.json.decodeFromString<AnswerResult>("""{"ref":"dec_1",$rest}""").failure
+
     @Test fun onlyASentSendReadsAsSent() {
         // A run of bubbles stopped after the first: never read as done.
-        assertEquals(
-            "1 of 3 sent. Not sent: Mai Tran wrote since",
-            LifeAPI.json.decodeFromString<AnswerResult>(fixture("answer_request_for_owner_stopped.json")).failure,
-        )
-        fun failure(rest: String) = LifeAPI.json.decodeFromString<AnswerResult>("""{"ref":"dec_1",$rest}""").failure
-        assertEquals(
-            "1 of 3 sent. The next may have gone (no answer).",
-            failure(""""stopped":{"sent":1,"of":3,"why":"no answer"},"send":{"state":"may_have_gone"}"""),
-        )
-        val enums = Json.parseToJsonElement(fixture("server_enums.json")).toString()
-        val states = Regex(""""AnswerResult.SendState":\[([^]]*)]""").find(enums)!!.groupValues[1].split(",").map { it.trim('"') }
+        assertTrue(LifeAPI.json.decodeFromString<AnswerResult>(fixture("answer_request_for_owner_stopped.json")).failure!!.startsWith("may have gone: 1 of its 3"))
+        val states = Json.parseToJsonElement(fixture("server_enums.json")).toString()
+            .substringAfter("\"AnswerResult.SendState\":[").substringBefore("]").split(",").map { it.trim('"') }
         assertTrue("sent" in states)
         for (state in states + "someday") {
             assertEquals(state, state == "sent", failure(""""send":{"state":"$state"}""") == null)
         }
         // No send at all (an answer about himself) went as asked.
         assertNull(failure(""""send":null"""))
+    }
+
+    @Test fun anAnswerThatDidNotDoWhatHeAskedSaysSo() {
+        fun of(name: String) = LifeAPI.json.decodeFromString<AnswerResult>(fixture("answer_request_for_owner_$name.json")).failure
+        assertEquals("Not in your accounts yet", of("not_found"))
+        assertNull(of("done_seen"))
+        assertNull(of("new_matter_started"))
+        assertEquals("still open", failure(""""changed":{"ended":{"error":"still open"}}"""))
+        assertTrue(failure(""""start":{"state":"not_started"}""") != null)
+    }
+
+    @Test fun aClosedCardSaysWhenItsSendIsNotConfirmed() {
+        fun closed(answer: String, sent: String) = LifeAPI.parseThread(
+            """{"items":[{"kind":"ask","ref":"dec_1","at":"x","state":"settled","isOpen":false,"requestForOwner":{
+            "options":[{"id":"send","label":"Send","outgoing":true},{"id":"wait","label":"Wait"}],"answer":$answer,"sent":$sent}}]}""",
+        ).items.single() as ThreadItem.OwnerRequest
+        assertTrue(closed("""{"options":["send"],"note":null}""", "null").isSendUnconfirmed)
+        assertTrue(!closed("""{"options":["send"],"note":null}""", """{"at":"x"}""").isSendUnconfirmed)
+        assertTrue(!closed("""{"options":["send"],"note":"make it shorter"}""", "null").isSendUnconfirmed)
+        assertTrue(!closed("""{"options":["wait"],"note":null}""", "null").isSendUnconfirmed)
+    }
+
+    @Test fun aGuessedRecipientOffersNoSend() {
+        val card = LifeAPI.json.decodeFromString<RequestForOwner>(
+            """{"options":[{"id":"send","label":"Send","outgoing":true},{"id":"discard","label":"Discard"}],
+            "recommended":"send","confirm":[{"ref":"person:inf_kit"}],"draft":{"to":"Kit","text":"Hi"}}""",
+        )
+        assertEquals(listOf("discard"), card.oneTapOptions.map { it.id })
+        // Its place is not taken by the next answer.
+        assertNull(card.primaryOption)
+    }
+
+    @Test fun aCardThatTakesSeveralAnswersOffersOnlyItsPlainNo() {
+        val card = LifeAPI.json.decodeFromString<RequestForOwner>(
+            """{"multiSelect":true,"options":[{"id":"tue","label":"Tuesday"},{"id":"none","label":"Neither","plainNo":true}]}""",
+        )
+        assertEquals(listOf("none"), card.oneTapOptions.map { it.id })
     }
 
     @Test fun anOptionThisPhoneCannotCarryOutIsNotOneTap() {

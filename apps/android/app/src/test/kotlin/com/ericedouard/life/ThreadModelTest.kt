@@ -63,18 +63,26 @@ class ThreadModelTest {
         )
     }
 
-    @Test fun aSendThatStoppedPartWayIsSaidAfterTheCardIsAnswered() {
+    /** Life may have run a call that got no answer: only a call that never left reads as not reached. */
+    @Test fun aCallThatWentAndGotNoAnswerMayHaveGone() {
+        life.mcp = { exchange, _ -> exchange.close() }
         lateinit var model: ThreadModel
-        life.answer = { tool -> fixture(if (tool == "answer_request_for_owner") "answer_request_for_owner_stopped.json" else "read_life_conversation_answered.json") }
         runBlocking {
             model = ThreadModel(api, store, this)
-            model.answer("dec_000000000001", "0000000000000001", "send")
+            model.answer("dec_000000000001", "v1", "send")
         }
-        assertNotNull(model.page)
-        assertEquals(
-            ThreadModel.Answering.Failed("1 of 3 sent. Not sent: Mai Tran wrote since"),
-            model.answering["dec_000000000001"],
-        )
+        val said = (model.answering["dec_000000000001"] as ThreadModel.Answering.Failed).reason
+        assertTrue(said, said.startsWith("May have gone."))
+    }
+
+    @Test fun aCardThatChangedIsAnsweredUnderANewKey() {
+        life.mcp = { exchange, _ -> exchange.answer(502) }
+        for (version in listOf("v1", "v1", "v2")) {
+            runBlocking { ThreadModel(api, store, this).answer("dec_000000000001", version, "send") }
+        }
+        val (first, again, changed) = answerKeys()
+        assertEquals(first, again)
+        assertTrue(first != changed)
     }
 
     @Test fun pairingAgainDropsWhatTheLastPairingHad() {

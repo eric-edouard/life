@@ -140,16 +140,18 @@ class ThreadModel(private val api: () -> LifeAPI?, private val keys: AnswerKeys,
     fun answer(ref: String, cardVersion: String?, option: String) {
         val api = current() ?: return
         if (answering[ref] == Answering.Sending) return
-        val key = keys.keyOf(api.pairingId, ref, option)
+        // A card that changed is another answer: its key never brings back what became of the last one.
+        val tap = "$option/$cardVersion"
+        val key = keys.keyOf(api.pairingId, ref, tap)
         answering[ref] = Answering.Sending
         scope.launch {
             val outcome = try {
                 val failure = api.answerRequestForOwner(ref, cardVersion, option, key).failure
-                keys.forget(api.pairingId, ref, option)
+                keys.forget(api.pairingId, ref, tap)
                 failure
             } catch (e: LifeError) {
                 // Not answered for sure: its key is kept, so trying again cannot answer twice.
-                if (e is LifeError.StreamDropped) "May have gone. ${e.reason}" else e.reason
+                if (e is LifeError.StreamDropped || e is LifeError.Failed) "May have gone. ${e.reason}" else e.reason
             }
             if (!holds(api)) return@launch
             if (outcome == null) answering.remove(ref) else answering[ref] = Answering.Failed(outcome)
@@ -269,23 +271,27 @@ private fun RequestCard(ask: ThreadItem.OwnerRequest, answering: ThreadModel.Ans
         card?.question?.takeIf { it != card.title }?.let { BasicText(it, style = body(brand.ink)) }
         card?.context?.let { BasicText(it, style = body(brand.muted)) }
         card?.draft?.let { DraftBlock(it) }
-        // Said before the card's state: a send that may have gone leaves the card answered, and he must still see it.
+        if (!ask.isAnswerable || card == null) {
+            // From Life's own record, never this phone's last try: he may have sent it since from another device.
+            if (ask.isSendUnconfirmed) {
+                BasicText("Not confirmed as sent. Check the chat.", style = small(brand.flag))
+            } else {
+                BasicText(stateWords(ask.state), style = small(brand.muted))
+            }
+            return@Column
+        }
         when (answering) {
             ThreadModel.Answering.Sending -> BasicText("Sending…", style = small(brand.muted))
             is ThreadModel.Answering.Failed -> BasicText(answering.reason, style = small(brand.flag))
             null -> {}
         }
-        if (!ask.isAnswerable || card == null) {
-            BasicText(stateWords(ask.state), style = small(brand.muted))
-            return@Column
-        }
-        if (card.draft?.isShownWhole == false) {
+        if (!card.canSendHere) {
             BasicText("Review and send on iPhone or Mac", style = small(brand.muted))
         } else if (card.options.size > card.oneTapOptions.size) {
             BasicText("More answers on your iPhone or Mac", style = small(brand.muted))
         }
         val options = card.oneTapOptions
-        val recommended = options.firstOrNull { it.id == card.recommended } ?: options.firstOrNull()
+        val recommended = card.primaryOption
         recommended?.let { Pill(it.label, primary = true, Modifier.fillMaxWidth()) { answer(it.id) } }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             options.filter { it != recommended }.forEach {
