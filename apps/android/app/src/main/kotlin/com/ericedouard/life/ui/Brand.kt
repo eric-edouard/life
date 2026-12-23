@@ -17,6 +17,8 @@ import androidx.compose.ui.unit.dp
 class Brand(dark: Boolean) {
     val page = Color(if (dark) 0xFF000000 else 0xFFF3F4F5)
     val card = Color(if (dark) 0xFF0B0C0E else 0xFFE8E9EB)
+    /** A small sheet over the page, lifted so its edge shows. */
+    val raised = Color(if (dark) 0xFF1A1C20 else 0xFFF3F4F5)
     val ink = Color(if (dark) 0xFFFFF8EA else 0xFF0D0E11)
     val muted = Color(if (dark) 0xFF8A867E else 0xFF57544F)
     val flag = Color(if (dark) 0xFFF0896F else 0xFFB3412B)
