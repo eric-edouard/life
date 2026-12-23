@@ -112,7 +112,6 @@ const lifeOf = () => ({
   turns: {
     candidates: [] as ReturnType<typeof turnOf>[],
     checking: 0,
-    isKeptHere: true as boolean | undefined,
     notice: null as { id: OwnerVoiceNoticeId; line?: string } | null,
     state: "needed",
     unavailable: [],
@@ -185,10 +184,12 @@ inChrome(
     await title(WORDS.listen.title);
     await page.getByText(WORDS.sentence).waitFor();
     await page
-      .getByText(
-        "It can take a minute to reach this PC. Your voice stays on it."
-      )
+      .getByText("It can take a minute to reach this PC.", { exact: true })
       .waitFor();
+    // The cloud may transcribe it, and a backup holds its audio.
+    expect(await page.locator("#body").innerText()).not.toMatch(
+      /stays on|leaves/u
+    );
     expect(await page.locator("#go").isVisible()).toBe(false);
     expect(await page.locator("#back").isVisible()).toBe(true);
     await captureOf(page, "1-listen");
@@ -234,25 +235,6 @@ inChrome(
     await title("You’re connected");
     expect(errors).toEqual([]);
     await page.close();
-  }
-);
-
-inChrome(
-  "teach-voice-stays-here: with audio sent to the cloud, or the choice unread, the page never says his voice stays here",
-  async (b) => {
-    for (const isKeptHere of [false, undefined]) {
-      const life = lifeOf();
-      life.turns.isKeptHere = isKeptHere;
-      const { count, page } = await open(b, "voice", life);
-      await page
-        .getByText("It can take a minute to reach this PC.", { exact: true })
-        .waitFor();
-      await page.waitForTimeout(3500);
-      expect(count("owner-turns")).toBeGreaterThan(0);
-      expect(await page.getByText(WORDS.listen.privacy).count()).toBe(0);
-      await captureOf(page, "1-listen-cloud");
-      await page.close();
-    }
   }
 );
 

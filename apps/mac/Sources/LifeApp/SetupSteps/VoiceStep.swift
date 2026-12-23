@@ -45,12 +45,7 @@ struct VoiceStep: View {
                     .foregroundStyle(Brand.muted)
                 }
             }
-            if notice == nil {
-                Part(at: 4) {
-                    let wait = onThisMac(words.listen.wait)
-                    if voice.isKeptHere { PrivacyLine("\(wait) \(words.listen.privacy)") } else { hint(wait) }
-                }
-            }
+            if notice == nil { Part(at: 4) { hint(onThisMac(words.listen.wait)) } }
         }
     }
 
