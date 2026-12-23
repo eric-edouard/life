@@ -48,8 +48,8 @@ struct DayPendantPage: View {
             holdsPairing: capture.omiUpdate.holdsPairing, hasActiveUpdate: capture.omiUpdate.isActiveAtSetup)
     }
 
-    /// A finished update stays told until the pendant is back: paired then, setup goes on.
-    private var isConnected: Bool { isLit && (!capture.omiUpdate.isActiveAtSetup || pairing == .paired) }
+    /// This phone knows the pendant and no update holds it: setup goes on, even if its link drops now.
+    private var isConnected: Bool { isLit && !capture.omiUpdate.holdsPairing }
 
     var body: some View {
         DaySwap(id: isPicking, value: isPicking) { isPicking in

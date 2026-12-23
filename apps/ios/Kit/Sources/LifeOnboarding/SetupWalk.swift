@@ -38,8 +38,15 @@ public struct SetupWalk: Equatable, Sendable {
         (self.hasPendantHere, self.hasNoPendant) = (hasPendantHere, hasNoPendant)
     }
 
-    /// The walk ends only once the computer has answered: a slow first read must not end setup without its steps.
-    public var canEnd: Bool { list != .unread }
+    /// The walk ends only once the computer has answered with all it was asked: the list may be the one this phone kept,
+    /// and without the apps the chats page would be passed over for good.
+    public var canEnd: Bool {
+        switch list {
+        case .unread: false
+        case .older: true
+        case .steps: integrations != nil
+        }
+    }
 
     public func standing(_ page: SetupPage) -> Standing {
         switch page {

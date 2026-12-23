@@ -22,6 +22,8 @@ private struct DayPart: ViewModifier {
 
     func body(content: Content) -> some View {
         content.stageElement(isPresented: presence.isShown, order: order, direction: presence.direction)
+            // On its way out it takes no tap: a second one would act on the page before.
+            .allowsHitTesting(presence.isShown)
     }
 }
 

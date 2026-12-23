@@ -11,7 +11,7 @@ extension OnboardingStore {
             case let view?: view.setupSteps.map { .steps($0) } ?? .older
             }
         // The thread asks the interview once setup is over.
-        var phone = setupFacts
+        var phone = setupFacts(countingLeft: true)
         phone["interview"] = nil
         return SetupWalk(
             list: list, integrations: life.integrations.value?.all, phone: phone,
@@ -37,7 +37,14 @@ extension OnboardingStore {
     }
 
     /// The pages he left for later: not asked again in the walk, still offered at its end.
-    var later: Set<SetupPage> { Set((record.laterPages ?? []).compactMap(SetupPage.init)) }
+    /// A "Not now" from the setup before this one counts.
+    var later: Set<SetupPage> {
+        let left: [(PhoneAccess, SetupPage)] = [
+            (.health, .health), (.notifications, .notifications), (.location, .place),
+        ]
+        return Set((record.laterPages ?? []).compactMap(SetupPage.init))
+            .union(left.filter { record.skippedAccesses.contains($0.0) }.map(\.1))
+    }
 
     /// Where to come back to, when the app closes here.
     func stands(on page: SetupPage?) { change { $0.page = page?.rawValue } }

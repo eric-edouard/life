@@ -56,11 +56,10 @@ struct OnboardingFlowView: View {
         }
         // A sheet of his closed: what he did there counts now.
         .onChange(of: door.shown.isEmpty) { _, isEmpty in if isEmpty { reread() } }
-        // Its pairing was taken away at the computer: setup starts from the code again.
+        // Its pairing was taken away at the computer: setup starts from the code again (`resume` sees to its own).
         .onChange(of: life.isPaired) { _, isPaired in
-            guard !isPaired, flow.stage != .pair else { return }
-            (visited, showsIntro, isFromDay) = ([], false, false)
-            flow.transition(to: .pair, direction: -1)
+            guard !isPaired, !isResuming else { return }
+            flow.transition(to: .pair, direction: -1) { (visited, showsIntro, isFromDay) = ([], false, false) }
         }
         .onChange(of: flow.stage) { onboarding.reporter.shown(flow.stage) }
         .onDisappear {
@@ -149,7 +148,8 @@ struct OnboardingFlowView: View {
             ComputerMomentPage(
                 words: .init(
                     title: "Keep a spare copy", lead: "It’s locked on your computer first.\nOnly you can open it.",
-                    done: "Backup is on", doneLead: "The first copy is made tonight."),
+                    done: "Backup is on",
+                    doneLead: "The first copy is made tonight.\nSave the recovery key your computer shows."),
                 step: "backup", isLit: isLit, leave: leave
             ) { BackupPicture(isOn: $0) }
         case .past: PastPage(isLit: isLit, leave: leave)
@@ -209,7 +209,9 @@ struct OnboardingFlowView: View {
         for _ in 0..<20 where !onboarding.canPlaceWalk {
             do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
         }
-        if onboarding.walk.standing(page) == .open, !onboarding.later.contains(page) {
+        if !life.isPaired {
+            flow.reset(to: .pair)
+        } else if onboarding.walk.standing(page) == .open, !onboarding.later.contains(page) {
             visited = [page]
             flow.reset(to: .page(page))
         } else {

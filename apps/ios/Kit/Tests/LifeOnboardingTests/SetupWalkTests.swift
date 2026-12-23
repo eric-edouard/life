@@ -141,7 +141,9 @@ struct SetupWalkTests {
         #expect(open(unread) == [.health])
         #expect(!unread.canEnd)
         #expect(SetupWalk(list: .older, phone: facts, hasPendantHere: true).canEnd)
-        #expect(SetupWalk(list: .steps([]), phone: facts, hasPendantHere: true).canEnd)
+        // The list was kept from last time, the apps weren't: the computer hasn't answered yet.
+        #expect(!SetupWalk(list: .steps([]), phone: facts, hasPendantHere: true).canEnd)
+        #expect(SetupWalk(list: .steps([]), integrations: [], phone: facts, hasPendantHere: true).canEnd)
     }
 
     @Test func theNextPageIsTheNextOfTheDayAndLaterIsNotAskedAgain() throws {
