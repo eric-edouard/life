@@ -207,6 +207,23 @@ class SettingTest {
         assertEquals(texts(), sources.withOption(sources.value, "c", isOn = false))
     }
 
+    /** The sources hidden from memory: a value that starts as nothing, by the iPhone's `HiddenSourcesTests`. */
+    @Test fun hiddenSourcesReadAndChange() {
+        val hidden = wireSettings().setting(SettingsMap.HIDDEN_SOURCES)!!
+        assertEquals(JsonNull, hidden.value)
+        val two = hidden.value.with(text("gmail"), isIn = true).with(text("whatsapp"), isIn = true)
+        assertEquals(texts("gmail", "whatsapp"), two)
+        assertEquals(texts("whatsapp"), two.with(text("gmail"), isIn = false))
+        assertEquals("one already there is not added twice", 2, two.with(text("gmail"), isIn = true).items.size)
+        assertEquals(listOf("whatsapp"), json("""["whatsapp",1]""").items.mapNotNull { it.text })
+        assertTrue("hiding one asks first", hidden.needsConfirm(two))
+    }
+
+    @Test fun aRecordChangesOnePartAlone() {
+        val held = JsonNull.with("a", text("one")).with("b", text("two"))
+        assertEquals(json("""{"b":"two"}"""), held.with("a", null))
+    }
+
     @Test fun aSettingIsFoundByItsOldNames() {
         val setting = settingOf("""{"key":"autoAdd","label":"Add by itself","section":"todosAndCalendar","value":false,"isChanged":false}""")
         assertEquals("New to-dos", setting.label)
