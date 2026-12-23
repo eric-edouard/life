@@ -13,20 +13,21 @@ struct WorkingLine: View {
 
     @Environment(CaptureStore.self) private var capture
     @Environment(SyncStore.self) private var sync
+    @Environment(PlaybackStore.self) private var playback
 
-    /// A dictation or a paused pendant: his words would go to no ask.
+    /// A dictation, a recording played out loud or a paused pendant: his words would go to no ask.
     private var isDeaf: Bool {
         switch capture.status.recording {
         case .paused, .pauseRequested: true
-        default: sync.isDictating
+        default: sync.isDictating || playback.isHeardByPendant
         }
     }
 
     var body: some View {
         if thread.isHeyLifeRow(entry) {
-            HearingLine(
-                line: line, isOn: !isDeaf && thread.isStillListening(on: entry),
-                level: thread.stillListeningLevel)
+            let isOn = !isDeaf && thread.isStillListening(on: entry)
+            // Off, the bars rest: nothing unseen animates.
+            HearingLine(line: line, isOn: isOn, level: isOn ? thread.stillListeningLevel : nil)
         } else {
             line
         }

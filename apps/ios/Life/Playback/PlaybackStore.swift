@@ -45,7 +45,9 @@ final class PlaybackStore {
     /// Fires when the clip reaches its `forwardPlaybackEndTime` or the file's end.
     @ObservationIgnored private var itemEnd: NSObjectProtocol?
     /// Playing out loud, the Pendant hears it: the span is kept from transcription (`PlaybackQuiet`).
-    @ObservationIgnored private var quiet = PlaybackQuiet()
+    private var quiet = PlaybackQuiet()
+    /// The Pendant hears this phone's sound now, so what it hears goes to no ask.
+    var isHeardByPendant: Bool { quiet.openedAt != nil }
     @ObservationIgnored private var outLoud = PlaybackStore.routeIsOutLoud()
     /// Stores the spans one after another, so a stale guess never lands after the span's end.
     @ObservationIgnored private var quietSaves: Task<Bool, Never>?

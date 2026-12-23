@@ -81,7 +81,7 @@ final class DictationCapture {
             opened: opened, cap: cap, ended: ended)
         try await library.setQuiet(
             .dictation, capture.stretch(until: start.advanced(by: capMillis)), open: true)
-        sync?.isDictating = true
+        sync?.dictation = ObjectIdentifier(capture)
         do {
             try Task.checkCancellation()
             guard ContinuousClock.now < opened + cap else { throw Failure.tooLate }
@@ -200,7 +200,7 @@ final class DictationCapture {
 
     private func close() async throws -> Data {
         deadline?.cancel()
-        defer { sync?.isDictating = false }
+        defer { if sync?.dictation == ObjectIdentifier(self) { sync?.dictation = nil } }
         let heard: Result<Data, any Error>
         do { heard = .success(try await mic.stop()) } catch { heard = .failure(error) }
         lease.map(AudioSessionOwner.shared.release)

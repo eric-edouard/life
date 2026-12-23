@@ -952,6 +952,23 @@ func aSendSaysWhetherItsRequestClosed(turnedAway: Bool, byTap: Bool) async throw
     world.letGo()
 }
 
+/// A cough after his request: no words, no news. The window still closes on time, once.
+@MainActor @Test func aSoundWithNoWordsStillLetsTheWindowCloseOnTime() throws {
+    let world = StillListening()
+    try world.send()
+    world.time = t0.addingTimeInterval(6)
+    world.thread.heardLevel(0.8, at: world.time)
+    world.time = t0.addingTimeInterval(7.5)
+    world.thread.speechEnded(wakeStart: t0, at: world.time)
+    var asks = world.thread.heyLife
+    let until = try #require(asks.shown?.joinsUntil)
+    #expect(world.isShown && asks.shown?.phase == .transcribing && asks.nextChange == until)
+    asks.advance(to: until)
+    #expect(asks.shown?.acceptsContinuation == false)
+    #expect(asks.nextChange == until.addingTimeInterval(HeyLifeState.noNewsAfter))
+    world.letGo()
+}
+
 @MainActor @Test(arguments: ["cancel", "stop", "new wake", "pendant lost", "switched off"])
 func itGoesAtOnce(on event: String) async throws {
     let world = StillListening()
