@@ -119,6 +119,7 @@ final class OnboardingStore {
         } else {
             await capture.askBluetooth()
         }
-        await permissions.refresh(noting: life.thread)
+        // The pendant's search starts on this: it never waits for Health.
+        await permissions.refresh(noting: life.thread, waitsForHealth: access == .health)
     }
 }

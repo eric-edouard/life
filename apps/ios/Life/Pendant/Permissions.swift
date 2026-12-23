@@ -61,6 +61,17 @@ final class PermissionsStore {
     }
 
     func refresh() async {
+        await refreshAllButHealth()
+        // Last: Health can take its time to answer, and the others don't wait for it.
+        if AppleHealthReader.isAvailable {
+            do { appleHealth = try await AppleHealthReader.hasAsked() ? .asked : .notAsked } catch { _ = report(error) }
+        } else {
+            appleHealth = .off
+        }
+        hasReadHealth = true
+    }
+
+    private func refreshAllButHealth() async {
         notifications =
             switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
             case .authorized: .allowed
@@ -89,23 +100,17 @@ final class PermissionsStore {
             default: .notAsked
             }
         hasRead = true
-        // Last: Health can take its time to answer, and the others don't wait for it.
-        if AppleHealthReader.isAvailable {
-            do { appleHealth = try await AppleHealthReader.hasAsked() ? .asked : .notAsked } catch { _ = report(error) }
-        } else {
-            appleHealth = .off
-        }
-        hasReadHealth = true
     }
 
     /// Each permission read again, its state noted on the thread for his next words (`LifeThread.noteState`: only a
-    /// change goes).
-    @MainActor func refresh(noting thread: LifeThread) async {
-        await refresh()
-        let states: [(PhoneChange.Key, Status)] = [
+    /// change goes). `waitsForHealth` false: what comes next needs another answer, and Health's can take minutes.
+    @MainActor func refresh(noting thread: LifeThread, waitsForHealth: Bool = true) async {
+        if waitsForHealth { await refresh() } else { await refreshAllButHealth() }
+        var states: [(PhoneChange.Key, Status)] = [
             (.notifications, notifications), (.location, location), (.microphone, microphone),
-            (.bluetooth, bluetooth), (.appleHealth, appleHealth),
+            (.bluetooth, bluetooth),
         ]
+        if hasReadHealth { states.append((.appleHealth, appleHealth)) }
         for (key, status) in states { thread.noteState(key, PhoneAccess.phoneChangeOf(status)) }
     }
 
