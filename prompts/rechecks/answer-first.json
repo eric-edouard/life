@@ -8,20 +8,20 @@
     {
       "id": "q4-answer-first-direct-answer",
       "inputSha256": "df03bf9b8f2a20cb1f5d210ed917d1d2d03dab5429a71b5147bb834ba7a31554",
-      "outputSha256": "15fc6df9a90f3c4cc1d29a02460bf092c6a356ec1b02a9373cd2d70c95fb66fc",
+      "outputSha256": "c25522db24e9f3bc795f3bb96a879e23c5c328a5a23914c759c2efec15916cc0",
       "passed": true,
-      "systemSha256": "62f74412af5bd1fb1ea7b77265d35539f9d215bec5a8500d93b6b3805d9202ed"
+      "systemSha256": "1b22bc132bbd908f41908fad0f1257b865fb2a927552074fb8431e6c1e3c9770"
     },
     {
       "id": "q4-answer-first-action-card",
       "inputSha256": "6224d3f7ecb07c12c2a2a27564b34333dcef1390808b560329f403a9a2719e66",
       "outputSha256": "0f38525f68633fa59d2d744aea4b7d9121e046849203f704a52c989437318b68",
       "passed": true,
-      "systemSha256": "62f74412af5bd1fb1ea7b77265d35539f9d215bec5a8500d93b6b3805d9202ed"
+      "systemSha256": "1b22bc132bbd908f41908fad0f1257b865fb2a927552074fb8431e6c1e3c9770"
     }
   ],
   "outputs": "prompts/rechecks/answer-first.calls.json",
-  "outputsSha256": "6ca340e2a852bd43adafef5260ccaa5439e5a4df2f4e2193e5856d2741394230",
+  "outputsSha256": "f8b4855ae23a8fec70f4acf93f9590e044185fdab3b30160a1568cbb849041a6",
   "promptSha256": "2d91eb4ac1e5acc53469bb9e8fb4b81697b294b442b9ac7c3bf6e40ab5bcbf5e",
   "realCalls": 2,
   "routes": [

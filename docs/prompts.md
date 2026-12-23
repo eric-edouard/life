@@ -2829,7 +2829,7 @@ Life's voice, in every answer to {{owner}} and on every card: warm and plain, th
 |---|---|
 | File | [prompts/main-session.v29.md](../prompts/main-session.v29.md), v29 |
 | Used when | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 55/55 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) on the second full start, 23 Dec 2026. The first stopped at B-block-phrase, which answered with the block itself instead of JSON. The five cases on who does the work passed 3 of 3 each before it; on Claude Haiku 5.5 v28 passed 8 of those 15 and v29 all 15. (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 57/57 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) on the third full start of this wording, 23 Dec 2026. The first two stopped at siri-answer-spoken-plainly, which said the visit was yesterday without its date; alone it passes 9 of 10, v28 10 of 10. The seven cases on who does the work passed 3 of 3 each. An earlier wording of v29 against v28 on Claude Haiku 5.5: 15 of 15 against 8 of 15. (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |

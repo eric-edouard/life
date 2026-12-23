@@ -155,6 +155,28 @@ test("what he deleted or cut is no act: an instruction by its id, a ledger line 
   ]);
 });
 
+// Regression case: handed-context-outlives-a-deletion, in the action log.
+test("a start's act leaves out Life's note for the worker", () => {
+  mkdirSync(dirname(LEDGER), { recursive: true });
+  appendJsonl(LEDGER, LedgerEntry, [
+    action({
+      after: {
+        agent: "agent_service",
+        agentChange: {
+          action: "start",
+          context: "The made-up secret beacon",
+          name: "Pages",
+        },
+        confidence: "high",
+      },
+      kind: "ask",
+    }),
+  ]);
+  const acts = JSON.stringify(readActionLog().acts);
+  expect(acts).toContain("Pages");
+  expect(acts).not.toContain("beacon");
+});
+
 test("his settings, his agents, his corrections and deletions, and his calendar's appointments are acts too", async () => {
   mkdirSync(dirname(LEDGER), { recursive: true });
   await changeSetting(
