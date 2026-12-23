@@ -125,11 +125,13 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
     fun loseTheComputer() = life!!.close()
 
     /** Drawn again between found and tapped, it is found again. */
-    private fun click(what: BySelector, words: String) = repeat(TRIES) {
-        try {
-            return find(what, words).click()
-        } catch (e: StaleObjectException) {
-            if (it == TRIES - 1) throw e
+    private fun click(what: BySelector, words: String) {
+        repeat(TRIES) {
+            try {
+                return find(what, words).click()
+            } catch (e: StaleObjectException) {
+                if (it == TRIES - 1) throw e
+            }
         }
     }
 
