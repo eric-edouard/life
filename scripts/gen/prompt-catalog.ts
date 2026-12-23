@@ -392,6 +392,12 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "People",
     when: "The watcher's `watch.person-now`: at host start and every 5 minutes, only for a page whose shown texts or instructions changed (`writePersonNowPages`, `host/matters/person-now-inputs.ts`).",
   },
+  "person-portrait": {
+    input:
+      "Input: the person's `name`, `material` (their closed `months` with quotes and who wrote each, `story`, `persona` and `daysByYear`), `today`, and `instructions`, the owner's standing instructions that reach a page, when there are any.",
+    subgroup: "People",
+    when: "The watcher's `watch.person-portrait`: at host start and every 5 minutes, only for a person whose months, story, persona, counted days or instructions changed, and only on Claude (`writePersonPortraits`, `host/matters/person-portrait-inputs.ts`).",
+  },
   "photo-description": {
     frame: "local",
     subgroup: "Files and photos",

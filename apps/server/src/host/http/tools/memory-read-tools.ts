@@ -105,7 +105,8 @@ const isPersonNow = (id: string) => {
  * Opens any `fetch` ref with per-request appointment calendar bounds, the server's tool pages among the ask pages. A
  * drawn answer of his Ask Life conversation (`visual:…`) is found for him and his main session alone, as the
  * conversation is (`read_life_conversation`): for any other agent there is none. A person's `now` carries what its page
- * starts with, its counts and a home's city to his phone's app alone (`withPhoneParts`): everyone else reads the text.
+ * starts with, its portrait, its counts and a home's city to his phone's app alone (`withPhoneParts`): everyone else
+ * reads the text.
  */
 const openFetched = async (
   { at, fromTurn, id, limit, until }: z.infer<typeof FetchArgs>,

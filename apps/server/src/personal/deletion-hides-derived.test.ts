@@ -14,6 +14,12 @@ import {
 } from "../memory/communication-styles/communication-style-read";
 import { readCorrections } from "../memory/corrections/corrections";
 import { deleteFromMemory } from "../memory/delete-from-memory";
+import {
+  PERSON_PORTRAIT_DIR,
+  portraitInputOf,
+  readPersonPortrait,
+  writePersonPortrait,
+} from "../memory/pages/person-portrait-pass";
 import { storeReply } from "../memory/people/store-reply";
 import { readDayRecord } from "../memory/reads/read-day";
 import {
@@ -99,6 +105,7 @@ afterEach(() => {
     HISTORIES,
     join(PAGES, "people"),
     PERIOD_CURSORS,
+    PERSON_PORTRAIT_DIR,
     PERSONAS,
     READ_REPLIES,
     UNITS,
@@ -381,6 +388,63 @@ test("a deletion while a month is being read refuses that month: it was read fro
     ask.mockResolvedValue({ quotes: [], summary: "They met." });
     await histories({ ...pending, readAt: new Date("2026-10-27T00:00:00Z") });
     expect(readHistory(HER).months.map((m) => m.month)).toEqual(["2026-09"]);
+  } finally {
+    ask.mockRestore();
+  }
+});
+
+test("any deletion hides every portrait until its material is read again; one whose material holds no less is back with no call", async () => {
+  const material = (summary: string) => ({
+    addOns: ["histories"],
+    months: [{ month: "2026-09", parts: [{ quotes: [], summary }] }],
+  });
+  const about = { name: "Test Ben" };
+  let input = portraitInputOf(material("Ben fixed the van."), [], about);
+  const drawn = {
+    about: {
+      lines: [{ text: "Any van.", title: "Fixes things" }],
+      quote: null,
+      title: "Good with vans",
+    },
+    picture: null,
+    years: [{ from: 2026, text: "The van.", to: 2026 }],
+  };
+  const ask = spyOn(models, "askOnce").mockResolvedValue(drawn);
+  const standing = { addOnsOn: ["histories"] };
+  const shown = () => readPersonPortrait(BEN, standing);
+  const at = (instant: string) => {
+    restoreClock();
+    const clock = spyOn(clocks, "clock").mockReturnValue(new Date(instant));
+    restoreClock = () => {
+      clock.mockRestore();
+    };
+  };
+  const pass = () =>
+    writePersonPortrait({
+      isEveryone: true,
+      mayAsk: () => Promise.resolve(true),
+      readInput: () => Promise.resolve(input),
+      standingOf: () => Promise.resolve(standing),
+      subjects: [BEN],
+    });
+  try {
+    at("2026-10-24T09:00:00.000Z");
+    await pass();
+    expect(shown()).toBeDefined();
+
+    // Ana's message: nothing says Ben's portrait never held it.
+    at(NOW.toISOString());
+    await deleteDay({});
+    expect(shown()).toBeUndefined();
+    at(LATER);
+    await pass();
+    expect(shown()).toBeDefined();
+    expect(ask).toHaveBeenCalledTimes(1);
+
+    // His month told again without the words that went: drawn again.
+    input = portraitInputOf(material("Ben came by."), [], about);
+    await pass();
+    expect(ask).toHaveBeenCalledTimes(2);
   } finally {
     ask.mockRestore();
   }

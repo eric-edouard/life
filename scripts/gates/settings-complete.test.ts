@@ -87,6 +87,7 @@ const MUST_LEAVE = [
   "mail",
   "openrouter.speed",
   "pastCalendar",
+  "portraitEngine",
   "reposFolder",
   "search.semanticModel",
   "sources",

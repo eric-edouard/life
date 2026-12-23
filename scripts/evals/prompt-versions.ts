@@ -180,6 +180,7 @@ const STAGE_RECEIPT_CODE: Record<string, readonly string[]> = {
     ...OWNER_REQUEST_RULES_CODE,
   ],
   "person-now": [],
+  "person-portrait": [],
   "send-guard-t3-refusal": [
     "apps/server/src/agent-service/runtimes/send-guard.ts",
   ],

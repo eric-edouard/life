@@ -27,12 +27,12 @@ import {
 } from "../../memory/people/exchange-counts";
 import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
-import { readHeadroom } from "../../memory/runs/schedule";
+import { mayAskEngine } from "../../memory/runs/schedule";
 import { dayNow } from "../../memory/time/zone-store";
-import { readEngineCheck } from "../../models/llm";
 import { situationReadingsNow } from "../../personal/personal-add-ons";
 import { SituationPart } from "../../records/situation";
 import { readMatterRowsNow } from "./matter-rows";
+import { readPersonPortraitNow } from "./person-portrait-inputs";
 
 // The person now's edge (`memory/pages/person-now-pass.ts`): the one function that says what a page's top is written
 // from, the pass over everyone, and what his phone's read of a person carries beside the text.
@@ -99,20 +99,6 @@ export async function personNowInputNow(
       ...projects,
     ],
   };
-}
-
-/** Whether his engine can be asked now: online (offline spends no try), installed, signed in (or its key set and in credit), and under its reserve. */
-async function mayAskEngine() {
-  const { credits, installed, isKeyRefused, keys, online, signedIn } =
-    await readEngineCheck();
-  const isReady =
-    online &&
-    installed &&
-    signedIn &&
-    isKeyRefused !== true &&
-    keys.every((k) => k.set || k.optional === true) &&
-    (credits === null || credits > 0);
-  return isReady && (await readHeadroom()) !== "over";
 }
 
 /**
@@ -189,14 +175,14 @@ async function withCities({
   );
   return details.map((d) => {
     const city = d.kind === "home" ? cities.get(d.text) : undefined;
-    return city ? { ...d, city } : d;
+    return city === undefined ? d : { ...d, city };
   });
 }
 
 /**
- * A person's `now` as his phone's app gets it: with their `personNow`, the days they wrote (`exchangeCounts`) and each
- * home's `city` beside it, added once its lists are fitted, so they take none of their room. Any other read is given
- * back as it is.
+ * A person's `now` as his phone's app gets it: with their `personNow`, their `portrait`, the days they wrote
+ * (`exchangeCounts`) and each home's `city` beside it, added once its lists are fitted, so they take none of their room.
+ * Any other read is given back as it is.
  */
 export async function withPhoneParts(read: string | Record<string, unknown>) {
   const now = PersonRead.safeParse(read);
@@ -207,10 +193,12 @@ export async function withPhoneParts(read: string | Record<string, unknown>) {
   const exchangeCounts = exchangeYearsOf(
     readExchangeCounts()?.people[now.data.ref] ?? []
   );
+  const portrait = await readPersonPortraitNow(now.data.ref);
   return {
     ...read,
     details: await withCities(now.data),
     ...(exchangeCounts ? { exchangeCounts } : {}),
     ...(personNow ? { personNow } : {}),
+    ...(portrait ? { portrait } : {}),
   };
 }

@@ -42,7 +42,7 @@ Host's own rebuildable state, also never exported: `chat-files/`, a chat file's 
 its next pass starts fresh, his app rereading once.
 `chat-leases.json` (the chats his phone has open now, 60 s leases, `host/messaging/chat-leases.ts`): deleted, his
 phone's next read takes them again.
-`visuals/` (`visuals/asks/<id>.json`, `visuals/matters/<id>.json` and `visuals/people/<id>.json`, host-local request & matter visuals and the tops of people's pages, `core/paths.ts`): deleted, `watch` regenerates them: a request as it is written and at startup, a matter at startup and after arrivals; a person's (the person now, `writePersonNowPages`) at startup and every 5 minutes.
+`visuals/` (`visuals/asks/<id>.json`, `visuals/matters/<id>.json`, `visuals/people/<id>.json` and `visuals/portraits/<id>.json`, host-local request & matter visuals, the tops of people's pages and their portraits, `core/paths.ts`): deleted, `watch` regenerates them: a request as it is written and at startup, a matter at startup and after arrivals; a person's (the person now, `writePersonNowPages`, and the portrait, `writePersonPortraits`, on Claude alone) at startup and every 5 minutes.
 
 A derived store reset preserves Life-local columns and gates new judgments until caught up; display reads keep stored output available, never create/reset an off source, and never fail a night on refolding.
 

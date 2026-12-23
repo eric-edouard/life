@@ -48,11 +48,13 @@ const fileOf = (ref: string) =>
 
 let shown = new Map<string, PersonNowInput | Error>();
 let mayAsk = () => Promise.resolve(true);
+let onRead = () => {};
 const pass = (isEveryone = true) =>
   writePersonNow({
     isEveryone,
     mayAsk: () => mayAsk(),
     readInput: (ref) => {
+      onRead();
       const input = shown.get(ref);
       return input instanceof Error
         ? Promise.reject(input)
@@ -65,6 +67,7 @@ let ask = spyOn(models, "askOnce");
 beforeEach(() => {
   shown = new Map([[ANA, inputOf(TEXT)]]);
   mayAsk = () => Promise.resolve(true);
+  onRead = () => {};
   ask = spyOn(models, "askOnce").mockResolvedValue(said());
 });
 afterEach(() => {
@@ -249,9 +252,9 @@ test("signed out or over the reserve asks nothing, stops the pass and leaves no 
   // Signed out while the first calls run: those fail, no later one starts, none is a try used.
   let isSignedIn = true;
   mayAsk = () => Promise.resolve(isSignedIn);
-  ask.mockImplementation(() => {
+  ask.mockImplementation((): Promise<never> => {
     isSignedIn = false;
-    return Promise.reject<never>(new Error("signed out"));
+    return Promise.reject(new Error("signed out"));
   });
   expect(await pass()).toEqual({ failed: 0, written: 0 });
   expect(ask.mock.calls.length).toBeLessThanOrEqual(2);
@@ -260,6 +263,62 @@ test("signed out or over the reserve asks nothing, stops the pass and leaves no 
   isSignedIn = true;
   ask.mockResolvedValue(said({ text: "All is well." }));
   expect(await pass()).toEqual({ failed: 0, written: 6 });
+});
+
+test("the engine is read once for five minutes of calls, however many pages there are, and again after that", async () => {
+  shown = new Map(
+    Array.from({ length: 6 }, (_, i) => [
+      `person:test-${i}`,
+      inputOf(`Person ${i} is home.`),
+    ])
+  );
+  let reads = 0;
+  mayAsk = () => {
+    reads += 1;
+    return Promise.resolve(true);
+  };
+  ask.mockResolvedValue(said({ text: "All is well." }));
+  expect((await pass()).written).toBe(6);
+  expect(reads).toBe(1);
+
+  shown = new Map([
+    [ANA, inputOf("Ana is home.")],
+    [BEN, inputOf("Ben is home.")],
+    ["person:test-late", inputOf("Late is home.")],
+  ]);
+  reads = 0;
+  const later = new Date(clock().getTime() + 6 * MIN);
+  let inputs = 0;
+  // The first three reads find the pages due; the fourth is right before the first call.
+  onRead = () => {
+    inputs += 1;
+    if (inputs > 3) {
+      setSystemTime(later);
+    }
+  };
+  expect((await pass()).written).toBe(3);
+  expect(reads).toBe(2);
+});
+
+test("words deleted while the engine is being read are never sent", async () => {
+  shown.set(ANA, inputOf("The secret beacon."));
+  ask.mockResolvedValue(said({ text: "All is well." }));
+  let reads = 0;
+  mayAsk = () => {
+    reads += 1;
+    if (reads === 1) {
+      setSystemTime(new Date(clock().getTime() + 6 * MIN));
+    } else {
+      shown.set(ANA, inputOf("Ana is well."));
+    }
+    return Promise.resolve(true);
+  };
+  const { written } = await pass();
+  expect(reads).toBe(2);
+  const sent = JSON.stringify(ask.mock.calls);
+  expect(sent).not.toContain("beacon");
+  expect(sent).toContain("Ana is well.");
+  expect(written).toBe(1);
 });
 
 test("an engine that can't say whether it is signed in is asked", async () => {
@@ -272,12 +331,12 @@ test("one failure stops no one else; three in a row end the pass, and every call
     [ANA, inputOf("Ana is away for now.")],
     [BEN, inputOf("Ben is moving.")],
   ]);
-  ask.mockImplementationOnce(() =>
-    Promise.reject<never>(new Error("no answer"))
-  );
+  ask.mockRejectedValueOnce(new Error("no answer"));
   ask.mockResolvedValue(said({ text: "All is well." }));
   expect(await pass()).toEqual({ failed: 1, written: 1 });
   expect(ask.mock.calls[0]?.[0].timeoutMs).toBe(3 * MIN);
+  // A timeout is not asked again with the words it was first given.
+  expect(ask.mock.calls[0]?.[0].ephemeral).toBe(true);
 
   shown = new Map(
     Array.from({ length: 8 }, (_, i) => [

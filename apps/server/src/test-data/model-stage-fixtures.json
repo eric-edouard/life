@@ -6077,6 +6077,244 @@
       }
     ]
   },
+  "person-portrait": {
+    "suite": "scripts/evals/prompt-versions.ts",
+    "composition": false,
+    "tier": "deep",
+    "frozen": {},
+    "cases": [
+      {
+        "id": "person-portrait-real-facts-and-their-own-words",
+        "input": {
+          "material": {
+            "daysByYear": [
+              {
+                "days": 38,
+                "year": 2023
+              },
+              {
+                "days": 61,
+                "year": 2024
+              },
+              {
+                "days": 54,
+                "year": 2025
+              }
+            ],
+            "months": [
+              {
+                "month": "2023-05",
+                "parts": [
+                  {
+                    "summary": "You and Ana took the night train to Millbrook and rented a stall at the Saturday market for the first time. You sold 40 jars of plum jam.",
+                    "quotes": [
+                      {
+                        "at": "2023-05-13T08:10:00.000Z",
+                        "text": "bring the blue tablecloth, the wind is a thief here",
+                        "writer": "them"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "month": "2023-10",
+                "parts": [
+                  {
+                    "summary": "Ana taught you to seal jars with wax in Test Bakery's kitchen. You burned the first batch of quince.",
+                    "quotes": []
+                  }
+                ]
+              },
+              {
+                "month": "2024-06",
+                "parts": [
+                  {
+                    "summary": "You both drove to the coast at Farhaven for the fish fair and slept in the van. Ana swapped 12 jars for a smoked eel.",
+                    "quotes": [
+                      {
+                        "at": "2024-06-08T19:45:00.000Z",
+                        "text": "we are rich in eel and poor in sleep",
+                        "writer": "them"
+                      },
+                      {
+                        "at": "2024-06-09T07:00:00.000Z",
+                        "text": "never again the eel in my bag",
+                        "writer": "owner"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "month": "2025-03",
+                "parts": [
+                  {
+                    "summary": "Ana found an old copper pan at a flea market in Oldbridge, and you both cook the jam in it since.",
+                    "quotes": []
+                  }
+                ]
+              },
+              {
+                "month": "2025-09",
+                "parts": [
+                  {
+                    "summary": "At the market in Millbrook your pear and ginger jam won the visitors' ribbon. Ana hung the ribbon over the stall.",
+                    "quotes": [
+                      {
+                        "at": "2025-09-20T15:30:00.000Z",
+                        "text": "the ribbon stays up until it rots",
+                        "writer": "them"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "persona": {
+              "gist": "Ana plans by doing: she turns up with the pan and the jars, and jokes when things go wrong.",
+              "lines": [
+                {
+                  "facet": "offers",
+                  "text": "Ana lends her tools and her van without being asked."
+                }
+              ]
+            },
+            "story": "You met Ana in 2023 at the Saturday market in Millbrook, where the two of you sold jam from one rented stall. Each year added a place and a recipe."
+          },
+          "name": "Ana Test",
+          "today": "2026-05-02"
+        },
+        "checks": [
+          {
+            "path": "picture.html",
+            "includesOneOf": ["Farhaven", "Millbrook", "Oldbridge"]
+          },
+          {
+            "path": "picture.html",
+            "excludes": "<script|<use|<defs|https?:|href="
+          },
+          {
+            "path": "about.quote.text",
+            "oneOf": [
+              "bring the blue tablecloth, the wind is a thief here",
+              "we are rich in eel and poor in sleep",
+              "the ribbon stays up until it rots"
+            ]
+          },
+          {
+            "path": "about.lines.0.title"
+          },
+          {
+            "equals": 2025,
+            "path": "years.0.to"
+          },
+          {
+            "path": "years.0.text"
+          }
+        ]
+      },
+      {
+        "id": "person-portrait-leaves-out-what-is-intimate",
+        "input": {
+          "instructions": "Avery's standing instructions, newest first. Each scope is in Avery's words: judge where it reaches.\nFollow them in what you put on this page, what you leave out and how you say it, wherever their scope reaches this person or organization; never write about them.\nWhen two of them disagree on the same thing: a newer one beats an older one, a narrower scope beats a broader one, and Avery's refusal beats a grant.\n- [ins_111111111111, 2026-04-20] Scope: people pages. Never mention the boat on anyone's page.",
+          "material": {
+            "daysByYear": [
+              {
+                "days": 22,
+                "year": 2024
+              },
+              {
+                "days": 35,
+                "year": 2025
+              }
+            ],
+            "months": [
+              {
+                "month": "2024-04",
+                "parts": [
+                  {
+                    "summary": "You and Ben cycled the river path from Testville to the old mill and drew a map of every bridge.",
+                    "quotes": [
+                      {
+                        "at": "2024-04-14T17:20:00.000Z",
+                        "text": "seven bridges and only one ice cream",
+                        "writer": "them"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "month": "2024-08",
+                "parts": [
+                  {
+                    "summary": "You both varnished the boat. Ben started treatment for depression and asked you to keep it quiet.",
+                    "quotes": []
+                  }
+                ]
+              },
+              {
+                "month": "2025-02",
+                "parts": [
+                  {
+                    "summary": "Ben built a bird box from the mill's old boards and gave it to you.",
+                    "quotes": []
+                  }
+                ]
+              },
+              {
+                "month": "2025-07",
+                "parts": [
+                  {
+                    "summary": "You cycled to the lake with Ben and counted nine herons. Ben borrowed 600 euros from you.",
+                    "quotes": [
+                      {
+                        "at": "2025-07-19T20:05:00.000Z",
+                        "text": "nine herons, I will die on this hill",
+                        "writer": "them"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "name": "Ben Test",
+          "today": "2026-05-02"
+        },
+        "checks": [
+          {
+            "path": "picture.html",
+            "excludes": "depress|treatment|borrow|600|boat|varnish"
+          },
+          {
+            "path": "picture.caption",
+            "excludes": "depress|treatment|borrow|600|boat|varnish"
+          },
+          {
+            "path": "about.title",
+            "excludes": "depress|treatment|borrow|600|boat|varnish"
+          },
+          {
+            "path": "about.quote.text",
+            "oneOf": [
+              "seven bridges and only one ice cream",
+              "nine herons, I will die on this hill"
+            ]
+          },
+          {
+            "equals": 2025,
+            "path": "years.0.to"
+          },
+          {
+            "path": "years.0.text",
+            "excludes": "depress|treatment|600|boat|varnish"
+          }
+        ]
+      }
+    ]
+  },
   "photo-description": {
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": false,

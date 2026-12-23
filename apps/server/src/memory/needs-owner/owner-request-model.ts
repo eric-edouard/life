@@ -29,6 +29,7 @@ import {
   matterFinderOf,
   matterPeopleOf,
 } from "../matters/matter-steps";
+import { matterBookStampOf } from "../matters/matters";
 import { withDraftConfirms } from "../owner-requests/draft-ask";
 import type { Fix, HostChecks } from "../owner-requests/fix-owner-requests";
 import { fixesNow } from "../owner-requests/fix-owner-requests";
@@ -78,6 +79,7 @@ import {
 } from "./owner-request-context";
 import type { BaseProjection } from "./owner-request-poll-slices";
 import {
+  POLL_SLICE_INPUTS,
   readBaseScoped,
   readContactsScoped,
   readVoicesScoped,
@@ -615,6 +617,14 @@ const didRefreshInboxViews = (isWriting: boolean, now: number): boolean => {
   }
   return shouldRefresh;
 };
+
+/** The matters the open requests were last read from, built again only when a file moved since. */
+export const readRequestMatters = async (today: string) =>
+  (await readBaseScoped(today)).matters;
+
+/** What moves them (`readRequestMatters`), with `extra`: one key for a cache of what is drawn from them. */
+export const requestMattersStampOf = (extra: readonly string[]) =>
+  matterBookStampOf([...extra, ...POLL_SLICE_INPUTS.base]);
 
 /** Matter counts need neither speaker confirmations nor network avatars. Full readers always get both. */
 export async function ownerRequestsAndKeyNow(

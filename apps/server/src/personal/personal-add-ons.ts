@@ -4,6 +4,7 @@ import { daysBefore } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { collectShownDerived } from "../memory/delete-from-memory";
+import type { PortraitMaterial } from "../memory/pages/person-portrait-pass";
 import type { SituationReadings } from "../memory/pages/situations";
 import type { People } from "../memory/people/read-people";
 import { dayNow, localDate } from "../memory/time/zone-store";
@@ -14,6 +15,7 @@ import {
   hasStoryNow,
   histories,
   historyShownKeyOf,
+  readHistory,
   readHistoryWork,
   readStoryText,
 } from "./histories";
@@ -21,6 +23,8 @@ import {
   PERSONAS,
   personaShownKeyOf,
   personas,
+  readingsOf,
+  readPersona,
   readPersonaReadings,
 } from "./personas";
 
@@ -147,6 +151,45 @@ export const situationReadingsNow = (): SituationReadings => ({
   personaOf: readPersonaReadings,
   storyOf: readStoryText,
 });
+
+/**
+ * What a portrait of `ref` is told from: their closed months, story and persona, of the add-ons on now, with what he
+ * deleted out; undefined with no month. A persona's quotes are left out: they don't say who wrote them.
+ */
+export function readPortraitMaterial(
+  ref: string
+): PortraitMaterial | undefined {
+  if (!hasAddOn("histories")) {
+    return undefined;
+  }
+  const { months, story } = readHistory(ref);
+  if (months.length === 0) {
+    return undefined;
+  }
+  const persona = hasAddOn("personas") ? readPersona(ref) : null;
+  return {
+    addOns: ["histories", ...(persona ? ["personas"] : [])],
+    months: months.map(({ month, parts }) => ({
+      month,
+      parts: parts.map(({ quotes, summary }) => ({
+        quotes: quotes.map(({ at, text, writer }) => ({ at, text, writer })),
+        summary,
+      })),
+    })),
+    ...(persona
+      ? {
+          persona: {
+            gist: persona.gist,
+            lines: readingsOf(persona.lines).map(({ facet, text }) => ({
+              facet,
+              text,
+            })),
+          },
+        }
+      : {}),
+    ...(story ? { story: story.text } : {}),
+  };
+}
 
 /** The add-ons on now and the read parts they supply, with the situation inputs: one supplier for every reader. */
 export const addOnInputsNow = () => {
