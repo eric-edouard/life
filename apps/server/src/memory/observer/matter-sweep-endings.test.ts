@@ -91,14 +91,20 @@ const nightsOf = (
       return m;
     },
     /** The night `n` days after `NOW`: how many looks it made, each answering `turn`. */
-    night: async (n: number, turn: object | Error = { actions: [] }) => {
+    night: async (
+      n: number,
+      turn: object | Error | ((round: number) => object) = { actions: [] }
+    ) => {
       let calls = 0;
       await sweepMatters({
         ask: (_, round) => {
           calls += round === 1 ? 1 : 0;
-          return turn instanceof Error
-            ? Promise.reject(turn)
-            : Promise.resolve(turn);
+          if (turn instanceof Error) {
+            return Promise.reject(turn);
+          }
+          return Promise.resolve(
+            typeof turn === "function" ? turn(round) : turn
+          );
         },
         file,
         mayStart: () => Promise.resolve(true),
@@ -458,7 +464,7 @@ describe("why it is followed", () => {
     expect(m.now()).toMatchObject({ followedFor: "legal", lifecycle: "open" });
   });
 
-  it("sweep-asked-is-never-none: what he asked for, himself or through an agent, is judged asked, never optional", async () => {
+  it("sweep-asked-is-never-none: what he asked for, himself or through an agent, is never judged optional, nor looked at forever for a reason", async () => {
     const revised = {
       actions: [
         { action: "revise", followedFor: "none", id: ID, sources: [RAISED] },
@@ -468,8 +474,12 @@ describe("why it is followed", () => {
       for (const turn of [{ actions: [], followedFor: "none" }, revised]) {
         const m = nightsOf({ origin });
         await m.night(0, turn);
-        expect(m.now().followedFor).toBe("asked");
+        expect(m.now().followedFor).toBeUndefined();
+        expect([await m.night(1), await m.night(8)]).toEqual([0, 0]);
       }
+      const m = nightsOf({ origin });
+      await m.night(0, { actions: [], followedFor: "money" });
+      expect(m.now().followedFor).toBe("money");
     }
     const inferred = nightsOf();
     await inferred.night(0, revised);
@@ -497,9 +507,59 @@ describe("why it is followed", () => {
     expect([
       await m.night(0, { actions: [], followedFor: "leisure" }),
       await m.night(1),
-      await m.night(7, { actions: [], followedFor: "asked" }),
+      await m.night(7, { actions: [], followedFor: "health" }),
     ]).toEqual([1, 0, 1]);
-    expect(m.now().followedFor).toBe("asked");
+    expect(m.now().followedFor).toBe("health");
+  });
+
+  it("sweep-instruction-needs-its-line: a look says instruction only for a reply owed, or naming one it was shown", async () => {
+    const turn = {
+      actions: [],
+      followedFor: "instruction",
+      instruction: "ins_0000000000aa",
+    };
+    const m = nightsOf();
+    expect([await m.night(0, turn), await m.night(1, turn)]).toEqual([1, 1]);
+    expect(await m.night(2, turn)).toBe(0);
+    expect(m.now().followedFor).toBeUndefined();
+    const reply = nightsOf({ matterKey: "reply:whatsapp:chat-1" });
+    await reply.night(0, { actions: [], followedFor: "instruction" });
+    expect(reply.now().followedFor).toBe("instruction");
+  });
+
+  it("sweep-second-ask: a refused part put right the same night needs no retry, and one look makes at most five calls", async () => {
+    const seed = {
+      followedFor: "money",
+      nextLook: "2026-12-19T09:00:00Z",
+    } as const;
+    const bad = { action: "nonsense" };
+    const m = nightsOf(seed);
+    await m.night(0, (round) => ({
+      actions: [round === 1 ? bad : { ...withoutLook(RAISED), part: "p1" }],
+    }));
+    expect(m.now().nextStep?.text).toBe("Ask Sam about the shelf");
+    expect(await m.night(1)).toBe(0);
+
+    let calls = 0;
+    const need = [{ kind: "appointments" }];
+    const never = nightsOf(seed);
+    await never.night(0, (round) => {
+      calls = round;
+      return { actions: [bad], need };
+    });
+    expect(calls).toBe(5);
+    expect(await never.night(1, { actions: [bad] })).toBe(1);
+    expect(await never.night(2)).toBe(0);
+  });
+
+  it("sweep-second-ask: a drop refused for being judged the same night is not asked about again", async () => {
+    let calls = 0;
+    const m = nightsOf();
+    await m.night(0, (round) => {
+      calls = round;
+      return { ...dropOnRaisingLine, followedFor: "none" };
+    });
+    expect(calls).toBe(1);
   });
 
   it("sweep-unjudged-within-cap: matters not judged yet fill the night after what is due, a seventh at a time", () => {
@@ -557,7 +617,7 @@ describe("what he is asked", () => {
   });
 
   it("sweep-asks-only-the-four: anything else is held without asking", async () => {
-    for (const kind of ["asked", "instruction", "none", undefined] as const) {
+    for (const kind of ["instruction", "none", undefined] as const) {
       expect(await askedAs(kind)).toBe(false);
     }
   });
@@ -600,7 +660,15 @@ describe("sweep-next-look-table: whatever a look answers, the matter comes back,
     ["none", none, weekly, "0", again],
     ["none, look ahead", { ...none, ...ahead }, weekly, "0", againAfter],
     ["none, snoozed", { ...none, ...snoozed }, "7 14", "7", "7 8 15 16"],
-    ["asked", { followedFor: "asked", ...passed }, "0", "0", again],
+    ["instruction", { followedFor: "instruction", ...passed }, "0", "0", again],
+    ["asked by him", { origin: "ask" }, "0", weekly, again],
+    [
+      "asked by him, wait passed",
+      { origin: "ask", ...passed },
+      "0",
+      weekly,
+      again,
+    ],
     ["money", { ...money, ...passed }, "0", weekly, again],
     [
       "money, look ahead",

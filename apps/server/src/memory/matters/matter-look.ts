@@ -35,7 +35,10 @@ export const datedLookAtOf = (m: MatterNow): number => {
 /** When a matter whose reason to follow was never judged, or judged `none` and kept, may be looked at for it (a snoozed `none` one, once its snooze ends); else Infinity. Pure. */
 export const judgingLookAtOf = (m: MatterNow): number => {
   if (m.followedFor === undefined) {
-    return restedAtOf(m);
+    // What he asked for is protected as it is: one look may name one of the four, and no more are made for it.
+    return m.origin !== "inferred" && m.lookedAt !== undefined
+      ? Number.POSITIVE_INFINITY
+      : restedAtOf(m);
   }
   return m.followedFor === "none"
     ? Math.max(restedAtOf(m), Date.parse(m.snoozedUntil ?? m.lastEventAt))

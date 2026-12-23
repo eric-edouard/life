@@ -64,7 +64,19 @@ const restoredSourceOf: (
   ) {
     throw notDone("Restore the saved preference before editing it.");
   }
-  return source;
+  // One he ended early ran until what it replaced said: its reading is of that expiry, not of the moment he ended it.
+  const before =
+    saved.until === saved.at
+      ? all.find((i) => i.id === saved.replaces)
+      : undefined;
+  if (before === undefined) {
+    return source;
+  }
+  const { until: _, ...line } = source;
+  return {
+    ...line,
+    ...(before.until !== undefined && { until: before.until }),
+  };
 };
 
 const revisionSourceOf: (

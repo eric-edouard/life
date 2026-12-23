@@ -14,7 +14,7 @@ import { isHiddenByDeletion } from "../../memory/owner-requests/submitted-reques
 import { readSubmittedRequestsByIds } from "../../memory/owner-requests/submitted-requests";
 import { readPeople } from "../../memory/people/read-people";
 import type { ActivityPage, ActivityWords } from "../../wire/overview";
-import { isWindowsHost } from "../platform/host-platform-os";
+import { hostPlatform } from "../platform/host-platform";
 import type { ActivityNames, CardNames, Line } from "./activity-words";
 import { cardIdOf, sweepWordsOf, wordsOfLine } from "./activity-words";
 import { ActivityQuery, readActivityEvents } from "./host-activity";
@@ -95,8 +95,8 @@ async function readNames(lines: readonly Line[]): Promise<ActivityNames> {
           ];
         })
     ),
+    computer: hostPlatform.computerWord,
     hidden,
-    isWindows: isWindowsHost,
     titles,
   };
 }

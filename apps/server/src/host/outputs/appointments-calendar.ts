@@ -13,7 +13,11 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { pushIdOf } from "../../core/push-id";
 import { refuseOutwardInCopy } from "../../core/replay";
-import { readPreferences, settings } from "../../core/settings";
+import {
+  isOnlyWhatHeAsks,
+  readPreferences,
+  settings,
+} from "../../core/settings";
 import {
   isAppointmentEvent,
   readAppointmentCalendar,
@@ -252,12 +256,18 @@ const isAddedPushSent = (of: string): Promise<boolean> =>
     pushId: pushIdOf(of),
   });
 
-/** Delivers newly added and still-fresh unsent appointment pushes, keeping any failed ones for the next sync (bounded to a day). */
+/** Delivers newly added and still-fresh unsent appointment pushes, keeping any failed ones for the next sync (bounded to a day). Under his Only what I ask none goes, then or later: the appointment is in his calendar and in Life. */
 const deliverAddedPushes = async (
   newlyAdded: readonly string[],
   now: Date
 ): Promise<void> => {
   const before = readJson<Record<string, string>>(UNSENT_APPOINTMENT_PUSHES);
+  if (isOnlyWhatHeAsks()) {
+    if (before) {
+      writeJson(UNSENT_APPOINTMENT_PUSHES, {});
+    }
+    return;
+  }
   const latest = readAppointmentEvents().byAppointment;
   const pending = new Map(
     Object.entries(before ?? {}).filter(

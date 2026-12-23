@@ -31,11 +31,10 @@ export const MaterialChange = z.enum([
 export type MaterialChange = z.infer<typeof MaterialChange>;
 
 /**
- * Why Life follows a matter (glossary "followed for"): his ask, his standing instruction, or one of the four a miss
+ * Why Life follows a matter (glossary "followed for"): his standing instruction, or one of the four a miss
  * costs him (`money`, `legal`, `health`, `promise`), which win over the others; `none`, judged and only optional.
  */
 export const MatterFollowedFor = z.enum([
-  "asked",
   "instruction",
   "money",
   "legal",

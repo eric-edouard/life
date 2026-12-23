@@ -19,7 +19,12 @@ import {
   findingCountsOf,
   risingFindingsOf,
 } from "./findings-baseline";
-import { LINT_COMMAND, lintReportOf, TS_BASELINES } from "./ts-static";
+import {
+  deadCodeFindingOf,
+  LINT_COMMAND,
+  lintReportOf,
+  TS_BASELINES,
+} from "./ts-static";
 
 describe("ts-static 1", () => {
   test("ts-gate-exact-baselines: additions and invalid counts fail while reductions within ceiling pass", (): void => {
@@ -335,5 +340,22 @@ describe("ts-static 6", () => {
       code: 0,
       stdout: "",
     });
+  });
+});
+
+test("boundary-finding-names-the-import: an import across zones says which file, which zones and what it imports", () => {
+  expect(
+    deadCodeFindingOf("boundary_violations", {
+      from_path: "apps/a/one.ts",
+      from_zone: "a",
+      line: 3,
+      to_path: "apps/b/two.ts",
+      to_zone: "b",
+    })
+  ).toStrictEqual({
+    key: "apps/a/one.ts:boundary_violations:a->b:apps/b/two.ts",
+    line: 3,
+    message: "boundary_violations: a->b: imports apps/b/two.ts",
+    path: "apps/a/one.ts",
   });
 });

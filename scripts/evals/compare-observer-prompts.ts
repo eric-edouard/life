@@ -34,7 +34,7 @@ import { z } from "zod";
 import { Engine } from "../../apps/server/src/core/engine";
 import { parseScriptArgs } from "../shared/script-cli";
 
-const AT_ONCE = 10;
+const AT_ONCE = 30;
 const MOST_FOUND = 20;
 
 const instant = z.iso.datetime({ offset: true });
@@ -183,6 +183,10 @@ const Verdict = z.strictObject({
   /** Whether a new matter was opened. */
   opened: z.boolean(),
   rejected: z.number(),
+  /** Why each refused part was refused: an attempt lost is not the same as nothing seen. */
+  rejections: z.array(z.string()).default([]),
+  /** The replies owed it left open: counted apart from `isFollowed` unless a reply was the point. */
+  replies: z.array(z.string()).default([]),
   rounds: z.number(),
   tokens: Tokens,
 });
@@ -244,14 +248,11 @@ export async function judge(
         .map((e) => e.matterId)
     );
     // Each matter as the answer leaves it: one closed by it, or only touched, is not followed.
-    const counted = [
+    const left = [
       ...new Map(res.applied.map((m) => [m.id, m] as const)).values(),
-    ].filter(
-      (m) =>
-        isOpenMatter(m) &&
-        (!had.has(m.id) || citing.has(m.id)) &&
-        isReplyMatterKeyOf(m.matterKey) === (item.kind === "reply")
-    );
+    ].filter((m) => isOpenMatter(m) && (!had.has(m.id) || citing.has(m.id)));
+    const isReply = (m: MatterNow) => isReplyMatterKeyOf(m.matterKey);
+    const counted = left.filter((m) => isReply(m) === (item.kind === "reply"));
     return {
       ...head,
       isFollowed: counted.length > 0,
@@ -261,6 +262,8 @@ export async function judge(
       })),
       opened: counted.some((m) => !had.has(m.id)),
       rejected: res.rejected.length,
+      rejections: res.rejected.map((r) => JSON.stringify(r).slice(0, 300)),
+      replies: left.filter(isReply).map((m) => m.title ?? m.goal),
       rounds: res.rounds,
       tokens: await tokensOf(run),
     };
@@ -272,6 +275,8 @@ export async function judge(
       matters: [],
       opened: false,
       rejected: 0,
+      rejections: [],
+      replies: [],
       rounds: 0,
       tokens: await tokensOf(run),
     };

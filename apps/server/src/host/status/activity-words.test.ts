@@ -15,8 +15,8 @@ const line = (kind: string, own: object = {}): Line => ({
 });
 const names = (own: Partial<ActivityNames> = {}): ActivityNames => ({
   cards: new Map(),
+  computer: "Mac",
   hidden: [],
-  isWindows: false,
   titles: new Map([["matter_1", "Plan the lake weekend"]]),
   ...own,
 });
@@ -234,7 +234,7 @@ test("a failed run says what it was trying; one not known is a background job", 
 });
 
 test("on Windows it is a PC", () => {
-  const pc = names({ isWindows: true });
+  const pc = names({ computer: "PC" });
   expect(said(line("offline"), pc)).toBe("This PC was offline");
   expect(
     wordsOfLine(line("run.error", { error: "keychain", level: "error" }), pc)

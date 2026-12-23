@@ -65,10 +65,10 @@ export const MAX_CHUNK_CHARS = 48_000;
 /** Chunks one arrival tick screens; the rest stays unseen for the next tick (no model-call burst after a backlog). */
 export const MAX_CHUNKS_PER_TICK = 4;
 const MIN_CHUNK_CHARS = 8000;
-export const MAX_REJECTED_TRIES = 3;
+export const MAX_FAILED_TRIES = 3;
 
 type SeenMap = Record<string, string>;
-const rejectedTries = new Map<string, number>();
+const failedTries = new Map<string, number>();
 const writtenBeforeStale = new Map<string, Set<string>>();
 const staleKeyOf = (file: string, item: MatterBatchItem) =>
   `${file}\0${item.ref}`;
@@ -351,13 +351,13 @@ export function chunksOf(
 function isOutOfTries(chunk: readonly MatterBatchItem[]): boolean {
   let isOut = true;
   for (const item of chunk) {
-    const tries = (rejectedTries.get(item.ref) ?? 0) + 1;
-    rejectedTries.set(item.ref, tries);
-    isOut &&= tries >= MAX_REJECTED_TRIES;
+    const tries = (failedTries.get(item.ref) ?? 0) + 1;
+    failedTries.set(item.ref, tries);
+    isOut &&= tries >= MAX_FAILED_TRIES;
   }
   if (isOut) {
     for (const item of chunk) {
-      rejectedTries.delete(item.ref);
+      failedTries.delete(item.ref);
     }
   }
   return isOut;
@@ -447,8 +447,9 @@ export async function screenChunk(
       .map((r) => r.draft.matterId)
   );
   const isStale = stale.size > 0;
-  // Track rejected proposals independently: one accepted sibling write must never mark a rejected sibling seen.
-  const isSeen = !isStale && (res.rejected.length === 0 || isOutOfTries(chunk));
+  // Only a failed call is worth the whole chunk again: a part refused or left out had its second ask.
+  const isFailed = res.rejected.some((r) => r.kind === "parse");
+  const isSeen = !isStale && (!isFailed || isOutOfTries(chunk));
   if (isStale || (!isSeen && written.matters.size > 0)) {
     const done = [...written.matters.keys()].filter((id) => !stale.has(id));
     for (const item of chunk) {

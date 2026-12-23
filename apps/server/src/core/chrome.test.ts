@@ -159,8 +159,9 @@ describe("verifyChrome", () => {
       }
     );
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.file).toBe(
-      "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+    // Windows spells its own folder "system32".
+    expect(calls[0]?.file.toLowerCase()).toBe(
+      "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe"
     );
     expect(calls[0]?.env?.LIFE_CHROME_PATH).toBe(
       "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"

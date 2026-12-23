@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 
-import { pruneHintOf, risesOf } from "./changed-lint";
+import { orderTestsFor, pruneHintOf, risesOf } from "./changed-lint";
 
 const at = (path: string, key: string) => ({
   key,
@@ -54,4 +55,23 @@ test("stale suppressions name the prune for the touched files only", () => {
   expect(
     pruneHintOf("a.ts:1:1: Expected !== [Error/eslint(eqeqeq)]", ["a.ts"])
   ).toBeUndefined();
+});
+
+test("a change runs the order tests its files can break, folder pages always", () => {
+  const names = (files: string[]) =>
+    orderTestsFor(files).map((file) => file.slice("scripts/gates/".length));
+  expect(names(["docs/a.md"])).toEqual(["folder-pages.test.ts"]);
+  expect(names(["apps/server/src/a.ts"])).toEqual([
+    "folder-pages.test.ts",
+    "surfaces.test.ts",
+    "platform-questions.test.ts",
+  ]);
+  expect(names(["apps/ios/Life/A.swift"])).toEqual([
+    "folder-pages.test.ts",
+    "ios-folders.test.ts",
+    "ios-life-store.test.ts",
+  ]);
+  for (const file of orderTestsFor(["a.ts", "a.swift"])) {
+    expect(existsSync(file)).toBe(true);
+  }
 });

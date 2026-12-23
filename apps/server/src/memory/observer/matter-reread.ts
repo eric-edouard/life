@@ -7,8 +7,8 @@ import { EpisodeId, UnitId } from "../../records/fields";
 import type { RawRef } from "../../records/matter-event";
 import { ObservationId } from "../../records/observation";
 import { parseTurnRef } from "../../voice-server/voice-turns";
-import { readCorrections } from "../corrections/corrections";
-import { sourceRefOf } from "../corrections/deletions";
+import { deletionsNow, readCorrections } from "../corrections/corrections";
+import { isGone, sourceRefOf } from "../corrections/deletions";
 import { episodesNow, hiding, outdatedBy } from "../corrections/status-folds";
 import { readEpisodeFiles } from "../episodes/read-episodes";
 import {
@@ -21,9 +21,10 @@ import type { FreshRead } from "../matters/matter-support";
 import { isQuoteFound, isQuoteIn } from "../matters/matter-support";
 import { readPeople } from "../people/read-people";
 import { parseRef } from "../refs/refs";
-import { localTime, time } from "../time/zone-store";
+import { localDate, localTime, time } from "../time/zone-store";
 import { readMessageById } from "../units/message-by-id";
 import { kindOf } from "../units/sources";
+import { voiceUnitId } from "../units/unit-ids";
 import { messageLine, unitLines } from "../units/unit-lines";
 import { spokenLines } from "../units/unit-words";
 
@@ -110,7 +111,7 @@ export function recordingPartOf(
 async function unitLinesNow(unitId: string) {
   const found = await findUnit(unitId);
   if ("why" in found || !found.unit) {
-    return;
+    return undefined;
   }
   const { unit } = found;
   const people = await readPeople();
@@ -211,11 +212,11 @@ async function readObservationNow(id: string): Promise<FreshRead | undefined> {
   const corrections = readCorrections();
   const o = findIndexedObservation(id);
   if (o === undefined || hiding(corrections, o.id).some((c) => !c.page)) {
-    return;
+    return undefined;
   }
   const lines = o.unit ? (await unitLinesNow(o.unit))?.lines : undefined;
   if (!(lines && lines.length > 0)) {
-    return;
+    return undefined;
   }
   const stands =
     o.superseded_by === null &&
@@ -226,16 +227,19 @@ async function readObservationNow(id: string): Promise<FreshRead | undefined> {
   };
 }
 
-/** A voice turn's own line, never the turns around it: its time is that line's alone. */
+/** A voice turn's own line, never the turns around it: its time is that line's alone. None once he deleted its recording's day. */
 async function readTurnNow(
   ref: string,
   turn: NonNullable<ReturnType<typeof parseTurnRef>>
 ): Promise<FreshRead | undefined> {
   const found = await findTurn(ref, turn);
   if (!found.found) {
-    return;
+    return undefined;
   }
-  const { at, offset } = found.place;
+  const { at, conversation, offset } = found.place;
+  if (isGone(voiceUnitId(conversation, localDate(at)), deletionsNow())) {
+    return undefined;
+  }
   const text = await readFetch(ref, offset, 1);
   return FETCH_MISSING.test(text) ? undefined : { at, text };
 }
@@ -254,7 +258,7 @@ async function readSourceNow({
   // By `parseRef`'s kind, so mail refs with colons are never read as voice turns (`mail-source-read-as-voice-turn`).
   const key = parseRef(ref);
   if ("error" in key) {
-    return;
+    return undefined;
   }
   if (key.kind === "message") {
     const found = readMessageById(key);

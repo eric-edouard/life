@@ -4,6 +4,9 @@ import { z } from "zod";
 
 import { clock } from "../../core/clock";
 import type { Engine } from "../../core/engine";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
+import { isObject } from "../../core/settings";
 import type { SourceName } from "../../core/source-name";
 import type { MatterNow } from "../../records/matter-event";
 import {
@@ -41,7 +44,8 @@ import type {
 } from "./matter-observer-actions";
 import {
   buildObserverAction,
-  judgedReasonOf,
+  isInstructionUnfounded,
+  NO_SUCH_INSTRUCTION,
   ObserverAction,
   rewriteActionRefs,
 } from "./matter-observer-actions";
@@ -50,19 +54,29 @@ import { defaultObserverReaders, runRead } from "./matter-observer-readers";
 import type { ObserverReadResult } from "./matter-reread";
 import { ReadRequest, rereadCitedRefs } from "./matter-reread";
 
-// The v12 observer has no native tools: at most 3 rounds / 12 reads, writing MatterNow events.
+// The observer has no native tools: at most 3 rounds / 12 reads. When code refused part
+// of its answer it is asked once more, with the reads left and one round for them.
 
 export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v20";
 export const MAX_OBSERVER_ROUNDS = 3;
 export const MAX_READS = 12;
 export const MAX_LOOKED_UP_MATTERS = 8;
+/** An instruction's id where its line starts (`standingInstructionsFor`), never one his words mention. */
+const SHOWN_INSTRUCTION = /^- \[(ins_[0-9a-f]{12}),/gm;
 
 const ObserverTurn = z.strictObject({
   actions: z.array(z.unknown()).optional(),
   /** On the night's look: why its one matter is followed, when not judged yet or wrongly judged `none`. A bad value costs only itself. */
   followedFor: MatterFollowedFor.optional().catch(undefined),
+  /** The standing instruction the look's own `followedFor: "instruction"` rests on. */
+  instruction: z.string().max(40).optional().catch(undefined),
   need: z.array(ReadRequest).optional(),
 });
+
+const UNREADABLE: ObserveRejection = {
+  kind: "parse",
+  reason: "invalid_turn_json",
+};
 
 export type ObserverAsk = (input: unknown, round: number) => Promise<unknown>;
 
@@ -209,7 +223,12 @@ async function lookUpMatters(
     person === undefined
       ? lookup
       : lookup.filter((m) => m.people.includes(person));
-  const hits = searchMatterIndex(req.query ?? "", pool, MAX_LOOKED_UP_MATTERS);
+  // One this run already wrote is shown, and stays, as written.
+  const hits = searchMatterIndex(
+    req.query ?? "",
+    pool,
+    MAX_LOOKED_UP_MATTERS
+  ).map((m) => byId.get(m.id) ?? m);
   for (const m of hits) {
     byId.set(m.id, m);
   }
@@ -244,7 +263,8 @@ const roundPayloadOf = (
   reads: readonly ObserverReadResult[],
   instructions: string,
   at: string,
-  round: number
+  round: number,
+  lastRound: number
 ) => ({
   instructions,
   items,
@@ -259,10 +279,16 @@ const roundPayloadOf = (
   })),
   readsRemaining: MAX_READS - reads.length,
   round,
-  roundsRemaining: MAX_OBSERVER_ROUNDS - round,
+  roundsRemaining: lastRound - round,
 });
 
 async function runObserverRounds(params: {
+  /** The second ask: after which round it comes, the reads already made and the parts code refused. */
+  again?: {
+    after: number;
+    reads: readonly ObserverReadResult[];
+    refused: readonly object[];
+  };
   askRound: (payload: unknown, round: number) => Promise<unknown> | undefined;
   at: string;
   byId: Map<string, MatterNow>;
@@ -277,11 +303,16 @@ async function runObserverRounds(params: {
   /** His standing instructions as the observer reads them (`standingInstructionsFor`), the payload's `instructions`. */
   instructions: string;
 }) {
-  const reads: ObserverReadResult[] = [];
+  const { again } = params;
+  const reads = [...(again?.reads ?? [])];
+  const before = again?.after ?? 0;
+  const lastRound = again
+    ? before + (reads.length < MAX_READS ? 2 : 1)
+    : MAX_OBSERVER_ROUNDS;
   let finalTurn: z.infer<typeof ObserverTurn> | undefined;
   let parseFailed = false;
   let rounds = 0;
-  for (let round = 1; round <= MAX_OBSERVER_ROUNDS; round += 1) {
+  for (let round = before + 1; round <= lastRound; round += 1) {
     rounds = round;
     const payload = roundPayloadOf(
       params.items,
@@ -291,9 +322,13 @@ async function runObserverRounds(params: {
       reads,
       params.instructions,
       params.at,
+      round,
+      lastRound
+    );
+    const raw = await params.askRound(
+      again ? { ...payload, refused: again.refused } : payload,
       round
     );
-    const raw = await params.askRound(payload, round);
     const parsed = ObserverTurn.safeParse(raw);
     if (!parsed.success) {
       finalTurn = undefined;
@@ -302,7 +337,7 @@ async function runObserverRounds(params: {
     }
     finalTurn = parsed.data;
     const batch = (parsed.data.need ?? []).slice(0, MAX_READS - reads.length);
-    if (batch.length === 0 || round === MAX_OBSERVER_ROUNDS) {
+    if (batch.length === 0 || round === lastRound) {
       break;
     }
     const results = await Promise.all(
@@ -328,6 +363,139 @@ async function runObserverRounds(params: {
   return { finalTurn, parseFailed, reads, rounds };
 }
 
+/** A part of an answer that code refused: the action as the model wrote it, and why. */
+interface RefusedPart {
+  action: unknown;
+  why: ObserveRejection;
+}
+
+/** The matter an action is about, as the model names it: its id, or a new one's key. */
+const Target = z
+  .object({ id: z.string() })
+  .or(z.object({ matterKey: z.string() }));
+const targetOf = (action: unknown) => {
+  const t = Target.safeParse(action).data;
+  return t && ("id" in t ? t.id : t.matterKey);
+};
+
+/** What a run has written so far, in the order it was accepted. */
+type Written = Pick<ObserveResult, "applied" | "events">;
+
+/** The run as its actions are carried out; `isJustJudged`: this look raised its matter or first judged it optional. */
+type RunContext = BuildContext & {
+  isJustJudged?: boolean;
+  readInRun: Map<string, FreshRead>;
+};
+const JUST_JUDGED = "just_judged";
+
+/** Checks each action and carries it out onto `into`; the refused ones come back with why. */
+async function carryOut(
+  actions: readonly unknown[],
+  ctx: RunContext,
+  reads: readonly ObserverReadResult[],
+  readers: ObserverReaders,
+  into: Written
+): Promise<RefusedPart[]> {
+  const refused: RefusedPart[] = [];
+  const parsed: { action: ObserverAction; raw: unknown }[] = [];
+  for (const raw of actions) {
+    const res = ObserverAction.safeParse(raw);
+    if (res.success) {
+      parsed.push({ action: res.data, raw });
+    } else {
+      const form = z.prettifyError(res.error).slice(0, 500);
+      const why = { form, kind: "action", reason: "invalid_schema" } as const;
+      refused.push({ action: raw, why });
+    }
+  }
+  const clean = await rewriteActionRefs(
+    parsed.map((p) => p.action),
+    ctx.byId,
+    reads,
+    readers,
+    ctx.readInRun
+  );
+  for (const [i, action] of clean.entries()) {
+    const raw = parsed[i]?.raw;
+    const built = buildObserverAction(action, ctx);
+    if ("rejection" in built) {
+      refused.push({ action: raw, why: built.rejection });
+      continue;
+    }
+    const { drafts, matterId } = built;
+    if (
+      ctx.isJustJudged === true &&
+      drafts.some((d) => "ending" in d && d.ending === "dropped")
+    ) {
+      const why = {
+        id: matterId,
+        kind: "action",
+        reason: JUST_JUDGED,
+      } as const;
+      refused.push({ action: raw, why });
+      continue;
+    }
+    const next = projectMatterDrafts(ctx.byId.get(matterId), drafts);
+    if (!next) {
+      const why = {
+        id: matterId,
+        kind: "action",
+        reason: "not_accepted",
+      } as const;
+      refused.push({ action: raw, why });
+      continue;
+    }
+    ctx.byId.set(next.id, next);
+    into.applied.push(next);
+    into.events.push(...drafts);
+  }
+  return refused;
+}
+
+/** Code's names for the refused parts, in order. */
+const partOf = (i: number) => `p${i + 1}`;
+
+/**
+ * The second answer's actions, for the refused parts alone: each names its `part`, answered once. A matter the first
+ * answer wrote is taken only where the refused part was about it, so nothing accepted is written twice. A part
+ * refused with an optional reason and sent again as an open with none is not taken: it would open protected. One of
+ * the four is: better protected than missed.
+ */
+function secondAnswersOf(
+  actions: readonly unknown[],
+  refused: readonly RefusedPart[],
+  written: readonly MatterNow[]
+): Map<number, unknown> {
+  const answers = new Map<number, unknown>();
+  const taken = new Set(written.flatMap((m) => [m.id, matterKeyOf(m)]));
+  for (const raw of actions) {
+    const { data } = z.looseObject({ part: z.string() }).safeParse(raw);
+    if (!data) {
+      continue;
+    }
+    const { part, ...action } = data;
+    const n = refused.findIndex((_, i) => part === partOf(i));
+    const old = refused[n];
+    const target = targetOf(action);
+    const isWritten =
+      target !== undefined &&
+      taken.has(target) &&
+      target !== targetOf(old?.action);
+    const isReasonless =
+      isObject(old?.action) &&
+      (old.action.followedFor ?? undefined) !== undefined &&
+      !isOneOfTheFour(
+        MatterFollowedFor.safeParse(old.action.followedFor).data
+      ) &&
+      action.action === "open" &&
+      action.followedFor === undefined;
+    if (old && !answers.has(n) && !isWritten && !isReasonless) {
+      answers.set(n, action);
+    }
+  }
+  return answers;
+}
+
 const enrichChatState = (
   items: readonly MatterBatchItem[],
   chatStateOf: ObserverReaders["chatState"]
@@ -342,19 +510,53 @@ const enrichChatState = (
       })
     : items;
 
-/** Why the night's look says `m` is followed: beside its actions, else on its revision. Pure. */
-const lookReasonOf = (
+/** What the night's look makes of why its one matter is followed. */
+interface LookJudgement {
+  followedFor?: MatterFollowedFor;
+  /** Given on its own as `instruction`, with none shown behind it. */
+  isUnfounded: boolean;
+}
+
+/**
+ * Why the look says `m` is followed: beside its actions, else on its own revision. Kept only when no one judged it yet,
+ * or it raises a wrong `none` to one of the four; what he asked for (`origin`) takes one of the four alone. Pure.
+ */
+function lookJudgementOf(
   m: MatterNow,
   turn: z.infer<typeof ObserverTurn> | undefined,
-  actions: readonly ObserverAction[]
-) =>
-  judgedReasonOf(
-    m,
-    turn?.followedFor ??
-      actions.flatMap((a) =>
-        a.action === "revise" && a.id === m.id ? (a.followedFor ?? []) : []
-      )[0]
-  );
+  ctx: BuildContext
+): LookJudgement {
+  const own = turn?.followedFor && {
+    action: "revise" as const,
+    followedFor: turn.followedFor,
+    id: m.id,
+    instruction: turn.instruction,
+    sources: [m.primary],
+  };
+  const given =
+    own ??
+    (turn?.actions ?? [])
+      .flatMap((raw) => ObserverAction.safeParse(raw).data ?? [])
+      .find(
+        (a) =>
+          a.action === "revise" && a.id === m.id && a.followedFor !== undefined
+      );
+  if (given?.action !== "revise") {
+    return { isUnfounded: false };
+  }
+  if (isInstructionUnfounded(given, m, ctx)) {
+    // On its own revision, it is refused there.
+    return { isUnfounded: own !== undefined };
+  }
+  const isFour = isOneOfTheFour(given.followedFor);
+  const isTaken =
+    isFour || (m.origin === "inferred" && m.followedFor === undefined);
+  const isOpen = m.followedFor === undefined || m.followedFor === "none";
+  return {
+    ...(isTaken && isOpen && { followedFor: given.followedFor }),
+    isUnfounded: false,
+  };
+}
 
 /** Marks the lines `m` already cited that only the code read again: no new proof that it is over. */
 function markStoredLines(
@@ -426,12 +628,12 @@ export async function observeMatter(
         },
         opts.engine
       );
-  let outcome: Awaited<ReturnType<typeof runObserverRounds>> = {
-    finalTurn: undefined,
-    parseFailed: false,
-    reads: [],
-    rounds: 0,
-  };
+  const written: Written = { applied: [], events: [] };
+  let rejected: ObserveRejection[] = [];
+  let rounds = 0;
+  // The night's look: nothing new came in, and its one matter is judged before anything is written on it.
+  const [looked] = input.items.length === 0 ? input.matters : [];
+  let followedFor: MatterFollowedFor | undefined;
   try {
     const sourceReads = readsOf(readItemsOf(input));
     const askRound = (payload: unknown, round: number) =>
@@ -444,7 +646,7 @@ export async function observeMatter(
             reads: sourceReads,
             timeoutMs: opts.timeoutMs,
           });
-    outcome = await runObserverRounds({
+    const run = {
       askRound,
       at,
       byId,
@@ -464,112 +666,134 @@ export async function observeMatter(
       readers,
       readInRun,
       roundNotes,
-    });
-  } finally {
-    step?.end({ ok: outcome.parseFailed ? 0 : 1, rounds: outcome.rounds });
-  }
-  const rejected: ObserveRejection[] = [];
-  const parsedActions: ObserverAction[] = [];
-  for (const raw of outcome.finalTurn?.actions ?? []) {
-    const res = ObserverAction.safeParse(raw);
-    if (res.success) {
-      parsedActions.push(res.data);
-    } else {
-      rejected.push({ kind: "action", reason: "invalid_schema" });
-    }
-  }
-  // What the model read itself, before the code reads what it cites.
-  const readByModel = new Set(readInRun.keys());
-  const cleanActions = await rewriteActionRefs(
-    parsedActions,
-    byId,
-    outcome.reads,
-    readers,
-    readInRun
-  );
-  // The night's look judges its one matter first, so its actions (an ask) go by that reason.
-  const [looked] = input.items.length === 0 ? input.matters : [];
-  const reason = looked && lookReasonOf(looked, outcome.finalTurn, cleanActions);
-  // Judged optional before, and wrongly.
-  const isRaised = looked?.followedFor === "none" && isOneOfTheFour(reason);
-  const followedFor =
-    looked?.followedFor === undefined || isRaised ? reason : undefined;
-  // One still asking to read has not answered, whatever stands beside it.
-  const { finalTurn } = outcome;
-  if (
-    looked &&
-    finalTurn &&
-    ((finalTurn.need?.length ?? 0) > 0 ||
-      (finalTurn.actions === undefined && finalTurn.followedFor === undefined))
-  ) {
-    rejected.push({ id: looked.id, kind: "action", reason: "no_answer" });
-  }
-  if (looked && followedFor) {
-    byId.set(looked.id, { ...looked, followedFor });
-  }
-  const events: MatterEventDraft[] = [];
-  const applied: MatterNow[] = [];
-  const ctx: BuildContext = {
-    at,
-    byId,
-    items: input.items,
-    lookup,
-    nowMs: now.getTime(),
-    policyHashOf: () => policyHash,
-    readInRun,
-    roundNotes,
-  };
-  for (const action of cleanActions) {
-    const built = buildObserverAction(action, ctx);
-    if ("rejection" in built) {
-      rejected.push(built.rejection);
-      continue;
-    }
-    // Nothing is let go on the answer that raises it, or that first judges it optional.
-    if (
-      (isRaised || followedFor === "none") &&
-      built.drafts.some((d) => "ending" in d && d.ending === "dropped")
-    ) {
-      rejected.push({
-        id: built.matterId,
-        kind: "action",
-        reason: "just_judged",
-      });
-      continue;
-    }
-    const next = projectMatterDrafts(byId.get(built.matterId), built.drafts);
-    if (!next) {
-      rejected.push({
-        id: built.matterId,
-        kind: "action",
-        reason: "not_accepted",
-      });
-      continue;
-    }
-    byId.set(next.id, next);
-    applied.push(next);
-    events.push(...built.drafts);
-  }
-  if (looked) {
-    // Nothing new came in: what a look writes rests on the matter's own lines, read again for the writer.
-    await rereadCitedRefs(
-      events.flatMap((e) => ("refs" in e ? e.refs : [])),
-      new Set(),
+    };
+    const outcome = await runObserverRounds(run);
+    ({ rounds } = outcome);
+    const ctx: RunContext = {
+      at,
+      byId,
+      instructionIds: new Set(
+        [...instructions.matchAll(SHOWN_INSTRUCTION)].map(([, id = ""]) => id)
+      ),
+      items: input.items,
+      lookup,
+      nowMs: now.getTime(),
+      policyHashOf: () => policyHash,
       readInRun,
-      readers.source
+      roundNotes,
+    };
+    const judge = (turn: typeof outcome.finalTurn) => {
+      if (!looked || followedFor) {
+        return false;
+      }
+      const judged = lookJudgementOf(looked, turn, ctx);
+      ({ followedFor } = judged);
+      if (followedFor) {
+        byId.set(looked.id, { ...(byId.get(looked.id) ?? looked), followedFor });
+        // Nothing is let go on the answer that raises it, or that first judges it optional.
+        ctx.isJustJudged =
+          looked.followedFor === "none" || followedFor === "none";
+      }
+      return judged.isUnfounded;
+    };
+    const { finalTurn } = outcome;
+    const isUnfounded = judge(finalTurn);
+    const allRefused = await carryOut(
+      finalTurn?.actions ?? [],
+      ctx,
+      outcome.reads,
+      readers,
+      written
     );
-    markStoredLines(looked, readByModel, readInRun);
-  }
-  if (outcome.parseFailed) {
-    rejected.push({ kind: "parse", reason: "invalid_turn_json" });
+    // Only another night may let it go: asking again now can't put that right.
+    const refused = allRefused.filter((r) => r.why.reason !== JUST_JUDGED);
+    const settled: ObserveRejection[] = allRefused
+      .filter((r) => r.why.reason === JUST_JUDGED)
+      .map((r) => r.why);
+    if (looked && isUnfounded) {
+      settled.push({
+        id: looked.id,
+        kind: "action",
+        reason: NO_SUCH_INSTRUCTION,
+      });
+    }
+    // One still asking to read has not answered, whatever stands beside it.
+    if (
+      looked &&
+      finalTurn &&
+      ((finalTurn.need?.length ?? 0) > 0 ||
+        (finalTurn.actions === undefined &&
+          finalTurn.followedFor === undefined))
+    ) {
+      settled.push({ id: looked.id, kind: "action", reason: "no_answer" });
+    }
+    if (outcome.parseFailed) {
+      settled.push(UNREADABLE);
+    }
+    rejected = [...settled, ...refused.map((r) => r.why)];
+    let { reads } = outcome;
+    if (refused.length > 0) {
+      try {
+        const second = await runObserverRounds({
+          ...run,
+          again: {
+            after: rounds,
+            reads: outcome.reads,
+            refused: refused.map(({ action, why }, i) => ({
+              ...why,
+              action,
+              part: partOf(i),
+            })),
+          },
+        });
+        ({ reads, rounds } = second);
+        const answers = secondAnswersOf(
+          second.finalTurn?.actions ?? [],
+          refused,
+          written.applied
+        );
+        judge({ actions: [...answers.values()] });
+        const left = refused.filter((_, i) => !answers.has(i));
+        const still = await carryOut(
+          [...answers.values()],
+          ctx,
+          second.reads,
+          readers,
+          written
+        );
+        rejected = [...settled, ...[...left, ...still].map((r) => r.why)];
+        if (second.parseFailed) {
+          rejected.push(UNREADABLE);
+        }
+      } catch (error) {
+        // What the first answer settled stands; the refused parts were never answered.
+        rejected.push({ kind: "parse", reason: "second_ask_failed" });
+        log("run.error", { ...errorOf(error), step: "matter-observer.retry" });
+      }
+    }
+    if (looked) {
+      // What a look writes rests on the matter's own lines, read again for the writer.
+      await rereadCitedRefs(
+        written.events.flatMap((e) => ("refs" in e ? e.refs : [])),
+        new Set(),
+        readInRun,
+        readers.source
+      );
+      const readByModel = new Set(reads.flatMap((r) => Object.keys(r.fresh)));
+      markStoredLines(looked, readByModel, readInRun);
+    }
+  } finally {
+    step?.end({
+      ok: rejected.some((r) => r.kind === "parse") ? 0 : 1,
+      rounds,
+    });
   }
   return {
-    applied,
-    events,
+    ...written,
     ...(followedFor && { followedFor }),
     readInRun,
     rejected,
     roundNotes,
-    rounds: outcome.rounds,
+    rounds,
   };
 }

@@ -1,18 +1,20 @@
 import LifeNavigation
+import LifeReadState
 import LifeWire
 import LifeUI
 import SwiftUI
 
+/// The parts of section `id` drawn before (`isBefore`) or after its settings.
 struct SettingsSectionParts: View {
     let id: String
     let isBefore: Bool
     @Binding var path: [SettingsPath]
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(CaptureStore.self) private var capture
 
     var body: some View {
-        let view = life.settings.value
+        let view = settings.value
         switch (id, isBefore) {
         case ("notifications", false):
             opening(title: GlanceCopy.messaging, detail: "Per-network alert levels") { .section("messaging") }

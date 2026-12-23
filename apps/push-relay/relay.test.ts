@@ -291,48 +291,85 @@ test("push-relay-wire-examples-parse: the WIRE.md body example is exactly {token
   }
 });
 
-test("push-relay-ids-only: a Hey Life activity state is forwarded, and one of the wrong shape is refused", async () => {
+const ACTIVITY_STATE = {
+  agentCount: 1,
+  agents: [
+    {
+      doing: "Comparing three quotes",
+      done: 3,
+      isSilent: false,
+      provider: "claudeAgent",
+      title: "Bike repair",
+      total: 5,
+    },
+  ],
+  agentsLead: false,
+  at: 819_000_012,
+  id: "0b8f6a52-5d0e-4c1a-9e1f-1c3a2b4d5e6f",
+  lead: {
+    asked: {
+      state: {
+        asked: "What is on tomorrow",
+        phase: { answering: { entry: 4127, step: "Reading the calendar" } },
+      },
+    },
+  },
+};
+const HEARD_STATE = {
+  id: ACTIVITY_STATE.id,
+  joinsUntil: 819_000_030,
+  phase: { listening: {} },
+  wakes: [{ end: 819_000_010, start: 819_000_000 }],
+};
+const ACTIVITY = {
+  event: "update",
+  kind: "liveActivity",
+  priority: 10,
+  staleAt: 1_798_000_000,
+  state: ACTIVITY_STATE,
+};
+
+test("push-relay-ids-only: a Live Activity state is forwarded, and one of the wrong shape is refused", async () => {
   const { fetch, sent } = relayOf();
   const push = pushTo(fetch);
-  const state = {
-    asked: "What is on tomorrow",
-    id: "0b8f6a52-5d0e-4c1a-9e1f-1c3a2b4d5e6f",
-    joinsUntil: 819_000_030,
-    phase: { answering: { entry: 4127, step: "Reading the calendar" } },
-    wakes: [{ end: 819_000_010, start: 819_000_000 }],
-  };
-  const good = {
-    event: "update",
-    kind: "heyLife.activity",
-    staleAt: 1_798_000_000,
-    state,
-  };
-  expect((await push({ push: good, token: TOKEN })).status).toBe(200);
-  expect(sent).toHaveLength(1);
-  const refused = await Promise.all(
-    [
-      { ...good, event: "pause" },
-      { ...good, extra: 1 },
-      { ...good, state: { ...state, asked: "x".repeat(301) } },
-      { ...good, state: { ...state, name: "Kit" } },
-      { ...good, state: { ...state, phase: { thinking: {} } } },
-      // A phone-known end is the phone's alone: the Mac never pushes one.
-      { ...good, state: { ...state, phase: { ended: { _0: "noNews" } } } },
-      { ...good, state: { ...state, wakes: [] } },
-    ].map(async (bad) => (await push({ push: bad, token: TOKEN })).status)
-  );
-  expect(refused).toEqual([400, 400, 400, 400, 400, 400, 400]);
-  expect(sent).toHaveLength(1);
+  const withLead = (lead: unknown) => ({
+    ...ACTIVITY,
+    state: { ...ACTIVITY_STATE, lead },
+  });
+  const typed = (state: unknown) => withLead({ asked: { state } });
+  const heard = (state: unknown) => withLead({ heyLife: { state } });
+  const statuses = (pushes: unknown[]) =>
+    Promise.all(
+      pushes.map(async (p) => (await push({ push: p, token: TOKEN })).status)
+    );
+  expect(await statuses([ACTIVITY, heard(HEARD_STATE)])).toEqual([200, 200]);
+  const refused = [
+    { ...ACTIVITY, event: "pause" },
+    { ...ACTIVITY, extra: 1 },
+    { ...ACTIVITY, priority: 1 },
+    { ...ACTIVITY, state: { ...ACTIVITY_STATE, name: "Kit" } },
+    {
+      ...ACTIVITY,
+      state: {
+        ...ACTIVITY_STATE,
+        agents: [{ doing: "x".repeat(81), isSilent: false }],
+      },
+    },
+    typed({ asked: "x".repeat(301), phase: { answering: { entry: 1 } } }),
+    // What only a phone knows is never pushed: its own waiting, and a Hey Life end of its own.
+    typed({ phase: { sending: {} } }),
+    typed({ phase: { waiting: { count: 1 } } }),
+    withLead({ send: { state: { phase: { sending: {} } } } }),
+    heard({ ...HEARD_STATE, phase: { ended: { _0: "noNews" } } }),
+    // Only an ask by voice is heard before Life takes it.
+    typed({ phase: { listening: {} } }),
+    heard({ ...HEARD_STATE, wakes: [] }),
+  ];
+  expect(await statuses(refused)).toEqual(refused.map(() => 400));
+  expect(sent).toHaveLength(2);
 });
 
-test("a Hey Life activity is the relay's alone: the ids-only push Life sends never carries one", () => {
-  const state = {
-    id: "0b8f6a52-5d0e-4c1a-9e1f-1c3a2b4d5e6f",
-    joinsUntil: 819_000_030,
-    phase: { answered: { entry: 4127, firstLine: "Noon." } },
-    wakes: [{ end: 819_000_010, start: 819_000_000 }],
-  };
-  const activity = { event: "end", kind: "heyLife.activity", state };
-  expect(RelayPush.safeParse(activity).success).toBe(true);
-  expect(Push.safeParse(activity).success).toBe(false);
+test("a Live Activity is the relay's alone: the ids-only push Life sends never carries one", () => {
+  expect(RelayPush.safeParse(ACTIVITY).success).toBe(true);
+  expect(Push.safeParse(ACTIVITY).success).toBe(false);
 });

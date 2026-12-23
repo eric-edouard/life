@@ -216,7 +216,7 @@ public actor Uploader {
         if let through = unsent ?? analyzed ?? heard { cutInstants.removeAll { $0 <= through } }
         let pending = try await scanner.pendingStart(from: state.nextPage)
         var sentThrough: CaptureInstant? = unsent ?? heard
-        if let pending, deviceID == DeviceKind.omi.deviceID {
+        if let pending, scanner.hasOverlappingRecordings {
             sentThrough = sentThrough.map { min($0, pending) }
         }
         try await sendTimeline(timeline, heard: heard, sentThrough: sentThrough, state: &state)

@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 
 import { pushIdOf } from "../../core/push-id";
+import { setSettings } from "../../core/settings";
 import { readAppointmentEvents } from "../../memory/appointments/appointments";
 import type { Appointment } from "../../records/appointment";
 import {
@@ -79,6 +80,36 @@ describe("appointment push bounded retry", (): void => {
     pushed.mockResolvedValue(true);
     await syncAppointments(new Date(NOW.getTime() + FULL_DAY_MS));
     expect(pushed).toHaveBeenCalledTimes(EXPECTED_THREE_CALLS);
+  });
+});
+
+describe("appointment push under Only what I ask", (): void => {
+  test("none goes, nor later one that waited to be tried again; the appointment is still written", async (): Promise<void> => {
+    const [first, second] = ["aa", "bb"].map((n, i) =>
+      appointment({
+        end: `2031-04-1${i} 10:00`,
+        id: `apt_0000000001${n}`,
+        start: `2031-04-1${i} 09:00`,
+      })
+    );
+    if (!(first && second)) {
+      throw new Error("two appointments");
+    }
+    const before = pushed.mock.calls.length;
+    try {
+      await writeNightAppointments([first]);
+      pushed.mockResolvedValueOnce(false);
+      await syncAppointments(NOW);
+      expect(pushed).toHaveBeenCalledTimes(before + 1);
+      setSettings({ preferences: { minInterruptImpact: "asked" } });
+      await writeNightAppointments([first, second]);
+      expect(await syncAppointments(NOW)).toMatchObject({ created: 1 });
+      setSettings({ preferences: {} });
+      await syncAppointments(NOW);
+      expect(pushed).toHaveBeenCalledTimes(before + 1);
+    } finally {
+      setSettings({ preferences: {} });
+    }
   });
 });
 

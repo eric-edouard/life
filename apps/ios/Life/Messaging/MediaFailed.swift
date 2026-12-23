@@ -6,6 +6,8 @@ import Lottie
 import SwiftUI
 import UIKit
 
+/// A photo or video Life can't show, as its own tile (the loading tile's shape and fill, in both themes): its mark
+/// struck through, a short line that wraps, its time, and the app that holds it (`ChatOpenLink`) when there is one.
 struct MediaFailed: View {
     let isVideo: Bool
     let text: String

@@ -16,15 +16,16 @@ import {
   hasPendingEventMatching,
   hasThreadEntryBefore,
   isEntryUnderWay,
+  isGoneOf,
   quietLineOf,
   quietLineRefOf,
   quietLinesOf,
   recentThreadEntryIds,
+  shownEntryOf,
   SPOKEN_KEY,
   THREAD_PAGE,
   threadEntriesAskedIn,
   threadEntriesUpTo,
-  threadEntryOf,
   threadEntryProgressOf,
   threadEntryWithRepliesOf,
   undeletedThreadEntriesOf,
@@ -102,7 +103,8 @@ import {
 
 /** How many days of the thread a page holds. */
 const PAGE_DAYS = 3;
-const ASK_UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/iu;
+/** An ask's key as his phone names it. */
+export const ASK_UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/iu;
 
 /** A thread item's state, the only place that names one. The phone alone adds `queued` (answered while offline). */
 export const ITEM_STATES = [
@@ -241,6 +243,8 @@ export function spokenAsksOf(
     string,
     {
       isPress: boolean;
+      /** The recording its first turn is in. */
+      jobId?: string;
       refusedTurn?: { jobId: string; turnIndex: number };
       rootWakeStart?: string;
       saidAt: string;
@@ -291,6 +295,7 @@ export function spokenAsksOf(
           : undefined;
       asks.set(a.id, {
         isPress: a.after.trigger === "press",
+        ...(jobId !== undefined ? { jobId } : {}),
         ...(refused
           ? {
               refusedTurn: {
@@ -312,18 +317,30 @@ export function spokenAsksOf(
   return asks;
 }
 
+/** The error entry `e` reads with: its own, or `STALLED` once nothing works on it any more. */
+export const threadErrorOf = (
+  db: Database,
+  e: {
+    answer: string | null;
+    asked_at: string;
+    error: string | null;
+    id: number;
+  },
+  now: Date
+) =>
+  e.error ??
+  (e.answer === null &&
+  now.getTime() - Date.parse(e.asked_at) > UNDER_WAY_FOR &&
+  !isEntryUnderWay(db, e.id)
+    ? STALLED
+    : null);
+
 /** Shapes raw thread_entry rows with files, handed work, and grounded in-flight progress. */
 function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
   const spoken = spokenAsksOf(rows);
   return rows.map((e) => {
     const source = e.askKey === null ? undefined : spoken.get(e.askKey);
-    const error =
-      e.error ??
-      (e.answer === null &&
-      now.getTime() - Date.parse(e.asked_at) > UNDER_WAY_FOR &&
-      !isEntryUnderWay(db, e.id)
-        ? STALLED
-        : null);
+    const error = threadErrorOf(db, e, now);
     const progress =
       e.answer === null && error === null
         ? threadEntryProgressOf(db, e.id)
@@ -822,19 +839,7 @@ const lifeRequestThreadItemOf = (
   };
 };
 
-/** Whether a thread entry is hidden: a deletion (`gone`, its refs) names it, or its answer cites what one removed. */
-export const isGoneOf = (
-  gone: ReadonlySet<string>,
-  e: Pick<ThreadEntryRow, "id" | "refs">
-) =>
-  gone.has(threadEntryRefOf(e.id)) ||
-  (JSON.parse(e.refs) as string[]).some((r) => gone.has(r));
-
-/** His thread entry `entry` as he still sees it (its words and when), none when it was deleted (`isGoneOf`): what may leave the thread for an agent or his directory. */
-export function shownEntryOf(db: Database, entry: number) {
-  const e = threadEntryOf(db, entry);
-  return e && !isGoneOf(deletionsNow().refs, e) ? e : undefined;
-}
+export { isGoneOf } from "../../agent-service-reads/thread-reads";
 
 /** How many of his entries before the one handed an agent reads with it, within `DAY`. */
 const AROUND = 10;

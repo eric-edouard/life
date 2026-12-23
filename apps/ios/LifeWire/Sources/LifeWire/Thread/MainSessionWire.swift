@@ -43,7 +43,7 @@ public struct PhoneChange: Codable, Sendable, Equatable {
 }
 
 /// One call to `ask_life`: his words, or his Stop, or his reaction to one of Life's entries, or (none of them)
-/// his presence on the screen.
+/// his presence on the screen; or that he opened the app on the thread.
 public struct MainSessionRequest: Encodable, Sendable, Equatable {
     public struct Reaction: Encodable, Sendable, Equatable {
         public let entry: Int
@@ -51,12 +51,16 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     }
     /// The version of Life's blocks this phone draws (`BLOCK_KINDS` in `AnswerBlocks.swift`).
     public var catalog: Int?
+    /// That wake's request ended for good because he turned to something else: its message card waits for his Send.
+    public var closed: Bool?
     /// The interrupted ask his Continue takes up: his new words, never that ask sent again.
     public var continues: Int?
     /// The photos and files Life holds that go with his words, in his order.
     public var files: [File]?
     /// The matter his words are in the conversation of: told by code to its worker, no main session turn.
     public var matter: String?
+    /// He opened the app on the thread, alone: Life may put its first message there.
+    public var opened: Bool?
     /// What changed on his phone since his last ask: only with his words.
     public var phoneChanges: [PhoneChange]?
     public var react: Reaction?
@@ -82,10 +86,11 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     public static func ask(
         _ words: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false, wroteAt: Date,
         phoneChanges: [PhoneChange] = [],
-        matter: String? = nil, continues: Int? = nil, wakeStart: Date? = nil, speechStart: Date? = nil
+        matter: String? = nil, continues: Int? = nil, wakeStart: Date? = nil, speechStart: Date? = nil,
+        closed: Bool = false
     ) -> Self {
         Self(
-            catalog: LifeBlock.catalog, continues: continues,
+            catalog: LifeBlock.catalog, closed: wakeStart != nil && closed ? true : nil, continues: continues,
             files: files.isEmpty ? nil : files.map { File(id: $0.id, name: $0.name, type: $0.type) }, matter: matter,
             phoneChanges: phoneChanges.isEmpty ? nil : phoneChanges,
             screen: screen,
@@ -101,11 +106,15 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
 
     /// Cancels an active "Hey Life" wake on the host so neither a racing verified send nor a later batch upload runs it.
     /// Carries the original cancellation instant (`at`) as `wroteAt` so offline retries never widen the cancelled span.
-    public static func cancelWake(_ wakeStart: Date, at: Date) -> Self {
-        Self(stop: true, wakeStart: Self.instant(wakeStart), wroteAt: Self.instant(at))
+    /// With `speechStart`, only what he said from there to `at`, after the request he sent.
+    public static func cancelWake(_ wakeStart: Date, at: Date, speechStart: Date? = nil) -> Self {
+        Self(
+            stop: true, speechStart: speechStart.map(Self.instant), wakeStart: Self.instant(wakeStart),
+            wroteAt: Self.instant(at))
     }
     public static func react(entry: Int, with: String) -> Self { Self(react: Reaction(entry: entry, with: with)) }
     public static let present = Self()
+    public static let opened = Self(opened: true)
 }
 
 /// What the main session did on a turn, as its door recorded it (`MainSessionAct`, `records/main-session-wire.ts`).

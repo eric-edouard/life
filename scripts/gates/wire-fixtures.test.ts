@@ -92,6 +92,7 @@ const APPLE_CLIENT_TOOLS = [
   "read_chat_list",
   "read_design_catalog",
   "read_hey_life_readiness",
+  "read_hey_life_request_end",
   "read_instructions",
   "read_integrations",
   "read_life_calendar_appointment",

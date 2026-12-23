@@ -19,6 +19,7 @@ import { isOn } from "../../core/outputs";
 import { AGENT_SERVICE_PARKED } from "../../core/paths";
 import { systemZone } from "../../core/platform";
 import { settings } from "../../core/settings";
+import { nowCountOf } from "../../memory/asks/opening-part";
 import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
 import {
   readLatestMatterChanges,
@@ -38,7 +39,7 @@ import {
 import { appHere, listening, SOURCES } from "../../memory/units/sources";
 import { providerOf, readEngine } from "../../models/llm";
 import { archiveDb } from "../../sources/archive/archived";
-import type { Holding } from "../../sources/shared/contract";
+import type { Descriptor, Holding } from "../../sources/shared/contract";
 import { readCaughtUpStore, storeFiles } from "../../voice-server/voice-store";
 import { conversationsHeldIn } from "../../voice-server/voice-turns";
 import type { Overview } from "../../wire/overview";
@@ -46,7 +47,7 @@ import { readBackup } from "../backups/backup";
 import { latestBridgeChecks } from "../bridges/bridge-check";
 import { connectorOrigin } from "../connector/connector-http";
 import { readPairedApps } from "../connector/oauth-store";
-import { readWatcherHealth } from "../health/watcher-health";
+import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
 import { readInboxRequestsForOwner } from "../inbox/inbox";
 import {
   integrationsNow,
@@ -56,7 +57,7 @@ import {
   ASSISTANTS,
   assistantImportNow,
 } from "../integrations/unfinished-imports";
-import { isWindowsHost } from "../platform/host-platform-os";
+import { hostPlatform } from "../platform/host-platform";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
 import { factWithin } from "./fact-within";
 import { readItemsIn } from "./host-activity";
@@ -72,6 +73,7 @@ import {
 } from "./life-nodes";
 import { headlineOf } from "./overview-headline";
 import { durationWordsOf, nodeOnThisComputer } from "./overview-words";
+import type { OverviewHost } from "./source-nodes";
 import { sourceNodesOf } from "./source-nodes";
 import { readPaidThisMonth } from "./spending-read";
 
@@ -232,19 +234,20 @@ async function readGoogle() {
   };
 }
 
-async function readBridges() {
-  const checks = await latestBridgeChecks();
-  return {
-    checking: SOURCES.flatMap((s) =>
-      s.bridge?.hasOwnArchive === true && !checks.has(s.bridge.name)
-        ? [s.name as string]
-        : []
-    ),
-    down: [...checks].flatMap(([name, c]) =>
-      c.ok || c.needsKeys === true ? [] : [name]
-    ),
-  };
-}
+/** Each network's connection from its check: the ones down, and the ones not checked yet. */
+export const connectionsOf = (
+  checks: Awaited<ReturnType<typeof latestBridgeChecks>>,
+  sources: readonly Descriptor[] = SOURCES
+) => ({
+  checking: sources.flatMap((s) =>
+    s.bridge?.hasOwnArchive === true && !checks.has(s.bridge.name)
+      ? [s.name as string]
+      : []
+  ),
+  down: [...checks].flatMap(([name, c]) =>
+    c.ok || c.needsKeys === true ? [] : [name]
+  ),
+});
 
 /** The nightly review as it stands, from its own small state file: a failure counts until a later one succeeds. */
 function nightsOf(
@@ -277,11 +280,16 @@ function readNights(tick: ReturnType<typeof scheduleAt>) {
 async function readJobs() {
   const now = clock();
   const tick = scheduleAt(now);
+  const health = readWatcherHealth();
   return {
+    // Its last read of the voice server worked: a stopped one breaks the open poll at once.
+    isVoiceRead:
+      health?.consecutiveErrors === 0 &&
+      isWatcherPolling(health, now.getTime()),
     nights: readNights(tick),
     phone: await readPhoneStatus(),
     watcher: watcherOf(
-      watcherStateOf(readWatcherHealth(), listening(), now.getTime()).state,
+      watcherStateOf(health, listening(), now.getTime()).state,
       holder("watch") !== null
     ),
   };
@@ -402,7 +410,7 @@ export const OVERVIEW_READS = {
     ...readBackup(readJsonIfThere),
     isOn: isOn("backup") && settings().backup !== undefined,
   }),
-  bridges: readBridges,
+  bridges: async () => connectionsOf(await latestBridgeChecks()),
   changes: async () =>
     await readLatestMatterChanges(RECENT, await readPeople()),
   credits: async () => {
@@ -427,7 +435,8 @@ export const OVERVIEW_READS = {
   people: async () => (await readPeople()).truth.people.length,
   spending: () => readPaidThisMonth(),
   today: readToday,
-  waiting: async () => (await readInboxRequestsForOwner()).length,
+  // The number on his phone's badge: his own steps and what can wait are in the inbox, not in it.
+  waiting: async () => nowCountOf(await readInboxRequestsForOwner()),
   work: readAgentWork,
 };
 type Read<T> = () => Promise<T | undefined> | T | undefined;
@@ -447,9 +456,14 @@ export function createOverview(
   readWebAddress: ReadWebAddress,
   own: Partial<OverviewReads> = {},
   {
-    isWindows = isWindowsHost,
+    host = hostPlatform,
+    sources: registered = SOURCES,
     waitMs,
-  }: { isWindows?: boolean; waitMs?: number } = {}
+  }: {
+    host?: OverviewHost;
+    sources?: readonly Descriptor[];
+    waitMs?: number;
+  } = {}
 ): () => Promise<Overview> {
   const reads: OverviewReads = { ...OVERVIEW_READS, ...own };
   const kept = (everyMs: number, staleMs?: number) => ({
@@ -547,7 +561,8 @@ export function createOverview(
         }),
         ...(imports && { imports }),
         ...(integrations && { integrations }),
-        isWindows,
+        isVoiceRead: jobs?.isVoiceRead === true,
+        host,
         now,
         ...(today?.screen && {
           screen: { devices: today.screen.groups, ms: today.screen.ms },
@@ -559,9 +574,15 @@ export function createOverview(
         transcriber: settings().voice?.transcriber ?? "local",
       },
       new Set(
-        SOURCES.filter(
-          (s) => s.integration !== undefined && s.retired !== true && appHere(s)
-        ).map((s) => s.name as string)
+        registered
+          .filter(
+            (s) =>
+              s.integration !== undefined &&
+              s.retired !== true &&
+              appHere(s) &&
+              (s.bridge === undefined || host.bridges)
+          )
+          .map((s) => s.name as string)
       )
     );
     const life = [
@@ -615,8 +636,8 @@ export function createOverview(
       backupNodeOf({ ...(backup && { backup }), now }),
     ];
     const nodes = {
-      life: life.map((n) => nodeOnThisComputer(n, isWindows)),
-      sources: sources.map((n) => nodeOnThisComputer(n, isWindows)),
+      life: life.map((n) => nodeOnThisComputer(n, host.computerWord)),
+      sources: sources.map((n) => nodeOnThisComputer(n, host.computerWord)),
     };
     const sumOf = (ids: (id: string, group: number) => boolean) => {
       const mine = nodes.sources.filter((n) => ids(n.id, n.group));

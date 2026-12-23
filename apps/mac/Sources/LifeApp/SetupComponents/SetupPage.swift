@@ -24,11 +24,16 @@ struct SetupPage<Parts: View>: View {
             .scrollIndicators(.automatic)
             if setup.step == .sources, let feedback = setup.sourceFeedback {
                 HStack(spacing: Brand.Spacing.s) {
-                    if setup.sourceProgress != nil { Spinner() }
-                    Sentence(feedback)
-                    Spacer()
+                    HStack(spacing: Brand.Spacing.s) {
+                        if setup.sourceProgress != nil { Spinner() }
+                        Sentence(feedback)
+                        Spacer()
+                    }
+                    .accessibilityElement(children: .combine)
+                    if setup.isSigningInToGoogle {
+                        Chip(words: "Cancel", small: true) { setup.cancelGoogleSignIn() }
+                    }
                 }
-                .accessibilityElement(children: .combine)
             }
             if let footerNote {
                 PrivacyLine(footerNote)

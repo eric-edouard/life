@@ -124,7 +124,7 @@ private final class NoRequestProtocol: URLProtocol, @unchecked Sendable {
     let derived = DerivedAudioDirectory(url: dir.appending(path: "derived"))
     let scanner = try TimelineScanner(
         source: source, derived: derived, library: library,
-        database: dir.appending(path: "timeline.sqlite"), deviceID: "dev1", flushes: false)
+        database: dir.appending(path: "timeline.sqlite"), deviceID: "limitless-pendant", flushes: false)
 
     let config = URLSessionConfiguration.ephemeral
     config.protocolClasses = [PairingStubProtocol.self]
@@ -175,7 +175,7 @@ private final class NoRequestProtocol: URLProtocol, @unchecked Sendable {
     let beforeCount = PairingStubProtocol.records.withLock { $0.count }
     await #expect(throws: CancellationError.self) { _ = try await clientA.feed(since: nil, wait: 0) }
     await #expect(throws: CancellationError.self) {
-        try await clientA.putPack(source: "dev1", name: "p1", file: packFile, sha256: "abc")
+        try await clientA.putPack(source: "limitless-pendant", name: "p1", file: packFile, sha256: "abc")
     }
     #expect(PairingStubProtocol.records.withLock { $0.count } == beforeCount)
 
@@ -194,7 +194,7 @@ private final class NoRequestProtocol: URLProtocol, @unchecked Sendable {
     PairingStubProtocol.heldStream.withLock { $0 = rawReleaseStream }
     PairingStubProtocol.holdHost.withLock { $0 = "mac-b.test" }
     let inFlightRaw = Task {
-        try await clientB.putPack(source: "dev1", name: "p2", file: packFile, sha256: "def")
+        try await clientB.putPack(source: "limitless-pendant", name: "p2", file: packFile, sha256: "def")
     }
     for await _ in rawStartedStream { break }
     fence.advance()
@@ -207,5 +207,5 @@ private final class NoRequestProtocol: URLProtocol, @unchecked Sendable {
     #expect(records[0].host == "mac-a.test" && records[0].auth == "Bearer token-a")
     #expect(records[1].host == "mac-b.test" && records[1].auth == "Bearer token-b")
     #expect(records[1].query?.contains("since=42") != true)
-    #expect(records[2].host == "mac-b.test" && records[2].path.hasSuffix("/backup/packs/dev1/p2"))
+    #expect(records[2].host == "mac-b.test" && records[2].path.hasSuffix("/backup/packs/limitless-pendant/p2"))
 }

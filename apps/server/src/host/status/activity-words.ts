@@ -1,5 +1,6 @@
 import type { LogKind } from "../../core/log";
 import { SOURCES } from "../../memory/units/sources";
+import type { HostPlatform } from "../platform/host-platform-contract";
 import { causeOf } from "./activity-causes";
 import {
   countWordsOf,
@@ -26,8 +27,9 @@ export interface CardNames {
 
 export interface ActivityNames {
   cards: ReadonlyMap<string, CardNames>;
+  /** What this computer is called on screen. */
+  computer: HostPlatform["computerWord"];
   hidden: readonly string[];
-  isWindows: boolean;
   /** Tasks by id: one deleted, hidden or unreadable is absent. */
   titles: ReadonlyMap<string, string>;
 }
@@ -402,11 +404,11 @@ export function wordsOfLine(line: Line, names: ActivityNames, isFull = false) {
   }
   const isFailure = isFailedLine(line) && said.isDone !== true;
   return {
-    detail: isFailure ? causeOf(line.error ?? line.why, names.isWindows) : null,
+    detail: isFailure ? causeOf(line.error ?? line.why, names.computer) : null,
     isAlone: said.isAlone ?? false,
     isFailure,
     opens: said.opens ?? [],
     ...(said.read !== undefined && { read: said.read }),
-    words: onThisComputer(withoutDetails(said.words), names.isWindows),
+    words: onThisComputer(withoutDetails(said.words), names.computer),
   };
 }

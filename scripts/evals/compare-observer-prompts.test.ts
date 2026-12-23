@@ -138,7 +138,10 @@ test("touched-is-not-followed: a matter he has counts only when it stays open an
     title: "Pay the supplier",
   });
   const own = on("msg:whatsapp|m0", "2026-12-01T09:00:00Z");
-  const cited = on(LINE.ref, LINE.at);
+  const cited = {
+    ...on(LINE.ref, LINE.at),
+    quote: "Can you pay invoice 42819 (250 EUR) by Friday?",
+  };
   expect(await judged([revise(cited)], item)).toMatchObject({
     isFollowed: true,
     opened: false,

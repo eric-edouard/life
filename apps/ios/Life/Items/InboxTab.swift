@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeThreadState
 import LifeWire
 import LifeUI
@@ -12,6 +13,8 @@ struct InboxTab<BottomBar: View>: View {
     @ViewBuilder let bottomBar: (OutsideThread?) -> BottomBar
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
+    @Environment(ThreadRequests.self) private var cards
+    @Environment(HostUpdates.self) private var hostUpdates
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     /// Parts whose rows past the first few are shown.
@@ -29,8 +32,8 @@ struct InboxTab<BottomBar: View>: View {
                     if onboarding.record.isBegun {
                         OnboardingView(isCompactByDefault: true, isInterviewShown: .constant(false))
                     }
-                    ForEach(life.cards.inbox.parts, id: \.part) { part($0) }
-                    if life.cards.inbox.parts.isEmpty, life.cards.read.value != nil, !life.hostUpdates.showsInInbox {
+                    ForEach(cards.inbox.parts, id: \.part) { part($0) }
+                    if cards.inbox.parts.isEmpty, cards.read.value != nil, !hostUpdates.showsInInbox {
                         empty
                     }
                 }
@@ -88,7 +91,7 @@ struct InboxTab<BottomBar: View>: View {
 
     /// "Done, or still on?" in two: "Looks done" (an ending check), then "Still open" (`InboxDoneGroup`).
     private func doneSubsections(of rows: [CardRow]) -> [CardList.Subsection]? {
-        let groups = InboxDoneGroup.groups(of: rows) { life.cards.ask($0)?.requestForOwner?.group == .ending }
+        let groups = InboxDoneGroup.groups(of: rows) { cards.ask($0)?.requestForOwner?.group == .ending }
         guard !groups.isEmpty else { return nil }
         return groups.map { group in
             CardList.Subsection(

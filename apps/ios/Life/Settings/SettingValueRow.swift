@@ -2,6 +2,9 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+/// A value pill row outside `read_settings` (a network's draft notifications, a chat mark): the title and its choices
+/// as Settings' pills (`ChoicePills`), what the choice does in one muted line under them when it isn't plain from its
+/// name, and why Life refused his newest pick, under that.
 struct SettingValueRow: View {
     let title: String
     let choices: [String]

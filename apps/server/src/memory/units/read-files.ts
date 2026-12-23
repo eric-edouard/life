@@ -16,7 +16,9 @@ import { isOnHand } from "./file-byte-readers";
 
 /** What Messages leaves in a message's text where a file was: U+FFFC. */
 const PLACEHOLDER = String.fromCharCode(0xff_fc);
-const KINDS: [string, string][] = [
+/** What a file is, by its mime (`fileKindOf`). */
+export type FileKind = "audio" | "document" | "pdf" | "photo" | "video";
+const KINDS: [string, FileKind][] = [
   ["image/", "photo"],
   ["video/", "video"],
   ["audio/", "audio"],
@@ -66,7 +68,7 @@ function fileLine(f: SourceFile, e: FileEntry | undefined): string {
 }
 
 /** What a file is, by its mime: photo, video, audio, pdf, else document. */
-export const fileKindOf = (mime: string): string =>
+export const fileKindOf = (mime: string): FileKind =>
   KINDS.find(([prefix]) => mime.startsWith(prefix))?.[1] ?? "document";
 
 /** A message's own words: its text less the U+FFFC a file leaves in it. */

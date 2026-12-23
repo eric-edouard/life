@@ -2,6 +2,10 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+/// A setting's title, its green tick right after the words for 1.5 s once the change shows saved: `confirmed` when the
+/// row's write says so (Life recorded the value on screen, never a value going back), else any change of `value`.
+/// Out of reach (disabled) its block fades it with its control (`SettingsBlock`). The tick is "Saved" to VoiceOver,
+/// announced as it shows, since it goes again.
 struct SettingTitle<Value: Equatable>: View {
     let title: String
     let value: Value
