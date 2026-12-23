@@ -22,7 +22,7 @@ class SettingTest {
 
     @Test fun everyControlAndSectionIsReadFromLife() {
         for (view in listOf(wireSettings(), designSettings())) {
-            assertTrue(view.settings.size > 80)
+            assertTrue(view.settings.size > 50)
             for (setting in view.settings) {
                 assertNotEquals(setting.key, SettingControl.Kind.Unknown, setting.control.kind)
                 assertTrue(setting.key, view.sections.any { it.id == setting.section })

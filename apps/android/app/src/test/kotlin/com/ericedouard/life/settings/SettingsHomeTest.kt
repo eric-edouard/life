@@ -66,8 +66,9 @@ class SettingsHomeTest {
 
     @Test fun severalReadAsOneSayWhatIsSet() {
         val view = wireSettings()
-        val alerts = SettingsMap.pendantAlerts.mapNotNull(view::setting)
-        assertTrue(lineOf(alerts).startsWith("Low battery, full storage"))
+        assertEquals("one Life can't tell", "Unknown", lineOf(SettingsMap.pendantAlerts.mapNotNull(view::setting)))
+        val alerts = SettingsMap.pendantAlerts.mapNotNull(designSettings()::setting)
+        assertEquals("Low battery, full storage, upload", lineOf(alerts))
         assertEquals("Off", lineOf(alerts.map { it.copy(value = JsonPrimitive(0)) }))
         assertEquals("Not set", lineOf(listOf("appointmentsCalendar", "pastCalendar").mapNotNull(view::setting)))
     }
