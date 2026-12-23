@@ -34,7 +34,7 @@ import { z } from "zod";
 import { Engine } from "../../apps/server/src/core/engine";
 import { parseScriptArgs } from "../shared/script-cli";
 
-const AT_ONCE = 10;
+const AT_ONCE = 30;
 const MOST_FOUND = 20;
 
 const instant = z.iso.datetime({ offset: true });
