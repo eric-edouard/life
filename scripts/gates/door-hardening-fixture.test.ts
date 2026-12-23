@@ -177,6 +177,7 @@ Bun.spawnSync = (cmd, options) => {
   else if (args[0] === "issue" && args[1] === "close") output = "done";
   else if (args[0] === "api" && args.some(a => a.includes("/git/ref/heads/"))) output = c.baseOid;
   else if (args[0] === "api" && args.some(a => a.endsWith("/files"))) output = c.files.join("\\n");
+  else if (args[0] === "api" && args.some(a => a.endsWith("/commits"))) output = (c.commitAuthors ?? []).map(a => JSON.stringify(a)).join("\\n");
   else if (args[0] === "api" && c.evidence[args[1]]) output = JSON.stringify(c.evidence[args[1]]);
   else if (args[0] === "api" && args.some(a => a.includes("/issues/"))) output = JSON.stringify(c.issue);
   else if (args[0] === "api" && /\\/pulls\\/\\d+$/.test(args[1] ?? "")) {

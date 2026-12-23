@@ -40,7 +40,8 @@ The macOS app (SwiftUI, macOS 14+) that installs and runs Life, in the Dock and 
   so the sign lasts exactly as long as the view. Its rules (frames, how much picture may be on its way, what his hand
   holds) are `Sources/ScreenRules`, tested by `Tests/ScreenRulesTests`. `life-screen words <apps left out…>` is another life of it: the
   front window's words, one JSON line each time it changed and settled, for the archive process while Remembers your
-  screen is on. The picture stays in memory; it asks macOS for nothing.
+  screen is on. The picture stays in memory; it asks macOS for nothing. `life-screen still` writes one small picture for the
+  phone's Settings > Computer and leaves: no sign, nothing asked, nothing when locked.
 - The app never reads Life's files: it asks the helper (`life app`, `life settings`, …).
 
 Build it from the repository root with `bun scripts/packaging/app.ts [out]` (it fetches the pinned Sparkle, compiles the helper
