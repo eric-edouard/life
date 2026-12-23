@@ -212,7 +212,6 @@ class ThreadModelTest {
         }
     }
 
-    /** Life reached but failing: the page kept says it may be old, once a second read failed. */
     @Test fun aReadStoppedByMovingAroundIsNoFailure() {
         val asked = Semaphore(0)
         life.mcp = { exchange, _ -> asked.release(); with(life) { exchange.hang() } }
@@ -229,6 +228,7 @@ class ThreadModelTest {
         }
     }
 
+    /** Life reached but failing: the page kept says it may be old, once a second read failed. */
     @Test fun failuresOverAPageAreSaid() {
         life.answer = { fixture("read_life_conversation.json") }
         runBlocking {

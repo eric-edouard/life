@@ -2,6 +2,8 @@ package com.ericedouard.life.shell
 
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeEndpoint
+import com.ericedouard.life.pairing.Half
+import com.ericedouard.life.pairing.PairingStatus
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -31,6 +33,24 @@ class LinkActionTest {
         for (link in listOf("life://open", "life://other", "https://open?ref=a", "life://open?ref=", "")) {
             assertEquals(link, LinkAction.Ignore, of(link))
         }
+    }
+
+    /** A notification tapped while the Keystore does not answer is followed once it does, and only once. */
+    @Test fun aLinkOpenedWhileThePairingIsUnreadWaitsForIt() {
+        val unread = PairingStatus(unread = setOf(Half.Life))
+        val paired = PairingStatus(life = "home.example")
+        val waiting = WaitingLink()
+        waiting.keep(ScreenLink.THREAD_LINK, unread)
+        assertEquals(null, waiting.due(unread))
+        assertEquals(ScreenLink.THREAD_LINK, waiting.due(paired))
+        assertEquals(null, waiting.due(paired))
+        // Forgotten meanwhile: a later pairing never opens it.
+        waiting.keep(ScreenLink.THREAD_LINK, unread)
+        assertEquals(null, waiting.due(PairingStatus()))
+        assertEquals(null, waiting.due(paired))
+        // Not paired at all: nothing waits.
+        waiting.keep(ScreenLink.THREAD_LINK, PairingStatus())
+        assertEquals(null, waiting.due(paired))
     }
 
     /** Any page may send a link, and Life repeats a ref it does not know: words of its own would read as Life's. */

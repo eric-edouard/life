@@ -83,6 +83,7 @@ private fun Offer(status: PairingStatus, offer: PairOffer, model: PairingModel, 
             offer.phase == PairOffer.Phase.Confirming -> "Pair with your computer"
             offer.phase == PairOffer.Phase.Pairing -> "Pairing"
             offer.isPaired -> "Paired"
+            offer.isKept -> "Paired, but your thread didn’t load"
             else -> "Pairing did not finish"
         },
         style = title(brand.ink),
