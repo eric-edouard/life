@@ -7,7 +7,9 @@ import type { OverviewAction } from "../../wire/overview";
 import type { IntegrationState } from "../integrations/integration-health";
 import {
   archiveWhyOf,
+  GOOGLE_UNCHECKED_WHY,
   PHONE_SILENT_WHY,
+  SPEECH_NEEDS_SETUP_WHY,
 } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
 import { WINDOWS_HOST } from "../platform/host-platform-windows";
@@ -15,6 +17,7 @@ import { aiNodeOf } from "../status/life-nodes";
 import type { SourcesRead } from "../status/source-nodes";
 import { sourceNodesOf } from "../status/source-nodes";
 import { diagnosticsRecordOf } from "./diagnostics";
+import { overviewActions } from "./overview/overview-actions";
 import { dispatchTrayLine, handleWindowsHandoffClick } from "./supervise";
 import type { TrayUpdateAction } from "./tray";
 import {
@@ -159,6 +162,36 @@ const fixInWindow = (
   return nodes.find((n) => n.id === node)?.action?.does;
 };
 
+/** What Windows did with a press of that button: the setup page it opens, or what it started. */
+const pressOnWindows = async (does: OverviewAction) => {
+  const started: string[] = [];
+  const pressed = await overviewActions({
+    onMutate: undefined,
+    // The supervisor starts only a part it runs.
+    retry: (part) => {
+      started.push(part);
+      return Promise.resolve(SUPERVISED.includes(part));
+    },
+    run: (args) => {
+      started.push(args.join(" "));
+      return Promise.resolve({ code: 0 });
+    },
+    whatsapp: {
+      command: (command) => {
+        started.push(`whatsapp ${command}`);
+        return Promise.resolve(true);
+      },
+      hasArchive: () => true,
+      status: () => ({ qr: undefined, state: "starting" }),
+    },
+  })(does, new AbortController().signal);
+  return { pressed, started };
+};
+const SUPERVISED = WINDOWS_HOST.supervised({
+  agentService: true,
+  canRunVoiceServer: true,
+}).map((args) => args.join(" "));
+
 test.each<
   [string, string, Integration[], Partial<SourcesRead>, OverviewAction]
 >([
@@ -168,6 +201,26 @@ test.each<
     [needing("voice", "broken", { group: "voice" }), pendant("working")],
     {},
     { kind: "retry", part: "voice run server" },
+  ],
+  [
+    "speech to text never set up",
+    "voice",
+    [
+      needing("voice", "broken", {
+        group: "voice",
+        why: SPEECH_NEEDS_SETUP_WHY.cloudChosen,
+      }),
+      pendant("working"),
+    ],
+    {},
+    { kind: "page", page: "langs" },
+  ],
+  [
+    "an unreadable archive he hid from memory",
+    "gmail",
+    [gmail("broken")],
+    { hidden: ["gmail"] },
+    { kind: "retry", part: "archive" },
   ],
   [
     "an unreadable Gmail archive, a row setup hides",
@@ -241,9 +294,12 @@ test.each<
   ],
 ])(
   "%s: its row opens Life's window, which fixes it",
-  (_, node, list, own, fix) => {
+  async (_, node, list, own, fix) => {
     expect(trayRowsOf(list)[0]?.opensLife).toBe(true);
     expect(fixInWindow(node, list, own)).toEqual(fix);
+    const { pressed, started } = await pressOnWindows(fix);
+    expect(pressed.why).toBeUndefined();
+    expect(pressed.page !== undefined || started.length > 0).toBe(true);
   }
 );
 
@@ -267,6 +323,13 @@ test("a row Life's window can't fix opens nothing, nor does one that works", () 
   expect(opens(needing("google", "waiting_on_user"), gmail("off"))).toBe(
     undefined
   );
+  // Life checks Google's permissions again by itself.
+  expect(
+    opens(
+      needing("google", "waiting_on_user", { why: GOOGLE_UNCHECKED_WHY }),
+      gmail("working")
+    )
+  ).toBeUndefined();
   expect(opens(whatsapp("working"))).toBeUndefined();
   expect(opens(needing("ai", "connecting"))).toBeUndefined();
   const script = readFileSync(join(import.meta.dir, "tray.ps1"), "utf-8");
