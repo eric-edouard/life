@@ -87,10 +87,13 @@ export const OMI_STEP_MS = 1000;
 // A clock at or before 2020 was never set (`ClockModel.earliestPlausibleMillis`).
 const EARLIEST_MS = 1_577_836_800_000;
 
-// One page's packets where they play: an Omi record's frames back to back from its stamp.
+// Packets of one page that play back to back: an Omi record's frames from its stamp, all of them; a Limitless page has
+// a run after each silence inside it.
 export interface PlacedRun {
   packets: number;
   page: number;
+  // How many of the page's packets play before this run; none when left out.
+  skip?: number;
   start: number;
 }
 export const runEnd = (run: PlacedRun) => run.start + run.packets * PACKET_MS;
@@ -101,6 +104,9 @@ export interface CaptureSpan {
   runs: PlacedRun[];
 }
 
+export const isTimed = (stampMs: number | null): stampMs is number =>
+  stampMs !== null && stampMs > EARLIEST_MS;
+
 // A page's stamp; null for one with no audio, or none to trust (`untimedPage`).
 function stampOf(
   page: { packets: number; stampMs: number | null },
@@ -109,11 +115,12 @@ function stampOf(
   if (page.packets === 0) {
     return null;
   }
-  if (page.stampMs === null || page.stampMs <= EARLIEST_MS) {
+  const { stampMs } = page;
+  if (!isTimed(stampMs)) {
     breaks.add("untimedPage");
     return null;
   }
-  return page.stampMs;
+  return stampMs;
 }
 
 // Where a run stamped `stamp` starts after audio ending at `end`, and why it breaks from it:
@@ -137,22 +144,50 @@ function follow(
   return jump <= CONTINUITY_MS + step ? end : stamp;
 }
 
+// `PacketRun.runs`: a page's packets by their offsets from its stamp; one more than the continuity tolerance away from
+// where the one before ended starts a new run. Without offsets, every packet follows the stamp back to back.
+function packetRuns(page: { offsets?: number[]; packets: number }) {
+  if (!page.offsets) {
+    return [{ count: page.packets, offset: 0, skip: 0 }];
+  }
+  const runs: { count: number; offset: number; skip: number }[] = [];
+  for (const [skip, offset] of page.offsets.entries()) {
+    const last = runs.at(-1);
+    if (
+      last &&
+      Math.abs(offset - last.offset - last.count * PACKET_MS) <= CONTINUITY_MS
+    ) {
+      last.count += 1;
+    } else {
+      runs.push({ count: 1, offset, skip });
+    }
+  }
+  return runs;
+}
+
 // `CaptureTimeline.spans` for Omi records, in index order: frames play 20 ms apart from a run's
 // first stamp, a record within a step of where the audio ended continues it, and a stamp jumping
 // further starts again where it says. `after` is where the audio placed before ended (its last
 // page and instant), so a batch goes on from it. A computer's pages play the same way from their own `startMs`, which is
-// to the millisecond (`stepMs` 0).
-export function placePages(
+// to the millisecond (`stepMs` 0), and so do a Limitless page's, each packet at its offset. A page is never split between
+// spans, as Kit may: pieces and spans are stored by their first page, so a silence inside a page stays in its span.
+export const placePages = (...args: Parameters<typeof placeBatch>) =>
+  placeBatch(...args).spans;
+// The same, with the breaks its last pages leave for the audio that follows: `after.breaks` of the next batch.
+export function placeBatch(
   pages: {
+    // Its audio can't be read: a known loss (`recordedGap`), not speech still on its way.
+    gap?: string | null;
     index: number;
+    offsets?: number[];
     packets: number;
     stampMs: number | null;
     stepMs: number;
   }[],
-  after?: { end: number; page: number }
+  after?: { breaks?: string[]; end: number; page: number }
 ) {
   const spans: CaptureSpan[] = [];
-  let pending = new Set<string>();
+  let pending = new Set<string>(after?.breaks);
   let previous = after?.page;
   let end = after?.end;
   for (const page of pages.toSorted((a, b) => a.index - b.index)) {
@@ -160,23 +195,38 @@ export function placePages(
       pending.add("missingPages");
     }
     previous = page.index;
+    if (page.gap !== undefined && page.gap !== null) {
+      pending.add("recordedGap");
+    }
     const stamp = stampOf(page, pending);
     if (stamp === null) {
       continue;
     }
-    const start = follow(stamp, end, pending, page.stepMs);
-    const run = { packets: page.packets, page: page.index, start };
-    const last = spans.at(-1);
-    if (last && pending.size === 0) {
-      last.runs.push(run);
-    } else {
-      const first = spans.length === 0 && after === undefined;
-      spans.push({ breaks: first ? [] : [...pending].sort(), runs: [run] });
-      pending = new Set();
+    for (const { count, offset, skip } of packetRuns(page)) {
+      const start = follow(
+        stamp + offset,
+        end,
+        skip > 0 ? new Set() : pending,
+        page.stepMs
+      );
+      const run: PlacedRun = {
+        packets: count,
+        page: page.index,
+        start,
+        ...(skip > 0 && { skip }),
+      };
+      const last = spans.at(-1);
+      if (last && pending.size === 0) {
+        last.runs.push(run);
+      } else {
+        const first = spans.length === 0 && after === undefined;
+        spans.push({ breaks: first ? [] : [...pending].sort(), runs: [run] });
+        pending = new Set();
+      }
+      end = runEnd(run);
     }
-    end = runEnd(run);
   }
-  return spans;
+  return { breaks: [...pending], spans };
 }
 
 // A playback piece Silero labels in one go: whole pages of one span, at most about 10 minutes,
@@ -193,7 +243,7 @@ export interface Piece {
   span: number;
   start: number;
 }
-const PIECE_MS = 600_000;
+export const PIECE_MS = 600_000;
 // `after`: the closed piece the span goes on from (its end and span); its first new piece starts
 // where that one ended, so the silence between them is in a piece, as on the phone.
 // Whether `run` joins `piece`: the same page, or the piece stays within about 10 minutes.

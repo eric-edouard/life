@@ -22,6 +22,7 @@ import type { MatterStepNow } from "../matters/matter-steps";
 import { openStepsOf } from "../matters/matter-steps";
 import { matterSubjectOf } from "../matters/matter-subject";
 import { lifeRefsOf } from "../refs/refs";
+import { draftPersonOf } from "./draft-ask";
 import type { Ask } from "./request-submission";
 import { DROP_ICONS, isRedraftOf, Option } from "./request-submission";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
@@ -672,6 +673,15 @@ export function requestInstructionsAt(
   };
   return (now: Date) => instructionsOn(instructionsAt(now), subject);
 }
+
+/** Card `c` as `requestInstructionsAt` takes it, with who its draft goes to: a chat's draft names its person nowhere else. */
+export const withDraftPerson = <C extends { draft?: StoredDraft | null }>(
+  people: Parameters<typeof draftPersonOf>[0],
+  c: C
+) => {
+  const person = c.draft ? draftPersonOf(people, c.draft) : null;
+  return { ...c, people: person === null || person === "" ? [] : [person] };
+};
 
 /** `requestInstructionsAt` now. */
 export const requestInstructionsOf = (

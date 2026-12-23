@@ -81,5 +81,8 @@ extension UnlockState {
     /// Where this iPhone stands with the computer `view` was read from.
     static func now(_ view: SettingsView?) -> UnlockState {
         of(view, myCodes: UnlockKey.codes, hasFaceID: UnlockKey.isAvailable)
+            .paused(
+                isOn: view?.setting(SettingsMap.unlockFromPhone)?.value.isOn == true,
+                isOnComputer: view?.macStep("unlock") != nil)
     }
 }

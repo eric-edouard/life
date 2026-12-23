@@ -67,6 +67,10 @@
     "apps/mac/Sources/ScreenRules/ScreenLook.swift": {
       "name": "Screen reading conditions",
       "description": "Decides when the screen may be read: never when it is locked, off or idle, or while a password is typed."
+    },
+    "apps/mac/Sources/LifeScreen/Still.swift": {
+      "name": "Screen still capture",
+      "description": "Takes one small picture of the display in use for the phone, and reports a locked or dark screen instead."
     }
   }
 }

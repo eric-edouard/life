@@ -1,0 +1,63 @@
+package com.ericedouard.life.pendant
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import com.ericedouard.life.MainActivity
+import com.ericedouard.life.R
+import com.ericedouard.life.Store
+import java.util.concurrent.TimeUnit
+
+/** The pendant's alerts in Android's shade, each under its own tag, and those to come in WorkManager, which outlives the
+ * app and a restart. */
+class SystemPendantNotices(private val context: Context) : PendantNotices {
+    private val manager = context.getSystemService(NotificationManager::class.java)
+
+    override fun post(alert: PendantAlert, body: String) {
+        manager.createNotificationChannel(NotificationChannel("pendant", "Pendant", NotificationManager.IMPORTANCE_DEFAULT))
+        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val notification = Notification.Builder(context, "pendant")
+            .setSmallIcon(R.drawable.ic_mark)
+            .setContentTitle(alert.title)
+            .setContentText(body)
+            .setStyle(Notification.BigTextStyle().bigText(body))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(tag(alert), 0, notification)
+    }
+
+    override fun clear(alert: PendantAlert) = manager.cancel(tag(alert), 0)
+
+    override fun schedule(alert: PendantAlert, delayMillis: Long) {
+        val work = OneTimeWorkRequestBuilder<DueAlert>()
+            .setInitialDelay(delayMillis, TimeUnit.MILLISECONDS)
+            .setInputData(workDataOf("alert" to alert.name))
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(tag(alert), ExistingWorkPolicy.REPLACE, work)
+    }
+
+    override fun unschedule(alert: PendantAlert) {
+        WorkManager.getInstance(context).cancelUniqueWork(tag(alert))
+    }
+
+    private fun tag(alert: PendantAlert) = "pendant-${alert.name}"
+}
+
+class DueAlert(context: Context, parameters: WorkerParameters) : Worker(context, parameters) {
+    override fun doWork(): Result {
+        val alert = PendantAlert.entries.find { it.name == inputData.getString("alert") }
+        val store = Store.of(applicationContext)
+        if (alert != null) store.pendantAlerts.due(alert)
+        return Result.success()
+    }
+}

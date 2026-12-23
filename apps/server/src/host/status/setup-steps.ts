@@ -7,7 +7,6 @@ import { errorOf } from "../../core/log-line";
 import { OUTPUTS } from "../../core/outputs";
 import type { Settings } from "../../core/settings";
 import { isBackupOn, settings } from "../../core/settings";
-import { readMemoryHoldings } from "../../memory/reads/memory-holdings";
 import { readOwnerVoiceState } from "../../voice-server/teach-owner-voice";
 import type {
   SetupStepId,
@@ -24,7 +23,6 @@ import {
 } from "../integrations/integrations";
 import { readBackupTarget } from "../platform/backup-target";
 import { hostPlatform } from "../platform/host-platform";
-import { readUnlock } from "../platform/unlock-mac";
 import { makeDisplayProbeCache } from "../settings/display-probes";
 import {
   readAccess,
@@ -162,45 +160,12 @@ export function backupStepOf(
   };
 }
 
-/** Unlock from his iPhone: its three states on the Mac, against his switch. Pure. */
-export function unlockStepOf(
-  isWanted: boolean,
-  unlock: Pick<
-    Awaited<ReturnType<typeof readUnlock>>,
-    "hasRule" | "isInstalled" | "pendingCode" | "trustedCode"
-  >
-): SetupStepFact {
-  if (unlock.hasRule && !unlock.isInstalled) {
-    return {
-      reason: "Part of it is missing on your Mac.",
-      state: isWanted ? "broken" : "needed",
-    };
-  }
-  if (!(isWanted && unlock.isInstalled)) {
-    return needed();
-  }
-  return unlock.pendingCode !== undefined &&
-    unlock.pendingCode !== unlock.trustedCode
-    ? needed("Your Mac doesn’t trust this iPhone yet.")
-    : done(true);
-}
+/** How far back: done once he picked a day, whatever Life holds: a first message of today never answers it. Pure. */
+export const howFarBackStepOf = (picked: string | undefined): SetupStepFact =>
+  picked === undefined ? needed() : done(false);
 
-/**
- * How far back: a memory with no day picked means he started from today, and is not asked again. No index yet (null) is
- * a new Life; undefined, one that couldn't be read. Pure.
- */
-export const howFarBackStepOf = (
-  picked: string | undefined,
-  holdings: ReturnType<typeof readMemoryHoldings> | undefined
-): SetupStepFact =>
-  picked !== undefined || (holdings?.size ?? 0) > 0
-    ? done(false)
-    : holdings === undefined
-      ? unknown
-      : needed();
-
-/** The pendant and what only it needs: its two voice steps are listed once there is one. Pure. */
-export function pendantStepsOf({
+/** The pendant, and the two voice steps, which a person without one has too (their iPhone or computer hears them). Pure. */
+export const pendantStepsOf = ({
   hasBeenHeard,
   hasPendant,
   isNoPendant,
@@ -213,36 +178,22 @@ export function pendantStepsOf({
   isNoPendant: boolean;
   isTranscriptionSet: boolean;
   ownerVoice: Awaited<ReturnType<typeof readOwnerVoiceState>>["state"];
-}): SetupStepFacts {
-  if (isNoPendant) {
-    return {
-      pendant: {
-        state: "skipped",
-        undo: { key: "phone.noPendant", value: false },
-      },
-    };
-  }
-  if (hasPendant === undefined) {
-    // No voice server runs before speech is set up, where the computer has none of its own: then that comes first.
-    return {
-      pendant: unknown,
-      ...(isTranscriptionSet ? {} : { transcription: needed() }),
-    };
-  }
-  if (!hasPendant) {
-    return { pendant: needed() };
-  }
-  return {
-    owner_voice:
-      ownerVoice === "ready"
-        ? done(true)
-        : ownerVoice === "needed"
-          ? needed()
-          : unknown,
-    pendant: done(hasBeenHeard),
-    transcription: isTranscriptionSet ? done(false) : needed(),
-  };
-}
+}): SetupStepFacts => ({
+  owner_voice:
+    ownerVoice === "ready"
+      ? done(true)
+      : ownerVoice === "needed"
+        ? needed()
+        : unknown,
+  pendant: isNoPendant
+    ? { state: "skipped", undo: { key: "phone.noPendant", value: false } }
+    : hasPendant === undefined
+      ? unknown
+      : hasPendant
+        ? done(hasBeenHeard)
+        : needed(),
+  transcription: isTranscriptionSet ? done(false) : needed(),
+});
 
 /** `read`, or undefined when it fails: one failed read leaves its own steps unknown, never the whole list unread. */
 const tried = async <T>(read: () => Promise<T> | T): Promise<T | undefined> => {
@@ -258,29 +209,17 @@ const readFacts = async (
   current: Settings,
   now: Date
 ): Promise<SetupStepFacts> => {
-  const { asksFullDiskAccess, unlocksFromPhone } = hostPlatform;
+  const { asksFullDiskAccess } = hostPlatform;
   const isPhoneWithoutPendant = current.phone?.noPendant === true;
-  const [
-    integrations,
-    reads,
-    access,
-    power,
-    unlock,
-    backupTarget,
-    ownerVoice,
-    holdings,
-  ] = await Promise.all([
-    tried(() => integrationsNow(now)),
-    tried(() => readIntegrationReads(now)),
-    asksFullDiskAccess ? tried(readAccess) : undefined,
-    tried(() => hostPlatform.power.read()),
-    unlocksFromPhone ? tried(readUnlock) : undefined,
-    tried(readBackupTarget),
-    isPhoneWithoutPendant
-      ? undefined
-      : cached("owner voice state", 30_000, readOwnerVoiceState),
-    tried(readMemoryHoldings),
-  ]);
+  const [integrations, reads, access, power, backupTarget, ownerVoice] =
+    await Promise.all([
+      tried(() => integrationsNow(now)),
+      tried(() => readIntegrationReads(now)),
+      asksFullDiskAccess ? tried(readAccess) : undefined,
+      tried(() => hostPlatform.power.read()),
+      tried(readBackupTarget),
+      cached("owner voice state", 30_000, readOwnerVoiceState),
+    ]);
   const integration = (id: string) => integrations?.find((i) => i.id === id);
   const permissionOf = (id: "full_disk_access" | "screen_recording") =>
     access?.statuses[id];
@@ -304,11 +243,7 @@ const readFacts = async (
           : power.isGranted
             ? done(true)
             : needed(),
-    ...(unlocksFromPhone && {
-      unlock: unlock
-        ? unlockStepOf(host?.unlockFromPhone === true, unlock)
-        : unknown,
-    }),
+    // No `unlock`: it is paused, so nothing to set up and nothing broken.
     // An address that is set, not one Life has reached from outside.
     reach:
       connectorAddressOf(connectorOrigin()).connectorAddress === undefined
@@ -320,7 +255,7 @@ const readFacts = async (
       readBackup(),
       now
     ),
-    how_far_back: howFarBackStepOf(current.backfillFrom, holdings),
+    how_far_back: howFarBackStepOf(current.backfillFrom),
     ...(OUTPUTS.agentService.on() && {
       agents: accountChoices
         ? accountChoices.instances.length > 0
@@ -339,7 +274,7 @@ const readFacts = async (
         reads?.life.ok === true ? Boolean(reads.life.value.pendant) : undefined,
       isNoPendant: isPhoneWithoutPendant,
       isTranscriptionSet: transcriptionStepStatus(current) === "done",
-      ownerVoice: ownerVoice?.state ?? "unread",
+      ownerVoice: ownerVoice.state,
     }),
     messaging: messagingStepOf(
       integrations?.filter((i) => i.bridgeLinked !== undefined)

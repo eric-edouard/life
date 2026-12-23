@@ -115,6 +115,10 @@
     "apps/ios/Life/Pendant/HeyLifeReadinessCard.swift": {
       "name": "Wake phrase readiness card",
       "description": "Shows whether “Hey Life” is ready, from the phone's and host's current state."
+    },
+    "apps/ios/Life/Dictation/SparkleKey.swift": {
+      "name": "Draft reply button",
+      "description": "Draws the button in an empty chat field that asks Life to draft a reply."
     }
   }
 }

@@ -119,6 +119,10 @@
     "apps/server/src/host/platform/whatsapp-live.ts": {
       "name": "Live WhatsApp linking",
       "description": "Runs the linked-device helper that syncs WhatsApp messages and holds its pairing QR code."
+    },
+    "apps/server/src/host/platform/microphone-windows.ts": {
+      "name": "Windows microphone permission",
+      "description": "Reads Windows' microphone privacy switches and opens their settings page without changing them."
     }
   }
 }

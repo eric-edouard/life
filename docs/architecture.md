@@ -309,7 +309,7 @@ The repo around it is a Bun workspace:
 | `rules/` | Life's own `bun lint` rules and fixtures (`rules/lint/`), Fallow effect/import/export policies (`rules/fallow/`), Swift ast-grep syntax rules and rejection fixtures (`sgconfig.yml`); gate and probe coverage is in `docs/health/gates.md` |
 | `plan/` | Dated implementation plans, decisions and verification results retained with the code |
 | `openspec/` | Product journeys with source and test references |
-| `floorplan/` | The Product and Technical maps: their boxes, connections and file descriptions ([how to read and update them](../floorplan/README.md)) |
+| `floorplan/` | The Product, Technical and How it works maps: their boxes, connections and file descriptions ([how to read and update them](../floorplan/README.md)) |
 | `docs/` | The docs this table sits in: plans, handoffs, designs, how-tos |
 | `licenses/` | The licence of vendored code; a font's is kept in its app or folder |
 | `derived/` | Generated, gitignored: a checkout's state |
@@ -403,6 +403,14 @@ It is in the Dock and in the menu bar. A person's launch opens its window: setup
 event. The window reads `/status/overview` every 5 seconds while it can be seen and nothing once closed. Closing it leaves
 Life running. Never sleep is lifted only when the owner quits Life from its menu, Cmd-Q or the Dock (`Quitting.swift`),
 never by a script, an update or a restart.
+
+At most one Life runs on a user's data, whichever copy is opened (`OneLife.swift`, `RunningLife.swift`). The running one
+holds a kernel lock on `app.lock` in Life's folder, freed however it ends. A later launch asks it to come forward, passes
+its `life-setup://` link on and quits, before it touches a job, the login item or a helper. While the running one quits,
+the later launch waits and then runs. One that gives no answer for 20 seconds (it hangs, or an update replaced its app and
+it did not quit) is ended with its helpers. A lock that can't be had never stops Life. Before
+any of this, `--version` prints the version, and a `--` word Life doesn't know (`LaunchArgument`) ends it. On Windows a second
+start opens the running supervisor's page and leaves (`activateExistingSupervisor`).
 
 Its menu bar and windows are native SwiftUI, reading the integrations and running local messaging bridge sign-ins
 against the gateway's local port (`apps/server/src/host/http/status-reads.ts` on `LOCAL_PORT` (`connector-http.ts`), behind loopback

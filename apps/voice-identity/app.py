@@ -22,6 +22,8 @@ POST /dictate       body: one composer dictation's audio, as above. Header X-Ide
                   /embed-ranges work: previews run Parakeet Ultra alone; finals add VoxLingua107's top code for
                   each phrase (no Nemotron diarization). Of a resumable recording only the
                   words settled so far and a digest of their audio wait in memory, about a minute at most, never audio.
+POST /warm          no body. Header X-Identity-Secret. Loads every model /transcribe and /embed-ranges use that an idle
+              stretch unloaded, on the handler thread, and hears nothing. -> {ok: true} once they are loaded
 GET /owner-voice and POST /owner-voice: authenticated speaker pin and single-speaker setup embedding.
 GET  /health  -> {ok: true}
 
@@ -43,7 +45,7 @@ LIFE_SPEECH_MODEL (onnx only) chooses the recognition model: "ultra" (Parakeet U
 The speaker, language and turn models are shared by every choice; the answers' shape never changes.
 
 LIFE_SPEECH_MODE=recognition runs voice recognition alone, for a computer whose transcription is in the cloud: every
-command below handles only the speaker model, and what needs another model (/transcribe, /dictate and
+command below handles only the speaker model, and what needs another model (/transcribe, /dictate, /warm and
 POST /owner-voice, whose one-speaker check is Nemotron's) answers 409. Unset runs everything.
 
   python app.py download   fetch the pinned models into MODEL_DIR (once; the server's volume)
@@ -172,6 +174,9 @@ DICTATION_WARM_SECONDS = 24 * 3600.0
 DICTATION_MODELS = ("parakeet", "voxlingua")
 # Its last use, across restarts: an empty file, only its time matters.
 DICTATED_AT = os.path.join(MODEL_DIR, ".dictated")
+# macOS takes an idle model's GPU memory back within seconds, and the next request waits about 600 ms for it: while
+# composer dictation is in use, a one-number sum this often keeps the wired model ready for his first words.
+READY_SECONDS = 1.0
 QUEUE_SIZE = int(os.environ.get("QUEUE_SIZE", "8"))
 RETRY_AFTER = "5"
 WAIT_SECONDS = 120
@@ -473,6 +478,12 @@ class Models:
     def parakeet(self):
         return self._get("parakeet")
 
+    def warm(self):
+        """Loads what an idle stretch unloaded, one model at a time under its own lock alone: a dictation meanwhile waits
+        at most for a model it needs itself. Parakeet first: the live words need it soonest."""
+        for name in ("parakeet", "nemotron", "speaker", "voxlingua"):
+            self._get(name)
+
     def loaded_names(self) -> set[str]:
         return set(self._slots)
 
@@ -502,6 +513,18 @@ class Models:
                 _clear_mlx_cache()
         return unloaded
 
+    def stay_ready(self):
+        """Keeps a loaded Parakeet's GPU memory resident while composer dictation is in use. A busy one needs nothing."""
+        lock = self._locks.get("parakeet")
+        if lock is None or not dictates_lately() or not lock.acquire(blocking=False):
+            return
+        try:
+            stay = getattr(self._slots.get("parakeet"), "stay_ready", None)
+            if stay is not None:
+                stay()
+        finally:
+            lock.release()
+
 
 class OnnxParakeet:
     def __init__(self, path: str):
@@ -525,11 +548,24 @@ class OnnxParakeet:
         ]
 
 
+# Room beside the model for a short request's own buffers.
+MLX_WIRED_SPARE_BYTES = 256 * 1024 * 1024
+
+
 class MlxParakeet:
     def __init__(self, path: str):
+        import mlx.core as mx
         from mlx_audio.stt.utils import load_model
 
         self.model = load_model(path)
+        # Its memory may stay resident, and does while `stay_ready` runs. Neither is enough alone.
+        limit = mx.get_active_memory() + MLX_WIRED_SPARE_BYTES
+        mx.set_wired_limit(min(limit, mx.device_info()["max_recommended_working_set_size"]))
+
+    def stay_ready(self):
+        import mlx.core as mx
+
+        mx.eval(mx.array(1.0) + 1.0)
 
     def tokens(self, samples) -> list[tuple[str, float, float]]:
         import mlx.core as mx
@@ -1177,6 +1213,16 @@ def idle_reaper(
         drop_settled(SETTLED_KEPT_SECONDS)
 
 
+def keep_ready(models: Models):
+    while True:
+        time.sleep(READY_SECONDS)
+        try:
+            models.stay_ready()
+        except Exception as error:  # only a slower first preview
+            print(f"keeping dictation ready failed: {type(error).__name__}", flush=True)
+            return
+
+
 class Handler(BaseHTTPRequestHandler):
     secret = b""
     models: Models | None = None
@@ -1192,7 +1238,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404, {"error": "not found"})
 
     def do_POST(self):
-        if self.path not in ("/embed-ranges", "/transcribe", "/dictate", "/owner-voice"):
+        if self.path not in ("/embed-ranges", "/transcribe", "/dictate", "/owner-voice", "/warm"):
             return self.reply(404, {"error": "not found"})
         given = self.headers.get("X-Identity-Secret", "").encode()
         if not hmac.compare_digest(given, self.secret):
@@ -1214,6 +1260,14 @@ class Handler(BaseHTTPRequestHandler):
         if not TRANSCRIBES and self.path != "/embed-ranges":
             return self.reply(409, {"error": "this service only recognizes voices"})
         try:
+            if self.path == "/warm":
+                if self.models is None:
+                    return self.reply(503, {"error": "busy"}, {"Retry-After": RETRY_AFTER})
+                try:
+                    self.models.warm()
+                except Exception as error:
+                    return self.reply(500, {"error": type(error).__name__})
+                return self.reply(200, {"ok": True})
             if self.path == "/dictate":
                 samples = read_audio(body)
                 if self.models is None:
@@ -1338,6 +1392,7 @@ def main():
     Handler.models = models
     threading.Thread(target=worker, args=(models,), daemon=True).start()
     threading.Thread(target=idle_reaper, args=(models,), daemon=True).start()
+    threading.Thread(target=keep_ready, args=(models,), daemon=True).start()
     host = os.environ.get("HOST", "::")
     # "::" is dual stack: IPv4 and IPv6 hosts both reach it. Life.app's voice job sets 127.0.0.1.
     Server.address_family = socket.AF_INET6 if ":" in host else socket.AF_INET

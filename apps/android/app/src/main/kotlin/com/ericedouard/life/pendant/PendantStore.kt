@@ -2,8 +2,6 @@ package com.ericedouard.life.pendant
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
-import com.ericedouard.life.Band
-import com.ericedouard.life.Bands
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -33,10 +31,21 @@ class PendantStore(private val prefs: SharedPreferences) {
         putBoolean("syncOnKept", true)
     }
 
-    /** The Omi's Bluetooth address, confirmed in Recorder: later drains connect to it only. */
+    /** The Omi's Bluetooth address, confirmed in Recorder: the service connects to it only. */
     var recorder: String?
         get() = prefs.getString("confirmedRecorder", null)
-        set(value) = prefs.edit(commit = true) { putString("confirmedRecorder", value) }
+        set(value) {
+            prefs.edit(commit = true) { putString("confirmedRecorder", value) }
+            chosen.value = value
+        }
+
+    /** `recorder`, as it changes. */
+    val chosen = MutableStateFlow(recorder)
+
+    /** When a copy last brought something new: connected alone doesn't mean the Omi records. 0 before the first. */
+    var lastRecordAt: Long
+        get() = prefs.getLong("lastRecordAt", 0)
+        set(value) = prefs.edit(commit = true) { putLong("lastRecordAt", value) }
 
     /** The ring number of the newest record stored in this flash life; -1 before the first. */
     var lastSeq: Long
@@ -52,17 +61,23 @@ class PendantStore(private val prefs: SharedPreferences) {
             putLong("bands", value.highest)
         }
 
+    /** The address of the Omi whose ring the flash life holds; null before the first copy. */
+    var lifeOmi: String?
+        get() = prefs.getString("lifeOmi", null)
+        set(value) = prefs.edit(commit = true) { putString("lifeOmi", value) }
+
     /** The ring id the flash life holds records of, on custody firmware (3.0.24); null before. */
     val ringId: Long? get() = if (prefs.contains("ringId")) prefs.getLong("ringId", 0) else null
 
     /** A cleared ring restarts its numbers at 0 (and, on custody firmware, takes a new `ringId`): its records go into
-     * the next band, so no index is reused. */
-    fun newLife(ringId: Long?) {
+     * the next band, so no index is reused. Another Omi's do too: `omi` is the ring's. */
+    fun newLife(omi: String, ringId: Long?) {
         val next = bands.newLife()
         prefs.edit(commit = true) {
             putLong("life", next.life)
             putLong("bands", next.highest)
             putLong("lastSeq", -1)
+            putString("lifeOmi", omi)
             if (ringId != null) putLong("ringId", ringId) else remove("ringId")
         }
     }

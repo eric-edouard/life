@@ -1,10 +1,8 @@
 package com.ericedouard.life.maclink
 
 import com.ericedouard.life.LifePairing
-import com.ericedouard.life.Outbox
 import com.ericedouard.life.PairLink
 import com.ericedouard.life.Pairing
-import com.ericedouard.life.Uploader
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.LifeError
@@ -12,7 +10,9 @@ import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.maclink.MadeUpComputer.Companion.request
 import com.ericedouard.life.maclink.MadeUpComputer.Companion.say
-import com.ericedouard.life.record
+import com.ericedouard.life.pendant.Outbox
+import com.ericedouard.life.pendant.Uploader
+import com.ericedouard.life.pendant.record
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
@@ -86,7 +86,8 @@ class MacLinkTest {
 
         val outbox = Outbox(folder.root)
         val voice = Pairing("${life.origin}/voice", "device-token", computer.address)
-        outbox.drain().append((0L until 1200).map { it to record(it.toInt()) })
+        outbox.append((0L until 1200).map { it to record(it.toInt()) })
+        outbox.close()
         computer.answer = { stream ->
             val first = stream.request().decodeToString().substringAfter("/pages/").substringBefore(" ").toLong()
             val body = """{"highestPage":${first + 499},"labeledUntil":null}"""

@@ -596,7 +596,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
     name: "first-message",
     nightName: "first message",
     perNight:
-      "The open matters, what he owes on none, two days' unheld observations and a month of Life's own first messages: one call.",
+      "The open matters, his agents' open cards, what he owes on none, two days' unheld observations and a month of Life's own first messages: one call.",
     run: () => prepareFirstMessage(),
   }),
   defineStep({

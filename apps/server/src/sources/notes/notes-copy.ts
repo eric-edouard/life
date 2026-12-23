@@ -328,6 +328,11 @@ function collectNoteVersions(
   return { isOpen, nextChecked, versions };
 }
 
+/** Whether every note was copied once, or Notes keeps no store here (`AppStore.hasFirstCopy`). */
+export const hasCopiedNotes = (source = NOTES, dir = ARCHIVE) =>
+  !existsSync(join(source, "NoteStore.sqlite")) ||
+  readCopierCheckpoint("notes", dir).stamp !== undefined;
+
 /**
  * Archives a new version of each note whose text, attachments or deleted state changed. Returns how many. The store's
  * listing is the change detector; at most `slice` notes are decoded a pass. Its stamp is kept (`archive-notes.json`)

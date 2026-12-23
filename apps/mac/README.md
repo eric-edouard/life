@@ -6,6 +6,8 @@ The macOS app (SwiftUI, macOS 14+) that installs and runs Life, in the Dock and 
   - `LifeApp.swift`: the app and its one scene (the menu bar item), its menus, Sparkle's updater, and which window a launch opens.
   - `LaunchOrigin.swift`: who launched Life: a person, whose window opens, or a machine, whose never does. `Quitting.swift`:
     the one way a person quits, and what a script's quit leaves alone.
+  - `RunningLife.swift`: how a second launch asks the running Life to come forward (`LifeAppCore/OneLife.swift` decides). A
+    `dist/` build shares the installed Life's data, so quit that one first.
   - `Overview/`: Life's window once it is set up (`OverviewWindow`), what it reads and does (`OverviewModel`, through
     `OverviewHost`), and its drawing.
   - `SetupWindow.swift`: the setup window, and the ports its model runs on this Mac (`SetupHost.mac`).

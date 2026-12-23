@@ -39,7 +39,7 @@ export const PageBatch = z.object({
           .int()
           .optional()
           .describe(
-            "Capture placement, epoch ms: where a computer's page plays, required there; left out for an Omi record (the server places it from its stamp)"
+            "Capture placement, epoch ms: where a computer's page plays, required there; when a Limitless page opened, by the phone's record of setting the Pendant's clock (left out, the page's own clock places it); left out for an Omi record (the server places it from its stamp)"
           ),
       })
     )

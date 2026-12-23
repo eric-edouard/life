@@ -1,0 +1,44 @@
+{
+  "files": {
+    "apps/ios/Kit/Sources/LifeMessaging/Messaging/ChatComposerChoices.swift": {
+      "name": "Send chat choice",
+      "description": "Picks which of a person's chats a new message goes through and lists the other choices."
+    },
+    "apps/ios/Kit/Sources/LifeMessaging/Messaging/ChatNetworkChange.swift": {
+      "name": "Network change marker",
+      "description": "Checks whether a shown message came through a different network than the message before it."
+    },
+    "apps/ios/Kit/Sources/LifeMessaging/Messaging/DraftTaps.swift": {
+      "name": "Draft taps",
+      "description": "Remembers the owner's last tap on each draft across pages, and holds a discard until Undo expires."
+    },
+    "apps/ios/Life/Messaging/ChatDayHeader.swift": {
+      "name": "Chat day header",
+      "description": "Draws the day label between messages, pinned at the top only while the chat scrolls."
+    },
+    "apps/ios/Life/Messaging/ChatPageBar.swift": {
+      "name": "Chat page bar",
+      "description": "Draws the chat's top bar with the person and a button to open each network's app."
+    },
+    "apps/ios/Life/Messaging/ChatPageHeading.swift": {
+      "name": "Chat page heading",
+      "description": "Supplies the chat bar with a name and network from the list row before the page loads."
+    },
+    "apps/ios/Life/Messaging/ChatRowsToggle.swift": {
+      "name": "Chat list grouping toggle",
+      "description": "Switches the chat list between one row per person and one row per app chat."
+    },
+    "apps/ios/Life/Messaging/DraftReply.swift": {
+      "name": "Chat reply drafting",
+      "description": "Tracks Life writing a reply for a chat, why it failed and the drafts open there."
+    },
+    "apps/ios/Life/Messaging/GivenBackRows.swift": {
+      "name": "Unsent message rows",
+      "description": "Puts messages that did not send back in the composer as separate editable rows."
+    },
+    "apps/ios/Life/Messaging/ScrollPlace.swift": {
+      "name": "Chat scroll position",
+      "description": "Keeps the message being read in place while older messages load above it."
+    }
+  }
+}
