@@ -1,14 +1,17 @@
 import LifeNavigation
+import LifeReadState
 import LifeWire
 import LifeUI
 import SwiftUI
 
+/// His registered agents, each opening its page; read when the page opens.
 struct YourAgents: View {
     @Binding var path: [SettingsPath]
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<RegisteredAgents>.self) private var agentReads
 
     var body: some View {
-        let agents = life.agents.value?.agents.filter { !$0.isOver }
+        let agents = agentReads.value?.agents.filter { !$0.isOver }
         Part(title: "Your agents", empty: agents?.isEmpty == true ? "No agents set up yet." : nil) {
             if let agents {
                 VStack(spacing: Metrics.Spacing.zero) {
@@ -22,7 +25,7 @@ struct YourAgents: View {
                     }
                 }
             } else {
-                ReadWait(state: life.agents)
+                ReadWait(state: agentReads[""])
             }
         }
         .task { await life.refreshRegisteredAgents() }

@@ -14,7 +14,7 @@ struct VoicesList: View {
     let heard: (RequestForOwner.Clip) -> String?
     let open: (String) -> Void
     let oneByOne: () -> Void
-    @Environment(LifeStore.self) private var life
+    @Environment(ThreadRequests.self) private var cards
     @Environment(PlaybackStore.self) private var playback
     @Environment(\.dismiss) private var dismiss
     @AppStorage(SpeedPill.key) private var speed: Double = 1
@@ -24,7 +24,7 @@ struct VoicesList: View {
     @State private var playToken = 0
     @State private var playTask: Task<Void, Never>?
 
-    private var waiting: [RequestForOwner] { life.cards.voiceAsks.compactMap(\.requestForOwner) }
+    private var waiting: [RequestForOwner] { cards.voiceAsks.compactMap(\.requestForOwner) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
@@ -196,7 +196,7 @@ struct VoicesList: View {
     /// A voice he answered: neutral/initial circle, who he said it is, conversation/time, and either
     /// "Waiting for your computer…" (tappable to open and Cancel) or a sage checkmark.
     private func namedRow(_ voice: ThreadRequests.NamedVoice) -> some View {
-        let isQueued = life.cards.isQueued(voice.ref)
+        let isQueued = cards.isQueued(voice.ref)
         let row = HStack(spacing: Metrics.Spacing.m) {
             Circle()
                 .fill(Palette.tint)

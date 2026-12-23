@@ -3,15 +3,14 @@ import { dirname, join } from "node:path";
 import { MIN, SECOND } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { linesFrom } from "../../core/line-stream";
-import { MACHINE_DIR } from "../../core/platform";
 import { isObject, settings } from "../../core/settings";
 import { SOURCES } from "../../memory/units/sources";
 import type { LinkFailure } from "./whatsapp-link-health";
+import { WHATSAPP_LINK_CHOICE } from "./whatsapp-link-health";
 
 // The supervisor holds the QR only in memory. The archive owns the device and is the only writer.
 // Privacy: the helper talks only to WhatsApp, as a linked device. Pause stops it. Unlink logs out.
-const session = join(MACHINE_DIR, "whatsapp-link");
-const choice = join(session, "live.json");
+const session = dirname(WHATSAPP_LINK_CHOICE);
 const whatsappSource = () => SOURCES.find((s) => Boolean(s.linked));
 const enabled = () => {
   const name = whatsappSource()?.name;
@@ -39,7 +38,7 @@ interface Peer {
 
 export function whatsappLive(
   enable: () => Promise<void>,
-  file = choice,
+  file = WHATSAPP_LINK_CHOICE,
   on = enabled
 ) {
   let peer: Peer | undefined;
@@ -100,11 +99,17 @@ export function whatsappLive(
     timer.unref();
   }
   function start(next: Exclude<Mode, "pause">) {
+    // With no archive to run it, a link that was down is not back yet: it stays down until the archive answers.
+    const isStillDown =
+      next === "sync" &&
+      peer === undefined &&
+      (state === "retrying" || syncStopped);
     lostLink = false;
     syncStopped = false;
     mode = next;
     qr = "";
-    state = next === "unlink" ? "unlinking" : "starting";
+    state =
+      next === "unlink" ? "unlinking" : isStillDown ? "retrying" : "starting";
     // The archive may still be waiting for its lock. Sync times out only after ready.
     if (next !== "sync" || peer !== undefined) arm(next);
     send();
@@ -204,6 +209,8 @@ export function whatsappLive(
         state = "starting";
       }
     },
+    /** Whether the archive, which holds the device, is there to take a command. */
+    hasArchive: () => peer !== undefined,
     status: () => ({ state, qr }),
     failure(): LinkFailure | undefined {
       if (!lostLink && !syncStopped && mode !== "sync") return undefined;

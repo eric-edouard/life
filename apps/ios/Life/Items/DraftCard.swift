@@ -1,4 +1,5 @@
 import LifeMessaging
+import LifeThreadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -27,6 +28,10 @@ struct DraftCard: View {
     var answered: ((String) -> Void)?
 
     @Environment(LifeStore.self) private var life
+    @Environment(Toasts.self) private var toasts
+    @Environment(LifeThread.self) private var thread
+    @Environment(MessagingStore.self) private var messaging
+    @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.openURL) private var openURL
     /// iPhone Duo open landscape: the chat it goes into is the left pane's (`DuoDraftContext`); here only what goes.
@@ -87,10 +92,10 @@ struct DraftCard: View {
                 // only race the send), as on the card page.
                 QueuedAnswerView(
                     chosenLabel: queuedLabel,
-                    isSending: life.cards.isSendingQueued(card.ref, isAnswerRunning: action.isRunning),
+                    isSending: cards.isSendingQueued(card.ref, isAnswerRunning: action.isRunning),
                     cancelID: AID.askCancelQueued(card.ref),
                     cancel: {
-                        guard !life.cards.isSavingQueued(card.ref) else { return }
+                        guard !cards.isSavingQueued(card.ref) else { return }
                         taps.forget(card.ref)
                         Motion.animate { life.cancelQueued(card.ref) }
                     }
@@ -112,7 +117,7 @@ struct DraftCard: View {
     }
     private var actionRef: String { card.active?.activeRef ?? card.ref }
     private var action: ActionState<ActionProof> { life.state(of: .answer(ref: actionRef)) }
-    private var sends: ChatSends? { card.chatTarget.map { life.messaging.sends($0) } }
+    private var sends: ChatSends? { card.chatTarget.map { messaging.sends($0) } }
     private var isDiscarded: Bool {
         card.active == nil && life.isDraftDiscarded(card.ref, cardVersion: card.cardVersion, options: card.options)
     }
@@ -124,7 +129,7 @@ struct DraftCard: View {
     }
     /// His change of it: on its way (here, or from Ask Life's field), then where Life says it stands.
     private var change: RequestForOwner.DraftChange? {
-        card.change(sent: sends?.revising[card.ref] ?? life.cards.sentChange(card.ref))
+        card.change(sent: sends?.revising[card.ref] ?? cards.sentChange(card.ref))
     }
     /// Life redrafts it (they wrote since), or redoes it on his words, until he stops that.
     private var isRedrafting: Bool {
@@ -134,7 +139,7 @@ struct DraftCard: View {
         return card.isRedrafting || change?.state == .redoing || sends?.redrafting.contains(card.ref) == true
     }
     /// His answer out of reach waits for Life (never a send): the card says so, with Cancel.
-    private var isQueued: Bool { card.active == nil && life.cards.isQueued(card.ref) }
+    private var isQueued: Bool { card.active == nil && cards.isQueued(card.ref) }
     private var barState: DraftBarState {
         if card.step != nil { return .writing }
         if isQueued { return .done }
@@ -156,7 +161,7 @@ struct DraftCard: View {
     }
     /// What waits for Life, in his words: Later, or the option he picked.
     private var queuedLabel: String? {
-        guard let entry = life.cards.queued.entry(for: card.ref) else { return nil }
+        guard let entry = cards.queued.entry(for: card.ref) else { return nil }
         if entry.request.options == [OwnerRequestNotification.later] { return UICopy.later }
         return entry.request.options.first.flatMap { id in card.options.first { $0.id == id }?.label }
     }
@@ -209,13 +214,13 @@ struct DraftCard: View {
             pick: { pick($0) }, later: { later() }, edit: card.canHandEdit ? { beginEdit() } : nil,
             stop: { stop() }, check: opensNetworkApp,
             // Only his edit open here: one left in a chat never dims this card's Send on its card or matter page.
-            isEditing: life.cards.isEditingDraft(card.ref, in: context == .chat ? card.chatTarget : nil))
+            isEditing: cards.isEditingDraft(card.ref, in: context == .chat ? card.chatTarget : nil))
     }
 
     /// Send waits on the draft's own network (`canSendDraft`); mail only on Life. Off, it says why.
     private func whyNotSend(_ draft: RequestForOwner.Draft) -> String? {
         if life.isOutOfReach { return "Your computer is offline" }
-        return life.messaging.whyNotSendDraft(through: draft.isMail ? nil : draft.channel, in: card.chatTarget)
+        return messaging.whyNotSendDraft(through: draft.isMail ? nil : draft.channel, in: card.chatTarget)
     }
 
     // MARK: His taps
@@ -255,7 +260,7 @@ struct DraftCard: View {
             Task { _ = await sends.answerDraft(.card(request), ref: card.ref, shown: shown, channel: channel) }
         } else {
             answer(request.options.first ?? OwnerComposedMessage.send) {
-                await life.messaging.answerSend(.card(request), in: nil, channel: channel) != .outOfReach
+                await messaging.answerSend(.card(request), in: nil, channel: channel) != .outOfReach
             }
         }
     }
@@ -290,7 +295,7 @@ struct DraftCard: View {
         guard let words = card.draft?.bubbleWords else { return }
         taps.forget(card.ref)
         Motion.animate(Motion.keyboard) {
-            life.cards.beginDraftEdit(
+            cards.beginDraftEdit(
                 .init(
                     ref: card.ref, title: card.title, matter: card.matter, kind: .byHand(original: words),
                     cardVersion: card.cardVersion),
@@ -306,7 +311,7 @@ struct DraftCard: View {
 
     /// His look in the network's own app, where a send that may have gone is checked.
     private var opensNetworkApp: (() -> Void)? {
-        if let open = card.open { return { ChatOpenLink.follow(open, toasts: life.toasts) } }
+        if let open = card.open { return { ChatOpenLink.follow(open, toasts: toasts) } }
         guard let url = card.recipient.openUrl else { return nil }
         return { openURL(url) }
     }

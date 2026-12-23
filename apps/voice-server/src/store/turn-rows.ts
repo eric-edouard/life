@@ -49,4 +49,4 @@ export const landedEarlier = (tx: Pick<Db, "all">, jobId: string) =>
       from conversations c where c.retired_at is null) c
     where c.first is not null
       and exists (select 1 from turns o where o.job_id <> ${jobId}
-        and o.start_at > c.first and o.start_at < c.capture_ended_at)`);
+        and o.start_at > c.first and ${holdsTurn("c", "o")})`);

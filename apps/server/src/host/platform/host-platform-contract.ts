@@ -48,8 +48,14 @@ export interface ClaudeSignIn {
 
 /** Host operations whose implementation belongs to the operating system. */
 export interface HostPlatform {
+  /** Whether this computer's apps are read only once he gives Life Full Disk Access, in System Settings. */
+  asksFullDiskAccess: boolean;
   bridgeProblem?: { message: string; refusal: string };
   bridges: boolean;
+  /** `life-listen`, which hears his calls (`host/processes/call-sound.ts`); undefined where this install has none. */
+  callListener: () => string | undefined;
+  /** Why calls can't be heard while this computer refuses Life its sound, and where he allows it. */
+  callsNotAllowed: string;
   /** Whether this computer can recognize a voice, transcribing or not. */
   canRecognizeHere: () => boolean;
   /** Installing Claude Code and signing in to it (`setup/provider-sign-in.ts`). */
@@ -58,6 +64,8 @@ export interface HostPlatform {
     home: string,
     env: Record<string, string | undefined>
   ) => { name: string; path: string }[];
+  /** What Life calls this computer on screen: "this Mac", "this PC". */
+  computerWord: "Mac" | "PC";
   defaultArgs: (args: string[]) => string[];
   /** Whether this computer can transcribe by itself: what every language and transcription choice reads. */
   isCapableHere: () => boolean;
@@ -71,6 +79,8 @@ export interface HostPlatform {
   /** Whether local transcription waits for the languages he speaks to be written down. */
   localSpeechNeedsLanguages: boolean;
   localVoiceLaunch: <T>(make: () => T) => T | undefined;
+  /** Whether Life's window here can import recordings: Windows' is a web page, which gives no folder, so its tray's Imports asks for it. */
+  importsRecordings: boolean;
   openSetup: (step: MacStep, access?: AccessStatuses) => Promise<void>;
   /** Never sleep and Sleep now (`never-sleep.ts`). */
   power: HostPower;
@@ -93,6 +103,8 @@ export interface HostPlatform {
         localLanguages: string[];
         suggestedName?: string;
       }>;
+  /** Whether the session is locked now; null when the OS gives no answer (never taken for unlocked). */
+  readIsLocked: () => Promise<boolean | null>;
   resources: (helpers: string) => string;
   resticPlatform: "win32" | "darwin";
   runChild: (
@@ -103,6 +115,8 @@ export interface HostPlatform {
   /** Whether searching by meaning runs here, on a model of its own (`syncEmbedderModel`). */
   runsEmbedder: boolean;
   sampleResources: boolean;
+  /** `life-screen`, the computer's screen on his phone; undefined where this install has none. */
+  screenHelper: () => string | undefined;
   sectionTitle: (id: string, title: string) => string;
   /** The terminal shows what he types again (`true`) or hides it (a pasted secret). */
   setTerminalEcho: (isOn: boolean) => void;
@@ -134,6 +148,7 @@ export interface HostPlatform {
   supervise: (runWindows: () => Promise<number>) => Promise<number>;
   supervised: (host: {
     agentService: boolean;
+    callSound?: boolean;
     canRunVoiceServer: boolean;
     speechMode?: SpeechMode;
   }) => LifeCommand[];

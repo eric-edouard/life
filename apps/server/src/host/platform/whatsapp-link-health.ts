@@ -3,13 +3,21 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { realTime } from "../../core/clock";
+import { MIN, realTime } from "../../core/clock";
 import { isThere, readJson, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { MACHINE_DIR } from "../../core/platform";
 
 export const WHATSAPP_LINK_HEALTH = join(
   LIFE_STATE_DIR,
   "whatsapp-link-health.json"
+);
+
+/** What he chose for the linked device, as the supervisor keeps it: `sync` while linked, `lost` once WhatsApp ended it. */
+export const WHATSAPP_LINK_CHOICE = join(
+  MACHINE_DIR,
+  "whatsapp-link",
+  "live.json"
 );
 
 export type LinkFailure = "down" | "down_stopped" | "signed_out";
@@ -58,4 +66,23 @@ export function readLinkFailure(file: string) {
         ? "Life retries automatically"
         : "Windows tray > Set up Life > Review setup (if shown) > WhatsApp",
   };
+}
+
+/** The linked device now: none while he has not linked it, paused it or unlinked it. A failure seen over a minute ago says nothing. */
+export function readWhatsappLink({
+  choice = WHATSAPP_LINK_CHOICE,
+  health = WHATSAPP_LINK_HEALTH,
+  now = realTime(),
+} = {}): "down" | "linked" | "signed_out" | undefined {
+  const chosen = readJson<string>(choice);
+  if (chosen === "lost") {
+    return "signed_out";
+  }
+  if (chosen !== "sync") {
+    return undefined;
+  }
+  const failure = readLinkFailure(health);
+  return failure !== undefined && now - failure.at < MIN
+    ? failure.state
+    : "linked";
 }

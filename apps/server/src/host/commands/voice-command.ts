@@ -13,9 +13,7 @@ import { SOURCES } from "../../memory/units/sources";
 import { ensureManagedCodex } from "../../models/runtime-auth";
 import {
   confirmOwnerVoice,
-  findOwnerVoiceTurns,
   readOwnerVoiceClip,
-  readOwnerVoiceState,
 } from "../../voice-server/teach-owner-voice";
 import { readBackupTarget } from "../platform/backup-target";
 import { effectiveVoiceTranscriberOf } from "../platform/computer";
@@ -31,8 +29,15 @@ import {
   voiceStop,
 } from "../processes/voice";
 import { readVoiceRecognition } from "../processes/voice-recognition";
-import { exportRecordings } from "../processes/voice-recordings-export";
+import {
+  exportRecordings,
+  RECORDINGS_OCCUPIED,
+} from "../processes/voice-recordings-export";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
+import {
+  readOwnerVoiceKnown,
+  readOwnerVoiceStep,
+} from "../setup/owner-voice-step";
 import type { ExitSlot } from "./cli-output";
 import {
   printJson,
@@ -209,12 +214,12 @@ const OWNER_VOICE_ACTIONS: readonly [
   string,
   (...args: string[]) => Promise<unknown>,
 ][] = [
-  ["owner-state", "Whether Life knows the owner's voice", readOwnerVoiceState],
+  ["owner-state", "Whether Life knows the owner's voice", readOwnerVoiceKnown],
   [
     "owner-turns <since>",
-    "What was heard since an instant that could teach the owner's voice",
+    "What was heard since an instant that could teach the owner's voice, and what the step says",
     (since = "") =>
-      findOwnerVoiceTurns(
+      readOwnerVoiceStep(
         Date.parse(z.iso.datetime({ offset: true }).parse(since))
       ),
   ],
@@ -274,9 +279,12 @@ export function buildVoiceCommand(slot: ExitSlot): Command {
     add(
       `${verb} <path>`,
       `${verb} voice recordings archive`,
-      async (path: string): Promise<0 | 1> => {
+      async (path: string): Promise<number> => {
         const r = await exportRecordings(verb, path);
         console.log(r.line);
+        if (r.occupied === true) {
+          return RECORDINGS_OCCUPIED;
+        }
         return r.ok ? 0 : 1;
       }
     );

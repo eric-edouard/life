@@ -28,6 +28,7 @@ import {
   STALE_WORDS,
 } from "../owner-requests/owner-request-version";
 import { inOwnerRequestsTurn } from "../owner-requests/owner-requests-lock";
+import type { HeldNow } from "../owner-requests/send-outcome";
 import { isNothingSentOf } from "../owner-requests/send-outcome";
 import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
 import {
@@ -371,6 +372,7 @@ export async function answerSubmittedRequest(
     deliver = sendDraft,
     end,
     freshen,
+    heldNow,
     isOwnerVerified,
     look,
     now = clock(),
@@ -384,6 +386,7 @@ export async function answerSubmittedRequest(
     deliver?: typeof sendDraft;
     end?: EndByHisWord;
     freshen?: Freshen;
+    heldNow?: HeldNow;
     /** Only from his paired iPhone app after Face ID or passcode passed (`isHisPhone` and `ownerVerified: true`). */
     isOwnerVerified?: true;
     look?: LookForDone;
@@ -492,7 +495,7 @@ export async function answerSubmittedRequest(
     ...(await actOnAnswer(
       { ...stored, answer: line },
       d.doneSeen,
-      { add, deliver, end, freshen, look, onStep },
+      { add, deliver, end, freshen, heldNow, look, onStep },
       now
     )),
   ];
@@ -507,6 +510,7 @@ async function actOnAnswer(
     deliver,
     end,
     freshen,
+    heldNow,
     look,
     onStep,
   }: {
@@ -514,6 +518,7 @@ async function actOnAnswer(
     deliver: typeof sendDraft;
     end?: EndByHisWord;
     freshen?: Freshen;
+    heldNow?: HeldNow;
     look?: LookForDone;
     onStep?: OnStep;
   },
@@ -545,7 +550,11 @@ async function actOnAnswer(
           ]
         : [],
     send: async () =>
-      await sendDraftOnAnswer(stored, { deliver, freshen, onStep }, now),
+      await sendDraftOnAnswer(
+        stored,
+        { deliver, freshen, heldNow, onStep },
+        now
+      ),
   };
   return await runs[act]();
 }
@@ -556,8 +565,14 @@ async function sendDraftOnAnswer(
   {
     deliver,
     freshen,
+    heldNow,
     onStep,
-  }: { deliver: typeof sendDraft; freshen?: Freshen; onStep?: OnStep },
+  }: {
+    deliver: typeof sendDraft;
+    freshen?: Freshen;
+    heldNow?: HeldNow;
+    onStep?: OnStep;
+  },
   now: Date
 ) {
   const { draft } = stored;
@@ -570,6 +585,7 @@ async function sendDraftOnAnswer(
     {
       deliver,
       freshen,
+      heldNow,
       onStep,
       readCards: () =>
         agentQuestionsNow(clock(), { includeOwnerComposedMessages: true }),

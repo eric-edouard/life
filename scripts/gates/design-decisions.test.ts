@@ -92,7 +92,7 @@ const checks: Record<string, () => void> = {
     expect(one).not.toContain("playback.play(");
     expect(one).toContain("isDimmedBeforePlay: false");
     expect(one).toContain(".voiceMediaNote");
-    const readAlong = app("Messaging/ReadAlong");
+    const readAlong = app("Playback/ReadAlong");
     expect(readAlong).not.toMatch(/\.onAppear\s*\{[^}]*begin\(/);
     expect(readAlong).not.toMatch(/\.task\b[^}]*begin\(/);
   },
@@ -112,7 +112,7 @@ const checks: Record<string, () => void> = {
     expect(page).toContain(".scrollPosition(id: $readRow, anchor: .top)");
   },
   "ask-row-marks": () => {
-    const linkRow = app("Messaging/ChatLinkRow");
+    const linkRow = app("Items/ChatLinkRow");
     expect(linkRow).toContain(
       "Glyph.image(.open, size: openCrop * 2.2, crop: openCrop)"
     );
@@ -133,7 +133,7 @@ const checks: Record<string, () => void> = {
     expect(brief).toContain("Label gaps picked/not built");
   },
   "chat-first-links": () => {
-    const linkRow = app("Messaging/ChatLinkRow");
+    const linkRow = app("Items/ChatLinkRow");
     expect(linkRow).toContain("struct ChatLinkRow");
     const item = app("Items/ItemRow");
     expect(item).toContain("ChatLinkRow(");
@@ -360,7 +360,9 @@ const checks: Record<string, () => void> = {
     expect(words).toContain('bubbles.joined(separator: "\\n")');
     const landing = app("Messaging/DraftLandingPage");
     expect(landing).toContain("PageLoading(since: began)");
-    expect(landing).toContain("ChatPageHead(faces: [], name: name");
+    expect(landing).toContain(
+      "ChatPageHead(faces: ChatFace.of(nil, name: name).faces, name: name"
+    );
     expect(landing).toContain("door.replace(with: .chatPage(");
     expect(app("Root/RootView")).toContain(".draftLanding(");
   },
@@ -400,7 +402,7 @@ const checks: Record<string, () => void> = {
   "full-screen-matter-and-ask": () => {
     const ask = askScreen();
     expect(ask).toContain("MatterBreadcrumbLink(");
-    expect(ask).toContain("life.cards.beginDraftEdit(");
+    expect(ask).toContain("cards.beginDraftEdit(");
     expect(app("Field/AskField")).toContain("AID.askHandEdit(");
     const matter = app("Items/MatterFullScreenView");
     expect(matter).toContain("MatterControlBar(");
@@ -420,12 +422,12 @@ const checks: Record<string, () => void> = {
   },
   "home-three-parts": () => {
     const view = app("Items/InboxTab");
-    expect(view).toContain("life.cards.inbox.parts.compactMap");
+    expect(view).toContain("cards.inbox.parts.compactMap");
     expect(view).toContain("ForEach(parts");
     expect(view).toContain("expanded.insert(part.part)");
   },
   "indigo-chat-links": () => {
-    expect(app("Messaging/ChatLinkRow")).toContain(
+    expect(app("Items/ChatLinkRow")).toContain(
       ".foregroundStyle(isSettled || marker == .later ? Palette.muted : Palette.ai)"
     );
     const words = ui("LifeWords") + ui("MarkdownView");

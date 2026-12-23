@@ -2,6 +2,7 @@ import type { Db } from "@voice/db";
 import {
   changeLog,
   conversations,
+  holdsTurn,
   ownerEdits,
   people,
   turns,
@@ -84,6 +85,7 @@ export function holdersAroundInstants(
     .select({
       end: conversations.captureEndedAt,
       id: conversations.id,
+      sourceId: conversations.sourceId,
       start: conversations.captureStartedAt,
     })
     .from(conversations)
@@ -107,7 +109,7 @@ export function feedTurns(db: Db, refs: string[], conversationIds: string[]) {
   // in, thousands, past SQLite's expression depth (1,000). From each conversation to its turns by their start: asked
   // per turn, it read every turn of the archive for each page of the feed.
   const inConversations = sql`${turns}.rowid in (select held.rowid from ${conversations}
-    cross join ${turns} held on held.start_at >= ${conversations.captureStartedAt} and held.start_at < ${conversations.captureEndedAt}
+    cross join ${turns} held on ${holdsTurn("conversations", "held")}
     where ${inArray(conversations.id, conversationIds)})`;
   const rows =
     asked.length > 0 || conversationIds.length > 0

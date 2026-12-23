@@ -42,8 +42,9 @@ struct PendantButton: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(CaptureStore.self) private var capture
     @Environment(LifeStore.self) private var life
+    @Environment(LifeThread.self) private var thread
 
-    private var isListening: Bool { life.thread.heyLifeBeforeEntry != nil }
+    private var isListening: Bool { thread.heyLifeBeforeEntry != nil }
 
     var body: some View {
         Button {

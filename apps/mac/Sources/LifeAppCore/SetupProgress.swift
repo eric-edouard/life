@@ -32,7 +32,7 @@ public final class SetupProgress {
     public private(set) var paired = false
     /// Which way his last tap went: a failed save offers that same way again.
     public private(set) var lastRequestedOn = false
-    /// In-memory enum-only timeline for local `"Copy diagnostics…"`, recorded even when remote setup reporting is off.
+    /// In-memory enum-only timeline for local `"Save diagnostics"`, recorded even when remote setup reporting is off.
     public private(set) var recentEvents: [DiagnosticsExport.EventRecord] = []
 
     @preconcurrency

@@ -335,7 +335,7 @@
         "apps/server/src/memory/owner-requests/owner-request-after-answer.ts:67",
         "apps/server/src/host/owner-requests/answer-undo.ts:96",
         "apps/server/src/agent-service/assignments/packet-records.ts:231",
-        "apps/ios/Life/Thread/RatingRow.swift:6",
+        "apps/ios/Life/DesignSystem/RatingRow.swift:6",
         "apps/ios/Life/Items/CardFullScreenView.swift:416",
         "apps/ios/Life/Items/CardFullScreenView.swift:645"
       ],

@@ -217,51 +217,6 @@ extension LifeStore {
         }
     }
 
-    /// Resolves an exact-alert notification's `pushId` via `fetch` and routes directly to the matching message.
-    internal func openExactAlert(
-        pushId: String, stamp: PairingStamp,
-        allowsChat: Bool, door: OutsideThreadDoor, toThread: @MainActor () -> Void
-    ) async {
-        guard let paired = pairedLife, !stamp.isMismatched(paired) else {
-            toThread()
-            return
-        }
-        let match: ExactAlertTarget
-        do {
-            let text: String = try await readNotingReach { [api] in try await api.fetch(pushId, for: paired.target) }
-            guard paired.generation == parties.generation.current else { return }
-            match = try JSONDecoder.wire.decode(ExactAlertTarget.self, from: Data(text.utf8))
-        } catch {
-            guard paired.generation == parties.generation.current else { return }
-            door.replace(with: .ask(.evidence(pushId, origin: stamp.life, client: stamp.client)))
-            return
-        }
-        switch match.destination(allowsChat: allowsChat) {
-        case let .chat(target, around):
-            door.replace(with: .chatPage(ChatPagePresentation(target: target, around: around)))
-        case .message(let ref):
-            door.replace(with: .ask(.evidence(ref, origin: stamp.life, client: stamp.client)))
-        }
-    }
-
-    /// Resolves an appointment notification (falling back to a live read if the extension read failed) and opens
-    /// Calendar at that date, or shows why with a fallback action to open Calendar.
-    internal func openNotifiedAppointment(
-        pushId: String, kept: String?, origin: String?, client: String?, door: OutsideThreadDoor
-    ) async {
-        let result: Result<Appointment, MCPError> = await readNotifiedAppointment(
-            pushId: pushId, kept: kept, origin: origin, client: client)
-        switch AppointmentOpenResult.of(result) {
-        case .open(let url): await UIApplication.shared.open(url)
-        case let .fallback(title, message, calendarURL):
-            door.open(
-                .confirm(
-                    .init(title: title, message: message, action: "Open Calendar") {
-                        if let calendarURL { UIApplication.shared.open(calendarURL) }
-                    }))
-        }
-    }
-
     /// Resolves an appointment notification's live record when the extension's cached read was missing or unreadable.
     internal func readNotifiedAppointment(
         pushId: String, kept: String?, origin: String?, client: String?

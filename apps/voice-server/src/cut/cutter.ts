@@ -388,7 +388,7 @@ const close = async (
   await audio.put(key, joined.audio);
   // A quiet range came while its audio was read and stored: no job, and its fragments wait (the one it
   // touches is withdrawn at the next close).
-  if (own.some((f) => touchesQuiet(db, f.map))) {
+  if (own.some((f) => touchesQuiet(db, f.map, f.sourceId))) {
     await audio.delete(key);
     return "held" as const;
   }
@@ -442,7 +442,7 @@ const readable = async (
       await cover(db, audio, fragment);
     } else {
       const bytes =
-        !touchesQuiet(db, fragment.map) &&
+        !touchesQuiet(db, fragment.map, fragment.sourceId) &&
         (await audio.get(fragment.objectKey ?? ""));
       if (bytes) {
         parts.push({ audio: bytes, fragment, map: fragment.map });

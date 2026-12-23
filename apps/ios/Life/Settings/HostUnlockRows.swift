@@ -25,8 +25,10 @@ struct HostUnlockRows: View {
         case .noEnclave:
             Row(title: "Needs an iPhone with Face ID", detail: nil) { EmptyView() }
         case .broken:
-            Row(title: "Needs a fix on your computer", detail: "Open Life on your computer to repair it") { EmptyView() }
-                .foregroundStyle(Palette.flag)
+            Row(title: "Needs a fix on your computer", detail: "Open Life on your computer to repair it") {
+                EmptyView()
+            }
+            .foregroundStyle(Palette.flag)
         case .sendKey:
             Row(title: "Use this iPhone", detail: "Then approve it on your computer") {
                 RowButton(title: "Set up", isBusy: isBusy) { run { await life.sendUnlockKey() } }

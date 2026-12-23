@@ -301,7 +301,7 @@ test("a refused token, invalid arguments and the SDK's own rejections are logged
   expect(logged().at(-1)?.refused).toBe("rejected");
 });
 
-test("a streamed request (subscriptions/listen) answers at once: nothing waits on its stream", async () => {
+test("a streamed request (subscriptions/listen) answers at once: nothing waits on its stream, and no list change is worth keeping it open for", async () => {
   const method = "subscriptions/listen";
   const res = await connector.request(
     new Request(RESOURCE, {
@@ -309,7 +309,7 @@ test("a streamed request (subscriptions/listen) answers at once: nothing waits o
         id: 1,
         jsonrpc: "2.0",
         method,
-        params: { _meta: META, notifications: {} },
+        params: { _meta: META, notifications: { toolsListChanged: true } },
       }),
       headers: {
         accept: "application/json, text/event-stream",
@@ -322,7 +322,11 @@ test("a streamed request (subscriptions/listen) answers at once: nothing waits o
     })
   );
   expect(res?.headers.get("content-type")).toContain("text/event-stream");
-  await res?.body?.cancel();
+  const reader = res?.body?.getReader();
+  const first = new TextDecoder().decode((await reader?.read())?.value);
+  expect(first).toContain("notifications/subscriptions/acknowledged");
+  expect(first).toContain('"notifications":{}');
+  await reader?.cancel();
 });
 
 test("reminders takes no instinct kind and needs his words: refused before anything acts", async () => {

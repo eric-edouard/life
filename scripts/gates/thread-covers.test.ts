@@ -133,8 +133,8 @@ test("the system tab bar is RootView's alone, and the Messaging tab layers only 
       .filter((line) => LAYERS.test(line))
       .map((line) => line.trim())
   ).toEqual([
-    // Its search field, over the list's top (`clear-nav-glass`, the owner, 17 Dec 2026).
-    ".safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) { searchBar }",
+    // Its search field and its filters, over the list's top (`clear-nav-glass`, the owner, 17 Dec 2026).
+    ".safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {",
     ".safeAreaBar(edge: .bottom, spacing: 0) { CompactTabsSlot() }",
     "OverlayPage(door: door, page: page).safeAreaBar(edge: .bottom, spacing: 0) { CompactTabsSlot() }",
   ]);
@@ -146,7 +146,7 @@ test("a chat page layers exactly its field (§10.5), its '3 new' pill (23 Nov pi
       .filter((line) => LAYERS.test(line))
       .map((line) => line.trim())
   ).toEqual([
-    ".safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { composer }",
+    ".safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { ChatComposer(target: presentation.target) }",
     ".overlay(alignment: .bottom) { newPill }",
     ".overlay { lifted }",
   ]);
@@ -222,7 +222,7 @@ test("setup interview visibility belongs to its current question, not Later", ()
 test("navigating to another voice cannot leave the field naming the previous one", () => {
   const voices = code("Items/VoicesFullScreenContent.swift").join("\n");
   expect(voices).toContain(
-    ".onChange(of: current?.ref) { previous, ref in\n            if let previous, life.cards.naming == previous { life.cards.naming = nil }"
+    ".onChange(of: current?.ref) { previous, ref in\n            if let previous, cards.naming == previous { cards.naming = nil }"
   );
 });
 

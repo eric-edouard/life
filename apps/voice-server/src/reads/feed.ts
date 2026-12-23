@@ -6,7 +6,7 @@
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import { isSettled, ownerEdits, people } from "@voice/db/schema";
+import { isComputer, isSettled, ownerEdits, people } from "@voice/db/schema";
 
 import { latestSummary, latestValid, rendererFor } from "../intelligence/index";
 import { placeName } from "../phone/index";
@@ -15,6 +15,7 @@ import type { ChangeKind } from "../store/index";
 import {
   assignmentsByJob,
   changePage,
+  computerJobs,
   conversationsByIds,
   feedOwner,
   feedTurns,
@@ -153,7 +154,12 @@ export function feed(
       state: j.state,
       wakeRange: j.settings.wake
         ? {
+            closed: j.settings.wake.closed ?? false,
             end: new Date(j.settings.wake.end).toISOString(),
+            speechEnd:
+              j.settings.wake.speechEnd === undefined
+                ? null
+                : new Date(j.settings.wake.speechEnd).toISOString(),
             start: new Date(j.settings.wake.start).toISOString(),
           }
         : null,
@@ -257,15 +263,23 @@ function edgesOf(
   };
 }
 
-// The live conversation each instant falls in ([start, end)), from one read of those around them.
-function holdersOf(db: Db, instants: number[]) {
-  if (instants.length === 0) {
-    return () => null;
-  }
+// The live conversation each turn starts in ([start, end), of its own computer or of none: `holdsTurn`), from one read
+// of those around them.
+function holdersOf(db: Db, turns: { jobId: string; startAt: Date }[]) {
+  const instants = turns.map((t) => t.startAt.getTime());
   const rows = holdersAroundInstants(db, maxOf(instants), minOf(instants));
-  return (at: number) =>
-    rows.find((r) => r.start.getTime() <= at && at < r.end.getTime())?.id ??
-    null;
+  const computers = computerJobs(
+    db,
+    turns.map((t) => t.jobId)
+  );
+  return (t: { jobId: string; startAt: Date }) =>
+    rows.find(
+      (r) =>
+        r.start <= t.startAt &&
+        t.startAt < r.end &&
+        (isComputer(r.sourceId) ? r.sourceId : undefined) ===
+          computers.get(t.jobId)
+    )?.id ?? null;
 }
 
 // The turns asked for, and every turn of the conversations whose speakers changed names. Text as
@@ -291,17 +305,13 @@ function loadFeedTurns(
   if (rows.length === 0) {
     return { removed, turns: [] };
   }
-  const starts = rows.map((t) => t.startAt.getTime());
   const byJob = assignmentsByJob(
     db,
     rows.map((t) => t.jobId)
   );
   const quiet = quietForTurns(db, rows);
-  const holder = holdersOf(db, starts);
-  const names = namesIn(
-    db,
-    rows.map((t) => holder(t.startAt.getTime()))
-  );
+  const holder = holdersOf(db, rows);
+  const names = namesIn(db, rows.map(holder));
   return {
     removed,
     turns: rows.map((t) => {
@@ -311,7 +321,7 @@ function loadFeedTurns(
         t.turnIndex
       );
       const person = personOf(speaker);
-      const conversationId = holder(t.startAt.getTime());
+      const conversationId = holder(t);
       const voices = names.get(conversationId ?? "");
       return {
         conversationId,
@@ -328,7 +338,7 @@ function loadFeedTurns(
         },
         startAt: t.startAt.toISOString(),
         turnIndex: t.turnIndex,
-        ...shownWords(t, speaker?.status === "media", quiet),
+        ...shownWords(t, speaker?.status === "media", quiet(t.jobId)),
       };
     }),
   };

@@ -38,7 +38,7 @@ import Wire
     #expect(yesterday.notifications.map(\.result) == [.pushed, .silent, .held])
     #expect(yesterday.notifications[0].letThroughBy?.count == 1 && yesterday.notifications[1].heldUntil != nil)
     let other = yesterday.notifications[1].atLevels
-    #expect(other?.low.result == .pushed && other?.low.isAbout == true && other?.high.isAbout == nil)
+    #expect(other?.asked.result == .silent && other?.asked.isAbout == true && other?.high.isAbout == nil)
     #expect(yesterday.notifications[2].atLevels == nil)
 }
 

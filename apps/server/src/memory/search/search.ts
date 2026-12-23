@@ -9,7 +9,11 @@ import { redact } from "../../core/redact";
 import { readOwnerName } from "../../models/prompt-parts";
 import { searchVoice } from "../../voice-server/voice-server-search";
 import { readStore, withStore } from "../../voice-server/voice-store";
-import { turnPlace, turnRef } from "../../voice-server/voice-turns";
+import {
+  isHeardTurn,
+  turnPlace,
+  turnRef,
+} from "../../voice-server/voice-turns";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { isCut, isDeleted, isGone } from "../corrections/deletions";
@@ -41,6 +45,7 @@ import type { DayRange, InstantRange } from "../time/zone-time";
 import { daysMeet, inDays } from "../time/zone-time";
 import { readPassageCandidates } from "../units/passages";
 import { listening } from "../units/sources";
+import { turnsWithDeletedTwin } from "../units/twin-deletions";
 import { chatHits, MAIL_HITS, mailHits } from "./chat-hits";
 import type { IndexRow, UnitRow } from "./index-rows";
 import {
@@ -242,22 +247,27 @@ function matchedLines(
   ];
 }
 
-/** A passage of `search` as it shows: a turn of its span gone whole or cut in drops it, since its words are the voice server's as they were. */
+/** A passage of `search` as it shows: a turn of its span gone whole or cut in, here or in the other recording of that moment (`turnsWithDeletedTwin`), drops it, since its words are the voice server's as they were. */
 export const shownVoiceHitsOf = <
   H extends { firstTurn: number; jobId: string; lastTurn: number },
 >(
   hits: H[],
   d: Deletions = deletionsNow()
-) =>
-  hits.filter((h) => {
+) => {
+  const twinDeleted = turnsWithDeletedTwin(
+    hits.map((h) => h.jobId),
+    d
+  );
+  return hits.filter((h) => {
     for (let i = h.firstTurn; i <= h.lastTurn; i += 1) {
       const ref = `${h.jobId}:${i}`;
-      if (isGone(ref, d) || isCut(ref, d)) {
+      if (isGone(ref, d) || isCut(ref, d) || twinDeleted.has(ref)) {
         return false;
       }
     }
     return true;
   });
+};
 
 /**
  * The voice section of `search`: the voice server's best passages for the words, each under its first turn's ref, which
@@ -288,12 +298,16 @@ async function voiceHits(words: string, ranges: InstantRange[]) {
     }
     return await withStore(
       (store) =>
-        hits.map((h) => {
+        hits.flatMap((h) => {
+          // What the Pendant heard of a call the computer recorded: its passage from the computer is the one to show.
+          const p = turnPlace(store, h.jobId, h.firstTurn);
+          if (p && !isHeardTurn(store, h.jobId, h.firstTurn)) {
+            return [];
+          }
           const at =
             h.capturedFrom !== null && h.capturedFrom !== ""
               ? localTime(h.capturedFrom)
               : "?";
-          const p = turnPlace(store, h.jobId, h.firstTurn);
           const conversation = p?.conversation ?? h.conversationId;
           const cited = p
             ? `${turnRef(h.jobId, h.firstTurn, p.at)} ${at} in ${conversation}`

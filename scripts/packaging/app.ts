@@ -31,6 +31,7 @@ import {
   bundledNotice,
   bundleGit,
   bundleGog,
+  bundleSynapse,
   checkAppMacOSMinimum,
   MACOS_MINIMUM,
 } from "./bundled-tools";
@@ -44,11 +45,12 @@ import { copyGoogleClient } from "./google-client";
 import { buildHelper, writeEntitlements } from "./helper";
 import { writeRollbackShape } from "./rollback-shape";
 
-// Life.app, assembled: the menu-bar app (apps/mac/, Swift) as its executable, the helper (scripts/packaging/helper.ts) in
+// Life.app, assembled: the app (apps/mac/, Swift) as its executable, the helper (scripts/packaging/helper.ts) in
 // Contents/Helpers with its files in Contents/Resources/life, and what voice's launchd jobs run (`host/processes/voice.ts`): its
 // server, restic and uv in Contents/Helpers, speaker recognition's files and the embedder's model in
 // Contents/Resources, llama.cpp's server shared with the describer, git and gog in
-// Helpers/tools/bin and the messaging bridges in Helpers/bridges (`scripts/packaging/bundled-tools.ts`), and the embedded
+// Helpers/tools/bin and the messaging bridges in Helpers/bridges, their homeserver's wheel in
+// Resources/life/synapse (`scripts/packaging/bundled-tools.ts`), and the embedded
 // T3 server the agent service launches in Resources/t3 (`scripts/packaging/embedded-t3-build.ts`). Signed: with `LIFE_SIGN_IDENTITY` (an Apple-issued
 // certificate, Apple Development or Developer ID, by hash or name, from `.env`) under the hardened runtime, which
 // loads Sparkle only from the same team (so no self-signed one), else ad hoc. An ad hoc app is a new app to macOS at each build, so
@@ -121,7 +123,7 @@ async function sparkle() {
   await writeFile(unpacked, SPARKLE.sha256);
 }
 
-/** What macOS shows when Life asks for a permission, what keeps it a menu-bar app, and its setup window's link (`life-setup://<page>`, a Mac step). */
+/** What macOS shows when Life asks for a permission, and its setup window's link (`life-setup://<page>`, a Mac step). */
 const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -133,7 +135,6 @@ const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
   <key>CFBundleShortVersionString</key><string>${version}</string>
   <key>CFBundleVersion</key><string>${version}</string>
   <key>LSMinimumSystemVersion</key><string>${MACOS_MINIMUM}</string>
-  <key>LSUIElement</key><true/>
   <key>CFBundleURLTypes</key><array><dict>
     <key>CFBundleURLName</key><string>app.life.mac.setup</string>
     <key>CFBundleURLSchemes</key><array><string>life-setup</string></array>
@@ -147,6 +148,7 @@ const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
   <key>NSContactsUsageDescription</key><string>Life reads your contacts to know who wrote to you.</string>
   <key>NSCalendarsFullAccessUsageDescription</key><string>Life writes what happened as past events, when you turn that on.</string>
   <key>NSAppleEventsUsageDescription</key><string>Life uses Messages to send iMessages when you ask, and keeps the apps you archive open.</string>
+  <key>NSMicrophoneUsageDescription</key><string>When you turn on Listens to calls, Life hears your side of the calls you take on this Mac, to remember them.</string>
   <key>NSPhotoLibraryUsageDescription</key><string>When you turn on Photos, Life reads your photo library to remember where you went and who you were with.</string>
 </dict></plist>
 `;
@@ -161,7 +163,7 @@ const HELPER_ENTITLEMENTS = `<?xml version="1.0" encoding="UTF-8"?>
 </dict></plist>
 `;
 
-/** What the app and life-eventkit ask macOS for, under the hardened runtime. */
+/** What the app, life-eventkit and life-listen ask macOS for, under the hardened runtime. */
 const APP_ENTITLEMENTS = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -169,6 +171,7 @@ const APP_ENTITLEMENTS = `<?xml version="1.0" encoding="UTF-8"?>
   <key>com.apple.security.personal-information.addressbook</key><true/>
   <key>com.apple.security.personal-information.photos-library</key><true/>
   <key>com.apple.security.automation.apple-events</key><true/>
+  <key>com.apple.security.device.audio-input</key><true/>
 </dict></plist>
 `;
 
@@ -243,6 +246,7 @@ const buildMacApp = async (): Promise<void> => {
     cp(join(bin, "LifeApp"), join(contents, "MacOS", "Life")),
     cp(join(bin, "LifeRecovery"), join(helpers, "LifeRecovery")),
     cp(join(bin, "life-eventkit"), join(helpers, "life-eventkit")),
+    cp(join(bin, "life-listen"), join(helpers, "life-listen")),
     cp(join(bin, "life-unlock"), join(helpers, "life-unlock")),
     cp(join(bin, "life-screen"), join(helpers, "life-screen")),
     run(["ditto", "--norsrc", join(bin, "Sparkle.framework"), framework]),
@@ -256,6 +260,7 @@ const buildMacApp = async (): Promise<void> => {
   await Promise.all([
     sign(join(helpers, "LifeRecovery")),
     signWith(appEntitlements, join(helpers, "life-eventkit")),
+    signWith(appEntitlements, join(helpers, "life-listen")),
     sign(join(helpers, "life-unlock")),
     sign(join(helpers, "life-screen")),
     sign(join(framework, "Versions", "B", "Autoupdate")),
@@ -485,6 +490,10 @@ await timedStep("parallel parts", () =>
 
 await timedStep("bridges", () =>
   bundleBridges(join(helpers, "bridges"), BUILD_CACHE, sign)
+);
+
+await timedStep("synapse", () =>
+  bundleSynapse(join(resources, "life", "synapse"), BUILD_CACHE, sign)
 );
 
 await timedStep("macOS minimum", () => checkAppMacOSMinimum(app));

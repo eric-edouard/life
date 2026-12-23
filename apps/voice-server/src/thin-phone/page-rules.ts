@@ -45,12 +45,45 @@ export function omiRecord(bytes: Uint8Array) {
 }
 
 export const PACKET_MS = 20;
+
+// One 20 ms mono Opus frame by its first byte (RFC 6716, 3.1): frame count code 0, not stereo, and a 20 ms
+// configuration (SILK 1 mod 4, hybrid odd, CELT 3 mod 4).
+function isPacket(toc: number) {
+  const config = Math.floor(toc / 8);
+  const isTwenty =
+    (config < 12 && config % 4 === 1) ||
+    (config >= 12 && config < 16 && config % 2 === 1) ||
+    (config >= 16 && config % 4 === 3);
+  return toc % 8 === 0 && isTwenty;
+}
+
+// A computer's page: its packets back to back, each after its length (big-endian, two bytes). Null when anything in it
+// is not that: a page is read whole or not at all.
+export function computerPackets(bytes: Uint8Array) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const packets: Uint8Array[] = [];
+  let offset = 0;
+  while (offset < bytes.length) {
+    const start = offset + 2;
+    const size = start < bytes.length ? view.getUint16(offset) : 0;
+    if (
+      size === 0 ||
+      start + size > bytes.length ||
+      !isPacket(bytes[start] ?? 0)
+    ) {
+      return null;
+    }
+    packets.push(bytes.subarray(start, start + size));
+    offset = start + size;
+  }
+  return packets;
+}
 // Packets this close to where the audio before ended continue it, back to back; a stretch
 // without packets longer than a second ends the span.
 const CONTINUITY_MS = 60;
 const SILENCE_FILL_MS = 1000;
 // An Omi stamp is a whole second (`DecodedPage.clockStepMillis`).
-const OMI_STEP_MS = 1000;
+export const OMI_STEP_MS = 1000;
 // A clock at or before 2020 was never set (`ClockModel.earliestPlausibleMillis`).
 const EARLIEST_MS = 1_577_836_800_000;
 
@@ -84,27 +117,38 @@ function stampOf(
 }
 
 // Where a run stamped `stamp` starts after audio ending at `end`, and why it breaks from it:
-// jitter and overlaps start back to back; a short silence stays where the clock put it.
-function follow(stamp: number, end: number | undefined, breaks: Set<string>) {
+// jitter and overlaps start back to back; a short silence stays where the clock put it. `step`: how coarse the stamps are.
+function follow(
+  stamp: number,
+  end: number | undefined,
+  breaks: Set<string>,
+  step: number
+) {
   if (end === undefined) {
     return stamp;
   }
   const jump = stamp - end;
-  if (jump > SILENCE_FILL_MS + OMI_STEP_MS) {
+  if (jump > SILENCE_FILL_MS + step) {
     breaks.add("timeGap");
   }
-  if (jump < -(CONTINUITY_MS + OMI_STEP_MS)) {
+  if (jump < -(CONTINUITY_MS + step)) {
     breaks.add("overlap");
   }
-  return jump <= CONTINUITY_MS + OMI_STEP_MS ? end : stamp;
+  return jump <= CONTINUITY_MS + step ? end : stamp;
 }
 
 // `CaptureTimeline.spans` for Omi records, in index order: frames play 20 ms apart from a run's
 // first stamp, a record within a step of where the audio ended continues it, and a stamp jumping
 // further starts again where it says. `after` is where the audio placed before ended (its last
-// page and instant), so a batch goes on from it.
-export function placeOmi(
-  pages: { index: number; packets: number; stampMs: number | null }[],
+// page and instant), so a batch goes on from it. A computer's pages play the same way from their own `startMs`, which is
+// to the millisecond (`stepMs` 0).
+export function placePages(
+  pages: {
+    index: number;
+    packets: number;
+    stampMs: number | null;
+    stepMs: number;
+  }[],
   after?: { end: number; page: number }
 ) {
   const spans: CaptureSpan[] = [];
@@ -120,7 +164,7 @@ export function placeOmi(
     if (stamp === null) {
       continue;
     }
-    const start = follow(stamp, end, pending);
+    const start = follow(stamp, end, pending, page.stepMs);
     const run = { packets: page.packets, page: page.index, start };
     const last = spans.at(-1);
     if (last && pending.size === 0) {

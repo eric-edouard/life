@@ -622,16 +622,16 @@
     {
       "choices": [
         {
-          "label": "Everything",
-          "value": "low"
-        },
-        {
-          "label": "Important",
-          "value": "medium"
+          "label": "Only what I ask",
+          "value": "asked"
         },
         {
           "label": "Urgent only",
           "value": "high"
+        },
+        {
+          "label": "Life decides",
+          "value": "medium"
         }
       ],
       "control": {
@@ -639,10 +639,10 @@
       },
       "default": "medium",
       "info": {
-        "default": "Important, so what matters reaches you when you're free and the rest waits in your inbox.",
-        "effect": "Pick Urgent only to hear just what can't wait and what is nearly due, or Everything to hear about every card at a good moment.",
+        "default": "Life decides, so what matters reaches you when you're free and the rest waits quietly in Life.",
+        "effect": "Pick Only what I ask to hear just what you asked for: the rest waits quietly in Life, even urgent things and deadlines. Pick Urgent only to hear what can't wait and what is nearly due.",
         "title": "Interrupt level",
-        "what": "Which of Life's cards may buzz your phone. Every card is in your inbox at once, whatever you pick."
+        "what": "What may send you a notification. Every card is in Life at once, whatever you pick."
       },
       "isChanged": false,
       "key": "preferences.minInterruptImpact",
@@ -2894,6 +2894,26 @@
         "status": "needed"
       },
       "rules": ["typed"],
+      "section": "host",
+      "value": false
+    },
+    {
+      "caption": "Remembers your calls on your computer, both sides",
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off. Until you turn it on, Life records nothing and asks for no permission.",
+        "effect": "When on, Life listens only while another app uses your microphone and your speakers at once, as a call does. Films and music stay out. While a call lasts, everything your computer plays is heard with it. The sound is kept on your computer with your recordings and transcribed as they are: on your computer, or by the service you chose. The people you talk to are not told: telling them is up to you.",
+        "note": "A Mac asks once for Microphone and Screen Recording. Windows asks nothing: Life needs its microphone switch for desktop apps to be on. Life records the sound only, never the screen.",
+        "title": "Listens to calls",
+        "what": "Remembers the calls you take on your computer, what you say and what they say, like Life remembers what your Pendant hears."
+      },
+      "isChanged": false,
+      "key": "voice.listensToCalls",
+      "label": "Listens to calls",
+      "rules": ["leaves"],
       "section": "host",
       "value": false
     },

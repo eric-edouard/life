@@ -46,7 +46,7 @@ const Ask = z.object({
 type Ask = z.infer<typeof Ask>;
 
 /** What the act came to: `unsure` when it may have happened, with why; the account's fresh usage when it can be read. */
-type AIAccountChanged = {
+export type AIAccountChanged = {
   note?: string;
   result: "done" | "unsure";
   usage?: AccountPlanUsage;

@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { chromeEnvOf, findChrome, verifyChrome } from "./chrome";
-import { WINDOWS } from "./platform";
+import { isMac, WINDOWS } from "./platform";
+
+/** Only macOS has codesign: on Linux the check can't finish, and Chrome is refused all the same. */
+const REFUSED = isMac
+  ? "Chrome failed publisher verification"
+  : "couldn't finish checking that Chrome comes from Google";
 
 const temps: string[] = [];
 const makeTemp = () => {
@@ -130,10 +135,10 @@ describe("verifyChrome", () => {
     chmodSync(fake, 0o755);
 
     await expect(verifyChrome(fake, { windows: false })).rejects.toThrow(
-      "Chrome failed publisher verification"
+      REFUSED
     );
     await expect(verifyChrome("/bin/sh", { windows: false })).rejects.toThrow(
-      "Chrome failed publisher verification"
+      REFUSED
     );
   });
 
@@ -154,8 +159,9 @@ describe("verifyChrome", () => {
       }
     );
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.file).toBe(
-      "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+    // Windows spells its own folder "system32".
+    expect(calls[0]?.file.toLowerCase()).toBe(
+      "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe"
     );
     expect(calls[0]?.env?.LIFE_CHROME_PATH).toBe(
       "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"

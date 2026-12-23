@@ -3,7 +3,7 @@ import LifeAppWire
 import LifeWire
 
 /// Builds a strictly allowlisted local-only diagnostic archive (`setup-summary.json` + enum-only `setup-events.json`)
-/// for macOS `"Copy diagnostics…"`. Never reads or bundles raw `life-*.log` files, stdout/stderr, paths, emails,
+/// for macOS `"Save diagnostics"`. Never reads or bundles raw `life-*.log` files, stdout/stderr, paths, emails,
 /// phones, tokens, URLs, or error message strings.
 public enum DiagnosticsExport {
     /// Allowlisted integration status summary for local diagnostics exports.

@@ -6,10 +6,16 @@ import LifeUI
 import SwiftUI
 import TipKit
 
+/// A chat list (§10.2): Messaging's, or the archived one (`ArchivedChats`). The chats in Life's order, pinned first; the
+/// networks' filter and "Archived (N)" on Messaging's alone. Out of reach, the app's `ConnectionToast` says so at the
+/// top of the screen: the rows this session holds stay at full contrast, still read and opened, only their swipes and
+/// menus off. A network that can't send says so in the same place; its chats keep every
+/// mark, each Life's own.
 struct ChatListScreen: View {
     let list: ChatListStore
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
+    @Environment(PartyBook.self) private var parties
     /// Scrolled past its top: a filter picked down there starts its chats from their first.
     @State private var isScrolled = false
 
@@ -56,7 +62,7 @@ struct ChatListScreen: View {
         // Each time the page shows: `ifNot` the version held, so the archived list (no poll keeps it) is never stale.
         .task { await list.refresh() }
         .task(id: list.pictureIDs) {
-            await life.parties.pictures.want(list.pictureIDs)
+            await parties.pictures.want(list.pictureIDs)
         }
         .timesFirstRender(list.isArchived ? "archivedChats" : "chatList", ready: held != nil, rows: list.rows.count)
         .accessibilityIdentifier(AID.messagingList)
@@ -151,6 +157,7 @@ struct ChatNetworkNotice: View {
     let reach: NetworkReach?
 
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
@@ -160,7 +167,7 @@ struct ChatNetworkNotice: View {
             ? "\(source):\(reach?.state.rawValue ?? "")"
             : nil
         HStack(spacing: Metrics.Spacing.s) {
-            let integration = life.integrations.value?.integration("network:\(source)")
+            let integration = integrations.value?.integration("network:\(source)")
             let needsAccess = candidate != nil && integration?.needsFullDiskAccess == true
             let detail =
                 life.isOutOfReach
@@ -177,7 +184,7 @@ struct ChatNetworkNotice: View {
                         .fixedSize()
                         .accessibilityLabel("Show \(NetworkName.name(candidate)) PIN")
                 } else if let destination = reach.reconnectPage(
-                    for: candidate, integrations: life.integrations.value, card: card)
+                    for: candidate, integrations: integrations.value, card: card)
                 {
                     Button(PhoneCopy.reconnect) { door.open(.settings(destination)) }
                         .buttonStyle(.pill(.filled, size: .compact))

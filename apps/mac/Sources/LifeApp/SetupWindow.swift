@@ -11,33 +11,33 @@ enum SetupWindow {
     /// The window and its model, kept between openings: opening setup again brings back the same one, with its place in the
     /// steps.
     @MainActor private static var window: NSWindow?
-    @MainActor private static var setup: Setup?
+    @MainActor private(set) static var setup: Setup?
+    @MainActor private static var closing: (any NSObjectProtocol)?
 
-    internal struct PolicyAdapter {
-        internal var current: @MainActor () -> NSApplication.ActivationPolicy
-        internal var set: @MainActor (NSApplication.ActivationPolicy) -> Void
-        internal var activate: @MainActor () -> Void
+    /// Whether setup was unfinished when it opened: only then does its last page show.
+    @MainActor private static var isFirstRun = false
+    @MainActor internal static var activate: @MainActor () -> Void = {
+        NSApp.unhide(nil)
+        NSApp.activate()
     }
 
-    @MainActor internal static var policy: PolicyAdapter = .init(
-        current: { NSApp.activationPolicy() },
-        set: { _ = NSApp.setActivationPolicy($0) },
-        activate: {
-            NSApp.unhide(nil)
-            NSApp.activate()
-        }
-    )
-
-    @MainActor private static var priorPolicy: NSApplication.ActivationPolicy?
+    @MainActor private static var isOpen = false
+    /// The window while he can come back to it: closed, it is kept but not open.
+    @MainActor static var open: NSWindow? { isOpen ? window : nil }
 
     /// Dock clicks and browser completions only restore a window that is still open.
     @MainActor @discardableResult
     static func focus() -> Bool {
-        guard priorPolicy != nil, let window else { return false }
-        if window.isMiniaturized { window.deminiaturize(nil) }
-        policy.activate()
-        window.makeKeyAndOrderFront(nil)
+        guard let open else { return false }
+        front(open)
         return true
+    }
+
+    @MainActor
+    private static func front(_ window: NSWindow) {
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        activate()
+        window.makeKeyAndOrderFront(nil)
     }
 
     /// Setup, at the step he last reached or at `step`'s id (the menu's pairing step), and reading again while it is open.
@@ -53,44 +53,76 @@ enum SetupWindow {
         host: SetupHost?,
         gateway: (@MainActor @Sendable () -> (any WebAddressGateway)?)? = nil
     ) {
-        if priorPolicy == nil {
-            priorPolicy = policy.current()
-            policy.set(.regular)
+        if !isOpen {
+            isFirstRun =
+                supervisor.info.map { Setup.needsSetup($0) } ?? !UserDefaults.standard.bool(forKey: Setup.reachedEnd)
         }
-        if window != nil, let setup {
-            setup.openPage(step)
-            focus()
-            Task { await setup.start() }
-            return
+        isOpen = true
+        let setup: Setup
+        if let kept = self.setup {
+            kept.openPage(step)
+            setup = kept
+        } else {
+            setup = Setup(
+                supervisor: supervisor, host: host ?? .mac(supervisor: supervisor), gateway: gateway, pageID: step)
+            setup.onEnd = { ended($0, supervisor: supervisor) }
+            setup.onBackupKey = { if !isOpen { showUnsavedKey(supervisor: supervisor) } }
+            self.setup = setup
+            if step == nil { setup.openPage(nil) }
         }
-        let setup = Setup(
-            supervisor: supervisor, host: host ?? .mac(supervisor: supervisor), gateway: gateway, pageID: step)
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),
-            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
-        window.title = "Life"
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.backgroundColor = Brand.windowBackground
-        window.isReleasedWhenClosed = false
+        let window = self.window ?? makeWindow(for: setup)
+        self.window = window
+        front(window)
+        Task { await setup.start() }
+    }
+
+    /// Setup at a recovery key he has not saved: nothing else shows it. False when there is none.
+    @MainActor @discardableResult
+    static func showUnsavedKey(supervisor: Supervisor) -> Bool {
+        guard setup?.backupKey != nil else { return false }
+        show(supervisor: supervisor, step: SetupStep.backup.rawValue)
+        return true
+    }
+
+    @MainActor
+    private static func makeWindow(for setup: Setup) -> NSWindow {
+        let window = NSWindow.life(NSSize(width: Brand.Size.setupWidth, height: Brand.Size.setupHeight))
         window.contentView = NSHostingView(rootView: SetupView(setup: setup))
         window.center()
-        self.window = window
-        self.setup = setup
-        // However it closes (his hand, the phone pairing), the window stops reading the helper: nothing runs for a window
-        // nobody sees.
-        NotificationCenter.default.addObserver(
+        // However it closes (his hand, a page that is done), the window stops reading the helper: nothing runs for a
+        // window nobody sees.
+        closing = NotificationCenter.default.addObserver(
             forName: NSWindow.willCloseNotification, object: window, queue: .main
         ) { _ in
             MainActor.assumeIsolated {
+                isOpen = false
                 setup.pause()
-                if let priorPolicy { policy.set(priorPolicy) }
-                priorPolicy = nil
             }
         }
-        focus()
-        Task { await setup.start() }
+        return window
     }
+
+    /// Setup reached its end: the first time, its window becomes the map's, on setup's last page; a page opened later just
+    /// closes, back to the map.
+    @MainActor
+    private static func ended(_ closingState: Setup.ClosingState, supervisor: Supervisor) {
+        guard let window = open else { return }
+        guard isFirstRun, OverviewWindow.window == nil else {
+            window.close()
+            OverviewWindow.show(supervisor: supervisor)
+            return
+        }
+        isFirstRun = false
+        isOpen = false
+        setup?.pause()
+        if let closing { NotificationCenter.default.removeObserver(closing) }
+        closing = nil
+        self.window = nil
+        OverviewWindow.take(window, supervisor: supervisor, end: .ended(closingState))
+    }
+
+    /// Whether any of the window shows on a screen: closed, minimized or covered, it doesn't.
+    @MainActor static var isVisible: Bool { window?.occlusionState.contains(.visible) == true }
 
     /// Closed from the inside: the phone paired, and its step says this window closes.
     @MainActor
@@ -98,7 +130,7 @@ enum SetupWindow {
         window?.close()
     }
 
-    /// Recent enum-only setup timeline from the active setup window (used by MenuBar's `"Copy diagnostics…"`).
+    /// Recent enum-only setup timeline from the active setup window (used by MenuBar's `"Save diagnostics"`).
     @MainActor
     static var recentDiagnosticsEvents: [DiagnosticsExport.EventRecord] {
         setup?.host.progress.recentEvents ?? []
@@ -116,15 +148,8 @@ enum SetupWindow {
         window?.close()
         window = nil
         setup = nil
-        priorPolicy = nil
-        policy = .init(
-            current: { NSApp.activationPolicy() },
-            set: { _ = NSApp.setActivationPolicy($0) },
-            activate: {
-                NSApp.unhide(nil)
-                NSApp.activate()
-            }
-        )
+        isOpen = false
+        isFirstRun = false
     }
 }
 
@@ -134,7 +159,10 @@ extension SetupHost {
         let progress = SetupProgress { await Helper.run($0) }
         return SetupHost(
             progress: progress,
-            run: { await Helper.run($0, input: $1) },
+            run: {
+                $0.first == "connect-google" || $0 == ["backup", "unsaved-key"]
+                    ? await Helper.runCancellable($0) : await Helper.run($0, input: $1)
+            },
             stream: { await Helper.stream($0, $1) },
             computer: { await Helper.computer() },
             languageMode: { await Helper.languageMode(languages: $0, capable: $1) },
@@ -154,6 +182,7 @@ extension SetupHost {
                     progress: progress, onDone: done)
             },
             qrImage: { QR.image($0) },
-            defaults: .standard)
+            defaults: .standard,
+            isWindowVisible: { SetupWindow.isVisible })
     }
 }

@@ -446,6 +446,7 @@ export const WIRE_STATIC_TESTS = [
   "./scripts/gates/retiring.test.ts",
   "./scripts/gates/wire-fixtures.test.ts",
   "./scripts/gates/swift-ref-kinds.test.ts",
+  "./scripts/gates/swift-enums.test.ts",
 ];
 
 /** The connector's static gates, run beside `STATIC_TESTS` on a production change. */
@@ -549,7 +550,6 @@ const productionScope = (f: string): TestScope | null => {
         ...WIRE_STATIC_TESTS,
         ...DESIGN_TESTS,
         "./scripts/gates/phone-views-render.test.ts",
-        "./scripts/gates/swift-enums.test.ts",
       ],
       voice: false,
     };

@@ -2,6 +2,7 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+/// Numbered steps on a tile (the design's `.steps`): what to tap, in order. Each step is Markdown (its **bold**).
 struct NumberedSteps: View {
     let steps: [String]
     @ScaledMetric private var badgeSize = Metrics.Spacing.l

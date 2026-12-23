@@ -1,3 +1,4 @@
+import LifeMessaging
 import LifeNavigation
 import LifeUI
 import SwiftUI
@@ -6,12 +7,13 @@ struct CompactTabs: View {
     @Environment(\.areCompactTabsShown) private var isShown
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
 
     var body: some View {
         ZStack {
             if isShown {
                 CompactTabBar(
-                    selection: Bindable(door).selectedTab, unreadChats: life.messaging.list.unreadChats ?? 0,
+                    selection: Bindable(door).selectedTab, unreadChats: messaging.list.unreadChats ?? 0,
                     waitingCount: life.inboxWaitingCount
                 ) {
                     door.closeOverlays()

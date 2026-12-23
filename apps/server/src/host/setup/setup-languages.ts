@@ -3,11 +3,13 @@ import { z } from "zod";
 import { SECOND } from "../../core/clock";
 import { readOpenRouterKey } from "../../core/secret";
 import { settings } from "../../core/settings";
+import { readOwnerEntry } from "../../memory/identity/read-truth";
 import { ME } from "../../records/people-file";
 import { changeDirectoryEntry } from "../acts/change-directory-entry";
 import {
   setupLanguageCodesOf,
   setupLanguageModeOf,
+  setupLanguageNamesOf,
 } from "../platform/computer";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { stopVoiceServer } from "../processes/voice";
@@ -15,10 +17,18 @@ import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { changeSetting } from "../settings/settings-gate";
 
 const writeLanguages = async (names: string[], said: string): Promise<void> => {
+  // A saved language whose pill stays ticked keeps its own code: `pt-BR`, or one only Other stands for.
+  const kept = (readOwnerEntry()?.languages ?? []).filter((code) =>
+    setupLanguageNamesOf([code]).every((name) => names.includes(name))
+  );
+  const added = names.filter(
+    (name) => !setupLanguageNamesOf(kept).includes(name)
+  );
   const languages = [
-    ...new Set(
-      setupLanguageCodesOf(names).filter((code) => code !== undefined)
-    ),
+    ...new Set([
+      ...kept,
+      ...setupLanguageCodesOf(added).filter((code) => code !== undefined),
+    ]),
   ];
   if (languages.length > 0) {
     await changeDirectoryEntry({
@@ -83,10 +93,19 @@ export function parseSetupLanguages(text: string): string[] {
   return names;
 }
 
+/** Windows shows its scopes as explicit choices, even before the chosen model is ready. Local stays local whatever
+ * languages are ticked: only the mixed or the cloud choice sends any audio. */
+const windowsModeOf = (names: string[], displayedMode: string) =>
+  displayedMode === "mai"
+    ? "mai"
+    : displayedMode === "hybrid"
+      ? setupLanguageModeOf(names, true)
+      : "local";
+
 /**
  * Setup's explicit language and transcription choice: writes real language codes via the directory's one writer
- * (never Other), stores the explicit `voice.transcriber` choice (`local`, `hybrid` on capable Macs with non-local
- * languages, or `mai` on incapable computers) after requiring a configured OpenRouter key for cloud choices, then
+ * (never Other), stores the explicit `voice.transcriber` choice (`local`, `hybrid` with a language local speech doesn't
+ * cover, or `mai`; a Windows build with speech takes all three, before its model is installed too) after requiring a configured OpenRouter key for cloud choices, then
  * starts/refreshes voice and reconciles switches. Rolls back the stored choice if voice fails to start or answer.
  */
 export async function setupLanguages(
@@ -94,6 +113,7 @@ export async function setupLanguages(
   displayedMode: string,
   startVoice: () => Promise<number>,
   opts: {
+    bundled?: boolean;
     capable?: boolean;
     windows?: boolean;
     stopServer?: () => Promise<void>;
@@ -103,13 +123,10 @@ export async function setupLanguages(
   const names = parseSetupLanguages(text);
   const capable = opts.capable ?? hostPlatform.isCapableHere();
   const windows = opts.windows ?? hostPlatform.windows;
-  // Windows presents two explicit scopes even before the selected model is ready.
-  // Local never authorizes other languages for cloud processing.
+  const bundled = opts.bundled ?? hostPlatform.speech?.bundled() === true;
   const mode =
-    windows && hostPlatform.speech?.bundled() === true
-      ? displayedMode === "mai"
-        ? "mai"
-        : "local"
+    windows && bundled
+      ? windowsModeOf(names, displayedMode)
       : setupLanguageModeOf(names, capable);
   if (mode !== displayedMode) {
     throw new Error(

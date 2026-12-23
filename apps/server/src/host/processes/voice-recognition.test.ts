@@ -109,6 +109,7 @@ test("what recognition is doing reads as one state", async () => {
       state: "failed",
     } as const;
     expect(await read({ transcriber: "local" })).toEqual(notInstalled);
+    expect(await read({ transcriber: "hybrid" })).toEqual(notInstalled);
     // Recognition ran for the cloud before he chose local speech: its old start says nothing of that.
     expect(
       await voiceRecognitionOf(v({ transcriber: "local" }), {

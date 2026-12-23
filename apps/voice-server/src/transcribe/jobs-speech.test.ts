@@ -13,7 +13,8 @@ import type { JobMap } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
 import { oggOpusSeconds } from "../cut/index";
-import { coversWake } from "../store/index";
+import { feed } from "../reads/index";
+import { coversWake, latestSeq } from "../store/index";
 import { setSwitches } from "../store/switches";
 import { jobBench } from "../test-support/job-bench";
 import { withDictationPriority } from "./speech-service";
@@ -590,6 +591,84 @@ test("a speech end goes to the nearest wake, and a wake long done is forgotten a
   worker.markWake({ end: later + 700, sourceId: SOURCE, start: later });
   expect(worker.markSpeechEnd(SOURCE, start, start + 3000)).toBe(false);
   expect(worker.markSpeechEnd(SOURCE, later, later + 3000)).toBe(true);
+});
+
+test("a closed end reaches the feed, before or after the job is done, and no later end reopens it", async () => {
+  const app = appWith(withSpeech);
+  setSwitches(env.db, { heyLife: true });
+  speech.heard = {
+    durationSeconds: 5,
+    models: {},
+    turns: [turn(0, 5, "0", "en")],
+    words: [said(1, "Hello")],
+  };
+  const { worker } = app.s;
+  const ids = [
+    await admitFragment(app, speechAudio(5), 1),
+    await admitFragment(app, speechAudio(5, 1), 11),
+  ];
+  const [before, after] = ids.map((id) => {
+    const start = (jobRow(id).captureStart?.getTime() ?? 0) + 1000;
+    worker.markWake({ end: start + 700, sourceId: SOURCE, start });
+    return { end: start + 700, start };
+  });
+  if (!before || !after) throw new Error("no wakes");
+  const close = (start: number) =>
+    worker.markSpeechEnd(SOURCE, start, start + 2000, { closed: true });
+  expect(close(before.start)).toBe(true);
+  await worker.work();
+  const wakes = () => ids.map((id) => jobRow(id).settings.wake);
+  const closedAt = (w: typeof before) => ({
+    ...w,
+    closed: true,
+    speechEnd: w.start + 2000,
+  });
+  expect(wakes()).toEqual([closedAt(before), after]);
+
+  const since = latestSeq(env.db);
+  expect(close(after.start)).toBe(true);
+  expect(worker.markSpeechEnd(SOURCE, after.start, after.start + 9000)).toBe(
+    false
+  );
+  expect(wakes()).toEqual([closedAt(before), closedAt(after)]);
+  expect(feed(env.db, since).jobs).toMatchObject([
+    {
+      id: ids[1],
+      wakeRange: {
+        closed: true,
+        speechEnd: new Date(after.start + 2000).toISOString(),
+      },
+    },
+  ]);
+});
+
+test("one block with two wakes of an ask: a close after either is the block's, and the other's quiet end keeps it", async () => {
+  const app = appWith(withSpeech);
+  setSwitches(env.db, { heyLife: true });
+  speech.heard = {
+    durationSeconds: 5,
+    models: {},
+    turns: [turn(0, 5, "0", "en")],
+    words: [said(1, "Hello")],
+  };
+  const { worker } = app.s;
+  const id = await admitFragment(app, speechAudio(5), 1);
+  const start = (jobRow(id).captureStart?.getTime() ?? 0) + 500;
+  const again = start + 2000;
+  for (const at of [start, again]) {
+    worker.markWake({ ask: "one", end: at + 700, sourceId: SOURCE, start: at });
+  }
+  worker.markSpeechEnd(SOURCE, again, again + 1500, { closed: true });
+  await worker.work();
+  const wake = {
+    closed: true,
+    end: start + 700,
+    speechEnd: again + 1500,
+    start,
+  };
+  expect(jobRow(id).settings.wake).toEqual(wake);
+  worker.markSpeechEnd(SOURCE, start, start + 9000);
+  expect(jobRow(id).settings.wake).toEqual(wake);
 });
 
 test("MAI busy on a routed turn: the wake's job goes again after 5 s once, then after the minute; others after the minute", async () => {

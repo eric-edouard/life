@@ -1,6 +1,7 @@
 import LifeUI
 import SwiftUI
 
+/// Centered completion view shown inside the inline "Set up your phone" card once all remaining rows are approved.
 struct AllSetInlineCard: View {
     let onDismiss: () -> Void
 

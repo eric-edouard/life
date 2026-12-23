@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeThreadState
 import LifeWire
 import LifeUI
@@ -12,6 +13,8 @@ struct InboxTab<BottomBar: View>: View {
     @ViewBuilder let bottomBar: (OutsideThread?) -> BottomBar
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
+    @Environment(ThreadRequests.self) private var cards
+    @Environment(HostUpdates.self) private var hostUpdates
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     /// Parts whose rows past the first few are shown.
@@ -30,7 +33,7 @@ struct InboxTab<BottomBar: View>: View {
                         OnboardingView(isCompactByDefault: true, isInterviewShown: .constant(false))
                     }
                     ForEach(parts, id: \.part) { part($0).transition(Motion.fade) }
-                    if parts.isEmpty, life.cards.read.value != nil, !life.hostUpdates.showsInInbox {
+                    if parts.isEmpty, cards.read.value != nil, !hostUpdates.showsInInbox {
                         empty
                     }
                 }
@@ -59,9 +62,9 @@ struct InboxTab<BottomBar: View>: View {
 
     /// Life's parts without the drafts he just discarded: gone at his tap, back on his Undo.
     private var parts: [InboxState.Part] {
-        life.cards.inbox.parts.compactMap { part in
+        cards.inbox.parts.compactMap { part in
             let rows = part.rows.filter { row in
-                guard case .ask(let ref) = row, let card = life.cards.ask(ref)?.requestForOwner else { return true }
+                guard case .ask(let ref) = row, let card = cards.ask(ref)?.requestForOwner else { return true }
                 return !life.isDraftDiscarded(ref, cardVersion: card.cardVersion, options: card.options)
             }
             return rows.isEmpty ? nil : InboxState.Part(part: part.part, says: part.says, rows: rows)
@@ -101,7 +104,7 @@ struct InboxTab<BottomBar: View>: View {
 
     /// "Done, or still on?" in two: "Looks done" (an ending check), then "Still open" (`InboxDoneGroup`).
     private func doneSubsections(of rows: [CardRow]) -> [CardList.Subsection]? {
-        let groups = InboxDoneGroup.groups(of: rows) { life.cards.ask($0)?.requestForOwner?.group == .ending }
+        let groups = InboxDoneGroup.groups(of: rows) { cards.ask($0)?.requestForOwner?.group == .ending }
         guard !groups.isEmpty else { return nil }
         return groups.map { group in
             CardList.Subsection(

@@ -1,4 +1,5 @@
 import LifeMessaging
+import LifeThreadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -14,8 +15,10 @@ struct ChatPageSends: View {
     let target: ChatPageTarget
     let chat: ChatPageChat
     @Environment(LifeStore.self) private var life
-    private var page: ChatPageStore { life.messaging.page(target) }
-    private var sends: ChatSends { life.messaging.sends(target) }
+    @Environment(MessagingStore.self) private var messaging
+    @Environment(ThreadRequests.self) private var cards
+    private var page: ChatPageStore { messaging.page(target) }
+    private var sends: ChatSends { messaging.sends(target) }
 
     var body: some View {
         let reply = DraftReply(life: life, target: target)
@@ -68,7 +71,7 @@ struct ChatPageSends: View {
     /// field (its words are there).
     private func slots(_ reply: DraftReply) -> [Slot] {
         let open = reply.openDrafts
-        let edit = life.cards.draftEdit(in: target)
+        let edit = cards.draftEdit(in: target)
         let editing: String? = edit?.isByHand == true ? edit?.ref : nil
         let active = sends.activeDrafts.values.sorted { $0.originalRef < $1.originalRef }
         let gone = active.filter { sent in
@@ -95,7 +98,7 @@ struct ChatPageSends: View {
     private func draftCard(_ slot: Slot, joins: Bool, stop: @escaping () -> Void) -> DraftCard {
         if let draft = slot.draft {
             // The draft he is saying what to change in the field stays in view, its answers off meanwhile.
-            let edit = life.cards.draftEdit(in: target)
+            let edit = cards.draftEdit(in: target)
             let isChanging: Bool = edit?.isByHand == false && edit?.ref == draft.requestForOwner
             return DraftCard(
                 pageDraft: draft, chat: chat, target: target, active: slot.active, isAnswerable: !isChanging,
@@ -189,7 +192,7 @@ struct ChatPageSends: View {
                     NotSentBubble(
                         text: words[i], outcome: i == went ? .notSent(line: failure.reason) : .restOfRun, look: look,
                         canRetry: failure.canTryAgain
-                            && life.messaging.canSend(in: target, through: one.card.draft.channel)
+                            && messaging.canSend(in: target, through: one.card.draft.channel)
                     ) { Task { await sends.tryAgain(one.id) } }
                 }
             }

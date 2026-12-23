@@ -1,3 +1,4 @@
+import LifeThreadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -9,6 +10,7 @@ struct ItemRow: View {
     /// On its matter's page: the row's title is its question (the page's title is the matter's name).
     var isOnTheirMatter = false
     @Environment(LifeStore.self) private var life
+    @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.isInThread) private var isInThread
     @State private var row = UUID()
@@ -33,7 +35,7 @@ struct ItemRow: View {
     /// Long press on any row: Later (with its server-chosen return time when `askAgainAt` is present; works online and
     /// offline) or Copy title. Done and Drop live only on the card, where their closure scope shows first (Group 1 Home).
     @ViewBuilder private var menu: some View {
-        if let laterEffect = ask.rowLongPressLaterEffect(isQueued: life.cards.isQueued(ask.ref), now: life.now()) {
+        if let laterEffect = ask.rowLongPressLaterEffect(isQueued: cards.isQueued(ask.ref), now: life.now()) {
             Button {
                 let target = life.pairedLife
                 Task { await life.later(ask.ref, for: target) }
@@ -51,7 +53,7 @@ struct ItemRow: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             ChatLinkRow(
                 title: title,
-                marker: ask.marker(isQueued: life.cards.isQueued(ask.ref)),
+                marker: ask.marker(isQueued: cards.isQueued(ask.ref)),
                 face: face,
                 isFaded: ask.state == .outdated,
                 accessibilityID: AID.askRow(ask.ref)
@@ -63,8 +65,8 @@ struct ItemRow: View {
         }
         // In the thread and on screen, its ref goes with his next words, so Life knows which card he means; an overlay's
         // rows never count.
-        .onScrollVisibilityChange(threshold: 0.5) { if isInThread { life.cards.show(ask.ref, row: row, isShown: $0) } }
-        .onDisappear { if isInThread { life.cards.show(ask.ref, row: row, isShown: false) } }
+        .onScrollVisibilityChange(threshold: 0.5) { if isInThread { cards.show(ask.ref, row: row, isShown: $0) } }
+        .onDisappear { if isInThread { cards.show(ask.ref, row: row, isShown: false) } }
         .id(ask.ref)
     }
 }
