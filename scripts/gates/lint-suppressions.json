@@ -37,13 +37,13 @@
       "count": 1
     },
     "typescript/no-unsafe-assignment": {
-      "count": 13
+      "count": 10
     },
     "typescript/no-unsafe-call": {
-      "count": 31
+      "count": 25
     },
     "typescript/no-unsafe-member-access": {
-      "count": 7
+      "count": 4
     }
   },
   "apps/design/src/pages/brand.tsx": {
@@ -569,10 +569,10 @@
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 4
+      "count": 2
     },
     "typescript/strict-boolean-expressions": {
-      "count": 11
+      "count": 8
     },
     "typescript/strict-void-return": {
       "count": 1
@@ -6704,11 +6704,6 @@
       "count": 7
     }
   },
-  "apps/server/src/memory/reads/payments-read.test.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "apps/server/src/memory/reads/payments-read.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 1
@@ -9051,10 +9046,10 @@
   },
   "apps/server/src/wire/answer-blocks.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 5
+      "count": 2
     },
     "typescript/strict-boolean-expressions": {
-      "count": 3
+      "count": 1
     }
   },
   "apps/server/src/wire/answer-icon.ts": {

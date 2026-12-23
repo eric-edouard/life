@@ -12,8 +12,8 @@ import XCTest
         launch("MS14")
         // The matter, opened from Life's answer.
         askLife("How is the quote going?")
-        let opens: XCUIElement = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Quote sent")).firstMatch
-        appears(opens, "the row that opens its matter")
+        let opens: XCUIElement = app.links["Quote sent"]
+        appears(opens, "the link that opens its matter")
         opens.tap()
         appears(text("Life’s draft · not sent"), "the matter's draft, its minimal header")
         // His hand edit, from the matter: the one field takes the message he taps.

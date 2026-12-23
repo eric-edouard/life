@@ -5,6 +5,7 @@ import com.ericedouard.life.LifePairing
 import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.FakeLife.Companion.cutOff
+import com.ericedouard.life.settings.SettingsModel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -77,6 +78,57 @@ class ConnectorTest {
         assertEquals(arguments.map(Json::parseToJsonElement), params.map { it["arguments"] })
         life.answer = { "not json" }
         assertTrue(failure { api.readSettings() } is LifeError.Failed)
+    }
+
+    /** Setup's one switch over Life's two reports: on only when both are, and both change in one call. */
+    @Test fun theReportsToTheDeveloperAreOneSwitch() = runBlocking {
+        val credentials = life.pair()
+        val api = LifeAPI(MCPClient(FakeLife.Memory(credentials)), credentials.pairingId)
+        fun reports(analytics: Boolean, diagnostics: Boolean) {
+            val rows = mapOf("reporting.analytics" to analytics, "reporting.diagnostics" to diagnostics).map { (key, value) ->
+                """{"key":"$key","label":"Reports","section":"privacy","value":$value,"isChanged":false}"""
+            }
+            life.answer = { """{"version":"v1","sections":[],"settings":$rows}""" }
+        }
+        reports(analytics = true, diagnostics = false)
+        assertEquals(false, api.readReporting())
+        reports(analytics = true, diagnostics = true)
+        assertEquals(true, api.readReporting())
+        api.setReporting(false)
+        val change = Json.parseToJsonElement(life.bodies.last()).jsonObject["params"]!!.jsonObject["arguments"]
+        assertEquals(
+            Json.parseToJsonElement(
+                """{"changes":[{"key":"reporting.analytics","value":false},{"key":"reporting.diagnostics","value":false}],"confirmed":true}""",
+            ),
+            change,
+        )
+    }
+
+    /** Its answer lost, Life is asked what it holds; that lost too, nobody knows. A refusal changed nothing. */
+    @Test fun aLostChangeOfTheReportsIsReadAgain() = runBlocking {
+        val credentials = life.pair()
+        val api = LifeAPI(MCPClient(FakeLife.Memory(credentials)), credentials.pairingId)
+        fun after(held: Boolean?, isRefused: Boolean = false) {
+            life.mcp = { exchange, body ->
+                val text = when {
+                    "change_setting" in body -> if (isRefused) "Not now." else null
+                    held == null -> null
+                    else -> """{"version":"v1","sections":[],"settings":[""" + listOf("analytics", "diagnostics").joinToString {
+                        """{"key":"reporting.$it","label":"Reports","section":"privacy","value":$held,"isChanged":false}"""
+                    } + "]}"
+                }
+                if (text == null) exchange.cutOff(500, """{"jsonrpc":"2.0","id":1,"res""")
+                else exchange.answer(200, """{"jsonrpc":"2.0","id":1,"result":{"isError":$isRefused,"content":[{"type":"text","text":${Json.encodeToString(text)}}]}}""")
+            }
+        }
+        after(held = false)
+        assertEquals(ReportingChange(false), api.setReporting(false))
+        after(held = true)
+        assertEquals(ReportingChange(true, SettingsModel.NOT_KEPT), api.setReporting(false))
+        after(held = null)
+        assertEquals(ReportingChange(null, SettingsModel.UNKNOWN), api.setReporting(false))
+        after(held = false, isRefused = true)
+        assertEquals(ReportingChange(true, "Not changed. Not now."), api.setReporting(false))
     }
 
     @Test fun aWrongCodeIsSaid() {

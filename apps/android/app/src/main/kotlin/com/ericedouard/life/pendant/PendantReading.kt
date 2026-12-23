@@ -34,12 +34,12 @@ data class PendantReading(val line: Line, val problems: List<PendantProblem>) {
         private const val FAILURE_FRESH_MILLIS = 2 * LinkKeeper.COPY_EVERY_MILLIS
 
         fun of(status: PendantStatus, hasPendant: Boolean, isSyncOn: Boolean, access: NearbyAccess, settings: PhoneSettings, now: Long): PendantReading {
-            // With sync off, turning it on asks.
+            val needsSettings = access.needsSettings(isSyncOn)
             if (!isSyncOn) {
                 val line = if (hasPendant) Line.SyncOff else Line.NoPendant
-                return PendantReading(line, listOfNotNull(PendantProblem.NotAllowed.takeIf { access == NearbyAccess.Refused }))
+                return PendantReading(line, listOfNotNull(PendantProblem.NotAllowed.takeIf { needsSettings }))
             }
-            if (access != NearbyAccess.Allowed) return PendantReading(if (hasPendant) Line.NotConnected else Line.NoPendant, listOf(PendantProblem.NotAllowed))
+            if (needsSettings) return PendantReading(if (hasPendant) Line.NotConnected else Line.NoPendant, listOf(PendantProblem.NotAllowed))
             if (!hasPendant) return PendantReading(Line.NoPendant, listOfNotNull(PendantProblem.BluetoothOff.takeIf { status.link == PendantLink.BluetoothOff }))
             val isFar = status.apartSince?.let { now - it >= OUT_OF_RANGE_MILLIS } == true
             val isFailureOver = when (status.failure) {
@@ -82,8 +82,14 @@ data class PendantReading(val line: Line, val problems: List<PendantProblem>) {
     }
 }
 
-/** Whether Android lets Life use Nearby devices. */
-enum class NearbyAccess { Allowed, NotAsked, Refused }
+/** Whether Android lets Life use Nearby devices. `NotAsked`: not now, but Android still asks, also once he said no. `Refused`:
+ * for good, it asks no more. */
+enum class NearbyAccess {
+    Allowed, NotAsked, Refused;
+
+    /** Whether he is sent to Android's Settings. With sync off, turning it on asks, while Android still does. */
+    fun needsSettings(isSyncOn: Boolean) = if (isSyncOn) this != Allowed else this == Refused
+}
 
 /** What a button can do about a problem. */
 enum class PendantFix(val label: String) {

@@ -6,6 +6,7 @@ import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRow
 import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.connector.ThreadPage
+import com.ericedouard.life.onboarding.SetupRow
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.shell.Tab
@@ -18,6 +19,7 @@ import com.ericedouard.life.ui.SectionHeading
 @Composable
 fun InboxRoute(app: App) = PageFrame(app, "Inbox", isRoot = true, field = { AskField(app, AskedFrom(tab = Tab.Inbox.name)) }) { padding ->
     ScrollingColumn(padding) {
+        SetupRow(app.setup)
         val page = app.thread.page
         val sections = page?.let(::sectionsOf).orEmpty()
         sections.forEach { (title, cards) ->

@@ -258,6 +258,9 @@ inline fun <T> failingAsLifeError(block: () -> T): T = try {
 
 /** Why a call to Life did not give its answer (`MCPError.swift`). Nothing retries inside the client. */
 sealed class LifeError(val reason: String) : Exception(reason) {
+    /** A change went and its answer did not come back: it may have run. */
+    val isLost get() = this is StreamDropped || this is TimedOut || this is Failed && hasGone
+
     data object Unreachable : LifeError("Your computer cannot be reached.")
     data object NotPaired : LifeError("This phone is not paired with Life.")
     /** The computer refused this phone's Mac link before it read anything (`MacLinkNotPaired`): nothing ran, and the

@@ -81,14 +81,11 @@ export const shownKindOf = (list: string, kind: string) => `${list}: ${kind}`;
 // What draws a kind, named by the view code that does (never a label or a generic word): a kind with no entry is not
 // drawn, except an item state, whose Swift case has its own name.
 export const drawnAs: Record<string, RegExp> = {
-  "answer block: document": /\bDocumentBlock\(/,
   "answer block: items": /\bCardList\(/,
   "answer block: phrase": /\bPhraseBlock\(/,
   "answer block: place": /\bPlaceBlock\(/,
   "answer block: question": /\bQuestionBlock\(/,
   "answer block: settings": /\bSettingsAnswerBlock\(/,
-  "answer block: table": /\bTableBlock\(/,
-  "answer block: timeline": /\bTimelineBlock\(/u,
   "answer block: visual": /\bRichVisualView\(/,
   "answer block: which_person": /\bWhichPersonBlock\(/,
   // Kit folds it with `handEditedAt` into `RequestForOwner.isHandEdited`, the draft's "Your own words".
