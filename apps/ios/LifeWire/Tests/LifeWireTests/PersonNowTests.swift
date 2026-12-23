@@ -133,10 +133,12 @@ struct PersonNowTests {
         }
         for note in [
             "aunt; lives in Porto; does not speak to Ben", "aunt, lives in Porto", "aunt (mother's side)",
-            "aunt — confirm",
+            "aunt — confirm", "aunt—confirm", "aunt - divorced", "aunt – divorced", "aunt. Was ill in 2024",
+            "aunt: owes you money", "aunt [private]", "aunt/godmother", "aunt\nowes you money",
         ] {
             #expect(party(note).shortLine == "aunt" && party(note).lineBelow == note)
         }
+        #expect(party("co-founder").shortLine == "co-founder")
         #expect(party("teak supplier").shortLine == "teak supplier" && party("teak supplier").lineBelow == nil)
         #expect(party(nil).shortLine == nil && party(nil).lineBelow == nil)
     }

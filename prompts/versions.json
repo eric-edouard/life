@@ -248,7 +248,7 @@
   "person-now.v2.md": {
     "receipt": "prompts/rechecks/person-now.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage person-now: 4/4 passed (live claude/haiku, fabricated inputs, 23 Dec 2026)",
-    "sha256": "2fec62c9346dcc91caa1e4b9635acee93b2e78843f4f79b375d5e1eea9351684"
+    "sha256": "8782664c8c1af9587009432c1b51ac6bcb1391c056092f444aa0d58736196ca1"
   },
   "person-portrait.v1.md": {
     "receipt": "prompts/rechecks/person-portrait.json",

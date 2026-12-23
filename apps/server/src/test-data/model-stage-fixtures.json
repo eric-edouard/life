@@ -6149,9 +6149,11 @@
           { "path": "headline", "excludes": "Dana" },
           {
             "path": "text",
-            "excludes": "Dana[\\s\\S]*Dana|due to|will |about to|today|2026"
+            "excludes": "Dana[\\s\\S]*Dana|due to|will |about to|today|2026|\\bplan(s|ned)? to"
           },
-          { "path": "rows.kind=coming.date", "equals": "2026-05-02" }
+          { "path": "rows.kind=coming.date", "equals": "2026-05-02" },
+          { "path": "rows.kind=todo.text", "excludes": "Dana[\\s\\S]*Dana" },
+          { "path": "lately.0.text", "excludes": "Dana[\\s\\S]*Dana" }
         ]
       },
       {

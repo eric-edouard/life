@@ -24,7 +24,7 @@ public struct Party: Decodable, Sendable, Equatable {
     /// things.
     public var shortLine: String? {
         guard let line else { return nil }
-        let end = [",", ";", "(", "\n", " — ", " – "].compactMap { line.range(of: $0)?.lowerBound }.min()
+        let end = line.firstMatch(of: #/[,;:.\/()\[\]\n—]| [-–] /#)?.range.lowerBound
         let first = line[..<(end ?? line.endIndex)].trimmingCharacters(in: .whitespaces)
         return first.isEmpty ? nil : first
     }

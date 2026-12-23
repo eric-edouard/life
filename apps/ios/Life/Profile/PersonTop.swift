@@ -60,7 +60,7 @@ struct RecentDays: View {
                 // One line, its tap reaching into the room between the rows.
                 Text(PersonNow.Top.RecentDay.cover).font(.line).foregroundStyle(Palette.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(.rect.inset(by: -Metrics.Spacing.m))
+                    .contentShape(.rect.inset(by: -Metrics.Spacing.content))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(day.spoken(isCovered: true))
