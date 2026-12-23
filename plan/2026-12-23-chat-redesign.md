@@ -1,4 +1,4 @@
-# Messaging that feels as good as the best chat apps [IMPLEMENTING]
+# Messaging that feels as good as the best chat apps [COMPLETE]
 
 Created: 2026-12-23
 Updated: 2026-12-23
@@ -202,10 +202,10 @@ One trailing row under the bubble: **Discard**, **Edit**, **Send** (the only fil
 | The draft is | He sees |
 |---|---|
 | Being written | the shimmering bubble, **Stop** |
-| Ready | Discard, Edit, Send |
+| Ready | trash (Discard), pencil (he edits, message by message), sparkle (Life changes it), Send |
 | Being changed by Life | its old words dimmed until the new ones arrive, **Stop** |
 | Sending | no buttons; the bubble turns solid |
-| Not sent | the reason, then Discard, Edit, **Try again** |
+| Not sent | the reason, then trash, pencil, sparkle, **Try again** |
 | Maybe sent | **Check in WhatsApp**, never a second Send |
 | Ready, Mac offline | Send off, "Your computer is offline" |
 
@@ -226,12 +226,13 @@ restart the first open of a chat outside the preloaded ones still waits for the 
 ## Milestones
 
 - [x] Plan reviewed · M01
-- [ ] Foundation · M02
-- [ ] Chat list · M03
-- [ ] Chat page opening · M04
-- [ ] Header and bubbles · M05
-- [ ] Composer · M06
-- [ ] Drafts · M07
-- [ ] Rail · M08
-- [ ] Integrated and reviewed · M09
-- [ ] Seen on real screens and landed · M10
+- [x] Foundation · M02
+- [x] Chat list · M03
+- [x] Chat page opening · M04
+- [x] Header and bubbles · M05
+- [x] Composer · M06
+- [x] Drafts · M07
+- [x] Rail · M08
+- [x] Integrated and reviewed · M09
+- [x] Seen on the simulator and landed (#4768) · M10
+- [ ] On his Duo, and Discard on his own Mac: his to try once both have updated · M11
