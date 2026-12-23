@@ -7,15 +7,18 @@ import { writeJson } from "../../core/files";
 import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import { MAY_KEEP, promptNameOf, promptText } from "../../models/prompt-parts";
+import type { Correction } from "../../records/correction";
 import type { Episode } from "../../records/episode";
 import { deletionsNow } from "../corrections/corrections";
 import { shownKeyOf } from "../corrections/deletions";
+import { hiddenIdsOf } from "../corrections/status-folds";
 import { OWNER } from "../identity/read-truth";
 import { inputsOf } from "../runs/run";
 import { situationPath } from "../store/memory-paths";
 import { situationBlock, situationPartsOf } from "./situation-parts";
 import { readSituationNow } from "./situation-reads";
 import {
+  inNoEpisode,
   looseFactsOf,
   ownerWordOn,
   pageWithLooseFacts,
@@ -180,6 +183,7 @@ test("a fact in no episode reaches the page it is about, rebuilds it, and may be
   const settled = {
     at: "2026-11-12 17:19",
     by: "Maps alerts",
+    hiddenOn: [],
     id: "obs_1",
     refs: ["person:maps-alerts", "person:ana"],
     text: "The bakery's full name is back since 12 Nov 2026, case 48213.",
@@ -214,6 +218,35 @@ test("a fact in no episode reaches the page it is about, rebuilds it, and may be
       page: { ref: OWNER, text },
     })
   ).toEqual([part]);
+});
+
+test("a fact he took off a page, or whose episode he hid or deleted, does not come back as a loose one", () => {
+  const fact = {
+    at: "2026-11-12 17:19",
+    by: "Ana",
+    hiddenOn: [] as string[],
+    id: "obs_1",
+    refs: ["person:ana"],
+    text: "Dinner was moved.",
+    unit: "unit_1",
+  };
+  const off = { ...fact, hiddenOn: ["person:ana"] };
+  expect(looseFactsOf("person:ana", [off])).toEqual([]);
+  expect(looseFactsOf(OWNER, [off])).toEqual([off]);
+
+  const dinner = { id: "ep_dinner", units: ["unit_1"] };
+  const none = new Set<string>();
+  expect(inNoEpisode([fact], none, [], none)).toEqual([fact]);
+  expect(inNoEpisode([fact], new Set(["unit_1"]), [dinner], none)).toEqual([]);
+  // The day's readers leave a hidden or deleted episode out, so its unit looks like one of none.
+  for (const kind of ["wrong", "not-important", "deleted"] as const) {
+    const hidden = hiddenIdsOf([
+      kind === "deleted"
+        ? { at: fact.at, kind, refs: [dinner.id] }
+        : { at: fact.at, kind, note: null, observations: [dinner.id] },
+    ] as unknown as Correction[]);
+    expect(inNoEpisode([fact], none, [dinner], hidden)).toEqual([]);
+  }
 });
 
 test("one fact deleted alone takes its episode's own words, never the other facts read from it, however old", () => {

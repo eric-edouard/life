@@ -7,10 +7,11 @@ import type { Episode } from "../../records/episode";
 import type { Situation } from "../../records/situation";
 import { deletionsNow, refuseIfDeletedSince } from "../corrections/corrections";
 import { isHiddenUntilRedone, shownKeyOf } from "../corrections/deletions";
-import { observationStatusOf } from "../corrections/status-folds";
+import { hiddenIdsOf, observationStatusOf } from "../corrections/status-folds";
 import { readBy } from "../episodes/read-episodes";
 import { OWNER, readMayKeep } from "../identity/read-truth";
 import {
+  readEpisodeLinesForUnits,
   readObservationsByIds,
   readObservationsForUnits,
   readObservationsInRange,
@@ -169,9 +170,22 @@ export const ownerWordOn = (
 
 /** A fact that sits in no episode (a mail, a chat line nothing was told of), with who it is about or from. */
 export type LooseFact = ShownFact & {
+  /** The pages he took it off. */
+  hiddenOn: readonly string[];
   id: string;
   refs: string[];
   unit: string;
+};
+
+/** Of `facts`, those of no episode: none whose unit is `told` in one, nor sat in one of `lines` he hid or deleted (`hidden`), which would bring it back. */
+export const inNoEpisode = <T extends { unit: string }>(
+  facts: readonly T[],
+  told: { has: (unit: string) => boolean },
+  lines: readonly Pick<Episode, "id" | "units">[],
+  hidden: ReadonlySet<string>
+) => {
+  const gone = new Set(lines.flatMap((m) => (hidden.has(m.id) ? m.units : [])));
+  return facts.filter((f) => !(told.has(f.unit) || gone.has(f.unit)));
 };
 
 /** The facts read from `episodes`, each under the one episode it sits with (`readBy`), and the loose ones of the `DAYS` days ending at the newest of them; oldest first. */
@@ -187,8 +201,16 @@ async function readFactsOf(
   }: Awaited<ReturnType<typeof readObservationsForUnits>>) => {
     const told = new Map(
       all.flatMap((o) => {
-        const word = ownerWordOn(o.id, observationStatusOf(o, statusInputs));
-        return word ? [[o.id, word] as const] : [];
+        const status = observationStatusOf(o, statusInputs);
+        const word = ownerWordOn(o.id, status);
+        return word
+          ? [
+              [
+                o.id,
+                { hiddenOn: "hiddenOn" in status ? status.hiddenOn : [], word },
+              ] as const,
+            ]
+          : [];
       })
     );
     return (await reads.project(all.filter((o) => told.has(o.id))))
@@ -199,8 +221,9 @@ async function readFactsOf(
           by: people.nameOf(o.speaker),
           id: o.id,
           text: o.text,
-          ...told.get(o.id),
+          ...told.get(o.id)?.word,
         },
+        hiddenOn: told.get(o.id)?.hiddenOn ?? [],
         refs: [o.speaker, ...o.subjects].map((ref) => people.refOf(ref)),
         unit: o.unit,
       }));
@@ -211,7 +234,7 @@ async function readFactsOf(
   const newest = episodes
     .map((m) => daysOf(m)[1])
     .reduce((a, d) => (d > a ? d : a), "");
-  // shortcut: one window for everyone, so someone unseen for longer loses these before their episodes; give each their own if it shows.
+  // shortcut: one window for everyone, so someone unseen for longer loses these before their episodes, which rebuilds their page once more; give each their own if it shows.
   const recent = newest
     ? await shownOf(
         await readObservationsInRange(reads, {
@@ -226,15 +249,20 @@ async function readFactsOf(
         ([id, list]) => [id, list.map((f) => f.fact)]
       )
     ),
-    loose: recent
-      .filter((f) => !by.has(f.unit))
-      .map(({ fact, refs, unit }) => ({ ...fact, refs, unit })),
+    loose: inNoEpisode(
+      recent,
+      by,
+      readEpisodeLinesForUnits({ unitIds: recent.map((f) => f.unit) }),
+      hiddenIdsOf(people.corrections)
+    ).map(({ fact, ...rest }) => ({ ...fact, ...rest })),
   };
 }
 
-/** The loose facts `ref`'s situation is told of: all of them for him, else those about or from them. */
+/** The loose facts `ref`'s situation is told of: all of them for him, else those about or from them; none he took off that page. */
 export const looseFactsOf = (ref: string, loose: readonly LooseFact[]) =>
-  loose.filter((f) => ref === OWNER || f.refs.includes(ref));
+  loose.filter(
+    (f) => (ref === OWNER || f.refs.includes(ref)) && !f.hiddenOn.includes(ref)
+  );
 
 /**
  * The page as the call reads it, with the loose facts under it: a part resting on one cites the page, which every reader
@@ -248,7 +276,7 @@ export const pageWithLooseFacts = (
     ? page
     : [
         page,
-        "## Facts of these days that sit in no episode (when, who said or wrote it: what)",
+        "## Facts of these days that sit in no episode (when, who said or wrote it: what), not lines of the page: read them in time order with the episodes",
         ...loose.map(
           (f) =>
             `- ${f.at}, ${f.by}: ${f.text}${f.ownerSays ? ` (corrected: ${f.ownerSays})` : ""}`
