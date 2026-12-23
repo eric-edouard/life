@@ -279,61 +279,90 @@ test("convert saved OpenRouter pins just once, keep other accounts and reject un
   }
 });
 
-// What `init` wrote until v0.12, and a full pick of that time: Life refused every one of them at its start.
+// What `init` wrote until v0.12, and full picks of that time: every later Life refused them at its start. With no default
+// runtime, agents ran on the memory engine's own.
+const CODEX_PICK = {
+  model: "sample-model",
+  options: [{ id: "reasoningEffort", value: "high" }],
+};
+const PI_PICK = {
+  model: PI_FLASH,
+  options: [{ id: "thinking", value: "low" }],
+};
+const OLD_RUNTIMES = {
+  claude: {},
+  codex: { effort: "high", model: "sample-model" },
+  pi: { effort: "low", model: "openrouter/other/sample" },
+};
 test.each([
-  [{ runtimes: {} }, {}],
   [
+    "claude",
+    { runtimes: {} },
+    { defaultSelection: { instanceId: "claudeAgent" } },
+  ],
+  ["codex", { runtimes: {} }, { defaultSelection: { instanceId: "codex" } }],
+  ["openrouter", { runtimes: {} }, { defaultSelection: { instanceId: "pi" } }],
+  ["allmodels", { runtimes: {} }, { defaultSelection: { instanceId: "pi" } }],
+  [undefined, { runtimes: {} }, { defaultSelection: { instanceId: "pi" } }],
+  [
+    "codex",
+    { runtimes: { codex: OLD_RUNTIMES.codex } },
+    {
+      defaultSelection: { instanceId: "codex", ...CODEX_PICK },
+      instanceDefaults: { codex: CODEX_PICK },
+    },
+  ],
+  [
+    "openrouter",
     { defaultRuntime: "claude", runtimes: {} },
     { defaultSelection: { instanceId: "claudeAgent" } },
   ],
   [
+    "claude",
     {
       claudeApp: "/Applications/Sample.app",
       defaultRuntime: "codex",
       off: true,
       roleRuntimes: { main: "pi", siri: "claude" },
-      runtimes: {
-        claude: {},
-        codex: { effort: "high", model: "sample-model" },
-        pi: { effort: "low", model: "openrouter/other/sample" },
-      },
+      runtimes: OLD_RUNTIMES,
       webSearch: ["exa"],
     },
     {
-      defaultSelection: {
-        instanceId: "codex",
-        model: "sample-model",
-        options: [{ id: "reasoningEffort", value: "high" }],
-      },
-      instanceDefaults: {
-        codex: {
-          model: "sample-model",
-          options: [{ id: "reasoningEffort", value: "high" }],
-        },
-        pi: { model: PI_FLASH, options: [{ id: "thinking", value: "low" }] },
-      },
+      defaultSelection: { instanceId: "codex", ...CODEX_PICK },
+      instanceDefaults: { codex: CODEX_PICK, pi: PI_PICK },
       off: true,
-      roleSelections: {
-        main: {
-          instanceId: "pi",
-          model: PI_FLASH,
-          options: [{ id: "thinking", value: "low" }],
-        },
-      },
+      roleSelections: { main: { instanceId: "pi", ...PI_PICK } },
     },
   ],
-  [{ defaultRuntime: "unheard-of", runtimes: { claude: {} } }, {}],
+  // Choices made since stand beside the old keys.
+  [
+    "codex",
+    {
+      defaultRuntime: "claude",
+      defaultSelection: { instanceId: "codex" },
+      instanceDefaults: { codex: { model: "newer-model" } },
+      roleRuntimes: { main: "claude" },
+      roleSelections: { main: { instanceId: "codex" } },
+      runtimes: OLD_RUNTIMES,
+    },
+    {
+      defaultSelection: { instanceId: "codex" },
+      instanceDefaults: { codex: { model: "newer-model" }, pi: PI_PICK },
+      roleSelections: { main: { instanceId: "codex" } },
+    },
+  ],
+  ["codex", { runtimes: {}, setupProvider: "none" }, { setupProvider: "none" }],
 ])(
-  "agents kept by runtime name until v0.12 become T3 selections, once: %j",
-  (agentService, expected) => {
+  "agents kept by runtime name until v0.12 become T3 selections, once: %s %j",
+  (engine, agentService, expected) => {
     const dir = mkdtempSync(join(tmpdir(), "life-settings-"));
     const file = join(dir, "settings.json");
     try {
-      writeFileSync(file, JSON.stringify({ agentService, engine: "claude" }));
+      writeFileSync(file, JSON.stringify({ agentService, engine }));
       expect(needsSettingsMigration(file)).toBe(true);
       const migrated = migrateSettingsFile(file, dir);
-      expect(migrated.settings.agentService).toEqual(expected);
-      expect(migrated.settings.engine).toBe("claude");
+      expect<unknown>(migrated.settings.agentService).toEqual(expected);
+      expect<unknown>(migrated.settings.engine).toBe(engine);
       expect(readSettings(file)).toEqual(migrated.settings);
       expect(migrateSettingsFile(file, dir).changed).toBe(false);
       expect(readdirSync(dir)).toHaveLength(2);

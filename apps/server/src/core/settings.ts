@@ -486,6 +486,8 @@ export const isObject = (v: unknown): v is Record<string, unknown> =>
 
 /**
  * One-time: v0.12 and older kept agents by Life's runtime names; each becomes its T3 instance, with its model and effort.
+ * No default runtime meant the memory engine's own (Claude's, Codex's, else pi): said now, or his work could go to another AI.
+ * A choice made since stands.
  * A name T3 has no instance for, a retired role, and v0.10's `claudeApp` and `webSearch` are left out: the backup keeps them.
  */
 function convertRuntimes(raw: unknown) {
@@ -531,17 +533,29 @@ function convertRuntimes(raw: unknown) {
     .filter((s) => s !== undefined)
     .map(({ instanceId, ...preference }) => [instanceId, preference] as const)
     .filter(([, preference]) => Object.keys(preference).length > 0);
-  const defaultSelection = selectionOf(defaultRuntime);
+  const { engine } = raw;
+  const engineRuntime =
+    engine === "claude" || engine === "codex" ? engine : "pi";
+  const defaultSelection =
+    service.setupProvider === undefined
+      ? (selectionOf(defaultRuntime) ?? selectionOf(engineRuntime))
+      : undefined;
   const main = isObject(roleRuntimes)
     ? selectionOf(roleRuntimes.main)
     : undefined;
+  const newer = (key: string) => (isObject(service[key]) ? service[key] : {});
   raw.agentService = {
-    ...service,
     ...(defaultSelection ? { defaultSelection } : {}),
+    ...service,
     ...(instanceDefaults.length > 0
-      ? { instanceDefaults: Object.fromEntries(instanceDefaults) }
+      ? {
+          instanceDefaults: {
+            ...Object.fromEntries(instanceDefaults),
+            ...newer("instanceDefaults"),
+          },
+        }
       : {}),
-    ...(main ? { roleSelections: { main } } : {}),
+    ...(main ? { roleSelections: { main, ...newer("roleSelections") } } : {}),
   };
   return true;
 }
