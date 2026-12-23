@@ -1,7 +1,7 @@
 import { MIN, realTime } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { settings } from "../../core/settings";
+import { settings, usesLocalSpeech } from "../../core/settings";
 import type { SetupRunner } from "../platform/children";
 import { REFUSED_HELPER } from "../platform/children";
 import { recordInstalling, retryAfter } from "../platform/speech-install";
@@ -29,7 +29,7 @@ export function speechInstallation(
   run: SetupRunner,
   reporter: SetupReporter,
   reconcile?: () => void,
-  local = () => settings().voice?.transcriber === "local",
+  local = () => usesLocalSpeech(settings().voice?.transcriber),
   recognition = {
     isInstalled: () => isRecognitionInstalled(),
     isWanted: () => readSupervisedVoice().speechMode === RECOGNITION,

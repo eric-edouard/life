@@ -38,7 +38,7 @@ internal struct AIAccountsRenderedUITests {
         defer { supervisor.stop() }
         await supervisor.refresh()
 
-        let hosting: NSHostingView<MenuBar> = .init(rootView: MenuBar(supervisor: supervisor, updates: nil))
+        let hosting: NSHostingView<MenuBar> = .init(rootView: MenuBar.made(supervisor))
         let window: NSWindow = .init(
             contentRect: NSRect(x: 0, y: 0, width: Brand.Size.menuWidth, height: Brand.Size.signInCompactWidth),
             styleMask: [.titled, .closable], backing: .buffered, defer: false)

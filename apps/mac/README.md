@@ -1,14 +1,18 @@
 # Life.app
 
-The macOS menu-bar app (SwiftUI, macOS 14+) that installs and runs Life.
+The macOS app (SwiftUI, macOS 14+) that installs and runs Life, in the Dock and the menu bar.
 
 - `Sources/LifeApp`: the app, one line each:
-  - `LifeApp.swift`: the app and its one scene (the menu bar item), Sparkle's updater, and setup's first opening.
+  - `LifeApp.swift`: the app and its one scene (the menu bar item), its menus, Sparkle's updater, and which window a launch opens.
+  - `LaunchOrigin.swift`: who launched Life: a person, whose window opens, or a machine, whose never does. `Quitting.swift`:
+    the one way a person quits, and what a script's quit leaves alone.
+  - `Overview/`: Life's window once it is set up (`OverviewWindow`), what it reads and does (`OverviewModel`, through
+    `OverviewHost`), and its drawing.
   - `SetupWindow.swift`: the setup window, and the ports its model runs on this Mac (`SetupHost.mac`).
   - `SetupSteps/`: one view per setup step, from this Mac to his phone, and `SetupView` (the step shown).
   - `SetupComponents/`: the shared pieces the steps are drawn from (the page, its parts, the question, the cards, the rows);
     `Browser.swift` (his browsers for a page) and `QR.swift` (the pairing QR).
-  - `MenuBar.swift`: the menu-bar window (one row per integration that is on, the Voice export and import, setup and Quit).
+  - `MenuBar.swift`: the menu-bar window (one row per integration that is on, Open Life, the Voice export, setup and Quit).
     `IntegrationRow.swift` draws each row, `MenuRow.swift` its hit area and hover, and `MenuBarIcon.swift` the L with a flag dot.
   - `IntegrationIcon.swift`: an integration's icon.
   - `NetworkSignInView.swift`, `NetworkSignInWindow.swift` and `MacSignInWebView.swift`: a messaging sign-in's view, window (floating above setup while Life is the active app) and web view (LifeAppCore's `NetworkSignIn` drives it).

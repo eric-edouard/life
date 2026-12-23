@@ -76,6 +76,25 @@ public struct SetupHost {
         return result
     }
 
+    /// What `work` answered, or nil when it took longer than `limit` or its caller was cancelled: then `work` is
+    /// cancelled, which ends a helper command Life.app runs so it can be (`Helper.stream`, `Helper.runCancellable`).
+    func within<Answer: Sendable>(
+        _ limit: Duration, _ work: @escaping @MainActor () async -> Answer
+    ) async -> Answer? {
+        let running = Task { await work() }
+        let deadline = Task {
+            do { try await sleep(limit) } catch { return }
+            running.cancel()
+        }
+        defer { deadline.cancel() }
+        let answer = await withTaskCancellationHandler {
+            await running.value
+        } onCancel: {
+            running.cancel()
+        }
+        return running.isCancelled ? nil : answer
+    }
+
     func stream(_ args: [String], _ line: @escaping @MainActor (String) -> Void) async -> Int32 {
         let operation: SetupProgress.Operation? =
             switch args {

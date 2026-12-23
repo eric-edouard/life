@@ -7,6 +7,7 @@ import SwiftUI
 /// "Are you sure?". Every pick is one `change_design`, the thread drawing the catalog read after.
 struct TextAndSpacingPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(\.designCatalog) private var designCatalog
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     /// His picks on their way, shown at once.
     @State private var pending: [String: String] = [:]
@@ -52,7 +53,7 @@ struct TextAndSpacingPage: View {
         }
     }
 
-    private func value(_ basic: Basic) -> String { pending[basic.name] ?? life.designCatalog.value(basic.name) }
+    private func value(_ basic: Basic) -> String { pending[basic.name] ?? designCatalog.value(basic.name) }
 
     private func row(_ basic: Basic) -> some View {
         let now = value(basic)

@@ -68,19 +68,17 @@ internal struct SetupBlockersRenderedUITests {
         #expect(page.card("ChatGPT")?.contains("Setting up") == true)
         try await page.capture("mac-2-setting-up")
 
-        page.helper.integrations = [try Self.ai("waiting_on_user")]
-        await page.setup.refresh()
         release.finish()
         await pick.value
         await page.settle { page.setup.flows["ai"]?.failed == true }
         #expect(page.setup.ai == .codexCLI && !page.says("In use") && !page.says("Setting up"))
         let why: String = try #require(page.setup.flows["ai"]?.why)
-        #expect(page.count(why) == 1 && page.says("Not ready"))
+        #expect(page.count(why) == 1 && page.setup.aiReadiness?.memory == .ready("Claude"))
         try await page.capture("mac-2-failed")
 
-        // His pick was saved before its sign-in failed, so Claude is no longer the one in use.
+        // Its sign-in failed, so it was never saved: Claude is still the one in use.
         page.setup.changeAIAccount()
-        #expect(page.setup.aiCardStatus("claude") == .setUp)
+        #expect(page.setup.aiCardStatus("claude") == .inUse)
     }
 
     @Test("rendered-an-address-that-cannot-be-read-says-so-and-tries-again")
@@ -145,26 +143,7 @@ internal struct SetupBlockersRenderedUITests {
         #expect(!page.says("Not paired yet."))
     }
 
-    @Test("rendered-the-closing-screen-says-where-voice-is-transcribed")
-    internal func closingVoice() async throws {
-        let page: Page = try .init(
-            info: ["started": true, "transcriptionStatus": "done"], integrations: [Self.ai("working")], step: .pair,
-            run: { args in
-                args == ["settings"]
-                    ? (0, #"{"engine":"claude","sources":["voice"],"voice":{"transcriber":"local"}}"#, "")
-                    : (0, "{}", "")
-            })
-        defer { page.close() }
-        await page.setup.readSettings()
-        page.setup.jump(to: .pair)
-        await page.show { page.says("Now your iPhone") }
-        page.setup.pairLater()
-        await page.settle { page.says("Almost ready") }
-        #expect(page.says("Voice notes are transcribed here on this Mac."))
-        try await page.capture("mac-p2-closing-voice")
-    }
-
-    @Test("rendered-an-ai-never-signed-in-says-so-on-its-step-and-the-closing-screen")
+    @Test("rendered-an-ai-never-signed-in-says-so-on-its-step")
     internal func aiNeverSignedIn() async throws {
         let page: Page = try .init(
             info: ["started": true], integrations: [Self.ai("waiting_on_user", why: "Claude needs its sign-in.")],
@@ -176,12 +155,6 @@ internal struct SetupBlockersRenderedUITests {
         await page.show { page.says("Claude needs its sign-in.") }
         #expect(page.says("Claude needs its sign-in.") && !page.says("Checking Claude"))
         try await page.capture("mac-g4-ai-step")
-
-        page.setup.jump(to: .pair)
-        page.setup.advance()
-        await page.settle { page.says("Almost ready") }
-        #expect(page.says("Claude needs its sign-in.") && !page.says("Checking Claude"))
-        try await page.capture("mac-g4-closing")
     }
 
     @Test("rendered-ai-problem-and-its-buttons-come-before-the-picker")
@@ -355,7 +328,7 @@ internal struct SetupBlockersRenderedUITests {
         await page.show { page.says("Life couldn’t show your recovery key. Trying again…") }
         #expect(page.says("Life couldn’t show your recovery key. Trying again…"))
         #expect(!page.says("Life already keeps a copy") && page.button("Continue") == nil)
-        #expect(page.button("Back up here") == nil && page.button("Skip for now") != nil)
+        #expect(page.button("Back up here") == nil && page.button("Skip for now") == nil)
         try await page.capture("mac-backup-key-unread")
     }
 

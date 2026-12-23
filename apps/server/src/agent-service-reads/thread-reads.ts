@@ -1,7 +1,11 @@
 import type { Database } from "bun:sqlite";
 
+import { z } from "zod";
+
 import { SECOND } from "../core/clock";
+import { parseJsonWith } from "../core/json";
 import { deletionsNow } from "../memory/corrections/corrections";
+import { threadEntryRefOf } from "../memory/refs/refs";
 import type { VisualBody } from "../wire/answer-blocks";
 import { blockSplitter, parseBlock, visualOf } from "../wire/answer-blocks";
 import { isProviderFailure } from "../wire/main-session-wire";
@@ -13,7 +17,7 @@ import {
 import { hasTable } from "./agent-service-shape";
 import type { HandedKind } from "./agent-service-turn-reads";
 import { HANDED_END, HANDED_END_JOINS } from "./agent-service-turn-reads";
-import { isAskSqlOf } from "./ask-files";
+import { askFileNamesSqlOf, isAskSqlOf } from "./ask-files";
 
 // The agent service store's reads behind his thread: his thread entries and their handed work, his words told on a matter and
 // the agents' quiet lines. Raw rows only; the thread's shaping, its joins with memory and its wakes stay with their
@@ -225,6 +229,8 @@ export interface Exchange {
   files: string | null;
   follows: number | null;
   id: number;
+  /** `first_message` on what Life said first (`firstMessagesSince`). */
+  kind: string | null;
   refs: string;
   words: string | null;
 }
@@ -237,7 +243,7 @@ export const exchangesBefore = (
 ): Exchange[] =>
   db
     .query<Exchange, [number, number]>(
-      `select e.id, e.ask_key as askKey, e.words, e.answer, e.error, e.refs, e.follows, e.acts, (select group_concat(name, ', ') from thread_entry_file f where f.entry_id = e.id) as files from thread_entry e where e.id < ? and e.deleted_at is null and ((e.answered_at is not null and ${isAskSqlOf("e")}) or (e.words is null and e.answer is not null)) order by e.id desc limit ?`
+      `select e.id, e.ask_key as askKey, e.words, e.answer, e.error, e.refs, e.follows, e.kind, e.acts, ${askFileNamesSqlOf("e")} as files from thread_entry e where e.id < ? and e.deleted_at is null and ((e.answered_at is not null and ${isAskSqlOf("e")}) or (e.words is null and e.answer is not null)) order by e.id desc limit ?`
     )
     .all(entry, limit);
 
@@ -245,9 +251,60 @@ export const exchangesBefore = (
 export const noticesOf = (db: Database) =>
   db
     .query<{ answer: string; at: string; matter: string; message: string }, []>(
-      "select answer, asked_at as at, refs ->> 0 as message, refs ->> 1 as matter from thread_entry where words is null and follows is null and answer is not null and deleted_at is null and refs ->> 1 is not null"
+      "select answer, asked_at as at, refs ->> 0 as message, refs ->> 1 as matter from thread_entry where words is null and follows is null and kind is null and answer is not null and deleted_at is null and refs ->> 1 is not null"
     )
     .all();
+
+/** Whether Life has spoken first since `sinceIso`: a deleted entry counts. */
+export const hasSpokenFirstSince = (db: Database, sinceIso: string) =>
+  db
+    .query(
+      "select 1 from thread_entry where kind = 'first_message' and asked_at >= ? limit 1"
+    )
+    .get(sinceIso) !== null;
+
+/** What he asked Life since `sinceIso`, and his last 10 asks whatever their age, oldest first, not deleted: his words, his files' names, or both. */
+export const ownerAsksSince = (db: Database, sinceIso: string) =>
+  db
+    .query<
+      {
+        at: string;
+        files: string | null;
+        id: number;
+        refs: string;
+        words: string;
+      },
+      [string]
+    >(
+      `with asks as (select e.id, e.asked_at as at, e.refs, e.words, ${askFileNamesSqlOf("e")} as files from thread_entry e where ${isAskSqlOf("e")} and e.deleted_at is null)
+       select * from asks where at >= ? or id in (select id from asks order by id desc limit 10) order by id`
+    )
+    .all(sinceIso);
+
+/** Life's first messages since `sinceIso`, oldest first, not deleted: what each said, his reactions, and what he first asked Life in the `withinMs` after it (his files' names when he sent them alone). */
+export const firstMessagesSince = (
+  db: Database,
+  sinceIso: string,
+  withinMs: number
+) =>
+  db
+    .query<
+      {
+        at: string;
+        id: number;
+        next: string | null;
+        reactions: string;
+        refs: string;
+        said: string;
+      },
+      [string, number]
+    >(
+      `select e.id, e.asked_at as at, e.answer as said, e.refs, e.reactions,
+        (select coalesce(nullif(n.words, ''), ${askFileNamesSqlOf("n")}) from thread_entry n where n.id > e.id and ${isAskSqlOf("n")} and n.deleted_at is null
+          and unixepoch(n.asked_at) - unixepoch(e.asked_at) <= ?2 / 1000 order by n.id limit 1) as next
+       from thread_entry e where e.kind = 'first_message' and e.asked_at >= ?1 and e.deleted_at is null order by e.id`
+    )
+    .all(sinceIso, withinMs);
 
 /** An ask and how it ended, when it ended without an answer. */
 export interface EndedAsk {
@@ -406,6 +463,22 @@ export const threadEntryOf = (db: Database, entry: number) =>
     )
     .get(entry);
 
+/** Whether a thread entry is hidden: a deletion (`gone`, its refs) names it, or its answer cites what one removed. */
+export const isGoneOf = (
+  gone: ReadonlySet<string>,
+  e: Pick<ThreadEntryRow, "id" | "refs">
+) =>
+  gone.has(threadEntryRefOf(e.id)) ||
+  parseJsonWith(e.refs, z.array(z.string()), "thread entry refs").some((r) =>
+    gone.has(r)
+  );
+
+/** His thread entry `entry` as he still sees it (its words and when), none when it was deleted (`isGoneOf`): what may leave the thread for an agent or his directory. */
+export function shownEntryOf(db: Database, entry: number) {
+  const e = threadEntryOf(db, entry);
+  return e && !isGoneOf(deletionsNow().refs, e) ? e : undefined;
+}
+
 /** Grounded live step recorded for an in-flight thread entry, or null when settled or none. */
 export function threadEntryProgressOf(
   db: Database,
@@ -484,7 +557,7 @@ export const undeletedThreadEntriesOf = (db: Database) =>
 export const latestAskedAtOf = (db: Database) =>
   db
     .query<{ at: string | null }, []>(
-      "select max(asked_at) as at from thread_entry"
+      "select max(asked_at) as at from thread_entry where kind is null"
     )
     .get()?.at ?? null;
 

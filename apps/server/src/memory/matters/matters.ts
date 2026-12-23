@@ -332,13 +332,13 @@ export const liveMatterBook = (
 export function matterGatesOf(
   matters: readonly GateMatter[],
   now: Date,
-  minImpact?: Parameters<typeof matterGateOf>[2],
+  level?: Parameters<typeof matterGateOf>[2],
   overrides = matterOverridesNow(now)
 ): (matterId: string) => ReturnType<typeof matterGateOf> {
   const byId = new Map(matters.map((m) => [m.id, m]));
   return (matterId: string) => {
     const m = byId.get(matterId);
-    return m && matterGateOf(m, now, minImpact, overrides);
+    return m && matterGateOf(m, now, level, overrides);
   };
 }
 

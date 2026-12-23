@@ -307,3 +307,56 @@ test("no memory yet: no folder is started where setup will move one in", async (
   expect(existsSync(life.dataDir)).toBe(false);
   expect(life.preferences()).toBeUndefined();
 });
+
+// Regression cases everything-is-gone: the "Everything" interruption level (`low`) becomes "Life decides".
+
+test("everything-is-gone: a stored Everything becomes Life decides once, its backup kept, the other levels untouched", async () => {
+  const life = lifeWith({ ...KEPT, minInterruptImpact: "low" });
+  // No reader knows the old value: without the conversion the settings don't read at all.
+  expect(() => life.preferences()).toThrow();
+  expect((await life.admit()).settingsMigrated).toBe(true);
+  const now = { ...KEPT, minInterruptImpact: "medium" } as const;
+  expect(life.preferences()).toEqual(now);
+  expect(life.backups()).toEqual([
+    { preferences: { ...KEPT, minInterruptImpact: "low" } },
+  ]);
+  expect((await life.admit()).settingsMigrated).toBe(false);
+  expect(life.backups()).toHaveLength(1);
+  expect([life.commits(), life.instructions()]).toEqual([0, []]);
+  for (const level of ["asked", "high", "medium"]) {
+    const other = lifeWith({ minInterruptImpact: level });
+    expect((await other.admit()).settingsMigrated).toBe(false);
+    expect(other.backups()).toEqual([]);
+  }
+});
+
+test("everything-is-gone: it goes with his old numbers in one write, from a restored backup, and with no working repo", async () => {
+  const both = { autoAddDaily: 8, minInterruptImpact: "low" };
+  const kept = { minInterruptImpact: "medium" } as const;
+  const together = lifeWith(both);
+  await together.admit();
+  expect(together.preferences()).toEqual(kept);
+  expect(together.instructions()).toHaveLength(1);
+  const restored = lifeWith(both);
+  await migrateStagedRestore({
+    dataDir: restored.dataDir,
+    stateDir: restored.stateDir,
+  });
+  expect(restored.preferences()).toEqual(kept);
+  const broken = lifeWith(both);
+  rmSync(join(broken.dataDir, ".git"), { force: true, recursive: true });
+  await broken.admit();
+  expect(broken.preferences()).toEqual(kept);
+});
+
+test("everything-is-gone: settings cut in half, or bad elsewhere, are never written over", async () => {
+  const cut = '{"preferences":{"minInterruptImpact":"low"';
+  const bad = '{"preferences":{"minInterruptImpact":"low","made":"up"}}';
+  for (const text of [cut, bad]) {
+    const life = lifeWith({});
+    writeFileSync(life.settings, text);
+    await life.admit().catch(() => undefined);
+    expect(readFileSync(life.settings, "utf-8")).toBe(text);
+    expect(life.backups()).toEqual([]);
+  }
+});

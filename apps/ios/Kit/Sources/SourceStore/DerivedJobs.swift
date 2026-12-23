@@ -59,15 +59,19 @@ extension SourceStore {
         try db.query("SELECT COUNT(*) FROM jobs WHERE state = 'failed'") { Int($0.int(0)) }.first ?? 0
     }
 
-    /// Claims the oldest due job. A job left running by a crash is pending again after the next open.
-    public func claimJob(now: Date = .now) throws -> DerivedJob? {
-        try db.query(
+    /// Claims the oldest due job of `deviceIDs` (`nil`: any device); the others stay pending, no attempt spent. A job
+    /// left running by a crash is pending again after the next open.
+    public func claimJob(of deviceIDs: [String]? = nil, now: Date = .now) throws -> DerivedJob? {
+        let slots = (deviceIDs ?? []).indices.map { "?\($0 + 2)" }.joined(separator: ", ")
+        let ofDevices = deviceIDs == nil ? "" : "AND device_id IN (\(slots))"
+        return try db.query(
             """
             UPDATE jobs SET state = 'running', attempts = attempts + 1
-            WHERE id = (SELECT id FROM jobs WHERE state = 'pending' AND not_before <= ?1 ORDER BY id LIMIT 1)
+            WHERE id = (
+                SELECT id FROM jobs WHERE state = 'pending' AND not_before <= ?1 \(ofDevices) ORDER BY id LIMIT 1)
             RETURNING id, device_id, first_index, last_index, attempts
             """,
-            [.real(now.timeIntervalSince1970)]
+            [.real(now.timeIntervalSince1970)] + (deviceIDs ?? []).map(SQLValue.text)
         ) {
             DerivedJob(
                 id: $0.int(0), deviceID: $0.text(1), indices: UInt64($0.int(2))...UInt64($0.int(3)),

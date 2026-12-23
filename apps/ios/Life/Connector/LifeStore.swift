@@ -18,7 +18,8 @@ import UserNotifications
 
 /// The phone's reads and answers to thread cards. Transport is `LifeTransport` over `LifeWire`; state belongs to
 /// `LifeReadState`, `LifeActions`, `LifeThreadState` and `LifeMessaging`. A cold start uses the last good read, so a
-/// screen stays filled when Life is out of reach.
+/// screen stays filled when Life is out of reach. A view reads what it draws from the store that holds it, in its
+/// environment (`View.stores(in:)`), and comes here for actions, the pairing and whether Life can be reached.
 @MainActor @Observable
 final class LifeStore {
     /// The thread's cards and his part in them.
@@ -32,38 +33,38 @@ final class LifeStore {
         guard let connector = api as? MCPLifeAPI else { return nil }
         return connector.hostUpdate
     }
-    private let designReadStore: ReadStore<DesignCatalog>
+    let designReadStore: ReadStore<DesignCatalog>
     private var designRead: ReadState<DesignCatalog> {
         get { designReadStore[""] }
         set { designReadStore.replace(newValue) }
     }
     var designCatalog: DesignCatalog { designRead.value ?? .builtIn }
     /// A person's or organization's page, by ref: what their profile shows.
-    private let personStore: ReadStore<PersonNow>
+    let personStore: ReadStore<PersonNow>
     var person: [String: ReadState<PersonNow>] { personStore.pages }
     /// A matter's page, by id: what its full-screen view shows (cached across opens so deep links render immediately).
-    private let mattersStore: ReadStore<Matter>
+    let mattersStore: ReadStore<Matter>
     var matters: [String: ReadState<Matter>] { mattersStore.pages }
     /// A `life:` link's fetched page, by ref: cached across opens so evidence deep links render immediately.
-    private let linksStore: ReadStore<LifeLinkRead>
+    let linksStore: ReadStore<LifeLinkRead>
     var links: [String: ReadState<LifeLinkRead>] { linksStore.pages }
     /// The most pages `person`, `matters` and `links` each keep: past it, the one read longest ago goes.
     private static let pagesKept = 40
     /// His directory (`PeopleList`), for the person picker.
-    private let peopleStore: ReadStore<PeopleList>
+    let peopleStore: ReadStore<PeopleList>
     var people: ReadState<PeopleList> {
         get { peopleStore[""] }
         set { peopleStore.replace(newValue) }
     }
     /// What Life reads and what it can connect (`read_integrations`): the onboarding cards its steps from it.
-    private let integrationsStore: ReadStore<IntegrationList>
+    let integrationsStore: ReadStore<IntegrationList>
     var integrations: ReadState<IntegrationList> {
         get { integrationsStore[""] }
         set { integrationsStore.replace(newValue) }
     }
     /// His settings (`read_settings`): the Settings screen and Ask Life's settings block draw only from it. Kept, so the
     /// screen's first frame shows the last read.
-    private let settingsStore: ReadStore<SettingsView>
+    let settingsStore: ReadStore<SettingsView>
     var settings: ReadState<SettingsView> {
         get { settingsStore[""] }
         set { settingsStore.replace(newValue) }
@@ -74,19 +75,19 @@ final class LifeStore {
     /// Active voices-screen hook for names typed in the Ask field so they follow the same toast/Undo path as taps.
     @ObservationIgnored var voiceNameTypedHandler: (id: UUID, handle: (PairedLife?) async -> Bool)?
     /// His instructions (`read_instructions`, with History), for the Instructions page.
-    private let instructionsStore: ReadStore<InstructionsView>
+    let instructionsStore: ReadStore<InstructionsView>
     var instructions: ReadState<InstructionsView> {
         get { instructionsStore[""] }
         set { instructionsStore.replace(newValue) }
     }
     /// His registered agents (`read_registered_agents`), for Settings → Agents.
-    private let agentsStore: ReadStore<RegisteredAgents>
+    let agentsStore: ReadStore<RegisteredAgents>
     var agents: ReadState<RegisteredAgents> {
         get { agentsStore[""] }
         set { agentsStore.replace(newValue) }
     }
     /// What his workers are doing now (`read_agent_work`): the pill above the field and "Working on".
-    private let agentWorkStore: ReadStore<AgentWorkNow>
+    let agentWorkStore: ReadStore<AgentWorkNow>
     var agentWork: ReadState<AgentWorkNow> {
         get { agentWorkStore[""] }
         set { agentWorkStore.replace(newValue) }

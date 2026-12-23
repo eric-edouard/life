@@ -6,7 +6,7 @@ import { Correction } from "../../records/correction";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { appendOwnerInstruction } from "./apply-instruction";
 import { INSTRUCTIONS, matterOverridesNow } from "./instructions";
-import { askLookAtOf, nextLookOfMatter } from "./matter-attention";
+import { askLookAtOf, nextLookOfMatter, workLevelOf } from "./matter-attention";
 import type { GateMatter, MatterOverrides } from "./matter-delivery";
 import { matterGateOf, shouldInterrupt } from "./matter-delivery";
 
@@ -25,14 +25,42 @@ const matter = (impact: "high" | "low" | "medium", evidence = "strong") =>
     sources: [],
   }) as unknown as Parameters<typeof matterGateOf>[0];
 
-it("his `minInterruptImpact` sets which matters stay quiet; an uncertain one stays quiet at `low`", () => {
+it("his `minInterruptImpact` sets which matters stay quiet; a low or uncertain one does at every level", () => {
   // The default, `medium`: only a low impact is quiet.
   expect(matterGateOf(matter("low"), NOW)).toBe("quiet");
   expect(matterGateOf(matter("medium"), NOW)).toBeUndefined();
   expect(matterGateOf(matter("medium"), NOW, "high")).toBe("quiet");
   expect(matterGateOf(matter("high"), NOW, "high")).toBeUndefined();
-  expect(matterGateOf(matter("low"), NOW, "low")).toBeUndefined();
-  expect(matterGateOf(matter("high", "uncertain"), NOW, "low")).toBe("quiet");
+  for (const level of ["asked", "high", "medium"] as const) {
+    expect(matterGateOf(matter("low"), NOW, level)).toBe("quiet");
+    expect(matterGateOf(matter("high", "uncertain"), NOW, level)).toBe("quiet");
+  }
+});
+
+it("only-what-i-ask: a matter Life inferred is quiet, one he opened or asked to hear of is not; what Life works on is as before", () => {
+  const inferred = {
+    ...matter("high"),
+    id: "mat_i",
+    origin: "inferred",
+    people: ["person:kit"],
+    projects: [],
+  } as Parameters<typeof matterGateOf>[0];
+  expect(matterGateOf(inferred, NOW, "asked")).toBe("quiet");
+  expect(matterGateOf(inferred, NOW, "high")).toBeUndefined();
+  for (const origin of ["ask", "agent"] as const) {
+    expect(matterGateOf({ ...inferred, origin }, NOW, "asked")).toBeUndefined();
+  }
+  const about = (kind: "interrupt" | "quiet", k = 1) =>
+    rule(k, kind, "person:kit");
+  const gate = (...lines: MatterOverrides) =>
+    matterGateOf(inferred, NOW, "asked", lines);
+  expect(gate(about("interrupt"))).toBeUndefined();
+  expect(gate(about("quiet"))).toBe("quiet");
+  expect(gate(about("interrupt"), about("quiet", 2))).toBe("quiet");
+  expect(gate(rule(1, "interrupt", "person:lee"))).toBe("quiet");
+  expect(
+    (["asked", "high", "medium"] as const).map((l) => workLevelOf(l))
+  ).toEqual(["medium", "high", "medium"]);
 });
 
 // His `offer`/`private` and `high-impact`/`low-impact` overrides, applied at read. Made-up people and matters.
@@ -65,15 +93,17 @@ afterEach(() => rmSync(INSTRUCTIONS, { force: true }));
 it("matter-override-offer: his offer and high-impact on its person lift a private, low, strong matter's quiet gate", () => {
   expect(matterGateOf(quietOne, NOW)).toBe("quiet");
   const offerOnly = [rule(1, "offer", "person:kit")];
-  // Offer alone: still below his `minInterruptImpact`, unless he lowered it.
+  // Offer alone: still too small to lead his inbox.
   expect(matterGateOf(quietOne, NOW, undefined, offerOnly)).toBe("quiet");
-  expect(matterGateOf(quietOne, NOW, "low", offerOnly)).toBeUndefined();
   const both = [...offerOnly, rule(2, "high-impact", "person:kit")];
   expect(matterGateOf(quietOne, NOW, undefined, both)).toBeUndefined();
   expect(shouldInterrupt(live(), NOW, undefined, both)).toBe(true);
   // Another person's override never reaches it.
   expect(
-    matterGateOf(quietOne, NOW, "low", [rule(1, "offer", "person:lee")])
+    matterGateOf(quietOne, NOW, undefined, [
+      rule(1, "offer", "person:lee"),
+      rule(2, "high-impact", "person:lee"),
+    ])
   ).toBe("quiet");
 });
 
@@ -102,18 +132,18 @@ it("matter-override-precedence: a later narrower line replaces a broader one; a 
 it("matter-override-uncertain-stays-quiet: offer and high-impact never lift uncertain evidence, his snooze or his Later", () => {
   const lift = [rule(1, "offer", "all"), rule(2, "high-impact", "all")];
   expect(
-    matterGateOf({ ...quietOne, evidence: "uncertain" }, NOW, "low", lift)
+    matterGateOf({ ...quietOne, evidence: "uncertain" }, NOW, undefined, lift)
   ).toBe("quiet");
   expect(
     matterGateOf(
       { ...quietOne, snoozedUntil: "2026-12-08T00:00:00.000Z" },
       NOW,
-      "low",
+      undefined,
       lift
     )
   ).toBe("hidden");
   expect(
-    matterGateOf({ ...quietOne, deferredAt: at(1) }, NOW, "low", lift)
+    matterGateOf({ ...quietOne, deferredAt: at(1) }, NOW, undefined, lift)
   ).toBe("hidden");
 });
 
@@ -128,8 +158,9 @@ it("matter-override-undo: replacing or deleting his override gives back the obse
   const logBefore = existsSync(MATTER_LOG)
     ? readFileSync(MATTER_LOG, "utf8")
     : null;
-  const stored = structuredClone(quietOne);
-  const gate = () => matterGateOf(stored, NOW, "low", matterOverridesNow());
+  const before = { ...quietOne, impact: "medium" } as const;
+  const stored = structuredClone(before);
+  const gate = () => matterGateOf(stored, NOW, undefined, matterOverridesNow());
   const line = appendOwnerInstruction({
     effect: "offer",
     said: SAID,
@@ -176,7 +207,7 @@ it("matter-override-undo: replacing or deleting his override gives back the obse
   } else {
     writeFileSync(CORRECTIONS, correctionsBefore);
   }
-  expect(stored).toEqual(quietOne);
+  expect(stored).toEqual(before);
   expect(existsSync(MATTER_LOG) ? readFileSync(MATTER_LOG, "utf8") : null).toBe(
     logBefore
   );

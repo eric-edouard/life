@@ -15,13 +15,14 @@ import { sha256Hasher } from "../../core/hash";
 import { linesFrom } from "../../core/line-stream";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { exec } from "../../core/proc";
-import { writeSignInKey } from "../../core/secret";
+import { exec, isAbortError, sleepAbortable } from "../../core/proc";
+import { readOpenRouterKey, writeSignInKey } from "../../core/secret";
 import { engineKeys } from "../../models/llm";
 import {
   claudeEnvOf,
   claudeInstalled,
   claudeProgram,
+  creditsNow,
   readClaudeAuthStatus,
   readClaudeLoginDir,
 } from "../../models/runtime-auth";
@@ -44,6 +45,8 @@ const PAGE = "Back to Life: you can close this tab.";
 const WAIT_STEP = 500;
 /** How often it asks Claude Code whether he is in. */
 const STATUS_STEP = 2000;
+/** How often it asks OpenRouter whether his credits are in. */
+const CREDITS_STEP = 3000;
 const AN_HTTPS_PAGE = /^https:\/\/\S+$/u;
 const A_LOCAL_CALLBACK = /^http:\/\/(?:localhost|127\.0\.0\.1):\d+\/callback$/u;
 
@@ -166,7 +169,10 @@ export async function signInOpenRouter(
     return { ok: false };
   }
   if (!code) {
-    return { error: "OpenRouter didn’t confirm your sign-in in 10 minutes. Try again.", ok: false };
+    return {
+      error: "OpenRouter didn’t confirm your sign-in in 10 minutes. Try again.",
+      ok: false,
+    };
   }
   const key = await exchangeSignInCode(code, verifier, signal);
   if (isAborted(signal)) {
@@ -177,6 +183,30 @@ export async function signInOpenRouter(
   }
   writeSignInKey(openRouterKeyName(), key);
   return { ok: true };
+}
+
+/** Waits until his OpenRouter account holds credits, before Life saves OpenRouter as its AI: the key alone goes there. */
+export async function waitForOpenRouterCredits(
+  signal: AbortSignal,
+  {
+    everyMs = CREDITS_STEP,
+    read = () => creditsNow(readOpenRouterKey()),
+    tries = WAIT / CREDITS_STEP,
+  } = {}
+): Promise<SignInResult> {
+  for (let asked = 0; asked < tries && !signal.aborted; asked += 1) {
+    if (((await read()) ?? 0) > 0) {
+      return { ok: !signal.aborted };
+    }
+    try {
+      await sleepAbortable(everyMs, signal);
+    } catch (error) {
+      if (!isAbortError(error)) {
+        throw error;
+      }
+    }
+  }
+  return { ok: false };
 }
 
 /** An npm shim or a desktop app alias cannot complete Claude Code’s browser login. */
@@ -352,7 +382,10 @@ export async function signInClaude(
         };
       }
     }
-    return { error: "Claude didn’t confirm your sign-in in 10 minutes. Try again.", ok: false };
+    return {
+      error: "Claude didn’t confirm your sign-in in 10 minutes. Try again.",
+      ok: false,
+    };
   } finally {
     isClosing = true;
     login.kill();

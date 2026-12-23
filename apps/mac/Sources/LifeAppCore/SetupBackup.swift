@@ -7,6 +7,9 @@ extension Setup {
 
     // MARK: - Step 8: the copy
 
+    /// How long one read of the unsaved key may take, as on Windows: a hung one is ended, and the next refresh asks again.
+    static let keyReadLimit: Duration = .seconds(15)
+
     /// The cloud folders this Mac already has (`life backup folders`). He picks one: none is picked for him.
     public func readFolders(report: Bool = true) async {
         guard !checkingFolders, !startingBackup else { return }
@@ -44,15 +47,15 @@ extension Setup {
         if backupKey == nil {
             readingUnsavedKey = true
             defer { readingUnsavedKey = false }
-            let kept = await host.run(["backup", "unsaved-key"])
-            guard backupKey == nil, !saidKeySaved else { return }
-            let key = kept.code == 0 ? kept.out.trimmed : ""
+            let kept = await host.within(Self.keyReadLimit) { [host] in await host.run(["backup", "unsaved-key"]) }
+            guard !Task.isCancelled, backupKey == nil, !saidKeySaved else { return }
+            let key = kept.flatMap { $0.code == 0 ? $0.out.trimmed : nil } ?? ""
             isKeyReadFailed = key.isEmpty
             guard !key.isEmpty else { return }
             backupWhy = nil
             backupKey = key
         }
-        // Also a key read while another step showed: it is never left behind the closing screen.
+        // Also a key read while another step showed: it is never left behind the end of setup.
         if closingState != nil || step == .voice { openKey() }
     }
 
@@ -84,14 +87,12 @@ extension Setup {
             self.backupInFlightTask = nil
             self.startingBackup = false
             if made.code == 0 {
-                let wasCancelled = self.backupCancelled
                 self.backupCancelled = false
                 self.backupWhy = nil
                 self.saidKeySaved = false
                 self.backupKey = made.out.trimmed
-                if wasCancelled && (self.step != .backup || self.closingState != nil) {
-                    self.openKey()
-                }
+                if self.step != .backup || self.closingState != nil { self.openKey() }
+                self.onBackupKey?()
                 await self.readSettings(refreshVoice: false)
                 await self.refreshVoiceConfiguration()
                 return
@@ -116,7 +117,7 @@ extension Setup {
             "Stopped waiting. Backup setup continues in the background, and Life will show your recovery key if it finishes."
     }
 
-    /// "I saved it": Life never shows the key again, and the next step comes (or closing if backup was the last step).
+    /// "I saved it": Life never shows the key again, and the next step comes (or the end if backup was the last step).
     /// The key stays on the page until that is written.
     public func savedKey() async {
         guard backupKey != nil, !saidKeySaved else { return }
@@ -127,10 +128,17 @@ extension Setup {
             return
         }
         backupWhy = nil
-        // Clearing the key removes Backup from the live steps. Move from Backup while it is still shown.
-        if let opened = afterKey { jump(to: opened) } else { advance() }
+        // Setup never ends over a key, and Backup counts as answered without one: hold the page while the key goes.
+        explicit = .backup
+        let opened = afterKey
         (backupKey, afterKey) = (nil, nil)
+        if let opened { jump(to: opened) } else { advance() }
+        // Setup's end stops its reads: Life must not go on believing a key waits, and open setup for it again.
+        Task { await supervisor.refresh() }
     }
+
+    /// An update never ends the app between a key's making and his saving it.
+    func holdUpdates() { supervisor.isRecoveryKeyWaiting = backupKey != nil || isBackupInFlight }
 
     /// Whether a `backup start` helper run is currently executing in the background.
     public var isBackupInFlight: Bool { backupInFlightTask != nil }

@@ -6,8 +6,10 @@ import type {
   GateVerdict,
 } from "../../memory/owner-requests/gate-verdict";
 import {
+  ALREADY_TOLD,
   gateVerdictOf,
   MAX_HOLD,
+  ONLY_ASKED,
 } from "../../memory/owner-requests/gate-verdict";
 import {
   BAD_MOMENT,
@@ -21,10 +23,12 @@ import type {
 // What yesterday's card would have done at each interruption level: the gate's own rule (`gateVerdictOf`) run again over
 // what was stored. A level follows what really happened up to the first look it would have decided otherwise. That look is
 // sure only where it settles the card by itself, silent for good; past it, his moment, his answer and his words would have
-// been others, so a push or a wait is `isAbout`. Pure; writes and sends nothing.
+// been others, so a push or a wait is `isAbout`. Under Only what I ask a card waits unpushed until a
+// later look lets it through: `isAbout` when the look doesn't say whether he asked (`Delivered.isHisAsk`, absent before
+// 23 Dec 2026). Pure; writes and sends nothing.
 
 export type Level = Required<Preferences>["minInterruptImpact"];
-const LEVELS = ["high", "medium", "low"] as const satisfies readonly Level[];
+const LEVELS = ["asked", "high", "medium"] as const satisfies readonly Level[];
 
 /** One card at one level. */
 export interface AtLevel {
@@ -78,6 +82,8 @@ export function atLevelsOf(
     const facts = {
       ...factsAt(Date.parse(l.at)),
       isFollowUp: has("follow-up"),
+      ...(l.isHisAsk === undefined ? {} : { isHisAsk: l.isHisAsk }),
+      isAlreadyTold: has(ALREADY_TOLD),
       isNotUseful: has("not useful: no push"),
     };
     const until = untilOf(l);
@@ -108,9 +114,18 @@ export function atLevelsOf(
     return undefined;
   }
   const atLevel = (level: Level): AtLevel => {
+    let waits: AtLevel | undefined;
     for (const { facts, line } of known) {
       const v = gateVerdictOf({ ...facts, level });
       if (isSameOutcome(v, line)) {
+        waits = undefined;
+        continue;
+      }
+      if (v.rules.includes(ONLY_ASKED)) {
+        waits = {
+          ...(line.isHisAsk === undefined ? { isAbout: true } : {}),
+          result: "silent",
+        };
         continue;
       }
       if (v.verdict === "deliver" && v.silent === true) {
@@ -123,11 +138,11 @@ export function atLevelsOf(
           pushesAt >= to ? "held" : pushesAt < from ? "earlier" : "pushed",
       };
     }
-    return { result: real };
+    return waits ?? { result: real };
   };
   return {
+    asked: atLevel("asked"),
     high: atLevel("high"),
-    low: atLevel("low"),
     medium: atLevel("medium"),
   };
 }

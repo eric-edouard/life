@@ -47,7 +47,7 @@ struct AnswerView: View {
 
     @Environment(\.designCatalog) private var catalog
     @Environment(\.openURL) private var openURL
-    @Environment(LifeStore.self) private var life: LifeStore?
+    @Environment(ThreadRequests.self) private var cards: ThreadRequests?
     /// An unrecognized `life:` link tapped in a part unfolds as plain text under it.
     @State private var unfolded: [Int: String] = [:]
 
@@ -144,7 +144,7 @@ struct AnswerView: View {
         }
         // Resolve destination once: whole matters, profiles, held asks, and card refs (`dec_…`, even before
         // the thread refresh lands) open full-screen; evidence unfolds inline.
-        if LifeRefPage.opensFullScreenFromAnswer(ref, hasHeldAsk: life?.cards.ask(ref) != nil) {
+        if LifeRefPage.opensFullScreenFromAnswer(ref, hasHeldAsk: cards?.ask(ref) != nil) {
             openURL(url)
             return .handled
         }

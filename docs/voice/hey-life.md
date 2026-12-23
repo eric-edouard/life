@@ -4,7 +4,7 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
 
 | Part | Job | Code |
 | --- | --- | --- |
-| Wake | hears "Hey Life" on the Pendant's live pages, on the phone | `apps/ios/Life/Pendant/HeyLifeShadowDetector.swift` |
+| Wake | hears "Hey Life" on the Pendant's live pages, on the phone | `apps/ios/Life/Pendant/HeyLifeDetector.swift` |
 | Run | where his request ends, the cut there, the voice check, the send by itself | `apps/ios/Kit/Sources/HeyLife/HeyLifeRun.swift` |
 | Voice | which live frames are speech: the voice check's word (Silero), never loudness | Kit `HeyLife/HeyLifeVoice.swift` |
 | Speech end | the rule: 1.2 s with no voice ends it; both numbers live here | Kit `Glance/HeyLifeSpeechEnd.swift` |

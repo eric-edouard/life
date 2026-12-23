@@ -98,7 +98,7 @@ const browser: Browser | null = await chromium
 afterAll(async () => {
   await browser?.close();
   setup.close();
-});
+}, 30_000);
 
 /** Saves the page in light and dark when `LIFE_CAPTURE_SETUP_DIR` names a folder outside the repo. */
 const captureOf = async (page: Page, name: string): Promise<void> => {
@@ -114,6 +114,16 @@ const captureOf = async (page: Page, name: string): Promise<void> => {
       path: `${dir}/${name}-${colorScheme}.png`,
     });
   }
+};
+
+/** Setup's own AI step on a computer already set up, as a reload finds it: opened from outside it is AI accounts. */
+const stayOnAiStep = async (page: Page): Promise<void> => {
+  await page.locator("h2.q", { hasText: "AI accounts" }).waitFor();
+  await page.evaluate(() => {
+    sessionStorage.setItem("step", "ai");
+    sessionStorage.setItem("explicitStep", "ai");
+  });
+  await page.reload();
 };
 
 test.skipIf(browser === null)(
@@ -754,6 +764,7 @@ for (const [id, name] of [
           });
         });
         await page.goto(setupPageUrlOf(setup.url, "ai"));
+        await stayOnAiStep(page);
         await page.locator(`[data-ai="${id}"]`).click();
         if (id === "openrouter") {
           await page.locator("#go", { hasText: "Continue with" }).click();
@@ -874,7 +885,7 @@ test.skipIf(!browser)(
     const page = await browser.newPage();
     const picked = Promise.withResolvers<void>();
     let engine = "claude";
-    let codexState = "off";
+    let fails = true;
     try {
       page.setDefaultTimeout(8000);
       await page.route("**/app", (route) =>
@@ -885,22 +896,23 @@ test.skipIf(!browser)(
       );
       await page.route("**/integrations", (route) =>
         route.fulfill({
-          json: [
-            { id: "ai", state: engine === "claude" ? "working" : codexState },
-          ],
+          json: [{ id: "ai", state: "working" }],
         })
       );
       await page.route("**/run", async (route) => {
         const args = runBodyOf(route.request().postDataJSON())?.args ?? [];
         if (args[0] === "ai") {
-          await picked.promise;
           engine = args[1] ?? "";
         }
+        if (args[0] === "sign-in") {
+          await picked.promise;
+        }
         await route.fulfill({
-          body: args[0] === "sign-in" ? "exit: 1" : "{}\nexit: 0",
+          body: args[0] === "sign-in" && fails ? "exit: 1" : "{}\nexit: 0",
         });
       });
       await page.goto(setupPageUrlOf(setup.url, "ai"));
+      await stayOnAiStep(page);
       const stateOf = (id: string) =>
         page.locator(`[data-ai="${id}"] .state`).textContent();
       await page.locator('[data-ai="claude"]', { hasText: "In use" }).waitFor();
@@ -917,9 +929,12 @@ test.skipIf(!browser)(
 
       picked.resolve();
       await page.locator(".steps li.bad .why").waitFor();
+      // Claude, which works, is still the memory's AI.
       await page
-        .locator("[data-ai-readiness]", { hasText: "Not ready" })
+        .locator("[data-ai-readiness]", { hasText: "✓ Claude" })
         .waitFor();
+      expect(engine).toBe("claude");
+      expect(await page.locator("#go").textContent()).toBe("Continue");
       expect(await page.locator("[data-ai] .state").count()).toBe(0);
       const line = page.locator(".steps li.bad .why");
       const why = await line.evaluate((el) => el.firstChild?.textContent ?? "");
@@ -928,13 +943,20 @@ test.skipIf(!browser)(
       expect(said.split(why).length - 1).toBe(1);
       await captureOf(page, "windows-2-failed");
 
-      codexState = "working";
-      await page.locator("[data-ai-readiness]", { hasText: "✓" }).waitFor();
+      await page.locator("[data-ai-change]").click();
+      await page.locator('[data-ai="claude"]', { hasText: "In use" }).waitFor();
+      expect(await stateOf("codex")).toBe("Set up");
+
+      // Signed in, ChatGPT takes over.
+      fails = false;
+      await page.locator('[data-ai="codex"]').click();
+      await page
+        .locator("[data-ai-readiness]", { hasText: "✓ ChatGPT" })
+        .waitFor();
+      expect(engine).toBe("codex");
       expect(await page.locator("#go").textContent()).toBe("Continue");
       expect(await page.getByText("Memory needs").count()).toBe(0);
       await captureOf(page, "windows-g1-ai-step-ready");
-
-      // His pick was saved before its sign-in failed, so Claude is no longer the one in use.
       await page.locator("[data-ai-change]").click();
       await page.locator('[data-ai="claude"]').waitFor();
       expect(await stateOf("claude")).toBe("Set up");
@@ -1978,6 +2000,7 @@ test.skipIf(!browser)(
 
       // 1. Open AI step with memory ready and agent down: independent readiness tile shows both honestly.
       await page.goto(setupPageUrlOf(setup.url, "ai"));
+      await stayOnAiStep(page);
       await page.locator("[data-ai-readiness]").waitFor();
       const readinessText =
         (await page.locator("[data-ai-readiness]").textContent()) ?? "";
@@ -2894,9 +2917,7 @@ test.skipIf(!browser)(
       await closing.waitFor();
       // Still asked for behind the closing screen, which stays until there is a key to show.
       const before = reads;
-      while (reads < before + 2) {
-        await page.waitForTimeout(100);
-      }
+      await until(() => reads >= before + 2);
       expect(await closing.isVisible()).toBe(true);
       isReadable = true;
       await page.getByText("sample-recovery-key").waitFor();
@@ -3113,6 +3134,7 @@ test.skipIf(!browser)(
       }
     );
     try {
+      await stayOnAiStep(page);
       await page.locator('[data-ai="claude"]').click();
       await page.locator('[data-cancel="ai"]').click();
       expect(await page.locator('[data-cancel="ai"]').count()).toBe(0);
@@ -3133,6 +3155,293 @@ test.skipIf(!browser)(
       await captureOf(page, "win-p1-ai-recovered");
     } finally {
       saved.resolve();
+      await page.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "A working AI stays until the new one is signed in: a cancel or a closed page halfway saves nothing",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const settings = { engine: "claude" };
+    const asked: string[] = [];
+    let held = Promise.withResolvers<void>();
+    const openChange = async () => {
+      const page = await openOver(
+        browser,
+        "ai",
+        {
+          app: { started: true },
+          integrations: [{ id: "ai", state: "working" }],
+          settings,
+        },
+        async (args) => {
+          if (args[0] === "ai") {
+            settings.engine = args[1] ?? "";
+          }
+          if (args.join(" ") === "sign-in codex") {
+            asked.push(args.join(" "));
+            await held.promise;
+          }
+          return undefined;
+        }
+      );
+      await stayOnAiStep(page);
+      await page.locator('[data-ai="claude"]', { hasText: "In use" }).waitFor();
+      await page.locator('[data-ai="codex"]').click();
+      return page;
+    };
+
+    // Cancelled while his browser waits, even if the sign-in ends well just after.
+    const cancelled = await openChange();
+    try {
+      await until(() => asked.length === 1);
+      await cancelled.locator('[data-cancel="ai"]').click();
+      held.resolve();
+      await cancelled.getByText("Cancelled.").first().waitFor();
+      await cancelled
+        .locator("[data-ai-readiness]", { hasText: "✓ Claude" })
+        .waitFor();
+      expect(settings.engine).toBe("claude");
+      await captureOf(cancelled, "windows-ai-change-cancelled");
+    } finally {
+      held.resolve();
+      await cancelled.close();
+    }
+
+    // Closed halfway, then opened again: Claude is still the one in use.
+    held = Promise.withResolvers<void>();
+    const closed = await openChange();
+    await until(() => asked.length === 2);
+    await closed.close();
+    held.resolve();
+    const again = await openChange();
+    try {
+      expect(settings.engine).toBe("claude");
+      // Signed in, it is saved.
+      await until(() => settings.engine === "codex");
+    } finally {
+      await again.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "A change to DeepSeek waits for his credits before it is saved, and needs its own first word",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const settings = { engine: "claude" };
+    const ai: { id: string; requirements?: object[]; state: string } = {
+      id: "ai",
+      state: "working",
+    };
+    const credits = Promise.withResolvers<void>();
+    const ran: string[] = [];
+    const page = await openOver(
+      browser,
+      "ai",
+      { app: { started: true }, integrations: [ai], settings },
+      async (args) => {
+        if (args[0] === "sign-in" || args[0] === "ai") {
+          ran.push(args.join(" "));
+        }
+        if (args[2] === "credits") {
+          await credits.promise;
+        }
+        if (args[0] === "ai") {
+          settings.engine = args[1] ?? "";
+          ai.requirements = [{ done: true, kind: "credits" }];
+        }
+        return undefined;
+      }
+    );
+    try {
+      await stayOnAiStep(page);
+      // OpenRouter's own payment page stays closed.
+      await page.evaluate(() => {
+        window.open = () => null;
+      });
+      await page.locator('[data-ai="openrouter"]').click();
+      await page.locator("#go", { hasText: "Continue with DeepSeek" }).click();
+      await until(() => ran.length === 2);
+      expect(settings.engine).toBe("claude");
+      credits.resolve();
+      await page.locator("#go", { hasText: "Continue" }).waitFor();
+      expect(ran).toEqual([
+        "sign-in openrouter",
+        "sign-in openrouter credits",
+        "ai openrouter",
+      ]);
+      expect(settings.engine).toBe("openrouter");
+    } finally {
+      credits.resolve();
+      await page.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "A language this PC doesn't cover goes to the cloud only on his own choice, which names it",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const saves: string[][] = [];
+    const page = await openOver(
+      browser,
+      "langs",
+      {
+        app: {
+          owner: { languages: ["English", "Thai"] },
+          phonePaired: true,
+          started: true,
+        },
+        settings: { sources: ["voice"], voice: { transcriber: "local" } },
+      },
+      (args) => {
+        if (args[0] === "setup-languages") {
+          saves.push(args);
+        }
+        return Promise.resolve(
+          args[0] === "computer"
+            ? '{"localLanguages":["English","French","German","Spanish","Italian","Portuguese"],"speech":{"model":"ultra"}}\nexit: 0'
+            : args[0] === "voice"
+              ? '{"openRouterKey":true}\nexit: 0'
+              : undefined
+        );
+      }
+    );
+    try {
+      const mixed = page.locator('[data-speech="hybrid"]');
+      await mixed.waitFor();
+      expect(await mixed.getAttribute("aria-pressed")).toBe("false");
+      await captureOf(page, "windows-langs-this-pc");
+      await page.locator("#go:enabled").click();
+      await until(() => saves.length === 1);
+      expect(saves[0]?.at(-1)).toBe("local");
+
+      await page.getByText("More settings").click();
+      await page.locator('[data-open-step="langs"]').click();
+      await mixed.click();
+      await page.getByText("Thai and other unsupported languages").waitFor();
+      await captureOf(page, "windows-langs-mixed");
+      // Another model is still the mixed choice; the PC alone is one tap away.
+      await page.locator(".more-opts summary").click();
+      await page.locator('.more-opts [data-speech="v3"]').click();
+      expect(await mixed.getAttribute("aria-pressed")).toBe("true");
+      await page.locator("[data-only-here]").click();
+      expect(await mixed.getAttribute("aria-pressed")).toBe("false");
+      await mixed.click();
+      await page
+        .locator("#go", { hasText: "Use local and cloud transcription" })
+        .click();
+      await until(() => saves.length === 2);
+      expect(saves[1]).toEqual([
+        "setup-languages",
+        '["English","Thai"]',
+        "hybrid",
+      ]);
+    } finally {
+      await page.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "The AI step opened after setup is AI accounts, which changes the memory AI, Claude and DeepSeek included",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const ran: string[] = [];
+    const claude = Promise.withResolvers<void>();
+    const memoryAi = { id: "ai", state: "working" };
+    const account = {
+      canAddAccount: false,
+      canInstall: false,
+      canRemove: false,
+      canSignIn: true,
+      canSignOut: false,
+      canUpdate: false,
+      enabled: true,
+      instanceId: "claudeAgent",
+      label: "Claude",
+      ready: false,
+      signedIn: false,
+    };
+    const page = await openOver(
+      browser,
+      "ai",
+      {
+        app: { phonePaired: true, started: true },
+        integrations: [memoryAi],
+        settings: { engine: "codex" },
+      },
+      async (args) => {
+        if (args[0] === "agent-service") {
+          return `${JSON.stringify([account])}\nexit: 0`;
+        }
+        if (args[0] === "ai" || args[0] === "sign-in") {
+          ran.push(args.join(" "));
+        }
+        if (args.join(" ") === "sign-in claude") {
+          await claude.promise;
+        }
+        return args[1] === "openrouter" && args[0] === "sign-in"
+          ? "error: Sample refusal.\nexit: 1"
+          : undefined;
+      }
+    );
+    try {
+      await page.locator("h2.q", { hasText: "AI accounts" }).waitFor();
+      await page.getByText("Memory and summaries").waitFor();
+      await page.locator('[data-ai="codex"]', { hasText: "In use" }).waitFor();
+      const signIn = page.locator("[data-agent-sign-in]");
+      await signIn.waitFor();
+      await captureOf(page, "windows-accounts-memory");
+
+      // DeepSeek still says what it covers first, and Cancel starts nothing.
+      await page.locator('[data-ai="openrouter"]').click();
+      await page
+        .getByRole("button", { exact: true, name: "Continue with DeepSeek" })
+        .waitFor();
+      expect(await page.locator("#go").textContent()).toBe("Done");
+      await page.locator("[data-ai-cancel-confirm]").click();
+      expect(ran).toEqual([]);
+
+      const both = page.locator('[data-ai="both"]');
+      expect(await both.isVisible()).toBe(false);
+      await page.getByText("More options").click();
+      await captureOf(page, "windows-accounts-more-options");
+      await both.click();
+      await until(() => ran.length === 2);
+      expect(ran).toEqual(["sign-in claude install", "sign-in claude"]);
+      // One sign-in at a time, and nothing to answer until it ends.
+      expect(
+        await page.locator(".tile[inert] [data-agent-sign-in]").count()
+      ).toBe(1);
+      expect(await page.locator("#go").isVisible()).toBe(false);
+      await captureOf(page, "windows-accounts-both-running");
+      claude.resolve();
+      await page
+        .locator(".steps li.bad", { hasText: "Sample refusal." })
+        .waitFor();
+      // Refused before the end: "Both" was never saved, so memory stays on ChatGPT.
+      expect(ran.at(-1)).toBe("sign-in openrouter");
+      expect(ran.some((line) => line.startsWith("ai "))).toBe(false);
+      expect(await page.locator(".tile[inert]").count()).toBe(0);
+      expect(await page.locator("#go").textContent()).toBe("Done");
+    } finally {
+      claude.resolve();
       await page.close();
     }
   },

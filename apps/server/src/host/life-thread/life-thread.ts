@@ -16,15 +16,16 @@ import {
   hasPendingEventMatching,
   hasThreadEntryBefore,
   isEntryUnderWay,
+  isGoneOf,
   quietLineOf,
   quietLineRefOf,
   quietLinesOf,
   recentThreadEntryIds,
+  shownEntryOf,
   SPOKEN_KEY,
   THREAD_PAGE,
   threadEntriesAskedIn,
   threadEntriesUpTo,
-  threadEntryOf,
   threadEntryProgressOf,
   threadEntryWithRepliesOf,
   undeletedThreadEntriesOf,
@@ -838,19 +839,7 @@ const lifeRequestThreadItemOf = (
   };
 };
 
-/** Whether a thread entry is hidden: a deletion (`gone`, its refs) names it, or its answer cites what one removed. */
-export const isGoneOf = (
-  gone: ReadonlySet<string>,
-  e: Pick<ThreadEntryRow, "id" | "refs">
-) =>
-  gone.has(threadEntryRefOf(e.id)) ||
-  (JSON.parse(e.refs) as string[]).some((r) => gone.has(r));
-
-/** His thread entry `entry` as he still sees it (its words and when), none when it was deleted (`isGoneOf`): what may leave the thread for an agent or his directory. */
-export function shownEntryOf(db: Database, entry: number) {
-  const e = threadEntryOf(db, entry);
-  return e && !isGoneOf(deletionsNow().refs, e) ? e : undefined;
-}
+export { isGoneOf } from "../../agent-service-reads/thread-reads";
 
 /** How many of his entries before the one handed an agent reads with it, within `DAY`. */
 const AROUND = 10;

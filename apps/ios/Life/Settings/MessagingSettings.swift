@@ -9,9 +9,10 @@ import SwiftUI
 struct MessagingSignIns: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<IntegrationList>.self) private var integrations
 
     var body: some View {
-        let signIns = (life.integrations.value?.phoneSignIns ?? []).filter { !$0.needsFullDiskAccess }
+        let signIns = (integrations.value?.phoneSignIns ?? []).filter { !$0.needsFullDiskAccess }
         if !signIns.isEmpty {
             SettingsBlock {
                 ForEach(signIns) { integration in
@@ -66,8 +67,10 @@ struct MessagingSettings: View {
     static let section = "messaging"
 
     @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
+    @Environment(ReadStore<IntegrationList>.self) private var integrations
 
-    private var list: ChatListStore { life.messaging.list }
+    private var list: ChatListStore { messaging.list }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) { networks }
@@ -82,7 +85,7 @@ struct MessagingSettings: View {
 
     @ViewBuilder private var networks: some View {
         if let held = list.read.value?.networkReach {
-            if held.isEmpty && life.integrations.value?.phoneSignIns.isEmpty == true {
+            if held.isEmpty && integrations.value?.phoneSignIns.isEmpty == true {
                 SettingsNote(text: "Once you connect a network, you can choose how it notifies you.").padding(
                     .horizontal, Metrics.Spacing.l)
             }
@@ -145,7 +148,7 @@ struct MessagingSettings: View {
         let notify: ChatNotify = list.notify(of: .source(network.source), read: network.notify) ?? .on
         let notifyKey = ChatMarkKey.notify(.source(network.source))
         let signals: [ChatSignal] = ChatSignal.allCases.filter { network.takes[$0] }
-        let integration = life.integrations.value?.integration("network:\(network.source)")
+        let integration = integrations.value?.integration("network:\(network.source)")
         let note = network.settingsNote(in: integration)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             networkHeader(network, integration: integration)

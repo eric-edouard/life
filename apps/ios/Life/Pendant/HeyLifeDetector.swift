@@ -44,20 +44,21 @@ nonisolated private struct CachedMeta: Codable, Sendable {
     var file: String?
 }
 
-/// I03 shadow-mode wake-word detector on live Limitless Pendant pages.
+/// Hears "Hey Life" on the pendant's live pages and says so (`setOnWakeCandidate`).
 ///
-/// Runs only when `voice.heyLife` is enabled AND a Limitless Pendant is connected. Downloads the owner's private ONNX
-/// model from their Mac (`GET /wake-model`) into excluded local storage, runs on CPU only (safe in iOS background),
-/// drops incoming pages immediately when busy so storage and ACK are never delayed, and releases all model memory on
-/// disconnect or disable. Logs shadow candidates and health metrics only — never posts a wake mark or notification.
-final class HeyLifeShadowDetector {
-    nonisolated private let worker: ShadowWorker
-    /// Which of the Pendant's frames are speech, for the live pages here and the kept audio a wake opens with.
+/// Runs only when `voice.heyLife` is enabled AND a pendant is connected and sending audio live. Downloads the owner's
+/// private ONNX model from their Mac (`GET /wake-model`) into excluded local storage, runs on CPU only (safe in iOS
+/// background), drops incoming pages immediately when busy so storage and ACK are never delayed, and releases all
+/// model memory on disconnect or disable. What a candidate starts is its caller's (`LifeApp`). Its events keep their
+/// first name, `hey_life.shadow.*`, so the logs of every build read as one.
+final class HeyLifeDetector {
+    nonisolated private let worker: DetectorWorker
+    /// Which of the pendant's frames are speech, for the live pages here and the kept audio a wake opens with.
     nonisolated let voice = HeyLifeVoice { appEvent("hey_life.voice_failed", ["error": String(describing: $0)]) }
     private var syncTask: Task<Void, Never>?
 
-    init(cacheDirectory: URL = HeyLifeShadowDetector.defaultCacheDirectory()) {
-        worker = ShadowWorker(voice: voice, cacheDirectory: cacheDirectory)
+    init(cacheDirectory: URL = HeyLifeDetector.defaultCacheDirectory()) {
+        worker = DetectorWorker(voice: voice, cacheDirectory: cacheDirectory)
     }
 
     /// Sets the best-effort callback invoked when a wake candidate crosses the threshold.
@@ -123,7 +124,7 @@ final class HeyLifeShadowDetector {
         _ connection: ConnectionState, kind: DeviceKind?, isOmiLive: Bool = false, client: ServerClient?
     ) {
         let ready: Bool
-        if case .ready = connection, kind == .limitless || (kind == .omi && isOmiLive) {
+        if case .ready = connection, kind?.traits.pushesPages == true || isOmiLive {
             ready = true
         } else {
             ready = false
@@ -236,7 +237,7 @@ final class HeyLifeShadowDetector {
     }
 }
 
-private actor ShadowWorker {
+private actor DetectorWorker {
     private static let healthIntervalPages = 100
     private static let modelKey = "hey_life"
 

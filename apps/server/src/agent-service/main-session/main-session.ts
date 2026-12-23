@@ -365,6 +365,7 @@ export const owePushIfAway = (
 const wordsOf = (ask: Ask, entry: number): TurnState["words"][number] => ({
   ask: askScopeOfAsk(ask.key, entry),
   isSpoken: ask.spoken !== undefined,
+  isTap: ask.tap === true,
   screen: screenKeyOf(ask.screen),
   text: hisOwnWordsOf(ask),
 });

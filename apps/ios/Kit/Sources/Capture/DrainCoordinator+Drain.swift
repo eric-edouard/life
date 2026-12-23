@@ -82,7 +82,7 @@ extension DrainCoordinator {
     func startCycle(_ generation: UInt64) async {
         guard !isHeldForFirmwareUpdate, let current = session, current.generation == generation else { return }
         let awaitingCustody: Bool =
-            if case .awaitingAck = current.omiCustodyState { true } else { false }
+            if case .awaitingAck = current.omi.custodyState { true } else { false }
         guard current.drain == nil, !current.awaitingInfo, !awaitingCustody,
             !current.queries.contains(where: { $0.purpose == .drain })
         else {
@@ -157,7 +157,7 @@ extension DrainCoordinator {
         guard session?.generation == generation else { return }
         let ringID = (session?.codec as? OmiCodec)?.ring?.ringID
         session?.life = life
-        session?.omiRingID = ringID
+        session?.omi.ringID = ringID
         // On pre-custody Omi (no OMI_CAP_LIVE_PERSIST), subscribe to live audio immediately after INFO so connected
         // unsubscribed audio is not dropped while draining any offline SD backlog. Keep `awaitingInfo = true` across
         // the subscribe call so a subscribe failure falls back to resting only after the offline drain runs.
@@ -193,7 +193,7 @@ extension DrainCoordinator {
                 return
             }
             if current.kind == .omi {
-                session?.omiOfflineDrainCaughtUp = true
+                session?.omi.isOfflineDrainCaughtUp = true
                 status.sync = .caughtUp(at: now())
                 await negotiateOmiLiveIfReady(generation)
                 if session?.catchUpPending == true {
@@ -213,7 +213,7 @@ extension DrainCoordinator {
             return
         }
         drainCounter += 1
-        session?.omiOfflineDrainCaughtUp = false
+        session?.omi.isOfflineDrainCaughtUp = false
         var drain = Drain(
             id: drainCounter, kind: current.kind, life: life, oldest: storage.oldestPage,
             newest: UInt64(storage.newestPage),
@@ -266,7 +266,7 @@ extension DrainCoordinator {
             let oldest = current.verified?.lowerBound ?? status.storage?.value.oldestPage
         else { return }
         drainCounter += 1
-        session?.omiOfflineDrainCaughtUp = false
+        session?.omi.isOfflineDrainCaughtUp = false
         var drain = Drain(
             id: drainCounter, kind: current.kind, life: life, oldest: oldest, newest: page.index,
             progress: DrainProgress(expected: 1, received: 0, settled: 0))
@@ -358,7 +358,7 @@ extension DrainCoordinator {
             key: key, session: page.session, deviceTimeMillis: millis, payload: page.raw, receivedAt: now())
         switch try await sink.persist(raw) {
         case .stored:
-            if kind == .limitless, let observer = onLiveAudioPage {
+            if kind.pushesPages, let observer = onLiveAudioPage {
                 observer(
                     StoredAudioPage(
                         pageIndex: key.index, deviceTimeMillis: millis, packets: content.packets.map(\.data),
@@ -501,7 +501,7 @@ extension DrainCoordinator {
         else { return }
         // Observe mode never sends DeleteFlashPage.
         guard configuration.ackPolicy == .acknowledge, let through = drain.settledThrough else { return }
-        let slot = deviceID
+        let slot = deviceIDs(drain.kind)
         let authorized = try? await drain.life.contiguousRun(from: drain.oldest, through: through) { [sink] index in
             try await sink.ackableIndex(deviceID: slot, startingAt: index)
         }
@@ -533,8 +533,8 @@ extension DrainCoordinator {
         else { return }
         if current.kind == .omi, current.codec.awaitsAcknowledgeReply {
             // An unresolved ADVANCE_ID timeout can desync OmiCodec's FIFO; reconnect cleanly before any custody enable.
-            session?.omiHadAdvanceTimeout = true
-            session?.omiCustodyState = .failed
+            session?.omi.hadAdvanceTimeout = true
+            session?.omi.custodyState = .failed
             status.isOmiLive = false
             await apply(connection.handle(.stalled(current.peripheral)))
             return
@@ -561,9 +561,9 @@ extension DrainCoordinator {
                     return drain
                 }) ?? nil
         else { return }
-        // Only Limitless pushes pages on an open download stream (`Session.tailing`); Omi triggers fresh INFO drains
-        // via `LIVE_MARK` and never sets `tailing`.
-        if session?.kind == .limitless { session?.tailing = true }
+        // Only a pendant that pushes pages keeps its download stream open (`Session.tailing`); Omi triggers fresh INFO
+        // drains via `LIVE_MARK` and never sets `tailing`.
+        if session?.kind.pushesPages == true { session?.tailing = true }
         if !drain.pushed, !drain.windowFailed { await acknowledge(generation, id) }
         let savedThrough = await savedRun(in: drain.life, from: drain.oldest)
         guard
@@ -594,26 +594,26 @@ extension DrainCoordinator {
             updateBacklog(storage.value, savedThrough: savedThrough, at: storage.at)
         }
         if drain.windowFailed, let settled, settled >= drain.newest {
-            session?.omiOfflineDrainCaughtUp = false
+            session?.omi.isOfflineDrainCaughtUp = false
             status.sync = .failed(.noReply)
         } else if let settled, settled >= drain.newest {
             // A pushed page is caught up only with the Pendant's newest: after a download that ended early, the
             // older pages still streaming arrive this way too.
             if !drain.pushed || streamIsCurrent(through: settled) {
-                session?.omiOfflineDrainCaughtUp = true
+                session?.omi.isOfflineDrainCaughtUp = true
                 status.sync = .caughtUp(at: now())
             }
         } else {
             // A page never delivered stalls the ACK; it is never skipped.
-            session?.omiOfflineDrainCaughtUp = false
+            session?.omi.isOfflineDrainCaughtUp = false
             status.sync = .failed(.incomplete(missingFrom: settled.map { $0 + 1 } ?? drain.oldest))
         }
         if !drain.pushed, let current = session, !sessionHoldsLink(current) { await letGo(generation); return }
         if session?.kind == .omi {
             if session?.catchUpPending == true {
                 session?.catchUpPending = false
-                if case .live(.phonePersisted) = session?.omiCustodyState,
-                    session?.omiOfflineDrainCaughtUp == true
+                if case .live(.phonePersisted) = session?.omi.custodyState,
+                    session?.omi.isOfflineDrainCaughtUp == true
                 {
                     await flushPhonePersistedLive(generation)
                 } else {
