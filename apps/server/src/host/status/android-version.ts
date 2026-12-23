@@ -22,7 +22,7 @@ const Cache = z.strictObject({
 /** Where GitHub sends a request for the file at `url`; undefined when there is none. The file itself is never read. */
 export type FileLink = (url: string) => Promise<string | undefined>;
 
-// Privacy: GitHub sees the host IP and this fixed public address only. Disable with updateChecks.
+// Privacy: GitHub sees the host IP, this fixed public address and that release's own address only. Disable with updateChecks.
 const readLink: FileLink = async (url) => {
   const response = await fetch(url, {
     credentials: "omit",
