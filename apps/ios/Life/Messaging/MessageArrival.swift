@@ -1,15 +1,14 @@
 import LifeUI
 import SwiftUI
 
-/// How another's message lands at a chat's foot: the mirror of his own send (`ChatPageSends.rises`). It grows from its
-/// own side and settles down into place, while the room it needs opens and the messages above slide up.
+/// How another's message lands at a chat's foot: the mirror of his own send (`ChatPageSends.rises`). It drops
+/// straight down into place, while the room it needs opens and the messages above slide up.
 struct MessageArrival: Transition {
     func body(content: Content, phase: TransitionPhase) -> some View {
         let isThere = phase.isIdentity
         OpeningRoom(share: isThere ? 1 : 0) {
             content
-                .scaleEffect(isThere ? 1 : 0.8, anchor: .topLeading)
-                .offset(y: isThere ? 0 : -Metrics.Spacing.l)
+                .modifier(BubbleTravel(way: .fromAbove, isThere: isThere))
                 .opacity(isThere ? 1 : 0)
         }
     }

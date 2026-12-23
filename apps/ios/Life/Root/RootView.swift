@@ -353,6 +353,7 @@ struct RootView: View {
                 OnboardingAmbientGlow()
                 ThreadView(thread: thread, isInterviewShown: $isInterviewShown)
                     .id(parties.generation.current)
+                    .toastsUnderHeader()
                     .environment(\.isTopLayer, door.isTopLayer(nil, in: .life))
                     .environment(\.isInThread, true)
                 scrollToBottomButton

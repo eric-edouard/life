@@ -62,8 +62,7 @@ struct ChatPageSends: View {
         removal: .scale(scale: 0.9, anchor: .bottomTrailing).combined(with: .opacity).animation(Motion.leave))
     /// Sent, its messages took its place: nothing of it fades over them.
     private static let launchThenGone = AnyTransition.asymmetric(insertion: rises, removal: .identity)
-    private static let rises = AnyTransition.scale(scale: 0.8, anchor: .bottomTrailing)
-        .combined(with: .offset(y: Metrics.Spacing.xxl)).combined(with: .opacity).animation(Motion.turn)
+    private static let rises = AnyTransition(BubbleRise()).animation(Motion.turn)
 
     /// The drafts he sent from here that the page no longer lists, its open drafts in their order (each network's on a
     /// person's page), then the one being written until its draft takes its bubble.

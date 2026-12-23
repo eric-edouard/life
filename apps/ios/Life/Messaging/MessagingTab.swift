@@ -30,6 +30,8 @@ struct MessagingTab: View {
             } action: { [pull] _, y in
                 pull.y = y
             }
+            .toastsUnderHeader()
+            .environment(\.isTopLayer, door.isTopLayer(nil, in: .messaging))
             // Always in place: the large title, the field and the pills rest at the same height on every visit.
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
                 VStack(spacing: Metrics.Spacing.zero) {

@@ -339,7 +339,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   he switched them on). A chat page shows every kind of message, reactions, "Edited" versions and others' typing,
   with Copy and "Open in <app>"; a quiet line opens each day ("Yesterday 19:46"), and again after an hour of quiet. No bubble
   shows a time (his ask of 23 Dec 2026): a long press opens the menu on the message's day and time, and only his newest
-  message says how far it is ("Sending…", "Sent", "Delivered", "Read") under it. A message that lands while
+  message says how far it is ("Sending…", "Sent", "Delivered", "Read") under it. His own bubble rises from the field, up and a little to the right; theirs drops straight down, the same motion. A message that lands while
   he is at the newest settles in from its side as the chat slides up; scrolled up, nothing moves and one glass pill says
   what waits: "2 new messages", "❤️ to your message" for a reaction out of view, or "Draft ready", and past a screen with
   nothing new it is an arrow down. A reaction to a message he is looking at pops onto it with a light tap; the chat's
@@ -441,8 +441,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   success or error tap (none when he cancels), and a finished pairing the success tap. Settings → Phone → Haptics (`phone.haptics`, on by default, also
   `bun life settings set phone.haptics false --said "<his words>"`) turns off every haptic Life's app makes;
   notifications, the iPhone's own controls and the Watch keep theirs.
-- Toasts are small capsules of the bars' clear glass floating at the top, just under the top bars, over both tabs and
-  every page pushed on them; the screen never moves for one. Its glass forms as it settles into place, with a light tap of the haptics (the success tap
+- Toasts are small capsules of the bars' clear glass floating at the top, right under the header of the page in front, however
+  tall it is (a chat's name, a tab's title and filters), over both tabs and every page pushed on them; on another page they glide to its header, and the screen never moves for one. A long step is cut on one line, so the capsule keeps its shape as the steps change. Its glass forms as it settles into place, with a light tap of the haptics (the success tap
   for good news), and dissolves as it lifts off. Several stack, newest on top, three at most (older ones wait for room). A new one
   about the same thing changes the words in place. A swipe up or sideways puts one away; one about something still true
   then stays quiet until that ends. News goes by itself, its time stopped while a finger holds it or its second line is open.

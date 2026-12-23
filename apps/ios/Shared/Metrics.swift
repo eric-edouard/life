@@ -17,6 +17,8 @@ public enum Metrics {
     public static let listRow: CGFloat = 60
     /// A round icon disc leading a thread row; a reaction's corner mark; a still pie (small, and in a line); a colour swatch.
     public static let disc: CGFloat = 40
+    /// A toast on one line.
+    public static let toast: CGFloat = 34
     /// A profile's face.
     public static let profileFace: CGFloat = 96
     /// A way to reach someone on their page: its column, wide enough for an app's name.

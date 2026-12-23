@@ -48,6 +48,7 @@ struct InboxTab<BottomBar: View>: View {
             .refreshes(underLargeTitle: true) { await life.refreshInbox() }
             .background(Palette.bg.ignoresSafeArea())
             .environment(\.isInThread, false)
+            .toastsUnderHeader()
             .environment(\.isTopLayer, door.isTopLayer(nil, in: .inbox))
             .navigationTitle(GlanceCopy.inbox)
             .navigationBarTitleDisplayMode(.large)
