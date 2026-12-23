@@ -61,7 +61,9 @@ try {
     homeserverInstallStepsOf,
     runInstallStep,
   } = await import("../../apps/server/src/host/bridges/bridges");
-  const { execOk, untilAnswers } = await import("../../apps/server/src/core/proc");
+  const { execOk, untilAnswers } = await import(
+    "../../apps/server/src/core/proc"
+  );
   const dir = dirname(HOMESERVER_YAML);
   if (!dir.startsWith(root)) {
     throw new Error(`refusing to install into ${dir}`);
@@ -118,5 +120,10 @@ try {
   server?.kill();
   await server?.exited;
   // Windows lets go of a stopped program's files a moment later.
-  rmSync(root, { force: true, maxRetries: 20, recursive: true, retryDelay: 250 });
+  rmSync(root, {
+    force: true,
+    maxRetries: 20,
+    recursive: true,
+    retryDelay: 250,
+  });
 }

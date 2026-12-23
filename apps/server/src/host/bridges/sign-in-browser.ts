@@ -18,6 +18,7 @@ import { held } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { sleepAbortable, untilAnswers } from "../../core/proc";
+import { thrownErrorOf } from "../../core/thrown-error";
 import type { MatrixCookieStep as CookieStep } from "../../sources/matrix/matrix-service";
 
 // A sign-in browser for a bridge's cookie step (`bun life bridge link`): verified desktop Google Chrome (Edge
@@ -241,7 +242,7 @@ export async function signInWithChrome(
       new Promise<never>((_, reject) => {
         over.signal.addEventListener(
           "abort",
-          () => reject(over.signal.reason),
+          () => reject(thrownErrorOf(over.signal.reason)),
           { once: true }
         );
       }),

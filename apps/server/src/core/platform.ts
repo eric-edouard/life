@@ -202,10 +202,12 @@ export const llamaServer = () =>
  * checkout may), else `bridges\<network>.exe` beside Windows' `life.exe`; none in a Mac checkout without it.
  */
 export const bundledBridge = (network: string) => {
-  const dir =
-    process.env.LIFE_BRIDGES_DIR ||
-    (WINDOWS ? join(dirname(process.execPath), "bridges") : undefined);
-  return dir ? join(dir, WINDOWS ? `${network}.exe` : network) : undefined;
+  const named = process.env.LIFE_BRIDGES_DIR ?? "";
+  if (named === "" && !WINDOWS) {
+    return undefined;
+  }
+  const dir = named === "" ? join(dirname(process.execPath), "bridges") : named;
+  return join(dir, WINDOWS ? `${network}.exe` : network);
 };
 
 /**
