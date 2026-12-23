@@ -182,7 +182,7 @@ private actor Gateway {
 }
 
 @Test func movingStaysWithinTheLiveSteps() {
-    let live: [SetupStep] = [.computer, .langs, .far]
+    let live: [LifeAppCore.SetupStep] = [.computer, .langs, .far]
     #expect(SetupStep.moved(from: .langs, by: 1, live: live) == .far)
     #expect(SetupStep.moved(from: .langs, by: -5, live: live) == .computer)
     #expect(SetupStep.moved(from: .far, by: 1, live: live) == .far)
