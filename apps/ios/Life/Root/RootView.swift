@@ -277,11 +277,76 @@ struct RootView: View {
                 return ComposerOwner.current(door: door, cards: cards, matters: matters, people: person)
                     .recoveryTargetKey
             }
-            capture.notifier.isChatInFront = { [messaging, door] chat in
-                guard let front = door.chatInFront else { return false }
-                let page = messaging.page(front)
-                // Open around an older message, the page doesn't show the draft.
-                return !page.hasLater && (front == chat || page.merges(chat))
+            capture.notifier.foregroundPairing = { [cards] in cards.pairing }
+            capture.notifier.refreshCardInFront = { [life, messaging, door, cards] pushId, ref, userInfo in
+                async let asks: Void = life.refreshItems()
+                async let badge: Void = messaging.cardPushed()
+                if let front = door.chatInFront {
+                    async let chat: Void = messaging.refreshOpenChat(front)
+                    _ = await (asks, badge, chat)
+                } else {
+                    _ = await (asks, badge)
+                }
+                var isChatVisible = false
+                if let front = door.chatInFront {
+                    let page = messaging.page(front)
+                    // Open around an older message, the page doesn't show the draft.
+                    if !page.hasLater {
+                        let targetChat: ChatPageTarget? =
+                            OwnerRequestNotification.card(in: userInfo)?.chatPage
+                            ?? ref.flatMap { cards.ask($0)?.requestForOwner?.chatPage }
+                            ?? cards.read.value?.cards.first(where: { $0.requestForOwner?.pushId == pushId })?
+                            .requestForOwner?.chatPage
+                        if let targetChat, front == targetChat || page.merges(targetChat) {
+                            isChatVisible = true
+                        } else if let ref, page.draftCard(ref) != nil {
+                            isChatVisible = true
+                        }
+                    }
+                }
+                let isCardVisible: Bool =
+                    if let ask = door.askInFront {
+                        switch ask.kind {
+                        case .notification(let shownPushId, _, _, _): shownPushId == pushId
+                        case .ref(let shownRef, _, _): ref != nil && shownRef == ref
+                        default: false
+                        }
+                    } else { false }
+                return (isChatVisible, isCardVisible)
+            }
+            capture.notifier.foregroundVisibility = { [door, toasts] in
+                (
+                    isPendantVisible: door.isPendantInFront,
+                    isHostUpdatesVisible: door.isHostUpdatesInFront,
+                    isSpokenListeningToastShown: toasts.stack.holds(.spokenListening)
+                )
+            }
+            capture.notifier.presentForegroundToast = { [toasts, weak notifier = capture.notifier, cards] spec in
+                let pairing = cards.pairing
+                let mark: Glyph.Mark =
+                    switch spec.kind {
+                    case .draftReady: .chat
+                    case .card: .card
+                    case .reminder, .exactAlert: .bell
+                    case .heyLife: .wave
+                    case .appointment: .calendar
+                    case .pendant: .pendant
+                    case .hostUpdate: .computer
+                    case .other: .life
+                    }
+                let action = spec.route.map { route in
+                    Toast.Action(label: "Open") { [weak notifier] in
+                        guard cards.pairing == pairing else { return }
+                        notifier?.open?(route)
+                    }
+                }
+                let toast = Toast(
+                    mark: mark,
+                    title: spec.title,
+                    detail: spec.detail,
+                    action: action,
+                    accessibilityID: "toast.notification.\(spec.subjectKey)")
+                toasts.post(toast, about: .notification(spec.subjectKey), stay: .seconds(5))
             }
         }
         // Suppress thread/Hey Life notification banners & post-send continuations while on the main Life thread.
@@ -303,6 +368,7 @@ struct RootView: View {
         // Another pairing (even at the same URL): unsent words, attachments, open overlays, and confirmations belong to
         // the last one.
         .onChange(of: cards.pairing) {
+            toasts.clearNotifications()
             text = ""
             isAsking = false
             attachments = []

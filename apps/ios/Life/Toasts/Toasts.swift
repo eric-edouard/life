@@ -19,6 +19,8 @@ struct Toast: Equatable {
         case settingsReminder
         /// A passing notice any screen posts, keyed by its words.
         case notice(String)
+        /// A foreground notification routed through `ToastHost`, keyed by its stable event subject.
+        case notification(String)
         /// The component gallery's.
         case sample(Int)
     }
@@ -92,6 +94,14 @@ struct Toast: Equatable {
         Motion.animate(Motion.toast) { stack.withdraw(subject) }
     }
 
+    func clearNotifications() {
+        stack.withdraw { subject in
+            if case .notification = subject { return true }
+            return false
+        }
+        arrival = nil
+    }
+
     /// The time of `entry`, as it was posted then, is up.
     func expire(_ entry: Stack.Entry) {
         Motion.animate(Motion.toast) { stack.expire(posting: entry.posting) }
@@ -100,5 +110,10 @@ struct Toast: Equatable {
     /// He put it away.
     func dismiss(_ subject: Toast.Subject) {
         Motion.animate(Motion.toast) { stack.dismiss(subject) }
+    }
+
+    /// He swiped up: clears every temporary toast while keeping standing toasts untouched.
+    func dismissAllTransient() {
+        Motion.animate(Motion.toast) { _ = stack.dismissAllTransient() }
     }
 }

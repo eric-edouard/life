@@ -229,6 +229,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             guard let self else { return false }
             return PairingStamp(life: origin, client: client).matches(self.life.pairedLife)
         }
+        capture.notifier.canHandlePairing = { [weak self] origin, client in
+            guard let self else { return false }
+            return !PairingStamp(life: origin, client: client).isMismatched(self.life.pairedLife)
+        }
         let sync = sync
         AppDependencyManager.shared.add(dependency: sync)
         let life = life

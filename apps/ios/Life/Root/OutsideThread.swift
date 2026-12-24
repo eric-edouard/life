@@ -228,9 +228,35 @@ extension OutsideThread: TabbedPage {
     var isSettingsUncovered: Bool { modals.last.map { $0.what.modalNavigation == .settings } ?? true }
     /// The chat in front of him, nothing over it.
     var chatInFront: ChatPageTarget? {
-        guard let top = messagingPath.last, isTopLayer(top.id, in: .messaging), case .chatPage(let shown) = top.what
+        let path = selectedTab == .life ? lifePath : messagingPath
+        guard let top = path.last, isTopLayer(top.id, in: selectedTab), case .chatPage(let shown) = top.what
         else { return nil }
         return shown.target
+    }
+    /// The Ask page in front of him, nothing over it.
+    var askInFront: AskPresentation? {
+        let path = selectedTab == .life ? lifePath : messagingPath
+        guard let top = path.last, isTopLayer(top.id, in: selectedTab), case .ask(let shown) = top.what else {
+            return nil
+        }
+        return shown
+    }
+    /// Whether the Pendant screen is currently the top layer.
+    var isPendantInFront: Bool {
+        let path = selectedTab == .life ? lifePath : messagingPath
+        guard let top = path.last, isTopLayer(top.id, in: selectedTab), case .pendant = top.what else { return false }
+        return true
+    }
+    /// Whether the Settings Updates page is currently uncovered in front.
+    var isHostUpdatesInFront: Bool {
+        if let top = modals.last {
+            return top.what.modalNavigation == .settings && settingsPath.last == .updates
+        }
+        let path = selectedTab == .life ? lifePath : messagingPath
+        guard let top = path.last, isTopLayer(top.id, in: selectedTab), case .settingsPage(.updates) = top.what else {
+            return false
+        }
+        return true
     }
     /// Which tabs show (`TabbedPages.tabsShown`).
     func tabsShown(isTabBarAtBottom: Bool, isKeyboardUp: Bool, isFieldFocused: Bool) -> TabsShown {

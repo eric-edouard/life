@@ -101,3 +101,89 @@ func onlyAFlickUpOrSidewaysSendsAToastAway(predicted: CGSize, goes: Bool) {
     #expect(ToastSwipe.speed(of: CGSize(width: 0, height: 100), from: CGSize(width: 0, height: 50), to: .zero) == -2)
     #expect(ToastSwipe.speed(of: CGSize(width: 0, height: 100), from: .zero, to: .zero) == 0)
 }
+
+@Test func transientToastsAlwaysStackAbovePersistentOnes() {
+    var stack = Stack()
+    stack.post("copied", about: "copy", stay: .seconds(2))
+    stack.post("offline", about: "connection", stay: .untilWithdrawn)
+    stack.post("listening", about: "spoken", stay: .untilWithdrawn)
+    #expect(says(stack) == ["copied", "listening", "offline"])
+
+    stack.post("draft ready", about: "draft", stay: .seconds(5))
+    #expect(says(stack) == ["draft ready", "copied", "listening"])
+    #expect(stack.transientCount == 2)
+
+    // Persistent turning transient moves above remaining persistent toasts.
+    stack.post("back online", about: "connection", stay: .seconds(4))
+    #expect(says(stack) == ["draft ready", "copied", "back online"])
+    #expect(stack.transientCount == 3)
+
+    // Transient turning persistent moves below remaining transient toasts.
+    stack.post("offline again", about: "connection", stay: .untilWithdrawn)
+    #expect(says(stack) == ["draft ready", "copied", "offline again"])
+    #expect(stack.transientCount == 2)
+}
+
+@Test func swipeUpClearsSingleAndMultipleTransientToastsOnly() {
+    // Single timed toast
+    var single = Stack()
+    single.post("saved", about: "save", stay: .seconds(3))
+    #expect(single.dismissAllTransient() == 1)
+    #expect(single.shown.isEmpty)
+
+    // Persistent-only stack is untouched and not marked putAway
+    var persistentOnly = Stack()
+    persistentOnly.post("offline", about: "connection", stay: .untilWithdrawn)
+    persistentOnly.post("listening", about: "spoken", stay: .untilWithdrawn)
+    #expect(persistentOnly.dismissAllTransient() == 0)
+    #expect(says(persistentOnly) == ["listening", "offline"])
+    persistentOnly.post("offline, 1 waiting", about: "connection", stay: .untilWithdrawn)
+    #expect(says(persistentOnly) == ["listening", "offline, 1 waiting"])
+
+    // Several transient toasts (including queued beyond mostShown)
+    var several = Stack()
+    for n in 1...4 { several.post("n\(n)", about: "n\(n)", stay: .seconds(4)) }
+    #expect(several.transientCount == 4)
+    #expect(several.dismissAllTransient() == 4)
+    #expect(several.shown.isEmpty)
+    #expect(several.transientCount == 0)
+}
+
+@Test func mixedStackExpiryDuringSwipePreservesPersistentOrder() throws {
+    var stack = Stack()
+    stack.post("offline", about: "connection", stay: .untilWithdrawn)
+    stack.post("listening", about: "spoken", stay: .untilWithdrawn)
+    stack.post("first notice", about: "n1", stay: .seconds(5))
+    let firstPosting = try #require(stack.shown.first?.posting)
+    stack.post("second notice", about: "n2", stay: .seconds(5))
+    #expect(says(stack) == ["second notice", "first notice", "listening"])
+
+    // One transient toast expires mid-swipe before swipe-up completes.
+    stack.expire(posting: firstPosting)
+    #expect(says(stack) == ["second notice", "listening", "offline"])
+    #expect(stack.transientCount == 1)
+
+    // Swipe-up clears remaining transient toast(s) and preserves persistent order.
+    #expect(stack.dismissAllTransient() == 1)
+    #expect(says(stack) == ["listening", "offline"])
+    #expect(stack.transientCount == 0)
+}
+
+@Test func toastSwipeDistinguishesUpFromSidewaysExit() throws {
+    let up = try #require(ToastSwipe.exit(to: CGSize(width: 5, height: -90)))
+    #expect(ToastSwipe.isUp(up))
+    let right = try #require(ToastSwipe.exit(to: CGSize(width: 240, height: -20)))
+    #expect(!ToastSwipe.isUp(right))
+    let left = try #require(ToastSwipe.exit(to: CGSize(width: -240, height: 10)))
+    #expect(!ToastSwipe.isUp(left))
+}
+
+@Test func pairingChangeClearsVisibleAndQueuedNotificationsOnly() {
+    var stack = Stack()
+    stack.post("connection", about: "connection", stay: .untilWithdrawn)
+    for n in 1...5 { stack.post("push", about: "push-\(n)", stay: .seconds(5)) }
+    stack.withdraw { $0.hasPrefix("push-") }
+    #expect(says(stack) == ["connection"])
+    #expect(stack.transientCount == 0)
+    #expect(ToastSwipe.exit(to: CGSize(width: 0, height: -160), isTransient: false) == nil)
+}
