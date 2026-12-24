@@ -255,6 +255,14 @@ test.skipIf(!isLive)(
       expect(first.heard.map((h) => h.method)).toContain(LISTEN);
       expect(first.unloads).toBe(1);
       expect(life.models.heard.some((h) => offersCron(h.body))).toBe(true);
+      // A thread the main session's setting does not cover is offered what that one is not, so its absence there is seen.
+      await life.turn("trn_worker", CONTEXT, null, { isMainSession: false });
+      const worker = life.models.heard.filter((h) =>
+        h.body.includes("trn_worker")
+      );
+      for (const name of ["Workflow", "ScheduleWakeup"]) {
+        expect(worker.some((h) => offersTool(h.body, name))).toBe(true);
+      }
     } finally {
       await life.stop();
     }
@@ -311,9 +319,14 @@ test.skipIf(!isLive)(
       expect(life.models.heard.some((h) => offersCron(h.body))).toBe(false);
       // Nor, on these main-session threads, a tool Life leaves off them (`claudeDisallowedToolsOnThreads`, patch 0006).
       const main = life.models.heard.filter(
-        (h) => !h.body.includes("a read-only turn")
+        (h) => !h.body.includes("trn_reads")
       );
-      for (const name of ["Artifact", "Workflow", "ScheduleWakeup"]) {
+      for (const name of [
+        "Artifact",
+        "Workflow",
+        "ScheduleWakeup",
+        "ReportFindings",
+      ]) {
         expect(main.some((h) => offersTool(h.body, name))).toBe(false);
       }
 
