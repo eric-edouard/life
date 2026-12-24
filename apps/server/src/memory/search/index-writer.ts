@@ -12,6 +12,7 @@ import type { Episode } from "../../records/episode";
 import type { Observation } from "../../records/observation";
 import type { Unit } from "../../records/unit";
 import { Verdict } from "../../records/verdict";
+import { readCaughtUpStore, storeFiles } from "../../voice-server/voice-store";
 import { deletionsNow } from "../corrections/corrections";
 import type { ObservationStatusInputs } from "../corrections/status-folds";
 import {
@@ -40,6 +41,8 @@ import {
   readSummaryValidationStamp,
   summaryTextOf,
 } from "../people/conversation-summaries";
+import type { LifeNamedTurn } from "../people/life-named-turns";
+import { readLifeNamedTurns } from "../people/life-named-turns";
 import { projectObservationsNow } from "../people/people-reads";
 import { readDirectoryStamp } from "../people/people-stamp";
 import { onlyHisWithOf } from "../people/person-units";
@@ -73,7 +76,7 @@ import {
 import { localDate } from "../time/zone-store";
 import { daysOf } from "../time/zone-time";
 import { preparePassageTexts } from "../units/passage-writer";
-import { kindOf } from "../units/sources";
+import { kindOf, listening } from "../units/sources";
 import { unitNow } from "../units/unit-now";
 import type { Verdicts } from "../units/unit-verdicts";
 import { readVerdicts, verdictOf } from "../units/unit-verdicts";
@@ -515,11 +518,40 @@ const PROJECTED = [
   "search_hashes",
 ];
 
+const LIFE_NAMED_STAMP = "life_named_stamp";
+
+/** What `life_named_turns` is made from: the guesses and the feed's cursor (its value: an empty poll rewrites the file). */
+const lifeNamedStampNow = () =>
+  `${readChangeStamp([READ_REPLIES])} ${readJson<{ cursor?: string }>(storeFiles().cursor)?.cursor ?? ""}`;
+
+/** The turns named by Life now; none with no voice source, null while the voice store can't be read (keep the table). */
+function readNamedRows(people: People) {
+  if (!listening()) {
+    return [];
+  }
+  try {
+    return readCaughtUpStore((store) => readLifeNamedTurns(store, people));
+  } catch {
+    return null;
+  }
+}
+
+function writeNamedRows(db: Database, rows: LifeNamedTurn[]) {
+  db.run("delete from life_named_turns");
+  const insert = db.query(
+    "insert or replace into life_named_turns (ref, at, unit, person, by_life) values (?, ?, ?, ?, ?)"
+  );
+  for (const n of rows) {
+    insert.run(n.ref, n.at, n.unit, n.person, n.byLife ? 1 : 0);
+  }
+}
+
 /** What the index was built over, beside its cursors: one moving re-projects what hangs on it. */
 const stampsNow = (lids: Map<string, string>) => ({
   directory_stamp: readDirectoryStamp(lids),
   frozen_switches: frozenSwitchesOf(),
   pages_stamp: hasFrozen() ? readChangeStamp([PAGES]) : "",
+  [LIFE_NAMED_STAMP]: lifeNamedStampNow(),
   summaries_stamp: readChangeStamp([READ_REPLIES]),
   [SUMMARY_VALIDATION_STAMP]: readSummaryValidationStamp(),
   truth_mtime: String(newestIn(TRUTH)),
@@ -716,7 +748,15 @@ export async function reindex(path = INDEX) {
       pass.moved.has(SUMMARY_VALIDATION_STAMP)
         ? await readSummaryIndexWork(db, full)
         : null;
+    const named = readNamedRows(people);
+    if (!named) {
+      // Never matches: the next pass tries again.
+      (pass.stamps as Record<string, string>)[LIFE_NAMED_STAMP] = "";
+    }
     db.transaction(() => {
+      if (named) {
+        writeNamedRows(db, named);
+      }
       frozen?.write();
       writeProjection(db, dirty, read, full, people);
       if (summaryWork?.summaries) {

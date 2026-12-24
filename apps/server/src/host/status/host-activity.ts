@@ -466,7 +466,12 @@ const ACT_ID = /^act:[0-9a-f]{16}:(.+)$/;
  */
 export async function readActivityContent(id: string, fromLine?: number) {
   if (UnitId.safeParse(id).success) {
-    return { id, text: await readFetch(id, fromLine) };
+    return {
+      id,
+      text: await readFetch(id, fromLine, undefined, undefined, {
+        withLifeNames: true,
+      }),
+    };
   }
   const [, at] = ACT_ID.exec(id) ?? [];
   if (at === undefined || Number.isNaN(Date.parse(at))) {

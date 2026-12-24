@@ -275,6 +275,47 @@ test("only the payments backend imports money, and only money.ts runs the money 
   expect(running(MONEY)).toEqual(["apps/server/src/payments/money.ts"]);
 });
 
+// A name Life gave a voice (docs/glossary.md, "named by Life") shows only where someone reads: a name in a model's
+// stored prose would come back as a fact. The doors are these, and nothing else reads the table.
+test("Life's names on voices are read only through its doors, and no model's read turns them on", () => {
+  expect(
+    importers(
+      [
+        "lifeNameWords",
+        "lifeNamesOfEpisodes",
+        "lifeNamesOfTurns",
+        "lifeNamesOfUnits",
+        "namedByLife",
+      ],
+      "named-by-life"
+    ).sort()
+  ).toEqual([
+    "apps/server/src/memory/lookups/words.ts",
+    "apps/server/src/memory/reads/changes.ts",
+    "apps/server/src/memory/reads/open-by-id.ts",
+    "apps/server/src/memory/reads/read-day.ts",
+    "apps/server/src/memory/reads/read-person-page.ts",
+    "apps/server/src/memory/search/index-rows.ts",
+    "apps/server/src/memory/search/search.ts",
+  ]);
+  expect(importers(["readLifeNamedTurns"], "life-named-turns")).toEqual([
+    "apps/server/src/memory/search/index-writer.ts",
+  ]);
+  expect(running(/life_named_turns/).sort()).toEqual([
+    "apps/server/src/memory/index/memory-store-schema.ts",
+    "apps/server/src/memory/search/index-writer.ts",
+    "apps/server/src/memory/search/named-by-life.ts",
+  ]);
+  expect(running(/withLifeNames/).sort()).toEqual([
+    "apps/server/src/host/search/search-worker.ts",
+    "apps/server/src/host/status/host-activity.ts",
+    "apps/server/src/memory/lookups/words.ts",
+    "apps/server/src/memory/reads/open-by-id.ts",
+    "apps/server/src/memory/reads/read-day.ts",
+    "apps/server/src/memory/search/search.ts",
+  ]);
+});
+
 // A voice guess stays a guess (docs/glossary.md, "voice guess"): what acts on his word is pinned to its writers, so a
 // file that reads or makes guesses (`voice-naming.ts`, `naming-context.ts`, `voice-guesses.ts`) can never be one of them:
 // only the connector forwards a correction to the voice server, and only his word (the command, through

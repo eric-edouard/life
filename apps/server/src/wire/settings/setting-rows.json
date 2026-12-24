@@ -614,7 +614,7 @@
       "title": "Show voice guesses",
       "what": "Displays unconfirmed speaker guesses as \"probably Name\" in your transcripts.",
       "effect": "Turn on to spot and correct Life's guesses easily, or keep off to show only confirmed speakers.",
-      "default": "Off, keeping transcripts clean until you confirm a voice."
+      "default": "Off, so only names you confirmed or Life is sure of appear."
     }
   },
   {
