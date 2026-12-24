@@ -236,3 +236,9 @@ export const isInstructionsFile = (file: string) =>
   /memory\/matters\/(?:apply-instruction|convert-instructions-v2|instructions|rule-matches)\.ts$/u.test(
     file
   );
+
+// Nightly learning still needs writer separation and rerun proof inside observer/.
+export const isLearningFile = (file: string) =>
+  /memory\/observer\/(?:change-learned-skill|learn-skills-writer|learned-skills-feedback)\.ts$/u.test(
+    file
+  );
