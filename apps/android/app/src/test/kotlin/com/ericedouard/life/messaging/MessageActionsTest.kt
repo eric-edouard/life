@@ -237,7 +237,7 @@ class MessageActionsTest {
         val mine = message(fromMe = true, at = now.minusSeconds(30))
         val acts = messageActs(mine, takes, now, canAct = true, isUnsureUnsend = false)
         assertEquals(
-            listOf(MessageAct.Reply, MessageAct.Unsend(120), MessageAct.CopyWords, MessageAct.Hide(toHidden = true)),
+            listOf(MessageAct.Reply, MessageAct.Unsend(120), MessageAct.Forward, MessageAct.CopyWords, MessageAct.Hide(toHidden = true)),
             acts,
         )
 

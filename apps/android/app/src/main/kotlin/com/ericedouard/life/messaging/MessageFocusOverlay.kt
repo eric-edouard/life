@@ -140,6 +140,7 @@ internal fun MessageFocusOverlay(
                         MessageAct.Reply -> Triple("Reply", R.drawable.ic_reply, false)
                         MessageAct.Edit -> Triple("Edit", R.drawable.ic_reply, false)
                         is MessageAct.Unsend -> Triple("Unsend", R.drawable.ic_close, true)
+                        MessageAct.Forward -> Triple("Forward", R.drawable.ic_send, false)
                         MessageAct.CopyWords -> Triple("Copy", R.drawable.ic_copy, false)
                         MessageAct.CopyPhoto -> Triple("Copy photo", R.drawable.ic_photo, false)
                         is MessageAct.Hide -> Triple(if (act.toHidden) "Hide in Life" else "Show in Life again", R.drawable.ic_muted, false)

@@ -13,6 +13,7 @@ sealed interface MessageAct {
     data object Edit : MessageAct
     /** Confirmation names `windowSeconds` after send; null means no limit. */
     data class Unsend(val windowSeconds: Int?) : MessageAct
+    data object Forward : MessageAct
     data object CopyWords : MessageAct
     data object CopyPhoto : MessageAct
     data class Hide(val toHidden: Boolean) : MessageAct
@@ -101,8 +102,12 @@ fun messageActs(
     val out = mutableListOf<MessageAct>()
     if (!message.hidden) {
         if (canAct && takes?.reply == true) out += MessageAct.Reply
+        if (canAct && canEditMessage(message, takes, now)) out += MessageAct.Edit
         if (canAct && message.fromMe && !isUnsureUnsend) {
             takes?.unsend?.takeIf { it.isOpen(message.at, now) }?.let { out += MessageAct.Unsend(it.maxAgeS) }
+        }
+        if (canAct && (message.hasWords || message.files.isNotEmpty()) && message.files.all { it.present }) {
+            out += MessageAct.Forward
         }
         if (message.copyableText() != null) out += MessageAct.CopyWords
         if (message.copyablePhoto() != null) out += MessageAct.CopyPhoto

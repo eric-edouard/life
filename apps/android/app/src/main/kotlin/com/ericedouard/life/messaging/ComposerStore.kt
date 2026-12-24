@@ -109,8 +109,27 @@ class ComposerStore<Attachment> {
         /** Empties the field, or restores what was here before an edit. */
         fun clear(): Slot<Attachment> = beforeEdit ?: Slot()
 
-        /** Puts returned sends in order before existing non-empty bubbles; keeps existing target; clears `seenUpTo`. */
-        fun giveBack(sends: List<ReturnedSend>, file: (ThreadFile) -> Attachment): Slot<Attachment> = copy(
+        /** Puts returned sends in order before existing non-empty bubbles; keeps a refused edit isolated from `beforeEdit`. */
+        fun giveBack(sends: List<ReturnedSend>, file: (ThreadFile) -> Attachment): Slot<Attachment> {
+            val editIndex = sends.indexOfFirst { it.target is ComposerTarget.EditMessage }
+            if (editIndex >= 0 && target !is ComposerTarget.EditMessage) {
+                val editSend = sends[editIndex]
+                val others = sends.filterIndexed { i, _ -> i != editIndex }
+                val savedPrior = when {
+                    others.isNotEmpty() -> giveBackNonEdit(others, file)
+                    !isEmpty -> this
+                    else -> null
+                }
+                return Slot(
+                    bubbles = editSend.bubbles,
+                    target = editSend.target,
+                    beforeEdit = beforeEdit ?: savedPrior,
+                )
+            }
+            return giveBackNonEdit(sends, file)
+        }
+
+        private fun giveBackNonEdit(sends: List<ReturnedSend>, file: (ThreadFile) -> Attachment): Slot<Attachment> = copy(
             bubbles = sends.flatMap { it.bubbles } + bubbles.filter { it.words.isNotEmpty() },
             attachments = sends.flatMap { it.files }.map(file) + attachments,
             target = target ?: sends.firstNotNullOfOrNull { it.target },

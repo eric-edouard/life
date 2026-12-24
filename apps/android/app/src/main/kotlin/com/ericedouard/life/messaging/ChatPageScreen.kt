@@ -113,6 +113,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     var confirmUnsend by remember { mutableStateOf<Pair<ChatMessage, Int?>?>(null) }
     var reactionDetail by remember { mutableStateOf<ChatMessage.Reaction?>(null) }
     var emojiPickerFor by remember { mutableStateOf<ChatMessage?>(null) }
+    var forwarding by remember { mutableStateOf<ChatMessage?>(null) }
     val context = LocalContext.current
     val shown by rememberUpdatedState(rows)
     val hasAsked by rememberUpdatedState(hasOpened)
@@ -423,7 +424,8 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                         }
                     }
                     is MessageAct.Hide -> hide(message, act.toHidden)
-                    MessageAct.Edit -> {}
+                    MessageAct.Edit -> app.chats.edit(model.target, message)
+                    MessageAct.Forward -> forwarding = message
                 }
             },
             onDismiss = { focusedMessage = null },
@@ -454,6 +456,9 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
             onPick = { key -> reactOrUnreact(message, key) },
             onDismiss = { emojiPickerFor = null },
         )
+    }
+    forwarding?.let { message ->
+        ForwardSheet(app, message) { forwarding = null }
     }
 }
 
