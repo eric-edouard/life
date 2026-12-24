@@ -18,6 +18,7 @@ final class AppleHealthReader {
     @ObservationIgnored private var sleepObserver: HKObserverQuery?
     @ObservationIgnored private var sleepObserverToken = 0
     @ObservationIgnored private var backgroundDelivery = BackgroundDeliveryState.idle
+    @ObservationIgnored private var observationSetupTask: Task<Void, Never>?
     @ObservationIgnored private lazy var coordinator = AppleHealthSync(
         isProtectedDataAvailable: { await MainActor.run { UIApplication.shared.isProtectedDataAvailable } },
         hasAsked: { try await Self.hasAsked() },
@@ -44,7 +45,7 @@ final class AppleHealthReader {
     }
     private static var readTypes: Set<HKObjectType> { Set(types.map { $0.1 }) }
 
-    /// Called only from Settings while the app is open. Read authorization is never reported as "allowed".
+    /// Called while the app is open (onboarding or Settings). Read authorization is never reported as "allowed".
     static func claim() async throws {
         guard isAvailable else { return }
         try await HKHealthStore().requestAuthorization(toShare: [], read: readTypes)
@@ -55,14 +56,11 @@ final class AppleHealthReader {
         return try await HKHealthStore().statusForAuthorizationRequest(toShare: [], read: readTypes) == .unnecessary
     }
 
-    /// Starts hourly sync and registers the sleep observer synchronously at launch so HealthKit background wakes can
-    /// deliver updates immediately.
+    /// Starts hourly sync and enables HealthKit sleep observation once authorization has been requested.
     func start(client: @escaping () -> ServerClient?) {
         guard Self.isAvailable, task == nil else { return }
         clientProvider = client
-        installSleepObserverIfNeeded()
         task = Task {
-            await ensureSleepBackgroundDelivery()
             while !Task.isCancelled {
                 await sync(client())
                 do { try await Task.sleep(for: .seconds(3600)) } catch { return }
@@ -90,8 +88,45 @@ final class AppleHealthReader {
     }
 
     private func ensureSleepObservation() async {
+        guard Self.isAvailable, UIApplication.shared.isProtectedDataAvailable else { return }
+        if sleepObserver != nil, backgroundDelivery != .idle { return }
+        if let existing = observationSetupTask {
+            await existing.value
+            return
+        }
+        let setup = Task {
+            defer { observationSetupTask = nil }
+            await performSleepObservationSetup()
+        }
+        observationSetupTask = setup
+        await setup.value
+    }
+
+    private func performSleepObservationSetup() async {
+        do {
+            guard try await Self.hasAsked() else { return }
+        } catch {
+            if !Self.isExpectedObserverError(error) {
+                _ = report(error)
+            }
+            return
+        }
+        guard UIApplication.shared.isProtectedDataAvailable else { return }
         installSleepObserverIfNeeded()
-        await ensureSleepBackgroundDelivery()
+        guard backgroundDelivery == .idle else { return }
+        do {
+            try await store.enableBackgroundDelivery(for: Self.sleepType, frequency: .immediate)
+            backgroundDelivery = .enabled
+        } catch {
+            if let code = Self.hkErrorCode(of: error),
+                code == .errorAuthorizationDenied || code == .errorHealthDataUnavailable
+            {
+                backgroundDelivery = .unavailable
+            }
+            if !Self.isExpectedObserverError(error) {
+                _ = report(error)
+            }
+        }
     }
 
     private func installSleepObserverIfNeeded() {
@@ -129,31 +164,11 @@ final class AppleHealthReader {
             }
             return
         }
-        await ensureSleepBackgroundDelivery()
+        await ensureSleepObservation()
         if let client = clientProvider?() {
             await coordinator.sleepObserved { try await client.addAppleHealth($0) }
         } else {
             await coordinator.sleepObserved(upload: nil)
-        }
-    }
-
-    private func ensureSleepBackgroundDelivery() async {
-        guard Self.isAvailable, backgroundDelivery == .idle, UIApplication.shared.isProtectedDataAvailable else {
-            return
-        }
-        do {
-            guard try await Self.hasAsked() else { return }
-            try await store.enableBackgroundDelivery(for: Self.sleepType, frequency: .immediate)
-            backgroundDelivery = .enabled
-        } catch {
-            if let code = Self.hkErrorCode(of: error),
-                code == .errorAuthorizationDenied || code == .errorHealthDataUnavailable
-            {
-                backgroundDelivery = .unavailable
-            }
-            if !Self.isExpectedObserverError(error) {
-                _ = report(error)
-            }
         }
     }
 

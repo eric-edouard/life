@@ -1,8 +1,9 @@
 import Foundation
 
 /// Coordinates Apple Health reads and uploads: cooldowns advance only on success, failed reads or uploads use
-/// bounded retries and backoff without consuming the full or sleep cooldown, and refreshes arriving mid-sync are
-/// coalesced into a follow-up pass instead of dropped.
+/// bounded retries and backoff without consuming the full or sleep cooldown, refreshes arriving mid-sync are
+/// coalesced into a follow-up pass, and HealthKit sleep observer pings mark a pending refresh and try a single
+/// bounded recent-sleep pass without waiting on unrelated full work or retries.
 public actor AppleHealthSync {
     public typealias Upload = @Sendable ([AppleHealthMeasurement]) async throws -> Void
     public typealias Read = @Sendable (AppleHealthMeasurement.Kind, Date?) async throws -> [AppleHealthMeasurement]
@@ -10,6 +11,7 @@ public actor AppleHealthSync {
     public static let fullCooldown: Duration = .seconds(3600)
     public static let sleepCooldown: Duration = .seconds(300)
     public static let observerCooldown: Duration = .seconds(15)
+    public static let defaultObserverTimeout: Duration = .seconds(15)
     public static let defaultRetryDelays: [Duration] = [.seconds(5), .seconds(15)]
     public static let defaultFailureBackoff: Duration = .seconds(60)
     public static let maxFollowUpPasses = 2
@@ -29,10 +31,14 @@ public actor AppleHealthSync {
         }
     }
 
+    private enum ActiveSync {
+        case regular
+        case observer
+    }
+
     private struct Pending {
         var upload: Upload
         var mode: Mode
-        var fromObserver: Bool
     }
 
     private enum PassOutcome {
@@ -43,6 +49,13 @@ public actor AppleHealthSync {
         case cancelled
     }
 
+    private enum ObservedAttemptOutcome: Sendable {
+        case succeeded
+        case notAuthorized
+    }
+
+    private struct ObserverTimeoutError: Error {}
+
     private let isProtectedDataAvailable: @Sendable () async -> Bool
     private let hasAsked: @Sendable () async throws -> Bool
     private let read: Read
@@ -52,21 +65,28 @@ public actor AppleHealthSync {
     private let now: @Sendable () -> ContinuousClock.Instant
     private let wallClock: @Sendable () -> Date
     private let sleep: @Sendable (Duration) async throws -> Void
+    private let observerDeadline: @Sendable (Duration) async throws -> Void
     private let fullCooldown: Duration
     private let sleepCooldown: Duration
     private let observerCooldown: Duration
+    private let observerTimeout: Duration
     private let retryDelays: [Duration]
     private let failureBackoff: Duration
     private let maxFollowUpPasses: Int
 
-    private var isSyncing = false
+    private var activeSync: ActiveSync?
     private var pending: Pending?
     private var lastFullSync: ContinuousClock.Instant?
     private var lastSleepCheck: ContinuousClock.Instant?
     private var lastObservedSleepSync: ContinuousClock.Instant?
-    private var hasDeferredSleepObservation = false
+    private var observedSleepVersion: UInt64 = 0
+    private var deliveredSleepVersion: UInt64 = 0
     private var retryAfter: ContinuousClock.Instant?
-    private var syncWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
+    private var observerWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
+
+    private var hasPendingSleepObservation: Bool {
+        observedSleepVersion > deliveredSleepVersion
+    }
 
     @preconcurrency
     public init(
@@ -79,9 +99,11 @@ public actor AppleHealthSync {
         now: @escaping @Sendable () -> ContinuousClock.Instant = { .now },
         wallClock: @escaping @Sendable () -> Date = { Date() },
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        observerDeadline: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         fullCooldown: Duration = AppleHealthSync.fullCooldown,
         sleepCooldown: Duration = AppleHealthSync.sleepCooldown,
         observerCooldown: Duration = AppleHealthSync.observerCooldown,
+        observerTimeout: Duration = AppleHealthSync.defaultObserverTimeout,
         retryDelays: [Duration] = AppleHealthSync.defaultRetryDelays,
         failureBackoff: Duration = AppleHealthSync.defaultFailureBackoff,
         maxFollowUpPasses: Int = AppleHealthSync.maxFollowUpPasses
@@ -95,9 +117,11 @@ public actor AppleHealthSync {
         self.now = now
         self.wallClock = wallClock
         self.sleep = sleep
+        self.observerDeadline = observerDeadline
         self.fullCooldown = fullCooldown
         self.sleepCooldown = sleepCooldown
         self.observerCooldown = observerCooldown
+        self.observerTimeout = observerTimeout
         self.retryDelays = retryDelays
         self.failureBackoff = failureBackoff
         self.maxFollowUpPasses = maxFollowUpPasses
@@ -105,23 +129,30 @@ public actor AppleHealthSync {
 
     /// Recheck recent sleep after unlock or foreground; runs a full sync until one has succeeded.
     public func refreshSleep(upload: @escaping Upload) async {
-        await enqueueOrRun(mode: .refresh, upload: upload, fromObserver: false)
+        await enqueueOrRun(mode: .refresh, upload: upload)
     }
 
-    /// Event-driven sleep refresh from HealthKit's sleep observer: bypasses the foreground/unlock sleep cooldown
-    /// while keeping a short observer cooldown, defers cleanly when locked/unpaired/backed off/throttled so unlock
-    /// or foreground picks it up without waiting, and awaits an in-flight sync so HealthKit's completion handler is
-    /// not called before the coalesced upload finishes.
+    /// Event-driven sleep refresh from HealthKit's sleep observer: always records a pending sleep refresh and,
+    /// when idle, unlocked, paired, and outside cooldown or failure backoff, attempts one bounded recent-sleep
+    /// upload without waiting on unrelated full work or retry sleeps.
     public func sleepObserved(upload: Upload?) async {
-        guard await isProtectedDataAvailable(), let upload else {
-            hasDeferredSleepObservation = true
+        observedSleepVersion &+= 1
+        guard let upload else { return }
+        guard await isProtectedDataAvailable() else { return }
+        if let activeSync {
+            if activeSync == .regular {
+                mergePending(mode: .recentSleep, upload: upload)
+            }
             return
         }
-        await enqueueOrRun(mode: .recentSleep, upload: upload, fromObserver: true)
+        let current = now()
+        if let retryAfter, current < retryAfter { return }
+        if let lastObservedSleepSync, lastObservedSleepSync.duration(to: current) < observerCooldown { return }
+        await runObservedSleepPass(upload: upload)
     }
 
     public func sync(recentSleepOnly: Bool = false, upload: @escaping Upload) async {
-        await enqueueOrRun(mode: recentSleepOnly ? .recentSleep : .full, upload: upload, fromObserver: false)
+        await enqueueOrRun(mode: recentSleepOnly ? .recentSleep : .full, upload: upload)
     }
 
     private func resolveRecentSleepOnly(_ mode: Mode) -> Bool {
@@ -132,31 +163,22 @@ public actor AppleHealthSync {
         }
     }
 
-    private func mergePending(mode: Mode, upload: @escaping Upload, fromObserver: Bool) {
+    private func mergePending(mode: Mode, upload: @escaping Upload) {
         if var existing = pending {
             existing.upload = upload
             existing.mode = existing.mode.merged(with: mode)
-            existing.fromObserver = existing.fromObserver || fromObserver
             pending = existing
         } else {
-            pending = Pending(upload: upload, mode: mode, fromObserver: fromObserver)
+            pending = Pending(upload: upload, mode: mode)
         }
     }
 
-    private func canStart(mode: Mode, fromObserver: Bool, recentSleepOnly: Bool) -> Bool {
+    private func canStart(mode: Mode, recentSleepOnly: Bool) -> Bool {
         let current = now()
         if let retryAfter, current < retryAfter {
-            if fromObserver { hasDeferredSleepObservation = true }
             return false
         }
-        if fromObserver {
-            if let lastObservedSleepSync, lastObservedSleepSync.duration(to: current) < observerCooldown {
-                hasDeferredSleepObservation = true
-                return false
-            }
-            return true
-        }
-        if mode == .refresh, hasDeferredSleepObservation {
+        if mode == .refresh, hasPendingSleepObservation {
             return true
         }
         let previous = recentSleepOnly ? lastSleepCheck : lastFullSync
@@ -167,97 +189,139 @@ public actor AppleHealthSync {
         return true
     }
 
-    private func waitForSyncCompletion() async {
-        guard isSyncing else { return }
+    private func waitForObserverPass() async {
+        guard activeSync == .observer else { return }
         let id = UUID()
         await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
-                if Task.isCancelled || !isSyncing {
+                if Task.isCancelled || activeSync != .observer {
                     continuation.resume()
                 } else {
-                    syncWaiters[id] = continuation
+                    observerWaiters[id] = continuation
                 }
             }
         } onCancel: {
-            Task { await self.cancelWaiter(id) }
+            Task { await self.cancelObserverWaiter(id) }
         }
     }
 
-    private func cancelWaiter(_ id: UUID) { syncWaiters.removeValue(forKey: id)?.resume() }
+    private func cancelObserverWaiter(_ id: UUID) {
+        observerWaiters.removeValue(forKey: id)?.resume()
+    }
 
-    private func resumeWaiters() {
-        let waiters = syncWaiters
-        syncWaiters.removeAll()
+    private func resumeObserverWaiters() {
+        let waiters = observerWaiters
+        observerWaiters.removeAll()
         for continuation in waiters.values { continuation.resume() }
     }
 
-    private func enqueueOrRun(mode: Mode, upload: @escaping Upload, fromObserver: Bool) async {
-        guard await isProtectedDataAvailable() else {
-            if fromObserver { hasDeferredSleepObservation = true }
-            return
-        }
-        if isSyncing {
-            mergePending(mode: mode, upload: upload, fromObserver: fromObserver)
-            if fromObserver { await waitForSyncCompletion() }
-            return
+    private func enqueueOrRun(mode: Mode, upload: @escaping Upload) async {
+        while true {
+            while activeSync == .observer {
+                await waitForObserverPass()
+                if Task.isCancelled { return }
+            }
+            guard await isProtectedDataAvailable() else { return }
+            if activeSync == .observer { continue }
+            if activeSync == .regular {
+                mergePending(mode: mode, upload: upload)
+                return
+            }
+            break
         }
         let initialRecentSleepOnly = resolveRecentSleepOnly(mode)
-        guard canStart(mode: mode, fromObserver: fromObserver, recentSleepOnly: initialRecentSleepOnly) else {
-            return
+        guard canStart(mode: mode, recentSleepOnly: initialRecentSleepOnly) else { return }
+        activeSync = .regular
+        defer {
+            activeSync = nil
+            pending = nil
         }
-        isSyncing = true
-        defer { finishSyncCycle() }
-        await drainPasses(
-            initialUpload: upload, initialRecentSleepOnly: initialRecentSleepOnly, initialFromObserver: fromObserver
-        )
+        await drainPasses(initialUpload: upload, initialRecentSleepOnly: initialRecentSleepOnly)
     }
 
-    private func finishSyncCycle() {
-        if pending?.fromObserver == true { hasDeferredSleepObservation = true }
-        isSyncing = false
-        pending = nil
-        resumeWaiters()
+    private func runObservedSleepPass(upload: @escaping Upload) async {
+        activeSync = .observer
+        defer {
+            activeSync = nil
+            resumeObserverWaiters()
+        }
+        let sleepVersionAtReadStart = observedSleepVersion
+        let from = wallClock().addingTimeInterval(-Self.recentSleepWindow)
+        let hasAsked = self.hasAsked
+        let read = self.read
+        let timeout = self.observerTimeout
+        let deadline = self.observerDeadline
+
+        do {
+            let outcome = try await withThrowingTaskGroup(of: ObservedAttemptOutcome.self) { group in
+                group.addTask {
+                    try Task.checkCancellation()
+                    guard try await hasAsked() else { return .notAuthorized }
+                    let measurements = try await read(.sleep, from)
+                    for chunk in AppleHealthMeasurement.chunksOf(measurements) {
+                        try Task.checkCancellation()
+                        try await upload(chunk)
+                    }
+                    return .succeeded
+                }
+                group.addTask {
+                    try await deadline(timeout)
+                    try Task.checkCancellation()
+                    throw ObserverTimeoutError()
+                }
+                defer { group.cancelAll() }
+                return try await group.next()
+            }
+            switch outcome {
+            case .succeeded:
+                let completedAt = now()
+                deliveredSleepVersion = max(deliveredSleepVersion, sleepVersionAtReadStart)
+                lastSleepCheck = completedAt
+                lastObservedSleepSync = completedAt
+                retryAfter = nil
+            case .notAuthorized:
+                deliveredSleepVersion = observedSleepVersion
+            case nil:
+                break
+            }
+        } catch is ObserverTimeoutError {
+            if !Task.isCancelled, await isProtectedDataAvailable() {
+                retryAfter = now().advanced(by: failureBackoff)
+            }
+        } catch {
+            if Task.isCancelled || error is CancellationError { return }
+            guard await isProtectedDataAvailable() else { return }
+            report(error)
+            retryAfter = now().advanced(by: failureBackoff)
+        }
     }
 
-    private func drainPasses(
-        initialUpload: @escaping Upload,
-        initialRecentSleepOnly: Bool,
-        initialFromObserver: Bool
-    ) async {
+    private func drainPasses(initialUpload: @escaping Upload, initialRecentSleepOnly: Bool) async {
         var currentUpload = initialUpload
         var currentRecentSleepOnly = initialRecentSleepOnly
-        var currentFromObserver = initialFromObserver
         var followUps = 0
         var allowRetries = true
 
         while true {
             let outcome = await runPass(
-                upload: currentUpload, recentSleepOnly: currentRecentSleepOnly,
-                fromObserver: currentFromObserver, allowRetries: allowRetries
-            )
-            if outcome == .cancelled { return }
+                upload: currentUpload, recentSleepOnly: currentRecentSleepOnly, allowRetries: allowRetries)
+            if outcome == .cancelled || outcome == .locked || outcome == .notAuthorized { return }
             guard let next = pending, followUps < maxFollowUpPasses else { return }
             pending = nil
-            guard await isProtectedDataAvailable() else {
-                if next.fromObserver { hasDeferredSleepObservation = true }
-                return
-            }
+            guard await isProtectedDataAvailable() else { return }
             followUps += 1
             currentUpload = next.upload
             currentRecentSleepOnly = resolveRecentSleepOnly(next.mode)
-            currentFromObserver = next.fromObserver
             allowRetries = outcome != .failed
         }
     }
 
     private func absorbPendingIntoRetry(
-        upload: inout Upload, recentSleepOnly: inout Bool, fromObserver: inout Bool,
-        remainingKinds: inout [AppleHealthMeasurement.Kind]
+        upload: inout Upload, recentSleepOnly: inout Bool, remainingKinds: inout [AppleHealthMeasurement.Kind]
     ) {
         guard let next = pending else { return }
         pending = nil
         upload = next.upload
-        if next.fromObserver { fromObserver = true }
         if !resolveRecentSleepOnly(next.mode) {
             recentSleepOnly = false
             for kind in Self.allKinds where !remainingKinds.contains(kind) { remainingKinds.append(kind) }
@@ -266,49 +330,22 @@ public actor AppleHealthSync {
         }
     }
 
-    private func markSleepSucceeded(fromObserver: Bool) {
-        let completedAt = now()
-        lastSleepCheck = completedAt
-        if fromObserver { lastObservedSleepSync = completedAt }
-        hasDeferredSleepObservation = false
-    }
-
-    private func finishPass(_ outcome: PassOutcome, fromObserver: Bool, sleepSucceeded: Bool) -> PassOutcome {
-        if outcome == .notAuthorized {
-            hasDeferredSleepObservation = false
-        } else if outcome != .succeeded, fromObserver, !sleepSucceeded {
-            hasDeferredSleepObservation = true
-        }
-        return outcome
-    }
-
     private func runPass(
-        upload initialUpload: @escaping Upload, recentSleepOnly initialRecentSleepOnly: Bool,
-        fromObserver initialFromObserver: Bool, allowRetries: Bool
+        upload initialUpload: @escaping Upload, recentSleepOnly initialRecentSleepOnly: Bool, allowRetries: Bool
     ) async -> PassOutcome {
         var activeUpload = initialUpload
         var activeRecentSleepOnly = initialRecentSleepOnly
-        var activeFromObserver = initialFromObserver
-        var sleepSucceeded = false
         var remainingKinds: [AppleHealthMeasurement.Kind] = activeRecentSleepOnly ? [.sleep] : Self.allKinds
         let maxAttempts = allowRetries ? retryDelays.count + 1 : 1
 
         for attempt in 0..<maxAttempts {
             if attempt > 0 {
-                guard await isProtectedDataAvailable() else {
-                    return finishPass(.locked, fromObserver: activeFromObserver, sleepSucceeded: sleepSucceeded)
-                }
-                do { try await sleep(retryDelays[attempt - 1]) } catch {
-                    return finishPass(.cancelled, fromObserver: activeFromObserver, sleepSucceeded: sleepSucceeded)
-                }
-                guard await isProtectedDataAvailable() else {
-                    return finishPass(.locked, fromObserver: activeFromObserver, sleepSucceeded: sleepSucceeded)
-                }
+                guard await isProtectedDataAvailable() else { return .locked }
+                do { try await sleep(retryDelays[attempt - 1]) } catch { return .cancelled }
+                guard await isProtectedDataAvailable() else { return .locked }
                 // Absorb refreshes that arrived during retry backoff before this attempt reads HealthKit.
                 absorbPendingIntoRetry(
-                    upload: &activeUpload, recentSleepOnly: &activeRecentSleepOnly,
-                    fromObserver: &activeFromObserver, remainingKinds: &remainingKinds
-                )
+                    upload: &activeUpload, recentSleepOnly: &activeRecentSleepOnly, remainingKinds: &remainingKinds)
             }
 
             let asked: Bool
@@ -316,28 +353,21 @@ public actor AppleHealthSync {
                 try Task.checkCancellation()
                 asked = try await hasAsked()
             } catch {
-                if error is CancellationError {
-                    return finishPass(.cancelled, fromObserver: activeFromObserver, sleepSucceeded: sleepSucceeded)
-                }
+                if Task.isCancelled || error is CancellationError { return .cancelled }
                 report(error)
                 continue
             }
             guard asked else {
-                return finishPass(.notAuthorized, fromObserver: activeFromObserver, sleepSucceeded: sleepSucceeded)
+                deliveredSleepVersion = observedSleepVersion
+                return .notAuthorized
             }
 
             var failedKinds: [AppleHealthMeasurement.Kind] = []
             for kind in remainingKinds {
                 do {
                     try await syncKind(kind, recentSleepOnly: activeRecentSleepOnly, upload: activeUpload)
-                    if kind == .sleep {
-                        sleepSucceeded = true
-                        markSleepSucceeded(fromObserver: activeFromObserver)
-                    }
                 } catch {
-                    if error is CancellationError {
-                        return finishPass(.cancelled, fromObserver: activeFromObserver, sleepSucceeded: sleepSucceeded)
-                    }
+                    if Task.isCancelled || error is CancellationError { return .cancelled }
                     report(error)
                     failedKinds.append(kind)
                 }
@@ -346,17 +376,19 @@ public actor AppleHealthSync {
             if failedKinds.isEmpty {
                 if !activeRecentSleepOnly { lastFullSync = now() }
                 retryAfter = nil
-                return finishPass(.succeeded, fromObserver: activeFromObserver, sleepSucceeded: sleepSucceeded)
+                return .succeeded
             }
             remainingKinds = failedKinds
         }
 
+        guard await isProtectedDataAvailable() else { return .locked }
         retryAfter = now().advanced(by: failureBackoff)
-        return finishPass(.failed, fromObserver: activeFromObserver, sleepSucceeded: sleepSucceeded)
+        return .failed
     }
 
     private func syncKind(_ kind: AppleHealthMeasurement.Kind, recentSleepOnly: Bool, upload: Upload) async throws {
         try Task.checkCancellation()
+        let sleepVersionAtReadStart = kind == .sleep ? observedSleepVersion : 0
         var cursor = syncedThrough(kind)
         let from =
             recentSleepOnly
@@ -371,6 +403,10 @@ public actor AppleHealthSync {
                 cursor = nextCursor
                 setSyncedThrough(kind, nextCursor)
             }
+        }
+        if kind == .sleep {
+            deliveredSleepVersion = max(deliveredSleepVersion, sleepVersionAtReadStart)
+            lastSleepCheck = now()
         }
     }
 }
