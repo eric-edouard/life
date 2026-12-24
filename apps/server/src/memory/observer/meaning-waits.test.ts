@@ -9,15 +9,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { appendJsonl } from "../../core/jsonl";
 import { setSettings, settings } from "../../core/settings";
 import { promptNameOf, promptText } from "../../models/prompt-parts";
-import { Correction } from "../../records/correction";
 import { EventFilter } from "../../records/registered-agent";
 import { NO_DELETIONS } from "../corrections/deletions";
 import type { MatterBatchItem } from "../matters/matter-candidates";
 import { sourceOfChannel } from "../matters/matter-subject";
-import { CORRECTIONS } from "../store/memory-paths";
 import { applyRules } from "../units/unit-rules";
 import type { Built } from "../units/units";
 import { MAX_FAILED_TRIES, runMatterArrival } from "./matter-arrival";
@@ -401,7 +398,7 @@ describe("meaning waits (observer and hit store)", () => {
         dupMail,
         oldAutoMail,
       ],
-      []
+      new Set()
     );
     expect(autoMail.unit.drop).toBe("newsletter");
     expect(noReplyMail.unit.drop).toBe("automated");
@@ -629,20 +626,6 @@ describe("meaning waits (observer and hit store)", () => {
     } finally {
       setSettings({ memory: before.memory ?? null });
     }
-    expect(
-      appendJsonl(join(tempDir(), "c.jsonl"), Correction, [
-        {
-          at: NOW.toISOString(),
-          kind: "deleted",
-          oldHashes: [],
-          refs: ["msg:whatsapp|m1"],
-          said: "test",
-          schemaVersion: 1,
-          shown: [],
-          withSources: false,
-        },
-      ])
-    ).toBeUndefined();
   });
 
   test("unreadable meaning waits (null) leaves arrivals unread", async () => {
@@ -690,7 +673,7 @@ describe("meaning waits (observer and hit store)", () => {
       text: "Refund notice",
     });
     badMail.unit.hash = "aaaa111111111111";
-    const ruled = applyRules([badMail], []);
+    const ruled = applyRules([badMail], new Set());
     for (let i = 0; i < MAX_FAILED_TRIES; i += 1) {
       await runMatterArrival(
         { at: NOW, built: ruled, fileEvents: [], fileLines: new Map() },
@@ -735,7 +718,7 @@ describe("meaning waits (observer and hit store)", () => {
     });
     const shownRefs = new Set<string>();
     const seen2 = join(dir, "matter-seen-2.json");
-    const ruledMany = applyRules(many, []);
+    const ruledMany = applyRules(many, new Set());
     for (let i = 0; i < 6; i += 1) {
       await runMatterArrival(
         {

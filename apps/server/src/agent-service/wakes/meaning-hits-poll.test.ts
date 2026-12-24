@@ -14,10 +14,7 @@ import { setSettings, settings } from "../../core/settings";
 import { EVENT_CHANNELS, SEEN_FOR } from "../../events/event-channels";
 import { matcherOf } from "../../events/event-match";
 import { wakesOnOf } from "../../host/agents/registered-agents";
-import {
-  lookForMatterWaits,
-  readMatterWakes,
-} from "../../host/matters/matter-waits";
+import { lookForMatterWaits } from "../../host/matters/matter-waits";
 import { meaningFilterMatcherOf } from "../../host/matters/observer-readers";
 import { recordCorrection } from "../../memory/corrections/record-corrections";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
@@ -643,7 +640,7 @@ test("C: unsupported keys refused, reminder revision bump keeps hit, cursor dele
       hasNet: false,
       people,
       requestsForOwner: [],
-      seen: new Set(),
+      seen: {},
     })[0]
   ).toMatchObject({ kind: "message", meaning: "invoice ready" });
   expect(
