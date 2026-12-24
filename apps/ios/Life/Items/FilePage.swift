@@ -71,23 +71,14 @@ struct FilePresentation: Identifiable {
 extension View {
     /// Files and web previews share one native header, including while loading or retrying.
     func attachmentHeader(_ title: String) -> some View {
-        GeometryReader { frame in
-            ScrollView(.vertical) {
-                self
-                    .frame(width: frame.size.width, height: frame.size.height)
-                    .backgroundExtensionEffect()
-                    .padding(.top, frame.safeAreaInsets.top)
-            }
-            .defaultScrollAnchor(.bottom)
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollIndicators(.hidden)
+        self
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .scrollEdgeEffectStyle(.soft, for: .vertical)
-        }
-        .background(Palette.bg.ignoresSafeArea())
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
-        .toolbar(.hidden, for: .tabBar)
+            .background(Palette.bg.ignoresSafeArea())
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.visible, for: .navigationBar)
+            .toolbar(.hidden, for: .tabBar)
     }
 }
 
@@ -152,6 +143,7 @@ struct FilePage: View {
                         .accessibilityLabel("Share")
                 } else {
                     Button {
+                        // Disabled until the attachment file finishes loading.
                     } label: {
                         Glyph(.share, size: 22)
                     }

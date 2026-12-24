@@ -8,16 +8,11 @@ import {
   AGENT_SERVICE_MAIN_SESSION_STATUS,
   CACHE_OBSERVATIONS,
 } from "../core/paths";
-import {
-  accountLabelOf,
-  type AgentChoices,
-  readAgentChoices,
-} from "./agent-choices";
+import type { AgentChoices } from "./agent-choices";
+import { accountLabelOf, readAgentChoices } from "./agent-choices";
 import { selectionOf } from "./agent-service-read";
-import {
-  readStandingMainState,
-  type StandingMainState,
-} from "./standing-main-read";
+import type { StandingMainState } from "./standing-main-read";
+import { readStandingMainState } from "./standing-main-read";
 
 // Main session status for the phone's session pill (`read_life_conversation`):
 // extracts real context window usage (`providerThread.contextUsage`), active compaction, and prompt cache warmth
@@ -217,6 +212,25 @@ function normalizeModelId(
   return trimmed === "" || trimmed === "default" ? undefined : trimmed;
 }
 
+const DATED_VARIANT_SUFFIX =
+  /^-(?:(?<y1>20\d{2})(?<m1>\d{2})(?<d1>\d{2})|(?<y2>20\d{2})-(?<m2>\d{2})-(?<d2>\d{2}))$/u;
+
+function isDatedVariantSuffix(suffix: string): boolean {
+  const groups = DATED_VARIANT_SUFFIX.exec(suffix)?.groups;
+  if (groups === undefined) {
+    return false;
+  }
+  const year = Number(groups.y1 ?? groups.y2);
+  const month = Number(groups.m1 ?? groups.m2);
+  const day = Number(groups.d1 ?? groups.d2);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
 function modelMatches(
   actual: string | undefined,
   selected: string | undefined
@@ -224,7 +238,11 @@ function modelMatches(
   if (actual === undefined || selected === undefined) {
     return true;
   }
-  return actual === selected || actual.startsWith(`${selected}-`);
+  return (
+    actual === selected ||
+    (actual.startsWith(`${selected}-`) &&
+      isDatedVariantSuffix(actual.slice(selected.length)))
+  );
 }
 
 function toContextUsage(
@@ -890,8 +908,7 @@ export function projectMainSessionForWire(opts: {
       stored.providerInstanceId === undefined ||
       stored.providerInstanceId === effectiveSelection.instanceId);
 
-  const compacting =
-    opts.isTurnRunning && matchesStored && stored.compacting === true;
+  const compacting = opts.isTurnRunning && matchesStored && stored.compacting;
   const context =
     matchesStored && stored.context !== undefined && stored.context !== null
       ? stored.context

@@ -43,6 +43,7 @@ import {
   readSkillIndex,
   readSkillSelections,
   skillContextOf,
+  skillSelectionsForBatch,
 } from "../reads/skill-guidance";
 import { isDerivedRefOf } from "../refs/refs";
 import { begin, readsOf } from "../runs/run";
@@ -904,18 +905,21 @@ export async function observeMatter(
           )
         );
         const prior = new Map(Object.entries(readSkillSelections()));
+        const next = skillSelectionsForBatch(
+          selected,
+          written.applied,
+          written.events,
+          items
+        );
         let changed = false;
         for (const matter of written.applied) {
           if (prior.delete(matter.id)) {
             changed = true;
           }
-          const ids = [...selected].filter((id) =>
-            readSkillDetail(id, [skillContextOf(matter)])
-          );
-          if (ids.length) {
-            prior.set(matter.id, ids);
-            changed = true;
-          }
+        }
+        for (const [id, ids] of next) {
+          prior.set(id, ids);
+          changed = true;
         }
         if (changed) {
           writeJson(

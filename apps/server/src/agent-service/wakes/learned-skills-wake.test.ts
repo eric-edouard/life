@@ -307,7 +307,13 @@ describe("learned skills across observer and full/read-only worker wakes", () =>
         );
       }
       expect(instructionsNow()).toEqual([]);
-      expect(instructionsFor("send", { person: "person:sam" })).toEqual([]);
+      expect(
+        instructionsFor({
+          channels: ["whatsapp"],
+          matter: matter.id,
+          people: ["person:sam"],
+        })
+      ).toEqual([]);
 
       // 3. Owner edits personSkill, disables channelSkill, and deletes hostileSkill's supporting ref.
       await changeLearnedSkill({
@@ -386,5 +392,243 @@ describe("learned skills across observer and full/read-only worker wakes", () =>
     } finally {
       messagingSpy.mockRestore();
     }
+  });
+
+  it("delivers chat-scoped guidance to non-reply matters and isolates distinct chats in a multi-matter batch", async () => {
+    const t = setup();
+    const chatA = "sam@s.whatsapp.net";
+    const chatB = "sam-group@g.us";
+    const chatASkill = learnedSkillIdOf("non-reply-chat-a");
+    const chatBSkill = learnedSkillIdOf("non-reply-chat-b");
+    const sharedSkill = learnedSkillIdOf("shared-whatsapp-batch");
+
+    appendJsonl(LEARNED_SKILLS, LearnedSkillEvent, [
+      {
+        at: AT,
+        description: "Direct Sam chat checklist",
+        id: chatASkill,
+        kind: "learned",
+        madeBy,
+        reason: "Direct chat edits",
+        refs: ["dec_111111111111"],
+        schemaVersion: 1,
+        scope: { channel: "whatsapp", chat: chatA, person: "person:sam" },
+        sources: ["whatsapp"],
+        text: "Include the invoice number in direct chat replies to Sam.",
+      },
+      {
+        at: AT,
+        description: "Sam group chat checklist",
+        id: chatBSkill,
+        kind: "learned",
+        madeBy,
+        reason: "Group chat edits",
+        refs: ["dec_222222222222"],
+        schemaVersion: 1,
+        scope: { channel: "whatsapp", chat: chatB },
+        sources: ["whatsapp"],
+        text: "Summarize venue details in one bullet for the group.",
+      },
+      {
+        at: AT,
+        description: "Ambiguous WhatsApp tone",
+        id: sharedSkill,
+        kind: "learned",
+        madeBy,
+        reason: "Channel edits",
+        refs: ["dec_333333333333"],
+        schemaVersion: 1,
+        scope: { channel: "whatsapp" },
+        sources: ["whatsapp"],
+        text: "Shared WhatsApp guidance that must not bleed across multi-matter batches.",
+      },
+    ]);
+
+    const itemA: MatterBatchItem = {
+      at: "2026-12-20T09:30:00.000Z",
+      channel: "whatsapp",
+      chat: chatA,
+      people: ["person:sam"],
+      ref: `msg:whatsapp|whatsapp:${chatA}/10`,
+      text: "09:30 Sam: Can you pay invoice 77 by Friday?",
+    };
+    const itemB: MatterBatchItem = {
+      at: "2026-12-20T09:32:00.000Z",
+      channel: "whatsapp",
+      chat: chatB,
+      people: ["person:sam"],
+      ref: `msg:whatsapp|whatsapp:${chatB}/20`,
+      text: "09:32 Sam: Please confirm the venue booking.",
+    };
+
+    const observed = await observeMatter(
+      { items: [itemA, itemB], matters: [] },
+      {
+        ask: (_payload, round) =>
+          round === 1
+            ? Promise.resolve({
+                need: [
+                  { id: chatASkill, kind: "skill" },
+                  { id: chatBSkill, kind: "skill" },
+                  { id: sharedSkill, kind: "skill" },
+                ],
+              })
+            : Promise.resolve({
+                actions: [
+                  {
+                    action: "open",
+                    benefit: "Avoid fee",
+                    delayCost: "Late fee",
+                    delivery: "offer",
+                    evidence: "strong",
+                    goal: "Pay invoice 77",
+                    impact: "high",
+                    matterKey: "invoice-77",
+                    nextStep: { kind: "do", text: "Pay invoice 77" },
+                    people: ["person:sam"],
+                    sources: [
+                      {
+                        at: itemA.at,
+                        channel: "whatsapp",
+                        quote: "Can you pay invoice 77 by Friday?",
+                        ref: itemA.ref,
+                      },
+                    ],
+                    steps: [
+                      {
+                        kind: "to_do",
+                        ref: itemA.ref,
+                        text: "Pay invoice 77",
+                      },
+                    ],
+                    title: "Pay invoice 77",
+                  },
+                  {
+                    action: "open",
+                    benefit: "Hold venue",
+                    delayCost: "Lose venue",
+                    delivery: "offer",
+                    evidence: "strong",
+                    goal: "Confirm venue booking",
+                    impact: "medium",
+                    matterKey: "venue-booking",
+                    nextStep: { kind: "do", text: "Confirm venue booking" },
+                    people: ["person:sam"],
+                    sources: [
+                      {
+                        at: itemB.at,
+                        channel: "whatsapp",
+                        quote: "Please confirm the venue booking.",
+                        ref: itemB.ref,
+                      },
+                    ],
+                    steps: [
+                      {
+                        kind: "to_do",
+                        ref: itemB.ref,
+                        text: "Confirm venue booking",
+                      },
+                    ],
+                    title: "Confirm venue booking",
+                  },
+                ],
+              }),
+        now: new Date("2026-12-20T09:35:00.000Z"),
+        readers: stubReaders(),
+      }
+    );
+
+    expect(observed.rejected).toEqual([]);
+    const matterA = observed.applied.find((m) => m.matterKey === "invoice-77");
+    const matterB = observed.applied.find(
+      (m) => m.matterKey === "venue-booking"
+    );
+    if (!(matterA && matterB)) {
+      throw new Error("Expected both non-reply matters");
+    }
+
+    expect(readSkillSelections()[matterA.id]).toEqual([chatASkill]);
+    expect(readSkillSelections()[matterB.id]).toEqual([chatBSkill]);
+
+    seedMatterEvents([
+      {
+        at: itemA.at,
+        goal: matterA.goal,
+        id: matterA.id,
+        impact: "high",
+        matterKey: matterA.matterKey,
+        origin: "inferred",
+        people: ["person:sam"],
+        primary: {
+          at: itemA.at,
+          channel: "whatsapp",
+          ref: itemA.ref,
+        },
+        steps: [],
+        title: matterA.title,
+      },
+      {
+        at: itemB.at,
+        goal: matterB.goal,
+        id: matterB.id,
+        impact: "medium",
+        matterKey: matterB.matterKey,
+        origin: "inferred",
+        people: ["person:sam"],
+        primary: {
+          at: itemB.at,
+          channel: "whatsapp",
+          ref: itemB.ref,
+        },
+        steps: [],
+        title: matterB.title,
+      },
+    ]);
+
+    const workerA = register(t.agentService, {
+      brief: "Invoice worker",
+      runtime: "fake",
+    });
+    const workerB = register(t.agentService, {
+      brief: "Venue worker",
+      runtime: "fake",
+    });
+    seeding(t.agentService.db).run(
+      "update assignment set wait_until = ? where agent_id in (?, ?)",
+      [LATER, workerA, workerB]
+    );
+
+    openAssignment(t.agentService, workerA, {
+      matter: matterA.id,
+      openedBy: "owner",
+    });
+    openAssignment(t.agentService, workerB, {
+      matter: matterB.id,
+      openedBy: "owner",
+    });
+
+    await wakeDue(t.agentService);
+    expect(t.fake.said).toHaveLength(2);
+    const turnA = t.fake.said.find((s) => s.ref.startsWith(`${workerA}-`));
+    const turnB = t.fake.said.find((s) => s.ref.startsWith(`${workerB}-`));
+    expect(turnA?.message).toContain(
+      "Include the invoice number in direct chat replies to Sam."
+    );
+    expect(turnA?.message).not.toContain(
+      "Summarize venue details in one bullet for the group."
+    );
+    expect(turnA?.message).not.toContain(
+      "Shared WhatsApp guidance that must not bleed"
+    );
+
+    expect(turnB?.message).toContain(
+      "Summarize venue details in one bullet for the group."
+    );
+    expect(turnB?.message).not.toContain(
+      "Include the invoice number in direct chat replies to Sam."
+    );
+    expect(turnB?.message).not.toContain(
+      "Shared WhatsApp guidance that must not bleed"
+    );
   });
 });

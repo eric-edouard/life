@@ -99,9 +99,16 @@ struct PreferencesPage: View {
     }
 
     private func skillRow(_ skill: InstructionsView.LearnedSkill) -> some View {
-        SettingsRowButton(
+        let detail: String =
+            switch skill.status {
+            case .active: "On"
+            case .disabled: "Off"
+            case .removed: "Removed"
+            case .unknown: "Unknown"
+            }
+        return SettingsRowButton(
             title: skill.description,
-            detail: skill.status == .active ? "On" : skill.status == .disabled ? "Off" : "Removed",
+            detail: detail,
             id: "settings.skill." + skill.id
         ) { source in
             door.openSettings(.learnedSkill(skill.id), zoom: .from(source))

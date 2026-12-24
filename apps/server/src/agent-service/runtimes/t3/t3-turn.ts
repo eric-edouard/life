@@ -1,12 +1,14 @@
 import { rmSync } from "node:fs";
 
+import type {
+  MainSessionProjectionInput,
+  StoredMainSessionStatus,
+} from "../../../agent-service-reads/main-session-status";
 import {
   extractMainSessionSnapshot,
-  type MainSessionProjectionInput,
   readCacheObservations,
   readMainSessionStatus,
   sameSessionStatusForTurnStart,
-  type StoredMainSessionStatus,
 } from "../../../agent-service-reads/main-session-status";
 import { agentToolUrlsOf } from "../../../core/agent-tool-wire";
 import { clock } from "../../../core/clock";
@@ -54,6 +56,12 @@ const nextRevision = () => {
   lastRevision = Math.max(lastRevision + 1, clock().getTime());
   return lastRevision;
 };
+
+/** Monotonic main-session turn counter so a late post-turn refresh never overwrites a newer main-session turn's status. */
+let mainSessionStatusSeq = 0;
+
+const latestRunIdOf = (runs: Iterable<T3Run>) =>
+  [...runs].toSorted((a, b) => a.ordinal - b.ordinal).at(-1)?.id;
 
 /** Subset of `T3RuntimeDeps` needed while executing a single turn. */
 export interface T3TurnDeps {
@@ -416,7 +424,9 @@ export async function runT3Turn(
   // The runtime has awaited the previous unload (including its delayed snapshot).
   // Preserve trustworthy same-session context while clearing prior-turn cache; drop stale state across resets/switches.
   let lastTrustedStatus: StoredMainSessionStatus | null = null;
+  let mainStatusSeq = 0;
   if (agent.isMainSession === true) {
+    mainStatusSeq = ++mainSessionStatusSeq;
     try {
       const preserved = sameSessionStatusForTurnStart(readMainSessionStatus(), {
         isNew,
@@ -668,32 +678,39 @@ export async function runT3Turn(
   const liveProviderTurns = new Map<string, T3ProviderTurn>();
   const liveRuns = new Map<string, T3Run>();
   const liveTurnItems = new Map<string, T3TurnItem>();
-  const completedRunIds = new Set<string>();
   let lastLiveDigest: string | undefined;
 
   const persistMainStatus = (
     projection: MainSessionProjectionInput,
     opts: {
+      allowCache?: boolean;
       completed?: ReadonlySet<string>;
       dedupe?: boolean;
       working?: boolean;
     } = {}
   ) => {
-    if (agent.isMainSession !== true) {
+    if (
+      agent.isMainSession !== true ||
+      mainStatusSeq !== mainSessionStatusSeq
+    ) {
       return;
     }
     try {
-      const snapshot = extractMainSessionSnapshot(
+      const extracted = extractMainSessionSnapshot(
         threadId,
         projection,
         modelSelection,
         {
           ...(opts.completed ? { completedRunIds: opts.completed } : {}),
-          ...(opts.working ? { flags: { working: true } } : {}),
+          ...(opts.working === true ? { flags: { working: true } } : {}),
           localObservations: readCacheObservations(),
           previous: lastTrustedStatus,
         }
       );
+      const snapshot: StoredMainSessionStatus =
+        opts.allowCache === false && opts.working !== true
+          ? { ...extracted, cache: { state: "unknown" }, compacting: false }
+          : extracted;
       lastTrustedStatus = snapshot;
       const digest = JSON.stringify({ ...snapshot, updatedAt: "" });
       if (opts.dedupe === true && digest === lastLiveDigest) {
@@ -723,17 +740,45 @@ export async function runT3Turn(
     begun.reject(
       new Error(end.why ?? "the run ended before its model answered")
     );
+    const turnRunIds = new Set(followers.flatMap((f) => f.runId ?? []));
     const completedRunId = followers.at(-1)?.runId;
-    if (end.ok && completedRunId !== undefined) {
-      completedRunIds.add(completedRunId);
-    }
-    const settledCompleted = end.ok ? completedRunIds : undefined;
+    const settledCompleted =
+      end.ok && completedRunId !== undefined
+        ? new Set([completedRunId])
+        : undefined;
     // Persist synchronously before `ended.resolve` so the very next read after a turn finishes sees fresh context and cache.
-    if (
-      agent.isMainSession === true &&
-      (liveRuns.size > 0 || liveProviderThreads.size > 0)
-    ) {
-      persistMainStatus(liveProjectionOf(), { completed: settledCompleted });
+    // Never re-credit a prior turn's warm cache when this turn failed or ended without its own latest completed run.
+    if (agent.isMainSession === true) {
+      if (liveRuns.size > 0 || liveProviderThreads.size > 0) {
+        const allowCache =
+          settledCompleted !== undefined &&
+          latestRunIdOf(liveRuns.values()) === completedRunId;
+        persistMainStatus(liveProjectionOf(), {
+          allowCache,
+          completed: settledCompleted,
+        });
+      } else if (
+        lastTrustedStatus !== null &&
+        mainStatusSeq === mainSessionStatusSeq &&
+        (lastTrustedStatus.cache?.state === "working" ||
+          lastTrustedStatus.compacting)
+      ) {
+        try {
+          const settled: StoredMainSessionStatus = {
+            ...lastTrustedStatus,
+            cache: { state: "unknown" },
+            compacting: false,
+            updatedAt: clock().toISOString(),
+          };
+          lastTrustedStatus = settled;
+          writePrivate(
+            AGENT_SERVICE_MAIN_SESSION_STATUS,
+            JSON.stringify(settled)
+          );
+        } catch (error) {
+          observed("mainSessionStatus")(error);
+        }
+      }
     }
     // Only completed non-continuation main-session turns wait briefly for T3's prompt suggestion;
     // continuation runs emit no Claude suggestion and non-main turns never sample (patch 0010).
@@ -764,6 +809,10 @@ export async function runT3Turn(
       waitMs: deps.promptSuggestionWaitMs ?? 5000,
     });
     const persistProjection = (projection: T3Projection) => {
+      const runs = t3RowsOf(T3Run, projection.runs);
+      const allowCache =
+        settledCompleted !== undefined &&
+        latestRunIdOf(runs) === completedRunId;
       persistMainStatus(
         {
           providerThreads: t3RowsOf(
@@ -771,14 +820,14 @@ export async function runT3Turn(
             projection.providerThreads
           ),
           providerTurns: t3RowsOf(T3ProviderTurn, projection.providerTurns),
-          runs: t3RowsOf(T3Run, projection.runs),
+          runs,
           turnItems: t3RowsOf(T3TurnItem, projection.turnItems),
         },
-        { completed: settledCompleted }
+        { allowCache, completed: settledCompleted }
       );
     };
-    /** Whether the ended turn left nothing in its session that acts by itself. */
-    const isLeftQuiet = async () => {
+    /** Returns the quiet post-turn projection when nothing in the session can act by itself, else undefined. */
+    const readQuietProjection = async (): Promise<T3Projection | undefined> => {
       const late = Promise.withResolvers<never>();
       // His next ask waits for this: never the client's own minute.
       const limit = setTimeout(
@@ -790,10 +839,7 @@ export async function runT3Turn(
           r.client.projection(threadId),
           late.promise,
         ]);
-        const why = whyNotKeptWarm(
-          projection,
-          new Set(followers.flatMap((f) => f.runId ?? []))
-        );
+        const why = whyNotKeptWarm(projection, turnRunIds);
         if (why !== undefined) {
           log("agent-service.runtime", {
             runtime: "t3",
@@ -801,12 +847,12 @@ export async function runT3Turn(
             what: "t3.not_kept_warm",
             why,
           });
+          return undefined;
         }
-        if (why === undefined) persistProjection(projection);
-        return why === undefined;
+        return projection;
       } catch (error) {
         observed("warm session read")(error);
-        return false;
+        return undefined;
       } finally {
         clearTimeout(limit);
       }
@@ -830,7 +876,7 @@ export async function runT3Turn(
         const isClean = () =>
           agent.isMainSession === true &&
           agent.power === "full" &&
-          end.ok === true &&
+          end.ok &&
           !isStopping &&
           stopOk &&
           quiescence.inFlightAtDisarm === 0 &&
@@ -839,12 +885,16 @@ export async function runT3Turn(
           !ctx.dirtyThreads.has(threadId);
         // Read last, once the stop and the suggestion's wait are over: T3 only accepted the stop, its projection says
         // what is still under way. A read that fails keeps nothing.
+        const quietProjection =
+          completedRunId !== undefined && isClean()
+            ? await readQuietProjection()
+            : undefined;
         if (
           completedRunId !== undefined &&
-          isClean() &&
-          (await isLeftQuiet()) &&
+          quietProjection !== undefined &&
           isClean()
         ) {
+          persistProjection(quietProjection);
           ctx.lastKnownRuns.set(threadId, completedRunId);
           return;
         }
@@ -1063,7 +1113,6 @@ export async function runT3Turn(
           }
           for (const run of t3RowsOf(T3Run, item.projection.runs)) {
             liveRuns.set(run.id, run);
-            if (run.status === "completed") completedRunIds.add(run.id);
           }
           for (const ti of t3RowsOf(T3TurnItem, item.projection.turnItems)) {
             liveTurnItems.set(ti.id, ti);
@@ -1076,9 +1125,6 @@ export async function runT3Turn(
           const e = item.event;
           if (e.type === "run.updated") {
             liveRuns.set(e.payload.id, e.payload);
-            if (e.payload.status === "completed") {
-              completedRunIds.add(e.payload.id);
-            }
           } else if (e.type === "provider-thread.updated") {
             liveProviderThreads.set(e.payload.id, e.payload);
             persistMainStatus(liveProjectionOf(), {

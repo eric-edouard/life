@@ -126,6 +126,14 @@ Before approaching, reconcile the latest conversation, work by others, owner edi
 
 Use existing delivery levels and user quiet settings. Update a visible destination inline, use at most one foreground notice elsewhere, and send a background notification only when the interruption is warranted. Open the decision itself when tapped. Refresh before accepting any action. Suppress stale, hidden and duplicate previews, clear delivered notices on withdrawal or resolution and recompute badges from the same visible work. Swiping away a system notification alone never closes a task. Preserve notification privacy, pairing and device authorization.
 
+### Dismiss one appearance
+
+Dismiss quiets an independent “From Life” arrival on this phone. Offer Undo for five seconds. Keep the decision accessible when the owner asks for it, follows a link or opens the conversation. Leave the underlying work, notification preferences and approval state untouched.
+
+The same draft can acquire new evidence without changing its approval version. Compare the decision and the evidence shown to the owner, including context, quoted statements, subsequent events and required details. A changed destination or new evidence can bring the decision back. Refreshes, relative times and cosmetic changes cannot. Keep the approval version separate and use it unchanged when acting. Keep dismissal state local to the pairing and store no evidence text on disk.
+
+Verify with a dismissed draft, an unchanged refresh, a context-only update, a replacement draft and an explicit review. Undo must never revive superseded controls. Switching pairings must never carry a dismissal across.
+
 ## Implementation and exit tests
 
 Begin with step 5 and the intelligence cases above. Continue steps 1–2 against the resulting decisions. Step 6 depends on reconciled work and reusable controls. Apply step 7 throughout.

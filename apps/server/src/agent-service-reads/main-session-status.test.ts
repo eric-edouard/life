@@ -14,6 +14,13 @@ import {
 
 const BASE_TIME = Date.parse("2026-12-24T12:00:00.000Z");
 
+function must<T>(value: T | undefined, label: string): T {
+  if (value === undefined) {
+    throw new Error(`missing ${label}`);
+  }
+  return value;
+}
+
 function syntheticProjection(
   overrides: Partial<MainSessionProjectionInput> = {}
 ): MainSessionProjectionInput {
@@ -352,6 +359,7 @@ describe("extractMainSessionSnapshot and wire projection", () => {
     expect(withContext.compacting).toBe(false);
 
     // Newer live providerTurn.tokenUsage supersedes older providerThread.contextUsage (e.g. Codex run 14 vs run 13).
+    const baseTurn = must(syntheticProjection().providerTurns[0], "turn");
     const newerTurnUsage = extractMainSessionSnapshot(
       "thr_1",
       syntheticProjection({
@@ -367,7 +375,7 @@ describe("extractMainSessionSnapshot and wire projection", () => {
         ],
         providerTurns: [
           {
-            ...syntheticProjection().providerTurns[0]!,
+            ...baseTurn,
             tokenUsage: {
               maxTokens: 258_400,
               updatedAt: "2026-12-24T11:58:00.000Z",
@@ -399,7 +407,7 @@ describe("extractMainSessionSnapshot and wire projection", () => {
         ],
         providerTurns: [
           {
-            ...syntheticProjection().providerTurns[0]!,
+            ...baseTurn,
             tokenUsage: undefined,
           },
         ],
@@ -412,6 +420,8 @@ describe("extractMainSessionSnapshot and wire projection", () => {
 
   test("native compaction updates context from afterTokenCount or clears stale pre-compaction usage until post-compaction usage arrives", () => {
     const base = syntheticProjection();
+    const firstTurn = must(base.providerTurns[0], "turn");
+    const firstTokenUsage = must(firstTurn.tokenUsage, "tokenUsage");
     const sel = { instanceId: "claude", model: "claude-opus-4-7" };
     const prev = extractMainSessionSnapshot("thr_1", base, sel, {
       now: new Date(BASE_TIME),
@@ -423,9 +433,9 @@ describe("extractMainSessionSnapshot and wire projection", () => {
       syntheticProjection({
         providerTurns: [
           {
-            ...base.providerTurns[0]!,
+            ...firstTurn,
             tokenUsage: {
-              ...base.providerTurns[0]!.tokenUsage!,
+              ...firstTokenUsage,
               maxTokens: 200_000,
               updatedAt: "2026-12-24T11:58:00.000Z",
               usedTokens: 180_000,
@@ -458,9 +468,9 @@ describe("extractMainSessionSnapshot and wire projection", () => {
       syntheticProjection({
         providerTurns: [
           {
-            ...base.providerTurns[0]!,
+            ...firstTurn,
             tokenUsage: {
-              ...base.providerTurns[0]!.tokenUsage!,
+              ...firstTokenUsage,
               updatedAt: "2026-12-24T11:58:00.000Z",
               usedTokens: 180_000,
             },
@@ -488,9 +498,9 @@ describe("extractMainSessionSnapshot and wire projection", () => {
       syntheticProjection({
         providerTurns: [
           {
-            ...base.providerTurns[0]!,
+            ...firstTurn,
             tokenUsage: {
-              ...base.providerTurns[0]!.tokenUsage!,
+              ...firstTokenUsage,
               maxTokens: 200_000,
               updatedAt: "2026-12-24T11:59:05.000Z",
               usedTokens: 28_500,
@@ -520,6 +530,8 @@ describe("extractMainSessionSnapshot and wire projection", () => {
 
   test("preserves trustworthy same-session context across turn start and intermittent missing usage, but clears on reset or switch", () => {
     const base = syntheticProjection();
+    const firstTurn = must(base.providerTurns[0], "turn");
+    const firstRun = must(base.runs[0], "run");
     const sel = { instanceId: "claude", model: "claude-opus-4-7" };
     const prev = extractMainSessionSnapshot("thr_1", base, sel, {
       now: new Date(BASE_TIME),
@@ -575,7 +587,7 @@ describe("extractMainSessionSnapshot and wire projection", () => {
             status: "idle",
           },
         ],
-        providerTurns: [{ ...base.providerTurns[0]!, tokenUsage: undefined }],
+        providerTurns: [{ ...firstTurn, tokenUsage: undefined }],
       }),
       sel,
       { now: new Date(BASE_TIME), previous: prev }
@@ -597,12 +609,12 @@ describe("extractMainSessionSnapshot and wire projection", () => {
         ],
         providerTurns: [
           {
-            ...base.providerTurns[0]!,
+            ...firstTurn,
             providerThreadId: "pth_2",
             tokenUsage: undefined,
           },
         ],
-        runs: [{ ...base.runs[0]!, providerThreadId: "pth_2" }],
+        runs: [{ ...firstRun, providerThreadId: "pth_2" }],
       }),
       sel,
       { now: new Date(BASE_TIME), previous: prev }
@@ -611,8 +623,9 @@ describe("extractMainSessionSnapshot and wire projection", () => {
   });
 
   test("post-turn thread.stop marking a completed run interrupted preserves cache warmth only for confirmed completed runs", () => {
+    const baseRun = must(syntheticProjection().runs[0], "run");
     const base = syntheticProjection({
-      runs: [{ ...syntheticProjection().runs[0]!, status: "interrupted" }],
+      runs: [{ ...baseRun, status: "interrupted" }],
     });
     const sel = { instanceId: "claude", model: "claude-opus-4-7" };
 
@@ -771,5 +784,100 @@ describe("extractMainSessionSnapshot and wire projection", () => {
     });
     expect(freshSession?.context).toBeUndefined();
     expect(freshSession?.cache?.state).toBe("unknown");
+  });
+
+  test("modelMatches rejects sibling variants like gpt-5-mini vs gpt-5 while allowing real dated variants", () => {
+    const base = syntheticProjection();
+    const firstTurn = must(base.providerTurns[0], "turn");
+    const firstRun = must(base.runs[0], "run");
+    const projectionWithModel = (model: string, runModel = model) =>
+      syntheticProjection({
+        providerTurns: [{ ...firstTurn, model }],
+        runs: [
+          {
+            ...firstRun,
+            modelSelection: { model: runModel, provider: "claude" },
+          },
+        ],
+      });
+
+    // Real dated variants match their undated base model (both YYYYMMDD and YYYY-MM-DD).
+    for (const [actual, selected] of [
+      ["claude-opus-4-7-20260115", "claude-opus-4-7"],
+      ["gpt-5-2025-08-07", "gpt-5"],
+      ["gpt-5-mini-2025-08-07", "gpt-5-mini"],
+    ] as const) {
+      const proj = projectionWithModel(actual, selected);
+      expect(
+        evaluateCacheSnapshot(
+          proj,
+          proj.providerThreads[0],
+          proj.runs[0],
+          { instanceId: "claude", model: selected },
+          BASE_TIME
+        )?.state
+      ).toBe("warm");
+
+      const stored = extractMainSessionSnapshot(
+        "thr_1",
+        projectionWithModel(actual, actual),
+        { instanceId: "claude", model: actual },
+        { now: new Date(BASE_TIME) }
+      );
+      expect(
+        sameSessionStatusForTurnStart(stored, {
+          modelSelection: { instanceId: "claude", model: selected },
+          threadId: "thr_1",
+        })?.context
+      ).toEqual(stored.context);
+    }
+
+    // Distinct model tiers/suffixes and invalid or differing dates never match.
+    for (const [actual, selected] of [
+      ["gpt-5-mini", "gpt-5"],
+      ["gpt-5-mini-2025-08-07", "gpt-5"],
+      ["gpt-5-codex", "gpt-5"],
+      ["gpt-5-2025-02-30", "gpt-5"],
+      ["claude-opus-4-7-20260115", "claude-opus-4-7-20260201"],
+    ] as const) {
+      const proj = projectionWithModel(actual, actual);
+      expect(
+        evaluateCacheSnapshot(
+          proj,
+          proj.providerThreads[0],
+          proj.runs[0],
+          { instanceId: "claude", model: selected },
+          BASE_TIME
+        )
+      ).toBeNull();
+
+      const stored = extractMainSessionSnapshot(
+        "thr_1",
+        proj,
+        { instanceId: "claude", model: actual },
+        { now: new Date(BASE_TIME) }
+      );
+      expect(
+        sameSessionStatusForTurnStart(stored, {
+          modelSelection: { instanceId: "claude", model: selected },
+          threadId: "thr_1",
+        })
+      ).toBeNull();
+      const wire = projectMainSessionForWire({
+        desired: { instanceId: "claude", model: selected },
+        isTurnRunning: false,
+        now: new Date(BASE_TIME),
+        sessionId: "thr_1",
+        standing: {
+          effectiveSelection: { instanceId: "claude", model: selected },
+          isHandOver: false,
+          runtime: "claude",
+          status: "active",
+        },
+        stored,
+      });
+      expect(wire?.context).toBeUndefined();
+      expect(wire?.cache?.state).toBe("unknown");
+    }
   });
 });

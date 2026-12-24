@@ -1,18 +1,30 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
+import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
-import { setSettings } from "../../core/settings";
+import { setSettings, settings } from "../../core/settings";
 import * as models from "../../models/llm";
 import { Correction } from "../../records/correction";
 import {
   LearnedSkillEvent as LearnedSkillEventSchema,
   learnedSkillIdOf,
 } from "../../records/learned-skill";
+import { matterIdOf } from "../../records/matter-event";
+import { Observation } from "../../records/observation";
+import type { SourceEvent } from "../../records/source";
+import { Unit } from "../../records/unit";
+import { buildIndex } from "../../test-data/build-index";
 import { madeBy } from "../../test-data/record-fixtures";
+import { writePassages } from "../../test-data/write-passages";
+import { readCorrections } from "../corrections/corrections";
+import { deleteFromMemory } from "../delete-from-memory";
 import { INSTRUCTIONS, OwnerInstruction } from "../matters/instructions";
+import { MATTER_INDEX } from "../matters/matter-index";
+import { appendMatterEvent } from "../matters/matter-writer";
 import {
   OWNER_REQUESTS_VERSION,
   SubmittedRequestEvent,
@@ -23,14 +35,22 @@ import {
 } from "../reads/learned-skills";
 import {
   CORRECTIONS,
+  EPISODES,
   INDEX,
   LEARNED_SKILLS,
   LEARNED_SKILLS_STATE,
+  MATTER_LOG,
+  OBSERVATIONS,
   OWNER_REQUESTS,
+  PASSAGES,
+  UNITS,
 } from "../store/memory-paths";
+import { SOURCES } from "../units/sources";
+import { dayUnitId } from "../units/unit-ids";
 import { learnSkills } from "./learn-skills-writer";
 
 const NOW = new Date("2026-12-24T05:00:00.000Z");
+const NO_ADD_ON_SHOWN = { addOnShownDerivedOf: () => Promise.resolve([]) };
 
 const cleanup = () => {
   for (const path of [
@@ -40,8 +60,14 @@ const cleanup = () => {
     INDEX,
     CORRECTIONS,
     INSTRUCTIONS,
+    MATTER_LOG,
+    MATTER_INDEX,
+    PASSAGES,
+    OBSERVATIONS,
+    UNITS,
+    EPISODES,
   ]) {
-    rmSync(path, { force: true });
+    rmSync(path, { force: true, recursive: true });
   }
   setSettings({ memory: { hiddenSources: [] } });
 };
@@ -54,21 +80,33 @@ const appendHandEditedCard = (
   editedAt: string,
   originalText: string,
   editedText: string,
-  channel: "gmail" | "whatsapp" = "whatsapp"
+  channel: "gmail" | "whatsapp" = "whatsapp",
+  extra: {
+    context?: string;
+    matter?: string;
+    onMessage?: string;
+    subject?: string;
+  } = {}
 ) => {
   appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
     {
       asker: "assistant",
       at: askedAt,
+      context: extra.context ?? "",
       deadline: "2026-12-25T12:00:00.000Z",
       draft: {
         channel,
         chat: "sam@s.whatsapp.net",
+        ...(extra.onMessage !== undefined
+          ? { onMessage: extra.onMessage }
+          : {}),
         text: originalText,
         to: "Sam",
       },
       id,
       kind: "asked",
+      links: [],
+      ...(extra.matter !== undefined ? { matter: extra.matter } : {}),
       onSilence: null,
       options: [
         { id: "send", label: "Send", outgoing: true },
@@ -77,6 +115,7 @@ const appendHandEditedCard = (
       question: "Send this reply to Sam?",
       recommended: "send",
       schemaVersion: OWNER_REQUESTS_VERSION,
+      ...(extra.subject !== undefined ? { subject: extra.subject } : {}),
       title: "Reply to Sam",
     },
     {
@@ -85,6 +124,9 @@ const appendHandEditedCard = (
       draft: {
         channel,
         chat: "sam@s.whatsapp.net",
+        ...(extra.onMessage !== undefined
+          ? { onMessage: extra.onMessage }
+          : {}),
         text: editedText,
         to: "Sam",
       },
@@ -125,23 +167,19 @@ test("captures original vs hand-edited draft delta, deduplicates repeats, and ne
     "Thursday at 3pm works."
   );
 
-  let seenInput: unknown;
-  const ask = spyOn(models, "askOnce").mockImplementation((call) => {
-    seenInput = call.input;
-    return Promise.resolve({
-      learn: [
-        {
-          description:
-            "Keep scheduling drafts to Sam short with one concrete time.",
-          reason: "Avery shortened a multi-option draft to Sam into one line.",
-          refs: ["dec_111111111111", "dec_hallucinated"],
-          scope: { channel: "whatsapp", person: "person:sam" },
-          text: "Propose one concrete time in one short line.",
-        },
-      ],
-      retire: [],
-      update: [],
-    });
+  const ask = spyOn(models, "askOnce").mockResolvedValue({
+    learn: [
+      {
+        description:
+          "Keep scheduling drafts to Sam short with one concrete time.",
+        reason: "Avery shortened a multi-option draft to Sam into one line.",
+        refs: ["dec_111111111111", "dec_hallucinated"],
+        scope: { channel: "whatsapp", person: "person:sam" },
+        text: "Propose one concrete time in one short line.",
+      },
+    ],
+    retire: [],
+    update: [],
   });
 
   try {
@@ -158,6 +196,11 @@ test("captures original vs hand-edited draft delta, deduplicates repeats, and ne
     });
 
     // Verify original vs hand-edited draft delta was passed to the model.
+    const firstCall = ask.mock.calls[0]?.[0];
+    const seenInput =
+      firstCall !== undefined && "input" in firstCall
+        ? firstCall.input
+        : undefined;
     const feedback = z
       .object({
         feedback: z.array(
@@ -216,15 +259,8 @@ test("bounds initial lookback (no historical backfill) and retries on failure wi
     "Recent edit"
   );
 
-  let seenRefs: string[] = [];
   const ask = spyOn(models, "askOnce")
-    .mockImplementationOnce((call) => {
-      seenRefs = z
-        .object({ feedback: z.array(z.object({ ref: z.string() })) })
-        .parse(call.input)
-        .feedback.map((f) => f.ref);
-      return Promise.reject(new Error("provider transient failure"));
-    })
+    .mockRejectedValueOnce(new Error("provider transient failure"))
     .mockResolvedValueOnce({
       learn: [
         {
@@ -242,6 +278,15 @@ test("bounds initial lookback (no historical backfill) and retries on failure wi
     await expect(learnSkills({ now: NOW })).rejects.toThrow(
       "provider transient failure"
     );
+    const failedCall = ask.mock.calls[0]?.[0];
+    const seenRefs = z
+      .object({ feedback: z.array(z.object({ ref: z.string() })) })
+      .parse(
+        failedCall !== undefined && "input" in failedCall
+          ? failedCall.input
+          : undefined
+      )
+      .feedback.map((f) => f.ref);
     expect(seenRefs).toEqual(["dec_222222222222"]);
     // Cursor was not written on failure, so next run retries and succeeds.
     expect(existsSync(LEARNED_SKILLS_STATE)).toBe(false);
@@ -498,6 +543,483 @@ test("learned updates never weaken scope or drop provenance, reject scope retarg
       scope: { channel: "whatsapp", person: "person:sam" },
       text: "Mention timezone.",
     });
+  } finally {
+    ask.mockRestore();
+  }
+});
+
+const seedWhatsappCascadeWorld = (opts: {
+  cardId: string;
+  day: string;
+  msgId: string;
+  obsId: string;
+  text: string;
+}) => {
+  const { cardId, day, msgId, obsId, text } = opts;
+  const firstEvent: SourceEvent = {
+    at: `${day}T10:00:00.000Z`,
+    chat: "sam@s.whatsapp.net",
+    fromMe: false,
+    id: msgId,
+    sender: "sam",
+    source: "whatsapp",
+    text,
+  };
+  const events: SourceEvent[] = [firstEvent];
+  const unitId = dayUnitId(firstEvent);
+  const unit: Unit = {
+    date: day,
+    end: `${day}T10:00:00.000Z`,
+    hash: "a".repeat(16),
+    id: unitId,
+    key: "sam@s.whatsapp.net",
+    people: ["owner"],
+    refs: [msgId],
+    schemaVersion: 1,
+    source: "whatsapp",
+    start: `${day}T10:00:00.000Z`,
+    stats: { chars: text.length, fromMe: 0, items: 1 },
+    title: "Sam",
+  };
+  const obs: Observation = {
+    area: "home",
+    at: `${day}T10:00:00.000Z`,
+    confidence: 0.95,
+    date: day,
+    id: obsId,
+    importance: 3,
+    madeBy: {
+      engine: "claude",
+      model: "test",
+      prompt: "p",
+      run: "2026-12-23T10-05-00Z",
+      unitHash: unit.hash,
+    },
+    quote: text,
+    schemaVersion: 1,
+    source: { channel: "whatsapp", ref: msgId },
+    speaker: "person:sam",
+    subjects: ["person:sam"],
+    text: "Sam asked to confirm the slot.",
+    type: "to_do",
+    tz: "UTC",
+    unit: unitId,
+    validFrom: day,
+    validTo: null,
+    when: null,
+  };
+  const msgRef = `msg:whatsapp|${msgId}`;
+  const matterId = matterIdOf(`reply:${msgId}`, msgRef);
+
+  appendJsonl(join(UNITS, `${day}.jsonl`), Unit, [unit]);
+  appendJsonl(join(OBSERVATIONS, `${day}.jsonl`), Observation, [obs]);
+  mkdirSync(dirname(INDEX), { recursive: true });
+  buildIndex(
+    [obs],
+    INDEX,
+    {
+      corrections: [],
+      live: new Set([unitId]),
+      retired: new Map(),
+      standing: new Map(),
+    },
+    [{ unit }]
+  );
+  writePassages(
+    events,
+    { from: day, to: day },
+    [],
+    { whatsapp: () => events },
+    PASSAGES
+  );
+  const opened = appendMatterEvent(
+    {
+      at: `${day}T10:05:00.000Z`,
+      by: "model",
+      goal: "Reply to Sam about Thursday",
+      kind: "opened",
+      matterId,
+      matterKey: `reply:${msgId}`,
+      origin: "inferred",
+      people: ["person:sam"],
+      primary: {
+        at: `${day}T10:00:00.000Z`,
+        channel: "whatsapp",
+        quote: text,
+        ref: msgRef,
+      },
+      projects: [],
+    },
+    {
+      evidence: new Map([[msgRef, { at: `${day}T10:00:00.000Z`, text }]]),
+      file: MATTER_LOG,
+    }
+  );
+  if (!opened.event) {
+    throw new Error(`failed to open matter: ${opened.refused}`);
+  }
+  const noted = appendMatterEvent(
+    {
+      at: `${day}T10:15:00.000Z`,
+      by: "owner",
+      kind: "owner_note",
+      matterId,
+      text: "Keep replies to Sam concise.",
+    },
+    { file: MATTER_LOG }
+  );
+  if (!noted.event) {
+    throw new Error(`failed to add owner note: ${noted.refused}`);
+  }
+  const openEventId = opened.event.id;
+  const noteEventId = noted.event.id;
+  appendHandEditedCard(
+    cardId,
+    `${day}T10:10:00.000Z`,
+    `${day}T10:12:00.000Z`,
+    "Hi Sam! Wednesday, Thursday or Friday?",
+    "Thursday 3pm works.",
+    "whatsapp",
+    {
+      context: `Reply to [message](life:${msgRef}).`,
+      matter: matterId,
+      onMessage: msgId,
+      subject: obsId,
+    }
+  );
+  appendJsonl(CORRECTIONS, Correction, [
+    {
+      at: `${day}T10:20:00.000Z`,
+      kind: "wrong",
+      note: "Do not assume afternoon slots without checking.",
+      observations: [obsId],
+      schemaVersion: 1,
+    },
+  ]);
+
+  return { events, matterId, msgRef, noteEventId, obsId, openEventId, unitId };
+};
+
+const withMockedWhatsappSource = async <T>(
+  events: SourceEvent[],
+  run: () => Promise<T>
+): Promise<T> => {
+  const prevSources = settings().sources;
+  const waSource = SOURCES.find((s) => s.name === "whatsapp" && "read" in s);
+  if (!(waSource && "read" in waSource)) {
+    throw new Error("missing whatsapp descriptor");
+  }
+  const saved = { messageAt: waSource.messageAt, read: waSource.read };
+  waSource.messageAt = (id) => {
+    const at = events.find((e) => e.id === id)?.at;
+    return at !== undefined && at !== "" ? { first: at, last: at } : undefined;
+  };
+  waSource.read = () => events;
+  setSettings({ sources: ["whatsapp"] });
+  const embed = spyOn(
+    await import("../search/vectors"),
+    "embedQuery"
+  ).mockResolvedValue({});
+  try {
+    return await run();
+  } finally {
+    embed.mockRestore();
+    waSource.messageAt = saved.messageAt;
+    waSource.read = saved.read;
+    setSettings({ sources: prevSources });
+  }
+};
+
+test("real deleteFromMemory on underlying message cascades card, matter, and correction skills at read and collection", async () => {
+  const cardId = "dec_777777777777";
+  const obsId = "obs_777777777777";
+  const world = seedWhatsappCascadeWorld({
+    cardId,
+    day: "2026-12-23",
+    msgId: "m-cascade-1",
+    obsId,
+    text: "secret beacon code for Thursday",
+  });
+
+  await withMockedWhatsappSource(world.events, async () => {
+    const ask = spyOn(models, "askOnce").mockResolvedValue({
+      learn: [
+        {
+          description: "Short replies to Sam from card edit.",
+          reason: "Hand edit on Sam's draft.",
+          refs: [cardId],
+          text: "Use one concrete time.",
+        },
+        {
+          description: "Concise replies from matter note.",
+          reason: "Owner note on Sam's matter.",
+          refs: [world.matterId],
+          text: "Keep Sam updates brief.",
+        },
+        {
+          description: "Check calendar before afternoon slots.",
+          reason: "Owner correction on observation.",
+          refs: [obsId],
+          text: "Verify availability before offering afternoon times.",
+        },
+      ],
+      retire: [],
+      update: [],
+    });
+
+    try {
+      const learned = await learnSkills({
+        now: NOW,
+        since: "2026-12-23T00:00:00.000Z",
+      });
+      expect(learned.learned).toBe(3);
+
+      // Stored skills preserve actual underlying source/mev/obs/unit refs + sources.
+      const catalog = readLearnedSkillsCatalog();
+      expect(catalog).toHaveLength(3);
+      for (const skill of catalog) {
+        expect(skill.refs).toContain(world.msgRef);
+        expect(skill.sources).toContain("whatsapp");
+      }
+      const cardSkill = catalog.find((s) => s.refs[0] === cardId);
+      expect(cardSkill?.refs).toContain(world.matterId);
+      expect(cardSkill?.refs).toContain(world.openEventId);
+      expect(cardSkill?.refs).toContain(obsId);
+      expect(cardSkill?.refs).toContain(world.unitId);
+      const matterSkill = catalog.find((s) => s.refs[0] === world.matterId);
+      expect(matterSkill?.refs).toContain(world.openEventId);
+      expect(matterSkill?.refs).toContain(world.noteEventId);
+      const correctionSkill = catalog.find((s) => s.refs[0] === obsId);
+      expect(correctionSkill?.refs).toContain(world.unitId);
+
+      // Run REAL deleteFromMemory on the message alone (writes source + mev_ refs, NOT dec_/matter_ IDs).
+      const preview = await deleteFromMemory(
+        { refs: [world.msgRef], said: "delete that message" },
+        NO_ADD_ON_SHOWN
+      );
+      expect("confirm" in preview).toBe(true);
+      const confirm = "confirm" in preview ? preview.confirm : "";
+      await deleteFromMemory(
+        { confirm, refs: [world.msgRef], said: "delete that message" },
+        NO_ADD_ON_SHOWN
+      );
+      const deletedRow = readCorrections().findLast(
+        (c) => c.kind === "deleted"
+      );
+      if (deletedRow?.kind !== "deleted") {
+        throw new Error("expected deleted correction row");
+      }
+      expect(deletedRow.refs).toContain(world.msgRef);
+      expect(deletedRow.refs).toContain(world.openEventId);
+      expect(deletedRow.refs).not.toContain(cardId);
+      expect(deletedRow.refs).not.toContain(world.matterId);
+
+      // All 3 skills vanish at read time even though dec_ and matter_ IDs were never written to corrections.jsonl.
+      expect(readLearnedSkills()).toEqual([]);
+      expect(readLearnedSkillsCatalog()).toEqual([]);
+
+      // Fresh collection also excludes card, matter, and correction feedback before calling the model.
+      rmSync(LEARNED_SKILLS_STATE, { force: true });
+      ask.mockClear();
+      const afterDelete = await learnSkills({
+        now: NOW,
+        since: "2026-12-23T00:00:00.000Z",
+      });
+      expect(afterDelete.calls).toBe(0);
+      expect(ask).not.toHaveBeenCalled();
+    } finally {
+      ask.mockRestore();
+    }
+  });
+});
+
+test("real deleteFromMemory cut cascades card, matter, and correction skills at read and collection", async () => {
+  const cardId = "dec_888888888888";
+  const obsId = "obs_888888888888";
+  const world = seedWhatsappCascadeWorld({
+    cardId,
+    day: "2026-12-23",
+    msgId: "m-cut-1",
+    obsId,
+    text: "meet at secret beacon pier at 3pm",
+  });
+
+  await withMockedWhatsappSource(world.events, async () => {
+    const ask = spyOn(models, "askOnce").mockResolvedValue({
+      learn: [
+        {
+          description: "Card lesson.",
+          reason: "Hand edit.",
+          refs: [cardId],
+          text: "Shorten replies.",
+        },
+        {
+          description: "Matter lesson.",
+          reason: "Matter note.",
+          refs: [world.matterId],
+          text: "Keep matter concise.",
+        },
+        {
+          description: "Correction lesson.",
+          reason: "Correction note.",
+          refs: [obsId],
+          text: "Verify slot.",
+        },
+      ],
+      retire: [],
+      update: [],
+    });
+
+    try {
+      const learned = await learnSkills({
+        now: NOW,
+        since: "2026-12-23T00:00:00.000Z",
+      });
+      expect(learned.learned).toBe(3);
+
+      // Real cut on the underlying message (no dec_/matter_/obs_ IDs in deletion refs).
+      const cuts = [{ quote: "secret beacon pier", ref: world.msgRef }];
+      const preview = await deleteFromMemory(
+        { cuts, said: "cut those words" },
+        NO_ADD_ON_SHOWN
+      );
+      expect("confirm" in preview).toBe(true);
+      const confirm = "confirm" in preview ? preview.confirm : "";
+      await deleteFromMemory(
+        { confirm, cuts, said: "cut those words" },
+        NO_ADD_ON_SHOWN
+      );
+
+      expect(readLearnedSkills()).toEqual([]);
+      expect(readLearnedSkillsCatalog()).toEqual([]);
+
+      rmSync(LEARNED_SKILLS_STATE, { force: true });
+      ask.mockClear();
+      const afterCut = await learnSkills({
+        now: NOW,
+        since: "2026-12-23T00:00:00.000Z",
+      });
+      expect(afterCut.calls).toBe(0);
+      expect(ask).not.toHaveBeenCalled();
+    } finally {
+      ask.mockRestore();
+    }
+  });
+});
+
+test("hiddenSources excludes card, matter, and correction feedback (including observation-backed corrections) and restores reversibly", async () => {
+  const cardId = "dec_999999999999";
+  const obsId = "obs_999999999999";
+  const world = seedWhatsappCascadeWorld({
+    cardId,
+    day: "2026-12-23",
+    msgId: "m-hidden-1",
+    obsId,
+    text: "ping me on whatsapp about Thursday",
+  });
+
+  const ask = spyOn(models, "askOnce").mockResolvedValue({
+    learn: [
+      {
+        description: "Card lesson without channel scope.",
+        reason: "Hand edit.",
+        refs: [cardId],
+        text: "One slot.",
+      },
+      {
+        description: "Matter lesson without channel scope.",
+        reason: "Matter note.",
+        refs: [world.matterId],
+        text: "Brief note.",
+      },
+      {
+        description: "Correction lesson without channel scope.",
+        reason: "Correction on whatsapp observation.",
+        refs: [obsId],
+        text: "Check calendar first.",
+      },
+    ],
+    retire: [],
+    update: [],
+  });
+
+  try {
+    const learned = await learnSkills({
+      now: NOW,
+      since: "2026-12-23T00:00:00.000Z",
+    });
+    expect(learned.learned).toBe(3);
+
+    // Hiding whatsapp hides all 3 skills at read time AND skips all 3 at collection.
+    setSettings({ memory: { hiddenSources: ["whatsapp"] } });
+    expect(readLearnedSkills()).toEqual([]);
+    expect(readLearnedSkillsCatalog()).toEqual([]);
+
+    rmSync(LEARNED_SKILLS_STATE, { force: true });
+    ask.mockClear();
+    const whileHidden = await learnSkills({
+      now: NOW,
+      since: "2026-12-23T00:00:00.000Z",
+    });
+    expect(whileHidden.calls).toBe(0);
+    expect(ask).not.toHaveBeenCalled();
+
+    // Unhiding restores all 3 skills reversibly.
+    setSettings({ memory: { hiddenSources: [] } });
+    expect(readLearnedSkills()).toHaveLength(3);
+  } finally {
+    ask.mockRestore();
+  }
+});
+
+test("refuseIfDeletedSince discards in-flight model results and does not advance cursor when a deletion lands mid-call", async () => {
+  appendHandEditedCard(
+    "dec_666666666666",
+    "2026-12-23T10:00:00.000Z",
+    "2026-12-23T10:05:00.000Z",
+    "Long reply to Sam",
+    "Short reply."
+  );
+
+  const ask = spyOn(models, "askOnce").mockImplementation(() => {
+    // Simulate a deletion recorded while the model call is in flight.
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: new Date(clock().getTime() + 1).toISOString(),
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: ["msg:whatsapp|m-in-flight"],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    return Promise.resolve(
+      JSON.parse(
+        JSON.stringify({
+          learn: [
+            {
+              description: "Should never be written after mid-call deletion.",
+              reason: "Stale in-flight model output.",
+              refs: ["dec_666666666666"],
+              text: "Do not persist this.",
+            },
+          ],
+          retire: [],
+          update: [],
+        })
+      )
+    );
+  });
+
+  try {
+    await expect(
+      learnSkills({ now: NOW, since: "2026-12-23T05:00:00.000Z" })
+    ).rejects.toThrow("something was deleted during the call: read again");
+    expect(readLearnedSkills()).toEqual([]);
+    expect(existsSync(LEARNED_SKILLS_STATE)).toBe(false);
   } finally {
     ask.mockRestore();
   }

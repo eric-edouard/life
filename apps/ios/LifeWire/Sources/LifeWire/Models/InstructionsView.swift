@@ -1,4 +1,5 @@
 import Foundation
+import Wire
 
 /// Life's answer to `read_instructions`: how he told Life to behave, in force now, grouped by scope; with `history`,
 /// the lines replaced or ended, newest first; and every effect he can pick, with its words.
@@ -74,10 +75,11 @@ public struct InstructionsView: Decodable, Sendable, Equatable, ParsedRead, Name
         }
     }
 
-    public enum LearnedSkillStatus: String, Decodable, Sendable {
+    public enum LearnedSkillStatus: String, UnknownTolerant, Sendable {
         case active
         case disabled
         case removed
+        case unknown
     }
 
     public enum SkillChangeKind: String, Encodable, Sendable {
@@ -96,8 +98,9 @@ public struct InstructionsView: Decodable, Sendable, Equatable, ParsedRead, Name
         public let refs: [String]
         public let status: LearnedSkillStatus
 
-        public func request(_ kind: SkillChangeKind, text: String? = nil) -> InstructionRequest {
-            InstructionRequest(
+        public func request(_ kind: SkillChangeKind, text: String? = nil) -> InstructionRequest? {
+            guard status != .unknown, status != .removed || kind == .enabled else { return nil }
+            return InstructionRequest(
                 scope: id, about: nil, text: description, said: description,
                 effect: nil, until: nil, replaces: nil,
                 skillChange: SkillChange(id: id, revision: at, kind: kind, text: text)

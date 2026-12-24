@@ -1552,3 +1552,530 @@ test("observer skill index uses actual input matters, never leaking lookup-only 
     rmSync(SKILL_SELECTIONS, { force: true, recursive: true });
   }
 });
+
+test("skillContextOf resolves chat on non-reply matters from refs, matching sources, or unambiguous from_me watches", () => {
+  expect(
+    skillContextOf(
+      matterNowFixture({
+        id: "matter_100000000001",
+        matterKey: "invoice-42819",
+        people: ["person:p-one"],
+        primary: {
+          at: AT,
+          ref: "msg:whatsapp|whatsapp:sam@s.whatsapp.net/42",
+        },
+        projects: ["billing"],
+      })
+    )
+  ).toEqual({
+    channel: "whatsapp",
+    chat: "sam@s.whatsapp.net",
+    people: ["person:p-one"],
+    projects: ["billing"],
+  });
+
+  expect(
+    skillContextOf(
+      matterNowFixture({
+        id: "matter_100000000002",
+        matterKey: "group-plan",
+        people: ["person:p-one"],
+        primary: { at: AT, channel: "whatsapp", ref: "chat:whatsapp|120@g.us" },
+      })
+    )
+  ).toMatchObject({ channel: "whatsapp", chat: "120@g.us" });
+
+  // Falls back to sources on the same channel, never mixing another channel's chat or guessing across two chats.
+  expect(
+    skillContextOf(
+      matterNowFixture({
+        id: "matter_100000000003",
+        matterKey: "invoice-source-fallback",
+        people: ["person:p-one"],
+        primary: { at: AT, channel: "whatsapp", ref: "msg:whatsapp|m-opaque" },
+        sources: [
+          { at: AT, channel: "whatsapp", ref: "msg:whatsapp|m-opaque" },
+          {
+            at: AT,
+            channel: "whatsapp",
+            ref: "msg:whatsapp|whatsapp:chat-a@s.whatsapp.net/7",
+          },
+        ],
+      })
+    ).chat
+  ).toBe("chat-a@s.whatsapp.net");
+
+  expect(
+    skillContextOf(
+      matterNowFixture({
+        id: "matter_100000000004",
+        matterKey: "cross-channel-source",
+        people: ["person:p-one"],
+        primary: { at: AT, channel: "whatsapp", ref: "msg:whatsapp|m-opaque" },
+        sources: [
+          { at: AT, channel: "gmail", ref: "msg:gmail|gmail:thread-1/m-1" },
+        ],
+      })
+    ).chat
+  ).toBeUndefined();
+
+  expect(
+    skillContextOf(
+      matterNowFixture({
+        id: "matter_100000000005",
+        matterKey: "two-source-chats",
+        people: ["person:p-one"],
+        primary: { at: AT, channel: "whatsapp", ref: "msg:whatsapp|m-opaque" },
+        sources: [
+          {
+            at: AT,
+            channel: "whatsapp",
+            ref: "msg:whatsapp|whatsapp:chat-a@s.whatsapp.net/1",
+          },
+          {
+            at: AT,
+            channel: "whatsapp",
+            ref: "msg:whatsapp|whatsapp:chat-b@s.whatsapp.net/2",
+          },
+        ],
+      })
+    ).chat
+  ).toBeUndefined();
+
+  // Falls back to an unambiguous from_me watch chat, never a from_me: false watch.
+  expect(
+    skillContextOf(
+      matterNowFixture({
+        id: "matter_100000000006",
+        matterKey: "from-me-watch",
+        people: ["person:p-one"],
+        primary: { at: AT, channel: "whatsapp", ref: "msg:whatsapp|m-opaque" },
+        watch: {
+          ends: false,
+          expects: "owner reply",
+          since: AT,
+          triggers: [{ chat: "chat-watch@s.whatsapp.net", from_me: true }],
+        },
+      })
+    ).chat
+  ).toBe("chat-watch@s.whatsapp.net");
+
+  expect(
+    skillContextOf(
+      matterNowFixture({
+        id: "matter_100000000007",
+        matterKey: "other-watch",
+        people: ["person:p-one"],
+        primary: { at: AT, channel: "whatsapp", ref: "msg:whatsapp|m-opaque" },
+        watch: {
+          ends: false,
+          expects: "other reply",
+          since: AT,
+          triggers: [{ chat: "other-chat@s.whatsapp.net", from_me: false }],
+        },
+      })
+    ).chat
+  ).toBeUndefined();
+});
+
+test("multi-chat observer batches isolate per-matter skills by cited evidence without cross-matter bleeding", async () => {
+  const chatASkill = "lsk_111111111111";
+  const chatBSkill = "lsk_222222222222";
+  const samSkill = "lsk_333333333333";
+  const waSkill = "lsk_444444444444";
+  const globalSkill = "lsk_555555555555";
+  const chatA = "sam-direct@s.whatsapp.net";
+  const chatB = "sam-group@g.us";
+  const itemA = item({
+    chat: chatA,
+    people: ["person:sam"],
+    ref: `msg:whatsapp|whatsapp:${chatA}/1`,
+    text: "09:00 Sam: Can you pay invoice 100 by Friday?",
+  });
+  const itemB = item({
+    chat: chatB,
+    people: ["person:sam"],
+    ref: `msg:whatsapp|whatsapp:${chatB}/2`,
+    text: "09:05 Sam: Please confirm the venue booking.",
+  });
+  try {
+    appendJsonl(LEARNED_SKILLS, LearnedSkillEvent, [
+      {
+        at: AT,
+        description: "Direct chat A style",
+        id: chatASkill,
+        kind: "learned",
+        madeBy,
+        reason: "Direct chat preference",
+        refs: ["dec_111111111111"],
+        schemaVersion: 1,
+        scope: { channel: "whatsapp", chat: chatA, person: "person:sam" },
+        text: "Include invoice reference in direct chat A.",
+      },
+      {
+        at: AT,
+        description: "Group chat B style",
+        id: chatBSkill,
+        kind: "learned",
+        madeBy,
+        reason: "Group chat preference",
+        refs: ["dec_222222222222"],
+        schemaVersion: 1,
+        scope: { channel: "whatsapp", chat: chatB },
+        text: "Keep group chat B updates to one bullet.",
+      },
+      {
+        at: AT,
+        description: "Sam WhatsApp tone",
+        id: samSkill,
+        kind: "learned",
+        madeBy,
+        reason: "Sam preference",
+        refs: ["dec_333333333333"],
+        schemaVersion: 1,
+        scope: { channel: "whatsapp", person: "person:sam" },
+        text: "Be concise with Sam.",
+      },
+      {
+        at: AT,
+        description: "WhatsApp brevity",
+        id: waSkill,
+        kind: "learned",
+        madeBy,
+        reason: "WhatsApp edits",
+        refs: ["dec_444444444444"],
+        schemaVersion: 1,
+        scope: { channel: "whatsapp" },
+        text: "Keep WhatsApp drafts short.",
+      },
+      {
+        at: AT,
+        description: "General reminder",
+        id: globalSkill,
+        kind: "learned",
+        madeBy,
+        reason: "General edits",
+        refs: ["dec_555555555555"],
+        schemaVersion: 1,
+        text: "State concrete dates.",
+      },
+    ]);
+
+    // 1. Two non-reply matters written in one batch for distinct chats (same person):
+    // each gets only its uniquely matching chat skill; shared person/channel/global skills do not bleed.
+    const both = await observeMatter(
+      { items: [itemA, itemB], matters: [] },
+      {
+        ask: (_payload, round) =>
+          round === 1
+            ? Promise.resolve({
+                need: [
+                  { id: chatASkill, kind: "skill" },
+                  { id: chatBSkill, kind: "skill" },
+                  { id: samSkill, kind: "skill" },
+                  { id: waSkill, kind: "skill" },
+                  { id: globalSkill, kind: "skill" },
+                ],
+              })
+            : Promise.resolve({
+                actions: [
+                  {
+                    action: "open",
+                    benefit: "Avoid fee",
+                    delayCost: "Late fee",
+                    delivery: "offer",
+                    evidence: "strong",
+                    goal: "Pay invoice 100",
+                    impact: "high",
+                    matterKey: "invoice-100",
+                    nextStep: { kind: "do", text: "Pay invoice 100" },
+                    people: ["person:sam"],
+                    sources: [
+                      {
+                        at: itemA.at,
+                        channel: "whatsapp",
+                        quote: "Can you pay invoice 100 by Friday?",
+                        ref: itemA.ref,
+                      },
+                    ],
+                    steps: [
+                      {
+                        kind: "to_do",
+                        ref: itemA.ref,
+                        text: "Pay invoice 100",
+                      },
+                    ],
+                    title: "Pay invoice 100",
+                  },
+                  {
+                    action: "open",
+                    benefit: "Hold venue",
+                    delayCost: "Lose venue",
+                    delivery: "offer",
+                    evidence: "strong",
+                    goal: "Confirm venue booking",
+                    impact: "medium",
+                    matterKey: "venue-booking",
+                    nextStep: { kind: "do", text: "Confirm venue booking" },
+                    people: ["person:sam"],
+                    sources: [
+                      {
+                        at: itemB.at,
+                        channel: "whatsapp",
+                        quote: "Please confirm the venue booking.",
+                        ref: itemB.ref,
+                      },
+                    ],
+                    steps: [
+                      {
+                        kind: "to_do",
+                        ref: itemB.ref,
+                        text: "Confirm venue booking",
+                      },
+                    ],
+                    title: "Confirm venue booking",
+                  },
+                ],
+              }),
+        now: NOW,
+        readers: stubReaders(),
+      }
+    );
+    expect(both.rejected).toEqual([]);
+    const matterA = both.applied.find((m) => m.matterKey === "invoice-100");
+    const matterB = both.applied.find((m) => m.matterKey === "venue-booking");
+    expect(matterA).toBeDefined();
+    expect(matterB).toBeDefined();
+    if (!(matterA && matterB)) {
+      throw new Error("Expected both matters");
+    }
+    const savedBoth = readSkillSelections();
+    expect(savedBoth[matterA.id]).toEqual([chatASkill]);
+    expect(savedBoth[matterB.id]).toEqual([chatBSkill]);
+    expect(
+      workerSkillLines(
+        [skillContextOf(matterA)],
+        savedBoth[matterA.id] ?? []
+      ).join("")
+    ).toContain("Include invoice reference in direct chat A.");
+    expect(
+      workerSkillLines(
+        [skillContextOf(matterB)],
+        savedBoth[matterB.id] ?? []
+      ).join("")
+    ).toContain("Keep group chat B updates to one bullet.");
+
+    // 2. Multi-chat batch where only matterA is written while itemC (different chat & person) is uncited:
+    // chatA and sam skills persist (unique to matterA), while chatB/channel/global skills do not bleed.
+    const itemAlex = item({
+      chat: "alex@s.whatsapp.net",
+      people: ["person:alex"],
+      ref: "msg:whatsapp|whatsapp:alex@s.whatsapp.net/3",
+      text: "09:10 Ari: Sounds good, thanks!",
+    });
+    const oneWritten = await observeMatter(
+      { items: [itemA, itemAlex], matters: [] },
+      {
+        ask: (_payload, round) =>
+          round === 1
+            ? Promise.resolve({
+                need: [
+                  { id: chatASkill, kind: "skill" },
+                  { id: samSkill, kind: "skill" },
+                  { id: waSkill, kind: "skill" },
+                  { id: globalSkill, kind: "skill" },
+                ],
+              })
+            : Promise.resolve({
+                actions: [
+                  {
+                    action: "open",
+                    benefit: "Avoid fee",
+                    delayCost: "Late fee",
+                    delivery: "offer",
+                    evidence: "strong",
+                    goal: "Pay invoice 100",
+                    impact: "high",
+                    matterKey: "invoice-100-only",
+                    nextStep: { kind: "do", text: "Pay invoice 100" },
+                    people: ["person:sam"],
+                    sources: [
+                      {
+                        at: itemA.at,
+                        channel: "whatsapp",
+                        quote: "Can you pay invoice 100 by Friday?",
+                        ref: itemA.ref,
+                      },
+                    ],
+                    steps: [
+                      {
+                        kind: "to_do",
+                        ref: itemA.ref,
+                        text: "Pay invoice 100",
+                      },
+                    ],
+                    title: "Pay invoice 100",
+                  },
+                ],
+              }),
+        now: NOW,
+        readers: stubReaders(),
+      }
+    );
+    const [onlyMatter] = oneWritten.applied;
+    expect(onlyMatter).toBeDefined();
+    if (!onlyMatter) {
+      throw new Error("Expected single written matter");
+    }
+    expect(readSkillSelections()[onlyMatter.id]).toEqual([
+      chatASkill,
+      samSkill,
+    ]);
+
+    // 3. Same-chat multi-message burst keeps channel/global skills on the single written matter.
+    const itemAEarlier = item({
+      chat: chatA,
+      people: ["person:sam"],
+      ref: `msg:whatsapp|whatsapp:${chatA}/0`,
+      text: "08:59 Sam: Hey",
+    });
+    const sameChat = await observeMatter(
+      { items: [itemAEarlier, itemA], matters: [] },
+      {
+        ask: (_payload, round) =>
+          round === 1
+            ? Promise.resolve({
+                need: [
+                  { id: chatASkill, kind: "skill" },
+                  { id: waSkill, kind: "skill" },
+                ],
+              })
+            : Promise.resolve({
+                actions: [
+                  {
+                    action: "open",
+                    benefit: "Avoid fee",
+                    delayCost: "Late fee",
+                    delivery: "offer",
+                    evidence: "strong",
+                    goal: "Pay invoice 100",
+                    impact: "high",
+                    matterKey: "invoice-100-same-chat",
+                    nextStep: { kind: "do", text: "Pay invoice 100" },
+                    people: ["person:sam"],
+                    sources: [
+                      {
+                        at: itemA.at,
+                        channel: "whatsapp",
+                        quote: "Can you pay invoice 100 by Friday?",
+                        ref: itemA.ref,
+                      },
+                    ],
+                    steps: [
+                      {
+                        kind: "to_do",
+                        ref: itemA.ref,
+                        text: "Pay invoice 100",
+                      },
+                    ],
+                    title: "Pay invoice 100",
+                  },
+                ],
+              }),
+        now: NOW,
+        readers: stubReaders(),
+      }
+    );
+    const [sameChatMatter] = sameChat.applied;
+    expect(sameChatMatter).toBeDefined();
+    if (!sameChatMatter) {
+      throw new Error("Expected same-chat matter");
+    }
+    expect(readSkillSelections()[sameChatMatter.id]).toEqual([
+      chatASkill,
+      waSkill,
+    ]);
+
+    // 4. Closing one matter in the same batch clears its prior cache without blocking the other open matter.
+    const closingItem = item({
+      chat: chatB,
+      people: ["person:sam"],
+      ref: `msg:whatsapp|whatsapp:${chatB}/9`,
+      text: "09:20 Sam: Venue is confirmed, all set!",
+    });
+    const closedAndOpened = await observeMatter(
+      { items: [closingItem, itemA], matters: [matterB] },
+      {
+        ask: (_payload, round) =>
+          round === 1
+            ? Promise.resolve({
+                need: [
+                  { id: chatASkill, kind: "skill" },
+                  { id: chatBSkill, kind: "skill" },
+                ],
+              })
+            : Promise.resolve({
+                actions: [
+                  {
+                    action: "close",
+                    ending: "done",
+                    id: matterB.id,
+                    refs: [
+                      {
+                        at: closingItem.at,
+                        channel: "whatsapp",
+                        quote: "Venue is confirmed, all set!",
+                        ref: closingItem.ref,
+                      },
+                    ],
+                  },
+                  {
+                    action: "open",
+                    benefit: "Avoid fee",
+                    delayCost: "Late fee",
+                    delivery: "offer",
+                    evidence: "strong",
+                    goal: "Pay invoice 100",
+                    impact: "high",
+                    matterKey: "invoice-100-after-close",
+                    nextStep: { kind: "do", text: "Pay invoice 100" },
+                    people: ["person:sam"],
+                    sources: [
+                      {
+                        at: itemA.at,
+                        channel: "whatsapp",
+                        quote: "Can you pay invoice 100 by Friday?",
+                        ref: itemA.ref,
+                      },
+                    ],
+                    steps: [
+                      {
+                        kind: "to_do",
+                        ref: itemA.ref,
+                        text: "Pay invoice 100",
+                      },
+                    ],
+                    title: "Pay invoice 100",
+                  },
+                ],
+              }),
+        now: NOW,
+        readers: stubReaders(),
+      }
+    );
+    expect(closedAndOpened.rejected).toEqual([]);
+    const reopenedA = closedAndOpened.applied.find(
+      (m) => m.matterKey === "invoice-100-after-close"
+    );
+    expect(reopenedA).toBeDefined();
+    if (!reopenedA) {
+      throw new Error("Expected opened matter");
+    }
+    const savedAfterClose = readSkillSelections();
+    expect(savedAfterClose[matterB.id]).toBeUndefined();
+    expect(savedAfterClose[reopenedA.id]).toEqual([chatASkill]);
+  } finally {
+    rmSync(LEARNED_SKILLS, { force: true });
+    rmSync(SKILL_SELECTIONS, { force: true });
+  }
+});

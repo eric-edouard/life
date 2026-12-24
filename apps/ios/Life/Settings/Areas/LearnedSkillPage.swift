@@ -30,7 +30,11 @@ internal struct LearnedSkillPage: View {
             if let skill {
                 content(skill)
             } else if view != nil {
-                SettingsNoteLine(text: "This skill is no longer available.")
+                Text("This skill is no longer available.")
+                    .font(.line)
+                    .foregroundStyle(Palette.muted)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
                 ReadWait(state: instructions[""])
             }
@@ -51,7 +55,6 @@ internal struct LearnedSkillPage: View {
             }
             SettingsFailure(text: failure)
         }
-        .disabled(life.isOutOfReach || busy)
     }
 
     @ViewBuilder
@@ -68,14 +71,19 @@ internal struct LearnedSkillPage: View {
             .composerGlassRow()
             .padding(.vertical, Metrics.Spacing.s)
         }
+        .disabled(busy)
         Button("Save changes") { change(base, .edited, text: words) }
             .buttonStyle(.pill(.filled, isBusy: busy))
-            .disabled(words.isEmpty || words == base.text || words.utf16.count > Self.maxSkillTextLength)
+            .disabled(
+                life.isOutOfReach || busy || words.isEmpty || words == base.text
+                    || words.utf16.count > Self.maxSkillTextLength
+            )
         Button("Cancel") {
             editing = nil
             failure = nil
         }
         .buttonStyle(.pill(.quiet))
+        .disabled(busy)
     }
 
     @ViewBuilder
@@ -83,41 +91,68 @@ internal struct LearnedSkillPage: View {
         Text(skill.text)
             .font(.body15)
             .foregroundStyle(Palette.fg)
+            .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
         SettingsGroupTitle(title: "Why Life learned this")
-        SettingsNoteLine(text: skill.reason)
-        if skill.status == .removed {
-            GlassKey(title: "Restore and turn on", mark: .undo) { change(skill, .enabled) }
-        } else {
-            Toggle(
-                "Use this skill",
-                isOn: Binding(
-                    get: { skill.status == .active },
-                    set: { change(skill, $0 ? .enabled : .disabled) }
-                )
-            )
-            GlassKey(title: "Edit", mark: .pencil) {
+        Text(skill.reason)
+            .font(.line)
+            .foregroundStyle(Palette.muted)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+        actions(skill)
+    }
+
+    @ViewBuilder
+    private func actions(_ skill: Skill) -> some View {
+        let isMutationDisabled: Bool = life.isOutOfReach || busy
+        switch skill.status {
+        case .active, .disabled:
+            SettingsSwitchLine(
+                title: "Use this skill",
+                isOn: skill.status == .active
+            ) { isOn in
+                change(skill, isOn ? .enabled : .disabled)
+            }
+            .disabled(isMutationDisabled)
+            GlassKey(title: "Edit", mark: .pencil, isDisabled: isMutationDisabled) {
                 draft = skill.text
                 editing = skill
                 failure = nil
                 focused = true
             }
             if let undo, undo.revision == skill.at {
-                GlassKey(title: "Undo edit", mark: .undo) {
+                GlassKey(title: "Undo edit", mark: .undo, isDisabled: isMutationDisabled) {
                     change(skill, .edited, text: undo.text)
                 }
             }
-            Button("Remove skill", role: .destructive) { change(skill, .removed) }
+            Button(role: .destructive) {
+                change(skill, .removed)
+            } label: {
+                Text("Remove skill")
+                    .foregroundStyle(Palette.flag)
+            }
+            .buttonStyle(.pill(.quiet))
+            .disabled(isMutationDisabled)
+        case .removed:
+            GlassKey(title: "Restore and turn on", mark: .undo, isDisabled: isMutationDisabled) {
+                change(skill, .enabled)
+            }
+        case .unknown:
+            Text("This skill’s status isn’t recognized by this version of Life.")
+                .font(.line)
+                .foregroundStyle(Palette.muted)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func change(_ skill: Skill, _ kind: InstructionsView.SkillChangeKind, text: String? = nil) {
-        guard !busy else { return }
+        guard !busy, let request: InstructionRequest = skill.request(kind, text: text) else { return }
         busy = true
         failure = nil
         Task {
             defer { busy = false }
-            failure = await life.applyOwnerInstruction(skill.request(kind, text: text))
+            failure = await life.applyOwnerInstruction(request)
             guard failure == nil else { return }
             editing = nil
             undo = nil

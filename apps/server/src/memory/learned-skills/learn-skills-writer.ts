@@ -14,12 +14,18 @@ import {
   mergeNonWeakeningSkillScope,
   normalizeSkillScope,
 } from "../../records/learned-skill";
-import { deletionsNow } from "../corrections/corrections";
+import { deletionsNow, refuseIfDeletedSince } from "../corrections/corrections";
 import { hiddenSourcesNow } from "../corrections/hidden-sources";
-import { readLearnedSkillsCatalog } from "../reads/learned-skills";
+import {
+  readLearnedSkillsCatalog,
+  sourceChannelOfSkillRef,
+} from "../reads/learned-skills";
 import { begin, readsOf } from "../runs/run";
 import { LEARNED_SKILLS, LEARNED_SKILLS_STATE } from "../store/memory-paths";
-import type { LearnedSkillsCursor } from "./learned-skills-feedback";
+import type {
+  CollectedFeedbackBatch,
+  LearnedSkillsCursor,
+} from "./learned-skills-feedback";
 import { collectLearnedSkillFeedback } from "./learned-skills-feedback";
 
 // Single bounded nightly tool-free learning writer (`memory/learned-skills.jsonl`).
@@ -88,21 +94,36 @@ const normalizedKeyOf = (
     scope?.chat ?? "",
   ]);
 
-const sourcesForRefs = (
-  refs: readonly string[],
-  refSources: ReadonlyMap<string, string[]>,
+const MAX_PROVENANCE_REFS = 20;
+const MAX_PROVENANCE_SOURCES = 12;
+
+const expandProvenanceOf = (
+  cited: readonly string[],
+  batch: Pick<CollectedFeedbackBatch, "refProvenance" | "refSources">,
   scope?: z.infer<typeof LearnedSkillScope>
-): string[] | undefined => {
-  const channels = new Set<string>();
+): { refs: string[]; sources: string[] } => {
+  const refs = new Set<string>();
+  const sources = new Set<string>();
   if (scope?.channel !== undefined && scope.channel !== "") {
-    channels.add(scope.channel);
+    sources.add(scope.channel);
   }
-  for (const ref of refs) {
-    for (const source of refSources.get(ref) ?? []) {
-      channels.add(source);
+  for (const ref of cited) {
+    refs.add(ref);
+    const prov = batch.refProvenance.get(ref);
+    for (const underlying of prov?.refs ?? []) {
+      refs.add(underlying);
+    }
+    for (const source of prov?.sources ?? batch.refSources.get(ref) ?? []) {
+      sources.add(source);
     }
   }
-  return channels.size > 0 ? [...channels] : undefined;
+  for (const ref of refs) {
+    const channel = sourceChannelOfSkillRef(ref);
+    if (channel !== undefined) {
+      sources.add(channel);
+    }
+  }
+  return { refs: [...refs], sources: [...sources] };
 };
 
 export interface LearnSkillsResult {
@@ -121,7 +142,8 @@ export async function learnSkills(opts?: {
   now?: Date;
   since?: string;
 }): Promise<LearnSkillsResult> {
-  const now = opts?.now ?? clock();
+  const readAt = clock();
+  const now = opts?.now ?? readAt;
   const cursor = readCursor(LEARNED_SKILLS_STATE);
   const deletions = deletionsNow();
   const hiddenSources = hiddenSourcesNow();
@@ -176,6 +198,9 @@ export async function learnSkills(opts?: {
       reads: readsOf([{ source: "memory", unit: "learned-skills" }]),
     });
 
+    // Any deletion while the model call was in flight invalidates these inputs: drop result and retry next run.
+    refuseIfDeletedSince(readAt);
+
     const parsed = ModelReplySchema.parse(reply);
     const byId = new Map(existing.slice(-40).map((s) => [s.id, s]));
     const seenKeys = new Set(
@@ -193,10 +218,10 @@ export async function learnSkills(opts?: {
       if (events.length >= MAX_WRITES_PER_RUN) {
         break;
       }
-      const validRefs = [...new Set(item.refs)].filter((r) =>
+      const citedRefs = [...new Set(item.refs)].filter((r) =>
         feedbackRefs.has(r)
       );
-      if (validRefs.length === 0) {
+      if (citedRefs.length === 0) {
         continue;
       }
       const scope = normalizeSkillScope(item.scope);
@@ -204,19 +229,27 @@ export async function learnSkills(opts?: {
       if (seenKeys.has(key)) {
         continue;
       }
+      const expanded = expandProvenanceOf(citedRefs, batch, scope);
+      // Never trim provenance to make a suggestion fit the stored record.
+      if (
+        expanded.refs.length === 0 ||
+        expanded.refs.length > MAX_PROVENANCE_REFS ||
+        expanded.sources.length > MAX_PROVENANCE_SOURCES
+      ) {
+        continue;
+      }
       seenKeys.add(key);
-      const sources = sourcesForRefs(validRefs, batch.refSources, scope);
       events.push({
         at,
         description: item.description,
-        id: learnedSkillIdOf(`${key}\0${validRefs.toSorted().join(",")}`),
+        id: learnedSkillIdOf(`${key}\0${expanded.refs.toSorted().join(",")}`),
         kind: "learned",
         madeBy,
         reason: item.reason,
-        refs: validRefs,
+        refs: expanded.refs,
         schemaVersion: 1,
         ...(scope ? { scope } : {}),
-        ...(sources ? { sources } : {}),
+        ...(expanded.sources.length > 0 ? { sources: expanded.sources } : {}),
         text: item.text,
       });
       learned += 1;
@@ -237,19 +270,24 @@ export async function learnSkills(opts?: {
       if (!mergedScope.ok) {
         continue;
       }
-      const support = item.refs.filter((r) => feedbackRefs.has(r));
-      const validRefs = [...new Set([...current.refs, ...support])];
-      // Never trim provenance to make a revised suggestion fit the stored record.
-      if (!support.length || validRefs.length > 20) {
+      const support = [...new Set(item.refs)].filter((r) =>
+        feedbackRefs.has(r)
+      );
+      if (support.length === 0) {
         continue;
       }
+      const expanded = expandProvenanceOf(support, batch, mergedScope.scope);
+      const validRefs = [...new Set([...current.refs, ...expanded.refs])];
       const mergedSources = [
-        ...new Set([
-          ...current.sources,
-          ...(sourcesForRefs(validRefs, batch.refSources, mergedScope.scope) ??
-            []),
-        ]),
+        ...new Set([...current.sources, ...expanded.sources]),
       ];
+      // Never trim provenance to make a revised suggestion fit the stored record.
+      if (
+        validRefs.length > MAX_PROVENANCE_REFS ||
+        mergedSources.length > MAX_PROVENANCE_SOURCES
+      ) {
+        continue;
+      }
       events.push({
         at,
         description: item.description,
@@ -274,12 +312,15 @@ export async function learnSkills(opts?: {
       if (!current || current.status !== "active" || current.ownerEdited) {
         continue;
       }
-      const validRefs = [...new Set(item.refs)].filter((r) =>
+      const citedRefs = [...new Set(item.refs)].filter((r) =>
         batch.allowedRefs.has(r)
       );
-      if (validRefs.length === 0) {
+      if (citedRefs.length === 0) {
         continue;
       }
+      const expanded = expandProvenanceOf(citedRefs, batch).refs;
+      const validRefs =
+        expanded.length <= MAX_PROVENANCE_REFS ? expanded : citedRefs;
       events.push({
         at,
         id: item.id,
@@ -291,6 +332,8 @@ export async function learnSkills(opts?: {
       });
       retired += 1;
     }
+
+    refuseIfDeletedSince(readAt);
 
     if (events.length > 0) {
       appendJsonl(LEARNED_SKILLS, LearnedSkillEventSchema, events);
