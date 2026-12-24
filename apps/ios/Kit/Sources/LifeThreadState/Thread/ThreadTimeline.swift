@@ -97,7 +97,8 @@ public struct ThreadTimeline {
 
     public init(
         entries: [ThreadEntry], lateReplies: (Int) -> [ThreadEntry], calendar: Calendar,
-        requests: [RequestThreadItem] = [], pendingSpokenWakeID: UUID? = nil
+        requests: [RequestThreadItem] = [], pendingSpokenWakeID: UUID? = nil,
+        dismissedIndependent: Set<String> = []
     ) {
         let late = entries.flatMap { origin in
             (origin.entry.map(lateReplies) ?? []).map { Turn(entry: $0, origin: origin) }
@@ -125,7 +126,25 @@ public struct ThreadTimeline {
             turns[index].isUnderItsQuestions =
                 above.entry.entry == asked || (above.isUnderItsQuestions && above.entry.answersQuestionsOf == asked)
         }
-        turns = Self.together(turns, apartAt: requests.compactMap(\.at))
+        let attachedRefs: Set<String> =
+            dismissedIndependent.isEmpty
+            ? []
+            : Set(
+                turns.compactMap { turn -> [String]? in
+                    guard let reply = turn.response, reply.phase == .answered else { return nil }
+                    return reply.refs
+                }.flatMap(\.self))
+        let apartAt = requests.compactMap { ask -> Date? in
+            guard let at = ask.at else { return nil }
+            if dismissedIndependent.contains(ask.ref),
+                !attachedRefs.contains(ask.ref),
+                ask.requestForOwner?.replaces.map(attachedRefs.contains) != true
+            {
+                return nil
+            }
+            return at
+        }
+        turns = Self.together(turns, apartAt: apartAt)
         (latest, holders) = (
             turns.last?.id,
             turns.reduce(into: [:]) { holders, turn in for ring in turn.rings { holders[ring.id] = turn.id } }
@@ -158,6 +177,10 @@ public struct ThreadTimeline {
                             lines[index] = .turn(turn, day: day, isDayApart: apart, isApart: gap)
                         }
                     }
+                }
+                if isIndependent, dismissedIndependent.contains(ask.ref) {
+                    asks.removeFirst()
+                    continue
                 }
                 let isDayApart = !lines.isEmpty
                 lines.append(

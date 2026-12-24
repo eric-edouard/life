@@ -1,3 +1,5 @@
+import Glance
+import LifeMessaging
 import LifeThreadState
 import LifeUI
 import LifeWire
@@ -12,9 +14,11 @@ struct ThreadRequestView: View {
     let isIndependent: Bool
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
+    @Environment(Toasts.self) private var toasts: Toasts?
 
     private var liveRef: String { cards.latestRef(from: ask.ref) }
     private var liveAsk: RequestThreadItem { cards.ask(liveRef) ?? ask }
+    private var isActionRunning: Bool { life.state(of: .answer(ref: liveAsk.ref)).isRunning }
 
     private var presentation: ThreadRequestPresentation {
         let isDiscarded: Bool =
@@ -33,7 +37,11 @@ struct ThreadRequestView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             if isIndependent {
-                FromLifeSeparator(ref: liveAsk.ref, at: liveAsk.at)
+                FromLifeSeparator(
+                    ref: liveAsk.ref,
+                    at: liveAsk.at,
+                    onDismiss: isActionRunning ? nil : { dismissAppearance() }
+                )
             }
             switch presentation {
             case .inlineDraft(let info):
@@ -70,13 +78,42 @@ struct ThreadRequestView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .id(liveAsk.ref)
     }
+
+    private func dismissAppearance() {
+        let ref = liveAsk.ref
+        let startPairing = cards.pairing
+        var didDismiss = false
+        Motion.animate(Motion.standard) {
+            didDismiss = cards.dismissIndependentAppearance(liveAsk)
+        }
+        guard didDismiss else { return }
+        let subject = Toast.Subject.notice("dismiss-thread-ask-\(ref)")
+        toasts?.post(
+            Toast(
+                mark: .hidden,
+                title: PhoneCopy.hiddenFromThread,
+                more: PhoneCopy.hiddenFromThreadDetail,
+                action: Toast.Action(label: GlanceCopy.undo) { [cards, toasts] in
+                    Motion.animate(Motion.standard) {
+                        _ = cards.undoDismissIndependentAppearance(ref, pairing: startPairing)
+                    }
+                    toasts?.withdraw(subject)
+                },
+                accessibilityID: AID.fromLifeDismissUndo(ref)
+            ),
+            about: subject,
+            stay: .seconds(DraftTaps.undoSeconds)
+        )
+    }
 }
 
 /// Distinct subtle arrival heading for independent Life approaches: quiet hairlines on either side of **From Life**
-/// and its clock time. Omitted when a request directly follows an explicit answer turn.
+/// and its clock time, with a quiet dismiss button to hide the thread appearance while leaving the work open.
+/// Omitted when a request directly follows an explicit answer turn.
 private struct FromLifeSeparator: View {
     let ref: String
     let at: Date?
+    let onDismiss: (() -> Void)?
     @Environment(\.calendar) private var calendar
 
     private var timeLabel: String? {
@@ -84,25 +121,40 @@ private struct FromLifeSeparator: View {
     }
 
     var body: some View {
-        HStack(spacing: Metrics.Spacing.m) {
-            hairline
-            HStack(spacing: Metrics.Spacing.xs) {
-                Text(PhoneCopy.fromLife)
-                    .font(.metaStrong)
-                    .foregroundStyle(Palette.fg.opacity(Metrics.Opacity.notSent))
-                if let timeLabel {
-                    Text(timeLabel)
-                        .font(.monoDetail)
-                        .foregroundStyle(Palette.muted)
+        HStack(spacing: Metrics.Spacing.s) {
+            HStack(spacing: Metrics.Spacing.m) {
+                hairline
+                HStack(spacing: Metrics.Spacing.xs) {
+                    Text(PhoneCopy.fromLife)
+                        .font(.metaStrong)
+                        .foregroundStyle(Palette.fg.opacity(Metrics.Opacity.notSent))
+                    if let timeLabel {
+                        Text(timeLabel)
+                            .font(.monoDetail)
+                            .foregroundStyle(Palette.muted)
+                    }
                 }
+                .fixedSize(horizontal: true, vertical: false)
+                hairline
             }
-            .fixedSize(horizontal: true, vertical: false)
-            hairline
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier(AID.fromLife(ref))
+
+            if let onDismiss {
+                Button(action: onDismiss) {
+                    Glyph(.close, size: Metrics.Spacing.content)
+                        .foregroundStyle(Palette.muted)
+                        .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, -Metrics.Spacing.s)
+                .accessibilityLabel(PhoneCopy.hideFromThread)
+                .accessibilityIdentifier(AID.fromLifeDismiss(ref))
+            }
         }
         .padding(.top, Metrics.Spacing.xs)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityIdentifier(AID.fromLife(ref))
     }
 
     private var hairline: some View {

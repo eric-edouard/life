@@ -153,7 +153,8 @@ public struct ReadCache: Sendable {
         let urls: [URL] =
             (try? files().contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys))) ?? []
         // The thread bundle also holds unsent asks and phone changes, not merely reloadable history.
-        let durable: Set<String> = .init(["queued_answers", "thread"].map { file($0).lastPathComponent })
+        let durable: Set<String> = .init(
+            ["queued_answers", "thread", "dismissed_thread_appearances"].map { file($0).lastPathComponent })
         let entries = urls.filter { !durable.contains($0.lastPathComponent) }.compactMap {
             url -> (URL, Int64, Date)? in
             guard let values = try? url.resourceValues(forKeys: keys) else { return nil }

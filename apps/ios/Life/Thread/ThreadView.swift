@@ -434,7 +434,10 @@ struct ThreadView: View {
 
     var body: some View {
         let hiddenIDs = hiddenUnverifiedRefusalIDs
-        let timeline = thread.timeline(calendar: calendar, hiding: hiddenIDs, requests: threadRows)
+        let rows = threadRows
+        let dismissedIndependent = cards.dismissedIndependentRefs(among: rows)
+        let timeline = thread.timeline(
+            calendar: calendar, hiding: hiddenIDs, requests: rows, dismissedIndependent: dismissedIndependent)
         let latestVisibleEntryID = thread.entries.last { !hiddenIDs.contains($0.id) }?.id
         let lines = timeline.lines
         // Answers to the questions above keep their turn where he reads it: they share its pinned room.

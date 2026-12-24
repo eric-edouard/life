@@ -142,6 +142,8 @@ enum AID {
     static func askExpand(_ ref: String) -> String { "ask.expand.\(ref)" }
     static func draftChat(_ ref: String) -> String { "draft.chat.\(ref)" }
     static func fromLife(_ ref: String) -> String { "thread.fromLife.\(ref)" }
+    static func fromLifeDismiss(_ ref: String) -> String { "thread.fromLife.dismiss.\(ref)" }
+    static func fromLifeDismissUndo(_ ref: String) -> String { "thread.fromLife.dismissUndo.\(ref)" }
     static func matterHold(_ id: String) -> String { "matter.hold.\(id)" }
     // The folded voices row and its card (`VoicesRow`)
     static let voicesRow = "voices.row"
