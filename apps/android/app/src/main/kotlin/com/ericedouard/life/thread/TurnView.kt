@@ -53,7 +53,10 @@ import com.ericedouard.life.connector.FailureAction
 import com.ericedouard.life.connector.Handed
 import com.ericedouard.life.files.FilePage
 import com.ericedouard.life.files.SentFiles
-import com.ericedouard.life.settings.SettingsPage
+import com.ericedouard.life.settings.SettingsArea
+import com.ericedouard.life.settings.SettingsOpening
+import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.CopyButton
 import com.ericedouard.life.ui.DesignBasic
@@ -257,7 +260,9 @@ private fun Ending(entry: ThreadEntry, app: App, isLatest: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Failure(entry.failure)
         when {
-            entry.action == FailureAction.AGENTS_SETTINGS -> Pill("Settings › AI usage", primary = false) { app.pages.open(SettingsPage) }
+            entry.action == FailureAction.AGENTS_SETTINGS -> Pill("Settings › AI usage", primary = false) {
+                app.openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.AiUsage))))
+            }
             entry.action == FailureAction.AI_ACCOUNTS -> Pill("AI accounts on your computer", primary = false, onClick = app::openAccountsOnComputer)
             entry.action == FailureAction.SIGN_IN -> Pill("Sign in on your computer", primary = false, onClick = app::openAccountsOnComputer)
             !isLatest -> {}

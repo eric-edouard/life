@@ -108,7 +108,15 @@ class App(application: Application) : AndroidViewModel(application) {
         get() = getApplication<Application>().getSystemService(AccessibilityManager::class.java)
             .getRecommendedTimeoutMillis(Discards.UNDO_MILLIS.toInt(), AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
     val discards = Discards(store.answers, store.scope, undoTime = { delay(undoMillis) })
-    val thread = ThreadModel(store::api, store.answers, viewModelScope, store.askRecords, store.reads, { store.network.isThere }) { pairingId, page ->
+    val thread = ThreadModel(
+        store::api,
+        store.answers,
+        viewModelScope,
+        store.askRecords,
+        store.reads,
+        { store.network.isThere },
+        onSettingChanged = { store.scope.launch { store.settingsModel.refresh() } },
+    ) { pairingId, page ->
         val now = System.currentTimeMillis()
         lastHomeThreadRead.value = Triple(pairingId, page, now)
         val inFront = pages.isThreadInFront && !setup.record.isOpen

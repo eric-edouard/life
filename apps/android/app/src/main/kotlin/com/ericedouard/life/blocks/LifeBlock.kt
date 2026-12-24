@@ -43,7 +43,9 @@ sealed interface LifeBlock {
     /** Life's own things, by ref. */
     data class Items(val refs: List<String>) : LifeBlock
     data class Pictures(val refs: List<String>) : LifeBlock
-    data object Settings : LifeBlock
+    data class Settings(val keys: List<String>? = null, val offer: Offer? = null) : LifeBlock {
+        data class Offer(val key: String, val label: String)
+    }
 
     /** A page of its own; `fallback` says it in words. */
     data class Visual(val html: String, val fallback: String, val title: String?, val refs: List<String>) : LifeBlock
@@ -61,7 +63,14 @@ sealed interface LifeBlock {
             return when (kind) {
                 "items" -> refs(body)?.ifEmpty { null }?.let(::Items)
                 "pictures" -> refs(body)?.ifEmpty { null }?.let(::Pictures)
-                "settings" -> Settings
+                "settings" -> {
+                    val offer = (o["offer"] as? JsonObject)?.let { off ->
+                        val key = off["key"].words()?.ifEmpty { null } ?: return@let null
+                        val label = off["label"].words()?.ifEmpty { null } ?: return@let null
+                        Settings.Offer(key, label)
+                    }
+                    Settings(keys = strings(o["keys"]), offer = offer)
+                }
                 "place" -> Place(string("name") ?: return null, string("address") ?: return null)
                 "phrase" -> Phrase(string("lang") ?: return null, string("mine") ?: return null, string("text") ?: return null, string("to"))
                 "question" -> questions(o)?.let(::Question)

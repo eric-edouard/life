@@ -68,8 +68,10 @@ class ThreadModel(
     private val hasNetwork: () -> Boolean = { true },
     private val now: () -> Instant = Instant::now,
     private val pause: suspend (Long) -> Unit = { delay(it) },
+    private val onSettingChanged: () -> Unit = {},
     private val read: suspend (String, ThreadPage) -> Unit = { _, _ -> },
 ) {
+    private val appliedSettings = AppliedSettingTracker(records)
     /** The newest page read: its entries and its cards. */
     var page by mutableStateOf<ThreadPage?>(null)
         private set
@@ -519,9 +521,10 @@ class ThreadModel(
     private fun keyAgain(entry: ThreadEntry) = AskKey.again(entry.key.ifEmpty { history.entries.firstOrNull { it.id == entry.entry }?.askKey })
 
     private fun send(api: LifeAPI, row: String) {
-        go(Jump.Target.Pin(row))
-        // Words before it still wait for Life: it goes after them.
+        // Words before it still wait for Life: it goes after them and keeps the active request pinned (row A258).
         val isBehind = asks.any { it.id != row && it.isUnsettled && it.id !in flying && streams[it.id]?.isTaken != true }
+        val isAdding = isBehind || asks.any { it.id != row && it.phase == Phase.Sending && it.id in flying }
+        go(Jump.Target.Pin(row, isAdding = isAdding))
         if (isBehind) update(row) { it.copy(phase = if (it.mayHaveGone) Phase.Sending else Phase.Waiting) }
         if (asks.any { it.id == row && it.phase == Phase.Sending }) streams.getOrPut(row) { LiveAnswer() }
         save()
@@ -630,7 +633,11 @@ class ThreadModel(
                 }
             }
             try {
-                Result.success(AskResult.parse(api.askLife(request, ask.key) { lines.trySend(it) }))
+                val rawReply = api.askLife(request, ask.key) { lines.trySend(it) }
+                if (AppliedSettingTracker.replyHasSettingAct(rawReply) && appliedSettings.consumeOnce(api.pairingId, ask.key)) {
+                    onSettingChanged()
+                }
+                Result.success(AskResult.parse(rawReply))
             } catch (e: LifeError) {
                 Result.failure(e)
             } finally {

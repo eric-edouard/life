@@ -152,7 +152,10 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             val currentHasPeopleRow = openPeopleRefs(currentLines.mapNotNull { (it as? Line.Card)?.card }).size >= 2
             val index = when (val to = jump.target) {
                 Jump.Target.Bottom -> threadBottomIndex(currentLines.size, currentHasPeopleRow)
-                is Jump.Target.Pin -> currentLines.indexOfLast { it.key == to.row }.let { if (it < 0) -1 else threadListIndex(it, currentHasPeopleRow) }
+                is Jump.Target.Pin -> {
+                    val pinnedRow = pinRowFor(to.row, to.isAdding, scroll.mode)
+                    currentLines.indexOfLast { it.key == pinnedRow }.let { if (it < 0) -1 else threadListIndex(it, currentHasPeopleRow) }
+                }
                 is Jump.Target.Row -> currentLines.indexOfLast { it.key == to.row }.let { if (it < 0) -1 else threadListIndex(it, currentHasPeopleRow) }
             }
             if (index < threadHeaderOffset(currentHasPeopleRow)) return@collectLatest
@@ -176,7 +179,8 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     val bars = with(LocalDensity.current) { (padding.calculateTopPadding() + padding.calculateBottomPadding() + EDGE * 2).roundToPx() }
     val staleBecause = model.staleBecause
     val gone by app.discards.gone.collectAsStateWithLifecycle()
-    val pinned = scroll.pinned(lines.last().key)
+    val pinned = scroll.pinned(lines.last().key, isAdding = model.isWorking)
+    val isLoadingEntry = app.entryToShow != null && lines.none { it is Line.Turn && it.entry.entry == app.entryToShow?.id }
     val lastAsk = remember(lines) { lines.lastOrNull { it is Line.Turn && it.origin == null }?.key }
     val newest = remember(lines) { lines.lastOrNull { it is Line.Turn }?.key }
     Box(
@@ -185,6 +189,11 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             .pointerInput(Unit) { detectTapGestures { focus.clearFocus() } },
         contentAlignment = Alignment.BottomCenter,
     ) {
+        if (isLoadingEntry) {
+            Box(Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding() + 12.dp)) {
+                QuietNote("Reading what Life sent…")
+            }
+        }
         val context = LocalContext.current
         val clock = hisClock()
         val queuedRefs = model.answers.queued.collectAsStateWithLifecycle().value.mapTo(mutableSetOf()) { it.request.ref }
