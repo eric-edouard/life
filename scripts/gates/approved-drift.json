@@ -233,13 +233,13 @@
     "after": [
       "\"/\\\\r?\\\\n/\"",
       "200",
-      "{\"answer\":true,\"block\":true,\"block_loading\":true,\"face_id\":true,\"reaction\":true,\"status\":true,\"step\":true,\"thinking\":true,\"words\":true}"
+      "{\"answer\":true,\"block\":true,\"block_loading\":true,\"compacting\":true,\"face_id\":true,\"reaction\":true,\"status\":true,\"step\":true,\"thinking\":true,\"words\":true}"
     ],
     "before": [
       "{\"answer\":true,\"block\":true,\"reaction\":true,\"status\":true,\"step\":true,\"thinking\":true,\"words\":true}"
     ],
     "key": "const:LINES",
-    "ruling": "21 Dec 2026 owner pick (plan/2026-12-21-face-id-check.md, Amendment 1, auto-prompt): Ask Life's live answer streams a face_id line so his phone confirms a Face ID check in place. 21 Dec 2026 owner-directed generative UI loading canvas (#4514): Ask Life streams a block_loading line while a visual block is generating. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: how many log lines an activity page holds."
+    "ruling": "21 Dec 2026 owner pick (plan/2026-12-21-face-id-check.md, Amendment 1, auto-prompt): Ask Life's live answer streams a face_id line so his phone confirms a Face ID check in place. 21 Dec 2026 owner-directed generative UI loading canvas (#4514): Ask Life streams a block_loading line while a visual block is generating. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: how many log lines an activity page holds. 24 Dec 2026 owner-approved V1 (plan/2026-12-24-life-improvements-v2.md, revisions 29–30; PR #5398): Ask Life streams a compacting line so the main session pill shows \"Compacting…\" during confirmed compaction."
   },
   {
     "after": [
@@ -892,10 +892,10 @@
     "ruling": "Owner chose a fresh T3 thread by model and automatic delivery notices, 2026-12-14"
   },
   {
-    "after": ["sha256:3f53dab680f0029e"],
+    "after": ["sha256:4aae4e9e565eba45"],
     "before": ["sha256:7c5bfbd0b9cf5b9b"],
     "key": "tool:read_assignment",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Owner approved on 24 Dec 2026 (plan/2026-12-24-outcome-continuity.md; PR #5415): show recorded waits with triggers and deadlines, note that Matter watches may outlive an assignment and that holds/disabled sources can block delivery; trimmed to fit the 8,770-character main-session tool description budget (help text only)."
   },
   {
     "after": ["sha256:98a54b9301528111"],
@@ -964,10 +964,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20). Owner go 18 Dec 2026 (docs/design/reviews/2026-12-18-vertical-1 BUILD-PLAN \"owner's go, 18 Dec\", group 1 Home thread; its design draws \"All clear: Hi and one line\", #3588): the all-clear greeting comes as `greeting` plus an optional `subtitle`. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" No opening screen: the first page holds every open request. Then #3522 (#5264): for any caller but his phone a page is held to about 80,000 characters, since the whole page was past agents' tool-result limits; `earlier` pages back, so nothing is lost. A bug fix."
   },
   {
-    "after": ["sha256:cc09841b39f86abe"],
+    "after": ["sha256:7fa3fe33dabac97a"],
     "before": ["sha256:2433b13b82f6158c"],
     "key": "tool:forward_owner_ask_to_agent",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences. Then the owner's agent choices by scope (19 Dec 2026: \"anything that relates to work, should be through Claude, anything that relates to personal should be through Codex\"): the tool says a matter of a scope with an agent choice goes to an agent on it. Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated forward_owner_ask_to_agent tool schema/description. 22 Dec 2026, plan/2026-12-22-asked-messages-and-standing-asks.md A (\"make plan for all, neon review, full send\"): a message he asks for is the main session's own card, waiting on no other. Owner ruling 23 Dec 2026 (\"make sure that, you know, agents know that they can do that too\", on waiting for things said in recordings): the help names every wait an agent can hold. Owner ruling 23 Dec 2026 (plan/2026-12-23-reminders.md): \"remind me\" stays in Life, which keeps and rings it. Owner approved 23 Dec 2026 (\"Yes, let's do all of that telling the main life now, letting it wait by itself\", plan/2026-12-23-reminders.md): \"remind me\" when something happens is Life's own too."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences. Then the owner's agent choices by scope (19 Dec 2026: \"anything that relates to work, should be through Claude, anything that relates to personal should be through Codex\"): the tool says a matter of a scope with an agent choice goes to an agent on it. Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated forward_owner_ask_to_agent tool schema/description. 22 Dec 2026, plan/2026-12-22-asked-messages-and-standing-asks.md A (\"make plan for all, neon review, full send\"): a message he asks for is the main session's own card, waiting on no other. Owner ruling 23 Dec 2026 (\"make sure that, you know, agents know that they can do that too\", on waiting for things said in recordings): the help names every wait an agent can hold. Owner ruling 23 Dec 2026 (plan/2026-12-23-reminders.md): \"remind me\" stays in Life, which keeps and rings it. Owner approved 23 Dec 2026 (\"Yes, let's do all of that telling the main life now, letting it wait by itself\", plan/2026-12-23-reminders.md): \"remind me\" when something happens is Life's own too. Owner approved on 24 Dec 2026 (plan/2026-12-24-outcome-continuity.md; PRs #5414 and #5415): match a Matter by goal rather than shared person/chat, keep independent asks separate, and scope task-specific stops to `to` (stopping the agent affects all its work)."
   },
   {
     "after": ["Unsend for everyone"],
