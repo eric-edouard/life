@@ -12,6 +12,30 @@ snapshots:
       style: primary
       start: 0
       end: 56
+  "ScrollView { Text(\"Hi\") }.scrollEdgeEffectHidden()":
+    labels:
+    - source: ScrollView { Text("Hi") }.scrollEdgeEffectHidden()
+      style: primary
+      start: 0
+      end: 50
+  "ScrollView { Text(\"Hi\") }.scrollEdgeEffectHidden(for: .top)":
+    labels:
+    - source: "ScrollView { Text(\"Hi\") }.scrollEdgeEffectHidden(for: .top)"
+      style: primary
+      start: 0
+      end: 59
+  "ScrollView { Text(\"Hi\") }.scrollEdgeEffectHidden(true)":
+    labels:
+    - source: ScrollView { Text("Hi") }.scrollEdgeEffectHidden(true)
+      style: primary
+      start: 0
+      end: 54
+  "ScrollView { Text(\"Hi\") }.scrollEdgeEffectHidden(true, for: .vertical)":
+    labels:
+    - source: "ScrollView { Text(\"Hi\") }.scrollEdgeEffectHidden(true, for: .vertical)"
+      style: primary
+      start: 0
+      end: 70
   "ScrollView { Text(\"Hi\") }.scrollEdgeEffectStyle(.hard, for: .vertical)":
     labels:
     - source: "ScrollView { Text(\"Hi\") }.scrollEdgeEffectStyle(.hard, for: .vertical)"
