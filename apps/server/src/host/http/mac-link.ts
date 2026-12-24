@@ -8,6 +8,7 @@ import type {
   Endpoint as IrohEndpoint,
   RecvStream,
   SendStream,
+  WatchHandle,
 } from "@number0/iroh";
 
 import { isMeasuredCopy } from "../../core/clock";
@@ -98,6 +99,8 @@ export function startMacLinkOnceKeyed() {
 }
 
 let bound: Promise<IrohEndpoint> | undefined;
+/** The bound endpoint's relay watch (`bindMacLink`). */
+let relayWatch: WatchHandle | undefined;
 
 /** The Mac link's endpoint, once it is bound (`startMacLinkOnceKeyed`): the web address asks the relay through it. */
 export function macLinkEndpoint(): Promise<IrohEndpoint> {
@@ -201,7 +204,21 @@ async function bindMacLink({
   builder.relayMode(macLinkRelayModeOf(RelayMode));
   builder.secretKey(keyBytes());
   builder.alpns([ALPN, PAIR_ALPN, WEB_ALPN, ACME_ALPN]);
-  return await builder.bind();
+  const endpoint = await builder.bind();
+  // Kept: a dropped handle stops the watch. Beside the phone's `maclink.dial_failed`, a burst of these lines says the
+  // Mac's side was cut off. No state is logged: iroh still names the relay while its connection is down (1.2.0).
+  try {
+    relayWatch
+      ?.stop()
+      .catch((error: unknown) =>
+        log("run.error", { ...errorOf(error), step: "mac-link.watch" })
+      );
+    relayWatch = endpoint.watchHomeRelay(() => log("mac-link.relay_changed"));
+  } catch (error) {
+    // The link works without its log.
+    log("run.error", { ...errorOf(error), step: "mac-link.watch" });
+  }
+  return endpoint;
 }
 
 async function carryConnection(incoming: Incoming) {

@@ -1009,6 +1009,9 @@ change or answer, for his Undo; null once it rings, is undone or is deleted; sto
 `alarm` (1: it rings as an alarm on his iPhone; null: a notification; store step `reminder-alarm`).
 A ring is a `thread_entry` of kind `reminder`.
 
+What Life tells him now is a `thread_entry` of kind `told_now` (`words` null); its `ask_key` is `told:<ref>:<digest>+…`, the
+records it names at the deadline and steps they then had, so none is told twice until those change.
+
 State for the phones that ring by themselves (`reminder-ringing.ts`), no words in it. `LIFE_STATE_DIR/reminder-phones.json`,
 by the phone's OAuth client, rebuilt at its next contact
 (`isAlarmRefused`: whether he refused Life's alarms; a held ring with `alarm` is one) and dropped on his revoke of that client or when the same push token comes under another: `isAllowed`, `seenAt`, `token` (its push token) and

@@ -13,7 +13,7 @@ import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import { readConversationSummaryWork } from "./conversation-summaries";
 import type { NamingInput } from "./naming-evidence";
 import { readReplies } from "./read-replies";
-import { voiceNaming } from "./voice-naming";
+import { hideAnswered, voiceNaming } from "./voice-naming";
 
 type Row = Record<string, unknown>;
 type VoiceNamingHarness = Awaited<ReturnType<typeof createVoiceNamingHarness>>;
@@ -220,7 +220,7 @@ test("the hidden run shows a voice he answered as an unnamed V with no likeness,
       s.open
     );
     return {
-      hidden: await namingWorkOf(found, s, { hiding: true }),
+      hidden: await namingWorkOf(found, s, { hiding: hideAnswered }),
       shown: await namingWorkOf(found, s),
     };
   };
@@ -279,7 +279,7 @@ test('the hidden run hides a voice he answered "A stranger" and does not check i
     s.where,
     s.open
   );
-  const work = await namingWorkOf(found, s, { hiding: true });
+  const work = await namingWorkOf(found, s, { hiding: hideAnswered });
   expect(work.counts.parts).toBe(1);
   await voiceNaming(
     work,

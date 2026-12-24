@@ -1,5 +1,6 @@
 package com.ericedouard.life.connection
 
+import androidx.compose.runtime.snapshots.Snapshot
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.connection.ConnectionCheck.Found
 import com.ericedouard.life.connector.FakeLife
@@ -9,11 +10,14 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.mintPairingCode
 import com.ericedouard.life.pairing.Half
+import com.ericedouard.life.thread.ThreadKit
 import com.sun.net.httpserver.HttpServer
 import java.io.File
 import java.net.InetSocketAddress
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -108,9 +112,9 @@ class ConnectionCheckTest {
         assertEquals("- Your thread did not read", lines(Half.Life, checkLife()).last())
         // The tokens ran out, and the refresh gives none: the call never left.
         store.held = store.held!!.let { it.copy(tokens = it.tokens.copy(expiresAt = 0)) }
-        for (code in listOf(500, 503)) {
+        for ((code, line) in listOf(500 to "- This phone could not sign in", 503 to silent.single())) {
             life.token = { exchange, _ -> exchange.answer(code) }
-            assertEquals("$code", silent, lines(Half.Life, checkLife()))
+            assertEquals("$code", listOf(line), lines(Half.Life, checkLife()))
         }
     }
 
@@ -138,6 +142,30 @@ class ConnectionCheckTest {
         assertEquals(2, asked)
         assertEquals(Found.NoAnswer, checks.last!!.found)
         assertFalse(checks.isUnderWay)
+    }
+
+    @Test fun theComputerGoneOrBackOrAnotherNetworkAsksAgain() = ThreadKit().use { kit ->
+        kit.run { thread ->
+            val network = MutableStateFlow(1)
+            var asked = 0
+            suspend fun askedFor(what: String, times: Int) {
+                Snapshot.sendApplyNotifications()
+                ThreadKit.until(what) { asked == times }
+            }
+            assertTrue(thread.refresh())
+            launch { changesOfReach(thread, network).collect { asked++ } }
+            delay(50)
+            // A public address that answers for a computer gone: the app never calls that out of reach.
+            val answering = kit.life.mcp
+            kit.life.mcp = { exchange, _ -> exchange.answer(502) }
+            repeat(3) { thread.refresh() }
+            askedFor("the computer gone", 1)
+            kit.life.mcp = answering
+            thread.refresh()
+            askedFor("the computer back", 2)
+            network.value = 2
+            askedFor("another network", 3)
+        }
     }
 
     @Test fun whatWaitsSaysWhyItStays() {

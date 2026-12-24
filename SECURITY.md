@@ -223,8 +223,9 @@ refuses the call and T3 shows the reason to the model. It also refuses a provide
 (`PROVIDER_ASKS`: Claude Code's AskUserQuestion, Codex's request_user_input), which would hold the turn where nobody
 sees it: a question goes in the main session's answer or on a card. It refuses a provider's own publishing the same way
 (`PROVIDER_PUBLISHES`: Claude Code's cloud agents, projects, plugins and app notices). Claude's own pages on claude.ai
-(`PROVIDER_PAGES`) run on the main session's own thread alone, for when the owner's own words ask for that provider's
-(the owner's rulings of 23 Dec 2026); that they did is the session's judgment. Everything else to share is Life's own web page. A provider's hosted tools run at the provider, out of the
+(`PROVIDER_PAGES`) are refused on every thread, the main session's included (the owner's rulings of 23 Dec 2026: he gave
+them up even by name), and the main session's own Claude threads start without `Artifact`, `Workflow`, `ScheduleWakeup`
+and `ReportFindings` at all (`claudeDisallowedToolsOnThreads`, T3 patch 0006). Everything else to share is Life's own web page. A provider's hosted tools run at the provider, out of the
 hooks' reach: Codex's web search runs at OpenAI (already a recipient, "What leaves the Mac"), outside the send guard, on
 a full turn (the owner's decision of 19 Dec 2026 after the limits inventory, "All as recommended", web search on), never
 on a `reads` turn (Life holds `hostedWebSearchOffThreads: ["life-reads-"]`, which T3 patch 0006 applies per thread); Claude Code's WebSearch stays on (its call passes the
@@ -326,8 +327,10 @@ typed words or a tap, and only after his "Are you sure?"; his keys and sign-ins 
 Mac only, never through Ask Life or a phone field (exceptions: a card's site sign-in from his phone's own sign-in form, and the logins he saves from it on his phone, below; signing in to an AI account or Google from his phone, below). The voice server (`apps/voice-server`), its own process, keeps its own in
 [docs/voice/SECURITY.md](docs/voice/SECURITY.md).
 
-- A developer's `tools/mini.sh run` sends that worktree's source (tracked and untracked files, never ignored ones) over SSH
-  to the owner's own second Mac, the build Mac, to compile and test it there. Off: no `life-build` SSH alias.
+- On the owner's release Mac, `LIFE_PHONE_COMPILE` in `.env` names the owner's own command that compiles the iPhone
+  app elsewhere (`scripts/release/phone-ci-archive.ts`). Life gives it the public commit sha and none of its secrets;
+  where it connects is that command's doing. What it returns is signed and installed on the owner's iPhone, so it must be
+  a machine the owner trusts. Off: unset it.
 - On Mac one WhatsApp linked device receives messages and sends approved drafts. Disconnect it from Linked Devices on the phone. The optional Desktop import reads local history only after a request and checks the account before copying. Opening the Mac App Store sends Apple the public WhatsApp app ID, with no chat or account details.
 - On Windows WhatsApp uses the same bridge. Nothing is copied into saved chats until a sent message, or the owner's Yes about
   the number shown, proves the account. A No signs that account out of the bridge.
@@ -442,9 +445,6 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   to (OpenAI through Codex, Anthropic through Claude Code, his own Pi's provider), as his own sessions' do
   (`agent-service/runtimes/t3/t3-runtime.ts`). Work the main session hands on takes his quoted
   words, the files he attached to that ask (by path) and the main session's own `context` to the worker's provider. Off by disabling agents.
-- A page the owner asks the main session to put on Claude's own claude.ai, by name (`PROVIDER_PAGES` in
-  `agent-service/runtimes/send-guard.ts`): its content goes to Anthropic, on the owner's Claude account. Off by not asking
-  for one, or by deleting the page there.
 - In development only, the matters replay's outside agents (`scripts/evals/replay-outside.ts`: Hermes Agent and Rakazo) on a
   replayed copy of his Life on this Mac: what they read through the copy's connector reaches OpenRouter
   (`openrouter.ai`) only on Life's pi route (`piRouteOf`: its model and hosts, `zdr`, no fallback), set on every request
@@ -725,7 +725,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   background speech); an unprovisioned computer stays offline and does not train or download assets.
 - To his own voice server, which Life's helper runs on the Mac: his corrections about recordings, and the pushes to his
   phone, ids only (his yes of 28 Nov 2026; `apps/push-relay/push.ts`): a push kind from a fixed list (a new card or a broken setup's fix, an appointment
-  added to his calendar, a voice ask heard, answered or failed, a reminder of his ringing (sent as an answer), cards no longer open, the
+  added to his calendar, a voice ask heard, answered or failed, a reminder of his ringing (sent as an answer), something Life tells him now (sent as an answer, never under Only what I ask), cards no longer open, the
   Pendant's audio waiting or processed, a new Life for his computer ready to install: its kind alone, never the version,
   off with `updateChecks`, setup's one test notification, sent once by itself right after he allows notifications there; under his Only what I ask neither the appointment nor the update is pushed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
   key that never leaves the Mac. A ring an iPhone of his holds as its own notification is not pushed to it (the phone hands Life its push token for that, and Life names it to the voice server by a digest); that notification's title and line are read over the connector and stay on his phone. Never a word of his or Life's, a ref, a name, a title or a count, and no badge: the

@@ -15,7 +15,7 @@ import { INDEX } from "../../memory/store/memory-paths";
 import { keptStores, listening } from "../../memory/units/sources";
 import { readVoiceServerStatus } from "../../voice-server/voice-server-status";
 import { readBackup } from "../health/backup-status";
-import { readJobStatuses } from "../health/job-status";
+import { DECLARED_JOBS, readJobStatuses } from "../health/job-status";
 import { safe } from "../health/safe-read";
 import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
 import { lastCopied } from "../processes/archive";
@@ -135,4 +135,68 @@ export async function lifeStatus(now = clock()) {
     timeZone: tick.zone,
     watcher,
   };
+}
+
+/** A run without the ids of its steps (`read_processing_runs` lists every one). */
+const shortRun = (run: Run | null) => {
+  if (!run) {
+    return null;
+  }
+  const { children: _, ...rest } = run;
+  return rest;
+};
+
+const shortRuns = <T extends ReturnType<typeof lastOf>>({
+  lastFailed,
+  lastOk,
+  latest,
+  ...rest
+}: T) => ({
+  ...rest,
+  lastFailed: shortRun(lastFailed),
+  lastOk: shortRun(lastOk),
+  latest: shortRun(latest),
+});
+
+/** The declared jobs this install runs: a source's own jobs only when it keeps that source. */
+export const expectedJobs = (stores = keptStores()) => {
+  const own = new Set(
+    stores.flatMap((s) => [
+      `archive.${s.name}`,
+      ...(s.messaging?.inPlace ? [`chat-sync.in-place.${s.name}`] : []),
+    ])
+  );
+  return DECLARED_JOBS.filter(
+    (name) => !/^(archive|chat-sync\.in-place)\./u.test(name) || own.has(name)
+  );
+};
+
+/**
+ * `lifeStatus()` naming only what needs a look, for an agent's context: the jobs running, stuck or failing in full,
+ * those off or `unknown` (expected, with no record, never healthy) by name, those whose last run succeeded counted,
+ * and runs without their steps.
+ */
+export function briefLifeStatus(
+  status: Awaited<ReturnType<typeof lifeStatus>>,
+  expected = expectedJobs()
+) {
+  const { jobs, consolidation, extraction, nightly, ...rest } = status;
+  return {
+    ...rest,
+    consolidation: shortRuns(consolidation),
+    extraction: shortRuns(extraction),
+    jobs: {
+      needLook: jobs.filter((j) => j.state !== "ok" && j.state !== "off"),
+      off: jobs.filter((j) => j.state === "off").map((j) => j.name),
+      ok: jobs.filter((j) => j.state === "ok").length,
+      unknown: expected.filter((name) => !jobs.some((j) => j.name === name)),
+    },
+    nightly: shortRuns(nightly),
+  };
+}
+
+/** `read_life_status`'s answer: what needs a look, or with `full` everything. */
+export async function readStatusAnswer(full?: boolean) {
+  const status = await lifeStatus();
+  return full === true ? status : briefLifeStatus(status);
 }

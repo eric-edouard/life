@@ -10,6 +10,7 @@ import com.ericedouard.life.settings.SettingsPath.Phone
 import com.ericedouard.life.settings.SettingsPath.Privacy
 import com.ericedouard.life.settings.SettingsPath.Section
 import com.ericedouard.life.settings.SettingsPath.SpeechToText
+import com.ericedouard.life.settings.SettingsPath.Updates
 import com.ericedouard.life.settings.SettingsPath.Value
 
 /**
@@ -82,6 +83,10 @@ object SettingsMap {
     const val KEEP_AWAKE = "agentService.keepAwake"
     /** The two settings of Computer sleep. */
     val sleep = listOf(NEVER_SLEEP, KEEP_AWAKE)
+    const val UPDATE_CHECKS = "updateChecks"
+    const val UPDATE_AGENT_PROGRAMS = "agentService.autoUpdateProviders"
+    /** The two settings of Updates. */
+    val updates = listOf(UPDATE_CHECKS, UPDATE_AGENT_PROGRAMS)
     /** The two settings of Connection. */
     val connection = listOf("connector.origin", "connector")
 
@@ -143,14 +148,14 @@ object SettingsMap {
             "connector.origin" to connection,
             SCREEN_ON_PHONE to listOf(computer),
             "backup" to listOf(computer),
-            "updateChecks" to listOf(computer),
-            "agentService.autoUpdateProviders" to listOf(computer),
+            UPDATE_CHECKS to listOf(computer, Updates),
+            UPDATE_AGENT_PROGRAMS to listOf(computer, Updates),
         )
     }
 
     /** Changed in a sheet made for that setting alone, over the page that lists it. */
     private val ownSheets =
-        setOf("backup", UNLOCK_FROM_PHONE, "updateChecks", "agentService.autoUpdateProviders", ASK_LIFE_AI) + limits
+        setOf("backup", UNLOCK_FROM_PHONE, ASK_LIFE_AI) + limits
 
     /** The step at the computer a switch does nothing without. Never sleep, backup, speech to text and unlock say theirs
      * on their own page or sheet. */
@@ -324,7 +329,7 @@ object SettingsMap {
         val setting = view.setting(key) ?: return null
         val path = place(key, view)?.path ?: return null
         val isOnPageAlone = isInPlace(key) || key == TRANSCRIBER ||
-            path.last() == ComputerSleep || path.last() == Phone(PhonePage.Connection)
+            path.last() == ComputerSleep || path.last() == Updates || path.last() == Phone(PhonePage.Connection)
         return if (isOnPageAlone) SettingsOpening(path) else openingOf(setting)
     }
 

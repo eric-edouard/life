@@ -12,6 +12,7 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { connector } from "../connector/connector-http";
 import { readOAuthState } from "../connector/oauth-store";
 import { bootGateway } from "../gateway";
+import { hasGatewayStartFailed } from "../health/gateway-start";
 import {
   isUpdateChecksAllowed,
   readUpdateChecksPermission,
@@ -759,4 +760,32 @@ describe("recovery write-boundary handshake & heartbeat", () => {
       "step failed"
     );
   });
+});
+
+test("half-started-shown: refused full routes are flagged until a retry promotes", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-half-start-"));
+  let isRefused = true;
+  const served = serve({
+    buildFullRoutes: () => {
+      if (isRefused) {
+        throw new Error("no admission row for GET /x");
+      }
+      return new Hono();
+    },
+    localPort: 0,
+    publicPort: 0,
+    retryPromotionMs: 0,
+    startBackground: false,
+    stateDir: dir,
+  });
+  try {
+    expect(await served?.promoted).toBe(false);
+    expect(hasGatewayStartFailed()).toBe(true);
+    isRefused = false;
+    expect(await served?.retryPromotion()).toBe(true);
+    expect(hasGatewayStartFailed()).toBe(false);
+  } finally {
+    served?.stop();
+    rmSync(dir, { force: true, recursive: true });
+  }
 });

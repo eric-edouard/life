@@ -880,6 +880,12 @@ class VoicesAlreadyCompared(unittest.TestCase):
 
 
 class IdleUnload(unittest.TestCase):
+    def setUp(self):
+        self.short = False  # never this computer's own memory
+        signal = patch.object(app, "_memory_signal", lambda: lambda: self.short)
+        signal.start()
+        self.addCleanup(signal.stop)
+
     def _fake_models(self, *, runtime="mlx"):
         loads = {"speaker": 0, "voxlingua": 0, "nemotron": 0, "parakeet": 0}
         refs: dict[str, list[weakref.ref]] = {k: [] for k in loads}
@@ -1006,6 +1012,33 @@ class IdleUnload(unittest.TestCase):
             yesterday = time.time() - app.DICTATION_WARM_SECONDS - 1
             os.utime(app.DICTATED_AT, (yesterday, yesterday))
             self.assertEqual(set(models.unload_idle(now=later, idle_seconds=300.0)), {"parakeet", "voxlingua"})
+
+    def test_short_of_memory_lets_idle_dictation_models_go_and_stops_staying_ready(self):
+        stays = []
+        models, _loads, _refs, _locks = self._fake_models(runtime="onnx")
+        models.parakeet.stay_ready = lambda: stays.append(True)
+        original = app.DICTATED_AT
+        self.addCleanup(setattr, app, "DICTATED_AT", original)
+        with tempfile.TemporaryDirectory() as folder:
+            app.DICTATED_AT = os.path.join(folder, ".dictated")
+            app.note_dictation()
+            self.short = True
+            models.stay_ready()
+            self.assertEqual(stays, [])
+            # Used within the idle window: kept, however short memory is.
+            self.assertEqual(models.unload_idle(now=time.monotonic() + 120.0, idle_seconds=300.0), [])
+            later = time.monotonic() + 305.0
+            self.short = False
+            self.assertEqual(set(models.unload_idle(now=later, idle_seconds=300.0)), {"speaker", "nemotron"})
+            self.short = True
+            self.assertEqual(set(models.unload_idle(now=later, idle_seconds=300.0)), {"parakeet", "voxlingua"})
+
+    def test_a_memory_signal_that_cannot_be_read_is_not_short(self):
+        def fails():
+            raise OSError("unreadable")
+
+        with patch.object(app, "_memory_signal", lambda: fails):
+            self.assertFalse(app.short_of_memory())
 
     def test_parakeet_stays_ready_only_while_dictation_is_in_use_and_it_is_free(self):
         import os

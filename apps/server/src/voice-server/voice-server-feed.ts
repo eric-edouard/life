@@ -85,7 +85,10 @@ export const Page = z.object({
         // Who spoke, as the server resolves it: a name given to one turn beats the voice's name.
         speaker: z.object({
           basis: z.string().nullish(),
+          // Required, with `label`: a voice server not yet restarted must fail the poll, not store "no answer".
+          isNoOne: z.boolean(),
           isOwner: z.boolean().default(false),
+          label: z.string().nullable(),
           personId: z.string().nullable(),
           personName: z.string().nullable(),
         }),
@@ -221,12 +224,13 @@ const insertFeedTurns = (
 ): void => {
   const stored = storedStartOf(db);
   const turn = db.prepare(
-    `insert into turns (job_id, turn_index, conversation_id, start_at, person_id, person_name, is_owner, end_at, seen_at, speaker_basis)
-    values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (job_id, turn_index) do update set
+    `insert into turns (job_id, turn_index, conversation_id, start_at, person_id, person_name, is_owner, end_at, seen_at, speaker_basis, speaker_label, is_no_one)
+    values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (job_id, turn_index) do update set
     conversation_id = excluded.conversation_id, start_at = excluded.start_at, person_id = excluded.person_id,
     person_name = excluded.person_name, is_owner = excluded.is_owner, end_at = excluded.end_at,
     seen_at = coalesce(turns.seen_at, excluded.seen_at),
-    speaker_basis = excluded.speaker_basis`
+    speaker_basis = excluded.speaker_basis,
+    speaker_label = excluded.speaker_label, is_no_one = excluded.is_no_one`
   );
   const isRefolding =
     db
@@ -251,7 +255,9 @@ const insertFeedTurns = (
       isRefolding
         ? (priorSeen.get(t.jobId, t.turnIndex)?.seen_at ?? t.startAt)
         : seen,
-      t.speaker.basis ?? null
+      t.speaker.basis ?? null,
+      t.speaker.label,
+      t.speaker.isNoOne ? 1 : 0
     );
   }
 };

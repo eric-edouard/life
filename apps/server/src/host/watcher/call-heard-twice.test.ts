@@ -197,10 +197,19 @@ test("what the Pendant alone heard stays: before the call, and a source with no 
 test("the owner's words stay while the computer has only the other person's near them", () => {
   const call = callOn("2026-10-22", 4);
   const store = voiceStore();
-  const me = { basis: null, isOwner: true, personId: "p-me", personName: "Me" };
+  const me = {
+    basis: null,
+    isNoOne: false,
+    isOwner: true,
+    label: null,
+    personId: "p-me",
+    personName: "Me",
+  };
   const nobody = {
     basis: null,
+    isNoOne: false,
     isOwner: false,
+    label: null,
     personId: null,
     personName: null,
   };

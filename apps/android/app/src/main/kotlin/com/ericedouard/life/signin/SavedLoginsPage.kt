@@ -1,0 +1,154 @@
+package com.ericedouard.life.signin
+
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SecureTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalAutofillManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ericedouard.life.App
+import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.OnePassword
+import com.ericedouard.life.connector.connectOnePassword
+import com.ericedouard.life.connector.disconnectOnePassword
+import com.ericedouard.life.connector.readOnePassword
+import com.ericedouard.life.settings.AskForChange
+import com.ericedouard.life.settings.PlainRow
+import com.ericedouard.life.settings.Said
+import com.ericedouard.life.settings.SettingsArea
+import com.ericedouard.life.settings.SettingsAsk
+import com.ericedouard.life.settings.SettingsColumn
+import com.ericedouard.life.settings.WhileInFront
+import com.ericedouard.life.settings.fieldColors
+import com.ericedouard.life.settings.inset
+import com.ericedouard.life.shell.PageFrame
+import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.LocalOpenLink
+import com.ericedouard.life.ui.Pill
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+
+/** The sign-ins Life may use: the one 1Password vault he granted. */
+@Composable
+internal fun SavedLoginsPage(app: App) = PageFrame(app, "Saved logins", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Privacy)) }) { padding ->
+    SettingsColumn(padding) {
+        Said("Which sign-ins can Life use?", isLarge = true)
+        OnePasswordPart(app)
+    }
+}
+
+/** 1Password on his computer: a service account's token for one vault, pasted here, or disconnected. The token is in the
+ * field alone, gone as it is sent and with the page: `rememberTextFieldState` would put it in the saved state. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OnePasswordPart(app: App) {
+    val openLink = LocalOpenLink.current
+    val scope = rememberCoroutineScope()
+    val autofill = LocalAutofillManager.current
+    val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
+    var status by remember { mutableStateOf<OnePassword?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var isBusy by remember { mutableStateOf(false) }
+    var isConnecting by remember { mutableStateOf(false) }
+    var token by remember { mutableStateOf(TextFieldState()) }
+
+    suspend fun ask(step: suspend LifeAPI.() -> OnePassword) {
+        if (isBusy) return
+        isBusy = true
+        try {
+            status = (app.store.api() ?: throw LifeError.NotPaired).step()
+            problem = null
+            if (status?.connected == true) isConnecting = false
+        } catch (e: LifeError) {
+            currentCoroutineContext().ensureActive()
+            problem = e.reason
+            // It may have connected or disconnected: only his computer knows.
+            if (e == LifeError.Unreachable) status = null
+        } finally {
+            isBusy = false
+        }
+    }
+    fun connect() {
+        if (token.text.isBlank() || isBusy || isOutOfReach) return
+        autofill?.cancel()
+        scope.launch {
+            ask {
+                // Out of the field only now: had a check of 1Password begun meanwhile, it would still be there.
+                val pasted = token.text.trim().toString()
+                token = TextFieldState()
+                connectOnePassword(pasted)
+            }
+        }
+    }
+
+    @Composable
+    fun button(words: String, isPrimary: Boolean = false, onClick: () -> Unit) =
+        Pill(words, isPrimary, Modifier.inset.padding(vertical = 4.dp), onClick)
+
+    WhileInFront { ask { readOnePassword() } }
+    val shown = status
+    PlainRow("1Password", shown?.line ?: "Unknown")
+    problem?.let { Said(it, isProblem = true) }
+    when {
+        isBusy -> Said(if (shown == null) "Checking 1Password on your computer…" else "One moment…")
+        isOutOfReach -> Said("This needs your computer.")
+        shown == null -> button("Try again") { scope.launch { ask { readOnePassword() } } }
+        shown.connected -> {
+            Said(
+                "Life reads only the vault you granted to this service account. Disconnecting deletes the token from your computer " +
+                    "and closes any sign-in made with 1Password.",
+            )
+            button("Disconnect") { scope.launch { ask { disconnectOnePassword() } } }
+        }
+        !shown.opFound || !shown.opSupported -> {
+            Said(
+                if (shown.opFound) "Update 1Password’s command-line tool (op) on your computer to 2.18 or later. You can still type a login on a card."
+                else "Install 1Password’s command-line tool (op 2.18 or later) on your computer. You can still type a login on a card.",
+            )
+            button("Open 1Password’s guide") { openLink(TOOL_GUIDE) }
+            button("Check again") { scope.launch { ask { readOnePassword() } } }
+        }
+        !isConnecting -> {
+            Said("Life asks before it uses a login.")
+            button("Connect", isPrimary = true) { isConnecting = true }
+        }
+        else -> {
+            OutOfRecents()
+            OutOfPasswordManager(listOf(token))
+            STEPS.forEachIndexed { index, words -> Said("${index + 1}. $words") }
+            button("Open 1Password’s guide") { openLink(ACCOUNT_GUIDE) }
+            SecureTextField(
+                token, Modifier.fillMaxWidth().inset.padding(vertical = 4.dp), label = { Text("Service account token") },
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+                onKeyboardAction = { connect() }, shape = RoundedCornerShape(Brand.panel), colors = fieldColors(),
+            )
+            if (token.text.isNotBlank()) button("Connect", isPrimary = true) { connect() }
+        }
+    }
+}
+
+private const val TOOL_GUIDE = "https://developer.1password.com/docs/cli/get-started/"
+private const val ACCOUNT_GUIDE = "https://developer.1password.com/docs/service-accounts/get-started/"
+
+/** The guide, in order. A service account never sees the built-in Personal or Private vault, which most people miss. */
+private val STEPS = listOf(
+    "Put the logins you want Life to use in a vault other than Personal or Private. 1Password never lets a service account see those.",
+    "On 1password.com, open Developer, then Service Accounts, and create one with read access to that vault only.",
+    "Copy the token it shows once, and paste it below.",
+)

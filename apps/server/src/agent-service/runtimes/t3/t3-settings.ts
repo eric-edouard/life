@@ -64,6 +64,13 @@ export const T3_SETTINGS_LIFE_HOLDS = {
   // Life's T3 patch 0006: a `reads` turn's thread runs with Codex's hosted web search off: its open-page fetch would let
   // work a stranger's words started send what it read to any address (Claude's reads turn refuses its WebSearch too).
   hostedWebSearchOffThreads: [READS_THREAD],
+  // Life's T3 patch 0006: the main session's Claude threads start without tools it has no use for, about a third of
+  // their descriptions (the owner's ask of 23 Dec 2026): a claude.ai page the send guard refuses on every thread anyway,
+  // a scripted workflow is a worker's, and a wakeup dies with the turn (`change_reminder` and a Matter's waits do that
+  // job). A worker keeps its own list.
+  claudeDisallowedToolsOnThreads: {
+    [MAIN_THREAD]: ["Artifact", "Workflow", "ScheduleWakeup", "ReportFindings"],
+  },
 } as const;
 
 /** What the server stored: any object; anything else is replaced whole. */

@@ -444,10 +444,11 @@ export function copyWhatsappBridge(
               dir,
               "Link the WhatsApp account used by this archive."
             );
-          const hs = openNativeStore(synapse, "synapse:whatsapp", {
-            ...SYNAPSE_COPY_SHAPE,
-            stream_positions: ["stream_name", "instance_name", "stream_id"],
-          });
+          const hs = openNativeStore(
+            synapse,
+            "synapse:whatsapp",
+            SYNAPSE_COPY_SHAPE
+          );
           try {
             return withWhatsappArchive(dir, (a) => {
               let state = saved;

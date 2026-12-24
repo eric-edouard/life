@@ -6,6 +6,7 @@ import {
   callOwnerSituation,
   callRunningMatters,
 } from "../../host/matters/running-matters-call";
+import type { RunningMatter } from "../../memory/needs-owner/matter-list";
 import { localDate } from "../../memory/time/zone-store";
 import type { Run } from "../runtimes/contract";
 import type { AgentService } from "../store/agent-service-writes";
@@ -14,10 +15,6 @@ import type { AgentService } from "../store/agent-service-writes";
 // what is coming and who is involved without looking it up, and a line for each of the most pressing running matters, so it
 // chooses what to open or hand on. Whole on a fresh session and after a compaction, then only what changed (his situation:
 // whole again). Data in the ask's message, never an instruction: its words can be other people's.
-
-type RunningMatter = Awaited<
-  ReturnType<typeof callRunningMatters>
->["matters"][number];
 
 /** The longest text of one line's name, next step or last event. */
 const TEXT_CHARS = 100;

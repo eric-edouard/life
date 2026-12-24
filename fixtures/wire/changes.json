@@ -146,6 +146,7 @@
       "speaker": {
         "basis": "owner",
         "displayName": "Dave",
+        "isNoOne": false,
         "isOwner": true,
         "label": "speaker_0",
         "personId": "00000000-0000-4000-8000-000000000012",
@@ -168,6 +169,7 @@
       "speaker": {
         "basis": "owner",
         "displayName": "Marie-Jo",
+        "isNoOne": false,
         "isOwner": false,
         "label": "speaker_1",
         "personId": "00000000-0000-4000-8000-000000000004",

@@ -319,6 +319,7 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
   "agent-service.session_taken_back": upkeep("Agents’ background work"),
   "agent-service.step_recovered": upkeep("A job that had failed works again"),
   "agent-service.store_step": upkeep("Updated the agents’ storage"),
+  "agent-service.tell_now": upkeep("Told you something now"),
   "agent-service.trust_boundary": upkeep(
     "Held back work a stranger’s message started"
   ),
@@ -334,6 +335,7 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
       : quietly("Read a file someone sent"),
   "matter.carry": upkeep("Tasks’ background work"),
   "matter.catch": upkeep("Tasks’ background work"),
+  "mac-link.relay_changed": upkeep("The computer’s link to the iPhone changed"),
   "matter.icons": upkeep("Tasks’ background work"),
   "matter.stale_write": upkeep("Skipped an outdated change to a task"),
   "matter.sweep": upkeep("Reviewed your tasks"),
@@ -390,7 +392,7 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
     ofCard(line, names, (card) =>
       card ? `Withdrew a question: ${card.question}` : "Withdrew a question"
     ),
-  "resource.sample": upkeep("Measured this Mac’s load"),
+  "resource.sample": upkeep("Measured this computer’s load"),
   "run.end": (line) =>
     DONE[textOf(line.step)] ?? quietly(`Job done: ${jobOf(line.step)}`),
   "run.entered": (line) =>
