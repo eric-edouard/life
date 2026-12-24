@@ -71,10 +71,10 @@ class Chats(
     /** Per-chat composer state kept in memory only, dropped on unpair/pairing change. */
     val composers = ComposerStore<ThreadFile>()
 
-    /** Fire-and-forget typing indicator for a chat; silently dropped if unpaired or out of reach. */
+    /** Fire-and-forget typing indicator for a chat; silently dropped if unpaired, typed-code paired, or out of reach. */
     suspend fun setTyping(chat: ChatRef, isTyping: Boolean) {
         val api = api() ?: return
-        if (isOutOfReach()) return
+        if (isOutOfReach() || list.newest?.sendsFromHere != true) return
         runCatching { api.sendTyping(chat.description, isTyping) }
     }
 

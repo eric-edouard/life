@@ -68,47 +68,50 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     val networks = list?.networks.orEmpty()
     val isLifeOutOfReach = app.thread.outOfReachSince != null
 
-    // Trigger recomposition whenever we mutate the in-memory `ComposerStore`.
+    // Trigger recomposition whenever we mutate the in-memory `ComposerStore` (slot OR network lock).
     var slotVersion by remember(pageTarget) { mutableIntStateOf(0) }
     val slot = remember(pageTarget, slotVersion) { app.chats.composers[pageTarget] }
+    val netState = remember(pageTarget, slotVersion) { app.chats.composers.network(pageTarget) }
     fun writeSlot(next: ComposerStore.Slot<com.ericedouard.life.connector.ThreadFile>) {
         app.chats.composers[pageTarget] = next
         slotVersion += 1
     }
+    fun writeNet(next: ComposerNetworkState) {
+        app.chats.composers.setNetwork(pageTarget, next)
+        slotVersion += 1
+    }
 
-    var netState by remember(pageTarget) { mutableStateOf(ComposerNetworkState()) }
     val into = netState.resolveInto(pageTarget, slot, chat, model.messages, row)
     val choices = netState.choices(slot, chat, row, into)
     var menuOpen by remember(pageTarget) { mutableStateOf(false) }
 
     // Lock `begunIn` when writing starts; release when empty. Messages arriving on another network never move it.
     LaunchedEffect(slot.isEmpty) {
-        netState = netState.syncedWithSlot(slot.isEmpty, into)
+        val synced = app.chats.composers.network(pageTarget).syncedWithSlot(slot.isEmpty, into)
+        if (synced != app.chats.composers.network(pageTarget)) writeNet(synced)
     }
 
-    // Typing indicator: strictly gated on BOTH owner switch and chat switch.
-    var activeTypingChat by remember(pageTarget) { mutableStateOf<ChatRef?>(null) }
-    val typing = remember(pageTarget) {
-        ComposerTyping(scope = app.store.scope) { isOn ->
-            val targetChat = activeTypingChat ?: into ?: return@ComposerTyping
+    // Typing indicator: strictly gated on pairing + owner switch + chat switch, stopping previous chat before switching.
+    val typingTracker = remember(pageTarget) {
+        TypingTargetTracker { targetChat, isOn ->
             app.store.scope.launch { app.chats.setTyping(targetChat, isOn) }
         }
     }
-    val typingAllowed = isTypingAllowed(chat, into)
+    val typing = remember(pageTarget) {
+        ComposerTyping(scope = app.store.scope) { isOn -> typingTracker.send(isOn) }
+    }
+    val typingAllowed = isTypingAllowed(chat, into, sendsFromHere)
     LaunchedEffect(typingAllowed, into) {
-        if (!typingAllowed) typing.stop()
+        typingTracker.sync(into, typingAllowed, typing::stop)
         typing.isAllowed = typingAllowed
-        if (typingAllowed) activeTypingChat = into
     }
 
-    // Give-back handler: restores `via` to `sentInto` when returning to an empty field.
+    // Give-back handler: preserves each returned send's original destination network (never merges across networks).
     LaunchedEffect(sends, pageTarget) {
         sends.giveBack = { returned ->
-            val currentSlot = app.chats.composers[pageTarget]
-            netState = netState.onGiveBack(currentSlot.isEmpty)
-            val nextSlot = currentSlot.giveBack(returned) { it }
-            typing.load(nextSlot.text)
-            writeSlot(nextSlot)
+            giveBackReturnedSends(app.chats.composers, pageTarget, returned) { it }
+            typing.load(app.chats.composers[pageTarget].text)
+            slotVersion += 1
         }
     }
 
@@ -142,20 +145,14 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
         }
     }
 
-    var isSendingClick by remember(pageTarget) { mutableStateOf(false) }
     fun sendOnce() {
-        if (isSendingClick || !isSendReady) return
-        val card = composedCard ?: return
+        if (!isSendReady) return
         val targetChat = into ?: return
-        isSendingClick = true
-        try {
-            typing.stop()
-            netState = netState.afterSend(targetChat)
-            writeSlot(app.chats.composers[pageTarget].clear())
-            app.store.scope.launch { sends.send(card) }
-        } finally {
-            isSendingClick = false
-        }
+        val card = tryConsumeSendSlot(app.chats.composers, pageTarget, slot, composedCard) ?: return
+        typing.stop()
+        app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat))
+        slotVersion += 1
+        app.store.scope.launch { sends.send(card) }
     }
 
     val firstName = chat?.name?.substringBefore(' ').orEmpty().ifEmpty { null }
@@ -244,7 +241,8 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                         val next = ChatComposerRules.onTextChanged(slot, words, into, model.messages, chat)
                         writeSlot(next)
                         sends.clearRefusal()
-                        activeTypingChat = into
+                        typingTracker.sync(into, typingAllowed, typing::stop)
+                        typing.isAllowed = typingAllowed
                         typing.changed(words)
                     },
                     textStyle = body(brand.ink),
@@ -298,7 +296,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                             },
                             onClick = {
                                 menuOpen = false
-                                netState = netState.picked(option)
+                                writeNet(app.chats.composers.network(pageTarget).picked(option))
                                 val nextSlot = ChatComposerRules.onNetworkPicked(app.chats.composers[pageTarget], option, model.messages, chat)
                                 writeSlot(nextSlot)
                                 sends.clearRefusal()

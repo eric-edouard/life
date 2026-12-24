@@ -51,16 +51,26 @@ internal fun ChatPageSends(app: App, model: ChatPageModel, modifier: Modifier = 
             val remaining = words.drop(landed)
             if (remaining.isEmpty()) continue
             val isPending = one.phase == ChatSends.Phase.Held || one.phase == ChatSends.Phase.Going
+            val appName = model.chat?.openFor(one.card.chat.description)?.label?.removePrefix("Open in ")
+            val confirmed = outgoingConfirmedCount(one.phase, words.size)
             Column(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                for (bubble in remaining) {
-                    val label = if (isPending) "Sending: $bubble" else "Sent: $bubble"
+                remaining.forEachIndexed { offset, bubble ->
+                    val index = landed + offset
+                    val label = outgoingBubbleDescription(
+                        bubble = bubble,
+                        index = index,
+                        phase = one.phase,
+                        channel = one.card.draft.channel,
+                        appName = appName,
+                    )
+                    val isBubblePending = isPending && index >= confirmed
                     Box(
                         Modifier
                             .widthIn(max = 290.dp)
-                            .alpha(if (isPending) 0.6f else 1f)
+                            .alpha(if (isBubblePending) 0.6f else 1f)
                             .background(brand.tint, RoundedCornerShape(18.dp))
                             .padding(horizontal = 14.dp, vertical = 9.dp)
                             .semantics { contentDescription = label },
@@ -76,7 +86,7 @@ internal fun ChatPageSends(app: App, model: ChatPageModel, modifier: Modifier = 
                         val end = outgoingEndDisplay(
                             failure = phase.failure,
                             channel = one.card.draft.channel,
-                            appName = model.chat?.openFor(one.card.chat.description)?.label?.removePrefix("Open in "),
+                            appName = appName,
                             canSendOnChannel = canSendOnChannel,
                         )
                         BasicText(end.text, style = small(brand.flag))

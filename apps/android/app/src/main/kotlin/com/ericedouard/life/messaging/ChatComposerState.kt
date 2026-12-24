@@ -1,6 +1,8 @@
 package com.ericedouard.life.messaging
 
 import com.ericedouard.life.answers.ActionFailure
+import com.ericedouard.life.answers.ActionState
+import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.connector.ChatMessage
 import com.ericedouard.life.connector.ChatRow
@@ -42,8 +44,7 @@ data class ComposerNetworkState(
         val target = slot.target
         if (target is ComposerTarget.EditMessage) return target.chat
         if (target is ComposerTarget.Reply) {
-            val fromPage = messages.firstOrNull { it.id == target.message.description }?.chat?.let(ChatRef::parse)
-            if (fromPage != null) return fromPage
+            return messages.firstOrNull { it.id == target.message.description }?.chat?.let(ChatRef::parse)
         }
         return pageTarget.chatRef
             ?: via
@@ -83,9 +84,92 @@ data class ComposerNetworkState(
     }
 }
 
-/** Whether typing indicator may be sent for `into`: both owner's network switch AND chat's own flag must be true. */
-fun isTypingAllowed(pageChat: PageChat?, into: ChatRef?): Boolean {
-    if (pageChat == null || into == null) return false
+/** Atomically consumes `capturedSlot` from `store[pageTarget]` so two send callbacks in one frame never duplicate a send. */
+fun <A> tryConsumeSendSlot(
+    store: ComposerStore<A>,
+    pageTarget: ChatPageTarget,
+    capturedSlot: ComposerStore.Slot<A>,
+    card: OwnerComposedMessage?,
+): OwnerComposedMessage? {
+    if (card == null || capturedSlot.isEmpty) return null
+    val live = store[pageTarget]
+    if (live.isEmpty || live != capturedSlot) return null
+    store[pageTarget] = live.clear()
+    return card
+}
+
+/**
+ * Returns failed/held sends back to their **original** destination network without ever merging two different networks
+ * under one composer destination.
+ *
+ * - Sends matching the first/active destination return to `pageTarget` (restoring `via` to that chat if the field was empty).
+ * - Sends targeting a different chat go into that chat's own `ChatPageTarget.Chat(otherChat)` slot with `via = otherChat`.
+ */
+fun <A> giveBackReturnedSends(
+    store: ComposerStore<A>,
+    pageTarget: ChatPageTarget,
+    returned: List<ReturnedSend>,
+    file: (ThreadFile) -> A,
+) {
+    if (returned.isEmpty()) return
+    val currentSlot = store[pageTarget]
+    val currentNet = store.network(pageTarget)
+    val anchorChat: ChatRef? = if (!currentSlot.isEmpty) {
+        pageTarget.chatRef ?: currentNet.via ?: currentNet.begunIn
+    } else {
+        returned.firstNotNullOfOrNull { it.chat } ?: pageTarget.chatRef ?: currentNet.sentInto
+    }
+
+    val forHere = mutableListOf<ReturnedSend>()
+    val byOtherChat = LinkedHashMap<ChatRef, MutableList<ReturnedSend>>()
+    for (one in returned) {
+        val dest = one.chat
+        if (dest == null || anchorChat == null || dest == anchorChat) {
+            forHere += one
+        } else {
+            byOtherChat.getOrPut(dest) { mutableListOf() } += one
+        }
+    }
+
+    if (forHere.isNotEmpty()) {
+        val restoredNet = if (currentSlot.isEmpty && anchorChat != null) currentNet.copy(via = anchorChat) else currentNet
+        store.setNetwork(pageTarget, restoredNet)
+        store[pageTarget] = currentSlot.giveBack(forHere, file)
+    }
+
+    for ((otherChat, otherSends) in byOtherChat) {
+        val otherTarget = ChatPageTarget.Chat(otherChat)
+        val otherSlot = store[otherTarget]
+        store.setNetwork(otherTarget, store.network(otherTarget).copy(via = otherChat))
+        store[otherTarget] = otherSlot.giveBack(otherSends, file)
+    }
+}
+
+/** Tracks typing-indicator transitions so switching destinations always stops the previous chat before starting the next. */
+class TypingTargetTracker(private val act: (chat: ChatRef, isTyping: Boolean) -> Unit) {
+    var activeChat: ChatRef? = null
+        private set
+
+    fun sync(nextChat: ChatRef?, isAllowed: Boolean, stopCurrent: () -> Unit): ChatRef? {
+        if (activeChat != null && (activeChat != nextChat || !isAllowed)) {
+            stopCurrent()
+            activeChat = null
+        }
+        if (isAllowed && nextChat != null) {
+            activeChat = nextChat
+        }
+        return activeChat
+    }
+
+    fun send(isTyping: Boolean) {
+        val target = activeChat ?: return
+        act(target, isTyping)
+    }
+}
+
+/** Whether typing indicator may be sent for `into`: full/supported pairing, owner's network switch, and chat's own flag must all be true. */
+fun isTypingAllowed(pageChat: PageChat?, into: ChatRef?, sendsFromHere: Boolean? = true): Boolean {
+    if (sendsFromHere != true || pageChat == null || into == null) return false
     val signals = pageChat.signalsFor(into.description)
     val takes = pageChat.takesFor(into.description)
     return signals?.typing == true && takes?.typing == true
@@ -116,6 +200,36 @@ data class OutgoingEndDisplay(
     val showRetry: Boolean,
     val isMayHaveGone: Boolean,
 )
+
+/** How many bubbles of `phase` are confirmed sent (accounting for partial stopped runs). */
+fun outgoingConfirmedCount(phase: ChatSends.Phase, total: Int): Int = when (phase) {
+    ChatSends.Phase.Sent -> total.coerceAtLeast(0)
+    is ChatSends.Phase.Ended -> (phase.failure.stopped?.sent ?: 0).coerceIn(0, total.coerceAtLeast(0))
+    ChatSends.Phase.Held, ChatSends.Phase.Going -> 0
+}
+
+/** Honest TalkBack description for an outgoing stand-in bubble based on its actual delivery outcome. */
+fun outgoingBubbleDescription(
+    bubble: String,
+    index: Int,
+    phase: ChatSends.Phase,
+    channel: String?,
+    appName: String?,
+): String = when (phase) {
+    ChatSends.Phase.Held, ChatSends.Phase.Going -> "Sending: $bubble"
+    ChatSends.Phase.Sent -> "Sent: $bubble"
+    is ChatSends.Phase.Ended -> {
+        val went = phase.failure.stopped?.sent ?: 0
+        if (index < went) {
+            "Sent: $bubble"
+        } else if (DraftDelivery.of(ActionState.Failed(phase.failure)) == DraftDelivery.MayHaveGone) {
+            val where = appName?.takeIf { it.isNotBlank() } ?: NetworkName.of(channel)
+            "May have gone. Check $where. $bubble"
+        } else {
+            "Not sent: $bubble"
+        }
+    }
+}
 
 fun outgoingEndDisplay(
     failure: ActionFailure,

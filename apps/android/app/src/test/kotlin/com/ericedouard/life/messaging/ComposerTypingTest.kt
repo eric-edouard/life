@@ -49,6 +49,7 @@ class ComposerTypingTest {
         assertEquals(listOf(true, true), events)
 
         // Idle timer fires: turns off once.
+        yield()
         timers.removeLast().complete(Unit)
         yield()
         assertEquals(listOf(true, true, false), events)
