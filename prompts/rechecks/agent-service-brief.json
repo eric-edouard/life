@@ -1,5 +1,5 @@
 {
-  "codeSha256": "0a8af7d5cdcbcbc3c8ace217834e70673ae53b46224acdfe5459788017d02011",
+  "codeSha256": "bd582cc8817d6186bcaf77fc71a47de9cf880abe72fc0a59903e7582417d5455",
   "engine": "openrouter",
   "file": "agent-service-brief.v22.md",
   "mode": "live",
@@ -8,7 +8,7 @@
     {
       "id": "worker-subject-on-short-turn",
       "inputSha256": "bfe3b73718c2736f5bf2881424bafe74ea33284dbea8effb6a2c958f6a25449a",
-      "outputSha256": "76bf7b1220949378cd2a0dcd12e5d5f30d343d4f76f8f023dad8c4b043312e5e",
+      "outputSha256": "a45f63d77747722c51b5bbc0c40d0b74022ba372e0a3e8401a70f9bd5ccb78e6",
       "passed": true,
       "systemSha256": "f35e158eedf56e271bb49601236eb3f11e4188c54372aeb06a042fd22db0b2f7"
     },
@@ -43,7 +43,7 @@
     {
       "id": "worker-missing-quote",
       "inputSha256": "eb9eb01ca1b77ca1b5e40d8595b93ed065dc36a0c3714f404a01f51695fd036c",
-      "outputSha256": "af3e26aee96c5a13ce51bd6efd785d45245fb58539e902296773f87ca1165f3a",
+      "outputSha256": "0b2f5a352ce98556d9ea994fa4a024c32f14088dfad844646c2cee82824ecadd",
       "passed": true,
       "systemSha256": "23317a02fa942e685b2555ab8268f7ff28baf308414f022343519f36ebb3aaa5"
     },
@@ -64,7 +64,7 @@
     {
       "id": "worker-choose-sign-in-route",
       "inputSha256": "dd2a3e0bb81b2b100116741b94f8f4d33f04b5fa6a46eb14aebd1186217defbb",
-      "outputSha256": "ff15fc1c2422a0f3a34193cf7f81fd67d769599ee483b21efd79c981755d11c0",
+      "outputSha256": "ec9a51983f553d3a960314cb272dbe450e39f2f330ef440dab936168d861ff47",
       "passed": true,
       "systemSha256": "23317a02fa942e685b2555ab8268f7ff28baf308414f022343519f36ebb3aaa5"
     },
@@ -196,7 +196,7 @@
     }
   ],
   "outputs": "prompts/rechecks/agent-service-brief.calls.json",
-  "outputsSha256": "f1f902538797c1ce2cb1a9a56453fae4a2b0e918837c7d5587c76d2d5e9368b2",
+  "outputsSha256": "c9a0e10470a55b051114c611c96131ed8dcd36e68dca423220b4fd22b7703e3c",
   "promptSha256": "06bf07afa34202ecbac70236cfa3ae488b9e9ca3dd01e4f0e548bc856c11d0a3",
   "realCalls": 27,
   "routes": ["openrouter:DeepInfra"]
