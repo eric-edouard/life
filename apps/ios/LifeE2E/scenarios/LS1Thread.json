@@ -14,6 +14,6 @@
   "answers": [],
   "items": [],
   "slow": {
-    "read_life_conversation": 10
+    "read_life_conversation": 0.1
   }
 }
