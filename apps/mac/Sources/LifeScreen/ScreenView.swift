@@ -13,6 +13,7 @@ import ScreenRules
     private let capture = Capture()
     private var hands = ScreenHand()
     private let output = DispatchQueue(label: "life-screen.output")
+    private let clipboardQueue = DispatchQueue(label: "life-screen.clipboard", qos: .utility)
     private let encoder = Encoder()
     private var flow = PictureFlow()
     private var seq: UInt32 = 0
@@ -22,6 +23,8 @@ import ScreenRules
     private var heardAt = ProcessInfo.processInfo.systemUptime
     private var isFinished = false
     private var clipboardChangeCount: Int?
+    private var clipboardInFlight = false
+    private var clipboardGen: UInt64 = 0
     private var sign: Sign?
     private var displaysChanged: (any NSObjectProtocol)?
     private var signals: [any DispatchSourceSignal] = []
@@ -87,11 +90,35 @@ import ScreenRules
         sendIfOwed()
     }
 
+    /// Polls `NSPasteboard` off the main actor with a 1 s timeout so a slow provider never stalls video or input.
     private func sendClipboardIfChanged() {
-        let count = Clipboard.changeCount
-        guard count != clipboardChangeCount else { return }
-        clipboardChangeCount = count
-        write(ScreenFrame.clipboard(Clipboard.preview()))
+        guard !clipboardInFlight, !isFinished else { return }
+        let previous = clipboardChangeCount
+        clipboardInFlight = true
+        clipboardGen &+= 1
+        let gen = clipboardGen
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            guard let self, self.clipboardGen == gen, self.clipboardInFlight else { return }
+            self.clipboardInFlight = false
+            self.clipboardGen &+= 1
+        }
+        clipboardQueue.async { [weak self] in
+            let count = Clipboard.changeCount
+            guard count != previous else {
+                Task { @MainActor [weak self] in
+                    guard let self, self.clipboardGen == gen else { return }
+                    self.clipboardInFlight = false
+                }
+                return
+            }
+            let preview = Clipboard.preview()
+            Task { @MainActor [weak self] in
+                guard let self, !self.isFinished, self.clipboardGen == gen else { return }
+                self.clipboardInFlight = false
+                self.clipboardChangeCount = count
+                self.write(ScreenFrame.clipboard(preview))
+            }
+        }
     }
 
     private func shows(_ screen: ScreenFrame.Screen) {

@@ -546,6 +546,20 @@ export function createComputerScreen(change: Partial<ComputerScreenDeps> = {}) {
     current.clientId === clientId &&
     !current.hasEnded();
 
+  /** Checks active view ownership, enabled switch, expiry, and pairing; returns why not or undefined. */
+  const clipboardGuardOf = (
+    viewer: Viewer,
+    viewId: string
+  ): ViewEnd | "no-view" | undefined => {
+    if (!hasActiveView(viewer.clientId, viewId)) {
+      return "no-view";
+    }
+    if (!deps.isOn()) {
+      return "off";
+    }
+    return lapseOf(viewer, deps);
+  };
+
   return {
     open: (viewer: Viewer) => {
       const before = current;
@@ -558,28 +572,23 @@ export function createComputerScreen(change: Partial<ComputerScreenDeps> = {}) {
       viewer: Viewer,
       viewId: string
     ): Promise<ClipboardReadOutcome> => {
-      if (!hasActiveView(viewer.clientId, viewId)) {
-        return "no-view";
-      }
       try {
-        const lapse = lapseOf(viewer, deps);
-        if (lapse) {
-          return lapse;
+        const before = clipboardGuardOf(viewer, viewId);
+        if (before !== undefined) {
+          return before;
         }
         const command = await readShowable(deps);
         if (typeof command === "string") {
           return command;
         }
+        // Revalidate after awaiting the lock probe before dispatching to the host clipboard.
+        const beforeRead = clipboardGuardOf(viewer, viewId);
+        if (beforeRead !== undefined) {
+          return beforeRead;
+        }
         const read = deps.readClipboard ?? hostPlatform.screenClipboard.read;
         const result = await read(command, deps.clipboardMs);
-        if (!hasActiveView(viewer.clientId, viewId)) {
-          return "no-view";
-        }
-        const afterLapse = lapseOf(viewer, deps);
-        if (afterLapse) {
-          return afterLapse;
-        }
-        return deps.isOn() ? result : "off";
+        return clipboardGuardOf(viewer, viewId) ?? result;
       } catch {
         return "failed";
       }
@@ -609,9 +618,6 @@ export function createComputerScreen(change: Partial<ComputerScreenDeps> = {}) {
       viewId: string,
       text: string
     ): Promise<ClipboardWriteOutcome> => {
-      if (!hasActiveView(viewer.clientId, viewId)) {
-        return "no-view";
-      }
       if (text.length === 0) {
         return "empty";
       }
@@ -619,13 +625,18 @@ export function createComputerScreen(change: Partial<ComputerScreenDeps> = {}) {
         return "too-large";
       }
       try {
-        const lapse = lapseOf(viewer, deps);
-        if (lapse) {
-          return lapse;
+        const before = clipboardGuardOf(viewer, viewId);
+        if (before !== undefined) {
+          return before;
         }
         const command = await readShowable(deps);
         if (typeof command === "string") {
           return command;
+        }
+        // Revalidate after awaiting the lock probe before writing to the host clipboard.
+        const beforeWrite = clipboardGuardOf(viewer, viewId);
+        if (beforeWrite !== undefined) {
+          return beforeWrite;
         }
         const write = deps.writeClipboard ?? hostPlatform.screenClipboard.write;
         return await write(command, text, deps.clipboardMs);

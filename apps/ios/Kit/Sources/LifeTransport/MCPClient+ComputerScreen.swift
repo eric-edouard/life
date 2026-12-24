@@ -84,10 +84,14 @@ extension MCPClient {
             })
     }
 
+    static func clipboardReadTarget(view: String) -> (path: String, query: [URLQueryItem]) {
+        ("computer-screen/clipboard", [URLQueryItem(name: "view", value: view)])
+    }
+
     func readComputerClipboard(view: String) async throws -> ComputerScreen.ClipboardContent {
-        let encodedView = view.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? view
+        let target = Self.clipboardReadTarget(view: view)
         return try await files(
-            method: "GET", path: "computer-screen/clipboard?view=\(encodedView)", type: nil,
+            method: "GET", path: target.path, query: target.query, type: nil,
             timeout: Self.readTimeoutSeconds, of: try await session.pairing(),
             words: { (_: ComputerScreen.ClipboardContent) in "" },
             exchange: { request in

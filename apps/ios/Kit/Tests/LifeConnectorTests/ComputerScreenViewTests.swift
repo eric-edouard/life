@@ -1,5 +1,5 @@
 import Foundation
-import LifeTransport
+@testable import LifeTransport
 import LifeWire
 import Synchronization
 import Testing
@@ -473,5 +473,16 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
         #expect(await look.view.copyFromComputer() == .failed("Your computer is locked."))
         // Clipboard errors never end the live video stream.
         #expect(look.view.phase == .live)
+    }
+
+    @Test func clipboardReadTargetPassesViewAsQueryItemNotPath() throws {
+        let target = MCPClient.clipboardReadTarget(view: "view-1/a?b=c")
+        #expect(target.path == "computer-screen/clipboard")
+        #expect(target.query == [URLQueryItem(name: "view", value: "view-1/a?b=c")])
+        let origin = try #require(URL(string: "https://example.test"))
+        let url = origin.appending(path: target.path).appending(queryItems: target.query)
+        let parts = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        #expect(parts.path == "/computer-screen/clipboard")
+        #expect(parts.queryItems == [URLQueryItem(name: "view", value: "view-1/a?b=c")])
     }
 }

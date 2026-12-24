@@ -3,7 +3,7 @@ import Foundation
 import ScreenRules
 
 /// Reads and writes macOS' general pasteboard without ever logging its contents.
-@MainActor enum Clipboard {
+enum Clipboard {
     private static let imageTypes: [NSPasteboard.PasteboardType] = [.png, .tiff, .pdf]
 
     static var changeCount: Int { NSPasteboard.general.changeCount }

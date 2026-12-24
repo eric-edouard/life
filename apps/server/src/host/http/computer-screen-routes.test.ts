@@ -13,6 +13,11 @@ import { PassThrough } from "node:stream";
 import { Hono } from "hono";
 import { z } from "zod";
 
+import {
+  CLIPBOARD_MAX_BYTES,
+  clipboardPreviewOf,
+  parseClipboardReadOutput,
+} from "../platform/screen-windows";
 import type { Admitted } from "./auth";
 import type { ComputerScreenDeps } from "./computer-screen";
 import { createComputerScreen } from "./computer-screen";
@@ -150,6 +155,10 @@ function rig(change: Partial<ComputerScreenDeps> = {}) {
   const at = { now: 0 };
   let check = () => undefined as void;
   const recorded: string[] = [];
+  let clipRaw = '{"kind":"empty"}';
+  let clipHang = false;
+  let clipReads = 0;
+  let clipWrites = 0;
   const screen = createComputerScreen({
     command: () => [process.execPath, helper, log],
     every: (_, run) => {
@@ -162,8 +171,35 @@ function rig(change: Partial<ComputerScreenDeps> = {}) {
     isOn: () => true,
     isPaired: () => true,
     now: () => at.now,
+    readClipboard: async (_command, timeoutMs) => {
+      clipReads += 1;
+      if (clipHang) {
+        await Bun.sleep(timeoutMs);
+        return "failed";
+      }
+      return parseClipboardReadOutput({ code: 0, stdout: clipRaw });
+    },
     record: (what: string) => {
       recorded.push(what);
+    },
+    writeClipboard: async (_command, text, timeoutMs) => {
+      clipWrites += 1;
+      if (clipHang) {
+        await Bun.sleep(timeoutMs);
+        return "failed";
+      }
+      if (text.length === 0) {
+        return "empty";
+      }
+      if (Buffer.byteLength(text, "utf8") > CLIPBOARD_MAX_BYTES) {
+        return "too-large";
+      }
+      clipRaw = JSON.stringify({
+        kind: "text",
+        preview: clipboardPreviewOf(text),
+        text,
+      });
+      return "ok";
     },
     ...change,
   });
@@ -330,14 +366,18 @@ function rig(change: Partial<ComputerScreenDeps> = {}) {
     /** Its helper holds its first picture back, until `false`. */
     isLate: (is: boolean) =>
       is ? writeFileSync(`${log}.late`, "") : rmSync(`${log}.late`),
+    clipCalls: () => ({ reads: clipReads, writes: clipWrites }),
     port,
     post,
     readClip,
     recorded,
     screen,
-    setClip: (raw: string) => writeFileSync(`${log}.clip`, raw),
-    setClipHang: (hang: boolean) =>
-      hang ? writeFileSync(`${log}.clip.hang`, "") : rmSync(`${log}.clip.hang`),
+    setClip: (raw: string) => {
+      clipRaw = raw;
+    },
+    setClipHang: (hang: boolean) => {
+      clipHang = hang;
+    },
     still,
     tick: () => check(),
     view,
@@ -829,4 +869,104 @@ test("computer-clipboard: reads and writes UTF-8 text within 64 KB for the activ
   expect(await r.post({ batch: 1, end: true, view: view.id })).toBe(200);
   expect(await view.why()).toBe("closed");
   await helperGone(r);
+});
+
+test("computer-clipboard-guards: GET and POST reject locked, disabled, revoked, expired, and superseded views (including mid-lock-probe)", async () => {
+  // 1. Locked (true or null) rejects both GET and POST without touching the host clipboard.
+  for (const lockValue of [true, null] as const) {
+    let locked: boolean | null = false;
+    const r = rig({ isLocked: () => Promise.resolve(locked) });
+    const view = await r.view();
+    locked = lockValue;
+    expect(await r.readClip(view.id)).toEqual({ body: "locked", status: 409 });
+    expect(await r.writeClip({ text: "hi", view: view.id })).toEqual({
+      body: "locked",
+      status: 409,
+    });
+    expect(r.clipCalls()).toEqual({ reads: 0, writes: 0 });
+    expect(await r.post({ batch: 1, end: true, view: view.id })).toBe(200);
+    await helperGone(r);
+  }
+
+  // 2. Disabled sharing (host.screenOnPhone off) rejects both GET and POST.
+  {
+    let isOn = true;
+    const r = rig({ isOn: () => isOn });
+    const view = await r.view();
+    isOn = false;
+    expect(await r.readClip(view.id)).toEqual({ body: "off", status: 409 });
+    expect(await r.writeClip({ text: "hi", view: view.id })).toEqual({
+      body: "off",
+      status: 409,
+    });
+    expect(r.clipCalls()).toEqual({ reads: 0, writes: 0 });
+    expect(await r.post({ batch: 1, end: true, view: view.id })).toBe(200);
+    await helperGone(r);
+  }
+
+  // 3. Revoked client rejects both GET and POST.
+  {
+    let isPaired = true;
+    const r = rig({ isPaired: () => isPaired });
+    const view = await r.view();
+    isPaired = false;
+    expect(await r.readClip(view.id)).toEqual({ body: "revoked", status: 409 });
+    expect(await r.writeClip({ text: "hi", view: view.id })).toEqual({
+      body: "revoked",
+      status: 409,
+    });
+    expect(r.clipCalls()).toEqual({ reads: 0, writes: 0 });
+    expect(await r.post({ batch: 1, end: true, view: view.id })).toBe(200);
+    await helperGone(r);
+  }
+
+  // 4. Expired token rejects both GET and POST.
+  {
+    const r = rig();
+    const view = await r.view();
+    const expiredPhone = { ...PHONE, expiresAt: 1 };
+    expect(await r.readClip(view.id, expiredPhone)).toEqual({
+      body: "expired",
+      status: 409,
+    });
+    expect(
+      await r.writeClip({ text: "hi", view: view.id }, expiredPhone)
+    ).toEqual({
+      body: "expired",
+      status: 409,
+    });
+    expect(r.clipCalls()).toEqual({ reads: 0, writes: 0 });
+    expect(await r.post({ batch: 1, end: true, view: view.id })).toBe(200);
+    await helperGone(r);
+  }
+
+  // 5. Revalidation AFTER awaiting the lock probe: a view superseded, disabled, or revoked while
+  //    isLocked() is pending is rejected BEFORE dispatching read/write to the host clipboard.
+  {
+    let gate: ReturnType<typeof Promise.withResolvers<boolean>> | undefined;
+    const r = rig({
+      isLocked: () => (gate ? gate.promise : Promise.resolve(false)),
+    });
+    const first = await r.view();
+    gate = Promise.withResolvers<boolean>();
+    const pendingWrite = r.writeClip({ text: "late", view: first.id });
+    const pendingRead = r.readClip(first.id);
+    // Wait a tick so both calls are suspended on isLocked().
+    await Bun.sleep(10);
+    // A second viewer supersedes the first view while isLocked() is still pending.
+    const nextGate = gate;
+    gate = undefined;
+    const second = await r.view({ ...PHONE, clientId: "other" });
+    nextGate.resolve(false);
+    expect(await pendingWrite).toEqual({ body: "no-view", status: 409 });
+    expect(await pendingRead).toEqual({ body: "no-view", status: 409 });
+    expect(r.clipCalls()).toEqual({ reads: 0, writes: 0 });
+    expect(
+      await r.post(
+        { batch: 1, end: true, view: second.id },
+        { ...PHONE, clientId: "other" }
+      )
+    ).toBe(200);
+    await helperGone(r);
+  }
 });

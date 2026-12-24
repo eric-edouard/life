@@ -140,6 +140,7 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/sign-in/1password",
     "/admin/run",
     "/computer-screen",
+    "/computer-screen/clipboard",
     "/computer-screen/input",
     "/computer-screen/still",
     "/unlock/start",
