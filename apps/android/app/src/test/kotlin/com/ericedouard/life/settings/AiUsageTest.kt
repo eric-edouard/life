@@ -82,11 +82,11 @@ class AccountShareTest {
     @Test fun lifesOwnAnswerIsRead() {
         val overview = LifeAPI.json.decodeFromString<AiOverview>(File("../../../fixtures/wire/life/read_settings_ai_accounts.json").readText())
         val shares = AccountShare.all(overview, null, emptyList())
-        assertEquals(listOf("Claude", "claude_2", "Claude"), shares.map { it.name })
+        assertEquals(listOf("Claude", "Claude, second account", "Claude"), shares.map { it.name })
         assertEquals("Permission needed", shares[2].foot(now, clock))
         assertEquals("90% left", shares[1].figure)
         assertEquals("Resets Friday", shares[1].foot(now, clock))
-        assertEquals("claude_2, claude-opus-5-5", overview.agents.words)
+        assertEquals("Claude, second account, claude-opus-5-5", overview.agents.words)
     }
 }
 
