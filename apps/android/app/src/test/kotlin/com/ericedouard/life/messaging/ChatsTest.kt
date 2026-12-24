@@ -244,7 +244,7 @@ class ChatsTest {
 
     @Test fun followingReadsTheListAgainOnlyWhenAChatChanged() = runBlocking {
         val isTypingOver = CompletableDeferred<Unit>()
-        val chats = Chats(api, pause = { if (it == Chats.TYPING_MILLIS) isTypingOver.await() }) { false }
+        val chats = Chats(api, pause = { if (it == Chats.TYPING_MILLIS) isTypingOver.await() }, enablePrefetch = false) { false }
         fun typing() = chats.typingIn(chats.list.rows.first().copy(ref = "chat:line|!a", merged = null))
         val onlyTyping = """{"cursor":"k4","events":[{"data":{"changes":["typing"],"chat":"chat:line|!a","typing":["Mai"]}}]}"""
         val seen = mutableListOf<List<String>>()

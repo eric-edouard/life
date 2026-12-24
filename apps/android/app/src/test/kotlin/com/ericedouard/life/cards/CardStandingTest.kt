@@ -90,7 +90,7 @@ class CardStandingTest {
         val ask = page(
             cardJson(
                 "c1",
-                extra = ""","deadline":"2026-12-24T18:00:00Z","doneSeenBy":"payment","needs":[{"kind":"amount"}]""",
+                extra = ""","deadline":"2026-12-24T18:00:00Z","doneSeenBy":"payment","needs":[{"kind":"amount","line":"42 EUR"}]""",
             ),
         ).card("c1")!!.card!!
         assertNotNull(ask.deadlineLine(clock))
@@ -121,7 +121,7 @@ class CardStandingTest {
                 "fix:signed-out/whatsapp",
                 group = "fix",
                 options = """[{"id":"signin","label":"Sign in","signsIn":true}]""",
-                extra = ""","needs":[{"kind":"signin","site":"https://web.whatsapp.com"}]""",
+                extra = ""","needs":[{"kind":"signin","line":"Sign in to WhatsApp","site":"https://web.whatsapp.com"}]""",
             ),
         ).card("fix:signed-out/whatsapp")!!.card!!
         assertTrue(signInCard.isSignIn)
