@@ -52,9 +52,19 @@ public enum AttachmentKind: Equatable, Sendable {
 
     /// Reads up to 64 leading bytes of `url` for content sniffing. Returns empty data if unreadable.
     public static func headerBytes(of url: URL) -> Data {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return Data() }
-        defer { try? handle.close() }
-        return (try? handle.read(upToCount: 64)) ?? Data()
+        do {
+            let handle = try FileHandle(forReadingFrom: url)
+            defer {
+                do {
+                    try handle.close()
+                } catch {
+                    // Best-effort close on a read-only handle.
+                }
+            }
+            return try handle.read(upToCount: 64) ?? Data()
+        } catch {
+            return Data()
+        }
     }
 
     /// True when `data` begins (after optional UTF-8 BOM and ASCII whitespace) with `<!doctype html` or `<html`.
@@ -94,15 +104,23 @@ public enum AttachmentHTMLPreview {
 
     /// Reads a local HTML attachment into memory only if it is a non-empty regular file within `maxBytes`.
     public static func read(at url: URL, maxBytes: Int = maxBytes) -> LoadResult {
-        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-            values.isRegularFile == true,
-            let fileSize = values.fileSize
-        else {
+        let values: URLResourceValues
+        do {
+            values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        } catch {
             return .unreadable
         }
-        guard fileSize > 0 else { return .unreadable }
+        guard values.isRegularFile == true, let fileSize = values.fileSize, fileSize > 0 else {
+            return .unreadable
+        }
         guard fileSize <= maxBytes else { return .tooLarge }
-        guard let data = try? Data(contentsOf: url), !data.isEmpty else { return .unreadable }
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            return .unreadable
+        }
+        guard !data.isEmpty else { return .unreadable }
         guard data.count <= maxBytes else { return .tooLarge }
         return .ready(data)
     }
