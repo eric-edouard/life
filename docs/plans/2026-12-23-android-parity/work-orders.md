@@ -20,14 +20,16 @@ Only the coordinator edits this table.
 | F3 | Drafts: two honest endings | #5131 | strict | done (#5346) |
 | M1 | Photos, videos, GIFs and stickers in a chat | F1 | | done (#5350) |
 | M2 | Voice notes and documents in a chat | M1 | | todo |
-| M3 | Sending in a chat: wire, composer and the door | F1 #5124 #5131 | strict | todo |
-| M3b | Sending in a chat: the queue | M3 | strict | todo |
+| M3 | Sending in a chat: wire, composer and the door | F1 #5124 #5131 | strict | done (#5368) |
+| M3b | Sending in a chat: the queue | M3 | strict | in progress |
 | M3c | Sending one of Life's drafts from its chat | M3b F3 | strict | todo |
 | M4 | Writing in a chat | M3b | strict, device | todo |
 | M5 | React, reply, edit, unsend, forward | M4 | strict | todo |
 | M6 | Files in a chat, and "Draft a reply" | M4 M1 | strict | todo |
 | M7 | Translation and better wording | M4 | strict | todo |
-| M8 | Chat info, reconnect, offline list | M1 | | todo |
+| M8a | Chat info, reconnect, offline list | M1 | strict | in review (#5369) |
+| M8b | Chat list & timeline polish | M1 | | todo |
+| M8c | Read-receipts grid & OTP autofill | M1 | | todo |
 | K1 | A card, complete: states, answers, own words | F1 #5131 | strict | todo |
 | K2 | Who is it, one after another, rate and undo | K1 | strict | todo |
 | T1 | What a card needs: pay, call, codes, appointments | K1 | strict | todo |
