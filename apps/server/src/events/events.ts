@@ -235,6 +235,7 @@ const argumentsOf = (channels: string[]) =>
     below: true,
     latitude: true,
     longitude: true,
+    meaning: true,
     quantity: true,
     radius_m: true,
   })

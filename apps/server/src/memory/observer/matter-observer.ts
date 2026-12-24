@@ -37,6 +37,7 @@ import type { FreshRead } from "../matters/matter-support";
 import type { MatterEventDraft } from "../matters/matter-writer";
 import { projectMatterDrafts } from "../matters/matter-writer";
 import { isDerivedRefOf } from "../refs/refs";
+import { MEANING_WAITS } from "../../models/prompt-parts";
 import { begin, readsOf } from "../runs/run";
 import type {
   BuildContext,
@@ -54,11 +55,13 @@ import type { ObserverReaders, ShownStep } from "./matter-observer-readers";
 import { defaultObserverReaders, runRead } from "./matter-observer-readers";
 import type { ObserverReadResult } from "./matter-reread";
 import { ReadRequest, rereadCitedRefs } from "./matter-reread";
+import type { FilterMatchFn, MeaningHit, MeaningWait } from "./meaning-waits";
+import { checkMeaningHits, shownMeaningWaitsOf } from "./meaning-waits";
 
 // The observer has no native tools: at most 3 rounds / 12 reads. When code refused part
 // of its answer it is asked once more, with the reads left and one round for them.
 
-export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v20";
+export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v21";
 export const MAX_OBSERVER_ROUNDS = 3;
 export const MAX_READS = 12;
 export const MAX_LOOKED_UP_MATTERS = 8;
@@ -75,6 +78,8 @@ const ObserverTurn = z.strictObject({
   followedFor: MatterFollowedFor.optional().catch(undefined),
   /** The standing instruction the look's own `followedFor: "instruction"` rests on. */
   instruction: z.string().max(40).optional().catch(undefined),
+  /** Optional `{ id, ref }` hits against open `meaningWaits` when any were shown. */
+  meaningHits: z.array(z.unknown()).optional(),
   need: z.array(ReadRequest).optional(),
 });
 
@@ -90,6 +95,8 @@ export interface ObserveResult {
   events: MatterEventDraft[];
   /** Why the one matter of a look is followed, when the look judged it: not judged before, or a weaker reason raised to one of the four. */
   followedFor?: MatterFollowedFor;
+  /** Validated meaning-wait hits returned when `meaningWaits` were shown; omitted otherwise. */
+  meaningHits?: MeaningHit[];
   readInRun: ReadonlyMap<string, FreshRead>;
   rejected: ObserveRejection[];
   roundNotes: ReadonlyMap<string, { benefit?: string; delayCost?: string }>;
@@ -270,11 +277,15 @@ const roundPayloadOf = (
   instructions: string,
   at: string,
   round: number,
-  lastRound: number
+  lastRound: number,
+  meaningWaits: readonly MeaningWait[]
 ) => ({
   instructions,
   items,
   matters,
+  ...(meaningWaits.length > 0
+    ? { meaningWaits: shownMeaningWaitsOf(meaningWaits) }
+    : {}),
   now: at,
   openIndex,
   projects,
@@ -301,6 +312,7 @@ async function runObserverRounds(params: {
   items: readonly MatterBatchItem[];
   lookup: readonly MatterNow[];
   matterViews: Awaited<ReturnType<typeof readMatterViews>>;
+  meaningWaits: readonly MeaningWait[];
   openIndex: ReturnType<typeof openIndexOfMatters>;
   projects: readonly ProjectShown[];
   readInRun: Map<string, FreshRead>;
@@ -318,6 +330,7 @@ async function runObserverRounds(params: {
   let finalTurn: z.infer<typeof ObserverTurn> | undefined;
   let parseFailed = false;
   let rounds = 0;
+  const rawMeaningHits: unknown[] = [];
   for (let round = before + 1; round <= lastRound; round += 1) {
     rounds = round;
     const payload = roundPayloadOf(
@@ -329,7 +342,8 @@ async function runObserverRounds(params: {
       params.instructions,
       params.at,
       round,
-      lastRound
+      lastRound,
+      params.meaningWaits
     );
     const raw = await params.askRound(
       again ? { ...payload, refused: again.refused } : payload,
@@ -342,6 +356,9 @@ async function runObserverRounds(params: {
       break;
     }
     finalTurn = parsed.data;
+    if (parsed.data.meaningHits !== undefined) {
+      rawMeaningHits.push(...parsed.data.meaningHits);
+    }
     const batch = (parsed.data.need ?? []).slice(0, MAX_READS - reads.length);
     if (batch.length === 0 || round === lastRound) {
       break;
@@ -366,7 +383,7 @@ async function runObserverRounds(params: {
       }
     }
   }
-  return { finalTurn, parseFailed, reads, rounds };
+  return { finalTurn, parseFailed, rawMeaningHits, reads, rounds };
 }
 
 /** A part of an answer that code refused: the action as the model wrote it, and why. */
@@ -627,12 +644,14 @@ export async function observeMatter(
     items: readonly MatterBatchItem[];
     lookup?: readonly MatterNow[];
     matters: readonly MatterNow[];
+    meaningWaits?: readonly MeaningWait[];
   },
   opts: {
     ask?: ObserverAsk;
     engine?: Engine;
     /** Replaces his standing instructions as shown (made-up cases); defaults to `standingInstructionsFor({ step: "observer" })`. */
     instructions?: string;
+    matchesFilter?: FilterMatchFn;
     now?: Date;
     readers?: ObserverReaders;
     roundNotes?: ReadonlyMap<string, { benefit?: string; delayCost?: string }>;
@@ -642,6 +661,7 @@ export async function observeMatter(
   const now = opts.now ?? clock();
   const at = now.toISOString();
   const lookup = input.lookup ?? input.matters;
+  const meaningWaits = input.meaningWaits ?? [];
   const standing = standingInstructionsFor({ step: "observer" }, now);
   const policyHash = policyHashOf(standing.lines);
   const instructions = opts.instructions ?? standing.block;
@@ -668,6 +688,7 @@ export async function observeMatter(
       );
   const written: Written = { applied: [], events: [] };
   let rejected: ObserveRejection[] = [];
+  let meaningHits: MeaningHit[] = [];
   let rounds = 0;
   // The night's look: nothing new came in, and its one matter is judged before anything is written on it.
   const [looked] = input.items.length === 0 ? input.matters : [];
@@ -678,6 +699,7 @@ export async function observeMatter(
       opts.ask
         ? opts.ask(payload, round)
         : step?.ask({
+            ...(meaningWaits.length > 0 ? { callParts: [MEANING_WAITS] } : {}),
             dir: join(step.dir, `round-${round}`),
             input: payload,
             prompt: MATTER_OBSERVER_PROMPT,
@@ -697,6 +719,7 @@ export async function observeMatter(
         roundNotes,
         items
       ),
+      meaningWaits,
       openIndex,
       projects: await readers.projects([
         ...new Set(input.matters.flatMap((m) => m.projects)),
@@ -707,6 +730,14 @@ export async function observeMatter(
     };
     const outcome = await runObserverRounds(run);
     ({ rounds } = outcome);
+    if (meaningWaits.length > 0) {
+      meaningHits = checkMeaningHits(
+        outcome.rawMeaningHits,
+        meaningWaits,
+        input.items,
+        { matchesFilter: opts.matchesFilter }
+      );
+    }
     const ctx: RunContext = {
       at,
       byId,
@@ -850,6 +881,7 @@ export async function observeMatter(
   return {
     ...written,
     ...(followedFor && { followedFor }),
+    ...(meaningHits.length > 0 ? { meaningHits } : {}),
     readInRun,
     rejected,
     roundNotes,

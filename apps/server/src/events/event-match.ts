@@ -80,6 +80,10 @@ export function matcherOf(
   ) {
     return null;
   }
+  // A meaning filter is matched by the attention observer alone, never by exact polls.
+  if (filter.meaning !== undefined) {
+    return () => false;
+  }
   const text = filter.text_matches
     ? new RegExp(filter.text_matches, "i")
     : undefined;

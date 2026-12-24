@@ -44,8 +44,17 @@ function eventKeysRefusalOf(
 ) {
   const events = channels.filter((c) => named.includes(c.name));
   const busy = events.find((c) => c.isBusy);
-  if (busy && !(f.person || f.text_matches || f.after || f.before)) {
-    return `a filter on \`${busy.name}\` is too wide alone: name \`person\`, \`text_matches\` or a window (\`after\`, \`before\`)`;
+  if (
+    busy &&
+    !(
+      (f.person !== undefined && f.person !== "") ||
+      (f.text_matches !== undefined && f.text_matches !== "") ||
+      (f.meaning !== undefined && f.meaning !== "") ||
+      (f.after !== undefined && f.after !== "") ||
+      (f.before !== undefined && f.before !== "")
+    )
+  ) {
+    return `a filter on \`${busy.name}\` is too wide alone: name \`person\`, \`text_matches\`, \`meaning\` or a window (\`after\`, \`before\`)`;
   }
   if (
     named.length === 0 ||
@@ -64,12 +73,47 @@ function eventKeysRefusalOf(
     : null;
 }
 
+/** Why a filter carrying `meaning` uses keys a meaning wait cannot answer, or null. */
+export function meaningFilterRefusalOf(f: EventFilter): string | null {
+  if (f.meaning === undefined) {
+    return null;
+  }
+  if (f.is_group !== undefined) {
+    return "`meaning` cannot be combined with `is_group`; narrow by `chat` or `person`, or use `text_matches` instead";
+  }
+  if (f.account !== undefined) {
+    return "`meaning` cannot be combined with `account`; narrow by `chat` or `person`, or use `text_matches` instead";
+  }
+  if (
+    f.latitude !== undefined ||
+    f.longitude !== undefined ||
+    f.radius_m !== undefined
+  ) {
+    return "`meaning` cannot be combined with coordinates; use a separate place filter without `meaning`";
+  }
+  if (
+    f.quantity !== undefined ||
+    f.above !== undefined ||
+    f.below !== undefined
+  ) {
+    return "`meaning` cannot be combined with `quantity`, `above` or `below`; use a separate payment filter without `meaning`";
+  }
+  const unsupported = f.channels?.find((c) => c === "places" || c === "payments");
+  return unsupported === undefined
+    ? null
+    : `\`meaning\` does not work with \`${unsupported}\`; use a separate \`${unsupported}\` filter without \`meaning\``;
+}
+
 /** Why a wait may not hold filter `f`, or null: a channel unknown, off or unreadable, or keys its channels cannot answer (`eventKeysRefusalOf`, a quantity or a place none of them holds). */
 export function filterRefusalOf(
   f: EventFilter,
   { known, on }: { known: string[]; on: string[] },
   channels: EventChannel[]
 ) {
+  const meaning = meaningFilterRefusalOf(f);
+  if (meaning !== null) {
+    return meaning;
+  }
   const named = f.channels ?? [];
   const unknown = named.find((n) => !known.includes(n));
   if (unknown) {

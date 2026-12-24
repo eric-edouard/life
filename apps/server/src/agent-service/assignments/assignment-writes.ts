@@ -11,6 +11,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
 import { reportingWorkOf } from "../../agent-service-reads/handed-work-reads";
+import { matterMeaningSinceCursorOf } from "../../agent-service-reads/meaning-wait-reads";
 import {
   currentSubjectOf,
   hasCurrentWait,
@@ -68,6 +69,7 @@ import {
   recordToldWork,
   runAgentServiceTransaction,
   saveCursor,
+  saveMeaningSince,
   writeWait,
 } from "../store/agent-service-writes";
 import {
@@ -524,6 +526,7 @@ const commitCanonicalMatterWatch = (params: {
     }
     watch = built;
   }
+  const waitKey = asked.wait.waitId ?? asked.wait.stepId ?? "default";
   const written = writeMatterWatch(cur, watch, at, {
     expectedRevision: asked.wait.expectedRevision,
     waitId: asked.wait.waitId ?? asked.wait.stepId,
@@ -531,8 +534,20 @@ const commitCanonicalMatterWatch = (params: {
   if ("error" in written) {
     return written;
   }
+  const parsedMatter = MatterId.safeParse(cur.matter_id);
+  const canonical = parsedMatter.success
+    ? readMergedInto()(parsedMatter.data)
+    : undefined;
   const arrived = runAgentServiceTransaction(agentService.db, () => {
     clearAssignmentWait(agentService.db, cur.id);
+    if (canonical !== undefined) {
+      saveMeaningSince(
+        agentService.db,
+        matterMeaningSinceCursorOf(canonical, waitKey),
+        watch?.triggers ?? [],
+        at
+      );
+    }
     markTurnHeard(agentService.db, cur, "waited");
     afterCommit?.(cur);
     return awaitResults(agentService.db, cur.id, asked.wait.results ?? []);

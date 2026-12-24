@@ -91,6 +91,8 @@ interface ListenLine {
   near?: { latitude: number; longitude: number; radius_m: number };
   /** Who the filter's `person` is now, when it resolves (`partyOf`). */
   party?: Party;
+  /** What is said in any wording or language (`EventFilter.meaning`). */
+  meaning?: string;
   /** The filter's `person` as the agent wrote it, always beside `party`: the words to show when it no longer resolves. */
   personAsWritten?: string;
   quantity?: string;
@@ -176,6 +178,9 @@ function sharedOf(f: EventFilter, people: People) {
     ...(f.person && !known ? { broken: "unknown_person" as const } : {}),
     ...(known ? { party: people.partyOf(`person:${known}`) } : {}),
     ...(f.person ? { personAsWritten: f.person } : {}),
+    ...(f.meaning !== undefined && f.meaning !== ""
+      ? { meaning: f.meaning }
+      : {}),
     ...(f.text_matches ? { words: f.text_matches } : {}),
   };
 }

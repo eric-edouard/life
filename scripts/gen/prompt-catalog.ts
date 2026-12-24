@@ -290,9 +290,15 @@ export const CATALOG: Record<string, Entry> = {
   },
   "memory-matter-observer": {
     input:
-      "Input: the `items` (with optional `chatState`), the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's standing instructions in words (`instructions`), rounds left (`roundsRemaining`).",
+      "Input: the `items` (with optional `chatState`), the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's standing instructions in words (`instructions`), rounds left (`roundsRemaining`); when at least one meaning wait is open, `meaningWaits` (`id`, `meaning`, optional `person`, `since`).",
     subgroup: "Arrivals",
     when: "On each arrival chunk, in rounds; on each matter an episode shows to be behind (`showEpisodesToMatters`); and in the night's matter sweep (`sweepMatters`), with no `items`.",
+  },
+  "memory-meaning-waits": {
+    input:
+      "Input: skipped arriving `items` (`ref`, `at`, `channel`, optional `chat`, `text`), open `meaningWaits` (`id`, `meaning`, optional `person`, `since`), and `now`.",
+    subgroup: "Arrivals",
+    when: "On items the arrival gate skips (voice the owner did not speak in, automated mail, groups not naming the owner) while at least one meaning wait is open (`observeMeaningOnly`, `memory/observer/meaning-waits.ts`).",
   },
   "memory-matters-behind": {
     input:

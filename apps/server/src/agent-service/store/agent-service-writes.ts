@@ -24,6 +24,10 @@ import {
 } from "../../agent-service-reads/agent-service-turn-reads";
 import type { HandedRecord } from "../../agent-service-reads/handed-work-reads";
 import { handedRecordName } from "../../agent-service-reads/handed-work-reads";
+import {
+  meaningSinceCursorOf,
+  parseMeaningSinceMap,
+} from "../../agent-service-reads/meaning-wait-reads";
 import type { WakeEventName } from "../../agent-service-reads/wake-policy";
 import { clock } from "../../core/clock";
 import type { Embedder } from "../../core/embedder";
@@ -35,8 +39,13 @@ import type { EventChannel } from "../../events/event-channels";
 import type { ListenedSource } from "../../events/events";
 import { ASK_TOLD, requestAnswerEventMatchOf } from "../../events/events";
 import type { RunningMatter } from "../../memory/needs-owner/matter-list";
+import { meaningKeyOf } from "../../memory/observer/meaning-waits";
 import type { LedgerEntry } from "../../records/ledger-entry";
-import type { AgentWait, QuietLine } from "../../records/registered-agent";
+import type {
+  AgentWait,
+  EventFilter,
+  QuietLine,
+} from "../../records/registered-agent";
 import type { Runtime } from "../runtimes/contract";
 
 // The agent service's writes to its store (schema: `agent-service-reads/agent-service-schema.ts`), and its one opener: only the store writes it.
@@ -225,18 +234,52 @@ function giveBack(db: Database, id: string) {
   }
 }
 
-/** Writes assignment `id`'s wait: one its agent set, or the default one. */
+/** Keeps each unchanged meaning's `since`, stamps `at` only for newly added meanings, and deletes the cursor when none remain. */
+export function saveMeaningSince(
+  db: Database,
+  cursor: string,
+  filters: readonly EventFilter[],
+  at: Date
+): void {
+  const meanings = [
+    ...new Set(
+      filters.flatMap((f) => (f.meaning === undefined ? [] : [f.meaning]))
+    ),
+  ];
+  if (meanings.length === 0) {
+    saveCursor(db, cursor, null);
+    return;
+  }
+  const prev = parseMeaningSinceMap(readCursor(db, cursor));
+  const iso = at.toISOString();
+  const next: Record<string, string> = {};
+  for (const m of meanings) {
+    const k = meaningKeyOf(m);
+    next[k] = prev[k] ?? iso;
+  }
+  if (!Bun.deepEquals(prev, next)) {
+    saveCursor(db, cursor, JSON.stringify(next));
+  }
+}
+
+/** Writes assignment `id`'s wait: one its agent set, or the default one. Keeps each unchanged meaning's `since`. */
 export const writeWait = (
   db: Database,
   id: string,
   w: AgentWait,
   isDefault: boolean
 ) =>
-  runWrite(
-    db,
-    "update assignment set wait_events = ?, wait_until = ?, wait_reason = ?, wait_is_default = ? where id = ? and closed_at is null",
-    [JSON.stringify(w.events), w.until, w.reason, isDefault ? 1 : 0, id]
-  );
+  writing(db, () => {
+    const res = runWrite(
+      db,
+      "update assignment set wait_events = ?, wait_until = ?, wait_reason = ?, wait_is_default = ? where id = ? and closed_at is null",
+      [JSON.stringify(w.events), w.until, w.reason, isDefault ? 1 : 0, id]
+    );
+    if (res.changes > 0) {
+      saveMeaningSince(db, meaningSinceCursorOf(id), w.events, clock());
+    }
+    return res;
+  });
 
 /** Marks assignment `id` due now with `reason`, preserving its existing `wait_events` through `writeWait`. */
 export function markAssignmentDueNow(db: Database, id: string, reason: string) {
@@ -469,6 +512,7 @@ export function closeOpenAssignment(
     [clock().toISOString(), end.outcome, end.whyNotStarted ?? null, id]
   );
   giveBack(db, id);
+  saveCursor(db, meaningSinceCursorOf(id), null);
   endWhenIdle(
     db,
     s.agent_id,
