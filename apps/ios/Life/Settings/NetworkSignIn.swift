@@ -175,10 +175,12 @@ private struct NetworkSignInLook: View {
         case "2fa_code": .oneTimeCode
         // A bridge that names no type still says which field takes the number: it gets the number pad, no microphone.
         default:
-            switch field.id.lowercased() {
-            case "email": .emailAddress
-            case "phone", "phone_number": .telephoneNumber
-            default: nil
+            if field.id.lowercased() == "email" {
+                .emailAddress
+            } else if field.id.lowercased().hasPrefix("phone") {
+                .telephoneNumber
+            } else {
+                nil
             }
         }
     }

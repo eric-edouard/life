@@ -67,12 +67,7 @@ extension SettingsAlert {
 
 extension SettingsAlert {
     /// Its card says what the connection toast would.
-    var isOutOfReach: Bool {
-        switch self {
-        case .offline, .outOfReach: true
-        case .oldUnlock, .memoryAIStopped, .accessGone, .backupStopped, .signedOut, .pendantFull, .stepStopped: false
-        }
-    }
+    var isOutOfReach: Bool { self == .offline || self == .outOfReach }
 
     /// The page it stays on, whatever he puts away.
     var home: String {

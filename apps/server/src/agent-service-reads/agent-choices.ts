@@ -177,7 +177,7 @@ export const accountNameOf = ({
   displayName?: string | undefined;
   instanceId: string;
 }): string => {
-  if (displayName) {
+  if (displayName !== undefined && displayName !== "") {
     return displayName;
   }
   const [, program = instanceId, nth] =

@@ -15,7 +15,9 @@ struct AIMorePage: View {
             if let view = settings.value { AIPlaceTiles(view: view) } else { ReadWait(state: settings[""]) }
         } rows: {
             if settings.value != nil {
-                NamedPlaceRest(area: .aiUsage, drawn: AIPlaceTiles.drawn, headed: "Memory")
+                // The spending limit is a row on AI usage itself: not drawn here, not listed again.
+                NamedPlaceRest(
+                    area: .aiUsage, drawn: AIPlaceTiles.drawn.union([SettingsMap.spendingLimit]), headed: "Memory")
                 AILimitsRow()
                 ChangedByYouRow(area: .aiUsage)
             }
@@ -27,7 +29,7 @@ struct AIMorePage: View {
 private struct AIPlaceTiles: View {
     /// The settings a tile draws; any other is a row under them.
     static let drawn: Set<String> = [
-        SettingsMap.spendingLimit, SettingsMap.accountDefaults, AgentScopes.key, historyAI, byMeaning,
+        SettingsMap.accountDefaults, AgentScopes.key, historyAI, byMeaning,
     ]
     private static let historyAI = "backfillEngine"
     private static let byMeaning = "search.semanticModel"
