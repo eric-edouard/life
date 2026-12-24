@@ -9,6 +9,7 @@ import { pushIdOf } from "../../core/push-id";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { MATTER_INDEX } from "../../memory/matters/matter-index";
 import * as checks from "../../memory/needs-owner/owner-request-model";
+import type { SubmittedRequestDetails } from "../../memory/owner-requests/submitted-request-events";
 import {
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
@@ -111,11 +112,13 @@ async function spyPeopleWith(
   const real = await readPeopleModule.readPeople();
   return spyOn(readPeopleModule, "readPeople").mockResolvedValue({
     ...real,
-    ...basePeople,
     canon: (ref: string) => ref,
     holdersOf,
+    isGuess: basePeople.isGuess,
     nameOf: (ref: string) => basePeople.partyOf(ref).name,
+    partyOf: basePeople.partyOf,
     refOf: (ref: string) => ref,
+    resolve: basePeople.resolve,
   });
 }
 
@@ -1192,7 +1195,7 @@ describe("V10 Hide in Life — storage, identity folding, chat/group/person/matt
 
       const writeCard = (
         id: string,
-        extra: Partial<Extract<SubmittedRequestEvent, { kind: "asked" }>>
+        extra: Partial<SubmittedRequestDetails>
       ): void => {
         appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
           {
@@ -1533,7 +1536,9 @@ describe("V10 Hide in Life — storage, identity folding, chat/group/person/matt
     const opened = await page({ person: "person:northwind" }, true);
     expect(opened.messages.map((m) => m.id)).toEqual(["msg:telegram|t1"]);
     expect(
-      "merged" in opened.chat ? opened.chat.merged.map((m) => m.ref) : []
+      "merged" in opened.chat
+        ? (opened.chat.merged?.map((m) => m.ref) ?? [])
+        : []
     ).toEqual(["chat:telegram|tg_normal"]);
 
     // With includeHidden: true, independently hidden WA chat is also shown.
