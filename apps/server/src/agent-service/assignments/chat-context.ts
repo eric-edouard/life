@@ -47,7 +47,7 @@ import { titleOfMatter } from "../../records/matter-event";
 // (24 Dec 2026). Facts it weighs: nothing here refuses, routes or withdraws anything.
 
 const CARDS = 5;
-const WORDS = 8;
+const ASK_WORDS_LIMIT = 8;
 
 /** What became of card `d`, when and by whom, as an agent reads it now: a fact, never an answer it did not get. */
 export const cardOutcomeOf = (d: SubmittedRequestForOwner) => {
@@ -293,7 +293,7 @@ export const chatContextLinesOf = async (
   }));
   const said = onChat.entries
     .filter((e) => e.words !== null && e.words !== "")
-    .slice(-WORDS)
+    .slice(-ASK_WORDS_LIMIT)
     .map((e) => ({ at: e.asked_at, words: e.words }));
   return [
     `## This chat elsewhere in Life

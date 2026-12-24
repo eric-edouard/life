@@ -6,7 +6,9 @@ import { join } from "node:path";
 import { appendJsonl } from "../../core/jsonl";
 import { setSettings, settings } from "../../core/settings";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import { sendLimitMs } from "../../memory/owner-requests/draft-send-parts";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { ACT_GRACE } from "../../memory/owner-requests/send-outcome";
 import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
 import * as submittedRequestState from "../../memory/owner-requests/submitted-request-state";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
@@ -613,6 +615,56 @@ test("what became of cards since his last ask reaches his next one as one compac
       "What became of cards"
     );
   } finally {
+    cards.mockRestore();
+  }
+});
+
+test("a queued send waiting behind an earlier send in the same chat is not falsely reported as send-failed in What became of cards", () => {
+  const db = openAgentServiceStore(
+    join(mkdtempSync(join(tmpdir(), "life-queued-send-")), "d.sqlite")
+  );
+  for (const [at, words] of [
+    ["2026-12-24T08:00:00.000Z", "Write to Ana"],
+    ["2026-12-24T08:08:00.000Z", "Did both go out?"],
+  ] as const) {
+    seeding(db).run(
+      "insert into thread_entry (asked_at, words, answer, reactions) values (?, ?, '', '[]')",
+      [at, words]
+    );
+  }
+  const ahead = draftCardFixture("dec_ahead", {
+    answer: pickedFixture("dec_ahead", "send", "2026-12-24T08:05:00.000Z"),
+    sendStarted: {
+      at: "2026-12-24T08:05:30.000Z",
+      id: "dec_ahead",
+      kind: "send-started",
+      schemaVersion: OWNER_REQUESTS_VERSION,
+    },
+  });
+  const queued = draftCardFixture("dec_queued", {
+    answer: pickedFixture("dec_queued", "send", "2026-12-24T08:05:05.000Z"),
+  });
+  const pastOwnLimit = new Date(
+    Date.parse("2026-12-24T08:05:05.000Z") +
+      sendLimitMs(queued.draft) +
+      ACT_GRACE +
+      10_000
+  );
+  setSystemTime(pastOwnLimit);
+  const cards = spyOn(submittedRequestState, "readAll").mockReturnValue(
+    new Map([
+      [ahead.id, ahead],
+      [queued.id, queued],
+    ])
+  );
+  try {
+    const { text } = messageOf(db, { words: "Did both go out?" }, 2);
+    const settled = blockOf(text, "What became of cards");
+    expect(settled).toContain("dec_queued (dec_queued): answered");
+    expect(settled).not.toContain("may have gone");
+    expect(settled).not.toContain("not sent");
+  } finally {
+    setSystemTime();
     cards.mockRestore();
   }
 });

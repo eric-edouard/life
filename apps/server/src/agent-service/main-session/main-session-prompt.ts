@@ -22,13 +22,11 @@ import { deletionsNow } from "../../memory/corrections/corrections";
 import { isGone } from "../../memory/corrections/deletions";
 import { isSourceHidden } from "../../memory/corrections/hidden-sources";
 import { deliveredAtOf } from "../../memory/owner-requests/owner-request-delivery";
-import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
 import {
   isHiddenByDeletion,
   readAll,
-  stateOf,
-  withOutcomeOf,
 } from "../../memory/owner-requests/submitted-request-state";
+import { settleStoredRequests } from "../../memory/owner-requests/submitted-requests";
 import { localTime } from "../../memory/time/zone-store";
 import { listening } from "../../memory/units/sources";
 import { briefText } from "../../models/prompt-parts";
@@ -207,30 +205,23 @@ const cardsSettledSinceOf = (
     return [];
   }
   const since = Date.parse(last.asked_at);
-  const now = clock();
-  const recent = [...allCards.values()].flatMap((raw) => {
-    if (isOwnerComposedMessage(raw)) {
-      return [];
-    }
-    const o = withOutcomeOf(raw, now);
-    const at = [
-      o.answer?.at,
-      o.send?.at,
-      o.notSent?.at,
-      o.withdrawn?.at,
-      o.handEditedAt,
-    ]
-      .flatMap((x) => (x === undefined ? [] : [Date.parse(x)]))
-      .reduce((a, b) => Math.max(a, b), 0);
-    return at > since && o.withdrawn?.replacedBy === undefined
-      ? [{ at, d: { ...o, state: stateOf(o, now) } }]
-      : [];
-  });
-  const visible = new Set(
-    visibleCardsOf(recent.map(({ d }) => d)).map((d) => d.id)
-  );
-  const settled = recent
-    .filter(({ d }) => visible.has(d.id))
+  const settled = visibleCardsOf(
+    settleStoredRequests([...allCards.values()], clock())
+  )
+    .flatMap((d) => {
+      const at = [
+        d.answer?.at,
+        d.send?.at,
+        d.notSent?.at,
+        d.withdrawn?.at,
+        d.handEditedAt,
+      ]
+        .flatMap((x) => (x === undefined ? [] : [Date.parse(x)]))
+        .reduce((a, b) => Math.max(a, b), 0);
+      return at > since && d.withdrawn?.replacedBy === undefined
+        ? [{ at, d }]
+        : [];
+    })
     .toSorted((a, b) => a.at - b.at)
     .slice(-POSTED)
     .map(({ d }) => d);
