@@ -97,20 +97,52 @@ export const againAfter = (due: string, minutes: number, now: Date) => {
   return new Date(from + beats * step).toISOString();
 };
 
+/** The schedule's time to ring now, if code is to ring it: from a judged one's time on a turn looks (`settle-reminder.ts`), and code only lets it go once it no longer matters. */
+const codeRungOf = (r: Reminder, due: Zoned, now: Date) =>
+  isJudgedSchedule(r.schedule) &&
+  (r.stale_minutes === null ||
+    due.epochMilliseconds + r.stale_minutes * MIN > now.getTime())
+    ? undefined
+    : due;
+
+/** With nothing to ring: passes over what was missed, clears a ring that is over, ends a reminder with nothing ahead. */
+function settleUnrung(
+  db: Database,
+  r: Reminder,
+  now: Date,
+  zone: string,
+  scheduled: Zoned | undefined,
+  again: string | undefined
+) {
+  // Missed while asleep, and no longer worth saying: on to the next one, silently.
+  if (scheduled || again !== undefined) {
+    updateReminder(db, r.id, {
+      again_at: null,
+      ...(scheduled ? { last: scheduled } : {}),
+    });
+    return;
+  }
+  if (r.entry_id !== null && isRingOver(r, now)) {
+    clearRing(db, r);
+    return;
+  }
+  if (
+    r.again_at === null &&
+    !isAwaitingEvent(r) &&
+    (r.entry_id === null || r.answered !== null) &&
+    nextRingOf(r.schedule, zone, r.last) === undefined
+  ) {
+    updateReminder(db, r.id, { ended_at: now.toISOString(), state: "done" });
+  }
+}
+
 /** Moves reminder `r` on at `now`: rings it when due, once however many times passed, and ends it once nothing is left of it. */
 function advance(db: Database, r: Reminder, now: Date): number | undefined {
   const here = zonedAt(now, zoneOfReminder(r));
   // His Later comes first: its schedule's times before that moment are skipped, not rung under it.
   const isHeld = isPutOff(r);
   const due = isHeld ? undefined : dueRingOf(r.schedule, r.last, here);
-  // From a judged one's time on a turn looks (`settle-reminder.ts`); code only lets it go once it no longer matters.
-  const scheduled =
-    due &&
-    isJudgedSchedule(r.schedule) &&
-    (r.stale_minutes === null ||
-      due.epochMilliseconds + r.stale_minutes * MIN > now.getTime())
-      ? undefined
-      : due;
+  const scheduled = due && codeRungOf(r, due, now);
   const again = isPastDue(r.again_at, now) ? r.again_at : undefined;
   const isStale = (at: string) =>
     r.stale_minutes !== null &&
@@ -147,26 +179,7 @@ function advance(db: Database, r: Reminder, now: Date): number | undefined {
     recordRung(entry, holders);
     return entry;
   }
-  // Missed while asleep, and no longer worth saying: on to the next one, silently.
-  if (scheduled || again !== undefined) {
-    updateReminder(db, r.id, {
-      again_at: null,
-      ...(scheduled ? { last: scheduled } : {}),
-    });
-    return undefined;
-  }
-  if (r.entry_id !== null && isRingOver(r, now)) {
-    clearRing(db, r);
-    return undefined;
-  }
-  if (
-    r.again_at === null &&
-    !isAwaitingEvent(r) &&
-    (r.entry_id === null || r.answered !== null) &&
-    nextRingOf(r.schedule, here.timeZoneId, r.last) === undefined
-  ) {
-    updateReminder(db, r.id, { ended_at: now.toISOString(), state: "done" });
-  }
+  settleUnrung(db, r, now, here.timeZoneId, scheduled, again);
   return undefined;
 }
 
