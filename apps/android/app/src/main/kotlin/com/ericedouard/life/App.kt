@@ -414,7 +414,7 @@ class App(application: Application) : AndroidViewModel(application) {
         fields.clear()
         tray.open()
         evidence.words.clear()
-        com.ericedouard.life.messaging.clearCopiedPhotos(application.cacheDir)
+        com.ericedouard.life.messaging.clearCopiedPhotos(getApplication<Application>().cacheDir)
         chats.forget()
         people.forget()
         matters.forget()
