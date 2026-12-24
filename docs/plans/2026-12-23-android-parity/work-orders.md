@@ -222,7 +222,7 @@ kept plan again at every start, restart, app update, time or zone change, and gr
 **Proof:** suite `ReminderRingTests` (55 cases). On a phone: locked overnight; restarted once and unlocked; the permission taken back and given again; computer off.
 
 ### T4. One sealed page for visuals and previews
-**Outcome:** Life's visuals, briefings and private previews draw inside the thread with no way out. Rows A094 A099 A177.
+**Outcome:** Life's visuals, briefings and private previews draw inside the thread with no way out. Rows A086 A094 A099 A177.
 **Build** [sealed-pages.md](sealed-pages.md) and follow it. It is a design, there is no code yet. Where it and this order differ, it wins.
 **Look:** `K/LifeNavigation/Navigation/{RichVisualWebKit,ArtifactPreviewWebKit}.swift` and their tests.
 **Must hold:** nothing leaves the page: no network request, WebRTC, prefetch or preconnect. Inline `data:` pictures and fonts are allowed, as on the iPhone. No file or content address, no storage shared between two visuals, no JavaScript interface.
@@ -240,7 +240,7 @@ A link opens once, only after a real tap, only `life:` and only one the server l
 A new version from Life while editing never replaces the words being typed.
 
 ### T6. Playing recordings, and voices to name
-**Outcome:** a cited recording plays with its words; voices to name are walked one by one. Rows A083 A147 to A153 C36 C59 C66.
+**Outcome:** a cited recording plays with its words; voices to name are walked one by one. Rows A083 A147 to A153 A182 C36 C59 C66.
 **Look:** `K/AudioPipeline/{Playback,PlaybackQuiet}.swift`, `Life/Pendant/OwnerVoiceConfirmControl.swift`; `voice/`. Voices moved when the Inbox left (#5013): find where they live now.
 **Must hold:** one player for the app, M2 included. Naming a voice is stored in the owner's name: Undo within its time, and no answer without a tap. The quiet range is written before the sound starts.
 
