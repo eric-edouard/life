@@ -1,24 +1,19 @@
 # Unlock from iPhone: the phone keeps the password [IMPLEMENTING]
 
-Created: 2026-12-23. Updated: 2026-12-24 (building). Branches: `t3/unlock-remove-old`, then `t3/unlock-password`. PRs: #4932 (this plan and its proof, carried into the build). Part of #4659.
+Created: 2026-12-23. Updated: 2026-12-24 (building). Branch: `t3/unlock-password`. PRs: #4932 (this plan and its proof, carried into the build). Part of #4659.
 Replaces Part 4 of `2026-12-21-your-host-and-your-data.md`. Strict. Cleared to build by independent review on 24 Dec 2026.
 
-**Goal:** one Face ID on his iPhone unlocks his locked Mac as if he had typed his password there, so his keychain opens
+**Goal:** one Touch ID or Face ID on his iPhone unlocks his locked Mac as if he had typed his password there, so his keychain opens
 too, and nothing of Life's stays in macOS' sign-in.
 
-**His choice, 23 Dec 2026 ("yes !"):** the iPhone keeps his Mac password behind Face ID and Life enters it. He was told the
+**His choice, 23 Dec 2026 ("yes !"):** the iPhone keeps his Mac password behind Touch ID or Face ID and Life enters it. He was told the
 catch: someone who takes over the Mac could catch the password. This reverses "no password ever reaches Life".
-
-**Why the plug-in goes:** it opened the screen without the password, so macOS then tried to open his keychain with an
-empty one. Others report keychains left locked or re-keyed that way ([#40226](https://github.com/openai/codex/issues/40226),
-[#35553](https://github.com/openai/codex/issues/35553)). His first real try (23 Dec) opened the "?" help instead. The other
-options are in this file's history (0661fd99d0).
 
 ## How one unlock goes
 
 1. He taps Unlock. The phone calls `POST /unlock/start`. The Mac starts one helper, `life-unlock`, which checks the lock
-   screen, makes a key pair in memory and answers with its public key, or says why not. No Face ID is asked for nothing.
-2. Face ID opens the password on the phone. The phone seals it to that key and calls `POST /unlock/finish`.
+   screen, makes a key pair in memory and answers with its public key, or says why not. No Touch ID or Face ID is asked for nothing.
+2. Touch ID or Face ID opens the password on the phone. The phone seals it to that key and calls `POST /unlock/finish`.
 3. The server passes the sealed bytes to the waiting helper. The helper checks again, opens them, clears and fills the
    field, checks again, submits once, says how it ended and exits.
 
@@ -30,12 +25,12 @@ has none to wipe. The sealing is Apple's own (`HPKE` in CryptoKit, iOS 17, macOS
 ### 1. The phone
 
 - **Where:** one Keychain item, `WhenPasscodeSetThisDeviceOnly` with `biometryCurrentSet`, not synchronizable. It is never in
-  iCloud, a backup or a new phone. Face ID only, no passcode instead. Enrolling Face ID again makes it unreadable; the
+  iCloud, a backup or a new phone. Touch ID or Face ID only, no passcode instead. Enrolling Touch ID or Face ID again makes it unreadable; the
   phone then asks for the password again. Every read uses a fresh `LAContext` with no reuse time.
 - **Shared:** it is the Vault's `MacPassword`, the one item "Run once" also reads (24 Dec 2026). Unlock keeps the password
   as typed; "Run once" keeps it once macOS accepted it. Either forgetting it forgets it for both.
 - **Bound to one computer:** the item on the phone is named by that Mac's link id. One sweep, once the pairing has loaded and
-  whenever it changes (never before: it would delete a good password), deletes any item not named by the current one. That covers unpairing, another computer, and deleting and reinstalling the app. It also deletes the old signing keys.
+  whenever it changes (never before: it would delete a good password), deletes any item not named by the current one. That covers unpairing, another computer, and deleting and reinstalling the app.
 - **Typed once** in a `SecureField` in Unlock's sheet, which shows dots and refuses other
   keyboards. His password app may fill it; iOS must not offer to save it, which a simulator check shows. It lives in that view's state only, emptied on Save, on closing and when the app leaves the
   front. Never `SceneStorage`, a log, a preview, the pasteboard or a `PhoneReport`. Kit's type for it has a
@@ -76,7 +71,7 @@ has none to wipe. The sealing is Apple's own (`HPKE` in CryptoKit, iOS 17, macOS
   keeps the text. The helper rewrites until it reads empty.
 - **One limit for every Accessibility call** (1 second, set once on the system-wide element).
 - **Accessibility is the only grant.** It carries posting the Return (seen in the VM with no `PostEvent` grant).
-  `CGPreflightPostEventAccess()` is asked before Face ID, and refuses when posting is denied.
+  `CGPreflightPostEventAccess()` is asked before Touch ID or Face ID, and refuses when posting is denied.
 - **Its own hard limit: 30 seconds** from the password's arrival. It clears the field and exits whatever has stalled, and
   the phone shows "No clear answer". If clearing stalls as well, the system ends it 3 seconds later.
 - **Never left filled.** Every exit that is still locked clears the field, SIGTERM, SIGINT and SIGHUP included, and nothing
@@ -104,7 +99,7 @@ has none to wipe. The sealing is Apple's own (`HPKE` in CryptoKit, iOS 17, macOS
 
 ### 4. Who may ask
 
-- Only his Face ID on the paired phone. The routes take the phone's token over the link; the main session, a
+- Only his Touch ID or Face ID on the paired phone. The routes take the phone's token over the link; the main session, a
   registered agent, a connected app and the web address are refused. No tool, command or setting unlocks.
 - `ask_owner_to_unlock_host` stays an ask: a card whose Unlock runs the same three steps on his phone, then answers.
 - The Mac stores no password, key or hash. It stores the switch `host.unlockFromPhone` (off by default), which only makes
@@ -113,7 +108,7 @@ has none to wipe. The sealing is Apple's own (`HPKE` in CryptoKit, iOS 17, macOS
 ### 5. Setup
 
 - Turn on Unlock, type the Mac's password, Save. No number, no admin prompt, nothing to do at the Mac unless
-  Accessibility is missing (its existing step) or the old install is still there (section 6).
+  Accessibility is missing (its existing step).
 - **The first real unlock proves the password.** macOS can check one without unlocking (`ODRecordVerifyPassword`), free when
   right. We don't use it here: it sends the password once more and
   adds a second path that takes it. A typo costs one failed try and typing it again on the phone.
@@ -124,47 +119,21 @@ has none to wipe. The sealing is Apple's own (`HPKE` in CryptoKit, iOS 17, macOS
   once he has logged in since the Mac started ([Apple](https://support.apple.com/guide/security/sec20230a10d/web)). A
   managed Mac may be stricter. The phone never repeats a wrong password.
 
-### 6. Deletion
+### 6. What the docs must say, in the same PRs
 
-**Goes at once:** the plug-in and its build, the root helper and its rules, the install script, the added right, the sudo rule, the
-challenge and grant, the phone's signing keys, the trusted key, the number, `POST /unlock/key`, `/unlock/challenge`, `/unlock/grant`.
-
-**Stays while a Mac may still have it.** Releases 0.15 to 0.18 could install it, so pilots may have it, not only the owner:
-
-- `removeScriptOf`, now needing neither the installed helper nor one from the app: Our rule leaves first and is read back gone, then the files go. It
-  never loosens or changes a rule Life didn't write (the #5303 review, 24 Dec 2026): every `app.life.unlock` leaves the
-  list; with nothing left, Apple's password rule alone, without `k-of-n`; one rule left stays as it is, `k-of-n`
-  dropped; two or more keep their rules, order and `k-of-n` as found; Apple's rule is never added beside another; an
-  unchanged right is not written. Where others stay and it isn't Apple's rule with `k-of-n 1`, it finishes and says
-  "Another app’s or your organization’s lock screen rules were left as they were." A changed right is read back whole
-  before any file goes: one that reads back wrong is put back, that is read back against the copy taken before (if it
-  differs, the urgent alert), and nothing is deleted. macOS 27.3 itself drops our rule from the right when its
-  definition is removed.
-- What finds an old install, and its one row in Computer setup ("Remove", one admin prompt).
-- The watcher's repair, which calls the helper **already installed** there, until our rule is gone.
-- **Our rule without its plug-in or helper, or with a repair that failed, is urgent, never a quiet row:** the lock screen may let an
-  empty password in. Today the repair returns early when the helper is missing (`repairUnlockIfNeeded`). It must
-  instead notify him at once and put "Remove" first in what needs him, on the phone and the Mac.
-- `start` refuses while any of it is left and says "Remove the old Unlock in Computer setup first."
-
-These go once the owner's Mac reads clean and the oldest Life that updates directly to the current one is newer than the
-release that ships this. Nobody deletes the plug-in by hand.
-
-### 7. What the docs must say, in the same PRs
-
-- **`SECURITY.md`:** a new secret. It is on his phone, behind his Face ID. It crosses the Mac for one unlock.
+- **`SECURITY.md`:** a new secret. It is on his phone, behind his Touch ID or Face ID. It crosses the Mac for one unlock.
   > **What remains:** a program that takes over his Mac account can replace Life, or copy its link key, and
   > then catch the password the next time he unlocks from his phone. With it, it can use his keychain, act as an administrator and open the
   > disk after a restart, until he changes the password. Life can't prevent this. Not turning Unlock on does.
   > Agents run in his account, so this includes a hijacked agent.
-- **`AGENTS.md`**, "Life acts in one place": "unlocking his Mac with the password his phone keeps, on his Face ID there,
+- **`AGENTS.md`**, "Life acts in one place": "unlocking his Mac with the password his phone keeps, on his Touch ID or Face ID there,
   over the Mac link only (his yes of 23 Dec 2026)".
 - **`acts-and-sends.md`:** the three steps, who is refused, one try, nothing stored.
 - **What leaves the Mac:** nothing new. The password leaves the *phone*, for the Mac, through the listed relay when there
   is no direct path, unreadable to it. `what-leaves.test.ts` needs no new host; the relay's entry names this.
 - `docs/product.md`, the glossary, the floorplan, and `docs/use/`: change the password on the Mac, type the new one on the phone.
 
-### 8. Windows
+### 7. Windows
 
 **No.** Windows shows its lock screen on a separate secure desktop that programs in his session can't read or fill.
 The supported way in is a credential provider: our code loaded into the sign-in screen, installed by an administrator.
@@ -175,9 +144,8 @@ The Android app has no Unlock today and gets none here.
 ## Order
 
 1. **VM proof** (section 10), its result reviewed. Neither way passes, or a required case skips: we stop.
-2. **PR 1:** the deletion and the removal that stands alone. Unlock still reads Paused.
-3. **PR 2:** helper, routes, phone, docs; takes `UNLOCK_PAUSED` away. Its own strict review.
-4. The owner's Mac: Remove, one admin prompt. Then one real unlock with them there.
+2. Ship the helper, routes, phone and documentation together.
+3. Verify with a real unlock when the owner is present.
 
 **Tests that would catch a wrong result:** each caller class on both routes (his phone over the link; his phone over the web
 address; an agent; the main session; a connected app); a sealed password opened by a second key, twice, or
@@ -201,12 +169,11 @@ owner, 23 Dec 2026.** That approves the screens, not the build: no product code 
 | Another user, or the login window | kept | "Another user is on the screen" |
 | Field disabled by a wait | kept | "Too many wrong tries" |
 | The Mac doesn't answer **before** the sealed bytes are sent | kept | "Can’t reach your computer", then "See what to check", which names the restart |
-| Face ID changed; no Face ID; switch off | gone; none; forgotten | "Face ID changed"; "Needs Face ID"; "Tap to turn on" |
-| Face ID cancelled | kept | back to the button |
+| Touch ID or Face ID changed; no Touch ID or Face ID; switch off | gone; none; forgotten | "Touch ID or Face ID changed"; "Needs Touch ID or Face ID"; "Tap to turn on" |
+| Touch ID or Face ID cancelled | kept | back to the button |
 | Set, never proven | kept | "Not tried yet" |
 | Over 255 bytes | not saved | "Too long to keep here." |
 | Accessibility missing | kept | "Let Life type there" |
-| Old Unlock installed; our rule without its files | kept | "Remove the old Unlock first"; the alert "Your computer could open without a password" |
 
 **A refused clear is a red card with no way to put it off** (the owner, 23 Dec 2026). It stays on screen until a try reports the field cleared, or the computer reads open. A try that never reached
 the computer doesn't remove it, nor does closing the app. Try again clears the field before it types anything; if that is
@@ -224,14 +191,14 @@ wrong tries. The cases refuse to run outside a VM.
 which the image has switched off. The login keychain is locked before each unlock and must be open after it: macOS
 leaves it open behind a locked screen, so "open" alone would prove nothing.
 
-**The helper ships only with PASS on every case marked ✓, `removal` included. A SKIP there stops the build**, like a FAIL.
+**The helper ships only with PASS on every case marked ✓. A SKIP there stops the build**, like a FAIL.
 "Locked" is read from `ioreg`, not from the probe.
 
 | Must hold | Case |
 |---|---|
 | ✓ Unlocks from a normal process | `plain`, `long` |
 | ✓ The one secure field, by its name | `field` |
-| ✓ Face ID takes 20 seconds, also with the display put to sleep meanwhile | `faceid-wait`, `faceid-asleep` |
+| ✓ Touch ID or Face ID takes 20 seconds, also with the display put to sleep meanwhile | `faceid-wait`, `faceid-asleep` |
 | ✓ Field emptied before Return: no Return, no "Reset Password" note; the control: an empty Return does open it | `emptied-before-return`, `empty-return` |
 | ✓ Accessibility with no `PostEvent` grant is enough; posting denied is refused before the password | `accessibility-only`, `post-denied` |
 | ✓ "?" showing; its note open; the focus on something else | `question-mark`, `help-open`, `other-focus` |
@@ -244,7 +211,6 @@ leaves it open behind a locked screen, so "open" alone would prove nothing.
 | ✓ Helper ended between fill and submit, then Return: still locked | `ended-midway` |
 | ✓ The password, its start, or any value set, nowhere in macOS' logs, around a wrong and a right try | `log` |
 | ✓ Unlocked by hand before filling, or between fill and submit: nothing lands in the open document | `by-hand-halfway`, `by-hand-filled`, `not-locked` |
-| ✓ Old install removed, run as Life runs it; after each repaired right the password alone opens the Mac and an empty one is refused | `removal`, `opens` |
 | Named when the VM can show them, else covered by the helper's own tests | `waiting` (skipped: no wait after six wrong tries), `other-user` (passed) |
 
 `by-hand-filled` is also the control for `ended-midway` and `stuck`: Return on a filled field must unlock, or "still locked"
@@ -285,6 +251,5 @@ Sources: [biometryCurrentSet](https://developer.apple.com/documentation/security
 
 - [x] Plan review · U01
 - [x] VM proof · U02
-- [x] Old install deleted, removal stands alone · U03 (#5303)
 - [ ] The phone unlocks with the password · U04 (in review)
 - [ ] The owner's Mac clean, one real unlock · U05

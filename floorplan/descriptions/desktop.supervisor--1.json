@@ -100,10 +100,6 @@
       "name": "Source selection step",
       "description": "Toggles the sources and messaging apps to read, opens their sign-ins and rechecks Full Disk Access."
     },
-    "apps/mac/Sources/LifeAppCore/SetupUnlock.swift": {
-      "name": "Old Unlock removal step",
-      "description": "Takes the old Unlock off the Mac, keeping the step open with a reason if that did not happen."
-    },
     "apps/mac/Sources/LifeAppCore/SetupVoice.swift": {
       "name": "Owner voice teaching",
       "description": "Plays back a sentence heard through the pendant and saves the voice only after the owner confirms it."

@@ -2,14 +2,14 @@
 
 Created: 2026-12-24
 Updated: 2026-12-24
-Branch: t3/life-v2-session-pill
-PRs: #5338 (N8, merged), #5339 (R1, merged), #5340 (R2, merged), #5342 (R3, merged), #5352 (R4/R5, merged), #5366 (N1/N2, merged), #5370 (N3/N4, merged), #5377 (N5–N7, merged), #5380 (H1, merged), #5384 (H3/H4, merged), #5390 (H2, merged)
+Branch: t3/life-v2-unlock
+PRs: #5338 (N8, merged), #5339 (R1, merged), #5340 (R2, merged), #5342 (R3, merged), #5352 (R4/R5, merged), #5366 (N1/N2, merged), #5370 (N3/N4, merged), #5377 (N5–N7, merged), #5380 (H1, merged), #5384 (H3/H4, merged), #5390 (H2, merged), #5398 (V1, merged)
 
 Goal: keep conversations usable through drafts, dictation and navigation, then make status and answers easier to act on. One thread, one checklist. Check each item only with evidence. Keep private examples and screenshots in the original conversation or local source. Use synthetic reproductions in code.
 
 ## Resume here
 
-Revision 29, 24 Dec. Use one local simulator for UI and profiling under the execution rules below. V10 visibility-only scope approved for implementation. Coordinate with H2–H4 before notification work. R1–R5 and N1–N8 have changes on main. Device verification and exact N6 target still open. H1 merged, awaiting device proof. H3/H4 merged, pending interactive proof. H2 merged. V5 before V2. V1 approved as A with one continuous expanding pill. V9 is in planning only with P1 static audit below. A selected for P3. Rehearse M1–M3 before any personal cutover. Verify provider behavior and decide the learning path before P5. The five groups below contain 29 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
+Revision 31, 24 Dec. U1 added outside the 29 outcomes. Prioritize iPhone Unlock. V5 built on bf28cd7c87, pending review. Local simulator installed, live pairing failed, verify on fixtures. Use one local simulator for UI and profiling under the execution rules below. V10 visibility-only scope approved for implementation. Coordinate with H2–H4 before notification work. R1–R5 and N1–N8 have changes on main. Device verification and exact N6 target still open. H1 merged, awaiting device proof. H3/H4 merged, pending interactive proof. H2 merged. V5 before V2. V1 A merged, awaiting device proof. V9 is in planning only with P1 static audit below. A selected for P3. Rehearse M1–M3 before any personal cutover. Verify provider behavior and decide the learning path before P5. The five groups below contain 29 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
 
 At each checkpoint update this paragraph, the affected checkbox and the log together. Record the last verified revision, open work, next action, pending design decisions and PRs. Mirror milestone status in the coordinator tasks. Before compaction or handoff save the plan with related changes. On resume read this exact file, newer owner instructions, git status and actual PR and device state before repeating an action. Never infer delivery from a checked build.
 
@@ -41,7 +41,7 @@ Append corrections with date, affected IDs, changed decision and reason. Keep th
   - [ ] H3 · Suppress foreground system presentation across notifications. Update visible content in place, especially draft ready in the active conversation. Use ToastHost elsewhere. Preserve background delivery. Merged #5384, check real pushes.
   - [ ] H4 · Stack temporary toasts above persistent ones. Swipe up dismisses all temporary items, including a single one. Check mixed stacks, expiry and accessible dismissal. Merged #5384, check gestures.
 - [ ] Design and build richer views · Text first, then proposals, then selected designs only.
-  - [ ] V1 · Session pill and main provider settings per proposal below. Verify actual runtime data before promising fields.
+  - [ ] V1 · Session pill and main provider settings per proposal below. Merged #5398. Verify runtime, animation and tap targets on device.
   - [ ] V2 · Requests for owner show one cover or a three-column gallery of up to 12 with expandable, swipeable images. Keep overflow accessible. Test 0, 1, 2, 12, 13 and failed loads.
   - [ ] V3 · Render Markdown with short sections, readable lists, links and clear actions. Keep exact outgoing text separate.
   - [ ] V4 · Replace call separators with cards showing direction, outcome and known duration. Distinguish missed from zero duration.
@@ -227,6 +227,8 @@ Proposed P5 decision. Reuse the nightly pipeline for one bounded, tool-free pass
 
 - V5 inventory. Reuse FilePage, ZoomablePhoto, QuickLookView, protected PageTempFiles and isolated ArtifactPreviewWebKit. Add paging, retry and video controls. V2 needs general request image references beyond Draft.files and visual. Keep access scoped to the request.
 
+- 24 Dec, revision 30. V1 merged #5398 at e13edddbb6. 18 of 29 on main. Final simulator build passed, 8 server status tests, 7 warm session tests, 3 pill tests, 32 synthetic boundaries with local calibration. Cleared stale snapshot after previous cleanup and refreshed open details. Calibration is a private local snapshot, no automatic widget sync. Verify on device and Windows, including live compaction and same-session model changes.
+
 ## Execution
 
 Use one shared local simulator through the Device panel. Use the installed local Life instance for real reads, navigation, profiling and ordinary Ask Life session interactions. Avoid incidental outward effects such as live typing and receipts during chat tests. Any check that exercises sending or another outward action uses an isolated mock host with synthetic data and fake transports. Verify the destination before testing and never give the mock live credentials. Keep private captures out of the repo and PRs. Record app revision, device, data source, result and gaps. Separate simulator evidence from actual phone delivery. Prioritize unverified R1–R5, N1–N4 and N8 as their layouts become available.
@@ -234,4 +236,12 @@ Use one shared local simulator through the Device panel. Use the installed local
 
 Keep routine searches and checks local. In this session use Gemini Helium for mechanical work, simple fixes and bounded investigations. Prefer Gemini Neon for larger builds, including complex implementation. Use Astra for required independent reviews or escalation. Claude is permitted only for design. Pass only affected files, acceptance checks and brief results. No parallel redesigns or standing worker pool.
 
-Next: V1 with approved A. V5 viewer audit and V2 gallery follow. Check the voice rules before iOS changes, use the local simulator for device checks and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.
+Next: V5 shared attachment viewer, then V2 gallery. Check the voice rules before iOS changes, use the local simulator for device checks and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.
+
+31. [ ] U1 · Built and under review. 33 focused Swift tests passed and the signed simulator build passed. Local iPhone 18 Pro verified the unenrolled Face ID screen on mock data. Physical Touch ID and live unlock untested. Managed Mac upgrade preflight passed locally and rejected unsafe fixtures. Support Touch ID and Face ID for Mac Unlock. Use device-specific prompts, symbols and recovery, preserve biometric-only Keychain access and remove obsolete setup steps. Verify both sensors, enrollment changes and lockouts. Keep live unlock out of simulator tests.
+32. [ ] U2 · No biometric sheet on launch, resume or restored requests. Keep confirmation on deliberate actions. Test silent Keychain metadata reads and inline confirmation.
+33. [ ] S1 · Computer. Round glass sparkle menu on orange/red memory and disk only. Ask Life to identify the biggest users or help free space. Existing approvals apply.
+34. [ ] S2 · Edit “Ask for any change” in the shared composer in place. Preserve search and global Ask Life routing, dictation and page context.
+35. [ ] S3 · Audit scroll surfaces across Life. Reuse native soft edges and inline navigation. No large collapsing or duplicate sticky titles, no painted scroll gradients. Add regression coverage.
+36. [ ] V1 reopened · Fit the collapsed glass to its contents, preserve the muted thinking effort and verify the whole pill opens in place on tap. Check on local simulator.
+37. [ ] N9 · Group chat header shows the group photo or Lucide Users, never a participant photo. One muted subtitle of member display names separated by comma and space, truncated at the trailing edge. Preserve direct chats.

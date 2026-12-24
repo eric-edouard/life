@@ -9,7 +9,7 @@ import SwiftUI
 /// Unlock's sheet: giving this iPhone the key, managing it, and what only the computer can allow first.
 struct UnlockSheet: View {
     private enum Stage: Hashable {
-        case setup, change, saving, saved, manage, confirmOff, allowTyping, removeOld, other
+        case setup, change, saving, saved, manage, confirmOff, allowTyping, other
     }
 
     let close: () -> Void
@@ -43,7 +43,6 @@ struct UnlockSheet: View {
     private func first(_ state: UnlockState) -> Stage {
         switch (life.unlock.gate, state) {
         case (.allowTyping, _): .allowTyping
-        case (.removeOldUnlock, _), (_, .oldUnlockThere): .removeOld
         case (_, .ready): .manage
         case (_, .off), (_, .noPassword): .setup
         default: .other
@@ -55,7 +54,7 @@ struct UnlockSheet: View {
         case .setup, .change: entry(isChange: stage == .change, state: state)
         case .saving:
             UnlockKeyPicture(teeth: UnlockKeyPicture.longest)
-            words("Look at your iPhone")
+            words(PhoneBiometry.current.prompt)
         case .saved:
             UnlockKeyPicture(teeth: UnlockKeyPicture.longest, isKept: true)
             words("Your iPhone has the key", "Not tried yet. The first unlock shows if the password is right.")
@@ -70,7 +69,7 @@ struct UnlockSheet: View {
             words(
                 "Unlock is on",
                 (state.note == "Not tried yet" ? "Not tried yet. " : "")
-                    + "Your computer’s password stays on this iPhone, behind Face ID.")
+                    + "Your computer’s password stays on this iPhone, behind \(PhoneBiometry.current.name).")
             Button("Change the password") { picked = .change }.buttonStyle(.pill(.quiet))
             turnOffChoice
             moreInfo
@@ -86,15 +85,9 @@ struct UnlockSheet: View {
             computerStage(
                 "Let Life type there", "Your computer has to allow it once.", does: "Turn on Life in the list",
                 step: "permission:accessibility")
-        case .removeOld:
-            let isUnsafe = settings.value?.hostUnlock?.isUnsafe == true
-            computerStage(
-                isUnsafe ? "Remove the rest of the old Unlock" : "Remove the old Unlock first",
-                isUnsafe ? "Until then, your computer could open without a password." : "Then the new one can work.",
-                does: "Enter your computer’s password", step: "unlock")
         case .other:
             UnlockSheetLook(state: state, close: close)
-            if state == .noFaceID { turnOffChoice }
+            if state == .noBiometry { turnOffChoice }
         }
     }
 
@@ -127,9 +120,9 @@ struct UnlockSheet: View {
             Text(failure).font(.body15).foregroundStyle(Palette.flag).multilineTextAlignment(.center)
                 .frame(maxWidth: Metrics.Settings.unlockWords)
         }
-        Button("Save with Face ID", action: save).buttonStyle(.pill(.filled))
+        Button("Save with \(PhoneBiometry.current.name)", action: save).buttonStyle(.pill(.filled))
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            fact(.phone, "Kept only on this iPhone, behind Face ID.")
+            fact(.phone, "Kept only on this iPhone, behind \(PhoneBiometry.current.name).")
             fact(.computer, "Life uses it for a moment, to type it.")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -140,7 +133,7 @@ struct UnlockSheet: View {
 
     private func lead(_ again: UnlockMemory.Again?) -> String {
         switch again {
-        case .faceChanged: "Face ID changed, so this iPhone forgot the password."
+        case .faceChanged: "\(PhoneBiometry.current.name) changed, so this iPhone forgot the password."
         case .wrong: "The last one didn’t work."
         case nil: "Type your computer’s password once. It becomes the key."
         }
@@ -218,9 +211,10 @@ struct UnlockSheet: View {
             switch await life.unlock.save(typed, turnOn: turnOn) {
             case .kept: picked = .saved
             case .cancelled: picked = back
-            case .faceLocked:
+            case .biometryLocked:
                 (failure, picked) = (
-                    "Face ID is locked. Lock your iPhone and enter your passcode, then try again.", .setup
+                    "\(PhoneBiometry.current.name) is locked. Lock your iPhone and enter your passcode, then try again.",
+                    .setup
                 )
             case .refused(let why): (failure, picked) = (why, .setup)
             case .notKept: (failure, picked) = ("This iPhone couldn’t keep it. Try again.", .setup)

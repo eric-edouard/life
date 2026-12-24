@@ -14,8 +14,7 @@
             .offline, .outOfReach, .memoryAIStopped(.usedUp(name: "Claude", until: soon)),
             .memoryAIStopped(.signedOut(name: "Claude")), .accessGone, .backupStopped,
             .signedOut(source: "whatsapp", name: "WhatsApp"), .pendantFull,
-            .oldUnlock,
-            .stepStopped(id: "unlock", name: "Unlock from iPhone", about: nil),
+            .stepStopped(id: "power", name: "Never sleep", about: nil),
         ]
 
         var body: some View {

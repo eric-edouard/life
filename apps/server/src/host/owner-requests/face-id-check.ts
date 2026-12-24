@@ -83,7 +83,7 @@ export interface VerifiedCard {
 /** The one fixed Face ID confirmation card asked by `request_owner_face_id`. Pure. */
 export function faceIdRequestOf(why: string, doorLine: string, now: Date) {
   return {
-    ask: "Confirm with Face ID",
+    ask: "Confirm in Life",
     context: `${why.trim()}\n\n${doorLine}`,
     deadline: new Date(now.getTime() + FACE_ID_DEADLINE_MS).toISOString(),
     onSilence: null,

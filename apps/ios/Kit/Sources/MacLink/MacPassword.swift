@@ -175,7 +175,11 @@ import Security
     }
 
     nonisolated static var listQuery: [String: Any] {
-        [
+        // Pairing refresh and status reads run at launch. Only an explicit password read can prompt.
+        let context = LAContext()
+        context.interactionNotAllowed = true
+        return [
+            kSecUseAuthenticationContext as String: context,
             kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
             kSecMatchLimit as String: kSecMatchLimitAll, kSecReturnAttributes as String: true,
         ]

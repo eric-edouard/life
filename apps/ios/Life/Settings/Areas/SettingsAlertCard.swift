@@ -33,10 +33,6 @@ extension SettingsAlert {
         switch self {
         case .leftTyped:
             Words(title: UnlockTrouble.leftTyped.title, line: UnlockTrouble.leftTyped.detail)
-        case .oldUnlock:
-            Words(
-                title: "Your computer could open without a password",
-                line: "A part of the old Unlock is still on it.")
         case .offline: Words(title: "This iPhone is offline", line: "Life comes back as soon as you’re online.")
         case .outOfReach:
             Words(
@@ -75,7 +71,6 @@ extension SettingsAlert {
     /// The page it stays on, whatever he puts away.
     var home: String {
         switch self {
-        case .oldUnlock: "Computer setup"
         case .leftTyped: "Computer"
         case .offline, .outOfReach: "Connection"
         case .memoryAIStopped: "Memory AI"
@@ -89,7 +84,6 @@ extension SettingsAlert {
     /// When he would be reminded of it, under how long its reminder is off.
     var about: String {
         switch self {
-        case .oldUnlock: "When it could open"
         case .leftTyped: "While it is typed there"
         case .offline, .outOfReach: "When it can’t be reached"
         case .memoryAIStopped: "When Life can’t learn"
@@ -232,7 +226,7 @@ struct SettingsAlertCard: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // Never put off: it stays until the lock screen is safe again.
-                if !isOwn && alert != .oldUnlock && alert != .leftTyped {
+                if !isOwn && alert != .leftTyped {
                     PutAwayButton(
                         id: AID.settingsAlertAway, reminder: alert.id, title: words.title, home: alert.home)
                 }
@@ -289,7 +283,7 @@ struct SettingsAlertCard: View {
             door.confirmNoBackup(isStopped: true) { run { await life.leaveOut(.backup) } }
         case .signedOut(let source, let name):
             door.confirmStopUsing(name) { run { await life.leaveOut(.source(source, name: name)) } }
-        case .leftTyped, .oldUnlock, .offline, .outOfReach, .memoryAIStopped, .accessGone, .pendantFull, .stepStopped:
+        case .leftTyped, .offline, .outOfReach, .memoryAIStopped, .accessGone, .pendantFull, .stepStopped:
             break
         }
     }

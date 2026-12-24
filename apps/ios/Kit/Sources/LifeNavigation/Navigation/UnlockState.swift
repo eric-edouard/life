@@ -6,21 +6,18 @@ public enum UnlockState: Hashable, Sendable {
     case unknown
     /// A computer that is unlocked only where it is: every Windows one.
     case atComputerOnly
-    /// The old Unlock is still on the computer and has to be removed first.
-    case oldUnlockThere
     case off
-    case noFaceID
+    case noBiometry
     /// Switched on, and this iPhone keeps no password: never typed here, or forgotten (`again` says why).
     case noPassword(again: UnlockMemory.Again?)
     case ready(isUntried: Bool, isOpen: Bool)
 
     /// From what Life read and what this iPhone holds (pure).
-    public static func of(_ view: SettingsView?, memory: UnlockMemory, hasFaceID: Bool) -> UnlockState {
+    public static func of(_ view: SettingsView?, memory: UnlockMemory, hasBiometry: Bool) -> UnlockState {
         guard let view else { return .unknown }
         guard let host = view.hostUnlock else { return .atComputerOnly }
         guard let setting = view.setting(SettingsMap.unlockFromPhone), !setting.isUnavailable else { return .unknown }
-        if view.macStep("unlock") != nil { return .oldUnlockThere }
-        guard hasFaceID else { return .noFaceID }
+        guard hasBiometry else { return .noBiometry }
         guard setting.value.isOn else { return .off }
         guard memory.hasPassword else { return .noPassword(again: memory.again) }
         return .ready(isUntried: memory.isUntried, isOpen: host.isLocked == false)
@@ -40,10 +37,9 @@ public enum UnlockState: Hashable, Sendable {
         switch self {
         case .unknown: "Unknown"
         case .atComputerOnly: "Only at the computer"
-        case .oldUnlockThere: "Finish setup"
         case .off, .noPassword(again: nil): "Tap to turn on"
         case .noPassword: "Type it again"
-        case .noFaceID: "Needs Face ID"
+        case .noBiometry: "Needs \(PhoneBiometry.current.name)"
         case .ready(isUntried: true, _): "Not tried yet"
         case .ready(_, isOpen: true): "When locked"
         case .ready: nil
@@ -54,13 +50,8 @@ public enum UnlockState: Hashable, Sendable {
     public var summary: String {
         switch self {
         case .off, .noPassword(again: nil): "Not set up"
-        case .ready(isUntried: false, _): "With Face ID"
+        case .ready(isUntried: false, _): "With \(PhoneBiometry.current.name)"
         default: note ?? ""
         }
     }
-}
-
-extension MacStep {
-    /// Unlock's step only takes away what is left of it on the computer: nothing to set up.
-    public var removesUnlock: Bool { id == "unlock" }
 }

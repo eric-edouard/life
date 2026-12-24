@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeUI
 import SwiftUI
 
@@ -40,7 +41,13 @@ struct UnlockKeyPicture: View {
         .overlay {
             GeometryReader { space in
                 let unit = space.size.width / Self.box.width
-                Glyph(.faceID, size: 36 * unit).foregroundStyle(isKept ? Palette.ok : Palette.fg)
+                Group {
+                    if PhoneBiometry.current.sensor == .touch {
+                        Image(systemName: "touchid").font(.system(size: 36 * unit))
+                    } else {
+                        Glyph(.faceID, size: 36 * unit)
+                    }
+                }.foregroundStyle(isKept ? Palette.ok : Palette.fg)
                     .position(x: (isKept ? 168 : 251) * unit, y: 44 * unit)
             }
         }

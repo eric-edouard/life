@@ -493,12 +493,8 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
 
     /// `read_settings`' `hostUnlock` (`readUnlock`, `host/platform/unlock-mac.ts`).
     public struct HostUnlock: Decodable, Sendable, Equatable {
-        /// The old Unlock's rule is in the lock screen's right.
-        public let hasRule: Bool
         /// Nil: the computer couldn't read it. Only an explicit false is open.
         public let isLocked: Bool?
-        /// A part of the old Unlock may let an empty password in.
-        public let isUnsafe: Bool?
     }
 
     private enum CodingKeys: String, CodingKey {

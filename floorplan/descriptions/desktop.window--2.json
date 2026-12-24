@@ -132,10 +132,6 @@
       "name": "Sources step",
       "description": "Shows sources grouped by needing Full Disk Access or a sign-in, with help adding the app to it."
     },
-    "apps/mac/Sources/LifeApp/SetupSteps/UnlockStep.swift": {
-      "name": "Old Unlock removal page",
-      "description": "Shows the page where the administrator password removes the old Unlock from iPhone."
-    },
     "apps/mac/Sources/LifeApp/SetupSteps/VoiceStep.swift": {
       "name": "Voice teaching step",
       "description": "Shows the sentence to read, plays back the clip and asks whether it is the owner."

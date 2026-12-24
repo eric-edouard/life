@@ -18,7 +18,6 @@ public enum SetupStep: String, Sendable {
     case pair
     case address
     case agents
-    case unlock
     case voice
 
     /// The first-run steps in the order he meets them.
