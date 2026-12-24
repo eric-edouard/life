@@ -20,7 +20,7 @@ export async function checkMacLoginMigration(
   exists: (file: string) => boolean = existsSync
 ) {
   const right = await readRight();
-  if (!right?.includes("<dict>")) {
+  if (right === null || !right.includes("<dict>")) {
     throw new Error(
       "Life couldn’t verify the Mac lock screen. Try the update again."
     );

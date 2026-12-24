@@ -109,7 +109,7 @@ const PageCursor = z.union([ChatCursor, z.record(z.string(), ChatCursor)]);
 function cursorOfPage(
   cursor: string | null | undefined
 ): ((key: string) => ChatCursor | undefined) | undefined {
-  if (!cursor) {
+  if (cursor === undefined || cursor === null || cursor === "") {
     return undefined;
   }
   const c = decode(cursor, PageCursor);
@@ -385,7 +385,8 @@ function replyOf(
 /** Who a quote is from: as Life knows them, else as they call themselves there; never a bare handle. */
 function quotedNameOf(fold: ChatFoldNow, m: ChatMessage, source: SourceName) {
   const name = m.fromMe ? "You" : senderOf(fold, m, source)?.name;
-  return name === undefined || (name === m.sender && !m.senderName)
+  return name === undefined ||
+    (name === m.sender && (m.senderName ?? "") === "")
     ? null
     : name;
 }
@@ -396,7 +397,8 @@ function senderOf(fold: ChatFoldNow, m: ChatMessage, source: SourceName) {
     return null;
   }
   const ref = fold.people.resolve(m.sender, source);
-  const party = ref ? fold.people.partyOf(ref) : undefined;
+  const party =
+    ref !== null && ref !== "" ? fold.people.partyOf(ref) : undefined;
   return {
     name: party?.name ?? m.senderName ?? m.sender,
     ...(party ? { partyKind: party.kind } : {}),
@@ -427,7 +429,8 @@ function voiceStateOf(
   if (!(note.present && existsSync(note.path ?? ""))) {
     return "unavailable" as const;
   }
-  return Date.parse(at) >= filesReadSince().getTime() && !voiceServerMissing()
+  return Date.parse(at) >= filesReadSince().getTime() &&
+    (voiceServerMissing() ?? "") === ""
     ? ("pending" as const)
     : ("not_transcribed" as const);
 }
@@ -507,7 +510,9 @@ function shownOf(
   const deliveryOf = deliveryReader(taken, members);
   const nameOf = (source: SourceName) => (handle: string) => {
     const person = fold.people.resolve(handle, source);
-    return person ? fold.people.partyOf(person).name : handle;
+    return person !== null && person !== ""
+      ? fold.people.partyOf(person).name
+      : handle;
   };
   return taken.flatMap((read) => {
     const { m, stream } = read;
@@ -534,9 +539,10 @@ function shownOf(
         kind: shown.kind,
         link: shown.link,
         reactions: reactionsOf(shown, nameOf(stream.source)),
-        replyTo: parentId
-          ? replyOf(fold, memberOf(fold, chat), taken, parentId)
-          : null,
+        replyTo:
+          parentId !== null && parentId !== ""
+            ? replyOf(fold, memberOf(fold, chat), taken, parentId)
+            : null,
         sender: senderOf(fold, shown, stream.source),
         sentByCard: shown.fromMe
           ? (fold.sentBy.get(`${stream.source} ${shown.id}`) ?? null)
@@ -656,7 +662,11 @@ function headerOf(
   const networkReach = fold.reach.get(head?.source.name ?? "") ?? {
     state: "unknown" as const,
   };
-  if (request.person) {
+  if (
+    request.person !== undefined &&
+    request.person !== null &&
+    request.person !== ""
+  ) {
     const party = fold.people.partyOf(request.person);
     return {
       isGroup: false,
@@ -677,11 +687,13 @@ function headerOf(
   }
   return {
     isGroup: Boolean(e?.summary.isGroup),
-    ...(e?.summary.isGroup
+    ...(e?.summary.isGroup === true
       ? {
           memberNames: e.summary.members.map((handle) => {
             const person = fold.people.resolve(handle, e.source);
-            return person ? fold.people.partyOf(person).name : handle;
+            return person !== null && person !== ""
+              ? fold.people.partyOf(person).name
+              : handle;
           }),
         }
       : {}),
@@ -708,7 +720,7 @@ const personNotifyOf = (
   fold: ChatFoldNow,
   person: string | null | undefined
 ) =>
-  person
+  person !== undefined && person !== null && person !== ""
     ? { notify: fold.notify.people[person]?.notify ?? null, person }
     : null;
 
@@ -716,7 +728,9 @@ const personNotifyOf = (
 function readThroughOf(member: Member | undefined) {
   const e = member?.entry;
   const refOf = (id: string | null | undefined): string | null =>
-    member && id ? messageRefOf(member.source.name, id) : null;
+    member && id !== undefined && id !== null && id !== ""
+      ? messageRefOf(member.source.name, id)
+      : null;
   return {
     delivered: refOf(e?.through?.delivered),
     mine: refOf(e?.mine?.id),
@@ -759,7 +773,7 @@ function endsOf(
 
 /** The page's chats: the one asked, or the person's 1:1 chats, newest first. */
 const membersOf = (fold: ChatFoldNow, request: ChatPageRequest) =>
-  request.chat
+  request.chat !== undefined && request.chat !== null && request.chat !== ""
     ? [memberOf(fold, request.chat)]
     : [...fold.entries.values()]
         .filter((e) => personOfChat(e, fold.people) === request.person)
@@ -824,7 +838,7 @@ export function chatPageReader(
     const calls = (range: { before: Date; since: Date }) =>
       callStream(callSources(), keys, pageChat, () => range);
     let direction: "before" | "after" | "around" = "before";
-    if (request.around) {
+    if ((request.around ?? "") !== "") {
       direction = "around";
     } else if ((request.after ?? "") !== "") {
       direction = "after";

@@ -118,7 +118,7 @@ export function readCacheObservations(
       table.gaps.some((gap, i) => gap <= (table.gaps[i - 1] ?? 0)) ||
       Object.values(table.observations).some(
         (entry) =>
-          (!entry.models && !entry.modelPrefix) ||
+          (!entry.models && (entry.modelPrefix ?? "") === "") ||
           entry.buckets.length !== table.gaps.length ||
           entry.buckets.some(([hits, total]) => hits > total)
       )
@@ -276,7 +276,7 @@ function estimateFromTurn(
         const index = localObservations.gaps.findIndex(
           (limit) => idleMinutes < limit
         );
-        const bucket = index >= 0 ? entry.buckets[index] : undefined;
+        const bucket = index !== -1 ? entry.buckets[index] : undefined;
         if (bucket !== undefined && bucket[1] > 0) {
           const forecast = entry.buckets.map(([hits, total], i) => ({
             minute: localObservations.gaps[i - 1] ?? 0,
@@ -321,14 +321,17 @@ export function evaluateCacheSnapshot(
     !provider ||
     !selection ||
     latestRun?.status !== "completed" ||
-    !latestRun.completedAt ||
+    latestRun.completedAt === undefined ||
+    latestRun.completedAt === null ||
+    latestRun.completedAt === "" ||
     selection.instanceId !== provider.providerInstanceId
   ) {
     return null;
   }
   const run = projection.runs.findLast((r) => r.id === latestRun.id);
   if (
-    !run?.activeAttemptId ||
+    !run ||
+    (run.activeAttemptId ?? "") === "" ||
     run.status !== "completed" ||
     run.providerThreadId !== provider.id ||
     run.providerInstanceId !== selection.instanceId
@@ -429,7 +432,8 @@ export function extractMainSessionSnapshot(
   const sortedRuns = projection.runs.toSorted((a, b) => a.ordinal - b.ordinal);
   const latestRun = sortedRuns.at(-1);
   const provider =
-    (latestRun?.providerThreadId != null
+    (latestRun?.providerThreadId !== undefined &&
+    latestRun.providerThreadId !== null
       ? projection.providerThreads.find(
           (t) => t.id === latestRun.providerThreadId
         )
@@ -441,7 +445,8 @@ export function extractMainSessionSnapshot(
 
   const rawContext = provider?.contextUsage;
   const context: MainSessionContextUsage | null =
-    rawContext != null &&
+    rawContext !== undefined &&
+    rawContext !== null &&
     Number.isFinite(rawContext.usedTokens) &&
     rawContext.usedTokens >= 0
       ? {
@@ -482,7 +487,9 @@ export function extractMainSessionSnapshot(
     compacting,
     context,
     ...(provider?.driver !== undefined ? { driver: provider.driver } : {}),
-    ...(selection.model != null && selection.model !== ""
+    ...(selection.model !== undefined &&
+    selection.model !== null &&
+    selection.model !== ""
       ? { model: selection.model }
       : {}),
     providerInstanceId: selection.instanceId,
@@ -552,7 +559,7 @@ function resolveModelAndEffort(
   const modelMeta =
     modelId !== undefined
       ? instance?.models.find((m) => m.id === modelId)
-      : instance?.models.find((m) => m.isDefault);
+      : instance?.models.find((m) => m.isDefault === true);
   const rawName = modelMeta?.name ?? modelId;
   const model = rawName?.split(" · ")[0];
 
@@ -566,8 +573,8 @@ function resolveModelAndEffort(
     const matched =
       selectedOpt !== undefined
         ? reasoningOpt.values.find((v) => v.id === String(selectedOpt.value))
-        : reasoningOpt.values.find((v) => v.isDefault);
-    if (matched?.label) {
+        : reasoningOpt.values.find((v) => v.isDefault === true);
+    if (matched?.label !== undefined && matched.label !== "") {
       effort = matched.label;
     }
   }
@@ -642,9 +649,9 @@ export function projectMainSessionForWire(opts: {
     hasLiveSession &&
     stored.threadId === opts.sessionId &&
     !isSwitching &&
-    (!stored.model ||
-      !effectiveSelection?.model ||
-      stored.model === effectiveSelection.model) &&
+    ((stored.model ?? "") === "" ||
+      (effectiveSelection?.model ?? "") === "" ||
+      stored.model === effectiveSelection?.model) &&
     (effectiveSelection === undefined ||
       stored.providerInstanceId === undefined ||
       stored.providerInstanceId === effectiveSelection.instanceId);
@@ -652,16 +659,22 @@ export function projectMainSessionForWire(opts: {
   const compacting =
     opts.isTurnRunning && matchesStored && stored.compacting === true;
   const context =
-    matchesStored && stored.context != null ? stored.context : undefined;
+    matchesStored && stored.context !== undefined && stored.context !== null
+      ? stored.context
+      : undefined;
 
-  let cache: MainSessionCacheStatus | undefined;
+  let cache: MainSessionCacheStatus;
   if (opts.isTurnRunning) {
     cache = { state: "working" };
   } else if (isSwitching) {
     cache = { state: "switching" };
   } else if (opts.sessionId === null) {
     cache = { state: "new" };
-  } else if (matchesStored && stored.cache != null) {
+  } else if (
+    matchesStored &&
+    stored.cache !== undefined &&
+    stored.cache !== null
+  ) {
     // Re-evaluate provider-reported expiry against current time so expired caches never report warm.
     if (stored.cache.expiresAt !== undefined) {
       const endMs = Date.parse(stored.cache.expiresAt);
@@ -693,7 +706,7 @@ export function projectMainSessionForWire(opts: {
   }
 
   return {
-    ...(cache !== undefined ? { cache } : {}),
+    cache,
     compacting,
     ...(context !== undefined ? { context } : {}),
     ...(display.effort !== undefined ? { effort: display.effort } : {}),
