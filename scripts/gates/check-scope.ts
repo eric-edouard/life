@@ -433,6 +433,7 @@ export const DESIGN_TESTS = [
   "./apps/design/",
   "./scripts/gates/design-brief.test.ts",
   "./scripts/gates/design-decisions.test.ts",
+  "./scripts/gates/draft-surface-parity.test.ts",
   "./scripts/gates/marks.test.ts",
   "./scripts/gates/ui-copy.test.ts",
   "./scripts/gates/brand.test.ts",
