@@ -157,10 +157,10 @@ export const ASK_OWNER_TO_UNLOCK_HOST = sharedWrite({
   name: "ask_owner_to_unlock_host",
   run: (args, caller) => askOwnerToUnlockHost(args, caller),
   says: [
-    "Ask the owner to unlock his computer with Face ID (`why` or `ref`); waits ~50 s.",
+    "Ask the owner to unlock his computer with Touch ID or Face ID (`why` or `ref`); waits ~50 s.",
     [
-      "Ask the owner to unlock his computer when work needs it unlocked (the screen is locked): an ask of him, never an act; only his Face ID tap on his iPhone unlocks it, through his own Unlock from iPhone.",
-      "Pass `why` (short reason shown on the card). Life sends one fixed card (10-minute deadline, pushed now) to his paired iPhone and waits ~50 s per call. Returns `status`: `unlocked` (he unlocked it and the computer reads unlocked now), `still_locked` (he answered with Face ID but the computer still reads locked), `declined` (Not now), `answered_without_face_id` (his words alone, `note`: nothing unlocked), `withdrawn`, `expired`, `pending` with `ref` (call again with `ref` to keep waiting), or `unavailable` with `why` (no paired iPhone, not macOS, Unlock from iPhone off or not installed, or the computer isn't locked now: nothing to do).",
+      "Ask the owner to unlock his computer when work needs it unlocked (the screen is locked): an ask of him, never an act; only his biometric confirmation on his iPhone unlocks it, through his own Unlock from iPhone.",
+      "Pass `why` (short reason shown on the card). Life sends one fixed card (10-minute deadline, pushed now) to his paired iPhone and waits ~50 s per call. Returns `status`: `unlocked` (he unlocked it and the computer reads unlocked now), `still_locked` (he confirmed with biometrics but the computer still reads locked), `declined` (Not now), `answered_without_face_id` (his words alone, `note`: nothing unlocked), `withdrawn`, `expired`, `pending` with `ref` (call again with `ref` to keep waiting), or `unavailable` with `why` (no paired iPhone, not macOS, Unlock from iPhone off or not installed, or the computer isn't locked now: nothing to do).",
     ].join(" "),
   ],
   turnRules: REQUESTS_FACE_ID,

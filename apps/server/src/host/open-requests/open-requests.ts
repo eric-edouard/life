@@ -40,7 +40,6 @@ import { readFiles, showFiles } from "../../memory/units/read-files";
 import { readBroken } from "../health/broken-setup";
 import { readSignIns } from "../health/networks-to-sign-in";
 import { monthBudgetOf } from "../health/spending";
-import { readOldUnlockAlert } from "../platform/unlock-mac";
 import { withRequestChatFiles } from "./owner-request-chat-files";
 
 // The open requests for the owner as every reader sees them (the connector, the app's answers, pushes, the nightly report, the status, the CLI):
@@ -88,8 +87,7 @@ function readHeld(): HeldRead | null {
 
 const hostChecksNow = () => ({
   budget: monthBudgetOf(),
-  // The old Unlock's alert first: the one thing that could let somebody in.
-  readBroken: () => [...readOldUnlockAlert(), ...readBroken()],
+  readBroken,
   readSignIns,
 });
 

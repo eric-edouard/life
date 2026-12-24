@@ -64,33 +64,15 @@ private func setup(
 
 @Test func theMostSeriousComesFirst() throws {
     let all = SettingsAlert.inOrder(
-        isOutOfReach: false, view: try view(["backup": "broken", "unlock": "broken", "ai": "broken"]),
+        isOutOfReach: false, view: try view(["backup": "broken", "power": "broken", "ai": "broken"]),
         integrations: try list(
             integration("network:signal", "waiting_on_user", signedOut + held),
             integration("messages", "waiting_on_user", requirements: noAccess, held),
             integration("ai", "waiting_on_user", requirements: noSignIn)),
         isPendantFull: true, now: now)
     #expect(
-        all.map(\.id) == ["memoryAI", "access", "backup", "network:signal", "pendantFull", "step:unlock"])
+        all.map(\.id) == ["memoryAI", "access", "backup", "network:signal", "pendantFull", "step:power"])
     #expect(all.first == .memoryAIStopped(.signedOut(name: "Claude")))
-}
-
-/// The old Unlock that may let somebody in comes before everything, says its fix ask only once, and never goes unfixed.
-@Test func anUnsafeOldUnlockComesFirst() throws {
-    let unsafe = try JSONDecoder().decode(
-        SettingsView.self,
-        from: Data(
-            #"""
-            {"sections":[],"settings":[],"macSteps":[{"id":"unlock","label":"Remove Unlock from iPhone","section":"host",
-            "status":"needed","canOpen":true}],"hostUnlock":{"hasRule":true,"isLocked":false,"isUnsafe":true}}
-            """#.utf8))
-    let first = try #require(alerts(unsafe).first)
-    #expect(first == .oldUnlock)
-    #expect(first.id == "step:old-unlock")
-    #expect(first.fix.button == "Remove it" && first.fix.landing == .computerStep("unlock"))
-    let asked = ComputerStepStage("unlock", view: unsafe, isOutOfReach: false)
-    #expect(asked.title == "Remove the rest of the old Unlock")
-    #expect(asked.lead == "Until then, your computer could open without a password.")
 }
 
 @Test func neverSetUpIsAStepAndStoppedIsAnAlert() throws {
@@ -322,8 +304,7 @@ private func setup(
 private func everyAlert() -> [SettingsAlert] {
     func next(_ alert: SettingsAlert) -> SettingsAlert? {
         switch alert {
-        case .leftTyped: .oldUnlock
-        case .oldUnlock: .offline
+        case .leftTyped: .offline
         case .offline: .outOfReach
         case .outOfReach: .memoryAIStopped(.usedUp(name: "Claude", until: now))
         case .memoryAIStopped(.usedUp): .memoryAIStopped(.signedOut(name: "Claude"))
@@ -332,7 +313,7 @@ private func everyAlert() -> [SettingsAlert] {
         case .accessGone: .backupStopped
         case .backupStopped: .signedOut(source: "signal", name: "Signal")
         case .signedOut: .pendantFull
-        case .pendantFull: .stepStopped(id: "unlock", name: "Unlock", about: nil)
+        case .pendantFull: .stepStopped(id: "power", name: "Never sleep", about: nil)
         case .stepStopped: nil
         }
     }
@@ -459,15 +440,6 @@ private func everySetupStep() throws -> [(id: String, isSkippable: Bool)] {
         let away = ComputerStepStage(id, view: try view([id: "needed"]), isOutOfReach: true)
         #expect(away.state == .noAnswer && away.button(isOpening: false) == "Try again")
     }
-}
-
-@Test func unlocksStepOnlyRemovesItAndIsDoneOnceGone() throws {
-    let there = ComputerStepStage("unlock", view: try view(["unlock": "needed"]), isOutOfReach: false)
-    #expect(
-        there.lead == "Nothing of it stays on your computer." && there.lines.last?.words.hasPrefix("Remove") == true)
-    let gone = ComputerStepStage("unlock", view: try view(), isOutOfReach: false)
-    #expect(gone.state == .done && gone.lead == there.lead)
-    #expect(ComputerStepStage("unlock", view: nil, isOutOfReach: false).state == .unknown)
 }
 
 /// Settings shows each problem once and misses none: a fix an alert already says is left out, any other is a row.

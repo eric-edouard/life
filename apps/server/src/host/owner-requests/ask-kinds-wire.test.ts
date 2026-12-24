@@ -305,7 +305,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
     await submitOwnerRequest(
       "owner",
       {
-        ask: "Confirm with Face ID",
+        ask: "Confirm in Life",
         context: "Share your passport number\n\nAsked from Ask Life.",
         deadline: new Date(Date.now() + 2 * DAY).toISOString(),
         onSilence: null,

@@ -63,7 +63,7 @@ extension SettingsAlert {
     var isFixedForGood: Bool {
         switch self {
         case .leftTyped, .offline, .outOfReach, .pendantFull, .memoryAIStopped(.usedUp): false
-        case .oldUnlock, .memoryAIStopped, .accessGone, .backupStopped, .signedOut, .stepStopped: true
+        case .memoryAIStopped, .accessGone, .backupStopped, .signedOut, .stepStopped: true
         }
     }
 }

@@ -52,7 +52,7 @@ private struct ConnectionAndSetupTiles: View {
                 act: { door.openSettings(.computerSetup) }
             ) { ComputerPlacePicture(what: .steps(setup.steps.map(\.mark))) }
             PlaceSettingTile(
-                key: SettingsMap.unlockFromPhone, words: "With Face ID",
+                key: SettingsMap.unlockFromPhone, words: "With \(PhoneBiometry.current.name)",
                 missing: { _ in life.unlock.state(view).summary }
             ) { _ in ComputerPlacePicture(what: .unlock) }
             PlaceSettingTile(key: SettingsMap.screenOnPhone, words: "Tap and type") { _ in
@@ -223,7 +223,7 @@ private struct ComputerPlacePicture: View {
             PlaceTile(title: "Computer setup", words: "1 step stopped working", isFlagged: true) {
                 ComputerPlacePicture(what: .steps([.left, .left, .stopped, .waiting, .done, .done, .done]))
             }
-            PlaceTile(title: "Unlock from iPhone", words: "With Face ID", isOn: true) {
+            PlaceTile(title: "Unlock from iPhone", words: "With \(PhoneBiometry.current.name)", isOn: true) {
                 ComputerPlacePicture(what: .unlock)
             }
             PlaceTile(title: "Screen on your phone", words: "Tap and type", isOn: true) {

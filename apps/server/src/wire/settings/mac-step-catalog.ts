@@ -31,13 +31,12 @@ export const SETUP_PAGES = [
   "pair",
   "power",
   "sources",
-  "unlock",
   "voice",
 ] as const;
 export type SetupPage = (typeof SETUP_PAGES)[number];
 
 /** Setup's first-run pages in the order he meets them (Life.app's `SetupStep`; Windows' page draws those it has).
- * Optional connections (`langs`, `sources`, `messaging`, `backup`, `address`, `power`, `agents`, `unlock`) are outside
+ * Optional connections (`langs`, `sources`, `messaging`, `backup`, `address`, `power`, `agents`) are outside
  * first-run (`SETUP_PAGES`), `voice` shows only to an owner whose voice Life doesn't know, and `far` stays inline inside the source-connection flow. */
 const FIRST_RUN_PAGES = [
   "computer",
@@ -59,7 +58,6 @@ export const ALL_SETUP_PAGES = [
   "address",
   "power",
   "agents",
-  "unlock",
   "voice",
 ] as const;
 
@@ -167,7 +165,6 @@ export const FIXED_MAC_STEPS: readonly MacStep[] = [
   stepOf("reach", "devicesAndPairing", { page: "address" }),
   stepOf("computer_screen", "host", { page: "computer_screen" }),
   stepOf("power", "host", { page: "power" }),
-  stepOf("unlock", "host", { page: "unlock" }),
   stepOf("backup", "host", { page: "backup" }),
   ...PERMISSION_STEPS.map((p) =>
     stepOf(`permission:${p}`, "host", { permission: p })

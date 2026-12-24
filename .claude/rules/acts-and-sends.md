@@ -83,14 +83,12 @@ Models return JSON that zod validates; every quote is checked against its source
   `OWNER_WRITES`: never an agent, which could save another person's voice as his) or his iPhone app. Finding and
   playing clips save nothing.
 - Unlocking his Mac (his yes of 23 Dec 2026; `plan/2026-12-23-unlock-options.md`): `POST /unlock/start` starts
-  `life-unlock`, which checks the lock screen and answers with a key made for this try; Face ID on the phone opens the
+  `life-unlock`, which checks the lock screen and answers with a key made for this try; Touch ID or Face ID on the phone opens the
   kept password, which goes sealed to that key in `POST /unlock/finish`; the helper types it, submits once and says how it
   ended. One try at a time, never retried by code. Both routes take his paired phone app over the Mac link only
   (`isHisPhone`, `isOverMacLink`): an agent, the main session, a connected app and the web address are refused, and no
   tool, command or setting unlocks. Nothing of the password is stored or logged on the Mac; `host.unlockFromPhone` off
-  only makes `start` refuse. `ask_owner_to_unlock_host` is a card that runs the same steps on his phone. What releases
-  0.15 to 0.18 installed only comes off: his one admin prompt (`settings unlock remove`, never an agent) and the watcher's
-  repair (`host/platform/unlock-mac.ts`); our lock-screen rule without its files is an urgent alert.
+  only makes `start` refuse. `ask_owner_to_unlock_host` is a card that runs the same steps on his phone.
 - His own hands on his computer (22 Dec 2026: "Full on, full disk access, full permission, screen recording,
   everything. They own their own machine."): what he taps and types on its screen from his phone is his act, a send he
   makes there included, never Life's. Only his phone's app (the `phone` claim) and only over the Mac link
@@ -205,7 +203,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
 
 Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`, "The connector"):
 
-- reads; his corrections and fact-check answers; `save_owner_words_to_memory`; `submit_request_for_owner` (submitted directly with `shown`; an agent's mail draft warns first only when he recently emailed the recipients, overridden with `acknowledgeRecentMail: true`; refuses the internal `verifiesOwner` mark on both doors); `request_owner_face_id` (its write is one fixed confirmation card carrying `verifiesOwner`, 10-minute deadline, off by default and used only when he asked; waits up to ~50 s in a lock-free read loop; `verifiesOwner` is answered only from his paired phone app after Face ID, a fingerprint or the phone's own lock with `ownerVerified: true`); `ask_owner_to_unlock_host` (the owner's "go ahead, build it" of 21 Dec 2026: the same machinery, `requestOwnerFaceId` with its own fixed card, "Unlock your computer", whose Unlock option also carries the internal `unlocksHost` mark, refused on `submit_request_for_owner` like `verifiesOwner`; an agent, the main session or a connected app may ask; only his Face ID tap on his phone unlocks: his phone answers it only after its own Face ID-signed unlock, never inline in Ask Life; its result reads the lock screen again once he answered, or says why it couldn't be asked)
+- reads; his corrections and fact-check answers; `save_owner_words_to_memory`; `submit_request_for_owner` (submitted directly with `shown`; an agent's mail draft warns first only when he recently emailed the recipients, overridden with `acknowledgeRecentMail: true`; refuses the internal `verifiesOwner` mark on both doors); `request_owner_face_id` (its write is one fixed confirmation card carrying `verifiesOwner`, 10-minute deadline, off by default and used only when he asked; waits up to ~50 s in a lock-free read loop; `verifiesOwner` is answered only from his paired phone app after Face ID, a fingerprint or the phone's own lock with `ownerVerified: true`); `ask_owner_to_unlock_host` (the owner's "go ahead, build it" of 21 Dec 2026: the same machinery, `requestOwnerFaceId` with its own fixed card, "Unlock your computer", whose Unlock option also carries the internal `unlocksHost` mark, refused on `submit_request_for_owner` like `verifiesOwner`; an agent, the main session or a connected app may ask; only his Touch ID or Face ID tap on his phone unlocks: his phone answers it only after its own biometrically authorized unlock, never inline in Ask Life; its result reads the lock screen again once he answered, or says why it couldn't be asked)
 - `answer_request_for_owner`, his token only, through each kind's own writer: a draft's send, Hand over on a your move card (asks the
   agent service), `adds` (`addEventByHisWord`), an access card's `looks` (`lookAtMac`), `ends` and his Mark step done or Drop on a your move
   card (`endByHisWord`) and his Undo of it (`undoMoveEnd`: exactly what its `move-ended` line closed, while nothing moved since), a new directory entry, his hand edit of a draft (`editDraftByHand`: his

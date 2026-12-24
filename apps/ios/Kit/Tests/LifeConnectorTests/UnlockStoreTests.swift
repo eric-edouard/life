@@ -49,7 +49,7 @@ private final class Keychain: SavedLoginItems, Sendable {
 private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsView {
     let row =
         #"{"key":"host.unlockFromPhone","label":"Unlock from iPhone","section":"host","value":\#(isOn),"isChanged":true,"isUnavailable":false}"#
-    let host = #"{"hasRule":false,"isLocked":\#(isLocked.map(String.init) ?? "null")}"#
+    let host = #"{"isLocked":\#(isLocked.map(String.init) ?? "null")}"#
     return try JSONDecoder.json().decode(
         SettingsView.self, from: Data(#"{"sections":[],"settings":[\#(row)],"macSteps":[],"hostUnlock":\#(host)}"#.utf8)
     )
@@ -58,7 +58,7 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
 @MainActor private func phone(_ items: Keychain, look: UnlockStore.Look = .passed) -> (UnlockStore, MacPassword) {
     let passwords = MacPassword(items: items, hasBiometry: { true }, authenticate: { _ in true })
     let store = UnlockStore(
-        passwords: passwords, device: UnlockStore.Device(hasFaceID: { true }, look: { _ in look }),
+        passwords: passwords, device: UnlockStore.Device(hasBiometry: { true }, look: { _ in look }),
         defaults: UserDefaults(suiteName: UUID().uuidString) ?? .standard,
         unlockedFor: .milliseconds(20), busyFor: .milliseconds(20))
     store.paired(link)
@@ -105,7 +105,7 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
         await locked.save("made-up") {
             turnedOn = true
             return nil
-        } == .faceLocked)
+        } == .biometryLocked)
     #expect(!turnedOn && lockedItems.password == nil && !locked.memory.hasPassword)
 }
 

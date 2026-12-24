@@ -16,7 +16,7 @@ private func read(_ step: FinishStep, _ status: String?, isOn: Bool? = true, isL
         #"{"id":"\#(step.rawValue)","label":"A","section":"host","status":"\#($0)","canOpen":true}"#
     }
     let unlock =
-        isLocked.map { #","hostUnlock":{"hasRule":false,"isLocked":\#($0)}"# } ?? ""
+        isLocked.map { #","hostUnlock":{"isLocked":\#($0)}"# } ?? ""
     return try JSONDecoder.json().decode(
         SettingsView.self,
         from: Data(

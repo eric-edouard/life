@@ -1436,18 +1436,17 @@
   {
     "key": "host.unlockFromPhone",
     "label": "Unlock from iPhone",
-    "caption": "Unlock your computer from your phone with Face ID",
+    "caption": "Unlock your computer from your phone with Touch ID or Face ID",
     "section": "host",
     "default": false,
     "rules": ["typed"],
     "info": {
       "title": "Unlock from iPhone",
-      "what": "Lets you unlock your computer's lock screen from your phone with Face ID, and lets your agents ask you to when a locked computer stops their work.",
-      "effect": "Your phone keeps your computer's password behind Face ID, and Life types it at the lock screen. One catch: a harmful program already on your computer could see it too.",
+      "what": "Lets you unlock your computer's lock screen from your phone with Touch ID or Face ID, and lets your agents ask you to when a locked computer stops their work.",
+      "effect": "Your phone keeps your computer's password behind Touch ID or Face ID, and Life types it at the lock screen. One catch: a harmful program already on your computer could see it too.",
       "default": "Off until you give your iPhone the key.",
       "note": "On a Mac, it also needs Accessibility for Life, in System Settings."
-    },
-    "macStep": "unlock"
+    }
   },
   {
     "key": "host.screenOnPhone",

@@ -172,7 +172,7 @@ data class SettingsView(
     val landing: Landing?
         get() = if (macStep != null) Landing.ComputerStep(macStep) else when (id) {
             "full_disk_access" -> Landing.ComputerStep("permission:full_disk_access")
-            "ai", "power", "unlock", "reach", "backup", "agents", "google", "transcription", "computer_screen" -> Landing.ComputerStep(id)
+            "ai", "power", "reach", "backup", "agents", "google", "transcription", "computer_screen" -> Landing.ComputerStep(id)
             "how_far_back" -> Landing.Page(SettingsPath.Value("backfillFrom"))
             "notifications" -> Landing.Page(SettingsPath.Phone(PhonePage.Permissions))
             "pendant" -> Landing.Pendant

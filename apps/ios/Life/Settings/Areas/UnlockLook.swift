@@ -32,12 +32,18 @@ struct UnlockRoundKey: View {
     /// Gone while the key is on its way to the computer's lock.
     private var mark: some View {
         let isGone = phase.isSending || (isKeyAway && phase != .unlocked)
-        return Glyph(phase == .looking ? .faceID : state.isReady ? .key : .blankKey)
-            .opacity(isGone ? 0 : 1)
-            .motion(Motion.standard, value: isGone)
-            .anchorPreference(key: UnlockFlightAnchors.self, value: .bounds) {
-                UnlockFlightAnchors.Value(key: $0)
+        return Group {
+            if phase == .looking && PhoneBiometry.current.sensor == .touch {
+                Image(systemName: "touchid")
+            } else {
+                Glyph(phase == .looking ? .faceID : state.isReady ? .key : .blankKey)
             }
+        }
+        .opacity(isGone ? 0 : 1)
+        .motion(Motion.standard, value: isGone)
+        .anchorPreference(key: UnlockFlightAnchors.self, value: .bounds) {
+            UnlockFlightAnchors.Value(key: $0)
+        }
     }
 }
 
@@ -111,12 +117,11 @@ struct UnlockTroubleBlock: View {
 struct UnlockSheetLook: View {
     let state: UnlockState
     let close: () -> Void
-    @Environment(\.openURL) private var openURL
 
     var body: some View {
         SetupStage(
-            title: title, lead: lead, button: state == .noFaceID ? UnlockTrouble.noFaceID.button : "Done",
-            isMain: state == .noFaceID, id: AID.unlockDone, act: act
+            title: title, lead: lead, button: "Done",
+            isMain: state == .noBiometry, id: AID.unlockDone, act: close
         ) {
             LaptopPicture(screen: .locked).frame(width: Metrics.Settings.sleepLaptop)
         }
@@ -125,7 +130,7 @@ struct UnlockSheetLook: View {
     private var title: String {
         switch state {
         case .atComputerOnly: "Unlock it at the computer"
-        case .noFaceID: UnlockTrouble.noFaceID.title
+        case .noBiometry: UnlockTrouble.noBiometry.title
         default: "Unlock from iPhone"
         }
     }
@@ -133,16 +138,8 @@ struct UnlockSheetLook: View {
     private var lead: String {
         switch state {
         case .atComputerOnly: "A Windows computer can’t be unlocked from a phone."
-        case .noFaceID: UnlockTrouble.noFaceID.detail
+        case .noBiometry: UnlockTrouble.noBiometry.detail
         default: "Life couldn’t read this from your computer."
-        }
-    }
-
-    private func act() {
-        if state == .noFaceID, let url = URL(string: UIApplication.openSettingsURLString) {
-            openURL(url)
-        } else {
-            close()
         }
     }
 }
@@ -169,7 +166,7 @@ struct UnlockSetupRow: View {
                     ForEach(
                         [
                             UnlockState.ready(isUntried: true, isOpen: false), .ready(isUntried: false, isOpen: true),
-                            .off, .noPassword(again: .wrong), .noFaceID, .oldUnlockThere,
+                            .off, .noPassword(again: .wrong), .noBiometry,
                         ], id: \.self
                     ) { state in
                         UnlockRoundKey(state: state) { /* made up */  }

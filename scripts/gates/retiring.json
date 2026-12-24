@@ -665,23 +665,5 @@
     "issue": 4692,
     "max": 2,
     "until": "W7 of plan/2026-12-22-windows-messaging.md: WhatsApp's text-only link and its check are deleted, one release after its bridge"
-  },
-  {
-    "args": ["\\b(oldUnlock|OldUnlockHost)\\b", "apps/server/src", "apps/ios"],
-    "due": "2026-12-31",
-    "issue": 4659,
-    "max": 23,
-    "until": "#4659's Unlock rebuild: every supported install has had the old lock-screen plug-in removed, and the removal and its alert are deleted"
-  },
-  {
-    "args": [
-      "\\b(oldUnlockThere|oldAccount)\\b",
-      "apps/server/src",
-      "apps/ios"
-    ],
-    "due": "2026-12-31",
-    "issue": 4659,
-    "max": 8,
-    "until": "#4659's Unlock rebuild: every supported install has had the old lock-screen plug-in removed, and the removal and its alert are deleted"
   }
 ]

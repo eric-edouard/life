@@ -33,10 +33,10 @@ struct ComputerState: Equatable {
 
 /// His computer: how it is, waking and sleeping it, then sleep, backup, updates and the rest.
 struct ComputerPage: View {
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
-    @Environment(\.openURL) private var openURL
     /// Sleep went from this page and nothing has answered since.
     @State private var isAsleep = false
 
@@ -71,6 +71,9 @@ struct ComputerPage: View {
         .onChange(of: settings[""].loadedAt) { isAsleep = false }
         .task { await life.refreshSettings() }
         .task { await followLoad() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, life.unlock.trouble == .noBiometry { life.unlock.dismiss() }
+        }
         // Something only the computer can allow or take away: the sheet shows it.
         .onChange(of: life.unlock.gate) { _, gate in
             if gate != nil { door.open(.computerUnlock) }
@@ -81,7 +84,7 @@ struct ComputerPage: View {
     private func tapUnlock() {
         switch life.unlock.state(settings.value) {
         case .ready(_, isOpen: false): unlock()
-        case .noFaceID: life.unlock.show(.noFaceID)
+        case .noBiometry: life.unlock.show(.noBiometry)
         default: door.open(.computerUnlock)
         }
     }
@@ -98,8 +101,6 @@ struct ComputerPage: View {
         case .tryAgain: unlock()
         case .done: break
         case .seeWhatToCheck: door.open(.reachComputer)
-        case .openPhoneSettings:
-            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
         }
     }
 
@@ -252,7 +253,7 @@ struct ComputerControls: View {
     private var isUnlocking: Bool {
         if phase.isSending || phase == .unlocked || isKeyAway || isLeftTyped { return true }
         return switch trouble {
-        case nil, .faceChanged, .noFaceID: false
+        case nil, .faceChanged, .noBiometry: false
         default: true
         }
     }

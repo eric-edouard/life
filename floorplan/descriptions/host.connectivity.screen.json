@@ -9,8 +9,8 @@
       "description": "Streams the computer's screen from a native helper and passes the phone's clicks and keys to it."
     },
     "apps/server/src/host/platform/unlock-mac.ts": {
-      "name": "Old Unlock removal and alert",
-      "description": "Finds what an older release left on the Mac, removes it, and alerts when the lock screen could open without a password."
+      "name": "Mac lock state",
+      "description": "Reads whether the Mac screen is locked for Unlock from iPhone."
     }
   }
 }
