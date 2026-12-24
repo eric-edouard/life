@@ -491,7 +491,7 @@ struct RootView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
-            .modifier(PhoneControls(scope: Self.lifeScope))
+            .modifier(PhoneControls(scope: Self.lifeScope, isRailOnly: isSessionPillExpanded))
             .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                 // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
                 OverlayPage(door: door, page: page)
@@ -512,10 +512,20 @@ struct RootView: View {
                         door.open(
                             .file(FilePresentation(name: name, source: .card(card, index: index))),
                             zoomFrom: zoomFrom)
-                    }, namespace: pageZoom
-                ) { token, name, zoomFrom in
-                    door.open(.file(FilePresentation(name: name, source: .chat(token))), zoomFrom: zoomFrom)
-                }
+                    },
+                    namespace: pageZoom,
+                    openChat: { token, name, zoomFrom in
+                        door.open(.file(FilePresentation(name: name, source: .chat(token))), zoomFrom: zoomFrom)
+                    },
+                    openPhotos: { card, items, initialIndex, zoomFrom in
+                        let fileItems = items.map { item in
+                            FileItem(name: item.name, source: .card(card, index: item.index))
+                        }
+                        door.open(
+                            .file(FilePresentation(items: fileItems, initialIndex: initialIndex)),
+                            zoomFrom: zoomFrom)
+                    }
+                )
             )
             .selectionMenu { words in
                 [

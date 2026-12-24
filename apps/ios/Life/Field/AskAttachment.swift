@@ -157,6 +157,7 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
 struct SentFileTile: View {
 
     let file: ThreadFile
+    var siblings: [ThreadFile] = []
     @Environment(LifeStore.self) private var life: LifeStore?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     /// With its file's id: a tile reused for another file never keeps the last one's photo.
@@ -169,8 +170,25 @@ struct SentFileTile: View {
 
     var body: some View {
         Button {
-            door?.open(
-                .file(FilePresentation(name: file.name, source: .ask(file))), zoomFrom: zoomID(zoomScope, file.id))
+            let presentation: FilePresentation
+            if file.isImage {
+                let images = siblings.filter(\.isImage)
+                if images.count > 1, let initialIndex = images.firstIndex(where: { $0.id == file.id }) {
+                    let items = images.map { sibling in
+                        FileItem(
+                            name: sibling.name,
+                            source: .ask(sibling),
+                            preview: sibling.id == file.id ? thumbnail : Thumbnails.image(sibling.id)
+                        )
+                    }
+                    presentation = FilePresentation(items: items, initialIndex: initialIndex)
+                } else {
+                    presentation = FilePresentation(name: file.name, source: .ask(file), preview: thumbnail)
+                }
+            } else {
+                presentation = FilePresentation(name: file.name, source: .ask(file))
+            }
+            door?.open(.file(presentation), zoomFrom: zoomID(zoomScope, file.id))
         } label: {
             Group {
                 if file.isImage {

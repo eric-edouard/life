@@ -3,10 +3,11 @@ import LifeWire
 import SwiftUI
 
 /// His computer's processor, memory and disk, drawn as the parts themselves and filling as they are used
-/// (`docs/design/2026-12-24-computer-load`). Nothing to tap: how loaded each is, Life worked out.
+/// (`docs/design/2026-12-24-computer-load`). Orange/red memory and disk offer Ask Life actions beside their status.
 struct ComputerLoadParts: View {
     /// Nil until Life has said.
     let load: ComputerLoad?
+    var ask: (String) -> Void = { _ in }
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
@@ -14,8 +15,10 @@ struct ComputerLoadParts: View {
             size.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: Metrics.Spacing.l))
             : AnyLayout(HStackLayout(alignment: .top, spacing: Metrics.Spacing.s))
-        layout {
-            ForEach(ComputerLoad.Kind.allCases, id: \.self) { kind in part(kind, load?[kind]) }
+        GlassEffectContainer {
+            layout {
+                ForEach(ComputerLoad.Kind.allCases, id: \.self) { kind in part(kind, load?[kind]) }
+            }
         }
         .motion(Motion.standard, value: load)
     }
@@ -27,22 +30,47 @@ struct ComputerLoadParts: View {
             case .red: Palette.critical
             case .fine, .unknown, nil: nil
             }
+        let actions = kind.askActions(for: part)
         return VStack(spacing: Metrics.Spacing.xs) {
-            ComputerPartDrawing(
-                kind: kind, used: Double(part?.percent ?? 0) / 100, fill: alarm ?? Palette.fg
-            )
-            .frame(height: Metrics.Settings.loadPart)
-            .padding(.bottom, Metrics.Spacing.s)
-            // The line stays without a reading, so the three names stay level.
-            Text(part.map { "\($0.percent)%" } ?? " ").font(.settingsFigure).monospacedDigit()
-                .foregroundStyle(alarm ?? Palette.fg)
-            Text(kind.name).font(.bodyStrong).foregroundStyle(Palette.fg)
-            Text(kind.words(part)).font(.line).foregroundStyle(alarm ?? Palette.muted)
+            VStack(spacing: Metrics.Spacing.xs) {
+                ComputerPartDrawing(
+                    kind: kind, used: Double(part?.percent ?? 0) / 100, fill: alarm ?? Palette.fg
+                )
+                .frame(height: Metrics.Settings.loadPart)
+                .padding(.bottom, Metrics.Spacing.s)
+                // The line stays without a reading, so the three names stay level.
+                Text(part.map { "\($0.percent)%" } ?? " ").font(.settingsFigure).monospacedDigit()
+                    .foregroundStyle(alarm ?? Palette.fg)
+                Text(kind.name).font(.bodyStrong).foregroundStyle(Palette.fg)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(kind.spoken(part))
+            HStack(alignment: .center, spacing: Metrics.Spacing.xs) {
+                Text(kind.words(part)).font(.line).foregroundStyle(alarm ?? Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityHidden(true)
+                if !actions.isEmpty {
+                    Menu {
+                        ForEach(actions) { action in
+                            Button(action.title) { ask(action.prompt) }
+                        }
+                    } label: {
+                        Glyph(.sparkle, size: Metrics.Spacing.l)
+                            .foregroundStyle(alarm ?? Palette.fg)
+                            .frame(width: Metrics.chip, height: Metrics.chip)
+                            .glassEffect(.control.interactive(), in: .circle)
+                            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                            .contentShape(.circle)
+                            .padding(-(Metrics.tapTarget - Metrics.chip) / 2)
+                    }
+                    .menuOrder(.fixed)
+                    .accessibilityLabel("Ask Life about \(kind.name.lowercased())")
+                    .accessibilityIdentifier("settings.computer.load.\(kind.rawValue).ask")
+                }
+            }
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(kind.spoken(part))
     }
 }
 

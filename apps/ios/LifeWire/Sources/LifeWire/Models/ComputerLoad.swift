@@ -18,7 +18,17 @@ public struct ComputerLoad: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         }
     }
 
-    public enum Kind: CaseIterable, Sendable {
+    public struct AskAction: Identifiable, Equatable, Sendable {
+        public let id: String
+        public let title: String
+        public let prompt: String
+
+        public init(id: String, title: String, prompt: String) {
+            (self.id, self.title, self.prompt) = (id, title, prompt)
+        }
+    }
+
+    public enum Kind: String, CaseIterable, Sendable {
         case cpu, memory, disk
 
         public var name: String {
@@ -36,6 +46,43 @@ public struct ComputerLoad: Decodable, Sendable, Equatable, ParsedRead, NamesPar
             case .cpu: return part.level == .red ? "Overloaded" : part.level == .orange ? "Working hard" : "Fine"
             case .memory: return part.level == .red ? "Almost full" : part.level == .orange ? "Getting full" : "Fine"
             case .disk: return part.freeGb.map { "\($0) GB free" } ?? "Unknown"
+            }
+        }
+
+        /// Explicit Ask Life actions for orange/red memory and disk only; never CPU, never direct cleanup.
+        public func askActions(for part: Part?) -> [AskAction] {
+            guard let part, part.level == .orange || part.level == .red else { return [] }
+            switch self {
+            case .cpu:
+                return []
+            case .memory:
+                return [
+                    AskAction(
+                        id: "memory.usage",
+                        title: "What’s using the most memory?",
+                        prompt: "What’s using the most memory on my computer right now?"
+                    ),
+                    AskAction(
+                        id: "memory.free",
+                        title: "Help me free up memory",
+                        prompt:
+                            "Help me free up memory on my computer. Show me options first and don’t close or delete anything without my approval."
+                    ),
+                ]
+            case .disk:
+                return [
+                    AskAction(
+                        id: "disk.usage",
+                        title: "What’s using the most disk space?",
+                        prompt: "What’s using the most disk space on my computer right now?"
+                    ),
+                    AskAction(
+                        id: "disk.free",
+                        title: "Help me free up disk space",
+                        prompt:
+                            "Help me free up disk space on my computer. Show me options first and don’t delete or move anything without my approval."
+                    ),
+                ]
             }
         }
 

@@ -443,6 +443,15 @@ public struct DraftView: View {
         if let opening, !card.isEmpty {
             let id = "\(zoomScope)/file\(index)"
             Button {
+                if file.isPhoto, let openPhotos = opening.openPhotos {
+                    let photos = (draft.files ?? []).enumerated().compactMap { offset, candidate -> DraftPhotoItem? in
+                        candidate.isPhoto ? DraftPhotoItem(index: offset, name: candidate.name) : nil
+                    }
+                    if photos.count > 1, let initialIndex = photos.firstIndex(where: { $0.index == index }) {
+                        openPhotos(card, photos, initialIndex, id)
+                        return
+                    }
+                }
                 opening.open(card, index, file.name, id)
             } label: {
                 content()
@@ -720,18 +729,38 @@ private struct DraftThumb: View {
     }
 }
 
+/// One photo entry of a draft for swipe paging across related draft images.
+public struct DraftPhotoItem: Sendable, Equatable {
+    public let index: Int
+    public let name: String
+
+    public init(index: Int, name: String) {
+        self.index = index
+        self.name = name
+    }
+}
+
 /// What a tap on a draft's file does where the app draws it (the notification's draft opens none): opens the
 /// `index`th file of card `card` full page, growing from the view `zoomFrom` names in `namespace`.
 public struct DraftFileOpening {
     public let open: (_ card: String, _ index: Int, _ name: String, _ zoomFrom: String) -> Void
     public let namespace: Namespace.ID
     public let openChat: ((_ token: String, _ name: String, _ zoomFrom: String) -> Void)?
+    public let openPhotos:
+        ((_ card: String, _ items: [DraftPhotoItem], _ initialIndex: Int, _ zoomFrom: String) -> Void)?
 
     public init(
         open: @escaping (_ card: String, _ index: Int, _ name: String, _ zoomFrom: String) -> Void,
         namespace: Namespace.ID,
-        openChat: ((_ token: String, _ name: String, _ zoomFrom: String) -> Void)? = nil
-    ) { (self.open, self.namespace, self.openChat) = (open, namespace, openChat) }
+        openChat: ((_ token: String, _ name: String, _ zoomFrom: String) -> Void)? = nil,
+        openPhotos: ((_ card: String, _ items: [DraftPhotoItem], _ initialIndex: Int, _ zoomFrom: String) -> Void)? =
+            nil
+    ) {
+        self.open = open
+        self.namespace = namespace
+        self.openChat = openChat
+        self.openPhotos = openPhotos
+    }
 }
 
 extension EnvironmentValues {

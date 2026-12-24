@@ -27,6 +27,7 @@ struct ArtifactPreviewPage: View {
     @Environment(LifeStore.self) private var life
     /// `nil` while fetching or compiling rules; `.some(nil)` when unavailable, tampered or rule compilation fails.
     @State private var loaded: ReadyPreview??
+    @State private var reloadAttempt = 0
 
     var body: some View {
         ZStack {
@@ -34,12 +35,17 @@ struct ArtifactPreviewPage: View {
             case .none:
                 PageLoading()
             case .some(.none):
-                Text("Life couldn’t open this private preview.")
-                    .font(.line)
-                    .foregroundStyle(Palette.muted)
-                    .multilineTextAlignment(.center)
-                    .padding(Metrics.Spacing.m)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: Metrics.Spacing.m) {
+                    Text("Life couldn’t open this private preview.")
+                        .font(.line)
+                        .foregroundStyle(Palette.muted)
+                        .multilineTextAlignment(.center)
+                    Button(PhoneCopy.tryAgain) { reloadAttempt += 1 }
+                        .buttonStyle(.pill(.quiet, size: .compact))
+                        .fixedSize()
+                }
+                .padding(Metrics.Spacing.m)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .some(.some(let ready)):
                 ArtifactSandboxedWebView(
                     prepared: ready.prepared,
@@ -55,7 +61,13 @@ struct ArtifactPreviewPage: View {
         .background(Palette.bg.ignoresSafeArea())
         .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: presentation.id) {
+        .onChange(of: life.isOutOfReach) { wasOut, isOut in
+            if wasOut, !isOut, case .some(.none) = loaded {
+                reloadAttempt += 1
+            }
+        }
+        .task(id: "\(presentation.id):\(reloadAttempt)") {
+            loaded = nil
             async let fetched = life.artifactPreview(presentation.ref)
             async let compiledRules = ArtifactPreviewWebKit.compileBlockingRules()
             guard let payload = await fetched,

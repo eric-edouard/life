@@ -376,11 +376,32 @@ struct MessageRow: View {
             let thumb = thumbnail(file.token)
             Button {
                 // Full size only here, on his tap: the page grows out of the tile, its thumb shown until the file comes.
-                door.open(
-                    .file(
-                        FilePresentation(
-                            name: file.name ?? ChatPage.word(of: file.kind), source: .chat(file.token), preview: thumb)),
-                    zoomFrom: zoomID(zoomScope, file.token))
+                // Photos page across visible photos in the loaded chat window; other files open alone.
+                let presentation: FilePresentation
+                if file.kind == .photo {
+                    let photos = page.shown
+                        .filter { $0.look.body != .hidden }
+                        .flatMap(\.message.files)
+                        .filter { $0.kind == .photo && $0.present }
+                        .map { photo in
+                            FileItem(
+                                name: photo.name ?? ChatPage.word(of: photo.kind),
+                                source: .chat(photo.token),
+                                preview: thumbnail(photo.token)
+                            )
+                        }
+                    if let initialIndex = photos.firstIndex(where: { $0.id == "chat:\(file.token)" }), photos.count > 1
+                    {
+                        presentation = FilePresentation(items: photos, initialIndex: initialIndex)
+                    } else {
+                        presentation = FilePresentation(
+                            name: file.name ?? ChatPage.word(of: file.kind), source: .chat(file.token), preview: thumb)
+                    }
+                } else {
+                    presentation = FilePresentation(
+                        name: file.name ?? ChatPage.word(of: file.kind), source: .chat(file.token), preview: thumb)
+                }
+                door.open(.file(presentation), zoomFrom: zoomID(zoomScope, file.token))
             } label: {
                 FileBubble(
                     kind: Self.kind(of: file), name: file.name ?? ChatPage.word(of: file.kind), size: file.size,

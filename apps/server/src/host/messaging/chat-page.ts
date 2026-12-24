@@ -677,6 +677,14 @@ function headerOf(
   }
   return {
     isGroup: Boolean(e?.summary.isGroup),
+    ...(e?.summary.isGroup
+      ? {
+          memberNames: e.summary.members.map((handle) => {
+            const person = fold.people.resolve(handle, e.source);
+            return person ? fold.people.partyOf(person).name : handle;
+          }),
+        }
+      : {}),
     languages: chatLanguagesOf(
       fold.people,
       (e?.summary.members ?? []).map((h) => fold.people.resolve(h, e?.source))
