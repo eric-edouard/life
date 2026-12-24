@@ -1021,8 +1021,8 @@ was done; after its title or `when` changes, or a closed wait reopens, all recei
 judged again. News that arrives while it is stopped isn't recovered; nor is unread news of an every-time one that has
 rung, moved to a time or a good moment and back.
 
-What Life tells him now is a `thread_entry` of kind `told_now` (`words` null); its `ask_key` is `told:<ref>:<digest>+…`, the
-records it names at the deadline and steps they then had, so none is told twice until those change.
+What Life tells him now is a `thread_entry` of kind `told_now` (`words` null); its `ask_key` is `told:<built>`, the
+instant of the call that chose it (`first-message.json`), so a crash or a second tick never writes one choice twice.
 
 State for the phones that ring by themselves (`reminder-ringing.ts`), no words in it. `LIFE_STATE_DIR/reminder-phones.json`,
 by the phone's OAuth client, rebuilt at its next contact

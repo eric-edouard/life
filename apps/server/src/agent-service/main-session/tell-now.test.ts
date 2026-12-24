@@ -277,13 +277,31 @@ test("tell-now-once: told and rung once, across ticks, a restart and a crash bef
   service.db = openAgentServiceStore(AGENT_SERVICE_STORE);
   writeFileSync(FIRST_MESSAGE_STATE, prepared);
   await tick();
-  // Chosen again two hours on: the record reads the same, and dropping it asks nothing more.
-  book = book.map((v) => (v.id === BOAT ? { ...v, name: "Boat, paid" } : v));
-  await run("11:30");
-  await run("12:00");
-  expect(ask).toHaveBeenCalledTimes(2);
   expect(told()).toHaveLength(1);
   expect(push).toHaveBeenCalledTimes(1);
+});
+
+test("tell-now-again: told and ignored, the model may say it again; the choice is its own", async () => {
+  await run("09:00");
+  book = book.map((v) => (v.id === BOAT ? { ...v, name: "Boat, paid" } : v));
+  reply(null, null);
+  await run("11:30");
+  expect(told()).toHaveLength(1);
+  book = book.map((v) => (v.id === BOAT ? { ...v, name: "Boat, sold" } : v));
+  reply();
+  await run("16:30");
+  expect(told().map((e) => e.answer)).toEqual([TOLD, TOLD]);
+  expect(push).toHaveBeenCalledTimes(2);
+});
+
+test("tell-now-look-again: the hour it names asks again, though nothing it is shown moved", async () => {
+  ask.mockResolvedValue({ message: null, tell: null, until: "16:30" });
+  await run("09:00");
+  await run("16:00");
+  expect(ask).toHaveBeenCalledTimes(1);
+  reply();
+  await run("16:30");
+  expect(told()).toHaveLength(1);
 });
 
 test("tell-now-changed: a new deadline is told again at once", async () => {
@@ -293,14 +311,6 @@ test("tell-now-changed: a new deadline is told again at once", async () => {
   restored({ deadline: "2026-12-16T17:00:00Z" });
   await run("12:05");
   expect(told()).toHaveLength(before + 1);
-});
-
-test("tell-now-asleep: only when it next wakes moved: never told again", async () => {
-  await run("09:00");
-  restored({ deferredAt: "2026-12-16T09:30:00Z" });
-  book = book.map((v) => (v.id === BOAT ? { ...v, name: "Boat, paid" } : v));
-  await run("11:30");
-  expect(told()).toHaveLength(1);
 });
 
 test("tell-now-only-asked: under Only what I ask it waits in the chat, even when an interrupt covers it", async () => {
@@ -571,30 +581,6 @@ test("tell-now-again-noted: a noted line's tell dropped for an ask is asked agai
   expect(told()).toHaveLength(1);
 });
 
-test("tell-now-pair: an old thing named beside a new one is told once, and alone never again", async () => {
-  await run("09:00");
-  book = [...book, view(TAX, "Tax return")];
-  stored = [
-    ...stored,
-    matterNowFixture({
-      deadline: "2026-12-16T12:00:00Z",
-      id: TAX,
-      title: "Tax return",
-    }),
-  ];
-  reply(null, `${TOLD} So does [the tax return](life:${TAX}).`);
-  await run("09:30");
-  expect(told()).toHaveLength(2);
-  // Chosen again, together and alone: both read as told.
-  book = book.map((v) => (v.id === BOAT ? { ...v, name: "Boat, paid" } : v));
-  await run("12:00");
-  reply();
-  book = book.map((v) => (v.id === BOAT ? { ...v, name: "Boat, sold" } : v));
-  await run("14:30");
-  expect(ask).toHaveBeenCalledTimes(4);
-  expect(told()).toHaveLength(2);
-});
-
 const PERSON = "person:test-ana";
 /** The chat every made-up observation was read in. */
 const CHAT = "!climbers:life.test";
@@ -766,22 +752,43 @@ test("tell-now-cases: every prompt case has exactly the keys a real call sends",
   );
 });
 
-test("tell-now-shown: the call is shown his level, reminders, what was told and whether it may write", async () => {
+test("tell-now-shown: the call is shown his level, reminders, what was told and what he did next, his day, and whether it may write", async () => {
+  await speakFirstOnOpen(service, at("08:00"));
   await run("09:00");
-  await run("12:00");
+  expect(shownInput().day).toEqual({
+    began: "Wednesday 2026-12-16 08:00",
+    lastSign: "Wednesday 2026-12-16 08:00",
+  });
+  DROPPED.asked();
   restored({ deadline: "2026-12-16T17:00:00Z" });
   await run("12:05");
   expect(shownInput()).toMatchObject({
+    day: { lastSign: "Wednesday 2026-12-16 09:01" },
     interruptions: "Life decides",
     mayWrite: true,
     moment: "made up",
     reminders: [],
-    told: [{ at: "Wednesday 2026-12-16 09:00", said: TOLD }],
+    told: [
+      {
+        at: "Wednesday 2026-12-16 09:00",
+        nextAsk: "What about the form?",
+        reactions: [],
+        said: TOLD,
+      },
+    ],
   });
   // As a wall clock where he is, however the record stores it.
   expect(shownInput().matters).toContainEqual(
     expect.objectContaining({ deadline: "2026-12-16 18:00" })
   );
+});
+
+test("tell-now-day-signs: his opening alone asks nothing again", async () => {
+  reply(null, null);
+  await run("09:00");
+  await speakFirstOnOpen(service, at("10:00"));
+  await run("12:30");
+  expect(ask).toHaveBeenCalledTimes(1);
 });
 
 test("tell-now-rings-that-sound: a good moment is no ring, and one settled unsaid did not ring", async () => {

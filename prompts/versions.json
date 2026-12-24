@@ -82,9 +82,9 @@
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "9b121d65697cc42f7733b7d03aa13ddb366d2a106936049806fad9d0b5951a3f"
   },
-  "life-first-message.v4.md": {
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage life-first-message, live openrouter/deepseek-v4.1-flash-1214, fabricated inputs, each case asked once per run, no receipt. Run 1: 19 of 22; missed first-message-old-matter-becomes-possible and first-message-card-matters-today (told now, wanted in the opening message) and first-message-tell-closes-today (said nothing). The cases then showed less than production or contradicted themselves (older ones lacked the fields a real call sends; an open step said \"today\" on an earlier day), so their inputs were fixed, the prompt untouched. Run 2, the last: 21 of 22; missed first-message-card-matters-today (said nothing about a card that had already buzzed, wanted it in the opening message). 24 Dec 2026, matters' deadline, asleepUntil and putOff now shown as local time and the cases with them: 17 of 22, no receipt; missed first-message-old-matter-becomes-possible, first-message-hour-only-in-the-text, first-message-card-matters-today, first-message-question-when-the-choice-is-his and first-message-tell-meeting-closes-later (told, wanted silence).",
-    "sha256": "52bf497fc0352ddea3133abec32e03e4f8ad79149f9e84c4cb5e66bb0ef33bae"
+  "life-first-message.v5.md": {
+    "rechecked": "Run once on 24 Dec 2026 (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs, deadlines then in UTC): 22/26 passed. To be measured against v4; no receipt until every case passes.",
+    "sha256": "34a734f696aa00c6b671b0f02fce4c4cafdb8495537964c0b85e2eb78d7b8a95"
   },
   "life-voice.v1.md": {
     "rechecked": "none: life-voice.md renamed, text unchanged (10 Dec 2026)",

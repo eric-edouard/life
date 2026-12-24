@@ -1,6 +1,6 @@
 import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
 import { undeletedReminders } from "../../agent-service-reads/reminder-reads";
-import { isGoneOf, toldNowSince } from "../../agent-service-reads/thread-reads";
+import { isGoneOf, unaskedSince } from "../../agent-service-reads/thread-reads";
 import { cached } from "../../core/cached";
 import { clock, daysBefore, iso, MIN } from "../../core/clock";
 import { logDays, logEvents, logFileOf } from "../../core/log";
@@ -228,7 +228,7 @@ export async function readOtherNotifications({
         ? [{ at: r.at, id: `${r.id}:${r.ring}`, title }]
         : [];
     });
-    const told = toldNowSince(db, iso(from)).filter(
+    const told = unaskedSince(db, "told_now", iso(from)).filter(
       (e) => isThen(e.at) && !isGoneOf(gone, e)
     );
     return [

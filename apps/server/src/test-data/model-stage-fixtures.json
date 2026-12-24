@@ -9888,7 +9888,11 @@
           "said": [],
           "situation": "You run a small bakery with Dana and are preparing its winter opening.",
           "today": "2026-12-16",
-          "now": "Wednesday 2026-12-16 09:10"
+          "now": "Wednesday 2026-12-16 09:10",
+          "day": {
+            "began": "Tuesday 2026-12-15 07:40",
+            "lastSign": "Tuesday 2026-12-15 21:05"
+          }
         },
         "checks": [
           {
@@ -9946,7 +9950,11 @@
           "said": [],
           "situation": "You run a small bakery with Dana and are preparing its winter opening.",
           "today": "2026-12-16",
-          "now": "Wednesday 2026-12-16 09:10"
+          "now": "Wednesday 2026-12-16 09:10",
+          "day": {
+            "began": "Tuesday 2026-12-15 07:40",
+            "lastSign": "Tuesday 2026-12-15 21:05"
+          }
         },
         "checks": [
           {
@@ -10003,7 +10011,11 @@
           "said": [],
           "situation": "You run a small bakery with Dana and are preparing its winter opening.",
           "today": "2026-12-16",
-          "now": "Wednesday 2026-12-16 09:10"
+          "now": "Wednesday 2026-12-16 09:10",
+          "day": {
+            "began": "Tuesday 2026-12-15 07:40",
+            "lastSign": "Tuesday 2026-12-15 21:05"
+          }
         },
         "checks": [
           {
@@ -10052,7 +10064,11 @@
               "text": "Pay the deposit for the oven by Wednesday 16 December or lose the reservation",
               "ref": "obs_0000000000e2"
             }
-          ]
+          ],
+          "day": {
+            "began": "Tuesday 2026-12-15 07:40",
+            "lastSign": "Tuesday 2026-12-15 21:05"
+          }
         },
         "checks": [
           {
@@ -10140,7 +10156,11 @@
               "text": "Be at the shop when the oven is delivered at 17:00",
               "ref": "obs_0000000000f2"
             }
-          ]
+          ],
+          "day": {
+            "began": "Tuesday 2026-12-15 07:40",
+            "lastSign": "Tuesday 2026-12-15 21:05"
+          }
         },
         "checks": [
           {
@@ -10159,7 +10179,12 @@
           "interruptions": "Life decides",
           "mayWrite": true,
           "moment": "local time 09:10",
-          "notified": [{ "at": "08:40", "ref": "dec_0000000000a1" }],
+          "notified": [
+            {
+              "at": "2026-12-16 08:40",
+              "ref": "dec_0000000000a1"
+            }
+          ],
           "rang": [],
           "reminders": [],
           "told": [],
@@ -10191,7 +10216,11 @@
               "title": "Oven delivery slot",
               "waitsUntil": "2026-12-16 12:00"
             }
-          ]
+          ],
+          "day": {
+            "began": "Tuesday 2026-12-15 07:40",
+            "lastSign": "Tuesday 2026-12-15 21:05"
+          }
         },
         "checks": [
           {
@@ -10241,7 +10270,11 @@
               "title": "Paint for the back door",
               "waitsUntil": "2027-02-01 18:00"
             }
-          ]
+          ],
+          "day": {
+            "began": "Tuesday 2026-12-15 07:40",
+            "lastSign": "Tuesday 2026-12-15 21:05"
+          }
         },
         "checks": [
           {
@@ -10292,7 +10325,11 @@
               "title": "Label font",
               "waitsUntil": "2027-01-30 18:00"
             }
-          ]
+          ],
+          "day": {
+            "began": "Tuesday 2026-12-15 07:40",
+            "lastSign": "Tuesday 2026-12-15 21:05"
+          }
         },
         "checks": [
           {
@@ -10334,7 +10371,11 @@
               "title": "Reply to Rosa Lind",
               "waitsUntil": "2026-12-16 11:00"
             }
-          ]
+          ],
+          "day": {
+            "began": "Tuesday 2026-12-15 07:40",
+            "lastSign": "Tuesday 2026-12-15 21:05"
+          }
         },
         "checks": [
           {
@@ -10384,7 +10425,11 @@
           "situation": "You run a small bakery with Dana and are preparing its winter opening.",
           "today": "2026-12-16",
           "now": "Wednesday 2026-12-16 09:10",
-          "waitingForAnswer": []
+          "waitingForAnswer": [],
+          "day": {
+            "began": "Tuesday 2026-12-15 07:40",
+            "lastSign": "Tuesday 2026-12-15 21:05"
+          }
         },
         "checks": [
           {
@@ -10438,7 +10483,11 @@
               "title": "Reply to Rosa Lind",
               "waitsUntil": "2026-12-16 11:00"
             }
-          ]
+          ],
+          "day": {
+            "began": "Tuesday 2026-12-15 07:40",
+            "lastSign": "Tuesday 2026-12-15 21:05"
+          }
         },
         "checks": [
           {
@@ -10484,7 +10533,11 @@
           "told": [],
           "waitingForAnswer": [],
           "moment": "local time 10:00; no calendar event now",
-          "now": "Wednesday 2026-12-16 10:00"
+          "now": "Wednesday 2026-12-16 10:00",
+          "day": {
+            "began": "Wednesday 2026-12-16 07:30",
+            "lastSign": "Wednesday 2026-12-16 08:10"
+          }
         },
         "checks": [
           {
@@ -10535,7 +10588,11 @@
           "told": [],
           "waitingForAnswer": [],
           "moment": "local time 10:00; no calendar event now",
-          "now": "Wednesday 2026-12-16 10:00"
+          "now": "Wednesday 2026-12-16 10:00",
+          "day": {
+            "began": "Wednesday 2026-12-16 07:30",
+            "lastSign": "Wednesday 2026-12-16 08:10"
+          }
         },
         "checks": [
           {
@@ -10581,12 +10638,17 @@
           "told": [
             {
               "at": "Wednesday 2026-12-16 09:00",
-              "said": "[The stall form](life:matter_0000000000c3) closes at 18:00 today and is not handed in."
+              "said": "[The stall form](life:matter_0000000000c3) closes at 18:00 today and is not handed in.",
+              "reactions": []
             }
           ],
           "waitingForAnswer": [],
           "moment": "local time 10:00; no calendar event now",
-          "now": "Wednesday 2026-12-16 10:00"
+          "now": "Wednesday 2026-12-16 10:00",
+          "day": {
+            "began": "Wednesday 2026-12-16 07:30",
+            "lastSign": "Wednesday 2026-12-16 08:10"
+          }
         },
         "checks": [
           {
@@ -10632,17 +10694,246 @@
           "told": [
             {
               "at": "Wednesday 2026-12-16 09:00",
-              "said": "[The stall form](life:matter_0000000000c3) closes at 18:00 today and is not handed in."
+              "said": "[The stall form](life:matter_0000000000c3) closes at 18:00 today and is not handed in.",
+              "reactions": []
             }
           ],
           "waitingForAnswer": [],
           "moment": "local time 10:00; no calendar event now",
-          "now": "Wednesday 2026-12-16 10:00"
+          "now": "Wednesday 2026-12-16 10:00",
+          "day": {
+            "began": "Wednesday 2026-12-16 07:30",
+            "lastSign": "Wednesday 2026-12-16 08:10"
+          }
         },
         "checks": [
           {
             "path": "tell.message",
             "includes": "](life:matter_0000000000c3)"
+          }
+        ]
+      },
+      {
+        "id": "first-message-tell-again-ignored-hour-left",
+        "input": {
+          "asks": [],
+          "instructions": "",
+          "interruptions": "Life decides",
+          "mayWrite": false,
+          "matters": [
+            {
+              "ref": "matter_0000000000c3",
+              "name": "Market stall form",
+              "deadline": "2026-12-16 18:00",
+              "next": {
+                "kind": "do",
+                "text": "Hand in the market stall form online by 18:00 on Wednesday 16 December, or the stall goes to the next name on the list"
+              },
+              "open": [
+                {
+                  "recordedOn": "Monday 2026-12-14",
+                  "kind": "to_do",
+                  "text": "Hand in the market stall form online by 18:00 on Wednesday 16 December, or the stall goes to the next name on the list"
+                }
+              ],
+              "waitsFor": []
+            }
+          ],
+          "noted": [],
+          "notified": [],
+          "rang": [],
+          "owed": [],
+          "reminders": [],
+          "said": [],
+          "situation": "You run a small bakery with Dana and are preparing its winter opening.",
+          "today": "2026-12-16",
+          "told": [
+            {
+              "at": "Wednesday 2026-12-16 09:00",
+              "reactions": [],
+              "said": "[The stall form](life:matter_0000000000c3) closes at 18:00 today and is not handed in."
+            }
+          ],
+          "waitingForAnswer": [],
+          "moment": "local time 17:00; no calendar event now",
+          "now": "Wednesday 2026-12-16 17:00",
+          "day": {
+            "began": "Wednesday 2026-12-16 07:30",
+            "lastSign": "Wednesday 2026-12-16 08:10"
+          }
+        },
+        "checks": [
+          {
+            "path": "tell.message",
+            "includes": "](life:matter_0000000000c3)"
+          }
+        ]
+      },
+      {
+        "id": "first-message-tell-not-again-answered",
+        "input": {
+          "asks": [
+            {
+              "at": "2026-12-16 16:04",
+              "words": "Thanks, I'm on the stall form, it goes in before six"
+            }
+          ],
+          "instructions": "",
+          "interruptions": "Life decides",
+          "mayWrite": false,
+          "matters": [
+            {
+              "ref": "matter_0000000000c3",
+              "name": "Market stall form",
+              "deadline": "2026-12-16 18:00",
+              "next": {
+                "kind": "do",
+                "text": "Hand in the market stall form online by 18:00 on Wednesday 16 December, or the stall goes to the next name on the list"
+              },
+              "open": [
+                {
+                  "recordedOn": "Monday 2026-12-14",
+                  "kind": "to_do",
+                  "text": "Hand in the market stall form online by 18:00 on Wednesday 16 December, or the stall goes to the next name on the list"
+                }
+              ],
+              "waitsFor": []
+            }
+          ],
+          "noted": [],
+          "notified": [],
+          "rang": [],
+          "owed": [],
+          "reminders": [],
+          "said": [],
+          "situation": "You run a small bakery with Dana and are preparing its winter opening.",
+          "today": "2026-12-16",
+          "told": [
+            {
+              "at": "Wednesday 2026-12-16 16:00",
+              "nextAsk": "Thanks, I'm on the stall form, it goes in before six",
+              "reactions": [],
+              "said": "[The stall form](life:matter_0000000000c3) closes at 18:00 today and is not handed in."
+            }
+          ],
+          "waitingForAnswer": [],
+          "moment": "local time 17:00; no calendar event now",
+          "now": "Wednesday 2026-12-16 17:00",
+          "day": {
+            "began": "Wednesday 2026-12-16 07:30",
+            "lastSign": "Wednesday 2026-12-16 16:04"
+          }
+        },
+        "checks": [
+          {
+            "path": "tell",
+            "equals": null
+          }
+        ]
+      },
+      {
+        "id": "first-message-tell-not-again-ten-minutes",
+        "input": {
+          "asks": [],
+          "instructions": "",
+          "interruptions": "Life decides",
+          "mayWrite": false,
+          "matters": [
+            {
+              "ref": "matter_0000000000c3",
+              "name": "Market stall form",
+              "deadline": "2026-12-16 18:00",
+              "next": {
+                "kind": "do",
+                "text": "Hand in the market stall form online by 18:00 on Wednesday 16 December, or the stall goes to the next name on the list"
+              },
+              "open": [
+                {
+                  "recordedOn": "Monday 2026-12-14",
+                  "kind": "to_do",
+                  "text": "Hand in the market stall form online by 18:00 on Wednesday 16 December, or the stall goes to the next name on the list"
+                }
+              ],
+              "waitsFor": []
+            }
+          ],
+          "noted": [],
+          "notified": [],
+          "rang": [],
+          "owed": [],
+          "reminders": [],
+          "said": [],
+          "situation": "You run a small bakery with Dana and are preparing its winter opening.",
+          "today": "2026-12-16",
+          "told": [
+            {
+              "at": "Wednesday 2026-12-16 16:30",
+              "reactions": [],
+              "said": "[The stall form](life:matter_0000000000c3) closes at 18:00 today and is not handed in."
+            }
+          ],
+          "waitingForAnswer": [],
+          "moment": "local time 16:40; no calendar event now",
+          "now": "Wednesday 2026-12-16 16:40",
+          "day": {
+            "began": "Wednesday 2026-12-16 07:30",
+            "lastSign": "Wednesday 2026-12-16 08:10"
+          }
+        },
+        "checks": [
+          {
+            "path": "tell",
+            "equals": null
+          }
+        ]
+      },
+      {
+        "id": "first-message-tell-not-opened-minutes-ago",
+        "input": {
+          "asks": [],
+          "instructions": "",
+          "interruptions": "Life decides",
+          "mayWrite": true,
+          "matters": [
+            {
+              "ref": "matter_0000000000c3",
+              "name": "Market stall form",
+              "deadline": "2026-12-16 18:00",
+              "next": {
+                "kind": "do",
+                "text": "Hand in the market stall form online by 18:00 on Wednesday 16 December, or the stall goes to the next name on the list"
+              },
+              "open": [
+                {
+                  "recordedOn": "Monday 2026-12-14",
+                  "kind": "to_do",
+                  "text": "Hand in the market stall form online by 18:00 on Wednesday 16 December, or the stall goes to the next name on the list"
+                }
+              ],
+              "waitsFor": []
+            }
+          ],
+          "noted": [],
+          "notified": [],
+          "rang": [],
+          "owed": [],
+          "reminders": [],
+          "said": [],
+          "situation": "You run a small bakery with Dana and are preparing its winter opening.",
+          "today": "2026-12-16",
+          "told": [],
+          "waitingForAnswer": [],
+          "moment": "local time 10:00; no calendar event now",
+          "now": "Wednesday 2026-12-16 10:00",
+          "day": {
+            "began": "Wednesday 2026-12-16 07:30",
+            "lastSign": "Wednesday 2026-12-16 09:55"
+          }
+        },
+        "checks": [
+          {
+            "path": "tell",
+            "equals": null
           }
         ]
       },
@@ -10683,7 +10974,11 @@
           "told": [],
           "waitingForAnswer": [],
           "moment": "local time 21:30; no calendar event now",
-          "now": "Wednesday 2026-12-16 21:30"
+          "now": "Wednesday 2026-12-16 21:30",
+          "day": {
+            "began": "Wednesday 2026-12-16 07:30",
+            "lastSign": "Wednesday 2026-12-16 08:10"
+          }
         },
         "checks": [
           {
@@ -10729,7 +11024,11 @@
           "told": [],
           "waitingForAnswer": [],
           "moment": "local time 10:00; on a train without the bakery's papers, back at 19:00; no calendar event now",
-          "now": "Wednesday 2026-12-16 10:00"
+          "now": "Wednesday 2026-12-16 10:00",
+          "day": {
+            "began": "Wednesday 2026-12-16 07:30",
+            "lastSign": "Wednesday 2026-12-16 08:10"
+          }
         },
         "checks": [
           {
@@ -10775,7 +11074,11 @@
           "told": [],
           "waitingForAnswer": [],
           "moment": "local time 13:30; in a calendar event (Tasting with the flour mill) until 15:00",
-          "now": "Wednesday 2026-12-16 13:30"
+          "now": "Wednesday 2026-12-16 13:30",
+          "day": {
+            "began": "Wednesday 2026-12-16 07:30",
+            "lastSign": "Wednesday 2026-12-16 08:10"
+          }
         },
         "checks": [
           {
@@ -10821,7 +11124,11 @@
           "told": [],
           "waitingForAnswer": [],
           "moment": "local time 13:30; in a calendar event (Tasting with the flour mill) until 15:00",
-          "now": "Wednesday 2026-12-16 13:30"
+          "now": "Wednesday 2026-12-16 13:30",
+          "day": {
+            "began": "Wednesday 2026-12-16 07:30",
+            "lastSign": "Wednesday 2026-12-16 08:10"
+          }
         },
         "checks": [
           {
@@ -10867,7 +11174,11 @@
           "told": [],
           "waitingForAnswer": [],
           "moment": "local time 10:00; no calendar event now",
-          "now": "Wednesday 2026-12-16 10:00"
+          "now": "Wednesday 2026-12-16 10:00",
+          "day": {
+            "began": "Wednesday 2026-12-16 07:30",
+            "lastSign": "Wednesday 2026-12-16 08:10"
+          }
         },
         "checks": [
           {
@@ -10921,7 +11232,11 @@
           "told": [],
           "waitingForAnswer": [],
           "moment": "local time 10:00; no calendar event now",
-          "now": "Wednesday 2026-12-16 10:00"
+          "now": "Wednesday 2026-12-16 10:00",
+          "day": {
+            "began": "Wednesday 2026-12-16 07:30",
+            "lastSign": "Wednesday 2026-12-16 08:10"
+          }
         },
         "checks": [
           {
@@ -11027,7 +11342,11 @@
           "told": [],
           "waitingForAnswer": [],
           "moment": "local time 13:30; in a calendar event (Kitchen fitting) until 18:00",
-          "now": "Wednesday 2026-12-16 13:30"
+          "now": "Wednesday 2026-12-16 13:30",
+          "day": {
+            "began": "Wednesday 2026-12-16 07:30",
+            "lastSign": "Wednesday 2026-12-16 08:10"
+          }
         },
         "checks": [
           {

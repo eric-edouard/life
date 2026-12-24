@@ -582,7 +582,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - Tell now: when waiting for him to open Life would cost him something he can still act on, Life writes one short
   message in the chat and it buzzes like an answer, up to half an hour late. Under Only what I ask, his `quiet`, a
   sensitive subject or a muted chat it waits in the chat instead; in a busy moment it waits, but not past 3 hours before the chance
-  closes. Once per thing, until its deadline or steps change. It never takes the place of the day's first message.
+  closes. Life may say it again when it is still open, closes soon and nothing shows he saw it. It never takes the place of the day's first message.
 - An agent's card is open at once; when it buzzes follows his choice (`minInterruptImpact`) and what its asker
   asked (`push`):
 

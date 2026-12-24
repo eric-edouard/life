@@ -1927,7 +1927,7 @@ Everything you state is in the material. Dates and numbers are exactly as it giv
 
 | Prompt | Version | Used when |
 |---|---|---|
-| [life-first-message](#life-first-message) | v4 | Last in the day pass and the night, step `first message`: when nothing is prepared, what is prepared no longer holds, a matter, card or owed record or its deadline is new, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run. |
+| [life-first-message](#life-first-message) | v5 | Last in the day pass and the night, step `first message`: when nothing is prepared, what is prepared no longer holds, a matter, card or owed record or its deadline is new, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run. |
 | [matter-visual](#matter-visual) | v1 | On host startup and watcher ticks for eligible open Matters without a current briefing (`backfillOpenMatterVisuals`, `memory/matters/matter-visual-backfill.ts`). |
 | [memory-appointments](#memory-appointments) | v3 | Night step `appointments`, while `appointmentsCalendar` is on; also `life memory appointments`. |
 | [memory-icons](#memory-icons) | v1 | Night step `icons`; by day by the watcher for open matters and asks with none (`pickIconsOnArrival`). |
@@ -1940,12 +1940,12 @@ Everything you state is in the material. Dates and numbers are exactly as it giv
 
 | | |
 |---|---|
-| File | [prompts/life-first-message.v4.md](../prompts/life-first-message.v4.md), v4 |
+| File | [prompts/life-first-message.v5.md](../prompts/life-first-message.v5.md), v5 |
 | Used when | Last in the day pass and the night, step `first message`: when nothing is prepared, what is prepared no longer holds, a matter, card or owed record or its deadline is new, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run. |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage life-first-message, live openrouter/deepseek-v4.1-flash-1214, fabricated inputs, each case asked once per run, no receipt. Run 1: 19 of 22; missed first-message-old-matter-becomes-possible and first-message-card-matters-today (told now, wanted in the opening message) and first-message-tell-closes-today (said nothing). The cases then showed less than production or contradicted themselves (older ones lacked the fields a real call sends; an open step said "today" on an earlier day), so their inputs were fixed, the prompt untouched. Run 2, the last: 21 of 22; missed first-message-card-matters-today (said nothing about a card that had already buzzed, wanted it in the opening message). 24 Dec 2026, matters' deadline, asleepUntil and putOff now shown as local time and the cases with them: 17 of 22, no receipt; missed first-message-old-matter-becomes-possible, first-message-hour-only-in-the-text, first-message-card-matters-today, first-message-question-when-the-choice-is-his and first-message-tell-meeting-closes-later (told, wanted silence). (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | Run once on 24 Dec 2026 (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs, deadlines then in UTC): 22/26 passed. To be measured against v4; no receipt until every case passes. (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/host/life-thread/first-message.ts](../apps/server/src/host/life-thread/first-message.ts) |
 | Frame | [A model call](#ask-frame) |
-| Shown | Input: `now` with its weekday, `today`, his `situation`, the open `matters`, his agents' open cards (`waitingForAnswer`: `firstMessage` in `DRAFT_READERS`, none on a sensitive subject), what he owes on none (`owed`), what was `noted` since yesterday on none of these, what Life `said` first before and what he did next, his last `asks` and today's, his standing `instructions`, his `interruptions` level, the `moment`, open `reminders`, which open cards `notified` his phone and which reminders `rang` today, what Life `told` him now before, and `mayWrite`. Context: `me`, `areas`, Life's `voice`. |
+| Shown | Input: `now` with its weekday, `today`, his `situation`, the open `matters`, his agents' open cards (`waitingForAnswer`: `firstMessage` in `DRAFT_READERS`, none on a sensitive subject), what he owes on none (`owed`), what was `noted` since yesterday on none of these, what Life `said` first before and what he did next, his last `asks` and today's, his standing `instructions`, his `interruptions` level, the `moment`, when his `day` began and his newest sign, open `reminders`, which open cards `notified` his phone and which reminders `rang` today, what Life `told` him now before and what he did next, and `mayWrite`. Context: `me`, `areas`, Life's `voice`. |
 | Parts | none |
 | Params | `{{language}}`, `{{owner}}` |
 
@@ -1967,9 +1967,11 @@ Never bring up what is over, moot or past its moment, even when a record still c
 `tell` reaches {{owner}}'s phone now, before {{owner}} opens Life. It interrupts, so it is `null` nearly always. Use it only when all of these hold:
 
 - {{owner}} would lose something, and it is hard or impossible to undo. A mild benefit is not a loss.
-- The chance closes before {{owner}} is likely to open Life and see it there.
+- The chance closes before {{owner}} is likely to open Life and see it there. `day` shows when {{owner}} last did.
 - {{owner}} can act on it in time, from where `moment` says they are and with whom. A meeting does not hide something whose chance closes before it ends.
-- {{owner}} does not already know it, and nothing already carries it: a reminder in `reminders` that rings in time or one in `rang`, a card in `notified`, something in `told` that has not changed since, or an ask in `asks`.
+- {{owner}} does not already know it, and nothing already carries it: a reminder in `reminders` that rings in time or one in `rang`, a card in `notified`, or an ask in `asks`.
+
+What is in `told` has reached {{owner}}'s phone already, and saying it again is rarely right. It is right when what you told has changed since, or when it is still open, the chance now closes soon and nothing shows {{owner}} saw it: no `reactions`, no ask about it, no sign in `day` since you told it. What you told a moment ago needs time to be seen. When something you told is still open and closes later today, `until` can name when to look at it again.
 
 Anything useful that can wait goes in `message`. One thing never goes in both: what you tell now is left out of `message`. Quiet hours or batching {{owner}} asked for in `instructions` mean less reason to interrupt.
 
@@ -1993,8 +1995,9 @@ The user message:
 - `instructions`: {{owner}}'s standing instructions.
 - `interruptions`: {{owner}}'s interruption level.
 - `moment`: where {{owner}} is right now and whether it is a bad time.
+- `day`: when {{owner}}'s day `began`, and `lastSign`, the newest time {{owner}} opened Life's conversation or asked Life something. `null`: none known.
 - `reminders`: the reminders still to ring, each with its `next` time.
-- `notified`: the cards in `waitingForAnswer` that already buzzed {{owner}}'s phone today. `rang`: the reminders that rang today. `told`: what you told {{owner}} now before.
+- `notified`: the cards in `waitingForAnswer` that already buzzed {{owner}}'s phone today. `rang`: the reminders that rang today. `told`: what you told {{owner}} now before, each with when, {{owner}}'s `reactions` and `nextAsk`, what {{owner}} asked Life next.
 - `mayWrite`: `false` when you already spoke first today: then `message` and `question` are `null`, and `tell` works as ever.
 
 ## The message
@@ -2004,7 +2007,7 @@ The user message:
 - Only what the records say. Say what you know, then what would help, which can be something {{owner}} answers with "yes, do that". Never say you did or will do something, whatever `voice` says: nothing happens until {{owner}} answers.
 - Plain words. No dash as punctuation, no name of Life's insides, no id outside a link. Never write a web, mail or phone address: the record's link holds it.
 
-`until`: the local time today, `HH:MM`, later than `now`, from which your answer would be wrong or useless (a call before 15:00: `15:00`). `null` when it holds all day. For silence, when it would be worth looking again, or `null`.
+`until`: the local time today, `HH:MM`, later than `now`, from which your answer would be wrong or useless (a call before 15:00: `15:00`). `null` when it holds all day. For silence, or something told that may need saying again, when it would be worth looking again, or `null`.
 
 `tell`: `null`, or `{"message", "until"}`. Its `message` follows every rule of the message above, links included, ends without a question, and says what would be lost and by when. Its `until`: the local time today, `HH:MM`, when the chance closes, or `null` when that is after today.
 

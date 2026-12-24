@@ -46,20 +46,22 @@ function dayAfterSign(
   return isNew ? { began: at, seen: at } : day && { ...day, seen: at };
 }
 
-/** His day if he opened the app at `now`, his asks since the last opening counted; none on a night with no day before it. */
-export function ownerDayAt(db: Database, now: Date) {
+/** His day as his signs before `now` tell it: when it began and his newest sign; none before his first. */
+export function ownerDayBefore(db: Database, now: Date) {
   const kept = readCursor(db, OWNER_DAY_CURSOR);
   const day =
     kept === null ? undefined : parseJsonWith(kept, OwnerDay, OWNER_DAY_CURSOR);
   const zone = zoneNow();
   const from = day?.seen ?? new Date(now.getTime() - DAY).toISOString();
-  return [
-    ...ownerAsksSince(db, from)
-      .map((e) => e.at)
-      .filter(
-        (at) =>
-          Date.parse(at) > Date.parse(from) && Date.parse(at) < now.getTime()
-      ),
-    now.toISOString(),
-  ].reduce<OwnerDay | undefined>((d, at) => dayAfterSign(d, at, zone), day);
+  return ownerAsksSince(db, from)
+    .map((e) => e.at)
+    .filter(
+      (at) =>
+        Date.parse(at) > Date.parse(from) && Date.parse(at) < now.getTime()
+    )
+    .reduce<OwnerDay | undefined>((d, at) => dayAfterSign(d, at, zone), day);
 }
+
+/** His day if he opened the app at `now`, his asks since the last opening counted; none on a night with no day before it. */
+export const ownerDayAt = (db: Database, now: Date) =>
+  dayAfterSign(ownerDayBefore(db, now), now.toISOString(), zoneNow());
