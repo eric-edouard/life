@@ -102,7 +102,7 @@ class Store(private val context: Context) {
     val reach = ReachStore(prefs, pairing, computerNotice, pendant::isSyncOn)
     val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), { pendant.isSyncOn && pendant.recorder != null }, pendant::kind) { settings.phone.value }
     val outbox by lazy { Outbox(context.filesDir) }
-    val homeGlance = HomeGlanceStore(File(context.filesDir, "home-glance"))
+    val homeGlance = HomeGlanceStore(File(context.filesDir, "home-glance")) { pairing.load()?.pairingId }
     val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }
     val files = PhoneFiles(
         File(context.filesDir, "tray"), File(context.cacheDir, "files"), isUnread = { Half.Life in pairing.status.value.unread },

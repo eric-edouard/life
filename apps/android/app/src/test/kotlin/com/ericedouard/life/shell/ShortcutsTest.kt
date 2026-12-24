@@ -46,4 +46,26 @@ class ShortcutsTest {
         assertEquals("Resuming… waiting for your pendant", recordingShortcutWords(toRecord = true, canAsk = true))
         assertEquals("Your pendant isn’t connected", recordingShortcutWords(toRecord = false, canAsk = false))
     }
+
+    @Test fun staleRecordingShortcutRefusesUnconfirmedOrWrongStates() {
+        assertTrue(Shortcuts.canRunRecordingShortcut(toRecord = false, true, PendantKind.Limitless, up.copy(recording = RecordingState.Recording), isSyncOn = true))
+        assertFalse(Shortcuts.canRunRecordingShortcut(toRecord = true, true, PendantKind.Limitless, up.copy(recording = RecordingState.Recording), isSyncOn = true))
+
+        assertTrue(Shortcuts.canRunRecordingShortcut(toRecord = true, true, PendantKind.Limitless, up.copy(recording = RecordingState.Paused), isSyncOn = true))
+        assertFalse(Shortcuts.canRunRecordingShortcut(toRecord = false, true, PendantKind.Limitless, up.copy(recording = RecordingState.Paused), isSyncOn = true))
+
+        val blockedStates = listOf(
+            RecordingState.Unknown,
+            RecordingState.Asked(toRecord = false),
+            RecordingState.Asked(toRecord = true),
+            RecordingState.Failed(toRecord = false),
+            RecordingState.Failed(toRecord = true),
+        )
+        for (state in blockedStates) {
+            assertFalse("pause must be rejected for $state", Shortcuts.canRunRecordingShortcut(false, true, PendantKind.Limitless, up.copy(recording = state), true))
+            assertFalse("resume must be rejected for $state", Shortcuts.canRunRecordingShortcut(true, true, PendantKind.Limitless, up.copy(recording = state), true))
+        }
+        assertFalse(Shortcuts.canRunRecordingShortcut(false, true, PendantKind.Limitless, up.copy(link = PendantLink.Away, failure = CopyFailure.NotBonded, recording = RecordingState.Recording), true))
+        assertFalse(Shortcuts.canRunRecordingShortcut(false, true, PendantKind.Omi, up.copy(recording = RecordingState.Recording), true))
+    }
 }

@@ -26,6 +26,8 @@ class AgentsModel(private val api: () -> LifeAPI?, private val scope: CoroutineS
         private set
     var work by mutableStateOf<AgentWork?>(null)
         private set
+    var workPairingId: String? = null
+        private set
     /** Why the last read failed; `view` may then be old. */
     var problem by mutableStateOf<String?>(null)
         private set
@@ -56,6 +58,7 @@ class AgentsModel(private val api: () -> LifeAPI?, private val scope: CoroutineS
             pairingId = api?.pairingId
             view = null
             work = null
+            workPairingId = null
             problem = null
             pending.clear()
             refusals.clear()
@@ -117,7 +120,10 @@ class AgentsModel(private val api: () -> LifeAPI?, private val scope: CoroutineS
         val api = current() ?: return
         try {
             val read = api.readAgentWork()
-            if (holds(api)) work = read
+            if (holds(api)) {
+                workPairingId = api.pairingId
+                work = read
+            }
         } catch (_: LifeError) {
             // Each then says only whether it is active.
         }

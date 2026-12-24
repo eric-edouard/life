@@ -12,6 +12,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.ericedouard.life.answers.ActionState
+import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Discards
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.isDiscarded
@@ -21,6 +23,7 @@ import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.ThreadPage
 import com.ericedouard.life.connector.openComputerSetup
 import com.ericedouard.life.connector.readDesignCatalog
 import com.ericedouard.life.connector.readNextCalendarEvent
@@ -102,7 +105,11 @@ class App(application: Application) : AndroidViewModel(application) {
             .getRecommendedTimeoutMillis(Discards.UNDO_MILLIS.toInt(), AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
     val discards = Discards(store.answers, store.scope, undoTime = { delay(undoMillis) })
     val thread = ThreadModel(store::api, store.answers, viewModelScope, store.askRecords, store.reads, { store.network.isThere }) { pairingId, page ->
+        val now = System.currentTimeMillis()
+        lastHomeThreadRead = Triple(pairingId, page, now)
         val gone = discards.gone.value
+        val queuedRefs = store.answers.queued.value.mapTo(mutableSetOf()) { it.request.ref }
+        val answerStates = store.answers.states.value
         val inFront = pages.isThreadInFront && !setup.record.isOpen
         withContext(Dispatchers.IO) {
             // An ask may end after he left the app, or behind a page: only the thread in front tells him.
@@ -110,14 +117,7 @@ class App(application: Application) : AndroidViewModel(application) {
                 store.told.shown(pairingId, page)
                 store.cardsTold.shown(pairingId, page)
             }
-            val current = store.pairing.load()
-            if (current?.pairingId == pairingId) {
-                val now = System.currentTimeMillis()
-                val cards = HomeGlance.cardsOf(page, now, current.endpoint.origin, current.endpoint.clientId) { it.isDiscarded(gone) }
-                if (store.homeGlance.update(pairingId, current.endpoint.origin, current.endpoint.clientId) { it.copy(cards = cards) }) {
-                    HomeWidget.refresh(getApplication())
-                }
-            }
+            publishHomeCards(pairingId, page, now, gone, queuedRefs, answerStates)
         }
         refreshHomeEvent()
     }
@@ -270,6 +270,7 @@ class App(application: Application) : AndroidViewModel(application) {
     /** The entry a link asked for: the thread shows it once it holds it. */
     var entryToShow by mutableStateOf<EntryToShow?>(null)
     private var homeEventReadAt = 0L
+    private var lastHomeThreadRead: Triple<String, ThreadPage, Long>? = null
 
     var design by mutableStateOf(Design.builtIn)
         private set
@@ -310,14 +311,25 @@ class App(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { store.savedLogins.offerOn(toasts, viewModelScope) }
         viewModelScope.launch { store.pairing.status.collect { status -> waitingLink.due(status, pairing.isUnderWay)?.let(::openLink) } }
         viewModelScope.launch {
-            snapshotFlow { store.agents.work }.collect { work ->
+            snapshotFlow { store.agents.work to store.agents.workPairingId }.collect { (work, workPairingId) ->
                 val w = work ?: return@collect
+                val originPairingId = workPairingId ?: return@collect
                 withContext(Dispatchers.IO) {
-                    val current = store.pairing.load() ?: return@withContext
+                    val current = store.pairing.load()?.takeIf { it.pairingId == originPairingId } ?: return@withContext
                     val nextWork = HomeGlance.workOf(w, System.currentTimeMillis())
-                    if (store.homeGlance.update(current.pairingId, current.endpoint.origin, current.endpoint.clientId) { it.copy(work = nextWork) }) {
+                    if (store.homeGlance.update(originPairingId, current.endpoint.origin, current.endpoint.clientId) { it.copy(work = nextWork) }) {
                         HomeWidget.refresh(getApplication())
                     }
+                }
+            }
+        }
+        viewModelScope.launch {
+            combine(discards.gone, store.answers.queued, store.answers.states) { gone, queued, states ->
+                Triple(gone, queued.mapTo(mutableSetOf()) { it.request.ref }, states)
+            }.collect { (gone, queuedRefs, states) ->
+                val (pairingId, page, readAt) = lastHomeThreadRead ?: return@collect
+                withContext(Dispatchers.IO) {
+                    publishHomeCards(pairingId, page, readAt, gone, queuedRefs, states)
                 }
             }
         }
@@ -385,6 +397,7 @@ class App(application: Application) : AndroidViewModel(application) {
         matters.forget()
         entryToShow = null
         homeEventReadAt = 0L
+        lastHomeThreadRead = null
         design = Design.builtIn
         laterVersion.forget()
         hostUpdates.forget()
@@ -397,6 +410,23 @@ class App(application: Application) : AndroidViewModel(application) {
             store.reads.dropOthers()
             store.files.dropOthers()
             store.homeGlance.clear()
+            HomeWidget.refresh(getApplication())
+        }
+    }
+
+    private fun publishHomeCards(
+        pairingId: String,
+        page: ThreadPage,
+        readAt: Long,
+        gone: Map<String, AnswerRequest>,
+        queuedRefs: Set<String>,
+        answerStates: Map<String, ActionState>,
+    ) {
+        val current = store.pairing.load()?.takeIf { it.pairingId == pairingId } ?: return
+        val cards = HomeGlance.cardsOf(page, readAt, current.endpoint.origin, current.endpoint.clientId) { ask ->
+            HomeGlance.isLocallyHandled(ask, ask.isDiscarded(gone), queuedRefs, answerStates)
+        }
+        if (store.homeGlance.update(pairingId, current.endpoint.origin, current.endpoint.clientId) { it.copy(cards = cards) }) {
             HomeWidget.refresh(getApplication())
         }
     }

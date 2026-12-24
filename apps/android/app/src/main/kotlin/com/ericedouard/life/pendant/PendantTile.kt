@@ -13,15 +13,44 @@ import com.ericedouard.life.MainActivity
 import com.ericedouard.life.R
 import com.ericedouard.life.Store
 import com.ericedouard.life.shell.ScreenLink
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 /**
  * Quick Settings tile for pausing and resuming a Limitless Pendant (`C134`). Guarded by `BIND_QUICK_SETTINGS_TILE` so only
  * Android's system shade can invoke it, and guarded by `unlockAndRun` so nobody flips recording on a locked phone.
  */
 class PendantRecordingTile : TileService() {
+    private val tileScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var watchJob: Job? = null
+
     override fun onStartListening() {
         super.onStartListening()
         render()
+        watchJob?.cancel()
+        val pendant = Store.of(this).pendant
+        watchJob = tileScope.launch {
+            combine(pendant.chosen, pendant.status, pendant.syncOn) { chosen, status, isSyncOn ->
+                PendantTileState.of(chosen != null, pendant.kind, status, isSyncOn)
+            }.distinctUntilChanged().collect { render(it) }
+        }
+    }
+
+    override fun onStopListening() {
+        watchJob?.cancel()
+        watchJob = null
+        super.onStopListening()
+    }
+
+    override fun onDestroy() {
+        tileScope.cancel()
+        super.onDestroy()
     }
 
     override fun onClick() {

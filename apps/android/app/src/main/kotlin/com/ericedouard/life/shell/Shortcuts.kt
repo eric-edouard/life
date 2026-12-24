@@ -49,6 +49,18 @@ object Shortcuts {
         if (size < MAX_SHORTCUTS) add(ShortcutPlan("pendant", "Pendant status", ShortcutPlan.Kind.Pendant))
     }
 
+    /** Re-checks eligibility at execution time so a stale shortcut never issues an unconfirmed recording command. */
+    fun canRunRecordingShortcut(
+        toRecord: Boolean,
+        hasPendant: Boolean,
+        kind: PendantKind,
+        status: PendantStatus,
+        isSyncOn: Boolean,
+    ): Boolean {
+        val wanted = if (toRecord) ShortcutPlan.Kind.Resume else ShortcutPlan.Kind.Pause
+        return plan(hasPendant, kind, status, isSyncOn).any { it.kind == wanted }
+    }
+
     /** From the app in front: Android counts how often one behind changes them. */
     fun offer(context: Context) {
         val manager = context.getSystemService(ShortcutManager::class.java) ?: return
@@ -121,11 +133,13 @@ class RecordingShortcutActivity : Activity() {
             else -> null
         }
         val pendant = Store.of(this).pendant
-        val canAsk = toRecord != null &&
-            pendant.chosen.value != null &&
-            pendant.kind == PendantKind.Limitless &&
-            pendant.status.value.failure != CopyFailure.NotBonded &&
-            pendant.status.value.link.isUp
+        val canAsk = toRecord != null && Shortcuts.canRunRecordingShortcut(
+            toRecord = toRecord,
+            hasPendant = pendant.chosen.value != null,
+            kind = pendant.kind,
+            status = pendant.status.value,
+            isSyncOn = pendant.isSyncOn,
+        )
         if (toRecord != null && canAsk) {
             pendant.recordingAsked.trySend(toRecord)
             Toast.makeText(this, recordingShortcutWords(toRecord, canAsk = true), Toast.LENGTH_SHORT).show()

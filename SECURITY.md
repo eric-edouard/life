@@ -640,6 +640,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   deleted there about a day after its upload. A copy of those he sent stays in the app's cache while his thread shows them.
   What he shares from another app waits in the app's own files too, until the thread's field holds it, paired or not
   (`apps/android/app/src/main/kotlin/com/ericedouard/life/share/SharedInbox.kt`).
+  The Home Screen widget keeps its last copy (clipped drafts, calendar titles and places, and agent work) in
+  `home-glance/home-glance.json` in the app's private files, excluded from cloud backups and device transfers via
+  `res/xml/no_backup.xml` and `allowBackup="false"`, and deleted on unpair or pairing change
+  (`apps/android/app/src/main/kotlin/com/ericedouard/life/home/HomeGlance.kt`).
   What he deletes goes from the entries kept at the next read. A link he taps in Life's words opens in the phone's app for it (a browser, mail, the
   dialer), which then sees its address.
   In the Android app, a file of his thread that he opens goes to the phone's app for it on his tap: that app reads a copy of

@@ -1,5 +1,6 @@
 package com.ericedouard.life.home
 
+import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
@@ -262,6 +263,18 @@ data class HomeGlance(
             return "life://open?${params.joinToString("&")}"
         }
 
+        /** True when a card has already been dealt with locally (queued, discarded, or succeeded locally without staying open). */
+        fun isLocallyHandled(
+            ask: RequestThreadItem,
+            isDiscarded: Boolean,
+            queuedRefs: Set<String>,
+            states: Map<String, ActionState>,
+        ): Boolean {
+            if (isDiscarded || ask.ref in queuedRefs) return true
+            val state = states[ask.ref]
+            return state is ActionState.Succeeded && state.result?.leavesOpen != true
+        }
+
         fun workOf(work: AgentWork, readAt: Long): Work =
             Work(readAt = readAt, doing = work.running.mapNotNull { it.doing?.trim()?.ifEmpty { null } ?: it.matter?.trim()?.ifEmpty { null } })
     }
@@ -325,9 +338,13 @@ object HomeWords {
 
 /**
  * Disk copy of the Home Screen widget's snapshot in the app's private files (excluded from backup by `no_backup.xml`).
- * Another pairing's copy is never loaded or merged, and `clear()` deletes it on unpairing.
+ * Another pairing's copy is never loaded or merged, and `clear()` deletes it on unpairing. `currentPairingId` is checked
+ * inside the same synchronized boundary as `clear()` so a delayed write can never recreate the cache after unpairing.
  */
-class HomeGlanceStore(private val folder: File) {
+class HomeGlanceStore(
+    private val folder: File,
+    private val currentPairingId: () -> String? = { null },
+) {
     private val file = File(folder, "home-glance.json")
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -338,9 +355,10 @@ class HomeGlanceStore(private val folder: File) {
         return glance.takeIf { it.isFrom(currentPairingId) }
     }
 
-    /** Applies `change` to `pairingId`'s copy; returns true when written to disk. */
+    /** Applies `change` to `pairingId`'s copy only while `pairingId` is still the active pairing; returns true when written. */
     @Synchronized
     fun update(pairingId: String, origin: String? = null, clientId: String? = null, change: (HomeGlance) -> HomeGlance): Boolean {
+        if (currentPairingId() != pairingId) return false
         val kept = load(pairingId)
         val base = kept ?: HomeGlance(pairingId = pairingId, origin = origin, clientId = clientId)
         val next = change(base).copy(pairingId = pairingId, origin = origin ?: base.origin, clientId = clientId ?: base.clientId)

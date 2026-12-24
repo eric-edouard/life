@@ -1,5 +1,10 @@
 package com.ericedouard.life.home
 
+import com.ericedouard.life.answers.ActionFailure
+import com.ericedouard.life.answers.ActionProof
+import com.ericedouard.life.answers.ActionState
+import com.ericedouard.life.answers.AnswerResult
+import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.RequestForOwner
@@ -152,7 +157,8 @@ class HomeGlanceTest {
     @Test fun storeIsolatesPairingsAndClearsOnUnpair() {
         val dir = Files.createTempDirectory("home-glance-test").toFile()
         try {
-            val store = HomeGlanceStore(dir)
+            var activePairing: String? = "p1"
+            val store = HomeGlanceStore(dir) { activePairing }
             val saved = store.update("p1", "https://life.example", "c1") {
                 it.copy(cards = HomeGlance.Cards(NOW, 1, listOf(HomeGlance.Card("dec_1", "Owner words"))))
             }
@@ -161,11 +167,80 @@ class HomeGlanceTest {
             assertNull("another pairing must never see p1's copy", store.load("p2"))
             assertNull("unpaired must never see any copy", store.load(null))
 
+            activePairing = null
             store.clear()
             assertNull("unpairing leaves nothing on disk", store.load("p1"))
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test fun delayedPublicationAcrossUnpairOrReplaceIsIgnored() {
+        val dir = Files.createTempDirectory("home-glance-race-test").toFile()
+        try {
+            var activePairing: String? = "p1"
+            val store = HomeGlanceStore(dir) { activePairing }
+            assertTrue(store.update("p1", "https://life-1.example", "c1") {
+                it.copy(work = HomeGlance.Work(NOW, listOf("Old task")))
+            })
+
+            // Unpair while an old p1 write is in flight.
+            activePairing = null
+            store.clear()
+            assertFalse(store.update("p1", "https://life-1.example", "c1") {
+                it.copy(work = HomeGlance.Work(NOW + MINUTE, listOf("Stale p1 task")))
+            })
+            assertNull(store.load("p1"))
+
+            // Replace pairing with p2 while a delayed p1 write arrives.
+            activePairing = "p2"
+            assertFalse(store.update("p1", "https://life-1.example", "c1") {
+                it.copy(cards = HomeGlance.Cards(NOW + MINUTE, 1, listOf(HomeGlance.Card("dec_old", "Leak"))))
+            })
+            assertNull(store.load("p1"))
+            assertNull(store.load("p2"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun locallyHandledCardsAreExcludedWhileKeepingReadAt() {
+        val cDiscarded = card("discarded")
+        val cQueued = card("queued")
+        val cSucceeded = card("succeeded")
+        val cLeavesOpen = card("leavesOpen")
+        val cLater = card("later")
+        val cFailed = card("failed")
+        val cOpen = card("open")
+        val page = ThreadPage(entries = emptyList(), cards = listOf(cDiscarded, cQueued, cSucceeded, cLeavesOpen, cLater, cFailed, cOpen))
+        val states = mapOf<String, ActionState>(
+            "succeeded" to ActionState.Succeeded(ActionProof.Answered(AnswerResult("succeeded", "answer"))),
+            "leavesOpen" to ActionState.Succeeded(
+                ActionProof.Answered(
+                    AnswerResult(
+                        "leavesOpen",
+                        "answer",
+                        doneSeen = RequestForOwner.DoneSeen(RequestForOwner.DoneSeen.State.MAYBE),
+                    ),
+                ),
+            ),
+            "later" to ActionState.Succeeded(
+                ActionProof.Answered(AnswerResult("later", "answer", changed = AnswerResult.Changed(answer = "later"))),
+            ),
+            "failed" to ActionState.Failed(ActionFailure.of(CallError.Unreachable)),
+        )
+        val originalReadAt = NOW - 20 * MINUTE
+        val cards = HomeGlance.cardsOf(page, originalReadAt, null, null) { ask ->
+            HomeGlance.isLocallyHandled(
+                ask = ask,
+                isDiscarded = ask.ref == "discarded",
+                queuedRefs = setOf("queued"),
+                states = states,
+            )
+        }
+        assertEquals(originalReadAt, cards.readAt)
+        assertEquals(listOf("leavesOpen", "failed", "open"), cards.first.map { it.ref })
+        assertEquals(3, cards.count)
     }
 
     @Test fun cardLinkMatchesLinkActionParserAndOnlyNavigates() {
