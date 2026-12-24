@@ -428,19 +428,18 @@ function oneAiFor(
   const before = was?.defaultSelection?.instanceId ?? was?.setupProvider;
   if (service.defaultSelection.instanceId === before) return next;
   const { roleSelections: _, scopes, ...rest } = service;
+  const kept = Object.entries(isObject(scopes) ? scopes : {}).flatMap(
+    ([key, scope]) => {
+      if (!isObject(scope)) return [];
+      const { selection: __, ...limits } = scope;
+      return Object.keys(limits).length > 0 ? [[key, limits] as const] : [];
+    }
+  );
   return {
     ...next,
     agentService: {
       ...rest,
-      ...(isObject(scopes) && {
-        scopes: Object.fromEntries(
-          Object.entries(scopes).flatMap(([key, scope]) => {
-            if (!isObject(scope)) return [];
-            const { selection: __, ...kept } = scope;
-            return Object.keys(kept).length > 0 ? [[key, kept]] : [];
-          })
-        ),
-      }),
+      ...(kept.length > 0 && { scopes: Object.fromEntries(kept) }),
     },
   };
 }

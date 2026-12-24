@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 
 import {
@@ -10,6 +10,7 @@ import { latestMoveOf } from "../../agent-service-reads/move-read";
 import { writeJson } from "../../core/files";
 import { AGENT_CHOICES } from "../../core/paths";
 import { setSettings } from "../../core/settings";
+import * as matterScope from "../../memory/matters/matter-scope";
 import { standUp } from "../assignments/role-agents";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import type { TestAgentService } from "../test-support/test-agent-service";
@@ -167,15 +168,27 @@ test("followRuntimeSettings moves every active roleless worker to defaultSelecti
   seeding(db).run(
     "insert into agent(id, brief, runtime, folder, model, options, status, role, created_at) values ('w_stopped', 'b', 'claudeAgent', '/tmp', null, null, 'stopped', null, '2026-12-21T00:00:00.000Z')"
   );
+  // One holding work its area keeps from the new AI stays.
+  seeding(db).run(
+    "insert into agent(id, brief, runtime, folder, model, options, status, role, created_at) values ('w_scoped', 'b', 'claudeAgent', '/tmp', null, null, 'active', null, '2026-12-21T00:00:00.000Z')"
+  );
+  seeding(db).run(
+    "insert into assignment (id, agent_id, matter_id, opened_at, opened_by, wait_until) values ('asg_scoped', 'w_scoped', 'matter_scoped', '', 'owner', '')"
+  );
+  const scopeRead = spyOn(matterScope, "readScopeOfMatter").mockReturnValue([
+    "area:work",
+  ]);
   setSettings({
     agentService: {
       defaultSelection: { instanceId: "codex", model: "gpt-6.3-astra" },
+      scopes: { "area:work": { allowed: ["claudeAgent"] } },
     },
   });
   await followRuntimeSettings(t.agentService);
+  scopeRead.mockRestore();
   const moves = db
     .query<{ agent_id: string; to_runtime: string }, []>(
-      "select agent_id, to_runtime from move where agent_id in ('w_default', 'w_override', 'w_stopped')"
+      "select agent_id, to_runtime from move where agent_id in ('w_default', 'w_override', 'w_stopped', 'w_scoped')"
     )
     .all();
   expect(moves).toEqual([

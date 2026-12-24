@@ -11,6 +11,7 @@ import {
   agentOf,
   currentAssignmentOf,
   isFull,
+  openAssignmentsOf,
   openAssignmentOfMatter,
   ownAssignmentOf,
   readCursor,
@@ -763,8 +764,20 @@ async function followWorkerRuntimeSetting(
   if (seen === wantKey) {
     return;
   }
-  // Every active worker follows the Agents setting: one AI for all (the owner, 24 Dec 2026).
-  const workers = readActiveDefaultWorkersNotOnRuntime(db, want.instanceId);
+  // Every active worker follows the Agents setting: one AI for all (the owner, 24 Dec 2026). One holding work its
+  // area or project keeps from that AI stays where it is.
+  const workers = readActiveDefaultWorkersNotOnRuntime(
+    db,
+    want.instanceId
+  ).filter((w) =>
+    openAssignmentsOf(db, w.id).every(
+      (s) =>
+        scopeRefusalOf(
+          readScopeOfMatter(s.matter_id ?? undefined),
+          want.instanceId
+        ) === undefined
+    )
+  );
   const blocked =
     workers.length > 0
       ? await blockOf(agentService, want.instanceId)
