@@ -123,9 +123,9 @@ import ScreenRules
         return configuration
     }
 
-    private struct DisplayBox: @unchecked Sendable {
-        let display: SCDisplay
-        let ids: [CGDirectDisplayID]
+    @MainActor private final class FoundDisplay {
+        var display: SCDisplay?
+        var ids: [CGDirectDisplayID] = []
     }
 
     /// The display to show, bounded by an independent deadline so a slow `SCShareableContent` call cannot overrun it.
@@ -134,25 +134,30 @@ import ScreenRules
         requireWanted: Bool, waitLimit: Double
     ) async throws -> (display: SCDisplay, all: [ScreenFrame.Screen.Display])? {
         let frontBounds = FrontWindow.read()?.bounds
-        let found: DisplayBox? = try await ScreenDeadline.run(seconds: waitLimit) {
+        let found = FoundDisplay()
+        let picked: Bool? = try await ScreenDeadline.run(seconds: waitLimit) { @MainActor in
             while !Task.isCancelled {
                 let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
                 let ids = content.displays.map(\.displayID)
                 if let wanted, let exact = content.displays.first(where: { $0.displayID == wanted }) {
-                    return DisplayBox(display: exact, ids: ids)
+                    found.display = exact
+                    found.ids = ids
+                    return true
                 }
                 if !requireWanted, let front = Self.frontDisplay(content.displays, frontBounds: frontBounds) {
-                    return DisplayBox(display: front, ids: ids)
+                    found.display = front
+                    found.ids = ids
+                    return true
                 }
                 try await Task.sleep(for: .milliseconds(150))
             }
             return nil
         }
-        guard let found else { return nil }
+        guard picked == true, let display = found.display else { return nil }
         let physical = found.ids
             .filter { $0 != virtualDisplayID }
             .map { ScreenFrame.Screen.Display(id: $0, name: Self.name($0)) }
-        return (found.display, physical)
+        return (display, physical)
     }
 
     /// The display holding most of the front app's front window, else the main one.
@@ -160,7 +165,7 @@ import ScreenRules
         frontDisplay(displays, frontBounds: FrontWindow.read()?.bounds)
     }
 
-    nonisolated private static func frontDisplay(_ displays: [SCDisplay], frontBounds: CGRect?) -> SCDisplay? {
+    private static func frontDisplay(_ displays: [SCDisplay], frontBounds: CGRect?) -> SCDisplay? {
         let main = displays.first { $0.displayID == CGMainDisplayID() } ?? displays.first
         guard let bounds = frontBounds else { return main }
         func shared(_ display: SCDisplay) -> CGFloat {
