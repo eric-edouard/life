@@ -62,12 +62,12 @@ class ChatDraftsTest {
         return ActionState.Succeeded(ActionProof.Answered(result))
     }
 
-    private fun mayHaveGone(): ActionState =
-        ActionState.Succeeded(
-            ActionProof.Answered(
-                AnswerResult("dec_a", "answer", send = AnswerResult.Send(AnswerResult.SendState.MAY_HAVE_GONE)),
-            ),
-        )
+    private fun mayHaveGone(): ActionState {
+        val event = com.ericedouard.life.answers.LifeActions.ending(
+            AnswerResult("dec_a", "answer", send = AnswerResult.Send(AnswerResult.SendState.MAY_HAVE_GONE)),
+        ) as com.ericedouard.life.answers.ActionEvent.Failed
+        return ActionState.Failed(event.failure)
+    }
 
     private fun notSent(reason: String = "Not sent: WhatsApp is down", wroteBy: String? = null): ActionState =
         ActionState.Failed(
@@ -265,6 +265,32 @@ class ChatDraftsTest {
         door.endNext(ChatAnswerEnd.Answered("dec_b", ActionState.Failed(ActionFailure.of(CallError.TimedOut))))
         timedOut.await()
         assertNotNull("Timed-out send may have gone and stays drawn as sent", sends.activeDraft("dec_b"))
+
+        // Production Answers door: a second Send after may_have_gone must never allocate a new key or call Life twice.
+        var connectorCalls = 0
+        val records = object : com.ericedouard.life.answers.AnswerRecords {
+            private val map = mutableMapOf<String, String>()
+            override fun read(name: String): String? = map[name]
+            override fun write(name: String, text: String): Boolean { map[name] = text; return true }
+        }
+        val answers = com.ericedouard.life.answers.Answers(
+            call = { _, _, _, _ ->
+                connectorCalls++
+                """{"ref":"dec_once","kind":"answer","send":{"state":"may_have_gone"}}"""
+            },
+            records = records,
+            pairing = { "pair-1" },
+            scope = this,
+            check = { com.ericedouard.life.answers.OwnerCheck.Outcome.NotPassed("") },
+            unlock = { com.ericedouard.life.answers.HostUnlock.Outcome.Cancelled },
+            pause = {},
+        )
+        val req = AnswerRequest("dec_once", listOf("send"), cardVersion = "v1")
+        val firstDoor = answers.answerDraftCard(req, isSend = true, isReachable = { true }) as ChatAnswerEnd.Answered
+        assertEquals(com.ericedouard.life.answers.DraftDelivery.MayHaveGone, com.ericedouard.life.answers.DraftDelivery.of(firstDoor.state))
+        val secondDoor = answers.answerDraftCard(req, isSend = true, isReachable = { true }) as ChatAnswerEnd.Answered
+        assertEquals(com.ericedouard.life.answers.DraftDelivery.MayHaveGone, com.ericedouard.life.answers.DraftDelivery.of(secondDoor.state))
+        assertEquals("second draft send after may_have_gone must never call Life again", 1, connectorCalls)
     }
 
     @Test fun doubleTapOnSameDraftIsFencedPerCard() = runBlocking {
