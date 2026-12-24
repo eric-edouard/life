@@ -117,10 +117,7 @@ public struct AgentModelSummary: Equatable, Sendable {
     public let askLifeResolved: String
     public let agentsResolved: String
     public let isAskLifeCustom: Bool
-    public let askLifeInheritance: String
-    public let askLifeTiming: String
     public let askLifeSwitchNote: SwitchNote?
-    public let agentsCaption: String?
     public let statusNotes: [String]
 
     public init(settings: SettingsView, mainSession: MainSessionStatus? = nil) {
@@ -160,27 +157,6 @@ public struct AgentModelSummary: Equatable, Sendable {
             ?? agentSelection?.words(in: choices)
             ?? "Unknown"
 
-        let agentsOff = overview?.agents.effective == "Off"
-        if isCustom {
-            self.askLifeInheritance = "Uses its own model, separate from Agents."
-        } else {
-            switch overview?.askLife.source {
-            case .handOver:
-                self.askLifeInheritance = "Using your backup AI while your usual account is used up."
-            case .memoryOnly:
-                self.askLifeInheritance = "Using your Memory AI until you choose an account for Agents below."
-            case .inheritedSetup:
-                self.askLifeInheritance = "Using the AI from setup until you choose one for Agents below."
-            case .custom:
-                self.askLifeInheritance = "Uses its own model, separate from Agents."
-            case .inheritedAgents, .unset, .unknown, nil:
-                self.askLifeInheritance = agentsOff ? "" : "Follows Agents below."
-            }
-        }
-
-        self.askLifeTiming =
-            "Changes apply on your next message. Any reply in progress stays on the current model."
-
         if let activeSwitch = mainSession?.pendingSwitch ?? overview?.askLife.switch {
             let reason = activeSwitch.reason.trimmingCharacters(in: .whitespacesAndNewlines)
             if activeSwitch.status == .failed {
@@ -199,13 +175,6 @@ public struct AgentModelSummary: Equatable, Sendable {
         } else {
             self.askLifeSwitchNote = nil
         }
-
-        self.agentsCaption =
-            agentsOff
-            ? nil
-            : isCustom
-                ? "Used by your agents. Ask Life uses its own model above."
-                : "Used by your agents and by Ask Life."
 
         var notes: [String] = []
         for note in [overview?.askLife.status, overview?.agents.status].compactMap(\.self)
