@@ -34,6 +34,8 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var lifeReaction, ownerReaction: String?
     /// His words were a tap on a quick edit (a draft's chip): `edit:tap`, not `edit:words`.
     public var tap: Bool?
+    /// How he entered his words in Ask Life's composer (`typed` or `dictated`), preserved across retries.
+    public var input: MainSessionRequest.Input?
     public var matter: String?
     public var why: String?
     public var code: MainSessionErrorCode?
@@ -384,6 +386,7 @@ public final class LifeThread {
     @ObservationIgnored var tappedLimit: Duration = .seconds(20)
     /// His answers not sent yet, by entry then question: they go as one reply (`sendQuestionPicks`).
     private var questionPicks: [Int: [Int: String]] = [:]
+    private var questionInput: [Int: MainSessionRequest.Input] = [:]
     /// The answered or settled questions he opened again.
     private var reopenedQuestions: [Int: Set<Int>] = [:]
 
@@ -444,7 +447,8 @@ public final class LifeThread {
     /// entry is left open, he says something else or leaves the thread; then all go as one reply to it. False when the
     /// question no longer waits: nothing was taken.
     @discardableResult public func answerQuestion(
-        _ at: Int, in entry: ThreadEntry, with words: String, screen: MainSessionScreen
+        _ at: Int, in entry: ThreadEntry, with words: String, screen: MainSessionScreen,
+        input: MainSessionRequest.Input? = nil
     ) -> Bool {
         let words = words.split(whereSeparator: \.isNewline).joined(separator: " ")
             .trimmingCharacters(in: .whitespaces)
@@ -454,6 +458,12 @@ public final class LifeThread {
         // The answer Life has already: he only closes the question again.
         let isGiven = answersGiven(to: number, asked: askedQuestions(in: entry))[at] == words
         questionPicks[number, default: [:]][at] = isGiven ? nil : words
+        if !isGiven, let input {
+            // Dictation wins if any answer in a multi-question batch was dictated.
+            if input == .dictated || questionInput[number] == nil {
+                questionInput[number] = input
+            }
+        }
         reopenedQuestions[number]?.remove(at)
         // A tap answers what the bar over the field was for.
         if replyTarget?.entry.entry == number, replyTarget?.question == at { replyTarget = nil }
@@ -494,8 +504,10 @@ public final class LifeThread {
         if screen.open?.hasPrefix("rem_") == true { screen.open = nil }
         screen.title = ThreadNotification.replyTitle(
             entry: number, words: entry.words, result: wordsBeforeQuestions(in: entry).map { String($0.suffix(200)) })
+        let pickedInput = questionInput.removeValue(forKey: number)
         ask(
-            QuestionReply.words(picks, to: askedQuestions(in: entry)), screen: screen, key: nextReplyKey(to: number))
+            QuestionReply.words(picks, to: askedQuestions(in: entry)), screen: screen,
+            input: pickedInput, key: nextReplyKey(to: number))
         return delivery
     }
 
@@ -1375,7 +1387,8 @@ public final class LifeThread {
 
     /// Submit words or files and preserve the screen for retries.
     @discardableResult public func ask(
-        _ text: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false, matter: String? = nil,
+        _ text: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false,
+        input: MainSessionRequest.Input? = nil, matter: String? = nil,
         continues: Int? = nil, wakeStart: Date? = nil, speechStart: Date? = nil, closed: Bool = false,
         at: Date? = nil, key: String? = nil, tapped: ThreadNotification.TappedAnswer? = nil
     ) -> UUID? {
@@ -1387,7 +1400,8 @@ public final class LifeThread {
         let entry = ThreadEntry(
             id: UUID(), at: at ?? now(), timeZone: TimeZone.current.identifier, words: text,
             files: files.isEmpty ? nil : files,
-            key: key ?? UUID().uuidString, phase: .sending, tap: tap ? true : nil, matter: matter, continues: continues,
+            key: key ?? UUID().uuidString, phase: .sending, tap: tap ? true : nil,
+            input: wakeStart == nil && !tap ? input : nil, matter: matter, continues: continues,
             wakeStart: wakeStart, speechStart: speechStart, closed: closed ? true : nil, screen: screen,
             answersQuestionsOf: answered, tapped: tapped)
         promptSuggestion = nil
@@ -1503,13 +1517,15 @@ public final class LifeThread {
 
     /// Ask about the open item or matter.
     @discardableResult public func tell(
-        about ref: String, titled title: String, matter: String? = nil, _ words: String, files: [ThreadFile] = []
+        about ref: String, titled title: String, matter: String? = nil, _ words: String, files: [ThreadFile] = [],
+        input: MainSessionRequest.Input? = nil
     ) -> UUID? {
         let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
         let said = matter != nil ? words : words.isEmpty ? "About \(title)" : "About \(title): \(words)"
         guard !words.isEmpty || !files.isEmpty else { return nil }
         return ask(
-            said, files: files, screen: MainSessionScreen(open: ref, tab: "thread", title: title), matter: matter)
+            said, files: files, screen: MainSessionScreen(open: ref, tab: "thread", title: title),
+            input: input, matter: matter)
     }
 
     /// A change on his phone (a permission, a screen opened), kept for his next words: one per key, the latest.
@@ -1940,7 +1956,8 @@ public final class LifeThread {
         do {
             let text = try await api.askLife(
                 .ask(
-                    e.words, files: e.files ?? [], screen: e.screen ?? screen, tap: e.tap == true, wroteAt: e.at,
+                    e.words, files: e.files ?? [], screen: e.screen ?? screen, tap: e.tap == true,
+                    input: e.input, wroteAt: e.at,
                     phoneChanges: sent, matter: e.matter, continues: e.continues, wakeStart: e.wakeStart,
                     speechStart: e.speechStart, closed: e.closed == true,
                     fromNotification: e.isFromNotification),

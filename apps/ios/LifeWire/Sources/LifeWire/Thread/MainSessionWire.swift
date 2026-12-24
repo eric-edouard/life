@@ -90,6 +90,10 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
         public let entry: Int
         public let with: String
     }
+    /// How he entered his words in Ask Life's composer (omitted when unknown or from another surface).
+    public enum Input: String, Codable, Sendable, Equatable {
+        case typed, dictated
+    }
     /// The version of Life's blocks this phone draws (`BLOCK_KINDS` in `AnswerBlocks.swift`).
     public var catalog: Int?
     /// That wake's request ended for good because he turned to something else: its message card waits for his Send.
@@ -101,6 +105,8 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     /// His tap in a notification on an answer to Life's question: nobody watches the chat, so its ending owes his phone
     /// a push, and a question that no longer waits refuses it.
     public var fromNotification: Bool?
+    /// How he entered his words in Ask Life's composer (`typed` or `dictated`).
+    public var input: Input?
     /// The matter his words are in the conversation of: told by code to its worker, no main session turn.
     public var matter: String?
     /// He opened the app on the thread, alone: Life may put its first message there.
@@ -132,7 +138,8 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     }
 
     public static func ask(
-        _ words: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false, wroteAt: Date,
+        _ words: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false,
+        input: Input? = nil, wroteAt: Date,
         phoneChanges: [PhoneChange] = [],
         matter: String? = nil, continues: Int? = nil, wakeStart: Date? = nil, speechStart: Date? = nil,
         closed: Bool = false, fromNotification: Bool = false
@@ -140,7 +147,9 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
         Self(
             catalog: LifeBlock.catalog, closed: wakeStart != nil && closed ? true : nil, continues: continues,
             files: files.isEmpty ? nil : files.map { File(id: $0.id, name: $0.name, type: $0.type) },
-            fromNotification: fromNotification ? true : nil, matter: matter,
+            fromNotification: fromNotification ? true : nil,
+            input: wakeStart == nil && !tap && !words.isEmpty ? input : nil,
+            matter: matter,
             phoneChanges: phoneChanges.isEmpty ? nil : phoneChanges,
             screen: screen,
             tap: tap ? true : nil,

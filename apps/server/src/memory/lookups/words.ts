@@ -1,5 +1,5 @@
 import { sliceWellFormedOf } from "../../core/clip-words";
-import { DAY } from "../../core/clock";
+import { abortableWait, DAY, realTime } from "../../core/clock";
 import { newestDays } from "../../core/lists";
 import { redact } from "../../core/redact";
 import type { SourceEvent } from "../../records/source";
@@ -77,9 +77,18 @@ const PAGE_CHARS = 50_000;
 /** A fetch by turn ref opens this many turns before it: what led up to his words. */
 const LEAD = 5;
 
+/** Default poll interval while waiting for a live recording's transcript (`waitSeconds`). */
+const TRANSCRIPT_POLL_MS = 2000;
+
 export interface FetchOptions extends Within {
+  /** Override poll interval in ms (tests only). */
+  pollMs?: number;
+  /** Caller abort signal: cancels an in-flight `waitSeconds` poll immediately. */
+  signal?: AbortSignal;
   /** Show who Life names an unnamed voice, and its guesses: for a person's or an agent's read, never one a model's stored prose is made from. */
   withLifeNames?: boolean;
+  /** Wait up to this many seconds for a live recording's in-progress transcript to advance or finish. */
+  waitSeconds?: number;
   spokenEvidence?: (
     conversation: string,
     refs: readonly string[]
@@ -244,7 +253,7 @@ export async function readFetch(
   const span = isCut ? spanOf(within, unit) : null;
   const head = headOf(id, unit, span);
   const read = isVoice
-    ? await spokenPage(
+    ? await spokenPageWithWait(
         id,
         unit,
         span,
@@ -252,9 +261,12 @@ export async function readFetch(
         limit,
         people,
         open,
-        within.withLifeNames ?? false
+        within
       )
     : await writtenPage(unit, fromTurn, limit, people);
+  if (read === "hidden") {
+    return asData([`(${hiddenRecordWordsOf(id)})`]);
+  }
   if (!read) {
     return asData([
       head,
@@ -265,7 +277,7 @@ export async function readFetch(
     return asData([
       head,
       "pending" in read && read.pending === true
-        ? "(transcript pending: this recording is still being transcribed)"
+        ? "(transcript pending: this recording is still being transcribed; pass waitSeconds on fetch to wait for it)"
         : "(nothing found)",
     ]);
   }
@@ -283,11 +295,13 @@ export async function readFetch(
       // A diagnostic read must never cost the caller the transcript.
     }
   }
-  return pageOf(
-    { ...read, head, id: moreOf(id, span), note: wholeNoteOf(unit) },
-    fromTurn,
-    limit
-  );
+  const pendingNote =
+    "pending" in read && read.pending === true
+      ? "(transcript still in progress: newer speech may still be transcribing; pass waitSeconds on fetch to wait for it)"
+      : undefined;
+  const note =
+    [wholeNoteOf(unit), pendingNote].filter(Boolean).join("\n") || undefined;
+  return pageOf({ ...read, head, id: moreOf(id, span), note }, fromTurn, limit);
 }
 
 /** Where an imported unit's whole conversation is. */
@@ -384,23 +398,28 @@ async function spokenPage(
   withLifeNames: boolean
 ) {
   if (!listening()) {
-    return { lines: [], total: 0 };
+    return { lines: [], pending: false, total: 0, unavailable: false };
   }
   const names = voiceNames(people.truth);
   const key = unit?.key ?? id;
   const deletions = deletionsNow();
   if (!unit && isGone(key, deletions)) {
-    return { lines: [], pending: false, total: 0 };
+    return { lines: [], pending: false, total: 0, unavailable: false };
   }
   const read =
     span && isEmptySpan(span)
-      ? { pending: false, turns: [] as ReturnType<typeof turnsBetween> }
+      ? {
+          pending: false,
+          turns: [] as ReturnType<typeof turnsBetween>,
+          unavailable: false,
+        }
       : await withCaughtUpStore((store) => {
           const meta = unit ? null : conversationMetaOf(store, key);
           if (meta !== null && !meta.isLive) {
             return {
               pending: false,
               turns: [] as ReturnType<typeof turnsBetween>,
+              unavailable: false,
             };
           }
           const turns = span
@@ -419,16 +438,16 @@ async function spokenPage(
                 unit
               );
           const pending =
-            turns.length === 0 &&
             meta !== null &&
             meta.isLive &&
             (meta.state === "uploaded" || meta.state === "transcribing");
-          return { pending, turns };
+          return { pending, turns, unavailable: false };
         }, open).catch(() => ({
           pending: false,
           turns: [] as ReturnType<typeof turnsBetween>,
+          unavailable: true,
         }));
-  const { pending, turns } = read;
+  const { pending, turns, unavailable } = read;
   const shown = turns.slice(from, from + limit);
   const said = await transcripts(shown, { withTiming: span !== null });
   if (span) {
@@ -445,7 +464,81 @@ async function spokenPage(
   );
   return !span && shown.length > 0 && lines.length === 0
     ? null
-    : { lines, pending, total: turns.length };
+    : { lines, pending, total: turns.length, unavailable };
+}
+
+/**
+ * Reads a voice page, optionally waiting up to `within.waitSeconds` while a live recording is still transcribing.
+ * Re-checks visibility (`isSourceHidden`, `listening`, `deletionsNow`) on every poll and before returning; transient
+ * catch-up failures (`unavailable`) do not prematurely end the wait.
+ */
+async function spokenPageWithWait(
+  id: string,
+  unit: Unit | undefined,
+  span: Within | null,
+  from: number,
+  limit: number,
+  people: People,
+  open: typeof openStore,
+  within: FetchOptions
+) {
+  const withLifeNames = within.withLifeNames ?? false;
+  let read = await spokenPage(
+    id,
+    unit,
+    span,
+    from,
+    limit,
+    people,
+    open,
+    withLifeNames
+  );
+  const waitSeconds = within.waitSeconds;
+  if (
+    waitSeconds === undefined ||
+    waitSeconds <= 0 ||
+    read === null ||
+    !(read.pending || read.unavailable)
+  ) {
+    return read;
+  }
+  const initialTotal = read.total;
+  const deadline = realTime() + waitSeconds * 1000;
+  const pollMs = within.pollMs ?? TRANSCRIPT_POLL_MS;
+  while (realTime() < deadline && within.signal?.aborted !== true) {
+    await abortableWait(Math.min(pollMs, deadline - realTime()), within.signal);
+    if (within.signal?.aborted === true) {
+      break;
+    }
+    if (isSourceHidden("voice")) {
+      return "hidden" as const;
+    }
+    const next = await spokenPage(
+      id,
+      unit,
+      span,
+      from,
+      limit,
+      people,
+      open,
+      withLifeNames
+    );
+    if (next === null) {
+      return null;
+    }
+    read = next;
+    if (!next.unavailable && (!next.pending || next.total > initialTotal)) {
+      break;
+    }
+  }
+  if (isSourceHidden("voice")) {
+    return "hidden" as const;
+  }
+  const key = unit?.key ?? id;
+  if (!listening() || (!unit && isGone(key, deletionsNow()))) {
+    return { lines: [], pending: false, total: 0, unavailable: false };
+  }
+  return read;
 }
 
 const readSafeTitleBefore = (

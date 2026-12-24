@@ -26,8 +26,10 @@ import {
 import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import { apply } from "../../voice-server/voice-server-feed";
 import { openStore, storeFiles } from "../../voice-server/voice-store";
+import { MainSessionAsk } from "../../wire/main-session-wire";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { seeding } from "../test-support/test-agent-service";
+import { stepOf } from "./main-session-lines";
 import { messageOf, steeredOf } from "./main-session-prompt";
 import { react, recordTold } from "./thread-entries";
 
@@ -609,5 +611,118 @@ test("what became of cards since his last ask reaches his next one as one compac
     );
   } finally {
     cards.mockRestore();
+  }
+});
+
+test("wordsLineOf distinguishes dictated, typed, tapped and untagged Ask Life asks, and MainSessionAsk validates input", () => {
+  const db = openAgentServiceStore(
+    join(mkdtempSync(join(tmpdir(), "life-input-mode-")), "d.sqlite")
+  );
+  const dictated = messageOf(db, {
+    input: "dictated",
+    words: "Tell her I'm talking with brand",
+  }).text;
+  expect(dictated).toContain(
+    "His words, dictated in Ask Life (speech-to-text: names or short words may be misheard):"
+  );
+  const typed = messageOf(db, {
+    input: "typed",
+    words: "Tell her I'm talking with Bram",
+  }).text;
+  expect(typed).toContain("His words, typed in Ask Life:");
+  expect(typed).not.toContain("speech-to-text");
+  const tapped = messageOf(db, { tap: true, words: "Shorter" }).text;
+  expect(tapped).toContain("His tap in Ask Life:");
+  const untagged = messageOf(db, { words: "Hello" }).text;
+  expect(untagged).toContain("His words, through Ask Life:");
+  expect(untagged).not.toContain("typed in Ask Life");
+
+  expect(
+    MainSessionAsk.safeParse({ input: "dictated", words: "Hi" }).success
+  ).toBe(true);
+  expect(
+    MainSessionAsk.safeParse({ input: "typed", words: "Hi" }).success
+  ).toBe(true);
+  expect(MainSessionAsk.safeParse({ input: "dictated" }).success).toBe(false);
+  expect(
+    MainSessionAsk.safeParse({
+      input: "dictated",
+      key: "k1",
+      siri: true,
+      words: "Hi",
+    }).success
+  ).toBe(false);
+  expect(
+    MainSessionAsk.safeParse({ input: "typed", tap: true, words: "Hi" }).success
+  ).toBe(false);
+  expect(
+    MainSessionAsk.safeParse({
+      input: "dictated",
+      wakeStart: "2026-12-24T10:00:00.000Z",
+      words: "Hi",
+    }).success
+  ).toBe(false);
+});
+
+test("stepOf shows waiting for audio transcription when fetch carries waitSeconds, and non-wake asks note recent pending recordings", () => {
+  expect(stepOf("fetch", { id: "conv-1", waitSeconds: 60 })).toEqual({
+    kind: "step",
+    verb: "Waiting",
+    what: "for the audio to finish transcribing",
+  });
+  expect(stepOf("fetch", { id: "conv-1" })).toEqual({
+    kind: "step",
+    verb: "Opening",
+    what: "the conversation",
+  });
+
+  const db = openAgentServiceStore(
+    join(mkdtempSync(join(tmpdir(), "life-pending-rec-")), "d.sqlite")
+  );
+  const prevSettings = settings();
+  const { cursor, file } = storeFiles();
+  rmSync(file, { force: true });
+  rmSync(cursor, { force: true });
+  const server = voiceServer({});
+  setSystemTime(new Date("2026-12-24T10:15:30.000Z"));
+  setSettings({ memory: null, sources: [...prevSettings.sources, "voice"] });
+  try {
+    const store = openStore();
+    voiceDbOf(store).run("update feed_state set refolding = 0 where id = 1");
+    apply(
+      store,
+      pageFixture({
+        conversations: [
+          conversation("conv-call", {
+            endAt: "2026-12-24T10:15:00.000Z",
+            startAt: "2026-12-24T10:10:00.000Z",
+            state: "transcribing",
+          }),
+        ],
+      })
+    );
+    store.close();
+    const prompt = messageOf(db, {
+      input: "dictated",
+      words: "Add that appointment",
+    }).text;
+    expect(prompt).toContain("`conv-call`");
+    expect(prompt).toContain("waitSeconds");
+
+    setSettings({ memory: { hiddenSources: ["voice"] } });
+    const hiddenPrompt = messageOf(db, {
+      input: "dictated",
+      words: "Add that appointment",
+    }).text;
+    expect(hiddenPrompt).not.toContain("conv-call");
+  } finally {
+    setSystemTime();
+    server.close();
+    setSettings({
+      memory: prevSettings.memory ?? null,
+      sources: prevSettings.sources,
+    });
+    rmSync(file, { force: true });
+    rmSync(cursor, { force: true });
   }
 });

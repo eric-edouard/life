@@ -804,13 +804,18 @@ func wireEntry(
     func wire(_ request: MainSessionRequest) throws -> [String: Any] {
         try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any])
     }
-    let tapped = try wire(.ask("Warmer", screen: screen, tap: true, wroteAt: Date()))
+    let tapped = try wire(.ask("Warmer", screen: screen, tap: true, input: .dictated, wroteAt: Date()))
+    let dictated = try wire(.ask("Call Bram", screen: screen, input: .dictated, wroteAt: Date()))
     let typed = try wire(
         .ask(
-            "Make it shorter", screen: screen, wroteAt: Date(timeIntervalSince1970: 0),
+            "Make it shorter", screen: screen, input: .typed, wroteAt: Date(timeIntervalSince1970: 0),
             phoneChanges: [PhoneChange(at: Date(timeIntervalSince1970: 0), key: .location, value: .off)]))
-    #expect(tapped["tap"] as? Bool == true && tapped["words"] as? String == "Warmer")
-    #expect(typed["tap"] == nil && typed["words"] as? String == "Make it shorter")
+    let untagged = try wire(.ask("Plain", screen: screen, wroteAt: Date()))
+    #expect(tapped["tap"] as? Bool == true && tapped["words"] as? String == "Warmer" && tapped["input"] == nil)
+    #expect(dictated["input"] as? String == "dictated" && dictated["tap"] == nil)
+    #expect(
+        typed["tap"] == nil && typed["input"] as? String == "typed" && typed["words"] as? String == "Make it shorter")
+    #expect(untagged["input"] == nil)
     #expect((tapped["screen"] as? [String: Any])?["open"] as? String == "dec_1")
     #expect((typed["screen"] as? [String: Any])?["open"] as? String == "dec_1")
     // When he wrote, and what changed on his phone, as the server's `MainSessionAsk` reads them; none: no field.
