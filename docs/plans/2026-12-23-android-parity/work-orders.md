@@ -15,7 +15,7 @@ Only the coordinator edits this table.
 
 | Order | Title | After | Risk | State |
 | --- | --- | --- | --- | --- |
-| F1 | One green main, true rows, short notes | | | building |
+| F1 | One green main, true rows, short notes | | | done |
 | F2 | A day on a real phone | F1 | device | todo |
 | F3 | Drafts: two honest endings | #5131 | strict | todo |
 | M1 | Photos, videos, GIFs and stickers in a chat | F1 | | todo |
@@ -40,7 +40,7 @@ Only the coordinator edits this table.
 | T8 | Loose ends of links, field and offline reading | T7 M8 | | todo |
 | S2 | Settings: what its pages still lack | #5097 | | todo |
 | S1 | Setup as the iPhone has it now | the iPhone's setup settles | | waits |
-| P1 | Push through Google | #5127 | strict, device | todo |
+| P1 | Push through Google | #5127 | strict, device | landed; one real push is in F2 |
 | P2 | Notifications that show everything | #5049 #5056 | strict | todo |
 | P3 | The live notification | V5b, P1 for a closed app | strict, device | todo |
 | P4 | Life on the home screen, tile and shortcuts | F1 | | todo |
@@ -177,7 +177,7 @@ its digest matches the server's byte for byte: port the server's own test. An ed
 **Must hold:** what is shown is what is sent. While a bubble is being translated, Send is off. A result for words changed since is dropped.
 
 ### M8. Chat info, reconnect, offline list
-**Outcome:** chat info with people and marks; a network that can't send offers Reconnect; the list opens at launch from its last read. Rows A193 A205 A211 A212 A214 A215 A217 A235 A268 A269 B157 B239.
+**Outcome:** chat info with people and marks; a network that can't send offers Reconnect; the list opens at launch from its last read. Rows A193 A198 A205 A207 A211 A212 A214 A215 A217 A235 A268 A269 B157 B239.
 **Must hold:** keeping the chat list on disk needs a line in `SECURITY.md`: propose its text first. It goes with the pairing, stays out of backups, and holds no messages.
 
 ## The thread, cards, matters and people
@@ -234,7 +234,7 @@ A link opens once, only after a real tap, only `life:` and only one the server l
 **Check first** whether the iPhone has the DNS leak too, and file it.
 
 ### T5. Editing a draft by hand
-**Outcome:** tap a bubble, change the words, Done saves and sends nothing, ✕ restores. The same draft on its card, its matter and its chat. Rows A155 A161 A162 A166 to A172 A263. Suite `BubbleCardsTests` (18) belongs here.
+**Outcome:** tap a bubble, change the words, Done saves and sends nothing, ✕ restores. The same draft on its card, its matter and its chat. Rows A154 A155 A161 to A163 A166 to A172 A263. Suite `BubbleCardsTests` (18) belongs here.
 **Look:** `LifeUI/{DraftView,DraftBubble}.swift`, `K/LifeThreadState/Thread/{ThreadRequests,MatterHoldLease}.swift`.
 **Must hold:** editing holds the matter, so Life doesn't redraft under the owner's hands, and every way out gives it back: Done, ✕, back, leaving the app, a new pairing, the app killed. One take and one hand-back at a time per matter.
 A new version from Life while editing never replaces the words being typed.
@@ -270,7 +270,7 @@ A new version from Life while editing never replaces the words being typed.
 
 ### P1. Push through Google
 **Decided:** the owner said yes on 24 December. Google sees ids, and the phone's address, model, Android version and an installation id, never words.
-#5127 holds the phone's half: rebase, one hosted build, strict re-check, land. Then the repository variable and `docs/releasing.md` step 5, and one real push on a real phone.
+#5127 landed, the repository variable is set and the relay runs the new sender. Left: one real push on a real phone.
 **Must hold:** a token is dropped only when Google says it is gone. Two phones each keep theirs. With Google's services missing, the app says what still works.
 
 ### P2. Notifications that show everything
