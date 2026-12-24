@@ -203,8 +203,8 @@ export function extraDesignDecisionChecksOf({
       const rootView = app("Root/RootView");
       const phoneControls = app("Root/PhoneControls");
       // Two buttons, never merged, and each page grows out of its own in the native bar (the owner, 23 Dec 2026).
-      expect(rootView).toContain(
-        ".modifier(PhoneControls(scope: Self.lifeScope, isRailOnly: isSessionPillExpanded, centerY: $settingsCenterY))"
+      expect(rootView).toMatch(
+        /\.modifier\(\s*PhoneControls\(scope: Self\.lifeScope, isRailOnly: isSessionPillExpanded, centerY: \$settingsCenterY\)\s*\)/
       );
       expect(phoneControls).toContain(
         ".matchedTransitionSource(id: SettingsButton.zoomID(scope), in: zoom)"
