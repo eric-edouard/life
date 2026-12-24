@@ -81,7 +81,7 @@ class Discards(private val answers: Answers, private val scope: CoroutineScope, 
         asked.value = emptyMap()
     }
 
-    private fun end(ref: String) {
+    fun end(ref: String) {
         val one = waiting.value[ref]?.takeUnless { it.isLeaving } ?: return
         one.isLeaving = true
         scope.launch { give(one) }

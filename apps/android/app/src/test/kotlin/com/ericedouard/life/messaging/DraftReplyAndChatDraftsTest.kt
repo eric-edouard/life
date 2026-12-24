@@ -1,0 +1,461 @@
+package com.ericedouard.life.messaging
+
+import com.ericedouard.life.answers.ActionFailure
+import com.ericedouard.life.answers.ActionProof
+import com.ericedouard.life.answers.ActionState
+import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.AnswerResult
+import com.ericedouard.life.answers.ChatAnswer
+import com.ericedouard.life.answers.ChatAnswerEnd
+import com.ericedouard.life.answers.Draft
+import com.ericedouard.life.answers.DraftBarState
+import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.answers.UnsureSend
+import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
+import com.ericedouard.life.connector.AskedFrom
+import com.ericedouard.life.connector.ChatMessage
+import com.ericedouard.life.connector.ChatPageDraft
+import com.ericedouard.life.connector.Handed
+import com.ericedouard.life.connector.ListedNetwork
+import com.ericedouard.life.thread.LiveAnswer
+import com.ericedouard.life.thread.ThreadEntry
+import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Pure JVM tests covering all 25 rules of M6a (M3c draft UI wiring + Draft a reply + ChatSends "Life's drafts on this page"). */
+class DraftReplyAndChatDraftsTest {
+    private val wa = ChatRef("whatsapp", "5550001@s.whatsapp.net")
+    private val tg = ChatRef("telegram", "42")
+    private val t0 = Instant.parse("2026-12-24T12:00:00Z")
+
+    private fun msg(id: String = "msg:whatsapp|1", chat: ChatRef = wa, fromMe: Boolean = false) =
+        ChatMessage(id = id, chat = chat.description, at = t0, fromMe = fromMe, text = "hi")
+
+    private fun sendOpt(id: String = "send") = RequestForOwner.Option(id = id, label = "Send", outgoing = true)
+    private fun discardOpt(id: String = "discard") = RequestForOwner.Option(id = id, label = "Discard", discards = true, role = RequestForOwner.Option.Role.DISCARD)
+
+    private fun draft(
+        ref: String = "dec_1",
+        version: String = "v1",
+        text: String = "Sounds good",
+        channel: String? = "whatsapp",
+        from: String? = null,
+        fields: Set<String> = setOf("channel", "to", "text"),
+        options: List<RequestForOwner.Option> = listOf(sendOpt(), discardOpt()),
+        wroteSince: RequestForOwner.WroteSince? = null,
+        revision: RequestForOwner.Revision? = null,
+        handEditedAt: String? = null,
+        bubblesByOwner: List<Int> = emptyList(),
+        isRecipientGuessed: Boolean = false,
+        isRevisable: Boolean = true,
+        edits: List<String> = listOf("Shorter", "Warmer"),
+        files: List<Draft.File> = emptyList(),
+    ) = ChatPageDraft(
+        requestForOwner = ref,
+        cardVersion = version,
+        draft = Draft(
+            to = "Pat Sample",
+            channel = channel,
+            from = from,
+            text = text,
+            files = files,
+            fields = fields,
+        ),
+        options = options,
+        wroteSince = wroteSince,
+        revision = revision,
+        handEditedAt = handEditedAt,
+        bubblesByOwner = bubblesByOwner,
+        isRecipientGuessed = isRecipientGuessed,
+        isRevisable = isRevisable,
+        edits = edits,
+    )
+
+    private fun entry(
+        id: String = "e1",
+        phase: ThreadEntry.Phase = ThreadEntry.Phase.Sending,
+        words: String = DraftReplyAsk.WORDS,
+        screen: AskedFrom? = DraftReplyAsk.screen(wa),
+        key: String = "key-$id",
+        handed: List<Handed> = emptyList(),
+        why: String? = null,
+    ) = ThreadEntry(
+        id = id,
+        at = t0,
+        phase = phase,
+        words = words,
+        key = key,
+        screen = screen,
+        handed = handed,
+        why = why,
+    )
+
+    private class FakeDoor(var onAnswer: suspend (ChatAnswer, Boolean) -> ChatAnswerEnd = { _, _ -> ChatAnswerEnd.OutOfReach }) : ChatSendDoor {
+        override suspend fun askAndSend(
+            card: OwnerComposedMessage,
+            isReachable: () -> Boolean,
+            sameSecond: () -> List<String>,
+            asked: (ref: String, cardVersion: String) -> Unit,
+        ): ChatAnswerEnd = ChatAnswerEnd.OutOfReach
+
+        override suspend fun answerCard(ref: String, cardVersion: String, isReachable: () -> Boolean): ChatAnswerEnd =
+            ChatAnswerEnd.OutOfReach
+
+        override suspend fun answerDraft(answer: ChatAnswer, isReachable: () -> Boolean): ChatAnswerEnd =
+            onAnswer(answer, isReachable())
+    }
+
+    // --- Part B: DraftReplyAsk ---
+
+    @Test fun draftReplyAskConstantsAndScreen() {
+        assertEquals("Draft a reply", DraftReplyAsk.WORDS)
+        assertEquals("messaging", DraftReplyAsk.TAB)
+        assertEquals(AskedFrom(open = wa.description, tab = "messaging"), DraftReplyAsk.screen(wa))
+    }
+
+    @Test fun draftReplyAskChatRefGuards() {
+        val target = ChatPageTarget.Person("person:pat_sample")
+        assertEquals(wa, DraftReplyAsk.chatRef(target, newest = msg(chat = wa), hasLater = false, hasDraft = false, hasOutgoing = false))
+        assertEquals(tg, DraftReplyAsk.chatRef(ChatPageTarget.Chat(tg), newest = msg(chat = wa), hasLater = false, hasDraft = false, hasOutgoing = false))
+        assertNull(DraftReplyAsk.chatRef(target, newest = null, hasLater = false, hasDraft = false, hasOutgoing = false))
+        assertNull(DraftReplyAsk.chatRef(target, newest = msg(), hasLater = true, hasDraft = false, hasOutgoing = false))
+        assertNull(DraftReplyAsk.chatRef(target, newest = msg(), hasLater = false, hasDraft = true, hasOutgoing = false))
+        assertNull(DraftReplyAsk.chatRef(target, newest = msg(), hasLater = false, hasDraft = false, hasOutgoing = true))
+    }
+
+    // --- Part B: DraftReply pure state ---
+
+    @Test fun findEntryFollowsDraftAskIdElseLastMatchingUnderWayNotEnded() {
+        val matching = entry(id = "e1", phase = ThreadEntry.Phase.Sending)
+        val ended = entry(id = "e2", phase = ThreadEntry.Phase.Sending)
+        val otherChat = entry(id = "e3", phase = ThreadEntry.Phase.Sending, screen = DraftReplyAsk.screen(tg))
+        val otherWords = entry(id = "e4", phase = ThreadEntry.Phase.Sending, words = "Hi")
+        val handedRunning = entry(id = "e5", phase = ThreadEntry.Phase.Answered, handed = listOf(Handed(running = true)))
+
+        assertEquals("e2", DraftReply.findEntry(listOf(matching, ended), "e2", ChatPageTarget.Chat(wa), msg(), emptySet())?.id)
+        assertEquals("e5", DraftReply.findEntry(listOf(matching, ended, otherChat, otherWords, handedRunning), null, ChatPageTarget.Chat(wa), msg(), setOf("e2"))?.id)
+        assertNull(DraftReply.findEntry(listOf(matching, otherChat, otherWords), null, ChatPageTarget.Chat(wa), msg(), setOf("e1")))
+    }
+
+    @Test fun stepOfNeverSaysSending() {
+        assertEquals("Waiting for your computer…", DraftReply.stepOf(entry(phase = ThreadEntry.Phase.Waiting), live = null))
+        assertEquals("Thinking…", DraftReply.stepOf(entry(phase = ThreadEntry.Phase.Sending), live = null))
+        assertEquals("Thinking…", DraftReply.stepOf(entry(phase = ThreadEntry.Phase.Sending), live = LiveAnswer()))
+        assertEquals("Offline", DraftReply.stepOf(entry(phase = ThreadEntry.Phase.Sending), live = LiveAnswer(), isOffline = true))
+    }
+
+    @Test fun writingIsNullWhenNotDraftingAndUsesAskSlotId() {
+        val sending = entry(id = "ask-42", phase = ThreadEntry.Phase.Sending)
+        val writing = DraftReply.writing(sending, ChatPageTarget.Chat(wa), msg(), live = null)
+        assertEquals("ask-ask-42", writing?.id)
+        assertEquals("whatsapp", writing?.channel)
+        assertEquals("Thinking…", writing?.step)
+
+        val answered = entry(id = "ask-42", phase = ThreadEntry.Phase.Answered)
+        assertTrue(DraftReply.isLanding(answered))
+        assertTrue(DraftReply.isDrafting(answered))
+        assertNotNull(DraftReply.writing(answered, ChatPageTarget.Chat(wa), msg(), live = null))
+
+        val failed = entry(id = "ask-42", phase = ThreadEntry.Phase.Failed, why = "Agent off")
+        assertFalse(DraftReply.isDrafting(failed))
+        assertNull(DraftReply.writing(failed, ChatPageTarget.Chat(wa), msg(), live = null))
+        assertEquals("Agent off", DraftReply.failure(failed))
+    }
+
+    @Test fun stopActionMatchesWaitingFirstOrBehindAnother() {
+        val w = entry(id = "w", phase = ThreadEntry.Phase.Waiting)
+        val s1 = entry(id = "s1", phase = ThreadEntry.Phase.Sending, key = "k1")
+        val s2 = entry(id = "s2", phase = ThreadEntry.Phase.Sending, key = "k2")
+        val done = entry(id = "d", phase = ThreadEntry.Phase.Answered)
+        assertEquals(DraftReply.StopAction.DropWaiting("w"), DraftReply.stopAction(listOf(w, s1, s2), w))
+        assertEquals(DraftReply.StopAction.StopFirst, DraftReply.stopAction(listOf(s1, s2), s1))
+        assertEquals(DraftReply.StopAction.StopByKey("k2"), DraftReply.stopAction(listOf(s1, s2), s2))
+        assertEquals(DraftReply.StopAction.Nothing, DraftReply.stopAction(listOf(done), done))
+    }
+
+    // --- Part B: ChatSends "Life's drafts on this page" ---
+
+    @Test fun firstReadIsBaselineNeverSweeps() {
+        val sends = ChatSends(FakeDoor())
+        val d = draft(ref = "dec_a", version = "v1")
+        sends.reads(listOf(d))
+        assertFalse(sends.isNew(d))
+        assertFalse(sends.takesSweep(d, listOf(d)))
+    }
+
+    @Test fun askBubbleSlotTransfersToArrivingDraftAndEndsAsk() {
+        val sends = ChatSends(FakeDoor())
+        sends.reads(emptyList())
+        sends.asked("e1")
+        assertEquals("e1", sends.draftAskID)
+
+        val arrived = draft(ref = "dec_a", version = "v1")
+        sends.reads(listOf(arrived))
+        assertEquals("ask-e1", sends.slot("dec_a", listOf(arrived)))
+        assertNull("matching ask should end once draft lands in its slot", sends.draftAskID)
+        assertTrue("e1" in sends.endedAsks)
+        assertTrue(sends.takesSweep(arrived, listOf(arrived)))
+        assertFalse("sweep happens only once", sends.takesSweep(arrived, listOf(arrived)))
+        assertEquals("ask-e1", sends.slot("dec_a", listOf(arrived)))
+    }
+
+    @Test fun draftLandingAfterStopIsThereNeverAnnouncedOrWaiting() {
+        val sends = ChatSends(FakeDoor())
+        sends.reads(emptyList())
+        sends.asked("e1")
+        sends.endAsk(isStopped = true)
+        assertTrue("e1" in sends.endedAsks)
+        assertNull(sends.draftAskID)
+
+        val late = draft(ref = "dec_late", version = "v1")
+        sends.reads(listOf(late))
+        assertTrue("dec_late" in sends.lateDrafts)
+        assertFalse(sends.isNew(late))
+        assertFalse(sends.takesSweep(late, listOf(late)))
+        assertFalse("late draft must not count as waiting", DraftReply.hasWaitingDraft(listOf(late), sends))
+    }
+
+    @Test fun newerIncomingMessageClearsStopSoLaterDraftCountsAsNew() {
+        val sends = ChatSends(FakeDoor())
+        sends.reads(emptyList())
+        assertFalse(sends.newestChanged("m1", isIncoming = true))
+        sends.asked("e1")
+        sends.endAsk(isStopped = true)
+
+        // Reopening with the same newest message ID must keep Stop suppression intact.
+        assertFalse(sends.newestChanged("m1", isIncoming = true))
+        val late = draft(ref = "dec_still_late", version = "v1")
+        sends.reads(listOf(late))
+        assertTrue("dec_still_late" in sends.lateDrafts)
+        assertFalse(sends.isNew(late))
+
+        // A genuinely newer incoming message clears Stop suppression.
+        assertTrue(sends.newestChanged("m2", isIncoming = true))
+        val after = draft(ref = "dec_after", version = "v1")
+        sends.reads(listOf(after))
+        assertFalse("dec_after" in sends.lateDrafts)
+        assertTrue(sends.isNew(after))
+        assertTrue(DraftReply.hasWaitingDraft(listOf(after), sends))
+    }
+
+    @Test fun genuinelyNewerMessageDetachesActiveDraftAsk() {
+        val sends = ChatSends(FakeDoor())
+        sends.newestChanged("m1", isIncoming = true)
+        sends.asked("e1")
+        assertEquals("e1", sends.draftAskID)
+
+        // Same newest ID keeps ask attached.
+        assertFalse(sends.newestChanged("m1", isIncoming = true))
+        assertEquals("e1", sends.draftAskID)
+
+        // Genuinely newer message ends and detaches the active ask.
+        assertTrue(sends.newestChanged("m2", isIncoming = true))
+        assertNull(sends.draftAskID)
+        assertTrue("e1" in sends.endedAsks)
+    }
+
+    @Test fun mailDraftBearingChannelUsesLifeOnlyReach() = runBlocking {
+        val checkedChannels = mutableListOf<String?>()
+        val door = FakeDoor { _, reachable ->
+            assertTrue(reachable)
+            ChatAnswerEnd.Answered("dec_mail", ActionState.Succeeded(ActionProof.Recorded))
+        }
+        val sends = ChatSends(
+            door = door,
+            isDraftReachable = { channel ->
+                checkedChannels += channel
+                channel == null
+            },
+        )
+        val mailWithChannel = draft(
+            ref = "dec_mail",
+            channel = "gmail",
+            from = "me@example.com",
+            fields = setOf("from", "to", "text", "channel"),
+        )
+        val end = sends.answerDraft(
+            ChatAnswer.Card(AnswerRequest("dec_mail", listOf("send"), "v1")),
+            ref = "dec_mail",
+            shown = mailWithChannel,
+            channel = null,
+        )
+        assertTrue(end is ChatAnswerEnd.Answered)
+        assertEquals(listOf<String?>(null), checkedChannels)
+    }
+
+    @Test fun changedDraftKeepsOriginalBubbleSlot() {
+        val sends = ChatSends(FakeDoor())
+        val original = draft(
+            ref = "dec_old",
+            version = "v1",
+            revision = RequestForOwner.Revision(at = "2026-12-24T12:00:00Z", words = "shorter", state = RequestForOwner.Revision.State.REDOING),
+        )
+        sends.reads(listOf(original))
+        assertEquals("dec_old", sends.slot("dec_old", listOf(original)))
+
+        // Life replaces old card with new card in the same bubble slot.
+        val replacement = draft(ref = "dec_new", version = "v1")
+        sends.reads(listOf(replacement))
+        assertEquals("dec_old", sends.slot("dec_new", listOf(replacement)))
+        assertTrue(sends.takesSweep(replacement, listOf(replacement)))
+        assertEquals("dec_old", sends.slot("dec_new", listOf(replacement)))
+    }
+
+    @Test fun stoppedChangeSuppressesReplacementDraftAsLate() {
+        val sends = ChatSends(FakeDoor())
+        val original = draft(
+            ref = "dec_old",
+            version = "v1",
+            revision = RequestForOwner.Revision(at = "2026-12-24T12:00:00Z", words = "shorter", state = RequestForOwner.Revision.State.REDOING),
+        )
+        sends.reads(listOf(original))
+        sends.stopChange("dec_old", "v1")
+        assertTrue(sends.isChangeStopped("dec_old", "v1"))
+
+        val replacement = draft(ref = "dec_new", version = "v1")
+        sends.reads(listOf(replacement))
+        assertTrue("dec_new" in sends.lateDrafts)
+        assertFalse(sends.isNew(replacement))
+    }
+
+    @Test fun handEditedDraftNeverSweepsAsNew() {
+        val sends = ChatSends(FakeDoor())
+        sends.reads(emptyList())
+        val mine = draft(ref = "dec_mine", version = "v2", handEditedAt = "2026-12-24T12:01:00Z")
+        sends.reads(listOf(mine))
+        assertFalse(sends.isNew(mine))
+        assertFalse(sends.takesSweep(mine, listOf(mine)))
+    }
+
+    // --- Part A: Discards, foot slots, reach, bar state ---
+
+    @Test fun openDraftsFiltersOnlyDiscardedMatchingVersion() {
+        val v1 = draft(ref = "dec_a", version = "v1")
+        val v2 = draft(ref = "dec_a", version = "v2")
+        val gone = mapOf("dec_a" to AnswerRequest("dec_a", listOf("discard"), cardVersion = "v1"))
+        assertTrue(DraftReply.openDrafts(listOf(v1), gone).isEmpty())
+        assertEquals(listOf(v2), DraftReply.openDrafts(listOf(v2), gone))
+    }
+
+    @Test fun draftFootSlotsPlacesGoneActiveFirstThenOpenThenWriting() = runBlocking {
+        val door = FakeDoor { _, _ ->
+            ChatAnswerEnd.Answered("dec_gone", ActionState.Succeeded(ActionProof.Recorded))
+        }
+        val sends = ChatSends(door)
+        // Hold an active draft send in memory by keeping door pending.
+        val deferred = CompletableDeferred<ChatAnswerEnd>()
+        val busyDoor = FakeDoor { _, _ -> deferred.await() }
+        val busySends = ChatSends(busyDoor)
+        val sentDraft = draft(ref = "dec_gone", version = "v1")
+        val openDraft = draft(ref = "dec_open", version = "v1")
+        val job = async(Dispatchers.Unconfined) {
+            busySends.answerDraft(ChatAnswer.Card(AnswerRequest("dec_gone", listOf("send"), "v1")), "dec_gone", shown = sentDraft)
+        }
+        val writing = DraftReply.Writing(id = "ask-9", channel = "whatsapp", step = "Thinking…")
+        val slots = draftFootSlots(listOf(openDraft), busySends, writing)
+        assertEquals(listOf("dec_gone", "dec_open", "ask-9"), slots.map { it.id })
+        assertNotNull(slots[0].active)
+        assertNull(slots[1].active)
+        assertNotNull(slots[2].writing)
+        deferred.complete(ChatAnswerEnd.OutOfReach)
+        job.await()
+        assertEquals(emptyList<DraftFootSlot>(), draftFootSlots(emptyList(), sends, null))
+    }
+
+    @Test fun whyNotSendRespectsLifeNetworkMailGuessRedraftAndUnshownFields() {
+        val waDown = listOf(ListedNetwork("whatsapp", "WhatsApp", state = "disconnected", why = "Phone link off"))
+        val waOk = listOf(ListedNetwork("whatsapp", "WhatsApp", state = "connected"))
+
+        assertEquals("Your computer is offline", draft().whyNotSend(DRAWN_DRAFT_FIELDS, true, true, waOk))
+        assertEquals("Phone link off.", draft().whyNotSend(DRAWN_DRAFT_FIELDS, false, true, waDown))
+        assertNull(draft().whyNotSend(DRAWN_DRAFT_FIELDS, false, true, waOk))
+        assertEquals(PAIR_AGAIN_TO_SEND, draft().whyNotSend(DRAWN_DRAFT_FIELDS, false, false, waOk))
+
+        // Mail checks Life reach alone (ignores WhatsApp / typed-code pairing).
+        val mail = draft(channel = null, from = "me@example.com", fields = setOf("from", "to", "text"))
+        assertNull(mail.whyNotSend(DRAWN_DRAFT_FIELDS, false, false, waDown))
+        assertEquals("Your computer is offline", mail.whyNotSend(DRAWN_DRAFT_FIELDS, true, true, waOk))
+
+        // Guessed recipient, redrafting, redoing, and unshown files block Send.
+        assertNotNull(draft(isRecipientGuessed = true).whyNotSend(DRAWN_DRAFT_FIELDS, false, true, waOk))
+        assertNotNull(draft(wroteSince = RequestForOwner.WroteSince("2026-12-24T12:00:00Z")).whyNotSend(DRAWN_DRAFT_FIELDS, false, true, waOk))
+        assertNotNull(draft(revision = RequestForOwner.Revision("2026-12-24T12:00:00Z", "shorter", RequestForOwner.Revision.State.REDOING)).whyNotSend(DRAWN_DRAFT_FIELDS, false, true, waOk))
+        val withFile = draft(files = listOf(Draft.File("a.pdf", 12)), fields = setOf("channel", "to", "text", "files"))
+        assertEquals("Review and send on iPhone or Mac", withFile.whyNotSend(DRAWN_DRAFT_FIELDS, false, true, waOk))
+    }
+
+    @Test fun chatDraftBarStateMayHaveGoneNeverOffersRetryAndHandEditKeepsNotSent() {
+        val sends = ChatSends(FakeDoor())
+        val d = draft()
+        val unsureFailure = ActionFailure("May have gone", isRetryAllowed = false, mayHaveHappened = true)
+        val unsureState = chatDraftBarState(
+            DraftFootSlot("dec_1", draft = d),
+            ActionState.Failed(unsureFailure),
+            tappedOption = "send",
+            sendOptionId = "send",
+            sends = sends,
+        )
+        assertEquals(DraftBarState.MayHaveGone, unsureState)
+        assertEquals(listOf(DraftBarState.Control.CHECK), unsureState.controls)
+
+        val handEdited = draft(
+            handEditedAt = "2026-12-24T12:00:00Z",
+            wroteSince = RequestForOwner.WroteSince("2026-12-24T12:01:00Z"),
+        )
+        val handEditedState = chatDraftBarState(
+            DraftFootSlot("dec_1", draft = handEdited),
+            ActionState.Failed(ActionFailure("Pat wrote since", isRetryAllowed = true, wrote = AnswerResult.Wrote(by = "Pat"))),
+            tappedOption = "send",
+            sendOptionId = "send",
+            sends = sends,
+        )
+        assertTrue(handEditedState is DraftBarState.NotSent)
+        assertTrue(DraftBarState.Control.TRY_AGAIN in handEditedState.controls)
+    }
+
+    @Test fun uncertainDraftStaysMayHaveGoneAfterStopHoldingAndReopen() {
+        val sends = ChatSends(FakeDoor())
+        val d = draft(ref = "dec_unsure", version = "v1")
+        // Simulate leaving the chat (stopHolding clears activeDrafts) and reopening with no local tapped state.
+        sends.stopHolding()
+        val unsureMap = mapOf("dec_unsure" to UnsureSend(cardVersion = "v1", isLifesWord = true))
+        val isUnsure = isDraftUnsure(d, ActionState.Idle, "dec_unsure", unsureMap)
+        assertTrue(isUnsure)
+        val reopenedState = chatDraftBarState(
+            DraftFootSlot("dec_unsure", draft = d, active = null),
+            ActionState.Idle,
+            tappedOption = null,
+            sendOptionId = "send",
+            sends = sends,
+            isUnsure = isUnsure,
+        )
+        assertEquals(DraftBarState.MayHaveGone, reopenedState)
+        assertEquals(listOf(DraftBarState.Control.CHECK), reopenedState.controls)
+
+        // A newer cardVersion is a different draft and is NOT blocked by the old version's uncertainty.
+        val newer = draft(ref = "dec_unsure", version = "v2")
+        assertFalse(isDraftUnsure(newer, ActionState.Idle, "dec_unsure", unsureMap))
+    }
+
+    @Test fun retriedAfterUsesRemainderCardWhenStoppedPartway() {
+        val base = AnswerRequest("dec_1", listOf("send"), cardVersion = "v1")
+        val partial = ActionState.Failed(
+            ActionFailure(
+                reason = "Stopped",
+                isRetryAllowed = true,
+                stopped = AnswerResult.Stopped(sent = 1, of = 2, remainder = "dec_rest", remainderCardVersion = "v2", why = "stopped"),
+            ),
+        )
+        assertEquals(AnswerRequest("dec_rest", listOf("send"), cardVersion = "v2"), base.retriedAfter(partial))
+        assertEquals(base, base.retriedAfter(ActionState.Idle))
+    }
+}

@@ -26,6 +26,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,11 +51,13 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.connector.AskRequest
 import com.ericedouard.life.connector.ChatMessage
 import com.ericedouard.life.connector.ChatRow
 import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MessageVersion
+import com.ericedouard.life.connector.askLife
 import com.ericedouard.life.connector.readMessageVersions
 import com.ericedouard.life.files.ChatFilePage
 import com.ericedouard.life.shell.READING_WIDTH
@@ -106,8 +109,35 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     var edited by remember { mutableStateOf<ChatMessage?>(null) }
     val shown by rememberUpdatedState(rows)
     val hasAsked by rememberUpdatedState(hasOpened)
+    val sends = remember(model.target) { app.chats.sends(model.target) }
+    val gone by app.discards.gone.collectAsState()
+    val answerStates by app.store.answers.states.collectAsState()
+    val unsureSends by app.store.answers.unsureSends.collectAsState()
+    val openDrafts = remember(model.drafts, gone) { DraftReply.openDrafts(model.drafts, gone) }
+    val pageTarget = remember(model.target) { model.target.toPageTarget() }
+    val newestMsg = model.messages.lastOrNull()
+    val activeEntry = pageTarget?.let { DraftReply.findEntry(app.thread.entries, sends.draftAskID, it, newestMsg, sends.endedAsks) }
+    val writing = pageTarget?.let { target ->
+        DraftReply.writing(activeEntry, target, newestMsg, activeEntry?.let { entry -> app.thread.live[entry.id] }, app.thread.isOffline)
+    }
+    val hasWaitingDraft = DraftReply.hasWaitingDraft(openDrafts, sends)
+    val showsFoot = sends.outgoing.isNotEmpty() || openDrafts.isNotEmpty() || sends.activeDrafts.isNotEmpty() || writing != null
     /** What stands under the newest message. */
-    val underRows by rememberUpdatedState(if (typing.isEmpty() && !model.isLaterMissing) 0 else 1)
+    val underRows by rememberUpdatedState((if (typing.isEmpty() && !model.isLaterMissing) 0 else 1) + (if (showsFoot) 1 else 0))
+
+    fun stopDraftAsk() {
+        val entry = activeEntry ?: return
+        if (sends.draftAskID == null) sends.asked(entry.id)
+        sends.endAsk(isStopped = true)
+        when (val action = DraftReply.stopAction(app.thread.entries, entry)) {
+            is DraftReply.StopAction.DropWaiting -> app.thread.drop(action.entryId)
+            DraftReply.StopAction.StopFirst -> app.thread.stop()
+            is DraftReply.StopAction.StopByKey -> app.store.scope.launch {
+                runCatching { app.store.api()?.askLife(AskRequest(stop = true), action.key) }
+            }
+            DraftReply.StopAction.Nothing -> {}
+        }
+    }
 
     LaunchedEffect(state) {
         snapshotFlow { state.isScrollInProgress }.collect { isMoving ->
@@ -119,10 +149,28 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     }
     // The pages between an older message and the newest are not news.
     LaunchedEffect(model) { snapshotFlow { model.hasLater }.drop(1).collect { if (!it && !isAtNewest) leftAt = shown.firstOrNull()?.message?.id } }
-    val sends = remember(model.target) { app.chats.sends(model.target) }
     LaunchedEffect(model.messages) { sends.shown(model.messages) }
+    LaunchedEffect(model.drafts, model.loadedAt != null) {
+        if (model.loadedAt != null) {
+            sends.reads(model.drafts)
+            sends.redrafted(model.drafts)
+        }
+    }
+    val latestEntry by rememberUpdatedState(activeEntry)
+    LaunchedEffect(newestMsg?.id) {
+        if (newestMsg != null) sends.newestChanged(newestMsg.id, isIncoming = !newestMsg.fromMe)
+        if (!DraftReply.isDrafting(latestEntry)) sends.endAsk()
+    }
+    LaunchedEffect(activeEntry?.id) {
+        if (sends.draftAskID == null && activeEntry != null) sends.asked(activeEntry.id)
+    }
+    LaunchedEffect(DraftReply.isLanding(activeEntry)) {
+        if (!DraftReply.isLanding(activeEntry)) return@LaunchedEffect
+        delay(DraftReply.LANDING_TIMEOUT_MILLIS)
+        sends.endAsk()
+    }
     // What comes at the foot pushes nothing by itself: the list holds the row it had.
-    LaunchedEffect(rows.first().message.id, typing.isEmpty(), sends.launched) { if (isAtNewest && jumpTo == null) state.scrollToItem(0) }
+    LaunchedEffect(rows.first().message.id, typing.isEmpty(), sends.launched, showsFoot) { if (isAtNewest && jumpTo == null) state.scrollToItem(0) }
     LaunchedEffect(state) {
         snapshotFlow { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) to state.layoutInfo.totalItemsCount }
             .collect { (last, count) -> if (count > 0 && last >= count - ROWS_AHEAD) scope.launch { model.readEarlier() } }
@@ -202,7 +250,20 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                 verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 val line = Modifier.widthIn(max = READING_WIDTH).fillMaxWidth().padding(horizontal = gutter)
-                if (sends.outgoing.isNotEmpty()) item("outgoing") { ChatPageSends(app, model, line.padding(top = 8.dp)) }
+                if (showsFoot) {
+                    item("outgoing") {
+                        ChatPageSends(
+                            app,
+                            model,
+                            openDrafts,
+                            writing,
+                            answerStates,
+                            unsureSends,
+                            onStopAsk = ::stopDraftAsk,
+                            modifier = line.padding(top = 8.dp),
+                        )
+                    }
+                }
                 if (typing.isNotEmpty()) item("typing") { TypingBubble(typing, line.padding(top = 10.dp)) }
                 if (model.isLaterMissing) item("later missing") { MissingPage("Newer messages couldn’t be read.", line) { scope.launch { model.readLater(isAsked = true) } } }
                 val newestMineId = newestOwnMessageId(model.messages)
@@ -246,9 +307,8 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
             val pill = waitingPill(
                 newMessagesCount = newCount,
                 reactionKey = model.reactionOutOfSight?.key,
-                // Enabled once M6/M3c renders drafts at the foot of ChatPageScreen.
-                hasDraft = false,
-                showsSends = false,
+                hasDraft = hasWaitingDraft,
+                showsSends = sends.outgoing.isNotEmpty() || sends.activeDrafts.isNotEmpty(),
                 isAtFoot = state.isAtFoot,
                 isAtNewest = isAtNewest,
                 isHeadedToFoot = false,
