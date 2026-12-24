@@ -6,7 +6,7 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,20 +19,20 @@ import com.ericedouard.life.App
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 
-/** The button of a step that is one permission. */
+/** The button of a step that is one permission; `with`: another Android wants asked beside it. */
 @Composable
-fun AskPermission(app: App, permission: String, allow: String, name: String) {
+fun AskPermission(app: App, permission: String, allow: String, name: String, with: String? = null) {
     val activity = LocalActivity.current
     val refusals = app.store.refusals
     fun isExplained() = activity?.shouldShowRequestPermissionRationale(permission) == true
     var isRefused by rememberSaveable { mutableStateOf(false) }
-    val ask = rememberLauncherForActivityResult(RequestPermission()) { isGranted ->
-        isRefused = refusals.isForGood(permission, isGranted, isExplained())
+    val ask = rememberLauncherForActivityResult(RequestMultiplePermissions()) { answers ->
+        isRefused = refusals.isForGood(permission, answers[permission] == true, isExplained())
         app.setup.refresh()
     }
     if (isRefused) OpenSettings(name) else Pill(allow, primary = true, Modifier.fillMaxWidth()) {
         refusals.asking(permission, isExplained())
-        ask.launch(permission)
+        ask.launch(listOfNotNull(permission, with).toTypedArray())
     }
 }
 

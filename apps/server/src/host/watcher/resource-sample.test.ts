@@ -8,7 +8,9 @@ import { readSystemResourceSamples } from "../../memory/runs/run-log";
 import { readProcessFootprint } from "../platform/process-footprint";
 import { voiceServerLaunchOf } from "../processes/voice";
 import {
+  cpuPctBetween,
   cpuSince,
+  cpuTimesOf,
   envTargetsOf,
   footprintGroupsOf,
   parseEnvs,
@@ -129,7 +131,8 @@ test("the system's side of a sample, from its tools' own words; a tool that fail
   expect(
     systemOf({
       batt: "Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t87%; charging; 0:40 remaining",
-      df: "Filesystem 1024-blocks Used Available Capacity\n/dev/disk3s1 976000000 500000000 97656250 84% /",
+      df: "Filesystem 1024-blocks Used Available Capacity\n/dev/disk3s1 976562500 500000000 97656250 84% /",
+      level: "2\n",
       load: "{ 3.10 2.50 2.00 }",
       pressure: "System-wide memory free percentage: 0%",
       swap: "total = 2048.00M  used = 1024.50M  free = 1023.50M  (encrypted)",
@@ -138,8 +141,10 @@ test("the system's side of a sample, from its tools' own words; a tool that fail
   ).toEqual({
     battery: 87,
     diskFreeGb: 100,
+    diskTotalGb: 1000,
     load: [3.1, 2.5, 2],
     memFree: 0,
+    memPressure: 2,
     power: "ac",
     swapMb: 1025,
     thermal: "nominal",
@@ -148,6 +153,7 @@ test("the system's side of a sample, from its tools' own words; a tool that fail
     systemOf({
       batt: null,
       df: null,
+      level: null,
       load: null,
       pressure: null,
       swap: null,
@@ -156,12 +162,28 @@ test("the system's side of a sample, from its tools' own words; a tool that fail
   ).toEqual({
     battery: null,
     diskFreeGb: null,
+    diskTotalGb: null,
     load: null,
     memFree: null,
+    memPressure: null,
     power: null,
     swapMb: null,
     thermal: null,
   });
+});
+
+test("the whole computer's processor is its busy share between two readings, never its load average", () => {
+  const at = (busy: number, idle: number) =>
+    cpuTimesOf([
+      {
+        model: "made up",
+        speed: 1,
+        times: { idle, irq: 0, nice: 0, sys: 0, user: busy },
+      },
+    ]);
+  expect(cpuPctBetween(at(100, 100), at(175, 125))).toBe(75);
+  // No time between them says nothing.
+  expect(cpuPctBetween(at(100, 100), at(100, 100))).toBeNull();
 });
 
 test("the last hour of samples is read back from the end of the log, across midnight and blocks, oldest first; never older or later lines", () => {

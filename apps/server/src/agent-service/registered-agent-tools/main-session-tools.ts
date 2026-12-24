@@ -13,6 +13,7 @@ import {
   RegisteredAgentChange,
 } from "../../host/agents/change-registered-agent";
 import { requestHostUpdate } from "../../host/updates/host-update-status";
+import { prepareWait } from "../assignments/assignment-writes";
 import {
   changeReminder,
   ReminderChange,
@@ -198,7 +199,7 @@ export function mainSessionToolsOf(
           "On an existing Matter pass its open `matter` id: the work joins it, never a second Matter. `to`: an open assignment from an earlier receipt or answered question, to add to that work (`read_matter` and `read_registered_agents` show no assignment ids). With Only what I ask for on, omit `to` for distinct new work. `reports_to`: when several assignments make one answer, the one this reports to (corrections too).",
           "One forward per ask and destination: the same again returns the same receipt. The receipt says what happens `next` and where the `result` goes (his thread, with a push attempt): don't poll for it. When he asks how it is going, `read_assignment` or `read_matter` shows it. If nothing could take the work, tell him.",
           `An agent can wait for ${waits}, and follow up in Life while the host runs. Verify the wait in read_assignment. Assignment alone proves no schedule. Push depends on notifications and delivery.`,
-          '"Remind me" with a moment is yours: `change_reminder`, never an agent.',
+          '"Remind me", at a time or when something happens, is yours: `change_reminder`, never an agent.',
         ].join(" "),
       ],
     }),
@@ -207,8 +208,12 @@ export function mainSessionToolsOf(
       allowedAgentRoles: ["main"],
       input: ReminderChange,
       name: "change_reminder",
-      run: (change, _, turn, caller) => {
+      run: async (change, _, turn, caller) => {
         const said = caller.hisWords(change.said, "quote");
+        const refusal = await prepareWait(agentService, change.when?.on ?? []);
+        if (refusal !== undefined) {
+          throw notDone(refusal);
+        }
         const { result, what } = changeReminder(
           agentService.db,
           change,
@@ -229,7 +234,9 @@ export function mainSessionToolsOf(
           "Any repetition he asks for, every minute included: no limit. `when` is `at` (the clock where he is) or `inMinutes`, with `every` {n, unit} and `days`, `monthDays`, `times`, `between`, `until` to narrow it: not on weekends is every 1 day on mon to fri. Two moments no schedule holds are two reminders.",
           "Judge from his words what missing it costs. One that means nothing later gets `staleMinutes` (do not drink tonight: until the morning), one he must not miss gets `ringAgainMinutes`; most need neither.",
           "`change` replaces only the fields given (`when` whole) and returns `before`; with none, it puts back a stopped or done one. When his bare done, later or stop fits several, ask which.",
-          "It knows only time. For a place, a person or an event, say so: an agent can wait for those (`forward_owner_ask_to_agent`).",
+          'When he names what should happen instead of a time, `when` is `on` with `words`: a place he reaches (`channels: ["places"]` with its `latitude` and `longitude` from `read_places_visited`), a person who writes or calls (`person`, by id, `from_me: false`), a payment (`channels: ["payments"]`), something said (`channels: ["voice"]`). Filter wide enough to catch every way it could happen, a refund\'s amount left open: at each match Life reads the source and judges whether it is what he meant. A bank list can lag: for a payment that may already have happened, look first (`read_payments`) and say what was found. When any words would do, leave `text_matches` out.',
+          'It tells him once, or each time, with `everyTime`, when he asks for that. An arrival is noticed 5 to 10 minutes late, a payment when his bank\'s list is read, speech a few minutes after the conversation. For his own timing ("sometime this week", "once a month at a good moment"), `look` with the time from which a moment may be picked.',
+          "This only reminds: work to do when it happens is an agent's (`forward_owner_ask_to_agent`).",
         ].join(" "),
       ],
     }),

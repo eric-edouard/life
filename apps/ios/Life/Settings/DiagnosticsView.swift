@@ -89,21 +89,38 @@ struct DiagnosticsView: View {
         return held.isPhoneUnknown ? StateMark(glyph: .off, word: "Unknown") : StateMark(glyph: .ok, word: "Fine")
     }
 
+    static let needsAttention = "Needs attention"
+
     /// What these same readings add up to, for a row that opens them; nil when one is neither fine nor failing.
     static func summary(life: LifeStore, sync: SyncStore, capture: CaptureStore) -> String? {
         let marks = [
             life.link.mark, sync.link.mark, capture.hasKnownPendant ? pendantMark(capture) : nil,
             uploadsMark(sync, capture),
         ].compactMap(\.self)
-        if marks.contains(where: { $0.glyph == .flag }) { return "Needs attention" }
-        return marks.allSatisfy { $0.glyph == .ok } ? "Everything works" : nil
+        if marks.contains(where: { $0.glyph == .flag }) { return needsAttention }
+        return marks.allSatisfy { $0.glyph == .ok } && !life.isOutOfReach ? "Everything works" : nil
+    }
+
+    /// His pendant as this phone sees it: whole only while connected. Between syncs, or paused by him, is no fault.
+    static func pendantLink(_ capture: CaptureStore) -> DiagnosticsLink? {
+        guard capture.hasKnownPendant else { return nil }
+        return if case .ready = capture.shown.connection { .up } else { .resting }
+    }
+
+    /// Whole only once a read got an answer; until then neither whole nor broken.
+    static func computerLink(_ life: LifeStore) -> DiagnosticsLink {
+        if life.link.mark.glyph == .flag || life.isOutOfReach { return .down }
+        return life.link == .works ? .up : .resting
     }
 
     private var version: String { "Build \(Bundle.main.buildWords) · iOS \(UIDevice.current.systemVersion)" }
 
     var body: some View {
-        DiagnosticsReadings(
-            readings: rows, version: version, isChecking: isChecking, isCopied: copied, run: checkAll
+        DiagnosticsLook(
+            readings: rows,
+            isAllWell: Self.summary(life: life, sync: sync, capture: capture) == "Everything works",
+            computer: Self.computerLink(life), pendant: Self.pendantLink(capture),
+            version: version, isChecking: isChecking, isCopied: copied, run: checkAll
         ) {
             UIPasteboard.general.string =
                 ([version] + rows.map { "\($0.title): \($0.mark.word)" })
@@ -125,11 +142,13 @@ struct DiagnosticsView: View {
 
     private func clearCopied() async {
         guard copied else { return }
-        try? await Task.sleep(for: .seconds(1.5))
+        do {
+            try await Task.sleep(for: .seconds(1.5))
+        } catch {
+            return
+        }
         copied = false
-
     }
-
 }
 
 #if DEBUG

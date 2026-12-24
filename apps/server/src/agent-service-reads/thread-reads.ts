@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { SECOND } from "../core/clock";
 import { parseJsonWith } from "../core/json";
+import { pushIdOf } from "../core/push-id";
 import { deletionsNow } from "../memory/corrections/corrections";
 import { threadEntryRefOf } from "../memory/refs/refs";
 import type { VisualBody } from "../wire/answer-blocks";
@@ -24,6 +25,13 @@ import { askFileNamesSqlOf, isAskSqlOf } from "./ask-files";
 // callers (`host/life-thread/life-thread.ts`).
 
 export const SPOKEN_KEY = /^entry_[a-f0-9]{12}$/u;
+
+/**
+ * One opaque push ID per thread exchange so APNs replaces the "heard" receipt with the answer or failure
+ * on iPhone and Watch (owner decision, 17 Dec 2026: "Replace with answer").
+ */
+export const threadPushIdOf = (entryId: number): string =>
+  pushIdOf(`thread:${entryId}`);
 
 /** Include entries hidden before the next cleanup tick, even outside the current page. */
 export const deletedThreadEntriesOf = (
@@ -453,6 +461,17 @@ export const hasPendingEventMatching = (
       .get(base, glob)
   );
 
+/** Every record state Life has told him now, as the entries' `ask_key` keep them. */
+export const toldNowKeys = (db: Database) =>
+  new Set(
+    db
+      .query<{ key: string }, []>(
+        "select ask_key as key from thread_entry where kind = 'told_now'"
+      )
+      .all()
+      .flatMap((r) => r.key.slice("told:".length).split("+"))
+  );
+
 /** What Life told him now since `since`, oldest first (`kind` `told_now`). */
 export const toldNowSince = (db: Database, since: string) =>
   db
@@ -460,6 +479,14 @@ export const toldNowSince = (db: Database, since: string) =>
       "select id, asked_at as at, answer as said, refs from thread_entry where kind = 'told_now' and deleted_at is null and asked_at >= ? order by asked_at, id"
     )
     .all(since);
+
+/** What entry `entry` says and since when, unless deleted. */
+export const saidOnEntry = (db: Database, entry: number) =>
+  db
+    .query<{ at: string; said: string }, [number]>(
+      "select asked_at as at, answer as said from thread_entry where id = ? and deleted_at is null and answer is not null"
+    )
+    .get(entry);
 
 /** Entry `entry` unless deleted: its words, when, what it cited and its kind. */
 export const threadEntryOf = (db: Database, entry: number) =>

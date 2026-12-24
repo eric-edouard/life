@@ -34,8 +34,10 @@ export const renderedOf = (text: string, keeps: (part: string) => boolean) =>
 export const MAY_KEEP = "mayKeep";
 /** The part on while a history month's call shows a conversation he had in person with the person (`personal/histories.ts`). */
 export const IN_PERSON = "inPerson";
+/** The part on while at least one meaning wait is open (`memory/observer/meaning-waits.ts`): off, the observer prompt is untouched. */
+export const MEANING_WAITS = "meaningWaits";
 /** The call parts: parts no add-on switches, on only when the call says so (`on`). */
-const CALL_PARTS = new Set([IN_PERSON, MAY_KEEP]);
+const CALL_PARTS = new Set([IN_PERSON, MAY_KEEP, MEANING_WAITS]);
 
 const isOn = (part: string, on: readonly string[]) =>
   CALL_PARTS.has(part) ? on.includes(part) : hasAddOn(part as AddOn);

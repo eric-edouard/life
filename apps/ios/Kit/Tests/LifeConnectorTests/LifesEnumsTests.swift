@@ -54,6 +54,7 @@ private struct ServerEnums: Decodable {
         "AnswerResult.SendState": words(AnswerResult.SendState.self),
         "AppointmentChange.Result": words(AppointmentChange.Result.self),
         "Author": words(Author.self),
+        "ComputerLoad.Level": words(ComputerLoad.Level.self),
         "Automation.Level": words(Automation.Level.self),
         "ChatChanged.Change": words(ChatChanged.Change.self),
         "ChatDraftBy": words(ChatDraftBy.self),

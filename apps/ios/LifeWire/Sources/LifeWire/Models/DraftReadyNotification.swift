@@ -3,8 +3,8 @@ import UserNotifications
 import Wire
 
 /// A draft-ready notification (an agent's chat-draft card): its words, and what it keeps.
-/// iOS stores a notification's userInfo on disk until it goes, so it keeps the words shown and its digest only
-/// (spec §8.1): never the chat ref, the draft's `to`, `networkIdentity` or `recent`. The tap and the answer read the
+/// iOS stores a notification's userInfo on disk until it goes, so it keeps the words shown, its network's name and
+/// its digest only (spec §8.1): never the chat ref, the draft's `to`, `networkIdentity` or `recent`. The tap and the answer read the
 /// draft again from Life in memory, and go on only when its bubbles' digest is the kept one.
 public enum DraftReadyNotification {
     /// Where the service extension keeps `Kept` (JSON) in the notification's `userInfo`, beside the pairing stamp

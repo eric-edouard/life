@@ -40,6 +40,7 @@ import {
 } from "../people/conversation-summaries";
 import { readPeople } from "../people/read-people";
 import { CORRECTIONS, INDEX } from "../store/memory-paths";
+import { readIndex } from "../store/read-index";
 import { dayNow, dayRanges, localDate, localTime } from "../time/zone-store";
 import type { DayRange, InstantRange } from "../time/zone-time";
 import { daysMeet, inDays } from "../time/zone-time";
@@ -59,6 +60,11 @@ import {
   withIndex,
 } from "./index-rows";
 import { syncSearchedEpisodes } from "./index-writer";
+import {
+  lifeNamesOfEpisodes,
+  lifeNamesOfTurns,
+  lifeNamesOfUnits,
+} from "./named-by-life";
 import { focus, holdsAll } from "./text-match";
 import { embedQuery, readNearestGroups } from "./vectors";
 
@@ -226,16 +232,29 @@ function matchedLines(
   db: Database,
   obsIds: string[],
   unitIds: string[],
-  d: Deletions = deletionsNow()
+  d: Deletions = deletionsNow(),
+  withLifeNames = false
 ) {
-  const observations = rowsFor<IndexRow>(
+  const hits = rowsFor<IndexRow>(
     db,
     `select ${COLUMNS} from observations o where o.id in (select value from json_each(?)) and ${CURRENT}`,
     obsIds
-  )
-    .filter((r) => !isDeleted(r, d))
-    .map(observationLine);
-  const units = unitRowsOf(db, unitIds, d).map(unitLine);
+  ).filter((r) => !isDeleted(r, d));
+  const said = withLifeNames
+    ? lifeNamesOfTurns(
+        db,
+        hits.map((r) => r.ref ?? "")
+      )
+    : undefined;
+  const observations = hits.map((r) => observationLine(r, said));
+  const found = unitRowsOf(db, unitIds, d);
+  const inUnits = withLifeNames
+    ? lifeNamesOfUnits(
+        db,
+        found.map((u) => u.id)
+      )
+    : undefined;
+  const units = found.map((u) => unitLine(u, inUnits));
   if (observations.length + units.length === 0) {
     return ["(nothing found)"];
   }
@@ -419,7 +438,7 @@ const roundMs = (ms: number) => Math.round(ms * 10) / 10;
  */
 export async function search(
   words: string,
-  asked: DayRange & { busyMs?: number },
+  asked: DayRange & { busyMs?: number; withLifeNames?: boolean },
   extraSituationRefs: (ref: string) => readonly string[],
   onPhases?: (phases: SearchPhases) => void
 ) {
@@ -599,13 +618,17 @@ export async function search(
     chatHits(words, o, vector, { candidates: chat, near: near.chats }),
     mailHits(words, o, vector, { candidates: mail, near: near.mail }),
   ]);
+  const inEpisodes =
+    o.withLifeNames === true
+      ? (readIndex((db) => lifeNamesOfEpisodes(db, found)) ?? undefined)
+      : undefined;
   const lines = withIndex((db) => [
     ...(note === undefined ? [] : [note, ""]),
     ...situations,
     ...(found.length > 0
       ? [
           "Episodes (what happened):",
-          ...found.map(episodeLine),
+          ...found.map((m) => episodeLine(m, inEpisodes)),
           ...(ranked.length > LIMIT
             ? [`(the best ${LIMIT}: narrow with \`from\` and \`to\`)`]
             : []),
@@ -628,7 +651,8 @@ export async function search(
       db,
       rankedIds(near.observations, candidates.observations.held),
       rankedIds(near.units, candidates.units.held),
-      d
+      d,
+      o.withLifeNames
     ),
     "",
     `Voice (exact spoken words, the best ${VOICE_LIMIT}: narrow with \`from\`/\`to\` for others; each: the moment's ref, its time, its conversation's id. \`fetch\` opens either; a link to the ref plays that moment, a link to the id the whole conversation):`,

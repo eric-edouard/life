@@ -24,7 +24,6 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { requestedWorkSince } from "../../core/settings";
 import { readIsDirect } from "../../memory/matters/matter-direct";
-import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { activeTurnOf } from "../agent-turns/active-turns";
 import { handSteeredEventsTo } from "../agent-turns/settle-agent-turn";
 import { forwardedWordsOf } from "../assignments/forwarded-ask";
@@ -199,7 +198,8 @@ async function steerTurn(
   const active = activeTurnOf(db, t.id);
   if (
     !(a?.session && a.status === "active" && runtime && active) ||
-    isWokenOnlyByHisWords(a.role) ||
+    // A reminder's turn judges what it was handed; what comes meanwhile has its own.
+    a.role !== null ||
     !isSteerableTurn(db, t.id)
   ) {
     return;

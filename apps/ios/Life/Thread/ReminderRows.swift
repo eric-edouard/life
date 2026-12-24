@@ -138,7 +138,8 @@ struct ReminderRow: View {
             if isWaiting {
                 trailing(UICopy.later) { show(part == nil ? .later : nil) }
             } else if canUndo {
-                trailing(GlanceCopy.undo) { answer(.undo) }
+                // A ring Life skipped: the same Undo, asked as his doubt.
+                trailing(reminder.skipped == nil ? GlanceCopy.undo : "Not done?") { answer(.undo) }
             }
         }
         .frame(minHeight: Metrics.listRow)
@@ -160,8 +161,8 @@ struct ReminderRow: View {
         }
     }
 
-    /// A closed row is one line per text; unfolding it, or an accessibility type size, shows all of it.
-    private var closedLines: Int? { part == nil && !typeSize.isAccessibilitySize ? 1 : nil }
+    /// A closed row is one line per text; unfolding it, an accessibility type size or why Life didn't ring shows all.
+    private var closedLines: Int? { part == nil && !typeSize.isAccessibilitySize && reminder.skipped == nil ? 1 : nil }
 
     private var words: some View {
         HStack(spacing: Metrics.Spacing.s) {

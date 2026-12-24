@@ -39,18 +39,20 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         _ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
     ) {
         let kind: String? = request.content.userInfo["kind"] as? String
+        // Before any way out of here: a push whose read fails, times out or never starts offers no Stop either.
+        let content = request.content.ended(kind: kind)
         // Read from the Life paired now and no other, and kept with that Life's origin and clientID: if unpaired when
         // the push arrives, stamp it as unpaired and deliver immediately so a subsequent pairing cannot enrich or
         // authorize actions on an old push.
         guard let endpoint = LifeToken(defaults: AppGroup.defaults).load()?.endpoint else {
             // No pairing readable here (none, or its token unreadable): shown as it came, with no read at all.
             AppEvents.record("notification.fallback", ["push": kind ?? "card", "ms": "0", "reason": "unpaired"])
-            contentHandler(request.content.stamped(life: nil, client: OwnerRequestNotification.unpairedStamp))
+            contentHandler(content.stamped(life: nil, client: OwnerRequestNotification.unpairedStamp))
             return
         }
         let paired: URL = endpoint.origin
         let clientID: String = endpoint.clientID
-        let fallback: UNNotificationContent = request.content.worded(kind: kind, life: paired, client: clientID)
+        let fallback: UNNotificationContent = content.worded(kind: kind, life: paired, client: clientID)
         guard let pushId = request.content.userInfo["pushId"] as? String, kind != "exactAlert.matched" else {
             contentHandler(fallback)
             return
@@ -186,6 +188,15 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
 }
 
 extension UNNotificationContent {
+    /// An answered or failed push under the category of what has ended (`ThreadNotification.category(ofPush:)`).
+    nonisolated fileprivate func ended(kind: String?) -> UNNotificationContent {
+        guard let category = ThreadNotification.category(ofPush: kind),
+            let content = mutableCopy() as? UNMutableNotificationContent
+        else { return self }
+        content.categoryIdentifier = category
+        return content
+    }
+
     nonisolated fileprivate func worded(kind: String?, life: URL?, client: String?) -> UNNotificationContent {
         guard let life, let client,
             let words = NotificationWording.read(kind: kind, origin: life, client: client, defaults: AppGroup.defaults),
@@ -243,6 +254,9 @@ extension UNNotificationContent {
         content.body = preview.body
         if preview.kind != "thread.heard" { content.categoryIdentifier = ThreadNotification.endedCategory }
         content.userInfo[ThreadNotification.entryIdKey] = preview.entryId
+        content.userInfo[ThreadNotification.holderKey] = preview.holderId
+        content.userInfo[ThreadNotification.answerKey] = preview.answer
+        content.userInfo[ThreadNotification.askTitleKey] = preview.askTitle
         content.userInfo[OwnerRequestNotification.lifeKey] = life?.absoluteString
         content.userInfo[OwnerRequestNotification.pairingKey] = client
         if let reminder = preview.reminder {

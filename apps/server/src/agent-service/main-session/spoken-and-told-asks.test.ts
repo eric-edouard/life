@@ -15,7 +15,10 @@ import {
   agentInRole,
   agentOf,
 } from "../../agent-service-reads/agent-service-read";
-import { askTimingOf } from "../../agent-service-reads/thread-reads";
+import {
+  askTimingOf,
+  threadPushIdOf,
+} from "../../agent-service-reads/thread-reads";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import * as reporting from "../../core/developer-reporting";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
@@ -83,7 +86,7 @@ import {
   tappedEntryHolding,
   wakeEntryOf,
 } from "./thread-entries";
-import { startThreadPushRetries, threadPushIdOf } from "./thread-pushes";
+import { startThreadPushRetries } from "./thread-pushes";
 
 // His spoken asks ("hey Life") from the ledger: each one ask of the main session, which always ends with something he
 // sees (his decisions of 27 Nov 2026: "The main session", "Yes, always reply"); his words the main session told one

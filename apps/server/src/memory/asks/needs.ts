@@ -232,7 +232,7 @@ const KINDS: {
     page: briefText("ask-account-page.v2", [], { owner: "{{owner}}" }),
   },
   admin: {
-    about: "an administrator command",
+    about: "a sudo command",
     line: (n: Of<"admin">): string =>
       [
         `As administrator: ${commandLineOf(n.command)}`,
@@ -285,7 +285,7 @@ const KINDS: {
     page: briefText("ask-qr-page.v3", [], { owner: "{{owner}}" }),
   },
   text: {
-    about: "a code",
+    about: "a reference or code",
     line: (n) => (n.label ? `${n.label}: ${n.text}` : n.text),
     page: '`{kind: "text", text, label?, copy?}`: a fact or message he needs in hand: a payment reference, an invoice number, a code, or text to paste. `label` names it ("Reference"); it carries a copy button by default (`copy: false` only to hide it). Example: `{"kind":"text","label":"Reference","text":"INV-2041"}`.',
   },
@@ -467,7 +467,6 @@ export const needRefsOf = (needs: readonly RequestNeed[] = []) =>
     (n.kind === "qr" || n.kind === "call") && n.ref ? [n.ref] : []
   );
 
-/** The event a card's `adds` option writes: its one `event` need. */
 /** The card's one `admin` need, if it has one. */
 export const adminNeedOf = (
   needs: readonly RequestNeed[] = []
@@ -480,6 +479,7 @@ export const signInNeedOf = (
 ): Of<"signin"> | undefined =>
   needs.find((n: RequestNeed): n is Of<"signin"> => n.kind === "signin");
 
+/** The event a card's `adds` option writes: its one `event` need. */
 export const eventOf = (needs: readonly RequestNeed[] = []) =>
   needs.find((n): n is Of<"event"> => n.kind === "event");
 

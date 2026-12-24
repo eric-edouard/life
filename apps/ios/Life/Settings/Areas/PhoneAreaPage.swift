@@ -27,6 +27,7 @@ private struct PhoneAreaContent: View {
         let view = settings.value
         let appearance = view?.setting(SettingsMap.appearance)
         PicturePage(title: SettingsArea.phone.title) {
+            OwnAlertCard(thing: .phone).padding(.bottom, Metrics.Spacing.l)
             if let appearance {
                 AreaChoice(setting: appearance, pending: $pending)
             } else if view == nil {
@@ -44,10 +45,7 @@ private struct PhoneAreaContent: View {
         } choices: {
             if view != nil {
                 AreaSettingLine(key: SettingsMap.haptics)
-                SettingsRowButton(
-                    title: "More", detail: "Text size, permissions, messaging",
-                    id: AID.settingsMore(SettingsArea.phone.rawValue)
-                ) { door.openSettings(.more(.phone)) }
+                NamedPlaceRow(area: .phone)
             }
         }
     }

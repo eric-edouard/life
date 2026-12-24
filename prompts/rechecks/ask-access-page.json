@@ -1,9 +1,9 @@
 {
-  "codeSha256": "c0e77160b6c0d456486228e0eb6527469f4f6c0c935a878bd814f7685084d268",
+  "codeSha256": "3ff63efadd063902d377e3875df64013c528d8733b40899d63e55fadb21b835e",
   "engine": "claude",
   "file": "ask-access-page.v3.md",
   "mode": "live",
-  "model": "haiku",
+  "model": "sonnet",
   "outcomes": [
     {
       "id": "ask-access-page-owner-contract",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-access-page.calls.json",
-  "outputsSha256": "6bce2973a0cce5458e020ffb883d192ba6958c8f1d386b47bc076b371a1e001b",
+  "outputsSha256": "9c578eb38dfe2cd0eb1cbb65648b74f08e3519bc0accb1e8ae01f96640f211a5",
   "promptSha256": "9efb1fe25c805c38fcbb6c9a598d2c293cf723f5a3b8523fcedef533f0d4e113",
   "realCalls": 2
 }

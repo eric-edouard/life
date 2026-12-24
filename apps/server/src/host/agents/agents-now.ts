@@ -396,7 +396,10 @@ export function agentsNow(db: Database, now: number, isForWakes = false) {
     ...agentsEndedSince(db, new Date(now - 7 * DAY).toISOString(), MAX_ACTIVE),
   ];
   const around = readAround(db);
-  return rows.map((a) => nowOf(db, a, now, isForWakes, around));
+  // The reserved agent that judges his reminders is none of his to see or steer: its reminders are.
+  return rows
+    .filter((a) => a.role !== "reminders")
+    .map((a) => nowOf(db, a, now, isForWakes, around));
 }
 
 /** How many past agents a matter's read lists, after its active ones. */

@@ -69,7 +69,7 @@ export const agentToolRoleOf = (
   a: AgentRow | null,
   power?: AgentPower
 ): AgentToolRole => {
-  if (a?.role === "main") {
+  if (a?.role) {
     return a.role;
   }
   return power === "reads" ? "reader" : "worker";
@@ -90,6 +90,13 @@ export const capabilitiesOfRole: Record<AgentToolRole, CallerCapabilities> = {
     requiresSaid: false,
     word: "agent",
     writesQuietLine: true,
+  },
+  reminders: {
+    actsOnHisTurnOnly: false,
+    isHisRead: false,
+    requiresSaid: false,
+    word: "agent",
+    writesQuietLine: false,
   },
   worker: {
     actsOnHisTurnOnly: false,

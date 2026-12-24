@@ -24,8 +24,8 @@ import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 
-/** A card's sign-in: 1Password's logins for that very site, then the form for one he types. `isPick`: no other answer of
- * the card stands out. */
+/** A card's sign-in: his logins for that very site, saved on this phone or in 1Password, then the form for one he types.
+ * `isPick`: no other answer of the card stands out. */
 @Composable
 fun SignInPart(
     card: RequestForOwner, option: Option, need: Need, held: Flow?, signIns: SiteSignIns, isOutOfReach: Boolean, isPick: Boolean, refresh: () -> Unit,
@@ -40,15 +40,26 @@ fun SignInPart(
     LaunchedEffect(card.ref, card.cardVersion, isChoosing, tries, flow?.said) {
         if (isChoosing) signIns.matches(card.ref, refresh = tries > 0 || flow?.said != null)?.let { found = it }
     }
+    var kept by remember(card.ref, card.cardVersion) { mutableStateOf(emptyList<SavedLogin>()) }
+    LaunchedEffect(card.ref, card.cardVersion, isChoosing, flow?.said) { if (isChoosing) kept = signIns.saved.matching(need.url) }
+    val picks = found.matches.size + kept.size
     // A login he taps ends the one he was typing.
     var taps by remember(card.ref) { mutableIntStateOf(0) }
     if (isChoosing) {
+        // Their names are his, offered before any form is open.
+        if (picks > 0 && flow == null) OutOfRecents()
         // The site, before a tap signs him in to it: the form says it below, once open.
-        if (flow == null && found.matches.isNotEmpty()) {
+        if (flow == null && picks > 0) {
             BasicText("Sign in to ${need.signInSite}", Modifier.semantics { heading() }, style = heading(Brand.current.ink))
         }
+        kept.forEach { login ->
+            Pill(login.words, primary = isPick && flow == null && picks == 1, Modifier.fillMaxWidth()) {
+                taps++
+                signIns.signInWith(card, need, login)
+            }
+        }
         found.matches.forEach { match ->
-            Pill(match.words, primary = isPick && flow == null && found.matches.size == 1, Modifier.fillMaxWidth()) {
+            Pill(match.words, primary = isPick && flow == null && picks == 1, Modifier.fillMaxWidth()) {
                 taps++
                 signIns.signInWith(card, match)
             }
@@ -60,6 +71,6 @@ fun SignInPart(
     }
     if (flow != null) key(taps) { SignInForm(card.ref, need, flow, signIns, isOutOfReach, refresh) }
     else if (!isOutOfReach) {
-        Pill(option.label, primary = isPick && found.matches.isEmpty(), Modifier.fillMaxWidth()) { signIns.open(card) }
+        Pill(option.label, primary = isPick && picks == 0, Modifier.fillMaxWidth()) { signIns.open(card) }
     }
 }

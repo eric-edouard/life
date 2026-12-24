@@ -26,6 +26,9 @@ nonisolated public enum Palette {
     public static let flag = token(dark: 0xf0896f, light: 0xb3412b)
     public static let ai = token(dark: 0x9aa8ec, light: 0x33468f)
     public static let ok = token(dark: 0x78b88a, light: 0x2c7a4b)
+    /// A part of his computer working hard, then overloaded (`ComputerLoadParts`); the words under it change too.
+    public static let warn = token(dark: 0xf5a742, light: 0xb45f06)
+    public static let critical = token(dark: 0xff5f4a, light: 0xc4261a)
     public static let on = token(dark: 0x000000, light: 0xf3f4f5)
     /// On track for native iOS switches: warm slate so the white thumb stays legible in both themes.
     public static let switchOn = token(dark: 0x56534e, light: 0x3b3935)

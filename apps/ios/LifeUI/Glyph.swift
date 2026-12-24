@@ -10,7 +10,7 @@ public struct Glyph: View {
             shield, copy, mail,
             settings, pinned, muted, pause, alert, archive, unarchive, reply, forward, share, trash, info, minus,
             translate,
-            playOff, phone, more, sparkle, lock, unlock, plane, pendant, pencil, chat, hidden
+            playOff, phone, more, sparkle, lock, unlock, plane, pendant, pencil, chat, hidden, key, wifi
 
         fileprivate var path: (d: String, weight: CGFloat) {
             switch self {
@@ -41,6 +41,7 @@ public struct Glyph: View {
             case .full: ("M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", 1.8)
             case .speak:
                 ("M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11", 1.8)
+            case .wifi: ("M2.5 9a14 14 0 0 1 19 0M6 12.7a9 9 0 0 1 12 0M9.3 16.3a4 4 0 0 1 5.4 0M12 19.8h0", 2)
             case .open: ("M8 16 16 8M9.5 8H16v6.5", 1.8)
             case .tick: ("m5 12.5 4.5 4.5L19 7.5", 2.2)
             // Lucide's copy, reply, forward and share (lucide-static 1.89.0).
@@ -140,6 +141,8 @@ public struct Glyph: View {
                     1.8
                 )
             // An eye struck through: kept out of what he sees.
+            case .key:
+                ("M3.5 12a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0M10.5 12H21v4M17 12v3", 1.8)
             case .hidden:
                 (
                     "M4 4l16 16M9.5 5.8A9.8 9.8 0 0 1 12 5.5c5 0 8.5 4 9.5 6.5a12 12 0 0 1-2.8 3.9M6 7.7A12.5 12.5 0 0 0 2.5 12c1 2.5 4.5 6.5 9.5 6.5 1.5 0 2.9-.4 4.1-.9",

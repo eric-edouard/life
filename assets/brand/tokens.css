@@ -23,6 +23,9 @@
   --ai: light-dark(#33468f, #9aa8ec);
   /* It worked. */
   --ok: light-dark(#2c7a4b, #78b88a);
+  /* The computer's load: working hard, then overloaded. Never "needs you": that is --flag. */
+  --warn: light-dark(#b45f06, #f5a742);
+  --critical: light-dark(#c4261a, #ff5f4a);
   /* Text on a filled button. */
   --on: light-dark(#f3f4f5, #000000);
   /* On track for native iOS switches: warm slate so the white thumb stays legible in both themes. */

@@ -1,0 +1,17 @@
+{
+  "computer": {
+    "cpu": {
+      "level": "orange",
+      "percent": 91
+    },
+    "disk": {
+      "freeGb": 28,
+      "level": "red",
+      "percent": 97
+    },
+    "memory": {
+      "level": "orange",
+      "percent": 86
+    }
+  }
+}

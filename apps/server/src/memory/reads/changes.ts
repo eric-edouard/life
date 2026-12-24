@@ -70,6 +70,7 @@ import {
   deletedObservationsOf,
   withoutLinesCiting,
 } from "../search/index-rows";
+import { lifeNameWords, lifeNamesOfTurns } from "../search/named-by-life";
 import { readAppendedList } from "../store/appended-reads";
 import {
   CORRECTIONS,
@@ -648,6 +649,14 @@ export async function changeFeed(f: ChangeFilter = {}) {
 
 // --- one observation with its evidence -----------------------------------------------------------------------------------
 
+/** The name Life gives the unnamed voice a fact was heard from, marked as its own reading. */
+const heardName = ({ source, speaker }: Observation) => {
+  const name = speaker.startsWith("unknown:")
+    ? readIndex((db) => lifeNamesOfTurns(db, [source.ref]).get(source.ref)?.[0])
+    : undefined;
+  return name ? lifeNameWords(name) : undefined;
+};
+
 /**
  * One observation with everything that says how far to trust it: the observation and its lifecycle, the source (channel,
  * ref, time, speaker, quote), the unit to read it in (`fetch`, `read_chat_history`), who it is about as filed and as resolved now
@@ -750,7 +759,11 @@ export async function readObservation(id: string) {
     speaker: {
       filed: o.speaker,
       handle,
-      name: now.speakerName ?? people.names.get(now.speaker) ?? null,
+      name:
+        heardName(o) ??
+        now.speakerName ??
+        people.names.get(now.speaker) ??
+        null,
       now: now.speaker,
     },
     status: whyNow(status, goneNamed),

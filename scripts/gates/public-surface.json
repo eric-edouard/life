@@ -36,6 +36,7 @@
     "platform/job-object.ts",
     "platform/whatsapp-link-health.ts",
     "site-sign-in/signed-in-site-call.ts",
+    "status/activity-words.ts",
     "updates/host-update-status.ts",
     "windows/velopack.ts"
   ],
@@ -138,6 +139,7 @@
     "observer/matter-episodes.ts",
     "observer/matter-observer-readers.ts",
     "observer/matter-sweep.ts",
+    "observer/meaning-waits.ts",
     "observer/owner-step-look.ts",
     "owner-requests/ask-visual-backfill.ts",
     "owner-requests/defer-owner-request.ts",

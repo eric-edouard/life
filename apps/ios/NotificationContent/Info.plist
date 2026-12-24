@@ -33,6 +33,7 @@
 				<string>life.requestForOwner.who</string>
 				<string>life.requestForOwner.signin</string>
 				<string>life.requestForOwner.fix</string>
+				<string>life.thread.ended</string>
 			</array>
 			<key>UNNotificationExtensionDefaultContentHidden</key>
 			<true/>

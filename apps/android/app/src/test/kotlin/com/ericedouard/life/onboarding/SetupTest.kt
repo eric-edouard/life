@@ -77,6 +77,25 @@ class SetupTest {
         assertEquals("first", setup.shown())
     }
 
+    /** Location has nothing to ask until the pendant is paired. */
+    @Test fun aStepThatHasSomethingToAskOnlyNowJoinsTheOthers() {
+        done += last
+        val setup = setup().apply { begin() }
+        assertEquals(listOf(first, pendant), setup.asked)
+        setup.goOn(first)
+        done += pendant
+        done -= last
+        setup.refresh()
+        assertEquals("pendant", setup.shown())
+        setup.goOn(pendant)
+        assertEquals("last", setup.shown())
+        // Left, it does not come back by itself.
+        setup.leave(last)
+        setup.refresh()
+        assertEquals(listOf(SetupStage.AllSet), setup.stages.toList())
+        assertEquals(listOf(first, last), setup.left)
+    }
+
     @Test fun stoppedHalfwayItGoesOnFromWhatHeHasNotAnswered() {
         setup().apply { begin() }.leave(first)
         val again = setup()

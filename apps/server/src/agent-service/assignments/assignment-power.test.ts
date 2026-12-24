@@ -130,6 +130,10 @@ describe("powerOf for an unknown sender's work", () => {
     expect(await readAssignmentPower(db, his)).toBe("full");
     expect(await readAssignmentPower(db, undefined)).toBe("reads");
     expect(await readAssignmentPower(db, auto)).toBe("reads");
+    // A judged reminder's turn only reads, even on work he opened.
+    expect(
+      await readAssignmentPower(db, { ...his, reminder_id: "rem_a1" })
+    ).toBe("reads");
   });
 });
 

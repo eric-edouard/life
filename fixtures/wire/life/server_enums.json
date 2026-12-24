@@ -74,6 +74,7 @@
     ],
     "ChatNotify": ["off", "on", "quiet"],
     "ClosenessLevel": ["acquaintance", "faded", "inner", "regular"],
+    "ComputerLoad.Level": ["fine", "orange", "red"],
     "FileKind": ["audio", "document", "pdf", "photo", "video"],
     "Integration.Group": ["ai", "messaging", "sources", "voice"],
     "Integration.Setup": [

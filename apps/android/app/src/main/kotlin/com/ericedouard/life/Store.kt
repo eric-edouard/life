@@ -20,6 +20,7 @@ import com.ericedouard.life.connector.answerRequestForOwner
 import com.ericedouard.life.connector.hostUpdate
 import com.ericedouard.life.connector.readLifeConversation
 import com.ericedouard.life.files.PhoneFiles
+import com.ericedouard.life.location.FixStore
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.maclink.KeystoreSeal
 import com.ericedouard.life.onboarding.PermissionRefusals
@@ -55,6 +56,8 @@ import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.settings.SleepChoices
 import com.ericedouard.life.settings.SpendingModel
 import com.ericedouard.life.share.SharedInbox
+import com.ericedouard.life.signin.KeystoreLoginKey
+import com.ericedouard.life.signin.SavedLogins
 import com.ericedouard.life.signin.SignInWorker
 import com.ericedouard.life.signin.SiteSignIns
 import com.ericedouard.life.thread.Reply
@@ -80,10 +83,11 @@ class Store(private val context: Context) {
     private val cardNotices = SystemCardNotices(context, standIns) { pairing.load() }
     private val notices = SystemThreadNotices(context, standIns) { pairing.load()?.pairingId }
     private val computerNotice = SystemComputerNotice(context)
+    val fixes = FixStore(File(context.filesDir, "location-fixes"))
     val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = {
         UploadWorker.start(context, now = true, hasPaired = true)
         settlePushToken()
-    }, left = ::left)
+    }, moved = { fixes.clear() }, left = ::left)
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
     val setup = SetupStore(prefs)
@@ -194,8 +198,14 @@ class Store(private val context: Context) {
         )
     }
 
+    /** The website logins he saved on this phone: his, whichever Life it is paired with. */
+    val savedLogins by lazy {
+        val lock = context.getSystemService(KeyguardManager::class.java)
+        SavedLogins(prefs, KeystoreLoginKey(), { lock.isDeviceSecure }, scope) { reason, cipher -> ownerPrompt.check(reason, cipher) }
+    }
+
     /** His sign-ins on cards, in memory alone. */
-    val signIns by lazy { SiteSignIns({ LifeAPI(client, it) }, { pairing.load()?.pairingId }, scope) { SignInWorker.start(context) } }
+    val signIns by lazy { SiteSignIns({ LifeAPI(client, it) }, { pairing.load()?.pairingId }, scope, savedLogins) { SignInWorker.start(context) } }
 
     /** His asks to Life not answered yet, on disk like his answers. */
     val askRecords = AnswerStore(prefs)

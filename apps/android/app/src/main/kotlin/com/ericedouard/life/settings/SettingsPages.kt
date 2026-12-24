@@ -26,7 +26,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Area(SettingsArea.Automation) -> AutomationArea(app)
     SettingsPath.Area(SettingsArea.AiUsage) -> AiUsageArea(app)
     is SettingsPath.Area -> SettingsFrame(app, path.area.title, ask = SettingsAsk.of(path.area)) { AreaRows(app, it, path.area) }
-    is SettingsPath.More -> SettingsFrame(app, "${path.area.title}, more", ask = SettingsAsk.of(path.area)) { MoreRows(app, it, path.area) }
+    is SettingsPath.More -> SettingsFrame(app, path.area.placeTitle, ask = SettingsAsk.of(path.area)) { MoreRows(app, it, path.area) }
     is SettingsPath.Defaults -> SettingsFrame(app, "Defaults", path.area.title, SettingsAsk.of(path.area)) { view ->
         val changed = SettingsMap.changed(path.area, view)
         if (changed.isEmpty()) Said(view.unreadLine ?: "Everything here is as Life came.")
@@ -128,13 +128,13 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
                 }
                 SettingsRow(app, SettingsPath.Privacy(it), it.title, line)
             }
-            SettingsRow(app, SettingsPath.Vault, "Saved logins", "1Password")
+            SettingsRow(app, SettingsPath.Vault, "Saved logins", "On this phone, and 1Password")
             SettingsRow("Other services", "Connection, updates, downloads") { app.pages.open(OtherServicesPage) }
         }
         // Its rows stand under the picture of `AiUsageArea`.
         SettingsArea.AiUsage -> {}
     }
-    SettingsRow(app, SettingsPath.More(area), "More")
+    SettingsRow(app, SettingsPath.More(area), area.placeTitle)
 }
 
 @Composable

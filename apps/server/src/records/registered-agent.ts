@@ -77,6 +77,15 @@ export const EventFilter = z
       .max(180)
       .optional()
       .describe("With `latitude`: only events within `radius_m` of here"),
+    meaning: z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .optional()
+      .describe(
+        "What is said in any wording or language (may take a few minutes; not with `payments`, `places`, `quantity`, coordinates, `is_group` or `account`). Combined with `person`, `chat`, `channels`, `from_me` or `text_matches`, both must hold"
+      ),
     person: optionalText.describe(
       "Who: a name, handle or person id. Matches who wrote it; on his own messages, the other side of a 1:1 chat or a mail's recipients"
     ),
@@ -183,11 +192,12 @@ export type QuietLine = z.infer<typeof QuietLine>;
 
 /** A registered agent's status: `active` (a turn running or waiting), `stopped` (restarts on his word only), or done with. */
 
-/** Whether an agent in `role` takes no subject but its own (no move to it, no re-point): the main session. */
+/** Whether an agent in `role` takes no subject but its own (no move to it, no re-point): any standing one. */
 export const hasFixedSubject = (role: AgentRole | null) => role !== null;
 
 /** Whether an agent in `role` is woken only by his words (the main session): never by the clock, so it holds no wait. */
-export const isWokenOnlyByHisWords = (role: AgentRole | null) => role !== null;
+export const isWokenOnlyByHisWords = (role: AgentRole | null) =>
+  role === "main";
 
 /** Who opened an assignment: he did (`owner`: his word, his Start), or the agent service did itself (`agent_service`, automatic assignment). */
 export type OpenedBy = "owner" | "agent_service";

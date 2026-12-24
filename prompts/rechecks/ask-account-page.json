@@ -1,9 +1,9 @@
 {
-  "codeSha256": "5a7fbb4d14aa465cef307d1821f1525b72d00ef0e664765b826c28fcdd9a3c1a",
+  "codeSha256": "721e94d657d9f9f82a5c40d7080fdc3a2687c608a1d9b5a39372b9e00eb26c2f",
   "engine": "claude",
   "file": "ask-account-page.v2.md",
   "mode": "live",
-  "model": "haiku",
+  "model": "sonnet",
   "outcomes": [
     {
       "id": "ask-account-page-owner-contract",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-account-page.calls.json",
-  "outputsSha256": "413cfdea39874ed82fa9147689f6ae17e71cb5e9a03f2d127fe7b920fc203c9c",
+  "outputsSha256": "f4cd9ab5cc90753e6309ca0df509372469eff17782b1cfd9bd7c24ca668e1787",
   "promptSha256": "83daea1c1854076bdccdecc944ba375ba7eddddaf3e7d807c88c5dda827fd673",
   "realCalls": 2
 }

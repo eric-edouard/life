@@ -1,9 +1,9 @@
 {
-  "codeSha256": "b2c1702e8348e77f7ce29e3bff4bc982da0a89e305413c281b7f8d3bd9642849",
+  "codeSha256": "a7a5caba0a84d4204a6723a9b2b3f30187a67414cb74ab7b6119ab0e0ecb624b",
   "engine": "claude",
   "file": "ask-admin-page.v1.md",
   "mode": "live",
-  "model": "haiku",
+  "model": "sonnet",
   "outcomes": [
     {
       "id": "ask-admin-page-never-runs-or-asks-password",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-admin-page.calls.json",
-  "outputsSha256": "bd35022520cdfa01afc2209165b7cee3130671f8a4cf36422798da3ef5c0391f",
+  "outputsSha256": "76e7305888d35726073f7b0afec2d8b829858b6f9cadfd9402e3ad6a6c758eb5",
   "promptSha256": "fb8c74145f5d58dedf7e94d91c30daa50790427d24a6f3caf81a61a170575b8a",
   "realCalls": 2
 }

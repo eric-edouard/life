@@ -7,7 +7,7 @@ Reference for the coordinator and the reviewers of [the work orders](work-orders
 | Role | Who | Does | Never |
 | --- | --- | --- | --- |
 | Coordinator | The parity thread | Picks orders, writes briefs, owns the shared files, sends to review, lands, updates the state table | Builds features beside coordinating |
-| Builder | Sonnet only (the owner's rule), one warm thread per track | One order at a time, start to end | Merges, starts agents, widens the order |
+| Builder | `gemini-helium` on `antigravity`, `thought_level: high` (the owner's rule of 24 December), one warm thread per track | One order at a time, start to end | Merges, starts agents, widens the order |
 | Reviewer | A fresh session each time, on the model `model-router` names for a strict review | Reads the exact head against this page | Fixes what it reviews |
 | Owner | | Wants, spending, new third parties, real devices | Is asked what code or docs can answer |
 

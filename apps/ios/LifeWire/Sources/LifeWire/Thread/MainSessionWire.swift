@@ -98,6 +98,9 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     public var continues: Int?
     /// The photos and files Life holds that go with his words, in his order.
     public var files: [File]?
+    /// His tap in a notification on an answer to Life's question: nobody watches the chat, so its ending owes his phone
+    /// a push, and a question that no longer waits refuses it.
+    public var fromNotification: Bool?
     /// The matter his words are in the conversation of: told by code to its worker, no main session turn.
     public var matter: String?
     /// He opened the app on the thread, alone: Life may put its first message there.
@@ -132,11 +135,12 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
         _ words: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false, wroteAt: Date,
         phoneChanges: [PhoneChange] = [],
         matter: String? = nil, continues: Int? = nil, wakeStart: Date? = nil, speechStart: Date? = nil,
-        closed: Bool = false
+        closed: Bool = false, fromNotification: Bool = false
     ) -> Self {
         Self(
             catalog: LifeBlock.catalog, closed: wakeStart != nil && closed ? true : nil, continues: continues,
-            files: files.isEmpty ? nil : files.map { File(id: $0.id, name: $0.name, type: $0.type) }, matter: matter,
+            files: files.isEmpty ? nil : files.map { File(id: $0.id, name: $0.name, type: $0.type) },
+            fromNotification: fromNotification ? true : nil, matter: matter,
             phoneChanges: phoneChanges.isEmpty ? nil : phoneChanges,
             screen: screen,
             tap: tap ? true : nil,

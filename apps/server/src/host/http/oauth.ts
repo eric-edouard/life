@@ -18,8 +18,9 @@ import { HEADERS, TOKENS, text } from "../connector/connector-http";
 import type { Stored } from "../connector/oauth-store";
 import {
   isPhoneClient,
-  readOAuthState as read,
+  PAIRING_TRIES,
   REFRESH_MS,
+  readOAuthState as read,
   updateOAuthState as update,
   withOAuthState as withState,
 } from "../connector/oauth-store";
@@ -39,7 +40,6 @@ const SUB = "owner";
 const ACCESS_S = 3600;
 const CODE_MS = MIN;
 const PAIRING_MS = 5 * MIN;
-const PAIRING_TRIES = 5;
 /** How many endpoint ids one proof may bind: the phone's processes, and a few to spare. */
 const BOUND_PHONE_IDS = 4;
 /** How long a used refresh token still works, once more: for an app that missed the answer. */
@@ -175,6 +175,7 @@ function spendPairing(
             }
           : {}),
         pairing: undefined,
+        usedPairingExpires: p.expires,
       },
       result: { agent: p.agent },
     };

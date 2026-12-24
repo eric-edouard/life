@@ -27,6 +27,7 @@ import com.ericedouard.life.evidence.EvidenceReads
 import com.ericedouard.life.files.FileIntake
 import com.ericedouard.life.files.FileTray
 import com.ericedouard.life.files.OPENED
+import com.ericedouard.life.location.LocationStep
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.matters.MatterPage
 import com.ericedouard.life.matters.Matters
@@ -58,6 +59,7 @@ import com.ericedouard.life.shell.ScreenLink
 import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.shell.WaitingLink
+import com.ericedouard.life.signin.offerOn
 import com.ericedouard.life.thread.EntryToShow
 import com.ericedouard.life.thread.FieldWords
 import com.ericedouard.life.thread.Jump
@@ -109,7 +111,7 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** Setup's steps, in the order they are asked: a feature adds its own here. */
     val setup: Setup = Setup(
-        listOf(NotificationsStep, PendantStep), { store.setup.record }, { store.setup.record = it }, isDone = { it.isDone(this) },
+        listOf(NotificationsStep, PendantStep, LocationStep), { store.setup.record }, { store.setup.record = it }, isDone = { it.isDone(this) },
     )
 
     /** Setup fills the screen. A pairing link followed from it is answered on its own page instead. */
@@ -279,6 +281,7 @@ class App(application: Application) : AndroidViewModel(application) {
                 tray.keepSent(thread.entries.flatMap { it.files }.map { it.id }.toSet())
             }
         }
+        viewModelScope.launch { store.savedLogins.offerOn(toasts, viewModelScope) }
         viewModelScope.launch { store.pairing.status.collect { status -> waitingLink.due(status, pairing.isUnderWay)?.let(::openLink) } }
         viewModelScope.launch { store.reply.collect { if (it != null && store.reply.compareAndSet(it, null)) replied(it) } }
         // A link nobody said yes to goes as its page closes. One he did goes on, and says how it ended.

@@ -1918,7 +1918,7 @@
   },
   "apps/server/src/events/wait-filters.ts": {
     "typescript/strict-boolean-expressions": {
-      "count": 11
+      "count": 7
     }
   },
   "apps/server/src/host/acts/asks.ts": {

@@ -31,6 +31,12 @@ private func status(_ state: OwnerVoiceState, _ samples: Int? = nil, takesRecord
     #expect(status(.ready, 1).isConfirmed == true)
 }
 
+@Test func aSavedSampleNeverSaysMoreThanTheComputer() {
+    #expect(VoiceRecognitionWords.saved(status(.ready, 24)).title == "Life knows your voice")
+    let unsure = VoiceRecognitionWords.saved(status(.needed, 1))
+    #expect(unsure.title == "Your sample is saved" && unsure.detail == "Life learns from it.")
+}
+
 @Test(arguments: [0, 1, 3, 24, 55, 72, 73, 240, 900]) func theRaysHoldEverySampleAndNoMore(samples: Int) {
     let drawn = Double(samples)
     let rays = (0..<Int(VoiceRays.count(for: drawn))).map { VoiceRays.samples(at: $0, drawn: drawn) }

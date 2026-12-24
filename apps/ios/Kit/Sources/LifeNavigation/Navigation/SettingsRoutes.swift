@@ -51,6 +51,8 @@ public enum SettingsPath: Hashable, Sendable {
     /// The same setup, straight to its practice.
     case ownerVoicePractice
     case voiceRecognition
+    /// What the pendant's light means.
+    case lightGuide
     case speechToText
     case textAndSpacing
     case profile(ProfilePart)

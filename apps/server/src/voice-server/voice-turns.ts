@@ -26,6 +26,8 @@ export interface VoiceTurn {
   end: string | null;
   jobId: string;
   name: string | null;
+  /** The owner answered that it is no one they know (a stranger, a video): no guess is shown on it. */
+  noOne?: boolean;
   /** The voice server says the owner spoke it. */
   owner: boolean;
   /** The voice server's person, when it named the speaker (a person with no name is still someone). */
@@ -271,6 +273,7 @@ export const nameOf = (
 export interface VoiceTurnRow {
   conversation_id: string;
   end_at: string | null;
+  is_no_one?: number;
   is_owner: number;
   job_id: string;
   person_id: string | null;
@@ -512,11 +515,33 @@ export const voiceTurnOf = (t: VoiceTurnRow, byId: Map<string, string>) => ({
   end: t.end_at,
   jobId: t.job_id,
   name: nameOf(t.person_id, t.person_name, byId),
+  noOne: t.is_no_one === 1,
   owner: t.is_owner === 1,
   personId: t.person_id,
   seen: t.seen_at,
   turnIndex: t.turn_index,
 });
+
+/** Who the voice server says spoke a live turn, found by its ref's recording, turn and instant. */
+export function turnNamingOf(store: Store) {
+  const query = dbOf(store).query<
+    {
+      conversation: string;
+      label: string | null;
+      noOne: number;
+      owner: number;
+      personId: string | null;
+      personName: string | null;
+    },
+    [string, number, string]
+  >(
+    `select t.conversation_id as conversation, t.speaker_label as label, t.is_no_one as noOne, t.is_owner as owner,
+      t.person_id as personId, t.person_name as personName from turns t join conversations c on c.id = t.conversation_id
+      where t.job_id = ? and t.turn_index = ? and julianday(t.start_at) = julianday(?) and ${LIVE}`
+  );
+  return (jobId: string, turnIndex: number, at: string) =>
+    query.get(jobId, turnIndex, at) ?? undefined;
+}
 
 /**
  * Where one turn is now: when it starts, its conversation (the voice server may have moved it since it was cited) and how

@@ -253,6 +253,7 @@ function windowsKernel() {
 /** `GetSystemPowerStatus`'s and `GlobalMemoryStatusEx`'s structs as a sample's system fields (pure). */
 export function windowsSystemOf(o: {
   diskFreeBytes: number | null;
+  diskTotalBytes: number | null;
   memory: DataView | null;
   power: Uint8Array | null;
 }): SystemReading {
@@ -262,25 +263,29 @@ export function windowsSystemOf(o: {
     battery: flag === 128 || percent > 100 ? null : percent,
     diskFreeGb:
       o.diskFreeBytes === null ? null : Math.round(o.diskFreeBytes / 1e9),
+    diskTotalGb:
+      o.diskTotalBytes === null ? null : Math.round(o.diskTotalBytes / 1e9),
     load: null,
     memFree:
       o.memory && total > 0
         ? Math.round((Number(o.memory.getBigUint64(16, true)) / total) * 100)
         : null,
+    memPressure: null,
     power: line === 0 ? "battery" : line === 1 ? "ac" : null,
     swapMb: null,
     thermal: null,
   };
 }
 
-const diskFreeBytes = () => {
+/** The drive Life is installed on. */
+const diskBytes = () => {
   try {
-    const { bavail, bsize } = statfsSync(
+    const { bavail, blocks, bsize } = statfsSync(
       win32.parse(process.execPath).root || "C:\\"
     );
-    return bavail * bsize;
+    return { diskFreeBytes: bavail * bsize, diskTotalBytes: blocks * bsize };
   } catch {
-    return null;
+    return { diskFreeBytes: null, diskTotalBytes: null };
   }
 };
 
@@ -301,6 +306,6 @@ export function readWindowsResources(): ResourceReading {
   }
   return {
     procs,
-    system: windowsSystemOf({ diskFreeBytes: diskFreeBytes(), ...system }),
+    system: windowsSystemOf({ ...diskBytes(), ...system }),
   };
 }

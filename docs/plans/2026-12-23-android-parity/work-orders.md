@@ -15,7 +15,7 @@ Only the coordinator edits this table.
 
 | Order | Title | After | Risk | State |
 | --- | --- | --- | --- | --- |
-| F1 | One green main, true rows, short notes | | | building |
+| F1 | One green main, true rows, short notes | | | pictures left |
 | F2 | A day on a real phone | F1 | device | todo |
 | F3 | Drafts: two honest endings | #5131 | strict | todo |
 | M1 | Photos, videos, GIFs and stickers in a chat | F1 | | todo |
@@ -40,7 +40,7 @@ Only the coordinator edits this table.
 | T8 | Loose ends of links, field and offline reading | T7 M8 | | todo |
 | S2 | Settings: what its pages still lack | #5097 | | todo |
 | S1 | Setup as the iPhone has it now | the iPhone's setup settles | | waits |
-| P1 | Push through Google | #5127 | strict, device | todo |
+| P1 | Push through Google | #5127 | strict, device | landed; one real push is in F2 |
 | P2 | Notifications that show everything | #5049 #5056 | strict | todo |
 | P3 | The live notification | V5b, P1 for a closed app | strict, device | todo |
 | P4 | Life on the home screen, tile and shortcuts | F1 | | todo |
@@ -54,7 +54,7 @@ Only the coordinator edits this table.
 | C2 | Networks that sign in on their own page | #5120 | strict | todo |
 | C3 | Unlock the computer | iPhone's rebuild | strict, device | waits |
 | C4 | A web address for a phone that isn't Apple's | coordinator's design | strict | waits |
-| O1 | Location | | strict, device | todo |
+| O1 | Location | | strict, device | landed (#5130); a real phone is in F2 |
 | O2 | Health | owner | strict, device | waits |
 | O3 | Checks, reports and crashes | F1 | strict | todo |
 | O4 | Omi firmware update | a real Omi | strict, device | waits |
@@ -75,6 +75,8 @@ Coordinator only. Every PR already written lands or is closed with a reason, mai
 4. Sign-in: #5028 #5054 #5078 #5095 #5120. They need one rebase after group 1.
 5. Location: #5130 (order O1).
 6. The corrected inventories, #5230 #5231 #5232, **last**: every PR above edits rows too. Turn the rows of landed PRs into `present`, or `partial` with what the PR leaves out.
+
+**Left:** the pictures run is red. About ten screens wait for words that never show (Notification, Privacy, Settings, Setup), and the whole run passes GitHub's 45 minutes. First make its upload hold each test's result and the phone's log (two lines in `android-pictures.yml`): a test waiting for words below the fold needs `scrollTo`, and a card's field is `writeInCard`, not `writeLast`.
 
 **Stay open on purpose:** #5050 #5058 #5065 #5069 #5081 (parts for V1), #5091 (O4), #5102 (waits for #5112). #4614 is the pilot's: don't touch it.
 
@@ -177,7 +179,7 @@ its digest matches the server's byte for byte: port the server's own test. An ed
 **Must hold:** what is shown is what is sent. While a bubble is being translated, Send is off. A result for words changed since is dropped.
 
 ### M8. Chat info, reconnect, offline list
-**Outcome:** chat info with people and marks; a network that can't send offers Reconnect; the list opens at launch from its last read. Rows A193 A205 A211 A212 A214 A215 A217 A235 A268 A269 B157 B239.
+**Outcome:** chat info with people and marks; a network that can't send offers Reconnect; the list opens at launch from its last read. Rows A193 A198 A205 A207 A211 A212 A214 A215 A217 A235 A268 A269 B157 B239.
 **Must hold:** keeping the chat list on disk needs a line in `SECURITY.md`: propose its text first. It goes with the pairing, stays out of backups, and holds no messages.
 
 ## The thread, cards, matters and people
@@ -220,9 +222,10 @@ kept plan again at every start, restart, app update, time or zone change, and gr
 **One ring here too:** the sync service also tells rings it reads in the thread (`Told.ringsOf`). A ring this phone sounded is marked told under the same id, revision and ring number, before it sounds.
 **Restart before the first unlock:** the app can't read its plan then. Rings due sound at the unlock, and the app says so. Keeping a reminder's words outside the locked storage is a privacy decision: ask.
 **Proof:** suite `ReminderRingTests` (55 cases). On a phone: locked overnight; restarted once and unlocked; the permission taken back and given again; computer off.
+**Also (#5247):** a reminder row may carry `skipped`, why it did not ring. Show the reason with "Not done?" (Undo), as `docs/design/2026-12-23-reminders`, story `already`, step c.
 
 ### T4. One sealed page for visuals and previews
-**Outcome:** Life's visuals, briefings and private previews draw inside the thread with no way out. Rows A094 A099 A177.
+**Outcome:** Life's visuals, briefings and private previews draw inside the thread with no way out. Rows A086 A094 A099 A177.
 **Build** [sealed-pages.md](sealed-pages.md) and follow it. It is a design, there is no code yet. Where it and this order differ, it wins.
 **Look:** `K/LifeNavigation/Navigation/{RichVisualWebKit,ArtifactPreviewWebKit}.swift` and their tests.
 **Must hold:** nothing leaves the page: no network request, WebRTC, prefetch or preconnect. Inline `data:` pictures and fonts are allowed, as on the iPhone. No file or content address, no storage shared between two visuals, no JavaScript interface.
@@ -234,13 +237,13 @@ A link opens once, only after a real tap, only `life:` and only one the server l
 **Check first** whether the iPhone has the DNS leak too, and file it.
 
 ### T5. Editing a draft by hand
-**Outcome:** tap a bubble, change the words, Done saves and sends nothing, ✕ restores. The same draft on its card, its matter and its chat. Rows A155 A161 A162 A166 to A172 A263. Suite `BubbleCardsTests` (18) belongs here.
+**Outcome:** tap a bubble, change the words, Done saves and sends nothing, ✕ restores. The same draft on its card, its matter and its chat. Rows A154 A155 A161 to A163 A166 to A172 A263. Suite `BubbleCardsTests` (18) belongs here.
 **Look:** `LifeUI/{DraftView,DraftBubble}.swift`, `K/LifeThreadState/Thread/{ThreadRequests,MatterHoldLease}.swift`.
 **Must hold:** editing holds the matter, so Life doesn't redraft under the owner's hands, and every way out gives it back: Done, ✕, back, leaving the app, a new pairing, the app killed. One take and one hand-back at a time per matter.
 A new version from Life while editing never replaces the words being typed.
 
 ### T6. Playing recordings, and voices to name
-**Outcome:** a cited recording plays with its words; voices to name are walked one by one. Rows A083 A147 to A153 C36 C59 C66.
+**Outcome:** a cited recording plays with its words; voices to name are walked one by one. Rows A083 A147 to A153 A182 C36 C59 C66.
 **Look:** `K/AudioPipeline/{Playback,PlaybackQuiet}.swift`, `Life/Pendant/OwnerVoiceConfirmControl.swift`; `voice/`. Voices moved when the Inbox left (#5013): find where they live now.
 **Must hold:** one player for the app, M2 included. Naming a voice is stored in the owner's name: Undo within its time, and no answer without a tap. The quiet range is written before the sound starts.
 
@@ -270,13 +273,14 @@ A new version from Life while editing never replaces the words being typed.
 
 ### P1. Push through Google
 **Decided:** the owner said yes on 24 December. Google sees ids, and the phone's address, model, Android version and an installation id, never words.
-#5127 holds the phone's half: rebase, one hosted build, strict re-check, land. Then the repository variable and `docs/releasing.md` step 5, and one real push on a real phone.
+#5127 landed, the repository variable is set and the relay runs the new sender. Left: one real push on a real phone.
 **Must hold:** a token is dropped only when Google says it is gone. Two phones each keep theirs. With Google's services missing, the app says what still works.
 
 ### P2. Notifications that show everything
 **Outcome:** a card's notification shows the draft, mail, code or payment whole, with its answers; an ask can be stopped or replied to; the owner's wording is used. Rows C107 C109 C113 to C116 C123 C165 C167 B96 A252. Suite `DraftLandingTests` belongs here.
 **Must hold:** Send appears only when every field that goes out is shown whole: the phone cuts long text, so past the limit it says to open the card. Nothing acts while the phone is locked. A reply typed there has a written key.
 **Android's part:** three buttons at most.
+**Also (#5207):** a `told_now` entry can push (`thread.answered`): Android handles it.
 
 ### P3. The live notification
 **Outcome:** one ongoing notification follows the newest ask from listening to answered, and agents at work. Rows C124 to C131 A037.
@@ -383,13 +387,14 @@ the cut never re-arms it. One wake makes one ask, however many times its audio a
 
 ### O1. Location
 #5130 is written: rebase, strict review, land. Place names stay blank: Google's lookup is not approved. Rows C151 C152.
-**Must hold:** asked in two steps, off at one tap, no fix kept once off.
+**Must hold:** asked in two steps; no place while the pendant is paused; turned off in the phone’s own location settings
+(on Android, sync off stops it too); on Android no fix kept once off.
 
 ### O2. Health
 **Waits for the owner's yes** to rename the stored `apple-health` label. Then the migration by the repo's own flow, with its backup, in its own PR, and Health Connect after it, read only. Rows C149 B29.
 
 ### O3. Checks, reports and crashes
-**Outcome:** one page of checks, a report to copy with no token or address, crashes reported without content. Rows B208 to B210 C156 B40.
+**Outcome:** one page of checks, a report to copy with no token or address, crashes reported without content. Rows C153 C154 C155 B208 to B210 C156 B40.
 **Must hold:** off means nothing leaves. The report shows exactly what will be shared before it is.
 **Closed already:** exporting and restoring the phone's own library (B142 to B146). Check the reason in the tracker or row before touching them.
 

@@ -1,4 +1,7 @@
-import { ownerAsksSince } from "../../agent-service-reads/thread-reads";
+import {
+  ownerAsksSince,
+  toldNowKeys,
+} from "../../agent-service-reads/thread-reads";
 import { clock, DAY, daysBefore, iso } from "../../core/clock";
 import { log } from "../../core/log";
 import { readPreferences } from "../../core/settings";
@@ -91,14 +94,7 @@ async function deliver(
       return "again";
     }
     const keys = named.map(([ref, was]) => `${ref}:${was}`).toSorted();
-    const told = new Set(
-      db
-        .query<{ key: string }, []>(
-          "select ask_key as key from thread_entry where kind = 'told_now'"
-        )
-        .all()
-        .flatMap((r) => r.key.slice("told:".length).split("+"))
-    );
+    const told = toldNowKeys(db);
     if (keys.every((k) => told.has(k))) {
       return "done";
     }

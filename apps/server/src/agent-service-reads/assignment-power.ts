@@ -145,10 +145,15 @@ const isLastWordStrangers = (
  */
 export const readAssignmentPower = async (
   db: Database,
-  s: Pick<AssignmentRow, "id" | "matter_id" | "opened_by"> | null | undefined,
+  s:
+    | (Pick<AssignmentRow, "id" | "matter_id" | "opened_by"> &
+        Partial<Pick<AssignmentRow, "reminder_id">>)
+    | null
+    | undefined,
   events: readonly Pick<SelectedEvent, "name" | "payload">[] = []
 ): Promise<AgentPower> => {
-  if (s === null || s === undefined) {
+  // A judged reminder's turn only reads, whoever opened it.
+  if (s === null || s === undefined || typeof s.reminder_id === "string") {
     return "reads";
   }
   if (s.opened_by === "owner") {

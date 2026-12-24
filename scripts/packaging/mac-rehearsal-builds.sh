@@ -2,8 +2,8 @@
 # The three apps the Mac update rehearsal updates between (rehearse-mac-update.ts), on a disposable runner only:
 #   mac-rehearsal-builds.sh <out>
 # 1.0.0 is installed; 1.0.1 stores data differently and can be told to fail; 1.0.2 stores it as 1.0.0 does.
-# This checkout alone turns the recovery switch on. An ad hoc build has no signing team, so there the team check gives a
-# constant; with LIFE_SIGN_IDENTITY (release.yml's signed rehearsal) the real check stays.
+# An ad hoc build has no signing team, so there, in this checkout alone, the team check gives a constant; with
+# LIFE_SIGN_IDENTITY (release.yml's signed rehearsal) the real check stays.
 set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted && $(uname) == Darwin ]] || { echo "Only run on a disposable Mac runner." >&2; exit 1; }
 out=$1
@@ -11,7 +11,6 @@ mkdir -p "$out"
 swift=apps/mac/Sources/MacRecovery/Transaction.swift
 admission=apps/server/src/host/updates/startup-admission.ts
 
-perl -0pi -e 's/recoveryProven = false/recoveryProven = true/ or die "switch moved"' $swift
 [[ -n ${LIFE_SIGN_IDENTITY:-} ]] ||
   perl -0pi -e 's/(    public static func )team(\(_ url: URL, app: Bool\) throws -> String \{\n)/$1team$2        _ = try FileManager.default.attributesOfItem(atPath: url.path)\n        return "rehearsal"\n    }\n\n$1signedTeam$2/ or die "team check moved"' $swift
 

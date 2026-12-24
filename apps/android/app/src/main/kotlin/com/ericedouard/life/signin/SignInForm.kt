@@ -73,7 +73,7 @@ fun SignInForm(ref: String, need: Need, flow: Flow, signIns: SiteSignIns, isOutO
     }
     fun send() {
         val typed = taken(password) ?: return
-        signIns.signIn(ref, account.text.trim().toString().takeIf { it.isNotEmpty() && it != need.signInAccount }, typed)
+        signIns.signIn(ref, need, account.text.trim().toString().takeIf { it.isNotEmpty() && it != need.signInAccount }, typed)
     }
     fun verify() { taken(code)?.let { signIns.enterCode(ref, it.trim()) } }
 
@@ -116,7 +116,7 @@ fun SignInForm(ref: String, need: Need, flow: Flow, signIns: SiteSignIns, isOutO
                 signIns.startOver(ref)
             }
         }
-        BasicText("Your password goes only to $site, through your computer. Life doesn’t keep it.", style = small(brand.muted))
+        BasicText("Your password goes only to $site, through your computer. Life keeps it only if you tap Save, on this phone.", style = small(brand.muted))
     }
 }
 
@@ -133,12 +133,25 @@ internal fun OutOfPasswordManager(secrets: List<TextFieldState>, beside: TextFie
     }
 }
 
-/** No picture of this screen among the recent apps while it shows what he typed. */
+/** Who asks for no picture among the recent apps: several parts of a page may at once, and it comes back only as the last
+ * one lets go. Main thread only. */
+internal object Recents {
+    private var holds = 0
+
+    /** Hides it with `show`, and gives what lets this one hold go. */
+    fun hold(show: (Boolean) -> Unit): () -> Unit {
+        holds++
+        show(false)
+        return { if (--holds == 0) show(true) }
+    }
+}
+
+/** No picture of this screen among the recent apps while it shows what he typed, or his logins. */
 @Composable
 internal fun OutOfRecents() {
     val activity = LocalActivity.current
     DisposableEffect(activity) {
-        activity?.setRecentsScreenshotEnabled(false)
-        onDispose { activity?.setRecentsScreenshotEnabled(true) }
+        val letGo = Recents.hold { activity?.setRecentsScreenshotEnabled(it) }
+        onDispose { letGo() }
     }
 }

@@ -168,10 +168,10 @@ public enum Metrics {
         public static let s: CGFloat = 8
         /// Vertical room inside a flat row.
         public static let row: CGFloat = 10
-        public static let m: CGFloat = 12
+        nonisolated public static let m: CGFloat = 12
         /// Content inset inside a small card.
         public static let content: CGFloat = 14
-        public static let l: CGFloat = 16
+        nonisolated public static let l: CGFloat = 16
         public static let xl: CGFloat = 24
         public static let xxl: CGFloat = 48
     }
@@ -217,6 +217,17 @@ public enum Metrics {
 
     /// Settings' pages and what they draw.
     public enum Settings {
+        /// The rule under a word Life spells right.
+        public static let spelledRule: CGFloat = 72
+        /// A chat as three strokes of a picture: its name, its words, and their height.
+        public static let listedName: CGFloat = 150
+        public static let listedWords: CGFloat = 94
+        public static let listedLine: CGFloat = 9
+        /// A pendant light as a picture: the light, in its sunken faceplate.
+        public static let lampDot: CGFloat = 10
+        public static let lampPlate: CGFloat = 30
+        /// A part of the computer drawn over its percent (`ComputerLoadParts`), its drawing this high.
+        public static let loadPart: CGFloat = 72
         /// The one choice inside its glass track.
         public static let choice: CGFloat = 48
         /// About one letter of its label, and the track's room on the narrowest phone.
@@ -234,7 +245,7 @@ public enum Metrics {
         public static let laptop: CGFloat = 136
         /// An area's tile and the picture in it.
         public static let tile: CGFloat = 158
-        public static let tilePicture: CGFloat = 78
+        nonisolated public static let tilePicture: CGFloat = 78
         public static let tileRadius: CGFloat = 26
         public static let tileMark: CGFloat = 12
         /// The lock screen: its frame, its screen's corner, its notch, a notification and Life's mark in it.
@@ -331,9 +342,31 @@ public enum Metrics {
         public static let receiptColumn: CGFloat = 46
         public static let receiptColumnMost: CGFloat = 64
         public static let receiptColumnRadius: CGFloat = 16
-        /// Connection and setup: a picture tile, and the narrowest one.
-        public static let setupTile: CGFloat = 178
-        public static let setupTileMin: CGFloat = 130
+        /// A named place: a tile's least height, and its picture's width on a tile as wide as two.
+        nonisolated public static let placeTile: CGFloat = 178
+        nonisolated public static let placePictureWide: CGFloat = 132
+        /// A product's mark in a place's picture, and the ring around an agent's or an empty one.
+        public static let placeMark: CGFloat = 40
+        public static let placeRing: CGFloat = 3
+        /// Inside a tile, from what width its picture sits beside its words: over half the Duo's column, under a phone's.
+        nonisolated public static let placeTileWide: CGFloat = 240
+        /// "Changed by you": one setting.
+        public static let changedRow: CGFloat = 84
+        /// "Try again": the phone, the link and the computer, and how thick the link is.
+        public static let reachHandset: CGFloat = 104
+        public static let reachLink: CGFloat = 64
+        public static let reachLaptop: CGFloat = 132
+        public static let reachLine: CGFloat = 6
+        /// Computer setup: the ring of its steps, one tick, a step left to do, and a done one.
+        public static let stepsRing: CGFloat = 176
+        public static let stepTick = CGSize(width: 8, height: 26)
+        public static let stepLeft: CGFloat = 80
+        public static let stepButton: CGFloat = 84
+        public static let stepDoneMark: CGFloat = 16
+        /// Updates: the computer, the phone, and the room both stand in.
+        public static let updateLaptop: CGFloat = 120
+        public static let updateHandset: CGFloat = 82
+        public static let updatePicture: CGFloat = 92
         /// "Finish at your computer": its laptop, the Life window drawn on it before it is scaled to the laptop's own
         /// size, a step's mark and its column.
         public static let finishLaptop: CGFloat = 276
@@ -343,6 +376,62 @@ public enum Metrics {
         public static let finishMark: CGFloat = 20
         public static let stepMark: CGFloat = 22
         public static let stepColumn: CGFloat = 28
+        /// The pendant's sheets and stages: a full one's ring of storage, the lamp while pairing and in the light guide,
+        /// a light in the guide's grid with its cell and corner, and a voice sample's rays with the bar under its words.
+        public static let syncRing: CGFloat = 220
+        public static let pairLamp: CGFloat = 220
+        public static let guideLamp: CGFloat = 178
+        public static let guideLight = CGSize(width: 56, height: 34)
+        public static let guideCell: CGFloat = 84
+        public static let guideCellRadius: CGFloat = 18
+        public static let sampleRays: CGFloat = 194
+        public static let sampleBar: CGFloat = 180
+        public static let sampleBarHeight: CGFloat = 4
+        /// The sound beside the word Life spells for it.
+        public static let wordWave = CGSize(width: 116, height: 40)
+        /// Signing in to a messaging app: its tile, Life's disc and the line between them; a network's tile in the list
+        /// and in "Add another"; the chain on Diagnostics; a missing permission's dashes; the text sample.
+        public static let signInTile: CGFloat = 68
+        public static let signInDisc: CGFloat = 72
+        public static let signInLink: CGFloat = 64
+        public static let signInLinkHeight: CGFloat = 6
+        public static let networkTile: CGFloat = 52
+        public static let networkRow: CGFloat = 76
+        public static let networkAdd: CGFloat = 56
+        public static let chainThing: CGFloat = 96
+        public static let chainLaptop: CGFloat = 118
+        public static let chainLink: CGFloat = 34
+        public static let missingRing: CGFloat = 2
+        public static let textSample: CGFloat = 336
+        public static let sliderName: CGFloat = 92
+        public static let sliderValue: CGFloat = 48
+        /// A limit he drags, on its page and in its sheet, and the handle cut out of it, short of its end.
+        public static let dragBar: CGFloat = 44
+        public static let dragBarInSheet: CGFloat = 52
+        public static let dragHandle: CGFloat = 5
+        public static let dragHandleInset: CGFloat = 13
+        /// How hard an AI thinks: its mark, a dot, and how far a dot rises or falls.
+        public static let thinkingMark: CGFloat = 60
+        public static let thinkingDot: CGFloat = 9
+        public static let thinkingWave: CGFloat = 7
+        /// From a used-up AI to its backup; an AI in a small room; an AI on Accounts and models' tiles; one agent.
+        public static let relayLine: CGFloat = 64
+        public static let roomMark: CGFloat = 36
+        public static let aiPlaceMark: CGFloat = 32
+        public static let agentRow: CGFloat = 96
+        /// Privacy and you: what he connects and the line to Life, a source's line, his name, the bar of how far back
+        /// and its handle, a quote's rule, and the locked logins.
+        public static let connectDisc: CGFloat = 72
+        public static let connectLine: CGFloat = 64
+        public static let connectLineHeight: CGFloat = 6
+        public static let sourceLine: CGFloat = 92
+        public static let sourceLineHeight: CGFloat = 5
+        public static let sourceMark: CGFloat = 68
+        public static let historyBar: CGFloat = 52
+        public static let historyHandle: CGFloat = 5
+        public static let quoteRule: CGFloat = 3
+        public static let loginPlates: CGFloat = 260
+        public static let loginPlateLine: CGFloat = 9
     }
 
     /// The Home Screen widget's.

@@ -166,7 +166,7 @@ private struct Watch {
 }
 
 private func run() throws {
-    guard let found = Transaction.active, found.rehearsed, CommandLine.arguments.first == found.executable.path
+    guard let found = Transaction.active, CommandLine.arguments.first == found.executable.path
     else { return }
     try Files.prepare(Files.root); try Files.prepare(found.folder)
     // Life looks at this lock at its start (`Transaction.heal`), for an instant.

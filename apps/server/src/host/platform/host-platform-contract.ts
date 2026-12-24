@@ -65,8 +65,12 @@ export interface ProcessReading {
 export interface SystemReading {
   battery: number | null;
   diskFreeGb: number | null;
+  /** The whole size of the disk `diskFreeGb` is of. */
+  diskTotalGb: number | null;
   load: number[] | null;
   memFree: number | null;
+  /** macOS's own memory pressure level; null where the system says none. */
+  memPressure: number | null;
   power: string | null | undefined;
   swapMb: number | null;
   thermal: string | null;

@@ -77,6 +77,16 @@ class DataRecipientsTest {
         assertEquals("Some diagnostics", known.recipients.last().gets)
     }
 
+    @Test fun googleSaysWhatPushBringsItOnlyWhileItDoes() {
+        fun google(isPushed: Boolean) = DataRecipient.all(view(), noAgents, isPushed) { it.value }.recipients.single { it.id == "google" }.gets
+        assertEquals("Code scanner and location help", google(false))
+        assertEquals("Notification ids, code scanner, location help", google(true))
+        assertEquals(2, DataRecipient.google(false).first.size)
+        val (gets, never) = DataRecipient.google(true)
+        assertTrue(gets.any { "kind, level and ids" in it })
+        assertTrue(never, "Your words" in never)
+    }
+
     @Test fun anAccountsNameNeverHidesWhoReceives() {
         // A Codex account he calls "Claude", beside a real Claude.
         val misnamed = all(view(overview = overview("claude", "codex", "Claude"))).recipients

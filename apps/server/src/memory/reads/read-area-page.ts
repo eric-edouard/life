@@ -45,7 +45,7 @@ export async function area(name: string) {
     ...pageAndLatest(
       db,
       text,
-      latest(db, "where o.area = ?", id).map(observationLine)
+      latest(db, "where o.area = ?", id).map((r) => observationLine(r))
     ),
   ]);
 }
