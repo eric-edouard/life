@@ -124,7 +124,8 @@ struct ThreadView: View {
 
     @ViewBuilder private func line(
         _ line: ThreadTimeline.Line, of timeline: ThreadTimeline, latestVisibleEntryID: UUID?,
-        previousHadResponse: Bool = true
+        previousHadResponse: Bool = true,
+        standaloneVolume: [String: ThreadRequestVolume.Entry] = [:]
     ) -> some View {
         switch line {
         case .turn(let turn, let day, let isDayApart, _):
@@ -153,11 +154,17 @@ struct ThreadView: View {
             }
             .padding(.top, max(0, topGap - catalog.number("thread.itemGap")))
         case .request(let ask, let day, let isDayApart, let isIndependent):
+            let volume = standaloneVolume[cards.latestRef(from: ask.ref)] ?? standaloneVolume[ask.ref]
+            let isCompactSibling = day == nil && volume?.header == .omitted
+            let topPad =
+                isCompactSibling
+                ? Metrics.Spacing.zero
+                : max(0, catalog.number("thread.turnGap") - catalog.number("thread.itemGap"))
             VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
                 if let day { mark(day).padding(.top, isDayApart ? Metrics.Spacing.s : Metrics.Spacing.zero) }
-                ThreadRequestView(ask: ask, isIndependent: isIndependent)
+                ThreadRequestView(ask: ask, isIndependent: isIndependent, volume: volume)
             }
-            .padding(.top, max(0, catalog.number("thread.turnGap") - catalog.number("thread.itemGap")))
+            .padding(.top, topPad)
         case .spokenWake:
             // All live pendant listening and ended/error notices live inside the composer, never as fake chat bubbles.
             EmptyView()
@@ -432,12 +439,38 @@ struct ThreadView: View {
         cards.threadRows { life.isDraftDiscarded($0.ref, cardVersion: $0.cardVersion, options: $0.options) }
     }
 
+    private var requestSpace: ThreadRequestSpace {
+        let restingHeight = fullHeight > 0 ? max(240, fullHeight - 180) : ThreadRequestSpace.standard.availableHeight
+        let width = columnWidth > 0 ? columnWidth : ThreadRequestSpace.standard.columnWidth
+        return ThreadRequestSpace(
+            availableHeight: restingHeight,
+            columnWidth: width,
+            textScale: dynamicTypeSize.threadRequestTextScale
+        )
+    }
+
     var body: some View {
         let hiddenIDs = hiddenUnverifiedRefusalIDs
         let rows = threadRows
         let dismissedIndependent = cards.dismissedIndependentRefs(among: rows)
         let timeline = thread.timeline(
             calendar: calendar, hiding: hiddenIDs, requests: rows, dismissedIndependent: dismissedIndependent)
+        let space = requestSpace
+        let standaloneVolume = ThreadRequestVolume.standalonePlan(
+            for: timeline.lines,
+            latestRef: cards.latestRef(from:),
+            ask: cards.ask,
+            isWithdrawn: cards.isWithdrawn,
+            isQueued: cards.isQueued,
+            isDiscarded: { life.isDraftDiscarded($0.ref, cardVersion: $0.cardVersion, options: $0.options) },
+            isPinnedOpen: { ref in
+                guard let live = cards.ask(ref) else { return false }
+                return cards.isEditingDraft(ref)
+                    || !cards.canDismissIndependentAppearance(
+                        live, isActionRunning: life.state(of: .answer(ref: ref)).isRunning)
+            },
+            space: space
+        )
         let latestVisibleEntryID = thread.entries.last { !hiddenIDs.contains($0.id) }?.id
         let lines = timeline.lines
         // Answers to the questions above keep their turn where he reads it: they share its pinned room.
@@ -462,7 +495,8 @@ struct ThreadView: View {
                     let holdsRoom = pinnedLastID != nil && index == lastDrawn
                     line(
                         item, of: timeline, latestVisibleEntryID: latestVisibleEntryID,
-                        previousHadResponse: prevHasResponse
+                        previousHadResponse: prevHasResponse,
+                        standaloneVolume: standaloneVolume
                     )
                     .onGeometryChange(for: CGFloat.self) {
                         $0.size.height
@@ -516,6 +550,7 @@ struct ThreadView: View {
         .contentMargins(
             .trailing, hasTrailingSideBar ? Metrics.Spacing.xs : catalog.number("thread.gutter"), for: .scrollContent
         )
+        .environment(\.threadRequestSpace, space)
         .pageLoading(timeline.lines.isEmpty && cards.read.isAwaitingFirstValue && !life.isOutOfReach)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollBounceBehavior(.always, axes: .vertical)

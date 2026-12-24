@@ -13,6 +13,7 @@ struct ThreadDraftRequestBody: View {
     let info: ThreadRequestPresentation.InlineDraft
     let requiresExpandGate: Bool
     var requestButtonID: String?
+    var onDismiss: (() -> Void)?
 
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
@@ -70,15 +71,32 @@ struct ThreadDraftRequestBody: View {
     @ViewBuilder private var destinationRow: some View {
         if dynamicTypeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                requestButton
+                HStack(alignment: .center, spacing: Metrics.Spacing.s) {
+                    requestButton
+                    if let onDismiss { dismissButton(onDismiss) }
+                }
                 if let target = info.chatTarget { chatButton(target) }
             }
         } else {
             HStack(alignment: .center, spacing: Metrics.Spacing.s) {
                 requestButton
                 if let target = info.chatTarget { chatButton(target) }
+                if let onDismiss { dismissButton(onDismiss) }
             }
         }
+    }
+
+    private func dismissButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Glyph(.close, size: Metrics.Spacing.content)
+                .foregroundStyle(Palette.muted)
+                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .padding(.trailing, -Metrics.Spacing.s)
+        .accessibilityLabel(PhoneCopy.hideFromThread)
+        .accessibilityIdentifier(AID.fromLifeDismiss(ask.ref))
     }
 
     private var requestButton: some View {

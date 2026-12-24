@@ -9,6 +9,9 @@ struct GroupedThreadActionRow: View {
     let ask: RequestThreadItem
     let card: RequestForOwner
     let info: ThreadRequestPresentation.InlineAction
+    var isCompact = true
+    var requiresExpandGate = false
+    var onDismiss: (() -> Void)?
 
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
@@ -16,6 +19,7 @@ struct GroupedThreadActionRow: View {
     @ScaledMetric(relativeTo: .body) private var faceSize: CGFloat = 15
     @State private var row = UUID()
     @State private var isExpanded = false
+    @State private var latchedCompactExpanded = false
 
     private var look: AskLook { AskLook(requestForOwner: card) }
     private var heading: String { look.title(fallback: info.title) }
@@ -41,9 +45,23 @@ struct GroupedThreadActionRow: View {
         card.options.contains { $0.adds == true || $0.outgoing == true }
     }
 
+    private var isActionRunning: Bool { life.state(of: .answer(ref: ask.ref)).isRunning }
+
+    private var showsCompactChrome: Bool { isCompact || latchedCompactExpanded }
+
     var body: some View {
         if hasOnceOnlyOption {
             ItemRow(ask: ask)
+        } else if !showsCompactChrome {
+            ThreadActionRequestBody(
+                ask: ask,
+                card: card,
+                info: info,
+                requiresExpandGate: requiresExpandGate,
+                requestButtonID: AID.askRow(ask.ref),
+                onDismiss: onDismiss
+            )
+            .id(ask.ref)
         } else {
             expandableRow
         }
@@ -52,7 +70,10 @@ struct GroupedThreadActionRow: View {
     private var expandableRow: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             Button {
-                Motion.animate(Motion.standard) { isExpanded.toggle() }
+                Motion.animate(Motion.standard) {
+                    isExpanded.toggle()
+                    latchedCompactExpanded = isExpanded
+                }
             } label: {
                 HStack(alignment: .center, spacing: Metrics.Spacing.s) {
                     ItemDisc(face: face, bare: faceSize)
@@ -80,6 +101,7 @@ struct GroupedThreadActionRow: View {
                 .frame(minHeight: Metrics.tapTarget)
                 .contentShape(.rect)
             }
+            .disabled(isExpanded && isActionRunning)
             .buttonStyle(SpringPressStyle(pressedScale: 0.97))
             .accessibilityValue(isExpanded ? UICopy.expanded : UICopy.collapsed)
             .accessibilityIdentifier(AID.askRow(ask.ref))
@@ -91,7 +113,8 @@ struct GroupedThreadActionRow: View {
                     card: card,
                     info: info,
                     requiresExpandGate: false,
-                    requestButtonID: nil
+                    requestButtonID: nil,
+                    onDismiss: onDismiss
                 )
                 .padding(.top, Metrics.Spacing.xs)
                 .appears(Motion.fade)
@@ -103,6 +126,9 @@ struct GroupedThreadActionRow: View {
     }
 
     @ViewBuilder private var menu: some View {
+        if let onDismiss {
+            Button(PhoneCopy.hideFromThread, action: onDismiss)
+        }
         if let laterEffect = ask.rowLongPressLaterEffect(isQueued: cards.isQueued(ask.ref), now: life.now()) {
             Button {
                 let target = life.pairedLife

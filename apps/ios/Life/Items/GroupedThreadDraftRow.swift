@@ -9,6 +9,9 @@ struct GroupedThreadDraftRow: View {
     let ask: RequestThreadItem
     let card: RequestForOwner
     let info: ThreadRequestPresentation.InlineDraft
+    var isCompact = true
+    var requiresExpandGate = false
+    var onDismiss: (() -> Void)?
 
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
@@ -16,16 +19,23 @@ struct GroupedThreadDraftRow: View {
     @ScaledMetric(relativeTo: .body) private var faceSize: CGFloat = 15
     @State private var row = UUID()
     @State private var isExpanded = false
+    @State private var latchedCompactExpanded = false
 
     private var heading: String {
         info.title.isEmpty ? info.recipientName : info.title
     }
 
     private var subtitle: String {
-        if let reason = info.reason, !reason.isEmpty {
-            return "\(info.channelName) · \(reason)"
+        let base: String =
+            if let reason = info.reason, !reason.isEmpty {
+                "\(info.channelName) · \(reason)"
+            } else {
+                "\(info.recipientName) · \(info.channelName)"
+            }
+        if let deadline = card.deadline {
+            return "Due \(deadline.relativeDay(now: life.now())) · \(base)"
         }
-        return "\(info.recipientName) · \(info.channelName)"
+        return base
     }
 
     private var face: ItemFace {
@@ -34,13 +44,36 @@ struct GroupedThreadDraftRow: View {
         return .mark(.bubble)
     }
 
+    private var isActionRunning: Bool { life.state(of: .answer(ref: ask.ref)).isRunning }
+
+    private var showsCompactChrome: Bool { isCompact || latchedCompactExpanded }
+
     var body: some View {
+        if !showsCompactChrome {
+            ThreadDraftRequestBody(
+                ask: ask,
+                card: card,
+                info: info,
+                requiresExpandGate: requiresExpandGate,
+                requestButtonID: AID.askRow(ask.ref),
+                onDismiss: onDismiss
+            )
+            .id(ask.ref)
+        } else {
+            compactRow
+        }
+    }
+
+    private var compactRow: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             Button {
                 if isExpanded, cards.isEditingDraft(card.ref) {
                     cards.setAsideDraftEdit(card.ref)
                 }
-                Motion.animate(Motion.standard) { isExpanded.toggle() }
+                Motion.animate(Motion.standard) {
+                    isExpanded.toggle()
+                    latchedCompactExpanded = isExpanded
+                }
             } label: {
                 HStack(alignment: .center, spacing: Metrics.Spacing.s) {
                     ItemDisc(face: face, bare: faceSize)
@@ -66,7 +99,7 @@ struct GroupedThreadDraftRow: View {
                 .frame(minHeight: Metrics.tapTarget)
                 .contentShape(.rect)
             }
-            .disabled(isExpanded && !cards.canDismissIndependentAppearance(ask))
+            .disabled(isExpanded && !cards.canDismissIndependentAppearance(ask, isActionRunning: isActionRunning))
             .buttonStyle(SpringPressStyle(pressedScale: 0.97))
             .accessibilityValue(isExpanded ? UICopy.expanded : UICopy.collapsed)
             .accessibilityIdentifier(AID.askRow(ask.ref))
@@ -78,7 +111,8 @@ struct GroupedThreadDraftRow: View {
                     card: card,
                     info: info,
                     requiresExpandGate: false,
-                    requestButtonID: nil
+                    requestButtonID: nil,
+                    onDismiss: onDismiss
                 )
                 .padding(.top, Metrics.Spacing.xs)
                 .appears(Motion.fade)
@@ -90,6 +124,9 @@ struct GroupedThreadDraftRow: View {
     }
 
     @ViewBuilder private var menu: some View {
+        if let onDismiss {
+            Button(PhoneCopy.hideFromThread, action: onDismiss)
+        }
         if let laterEffect = ask.rowLongPressLaterEffect(isQueued: cards.isQueued(ask.ref), now: life.now()) {
             Button {
                 let target = life.pairedLife

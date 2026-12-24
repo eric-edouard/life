@@ -14,6 +14,7 @@ struct ThreadActionRequestBody: View {
     let info: ThreadRequestPresentation.InlineAction
     let requiresExpandGate: Bool
     var requestButtonID: String?
+    var onDismiss: (() -> Void)?
 
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
@@ -164,6 +165,18 @@ struct ThreadActionRequestBody: View {
             if showsFullBody, !overflowMenuItems.isEmpty {
                 CardMoreMenu(items: overflowMenuItems)
                     .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
+            }
+            if let onDismiss {
+                Button(action: onDismiss) {
+                    Glyph(.close, size: Metrics.Spacing.content)
+                        .foregroundStyle(Palette.muted)
+                        .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, -Metrics.Spacing.s)
+                .accessibilityLabel(PhoneCopy.hideFromThread)
+                .accessibilityIdentifier(AID.fromLifeDismiss(ask.ref))
             }
         }
     }
