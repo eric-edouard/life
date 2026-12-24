@@ -105,6 +105,9 @@ private struct ComputerPartDrawing: View, Animatable {
         }
     }
 
+    /// How much of one slot is filled, 0 to 1; a sliver under a tenth would read as a stray mark.
+    private func filled(_ share: Double) -> Double { share < 0.1 ? 0 : min(share, 1) }
+
     /// Four modules on their board, each filled from its foot, left first.
     private func memory(_ context: GraphicsContext) {
         var board = Path()
@@ -123,7 +126,7 @@ private struct ComputerPartDrawing: View, Animatable {
         for module in 0..<4 {
             let slot = CGRect(x: 9 + CGFloat(module) * 20.3, y: 21, width: 16.5, height: 24)
             block(context, slot, 3.5, Palette.line)
-            let height = slot.height * min(max(used * 4 - Double(module), 0), 1)
+            let height = slot.height * filled(used * 4 - Double(module))
             var clipped = context
             clipped.clip(to: Path(roundedRect: slot, cornerRadius: 3.5))
             clipped.fill(
@@ -141,7 +144,7 @@ private struct ComputerPartDrawing: View, Animatable {
         for slab in 0..<5 {
             let rect = CGRect(x: 15, y: 55.5 - CGFloat(slab) * 11.9, width: 46, height: 8.6)
             block(context, rect, 3, Palette.line)
-            let width = rect.width * min(max(used * 5 - Double(slab), 0), 1)
+            let width = rect.width * filled(used * 5 - Double(slab))
             if width > 0 {
                 block(context, CGRect(x: rect.minX, y: rect.minY, width: width, height: rect.height), 3, fill)
             }
