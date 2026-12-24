@@ -85,7 +85,7 @@ their `evidence` does.
 3. **The stamp is the feed cursor's value, not the file:** an empty poll rewrites the file. Test two empty polls, then an
    idle `reindex`.
 4. **A split voice:** `isNoOne` is true when the turn has no person and either its own row or its label's row is the
-   owner's no-one answer or a sound-matched stranger. Test a split voice.
+   owner's no-one answer, or its own row is a sound-matched stranger. Test a split voice.
 5. **Counts and `now` stay:** the table's rows are added only where `evidence` is built, not in `timelineOf`.
 6. **`readFetch` with the option off skips `withGuessesShown` wholly.** Test with `voiceGuessesShown` on.
 7. **`read_observation` is a door too** (`changes.ts`), marked like the others.

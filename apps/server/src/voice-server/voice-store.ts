@@ -76,28 +76,6 @@ export function openStore(dir = WATCH) {
       .query<{ user_version: number }, []>("pragma user_version")
       .get()?.user_version;
     if (version === STORE_VERSION) {
-      db.run(`create table if not exists button_presses (
-        id text primary key, source_id text not null, pressed_at text not null, ready_at text, handled_at text)`);
-      const jobCols = new Set(
-        db
-          .query<{ name: string }, []>("pragma table_info(transcription_jobs)")
-          .all()
-          .map((c) => c.name)
-      );
-      if (!jobCols.has("wake_start_at")) {
-        db.run("alter table transcription_jobs add column wake_start_at text");
-      }
-      if (!jobCols.has("wake_end_at")) {
-        db.run("alter table transcription_jobs add column wake_end_at text");
-      }
-      if (!jobCols.has("wake_speech_end_at")) {
-        db.run(
-          "alter table transcription_jobs add column wake_speech_end_at text"
-        );
-      }
-      if (!jobCols.has("wake_closed")) {
-        db.run("alter table transcription_jobs add column wake_closed integer");
-      }
       return;
     }
     // seen_at belongs to Life, not the feed; retain it until the replay finishes, including across restarts.

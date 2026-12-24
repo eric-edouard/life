@@ -36,7 +36,7 @@ test("voice-derived-store-version: a store at the current version reopens as it 
   again.close();
 });
 
-for (const version of [0, 1, 2]) {
+for (const version of [0, 1, 2, 3]) {
   test(`voice-derived-store-version: version ${version} keeps marks and stages seen_at before refolding`, () => {
     const dir = mkdtempSync(join(tmpdir(), "life-voice-old-"));
     const file = join(dir, "voice.sqlite");
