@@ -165,8 +165,9 @@ const checks: Record<string, () => void> = {
         "public static var bar: Glass { .regular",
         CLEAR_BAR_RECIPE,
       ],
+      ["Life/Field/AskField", "ComposerGlass {", FROSTED_GLASS],
       [
-        "Life/Field/AskField",
+        "Life/Field/ComposerGlass",
         ".barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))",
         FROSTED_GLASS,
       ],
@@ -391,7 +392,9 @@ const checks: Record<string, () => void> = {
   "files-open-full-page": () => {
     expect(app("Items/FilePage")).toContain("QLPreviewController");
     expect(ui("DraftView")).toContain(".matchedTransitionSource(");
-    expect(app("Field/AskAttachment")).toContain(".file(FilePresentation(");
+    const attachment = app("Field/AskAttachment");
+    expect(attachment).toContain("FilePresentation(");
+    expect(attachment).toContain("door?.open(.file(presentation)");
   },
   "first-design-variants": () => {
     const items = read("docs/design/2026-12-01-thread-items/index.html");
