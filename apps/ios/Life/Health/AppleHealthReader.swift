@@ -150,10 +150,12 @@ final class AppleHealthReader {
                 completionHandler()
                 return
             }
-            // HealthKit's Obj-C completion handler is safe to invoke once from any queue, just not annotated Sendable.
-            nonisolated(unsafe) let complete = completionHandler
+            // Keep the Objective-C callback out of the task. Only the group crosses to the main actor.
+            let delivery = DispatchGroup()
+            delivery.enter()
+            delivery.notify(queue: .main, work: DispatchWorkItem(block: completionHandler))
             Task { @MainActor in
-                defer { complete() }
+                defer { delivery.leave() }
                 await self.handleSleepObservation(token: token, error: error)
             }
         }
