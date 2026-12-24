@@ -4,7 +4,6 @@ import { z } from "zod";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import {
-  eventRefOf,
   filtersOf,
   openTurn,
   queuedEvents,
