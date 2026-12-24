@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { AgentChoices } from "../../../agent-service-reads/agent-choices";
 import {
   AccountPlanUsage,
-  builtInProgramNameOf,
+  accountNameOf,
 } from "../../../agent-service-reads/agent-choices";
 import { clock, MIN, realTime } from "../../../core/clock";
 import { memoryCodexHome } from "../../../core/codex-login";
@@ -215,16 +215,6 @@ function missingHostHooksOf(
   return missing;
 }
 
-const programNameOf = (
-  p: T3CatalogInstance | undefined,
-  instanceId: string
-): string => {
-  if (p?.displayName !== undefined && p.displayName !== "") {
-    return p.displayName;
-  }
-  return builtInProgramNameOf(instanceId) ?? instanceId;
-};
-
 /** Classified refusal for instance `instanceId` against T3's config, keeping raw detail separate from owner copy. */
 export function classifyT3Refusal(
   config: T3Config,
@@ -237,7 +227,7 @@ export function classifyT3Refusal(
     }
   | undefined {
   const p = config.providers.find((each) => each.instanceId === instanceId);
-  const program = programNameOf(p, instanceId);
+  const program = accountNameOf({ displayName: p?.displayName, instanceId });
   const settingsRefusal = settingsRefusalOf(config.settings);
   if (settingsRefusal !== undefined) {
     return {
@@ -443,7 +433,7 @@ function assertSetupProviderSelection(
     throw new SelectionRefused(
       "No single default model is available. Pick a model in Settings › AI usage.",
       {
-        program: instance.displayName ?? instance.instanceId,
+        program: accountNameOf(instance),
         reason: "model_unavailable",
       }
     );
@@ -516,7 +506,7 @@ export async function requireT3Selection(
     throw new SelectionRefused(
       `${s.instanceId} can't run agents on T3 now (${classified?.detail ?? "it just left T3's list"}): pick another in Settings › AI usage`,
       classified?.refusal ?? {
-        program: programNameOf(undefined, s.instanceId),
+        program: accountNameOf({ instanceId: s.instanceId }),
         reason: "account_unavailable",
       }
     );
@@ -528,7 +518,7 @@ export async function requireT3Selection(
       setupProvider: s.setupProvider,
     });
   }
-  const name = instance.displayName ?? instance.instanceId;
+  const name = accountNameOf(instance);
   const model = resolveCatalogModel(instance, name, s.model ?? null);
   assertSelectionOptions(name, model, s.options);
   return {
@@ -548,7 +538,7 @@ export const agentChoicesOf = (catalog: T3Catalog): AgentChoices => ({
   instances: catalog.map((p) => ({
     driver: p.driver,
     instanceId: p.instanceId,
-    label: p.displayName ?? p.instanceId,
+    label: accountNameOf(p),
     models: p.models.map((m) => ({
       id: m.slug,
       ...(m.isDefault ? { isDefault: true } : {}),
@@ -634,7 +624,7 @@ export const accountPlanUsagesOf = (
       const { availableCount: count, ...rest } = reset;
       return [{ ...rest, count }];
     });
-    const label = p.displayName ?? p.instanceId;
+    const label = accountNameOf(p);
     const usage = AccountPlanUsage.safeParse({
       checkedAt,
       driver: p.driver,

@@ -154,9 +154,10 @@ private struct NetworkSignInLook: View {
     @ViewBuilder private var content: some View {
         switch stage.content {
         case .code(let code):
-            Text(code).font(.settingsState).foregroundStyle(Palette.fg)
+            // Read out in two halves, a space where the network writes a dash.
+            Text(code.replacing("-", with: " ")).font(.settingsState).foregroundStyle(Palette.fg)
                 .multilineTextAlignment(.center).textSelection(.enabled)
-                .accessibilityLabel(code.map(String.init).joined(separator: " "))
+                .accessibilityLabel(code.filter { $0 != "-" }.map(String.init).joined(separator: " "))
         case .qrCode(let data):
             QRImage(text: data).frame(width: Metrics.payCode, height: Metrics.payCode)
                 .accessibilityLabel("\(label) sign-in QR code")
@@ -172,14 +173,21 @@ private struct NetworkSignInLook: View {
         case "email": .emailAddress
         case "phone_number": .telephoneNumber
         case "2fa_code": .oneTimeCode
-        default: field.id.lowercased() == "email" ? .emailAddress : nil
+        // A bridge that names no type still says which field takes the number: it gets the number pad, no microphone.
+        default:
+            if field.id.lowercased() == "email" {
+                .emailAddress
+            } else if field.id.lowercased().hasPrefix("phone") {
+                .telephoneNumber
+            } else {
+                nil
+            }
         }
     }
 
     private func field(_ field: BridgeSignInStep.Field) -> some View {
         let text = Binding(get: { values[field.id] ?? "" }, set: { values[field.id] = $0 })
         return VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            Text(field.name).font(.line).foregroundStyle(Palette.muted)
             if field.isSecret {
                 SignInField(prompt: field.name, text: text, content: .password, isSecret: true)
             } else if let content = Self.content(of: field) {
@@ -240,13 +248,13 @@ private struct NetworkSignInPicture: View {
 
     var body: some View {
         HStack(spacing: Metrics.Spacing.l) {
-            ProductTile(product: KnownProduct(id: source), name: label, size: Metrics.Settings.signInTile)
+            ProductTile(
+                product: KnownProduct(id: source), name: label, size: Metrics.Settings.signInDisc, isRound: true,
+                fill: Palette.tint)
             SignInLink(link: link)
                 .frame(width: Metrics.Settings.signInLink, height: Metrics.Settings.signInLinkHeight)
-            Glyph(.life, size: Metrics.Settings.signInDisc * 0.5).foregroundStyle(Palette.fg)
-                .frame(width: Metrics.Settings.signInDisc, height: Metrics.Settings.signInDisc)
-                .background(
-                    Palette.token(dark: KnownProduct.well.dark, light: KnownProduct.well.light), in: .circle)
+            ProductTile(
+                product: .life, name: "Life", size: Metrics.Settings.signInDisc, isRound: true, fill: Palette.tint)
         }
         .frame(maxWidth: .infinity)
         .accessibilityHidden(true)

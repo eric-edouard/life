@@ -30,8 +30,8 @@ enum OutsideThread {
     case computerBackup, computerUpdates, computerUnlock
     /// What only the computer can finish, its window opening there at once (`FinishAtComputer`).
     case finishAtComputer(FinishStep)
-    /// Over Settings' first screen: everything that waits for him, one step of setup, and when to be reminded of one.
-    case settingsWaiting, setupStep(SetupStepOpening), putAway(PutAway)
+    /// Over Settings' first screen: everything that waits for him, one step of setup.
+    case settingsWaiting, setupStep(SetupStepOpening)
     /// Over Settings: the computer asked again, then what to check there.
     case reachComputer
     /// Over AI usage: an account, a saved reset, a limit, a model (`AISheetView`).
@@ -103,12 +103,6 @@ enum OutsideThread {
         var didNotHold = false
     }
 
-    /// "Remind me tomorrow", "in a week" or "never", of one thing that needs him.
-    struct PutAway {
-        let title: String
-        let choose: (SettingsReminders.Choice) -> Void
-    }
-
     struct Confirmation {
         let title: String
         let message: String
@@ -156,7 +150,7 @@ extension OutsideThread: TabbedPage {
         switch self {
         case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .savedWords,
             .settingsAsk, .privacySheet, .computerSleepNow, .computerBackup, .computerUpdates, .computerUnlock,
-            .finishAtComputer, .settingsWaiting, .setupStep, .putAway, .reachComputer, .phoneSheet, .pendantSheet:
+            .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .phoneSheet, .pendantSheet:
             false
         default: true
         }
@@ -361,10 +355,6 @@ private struct ModalLevel: ViewModifier {
         if case .confirm(let c)? = top?.what { c } else { nil }
     }
 
-    private var putAway: OutsideThread.PutAway? {
-        if case .putAway(let p)? = top?.what { p } else { nil }
-    }
-
     private var files: (types: [UTType], picked: (Result<[URL], any Error>) -> Void)? {
         if case .filesPicker(let types, let picked)? = top?.what { (types, picked) } else { nil }
     }
@@ -380,7 +370,7 @@ private struct ModalLevel: ViewModifier {
     private var sheet: OutsideThreadDoor.Shown? {
         guard let top else { return nil }
         switch top.what {
-        case .camera, .computerScreen, .confirm, .putAway, .filesPicker: return nil
+        case .camera, .computerScreen, .confirm, .filesPicker: return nil
         default: return top
         }
     }
@@ -423,15 +413,6 @@ private struct ModalLevel: ViewModifier {
                     .accessibilityIdentifier("confirm.act")
             } message: { c in
                 Text(c.message)
-            }
-            .confirmationDialog(
-                putAway?.title ?? "", isPresented: isShown(putAway != nil), titleVisibility: .visible,
-                presenting: putAway
-            ) { p in
-                ForEach(SettingsReminders.Choice.allCases, id: \.self) { choice in
-                    Button(choice.words) { p.choose(choice) }.accessibilityIdentifier(AID.settingsPutAway("\(choice)"))
-                }
-                Button(PhoneCopy.cancel, role: .cancel) { /* the system closes it */  }
             }
             .fileImporter(
                 isPresented: isShown(files != nil), allowedContentTypes: files?.types ?? [],
@@ -494,7 +475,7 @@ private struct ModalLevel: ViewModifier {
         case .forward(let presentation):
             ForwardSheet(presentation: presentation) { door.closeModal(from: level) }
         case .ask, .matter, .profile, .file, .artifact, .archivedChats, .chatPage, .draftLanding, .agentWork, .pendant,
-            .settingsPage, .confirm, .putAway, .filesPicker, .photos:
+            .settingsPage, .confirm, .filesPicker, .photos:
             EmptyView()
         case .gallery: CatalogView { door.closeModal(from: level) }
         }
@@ -528,5 +509,21 @@ private struct CameraPicker: UIViewControllerRepresentable {
         }
 
         func imagePickerControllerDidCancel(_: UIImagePickerController) { taken(nil) }
+    }
+}
+
+extension View {
+    /// When to be reminded of what a card's ✕ puts off: the system's own menu, out of that ✕. Presented from here,
+    /// the one file that draws over anything.
+    func putAwayMenu(
+        _ title: String, isOpen: Binding<Bool>, choose: @escaping (SettingsReminders.Choice) -> Void
+    ) -> some View {
+        confirmationDialog(title, isPresented: isOpen, titleVisibility: .visible) {
+            ForEach(SettingsReminders.Choice.allCases, id: \.self) { choice in
+                Button(choice.words) { choose(choice) }.accessibilityIdentifier(AID.settingsPutAway("\(choice)"))
+            }
+            // Without a role: a menu out of a button leaves a cancel role out, and Cancel is drawn.
+            Button(PhoneCopy.cancel) { /* the system closes it */  }
+        }
     }
 }

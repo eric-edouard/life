@@ -69,6 +69,9 @@ extension SettingsAlert {
 }
 
 extension SettingsAlert {
+    /// Its card says what the connection toast would.
+    var isOutOfReach: Bool { self == .offline || self == .outOfReach }
+
     /// The page it stays on, whatever he puts away.
     var home: String {
         switch self {
@@ -113,39 +116,14 @@ extension OutsideThreadDoor {
         case .page(let path): openSettings(path)
         case .computerStep(let id):
             self.open(.setupStep(.init(id: id, isRepair: isRepair, didNotHold: didNotHold)))
-        case .pairPendant: open(.pendantPair)
+        // The Pendant page with none paired is the drawn pairing page, back and all.
+        case .pairPendant: openSettings(.area(.pendant))
         case .interview:
             interviewAsks += 1
             closeAll(in: .life)
         case .reach: self.open(.reachComputer)
         case .syncPendant: self.open(.pendantSheet(.sync))
         }
-    }
-
-    /// "Remind me tomorrow", in a week or never, each with Undo.
-    /// - Parameter home: the page it stays on.
-    func putAway(
-        _ id: String, title: String, home: String, in reminders: Binding<SettingsReminders>, toasts: Toasts
-    ) {
-        self.open(
-            .putAway(
-                .init(title: title) { choice in
-                    Motion.animate { reminders.wrappedValue.putAway(id, choice, now: .now) }
-                    let said =
-                        switch choice {
-                        case .tomorrow: "You’ll be reminded tomorrow"
-                        case .inAWeek: "You’ll be reminded in a week"
-                        case .never: "Never again. Find it in \(home)"
-                        }
-                    let subject = Toast.Subject.notice("reminder")
-                    let undo = Toast.Action(label: GlanceCopy.undo) {
-                        toasts.withdraw(subject)
-                        Motion.animate { reminders.wrappedValue.remindAgain(id) }
-                    }
-                    toasts.post(
-                        Toast(mark: .bell, title: said, action: undo), about: subject,
-                        stay: .seconds(DraftTaps.undoSeconds))
-                }))
     }
 }
 
@@ -162,13 +140,21 @@ struct SettingsAlertMark: View {
     }
 }
 
-/// The ✕ in a first screen card's corner.
+/// The ✕ in a first screen card's corner: "Remind me tomorrow", in a week or never, each with Undo.
 struct PutAwayButton: View {
     let id: String
-    let action: () -> Void
+    /// What is put off: its reminder, its words, and the page it stays on.
+    let reminder: String
+    let title: String
+    let home: String
+    @Environment(Toasts.self) private var toasts
+    @AppStorage(SettingsReminders.key) private var reminders = SettingsReminders()
+    @State private var isOpen = false
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            isOpen = true
+        } label: {
             Glyph(.close, size: Metrics.Spacing.l).foregroundStyle(Palette.muted)
                 .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                 .contentShape(.rect)
@@ -178,6 +164,24 @@ struct PutAwayButton: View {
         .padding([.top, .trailing], -Metrics.Spacing.m)
         .accessibilityLabel("Remind me later")
         .accessibilityIdentifier(id)
+        .putAwayMenu(title, isOpen: $isOpen, choose: putAway)
+    }
+
+    private func putAway(_ choice: SettingsReminders.Choice) {
+        Motion.animate { reminders.putAway(reminder, choice, now: .now) }
+        let said =
+            switch choice {
+            case .tomorrow: "You’ll be reminded tomorrow"
+            case .inAWeek: "You’ll be reminded in a week"
+            case .never: "Never again. Find it in \(home)"
+            }
+        let subject = Toast.Subject.settingsReminder
+        let undo = Toast.Action(label: GlanceCopy.undo) {
+            toasts.withdraw(subject)
+            Motion.animate { reminders.remindAgain(reminder) }
+        }
+        toasts.post(
+            Toast(mark: .bell, title: said, action: undo), about: subject, stay: .seconds(DraftTaps.undoSeconds))
     }
 }
 
@@ -227,15 +231,15 @@ struct SettingsAlertCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // Never put off: it stays until the lock screen is safe again.
                 if !isOwn && alert != .oldUnlock && alert != .leftTyped {
-                    PutAwayButton(id: AID.settingsAlertAway) {
-                        door.putAway(
-                            alert.id, title: words.title, home: alert.home, in: $reminders, toasts: toasts)
-                    }
+                    PutAwayButton(
+                        id: AID.settingsAlertAway, reminder: alert.id, title: words.title, home: alert.home)
                 }
             }
             answers(words, isOpen: window != nil)
         }
         .settingsCard("Needs you", id: AID.settingsAlert)
+        .onAppear { if alert.isOutOfReach { toasts.outOfReachCard(isShown: true) } }
+        .onDisappear { if alert.isOutOfReach { toasts.outOfReachCard(isShown: false) } }
     }
 
     private func answers(_ words: SettingsAlert.Words, isOpen: Bool) -> some View {

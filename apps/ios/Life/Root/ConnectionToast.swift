@@ -59,6 +59,7 @@ private struct ConnectionToast: ViewModifier {
 
     private var posted: Posted? {
         if life.isOutOfReach {
+            guard toasts.outOfReachCards == 0 else { return nil }
             let notice = OutOfReachNotice.of(isOffline: life.isOffline)
             let toast = Toast(
                 mark: notice.mark, title: notice.title, detail: notice.since(life.outOfReachSince),

@@ -75,21 +75,17 @@ struct NamedPlaceFoot: View {
 struct NamedPlaceRest: View {
     let area: SettingsArea
     var drawn: Set<String> = []
+    /// A group the tiles above already name: its rows follow them without saying it again.
+    var headed: String?
     @Environment(ReadStore<SettingsView>.self) private var settings
-    @Environment(ReadStore<InstructionsView>.self) private var instructions
 
     var body: some View {
         if let view = settings.value {
             let rest = view.settings.filter { isVisibleSetting($0, view: view) && !drawn.contains($0.id) }
-            SettingGroups(groups: SettingsMap.groups(of: area, in: rest))
-            // His defaults on everything that live here, written as his instructions.
-            ForEach(
-                (instructions.value?.defaults ?? []).filter {
-                    SettingsMap.home(of: $0.setting.key, in: $0.section) == .more(area)
-                }
-            ) { row in
-                LiveSettingRow(setting: row.setting, instruction: row.pick)
-            }
+            SettingGroups(
+                groups: SettingsMap.groups(of: area, in: rest).map {
+                    $0.title == headed ? .init(title: "", entries: $0.entries) : $0
+                })
         }
     }
 }
@@ -167,14 +163,15 @@ struct PlaceTile<Picture: View>: View {
     }
 
     private var foot: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+        // A switch keeps clear of the name over it, at its own size.
+        VStack(alignment: .leading, spacing: isOn == nil ? Metrics.Spacing.optical : Metrics.Spacing.s) {
             Text(title).font(.rowTitle).foregroundStyle(Palette.fg)
             HStack(spacing: Metrics.Spacing.s) {
                 Text(words).font(.line).foregroundStyle(isFlagged ? Palette.flag : Palette.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let isOn {
                     RowSwitch(title: title, isOn: isOn) { _ in /* the tile's own tap */ }
-                        .allowsHitTesting(false)
+                        .fixedSize().allowsHitTesting(false)
                 }
             }
         }

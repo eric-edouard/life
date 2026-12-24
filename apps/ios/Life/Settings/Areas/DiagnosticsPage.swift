@@ -91,8 +91,10 @@ private struct DiagnosticsChain: View {
                 }
             }
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-            Text(caption).font(.line).foregroundStyle(computer == .down ? Palette.flag : Palette.muted)
-                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            Balanced {
+                Text(caption).font(.line).foregroundStyle(computer == .down ? Palette.flag : Palette.muted)
+                    .multilineTextAlignment(.center)
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, Metrics.Spacing.s)
@@ -160,7 +162,7 @@ private struct DiagnosticsLinkLine: View {
     private struct DiagnosticsSample: View {
         var readings: [(title: String, mark: StateMark)] = [
             ("Life answers", StateMark(glyph: .ok, word: "Works")),
-            ("Pendant server answers", StateMark(glyph: .ok, word: "Works")),
+            ("Pendant server", StateMark(glyph: .ok, word: "Works")),
             ("Pendant connection", StateMark(glyph: .ok, word: "Connected")),
             ("Audio waiting on the phone", StateMark(glyph: .off, word: "None")),
         ]

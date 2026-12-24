@@ -67,11 +67,14 @@ struct NetworkSignInStageTests {
         #expect(!NetworkSignInStage("telegram", label: "Telegram", phase: asks).lead.contains("password"))
     }
 
-    /// A form on its way is not a sign-in yet; the network's own page is.
-    @Test func onlyWhatHappenedIsTicked() throws {
-        let marks = { NetworkSignInStage("line", label: "LINE", phase: .sending($0)).lines.map(\.mark) }
-        #expect(marks(try step(form)) == [.now, .next, .next])
-        #expect(marks(try step(web)) == [.done, .now, .next])
+    /// What he sent ticks his step; WhatsApp's "Get a code" waits for the code.
+    @Test func whatHeDidIsTicked() throws {
+        let marks = { source, phase in
+            NetworkSignInStage(source, label: source, phase: .sending(phase)).lines.map(\.mark)
+        }
+        #expect(marks("line", try step(form)) == [.done, .now, .next])
+        #expect(marks("line", try step(web)) == [.done, .now, .next])
+        #expect(marks("whatsapp", try step(form)) == [.now, .next, .next])
     }
 
     @Test func aFailureMarksTheStepItStoppedAt() {

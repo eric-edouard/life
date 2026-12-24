@@ -7,9 +7,9 @@ private func status(_ state: OwnerVoiceState, _ samples: Int? = nil, takesRecord
 
 @Test func theVoicePageSaysOnlyWhatTheComputerSaid() {
     typealias Words = VoiceRecognitionWords
-    #expect(Words.subtitle(status(.ready, 24)) == "Life knows your voice, from 24 samples.")
+    #expect(Words.subtitle(status(.ready, 24)) == "Life knows your voice.")
     #expect(Words.subtitle(status(.ready)) == "Life knows your voice.")
-    #expect(Words.subtitle(status(.ready, 1)) == "Life knows your voice, from 1 sample.")
+    #expect(Words.subtitle(status(.ready, 1)) == "Life knows your voice.")
     #expect(Words.subtitle(status(.needed, 0)) == "Life doesn’t know your voice yet.")
     for unsaid in [nil, status(.busy, 0), status(.unavailable, 0), status(.unknown)] {
         #expect(Words.subtitle(unsaid) == "Life can’t tell yet if it knows your voice.")

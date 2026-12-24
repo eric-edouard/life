@@ -204,7 +204,7 @@ struct SetupStage<Picture: View, Extra: View>: View {
             picture
             VStack(spacing: Metrics.Spacing.s) {
                 Text(title).font(.settingsFigure).foregroundStyle(Palette.fg).accessibilityAddTraits(.isHeader)
-                Text(lead).font(.titleLight).foregroundStyle(Palette.muted)
+                Balanced { Text(lead).font(.titleLight).foregroundStyle(Palette.muted) }
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)

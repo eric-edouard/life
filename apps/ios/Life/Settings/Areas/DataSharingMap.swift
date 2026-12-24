@@ -12,6 +12,7 @@ struct DataSharingMap: View {
     @Environment(\.dynamicTypeSize) private var size
 
     /// Recipients side by side, then on two rows, before their names no longer fit.
+    private static let across = 6
     private static let oneRow = 5
     private static let twoRows = 8
 
@@ -31,16 +32,19 @@ struct DataSharingMap: View {
     private var inflow: some View {
         let isAnyOn = sources.contains(where: \.isOn)
         let names = sources.map { $0.isHidden ? "\($0.name) (hidden)" : $0.name }
-        let columns = DataSource.mapColumns(sources.count)
+        let shown = Array(sources.prefix(Self.across))
+        let more = sources.count - shown.count
         return Button(action: openSources) {
-            LazyVGrid(
-                columns: Array(repeating: GridItem(.flexible(), spacing: Metrics.Spacing.zero), count: columns.count),
-                spacing: Metrics.Spacing.s
-            ) {
-                ForEach(sources) { SourceIcon(source: $0, size: Metrics.Settings.mapIcon) }
+            HStack(spacing: Metrics.Spacing.zero) {
+                ForEach(shown) {
+                    SourceIcon(source: $0, size: Metrics.Settings.mapIcon).frame(maxWidth: .infinity)
+                }
+                if more > 0 {
+                    Text("+\(more)").font(.lineStrong).foregroundStyle(Palette.muted).frame(maxWidth: .infinity)
+                }
             }
             .padding(.bottom, Metrics.Settings.mapInflow)
-            .background { inflowLines(columns) }
+            .background { inflowLines(shown, cells: shown.count + (more > 0 ? 1 : 0)) }
             .contentShape(.rect)
         }
         .buttonStyle(SpringPressStyle(pressedScale: 0.98))
@@ -50,22 +54,18 @@ struct DataSharingMap: View {
         .accessibilityAction(.default, openSources)
     }
 
-    /// One line a column, from under its last icon and in that icon's colour, all meeting above the computer. Each drops
-    /// straight past the last row before it bends, so none runs behind an icon.
-    private func inflowLines(_ columns: [Int]) -> some View {
+    /// One line from under each icon, in its colour, all meeting above the computer.
+    private func inflowLines(_ shown: [DataSource], cells: Int) -> some View {
         Canvas { context, size in
-            let step: CGFloat = Metrics.Settings.mapIcon + Metrics.Spacing.s
-            let bend: CGFloat = size.height - Metrics.Settings.mapInflow + 4
-            for (column, place) in columns.enumerated() where sources[place].isOn {
-                let x: CGFloat = size.width / CGFloat(columns.count) * (CGFloat(column) + 0.5)
-                let top: CGFloat = step * CGFloat(place / columns.count) + Metrics.Settings.mapIcon + 4
+            let top: CGFloat = Metrics.Settings.mapIcon + 4
+            for (column, source) in shown.enumerated() where source.isOn {
+                let x: CGFloat = size.width / CGFloat(cells) * (CGFloat(column) + 0.5)
                 var line = Path()
                 line.move(to: CGPoint(x: x, y: top))
-                line.addLine(to: CGPoint(x: x, y: bend))
-                Self.curve(&line, from: CGPoint(x: x, y: bend), to: CGPoint(x: size.width / 2, y: size.height))
-                let strength: Double = sources[place].isHidden ? 0.25 : 0.7
+                Self.curve(&line, from: CGPoint(x: x, y: top), to: CGPoint(x: size.width / 2, y: size.height))
+                let strength: Double = source.isHidden ? 0.25 : 0.7
                 context.stroke(
-                    line, with: .color(ProductTile.color(sources[place].product).opacity(strength)),
+                    line, with: .color(ProductTile.color(source.product).opacity(strength)),
                     style: StrokeStyle(lineWidth: Metrics.Settings.mapLine, lineCap: .round))
             }
         }

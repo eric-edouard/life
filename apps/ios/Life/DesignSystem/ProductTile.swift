@@ -44,6 +44,8 @@ struct ProductTile: View {
     var isHidden = false
     /// Someone who receives something, rather than an app: a disc.
     var isRound = false
+    /// A tile that stands alone in a drawing needs a fill the page or sheet behind it can't swallow.
+    var fill: Color?
 
     /// A product's own colour, for its mark and the lines it draws.
     static func color(_ product: KnownProduct?) -> Color {
@@ -58,7 +60,7 @@ struct ProductTile: View {
         ProductMark(product: product, name: name, size: size * (isRound ? 0.5 : 0.58), isOn: isOn)
             .opacity(isOn && isHidden ? Metrics.Opacity.faded : 1)
             .frame(width: size, height: size)
-            .background(isOn ? Self.well : Palette.tint, in: shape)
+            .background(isOn ? fill ?? Self.well : Palette.tint, in: shape)
             .overlay(alignment: .bottomTrailing) { if isOn, isHidden { closedEye } }
             .accessibilityHidden(true)
     }

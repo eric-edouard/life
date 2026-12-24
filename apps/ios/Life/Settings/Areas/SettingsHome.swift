@@ -19,6 +19,7 @@ struct SettingsHome: View {
     @Environment(CaptureStore.self) private var capture
     @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(Toasts.self) private var toasts
     @State private var scope = UUID()
     @State private var accounts: [AccountShare]?
     @State private var hasReadAccounts = false
@@ -73,6 +74,8 @@ struct SettingsHome: View {
             }
         }
         .motion(Motion.standard, value: needs)
+        // "Nothing to do now" has nothing over it: its title says the last card was put off.
+        .onChange(of: calm != nil) { _, isCalm in if isCalm { toasts.withdraw(.settingsReminder) } }
         .onChange(of: isInFront) { _, isBack in if isBack { backInFront() } }
         .notesOpening(.settings)
         .task {
@@ -160,7 +163,7 @@ struct SettingsHome: View {
                     }
                 }
                 Text(area.title).font(.lineStrong).foregroundStyle(Palette.fg)
-                    .accessibleLineLimit().minimumScaleFactor(0.6)
+                    .lineLimit(1).minimumScaleFactor(0.6)
             }
             .contentShape(.rect)
         }
@@ -273,8 +276,7 @@ private struct InterruptionsPicture: View {
 
     var body: some View {
         let lit = level?.openness ?? 0
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            Text("Example").font(.meta).foregroundStyle(Palette.muted)
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             ForEach(Array(Self.examples.enumerated()), id: \.element) { index, words in
                 let isLit = index < lit
                 Text(words).font(isLit ? .metaStrong : .meta).foregroundStyle(isLit ? Palette.fg : Palette.muted)

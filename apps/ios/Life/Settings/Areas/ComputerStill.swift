@@ -131,8 +131,7 @@ struct ComputerStillLook: View {
                     .padding(.horizontal, Metrics.Settings.computerSide)
                     .frame(maxWidth: Metrics.Settings.computer)
                 if let caption {
-                    Text(caption).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
+                    SettingsNoteLine(text: caption)
                 }
             }
             .contentShape(.rect)

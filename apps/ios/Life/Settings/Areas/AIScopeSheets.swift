@@ -179,8 +179,7 @@ private struct AIRoom: View {
                 }
             }
             if !isSmall {
-                Text(words).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                SettingsNoteLine(text: words)
             }
         }
         .padding(isSmall ? Metrics.Spacing.s : Metrics.Spacing.content)

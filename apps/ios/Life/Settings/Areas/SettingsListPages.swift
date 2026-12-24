@@ -23,7 +23,11 @@ struct AllSettingsPage: View {
                 if found.isEmpty {
                     Text("No setting has that name.").font(.titleLight).foregroundStyle(Palette.muted)
                 }
-                ForEach(found) { item in
+                ForEach(Array(found.enumerated()), id: \.element.id) { index, item in
+                    // Letters over the whole list; a search is short enough without them.
+                    if words.isEmpty, index == 0 || found[index - 1].letter != item.letter {
+                        SettingsGroupTitle(title: item.letter)
+                    }
                     SettingsRowButton(title: item.title, detail: item.detail, id: item.accessibilityID) {
                         door.openSettings(item, in: view)
                     }

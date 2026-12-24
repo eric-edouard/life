@@ -44,8 +44,6 @@ struct SetupRing: View {
 struct SettingsSetupCard: View {
     let setup: SetupProgress
     @Environment(OutsideThreadDoor.self) private var door
-    @Environment(Toasts.self) private var toasts
-    @AppStorage(SettingsReminders.key) private var reminders = SettingsReminders()
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
@@ -64,11 +62,9 @@ struct SettingsSetupCard: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, minHeight: Metrics.Settings.setupRing, alignment: .leading)
-                PutAwayButton(id: AID.settingsSetupAway) {
-                    door.putAway(
-                        SettingsReminders.setup, title: "Finish your setup", home: "Computer setup", in: $reminders,
-                        toasts: toasts)
-                }
+                PutAwayButton(
+                    id: AID.settingsSetupAway, reminder: SettingsReminders.setup, title: "Finish your setup",
+                    home: "Computer setup")
             }
             Button(setup.done == 0 ? "Start" : "Continue") {
                 if let landing = setup.next?.landing { door.open(landing, isRepair: false) }

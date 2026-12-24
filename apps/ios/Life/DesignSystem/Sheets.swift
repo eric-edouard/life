@@ -82,7 +82,7 @@ struct CloseItem: ToolbarContent {
 
     var body: some ToolbarContent {
         if hasTrailingSideBar {
-            ToolbarItem(placement: .topBarTrailing) { Button(role: .close, action: close) }.prefersVerticalRail()
+            ToolbarItem(placement: Self.last) { Button(role: .close, action: close) }.prefersVerticalRail()
         } else {
             ToolbarItem(placement: Self.last) {
                 clearClose(close)
@@ -114,13 +114,19 @@ private struct FittedSheet: ViewModifier {
     let countsBottom: Bool
     @State private var height: CGFloat = 0
 
+    private static var homeIndicator: CGFloat {
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets
+            .bottom ?? 0
+    }
+
     func body(content: Content) -> some View {
         content
             .onScrollGeometryChange(for: CGFloat.self) { geometry in
                 geometry.contentSize.height + geometry.contentInsets.top
                     + (countsBottom ? geometry.contentInsets.bottom : 0)
             } action: { _, height in
-                self.height = height
+                // A detent's height stops above the home indicator, which iOS adds itself: counted once.
+                self.height = height - Self.homeIndicator
             }
             .presentationDetents(height > 0 ? [.height(height)] : [.medium])
             .presentationDragIndicator(.visible)

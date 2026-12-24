@@ -20,7 +20,7 @@ struct DiagnosticsView: View {
     private var rows: [(title: String, mark: StateMark)] {
         var rows: [(String, StateMark)] = [
             ("Life answers", isChecking ? LinkState.checking.mark : life.link.mark),
-            ("Pendant server answers", isChecking ? LinkState.checking.mark : sync.link.mark),
+            ("Pendant server", isChecking ? LinkState.checking.mark : sync.link.mark),
         ]
         rows.append(("Pendant connection", Self.pendantMark(capture)))
         let transfer = capture.status.omiTransfer
@@ -102,8 +102,10 @@ struct DiagnosticsView: View {
     }
 
     /// His pendant as this phone sees it: whole only while connected. Between syncs, or paused by him, is no fault.
-    static func pendantLink(_ capture: CaptureStore) -> DiagnosticsLink? {
+    static func pendantLink(_ capture: CaptureStore, _ sync: SyncStore) -> DiagnosticsLink? {
         guard capture.hasKnownPendant else { return nil }
+        // Its audio stops short of the computer while the pendant server doesn't answer.
+        if sync.link.mark.glyph == .flag { return .down }
         return if case .ready = capture.shown.connection { .up } else { .resting }
     }
 
@@ -119,7 +121,7 @@ struct DiagnosticsView: View {
         DiagnosticsLook(
             readings: rows,
             isAllWell: Self.summary(life: life, sync: sync, capture: capture) == "Everything works",
-            computer: Self.computerLink(life), pendant: Self.pendantLink(capture),
+            computer: Self.computerLink(life), pendant: Self.pendantLink(capture, sync),
             version: version, isChecking: isChecking, isCopied: copied, run: checkAll
         ) {
             UIPasteboard.general.string =

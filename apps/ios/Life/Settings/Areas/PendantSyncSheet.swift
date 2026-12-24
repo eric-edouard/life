@@ -104,7 +104,7 @@ struct PendantSyncLook: View {
             SetupStage(
                 title: words.title, lead: words.lead, button: words.button, isBusy: words.isBusy,
                 id: "pendant.sync.act", act: act
-            ) { SyncPicture(share: stage == .done ? 0 : share, light: light) }
+            ) { SyncPicture(share: stage == .done ? 0 : share, light: light, isUnread: light == nil && stage != .done) }
             if stage == .running { SettingsNoteLine(text: "You can close this. It goes on by itself.") }
             if stage == .notFound {
                 Button("What its light means", action: openGuide).buttonStyle(.pill(.quiet))
@@ -127,11 +127,13 @@ struct PendantSyncLook: View {
 private struct SyncPicture: View {
     let share: Double?
     let light: PendantLight.Colour?
+    /// The pendant isn't being heard: with no progress read, the ring stays empty.
+    let isUnread: Bool
 
     private static let unit: CGFloat = Metrics.Settings.syncRing / 160
 
     var body: some View {
-        let left = share ?? 1
+        let left = share ?? (isUnread ? 0 : 1)
         ZStack {
             ring(to: 1, Palette.tint)
             ring(to: left, Palette.fg).rotationEffect(.degrees(-90)).opacity(left > 0.01 ? 1 : 0)
@@ -143,7 +145,8 @@ private struct SyncPicture: View {
         .motion(Motion.standard, value: share)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            share.map { "\(Int(($0 * 100).rounded()))% of its storage is still to sync" } ?? "Its storage is full"
+            share.map { "\(Int(($0 * 100).rounded()))% of its storage is still to sync" }
+                ?? (isUnread ? "How much is left isn’t known" : "Its storage is full")
         )
         .accessibilityAddTraits(.isImage)
     }

@@ -50,8 +50,9 @@ public enum VoiceRecognitionWords {
         guard let isConfirmed = status?.isConfirmed else {
             return isReading ? "Does Life know your voice?" : "Life can’t tell yet if it knows your voice."
         }
+        // The count is under the picture, once.
         guard isConfirmed else { return "Life doesn’t know your voice yet." }
-        return status?.samples.map { "Life knows your voice, from \(samples($0))." } ?? "Life knows your voice."
+        return "Life knows your voice."
     }
 
     /// Under the picture, with no clip to check. `hasLooked`: his computer said there is none.

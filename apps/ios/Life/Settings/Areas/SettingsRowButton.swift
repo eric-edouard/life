@@ -59,8 +59,10 @@ struct SettingsNoteLine: View {
     let text: String
 
     var body: some View {
-        Text(text).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity)
+        Balanced {
+            Text(text).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -74,5 +76,34 @@ struct LastKnownLine: View {
             SettingsNoteLine(text: "Last known, from before the connection was lost.")
                 .padding(.bottom, Metrics.Spacing.m)
         }
+    }
+}
+
+/// A centred caption's lines made even: the narrowest width that takes no more lines, so no word sits alone.
+struct Balanced: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let text = subviews.first else { return .zero }
+        return text.sizeThatFits(.init(width: width(of: text, in: proposal.width), height: nil))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(
+            at: CGPoint(x: bounds.midX, y: bounds.minY), anchor: .top,
+            proposal: .init(width: bounds.width, height: nil))
+    }
+
+    private func width(of text: LayoutSubview, in offered: CGFloat?) -> CGFloat? {
+        guard let offered, offered.isFinite else { return offered }
+        let height = text.sizeThatFits(.init(width: offered, height: nil)).height
+        var (narrow, wide): (CGFloat, CGFloat) = (0, offered)
+        while wide - narrow > 1 {
+            let middle = (narrow + wide) / 2
+            if text.sizeThatFits(.init(width: middle, height: nil)).height > height {
+                narrow = middle
+            } else {
+                wide = middle
+            }
+        }
+        return wide
     }
 }

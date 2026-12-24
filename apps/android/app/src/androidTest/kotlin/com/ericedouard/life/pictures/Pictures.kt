@@ -102,6 +102,7 @@ abstract class Pictures {
         for (command in listOf(
             "settings put global auto_time 0", "su 0 date $month$day$hour$minute$year.00", "settings put global hide_error_dialogs 1",
             "settings put global sysui_demo_allowed 1",
+            "settings put system notification_cooldown_enabled 0",
         )) device.executeShellCommand(command)
     }
 
@@ -148,6 +149,8 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
         repeat(8) {
             if (device.wait(Until.hasObject(By.textContains(words)), 1_000)) return
             device.swipe(device.displayWidth * 3 / 4, device.displayHeight * 6 / 10, device.displayWidth * 3 / 4, device.displayHeight * 3 / 10, 40)
+            // Let the fling stop before the next check or tap.
+            SystemClock.sleep(500)
         }
         see(words)
     }
