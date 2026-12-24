@@ -2,4 +2,7 @@
 <resources>
     <!-- The words Android asks for by name; every other word is in the code. -->
     <string name="pendant_widget">Whether your pendant is in sync, and its battery.</string>
+    <string name="home_widget">What’s waiting on you, or what comes next.</string>
+    <string name="pendant_tile">Pendant recording</string>
+    <string name="open_life_tile">Open Life</string>
 </resources>
