@@ -71,7 +71,11 @@ struct ComputerScreenKeys: View {
                     view.show(display: each.id)
                 } label: {
                     if !screen.isPhoneScreen, each.id == screen.display {
-                        Label(each.name, systemImage: "checkmark")
+                        Label {
+                            Text(each.name)
+                        } icon: {
+                            Glyph.image(.tick)
+                        }
                     } else {
                         Text(each.name)
                     }
@@ -118,7 +122,7 @@ struct ComputerScreenKeys: View {
                 }
             }
         } label: {
-            Glyph(.clipboard, size: Metrics.CompactTab.icon).foregroundStyle(Palette.fg)
+            Glyph(.copy, size: Metrics.CompactTab.icon).foregroundStyle(Palette.fg)
                 .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                 .glassEffect(.bar.interactive(), in: .circle)
         }
@@ -174,7 +178,7 @@ struct ComputerScreenKeys: View {
 
     private func postToast(_ title: String, isDone: Bool) {
         toasts.post(
-            Toast(mark: isDone ? .tick : .clipboard, isDone: isDone, title: title),
+            Toast(mark: isDone ? .tick : .copy, isDone: isDone, title: title),
             about: .notice("computerClipboard"),
             stay: .seconds(3))
     }

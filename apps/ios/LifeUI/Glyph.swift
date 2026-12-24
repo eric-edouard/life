@@ -7,7 +7,7 @@ public struct Glyph: View {
             pin, doc,
             person, undo, back, arrowDown,
             stop, clock, card, wave, life, bank, speak, full, paintbrush, bell, heart, camera, moon, pulse, play,
-            shield, copy, clipboard, mail,
+            shield, copy, mail,
             settings, pinned, muted, pause, alert, archive, unarchive, reply, forward, share, trash, info, minus,
             translate,
             playOff, phone, more, sparkle, lock, unlock, blankKey, faceID, plane, pendant, pencil, chat, hidden, key,
@@ -45,15 +45,10 @@ public struct Glyph: View {
             case .wifi: ("M2.5 9a14 14 0 0 1 19 0M6 12.7a9 9 0 0 1 12 0M9.3 16.3a4 4 0 0 1 5.4 0M12 19.8h0", 2)
             case .open: ("M8 16 16 8M9.5 8H16v6.5", 1.8)
             case .tick: ("m5 12.5 4.5 4.5L19 7.5", 2.2)
-            // Lucide's copy, clipboard, reply, forward and share (lucide-static 1.89.0).
+            // Lucide's copy, reply, forward and share (lucide-static 1.89.0).
             case .copy:
                 (
                     "M10 8H20A2 2 0 0 1 22 10V20A2 2 0 0 1 20 22H10A2 2 0 0 1 8 20V10A2 2 0 0 1 10 8ZM4 16C2.9 16 2 15.1 2 14V4C2 2.9 2.9 2 4 2H14C15.1 2 16 2.9 16 4",
-                    1.8
-                )
-            case .clipboard:
-                (
-                    "M9 2h6a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1ZM16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2",
                     1.8
                 )
             case .reply: ("M20 18V16A4 4 0 0 0 16 12H4M9 17L4 12 9 7", 1.8)
