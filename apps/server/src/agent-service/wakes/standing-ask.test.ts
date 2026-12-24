@@ -744,7 +744,7 @@ describe("what no standing ask covers stays asleep", () => {
           triggers: [{ person: PARENT }],
         },
       },
-      MATTER_LOG
+      { file: MATTER_LOG }
     );
     routeMatterWakes(
       s.agentService,
