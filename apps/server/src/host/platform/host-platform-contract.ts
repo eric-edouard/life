@@ -181,6 +181,8 @@ export interface HostPlatform {
   };
   /** `life-screen`, the computer's screen on his phone; undefined where this install has none. */
   screenHelper: () => string | undefined;
+  /** Whether this host can create a temporary portrait virtual display for See my computer (macOS only). */
+  supportsPhoneScreen: boolean;
   /** Reads and writes the computer's clipboard for See my computer (bounded, never logged). */
   screenClipboard: {
     read: (

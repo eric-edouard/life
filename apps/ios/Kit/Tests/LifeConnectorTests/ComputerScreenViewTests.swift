@@ -498,4 +498,83 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
         #expect(parts.path == "/computer-screen/clipboard")
         #expect(parts.queryItems == [URLQueryItem(name: "view", value: "view-1/a?b=c")])
     }
+
+    @Test func phoneScreenClampsDimensionsSwitchesAndSurfacesFallbackNotice() async throws {
+        // Clamping: portrait preserved, landscape normalized, tiny/huge clamped to even bounds.
+        #expect(ComputerScreen.PhoneScreen.clamped(width: 393, height: 852) == .init(width: 392, height: 852))
+        #expect(ComputerScreen.PhoneScreen.clamped(width: 852, height: 393) == .init(width: 392, height: 852))
+        let tiny = ComputerScreen.PhoneScreen.clamped(width: 100, height: 200)
+        #expect(
+            tiny.width >= 360 && tiny.height >= 640 && tiny.width.isMultiple(of: 2) && tiny.height.isMultiple(of: 2))
+        let huge = ComputerScreen.PhoneScreen.clamped(width: 2000, height: 4000)
+        #expect(
+            huge.width <= 720 && huge.height <= 1440 && huge.width.isMultiple(of: 2) && huge.height.isMultiple(of: 2))
+
+        // Mac with supportsPhoneScreen == true: switches to phone screen, then back to physical display.
+        var parser = ComputerScreen.Parser()
+        let macJson =
+            #"{"canControl":true,"display":1,"displays":[{"id":1,"name":"Built-in"}],"height":1200,"isPhoneScreen":false,"supportsPhoneScreen":true,"width":1920}"#
+        let macScreen = try #require(try parser.take(frame(1, Data(macJson.utf8))).first)
+        let mac = Look()
+        try await mac.live(macScreen)
+        #expect(mac.view.screen?.supportsPhoneScreen == true)
+        #expect(mac.view.screen?.isPhoneScreen == false)
+
+        mac.view.showPhoneScreen(width: 393, height: 852)
+        await mac.computer.took(1)
+        let phoneSpec = try #require(mac.computer.batches[0]["phoneScreen"] as? [String: any Sendable])
+        #expect(phoneSpec["width"] as? Int == 392)
+        #expect(phoneSpec["height"] as? Int == 852)
+
+        // Mac reports active phone screen, then user switches back to physical display 1.
+        let activeJson =
+            #"{"canControl":true,"display":99,"displays":[{"id":1,"name":"Built-in"}],"height":1704,"isPhoneScreen":true,"supportsPhoneScreen":true,"width":784}"#
+        let activeScreen = try #require(try parser.take(frame(1, Data(activeJson.utf8))).first)
+        mac.computer.say(activeScreen)
+        await mac.until { mac.view.screen?.isPhoneScreen == true }
+        mac.view.show(display: 1)
+        await mac.computer.took(2)
+        #expect(mac.computer.batches[1]["showDisplay"] as? Int == 1)
+
+        // Fallback notice frame (kind 10) updates notice without ending the live stream.
+        let noticeHeard = try #require(
+            try parser.take(frame(10, Data(#"{"message":"Couldn’t create a phone-shaped screen."}"#.utf8))).first)
+        mac.computer.say(noticeHeard)
+        await mac.until { mac.view.notice?.message == "Couldn’t create a phone-shaped screen." }
+        #expect(mac.view.phase == .live)
+
+        // Windows (supportsPhoneScreen omitted / false): showPhoneScreen sends nothing.
+        let winJson = #"{"canControl":true,"display":7,"displays":[],"height":1080,"system":"windows","width":1920}"#
+        let winScreen = try #require(try parser.take(frame(1, Data(winJson.utf8))).first)
+        let win = Look()
+        try await win.live(winScreen)
+        #expect(win.view.screen?.supportsPhoneScreen == false)
+        win.view.showPhoneScreen(width: 393, height: 852)
+        await Task.yield()
+        #expect(win.computer.batches.isEmpty)
+    }
+
+    @Test func selectingCurrentPhysicalDisplayCancelsPendingPhoneScreen() async throws {
+        var parser = ComputerScreen.Parser()
+        let macJson =
+            #"{"canControl":true,"display":1,"displays":[{"id":1,"name":"Built-in"}],"height":1200,"isPhoneScreen":false,"supportsPhoneScreen":true,"width":1920}"#
+        let macScreen = try #require(try parser.take(frame(1, Data(macJson.utf8))).first)
+        let mac = Look()
+        try await mac.live(macScreen)
+
+        // Request Phone screen, then immediately tap the currently visible physical display 1 before Phone screen arrives.
+        mac.view.showPhoneScreen(width: 393, height: 852)
+        await mac.computer.took(1)
+        #expect(mac.computer.batches[0]["phoneScreen"] != nil)
+
+        // Repeated Phone screen tap with same dimensions while pending is idempotent.
+        mac.view.showPhoneScreen(width: 393, height: 852)
+        await Task.yield()
+        #expect(mac.computer.batches.count == 1)
+
+        // Selecting physical display 1 (even though screen.display is still 1) MUST send showDisplay: 1 to cancel!
+        mac.view.show(display: 1)
+        await mac.computer.took(2)
+        #expect(mac.computer.batches[1]["showDisplay"] as? Int == 1)
+    }
 }

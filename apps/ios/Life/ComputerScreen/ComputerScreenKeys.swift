@@ -17,7 +17,7 @@ struct ComputerScreenKeys: View {
             if view.isOutOfReach { outOfReach }
             HStack(spacing: Metrics.Spacing.s) {
                 if hands.isTyping { keys } else { Spacer() }
-                if screen.displays.count > 1 { displays }
+                if screen.displays.count > 1 || screen.supportsPhoneScreen { displays }
                 clipboard
                 if screen.canControl {
                     ComputerScreenKey(label: hands.isTyping ? "Done" : "Type") {
@@ -32,6 +32,13 @@ struct ComputerScreenKeys: View {
         }
         .padding(.horizontal, Metrics.Spacing.l)
         .padding(.bottom, Metrics.Spacing.s)
+        .onChange(of: view.notice) { _, notice in
+            guard let notice else { return }
+            toasts.post(
+                Toast(mark: .computer, isDone: false, title: notice.message),
+                about: .notice("computerDisplay"),
+                stay: .seconds(4))
+        }
     }
 
     /// Accessibility is off on the computer: he sees it, and why his taps do nothing.
@@ -59,16 +66,39 @@ struct ComputerScreenKeys: View {
 
     private var displays: some View {
         Menu {
-            Picker("Display", selection: Binding(get: { screen.display }, set: { view.show(display: $0) })) {
-                ForEach(screen.displays) { Text($0.name).tag($0.id) }
+            ForEach(screen.displays) { each in
+                Button {
+                    view.show(display: each.id)
+                } label: {
+                    if !screen.isPhoneScreen, each.id == screen.display {
+                        Label(each.name, systemImage: "checkmark")
+                    } else {
+                        Text(each.name)
+                    }
+                }
+            }
+            if screen.supportsPhoneScreen {
+                Divider()
+                Button {
+                    let bounds = Self.phoneLogicalSize
+                    view.showPhoneScreen(width: bounds.width, height: bounds.height)
+                } label: {
+                    Text("Phone screen")
+                    Text("Fits your iPhone, closes when you leave")
+                }
             }
         } label: {
-            Glyph(.computer, size: Metrics.CompactTab.icon).foregroundStyle(Palette.fg)
+            Glyph(screen.isPhoneScreen ? .phone : .computer, size: Metrics.CompactTab.icon).foregroundStyle(Palette.fg)
                 .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                 .glassEffect(.bar.interactive(), in: .circle)
         }
-        .accessibilityLabel("Display")
+        .accessibilityLabel(screen.isPhoneScreen ? "Phone screen" : "Display")
         .accessibilityIdentifier(AID.computerScreenDisplays)
+    }
+
+    private static var phoneLogicalSize: CGSize {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        return scene?.screen.bounds.size ?? CGSize(width: 390, height: 844)
     }
 
     private var clipboard: some View {
