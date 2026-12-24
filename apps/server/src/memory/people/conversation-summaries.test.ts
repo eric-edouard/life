@@ -22,6 +22,7 @@ import { cutOf } from "../corrections/deletions";
 import type { Step } from "../runs/run";
 import { CORRECTIONS } from "../store/memory-paths";
 import { time } from "../time/zone-store";
+import { turnRefOf } from "../units/voice-units";
 import {
   conversationSummaryPart,
   currentSummaries,
@@ -771,4 +772,42 @@ test("one summary per backfill turn resumes from the stored part", async () => {
   expect((await run(s, () => SAID, 1)).done).toEqual({ calls: 1, stored: 1 });
   expect(asked[0]?.previous).toBe(SAID.summary);
   expect((await run(s, () => SAID, 1)).done.calls).toBe(0);
+});
+
+// Regression case summary-keeps-words-cut-mid-call: a summary was stamped when the model answered, so words he cut while
+// the call ran were in a line newer than the cut, and showed.
+test("summary-keeps-words-cut-mid-call: words he cuts while the call runs are never shown", async () => {
+  const s = sceneOf([{ day: 0, turns: 20 }]);
+  const { parts } = await readConversationSummaryWork(
+    NOW,
+    people,
+    {},
+    s.where,
+    s.open
+  );
+  const ref = turnRefOf(parts[0]?.[0]?.keys[0] ?? "");
+  try {
+    const { done } = await run(s, (input) => {
+      expect(JSON.stringify(input)).toContain("remark number 0");
+      appendJsonl(CORRECTIONS, Correction, [
+        {
+          at: new Date().toISOString(),
+          cuts: [cutOf(ref, "remark number 0", 0, 6)],
+          kind: "deleted",
+          oldHashes: [],
+          refs: [],
+          said: "0123456789abcdef",
+          schemaVersion: 1,
+          shown: [],
+          withSources: false,
+        },
+      ]);
+      return SAID;
+    });
+    // Not asked again tonight: the same words would go out again.
+    expect(done.calls).toBe(1);
+    expect(await currentSummaries(s.open, s.where)).toEqual([]);
+  } finally {
+    rmSync(CORRECTIONS, { force: true });
+  }
 });

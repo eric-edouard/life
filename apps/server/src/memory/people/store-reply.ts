@@ -22,6 +22,8 @@ interface Call {
   keys: string[];
   /** Who wrote its lines, for the read that stores it (the arrival confirm). */
   people?: string[];
+  /** When its lines were read, if that was not just before the call: the reply is stamped then, so words he cut since hide it. */
+  readAt?: string;
   /** What the call is shown, counted per source (`readsOf`). */
   reads: CallReads;
   starts: number[];
@@ -84,7 +86,7 @@ export async function makeReplies(
           reads: call.reads,
         });
         const reply = call.checked ? call.checked(answer) : answer;
-        const at = clock().toISOString();
+        const at = call.readAt ?? clock().toISOString();
         storeReply(
           {
             at,
