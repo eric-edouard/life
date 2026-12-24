@@ -21,6 +21,8 @@ export interface UnsentThreadPush {
   entryId: number;
   kind: "thread.answered" | "thread.failed";
   nextAt: string;
+  /** The instant its news is too late: never sent from then on. */
+  until?: string;
 }
 
 const isUnsentThreadPush = (value: unknown): value is UnsentThreadPush => {
@@ -93,11 +95,12 @@ export const oweThreadPush = (
   db: Database,
   kind: UnsentThreadPush["kind"],
   entryId: number,
-  now: Date
+  now: Date,
+  until?: string
 ): void => {
   const at = now.toISOString();
   saveUnsentThreadPushes(db, [
     ...readUnsentThreadPushes(db).filter((item) => item.entryId !== entryId),
-    { at, attempts: 0, entryId, kind, nextAt: at },
+    { at, attempts: 0, entryId, kind, nextAt: at, until },
   ]);
 };

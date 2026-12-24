@@ -29,6 +29,7 @@ import { applyThreadDeletions } from "./main-session/main-questions";
 import { refreshMainSessionHealth } from "./main-session/main-session-health";
 import { ringDueReminders } from "./main-session/reminders";
 import { receiveSpokenAndForwardedOwnerAsks } from "./main-session/spoken-and-told-ask-intake";
+import { tellNow } from "./main-session/tell-now";
 import {
   applyAgentChanges,
   followRuntimeSettings,
@@ -317,6 +318,8 @@ export const TICK_PHASES: readonly TickPhase[] = [
     name: "ask_files",
     run: (agentService) => sweepAskFiles(agentService.db),
   },
+  // After his asks are in: what he just asked about needs no telling.
+  { after: ["reminders"], isAutomatic: true, name: "tell_now", run: tellNow },
   // Not waited for: a slow push never holds the tick.
   {
     after: ["spoken_asks", "thread_deletions"],

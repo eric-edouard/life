@@ -12,7 +12,12 @@ export const EMBEDDING_DIMENSIONS = 192;
 // Why a call can't be answered now.
 export type Unanswered =
   | { error: "identity_busy"; retryAfter: string }
-  | { error: "invalid_audio" | "identity_unavailable"; message: string };
+  | {
+      error: "invalid_audio" | "identity_unavailable";
+      message: string;
+      /** Nothing listened, so the service never saw this audio. */
+      unreached?: true;
+    };
 
 const Ranges = z.object({
   embeddings: z.array(
@@ -167,7 +172,15 @@ async function post<T>(
       ]),
     });
   } catch (error) {
-    return { error: "identity_unavailable", message: String(error) };
+    return {
+      error: "identity_unavailable",
+      message: String(error),
+      // Bun 1.4 names it "ConnectionRefused", 1.5 "ECONNREFUSED".
+      ...(error instanceof Error &&
+        "code" in error &&
+        (error.code === "ConnectionRefused" ||
+          error.code === "ECONNREFUSED") && { unreached: true }),
+    };
   }
   return await parseSpeechServiceAnswer(res, schema);
 }

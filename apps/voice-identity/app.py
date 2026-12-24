@@ -63,6 +63,8 @@ POST /owner-voice, whose one-speaker check is Nemotron's) answers 409. Unset run
 
 from __future__ import annotations
 
+import ctypes
+import functools
 import gc
 import hashlib
 import hmac
@@ -84,7 +86,9 @@ from typing import NamedTuple
 
 MODEL_DIR = os.environ.get("MODEL_DIR", "/models")
 RUNTIME = os.environ.get("SPEECH_RUNTIME", "mlx" if sys.platform == "darwin" else "onnx")
-THREADS = int(os.environ.get("THREADS", "0")) or os.cpu_count() or 1
+# 0 leaves the count to torch and onnxruntime, as on Windows, where they take one per physical core: on a PC with two
+# threads a core that was no slower than one per logical processor, at half the processor time, and left the PC usable.
+THREADS = int(os.environ.get("THREADS", "0")) or (0 if sys.platform == "win32" else os.cpu_count() or 1)
 if os.environ.get("LIFE_SPEECH_MODE", "") not in ("", "recognition"):
     raise ValueError("LIFE_SPEECH_MODE must be recognition or unset")
 # False when it runs voice recognition alone: the speaker model is then the only one it knows.
@@ -174,7 +178,8 @@ WORD_DRIFT_SECONDS = 0.3
 SETTLE_CONTEXT_SECONDS = 2.0
 # How long an unfinished dictation's settled words wait for its next request.
 SETTLED_KEPT_SECONDS = 60.0
-# Composer dictation used within this long keeps its models loaded: a reload costs seconds as he starts speaking.
+# Composer dictation used within this long keeps its models loaded, unless memory is short (`short_of_memory`): a reload
+# costs seconds as he starts speaking.
 DICTATION_WARM_SECONDS = 24 * 3600.0
 DICTATION_MODELS = ("parakeet", "voxlingua")
 # Its last use, across restarts: an empty file, only its time matters.
@@ -357,7 +362,8 @@ def _ensure_torch_threads():
         if not _torch_threads_set:
             import torch
 
-            torch.set_num_threads(THREADS)
+            if THREADS:
+                torch.set_num_threads(THREADS)
             _torch_threads_set = True
 
 
@@ -436,6 +442,46 @@ def dictates_lately() -> bool:
         return False
 
 
+@functools.cache
+def _memory_signal():
+    """A call, with no child process, that returns the operating system's own word on whether memory is short."""
+    if sys.platform == "darwin":
+        sysctlbyname = ctypes.CDLL(None).sysctlbyname
+
+        def pressure() -> bool:
+            # 1 normal, 2 warning, 4 critical.
+            level, size = ctypes.c_int(), ctypes.c_size_t(ctypes.sizeof(ctypes.c_int))
+            name = b"kern.memorystatus_vm_pressure_level"
+            read = sysctlbyname(name, ctypes.byref(level), ctypes.byref(size), None, ctypes.c_size_t(0))
+            return read == 0 and level.value > 1
+
+        return pressure
+    if sys.platform == "win32":
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32")
+        create = kernel32.CreateMemoryResourceNotification
+        create.argtypes, create.restype = [ctypes.c_int], wintypes.HANDLE
+        query = kernel32.QueryMemoryResourceNotification
+        query.argtypes, query.restype = [wintypes.HANDLE, ctypes.POINTER(wintypes.BOOL)], wintypes.BOOL
+        notification = create(0)  # LowMemoryResourceNotification, kept for the life of the process
+
+        def signaled() -> bool:
+            low = wintypes.BOOL()
+            return bool(notification and query(notification, ctypes.byref(low)) and low.value)
+
+        return signaled
+    return lambda: False
+
+
+def short_of_memory() -> bool:
+    """The computer says memory is short. A signal that can't be read says it isn't."""
+    try:
+        return _memory_signal()()
+    except Exception:  # never stops the reaper or the ready loop
+        return False
+
+
 class Models:
     """Every model, loaded at startup for self-check, unloaded after idle stretches, and reloaded on demand."""
 
@@ -499,7 +545,7 @@ class Models:
             return []
         at = time.monotonic() if now is None else now
         unloaded: list[str] = []
-        warm = DICTATION_MODELS if dictates_lately() else ()
+        warm = DICTATION_MODELS if dictates_lately() and not short_of_memory() else ()
         for name, lock in self._locks.items():
             if name in warm:
                 continue
@@ -519,9 +565,10 @@ class Models:
         return unloaded
 
     def stay_ready(self):
-        """Keeps a loaded Parakeet's GPU memory resident while composer dictation is in use. A busy one needs nothing."""
+        """Keeps a loaded Parakeet's GPU memory resident while composer dictation is in use and memory isn't short. A
+        busy one needs nothing."""
         lock = self._locks.get("parakeet")
-        if lock is None or not dictates_lately() or not lock.acquire(blocking=False):
+        if lock is None or not dictates_lately() or short_of_memory() or not lock.acquire(blocking=False):
             return
         try:
             stay = getattr(self._slots.get("parakeet"), "stay_ready", None)

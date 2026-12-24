@@ -1,0 +1,76 @@
+name: Stage the Windows T3
+# The embedded T3 is built on a Mac and cross-staged for Windows x64, cached by its pin (`windows-codex.yml` restores
+# it). A promotion branch reads only its own caches and main's, so main stages it when an input changes: otherwise every
+# changed pin waits for a Mac during the promotion. The daily run restages one GitHub evicted (one Linux lookup on a
+# hit). The call from the promotion stays as the fallback. `paths` are the key's files.
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - scripts/packaging/embedded-t3-pin.json
+      - scripts/packaging/embedded-t3-pin.ts
+      - scripts/packaging/embedded-t3-build.ts
+      - scripts/packaging/embedded-t3-patches/**
+      - scripts/packaging/windows-t3.ts
+      - package.json
+      - .github/workflows/windows-t3-stage.yml
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_call:
+    outputs:
+      key:
+        value: ${{ jobs.t3-lookup.outputs.key }}
+
+permissions:
+  contents: read
+
+jobs:
+  t3-lookup:
+    name: Look up the staged Windows T3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      hit: ${{ steps.lookup.outputs.cache-hit }}
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: key
+        run: echo "key=windows-t3-${{ hashFiles('scripts/packaging/embedded-t3-pin.json', 'scripts/packaging/embedded-t3-pin.ts', 'scripts/packaging/embedded-t3-build.ts', 'scripts/packaging/embedded-t3-patches/**', 'scripts/packaging/windows-t3.ts', 'package.json') }}" >> "$GITHUB_OUTPUT"
+      - id: lookup
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: embedded-t3-win
+          key: ${{ steps.key.outputs.key }}
+          enableCrossOsArchive: true
+          lookup-only: true
+
+  t3-stage:
+    name: Prepare Windows x64 runtime on macOS
+    needs: t3-lookup
+    if: needs.t3-lookup.outputs.hit != 'true'
+    # On main it shares main's Mac group. A branch takes the next free Mac, so it never holds main's place.
+    concurrency:
+      group: ${{ github.ref == 'refs/heads/main' && 'mac-slot-main' || format('unbounded-{0}-windows-t3', github.run_id) }}
+      queue: max
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Compile pinned T3 on macOS for Windows staging
+        run: bun scripts/packaging/embedded-t3-build.ts --root "$RUNNER_TEMP/t3-build" --out "$RUNNER_TEMP/embedded-t3-mac"
+      - name: Stage it for Windows x64
+        run: bun scripts/packaging/windows-t3.ts --from "$RUNNER_TEMP/embedded-t3-mac" --out embedded-t3-win
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: embedded-t3-win
+          key: ${{ needs.t3-lookup.outputs.key }}
+          enableCrossOsArchive: true

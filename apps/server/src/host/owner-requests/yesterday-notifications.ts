@@ -1,3 +1,6 @@
+import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
+import { undeletedReminders } from "../../agent-service-reads/reminder-reads";
+import { isGoneOf, toldNowSince } from "../../agent-service-reads/thread-reads";
 import { cached } from "../../core/cached";
 import { clock, daysBefore, iso, MIN } from "../../core/clock";
 import { logDays, logEvents, logFileOf } from "../../core/log";
@@ -174,6 +177,96 @@ const readPushes = (from: string) =>
     return pushes;
   });
 
+/**
+ * What notified him besides cards: each reminder's ring, the same at every level, and what Life told him now, silent
+ * under Only what I ask and otherwise what happened (`wouldRing`: only his level kept it quiet).
+ */
+export async function readOtherNotifications({
+  from,
+  to,
+}: DayRange): Promise<YesterdayNotification[]> {
+  const rang: { at: string; id: string; ring: number }[] = [];
+  const accepted = new Set<number>();
+  const wouldRing = new Set<number>();
+  const isThen = (at: string) => Date.parse(at) >= from && Date.parse(at) < to;
+  for (const name of (await logDays()).filter(
+    (n) => n >= logFileOf(iso(from))
+  )) {
+    for (const e of logEvents<{ at: string; id?: unknown; ring?: unknown }>(
+      name,
+      "agent-service.reminder"
+    )) {
+      if (typeof e.id === "string" && typeof e.ring === "number") {
+        rang.push({ at: e.at, id: e.id, ring: e.ring });
+      }
+    }
+    for (const e of logEvents<{ at: string; entryId?: unknown }>(
+      name,
+      "thread.accepted"
+    )) {
+      accepted.add(Number(e.entryId));
+    }
+    for (const e of logEvents<{
+      at: string;
+      entryId?: unknown;
+      wouldRing?: unknown;
+    }>(name, "agent-service.tell_now")) {
+      if (e.wouldRing === true) {
+        wouldRing.add(Number(e.entryId));
+      }
+    }
+  }
+  const read = readAgentServiceStore((db) => {
+    const gone = deletionsNow().refs;
+    const titles = new Map(
+      undeletedReminders(db).map((r) => [r.id, r.title] as const)
+    );
+    const rings = rang.flatMap((r) => {
+      const title = titles.get(r.id);
+      return title !== undefined && isThen(r.at)
+        ? [{ at: r.at, id: `${r.id}:${r.ring}`, title }]
+        : [];
+    });
+    const told = toldNowSince(db, iso(from)).filter(
+      (e) => isThen(e.at) && !isGoneOf(gone, e)
+    );
+    return [
+      ...rings.map((row): YesterdayNotification => ({
+        ...row,
+        atLevels: {
+          asked: { result: "pushed" },
+          high: { result: "pushed" },
+          medium: { result: "pushed" },
+        },
+        result: "pushed",
+      })),
+      ...told.map((e): YesterdayNotification => {
+        const isPushed = accepted.has(e.id);
+        const elsewhere: AtLevels["high"] = isPushed
+          ? { result: "pushed" }
+          : wouldRing.has(e.id)
+            ? { isAbout: true, result: "pushed" }
+            : { result: "silent" };
+        return {
+          at: e.at,
+          atLevels: {
+            asked: {
+              ...(isPushed ? { isAbout: true } : {}),
+              result: "silent",
+            },
+            high: elsewhere,
+            medium: elsewhere,
+          },
+          id: `thread:${e.id}`,
+          result: isPushed ? "pushed" : "silent",
+          title: e.said.replaceAll(/\[([^\]]*)\]\(life:[^)]*\)/gu, "$1"),
+        };
+      }),
+    ];
+  }, undefined);
+  return (read.state === "ok" ? read.value : undefined) ?? [];
+}
+
 /** Each row with what its card would have done at each level (`atLevelsOf`); a card asked before his deadline margin last changed gets none: which margin decided it is not stored. */
 export function withLevels(
   rows: readonly {
@@ -207,8 +300,8 @@ export function withLevels(
 }
 
 /**
- * His yesterday (his local day): each card the gate delivered or held then, oldest first. A card he deleted is not
- * shown, nor one sent back to its agent, nor his own typed ones.
+ * His yesterday (his local day): each card the gate delivered or held then, each reminder's ring and what Life told him
+ * now, oldest first. A card he deleted is not shown, nor one sent back to its agent, nor his own typed ones.
  */
 export async function readYesterdayNotifications(
   now = clock()
@@ -237,5 +330,11 @@ export async function readYesterdayNotifications(
       return row ? [{ card, own, row }] : [];
     })
     .toSorted((a, b) => Date.parse(a.row.at) - Date.parse(b.row.at));
-  return { day, notifications: withLevels(rows, during, await readPeople()) };
+  return {
+    day,
+    notifications: [
+      ...withLevels(rows, during, await readPeople()),
+      ...(await readOtherNotifications(during)),
+    ].toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at)),
+  };
 }

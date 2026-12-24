@@ -6,6 +6,7 @@ import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.DraftChange
 import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.Need
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestForOwner.Option
@@ -41,6 +42,10 @@ private fun RequestForOwner.isOneTapHere(option: Option): Boolean =
         !createsOrganizationBySheet(option) && (!multiSelect || option.plainNo) && (!option.outgoing || canSend(DRAWN_DRAFT_FIELDS))
 
 val RequestForOwner.oneTapOptions: List<Option> get() = optionsInOrder.filter(::isOneTapHere)
+
+/** The sign-in this phone makes: its option and what it needs. The card's form answers it, never a tap. */
+val RequestForOwner.signInHere: Pair<Option, Need>?
+    get() = options.firstOrNull { it.signsIn }?.let { option -> needs.firstOrNull { it.signInSite != null }?.let { option to it } }
 
 /** The answer drawn full width: Life's pick, or the first when it has none. A pick this phone cannot offer leaves none,
  * so no other answer takes its place. */

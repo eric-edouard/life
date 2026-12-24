@@ -114,7 +114,11 @@ test("half started comes before everything, a broken source included", () => {
     line: "Your phone can't use it yet.",
     status: "Life didn't fully start",
   });
-  for (const states of [{}, { gmail: "broken" as const }]) {
+  const alsoBroken: Record<string, OverviewNode["health"]>[] = [
+    {},
+    { gmail: "broken" },
+  ];
+  for (const states of alsoBroken) {
     expect(say(states, { computer })).toEqual({
       detail: computer.line,
       headline: computer.status,

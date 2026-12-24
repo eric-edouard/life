@@ -428,6 +428,8 @@ const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
     "v0.14.0 and v0.17.0 MainSessionAskFields was .strict() and rejects opened (#4751); sent alone, once when he opens the app on the thread: the phone ignores the refusal and never repeats it, so Life's first message doesn't appear there; normal asks are unaffected.",
   "ask_life.reminder":
     "added with timed reminders; sent only for a ring's Done or Later, which only a host that rings them shows; normal asks are unaffected.",
+  "ask_life.ringing":
+    "added in #5138; sent alone, when the phone asks what to ring by itself or says what it holds: an older host refuses it, the phone sets no ring of its own and the computer's pushes still ring; normal asks are unaffected.",
   "ask_life.speechStart":
     "v0.14.0 MainSessionAskFields was .strict() and rejected speechStart; sent only with wakeStart on Hey Life tap/verified sends (omitted when nil); normal asks are unaffected.",
   "ask_life.wakeStart":

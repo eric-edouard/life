@@ -14,6 +14,7 @@ import com.ericedouard.life.connector.TokenStore
 import com.ericedouard.life.maclink.Seal
 import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.thread.ToldStore
+import com.ericedouard.life.update.HostUpdates
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
@@ -42,7 +43,7 @@ class PairingStore(
         val voice = pairing
         val life = load()
         return PairingStatus(
-            server = voice?.host, life = life?.endpoint?.origin?.let(::addressWords),
+            server = voice?.host, life = life?.endpoint?.let { addressWords(it.origin, it.macLink) },
             unread = setOfNotNull(Half.Life.takeIf { life == null && LIFE in kept }, Half.Voice.takeIf { voice == null && VOICE in kept }),
             unknown = setOfNotNull(Half.Life.takeIf { life == null && kept[LIFE] != null }, Half.Voice.takeIf { voice == null && kept[VOICE] != null }),
         )
@@ -52,7 +53,7 @@ class PairingStore(
      * does not know, or whose address (`address`) names no host. That one stays stored too. */
     private inline fun <reified T> read(name: String, address: (T) -> String): T? = kept[name]?.let {
         try {
-            Json.decodeFromString<T>(it).also { value -> addressWords(address(value)) }
+            Json.decodeFromString<T>(it).also { value -> addressWords(address(value), macLink = null) }
         } catch (_: IllegalArgumentException) {
             null
         }
@@ -139,7 +140,7 @@ class PairingStore(
         val PLAIN = mapOf(VOICE to listOf("server", "token", "mac", "relay"), LIFE to listOf("lifeCredentials"))
 
         /** What belongs to one pairing with Life, by the start of its name: gone in the same write as the pairing. */
-        val OF_PAIRING = listOf(AnswerStore.PREFIX, ToldStore.NAME, CardsTold.NAME, ReachStore.NAME, SettingsStore.REMINDERS)
+        val OF_PAIRING = listOf(AnswerStore.PREFIX, ToldStore.NAME, CardsTold.NAME, ReachStore.NAME, SettingsStore.REMINDERS, HostUpdates.NAME)
     }
 }
 

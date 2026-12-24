@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { RunningMatter } from "../../memory/needs-owner/matter-list";
 import { LOCAL_PORT } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 
@@ -8,26 +9,7 @@ import { localKey } from "../connector/local-key";
 // key. Read cold the rows hold a thread for seconds, with every turn, timer and request in it, so the agent service never
 // reads them, nor memory, itself, and the gateway reads them in a worker.
 
-const RunningMatters = z.object({
-  matters: z.array(
-    z.object({
-      id: z.string(),
-      lastStep: z.object({ day: z.string(), text: z.string() }).optional(),
-      lastStepAt: z.string().optional(),
-      lastWords: z
-        .object({
-          by: z.string().optional(),
-          day: z.string(),
-          text: z.string(),
-        })
-        .optional(),
-      name: z.string(),
-      needsYou: z.boolean(),
-      nextStep: z.object({ text: z.string().optional() }).optional(),
-      status: z.string(),
-    })
-  ),
-});
+const RunningMatters = z.object({ matters: z.array(RunningMatter) });
 
 const OwnerSituation = z.object({ built: z.string(), text: z.string() });
 

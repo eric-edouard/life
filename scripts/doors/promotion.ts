@@ -69,6 +69,7 @@ const UNCERTAIN_WRITE_MINUTES = 30;
 const UNCERTAIN_WRITE_MS: number = UNCERTAIN_WRITE_MINUTES * MINUTE;
 const TITLE_SHA = 9;
 const MAX_PUBLISH_RETRIES = 2;
+const MAX_RERUNS = 6;
 const JSON_INDENT = 2;
 const AWAITING_APPROVAL = "awaiting approval";
 const APPROVAL_WAIT_MINUTES = 10;
@@ -403,6 +404,7 @@ const dispatchHostedRun = async (
     note: undefined,
     phase: "hosted",
     priorRun,
+    reruns: undefined,
     unreadableSince: undefined,
   });
 };
@@ -569,7 +571,7 @@ const failEarlyOrWait = async (
     : save(io, { ...state, unreadableSince: undefined });
 };
 
-/** Follows the hosted run: waits, retries a runner fault once, fails on any problem, else runs the local checks. */
+/** Follows the hosted run: waits, reruns never-started jobs on it, fails on any problem, else runs the local checks. */
 const followHostedRun = async (
   io: Io,
   current: PromotionState
@@ -613,10 +615,21 @@ const followHostedRun = async (
     deleteBranch(io, state.branch);
     return runLocal(io, await save(io, { ...state, phase: "local" }));
   }
-  if (verdict.isRunnerFault && state.rerun !== true) {
+  // Passed jobs are kept, so a starved Mac costs only its own job.
+  if (verdict.isUnstarted) {
+    const reruns = (state.reruns ?? 0) + 1;
+    if (reruns > MAX_RERUNS) {
+      return escalate(
+        io,
+        state,
+        `jobs never started after ${MAX_RERUNS} reruns of ${runUrl}: ${verdict.problems.join("; ")}`
+      );
+    }
     io.gh(["run", "rerun", String(run), "--failed"]);
-    await io.log(`runner fault on run ${run}: retrying the missing jobs once`);
-    return save(io, { ...state, rerun: true });
+    await io.log(
+      `run ${run}: rerunning the jobs that never started (${reruns} of ${MAX_RERUNS})`
+    );
+    return save(io, { ...state, reruns });
   }
   return fail(
     io,

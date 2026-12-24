@@ -29,7 +29,8 @@ function pendingOf(
   conversations: SpokenPart[][],
   held: ReturnType<typeof summaryOfKeys>,
   cap: number,
-  skipped: Set<string>
+  skipped: Set<string>,
+  readAt: Date
 ) {
   const asked: Asked[] = [];
   for (const parts of conversations.filter(isSummarised)) {
@@ -50,6 +51,7 @@ function pendingOf(
             words: maxWordsOf(part.chars),
           },
           keys: part.keys,
+          readAt,
           reads: readsOf(part.units.map((unit) => ({ source: "voice", unit }))),
           starts: [0],
         },
@@ -88,7 +90,8 @@ export async function conversationSummaries(
       found.parts,
       summaryOfKeys(await currentSummaries(open, where)),
       cap - calls,
-      failed
+      failed,
+      found.readAt
     );
     const made = await makeReplies(work, run, where);
     calls += work.length;

@@ -4,7 +4,6 @@ import {
   DAY_RECORD_READ,
   DayRecord,
 } from "../../records/model-analysis-result";
-import { refuseIfDeletedSince } from "../corrections/corrections";
 import { doneOnOf } from "../lookups/read-open-items";
 import type { MatterView } from "../matters/matters";
 import {
@@ -197,15 +196,13 @@ export async function dayRecords(
         {
           at: dayStart(day).toISOString(),
           call: {
-            checked: (r) => {
-              refuseIfDeletedSince(readAt);
-              return DayRecord.parse(r);
-            },
+            checked: (r) => DayRecord.parse(r),
             day,
             firstAt: dayStart(day).toISOString(),
             input: { ...input, earlier },
             inputs: digest,
             keys: episodes.map((e) => e.id),
+            readAt,
             reads: readsOf(
               episodes.flatMap((e) =>
                 e.units.map((unit) => ({ source: "memory" as const, unit }))

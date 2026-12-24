@@ -76,19 +76,27 @@ export function retry(db: Db, send: Send, error: string) {
 }
 
 /**
- * Handles a failed speech-service call for `send`: queues again on busy, fails on invalid audio,
- * and retries up to `MAX_ATTEMPTS` before failing locally. Never falls back to paid cloud.
+ * Handles a failed speech-service call for `send`: queues again on busy or when nothing listens (it
+ * is down or still installing: no attempt, however long), fails on invalid audio, and retries any
+ * other failure up to `MAX_ATTEMPTS` before failing locally. Never falls back to paid cloud.
  */
 export function onSpeechError(
   db: Db,
   send: Send,
   said:
     | { error: "identity_busy" }
-    | { error: "identity_unavailable" | "invalid_audio"; message: string },
+    | {
+        error: "identity_unavailable" | "invalid_audio";
+        message: string;
+        unreached?: true;
+      },
   retryMs?: number
 ): "failed" | "queued" {
-  if (said.error === "identity_busy") {
-    const error = "the speech service is busy";
+  if (said.error === "identity_busy" || said.unreached) {
+    const error =
+      said.error === "identity_busy"
+        ? "the speech service is busy"
+        : "the speech service is not reachable";
     return back(db, send, error, error, retryMs) === "failed"
       ? "failed"
       : "queued";

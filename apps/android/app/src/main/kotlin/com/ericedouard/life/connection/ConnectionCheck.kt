@@ -3,6 +3,7 @@ package com.ericedouard.life.connection
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
@@ -10,7 +11,13 @@ import com.ericedouard.life.connector.readLifeConversation
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairOffer.Line
 import com.ericedouard.life.pairing.ask
+import com.ericedouard.life.thread.ThreadModel
 import java.io.IOException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import okhttp3.OkHttpClient
 
 /** What asking one half of the pairing found, and when (the iPhone's `CheckOutcome` and `ConnectionCheck`). */
@@ -24,8 +31,8 @@ data class ConnectionCheck(val found: Found, val at: Long, val reason: String? =
         /** This phone has no network: it says nothing of the computer. */
         Offline("You’re offline"),
 
-        /** The phone cannot open its own pairing now, so nobody was asked. */
-        Unopened("Can’t be read right now"),
+        /** Its sign-in failed for now: whoever answered it, the computer or one in front, is not known. */
+        NotSignedIn("Not signed in"),
     }
 
     companion object {
@@ -40,7 +47,8 @@ data class ConnectionCheck(val found: Found, val at: Long, val reason: String? =
                 Found.NoAnswer -> 0
                 Found.NotPaired -> 1
                 Found.Unreadable -> words.lastIndex
-                Found.Offline, Found.Unopened -> return emptyList()
+                Found.Offline -> return emptyList()
+                Found.NotSignedIn -> return listOf(Line("This phone could not sign in", isPassed = false, isFailed = true))
             }
             return words.take(failedAt).map { Line(it, isPassed = true) } +
                 listOfNotNull(failed.getOrNull(failedAt)?.takeIf { failedAt < words.size }?.let { Line(it, isPassed = false, isFailed = true) })
@@ -75,9 +83,9 @@ data class ConnectionCheck(val found: Found, val at: Long, val reason: String? =
                 else ConnectionCheck(Found.Offline, at, if (half == Half.Life) "Your computer can’t be asked until this phone is back online." else WAITING)
             // Nothing left this phone: no line may say the computer answered.
             LifeError.KeyUnusable -> ConnectionCheck(Found.NoAnswer, at, error.reason)
-            // A proxy's page in front of a computer that is gone, or no sign-in for the call to leave with.
+            // A proxy's page in front of a computer that is gone, or no sign-in for the call to leave with (`hasGone` false).
             is LifeError.Failed ->
-                if (error.isGateways) silent(half, at) else ConnectionCheck(if (error.hasGone) Found.Unreadable else Found.NoAnswer, at, error.reason)
+                if (error.isGateways) silent(half, at) else ConnectionCheck(if (error.hasGone) Found.Unreadable else Found.NotSignedIn, at, error.reason)
             else -> ConnectionCheck(Found.Unreadable, at, error.reason)
         }
 
@@ -89,6 +97,11 @@ data class ConnectionCheck(val found: Found, val at: Long, val reason: String? =
         )
     }
 }
+
+/** Each time the rest of the app finds the computer gone or back, or the phone is on another network: what a check found may
+ * no longer hold. */
+fun changesOfReach(thread: ThreadModel, network: StateFlow<*>): Flow<*> =
+    combine(snapshotFlow { (thread.problem == null) to thread.isOffline }, network) { reach, on -> reach to on }.distinctUntilChanged().drop(1)
 
 /** The checks of one half, one at a time. Asked again while one is under way, it checks once more after it: what that one
  * finds may be older than the reason to ask. */

@@ -245,6 +245,35 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     expect(source).not.toMatch(/apt-get install.*\brestic\b/u);
   });
 
+  // Regression case: windows-t3-staged-on-main (a changed pin waited for a Mac inside the promotion).
+  it("stages the Windows T3 from main when a file in its cache key changes", async () => {
+    const stage = await Bun.file(
+      ".github/workflows/windows-t3-stage.yml"
+    ).text();
+    const hashed = /hashFiles\((?<files>[^)]*)\)/u.exec(stage)?.groups?.files;
+    const keyed = [...(hashed ?? "").matchAll(/'(?<file>[^']+)'/gu)].map(
+      (m) => m.groups?.file ?? ""
+    );
+    const { on } = z
+      .object({
+        on: z.object({
+          push: z.object({
+            branches: z.array(z.string()),
+            paths: z.array(z.string()),
+          }),
+        }),
+      })
+      .parse(YAML.parse(stage));
+    expect(on.push.branches).toStrictEqual(["main"]);
+    expect(on.push.paths).toStrictEqual([
+      ...keyed,
+      ".github/workflows/windows-t3-stage.yml",
+    ]);
+    expect(
+      await Bun.file(".github/workflows/windows-codex.yml").text()
+    ).toContain("uses: ./.github/workflows/windows-t3-stage.yml");
+  });
+
   it("groups main, release and promotion Mac jobs and never makes one branch's Life CI Mac check wait for another's", async () => {
     const workflowDir = ".github/workflows";
     const files = (await readdir(workflowDir))
@@ -319,8 +348,8 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       "release.yml:rehearse-recovery",
       "release.yml:release",
       "release.yml:stage",
-      "windows-codex.yml:t3-stage",
       "windows-t3-isolation.yml:stage",
+      "windows-t3-stage.yml:t3-stage",
     ]);
     // Branches have no group: groups by run id left Macs unused while several runs waited in one (23 Dec 2026). Only a release's Windows stage may use its own group.
     const RELEASE_STAGE_GROUP = "mac-slot-release-stage";

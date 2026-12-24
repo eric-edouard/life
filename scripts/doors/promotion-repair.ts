@@ -401,7 +401,6 @@ const failCandidate = async (
       infra,
       note: why,
       phase: "approval",
-      rerun: false,
       run: undefined,
     });
   }

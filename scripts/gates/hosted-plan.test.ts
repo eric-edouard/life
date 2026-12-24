@@ -710,8 +710,7 @@ describe("hosted macOS runner concurrency slot allocation", () => {
       )
       .parse(JSON.parse((matrixLine ?? "").slice("matrix=".length)));
     expect(parsed[0]?.concurrencyGroup).toBe(MAC_PROMOTE_SLOT_GROUP);
-    expect(cli.output).toContain(
-      `mac_packaged_concurrency=${MAC_PROMOTE_SLOT_GROUP}`
-    );
+    // The packaged job stays out of the Swift checks' slot.
+    expect(cli.output).toContain("mac_packaged_concurrency=\n");
   });
 });
