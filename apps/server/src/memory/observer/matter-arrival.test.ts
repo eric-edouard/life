@@ -285,7 +285,10 @@ describe("runMatterArrival (appointment shell)", () => {
       );
     expect((await run()).items).toBe(2);
     group.messages.push(
-      line(2, "person:p-one", "I meant the afternoon session."),
+      {
+        ...line(2, "person:p-one", "I meant the afternoon session."),
+        at: "2026-12-02T10:16:00.000Z",
+      },
       line(3, "person:p-one", "On Saturday.")
     );
     expect((await run()).items).toBe(2);
@@ -318,7 +321,7 @@ describe("runMatterArrival (appointment shell)", () => {
     const prior = batches[3]?.[0]?.earlierInGroup;
     expect(prior).toHaveLength(6);
     expect(prior).toEqual(
-      Array.from({ length: 6 }, () =>
+      Array.from({ length: 6 }, (): unknown =>
         expect.stringContaining(`${"x".repeat(320)}…`)
       )
     );

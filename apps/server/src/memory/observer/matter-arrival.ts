@@ -161,7 +161,7 @@ function earlierInGroup(
     const line = lines[i];
     if (
       !line ||
-      Date.parse(line.at) >= Date.parse(first.at) ||
+      Date.parse(line.at) > Date.parse(first.at) ||
       !(sourceRefOf(source, line.ref) in seen)
     ) {
       continue;
