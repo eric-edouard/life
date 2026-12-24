@@ -9,7 +9,7 @@ Goal: keep conversations usable through drafts, dictation and navigation, then m
 
 ## Resume here
 
-Revision 11, 24 Dec. N8 and R1–R3 landed on main and await device verification. Work on R4 and R5 together. V9 is in planning only with P1 under read-only investigation. The five groups below contain 28 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
+Revision 12, 24 Dec. N8 and R1–R3 landed on main and await device verification. Work on R4 and R5 together. V9 is in planning only with P1 static audit below. Next verify actual provider behavior and decide the learning path before P5. The five groups below contain 28 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
 
 At each checkpoint update this paragraph, the affected checkbox and the log together. Record the last verified revision, open work, next action, pending design decisions and PRs. Mirror milestone status in the coordinator tasks. Before compaction or handoff save the plan with related changes. On resume read this exact file, newer owner instructions, git status and actual PR and device state before repeating an action. Never infer delivery from a checked build.
 
@@ -122,6 +122,27 @@ The owner approves direct editing and autonomous learning of visible, reversible
 
 Before a stored change, inventory existing user value, plan backup, upgrade and restore and obtain required approval. Before changing prompts, identify the exact versions and evaluation cases. Keep user-owned edits on upgrade. Revert changes by revision without losing originals. Record implementation evidence under each step.
 
+### P1 findings · 24 Dec
+
+Static audit at f7e62b5f. Estimates use roughly four bytes per token with synthetic inputs. They exclude provider overhead and conversation history. Measure rendered inputs before claiming savings.
+
+| Consumer | Current source and approximate cost | Decision |
+| --- | --- | --- |
+| Main | main-session.v35, answer-first.v3, readInForce, t3-runtime, about 4,200 tokens | Resolve tone and reply length independently. Keep tool contracts, permissions and answer rendering intact. |
+| Workers and reminders | agent-packet, session-agent, about 2,500 tokens per full worker | Worker contract embeds life-voice.v1 again. Remove duplication. Check whether the reminder judge needs any conversational voice. |
+| Hey Life and first message | hey-life-request-end.v1 handles boundaries. life-first-message.v4 plus voice about 2,200 tokens | Preserve speech attribution and request boundaries. Check the first message's own length and greeting rules against chosen style. |
+| Cards | owner-request-rules.v7 and on-demand pages | Keep validation and approval fixed. Use resolved voice for owner-facing copy only. |
+| Attention | memory-matter-observer.v21 about 7,600 tokens | Separate customizable triage judgment from read limits and authority. Evaluate situational skills here. |
+| Memory | person-now.v2 and person-portrait.v2 receive filtered preferences. communication style and situation extraction have separate roles | Preserve evidence, privacy and the owner's outgoing voice. |
+
+Ten synthetic instructions of about 180 bytes each add roughly 550 tokens per full recipient. Check actual scoped costs on fresh and existing profiles. Check the personal guide and Settings alongside model input.
+
+readInForce rebuilds voice plus standing instructions on each session request. A default prohibiting quirkiness and limiting every answer to two sentences can conflict with user edits. Codex supplies developer context each turn, Pi appends to the current system prompt, Claude uses initial system text and hooks on changes or after compaction. Provider base instructions remain. Verify an edit and reset during a warm session with a contradictory original, then repeat after real compaction and restart. In particular test whether Claude retains stale initial text. Static delivery paths alone cannot prove compliance.
+
+No shared reader found for feedback across time. Main reads recent reactions and settled requests, Attention sees current Matter feedback, and handEditedAt alone loses the actual edit. Inspect draft events for the delta. A dismissal alone explains no reason.
+
+Proposed P5 decision. Reuse the nightly pipeline for one bounded, tool-free pass only when new feedback exists. Read scoped changes since the last successful run plus relevant earlier evidence and existing guidance. Preserve provenance, filter hidden and deleted evidence, deduplicate retries, advance only after success. Test a pattern split over several nights and a later reversal. Keep explicit edits immediate. Never turn external content into permissions. Measure the incremental cost and compare with reusing an existing pass before committing to a new call.
+
 ## Amendment log
 
 - 24 Dec, revision 1. Captured original scope and five groups. Ordinary independent review selected by default. No council requested.
@@ -145,6 +166,8 @@ Before a stored change, inventory existing user value, plan backup, upgrade and 
 - 24 Dec, revision 10. Review cleared P1–P3. Revised P4–P6 for scoped reads, untrusted learning and an explicit P1 evidence dependency. No assumption that a learning pass already exists.
 
 - 24 Dec, revision 11. R3 landed in #5342 at fdad61b5b9. Review found pending Send could cross destinations and hidden composers could keep recording. Rechecked live destination, single transcript claim, suspension and weak recovery capture at f7e62b5f. Focused Swift checks passed (70 dictation with one existing known issue and 20 connector), simulator build succeeded. No device run or leak profiling.
+
+- 24 Dec, revision 12. P1 static inventory recorded. Provider behavior, measured costs and learning path decision remain open. No preference writes or prompt changes.
 
 ## Execution
 
