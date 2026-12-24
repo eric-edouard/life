@@ -8,13 +8,14 @@ const SCRIPT = join(import.meta.dir, "../../tools/mini.sh");
 
 test("mini-snapshot: the build Mac gets uncommitted and untracked files, never ignored ones", () => {
   using dir = testWorkspace();
-  const env: Record<string, string | undefined> = {
-    ...process.env,
+  // A hook's GIT_* would point these commands at the real repository.
+  const hooked = new Set(["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]);
+  const env = {
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(([key]) => !hooked.has(key))
+    ),
     MINI_DELEGATED: "1",
   };
-  for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]) {
-    delete env[key];
-  }
   const run = (...command: string[]): string => {
     const result = Bun.spawnSync(command, { cwd: dir.path, env });
     expect(result.exitCode).toBe(0);
