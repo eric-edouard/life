@@ -58,7 +58,8 @@ struct SystemAlarmCenter: AlarmCenter {
             return false
         }
         let later = AlarmButton(
-            text: LocalizedStringResource(stringLiteral: UICopy.later), textColor: .white, systemImageName: "clock")
+            text: LocalizedStringResource(stringLiteral: await UICopy.later), textColor: .white,
+            systemImageName: "clock")
         let alert = AlarmPresentation.Alert(
             title: LocalizedStringResource(stringLiteral: ring.title), secondaryButton: later,
             secondaryButtonBehavior: .custom)
