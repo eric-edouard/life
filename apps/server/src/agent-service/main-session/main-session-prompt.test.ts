@@ -8,7 +8,7 @@ import { setSettings, settings } from "../../core/settings";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
-import * as submittedRequests from "../../memory/owner-requests/submitted-requests";
+import * as submittedRequestState from "../../memory/owner-requests/submitted-request-state";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { localTime } from "../../memory/time/zone-store";
 import { Correction } from "../../records/correction";
@@ -548,14 +548,14 @@ test("what became of cards since his last ask reaches his next one as one compac
   for (const [at, words] of [
     ["2026-12-24T08:00:00.000Z", "Write to Ana"],
     ["2026-12-24T09:00:00.000Z", "Take the previous one"],
-  ]) {
+  ] as const) {
     seeding(db).run(
       "insert into thread_entry (asked_at, words, answer, reactions) values (?, ?, '', '[]')",
       [at, words]
     );
   }
   const after = "2026-12-24T08:30:00.000Z";
-  const cards = spyOn(submittedRequests, "agentQuestionsNow").mockReturnValue([
+  const fixtures = [
     draftCardFixture("dec_sent", {
       answer: pickedFixture("dec_sent", "send", after),
       send: {
@@ -588,7 +588,10 @@ test("what became of cards since his last ask reaches his next one as one compac
       ),
     }),
     draftCardFixture("dec_untouched"),
-  ]);
+  ];
+  const cards = spyOn(submittedRequestState, "readAll").mockReturnValue(
+    new Map(fixtures.map((d) => [d.id, d]))
+  );
   try {
     const { text } = messageOf(db, { words: "Take the previous one" }, 2);
     const settled = blockOf(text, "What became of cards");

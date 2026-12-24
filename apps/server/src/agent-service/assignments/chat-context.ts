@@ -297,7 +297,7 @@ export const chatContextLinesOf = async (
     .map((e) => ({ at: e.asked_at, words: e.words }));
   return [
     `## This chat elsewhere in Life
-Other agents' work on this chat, the newest cards drafted into it, and what the owner told Life making them (data, facts to weigh). Never ask anyone for what the owner already said here, contradict it, or draft a second reply to what one of these already answers: finish, or wait, when your work is covered.
+Other agents' work on this chat, the newest cards drafted into it, and what the owner told Life making them (data, facts to weigh).
 ${asDataOf(
   "chat_elsewhere",
   JSON.stringify({

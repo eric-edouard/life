@@ -22,11 +22,13 @@ import { deletionsNow } from "../../memory/corrections/corrections";
 import { isGone } from "../../memory/corrections/deletions";
 import { isSourceHidden } from "../../memory/corrections/hidden-sources";
 import { deliveredAtOf } from "../../memory/owner-requests/owner-request-delivery";
+import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
 import {
   isHiddenByDeletion,
   readAll,
+  stateOf,
+  withOutcomeOf,
 } from "../../memory/owner-requests/submitted-request-state";
-import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { localTime } from "../../memory/time/zone-store";
 import { listening } from "../../memory/units/sources";
 import { briefText } from "../../models/prompt-parts";
@@ -119,7 +121,11 @@ const POSTED = 10;
  * from the ask two back to now, minus those the asks since were told (`told`): one stamped before an ask but written
  * after its prompt is told on the next, once (#2425). The cards told, too, for the entry's `told`.
  */
-const postedSinceOf = (db: AgentService["db"], entry: number) => {
+const postedSinceOf = (
+  db: AgentService["db"],
+  entry: number,
+  allCards: ReturnType<typeof readAll>
+) => {
   const [last, before] = asksBeforeOf(db, entry, 2);
   const since = before ? Date.parse(before.asked_at) : 0;
   const now = clock();
@@ -133,7 +139,7 @@ const postedSinceOf = (db: AgentService["db"], entry: number) => {
   );
   const gone = deletionsNow().refs;
   // Raw rows, no fold: when a card reached him reads only its asker, ask, stamp and delivery (`deliveredAtOf`).
-  const cards = [...readAll().values()].flatMap((d) => {
+  const cards = [...allCards.values()].flatMap((d) => {
     const at =
       told.has(d.id) || isHiddenByDeletion(gone, d)
         ? null
@@ -191,27 +197,40 @@ const postedSinceOf = (db: AgentService["db"], entry: number) => {
  * happen, so it would guess which draft he means by "the previous one" (24 Dec 2026); `fetch` reads the full draft when
  * needed. A card replaced by a newer version is its own doing, left out.
  */
-const cardsSettledSinceOf = (db: AgentService["db"], entry: number) => {
+const cardsSettledSinceOf = (
+  db: AgentService["db"],
+  entry: number,
+  allCards: ReturnType<typeof readAll>
+) => {
   const [last] = asksBeforeOf(db, entry);
   if (last === undefined) {
     return [];
   }
   const since = Date.parse(last.asked_at);
-  const settled = visibleCardsOf(agentQuestionsNow())
-    .flatMap((d) => {
-      const at = [
-        d.answer?.at,
-        d.send?.at,
-        d.notSent?.at,
-        d.withdrawn?.at,
-        d.handEditedAt,
-      ]
-        .flatMap((x) => (x === undefined ? [] : [Date.parse(x)]))
-        .reduce((a, b) => Math.max(a, b), 0);
-      return at > since && d.withdrawn?.replacedBy === undefined
-        ? [{ at, d }]
-        : [];
-    })
+  const now = clock();
+  const recent = [...allCards.values()].flatMap((raw) => {
+    if (isOwnerComposedMessage(raw)) {
+      return [];
+    }
+    const o = withOutcomeOf(raw, now);
+    const at = [
+      o.answer?.at,
+      o.send?.at,
+      o.notSent?.at,
+      o.withdrawn?.at,
+      o.handEditedAt,
+    ]
+      .flatMap((x) => (x === undefined ? [] : [Date.parse(x)]))
+      .reduce((a, b) => Math.max(a, b), 0);
+    return at > since && o.withdrawn?.replacedBy === undefined
+      ? [{ at, d: { ...o, state: stateOf(o, now) } }]
+      : [];
+  });
+  const visible = new Set(
+    visibleCardsOf(recent.map(({ d }) => d)).map((d) => d.id)
+  );
+  const settled = recent
+    .filter(({ d }) => visible.has(d.id))
     .toSorted((a, b) => a.at - b.at)
     .slice(-POSTED)
     .map(({ d }) => d);
@@ -425,9 +444,15 @@ export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
   const health = mainSessionHealthAt(realTime());
   const setup = setupInterviewLineOf(ask.screen);
   const reactions = entry === undefined ? [] : reactionsSinceOf(db, entry);
+  const allCards = entry === undefined ? undefined : readAll();
   const { posted, told } =
-    entry === undefined ? { posted: [], told: [] } : postedSinceOf(db, entry);
-  const settled = entry === undefined ? [] : cardsSettledSinceOf(db, entry);
+    entry === undefined || allCards === undefined
+      ? { posted: [], told: [] }
+      : postedSinceOf(db, entry, allCards);
+  const settled =
+    entry === undefined || allCards === undefined
+      ? []
+      : cardsSettledSinceOf(db, entry, allCards);
   const interrupted =
     entry === undefined ? [] : interruptedBefore(db, entry, ask.continues);
   const questions = openQuestionsOf(db);
