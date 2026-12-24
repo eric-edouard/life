@@ -229,12 +229,8 @@ struct UnlockSheet: View {
         .padding(.vertical, Metrics.Spacing.s)
     }
 
-    @ViewBuilder private var biometryGlyph: some View {
-        if PhoneBiometry.current.sensor == .touch {
-            Image(systemName: "touchid").accessibilityHidden(true)
-        } else {
-            Glyph(.faceID, size: Metrics.Spacing.l)
-        }
+    private var biometryGlyph: some View {
+        Glyph(PhoneBiometry.current.sensor == .touch ? .touchID : .faceID, size: Metrics.Spacing.l)
     }
 
     private func lead(_ again: UnlockMemory.Again?) -> String {

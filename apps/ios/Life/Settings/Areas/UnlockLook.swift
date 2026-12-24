@@ -41,16 +41,11 @@ private struct UnlockRoundKeyMark: View {
 
     var body: some View {
         let isGone = phase.isSending || (isKeyAway && phase != .unlocked)
-        Group {
-            if phase == .looking && PhoneBiometry.current.sensor == .touch {
-                Image(systemName: "touchid")
-            } else {
-                Glyph(
-                    phase == .looking
-                        ? .faceID
-                        : state.isOpen ? .unlock : state.isReady ? .key : .blankKey)
-            }
-        }
+        Glyph(
+            phase == .looking
+                ? (PhoneBiometry.current.sensor == .touch ? .touchID : .faceID)
+                : state.isOpen ? .unlock : state.isReady ? .key : .blankKey
+        )
         .opacity(isGone ? 0 : 1)
         .motion(Motion.standard, value: isGone)
         .anchorPreference(key: UnlockFlightAnchors.self, value: .bounds) {
