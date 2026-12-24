@@ -2,12 +2,14 @@ import { expect, test } from "bun:test";
 
 import { openTurn } from "../../agent-service-reads/agent-service-read";
 import { DAY, HOUR, MIN } from "../../core/clock";
+import { releasePath, takeOwned } from "../../core/lock";
 import {
   OWNER_REQUEST_ANSWERED,
   OWNER_REQUEST_LAPSED,
 } from "../../events/events";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import { OWNER_REQUESTS_LOCK } from "../../memory/owner-requests/owner-requests-lock";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
 import { setAssignmentWakeConditions } from "../assignments/assignment-writes";
 import { pollAnswers } from "../owner-requests/answer-poll";
@@ -125,4 +127,36 @@ test("his answer, read from the request log, is queued for the agent that asked 
       .query("select event_id, name from event where assignment_id = ?")
       .all(asgOf(agentService, other))
   ).toEqual([{ event_id: `${lapsing}.lapsed`, name: OWNER_REQUEST_LAPSED }]);
+});
+
+test("an answer still waiting for the cards' lock when a poll runs is heard at the next one", async () => {
+  const { agentService, waiting } = setup();
+  const id = await waiting(DAY);
+  pollAnswers(agentService);
+  const { id: dec } = await submitOwnerRequest("agent_service", {
+    agent: id,
+    context: "A made-up reason to ask.",
+    deadline: ahead(DAY),
+    options: [
+      { id: "yes", label: "Yes" },
+      { id: "no", label: "No" },
+    ],
+    question: "Test: book the made-up table?",
+    title: "a test",
+  });
+  advance(1000);
+  // Another process's writer holds the turn while he answers, and a tick polls.
+  const other = takeOwned(OWNER_REQUESTS_LOCK, "another writer");
+  const answering = answerSubmittedRequest(dec, ["yes"]);
+  advance(200);
+  pollAnswers(agentService);
+  releasePath(OWNER_REQUESTS_LOCK, other ?? undefined);
+  await answering;
+  advance(MIN);
+  pollAnswers(agentService);
+  expect(
+    agentService.db
+      .query("select name from event where assignment_id = ?")
+      .all(asgOf(agentService, id))
+  ).toEqual([{ name: OWNER_REQUEST_ANSWERED }]);
 });

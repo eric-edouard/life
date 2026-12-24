@@ -116,7 +116,7 @@ const bubblesByOwnerOf = (edited: StoredDraft, agent: StoredDraft) => {
 export async function editDraftByHand(
   id: string,
   edit: { bubbles: readonly BubbleEdit[] },
-  now = clock(),
+  given?: Date,
   version?: {
     closures?: readonly RequestVersionClosure[];
     named: string | undefined;
@@ -125,6 +125,8 @@ export async function editDraftByHand(
 ) {
   // Read, check and append in one turn across processes: no answer, send or replacement lands between his read card and his edit.
   const { cardVersion, card } = await inOwnerRequestsTurn(() => {
+    // Stamped in the turn, never before the wait for it: a poll's cursor passes an earlier instant.
+    const now = given ?? clock();
     const read = requireOpenSubmittedRequest(id, now);
     if (
       version &&
@@ -172,6 +174,6 @@ export async function editDraftByHand(
     };
   });
   log("requestForOwner.draft_edited", { by: "owner", id });
-  takeMattersHeAnswered([card.matter], now);
+  takeMattersHeAnswered([card.matter], given ?? clock());
   return { cardVersion, id };
 }

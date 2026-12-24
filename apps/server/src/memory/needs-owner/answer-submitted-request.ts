@@ -382,7 +382,7 @@ export async function answerSubmittedRequest(
     heldNow,
     isOwnerVerified,
     look,
-    now = clock(),
+    now: given,
     onStep,
     isSignedIn,
     version,
@@ -413,9 +413,12 @@ export async function answerSubmittedRequest(
   if (version && version.named !== version.shown) {
     throw cardMoved(STALE_WORDS);
   }
+  let now = given ?? clock();
   // Read, check and append in one turn across processes: no hand edit, replacement or other answer lands between
   // the card his answer names and his `answered` line.
   const { d, line, stored } = await inOwnerRequestsTurn(() => {
+    // Stamped once the turn is his: a poll that ran while he waited moved its cursor past any earlier instant.
+    now = given ?? clock();
     const card = readOpenSubmittedRequest(id, now, {
       includeOwnerComposedMessages: true,
       isHeldToo: true,

@@ -33,11 +33,13 @@ export const isRevisableOf = (
 export function askRevision(
   id: string,
   words: string,
-  now = clock(),
+  given?: Date,
   version?: { closures?: readonly RequestVersionClosure[]; named?: string }
 ) {
   // The open check and the line in one turn: an answer or a replacement landing between them is never asked to change.
   return inOwnerRequestsTurn(() => {
+    // Stamped in the turn, never before the wait for it: a poll's cursor passes an earlier instant.
+    const now = given ?? clock();
     const d = requireOpenSubmittedRequest(id, now);
     if (
       version?.named !== undefined &&

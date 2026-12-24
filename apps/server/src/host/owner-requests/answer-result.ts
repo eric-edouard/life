@@ -723,7 +723,7 @@ export const reviseDraftWithVersion = async (
   const known = questionOf(ref);
   const closures =
     known === undefined ? undefined : await readVersionClosures(known);
-  return await askRevision(ref, words, clock(), {
+  return await askRevision(ref, words, undefined, {
     closures,
     named: cardVersion,
   });
