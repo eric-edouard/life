@@ -377,10 +377,10 @@ public final class LifeThread {
         (@MainActor (ThreadNotification.TappedAnswer, ThreadNotification.Standing) async -> Void)?
     /// Who waits, on a tapped answer, for Life to have it or for the attempt to end.
     @ObservationIgnored private var tappedWaits: [UUID: [CheckedContinuation<Void, Never>]] = [:]
-    /// The longest a tap waits: inside the background time iOS gives it.
     /// The tap each ask carries for as long as this launch runs: an attempt already on its way took its row before the
     /// tap, and one Life confirmed no longer keeps it.
     @ObservationIgnored private var tapsAsked: [UUID: ThreadNotification.TappedAnswer] = [:]
+    /// The longest a tap waits: inside the background time iOS gives it.
     @ObservationIgnored var tappedLimit: Duration = .seconds(20)
     /// His answers not sent yet, by entry then question: they go as one reply (`sendQuestionPicks`).
     private var questionPicks: [Int: [Int: String]] = [:]
@@ -1643,6 +1643,8 @@ public final class LifeThread {
             // Only an answer, or a call now hearing from Life, says it has the words: a row this phone left may have
             // failed there since. Anything else asks again under the same key.
             guard row.phase != .answered, !(flying.contains(row.id) && (live[row.id]?.lineCount ?? 0) > 0) else {
+                // Still running: if it fails, its notification must stop saying Life has the answer.
+                if row.phase != .answered { tapsAsked[row.id] = tap }
                 await sayOfTappedAnswer?(tap, .received)
                 return
             }

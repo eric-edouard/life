@@ -305,6 +305,32 @@ private let failed = #"{"kind":"error","entry":6,"what":"No AI account."}"#
     #expect(life.askedKeys.withLock { $0.filter { $0 == key }.count } == 2)
 }
 
+/// The chat's own ask is on its way when he taps the same answer: the notification still hears how that call ends.
+@MainActor
+@Test(arguments: [
+    (failed, [ThreadNotification.Standing.received, .failed]), (booked, [.received]),
+])
+func aTapOverTheChatsAskInFlightHearsHowItEnds(end: String, standings: [ThreadNotification.Standing]) async throws {
+    let life = FakeLife()
+    let (ends, finish) = AsyncStream.makeStream(of: String.self)
+    life.asked = { progress in
+        progress(Data(received.utf8))
+        for await line in ends { return line }
+        throw MCPError.cancelled
+    }
+    let thread = LifeThread(api: life)
+    let said = listening(thread)
+    thread.ask("Friday", screen: MainSessionScreen(), key: key)
+    try await until { thread.live.values.first?.stage == .received }
+    #expect(try await tap("Friday", on: thread))
+    finish.yield(end)
+    try await until { thread.live.isEmpty && said.standings.count == standings.count }
+    #expect(said.standings == standings)
+    #expect(thread.entries.last?.phase == (end == booked ? .answered : .failed))
+    #expect(thread.entries.last?.tapped == nil)
+    #expect(life.askedRequests.withLock { $0.count } == 1)
+}
+
 /// Stopped while its send is on the way: the notification goes, never "Open Life to send it".
 @MainActor @Test func aTappedAnswerStoppedDuringItsSendIsRemoved() async throws {
     let life = FakeLife()

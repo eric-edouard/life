@@ -616,7 +616,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   line that opens Life. An answer that asks shows the question as its banner. One question with one pick has its 2 to 4
   answers as buttons, then Reply… when there is room (four answers: a line says his own words are in Life); several questions
   or several picks are read and answered in Life. A tapped answer goes without opening Life, and the notification says
-  what is true: "Life has your answer", "Not sent yet" (it is kept and sent later), or "That question is closed".
+  what is true: "Life has your answer", "Not sent yet" (it is kept and sent later), "That question is closed",
+  "Life couldn’t do what you asked" or "You already answered in Life".
   A very long answer is cut at a paragraph and says "The rest is in Life.", its question kept. Once answered or failed
   it offers Reply… and Open Life, never Stop, even when the phone couldn't read the answer in time. Deleting the exchange takes its
   notification off his phones, and those of the asks it answered too. A tap on an exact alert opens the message it
