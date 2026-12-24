@@ -2,14 +2,14 @@
 
 Created: 2026-12-24
 Updated: 2026-12-24
-Branch: t3/life-improvements-v2
-PRs: #5338 (N8, merged)
+Branch: t3/life-v2-dictation-controls
+PRs: #5338 (N8, merged), #5339 (R1, merged)
 
 Goal: keep conversations usable through drafts, dictation and navigation, then make status and answers easier to act on. One thread, one checklist. Check each item only with evidence. Keep private examples and screenshots in the original conversation or local source. Use synthetic reproductions in code.
 
 ## Resume here
 
-Revision 4, 24 Dec. Scope captured. Independent plan review passed. R1 assigned to Neon in the shared checkout. Reconcile its completion and diff before editing the same files or assigning again. N8 landed independently. Device verification outstanding. R2 follows R1. The five groups below contain 27 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
+Revision 5, 24 Dec. Plan review passed. R1 and N8 landed. Device verification outstanding. R2 active with Neon in the shared checkout. Reconcile its completion and diff before assigning again. R3 follows. The five groups below contain 27 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
 
 At each checkpoint update this paragraph, the affected checkbox and the log together. Record the last verified revision, open work, next action, pending design decisions and PRs. Mirror milestone status in the coordinator tasks. Before compaction or handoff save the plan with related changes. On resume read this exact file, newer owner instructions, git status and actual PR and device state before repeating an action. Never infer delivery from a checked build.
 
@@ -110,8 +110,10 @@ Compare a compact expansion with a native sheet. Include idle, compacting, offli
 
 - 24 Dec, revision 4. Added N8 by request. #5338 landed at 8d7749a76a. Verified bottom padding 4 to 8 pt on main, top unchanged, 16 focused checks passed. Apple run 51584075134 dispatched.
 
+- 24 Dec, revision 5. R1 landed at 29a4676b0d in #5339. Matching first-member status now enables person chat replies before list load and after dismissal. Removed speculative composer changes before landing. Independent review clear, focused regression failed before and passed on final patch with fake transport. Apple run 51584949251 dispatched. Original screenshot and device behavior unverified. R2 retains tap and hold dictation, removes movement and release-to-send.
+
 ## Execution
 
 Keep routine searches and checks local. Batch mechanical work for Helium if eligible, ordinary implementation for Neon, and cross-cutting reasoning and required independent review for Astra. Claude is permitted only for design. Pass only affected files, acceptance checks and brief results. No parallel redesigns or standing worker pool.
 
-Next: verify R1 findings against the original evidence and synthetic checks. Reproduce the reply failure before changing controls. Check the voice rules before iOS changes, use the mini for device proof and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.
+Next: verify R2 with taps, accidental drags and cancellation. Check the voice rules before iOS changes, use the mini for device proof and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.
