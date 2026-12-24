@@ -38,12 +38,12 @@ export const LIFE_STATUS_TOOLS = [
         .boolean()
         .optional()
         .describe(
-          "Every job and every run's steps, not only what needs a look"
+          "Also each job's record, with earlier failures, and each run's steps"
         ),
     }),
     name: "read_life_status",
     run: ({ full }) => readStatusAnswer(full),
-    says: "When something seems missing or stale: is Life working, how fresh is its memory, what runs next (JSON). Capture, extraction, consolidation and the index are separate clocks; a missing record is `unknown`. `jobs` names those running, stuck or failing and counts the rest; `full` returns everything.",
+    says: "When something seems missing or stale: is Life working, how fresh is its memory, what runs next (JSON). Capture, extraction, consolidation and the index are separate clocks; a missing record is `unknown`. `jobs` names those running, stuck or failing (`needLook`), off, or never recorded (`unknown`), and counts in `ok` those whose last run succeeded; `full` adds earlier failures and every step.",
     surfaces: ["connector", "reads"],
   }),
   connectorTool({

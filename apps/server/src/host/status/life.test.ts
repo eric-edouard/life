@@ -7,9 +7,14 @@ import { writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { systemZone } from "../../core/platform";
+import { keptStores } from "../../memory/units/sources";
 import { voiceServer } from "../../test-data/store-fixtures";
-import { declaredJobCount } from "../health/job-status";
-import { briefLifeStatus, lifeStatus, readStatusAnswer } from "./life";
+import {
+  briefLifeStatus,
+  expectedJobs,
+  lifeStatus,
+  readStatusAnswer,
+} from "./life";
 
 test("the status reads only read: no write, log, model call, action or send", async () => {
   const source = (
@@ -111,7 +116,7 @@ test("status-phone-uploads: the status passes on each phone's upload report from
   }
 });
 
-test("status-names-what-needs-a-look: read_life_status names the running, stuck and failing jobs and counts the rest, never a job with no record as healthy, and `full` returns the whole", async () => {
+test("status-names-what-needs-a-look: read_life_status names the running, stuck, failing, off and unrecorded jobs and counts those that succeeded, never a job with no record as healthy, and `full` returns the whole", async () => {
   const now = Date.now();
   const at = (ago: number) => new Date(now - ago).toISOString();
   const base = { every: MIN, pid: process.pid, timeout: MIN };
@@ -148,11 +153,19 @@ test("status-names-what-needs-a-look: read_life_status names the running, stuck 
   expect(
     brief.jobs.needLook.map((j) => `${j.name} ${j.state}`).toSorted()
   ).toEqual(["nightly running", "todo.pull stuck", "watch.files failed"]);
-  expect(brief.jobs).toMatchObject({
-    off: 1,
-    ok: 1,
-    unknown: declaredJobCount - jobs.length,
-  });
+  expect(brief.jobs).toMatchObject({ off: ["watch.icons"], ok: 1 });
+  expect(brief.jobs.unknown).toContain("watch.arrivals");
+  expect(brief.jobs.unknown).not.toContain("watch.poll");
+  // A source's own jobs are expected only when the install keeps that source.
+  const own = (stores: ReturnType<typeof keptStores>) =>
+    expectedJobs(stores).filter((name) =>
+      /^(archive|chat-sync\.in-place)\./u.test(name)
+    );
+  expect(own([])).toEqual([]);
+  expect(own(keptStores(["whatsapp"]))).toEqual([
+    "archive.whatsapp",
+    "chat-sync.in-place.whatsapp",
+  ]);
   expect(brief.nightly.latest).not.toHaveProperty("children");
   expect(full.jobs).toHaveLength(jobs.length);
   expect(full.nightly.latest?.children).toHaveLength(1);

@@ -1,6 +1,6 @@
 [
   {
-    "after": ["sha256:5ba9f6e9992be523"],
+    "after": ["sha256:7c240df1f87f5334"],
     "before": ["sha256:33da24f2f67e8ac0"],
     "key": "tool:read_life_status",
     "ruling": "The owner asked on 23 Dec 2026 (plan/2026-12-23-lighter-ask-context.md) for Ask Life to stop carrying what it has no use for: the status read names only what needs a look, and `full` returns the whole."

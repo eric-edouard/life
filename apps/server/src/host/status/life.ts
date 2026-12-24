@@ -15,7 +15,7 @@ import { INDEX } from "../../memory/store/memory-paths";
 import { keptStores, listening } from "../../memory/units/sources";
 import { readVoiceServerStatus } from "../../voice-server/voice-server-status";
 import { readBackup } from "../health/backup-status";
-import { declaredJobCount, readJobStatuses } from "../health/job-status";
+import { DECLARED_JOBS, readJobStatuses } from "../health/job-status";
 import { safe } from "../health/safe-read";
 import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
 import { lastCopied } from "../processes/archive";
@@ -158,12 +158,27 @@ const shortRuns = <T extends ReturnType<typeof lastOf>>({
   latest: shortRun(latest),
 });
 
+/** The declared jobs this install runs: a source's own jobs only when it keeps that source. */
+export const expectedJobs = (stores = keptStores()) => {
+  const own = new Set(
+    stores.flatMap((s) => [
+      `archive.${s.name}`,
+      ...(s.messaging?.inPlace ? [`chat-sync.in-place.${s.name}`] : []),
+    ])
+  );
+  return DECLARED_JOBS.filter(
+    (name) => !/^(archive|chat-sync\.in-place)\./u.test(name) || own.has(name)
+  );
+};
+
 /**
- * `lifeStatus()` naming only what needs a look, for an agent's context: the jobs running, stuck or failing, the rest
- * counted (`unknown`: declared, with no record, never healthy), and runs without their steps. Pure.
+ * `lifeStatus()` naming only what needs a look, for an agent's context: the jobs running, stuck or failing in full,
+ * those off or `unknown` (expected, with no record, never healthy) by name, those whose last run succeeded counted,
+ * and runs without their steps.
  */
 export function briefLifeStatus(
-  status: Awaited<ReturnType<typeof lifeStatus>>
+  status: Awaited<ReturnType<typeof lifeStatus>>,
+  expected = expectedJobs()
 ) {
   const { jobs, consolidation, extraction, nightly, ...rest } = status;
   return {
@@ -172,9 +187,9 @@ export function briefLifeStatus(
     extraction: shortRuns(extraction),
     jobs: {
       needLook: jobs.filter((j) => j.state !== "ok" && j.state !== "off"),
-      off: jobs.filter((j) => j.state === "off").length,
+      off: jobs.filter((j) => j.state === "off").map((j) => j.name),
       ok: jobs.filter((j) => j.state === "ok").length,
-      unknown: declaredJobCount - jobs.length,
+      unknown: expected.filter((name) => !jobs.some((j) => j.name === name)),
     },
     nightly: shortRuns(nightly),
   };

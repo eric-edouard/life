@@ -19,8 +19,9 @@ four tools are annotated read-only.
 
 Is Life working, how fresh is its memory, what runs next. The tool answers only what needs a look (`full: true` for
 the whole, which `bun life status` and the snapshot always read): `jobs` is `needLook` (those running, stuck or
-failing, their records whole) with counts of `ok`, `off` and `unknown` (declared jobs with no record, never healthy),
-and a run omits its `children` (`read_processing_runs` lists every step). Four clocks, kept apart:
+failing, their records whole), the names of those `off` and `unknown` (no record, never healthy; a source's own jobs
+count only when this install keeps the source) and a count of `ok` (the last run succeeded). `full` adds each job's
+earlier failures and every step. A run omits its `children` (`read_processing_runs` lists every step). Four clocks, kept apart:
 
 | Field | Clock | From |
 |---|---|---|

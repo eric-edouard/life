@@ -273,8 +273,8 @@ const supervisedJob = <T, A extends unknown[]>(
   };
 };
 
-/** How many jobs are declared: those without a record have never run, or never said so. */
-const declaredJobCount = Object.keys(JOB_TIMEOUTS).length;
+/** Every declared job: one with no record has never run, or never said so. */
+const DECLARED_JOBS = Object.keys(JOB_TIMEOUTS);
 
 /** One small machine record per declared job, never the historical run log. */
 const readJobStatuses = (now = clock().getTime()) =>
@@ -329,7 +329,7 @@ const jobStateOf = (
 export type { JobName, JobStatus };
 
 export {
-  declaredJobCount,
+  DECLARED_JOBS,
   JOB_FAILURE_LOOP,
   jobStateOf,
   readJobStatuses,
