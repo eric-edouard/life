@@ -67,8 +67,11 @@ export const matterEndOutcomeOf = (
  * each matter from the index (`readMatterById`). Open targets keep their carrying assignment;
  * other agent service assignments close as duplicates only when a merge separates their original matter ids. The selector is shared with lease routing.
  */
-export function matterEndsOf(agentService: AgentService): MatterEnd[] {
-  const onMatters = openAssignments(agentService.db).filter(
+export function matterEndsOf(
+  agentService: AgentService,
+  open = openAssignments(agentService.db)
+): MatterEnd[] {
+  const onMatters = open.filter(
     (a): a is typeof a & { matter_id: string } => a.matter_id !== null
   );
   if (onMatters.length === 0) {
@@ -128,17 +131,25 @@ export function matterEndsOf(agentService: AgentService): MatterEnd[] {
 
 /** Closes assignments on over or missing matters and merged duplicates (`matterEndsOf`), releasing their leases, and withdraws non-hand-edited open agent cards on closed matters. */
 export async function endAgentsOnOverMatters(agentService: AgentService) {
-  if (openAssignments(agentService.db).length > 0) {
-    for (const e of matterEndsOf(agentService)) {
+  const open = openAssignments(agentService.db);
+  let closedAny = false;
+  if (open.length > 0) {
+    for (const e of matterEndsOf(agentService, open)) {
       await closeAssignment(agentService, e.assignment, e.outcome);
+      closedAny = true;
     }
   }
-  const matterNow = readMergedInto();
-  const deferredMatters = new Set(
-    openAssignments(agentService.db).flatMap((s) =>
-      s.matter_id === null ? [] : [matterNow(s.matter_id)]
-    )
+  const remaining = closedAny ? openAssignments(agentService.db) : open;
+  const remainingMatters = remaining.flatMap((s) =>
+    s.matter_id === null ? [] : [s.matter_id]
   );
+  const deferredMatters =
+    remainingMatters.length > 0
+      ? (() => {
+          const matterNow = readMergedInto();
+          return new Set(remainingMatters.map((id) => matterNow(id)));
+        })()
+      : undefined;
   await withdrawClosedMatterRequests(agentService.db, {
     deferredMatters,
     since: requestedWorkSince(),

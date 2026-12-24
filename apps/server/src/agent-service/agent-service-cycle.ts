@@ -359,6 +359,13 @@ export const TICK_PHASES: readonly TickPhase[] = [
   },
   // His Laters that wait for home end at his arrival there, kept before the gate reads them (`laterUntilOf`).
   { after: [], name: "later_home", run: () => recordArrivalHome(clock()) },
+  // Close over matters and withdraw their stale cards before the gate reads and delivers cards.
+  {
+    after: [],
+    isPoll: true,
+    name: "over_matters",
+    run: endAgentsOnOverMatters,
+  },
   {
     after: ["wake_due", "later_home"],
     name: "gate",
@@ -397,12 +404,6 @@ export const TICK_PHASES: readonly TickPhase[] = [
     isPoll: true,
     name: "channels",
     run: (agentService, { people }) => pollChannels(agentService, people),
-  },
-  {
-    after: [],
-    isPoll: true,
-    name: "over_matters",
-    run: endAgentsOnOverMatters,
   },
   { after: ["wake_due"], isPoll: true, name: "lost_turns", run: endLostTurns },
   // What the polls brought for a running turn reaches it this tick.
