@@ -11,7 +11,7 @@ public struct Glyph: View {
             settings, pinned, muted, pause, alert, archive, unarchive, reply, forward, share, trash, info, minus,
             translate,
             playOff, phone, phoneIncoming, phoneOutgoing, phoneMissed, video, more, sparkle, lock, unlock, blankKey,
-            faceID, plane, pendant, pencil, chat, hidden, key,
+            faceID, touchID, plane, pendant, pencil, chat, hidden, key,
             wifi, switchModel
 
         fileprivate var path: (d: String, weight: CGFloat) {
@@ -153,6 +153,12 @@ public struct Glyph: View {
             case .faceID:
                 (
                     "M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9.5V11M15 9.5V11M9 15q3 2.2 6 0",
+                    1.8
+                )
+            // Lucide's fingerprint-pattern (lucide-static 1.89.0).
+            case .touchID:
+                (
+                    "M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4M14 13.12c0 2.38 0 6.38-1 8.88M17.29 21.02c.12-.6.43-2.3.5-3.02M2 12a10 10 0 0 1 18-6M2 16h.01M21.8 16c.2-2 .131-5.354 0-6M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2M8.65 22c.21-.66.45-1.32.57-2M9 6.8a6 6 0 0 1 9 5.2v2",
                     1.8
                 )
             case .sparkle: ("M12 2Q13 11 22 12Q13 13 12 22Q11 13 2 12Q11 11 12 2Z", 1.8)
