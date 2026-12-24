@@ -148,7 +148,7 @@ async function installReleaseStubs(
   await Promise.all(
     ["gh", "resend", "claude"].map((name) => stub(name, "exit 1"))
   );
-  // Never the real ones: launchctl would start the owner's own release job.
+  // Never the real one: it would start a release job here.
   await stub(
     "launchctl",
     opts.agentsLoaded === true ? "exit 0" : '[ "$1" != print ]'
@@ -332,6 +332,8 @@ export async function release({
     GIT_AUTHOR_DATE: OLD,
     GIT_COMMITTER_DATE: OLD,
     HOME: root,
+    // A run cut off mid-install loses its stubs and falls through to /bin/launchctl, which then replaced the owner's job.
+    LIFE_RELEASE_LABEL: FIXTURE_LABEL,
     LIFE_RELEASE_REPO: repo,
     LIFE_RELEASE_STATE: state,
     LIFE_TOOLS_STATE: join(root, "tools-state"),
@@ -465,3 +467,6 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
 
 /** The tick's own clock: `date +%s` answers this instant (epoch seconds), so tests never wait on real time. */
 export const FIXTURE_NOW = 1_797_000_000;
+
+/** The tests' own LaunchAgent label, never the owner's. */
+export const FIXTURE_LABEL = "invalid.example.release-test";

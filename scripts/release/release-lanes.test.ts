@@ -3,7 +3,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 
-import { FIXTURE_NOW, release } from "./release-main-fixture";
+import { FIXTURE_LABEL, FIXTURE_NOW, release } from "./release-main-fixture";
 
 const SPACING_S = 900;
 const STUCK_S = 1800;
@@ -341,8 +341,10 @@ describe("release-install", () => {
     const result = await release({ diverged: false });
     const installed = await result.run("install", "owner@example.invalid");
     expect(installed.code).toBe(0);
-    expect(result.callsNow()).toContain("life-release-phone.plist");
-    const agent = "../Library/LaunchAgents/com.ericedouard.life-release";
+    expect(result.callsNow()).toContain(`${FIXTURE_LABEL}-phone.plist`);
+    // No call names the owner's own job: a stub lost mid-run would reach it.
+    expect(result.callsNow()).not.toContain("com.ericedouard.life-release");
+    const agent = `../Library/LaunchAgents/${FIXTURE_LABEL}`;
     expect(result.read(`${agent}.plist`)).toContain("<string>tick</string></");
     expect(result.read(`${agent}-phone.plist`)).toContain(
       "<string>tick</string><string>phone</string></"
