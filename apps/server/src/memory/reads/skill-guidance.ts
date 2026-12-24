@@ -4,6 +4,7 @@ import type { LearnedSkillScope } from "../../records/learned-skill";
 import type { MatterNow, RawRef } from "../../records/matter-event";
 import { activeWaitsOfMatter } from "../../records/matter-event";
 import { sourceRefOf } from "../corrections/deletions";
+import { isEligibleForMatterReview } from "../matters/matter-events";
 import { parseRef } from "../refs/refs";
 import { isReplyMatterKeyOf } from "../replies/reply-matter";
 import { SKILL_SELECTIONS } from "../store/memory-paths";
@@ -262,7 +263,7 @@ export function skillSelectionsForBatch(
     return out;
   }
   const active = [...new Map(applied.map((m) => [m.id, m])).values()].filter(
-    (m) => m.lifecycle !== "closed"
+    isEligibleForMatterReview
   );
   const byId = new Map(available().map((s) => [s.id, s]));
   const details = [...selected].flatMap((id) => {

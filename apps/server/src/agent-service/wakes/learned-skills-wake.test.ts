@@ -5,13 +5,13 @@ import { clock, HOUR } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { setSettings } from "../../core/settings";
 import * as chatMarks from "../../host/messaging/chat-marks";
-import { changeLearnedSkill } from "../../memory/learned-skills/change-learned-skill";
 import {
   INSTRUCTIONS,
   instructionsFor,
   instructionsNow,
 } from "../../memory/matters/instructions";
 import type { MatterBatchItem } from "../../memory/matters/matter-candidates";
+import { changeLearnedSkill } from "../../memory/observer/change-learned-skill";
 import { observeMatter } from "../../memory/observer/matter-observer";
 import type { ObserverReaders } from "../../memory/observer/matter-observer-readers";
 import { unavailable } from "../../memory/observer/matter-reread";

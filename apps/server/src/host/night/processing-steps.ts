@@ -8,7 +8,6 @@ import { communicationStyles } from "../../memory/communication-styles/communica
 import { recordCorrections } from "../../memory/corrections/record-corrections";
 import { episodes, episodesStep } from "../../memory/episodes/episodes";
 import { collectHistorical } from "../../memory/historical-collection";
-import { learnSkills } from "../../memory/learned-skills/learn-skills-writer";
 import { askItemsOf, matterItemOf } from "../../memory/ledger/icon-picks";
 import { pickIcons } from "../../memory/ledger/pick-icons";
 import { endStepsOnRecords } from "../../memory/matters/matter-controls";
@@ -27,6 +26,7 @@ import {
   shownClipsOf,
 } from "../../memory/needs-owner/voice-owner-requests";
 import { extract } from "../../memory/observations/extract";
+import { learnSkills } from "../../memory/observer/learn-skills-writer";
 import { sentDraftsNow } from "../../memory/owner-requests/submitted-requests";
 import { pages } from "../../memory/pages/pages";
 import { projectSituations } from "../../memory/pages/project-situations";

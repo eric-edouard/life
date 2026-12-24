@@ -31,7 +31,6 @@ export const MEMORY_FOLDERS = [
   "needs-owner",
   "reads",
   "observer",
-  "learned-skills",
 ];
 
 /** `memory/`'s root: the entry points that cross every folder. */

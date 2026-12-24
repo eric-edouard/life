@@ -1,13 +1,13 @@
 import { z } from "zod";
 
 import { notDone } from "../../../core/refused";
-import {
-  changeLearnedSkill,
-  SkillChange,
-} from "../../../memory/learned-skills/change-learned-skill";
 import { applyInstruction } from "../../../memory/matters/apply-instruction";
 import { InstructionRequest } from "../../../memory/matters/instructions";
 import { matterOpsOf } from "../../../memory/matters/matter-controls";
+import {
+  changeLearnedSkill,
+  SkillChange,
+} from "../../../memory/observer/change-learned-skill";
 import { readInstructionsView } from "../../../memory/reads/instructions-view";
 import { readLearnedSkillsCatalog } from "../../../memory/reads/learned-skills";
 import { readSkillDetail } from "../../../memory/reads/skill-guidance";

@@ -444,7 +444,7 @@ Return `{ "hits": [] }` when nothing matches.
 | [memory-day-record](#memory-day-record) | v2 | Night step `day records`, for each closed day. |
 | [memory-episodes](#memory-episodes) | v12 | Night step `episodes`, over the units new since its cursor. |
 | [memory-extract](#memory-extract) | v12 | Night step `extract`, after episodes. |
-| [memory-learned-skills](#memory-learned-skills) | v1 | Night step `learned skills`, at most one bounded tool-free call when new owner feedback exists (`learnSkills`, `memory/learned-skills/learn-skills-writer.ts`). |
+| [memory-learned-skills](#memory-learned-skills) | v1 | Night step `learned skills`, at most one bounded tool-free call when new owner feedback exists (`learnSkills`, `memory/observer/learn-skills-writer.ts`). |
 | [memory-pages](#memory-pages) | v6 | Night step `pages`, for each page with new observations. |
 | [memory-voice-naming](#memory-voice-naming) | v5 | While `voiceNaming` is on: by day by the watcher (`nameVoicesOnArrival`), and at night inside `conversation summaries`. |
 
@@ -1050,9 +1050,9 @@ Reply with ONLY one JSON object, no prose, no code fence:
 | | |
 |---|---|
 | File | [prompts/memory-learned-skills.v1.md](../prompts/memory-learned-skills.v1.md), v1 |
-| Used when | Night step `learned skills`, at most one bounded tool-free call when new owner feedback exists (`learnSkills`, `memory/learned-skills/learn-skills-writer.ts`). |
+| Used when | Night step `learned skills`, at most one bounded tool-free call when new owner feedback exists (`learnSkills`, `memory/observer/learn-skills-writer.ts`). |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-learned-skills: 4/4 passed (live OpenRouter, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/memory/learned-skills/learn-skills-writer.ts](../apps/server/src/memory/learned-skills/learn-skills-writer.ts) |
+| Called from | [apps/server/src/memory/observer/learn-skills-writer.ts](../apps/server/src/memory/observer/learn-skills-writer.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: `feedback` (recent owner feedback since cursor), `existing` learned skills, active `instructions`, and `now`. |
 | Parts | none |

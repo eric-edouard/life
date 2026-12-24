@@ -92,8 +92,8 @@
     "locked": "single-line",
     "stored": "learned-skills.jsonl",
     "writers": [
-      "memory/learned-skills/change-learned-skill.ts:changeLearnedSkill",
-      "memory/learned-skills/learn-skills-writer.ts:learnSkills"
+      "memory/observer/change-learned-skill.ts:changeLearnedSkill",
+      "memory/observer/learn-skills-writer.ts:learnSkills"
     ]
   },
   {

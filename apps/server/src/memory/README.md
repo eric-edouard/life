@@ -31,8 +31,7 @@ exceptions.
 | `lookups/` | Finds one thing by its reference. |
 | `needs-owner/` | What needs the owner now: their moves, asking, showing it, taking the answer. |
 | `reads/` | Pages and feeds for the app and the agents. |
-| `observer/` | Reads what arrives and changes matters. |
-| `learned-skills/` | Situational skills learned from recurring owner feedback. |
+| `observer/` | Learns situational skills from recurring owner feedback. Reads what arrives and changes matters. |
 
 The files at the root cross every folder: `delete-from-memory.ts` and `deletion-targets.ts` delete, `derived-stores.ts`
 lists what can be rebuilt, `historical-collection.ts` reads older months when the owner asks for them.
