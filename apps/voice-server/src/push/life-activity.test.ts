@@ -18,6 +18,9 @@ const ACTIVITY = "bb".repeat(32);
 const ASKED_AT = 1_798_000_000_000;
 const env = testDb();
 afterAll(env.drop);
+afterAll(() => {
+  setSystemTime();
+});
 
 let sent: LifeActivityPush[] = [];
 let answer = { body: "", status: 200 };
@@ -45,6 +48,8 @@ const answered = {
 };
 
 beforeEach(() => {
+  // The store drops an ask a day past its wake, by the real clock: hold that clock by the made-up ask.
+  setSystemTime(new Date(ASKED_AT + 60_000));
   env.reset();
   sent = [];
   answer = { body: "", status: 200 };
