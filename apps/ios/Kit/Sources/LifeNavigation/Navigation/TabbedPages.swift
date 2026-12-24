@@ -31,15 +31,15 @@ extension TabbedPage {
 
 /// Which tabs the app shows: the system's (where its tabs are not a bar at the bottom: its side bar on the Duo unfolded
 /// and in regular width, or the Duo's side rail),
-/// Life's compact tabs (a compact-width iPhone: bare icons under the field), or none (there, while he types or
+/// Life's compact tabs (a compact-width iPhone: bare icons under the field), or hidden (there, while he types or
 /// on a page that hides them).
 public enum TabsShown: Equatable, Sendable {
-    case system, compact, none
+    case system, compact, hidden
 }
 
 /// Outcome of tapping a tab bar item (`TabbedPages.selectOrReselect`).
 public enum TabReselectAction: Equatable, Sendable {
-    case none
+    case noChange
     case poppedOverlays
 }
 
@@ -127,7 +127,7 @@ public final class TabbedPages<Page: TabbedPage> {
     public func tabsShown(isTabBarAtBottom: Bool, isKeyboardUp: Bool, isFieldFocused: Bool) -> TabsShown {
         guard isTabBarAtBottom else { return .system }
         let isHiddenByPage = pages(in: selectedTab).last?.what.hidesTabs == true
-        return isKeyboardUp || isFieldFocused || isHiddenByPage ? .none : .compact
+        return isKeyboardUp || isFieldFocused || isHiddenByPage ? .hidden : .compact
     }
 
     /// Opens `what` over whatever is open; a page of the other tab selects it.
@@ -165,14 +165,14 @@ public final class TabbedPages<Page: TabbedPage> {
     public func selectOrReselect(_ tab: AppTab) -> TabReselectAction {
         guard tab == selectedTab else {
             selectedTab = tab
-            return .none
+            return .noChange
         }
-        guard modals.isEmpty else { return .none }
+        guard modals.isEmpty else { return .noChange }
         if !pages(in: tab).isEmpty {
             closeOverlays()
             return .poppedOverlays
         }
-        return .none
+        return .noChange
     }
 
     /// Back to `tab`: closes every modal and `tab`'s pages, then selects it.
