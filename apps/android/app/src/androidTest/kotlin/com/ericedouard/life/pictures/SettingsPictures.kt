@@ -158,7 +158,7 @@ class SettingsPictures : Pictures() {
         tap("Model and effort")
         tap("Work account")
         tap("Large")
-        see("High")
+        scrollTo("High")
     }
 
     @Test fun workingAgents() = at("settings-agents", "Settings, Agents", "Who works for him, what each is on and where it runs.", "automation", Light, LargeText) {
@@ -207,7 +207,7 @@ class SettingsPictures : Pictures() {
 
     @Test fun network() = at("settings-network", "Settings, one messaging network", "Its sign-in, how its drafts notify him, then what people see.", "messaging", Light, LargeText, life = ::withNetworks) {
         tap("WhatsApp")
-        see("Send read receipts")
+        scrollTo("Send read receipts")
     }
 
     @Test fun networkSignIn() = at("settings-network-sign-in", "Signing in to a network", "What it asks, in its own words, and another way to sign in.", "messaging", Light, Dark, LargeText, life = { withNetworks("reconnect_messaging_network_step") }) {

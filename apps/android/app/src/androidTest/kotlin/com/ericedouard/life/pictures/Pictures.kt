@@ -102,6 +102,8 @@ abstract class Pictures {
         for (command in listOf(
             "settings put global auto_time 0", "su 0 date $month$day$hour$minute$year.00", "settings put global hide_error_dialogs 1",
             "settings put global sysui_demo_allowed 1",
+            "settings put global notification_cooldown_enabled 0", "settings put secure notification_cooldown_enabled 0",
+            "settings put system notification_cooldown_enabled 0", "settings --user 0 put secure notification_cooldown_enabled 0",
         )) device.executeShellCommand(command)
     }
 

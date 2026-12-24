@@ -14,7 +14,11 @@ concurrency:
 
 jobs:
   pictures:
-    name: Take the pictures
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    name: Take the pictures (shard ${{ matrix.shard }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -38,13 +42,40 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Take the pictures
         working-directory: apps/android
-        run: ./gradlew pixelDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect --console=plain
+        run: ./gradlew pixelDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect -Pandroid.testInstrumentationRunnerArguments.numShards=4 -Pandroid.testInstrumentationRunnerArguments.shardIndex=${{ matrix.shard }} --console=plain
       - name: Gather them
         if: always()
         run: |
           mkdir pictures
           find apps/android/app/build/outputs -path '*additional*output*' \( -name '*.png' -o -name 'pictures.jsonl' \) -exec cp {} pictures/ \;
-          cat pictures/pictures.jsonl
+          find apps/android/app/build/outputs -path '*androidTest-results*' \( -name 'TEST-*.xml' -o -name '*logcat*' \) -exec cp {} pictures/ \;
+          test -f pictures/pictures.jsonl && cat pictures/pictures.jsonl || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: android-pictures-${{ matrix.shard }}
+          path: pictures/
+          if-no-files-found: error
+  gather:
+    name: Combine the pictures
+    if: always()
+    needs: pictures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: android-pictures-*
+          path: shards
+      - name: Combine them
+        run: |
+          mkdir pictures
+          for dir in shards/android-pictures-*; do
+            [ -d "$dir" ] || continue
+            find "$dir" -maxdepth 1 -type f ! -name 'pictures.jsonl' -exec cp {} pictures/ \;
+            [ -f "$dir/pictures.jsonl" ] && cat "$dir/pictures.jsonl" >> pictures/pictures.jsonl || true
+          done
+          test -f pictures/pictures.jsonl && cat pictures/pictures.jsonl || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

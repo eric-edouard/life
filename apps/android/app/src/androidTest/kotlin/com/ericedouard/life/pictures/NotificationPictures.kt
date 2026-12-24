@@ -1,5 +1,6 @@
 package com.ericedouard.life.pictures
 
+import android.app.NotificationManager
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ericedouard.life.Store
 import com.ericedouard.life.connector.LifeAPI
@@ -47,6 +48,7 @@ class NotificationPictures : Pictures() {
 
     private fun shadeOf(name: String, shows: String, asks: String, later: String, opens: Boolean = true, walk: Walk.() -> Unit) {
         shell("pm grant com.ericedouard.life android.permission.POST_NOTIFICATIONS")
+        shell("appops set com.ericedouard.life POST_NOTIFICATION allow")
         at(name, "Notifications", shows, "", life = { MadeUpLife(mapOf("read_life_conversation" to asks, "answer_request_for_owner" to later)) }) {
             see("Settings")
             val store = Store.of(InstrumentationRegistry.getInstrumentation().targetContext)
@@ -80,7 +82,12 @@ class NotificationPictures : Pictures() {
         )))
     }
 
-    @After fun closeShade() = shell("cmd statusbar collapse")
+    @After fun closeShade() {
+        shell("cmd statusbar collapse")
+        InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(NotificationManager::class.java).cancelAll()
+        // Without killing the test process (`pm revoke` does): later tests like Setup expect notifications off.
+        shell("appops set com.ericedouard.life POST_NOTIFICATION ignore")
+    }
 
     private fun shell(command: String) = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).close()
 }
