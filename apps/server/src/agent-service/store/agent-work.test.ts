@@ -198,7 +198,11 @@ it("the phone counts actual child tasks, even without a child thread, only durin
     const first = phone();
     expect(first).toHaveLength(3);
     expect(new Set(first.map((w) => w.turn)).size).toBe(3);
-    expect(first[2]).toMatchObject({
+    const child = first[2];
+    if (child === undefined) {
+      throw new Error("expected pending child work item");
+    }
+    expect(child).toMatchObject({
       isStarting: true,
       matter: null,
       since: iso(now),
@@ -210,7 +214,7 @@ it("the phone counts actual child tasks, even without a child thread, only durin
     emit(row("early", "completed"));
     emit(row("child", "running"));
     emit(row("native", "idle"));
-    expect(phone().map((w) => w.turn)).toEqual([turnId, first[2]?.turn]);
+    expect(phone().map((w) => w.turn)).toEqual([turnId, child.turn]);
     emit(row("child", "completed"));
     expect(phone()).toHaveLength(1);
     emit(row("native", "running"));
