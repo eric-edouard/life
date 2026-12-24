@@ -111,12 +111,8 @@ final class HeyLifeLiveActivity {
 
     private func start(_ ask: HeyLifeState) {
         expiring?.cancel()
-        if UIApplication.shared.applicationState == .active { Haptics.play(.medium) }
-        // The start draws silently: the alert lights the screen and sounds once, as the wake's notification did.
-        let alert = AlertConfiguration(
-            title: LocalizedStringResource(stringLiteral: HeyLifePresentation.heard),
-            body: LocalizedStringResource(stringLiteral: HeyLifePresentation(ask).title), sound: .default)
-        switch host.start(ask.id, .heyLife(state: ask), alert: alert) {
+        // `HeyLifeCue` owns wake audio and main-thread haptics so ActivityKit never doubles with a system sound.
+        switch host.start(ask.id, .heyLife(state: ask)) {
         case .started: run(outside.started(now: .now))
         case .adopted(let state):
             run(outside.adopted(now: .now))

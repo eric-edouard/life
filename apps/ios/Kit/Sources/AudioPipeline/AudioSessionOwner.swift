@@ -20,6 +20,9 @@ public final class AudioSessionOwner {
     private var current: (lease: Lease, end: @MainActor () -> Void)?
     private var taken = 0
 
+    /// Whether the app currently holds the audio session for microphone recording (dictation or voice sample).
+    public var isRecording: Bool { current?.lease.use == .recording }
+
     public init(apply: @escaping (Use?) throws -> Void) { self.apply = apply }
 
     /// Ends the holder before (its `end`), then sets the session up for `use`, with no let-go between. `end` is told

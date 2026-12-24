@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +73,14 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     val sendsFromHere = list?.sendsFromHere
     val networks = list?.networks.orEmpty()
     val isLifeOutOfReach = app.thread.outOfReachSince != null
+    val gone by app.discards.gone.collectAsState()
+    val openDrafts = remember(model.drafts, gone) { DraftReply.openDrafts(model.drafts, gone) }
+    val newestMsg = model.messages.lastOrNull()
+    val replyEntry = DraftReply.findEntry(app.thread.entries, sends.draftAskID, pageTarget, newestMsg, sends.endedAsks)
+    val isDrafting = DraftReply.isDrafting(replyEntry)
+    val replyChat = DraftReply.chat(pageTarget, newestMsg, model.hasLater, openDrafts, sends.outgoing.isNotEmpty())
+    val replyFailure = DraftReply.failure(replyEntry)
+    val isCurrentDraftRedrafting = model.drafts.any { it.requestForOwner in sends.redrafting }
 
     // Trigger recomposition whenever we mutate the in-memory `ComposerStore` (slot OR network lock).
     var slotVersion by remember(pageTarget) { mutableIntStateOf(0) }
@@ -186,7 +195,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        // Notices over the field: pair again, thread moved, or humanized refusal.
+        // Notices over the field: pair again, thread moved, humanized refusal, or draft-ask failure.
         when {
             sendsFromHere == false -> ComposerNoticeBanner(
                 title = PAIR_AGAIN_TO_SEND,
@@ -194,9 +203,9 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                 isWarning = true,
                 onDismiss = null,
             )
-            sends.movedBy != null && !isComposerEmpty -> ComposerNoticeBanner(
-                title = "${sends.movedBy} wrote while you were typing",
-                subtitle = "Your text is kept.",
+            sends.movedBy != null && (isCurrentDraftRedrafting || !isComposerEmpty) -> ComposerNoticeBanner(
+                title = if (isCurrentDraftRedrafting) "${sends.movedBy} wrote since this draft" else "${sends.movedBy} wrote while you were typing",
+                subtitle = if (isCurrentDraftRedrafting) "Life is redrafting…" else "Your text is kept.",
                 isWarning = false,
                 onDismiss = sends::clearMovedBy,
             )
@@ -207,6 +216,15 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                     subtitle = copy.subtitle,
                     isWarning = true,
                     onDismiss = sends::clearRefusal,
+                )
+            }
+            replyFailure != null -> {
+                val copy = ChatSends.humanizeRefusal(replyFailure, null)
+                ComposerNoticeBanner(
+                    title = copy.title,
+                    subtitle = copy.subtitle,
+                    isWarning = true,
+                    onDismiss = { sends.endAsk() },
                 )
             }
             disabledReason != null && (!slot.isEmpty || hasFiles) -> BasicText(disabledReason, style = small(brand.muted))
@@ -290,7 +308,35 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                 )
             }
 
-            Box {
+            val showSparkle = isComposerEmpty && openDrafts.isEmpty()
+            if (showSparkle) {
+                val canDraft = replyChat != null && !isDrafting && !isLifeOutOfReach
+                Box(
+                    Modifier
+                        .clip(CircleShape)
+                        .background(if (canDraft) brand.ink else brand.tint)
+                        .combinedClickable(
+                            enabled = canDraft,
+                            onClick = {
+                                val targetChat = replyChat ?: return@combinedClickable
+                                model.drafts.forEach { app.discards.end(it.requestForOwner) }
+                                val entryId = app.thread.ask(DraftReplyAsk.WORDS, from = DraftReplyAsk.screen(targetChat))
+                                sends.asked(entryId)
+                            },
+                        )
+                        .padding(10.dp)
+                        .alpha(if (canDraft) 1f else 0.45f)
+                        .semantics { contentDescription = DraftReplyAsk.WORDS },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_sparkle),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = if (canDraft) brand.page else brand.muted,
+                    )
+                }
+            } else Box {
                 val badge = if (choices.size > 1 && into != null) NetworkName.of(into.source) else null
                 val sendDescription = if (badge != null) "Send on $badge" else "Send"
                 Row(
