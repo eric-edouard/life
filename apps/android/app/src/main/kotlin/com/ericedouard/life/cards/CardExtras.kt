@@ -356,15 +356,37 @@ internal fun PeopleRow(refs: List<String>, open: List<String>, onOpen: (List<Str
     }
 }
 
+/** Whether the Undo control renders for `ask` (both closed handled cards and open/Later cards). */
+internal fun shouldRenderUndoSection(ask: RequestThreadItem?): Boolean = ask != null && canShowUndo(ask)
+
+/** Marks a rating picked only when `Answers.tell` accepted it (never shows "Thanks" when refused offline). */
+internal fun submitRating(accepted: () -> Boolean): Boolean = accepted()
+
+/** Advances a `CardWalk` if the current ref settled while other open refs remain; null only when none are left. */
+internal fun resolveWalkStep(walk: CardWalk?, isOpen: (String) -> Boolean): CardWalk? {
+    val current = walk ?: return null
+    return if (isOpen(current.ref)) current else current.next(isOpen)
+}
+
 /** Sequential no-swipe pager walking open people cards one after another with counter and Skip (row A128). */
 data class PeopleWalkPage(val initialRefs: List<String>) : Page {
     @Composable override fun Content(app: App) {
         val page = app.thread.page
-        val isOpen: (String) -> Boolean = { ref -> page?.card(ref)?.isAnswerable == true }
+        val isOpen: (String) -> Boolean = { ref ->
+            val latest = page?.let { RequestThreadItem.latestRef(ref, it::card) } ?: ref
+            page?.card(latest)?.isAnswerable == true
+        }
         var walk by remember(initialRefs) { mutableStateOf(CardWalk.of(initialRefs, isOpen)) }
         val peopleDirectory = app.people.directory.orEmpty()
 
-        val current = walk
+        val activeWalk = resolveWalkStep(walk, isOpen)
+        LaunchedEffect(activeWalk?.ref, walk?.ref) {
+            if (walk != null && activeWalk != walk) {
+                if (activeWalk != null) walk = activeWalk else app.pages.back()
+            }
+        }
+
+        val current = activeWalk
         if (current == null) {
             LaunchedEffect(Unit) { app.pages.back() }
             return
@@ -379,10 +401,7 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
 
         PageFrame(app, current.counter) { padding ->
             ScrollingColumn(padding) {
-                if (ask == null || !ask.isAnswerable) {
-                    QuietNote("All done here.")
-                    Pill("Done", primary = true, onClick = app.pages::back)
-                } else {
+                if (ask != null && ask.isAnswerable) {
                     ask.card?.networkIdentity?.let { NetworkIdentityRow(app, it) }
                     RequestCard(
                         ask,
@@ -399,6 +418,9 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
                         contextContent = { context -> AnswerParts(app, AnswerPart.of(context), say = null) },
                         visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
                     )
+                } else {
+                    QuietNote("All done here.")
+                    Pill("Done", primary = true, onClick = app.pages::back)
                 }
             }
         }

@@ -114,9 +114,9 @@ data class CardPage(val ref: String) : Page {
                                 QuietNote(summary.words)
                             }
                         }
-                        if (ask != null && canShowUndo(ask)) {
+                        if (shouldRenderUndoSection(ask)) {
                             UndoSection(
-                                undoLine = ask.undoLine,
+                                undoLine = ask!!.undoLine,
                                 isRunning = states[activeRef]?.isRunning == true,
                                 onUndo = { app.store.answers.tell(AnswerRequest.undoing(activeRef)) },
                             )
@@ -125,8 +125,11 @@ data class CardPage(val ref: String) : Page {
                             RatingRow(
                                 picked = pickedRating,
                                 onPick = { mark ->
-                                    pickedRating = mark
-                                    app.store.answers.tell(AnswerRequest.rating(activeRef, mark))
+                                    val accepted = submitRating {
+                                        app.store.answers.tell(AnswerRequest.rating(activeRef, mark)) != null
+                                    }
+                                    if (accepted) pickedRating = mark
+                                    else app.toasts.say("Rating needs your computer.")
                                 },
                                 onClose = { ratingDismissed = true },
                             )
@@ -169,6 +172,13 @@ data class CardPage(val ref: String) : Page {
                             contextContent = { context -> AnswerParts(app, AnswerPart.of(context), say = null) },
                             visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
                         )
+                        if (shouldRenderUndoSection(shown)) {
+                            UndoSection(
+                                undoLine = shown.undoLine,
+                                isRunning = states[activeRef]?.isRunning == true,
+                                onUndo = { app.store.answers.tell(AnswerRequest.undoing(activeRef)) },
+                            )
+                        }
                     }
                 }
             }

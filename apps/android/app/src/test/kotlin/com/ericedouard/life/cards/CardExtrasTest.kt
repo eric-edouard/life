@@ -15,6 +15,9 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.decodePeopleList
 import com.ericedouard.life.people.People
+import com.ericedouard.life.thread.threadBottomIndex
+import com.ericedouard.life.thread.threadHeaderOffset
+import com.ericedouard.life.thread.threadListIndex
 import java.io.File
 import java.time.Instant
 import java.time.ZoneOffset
@@ -238,5 +241,52 @@ class CardExtrasTest {
         assertNull(rowLongPressLaterEffect(item.copy(state = RequestThreadItem.State.SETTLED, isOpen = false), isQueued = false, now = now, clock = clock))
         assertNull(rowLongPressLaterEffect(item.copy(card = regular.copy(askAgainAt = null)), isQueued = false, now = now, clock = clock))
         assertNull(rowLongPressLaterEffect(item.copy(card = whoCard("w1").copy(askAgainAt = askAgain)), isQueued = false, now = now, clock = clock))
+    }
+
+    /** Astra finding 1: Later cards render Undo even under the open `Ask` phase. */
+    @Test fun undoSectionRendersForLaterCards() {
+        val laterAsk = RequestThreadItem(
+            ref = "l1",
+            state = RequestThreadItem.State.LATER,
+            isOpen = true,
+            card = whoCard("l1"),
+        )
+        assertTrue(shouldRenderUndoSection(laterAsk))
+        assertFalse(shouldRenderUndoSection(null))
+        assertFalse(shouldRenderUndoSection(laterAsk.copy(state = RequestThreadItem.State.NEEDS_YOU)))
+    }
+
+    /** Astra finding 2: when current card settles during a walk with open cards remaining, advance cleanly instead of stopping. */
+    @Test fun resolveWalkStepAdvancesWhenCurrentCardSettles() {
+        val walk = CardWalk.of(listOf("w1", "w2", "w3")) { true }!!
+        val openAfterAnswer = setOf("w2", "w3")
+        val next = resolveWalkStep(walk) { it in openAfterAnswer }!!
+        assertEquals("w2", next.ref)
+        assertEquals("2 of 3", next.counter)
+
+        // When no open cards remain, returns null (triggers dismiss / done).
+        assertNull(resolveWalkStep(next) { false })
+        // When current card is still open, stays on it.
+        assertEquals(next, resolveWalkStep(next) { it == "w2" })
+    }
+
+    /** Astra finding 3: rating only marks picked ("Thanks") when `Answers.tell` accepts it. */
+    @Test fun submitRatingReflectsWhetherSubmissionWasAccepted() {
+        assertFalse(submitRating { false })
+        assertTrue(submitRating { true })
+    }
+
+    /** Astra finding 4: scroll/jump indices account for the optional `PeopleRow` header item. */
+    @Test fun threadIndexHelpersAccountForOptionalPeopleRow() {
+        assertEquals(1, threadHeaderOffset(hasPeopleRow = false))
+        assertEquals(2, threadHeaderOffset(hasPeopleRow = true))
+
+        assertEquals(1, threadListIndex(0, hasPeopleRow = false))
+        assertEquals(2, threadListIndex(0, hasPeopleRow = true))
+        assertEquals(5, threadListIndex(4, hasPeopleRow = false))
+        assertEquals(6, threadListIndex(4, hasPeopleRow = true))
+
+        assertEquals(5, threadBottomIndex(lineCount = 5, hasPeopleRow = false))
+        assertEquals(6, threadBottomIndex(lineCount = 5, hasPeopleRow = true))
     }
 }

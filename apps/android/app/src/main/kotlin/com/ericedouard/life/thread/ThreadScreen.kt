@@ -104,8 +104,11 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     var scroll by rememberSaveable(stateSaver = SCROLL_SAVER) { mutableStateOf(ThreadScrollState()) }
     val gutter = design[DesignBasic.Gutter].dp
     val turnGap = design[DesignBasic.TurnGap].dp
-    // The day over the first row is an item of its own, before it.
-    val last by rememberUpdatedState(lines.size)
+    val openPeople = openPeopleRefs(lines.mapNotNull { (it as? Line.Card)?.card })
+    val hasPeopleRow = openPeople.size >= 2
+    val headerOffset = threadHeaderOffset(hasPeopleRow)
+    // Header rows before `lines[0]`: day mark, plus optional `PeopleRow`.
+    val last by rememberUpdatedState(threadBottomIndex(lines.size, hasPeopleRow))
     val keepBottom = remember(list) {
         { if (scroll.keepsBottom && !list.isScrollInProgress && list.isAtBottom) list.requestScrollToItem(last, PAST_ITS_END) }
     }
@@ -117,7 +120,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         drawnOldest[0] = oldest
         val top = list.layoutInfo.visibleItemsInfo.firstOrNull()?.takeIf { it.index == 0 && list.firstVisibleItemIndex == 0 }
         val now = if (before == oldest || top == null) -1 else lines.indexOfFirst { it.key == before }
-        if (now > 0) list.requestScrollToItem(now + 1, list.firstVisibleItemScrollOffset - top!!.size)
+        if (now > 0) list.requestScrollToItem(threadListIndex(now, hasPeopleRow), list.firstVisibleItemScrollOffset - top!!.size)
     }
     // The keyboard, a new row, another text size: all of them draw this again.
     SideEffect(keepBottom)
@@ -145,12 +148,14 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     LaunchedEffect(list) {
         snapshotFlow { model.jump }.filterNotNull().collectLatest { jump ->
             model.went(jump)
+            val currentLines = model.timeline.lines
+            val currentHasPeopleRow = openPeopleRefs(currentLines.mapNotNull { (it as? Line.Card)?.card }).size >= 2
             val index = when (val to = jump.target) {
-                Jump.Target.Bottom -> model.timeline.lines.size
-                is Jump.Target.Pin -> model.timeline.lines.indexOfLast { it.key == to.row } + 1
-                is Jump.Target.Row -> model.timeline.lines.indexOfLast { it.key == to.row } + 1
+                Jump.Target.Bottom -> threadBottomIndex(currentLines.size, currentHasPeopleRow)
+                is Jump.Target.Pin -> currentLines.indexOfLast { it.key == to.row }.let { if (it < 0) -1 else threadListIndex(it, currentHasPeopleRow) }
+                is Jump.Target.Row -> currentLines.indexOfLast { it.key == to.row }.let { if (it < 0) -1 else threadListIndex(it, currentHasPeopleRow) }
             }
-            if (index < 1) return@collectLatest
+            if (index < threadHeaderOffset(currentHasPeopleRow)) return@collectLatest
             scroll = scroll.jumped(jump.target)
             // The rows that came with it are laid out first.
             withFrameNanos {}
@@ -183,7 +188,6 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         val context = LocalContext.current
         val clock = hisClock()
         val queuedRefs = model.answers.queued.collectAsStateWithLifecycle().value.mapTo(mutableSetOf()) { it.request.ref }
-        val openPeople = openPeopleRefs(lines.mapNotNull { (it as? Line.Card)?.card })
         LazyColumn(
             Modifier.fillMaxSize().nestedScroll(hand),
             state = list,
@@ -193,7 +197,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             item(key = "top") { lines.first().day?.let { DayMark(it, Modifier.padding(bottom = turnGap)) } }
-            if (openPeople.size >= 2) {
+            if (hasPeopleRow) {
                 item(key = "people-walk") {
                     Box(Modifier.widthIn(max = READING_WIDTH - gutter * 2).fillMaxWidth().padding(bottom = turnGap)) {
                         PeopleRow(openPeople, openPeople) { refs -> app.pages.open(PeopleWalkPage(refs)) }
@@ -241,6 +245,16 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         ToBottom(list, Modifier.padding(bottom = padding.calculateBottomPadding() + 8.dp)) { model.go(Jump.Target.Bottom) }
     }
 }
+
+/** Number of header items rendered before `lines[0]` (day mark + optional `PeopleRow`). */
+internal fun threadHeaderOffset(hasPeopleRow: Boolean): Int = if (hasPeopleRow) 2 else 1
+
+/** LazyColumn item index for `lines[rowIndex]`. */
+internal fun threadListIndex(rowIndex: Int, hasPeopleRow: Boolean): Int = rowIndex + threadHeaderOffset(hasPeopleRow)
+
+/** LazyColumn item index for the last line in `lines`. */
+internal fun threadBottomIndex(lineCount: Int, hasPeopleRow: Boolean): Int =
+    (lineCount - 1).coerceAtLeast(0) + threadHeaderOffset(hasPeopleRow)
 
 /** Tells TalkBack that an answer ended: its words come in unsaid, and the line of what Life does only goes away. */
 @Composable
