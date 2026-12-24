@@ -1,5 +1,5 @@
 name: Rehearse a Mac update from the phone
-# Run by hand before unlocking updates from the phone on the Mac (docs/releasing.md). Builds from this commit, no secrets.
+# Run by hand after a change to the Mac's recovery (docs/releasing.md). Builds from this commit, no secrets.
 on:
   workflow_dispatch:
     inputs:

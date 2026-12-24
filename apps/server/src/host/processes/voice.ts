@@ -58,8 +58,8 @@ const { isLoaded, keepRunning, logOf, plistOf, stopRunning } =
   hostPlatform.launchd;
 
 // Voice: the pendant pipeline's processes on this Mac (its server, speaker recognition, the embedder),
-// each a launchd job Life's helper installs (`voiceStart`), so a Life crash, quit or update never stops them: the server
-// holds the only copy of the pendant's audio. Each job runs `life voice run <child>`, which becomes the child (`execve`)
+// each a launchd job Life's helper installs (`voiceStart`), so a Life crash or quit never stops them: the server
+// holds the only copy of the pendant's audio. An update from the phone stops them until Life next starts. Each job runs `life voice run <child>`, which becomes the child (`execve`)
 // with its environment worked out here: the one table of what each runs. On Windows the host keeps the server and speaker
 // recognition instead of launchd, and there is no embedder. Where the cloud transcribes (MAI via OpenRouter on Azure
 // ZDR, only when explicitly chosen) and this computer can't, recognition runs alone (`speechModeOf`).
