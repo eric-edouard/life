@@ -30,7 +30,15 @@
       }
     }
   ],
-  "answers": [],
+  "answers": [
+    {
+      "ref": "dec_000000000001",
+      "options": [
+        "no"
+      ],
+      "error": "Life couldn't take that answer."
+    }
+  ],
   "items": [
     "dec_000000000001"
   ]

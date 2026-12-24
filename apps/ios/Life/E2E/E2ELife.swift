@@ -1,5 +1,6 @@
 import Wire
 import LifeTransport
+import SwiftUI
 #if DEBUG
     import LifeUI
     import Foundation
@@ -56,6 +57,13 @@ import LifeTransport
         internal static func takeOpenURL() -> URL? {
             defer { pendingOpenURL = nil }
             return pendingOpenURL
+        }
+
+        /// `-e2eFaceID YES`: the computer password lives in memory and Face ID is the test's (`E2EFaceID`).
+        internal static func macPassword() -> MacPassword? {
+            guard let dir, defaults.bool(forKey: "e2eFaceID") else { return nil }
+            let face = E2EFaceID(dir: dir)
+            return MacPassword(items: face, hasBiometry: { true }, authenticate: { _ in face.ask() })
         }
 
         /// Before any store opens: the protocol, a clean start, the seeded pairing. Animations off.
@@ -161,6 +169,16 @@ import LifeTransport
             ClipAudio.writeTone(job: "00000000-0000-4000-8000-000000000003", seconds: voiceToneSeconds)
         }
 
+        /// How often a new step has rebuilt the card's answers (`-e2eRebuildCards YES`).
+        @Observable internal final class Rebuilds { var count = 0 }
+        internal static let rebuilds = Rebuilds()
+
+        /// Builds its view anew when `rebuilds` moves, as SwiftUI may at any time: what the card keeps stays, what the
+        /// view itself keeps is gone. No card change in the simulator does it.
+        internal struct Rebuilt: ViewModifier {
+            func body(content: Content) -> some View { content.id(rebuilds.count) }
+        }
+
         /// Once the stores stand: the test's steps: a new one reads Life again (the app's own reaction to a change of
         /// network path), so a screen shows what the step changed.
         internal static func start(life: LifeStore) {
@@ -174,6 +192,7 @@ import LifeTransport
                     seen = step
                     if defaults.bool(forKey: "e2eHeyLife") { E2EHeyLife.reach(step, on: life.thread) }
                     await life.refresh()
+                    if defaults.bool(forKey: "e2eRebuildCards") { rebuilds.count += 1 }
                 }
             }
         }
@@ -235,6 +254,43 @@ import LifeTransport
         internal var steerAnswer: String?
         /// His first words are interrupted; his Continue is answered.
         internal var isInterrupted: Bool?
+    }
+
+    /// The fake computer password item and the Face ID in front of it: each ask is logged, and cancelled while the
+    /// test's `faceid` file says `cancel`.
+    nonisolated final class E2EFaceID: SavedLoginItems {
+        private let dir: URL
+        private let kept = Mutex<(link: String, password: Data)?>(nil)
+
+        init(dir: URL) { self.dir = dir }
+
+        func ask() -> Bool {
+            FakeLife.append(["faceID": true], to: dir.appending(path: "calls.jsonl"))
+            return (try? String(contentsOf: dir.appending(path: "faceid"), encoding: .utf8)) != "cancel"
+        }
+
+        func add(_ item: [String: Any]) -> OSStatus {
+            guard let link = item[kSecAttrAccount as String] as? String,
+                let password = item[kSecValueData as String] as? Data
+            else { return errSecParam }
+            kept.withLock { $0 = (link, password) }
+            return errSecSuccess
+        }
+
+        func update(_ query: [String: Any], with changes: [String: Any]) -> OSStatus { errSecUnimplemented }
+
+        func delete(_ query: [String: Any]) -> OSStatus {
+            kept.withLock { $0 = nil }
+            return errSecSuccess
+        }
+
+        func copyMatching(_ query: [String: Any]) -> (OSStatus, AnyObject?) {
+            guard let item = kept.withLock({ $0 }) else { return (errSecItemNotFound, nil) }
+            guard query[kSecReturnData as String] != nil else {
+                return (errSecSuccess, [[kSecAttrAccount as String: item.link]] as AnyObject)
+            }
+            return ask() ? (errSecSuccess, item.password as AnyObject) : (errSecUserCanceled, nil)
+        }
     }
 
     // URLProtocol isn't marked Sendable; the system starts and stops each instance from its own threads.
@@ -314,7 +370,7 @@ import LifeTransport
             guard let dir = state.withLock({ $0?.dir }) else { return }
             append(["note": text], to: dir.appending(path: "calls.jsonl"))
         }
-        private static func append(_ line: [String: Any], to file: URL) {
+        static func append(_ line: [String: Any], to file: URL) {
             do {
                 let handle = try FileHandle(forWritingTo: file)
                 try handle.seekToEnd()

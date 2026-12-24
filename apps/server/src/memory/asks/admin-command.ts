@@ -21,6 +21,9 @@ const COMMAND_CHARS = 1000;
 /** Characters that hide, reorder or pass for a space in what he reads. */
 const UNREADABLE =
   /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]|(?! )\p{Zs}/u;
+/** A right-to-left letter (the blocks Unicode keeps for those scripts): neighbouring ones can be drawn swapped. */
+const RIGHT_TO_LEFT =
+  /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
 /** An argument drawn as it is; any other is single-quoted. */
 const PLAIN = /^[\w@%+=:,./-]+$/u;
 /** The most links a path is followed through. */
@@ -77,6 +80,9 @@ export const adminCommandProblemOf = (
 ): string | false => {
   if (command.some((a) => UNREADABLE.test(a))) {
     return "the command holds a control, invisible or direction-changing character: he must read exactly what runs";
+  }
+  if (command.some((a) => RIGHT_TO_LEFT.test(a))) {
+    return "the command holds right-to-left letters (Hebrew, Arabic), which can be drawn in another order than they run: give left-to-right names only, renaming or copying a file first if need be";
   }
   if (commandLineOf(command).length > COMMAND_CHARS) {
     return `the command is longer than ${COMMAND_CHARS} characters: he must be able to read it whole`;
@@ -157,6 +163,11 @@ export const readAdminUses = async (
     if (UNREADABLE.test(path)) {
       throw new Error(
         "an argument leads to a path with a character he couldn't read"
+      );
+    }
+    if (RIGHT_TO_LEFT.test(path)) {
+      throw new Error(
+        "an argument leads to a path with right-to-left letters (Hebrew, Arabic), which he can't be shown in the order it is: use a left-to-right name, renaming or copying the file first"
       );
     }
     if (entryAt(path)?.isFile() === true) {

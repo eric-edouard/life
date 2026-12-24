@@ -22,6 +22,8 @@ import Security
     nonisolated private let items: any SavedLoginItems
     private let hasBiometry: () -> Bool
     private let authenticate: @Sendable (String) async -> Bool
+    /// Grows at each unpairing or pairing (`sweep`): a password sent before it is never kept after it.
+    private var sweeps = 0
 
     @preconcurrency public init(
         items: any SavedLoginItems = SystemSavedLoginItems(),
@@ -62,9 +64,10 @@ import Security
             guard let kept = await Self.read(items, link: link, reason: reason) else { return .notSent }
             password = kept
         }
+        let pairing = sweeps
         let verdict = try await send(password)
         switch verdict {
-        case .accepted: if typed != nil { keep(password, for: link) }
+        case .accepted: if typed != nil, pairing == sweeps { keep(password, for: link) }
         case .refused: forget(link)
         case .notAsked: break
         }
@@ -75,6 +78,7 @@ import Security
 
     /// Unpaired, or paired with another computer: every password not named by `link` goes.
     public func sweep(keeping link: String?) {
+        sweeps += 1
         for kept in links() where kept != link { forget(kept) }
     }
 

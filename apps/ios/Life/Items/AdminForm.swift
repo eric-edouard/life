@@ -4,20 +4,44 @@ import LifeWire
 import MacLink
 import SwiftUI
 
+/// One card's approvals: only `run` starts one, and only his tap calls it, never a view coming on screen.
+@MainActor @Observable final class AdminAttempt {
+    private(set) var isBusy = false
+    private(set) var said: String?
+
+    func run(
+        _ life: LifeStore, _ card: RequestForOwner, typed: String?, computer: String, for paired: PairedLife?
+    ) {
+        guard !isBusy, !life.isOutOfReach, let paired else { return }
+        (isBusy, said) = (true, nil)
+        Task {
+            defer { isBusy = false }
+            do {
+                switch try await life.runAsAdmin(card, typed: typed, computer: computer, for: paired) {
+                case .sent(.accepted), .notSent: break
+                case .sent(.refused): said = "\(computer) didn’t accept that password."
+                case .sent(.notAsked): said = "macOS didn’t ask for the password, so nothing ran."
+                }
+            } catch {
+                said = MCPError.of(error).reason
+            }
+        }
+    }
+}
+
 /// An admin command card's approval (Vault plan, section 4), under the command it shows. The first time he types the
-/// computer's password, then Face ID, then it is sent; later Face ID reads the one this phone keeps. The field is
+/// computer's password, then Face ID, then it is sent; later his tap has Face ID read the one this phone keeps. The field is
 /// emptied on send, on close and when the app leaves the front. How the command ended comes back on the card.
 struct AdminForm: View {
     let requestForOwner: RequestForOwner
     let command: AdminCommand
+    let attempt: AdminAttempt
     @Environment(LifeStore.self) private var life
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var password = ""
     @FocusState private var isTyping: Bool
     @State private var isKept = false
-    @State private var isBusy = false
-    @State private var said: String?
     /// The Life the form was opened for: the password goes there or nowhere.
     @State private var paired: PairedLife?
 
@@ -31,12 +55,12 @@ struct AdminForm: View {
                     .accessibilityIdentifier(AID.adminPassword(requestForOwner.ref))
             }
             Button(action: run) {
-                if isBusy { Spinner(size: .small) } else { Text("Run once") }
+                if attempt.isBusy { Spinner(size: .small) } else { Text("Run once") }
             }
             .buttonStyle(.pill(.filled, size: .compact))
             .disabled(!canRun)
             .accessibilityIdentifier(AID.adminRun(requestForOwner.ref))
-            if let said {
+            if let said = attempt.said {
                 Text(said).font(.line).foregroundStyle(Palette.flag)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier(AID.adminSaid(requestForOwner.ref))
@@ -50,9 +74,8 @@ struct AdminForm: View {
             guard paired == nil else { return }
             paired = life.pairedLife
             isKept = life.isMacPasswordKept
-            // With one kept, his tap on Run once is enough: Face ID asks at once.
-            if isKept { run() }
         }
+        .onChange(of: attempt.isBusy) { isKept = life.isMacPasswordKept }
         .onDisappear { password = "" }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { password = "" }
@@ -66,27 +89,12 @@ struct AdminForm: View {
             : "Used once on \(command.computer). This phone has no Face ID, so it isn’t kept."
     }
 
-    private var canRun: Bool { !isBusy && (isKept || !password.isEmpty) && !life.isOutOfReach && paired != nil }
+    private var canRun: Bool { !attempt.isBusy && (isKept || !password.isEmpty) && !life.isOutOfReach && paired != nil }
 
     private func run() {
-        guard canRun, let paired else { return }
+        guard canRun else { return }
         let typed = isKept ? nil : password
         password = ""
-        (isBusy, said) = (true, nil)
-        Task {
-            defer { isBusy = false }
-            do {
-                switch try await life.runAsAdmin(
-                    requestForOwner, typed: typed, computer: command.computer, for: paired)
-                {
-                case .sent(.accepted), .notSent: break
-                case .sent(.refused): said = "\(command.computer) didn’t accept that password."
-                case .sent(.notAsked): said = "macOS didn’t ask for the password, so nothing ran."
-                }
-            } catch {
-                said = MCPError.of(error).reason
-            }
-            isKept = life.isMacPasswordKept
-        }
+        attempt.run(life, requestForOwner, typed: typed, computer: command.computer, for: paired)
     }
 }

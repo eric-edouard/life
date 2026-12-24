@@ -154,7 +154,11 @@ final class LifeStore {
     /// Logins saved in this phone's Keychain (Vault 3b), and the one typed login waiting on his Save.
     @ObservationIgnored let savedLogins = SavedLogins()
     /// The paired computer's password, kept for "Run once" behind Face ID.
-    @ObservationIgnored let macPassword = MacPassword()
+    #if DEBUG
+        @ObservationIgnored let macPassword = E2E.macPassword() ?? MacPassword()
+    #else
+        @ObservationIgnored let macPassword = MacPassword()
+    #endif
     private let setBadge: @MainActor (Int) -> Void
     /// The phone's network path, which the pendant's sync follows too.
     private let path: NetworkPath

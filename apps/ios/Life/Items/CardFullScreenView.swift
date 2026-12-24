@@ -602,6 +602,9 @@ struct CardFullScreenView: View {
                     cancelQueued: { cancelQueued(ask) }
                 ) { undoTapped(ask) }
                 .id(ask.ref)
+                #if DEBUG
+                    .modifier(E2E.Rebuilt())
+                #endif
             }
 
             if hasRating(ask) {

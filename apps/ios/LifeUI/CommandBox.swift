@@ -11,7 +11,7 @@ public struct CommandBox: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             Text(verbatim: command.commandLine)
-                .font(.monoDetail).foregroundStyle(Palette.fg).textSelection(.enabled)
+                .font(.codeInline).foregroundStyle(Palette.fg).textSelection(.enabled)
                 .accessibilityLabel("Command: \(command.commandLine)")
             Group {
                 Text("On \(command.computer)")

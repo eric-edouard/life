@@ -52,6 +52,25 @@ describe.skipIf(WINDOWS)("an admin command", () => {
     ).toContain("longer");
   });
 
+  test("is refused with right-to-left letters, which can be drawn swapped", () => {
+    expect(
+      adminCommandProblemOf(["/usr/bin/true", "\u05D0", "\u05D1"])
+    ).toContain("right-to-left");
+    expect(
+      adminCommandProblemOf(["/usr/bin/true", "\u0645\u0644\u0641"])
+    ).toContain("right-to-left");
+  });
+
+  test("refuses to show a used path with right-to-left letters", async () => {
+    const link = join(made(), "used");
+    const target = join(made(), "\u05D0.txt");
+    writeFileSync(target, "x\n");
+    symlinkSync(target, link);
+    await expect(readAdminUses(["/bin/cat", link])).rejects.toThrow(
+      "right-to-left"
+    );
+  });
+
   test("runs only a program by its own path that root alone can change", () => {
     const dir = made();
     const script = join(dir, "script");

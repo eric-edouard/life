@@ -105,3 +105,17 @@ private func row(_ account: String) -> [String: Any] { [kSecAttrAccount as Strin
     #expect(await store(items).approve(typed: nil, link: link, reason: "Run") { _ in .accepted } == .notSent)
     #expect(items.deleted.compactMap { $0[kSecAttrAccount as String] as? String } == [link])
 }
+
+@MainActor @Test func aPasswordStillBeingCheckedWhenThePhoneUnpairsIsNotKept() async {
+    for keeping in [nil, link] {
+        let items = FakeSavedLoginItems()
+        let password = store(items)
+        let approval = await password.approve(typed: "pass", link: link, reason: "Run") { _ in
+            // Unpaired, or paired again, while the computer checks it.
+            password.sweep(keeping: keeping)
+            return .accepted
+        }
+        #expect(approval == .sent(.accepted))
+        #expect(items.added.isEmpty)
+    }
+}

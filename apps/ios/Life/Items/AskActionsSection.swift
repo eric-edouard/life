@@ -12,6 +12,7 @@ struct AskInProgressState {
     var ticked: Set<String>?
     var isSigningIn = false
     var isApprovingRun = false
+    var admin = AdminAttempt()
     var signInMatches: [SiteSignIn.Match] = []
     var signInMatchesError: String?
     var isLoadingMatches = false
@@ -346,6 +347,11 @@ struct AskActionsSection: View {
                 // Run once opens its form: only the computer's password, accepted by macOS, answers it.
                 if requestForOwner.options.contains(where: { $0.id == id && $0.runsAdmin == true }) {
                     inProgress.isApprovingRun = true
+                    // With one kept, this tap is enough: Face ID asks at once.
+                    if life.isMacPasswordKept, let command = requestForOwner.needs?.compactMap(\.adminCommand).first {
+                        inProgress.admin.run(
+                            life, requestForOwner, typed: nil, computer: command.computer, for: life.pairedLife)
+                    }
                     return
                 }
                 answer(id)
@@ -354,7 +360,7 @@ struct AskActionsSection: View {
         if inProgress.isApprovingRun, ask.isAnswerable,
             let command = requestForOwner.needs?.compactMap(\.adminCommand).first
         {
-            AdminForm(requestForOwner: requestForOwner, command: command)
+            AdminForm(requestForOwner: requestForOwner, command: command, attempt: inProgress.admin)
                 .appears(Motion.fade)
         }
         if inProgress.isSigningIn, ask.isAnswerable,
