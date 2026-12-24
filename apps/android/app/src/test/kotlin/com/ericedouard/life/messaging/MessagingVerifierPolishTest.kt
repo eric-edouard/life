@@ -251,7 +251,7 @@ class MessagingVerifierPolishTest {
         val chatB = "chat:imessage|+5550002"
         fun pageJson(chatRef: String, name: String, msgId: String, text: String) = """
             {
-              "chat": {"ref": "$chatRef", "name": "$name"},
+              "chat": {"ref": "$chatRef", "name": "$name", "chats": ["$chatRef"]},
               "messages": [{"id": "$msgId", "chat": "$chatRef", "at": "2026-11-18T10:00:00.000Z", "fromMe": false, "text": "$text"}],
               "earlier": null,
               "later": null,
@@ -271,7 +271,8 @@ class MessagingVerifierPolishTest {
             }
             val creds = FakeLife.Memory(life.pair())
             val client = MCPClient(creds)
-            val chats = Chats(api = { creds.held?.let { LifeAPI(client, it.pairingId) } }) { true }
+            var outOfReach = false
+            val chats = Chats(api = { creds.held?.let { LifeAPI(client, it.pairingId) } }, isOutOfReach = { outOfReach }) { true }
 
             val modelA = chats.page(ChatTarget(), around = msgA)
             val modelB = chats.page(ChatTarget(), around = msgB)
@@ -291,6 +292,13 @@ class MessagingVerifierPolishTest {
             assertEquals(ChatPageTarget.Chat(ChatRef("imessage", "+5550001")), targetA)
             val sendsA = chats.sends(modelA.effectiveTarget)
             assertNotNull(sendsA)
+
+            // Mark failures key on effectiveTarget, never the empty ChatTarget().
+            outOfReach = true
+            chats.mark(modelA, ChatMark.Pin(true))
+            assertNotNull(chats.notSaved(modelA.effectiveTarget))
+            assertNull(chats.notSaved(modelB.effectiveTarget))
+            assertNull(chats.notSaved(ChatTarget()))
         }
     }
 

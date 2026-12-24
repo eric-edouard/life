@@ -367,7 +367,7 @@ class Chats(
     }
 
     suspend fun mark(page: ChatPageModel, mark: ChatMark) =
-        put(page.target, page.readTo.ifEmpty { page.chat?.chats.orEmpty().map { ReadTo(it, null) } }, page.receipts, mark)
+        put(page.effectiveTarget, page.readTo.ifEmpty { page.chat?.chats.orEmpty().map { ReadTo(it, null) } }, page.receipts, mark)
 
     /** His tap, shown at once wherever the chat is and taken back if Life refuses it. Out of reach nothing is asked, nor kept for later. */
     private suspend fun put(target: ChatTarget, chats: List<ReadTo>, receipts: List<ReadReceipt>, mark: ChatMark) {

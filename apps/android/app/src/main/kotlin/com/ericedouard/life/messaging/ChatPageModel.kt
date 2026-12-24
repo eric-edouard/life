@@ -79,7 +79,7 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
     private val reading = Mutex()
     /** His taps on this chat. */
     val taps = Taps()
-    val marks: ChatRow.Marks? get() = chat?.let { taps.shown(target, it.marks) }
+    val marks: ChatRow.Marks? get() = chat?.let { taps.shown(effectiveTarget, it.marks) }
     /** "Show hidden messages", until he leaves. */
     var showsHidden by mutableStateOf(false)
     /** The message `keepRead` last had read. */
