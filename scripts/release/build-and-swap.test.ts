@@ -13,6 +13,12 @@ function stub(binDir: string, name: string, body: string) {
   chmodSync(path, 0o755);
 }
 
+interface NightPart {
+  attempts: number;
+  date: string;
+  status: "failed" | "ok";
+}
+
 async function runBuildAndSwap(
   swapScript: string,
   {
@@ -22,14 +28,17 @@ async function runBuildAndSwap(
     held,
     isServiceRunning = true,
     night,
+    nightUp = "01:10:00",
   }: {
     bunStub?: string;
     drain?: string;
     /** The release state file holding the Mac: the owner's kill switch or the Mac's own hold. */
     held?: "hold" | "mac.hold";
     isServiceRunning?: boolean;
-    /** The day each part of the night last succeeded, as Life records it. */
-    night?: { backup: string; nightly: string };
+    /** What Life recorded of the night's two parts. */
+    night?: Record<"backup" | "nightly", NightPart>;
+    /** How long the night's process has run, as `ps` prints it. */
+    nightUp?: string;
   } = {}
 ): Promise<{
   exitCode: number;
@@ -64,11 +73,8 @@ async function runBuildAndSwap(
   await writeFile(join(store, "agent-service.sqlite"), "fixture");
   const memory = join(store, "../memory");
   await mkdir(memory, { recursive: true });
-  for (const [part, date] of Object.entries(night ?? {})) {
-    await writeFile(
-      join(memory, `${part}.json`),
-      JSON.stringify({ attempts: 0, date, status: "ok" })
-    );
+  for (const [part, state] of Object.entries(night ?? {})) {
+    await writeFile(join(memory, `${part}.json`), JSON.stringify(state));
   }
   stub(
     bin,
@@ -76,7 +82,8 @@ async function runBuildAndSwap(
     `[ "$1" = -readonly ] && [ "$2" = '${store}/agent-service.sqlite' ] || exit 2; ${drain}`
   );
   stub(bin, "sleep", `echo "$*" >> '${sleeps}'; exit 0`);
-  stub(bin, "pgrep", `exit ${isServiceRunning ? 0 : 1}`);
+  stub(bin, "pgrep", isServiceRunning ? "echo 4242" : "exit 1");
+  stub(bin, "ps", `echo ' ${nightUp}'`);
 
   const proc = Bun.spawnSync(
     [
@@ -92,6 +99,7 @@ async function runBuildAndSwap(
         LIFE_SIGN_IDENTITY: "STUB",
         LIFE_TOOLS_STATE: state,
         PATH: `${bin}:/usr/bin:/bin`,
+        TZ: "UTC",
       },
       stderr: "pipe",
       stdout: "pipe",
@@ -134,20 +142,35 @@ describe("build-and-swap", () => {
   // backup.
   it("swap-cuts-the-night: a running night holds the swap until its backup is made", async () => {
     const swap = "#!/bin/zsh\necho SWAP_OK\nexit 0\n";
-    const today = new Date().toLocaleDateString("sv-SE");
-    for (const night of [
-      { backup: "2026-01-01", nightly: "2026-01-01" },
-      { backup: "2026-01-01", nightly: today },
-    ]) {
-      const held = await runBuildAndSwap(swap, { night });
-      expect(held.stdout).toContain("NIGHT_BUSY");
-      expect(held.stdout).not.toContain("SWAP_OK");
-      expect(held.exitCode).toBe(1);
+    const ok = {
+      attempts: 0,
+      date: new Date().toISOString().slice(0, 10),
+      status: "ok",
+    } as const;
+    const due = { ...ok, date: "2026-01-01" };
+    const failed = { ...ok, attempts: 1, status: "failed" } as const;
+    const swapsOver = async (
+      night: Record<"backup" | "nightly", NightPart>,
+      nightUp?: string
+    ) => (await runBuildAndSwap(swap, { night, nightUp })).stdout.trim();
+    const [night, backup, retry, done, outOfTries, hung, hungForDays] =
+      await Promise.all([
+        swapsOver({ backup: due, nightly: due }),
+        swapsOver({ backup: due, nightly: ok }),
+        swapsOver({ backup: failed, nightly: ok }),
+        swapsOver({ backup: ok, nightly: ok }),
+        swapsOver({ backup: { ...failed, attempts: 3 }, nightly: ok }),
+        swapsOver({ backup: due, nightly: due }, "08:00:01"),
+        swapsOver({ backup: due, nightly: due }, "1-00:00:00"),
+      ]);
+    expect([night, backup, retry]).toEqual([
+      "NIGHT_BUSY",
+      "NIGHT_BUSY",
+      "NIGHT_BUSY",
+    ]);
+    for (const swapped of [done, outOfTries, hung, hungForDays]) {
+      expect(swapped).toContain("SWAP_OK");
     }
-    const done = { backup: today, nightly: today };
-    expect((await runBuildAndSwap(swap, { night: done })).stdout).toContain(
-      "SWAP_OK"
-    );
   });
   it("never waits on a leftover open turn when no agent service runs", async () => {
     const result = await runBuildAndSwap("#!/bin/zsh\necho SWAP_OK\nexit 0\n", {

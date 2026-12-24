@@ -9,14 +9,17 @@ EXPECTED=${1:-$(git rev-parse origin/main)}
 [[ $(git rev-parse HEAD) == $EXPECTED ]] || { echo HEAD_CHANGED; exit 1; }
 STATE="$HOME/Library/Application Support/Life/state"
 # A swap restarts the night from its beginning, and the daily backup waits for the night (24 Dec 2026: two days of nights
-# cut short by swaps, no backup). So a running tick holds the swap until today's night and backup are both done.
+# cut short by swaps, no backup). So a running tick holds the swap until today's night and backup are done or out of tries
+# (`isDoneFor`), and no longer than a night may take (8 h, `NIGHT_MAX_HOURS`): a hung one is freed by the swap.
 night_running() {
-  pgrep -f "Life.app/Contents/Helpers/life memory nightly([[:space:]]|$)" >/dev/null || return 1
-  local part done_on
+  local pid part up
+  pid=$(pgrep -f "Life.app/Contents/Helpers/life memory nightly([[:space:]]|$)" | head -1)
+  [[ -n $pid ]] || return 1
+  up=$(ps -o etime= -p "$pid" | tr -d ' ')
+  [[ $up == *-* || $up == (0[89]|[12]?):??:?? ]] && return 1
   for part in nightly backup; do
     [[ -e "$STATE/memory/$part.json" ]] || continue
-    done_on=$(plutil -extract status raw -o - "$STATE/memory/$part.json"):$(plutil -extract date raw -o - "$STATE/memory/$part.json")
-    [[ $done_on == "ok:$(date +%F)" ]] || return 0
+    jq -e --arg today "$(date +%F)" '.date == $today and (.status == "ok" or .attempts >= 3)' "$STATE/memory/$part.json" >/dev/null 2>&1 || return 0
   done
   return 1
 }

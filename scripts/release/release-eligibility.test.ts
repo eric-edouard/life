@@ -53,6 +53,14 @@ describe("release-mac-hold", () => {
     expect(result.read("relay.released")).toBe(result.head);
   });
 
+  it.concurrent("swap-cuts-the-night: a running night holds the Mac swap without marking it failed", async () => {
+    const result = await release({ diverged: false, macEnds: "NIGHT_BUSY" });
+    expect(result.read("mac.failed")).toBe("");
+    expect(result.read("mac.released")).not.toBe(result.head);
+    expect(Number(result.read("mac.busy-at"))).toBeGreaterThan(0);
+    expect(result.read("release.log")).toContain("mac waits for the night");
+  });
+
   it.concurrent("release-mac-busy-retries: a held Mac is not rebuilt for 15 min, then tried again", async () => {
     const now = FIXTURE_NOW;
     const held = await release({
