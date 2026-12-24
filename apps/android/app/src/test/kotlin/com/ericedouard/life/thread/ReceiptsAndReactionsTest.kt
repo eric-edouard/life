@@ -1,15 +1,25 @@
 package com.ericedouard.life.thread
 
+import com.ericedouard.life.answers.Answers
+import com.ericedouard.life.answers.HostUnlock
+import com.ericedouard.life.answers.MemoryRecords
+import com.ericedouard.life.answers.OwnerCheck
 import com.ericedouard.life.answers.wireJson
 import com.ericedouard.life.connector.AskResult
+import com.ericedouard.life.connector.FakeLife
+import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.MainSessionAct
 import com.ericedouard.life.connector.MainSessionLine
 import com.ericedouard.life.connector.WireEntry
 import com.ericedouard.life.settings.InstructionsView
 import java.io.File
 import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonArray
@@ -272,5 +282,125 @@ class ReceiptsAndReactionsTest {
     /** A080 — `MemoryReceipt.of` caps inline rows at 3 with the expected constant. */
     @Test fun inlineChangesCapMatchesIos() {
         assertEquals(3, MemoryReceipt.INLINE_CHANGES_CAP)
+    }
+
+    /** Astra P1 #1 — `createSavedLineRemoval` rejects a pairing change between preview and confirm. */
+    @Test fun savedLineRemovalRejectsPairingChangeBetweenPreviewAndConfirm() = runBlocking {
+        FakeLife().use { life ->
+            val creds = FakeLife.Memory(life.pair())
+            val client = MCPClient(creds)
+            val originPairing = creds.held!!.pairingId
+            val preview = (SavedLineAnswer.parse(previewJson("digest-1"), LifeAPI.json) as SavedLineAnswer.Asks).preview
+            val calls = mutableListOf<Pair<String, String?>>()
+
+            val removal = createSavedLineRemoval(
+                apiProvider = { creds.held?.let { LifeAPI(client, it.pairingId) } },
+                originPairingId = originPairing,
+                lineRef = "msg:told-life|told-life:1",
+                said = "Remember this",
+                call = { api, _, _, confirm ->
+                    calls += api.pairingId to confirm
+                    if (confirm == null) SavedLineAnswer.Asks(preview) else SavedLineAnswer.Removed
+                },
+            )
+
+            removal.read()
+            assertEquals(preview, removal.preview)
+            assertEquals(listOf(originPairing to null), calls)
+
+            // Re-pair before confirming: confirm MUST NOT be sent to the new pairing!
+            creds.held = creds.held!!.copy(pairingId = "other-pairing")
+            assertFalse(removal.remove(preview))
+            assertEquals(SavedLineRemoval.Phase.Open, removal.phase)
+            assertEquals(LifeError.NotPaired.reason, removal.failure)
+            assertEquals(1, calls.size)
+        }
+    }
+
+    /** Astra P1 #2, P2 #3 & P2 #4 — `ThreadModel.react` rejects pairing change, rolls back failures, and works on late replies. */
+    @Test fun reactRejectsPairingChangeRollsBackOnFailureAndWorksOnLateReply() = runBlocking {
+        FakeLife().use { life ->
+            val creds = FakeLife.Memory(life.pair())
+            val client = MCPClient(creds)
+            val dir = kotlin.io.path.createTempDirectory().toFile()
+            val reads = com.ericedouard.life.ReadCache(dir) { creds.held?.pairingId }
+            val records = MemoryRecords()
+            var reactShouldFail = false
+            var reactCalls = 0
+            val latePage = ThreadKit.pageOf(
+                ThreadKit.asked(1, "Find me a plumber", answer = "Looking."),
+                ThreadKit.entry(2, minutes = 5, more = """"follows":1,"answer":"Found one."""" + ""),
+            )
+            life.mcp = { exchange, body ->
+                if (body.contains("\"ask_life\"")) {
+                    reactCalls += 1
+                    if (reactShouldFail) {
+                        exchange.answer(200, """{"jsonrpc":"2.0","id":1,"result":{"isError":true,"content":[{"type":"text","text":"Refused"}],"_meta":{"life/refusal":"refused"}}}""")
+                    } else {
+                        val payload = """{"kind":"reply","entry":2,"text":""}"""
+                        exchange.answer(200, """{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":${wireJson.encodeToString(payload)}}]}}""")
+                    }
+                } else {
+                    val pageJson = if (reactCalls > 0 && !reactShouldFail) {
+                        ThreadKit.pageOf(
+                            ThreadKit.asked(1, "Find me a plumber", answer = "Looking."),
+                            ThreadKit.entry(2, minutes = 5, more = """"follows":1,"answer":"Found one.","reactions":[{"by":"owner","with":"👍"}]""" + ""),
+                        )
+                    } else latePage
+                    exchange.answer(200, """{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":${wireJson.encodeToString(pageJson)}}]}}""")
+                }
+            }
+            val job = Job()
+            val scope = CoroutineScope(coroutineContext + job)
+            try {
+                val answers = Answers({ _, _, _, _ -> error("none") }, MemoryRecords(), { creds.held?.pairingId }, scope, { OwnerCheck.Outcome.NotPassed("") }, { HostUnlock.Outcome.Cancelled })
+                val model = ThreadModel({ creds.held?.let { LifeAPI(client, it.pairingId) } }, answers, scope, records, reads)
+                assertTrue(model.refresh())
+
+                val lateRowId = model.timeline.lines.filterIsInstance<ThreadTimeline.Line.Turn>().first { it.origin != null }.entry.id
+
+                // 1. Failure on late reply rolls back optimistic reaction.
+                reactShouldFail = true
+                model.react(lateRowId, "👍")
+                ThreadKit.until("failed react settles") { reactCalls == 1 }
+                ThreadKit.until("reaction rolled back") {
+                    model.timeline.lines.filterIsInstance<ThreadTimeline.Line.Turn>().first { it.entry.id == lateRowId }.entry.ownerReaction == null
+                }
+
+                // 2. Successful reaction on late reply persists and reconciles with authoritative refresh.
+                reactShouldFail = false
+                model.react(lateRowId, "👍")
+                ThreadKit.until("succeeded react reconciled") {
+                    reactCalls == 2 &&
+                        model.timeline.lines.filterIsInstance<ThreadTimeline.Line.Turn>().first { it.entry.id == lateRowId }.entry.ownerReaction == "👍"
+                }
+
+                // 3. Pairing change before react() sends nothing.
+                creds.held = creds.held!!.copy(pairingId = "new-pairing")
+                model.react(lateRowId, "👎")
+                kotlinx.coroutines.delay(50)
+                assertEquals("Pairing change must not send reaction for previous pairing", 2, reactCalls)
+            } finally {
+                job.cancel()
+                dir.deleteRecursively()
+            }
+        }
+    }
+
+    /** Astra P2 #5 — `showsLife` returns true for a settled response that carries only a non-empty receipt. */
+    @Test fun showsLifeReturnsTrueForReceiptOnlySettledEntry() {
+        val receipt = MemoryReceipt(listOf(MemoryReceipt.Row(what = "Saved to memory", savedWords = "Window seat")))
+        val entry = ThreadEntry(
+            id = "entry-7",
+            at = Instant.ofEpochSecond(1_700_000_000L),
+            phase = ThreadEntry.Phase.Answered,
+            words = "Remember window seat",
+            entry = 7,
+            answer = "",
+            memoryReceipt = receipt,
+        )
+        val turn = ThreadTimeline.of(listOf(entry), emptyMap(), emptyList(), ZoneId.of("UTC"))
+            .lines.single() as ThreadTimeline.Line.Turn
+        assertTrue(turn.showsLife(live = null, isWorking = false))
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
+import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.removeSavedLine
 import com.ericedouard.life.ui.Brand
@@ -31,6 +32,26 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.launch
+
+/**
+ * Builds a pairing-locked `SavedLineRemoval` (row A260): every preview and confirm call checks that the active
+ * pairing still matches `originPairingId`, preventing cross-pairing deletions after re-pairing.
+ */
+internal fun createSavedLineRemoval(
+    apiProvider: () -> LifeAPI?,
+    originPairingId: String?,
+    lineRef: String,
+    said: String,
+    call: suspend (LifeAPI, String, String, String?) -> SavedLineAnswer = { api, ref, words, confirm ->
+        api.removeSavedLine(ref, said = words, confirm = confirm)
+    },
+): SavedLineRemoval = SavedLineRemoval { confirm ->
+    val active = apiProvider()?.takeIf { originPairingId != null && it.pairingId == originPairingId }
+        ?: throw LifeError.NotPaired
+    val answer = call(active, lineRef, said, confirm)
+    if (apiProvider()?.pairingId != originPairingId) throw LifeError.NotPaired
+    answer
+}
 
 /**
  * Words the owner asked Life to remember, opened from the reply receipt that saved them (`SavedWordsSheet.swift`,
@@ -50,12 +71,10 @@ internal fun SavedWordsSheet(
     var stateTick by remember { mutableIntStateOf(0) }
     var confirmPreview by remember { mutableStateOf<SavedLinePreview?>(null) }
 
-    val removal = remember(ref, words) {
+    val originPairingId = remember(ref, words) { app.store.api()?.pairingId }
+    val removal = remember(ref, words, originPairingId) {
         ref?.let { lineRef ->
-            SavedLineRemoval { confirm ->
-                val api = app.store.api() ?: throw LifeError.NotPaired
-                api.removeSavedLine(lineRef, said = words, confirm = confirm)
-            }
+            createSavedLineRemoval(app.store::api, originPairingId, lineRef, words)
         }
     }
 

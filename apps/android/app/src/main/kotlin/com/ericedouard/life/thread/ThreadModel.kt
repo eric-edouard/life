@@ -109,6 +109,14 @@ class ThreadModel(
     private var reacted by mutableStateOf(emptyMap<Int, String>())
     /** Entries whose reaction the owner toggled off on screen (same emoji tapped again, row A078). */
     private var clearedReactions by mutableStateOf(emptySet<Int>())
+    /** Per-entry monotonically increasing token so stale failures never roll back a newer reaction tap. */
+    private val reactionTokens = mutableMapOf<Int, Int>()
+
+    private fun ownerReactionFor(entryId: Int, base: String?): String? = when {
+        entryId in reacted -> reacted[entryId]
+        entryId in clearedReactions -> null
+        else -> base
+    }
 
     /** The answers under way, by row. */
     val live: Map<String, LiveAnswer> get() = streams
@@ -121,25 +129,16 @@ class ThreadModel(
         (recorded.map {
             val base = ThreadEntry.of(it, rowOf(it.id))
             val receipt = base.memoryReceipt ?: it.askKey?.let { key -> receipts[key] }
-            val owner = when {
-                it.id in reacted -> reacted[it.id]
-                it.id in clearedReactions -> null
-                else -> base.ownerReaction
-            }
-            base.copy(matter = phone?.matters?.get(it.id), memoryReceipt = receipt, ownerReaction = owner)
+            base.copy(matter = phone?.matters?.get(it.id), memoryReceipt = receipt, ownerReaction = ownerReactionFor(it.id, base.ownerReaction))
         } + asks.map { ask ->
-            val owner = ask.entry?.let { num ->
-                when {
-                    num in reacted -> reacted[num]
-                    num in clearedReactions -> null
-                    else -> ask.ownerReaction
-                }
-            } ?: ask.ownerReaction
-            ask.copy(ownerReaction = owner)
+            ask.copy(ownerReaction = ask.entry?.let { num -> ownerReactionFor(num, ask.ownerReaction) } ?: ask.ownerReaction)
         }).sortedBy { it.at }
     }
     private val lateReplies: Map<Int, List<ThreadEntry>> by derivedStateOf {
-        history.entries.filter { it.follows != null }.groupBy({ it.follows!! }) { ThreadEntry.of(it, rowOf(it.id)) }
+        history.entries.filter { it.follows != null }.groupBy({ it.follows!! }) {
+            val base = ThreadEntry.of(it, rowOf(it.id))
+            base.copy(ownerReaction = ownerReactionFor(it.id, base.ownerReaction))
+        }
     }
     val timeline: ThreadTimeline by derivedStateOf { ThreadTimeline.of(entries, lateReplies, page?.cards.orEmpty(), ZoneId.systemDefault()) }
 
@@ -240,7 +239,7 @@ class ThreadModel(
 
     private fun startOver() {
         page = null; problem = null; failuresInARow = 0; missedSince = null; isOffline = false
-        history = History(); rows = emptyMap(); receipts = emptyMap(); reacted = emptyMap(); clearedReactions = emptySet()
+        history = History(); rows = emptyMap(); receipts = emptyMap(); reacted = emptyMap(); clearedReactions = emptySet(); reactionTokens.clear()
         streams.clear(); flying.clear(); pausing.clear(); tried.clear(); held.clear()
         suggestion = null; replyingTo = null; jump = null
         asksTaken = 0; asksHeld = 0; answersBegun = 0; answersLanded = 0; asksFailed = 0
@@ -411,13 +410,20 @@ class ThreadModel(
 
     /** Life's record holds `ask` now, as its entry `entry`, in the same row. */
     /**
-     * Owner reaction on an answer (row A078): never queued behind asks. Tapping the same emoji removes it on screen
-     * (Life keeps its copy, matching `LifeThread.react`).
+     * Owner reaction on an answer or late reply (row A078): never queued behind asks.
+     * Resolves active pairing FIRST, searches both `entries` and `lateReplies`, rolls back on failure/refusal,
+     * and reconciles successes with an authoritative `refresh()`.
      */
     fun react(rowId: String, emoji: String) {
-        val target = entries.firstOrNull { it.id == rowId } ?: return
-        val number = target.entry ?: return
         val api = current() ?: return
+        val target = entries.firstOrNull { it.id == rowId }
+            ?: lateReplies.values.asSequence().flatten().firstOrNull { it.id == rowId }
+            ?: return
+        val number = target.entry ?: return
+        val prevReacted = reacted[number]
+        val wasCleared = number in clearedReactions
+        val token = (reactionTokens[number] ?: 0) + 1
+        reactionTokens[number] = token
         val next = toggleOwnerReaction(target.ownerReaction, emoji)
         if (next == null) {
             reacted = reacted - number
@@ -428,7 +434,22 @@ class ThreadModel(
         }
         scope.launch {
             if (!holds(api)) return@launch
-            runCatching { api.askLife(AskRequest(react = AskRequest.Reaction(number, emoji))) }
+            val ok = try {
+                api.askLife(AskRequest(react = AskRequest.Reaction(number, emoji)))
+                true
+            } catch (_: LifeError) {
+                false
+            }
+            if (!holds(api) || reactionTokens[number] != token) return@launch
+            if (!ok) {
+                reacted = if (prevReacted != null) reacted + (number to prevReacted) else reacted - number
+                clearedReactions = if (wasCleared) clearedReactions + number else clearedReactions - number
+                return@launch
+            }
+            val refreshed = refresh()
+            if (holds(api) && reactionTokens[number] == token && refreshed && next != null) {
+                reacted = reacted - number
+            }
         }
     }
 
