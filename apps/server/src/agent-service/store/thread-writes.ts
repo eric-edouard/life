@@ -1,11 +1,15 @@
 import type { Database } from "bun:sqlite";
 
 import { readCursor } from "../../agent-service-reads/agent-service-read";
-import { SPOKEN_KEY } from "../../agent-service-reads/thread-reads";
+import { reminderPushIdOf } from "../../agent-service-reads/reminder-reads";
+import {
+  SPOKEN_KEY,
+  threadPushIdOf,
+} from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { requestedWorkSince } from "../../core/settings";
 import { runWrite, writing } from "./agent-service-writes";
-import { oweThreadPush } from "./thread-push-queue";
+import { oweRemovals, oweThreadPush } from "./thread-push-queue";
 
 // Store write transitions for `thread_entry`, `thread_entry_file`, `main_question`, and deleted `quiet_line` revisions.
 // Store functions never open their own `db.transaction(...)`; callers own transaction boundaries.
@@ -362,7 +366,35 @@ export const updateThreadEntryReactions = (
     entryId,
   ]);
 
-/** Blanks deleted thread entries, file names, linked questions, and deleted quiet lines. Returns count of newly blanked entries. */
+/**
+ * The notifications that show entry `id`, not yet blanked: the reminder's whose ring it is, whatever his deletion hides
+ * of it; else its own and each ask's its answer was shared with.
+ */
+const pushIdsShowing = (db: Database, id: number) => {
+  const ring = db
+    .query<{ id: string }, [number]>(
+      "select reminder.id from reminder join thread_entry on thread_entry.id = entry_id where entry_id = ? and thread_entry.deleted_at is null"
+    )
+    .get(id);
+  return ring
+    ? [reminderPushIdOf(ring.id)]
+    : db
+        .query<{ id: number }, [number]>(
+          `select id from thread_entry where id = ?1 and deleted_at is null
+           union select shared.id from thread_entry holder join thread_entry shared
+             on shared.turn_id = holder.turn_id and shared.id > holder.id
+             where holder.id = ?1 and holder.deleted_at is null and coalesce(holder.answer, '') != ''
+               and holder.follows is null and shared.follows is null and shared.answered_at is not null
+               and shared.error is null and coalesce(shared.answer, '') = ''`
+        )
+        .all(id)
+        .map((e) => threadPushIdOf(e.id));
+};
+
+/**
+ * Blanks deleted thread entries, file names, linked questions, and deleted quiet lines, and owes his phones the removal
+ * of what showed them (`main-session/thread-pushes.ts` sends it). Returns count of newly blanked entries.
+ */
 export function blankThreadEntries(
   db: Database,
   ids: readonly number[],
@@ -384,6 +416,11 @@ export function blankThreadEntries(
     );
     const unquote = db.prepare(
       "delete from quiet_line where assignment_id = ? and rev = ?"
+    );
+    oweRemovals(
+      db,
+      ids.flatMap((id) => pushIdsShowing(db, id)),
+      at
     );
     for (const q of quietLines) {
       unquote.run(q.assignment_id, q.rev);

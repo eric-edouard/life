@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { SECOND } from "../core/clock";
 import { parseJsonWith } from "../core/json";
+import { pushIdOf } from "../core/push-id";
 import { deletionsNow } from "../memory/corrections/corrections";
 import { threadEntryRefOf } from "../memory/refs/refs";
 import type { VisualBody } from "../wire/answer-blocks";
@@ -24,6 +25,13 @@ import { askFileNamesSqlOf, isAskSqlOf } from "./ask-files";
 // callers (`host/life-thread/life-thread.ts`).
 
 export const SPOKEN_KEY = /^entry_[a-f0-9]{12}$/u;
+
+/**
+ * One opaque push ID per thread exchange so APNs replaces the "heard" receipt with the answer or failure
+ * on iPhone and Watch (owner decision, 17 Dec 2026: "Replace with answer").
+ */
+export const threadPushIdOf = (entryId: number): string =>
+  pushIdOf(`thread:${entryId}`);
 
 /** Include entries hidden before the next cleanup tick, even outside the current page. */
 export const deletedThreadEntriesOf = (

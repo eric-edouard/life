@@ -38,13 +38,13 @@ import {
   threadEntriesUpTo,
   threadEntryProgressOf,
   threadEntryWithRepliesOf,
+  threadPushIdOf,
   undeletedThreadEntriesOf,
 } from "../../agent-service-reads/thread-reads";
 import { clock, DAY } from "../../core/clock";
 import { readChangeStamp } from "../../core/file-stamp";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { pushIdOf } from "../../core/push-id";
 import { ASK_JOIN_GAP_MS } from "../../core/quiet";
 import { settings } from "../../core/settings";
 import { lap } from "../../core/trace";
@@ -457,7 +457,7 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
 function entryByPushIdOf(db: Database, pushId: string, now: Date) {
   const id =
     recentThreadEntryIds(db).find(
-      (entryId) => pushIdOf(`thread:${entryId}`) === pushId
+      (entryId) => threadPushIdOf(entryId) === pushId
     ) ??
     [...reminderRingsByEntry(db)].find(
       ([, r]) => reminderPushIdOf(r.id) === pushId

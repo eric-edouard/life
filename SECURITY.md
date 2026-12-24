@@ -651,10 +651,17 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   NSFileProtectionComplete and excluded from backups; edits, marks, rereads, local hides and pairing changes clear it. Chats' own pictures
   (a group's photo) are kept on the phone as people's pictures are (his ruling of 23 Dec 2026): out of backups, readable
   only after the phone's first unlock, removed when it pairs with another Life. Messages and the images in them stay in memory; chat-file HTTP responses use a memory-only URLCache cleared on a deletion or hide; a GIF's video or a file he opens full page goes to a protected temp file deleted
-  when its page closes and at every launch. One exception: a draft-ready notification (an agent's draft card into a chat) keeps its title and the draft's words, which iOS stores with the notification until it is
+  when its page closes and at every launch. One exception: a draft-ready notification (an agent's draft card into a chat) keeps its title, its network's name ("WhatsApp") and the draft's words, which iOS stores with the notification until it is
   removed; its stored details hold only the push id, a digest of the words shown, whether its Send applies and the pairing, never the chat, its
   handles or its messages, and the phone reads those again from the Mac when he taps or sends. Other cards'
-  notifications keep the card, as before. A card's notification about one person or organization also holds a copy of
+  notifications keep the card, as before. The notification of Life's answer to his ask keeps that answer (8,000 bytes at most, a
+  visual as its words) and the thread entries it came from, so it can be read whole held open; one that asks a question also keeps
+  the start of his ask and the words before the question, which go back to his own Life with the answer he taps (kept on the
+  phone's saved ask until Life has it). The push that brought it still carries
+  ids only. It goes when he clears it, answers from it, or deletes the exchange: a push with its opaque id alone takes it off
+  his phones, tried again for a day when Apple refuses it. An iPhone that doesn't get that push (off, or Life force-quit) takes it off at
+  Life's next read there; until then it stays. When he deletes a message an answer cites, Life hides that answer at once
+  and sends no push for it: its notification keeps it until Life's next successful read on that phone. A card's notification about one person or organization also holds a copy of
   their picture, made from the ones already on the phone (`NotificationFace`): the app fetches those ahead from the Mac, the notification itself fetches nothing, the push still
   carries ids only, and iOS deletes the copy with the notification.
 - What his Home Screen widget shows, to his phone over the same link: the first four cards waiting (title, who,
@@ -733,7 +740,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   phone counts what waits on him itself. An alert's words are fixed per kind ("Life needs your answer", "Added to your calendar", "Life heard
   you"…), the same for everyone, written where it is sent (`apps/push-relay/apns-request.ts`); his phone then reads the card or the
   event from the connector and writes the notification's text itself, on his lock screen and his Watch. When cards
-  are no longer open (answered, withdrawn, lapsed), a background push carries their same opaque ids alone, and the phone
+  are no longer open (answered, withdrawn, lapsed), or he deleted an exchange, a background push carries their same opaque ids alone, and the phone
   removes their notifications.
 - To Apple's push service (`api.push.apple.com`; `api.sandbox.push.apple.com` for a development build), from an
   install holding the app's own APNs key: the same pushes as above, ids only.

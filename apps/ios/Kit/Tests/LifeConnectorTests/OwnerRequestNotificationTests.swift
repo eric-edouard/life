@@ -323,12 +323,13 @@ let drafted = requestForOwnerJSON(
     )
     let ownerRequest = try #require(OwnerRequestNotification.card(in: ["requestForOwner": binary]))
     let actions = OwnerRequestNotification.actions(ownerRequest)
+    // Options take places first; Later, with none left, is named under the card.
     #expect(
         actions.map(\.identifier) == [
-            "option:approve", "option:decline", OwnerRequestNotification.reply, OwnerRequestNotification.later,
+            "option:approve", "option:decline", "option:drop", OwnerRequestNotification.reply,
         ])
-    #expect(actions.map(\.title) == ["Approve", "Decline", "Reply…", "Later"])
-    #expect(actions.count == 4)
+    #expect(actions.map(\.title) == ["Approve", "Decline", "Drop", "Reply…"])
+    #expect(OwnerRequestNotification.onlyInLife(ownerRequest) == "In Life: later")
 
     // Draft cards keep Send, skip put-offs ("Not yet"), and still include Reply… and Later.
     let draftCard = try #require(OwnerRequestNotification.card(in: ["requestForOwner": drafted]))

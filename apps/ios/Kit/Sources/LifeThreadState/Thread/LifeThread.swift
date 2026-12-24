@@ -72,6 +72,10 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var reminders: [ThreadWireEntry.Reminder]?
     /// The entry whose questions these words answer (`QuestionReply`).
     public var answersQuestionsOf: Int?
+    /// His answer tapped in a notification, until Life has it: every attempt says on that notification how it went.
+    public var tapped: ThreadNotification.TappedAnswer?
+    /// Sent to Life as a notification's tap. Only the first reply to a question is one: Life refuses a later one.
+    var isFromNotification: Bool { tapped != nil && QuestionReply.parse(key)?.reply == 0 }
 }
 
 /// Ordered pieces of an in-flight streamed answer so visuals and trailing prose stay in their final positions.
@@ -368,6 +372,16 @@ public final class LifeThread {
 
     /// The newest ask on its way.
     @ObservationIgnored private var delivery: Task<Void, Never>?
+    /// Replaces the notification a tapped answer came from with where it stands. Set by the app.
+    @ObservationIgnored public var sayOfTappedAnswer:
+        (@MainActor (ThreadNotification.TappedAnswer, ThreadNotification.Standing) async -> Void)?
+    /// Who waits, on a tapped answer, for Life to have it or for the attempt to end.
+    @ObservationIgnored private var tappedWaits: [UUID: [CheckedContinuation<Void, Never>]] = [:]
+    /// The tap each ask carries for as long as this launch runs: an attempt already on its way took its row before the
+    /// tap, and one Life confirmed no longer keeps it.
+    @ObservationIgnored private var tapsAsked: [UUID: ThreadNotification.TappedAnswer] = [:]
+    /// The longest a tap waits: inside the background time iOS gives it.
+    @ObservationIgnored var tappedLimit: Duration = .seconds(20)
     /// His answers not sent yet, by entry then question: they go as one reply (`sendQuestionPicks`).
     private var questionPicks: [Int: [Int: String]] = [:]
     /// The answered or settled questions he opened again.
@@ -897,6 +911,16 @@ public final class LifeThread {
     public func adopt(_ page: [ThreadWireEntry]) {
         restoreIfNeeded()
         let read = page.filter { !deletedIDs.contains($0.id) }
+        // A read can tell first that Life has a tapped answer.
+        for at in pending.indices where !flying.contains(pending[at].id) {
+            guard let tap = pending[at].tapped,
+                read.contains(where: { Self.isSameAsk(pending[at], $0) && $0.error == nil })
+            else {
+                continue
+            }
+            pending[at].tapped = nil
+            Task { await sayOfTappedAnswer?(tap, .received) }
+        }
         // A refresh replaces the answer. Life's stored receipt wins; else carry this phone's across the same ask.
         var receipts: [String: MemoryReceipt] = [:]
         for item in wire { if let key = item.askKey, let receipt = item.memoryReceipt { receipts[key] = receipt } }
@@ -1349,7 +1373,7 @@ public final class LifeThread {
     @discardableResult public func ask(
         _ text: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false, matter: String? = nil,
         continues: Int? = nil, wakeStart: Date? = nil, speechStart: Date? = nil, closed: Bool = false,
-        at: Date? = nil, key: String? = nil
+        at: Date? = nil, key: String? = nil, tapped: ThreadNotification.TappedAnswer? = nil
     ) -> UUID? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !files.isEmpty else { return nil }
@@ -1361,7 +1385,7 @@ public final class LifeThread {
             files: files.isEmpty ? nil : files,
             key: key ?? UUID().uuidString, phase: .sending, tap: tap ? true : nil, matter: matter, continues: continues,
             wakeStart: wakeStart, speechStart: speechStart, closed: closed ? true : nil, screen: screen,
-            answersQuestionsOf: answered)
+            answersQuestionsOf: answered, tapped: tapped)
         promptSuggestion = nil
         if wakeStart == nil { askedKey = entry.key }
         pending.append(entry)
@@ -1566,6 +1590,11 @@ public final class LifeThread {
             let paired, PairingStamp(life: origin, client: client).matches(paired)
         else { return false }
         if case .reminder(let answer) = action { return await answerReminder(answer, paired: paired) }
+        // Queued before any read: the read's 10 s are background time the send needs.
+        if case .answer(let tap) = action {
+            await sendTapped(tap)
+            return true
+        }
         let read = try? await api.readLifeConversation(pushId: push, for: paired.target, timeout: 10)
         let entry = read?.matchedEntryId.flatMap { id in
             shown == nil || shown == id ? read?.entries.first(where: { $0.id == id }) : nil
@@ -1580,13 +1609,102 @@ public final class LifeThread {
         }
         guard let entry else { return false }
         switch action {
-        case .reply: return false  // Asked above.
+        case .reply, .answer: return false  // Asked above.
         case .stop:
             guard let key = entry.askKey, key.hasPrefix("entry_"),
                 entry.answeredAt == nil, entry.answer == nil, entry.error == nil
             else { return false }
             do { return try await api.stopNotifiedAsk(key: key, for: paired.target) } catch { return false }
         case .reminder: return false  // Answered above, with no read.
+        }
+    }
+
+    /// His answer tapped on a notification, as the first reply to that question: queued and on disk, then sent. Returns
+    /// once Life has it, or the attempt ended or took too long, with the notification saying which.
+    private func sendTapped(_ tap: ThreadNotification.TappedAnswer) async {
+        restoreIfNeeded()
+        // He answered again in Life since: the old notification's answer is no longer his.
+        guard !questionReplies(to: tap.holder).contains(where: { $0.reply > 0 }) else {
+            await sayOfTappedAnswer?(tap, .alreadyAnswered)
+            return
+        }
+        let key = QuestionReply.key(entry: tap.holder, reply: 0)
+        let pairing = currentPairing
+        let screen = MainSessionScreen(tab: "thread", title: tap.title)
+        // One he stopped, or that failed before Life had it, never stands in this tap's way (`questionReplies`).
+        pending.removeAll { $0.key == key && $0.entry == nil && ($0.phase == .stopped || $0.phase == .failed) }
+        let id: UUID
+        if let at = pending.firstIndex(where: { $0.key == key }) {
+            let row = pending[at]
+            guard row.words == tap.words else {
+                await sayOfTappedAnswer?(tap, .alreadyAnswered)
+                return
+            }
+            // Only an answer, or a call now hearing from Life, says it has the words: a row this phone left may have
+            // failed there since. Anything else asks again under the same key.
+            guard row.phase != .answered, !(flying.contains(row.id) && (live[row.id]?.lineCount ?? 0) > 0) else {
+                // Still running: if it fails, its notification must stop saying Life has the answer.
+                if row.phase != .answered { tapsAsked[row.id] = tap }
+                await sayOfTappedAnswer?(tap, .received)
+                return
+            }
+            if row.phase == .failed || row.phase == .stopped {
+                (pending[at].entry, pending[at].replyEntry, pending[at].memoryReceipt) = (nil, nil, nil)
+                (pending[at].why, pending[at].code) = (nil, nil)
+            }
+            if row.phase != .sending { pending[at].phase = .waiting }
+            pending[at].tapped = tap
+            id = row.id
+            save()
+        } else {
+            let record = wire.first { $0.askKey == key }
+            if let record, record.words != tap.words {
+                await sayOfTappedAnswer?(tap, .alreadyAnswered)
+                return
+            }
+            // A record that failed, or is not answered yet, is asked again: Life says how it went.
+            if let record, record.answer != nil, record.error == nil {
+                await sayOfTappedAnswer?(tap, .received)
+                return
+            }
+            guard let asked = ask(tap.words, screen: screen, key: key, tapped: tap) else { return }
+            id = asked
+        }
+        tapsAsked[id] = tap
+        let limit = Task { [weak self, tappedLimit] in
+            try? await Task.sleep(for: tappedLimit)
+            if !Task.isCancelled { self?.endTappedWaits(id) }
+        }
+        await withCheckedContinuation { (waiting: CheckedContinuation<Void, Never>) in
+            tappedWaits[id, default: []].append(waiting)
+            Task { await deliver(id, screen: screen, in: pairing) }
+        }
+        limit.cancel()
+        if pairing == currentPairing, pending.contains(where: { $0.id == id && $0.tapped != nil }) {
+            await sayOfTappedAnswer?(tap, .notSent)
+        }
+        await savesWritten()
+    }
+
+    private func endTappedWaits(_ id: UUID) {
+        tappedWaits.removeValue(forKey: id)?.forEach { $0.resume() }
+    }
+
+    /// Life has the ask: a tapped one says so, once.
+    private func confirmTapped(_ id: UUID) async {
+        guard let at = pending.firstIndex(where: { $0.id == id }), let tap = pending[at].tapped else { return }
+        pending[at].tapped = nil
+        save()
+        await sayOfTappedAnswer?(tap, .received)
+        endTappedWaits(id)
+    }
+
+    /// Whether this end of a call proves Life holds the words: an ask joined after it ended has no `received` line, only
+    /// its stored answer. An error reply ends the tap as failed instead.
+    private static func isHeld(_ result: Result<MainSessionResult, MCPError>) -> Bool {
+        switch result {
+        case .success(.reply), .success(.working): true
+        case .success(.error), .failure: false
         }
     }
 
@@ -1775,8 +1893,15 @@ public final class LifeThread {
     private func deliver(_ id: UUID, screen: MainSessionScreen, in pairing: (Int, Int), delay: Int = 1) async {
         guard pairing == currentPairing, let e = pending.first(where: { $0.id == id }),
             e.phase == .sending || e.phase == .waiting, flying.insert(id).inserted
-        else { return }
-        defer { flying.remove(id) }
+        else {
+            // An attempt already on its way ends the wait itself.
+            if !flying.contains(id) { endTappedWaits(id) }
+            return
+        }
+        defer {
+            flying.remove(id)
+            endTappedWaits(id)
+        }
         update(id) { $0.phase = .sending }
         if traces[e.key] == nil { traces[e.key] = AskTrace(began: now(), isRestored: true) }
         traces[e.key]?.tried()
@@ -1791,6 +1916,7 @@ public final class LifeThread {
             for await data in lines {
                 guard pairing == currentPairing, live[id] === answer else { break }
                 guard let line = MainSessionLine(data) else { continue }
+                if case .status(.received) = line { await confirmTapped(id) }
                 // Cold replay can send just the identity and the saved answer, without the original prefix.
                 if case let .thinking(entry?, replyEntry) = line {
                     update(id) { ($0.entry, $0.replyEntry) = (entry, replyEntry) }
@@ -1812,7 +1938,8 @@ public final class LifeThread {
                 .ask(
                     e.words, files: e.files ?? [], screen: e.screen ?? screen, tap: e.tap == true, wroteAt: e.at,
                     phoneChanges: sent, matter: e.matter, continues: e.continues, wakeStart: e.wakeStart,
-                    speechStart: e.speechStart, closed: e.closed == true),
+                    speechStart: e.speechStart, closed: e.closed == true,
+                    fromNotification: e.isFromNotification),
                 answerKey: e.key
             ) { feed.yield($0) }
             outcome = .success(MainSessionResult(text))
@@ -1824,6 +1951,7 @@ public final class LifeThread {
         // Another Life paired while this ask ran: apply zero acts, mutate nothing, and never overwrite the new cache.
         guard pairing == currentPairing, live[id] === answer else { return }
         let wasStopped = stopped.remove(id) != nil
+        var closedTap: ThreadNotification.TappedAnswer?
         switch outcome {
         case let .success(.reply(number, text, refs, reaction, acts)):
             // A follow-up answered on its own keeps its answer; one answered with the earlier ask shares that one.
@@ -1861,6 +1989,12 @@ public final class LifeThread {
             // ask follows that entry on every surface.
             pending.removeAll { $0.id == id }
             if let wake = e.wakeStart { heyLife.answering(entry: number, wakeStart: wake, localKey: e.key) }
+        case .success(.error(_, _, .questionClosed, _)) where e.isFromNotification:
+            // The one refusal that drops the ask: kept, the chat would show the question answered by words Life never
+            // took.
+            closedTap = e.tapped
+            endTrace(e.key, .failed, reason: .code(.questionClosed))
+            pending.removeAll { $0.id == id }
         case .success(.error(let what, let number, let code, let action)):
             update(id) {
                 ($0.phase, $0.why, $0.code, $0.entry, $0.failureAction) = (
@@ -1880,6 +2014,18 @@ public final class LifeThread {
         if !pending.contains(where: { $0.id == id && $0.phase == .sending }) { live[id] = nil }
         endTrace(ofDelivered: id, outcome)
         save()
+        if let closedTap {
+            await sayOfTappedAnswer?(closedTap, .closed)
+        } else if !wasStopped, let tap = tapsAsked[id] ?? e.tapped,
+            case .success(.error(_, _, let code, _)) = outcome, code != .agentServiceUnreachable
+        {
+            tapsAsked[id] = nil
+            update(id) { $0.tapped = nil }
+            save()
+            await sayOfTappedAnswer?(tap, .failed)
+        } else if Self.isHeld(outcome) {
+            await confirmTapped(id)
+        }
     }
 
     /// Ends the trace of an ask its call settled; one still sending or waiting goes on.
@@ -1983,6 +2129,11 @@ public final class LifeThread {
     private func update(_ id: UUID, _ change: (inout ThreadEntry) -> Void) {
         guard let at = pending.firstIndex(where: { $0.id == id }) else { return }
         change(&pending[at])
+        // He stopped it: its notification has nothing left to ask him to do.
+        if pending[at].phase == .stopped, let tap = pending[at].tapped {
+            pending[at].tapped = nil
+            Task { await sayOfTappedAnswer?(tap, .stopped) }
+        }
         // A tapped wake's words not on their way: every surface says what his row says, never Life answering.
         if let wake = pending[at].wakeStart {
             let row = pending[at]

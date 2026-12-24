@@ -41,7 +41,10 @@ import { tick } from "../agent-service-cycle";
 import { register } from "../assignments/assignment-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
-import { readUnsentThreadPushes } from "../store/thread-push-queue";
+import {
+  readOwedRemovals,
+  readUnsentThreadPushes,
+} from "../store/thread-push-queue";
 import { blankThreadEntries } from "../store/thread-writes";
 import {
   advance,
@@ -758,9 +761,76 @@ test("one whose ring he deleted ends once it stops mattering", () => {
   });
   expect(ringsIn(agentService, id, 5)).toBe(1);
   blankThreadEntries(db, [rings(db)[0]?.id ?? 0], [], clock().toISOString());
+  // Its notification goes by the reminder's own id, the one it rang under.
+  expect(readOwedRemovals(db).map((r) => r.pushId)).toContain(
+    reminderPushIdOf(id)
+  );
   ringsIn(agentService, id, 12);
   expect(reminderById(db, id)?.state).toBe("done");
 });
+
+/** Regression case `deleted-ring-took-the-next-one`: its rings share one push id, so a late removal took a newer ring. */
+test.each(["Apple refused the removal", "it rang in the same tick"])(
+  "a ring he deleted never takes the one that rang since: %s",
+  async (why) => {
+    const { agentService } = setup();
+    const { db } = agentService;
+    const { id } = change(db, {
+      action: "set",
+      said: "remind me to take the bread out in 5 minutes, again every 10",
+      ringAgainMinutes: 10,
+      title: "Take the bread out",
+      when: { inMinutes: 5 },
+    });
+    type Push = Parameters<typeof push.notifyPhone>[0];
+    const ring: Push = {
+      kind: "thread.answered",
+      pushId: reminderPushIdOf(id),
+    };
+    const removal: Push = {
+      kind: "requestsForOwner.removed",
+      removed: [reminderPushIdOf(id)],
+    };
+    const sent = async () => {
+      startThreadPushRetries(db);
+      await flush();
+      return pushes.mock.calls.splice(0).map(([p]) => p);
+    };
+    const deleteRing = () =>
+      blankThreadEntries(
+        db,
+        rings(db).map((r) => r.id),
+        [],
+        clock().toISOString()
+      );
+    advance(5 * MIN);
+    ringDueReminders(agentService);
+    await flush();
+    expect(await sent()).toEqual([ring]);
+
+    const isRefused = why === "Apple refused the removal";
+    if (isRefused) {
+      deleteRing();
+      pushes.mockResolvedValue(false);
+    }
+    expect(await sent()).toEqual(isRefused ? [removal] : []);
+    pushes.mockResolvedValue(true);
+    advance(10 * MIN);
+    if (!isRefused) {
+      deleteRing();
+    }
+    ringDueReminders(agentService);
+    await flush();
+    expect(rings(db)).toHaveLength(1);
+    expect(await sent()).toEqual([ring]);
+    advance(MIN);
+    expect(await sent()).toEqual([]);
+
+    // Deleted too, the new one goes.
+    deleteRing();
+    expect(await sent()).toEqual([removal]);
+  }
+);
 
 /** Regression case `reminder-retimed-keeps-his-done`: moving one he had done made it wait for him again. */
 test("moved to another time, one he had done stays done until its next ring", () => {
@@ -1506,7 +1576,12 @@ test("once an answer, a change or a deletion stands, the silent push has every i
     { ...request, confirm: "confirm" in preview ? preview.confirm : "" },
     deletionThreadReads
   );
-  expect(await toldBy(() => ringDueReminders({ db }))).toEqual([removal]);
+  expect(
+    await toldBy(() => {
+      ringDueReminders({ db });
+      startThreadPushRetries(db);
+    })
+  ).toEqual([removal]);
   db.close();
 });
 

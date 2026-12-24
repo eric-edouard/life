@@ -4,11 +4,12 @@ import { eventRefOf } from "../../agent-service-reads/agent-service-read";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import {
   discreetCursorOf,
+  reminderPushIdOf,
   skipCursorOf,
 } from "../../agent-service-reads/reminder-reads";
 import type { Reminder } from "../../agent-service-reads/reminder-reads";
 import { runWrite, saveCursor, writing } from "./agent-service-writes";
-import { oweThreadPush } from "./thread-push-queue";
+import { dropOwedRemoval, oweThreadPush } from "./thread-push-queue";
 
 // The store's writes of his reminders. Each ring is one transaction: its entry, the replaced one gone, the reminder moved
 // on, and its push owed, so a crash never rings twice nor loses a ring.
@@ -203,6 +204,8 @@ export const ringReminder = (
       ring: r.ring + 1,
     });
     if (!isQuiet) {
+      // Its rings share one push id: a removal still owed for one he deleted would take this one.
+      dropOwedRemoval(db, reminderPushIdOf(r.id));
       oweThreadPush(db, "thread.answered", entry, now);
     }
     return entry;
