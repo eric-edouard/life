@@ -157,7 +157,11 @@ public enum ScreenDeadline {
                 }
             }
             let timer = Task {
-                try? await Task.sleep(for: .seconds(seconds))
+                do {
+                    try await Task.sleep(for: .seconds(seconds))
+                } catch {
+                    return
+                }
                 work.cancel()
                 finish(.success(nil))
             }
