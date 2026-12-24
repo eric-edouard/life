@@ -167,6 +167,7 @@ export function deliverHandedWork(
         refs,
         text,
         ...(isFailure && { isFailure: true as const }),
+        ...(isQuiet && { isQuiet: true as const }),
       };
       cards.add(id);
       saveRecord(db, { ...row, record: { ...row.record, card } });

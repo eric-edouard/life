@@ -137,6 +137,7 @@ export function settleCardResults(
         deliverHandedWork(db, first.assignment, {
           asks: results.map((r) => r.row.record.ask),
           isFailure: first.card.isFailure === true,
+          isQuiet: first.card.isQuiet === true,
           // The card that was to tell him can't any more.
           openCards: "ignored",
           refs: first.card.refs,

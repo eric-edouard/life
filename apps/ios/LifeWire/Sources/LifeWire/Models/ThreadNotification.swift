@@ -98,8 +98,9 @@ public struct ThreadNotification: Sendable, Equatable {
             return (failedTitle, whole)
         }
         let first = String(whole[..<stop.lowerBound])
-        guard first.count <= titleLimit else { return (failedTitle, whole) }
-        return (first, String(whole[stop.upperBound...]))
+        let rest = whole[stop.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !first.isEmpty, first.count <= titleLimit, !rest.isEmpty else { return (failedTitle, whole) }
+        return (first, rest)
     }
 
     /// The category an answered or failed push shows under, whatever becomes of its read: the receipt it takes the place

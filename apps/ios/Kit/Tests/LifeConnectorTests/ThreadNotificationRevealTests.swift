@@ -187,6 +187,12 @@ private func threadNotificationRead(answer: String = "null", error: String = "nu
                 error: #""Life didn’t recognize your voice. Say “Hey Life” to try again.""#)))
     #expect(refused.title == "Life didn’t recognize your voice")
     #expect(refused.body == "Say “Hey Life” to try again.")
+
+    // Nothing before the stop is no title.
+    let bare: ThreadNotification = try #require(
+        ThreadNotification.of(kind: "thread.failed", read: try threadNotificationRead(error: #"". Try again.""#)))
+    #expect(bare.title == "Life couldn’t finish this")
+    #expect(bare.body == ". Try again.")
 }
 
 @Test internal func notificationWordingFollowsResolvedStateAndPairing() throws {
