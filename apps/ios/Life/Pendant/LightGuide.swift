@@ -258,9 +258,9 @@ struct LightPicture: View {
                 Circle().fill(Palette.tint)
                 if let lit { LightDot(color: lit.colour.led, intensity: lit.level) }
             }
-            .frame(width: 10, height: 10)
+            .frame(width: Metrics.Settings.lampDot, height: Metrics.Settings.lampDot)
         }
-        .frame(width: 30, height: 30)
+        .frame(width: Metrics.Settings.lampPlate, height: Metrics.Settings.lampPlate)
         .accessibilityHidden(true)
     }
 }

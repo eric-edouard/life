@@ -87,7 +87,7 @@ private struct ChatFilterCard: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 FlowLayout(spacing: Metrics.Spacing.xs) {
                     ForEach(Array(chips.enumerated()), id: \.offset) { _, name in
-                        Text(name).font(.line).strikethrough(isOn && names?.isEmpty == false).lineLimit(1)
+                        Text(name).font(.line).strikethrough(isOn && names?.isEmpty == false)
                             .foregroundStyle(Palette.muted)
                             .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.xs)
                             .background(Palette.tint, in: .capsule)

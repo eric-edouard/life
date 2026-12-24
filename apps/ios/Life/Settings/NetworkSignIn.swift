@@ -155,7 +155,7 @@ private struct NetworkSignInLook: View {
         switch stage.content {
         case .code(let code):
             Text(code).font(.settingsState).foregroundStyle(Palette.fg)
-                .lineLimit(1).minimumScaleFactor(0.5).textSelection(.enabled)
+                .multilineTextAlignment(.center).textSelection(.enabled)
                 .accessibilityLabel(code.map(String.init).joined(separator: " "))
         case .qrCode(let data):
             QRImage(text: data).frame(width: Metrics.payCode, height: Metrics.payCode)

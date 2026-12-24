@@ -110,7 +110,10 @@ private struct PhonePermissionsView: View {
     }
 
     private func ask(_ permission: PhonePermission) {
-        if permission == .focus { return askFocus() }
+        if permission == .focus {
+            askFocus()
+            return
+        }
         guard let kind = PermissionsStore.kind(permission) else { return }
         Task {
             await permissions.ask(kind)

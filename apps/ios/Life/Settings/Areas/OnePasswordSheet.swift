@@ -65,7 +65,7 @@ struct OnePasswordSheet: View {
             return
         }
         (token, isChecking, failure) = ("", true, nil)
-        Task {
+        Task<Void, Never> {
             await write { try await life.connectOnePassword(token: sent) }
             isChecking = false
         }
@@ -80,7 +80,7 @@ struct OnePasswordSheet: View {
                     action: "Disconnect", isDestructive: true
                 ) {
                     (hasToken, isDisconnecting, failure) = (false, true, nil)
-                    Task {
+                    Task<Void, Never> {
                         await write { try await life.disconnectOnePassword() }
                         isDisconnecting = false
                     }
@@ -151,7 +151,7 @@ struct OnePasswordLook: View {
                 .padding(.horizontal, Metrics.Spacing.l)
                 .frame(minHeight: Metrics.askDisc)
                 .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block))
-                .contentShape(.rect).onTapGesture { isTyping = true }
+                .contentShape(.rect).simultaneousGesture(TapGesture().onEnded { isTyping = true })
                 .accessibilityIdentifier(AID.vaultToken)
         }
     }

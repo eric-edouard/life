@@ -134,7 +134,7 @@ private struct DiagnosticsLinkLine: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        line.frame(width: Metrics.Settings.chainLink, height: 4)
+        line.frame(width: Metrics.Settings.chainLink, height: Metrics.Spacing.xs)
             .phaseAnimator(isChecking && !reduceMotion ? [1, 0.2] : [1]) { line, level in
                 line.opacity(level)
             } animation: { _ in

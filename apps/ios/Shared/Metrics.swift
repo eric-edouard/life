@@ -217,6 +217,9 @@ public enum Metrics {
 
     /// Settings' pages and what they draw.
     public enum Settings {
+        /// A pendant light as a picture: the light, in its sunken faceplate.
+        public static let lampDot: CGFloat = 10
+        public static let lampPlate: CGFloat = 30
         /// A part of the computer drawn over its percent (`ComputerLoadParts`), its drawing this high.
         public static let loadPart: CGFloat = 72
         /// The one choice inside its glass track.
