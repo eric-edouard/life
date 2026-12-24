@@ -14,6 +14,7 @@ import com.ericedouard.life.connector.ThreadFile
  */
 class ComposerStore<Attachment> {
     private val slots = mutableMapOf<ChatPageTarget, Slot<Attachment>>()
+    private val networkStates = mutableMapOf<ChatPageTarget, ComposerNetworkState>()
 
     /** One chat's composer. */
     data class Slot<Attachment>(
@@ -116,11 +117,18 @@ class ComposerStore<Attachment> {
         if (value.isEmpty) slots.remove(chat) else slots[chat] = value
     }
 
+    fun network(chat: ChatPageTarget): ComposerNetworkState = networkStates[chat] ?: ComposerNetworkState()
+
+    fun setNetwork(chat: ChatPageTarget, state: ComposerNetworkState) {
+        if (state == ComposerNetworkState()) networkStates.remove(chat) else networkStates[chat] = state
+    }
+
     val chats: Set<ChatPageTarget> get() = slots.keys.toSet()
 
-    /** Another Life, or none: drops every in-memory composer slot. */
+    /** Another Life, or none: drops every in-memory composer slot and network lock. */
     fun startOver() {
         slots.clear()
+        networkStates.clear()
     }
 }
 

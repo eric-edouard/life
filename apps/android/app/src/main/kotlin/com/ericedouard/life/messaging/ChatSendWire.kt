@@ -64,11 +64,12 @@ sealed interface ComposerTarget {
     data class EditMessage(val message: MessageRef, val chat: ChatRef) : ComposerTarget
 }
 
-/** A Send returned to the composer: bubbles as composed, uploaded files, and its reply/edit target (never `seenUpTo`). */
+/** A Send returned to the composer: bubbles as composed, uploaded files, its reply/edit target, and original destination chat (never `seenUpTo`). */
 data class ReturnedSend(
     val bubbles: List<ComposerBubble>,
     val files: List<ThreadFile> = emptyList(),
     val target: ComposerTarget? = null,
+    val chat: ChatRef? = null,
 )
 
 /** One bubble being composed: the owner's words and (in a translated chat) what goes in the chat's language. */
@@ -162,6 +163,7 @@ data class OwnerComposedMessage(
             files = draft.files.orEmpty().map { ThreadFile(id = it.upload, name = it.name, type = it.type) },
             target = editedMessage?.let { ComposerTarget.EditMessage(it, chat) }
                 ?: draft.onMessage?.let { ComposerTarget.Reply(MessageRef(source = draft.channel, id = it)) },
+            chat = chat,
         )
 
     /** The `typed` object sent to `submit_request_for_owner` (omits `composed` and empty/null optional fields). */

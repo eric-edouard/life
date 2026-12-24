@@ -174,6 +174,12 @@ data class ChatPageDraft(
 
     /** The app link for a specific chat ref on a merged or single page. */
     fun openFor(chatRef: String): ChatOpen? = merged?.firstOrNull { it.ref == chatRef }?.open ?: open
+
+    /** Owner's per-network signal switches (`readReceipts`, `typing`) for `chatRef`. */
+    fun signalsFor(chatRef: String): Receipts? = merged?.firstOrNull { it.ref == chatRef }?.signals ?: signals
+
+    /** Whether `chatRef` itself accepts signals (`readReceipts`, `typing`). */
+    fun takesFor(chatRef: String): Receipts? = merged?.firstOrNull { it.ref == chatRef }?.takes ?: takes
 }
 
 /** The network a `chat:` ref names. */
