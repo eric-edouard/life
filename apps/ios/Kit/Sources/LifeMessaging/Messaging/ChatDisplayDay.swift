@@ -8,7 +8,7 @@ public struct ChatDisplayDay: Identifiable {
     public var id: Date { day }
 }
 
-public struct ChatDisplayItem: Identifiable {
+public struct ChatDisplayItem: Identifiable, Equatable, Sendable {
     public let message: ChatMessage
     public let look: ChatMessage.Look
     public let place: ChatRuns.Place

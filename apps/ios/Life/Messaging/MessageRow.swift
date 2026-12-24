@@ -34,6 +34,7 @@ struct MessageRow: View {
     let item: ChatPage.Item
     let chat: ChatPageChat
     let isGroup: Bool
+    var pageView: () -> UIView? = { nil }
     let jump: (MessageRef, ChatRef) -> Void
     /// Lifts this message into the page's `MessageFocus`; nil puts it back.
     let focus: (FocusedMessage?) -> Void
@@ -162,11 +163,7 @@ struct MessageRow: View {
     /// The message as drawn, its long press lifting it into the page's `MessageFocus`; hidden in place while lifted.
     private var shown: some View {
         drawn
-            .onGeometryChange(for: CGRect.self) {
-                $0.frame(in: .named(ChatPage.space))
-            } action: {
-                drawnAt.frame = $0
-            }
+            .background { UIViewRefAnchor { drawnAt.view = $0 } }
             .opacity(isFocused ? 0 : 1)
             .swipeToReply(canReply ? { reply() } : nil)
             .contentShape(.rect)
@@ -466,7 +463,7 @@ struct MessageRow: View {
             acts.append(.init(title: open.label, mark: .open) { ChatOpenLink.follow(open, toasts: toasts) })
         }
         return FocusedMessage(
-            id: message.id, frame: drawnAt.frame, isMine: isMine, when: when,
+            id: message.id, frame: drawnAt.frame(in: pageView()), isMine: isMine, when: when,
             acts: acts,
             bubble: AnyView(drawn), bar: AnyView(bar))
     }
@@ -668,8 +665,13 @@ struct MessageRow: View {
     }
 }
 
-/// Where a message is drawn in its page, kept outside SwiftUI's state: it changes on every scroll frame, and only the
-/// long press reads it.
+/// Where a message is drawn in its page, computed lazily on long press from its mounted `UIView` so scrolling incurs
+/// zero per-frame geometry callbacks.
 @MainActor private final class DrawnAt {
-    var frame = CGRect.zero
+    weak var view: UIView?
+
+    func frame(in container: UIView?) -> CGRect {
+        guard let view else { return .zero }
+        return view.convert(view.bounds, to: container)
+    }
 }

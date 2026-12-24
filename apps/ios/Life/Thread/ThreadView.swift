@@ -14,11 +14,6 @@ struct ThreadView: View {
     @Binding var isInterviewShown: Bool
     @State private var position = ScrollPosition(idType: UUID.self)
     @State private var scrollState = ThreadScrollState()
-    /// Whole screens of turns drawn above the ones he sees.
-    @State private var screensAbove = 0
-    @State private var phase = ScrollPhase.idle
-    /// His finger moved the thread since the last jump: after one, `isPositionedByUser` stays false under his flings.
-    @State private var isPlacedByHim = false
     @State private var place = ThreadPlace()
     nonisolated private static let space = "thread"
     @State private var sentBubbleID: UUID?
@@ -101,7 +96,7 @@ struct ThreadView: View {
         let by = min(bottom - place.top - viewportHeight, top - place.top)
         guard viewportHeight > 0, by > 0 else { return }
         let target = place.top + by
-        isPlacedByHim = false
+        place.isPlacedByHim = false
         Motion.animate { position.scrollTo(y: target) }
     }
 
@@ -422,10 +417,10 @@ struct ThreadView: View {
     /// drawn above would push the turn it took him to off the screen. Those already read come first, then a page from his
     /// computer.
     private func showEarlierIfNeeded(_ lines: [ThreadTimeline.Line], before first: Int) {
-        guard viewportHeight > 0, phase == .idle || phase == .decelerating, !thread.isLoadingEarlier,
-            scrollState.anchorsBottomOnSizeChanges || isPlacedByHim || position.isPositionedByUser
+        guard viewportHeight > 0, place.phase == .idle || place.phase == .decelerating, !thread.isLoadingEarlier,
+            scrollState.anchorsBottomOnSizeChanges || place.isPlacedByHim || position.isPositionedByUser
         else { return }
-        guard screensAbove < (phase == .idle ? Self.screensReady : Self.screensMoving) else { return }
+        guard place.screensAbove < (place.phase == .idle ? Self.screensReady : Self.screensMoving) else { return }
         if first > 0 {
             firstDrawnTurn = lines[max(0, first - Self.drawnTurns)].turnID
         } else if scrollState.hasUserScrolled, thread.hasEarlier {
@@ -483,7 +478,7 @@ struct ThreadView: View {
                         guard case .turn = item else { return }
                         place.laidOut(
                             item.turnID, at: frame,
-                            holds: !scrollState.anchorsBottomOnSizeChanges && phase != .animating)
+                            holds: !scrollState.anchorsBottomOnSizeChanges && place.phase != .animating)
                     }
                 }
                 if !lines.isEmpty, asksInterview(isThreadEmpty: false) { interview }
@@ -552,9 +547,9 @@ struct ThreadView: View {
                 isScrolledFarUp: scrolledFarUp
             )
         } action: { before, metrics in
-            screensAbove = metrics.screensAbove
-            viewportHeight = metrics.viewportHeight
-            thread.isAtBottom = metrics.isAtBottom
+            place.screensAbove = metrics.screensAbove
+            if viewportHeight != metrics.viewportHeight { viewportHeight = metrics.viewportHeight }
+            if thread.isAtBottom != metrics.isAtBottom { thread.isAtBottom = metrics.isAtBottom }
             if thread.replyTarget?.question != nil, metrics.viewportHeight < before.viewportHeight {
                 keepAboveField(place.question)
             }
@@ -562,14 +557,17 @@ struct ThreadView: View {
                 thread.showsScrollToBottom = metrics.isScrolledFarUp
             }
             scrollState.applyGeometry(
-                isAtBottom: metrics.isAtBottom, isHisScroll: phase == .interacting || phase == .decelerating)
-            thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
+                isAtBottom: metrics.isAtBottom, isHisScroll: place.phase == .interacting || place.phase == .decelerating
+            )
+            if thread.keepsBottomOnGrowth != scrollState.anchorsBottomOnSizeChanges {
+                thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
+            }
             showEarlierIfNeeded(lines, before: first)
         }
         .onScrollPhaseChange { _, phase in
-            self.phase = phase
+            place.phase = phase
             if phase == .interacting {
-                isPlacedByHim = true
+                place.isPlacedByHim = true
                 scrollState.beginUserDrag()
                 thread.scroll.dragged()
             } else {
@@ -578,14 +576,16 @@ struct ThreadView: View {
                     // Back at the bottom from far up: the older turns he scrolled through leave the memory. Near it, turns
                     // stay as they are, with their open folds and what plays in them.
                     if scrollState.anchorsBottomOnSizeChanges, scrollState.isAtBottom,
-                        lines.count - first > 4 * Self.drawnTurns, screensAbove >= 2 * Self.screensReady
+                        lines.count - first > 4 * Self.drawnTurns, place.screensAbove >= 2 * Self.screensReady
                     {
                         firstDrawnTurn = lines.suffix(Self.drawnTurns).first?.turnID
                     }
                 }
                 showEarlierIfNeeded(lines, before: first)
             }
-            thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
+            if thread.keepsBottomOnGrowth != scrollState.anchorsBottomOnSizeChanges {
+                thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
+            }
         }
         .onChange(of: lines.isEmpty ? nil : lines[first].turnID, initial: true) {
             firstDrawnTurn = $1
@@ -604,7 +604,7 @@ struct ThreadView: View {
         .onChange(of: thread.asksSent) { door?.interviewAsks = 0 }
         .onChange(of: thread.scroll.jump, initial: true) { _, jump in
             guard let jump else { return }
-            isPlacedByHim = false
+            place.isPlacedByHim = false
             if jump.target == .bottom || jump.target == .firstMessage {
                 // A pinned turn gives up its room with the scroll, not in one cut.
                 Motion.animate(Motion.standard) { scrollState.applyJump(jump.target) }

@@ -81,6 +81,7 @@ struct ChatRowCell: View {
             typing: typing, draft: row.draft?.preview, isPinned: marks.pinned != nil, isMuted: list.isMuted(row),
             failure: failure, members: row.members
         )
+        .equatable()
     }
 
     private static func isRead(_ act: ChatRowActs.Act) -> Bool { act == .tap(.read) || act == .tap(.unread) }

@@ -5,14 +5,30 @@ import UIKit
 
 /// Holds a chat's place as older messages go in above what he reads, or when media, keyboard, or merged arrivals
 /// change heights above a manual reading position: nothing on screen moves and a fling keeps its speed.
+/// Non-rendered scroll tracking (`phase`, `hasScrolled`, `isNearTop`) lives here so scroll transitions never
+/// re-evaluate `ChatPage.body`.
 @MainActor final class ScrollPlace {
     /// The coordinate space its frames are in, the chat's content.
     nonisolated static let content = "chatContent"
     weak var scroll: UIScrollView?
+    /// Backing UIView of `ChatPage`'s coordinate space, used lazily on long-press instead of per-frame geometry reads.
+    weak var pageView: UIView?
     /// Each drawn message's frame in the content, as last laid out.
     var frames: [MessageRef: CGRect] = [:]
     /// Topmost visible message held while reading above the foot (media load, keyboard change, incoming messages).
     var readingAnchor: ChatScrollAnchor.Anchor?
+    /// How the page moves now (non-observed: never drives view construction).
+    var phase = ScrollPhase.idle
+    /// He scrolled since the page opened: before that no earlier page is read.
+    var hasScrolled = false
+    /// Within a screen of the oldest message held: the page before it is due.
+    var isNearTop = false
+    /// Set right after `readEarlier()` prepends messages, cleared as soon as the anchor lays out at its new Y.
+    /// Blocks cascading earlier-page fetches until `contentOffset.y` has actually shifted down.
+    private var pendingPrepend: (id: MessageRef, oldMinY: CGFloat)?
+
+    var isWaitingForPrependLayout: Bool { pendingPrepend != nil }
+
     private var visibleTop: Double? {
         guard let scroll else { return nil }
         return Double(scroll.contentOffset.y + scroll.adjustedContentInset.top)
@@ -21,9 +37,10 @@ import UIKit
     /// Captures the topmost visible message among `validIDs` for manual reading preservation.
     func captureAnchor(validIDs: Set<MessageRef>) {
         guard let top = visibleTop else { return }
-        let items = frames.compactMap { id, rect -> (id: MessageRef, minY: Double, maxY: Double)? in
-            guard validIDs.contains(id) else { return nil }
-            return (id, Double(rect.minY), Double(rect.maxY))
+        var items: [(id: MessageRef, minY: Double, maxY: Double)] = []
+        items.reserveCapacity(frames.count)
+        for (id, rect) in frames where validIDs.contains(id) {
+            items.append((id, Double(rect.minY), Double(rect.maxY)))
         }
         readingAnchor = ChatScrollAnchor.capture(frames: items, visibleTop: top)
     }
@@ -31,11 +48,36 @@ import UIKit
     /// Clears held anchors when returning to the bottom or replacing the list.
     func clearAnchors() {
         readingAnchor = nil
+        pendingPrepend = nil
+    }
+
+    /// Called when a message row lays out in `ScrollPlace.content`. Compensates prepends immediately (even while
+    /// decelerating so a fling keeps its velocity and never teleports into newly loaded history), and preserves the
+    /// idle reading anchor across keyboard/media/arrival shifts.
+    func laidOut(_ id: MessageRef, at frame: CGRect, holds: Bool, validIDs: Set<MessageRef>) {
+        frames[id] = frame
+        if let pending = pendingPrepend, pending.id == id {
+            pendingPrepend = nil
+            if holds, let scroll {
+                let moved = frame.minY - pending.oldMinY
+                if abs(moved) > 0.5 {
+                    let highest = min(scroll.contentOffset.y, -scroll.adjustedContentInset.top)
+                    scroll.contentOffset.y = max(highest, scroll.contentOffset.y + moved)
+                }
+                if phase == .idle {
+                    captureAnchor(validIDs: validIDs)
+                }
+            }
+            return
+        }
+        if holds, phase == .idle, readingAnchor?.id == id {
+            restoreAnchorIfNeeded(validIDs: validIDs)
+        }
     }
 
     /// Compensates `contentOffset.y` so the anchored message stays at the same Y in the viewport after layout changes.
     func restoreAnchorIfNeeded(validIDs: Set<MessageRef>) {
-        guard let scroll, let top = visibleTop else { return }
+        guard pendingPrepend == nil, let scroll, let top = visibleTop else { return }
         guard let anchor = readingAnchor else { return }
         guard validIDs.contains(anchor.id) else {
             captureAnchor(validIDs: validIDs)
@@ -67,18 +109,39 @@ import UIKit
 
     /// `change` puts older messages in above; `order`: every message held, asked again once it has.
     func keep(through change: () async -> Void, order: () -> [MessageRef]) async {
+        guard pendingPrepend == nil else { return }
         let before = order()
         await change()
-        guard let scroll, order().first != before.first else { return }
-        // The finger or a fling can move while history loads. Use the viewport at commit time.
+        guard scroll != nil, order().first != before.first else { return }
+        // The finger or a fling can move while history loads. Capture the topmost pre-insertion message at commit time;
+        // `laidOut` shifts `contentOffset.y` by its exact Y delta in the same SwiftUI layout commit.
         captureAnchor(validIDs: Set(before))
-        guard let anchor = readingAnchor else { return }
-        // Never undo the estimated height adjustment with the pre-insertion frame.
-        frames[anchor.id] = nil
-        let height = scroll.contentSize.height
-        scroll.window?.layoutIfNeeded()
-        if frames[anchor.id] == nil {
-            scroll.contentOffset.y += max(0, scroll.contentSize.height - height)
+        guard let anchor = readingAnchor, let beforeRect = frames[anchor.id] else { return }
+        pendingPrepend = (anchor.id, beforeRect.minY)
+    }
+}
+
+/// Captures a `UIView` reference once on mount without triggering any SwiftUI updates during scroll.
+struct UIViewRefAnchor: UIViewRepresentable {
+    let capture: @MainActor (UIView?) -> Void
+
+    func makeUIView(context: Context) -> AnchorView { AnchorView(capture: capture) }
+    func updateUIView(_ view: AnchorView, context: Context) { view.capture = capture }
+
+    final class AnchorView: UIView {
+        var capture: @MainActor (UIView?) -> Void
+
+        init(capture: @escaping @MainActor (UIView?) -> Void) {
+            self.capture = capture
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError("made in code") }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            capture(window == nil ? nil : self)
         }
     }
 }

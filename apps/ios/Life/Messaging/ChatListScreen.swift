@@ -16,15 +16,20 @@ struct ChatListScreen: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
     @Environment(PartyBook.self) private var parties
-    /// Scrolled past its top: a filter picked down there starts its chats from their first.
-    @State private var isScrolled = false
+    /// Scrolled past its top: a filter picked down there starts its chats from their first. Held outside SwiftUI state
+    /// so crossing the threshold while scrolling never invalidates the list body.
+    @State private var scrollState = ScrollFlag()
+
+    @MainActor private final class ScrollFlag {
+        var isScrolled = false
+    }
 
     private var held: ChatList? { list.read.value }
 
     var body: some View {
         ScrollViewReader { reader in
             rows.onChange(of: list.sources) {
-                guard isScrolled, let first = list.rows.first else { return }
+                guard scrollState.isScrolled, let first = list.rows.first else { return }
                 Motion.animate(Motion.standard) { reader.scrollTo(first.target, anchor: .top) }
             }
         }
@@ -48,7 +53,7 @@ struct ChatListScreen: View {
         .onScrollGeometryChange(for: Bool.self) { scroll in
             scroll.contentOffset.y + scroll.contentInsets.top > Metrics.tapTarget
         } action: { _, isPast in
-            isScrolled = isPast
+            scrollState.isScrolled = isPast
         }
         .motion(Motion.standard, value: life.isOutOfReach)
         // Chats a filter, a mode or a new message moves slide or fade, each one the same row throughout.

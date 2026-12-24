@@ -10,7 +10,7 @@ import UIKit
 /// three ways, together: the name in semibold, the time and the count in `unread` ink (never `ai`: on the list only his
 /// draft is indigo). A muted chat's count is grey and its name carries the muted mark. A mark he tapped that Life
 /// refused takes the second line, in `flag`.
-struct ChatListRow: View {
+struct ChatListRow: View, Equatable {
 
     let avatar: ChatFace
     /// The row's networks, newest first (a merged row's four marks at most).
