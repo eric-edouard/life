@@ -1,5 +1,7 @@
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { filesIn, readJson } from "../../core/files";
 import {
   MAY_KEEP,
@@ -72,7 +74,7 @@ export const situationPartsNow = (
   return live ? partsCitingOnly(stored.parts, live) : stored.parts;
 };
 
-export const SITUATION_PROMPT = "memory-situation.v6";
+export const SITUATION_PROMPT = "memory-situation.v7";
 export const PROJECT_SITUATION_PROMPT = "memory-project-situation.v3";
 
 /** A project's situation parts a reader may show: those resting only on `held`, the steps of the matters under it now (`projectStepRefsOf`). */
@@ -158,19 +160,31 @@ function wordsByRefOf(input: unknown, shown: ReadonlySet<string>) {
   return { free, owned };
 }
 
+const Kept = z.object({ keep: z.number().int() });
+const Parts = z.object({ parts: z.array(z.unknown()) });
+
+/** A reply with each `{"keep": n}` replaced by the n-th part of `last`, once; a number `last` doesn't hold loses that part alone. */
+const withKept = (reply: unknown, last: readonly SituationPart[]) => {
+  const list = Parts.safeParse(reply).data?.parts ?? [];
+  const taken = new Set<number>();
+  return {
+    parts: list.flatMap((raw) => {
+      const kept = Kept.safeParse(raw);
+      if (!kept.success) {
+        return [raw];
+      }
+      const { keep } = kept.data;
+      const part = taken.has(keep) ? undefined : last[keep - 1];
+      taken.add(keep);
+      return part ? [part] : [];
+    }),
+  };
+};
+
 /**
- * The reply's parts that hold only what the call was shown: every cite and `life:` link among `shown`, every quote found
- * word for word in `input`, every long number (three digits or more: an amount, a year, a reference) found in the words
- * of what the part cites or links, or in the input's words no one holds (prompts audit R2; a part with no cite: the
- * whole input), so a figure resting on the wrong cites goes (obs_e86284b772a5), and nothing a reading may not hold
- * (`NOT_ALLOWED`). A reply with no such part is a failed call: it throws, so the last situation stays and the next night
- * retries.
+ * Whether a part holds only what the call was shown (`situationPartsOf`'s test, one part at a time).
  */
-export function situationPartsOf(
-  reply: unknown,
-  shown: ReadonlySet<string>,
-  input: unknown
-) {
+export function isHeldBy(shown: ReadonlySet<string>, input: unknown) {
   const lines = stringsOf(input);
   const { free, owned } = wordsByRefOf(input, shown);
   const backing = (p: SituationPart) => {
@@ -179,14 +193,34 @@ export function situationPartsOf(
       ? lines
       : [...free, ...refs.flatMap((r) => owned.get(r) ?? [])];
   };
-  const parts = replyLines(reply, SituationPart, "parts").filter(
-    (p) =>
-      p.cites.every((c) => shown.has(c)) &&
-      [...lifeRefsOf(p.markdown)].every((r) => shown.has(r)) &&
-      !NOT_ALLOWED.test(p.markdown) &&
-      quotesOf(p.markdown).every((q) => locate(q, lines) !== null) &&
-      unsupportedNumbersOf([p.markdown], [], backing(p)).length === 0
-  );
+  return (p: SituationPart) =>
+    p.cites.every((c) => shown.has(c)) &&
+    [...lifeRefsOf(p.markdown)].every((r) => shown.has(r)) &&
+    !NOT_ALLOWED.test(p.markdown) &&
+    quotesOf(p.markdown).every((q) => locate(q, lines) !== null) &&
+    unsupportedNumbersOf([p.markdown], [], backing(p)).length === 0;
+}
+
+/**
+ * The reply's parts that hold only what the call was shown: every cite and `life:` link among `shown`, every quote found
+ * word for word in `input`, every long number (three digits or more: an amount, a year, a reference) found in the words
+ * of what the part cites or links, or in the input's words no one holds (prompts audit R2; a part with no cite: the
+ * whole input), so a figure resting on the wrong cites goes (obs_e86284b772a5), and nothing a reading may not hold
+ * (`NOT_ALLOWED`). A reply with no such part is a failed call: it throws, so the last situation stays and the next night
+ * retries. A part kept from `last` comes back word for word and is checked like a new one: `input` holds no `last`, so
+ * it backs nothing.
+ */
+export function situationPartsOf(
+  reply: unknown,
+  shown: ReadonlySet<string>,
+  input: unknown,
+  last: readonly SituationPart[] = []
+) {
+  const parts = replyLines(
+    withKept(reply, last),
+    SituationPart,
+    "parts"
+  ).filter(isHeldBy(shown, input));
   if (parts.length === 0) {
     throw new Error("no part rests only on what the call was shown");
   }

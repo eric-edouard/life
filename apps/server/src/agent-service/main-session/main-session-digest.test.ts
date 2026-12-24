@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, expect, it } from "bun:test";
 
+import { digest } from "../../core/hash";
 import { setSettings } from "../../core/settings";
 import type { RunEnd } from "../runtimes/contract";
 import type { RunningMatter } from "../store/agent-service-writes";
@@ -27,6 +28,14 @@ beforeEach(() => {
 afterAll(() => setSettings({ agentService: null }));
 
 const ENDED: RunEnd = { ok: true };
+/** A page of `words`, a line a paragraph, as the gateway gives it. */
+const pageOf = (words: string) => ({
+  built: "2026-10-12 18:30",
+  lines: words
+    .split("\n")
+    .filter(Boolean)
+    .map((text) => ({ id: digest("sha256", text, 8), text })),
+});
 /** One message of session `session` over `rows`: what it was told, its run ended as given. */
 const told = async (
   session: string | null,
@@ -42,8 +51,7 @@ const told = async (
   const digest = await mainSessionDigest(
     {
       db: t.agentService.db,
-      ownerSituation: () =>
-        Promise.resolve({ built: "2026-10-12 18:30", text: page }),
+      ownerSituation: () => Promise.resolve(pageOf(page)),
       runningMatters: () => Promise.resolve({ matters: rows }),
     },
     session
@@ -91,17 +99,47 @@ it("a turn that never began told nothing, and another session was told nothing",
   expect(await told("s2", [row("a")])).toContain('"id":"a"');
 });
 
-it("tells his situation whole to a fresh session, after a compaction and when its words change, else nothing", async () => {
-  const [page, later] = ["You are in Lyon.", "You are in Nice."];
+const LYON = "- You are in Lyon.";
+const DANA = `- ${"Dana asked for the spare keys. ".repeat(20).trim()}`;
+const idOf = (line: string) => digest("sha256", line, 8);
+
+it("tells his situation whole to a fresh session and after a compaction, and nothing when unchanged", async () => {
+  const page = `${LYON}\n${DANA}`;
   const first = await told(null, [], { page });
-  expect(first).toContain(page);
-  expect(first).toContain("2026-10-12 18:30");
+  for (const words of [LYON, DANA, idOf(LYON), "2026-10-12 18:30"]) {
+    expect(first).toContain(words);
+  }
   expect(await told("s1", [], { page })).toBe("");
-  const changed = await told("s1", [], { page: later });
-  expect(changed).toContain(later);
-  expect(changed).toContain("replaces any earlier one");
-  expect(await told("s1", [], { isCompacted: true, page: later })).toBe("");
-  expect(await told("s1", [], { page: later })).toContain(later);
+  expect(await told("s1", [], { isCompacted: true, page })).toBe("");
+  expect(await told("s1", [], { page })).toContain(DANA);
+});
+
+it("then tells the new lines, and the gone ones by id alone, never by their words", async () => {
+  await told(null, [], { page: `${LYON}\n${DANA}` });
+  const nice = "- You are in Nice.";
+  const changed = await told("s1", [], { page: `${nice}\n${DANA}` });
+  expect(changed).toContain(nice);
+  expect(changed).toContain(idOf(LYON));
+  expect(changed).not.toContain("Lyon");
+  expect(changed).not.toContain("spare keys");
+  // A line he deleted since the last ask: none of its words go out again.
+  const gone = await told("s1", [], { page: nice });
+  expect(gone).toContain(idOf(DANA));
+  expect(gone).not.toContain("spare keys");
+  expect(gone).not.toContain("Nice");
+});
+
+it("tells the whole page when the changes would be longer than it", async () => {
+  await told(null, [], { page: `${LYON}\n${DANA}` });
+  const whole = await told("s1", [], { page: "- Nice." });
+  expect(whole).toContain("replaces any earlier one");
+  expect(whole).not.toContain(idOf(LYON));
+});
+
+it("an empty page tells nothing and keeps what was told", async () => {
+  await told(null, [], { page: LYON });
+  expect(await told("s1", [], { page: "" })).toBe("");
+  expect(await told("s1", [], { page: LYON })).toBe("");
 });
 
 it("his situation goes with the ask when the matters hang, and the matters when his situation does", async () => {
@@ -110,7 +148,7 @@ it("his situation goes with the ask when the matters hang, and the matters when 
   const page = await mainSessionDigest(
     {
       db,
-      ownerSituation: () => Promise.resolve({ built: "", text: "In Lyon." }),
+      ownerSituation: () => Promise.resolve(pageOf("In Lyon.")),
       runningMatters: hangs,
     },
     null

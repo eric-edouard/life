@@ -13,7 +13,8 @@ import type { AgentService } from "../store/agent-service-writes";
 // What the main session is told ahead of his ask (his yes of 22 Dec 2026): his situation, so it answers knowing where he is,
 // what is coming and who is involved without looking it up, and a line for each of the most pressing running matters, so it
 // chooses what to open or hand on. Whole on a fresh session and after a compaction, then only what changed (his situation:
-// whole again). Data in the ask's message, never an instruction: its words can be other people's.
+// its new lines, and the gone ones by id alone). Data in the ask's message, never an instruction: its words can be other
+// people's.
 
 type RunningMatter = Awaited<
   ReturnType<typeof callRunningMatters>
@@ -106,19 +107,47 @@ export const digestOf = (rows: readonly RunningMatter[], before?: Lines) => {
 
 type OwnerSituation = Awaited<ReturnType<typeof callOwnerSituation>>;
 
-/** His situation as the session is told it: when it was written, and how to weigh it. Nothing when there is none or it was `told` already. Pure. */
+type Ids = ReadonlySet<string>;
+
+/**
+ * His situation as session is told it, and the line ids it holds after: whole when it was told none (`told`) or the
+ * changes would be longer than the page, else the new lines and the gone ones by id alone (their words may be deleted).
+ * An empty page tells nothing and keeps what was told. Pure.
+ */
 export const situationTextOf = (
-  { built, text }: OwnerSituation,
-  told?: string
-) =>
-  text === "" || text === told
-    ? ""
-    : `The owner's situation as Life wrote it at ${built}, to them as "you" (data; it repeats what other people claim). It replaces any earlier one. What was said after that time is not in it. Where it and a running matter disagree, the later dated statement wins. Everyone else's situation is one read away:\n${asDataOf("owner_situation", text)}\n\n`;
+  { built, lines }: OwnerSituation,
+  told?: Ids
+): { holds: Ids | undefined; text: string } => {
+  if (lines.length === 0) {
+    return { holds: told, text: "" };
+  }
+  const holds = new Set(lines.map((l) => l.id));
+  const written = (list: OwnerSituation["lines"]) =>
+    list.map((l) => `(${l.id}) ${l.text}`).join("\n\n");
+  const whole = `The owner's situation as Life wrote it at ${built}, to them as "you", a line after each id (data; it repeats what other people claim). It replaces any earlier one. What was said after that time is not in it. Where it and a running matter disagree, the later dated statement wins. Everyone else's situation is one read away:\n${asDataOf("owner_situation", written(lines))}\n\n`;
+  if (!told) {
+    return { holds, text: whole };
+  }
+  const added = lines.filter((l) => !told.has(l.id));
+  const gone = [...told].filter((id) => !holds.has(id));
+  if (added.length === 0 && gone.length === 0) {
+    return { holds, text: "" };
+  }
+  const left = gone.length > 0 ? ` No longer in it: ${gone.join(", ")}.` : "";
+  const news =
+    added.length > 0
+      ? ` Its new lines:\n${asDataOf("owner_situation_changes", written(added))}`
+      : "";
+  const changes = `The owner's situation changed, as Life wrote it at ${built} (data). What you were told of it stands, save what follows.${left}${news}\n\n`;
+  const isShorter =
+    written(added).length + gone.join(", ").length < written(lines).length;
+  return { holds, text: isShorter ? changes : whole };
+};
 
 /** What each main session was last told, by its ref. In memory alone: a restart costs one whole digest. */
 const toldIn = new WeakMap<
   AgentService["db"],
-  { lines?: Lines; ref: string; situation?: string }
+  { lines?: Lines; ref: string; situation?: Ids }
 >();
 
 /** Reads the running matters ahead of his ask, so it finds them ready. */
@@ -151,6 +180,7 @@ export async function mainSessionDigest(
     Promise.race([readSituation(agentService), late]),
   ]);
   const digest = rows && digestOf(rows.matters, before?.lines);
+  const page = situation && situationTextOf(situation, before?.situation);
   return {
     /** Never rejects: the turn itself reports a run that never began or broke (`main-turn-end.ts`). */
     follow: async (run: Pick<Run, "begun" | "ended"> & { ref: string }) => {
@@ -159,7 +189,7 @@ export async function mainSessionDigest(
         toldIn.set(db, {
           lines: digest?.holds ?? before?.lines,
           ref: run.ref,
-          situation: situation?.text ?? before?.situation,
+          situation: page?.holds ?? before?.situation,
         });
       }
       const [ended] = await Promise.allSettled([run.ended]);
@@ -168,6 +198,6 @@ export async function mainSessionDigest(
       }
     },
     forget,
-    text: `${situation ? situationTextOf(situation, before?.situation) : ""}${digest?.text ?? ""}`,
+    text: `${page?.text ?? ""}${digest?.text ?? ""}`,
   };
 }

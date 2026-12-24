@@ -5921,7 +5921,7 @@
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": false,
     "frozen": {
-      "memory-situation.v6.md": "c167c45cd392272691dbc0df289af60f4fcad7382a792124057edbd37a8dcb40"
+      "memory-situation.v7.md": "2d63c80c3a875368466b2e510bea5d62060c2a272bd36a53c19613305fbf899a"
     },
     "cases": [
       {
@@ -5995,6 +5995,88 @@
           {
             "path": "parts.1.markdown",
             "includes": "bookshop"
+          }
+        ]
+      },
+      {
+        "id": "situation-keeps-a-line-that-still-stands",
+        "input": {
+          "page": {
+            "ref": "person:me",
+            "text": ""
+          },
+          "today": "2026-11-06",
+          "episodes": [
+            {
+              "id": "ep_aaaaaaaaaaaa",
+              "day": "2026-11-05 18:00",
+              "title": "Plans with Dana and Sam",
+              "what": "Avery moves into Dana's spare room until 12 Nov 2026. Sam and Avery agree on dinner on Friday 6 Nov at 20:00.",
+              "place": null,
+              "people": ["Dana", "Sam"]
+            },
+            {
+              "id": "ep_bbbbbbbbbbbb",
+              "day": "2026-11-06 09:00",
+              "title": "A photo",
+              "what": "Sam sends Avery a photo of a garden.",
+              "place": null,
+              "people": ["Sam"]
+            }
+          ],
+          "last": [
+            {
+              "n": 1,
+              "markdown": "- **Where you sleep**: in Dana's spare room until 12 Nov 2026.",
+              "cites": ["ep_aaaaaaaaaaaa"]
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "parts.keep=1.keep",
+            "equals": 1
+          }
+        ]
+      },
+      {
+        "id": "situation-rewrites-a-cancelled-plan",
+        "input": {
+          "page": {
+            "ref": "person:me",
+            "text": ""
+          },
+          "today": "2026-11-06",
+          "episodes": [
+            {
+              "id": "ep_aaaaaaaaaaaa",
+              "day": "2026-11-05 18:00",
+              "title": "Plans with Dana and Sam",
+              "what": "Avery moves into Dana's spare room until 12 Nov 2026. Sam and Avery agree on dinner on Friday 6 Nov at 20:00.",
+              "place": null,
+              "people": ["Dana", "Sam"]
+            },
+            {
+              "id": "ep_bbbbbbbbbbbb",
+              "day": "2026-11-06 09:00",
+              "title": "Dinner off",
+              "what": "Sam cancels Friday's dinner: Sam is ill. No new date yet.",
+              "place": null,
+              "people": ["Sam"]
+            }
+          ],
+          "last": [
+            {
+              "n": 1,
+              "markdown": "- **Sam**: dinner with you on Friday 6 Nov at 20:00.",
+              "cites": ["ep_aaaaaaaaaaaa"]
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "parts.keep=1.keep",
+            "not": 1
           }
         ]
       }

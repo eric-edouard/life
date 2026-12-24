@@ -3,9 +3,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { daysBefore } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { endingAtNewest } from "../../core/lists";
+import type { Correction } from "../../records/correction";
 import type { Episode } from "../../records/episode";
 import type { Situation } from "../../records/situation";
-import { deletionsNow, refuseIfDeletedSince } from "../corrections/corrections";
+import {
+  deletionsNow,
+  readCorrections,
+  refuseIfDeletedSince,
+} from "../corrections/corrections";
 import { isHiddenUntilRedone, shownKeyOf } from "../corrections/deletions";
 import { hiddenIdsOf, observationStatusOf } from "../corrections/status-folds";
 import { readBy } from "../episodes/read-episodes";
@@ -36,10 +41,11 @@ import {
 } from "../runs/run";
 import { runAt } from "../runs/run-ids";
 import { pagePath, SITUATIONS, situationPath } from "../store/memory-paths";
-import { localTime } from "../time/zone-store";
+import { localDate, localTime } from "../time/zone-store";
 import { daysOf } from "../time/zone-time";
 import { citesOf } from "./page-format";
 import {
+  isHeldBy,
   promptNameNow,
   readSituation,
   SITUATION_PROMPT,
@@ -52,9 +58,11 @@ import {
 // newest, the last FACT_DAYS with the facts read from them, and writes what is true now, as Markdown parts to him, each
 // citing what it rests on (a fact of those days that sits in no episode, often a mail, comes with the page): the page he
 // sees when opening them, and his own is what the main session is told with an ask.
-// A situation is rebuilt whole, never from its last version, and only when what it was shown changed (`situationInputOf`):
-// its episodes and facts, the page, the persona and the prompt's variant, never the story (another summary) or today's
-// date (.claude/rules/memory.md, "A summary is redone only when…"). One with nothing new costs no call, ever. Nothing is sent.
+// A situation is rebuilt whole, and only when what it was shown changed (`situationInputOf`): its episodes and facts, the
+// page, the persona and the prompt's variant, never the story (another summary) or today's date
+// (.claude/rules/memory.md, "A summary is redone only when…"). His own alone is shown its last version (`lastPartsOf`), to
+// keep the lines that still stand word for word; the others are written from nothing. One with nothing new costs no call,
+// ever. Nothing is sent.
 
 /** Days of episodes a situation reads, ending at the newest; older ones live on in the page and the story. */
 const DAYS = 30;
@@ -321,6 +329,38 @@ export const targetsOf = (
   };
 };
 
+/** His words on what Life may keep, as a ref in `shown`: a page written under other words seeds nothing. */
+export const mayKeepRefOf = (mayKeep?: string) =>
+  `may-keep:${mayKeep === undefined ? "none" : digest("sha256", mayKeep, 16)}`;
+
+/**
+ * The parts of his page's last version the next one may keep, only when all hold, else none and it is written from
+ * nothing: built earlier this local day (a wrong line lives a day at most), still shown (no deletion reached it) under the
+ * prompt variant in force, no correction of his newer than it, and every ref it was shown among this build's (`shown`), so
+ * a kept line rests only on what the new page lists too.
+ */
+export function lastPartsOf(
+  shown: ReadonlySet<string>,
+  {
+    corrections,
+    mayKeep,
+    today,
+  }: {
+    corrections: readonly Correction[];
+    mayKeep: string | undefined;
+    today: string;
+  }
+) {
+  const last = readSituation(OWNER);
+  return last &&
+    localDate(last.built) === today &&
+    last.madeBy.prompt === promptNameNow(SITUATION_PROMPT, mayKeep) &&
+    !corrections.some((c) => Date.parse(c.at) > Date.parse(last.built)) &&
+    last.shown.every((ref) => shown.has(ref))
+    ? last.parts
+    : [];
+}
+
 async function situationTargets() {
   const people = await readPeople();
   const subjects = [
@@ -439,10 +479,34 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
         });
         // Before the call too: one refused after it is paid for nothing.
         refuseIfDeletedSince(step.now);
+        const rests = [
+          ...citable,
+          ...t.episodes.flatMap((m) => [
+            ...m.units,
+            ...(facts.get(m.id) ?? []).map((f) => f.id),
+          ]),
+          ...theirs.flatMap((f) => [f.unit, f.id]),
+          mayKeepRefOf(mayKeep),
+        ];
+        // Only the parts that still pass are offered, so "keep" never loses a line in silence.
+        const last =
+          t.ref === OWNER
+            ? lastPartsOf(new Set(rests), {
+                corrections: readCorrections(),
+                mayKeep,
+                today: step.today,
+              }).filter(isHeldBy(citable, input))
+            : [];
         const reply = await step.ask({
           context: refs.context,
           dir,
-          input,
+          input:
+            last.length > 0
+              ? {
+                  ...input,
+                  last: last.map((p, i) => ({ n: i + 1, ...p })),
+                }
+              : input,
           prompt: SITUATION_PROMPT,
           // The page, the story and the episodes are Life's own lines.
           reads: readsOf([
@@ -458,16 +522,9 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
           built: step.now.toISOString(),
           inputs,
           madeBy: step.madeBy(SITUATION_PROMPT),
-          parts: situationPartsOf(reply, citable, input),
+          parts: situationPartsOf(reply, citable, input, last),
           schemaVersion: 2,
-          shown: [
-            ...citable,
-            ...t.episodes.flatMap((m) => [
-              ...m.units,
-              ...(facts.get(m.id) ?? []).map((f) => f.id),
-            ]),
-            ...theirs.flatMap((f) => [f.unit, f.id]),
-          ],
+          shown: rests,
           subject: t.ref,
         };
         await writer.write(situationPath(t.ref), situation);

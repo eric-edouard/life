@@ -339,7 +339,7 @@ test("a search opens with the situation of who it names, then everyone's lines, 
       madeBy: {
         engine: "claude",
         model: "m",
-        prompt: promptNameOf("memory-situation.v6"),
+        prompt: promptNameOf("memory-situation.v7"),
         run: "r",
       },
       parts,

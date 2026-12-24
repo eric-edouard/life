@@ -684,7 +684,7 @@ test("agent-service-blocked-by-matter-rows: the agent service gets the running m
     // No situation written yet: nothing to tell.
     expect(
       await callOwnerSituation(new URL("/owner-situation", gateway.url).href)
-    ).toEqual({ built: "", text: "" });
+    ).toEqual({ built: "", lines: [] });
   } finally {
     posted.mockRestore();
     await gateway.stop(true);

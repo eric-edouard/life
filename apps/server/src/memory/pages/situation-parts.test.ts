@@ -76,3 +76,32 @@ test("a reading has no length limit: a long part and many parts are all kept", (
   const parts = Array.from({ length: 40 }, () => long);
   expect(situationPartsOf({ parts }, shown, input)).toEqual(parts);
 });
+
+test("a kept part comes back word for word, an unknown number loses that part alone, and `last` backs no number", () => {
+  const stands = part("Sam quoted 1,200 for the paint.");
+  const last = [stands, part("Sam owes 900.")];
+  expect(
+    situationPartsOf(
+      {
+        parts: [
+          { keep: 1 },
+          { keep: 7 },
+          { keep: 1 },
+          part("Sam asks 900 for the paint."),
+          part("You met Sam at work.", ["person:test-sam"]),
+        ],
+      },
+      shown,
+      input,
+      last
+    )
+  ).toEqual([stands, part("You met Sam at work.", ["person:test-sam"])]);
+});
+
+test("a kept part passes the same check as a new one, on this build's evidence", () => {
+  expect(() =>
+    situationPartsOf({ parts: [{ keep: 1 }] }, shown, input, [
+      part("Sam owes 900."),
+    ])
+  ).toThrow();
+});

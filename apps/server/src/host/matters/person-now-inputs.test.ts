@@ -80,7 +80,7 @@ const situation = (more: { cites: string[]; markdown: string }[] = []) => {
   writeJson(situationPath(ANA), {
     built: "2026-10-20T03:00:00.000Z",
     inputs: "0123456789abcdef",
-    madeBy: { ...madeBy, prompt: promptNameNow("memory-situation.v6") },
+    madeBy: { ...madeBy, prompt: promptNameNow("memory-situation.v7") },
     parts: [
       { cites: [CHAT_EPISODE], markdown: "She asked about the beacon." },
       { cites: [CALL_EPISODE], markdown: "She opens the stall in spring." },

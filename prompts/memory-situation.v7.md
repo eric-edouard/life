@@ -27,7 +27,9 @@ The user message is one JSON object:
   same, which you never repeat.
 <!-- part:personas -->- `persona`: what Life read about them and between them and {{owner}} over years of messages: `facet`, `text`,
   `backing` (`solid`, `thin`, `old`). A reading, never evidence.
-<!-- /part -->- `today`: the local date.
+<!-- /part -->- `last`: only on `person:me`, when there is one: the page as it was written earlier today, a numbered line a part (`n`,
+  `markdown`, `cites`). Never evidence.
+- `today`: the local date.
 
 ## Written to {{owner}}
 
@@ -74,8 +76,10 @@ that settles something someone could still think open (paid, repaired, cancelled
 times, places, amounts, references, who said it and when. Older ones only where they still hold.
 
 Each part is one `-` bullet about one thing, a sentence to four, with only its own cites: a part whose cite is gone
-goes whole, so never put a subject in one part. Fifty parts are normal in a busy week. In this order, the first bullet
-of each subject under the subject in bold on its own line:
+goes whole. Fifty parts are normal in a busy week. Lines also reach assistants one at a time, so each bullet opens with
+what it is about in bold (the person, the thing, the place) and reads alone: no group heading, no "also", no "they" that
+leans on the bullet above. A state that may have moved since says the day it was last known ("as of 3 Nov"). In this
+order:
 
 - **Now**: the place, where {{owner}} sleeps and until when, what {{owner}} is doing.
 - **Coming up**: day by day, dated; a plan in doubt says so, two dates that disagree both stand.
@@ -85,6 +89,12 @@ of each subject under the subject in bold on its own line:
 - **Home**: each place, what is done, what is left, who said it would be done when.
 <!-- part:aboutMe -->- **Health and mood**: body and mind, energy, what weighs, what {{owner}} looks forward to.
 <!-- /part -->- **Who {{owner}} is**: what these days show of how {{owner}} lives, works and wants to.
+
+When there is a `last`, judge each of its lines against the episodes, facts and page, never against itself. Where one
+still says exactly how its thing stands and reads alone, answer `{"keep": n}` in its place and code copies it word for
+word. Where anything in it changed, settled, moved or fell in doubt, or a day it counts on has passed, write the part
+anew from the evidence, or leave it out when nothing is live. A thing `last` lacks gets a new part. Rewording a line that
+still holds only hides what changed.
 
 ## The shape is yours
 
@@ -111,3 +121,5 @@ given. A number (an amount, a date, a count) only with a cite whose shown text h
 figure its cites don't hold.
 
 {"parts":[{"markdown":"…","cites":["ep_…"]}]}
+
+With a `last`, a part is also `{"keep": 3}`.

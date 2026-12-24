@@ -29,7 +29,10 @@ const RunningMatters = z.object({
   ),
 });
 
-const OwnerSituation = z.object({ built: z.string(), text: z.string() });
+const OwnerSituation = z.object({
+  built: z.string(),
+  lines: z.array(z.object({ id: z.string(), text: z.string() })),
+});
 
 const urlOf = (path: string) => `http://127.0.0.1:${LOCAL_PORT}${path}`;
 /** A cold read takes seconds; the ask itself waits far less (`main-session-digest.ts`). */
@@ -50,6 +53,6 @@ const call = async (what: string, url: string): Promise<unknown> => {
 export const callRunningMatters = async (url = urlOf("/running-matters")) =>
   RunningMatters.parse(await call("the running matters", url));
 
-/** His situation and when it was written, read by the gateway; `text` is empty when there is none. */
+/** His situation, a line a part, and when it was written, read by the gateway; no line when there is none. */
 export const callOwnerSituation = async (url = urlOf("/owner-situation")) =>
   OwnerSituation.parse(await call("the owner's situation", url));

@@ -691,13 +691,13 @@ describe("dayPass", (): void => {
       await passed({
         situations: async () => {
           const step = await begin("situation", "main", {
-            prompt: "memory-situation.v6",
+            prompt: "memory-situation.v7",
           });
           await inBatches([1, 2], step, async (_b, dir) => {
             await step.ask({
               dir,
               input: {},
-              prompt: "memory-situation.v6",
+              prompt: "memory-situation.v7",
               reads: readsOf([]),
             });
             seen.push(`wrote:${lock.isLocked() ? "held" : "free"}`);

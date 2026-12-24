@@ -29,7 +29,7 @@ const UNDER = {
   addOns: [],
   hiddenSources: [],
   projects: [],
-  situationPrompt: "memory-situation.v6",
+  situationPrompt: "memory-situation.v7",
 };
 const inputOf = (markdown: string): PersonNowInput => ({
   kind: "person",
@@ -127,7 +127,7 @@ test("once the text moved on, a deletion, a source no longer theirs or any chang
     "a project gone": { ...moved, shownUnder: { ...UNDER, projects: ["x"] } },
     "what Life may keep": {
       ...moved,
-      shownUnder: { ...UNDER, situationPrompt: "memory-situation.v6+keep" },
+      shownUnder: { ...UNDER, situationPrompt: "memory-situation.v7+keep" },
     },
     "a hidden source": {
       ...moved,

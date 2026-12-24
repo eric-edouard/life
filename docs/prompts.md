@@ -1203,7 +1203,7 @@ Leave a voice out when nothing shows who it is.
 | [memory-history-story](#memory-history-story) | v2 | Night step `histories`, after a person's months. |
 | [memory-mentions](#memory-mentions) | v2 | Night step `exchange reads` (`memory/people/exchange-reads.ts`). |
 | [memory-persona](#memory-persona) | v3 | Night step `personas`, with the `personas` add-on; also `life memory personas`. |
-| [memory-situation](#memory-situation) | v6 | Day pass and night step `situations`; the owner's own is given to the main session with each ask. |
+| [memory-situation](#memory-situation) | v7 | Day pass and night step `situations`; the owner's own is given to the main session with each ask. |
 | [person-now](#person-now) | v2 | The watcher's `watch.person-now`: at host start and every 5 minutes, only for a page whose shown texts or instructions changed (`writePersonNowPages`, `host/matters/person-now-inputs.ts`). |
 | [person-portrait](#person-portrait) | v2 | The watcher's `watch.person-portrait`: at host start and every 5 minutes, only for a person whose months, story, persona, counted days or instructions changed, and only on Claude (`writePersonPortraits`, `host/matters/person-portrait-inputs.ts`). |
 
@@ -1712,9 +1712,9 @@ Reply with one JSON object and nothing else:
 
 | | |
 |---|---|
-| File | [prompts/memory-situation.v6.md](../prompts/memory-situation.v6.md), v6 |
+| File | [prompts/memory-situation.v7.md](../prompts/memory-situation.v7.md), v7 |
 | Used when | Day pass and night step `situations`; the owner's own is given to the main session with each ask. |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-situation: 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-situation: 4/4 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/pages/situation-parts.ts](../apps/server/src/memory/pages/situation-parts.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the person's `episodes` (the last ten days' with their `facts`), `page`, `persona`, `story`, `today`. Context: the directory. |
@@ -1753,7 +1753,9 @@ The user message is one JSON object:
   same, which you never repeat.
 <!-- part:personas -->- `persona`: what Life read about them and between them and {{owner}} over years of messages: `facet`, `text`,
   `backing` (`solid`, `thin`, `old`). A reading, never evidence.
-<!-- /part -->- `today`: the local date.
+<!-- /part -->- `last`: only on `person:me`, when there is one: the page as it was written earlier today, a numbered line a part (`n`,
+  `markdown`, `cites`). Never evidence.
+- `today`: the local date.
 
 ## Written to {{owner}}
 
@@ -1800,8 +1802,10 @@ that settles something someone could still think open (paid, repaired, cancelled
 times, places, amounts, references, who said it and when. Older ones only where they still hold.
 
 Each part is one `-` bullet about one thing, a sentence to four, with only its own cites: a part whose cite is gone
-goes whole, so never put a subject in one part. Fifty parts are normal in a busy week. In this order, the first bullet
-of each subject under the subject in bold on its own line:
+goes whole. Fifty parts are normal in a busy week. Lines also reach assistants one at a time, so each bullet opens with
+what it is about in bold (the person, the thing, the place) and reads alone: no group heading, no "also", no "they" that
+leans on the bullet above. A state that may have moved since says the day it was last known ("as of 3 Nov"). In this
+order:
 
 - **Now**: the place, where {{owner}} sleeps and until when, what {{owner}} is doing.
 - **Coming up**: day by day, dated; a plan in doubt says so, two dates that disagree both stand.
@@ -1811,6 +1815,12 @@ of each subject under the subject in bold on its own line:
 - **Home**: each place, what is done, what is left, who said it would be done when.
 <!-- part:aboutMe -->- **Health and mood**: body and mind, energy, what weighs, what {{owner}} looks forward to.
 <!-- /part -->- **Who {{owner}} is**: what these days show of how {{owner}} lives, works and wants to.
+
+When there is a `last`, judge each of its lines against the episodes, facts and page, never against itself. Where one
+still says exactly how its thing stands and reads alone, answer `{"keep": n}` in its place and code copies it word for
+word. Where anything in it changed, settled, moved or fell in doubt, or a day it counts on has passed, write the part
+anew from the evidence, or leave it out when nothing is live. A thing `last` lacks gets a new part. Rewording a line that
+still holds only hides what changed.
 
 ## The shape is yours
 
@@ -1837,6 +1847,8 @@ given. A number (an amount, a date, a count) only with a cite whose shown text h
 figure its cites don't hold.
 
 {"parts":[{"markdown":"…","cites":["ep_…"]}]}
+
+With a `last`, a part is also `{"keep": 3}`.
 ````
 
 </details>
@@ -1942,7 +1954,7 @@ Everything you state is in the material. Dates and numbers are exactly as it giv
 |---|---|
 | File | [prompts/life-first-message.v4.md](../prompts/life-first-message.v4.md), v4 |
 | Used when | Last in the day pass and the night, step `first message`: when nothing is prepared, what is prepared no longer holds, a matter, card or owed record or its deadline is new, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run. |
-| Re-checked | none: v4 adds `tell` (tell now). Its cases, first-message-tell-* among them, are written and not yet run: one live run waits for the owner's agent's go after review. (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage life-first-message, live openrouter/deepseek-v4.1-flash-1214, fabricated inputs, each case asked once per run, no receipt. Run 1: 19 of 22; missed first-message-old-matter-becomes-possible and first-message-card-matters-today (told now, wanted in the opening message) and first-message-tell-closes-today (said nothing). The cases then showed less than production or contradicted themselves (older ones lacked the fields a real call sends; an open step said "today" on an earlier day), so their inputs were fixed, the prompt untouched. Run 2, the last: 21 of 22; missed first-message-card-matters-today (said nothing about a card that had already buzzed, wanted it in the opening message). (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/host/life-thread/first-message.ts](../apps/server/src/host/life-thread/first-message.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: `now` with its weekday, `today`, his `situation`, the open `matters`, his agents' open cards (`waitingForAnswer`: `firstMessage` in `DRAFT_READERS`, none on a sensitive subject), what he owes on none (`owed`), what was `noted` since yesterday on none of these, what Life `said` first before and what he did next, his last `asks` and today's, his standing `instructions`, his `interruptions` level, the `moment`, open `reminders`, which open cards `notified` his phone and which reminders `rang` today, what Life `told` him now before, and `mayWrite`. Context: `me`, `areas`, Life's `voice`. |

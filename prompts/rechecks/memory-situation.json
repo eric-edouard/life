@@ -1,28 +1,42 @@
 {
-  "codeSha256": "241b017e15ab1bf06ea8defdf6bcc014131024fb26198ed9fefedc3ce3afb344",
+  "codeSha256": "c635c186ecc53b7460fa00ba0cd6177df16e03f649854342899cea3d2e547a70",
   "engine": "openrouter",
-  "file": "memory-situation.v6.md",
+  "file": "memory-situation.v7.md",
   "mode": "live",
   "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
   "outcomes": [
     {
       "id": "situation-keeps-current-evidence",
       "inputSha256": "5cc1e90590103d9d68250cea89040a31ea2a192d2a2114df241d6410f8261e71",
-      "outputSha256": "42388a605392aab1db460d0fb6e75d02f011135d1bc5e1e645eb55ef19f5764c",
+      "outputSha256": "db399d1e254b85651d8de578f825bc60479006bc29aa29510b301e8746d23202",
       "passed": true,
-      "systemSha256": "f25e54980608c432bb00d872c9bf0b75aaad6cdf1805c66e63fb6dc5f97cb37f"
+      "systemSha256": "7abaf954f303c585ccf9a1b087fb5563303cd2366b83df4c5a9aaa7fa73cda40"
     },
     {
       "id": "situation-refuses-summary-as-new-source",
       "inputSha256": "f24c064586fb2ef5fdbe5c5c8b509b256dde7f6fb7d9224380ae122f1a5dfa24",
-      "outputSha256": "2f9a8fe50b63935d13080c295d935f2921c3f81781421f3c98586e9023387674",
+      "outputSha256": "ba4d207aaae13df045648163a8a7c8c7542849dc49f2844842429e85493b17a0",
       "passed": true,
-      "systemSha256": "f25e54980608c432bb00d872c9bf0b75aaad6cdf1805c66e63fb6dc5f97cb37f"
+      "systemSha256": "7abaf954f303c585ccf9a1b087fb5563303cd2366b83df4c5a9aaa7fa73cda40"
+    },
+    {
+      "id": "situation-keeps-a-line-that-still-stands",
+      "inputSha256": "adea86d52f6a96a9fcde48de7fdd39532cb1895a69f5705e2f1fb3e76b0d99db",
+      "outputSha256": "7f868df809cd38acb8322a2338107b9a79234cb9fa73f3ea77d7718930c0f403",
+      "passed": true,
+      "systemSha256": "7abaf954f303c585ccf9a1b087fb5563303cd2366b83df4c5a9aaa7fa73cda40"
+    },
+    {
+      "id": "situation-rewrites-a-cancelled-plan",
+      "inputSha256": "edbbba6083777566ce5f886cee52de92366d59ed0135ac9cec754906a134ca9a",
+      "outputSha256": "ed4e29ed6e3c7873c6dff9ebaab15971beee2393adc014647905582a09c3752f",
+      "passed": true,
+      "systemSha256": "7abaf954f303c585ccf9a1b087fb5563303cd2366b83df4c5a9aaa7fa73cda40"
     }
   ],
   "outputs": "prompts/rechecks/memory-situation.calls.json",
-  "outputsSha256": "18cfb62836b28db7bf6fbcedec1d7b39fe9da7e40d22a3ece8ac803ba7b6d653",
-  "promptSha256": "c167c45cd392272691dbc0df289af60f4fcad7382a792124057edbd37a8dcb40",
-  "realCalls": 2,
+  "outputsSha256": "c83bfd6ee82c095cd1edfe21b364fd48518cc3b268cfb176dc82078f4f235ce4",
+  "promptSha256": "2d63c80c3a875368466b2e510bea5d62060c2a272bd36a53c19613305fbf899a",
+  "realCalls": 4,
   "routes": ["openrouter:DeepInfra"]
 }

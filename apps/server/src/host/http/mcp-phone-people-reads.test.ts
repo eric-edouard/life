@@ -59,7 +59,7 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
   writeJson(situationPath(ANA), {
     built: "2026-11-15T00:00:00.000Z",
     inputs: "0123456789abcdef",
-    madeBy: { ...madeBy, prompt: promptNameNow("memory-situation.v6") },
+    madeBy: { ...madeBy, prompt: promptNameNow("memory-situation.v7") },
     parts: [
       {
         cites: [ANA],

@@ -64,7 +64,7 @@ const MODEL_STAGES: readonly Stage[] = [
   {
     file: "memory/pages/situations.ts",
     key: "each situation's digest: its subject's episodes and their recent facts, the page's digest, the persona",
-    prompts: ["memory-situation.v6"],
+    prompts: ["memory-situation.v7"],
     rerun:
       "memory/pages/situations.test.ts::a situation's digest is its subject's episodes ending at their newest: the clock changes nothing, a new episode of theirs does",
     stage: "situations",

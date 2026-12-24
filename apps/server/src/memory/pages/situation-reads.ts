@@ -1,5 +1,6 @@
 import { readdir } from "node:fs/promises";
 
+import { digest } from "../../core/hash";
 import type { SituationPart } from "../../records/situation";
 import { shownKeyOf } from "../corrections/deletions";
 import { readStandingEpisodes } from "../episodes/person-episodes";
@@ -75,19 +76,25 @@ const readSituationNow = (
   );
 };
 
-/** His own situation as the main session is told it: its words, without their cites, and when they were written, local time. */
+/**
+ * His own situation as the main session is told it: its words without their cites, whole (`text`) and a line a part
+ * (`lines`, each with a digest of its words as its id), and when they were written, local time.
+ */
 const readOwnerSituationNow = () => {
   const built = readSituation(OWNER)?.built;
+  const lines = readSituationNow(
+    OWNER,
+    readStandingEpisodes,
+    (ref) => ref,
+    () => []
+  ).map(({ markdown }) => ({
+    id: digest("sha256", markdown, 8),
+    text: markdown,
+  }));
   return {
     built: built === undefined ? "" : localTime(built),
-    text: readSituationNow(
-      OWNER,
-      readStandingEpisodes,
-      (ref) => ref,
-      () => []
-    )
-      .map((p) => p.markdown)
-      .join("\n\n"),
+    lines,
+    text: lines.map((l) => l.text).join("\n\n"),
   };
 };
 

@@ -28,10 +28,10 @@
     "ruling": "Owner ruling 22 Dec 2026 (\"go, no char limit plan + opus 5.6 review + full send\", plan/2026-12-22-living-pages.md): pages follow the day, so the day pass is a processing run."
   },
   {
-    "after": ["\"memory-situation.v6\""],
+    "after": ["\"memory-situation.v7\""],
     "before": ["\"memory-situation.v5\""],
     "key": "const:SITUATION_PROMPT",
-    "ruling": "Owner ruling 22 Dec 2026 (\"go, no char limit plan + opus 5.6 review + full send\", plan/2026-12-22-living-pages.md): situations have no length limit."
+    "ruling": "Owner ruling 22 Dec 2026 (\"go, no char limit plan + opus 5.6 review + full send\", plan/2026-12-22-living-pages.md): situations have no length limit. v7: the owner asked on 23 Dec 2026 (plan/2026-12-23-lighter-ask-context.md) for his page to keep its lines."
   },
   {
     "after": ["\"memory-project-situation.v3\""],
