@@ -365,7 +365,8 @@ const checks: Record<string, () => void> = {
     expect(landing).toContain(
       "ChatPageHead(faces: ChatFace.of(nil, name: name, kind: nil).faces, name: name"
     );
-    expect(landing).toContain("door.replace(with: .chatPage(");
+    expect(landing).toMatch(/door\.replace\(\s*with: \.chatPage\(/);
+    expect(landing).toContain("revealsDraft: true");
     expect(app("Root/RootView")).toContain(".draftLanding(");
   },
   "faces-stay": () => {
