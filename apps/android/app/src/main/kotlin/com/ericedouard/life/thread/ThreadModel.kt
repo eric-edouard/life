@@ -238,6 +238,7 @@ class ThreadModel(
         val api = current() ?: return true
         restore(api)
         val turn = ++readTurn
+        val readStarted = answers.beginRead()
         try {
             val text = api.readLifeConversationText()
             val newest = withContext(Dispatchers.Default) { LifeAPI.parseThread(text) }
@@ -251,7 +252,7 @@ class ThreadModel(
             // A read asked later already answered.
             if (turn < lastRead) return true
             lastRead = turn
-            answers.saw(newest.cards)
+            answers.saw(newest.cards, readStarted)
             // The same words change nothing, unless an ask of his still waits for its end.
             if (text != newestText || asks.isNotEmpty()) {
                 newestText = text

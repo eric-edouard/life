@@ -416,6 +416,7 @@ class App(application: Application) : AndroidViewModel(application) {
         val isGone = discards.discard(
             option, card, DRAWN_DRAFT_FIELDS, cardNow = { thread.page.cardToAnswer(card.ref) }, ended = { toasts.withdraw(about) },
             refused = { why -> toasts.post(Toast("Draft not discarded", detail = why, tone = Toast.Tone.Problem)) },
+            unsure = { why -> toasts.post(Toast("Life may not have discarded it", detail = why, tone = Toast.Tone.Problem)) },
         )
         if (!isGone) return
         val undo = Toast.Action("Undo") {
