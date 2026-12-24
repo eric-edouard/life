@@ -106,10 +106,7 @@ class App(application: Application) : AndroidViewModel(application) {
     val discards = Discards(store.answers, store.scope, undoTime = { delay(undoMillis) })
     val thread = ThreadModel(store::api, store.answers, viewModelScope, store.askRecords, store.reads, { store.network.isThere }) { pairingId, page ->
         val now = System.currentTimeMillis()
-        lastHomeThreadRead = Triple(pairingId, page, now)
-        val gone = discards.gone.value
-        val queuedRefs = store.answers.queued.value.mapTo(mutableSetOf()) { it.request.ref }
-        val answerStates = store.answers.states.value
+        lastHomeThreadRead.value = Triple(pairingId, page, now)
         val inFront = pages.isThreadInFront && !setup.record.isOpen
         withContext(Dispatchers.IO) {
             // An ask may end after he left the app, or behind a page: only the thread in front tells him.
@@ -117,7 +114,6 @@ class App(application: Application) : AndroidViewModel(application) {
                 store.told.shown(pairingId, page)
                 store.cardsTold.shown(pairingId, page)
             }
-            publishHomeCards(pairingId, page, now, gone, queuedRefs, answerStates)
         }
         refreshHomeEvent()
     }
@@ -270,7 +266,7 @@ class App(application: Application) : AndroidViewModel(application) {
     /** The entry a link asked for: the thread shows it once it holds it. */
     var entryToShow by mutableStateOf<EntryToShow?>(null)
     private var homeEventReadAt = 0L
-    private var lastHomeThreadRead: Triple<String, ThreadPage, Long>? = null
+    private val lastHomeThreadRead = kotlinx.coroutines.flow.MutableStateFlow<Triple<String, ThreadPage, Long>?>(null)
 
     var design by mutableStateOf(Design.builtIn)
         private set
@@ -323,13 +319,16 @@ class App(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+        // Single serialized publisher combining latest thread read and local answer/discard state so an older read never overwrites a newer local settlement.
         viewModelScope.launch {
-            combine(discards.gone, store.answers.queued, store.answers.states) { gone, queued, states ->
-                Triple(gone, queued.mapTo(mutableSetOf()) { it.request.ref }, states)
-            }.collect { (gone, queuedRefs, states) ->
-                val (pairingId, page, readAt) = lastHomeThreadRead ?: return@collect
+            combine(lastHomeThreadRead, discards.gone, store.answers.queued, store.answers.states) { read, gone, queued, states ->
+                read?.let { (pairingId, page, readAt) ->
+                    HomeCardInputs(pairingId, page, readAt, gone, queued.mapTo(mutableSetOf()) { it.request.ref }, states)
+                }
+            }.collect { inputs ->
+                val it = inputs ?: return@collect
                 withContext(Dispatchers.IO) {
-                    publishHomeCards(pairingId, page, readAt, gone, queuedRefs, states)
+                    publishHomeCards(it.pairingId, it.page, it.readAt, it.gone, it.queuedRefs, it.states)
                 }
             }
         }
@@ -397,7 +396,7 @@ class App(application: Application) : AndroidViewModel(application) {
         matters.forget()
         entryToShow = null
         homeEventReadAt = 0L
-        lastHomeThreadRead = null
+        lastHomeThreadRead.value = null
         design = Design.builtIn
         laterVersion.forget()
         hostUpdates.forget()
@@ -413,6 +412,15 @@ class App(application: Application) : AndroidViewModel(application) {
             HomeWidget.refresh(getApplication())
         }
     }
+
+    private data class HomeCardInputs(
+        val pairingId: String,
+        val page: ThreadPage,
+        val readAt: Long,
+        val gone: Map<String, com.ericedouard.life.answers.AnswerRequest>,
+        val queuedRefs: Set<String>,
+        val states: Map<String, com.ericedouard.life.answers.ActionState>,
+    )
 
     private fun publishHomeCards(
         pairingId: String,

@@ -295,4 +295,37 @@ class HomeGlanceTest {
         )
         assertEquals(listOf("Checking receipts", "Trip"), work.doing)
     }
+
+    @Test fun serializedWidgetRenderNeverOverwritesUnpairClearWithStaleSnapshot() {
+        val published = mutableListOf<String?>()
+        val firstEntered = java.util.concurrent.CountDownLatch(1)
+        val releaseFirst = java.util.concurrent.CountDownLatch(1)
+        var current: HomeGlance? = HomeGlance(readAt = NOW, work = HomeGlance.Work(listOf("Checking receipts"), NOW))
+
+        val slowRender = Thread {
+            HomeWidget.renderSerialized(
+                load = { current },
+                publish = { glance ->
+                    firstEntered.countDown()
+                    releaseFirst.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                    published += glance?.work?.doing?.firstOrNull()
+                },
+            )
+        }
+        slowRender.start()
+        assertTrue(firstEntered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+
+        // Unpair clears current snapshot and triggers unpair refresh while slowRender is still inside publish.
+        current = null
+        val unpairRefresh = Thread {
+            HomeWidget.renderSerialized(load = { current }, publish = { glance -> published += glance?.work?.doing?.firstOrNull() })
+        }
+        unpairRefresh.start()
+        releaseFirst.countDown()
+        slowRender.join(5_000)
+        unpairRefresh.join(5_000)
+
+        // Unpair refresh must ALWAYS win as the final published state (null), never overwritten by stale words.
+        assertEquals(listOf("Checking receipts", null), published)
+    }
 }

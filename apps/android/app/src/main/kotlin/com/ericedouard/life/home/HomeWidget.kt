@@ -33,6 +33,15 @@ class HomeWidget : AppWidgetProvider() {
     }
 
     companion object {
+        private val renderLock = Any()
+
+        /** Serializes snapshot loading and widget publication so a slow background render never overwrites an unpair refresh. */
+        internal fun renderSerialized(load: () -> HomeGlance?, publish: (HomeGlance?) -> Unit) {
+            synchronized(renderLock) {
+                publish(load())
+            }
+        }
+
         /** Updates every placed instance right away (after a fresh read or unpairing). */
         fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context) ?: return
@@ -42,17 +51,17 @@ class HomeWidget : AppWidgetProvider() {
 
         private fun render(context: Context, manager: AppWidgetManager, ids: IntArray) {
             val store = Store.of(context)
-            val pairingId = store.pairing.load()?.pairingId
-            val glance = store.homeGlance.load(pairingId)
-            val clock = HisClock(ZoneId.systemDefault(), DateFormat.is24HourFormat(context))
-            val now = System.currentTimeMillis()
-            for (id in ids) {
-                val options = manager.getAppWidgetOptions(id)
-                val size = HomeWidgetSize.of(
-                    minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110),
-                    minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110),
-                )
-                manager.updateAppWidget(id, views(context, size, glance, now, clock))
+            renderSerialized(load = { store.homeGlance.load(store.pairing.load()?.pairingId) }) { glance ->
+                val clock = HisClock(ZoneId.systemDefault(), DateFormat.is24HourFormat(context))
+                val now = System.currentTimeMillis()
+                for (id in ids) {
+                    val options = manager.getAppWidgetOptions(id)
+                    val size = HomeWidgetSize.of(
+                        minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110),
+                        minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110),
+                    )
+                    manager.updateAppWidget(id, views(context, size, glance, now, clock))
+                }
             }
         }
 
