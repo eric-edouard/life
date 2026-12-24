@@ -413,10 +413,8 @@ public enum Metrics {
         public static let dragBarInSheet: CGFloat = 52
         public static let dragHandle: CGFloat = 5
         public static let dragHandleInset: CGFloat = 13
-        /// How hard an AI thinks: its mark, a dot, and how far a dot rises or falls.
-        public static let thinkingMark: CGFloat = 60
-        public static let thinkingDot: CGFloat = 9
-        public static let thinkingWave: CGFloat = 7
+        /// An account's mark on the tile that picks it.
+        public static let accountChoiceMark: CGFloat = 60
         /// From a used-up AI to its backup; an AI in a small room; an AI on Accounts and models' tiles; one agent.
         public static let relayLine: CGFloat = 64
         public static let roomMark: CGFloat = 36
