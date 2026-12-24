@@ -102,14 +102,9 @@ const ContactItem = z
   .object({
     kind: z.enum(["person", "organization"]).optional(),
     name: z.string().trim().min(1).max(120),
-    number: z
-      .string()
-      .trim()
-      .min(1)
-      .max(40)
-      .refine(hasDialableDigits, {
-        message: "a contact `number` must be a phone number (7–15 digits)",
-      }),
+    number: z.string().trim().min(1).max(40).refine(hasDialableDigits, {
+      message: "a contact `number` must be a phone number (7–15 digits)",
+    }),
     ref: LifeRef.optional(),
   })
   .strict();
