@@ -119,6 +119,13 @@ opens, no address and no block (`refsLinkedBy`, the first message's own check), 
 it (`main-session/settle-reminder.ts`). When who or which chat brought it, or a record that line links, is one he
 marked sensitive, the read the phone makes its notification from holds his own title and line alone.
 
+While a meaning wait (`EventFilter.meaning`, on a reminder or registered agent's wait) is open, the attention observer
+(on his chosen provider) also sees open waits (`id`, `meaning`, optional `person`, `since`), and items skipped today (voice
+he didn't speak in, automated mail, groups not naming him) get a hits-only call (`memory-meaning-waits.v1`) that cannot
+open or change a matter. Code accepts only shown waits and refs at or after `since` (never deleted or hidden), saves
+refs/ids and a digest only (never words) to `LIFE_STATE_DIR/watch/meaning-hits.jsonl` before marking items seen, and trims
+handled or deleted lines. Planted text can cause one look at most, never an action.
+
 On his instruction of 20 Dec 2026, the main session alone can use `request_host_update` for his explicit request.
 It must quote his current ask or steer. A local timestamp requests one native check within a minute. It grants no
 download, approval or installation authority and exposes no arbitrary command, URL or package choice.

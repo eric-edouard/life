@@ -1,3 +1,4 @@
+import { readOpenMeaningWaitsNow } from "../../agent-service-reads/meaning-wait-reads";
 import { daysBefore } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -20,7 +21,10 @@ import { dayNow } from "../../memory/time/zone-store";
 import type { Window } from "../../memory/time/zone-time";
 import { gather } from "../../memory/units/gather";
 import { enabledSources, quietly } from "../../memory/units/sources";
-import { hostObserverReaders } from "../matters/observer-readers";
+import {
+  hostObserverReaders,
+  meaningFilterMatcherOf,
+} from "../matters/observer-readers";
 
 const HELD_DAYS = 30;
 
@@ -69,7 +73,9 @@ const screenHeldArrivals = async (
   let left = Number.POSITIVE_INFINITY;
   for (let pass = 0; pass < HELD_PASSES; pass += 1) {
     const { items } = await runMatterArrival(evidence, people, {
+      matchesFilter: meaningFilterMatcherOf(people),
       mayStart,
+      meaningWaits: readOpenMeaningWaitsNow(people),
       night: true,
       now,
       readers: hostObserverReaders(now),
