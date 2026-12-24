@@ -44,7 +44,9 @@ export const episodeLine = (m: Episode, names?: LifeNames) =>
 /** Who Life's names add to a unit or an episode; nothing unless the door passed them. */
 const withNames = (names: LifeNames | undefined, id: string) => {
   const found = names?.get(id);
-  return found ? ` (with ${found.map(lifeNameWords).join(", ")})` : "";
+  return found
+    ? ` (with ${found.map((n) => lifeNameWords(n)).join(", ")})`
+    : "";
 };
 
 export const QUOTE_MAX = 140;

@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { setSettings, settings } from "../../core/settings";
+import type { Episode } from "../../records/episode";
 import {
   conversation,
   pageFixture,
@@ -21,6 +22,7 @@ import { READ_REPLIES } from "../store/memory-paths";
 import { readIndex } from "../store/read-index";
 import { localDate } from "../time/zone-store";
 import { unnamedTurnKey } from "../units/voice-units";
+import { episodeLine, unitLine } from "./index-rows";
 import { reindex } from "./index-writer";
 import { lifeNamesOfTurns, namedByLife } from "./named-by-life";
 
@@ -167,6 +169,29 @@ test("hidden voice and a day with no door show no name", async () => {
     setSettings({ memory: before ?? null });
   }
   expect(readIndex((db) => lifeNamesOfTurns(db, [ref(0)]).size)).toBe(1);
+  // A unit's and an episode's line, named.
+  const unit = readIndex(
+    (db) => namedByLife(db, "person:test-ana").units[0]
+  ) as string;
+  const named = new Map([
+    [unit, [{ byLife: true, person: "person:test-ana" }]],
+  ]);
+  const row = {
+    date: "2026-10-10",
+    id: unit,
+    source: "voice",
+    title: "Talk",
+    topics: "",
+  } as const;
+  expect(unitLine(row, named)).toContain("(with test-ana (named by Life))");
+  const episode = {
+    day: "2026-10-10",
+    id: unit,
+    units: [unit],
+  } as unknown as Episode;
+  expect(episodeLine({ ...episode, people: [], what: "" }, named)).toContain(
+    "(with test-ana (named by Life))"
+  );
   // Idle: nothing moved, nothing written again.
   expect(await reindex()).toBe(false);
 });

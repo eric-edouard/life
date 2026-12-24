@@ -578,8 +578,10 @@ function namedTimeline(db: Database, ref: string): Dated[] {
     readEpisodesByIds(episodes, readCorrections())
   );
   const inEpisodes = lifeNamesOfEpisodes(db, candidates);
-  // Only those whose own times hold a turn of theirs.
-  const found = candidates.filter((m) => inEpisodes.has(m.id));
+  // Only those whose own times hold a turn of theirs, and whose stored people lack them.
+  const found = candidates.filter((m) =>
+    inEpisodes.get(m.id)?.some((n) => n.person === ref)
+  );
   const inUnits = lifeNamesOfUnits(db, units);
   return [
     ...facts.map((r) => ({
