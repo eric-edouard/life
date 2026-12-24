@@ -268,12 +268,14 @@ export type MatterBookAndRecords = ReturnType<typeof matterBookAndRecordsOf>;
 export const ownerStepsAgain = (
   records: MatterRecords,
   book: readonly FoundMatter[],
-  today: string
+  today: string,
+  opts?: { includeToldTodos?: boolean }
 ) =>
   ownerStepsOf(
     records,
     new Set(book.flatMap((v) => v.steps.map((s) => s.ref))),
-    today
+    today,
+    opts
   );
 /** `readMatterBook` with his to-do items as the ledger read for it holds them. */
 export const readMatterBookAndTodoItems = async (
