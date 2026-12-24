@@ -497,7 +497,7 @@ export function gmailCopier({
     });
     rescues.set(
       account,
-      found.next && found.next !== page
+      found.next !== "" && found.next !== page
         ? { due, page: found.next }
         : { due: now + DAY, page: "" }
     );
@@ -541,11 +541,12 @@ export function gmailCopier({
       copyBackfill(db, account, get)
     );
     // Only once the mailbox is whole: before that, an unknown old id is just mail the backfill has not reached.
-    const rescued = db.readCursor(account)?.done
-      ? await copyInTurn(rescue, account, now, () =>
-          copyRescued(db, account, get, now)
-        )
-      : 0;
+    const rescued =
+      (db.readCursor(account)?.done ?? 0) > 0
+        ? await copyInTurn(rescue, account, now, () =>
+            copyRescued(db, account, get, now)
+          )
+        : 0;
     return newer.added + (older ?? 0) + (rescued ?? 0);
   };
   const reportFailure = (): void => {

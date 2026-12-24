@@ -424,7 +424,7 @@ const cutOf = (
     }
   });
   for (const c of chats) {
-    if (name && c.chatName?.trim().toLowerCase() === name) {
+    if (name !== undefined && c.chatName?.trim().toLowerCase() === name) {
       held.add(c.chat);
     }
   }

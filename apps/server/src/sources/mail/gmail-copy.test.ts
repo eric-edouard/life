@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import type { GogRunner } from "../../core/gog";
 import { fakeGog, got, ME, T0 } from "../../test-data/gmail-fake";
 import { readGmail } from "./gmail-archive";
 import { gmailCopier } from "./gmail-copy";
@@ -129,14 +130,16 @@ const AFTER = /^after:(\d+)/;
 const NEWER = /^newer_than:(\d+)d/;
 
 /** A gog whose searches honour the query's date: only mail Gmail would answer with. */
-const datedGog = (mail: Map<string, number>): ReturnType<typeof fakeGog> => {
+const datedGog = (
+  mail: Map<string, number>
+): { g: ReturnType<typeof fakeGog>; run: GogRunner } => {
   const g = fakeGog();
-  const plain = g.run as unknown as (cmd: string[]) => Promise<unknown>;
-  g.run = ((cmd: string[]) => {
+  const plain: GogRunner = g.run;
+  const dated: GogRunner = (cmd, options) => {
     const query = cmd[4] ?? "";
     const after = AFTER.exec(query);
     const newer = NEWER.exec(query);
-    if (after || newer) {
+    if (after !== null || newer !== null) {
       const from = after
         ? Number(after[1]) * MS_PER_S
         : Date.now() - Number(newer?.[1]) * DAY_MS;
@@ -145,9 +148,9 @@ const datedGog = (mail: Map<string, number>): ReturnType<typeof fakeGog> => {
         [...mail].filter(([, when]) => when >= from).map(([id]) => id)
       );
     }
-    return plain(cmd);
-  }) as never;
-  return g;
+    return plain(cmd, options);
+  };
+  return { g, run: dated };
 };
 
 describe("gmail-rescued-from-spam", () => {
@@ -155,11 +158,11 @@ describe("gmail-rescued-from-spam", () => {
     const archive = await mkdtemp(join(tmpdir(), "gmail-copy-rescued-"));
     try {
       const mail = new Map<string, number>();
-      const g = datedGog(mail);
+      const { g, run } = datedGog(mail);
       const copy = gmailCopier({
         accounts: (): string[] => ONE_ACCOUNT,
         archive,
-        run: g.run,
+        run,
       });
       at(0);
       await copy();
