@@ -15,7 +15,7 @@ Only the coordinator edits this table.
 
 | Order | Title | After | Risk | State |
 | --- | --- | --- | --- | --- |
-| F1 | One green main, true rows, short notes | | | done |
+| F1 | One green main, true rows, short notes | | | pictures left |
 | F2 | A day on a real phone | F1 | device | todo |
 | F3 | Drafts: two honest endings | #5131 | strict | todo |
 | M1 | Photos, videos, GIFs and stickers in a chat | F1 | | todo |
@@ -54,7 +54,7 @@ Only the coordinator edits this table.
 | C2 | Networks that sign in on their own page | #5120 | strict | todo |
 | C3 | Unlock the computer | iPhone's rebuild | strict, device | waits |
 | C4 | A web address for a phone that isn't Apple's | coordinator's design | strict | waits |
-| O1 | Location | | strict, device | todo |
+| O1 | Location | | strict, device | landed (#5130); a real phone is in F2 |
 | O2 | Health | owner | strict, device | waits |
 | O3 | Checks, reports and crashes | F1 | strict | todo |
 | O4 | Omi firmware update | a real Omi | strict, device | waits |
@@ -75,6 +75,8 @@ Coordinator only. Every PR already written lands or is closed with a reason, mai
 4. Sign-in: #5028 #5054 #5078 #5095 #5120. They need one rebase after group 1.
 5. Location: #5130 (order O1).
 6. The corrected inventories, #5230 #5231 #5232, **last**: every PR above edits rows too. Turn the rows of landed PRs into `present`, or `partial` with what the PR leaves out.
+
+**Left:** the pictures run is red. About ten screens wait for words that never show (Notification, Privacy, Settings, Setup), and the whole run passes GitHub's 45 minutes. Its upload now holds each test's result and the phone's log: a test waiting for words below the fold needs `scrollTo`, and a card's field is `writeInCard`, not `writeLast`.
 
 **Stay open on purpose:** #5050 #5058 #5065 #5069 #5081 (parts for V1), #5091 (O4), #5102 (waits for #5112). #4614 is the pilot's: don't touch it.
 
@@ -392,7 +394,7 @@ the cut never re-arms it. One wake makes one ask, however many times its audio a
 **Waits for the owner's yes** to rename the stored `apple-health` label. Then the migration by the repo's own flow, with its backup, in its own PR, and Health Connect after it, read only. Rows C149 B29.
 
 ### O3. Checks, reports and crashes
-**Outcome:** one page of checks, a report to copy with no token or address, crashes reported without content. Rows B208 to B210 C156 B40.
+**Outcome:** one page of checks, a report to copy with no token or address, crashes reported without content. Rows C153 C154 C155 B208 to B210 C156 B40.
 **Must hold:** off means nothing leaves. The report shows exactly what will be shared before it is.
 **Closed already:** exporting and restoring the phone's own library (B142 to B146). Check the reason in the tracker or row before touching them.
 

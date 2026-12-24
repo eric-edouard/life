@@ -44,6 +44,8 @@ jobs:
         run: |
           mkdir pictures
           find apps/android/app/build/outputs -path '*additional*output*' \( -name '*.png' -o -name 'pictures.jsonl' \) -exec cp {} pictures/ \;
+          # Why a picture is missing: each test's result and what the phone logged while it ran.
+          find apps/android/app/build/outputs -path '*androidTest-results*' \( -name 'TEST-*.xml' -o -name '*logcat*' \) -exec cp {} pictures/ \;
           cat pictures/pictures.jsonl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
