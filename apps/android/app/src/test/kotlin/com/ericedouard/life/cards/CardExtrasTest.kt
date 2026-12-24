@@ -270,10 +270,16 @@ class CardExtrasTest {
         assertEquals(next, resolveWalkStep(next) { it == "w2" })
     }
 
-    /** Astra finding 3: rating only marks picked ("Thanks") when `Answers.tell` accepts it. */
-    @Test fun submitRatingReflectsWhetherSubmissionWasAccepted() {
-        assertFalse(submitRating { false })
-        assertTrue(submitRating { true })
+    /** Astra finding 3: rating state transitions to the chosen mark only when `Answers.tell` accepts it. */
+    @Test fun applyRatingPickTransitionsOnlyWhenSubmissionAccepted() {
+        val afterOfflineRefusal = applyRatingPick(current = null, mark = RatingMark.GOOD) { false }
+        assertNull("Refused offline rating must leave pickedRating null", afterOfflineRefusal)
+
+        val afterAccepted = applyRatingPick(current = afterOfflineRefusal, mark = RatingMark.GOOD) { true }
+        assertEquals(RatingMark.GOOD, afterAccepted)
+
+        val afterSecondRefusal = applyRatingPick(current = afterAccepted, mark = RatingMark.BAD) { false }
+        assertEquals("Subsequent refusal must preserve previous accepted mark", RatingMark.GOOD, afterSecondRefusal)
     }
 
     /** Astra finding 4: scroll/jump indices account for the optional `PeopleRow` header item. */

@@ -359,8 +359,9 @@ internal fun PeopleRow(refs: List<String>, open: List<String>, onOpen: (List<Str
 /** Whether the Undo control renders for `ask` (both closed handled cards and open/Later cards). */
 internal fun shouldRenderUndoSection(ask: RequestThreadItem?): Boolean = ask != null && canShowUndo(ask)
 
-/** Marks a rating picked only when `Answers.tell` accepted it (never shows "Thanks" when refused offline). */
-internal fun submitRating(accepted: () -> Boolean): Boolean = accepted()
+/** Computes the next `pickedRating` state: adopts `mark` ONLY when `Answers.tell` accepted it (null stays null when offline). */
+internal fun applyRatingPick(current: RatingMark?, mark: RatingMark, send: () -> Boolean): RatingMark? =
+    if (send()) mark else current
 
 /** Advances a `CardWalk` if the current ref settled while other open refs remain; null only when none are left. */
 internal fun resolveWalkStep(walk: CardWalk?, isOpen: (String) -> Boolean): CardWalk? {
@@ -381,9 +382,7 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
 
         val activeWalk = resolveWalkStep(walk, isOpen)
         LaunchedEffect(activeWalk?.ref, walk?.ref) {
-            if (walk != null && activeWalk != walk) {
-                if (activeWalk != null) walk = activeWalk else app.pages.back()
-            }
+            if (activeWalk != null && activeWalk != walk) walk = activeWalk
         }
 
         val current = activeWalk

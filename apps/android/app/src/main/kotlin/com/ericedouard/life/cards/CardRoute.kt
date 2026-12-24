@@ -125,10 +125,10 @@ data class CardPage(val ref: String) : Page {
                             RatingRow(
                                 picked = pickedRating,
                                 onPick = { mark ->
-                                    val accepted = submitRating {
+                                    val next = applyRatingPick(pickedRating, mark) {
                                         app.store.answers.tell(AnswerRequest.rating(activeRef, mark)) != null
                                     }
-                                    if (accepted) pickedRating = mark
+                                    if (next != null) pickedRating = next
                                     else app.toasts.say("Rating needs your computer.")
                                 },
                                 onClose = { ratingDismissed = true },
