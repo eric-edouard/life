@@ -133,11 +133,11 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
 
     val canSend = into != null && MessagingReach.canSend(isLifeOutOfReach, sendsFromHere, networks, into.source)
     val disabledReason = sendDisabledReason(isLifeOutOfReach, sendsFromHere, networks, into?.source)
-    val composedCard = remember(slot, into, model.messages, chat, goesTranslated) {
+    val composedCard = remember(slot, into, model.messages, chat) {
         if (into == null || slot.attachments.isNotEmpty()) null
         else slot.ownerComposedMessage(into, isTranslated = false, files = emptyList(), newest = ChatComposerRules.newestIn(into, model.messages, chat))
     }
-    val isSendReady = canSend && (goesTranslated || ChatComposerRules.canSendCard(composedCard))
+    val isSendReady = canSend && ChatComposerRules.canSendCard(composedCard)
 
     // Never hold queued sends once reach is gone.
     LaunchedEffect(canSend) {
@@ -190,9 +190,9 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
         }
     }
 
-    fun sendOnce(isReviewedTranslated: Boolean = false) {
-        if (!isSendReady && !isReviewedTranslated) return
-        if (goesTranslated && !isReviewedTranslated) {
+    fun sendOnce() {
+        if (!isSendReady) return
+        if (goesTranslated) {
             val lang = chatLanguage ?: return
             val targetChat = into ?: return
             val hisName = ChatLanguage.displayName(ownerLanguages?.firstOrNull())
@@ -209,11 +209,8 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
             return
         }
         val targetChat = into ?: return
-        val liveSlot = app.chats.composers[pageTarget]
-        val finalCard = if (isReviewedTranslated) {
-            liveSlot.ownerComposedMessage(targetChat, isTranslated = true, files = emptyList(), newest = ChatComposerRules.newestIn(targetChat, model.messages, chat))
-        } else composedCard
-        val card = tryConsumeSendSlot(app.chats.composers, pageTarget, liveSlot, finalCard) ?: return
+        // Always pass the captured `slot` matching `composedCard`, never a freshly read `liveSlot`.
+        val card = tryConsumeSendSlot(app.chats.composers, pageTarget, slot, composedCard) ?: return
         typing.stop()
         app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat))
         slotVersion += 1
@@ -222,11 +219,26 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
 
     fun confirmReview() {
         val shown = review ?: return
-        val live = app.chats.composers[pageTarget]
-        val stands = !sendsAsTyped && shown.stands(over = live.bubbles)
+        val targetChat = into ?: return
+        val latestList = app.chats.list.newest
+        val card = consumeReviewedTranslatedSend(
+            store = app.chats.composers,
+            pageTarget = pageTarget,
+            review = shown,
+            sendsAsTyped = sendsAsTyped,
+            targetChat = targetChat,
+            isLifeOutOfReach = app.thread.outOfReachSince != null,
+            sendsFromHere = latestList?.sendsFromHere,
+            networks = latestList?.networks.orEmpty(),
+            newest = ChatComposerRules.newestIn(targetChat, model.messages, chat),
+        )
         translationJob?.cancel()
         review = null
-        if (stands) sendOnce(isReviewedTranslated = true)
+        if (card == null) return
+        typing.stop()
+        app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat))
+        slotVersion += 1
+        app.store.scope.launch { sends.send(card) }
     }
 
     fun improveWording() {

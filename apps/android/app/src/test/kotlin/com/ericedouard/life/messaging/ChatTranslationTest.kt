@@ -4,8 +4,10 @@ import com.ericedouard.life.connector.ChatList
 import com.ericedouard.life.connector.ChatMessage
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.ListedNetwork
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.PageChat
+import com.ericedouard.life.connector.ThreadFile
 import com.ericedouard.life.connector.TranslatedText
 import com.ericedouard.life.connector.adaptMessageToChatLanguage
 import com.ericedouard.life.connector.readChatList
@@ -160,5 +162,95 @@ class ChatTranslationTest {
         assertNull(written)
         assertTrue(applyBetterWording("move to 6", "p1", "p1", "move to 6", result) { written = it })
         assertEquals("Could we move to 6pm?", written?.words)
+    }
+
+    @Test fun staleOrdinarySendNeverDiscardsNewerComposerWords() {
+        val store = ComposerStore<ThreadFile>()
+        val wa = ChatRef("whatsapp", "5550001@s.whatsapp.net")
+        val target = ChatPageTarget.Chat(wa)
+        val capturedSlot = ComposerStore.Slot<ThreadFile>(
+            bubbles = listOf(ComposerBubble("Old words")),
+            seenUpTo = MessageRef("whatsapp", "1"),
+        )
+        val capturedCard = capturedSlot.ownerComposedMessage(wa, isTranslated = false, files = emptyList(), newest = MessageRef("whatsapp", "1"))
+        // User types newer words before a stale Send callback fires.
+        store[target] = capturedSlot.withText("Newer words")
+
+        assertNull(tryConsumeSendSlot(store, target, capturedSlot, capturedCard))
+        assertEquals("Newer words", store[target].text)
+    }
+
+    @Test fun confirmReviewedTranslatedSendRechecksReachAndSeenUpTo() {
+        val wa = ChatRef("whatsapp", "5550001@s.whatsapp.net")
+        val target = ChatPageTarget.Chat(wa)
+        val readyBubble = ComposerBubble("Hello", translated = "สวัสดี", translatedFrom = "Hello", backTranslation = "Hello")
+        val review = TranslationReview("English", "Thai", "whatsapp", listOf(0), listOf(readyBubble), count = 1)
+        val waOk = listOf(ListedNetwork("whatsapp", "WhatsApp", state = "connected"))
+        val waDown = listOf(ListedNetwork("whatsapp", "WhatsApp", state = "disconnected"))
+
+        val store = ComposerStore<ThreadFile>()
+        store[target] = ComposerStore.Slot(bubbles = listOf(readyBubble), seenUpTo = null)
+
+        // Missing seenUpTo MUST block translated send and preserve slot.
+        assertNull(
+            consumeReviewedTranslatedSend(
+                store = store,
+                pageTarget = target,
+                review = review,
+                sendsAsTyped = false,
+                targetChat = wa,
+                isLifeOutOfReach = false,
+                sendsFromHere = true,
+                networks = waOk,
+                newest = null,
+            ),
+        )
+        assertEquals("Hello", store[target].text)
+
+        // Out of reach / disconnected network MUST block translated send and preserve slot.
+        assertNull(
+            consumeReviewedTranslatedSend(
+                store = store,
+                pageTarget = target,
+                review = review,
+                sendsAsTyped = false,
+                targetChat = wa,
+                isLifeOutOfReach = true,
+                sendsFromHere = true,
+                networks = waOk,
+                newest = MessageRef("whatsapp", "1"),
+            ),
+        )
+        assertNull(
+            consumeReviewedTranslatedSend(
+                store = store,
+                pageTarget = target,
+                review = review,
+                sendsAsTyped = false,
+                targetChat = wa,
+                isLifeOutOfReach = false,
+                sendsFromHere = true,
+                networks = waDown,
+                newest = MessageRef("whatsapp", "1"),
+            ),
+        )
+        assertEquals("Hello", store[target].text)
+
+        // Valid reach + seenUpTo consumes slot and sends exact reviewed translation.
+        val sent = consumeReviewedTranslatedSend(
+            store = store,
+            pageTarget = target,
+            review = review,
+            sendsAsTyped = false,
+            targetChat = wa,
+            isLifeOutOfReach = false,
+            sendsFromHere = true,
+            networks = waOk,
+            newest = MessageRef("whatsapp", "1"),
+        )
+        assertNotNull(sent)
+        assertEquals("สวัสดี", sent?.draft?.text)
+        assertEquals("Hello", sent?.draft?.translation)
+        assertTrue(store[target].isEmpty)
     }
 }

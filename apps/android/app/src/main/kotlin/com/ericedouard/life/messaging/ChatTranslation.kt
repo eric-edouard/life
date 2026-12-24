@@ -1,7 +1,9 @@
 package com.ericedouard.life.messaging
 
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.ListedNetwork
 import com.ericedouard.life.connector.PageChat
+import com.ericedouard.life.connector.ThreadFile
 import com.ericedouard.life.connector.TranslatedText
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -134,6 +136,35 @@ suspend fun translateComposerBubbles(
         )
     }
     return null
+}
+
+/**
+ * Confirms a reviewed translated send against current reach, `review.stands(over)`, and full card safeguards
+ * (`ChatComposerRules.canSendCard`, including required `seenUpTo`) before consuming `capturedSlot`.
+ */
+fun consumeReviewedTranslatedSend(
+    store: ComposerStore<ThreadFile>,
+    pageTarget: ChatPageTarget,
+    review: TranslationReview,
+    sendsAsTyped: Boolean,
+    targetChat: ChatRef,
+    isLifeOutOfReach: Boolean,
+    sendsFromHere: Boolean?,
+    networks: List<ListedNetwork>,
+    newest: MessageRef?,
+): OwnerComposedMessage? {
+    if (sendsAsTyped) return null
+    if (!MessagingReach.canSend(isLifeOutOfReach, sendsFromHere, networks, targetChat.source)) return null
+    val liveSlot = store[pageTarget]
+    if (!review.stands(over = liveSlot.bubbles)) return null
+    val finalCard = liveSlot.ownerComposedMessage(
+        into = targetChat,
+        isTranslated = true,
+        files = emptyList(),
+        newest = newest,
+    )
+    if (!ChatComposerRules.canSendCard(finalCard)) return null
+    return tryConsumeSendSlot(store, pageTarget, liveSlot, finalCard)
 }
 
 /**
