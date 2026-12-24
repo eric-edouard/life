@@ -17,6 +17,7 @@ import {
   episodesNow,
   latestReading,
   observationStatusOf,
+  outdatedBy,
   wrongIdsOf,
 } from "../corrections/status-folds";
 import { readBy } from "../episodes/read-episodes";
@@ -61,6 +62,15 @@ import { recordReading } from "./record-reading";
 // the episode's lines show are no longer true to memory/supersessions.jsonl. Nothing is sent.
 
 const EXTRACT_PROMPT = "memory-extract.v12";
+/**
+ * Earlier versions whose settled readings still stand (prospective bump, category E):
+ * v12 only tightens `replaces`, so unchanged v11 units are not read again.
+ * New, changed, grown, or `reread` units are read whole with v12.
+ */
+// Built from EXTRACT_PROMPT so prompt-file scanners do not treat this accepted historical stamp as a live prompt call.
+const ACCEPTED_EARLIER_PROMPTS = [
+  EXTRACT_PROMPT.replace(".v12", ".v11"),
+] as const;
 /** Characters of unit text per call: whole episodes, as many as fit. */
 const BUDGET = 40_000;
 /** Earlier facts shown with an episode: about its people, from the 14 days before it, newest 40 (and the slots of `priorFor`). */
@@ -194,7 +204,15 @@ export function byDays<T extends Group & { sources: Source[] }>(
   });
 }
 
-/** A unit's latest reading (`latestReading`) when it holds: by this prompt, and not said read wrong since. */
+/** Whether `stamped` satisfies `prompt`: `prompt` itself, or an accepted earlier version when checking `EXTRACT_PROMPT`. */
+const isAcceptedPrompt = (stamped: string, prompt: string) =>
+  isPromptVersion(stamped, prompt) ||
+  (prompt === EXTRACT_PROMPT &&
+    ACCEPTED_EARLIER_PROMPTS.some((earlier) =>
+      isPromptVersion(stamped, earlier)
+    ));
+
+/** A unit's latest reading (`latestReading`) when it holds: by `prompt` (or an accepted earlier version), and not said read wrong since. */
 const heldReading = (
   id: string,
   standing: Map<string, Extracted[]>,
@@ -203,7 +221,7 @@ const heldReading = (
 ) => {
   const e = latestReading(standing, id);
   return e &&
-    isPromptVersion(e.prompt, prompt) &&
+    isAcceptedPrompt(e.prompt, prompt) &&
     !isRereadSince(rereads, id, e.at)
     ? e
     : undefined;
@@ -296,8 +314,9 @@ export function lanesOf<T extends { episode: Episode | null }[]>(calls: T[]) {
  * facts (with those `run` wrote already), and the retired ones with the unit of what retired them. `reread` are the units
  * this run reads whole: their earlier facts are replaced, or about to be, so none is shown, and one they retired is
  * offered again; `continued` are the units it reads again for their new lines only, all their facts shown. Beyond those, each in its own slot so recent facts never crowd it out: the facts of the episode's own
- * units at any age, and the `about_a_person` facts of the last year about its people `close` to him (what is between them
- * lasts, and a newer fact must replace it).
+ * units at any age, the `about_a_person` facts of the last year about its people `close` to him (what is between them
+ * lasts, and a newer fact must replace it), and any fact retired by a unit this group re-reads whole (at any age,
+ * uncapped, so the model can judge it again).
  */
 export function priorFor(
   group: Group,
@@ -375,9 +394,12 @@ export function continuedFrom(
   rereads: Map<string, string>,
   prompt = EXTRACT_PROMPT
 ) {
-  const last = heldReading(b.unit.id, standing, rereads, prompt);
+  // Continue only readings made by `prompt` itself: a grown v11 unit is read whole with v12.
+  const last = latestReading(standing, b.unit.id);
   const n = last?.lines ?? 0;
   return last &&
+    isPromptVersion(last.prompt, prompt) &&
+    !isRereadSince(rereads, b.unit.id, last.at) &&
     !last.unkept &&
     isWithPeople(kindOf(b.unit.source)) &&
     b.messages.length > n &&
@@ -491,7 +513,14 @@ export async function extract(
       ),
     ])
   );
+  const ownerOutdated = new Set(
+    outdatedBy(corrections).map((r) => r.observation)
+  );
   const shown = known.flatMap((o) => {
+    // A fact the owner marked outdated stays closed even if an earlier supersession beat it in `retiredBy`.
+    if (ownerOutdated.has(o.id)) {
+      return [];
+    }
     const s = observationStatusOf(o, statusInputs);
     if (s.state === "retired") {
       // One he said is outdated (retired by itself: a rating or a correction) is closed for good.

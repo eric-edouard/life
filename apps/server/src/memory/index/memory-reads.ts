@@ -566,7 +566,7 @@ export function readObservationsForDays<S extends Observation>(
   });
 }
 
-/** Observations for `extract.ts`: units in `unitIds`, all recent facts (`date >= recentFromDay`), plus lasting facts (`date >= priorFromDay`) for `priorSubjects`. */
+/** Observations for `extract.ts`: units in `unitIds`, facts retired by those units, all recent facts (`date >= recentFromDay`), plus lasting facts (`date >= priorFromDay`) for `priorSubjects`. */
 export function readObservationsForExtract<S extends Observation>(
   people: PeopleReads<S>,
   query: {
