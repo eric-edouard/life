@@ -20,13 +20,13 @@ class SignInPictures : Pictures() {
 
     @Test fun form() = picture("sign-in-form", "A sign-in card", "The site, his account filled in, a hidden password, then Sign in.", Light, Dark, LargeText, life = ::life) {
         open()
-        writeLast("made-up-password")
+        writeInCard("made-up-password")
         scrollTo("Your password goes only")
     }
 
     @Test fun code() = picture("sign-in-code", "A sign-in card", "The site asked for a code: its field, and Start over.", life = ::life) {
         open()
-        writeLast("made-up-password")
+        writeInCard("made-up-password")
         tap("Sign in")
         see("Enter the code")
     }
@@ -35,7 +35,7 @@ class SignInPictures : Pictures() {
         life("""{"outcome":"failed","why":"the site shows its password form again"}""")
     }) {
         open()
-        writeLast("made-up-password")
+        writeInCard("made-up-password")
         tap("Sign in")
         see("shows its password form again")
     }
@@ -51,7 +51,7 @@ class SignInPictures : Pictures() {
     @Test fun saveLogin() = picture("sign-in-save-login", "A sign-in card", "He typed his password and it signed in: the toast offers to save the login.", life = ::signedIn) {
         withScreenLock {
             open()
-            writeLast("made-up-password")
+            writeInCard("made-up-password")
             tap("Sign in")
             see("Save login")
         }
@@ -77,7 +77,8 @@ class SignInPictures : Pictures() {
         at("saved-logins-gone", "Settings, Saved logins", "The screen lock was removed: the saved logins are gone, and why.", "privacy", life = {
             vault(NO_VAULT)
         }) {
-            tap("Saved logins")
+            scrollTo("Saved logins")
+        tap("Saved logins")
             see("Your saved logins are gone")
         }
     }
@@ -89,7 +90,8 @@ class SignInPictures : Pictures() {
             tapIcon("Settings")
             scrollTo("Privacy")
             tap("Privacy")
-            tap("Saved logins")
+            scrollTo("Saved logins")
+        tap("Saved logins")
             tap("Show logins")
             enterPin()
             see("ines@example.com")
@@ -99,6 +101,7 @@ class SignInPictures : Pictures() {
     @Test fun onePasswordConnected() = at("saved-logins", "Settings, Saved logins", "1Password connected to one vault, and Disconnect.", "privacy", Light, Dark, life = {
         vault("""{"connected":true,"opFound":true,"opSupported":true,"opVersion":"2.30.0","vaultName":"For Life"}""")
     }) {
+        scrollTo("Saved logins")
         tap("Saved logins")
         see("Disconnecting deletes")
     }
@@ -106,6 +109,7 @@ class SignInPictures : Pictures() {
     @Test fun onePasswordConnecting() = at("saved-logins-connect", "Settings, Saved logins", "Connect tapped: the three steps and the field for the token.", "privacy", Light, LargeText, life = {
         vault("""{"connected":false,"opFound":true,"opSupported":true,"opVersion":"2.30.0"}""")
     }) {
+        scrollTo("Saved logins")
         tap("Saved logins")
         tap("Connect")
         see("Put the logins")
@@ -114,6 +118,7 @@ class SignInPictures : Pictures() {
     @Test fun onePasswordWithoutItsTool() = at("saved-logins-no-tool", "Settings, Saved logins", "1Password’s tool is missing on the computer: what to install.", "privacy", life = {
         vault("""{"connected":false,"opFound":false,"opSupported":false}""")
     }) {
+        scrollTo("Saved logins")
         tap("Saved logins")
         see("Install 1Password")
     }
@@ -122,7 +127,7 @@ class SignInPictures : Pictures() {
 
     private fun Walk.save() {
         open()
-        writeLast("made-up-password")
+        writeInCard("made-up-password")
         tap("Sign in")
         tap("Save login")
         enterPin()
