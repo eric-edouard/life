@@ -71,6 +71,22 @@ export interface AgentService {
   runningMatters?: () => Promise<{ matters: RunningMatter[] }>;
   /** His situation the main session is told of; none given: the gateway's (`callOwnerSituation`). */
   ownerSituation?: () => Promise<{ built: string; text: string }>;
+  /** His latest chat messages the main session is told of; none given: the gateway's (`callLatestMessages`). */
+  latestMessages?: (known?: Readonly<Record<string, string>>) => Promise<{
+    chats: {
+      app: string;
+      isGroup: boolean;
+      lastAt: string;
+      lastId: string;
+      messages: { at: string; text: string; who: string }[];
+      name: string;
+      ref: string;
+      unread: number;
+      who: "person" | "organization" | "unknown";
+    }[];
+    more: number;
+    seen: Record<string, string>;
+  }>;
   /** Runtimes by instance id that answer before `instances` (a test's fakes). */
   runtimes: Record<string, Runtime>;
   sources?: ListenedSource[];

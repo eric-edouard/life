@@ -9,6 +9,7 @@ import { keyRefusal, localKey } from "../connector/local-key";
 import { integrationsNow } from "../integrations/integrations";
 import { readMatterRowsNow } from "../matters/matter-rows";
 import {
+  callLatestMessages,
   callOwnerSituation,
   callRunningMatters,
 } from "../matters/running-matters-call";
@@ -651,10 +652,18 @@ test("the activity routes open to the app on this computer alone, and refuse a b
 test("agent-service-blocked-by-matter-rows: the agent service gets the running matters and his situation from the gateway's local route, by the local key alone", async () => {
   expect((await req("/running-matters")).status).toBe(401);
   expect((await req("/owner-situation")).status).toBe(401);
+  expect((await req("/latest-messages", { method: "POST" })).status).toBe(401);
   const gateway = Bun.serve({
-    fetch: (r) =>
-      req(new URL(r.url).pathname, {
-        headers: { authorization: r.headers.get("authorization") ?? "" },
+    fetch: async (r) =>
+      await req(new URL(r.url).pathname, {
+        body: r.method === "POST" ? await r.text() : undefined,
+        headers: {
+          authorization: r.headers.get("authorization") ?? "",
+          ...(r.headers.has("content-type")
+            ? { "content-type": r.headers.get("content-type") ?? "" }
+            : {}),
+        },
+        method: r.method,
       }),
     hostname: "127.0.0.1",
     port: 0,
@@ -685,6 +694,12 @@ test("agent-service-blocked-by-matter-rows: the agent service gets the running m
     expect(
       await callOwnerSituation(new URL("/owner-situation", gateway.url).href)
     ).toEqual({ built: "", text: "" });
+    const latest = await callLatestMessages(
+      undefined,
+      new URL("/latest-messages", gateway.url).href
+    );
+    expect(latest.more).toBe(0);
+    expect(Array.isArray(latest.chats)).toBe(true);
   } finally {
     posted.mockRestore();
     await gateway.stop(true);

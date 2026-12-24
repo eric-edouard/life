@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, expect, it } from "bun:test";
 
 import { setSettings } from "../../core/settings";
+import type { LatestMessages } from "../../host/matters/running-matters-call";
 import type { RunningMatter } from "../../memory/needs-owner/matter-list";
 import type { RunEnd } from "../runtimes/contract";
 import type { TestAgentService } from "../test-support/test-agent-service";
@@ -27,26 +28,41 @@ beforeEach(() => {
 afterAll(() => setSettings({ agentService: null }));
 
 const ENDED: RunEnd = { ok: true };
+const EMPTY_LATEST: LatestMessages = { chats: [], more: 0, seen: {} };
+
 /** One message of session `session` over `rows`: what it was told, its run ended as given. */
 const told = async (
   session: string | null,
   rows: RunningMatter[],
   {
+    built = "2026-10-12 18:30",
     end = ENDED,
     hasBegun = true,
     isCompacted = false,
+    latest = EMPTY_LATEST,
+    now = new Date("2026-10-12T18:45:00.000Z"),
     page = "",
     ref = session ?? "s1",
+  }: {
+    built?: string;
+    end?: RunEnd;
+    hasBegun?: boolean;
+    isCompacted?: boolean;
+    latest?: LatestMessages;
+    now?: Date;
+    page?: string;
+    ref?: string;
   } = {}
 ) => {
   const digest = await mainSessionDigest(
     {
       db: t.agentService.db,
-      ownerSituation: () =>
-        Promise.resolve({ built: "2026-10-12 18:30", text: page }),
+      latestMessages: () => Promise.resolve(latest),
+      ownerSituation: () => Promise.resolve({ built, text: page }),
       runningMatters: () => Promise.resolve({ matters: rows }),
     },
-    session
+    session,
+    now
   );
   void digest.follow({
     begun: hasBegun ? Promise.resolve() : Promise.reject(new Error("died")),
@@ -91,17 +107,118 @@ it("a turn that never began told nothing, and another session was told nothing",
   expect(await told("s2", [row("a")])).toContain('"id":"a"');
 });
 
-it("tells his situation whole to a fresh session, after a compaction and when its words change, else nothing", async () => {
-  const [page, later] = ["You are in Lyon.", "You are in Nice."];
-  const first = await told(null, [], { page });
+it("tells his situation whole on a fresh session, after a compaction and on a new local day if rewritten; one line in between", async () => {
+  const [page, later, tomorrow] = [
+    "You are in Lyon.",
+    "You are in Nice.",
+    "You are in Marseille.",
+  ];
+  const day1 = new Date("2026-10-12T18:45:00.000Z");
+  const day2 = new Date("2026-10-13T09:00:00.000Z");
+  const first = await told(null, [], {
+    built: "2026-10-12 18:30",
+    now: day1,
+    page,
+  });
   expect(first).toContain(page);
   expect(first).toContain("2026-10-12 18:30");
-  expect(await told("s1", [], { page })).toBe("");
-  const changed = await told("s1", [], { page: later });
-  expect(changed).toContain(later);
-  expect(changed).toContain("replaces any earlier one");
-  expect(await told("s1", [], { isCompacted: true, page: later })).toBe("");
-  expect(await told("s1", [], { page: later })).toContain(later);
+  expect(
+    await told("s1", [], { built: "2026-10-12 18:30", now: day1, page })
+  ).toBe("");
+  // Rewritten same local day: one line, not the whole page.
+  const oneLine = await told("s1", [], {
+    built: "2026-10-12 19:00",
+    now: day1,
+    page: later,
+  });
+  expect(oneLine).toContain("2026-10-12 19:00");
+  expect(oneLine).toContain("read_people_and_organizations");
+  expect(oneLine).not.toContain(later);
+  // Same built time again: silent.
+  expect(
+    await told("s1", [], { built: "2026-10-12 19:00", now: day1, page: later })
+  ).toBe("");
+  // Next local day, still rewritten since last whole: sent whole!
+  const nextDay = await told("s1", [], {
+    built: "2026-10-12 19:00",
+    now: day2,
+    page: later,
+  });
+  expect(nextDay).toContain(later);
+  expect(nextDay).toContain("replaces any earlier one");
+  // Next local day after compaction: whole again.
+  expect(
+    await told("s1", [], {
+      built: "2026-10-13 09:00",
+      isCompacted: true,
+      now: day2,
+      page: tomorrow,
+    })
+  ).toContain("2026-10-13 09:00");
+  expect(
+    await told("s1", [], {
+      built: "2026-10-13 09:00",
+      now: day2,
+      page: tomorrow,
+    })
+  ).toContain(tomorrow);
+});
+
+it("latest messages: told whole once, then delta, whole after compaction, and late/failed reads carry over", async () => {
+  const sample: LatestMessages = {
+    chats: [
+      {
+        app: "WhatsApp",
+        isGroup: false,
+        lastAt: "2026-10-12 18:30",
+        lastId: "m1",
+        messages: [
+          { at: "2026-10-12 18:30", text: "See you soon", who: "Sam" },
+        ],
+        name: "Sam",
+        ref: "chat:whatsapp|sam",
+        unread: 1,
+        who: "person",
+      },
+    ],
+    more: 0,
+    seen: { "chat:whatsapp|sam": "m1" },
+  };
+  const first = await told(null, [], { latest: sample });
+  expect(first).toContain("Latest chat messages, up to 10 chats");
+  expect(first).toContain("not raised unasked");
+  expect(first).toContain("See you soon");
+  expect(await told("s1", [], { latest: EMPTY_LATEST })).toBe("");
+  // Failed read: omitted, next ask still receives known map and succeeds.
+  const failed = await mainSessionDigest(
+    {
+      db: t.agentService.db,
+      latestMessages: () => Promise.reject(new Error("boom")),
+      ownerSituation: () => Promise.resolve({ built: "", text: "" }),
+      runningMatters: () => Promise.resolve({ matters: [] }),
+    },
+    "s1"
+  );
+  expect(failed.text).toBe("");
+  const [firstChat] = sample.chats;
+  if (!firstChat) {
+    throw new Error("missing sample chat");
+  }
+  const delta = await told("s1", [], {
+    latest: {
+      ...sample,
+      chats: [{ ...firstChat, lastId: "m2" }],
+      more: 2,
+      seen: { "chat:whatsapp|sam": "m2" },
+    },
+  });
+  expect(delta).toContain("Latest chat messages since last told");
+  expect(delta).toContain("2 more changed chats not shown");
+  // Compaction resets: next ask is whole again.
+  await told("s1", [], { isCompacted: true, latest: EMPTY_LATEST });
+  expect(await told("s1", [], { latest: sample })).toContain(
+    "Latest chat messages, up to 10 chats"
+  );
 });
 
 it("his situation goes with the ask when the matters hang, and the matters when his situation does", async () => {

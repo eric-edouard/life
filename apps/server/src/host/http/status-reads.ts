@@ -18,6 +18,10 @@ import { HALF_STARTED, hasGatewayStartFailed } from "../health/gateway-start";
 import type { Integration } from "../integrations/integrations";
 import { integrationsNow } from "../integrations/integrations";
 import {
+  latestMessagesOf,
+  LatestMessagesQuery,
+} from "../messaging/latest-messages";
+import {
   acknowledgeComputerHandoffs,
   clearComputerHandoff,
   readComputerHandoffsReply,
@@ -41,6 +45,7 @@ import {
   isBeforeWriteBoundary,
   readMigrationProgress,
 } from "../updates/recovery-handshake";
+import { liveFold } from "./tools/messaging-tools";
 import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
 
 const HandoffAckBody = z
@@ -64,6 +69,7 @@ const EmbedderToggleBody = z.object({ enabled: z.boolean() }).strict();
 // - `GET /running-matters`: the agent service's read of the running matters (`callRunningMatters`), in a worker
 //   (`runningMattersInWorker`): read cold on this thread they freeze every request of his phone for seconds.
 // - `GET /owner-situation`: its read of his situation (`callOwnerSituation`), as his own page shows it now.
+// - `POST /latest-messages`: its read of the newest chat messages (`callLatestMessages`), on the shared warm `liveFold`.
 // Every route is admitted by `localAdmission` first: the loopback `Host`, no browser `Origin`, and the local key. Sign-in answers are never echoed in errors or logged.
 
 const ActivityContentQuery = z
@@ -321,6 +327,17 @@ export function createStatusReads(
     .get("/owner-situation", () =>
       Response.json(readOwnerSituationNow(), { headers: HEADERS })
     )
+    .post("/latest-messages", async (c) => {
+      const body: unknown = await c.req.json().catch(() => ({}));
+      const parsed = LatestMessagesQuery.safeParse(body);
+      if (!parsed.success) {
+        return text("not a latest messages query", 400);
+      }
+      return Response.json(
+        latestMessagesOf(await liveFold(), { known: parsed.data.known }),
+        { headers: HEADERS }
+      );
+    })
     .get("/web-address", () =>
       Response.json(webAddressStatus(), { headers: HEADERS })
     )
