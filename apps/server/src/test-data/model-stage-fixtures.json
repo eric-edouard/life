@@ -6998,8 +6998,8 @@
               ],
               [
                 {
-                  "path": "actions.matterKey=reply:33600000444@s.whatsapp.net.action",
-                  "equals": "open"
+                  "path": "actions.action=open.matterKey",
+                  "equals": "reply:33600000444@s.whatsapp.net"
                 }
               ]
             ]
