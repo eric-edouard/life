@@ -1,7 +1,7 @@
 {
   "apply_owner_instruction": {
     "agentTool": "de4eadafd547f799",
-    "connector": "924adc175a76e242"
+    "connector": "b2313cf531037daf"
   },
   "ask_owner_to_unlock_host": {
     "agentTool": "e9bf85eb14447530",
@@ -18,7 +18,7 @@
   },
   "change_local_chat_state": {
     "agentTool": "70b267d4ec390619",
-    "connector": "6edf663bb07b9dbd"
+    "connector": "645fa106cd24b49c"
   },
   "change_registered_agent": {
     "agentTool": "411f9b53cce974c4",
