@@ -111,7 +111,7 @@ struct DraftCard: View {
                     }
                 )
                 .appears(Motion.fade)
-            } else {
+            } else if !(context == .chat && (state == .sending || state == .done)) {
                 answerBar(draft, state: state)
             }
         }
@@ -283,8 +283,8 @@ struct DraftCard: View {
 
     private func pick(_ option: RequestForOwner.Option) {
         if option.isDiscard {
-            cards.setAsideDraftEdit(card.ref)
             life.discardDraft(card.ref, cardVersion: card.cardVersion, option: option.id, in: card.chatTarget)
+            cards.setAsideDraftEdit(card.ref)
             answered?(option.id)
             return
         }
@@ -386,7 +386,7 @@ struct DraftCard: View {
     private var openChat: (() -> Void)? {
         guard let target = card.chatTarget else { return nil }
         let name = card.recipient.name
-        return { door?.open(.chatPage(ChatPagePresentation(target: target, name: name))) }
+        return { door?.open(.chatPage(ChatPagePresentation(target: target, name: name, revealsDraft: true))) }
     }
 
     /// His look in the network's own app, where a send that may have gone is checked.

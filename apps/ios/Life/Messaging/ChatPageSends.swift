@@ -36,7 +36,9 @@ struct ChatPageSends: View {
                     && continuesRun(slot.active?.draft.draft?.channel)
                 draftCard(slot, joins: joins, stop: reply.stop)
                     .padding(.top, joins ? Metrics.Spacing.optical : Metrics.Spacing.row)
-                    .appears(slot.active == nil ? Self.launch : Self.launchThenGone)
+                    .appears(
+                        slot.active == nil ? Self.launch : Self.launchThenGone,
+                        reduced: slot.active == nil ? Self.fadeThenClose : Self.fadeThenGone)
             }
         }
         .motion(Motion.turn, value: slots.map(\.pose))
@@ -57,10 +59,14 @@ struct ChatPageSends: View {
         var pose: [String] { [id, draft?.cardVersion ?? "", active == nil ? "" : "sent"] }
     }
 
-    /// Up from the field, as a message he sends; gone, it shrinks back and fades.
+    /// Up from the field, as a message he sends; gone, its room closes as it shrinks and fades so nothing jumps.
     private static let launch = AnyTransition.asymmetric(
         insertion: rises,
-        removal: .scale(scale: 0.9, anchor: .bottomTrailing).combined(with: .opacity).animation(Motion.leave))
+        removal: AnyTransition(DraftRemoval()).animation(Motion.leave))
+    /// Reduced motion: fades in, and closes its room on removal without travel or jump.
+    private static let fadeThenClose = AnyTransition.asymmetric(
+        insertion: Motion.fade,
+        removal: AnyTransition(DraftRemoval(scales: false)).animation(Motion.leave))
     /// Sent, its messages took its place: nothing of it fades over them.
     private static let launchThenGone = AnyTransition.asymmetric(insertion: rises, removal: .identity)
     /// The same under Reduce Motion: it fades in where it stands.

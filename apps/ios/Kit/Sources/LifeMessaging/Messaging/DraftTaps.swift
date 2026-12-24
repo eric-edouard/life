@@ -34,6 +34,12 @@ public final class DraftTaps {
 
     // MARK: Discard
 
+    /// Marks `cardVersion` as discarded synchronously before the undo timer task begins so focus and transition
+    /// observers see the discard on the same frame.
+    public func markDiscarding(_ ref: String, cardVersion: String) {
+        (discarded[ref], refusals[ref]) = (cardVersion, nil)
+    }
+
     /// Hides `cardVersion` of the card `ref` now and commits it once `undoTime` ends, unless he undid it meanwhile.
     @preconcurrency
     public func discard(

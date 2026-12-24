@@ -449,7 +449,10 @@ struct CardFullScreenView: View {
                         RichVisualView(visual: visual)
                         if let target = card.chatPage {
                             Button {
-                                door?.open(.chatPage(ChatPagePresentation(target: target, name: card.head?.name)))
+                                door?.open(
+                                    .chatPage(
+                                        ChatPagePresentation(target: target, name: card.head?.name, revealsDraft: true))
+                                )
                             } label: {
                                 HStack(spacing: Metrics.Spacing.xs) {
                                     Text(DraftView.Recipient.of(card).name)
@@ -903,7 +906,12 @@ private struct DuoDraftContext: View {
     var body: some View {
         if isDuoSplitPane {
             let openChat = requestForOwner.chatPage.map { target in
-                { door.open(.chatPage(ChatPagePresentation(target: target, name: requestForOwner.head?.name))) }
+                {
+                    door.open(
+                        .chatPage(
+                            ChatPagePresentation(
+                                target: target, name: requestForOwner.head?.name, revealsDraft: true)))
+                }
             }
             if let draftContext = DraftView(
                 requestForOwner: requestForOwner, context: .card, section: .context, openChat: openChat)

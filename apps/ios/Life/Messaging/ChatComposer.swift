@@ -133,8 +133,17 @@ struct ChatComposer: View {
                     isFocused = true
                     // One Life did not take opens again: on the draft as it is now.
                     followDraft()
-                } else if old != nil {
-                    isFocused = false
+                } else if let old {
+                    let isDiscarded =
+                        old.cardVersion.map {
+                            DraftTaps.shared.isDiscarded(old.ref, cardVersion: $0)
+                        } ?? false
+                    if ChatDraftDeletionFocus.shouldKeepFocus(wasFocused: isFocused, isDiscarded: isDiscarded) {
+                        // TextField identity swaps from draftEdit.ref back to "composer": re-assert focus once mounted.
+                        Task { @MainActor in isFocused = true }
+                    } else {
+                        isFocused = false
+                    }
                 }
             }
             .onChange(of: draftRevision) {
