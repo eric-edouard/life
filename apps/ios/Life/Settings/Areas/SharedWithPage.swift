@@ -128,7 +128,7 @@ struct OtherServicesSheet: View {
         ("Messaging apps and mail", "They get what you send, and read receipts and typing where you turned them on."),
         (
             "Google Calendar",
-            "It gets the appointments Life adds, and your past days with where you were and the apps you used, if you chose a Google calendar."
+            "It gets the appointments Life adds, and your past days with where you were and the apps you used, where you chose a Google calendar for them."
         ),
         ("Websites you sign in to", "They get the login you agreed to use there."),
         ("Backup", "Your cloud folder holds an encrypted copy, if you set up backup."),

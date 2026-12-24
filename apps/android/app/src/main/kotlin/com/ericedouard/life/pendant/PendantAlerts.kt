@@ -179,10 +179,11 @@ class PendantAlerts(
             notices.unschedule(it)
             notices.clear(it)
         }
+        // Only a pause of his is kept: a stop by itself would look like one once `told` is empty.
+        if (forgetRecording || PendantAlert.RecordingStopped.name in told) wasRecording = null
         told = emptySet()
         contactAt = 0
         isMet = false
-        if (forgetRecording) wasRecording = null
         lookingSince = null
         storageFailures = 0
     }
