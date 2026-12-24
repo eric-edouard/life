@@ -253,41 +253,51 @@ const spokenOf = (a: LedgerEntry) => {
 };
 
 /** What he sees on a spoken ask said before his requests-only boundary (`ownerWorkSince`). */
-const TOO_OLD = "This was from earlier: say it again if you still want it.";
+const TOO_OLD = "That request was too old. Say it again if you still want it.";
 
 /** What he sees on words heard with low confidence (his misheard wake): no turn runs on them. */
-export const NOT_SURE =
-  "Life wasn't sure you were talking to it: say it again.";
+export const NOT_SURE = "Life wasn't sure that was for it. Say it again.";
 
 /** What he sees when another speaker was talking right before a short button press. */
 export const BYSTANDER_SPEECH =
-  "Life heard someone else right before you pressed the button: say it again if you meant that for Life.";
+  "Someone else was talking when you pressed. Say it again if you meant Life.";
 
 /** What he sees when an untimed turn overlaps a short button press so pre- and post-press speech cannot be separated safely. */
 export const AMBIGUOUS_TIMING =
-  "Life couldn't separate what you said before the press from speech right after it: say it again if you meant that for Life.";
+  "Life couldn't tell what you said before the press. Say it again.";
 
 /** What he sees when transcript retrieval fails permanently for a short button press. */
 export const TRANSCRIPT_UNAVAILABLE =
-  "Life couldn't fetch the recording for your Pendant press: say it again if you still want it.";
+  "The recording didn't come through. Say it again.";
+
+/** What he sees when a "Hey Life" was not known to be his. The iPhone's own line is the same (`OwnerVoiceRecovery.refusalMessage`). */
+export const VOICE_UNVERIFIED =
+  "Life didn’t recognize your voice. Say “Hey Life” to try again.";
 
 /** What he sees when a wake his phone marked ended with no ask of his words (`markedWakeEnd`): never anyone's words. */
 export const MARKED_WAKE_ENDS: Record<MarkedWakeEnd, string> = {
-  noRequest: "Life didn't catch a request. Say it again.",
-  notYou: "That didn't sound like you, so Life didn't act on it.",
-  voiceUnknown: "Life only acts on your voice and couldn't tell this was you.",
-  wordsFailed: "Your words couldn't be written down. Say it again.",
+  noRequest: "Life didn't hear “Hey Life”, so it did nothing.",
+  notYou: "That wasn't your voice, so Life did nothing.",
+  voiceUnknown: VOICE_UNVERIFIED,
+  wordsFailed: "Your words didn't come through. Say it again.",
 };
 
-const VOICE_UNVERIFIED =
-  "Life couldn’t verify your voice. Say “Hey Life” and repeat the request.";
+/**
+ * Whether `a` ended with nothing to tell him: his phone thought it heard "Hey Life", and the hearing found none in his
+ * words or a voice that is not known as his. Mostly talk or a TV, so it stands in his thread and its Live Activity ends,
+ * with no notification (the owner, 25 Dec 2026). Lost words, and a voice Life was never taught, still notify.
+ */
+const isFalseWake = (a: LedgerEntry, why: string) =>
+  why !== VOICE_NOT_SET_UP &&
+  a.after.markedWakeEnd !== undefined &&
+  a.after.markedWakeEnd !== "wordsFailed";
+
 /** What he sees instead of either voice line while Life has never recognized his voice (a fresh install whose voice setup was skipped or not ready): repeating can't help, setting up his voice can. */
 export const VOICE_NOT_SET_UP =
-  "Life hasn’t recognized your voice yet, so it can’t act on “Hey Life”. Teach it in Life’s setup on your computer, or in Settings › Pendant › Voice and alerts › Voice recognition on iPhone.";
+  "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer, or in Settings › Pendant › Voice and alerts › Voice recognition on iPhone.";
 const wakeFailures = new Map([
   [VOICE_UNVERIFIED, "wake_voice_unverified"],
   [VOICE_NOT_SET_UP, "wake_voice_not_set_up"],
-  [MARKED_WAKE_ENDS.voiceUnknown, "wake_voice_unverified"],
   [MARKED_WAKE_ENDS.noRequest, "wake_no_request"],
   [MARKED_WAKE_ENDS.wordsFailed, "wake_transcript_failed"],
 ] as const);
@@ -348,8 +358,9 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
     const asked = { key: a.id, words: a.instruction?.quote };
     const id = before?.id ?? openEntry(db, asked);
     trackLiveActivity(db, asked, id);
-    // A refusal or empty press goes straight to its outcome, with no receipt due.
-    log("spoken.direct", { askId: a.id, entryId: id });
+    const isQuiet = why !== undefined && isFalseWake(a, why);
+    // A refusal or empty press goes straight to its outcome, with no receipt due; a quiet one owes no push at all.
+    log("spoken.direct", { askId: a.id, entryId: id, isQuiet });
     if (why === undefined) {
       const at = a.instruction?.at ?? a.at;
       const when = localDate(at) === dayNow() ? time(at) : localTime(at);
@@ -358,7 +369,7 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
         text: `I couldn’t find a new request just before your Pendant press at ${when}.`,
       });
     } else {
-      endEntryWith(db, id, why, true);
+      endEntryWith(db, id, why, true, isQuiet);
       // Privacy: fixed failure only to PostHog EU under Share error reports. No speech or speaker data.
       const failure = wakeFailures.get(why);
       if (failure !== undefined) {

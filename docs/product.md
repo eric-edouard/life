@@ -641,13 +641,14 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   The paired iPhone applies the wording after reading settings. Requests keep their actual question or draft.
   A custom draft title follows the recipient’s name. Requests without previews have separate fallback wording. If iOS skips the extension, the generic Apple alert still appears.
 - A spoken ask has one notification: "heard" at once, then the answer, or what went wrong, in its place (his "Replace with
-  answer", 17 Dec 2026). Held open, the answer is whole and drawn as in the chat: its Markdown, a place (a tap opens Apple
+  answer", 17 Dec 2026). A failure's title is its reason's first sentence. A false wake, or work that stopped because its
+  matter was closed, notifies nothing: its line stands in the chat (25 Dec 2026). Held open, the answer is whole and drawn as in the chat: its Markdown, a place (a tap opens Apple
   Maps), a phrase, people's names, a visual as its words, a question. Cards, pictures and settings are one
   line that opens Life. An answer that asks shows the question as its banner. One question with one pick has its 2 to 4
   answers as buttons, then Reply… when there is room (four answers: a line says his own words are in Life); several questions
   or several picks are read and answered in Life. A tapped answer goes without opening Life, and the notification says
   what is true: "Life has your answer", "Not sent yet" (it is kept and sent later), "That question is closed",
-  "Life couldn’t do what you asked" or "You already answered in Life".
+  "Life couldn’t finish this" or "You already answered in Life".
   A very long answer is cut at a paragraph and says "The rest is in Life.", its question kept. Once answered or failed
   it offers Reply… and Open Life, never Stop, even when the phone couldn't read the answer in time. Deleting the exchange takes its
   notification off his phones, and those of the asks it answered too. A tap on an exact alert opens the message it

@@ -48,7 +48,7 @@ pendant, on your own. When it reaches the computer, usually in about a minute, p
 **Not me** saves nothing and listens again.
 
 Life acts on “Hey Life” only in your voice, so until your voice is set up it answers each one with
-**Life hasn’t recognized your voice yet** and says where to teach it: Life’s setup on your computer, or
+**Life doesn’t know your voice yet** and says where to teach it: Life’s setup on your computer, or
 **Settings → Pendant → Hey Life** on iPhone.
 Closing it during setup returns you to the same page. You can try again if you haven’t saved a profile.
 

@@ -489,8 +489,8 @@ test("every kind's push: the words, the category, and no id or word of ours besi
   expect(payload({ kind: "thread.failed", pushId: PUSH_ID })).toEqual({
     aps: {
       alert: {
-        body: "Tap to see why.",
-        title: "Life couldn't do what you asked",
+        body: "Open Life to see what happened.",
+        title: "Life couldn't finish this",
       },
       category: "life.thread",
       "mutable-content": 1,

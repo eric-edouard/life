@@ -86,7 +86,21 @@ public struct ThreadNotification: Sendable, Equatable {
     /// Set when the answer asks one question its buttons can answer (`askTitleKey`).
     public var askTitle: String?
 
-    static let failedTitle: String = "Life couldn’t do what you asked"
+    static let failedTitle: String = "Life couldn’t finish this"
+    static let failedBody: String = "Open Life to see what happened."
+    private static let titleLimit: Int = 60
+
+    /// A failure in its own words: its first sentence is the title when it is short and more follows, else the general
+    /// title stands over the whole reason.
+    private static func failure(_ reason: String) -> (title: String, body: String) {
+        let whole = clipped(reason, to: previewLimit)
+        guard let stop = whole.range(of: ". "), !whole[..<stop.lowerBound].contains("\n") else {
+            return (failedTitle, whole)
+        }
+        let first = String(whole[..<stop.lowerBound])
+        guard first.count <= titleLimit else { return (failedTitle, whole) }
+        return (first, String(whole[stop.upperBound...]))
+    }
 
     /// The category an answered or failed push shows under, whatever becomes of its read: the receipt it takes the place
     /// of offers Stop, and nothing runs any more. Nil keeps the push's own.
@@ -134,9 +148,8 @@ public struct ThreadNotification: Sendable, Equatable {
             return answered(entry.id, answer: answer, preview: preview, holder: entry)
         }
         if let error = entry.error?.wordsOrNil {
-            return Self(
-                kind: "thread.failed", entryId: entry.id, title: Self.failedTitle,
-                body: clipped(error, to: previewLimit))
+            let said = failure(error)
+            return Self(kind: "thread.failed", entryId: entry.id, title: said.title, body: said.body)
         }
         if let shared = sharedReply, let answer = shared.answer?.wordsOrNil {
             let clean: String = plainPreview(of: answer)
@@ -148,7 +161,7 @@ public struct ThreadNotification: Sendable, Equatable {
             return notification
         }
         if kind == "thread.failed" {
-            return Self(kind: "thread.failed", entryId: entry.id, title: Self.failedTitle, body: "Tap to see why.")
+            return Self(kind: "thread.failed", entryId: entry.id, title: Self.failedTitle, body: Self.failedBody)
         }
         if let progress = entry.progress {
             return Self(
