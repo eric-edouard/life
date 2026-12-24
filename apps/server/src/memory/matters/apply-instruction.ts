@@ -210,7 +210,7 @@ export async function applyInstruction(
   apply: InstructionMatterOps
 ) {
   const line = appendOwnerInstruction(r);
-  if (isVoiceScope(line.scope) || !isLiveOf(line, new Set(), clock())) {
+  if (!isLiveOf(line, new Set(), clock())) {
     return { closed: [], line };
   }
   const closed = await applyRuleToOpenMatters(line, apply, true);
