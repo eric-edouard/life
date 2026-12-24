@@ -142,18 +142,23 @@ struct TodoListPage: View {
         let caption = setting.caption ?? ""
         let isDenied =
             caption.localizedCaseInsensitiveContains("denied") || caption.localizedCaseInsensitiveContains("No list")
-        let isVerified =
-            caption.localizedCaseInsensitiveContains("Lists readable")
-            || caption.localizedCaseInsensitiveContains("allows edits")
-        SettingsFactRow(
-            title: isDenied ? "Life can’t add to it" : "Life can add to it",
-            detail: isDenied ? caption : isVerified ? "Ready" : "Set up",
-            isFlagged: isDenied
-        ) {
-            if isDenied {
+        let isWriteVerified = caption.localizedCaseInsensitiveContains("allows edits")
+        let isReadOnlyChecked = caption.localizedCaseInsensitiveContains("Lists readable")
+        if isDenied {
+            SettingsFactRow(title: "Life can’t add to it", detail: caption, isFlagged: true) {
                 StateGlyph.flag
-            } else {
+            }
+        } else if isWriteVerified {
+            SettingsFactRow(title: "Life can add to it", detail: "Verified", isFlagged: false) {
                 Glyph(.tick, size: Metrics.Settings.nameMark).foregroundStyle(Palette.ok)
+            }
+        } else if isReadOnlyChecked {
+            SettingsFactRow(title: "Lists readable", detail: "Write access not checked", isFlagged: false) {
+                EmptyView()
+            }
+        } else {
+            SettingsFactRow(title: "To-do list access", detail: "Not checked yet", isFlagged: false) {
+                EmptyView()
             }
         }
     }

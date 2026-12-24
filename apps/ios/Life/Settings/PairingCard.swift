@@ -315,7 +315,12 @@ struct PairingPage: View {
                     InlineQRPreview(isActive: true, onCode: scanned)
                         .aspectRatio(1, contentMode: .fit)
                         .clipShape(.rect(cornerRadius: Metrics.Radius.sheet, style: .continuous))
-                    Button(PhoneCopy.cancel) { isScanning = false }.buttonStyle(.pill(.quiet))
+                    SettingsFailure(text: refusal).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                    Button(PhoneCopy.cancel) {
+                        isScanning = false
+                        refusal = nil
+                    }
+                    .buttonStyle(.pill(.quiet))
                 } else {
                     PairComputerPicture(shape: settings?.value?.hostComputer?.computerShape ?? .laptop)
                         .padding(.top, Metrics.Spacing.s)

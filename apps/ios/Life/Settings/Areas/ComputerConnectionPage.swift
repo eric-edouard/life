@@ -7,25 +7,43 @@ import SwiftUI
 /// How this phone reaches the computer: two lines (Memory and Recordings), what to press if one fails, then its
 /// settings and full details.
 struct ComputerConnectionPage: View {
+    fileprivate enum LineHealth: Equatable { case up, checking, down, notPaired }
+
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(SyncStore.self) private var sync
     @Environment(OutsideThreadDoor.self) private var door
     @State private var isChecking = false
 
-    private var isMemoryUp: Bool { life.pairedOrigin != nil && life.link.mark.glyph != .flag && !life.isOutOfReach }
-    private var isRecordingsUp: Bool { sync.server != nil && sync.link.mark.glyph != .flag }
-    private var hasFailure: Bool { !isMemoryUp || !isRecordingsUp }
+    private var memoryHealth: LineHealth {
+        if life.pairedOrigin == nil || life.link == .notPaired { return .notPaired }
+        if isChecking || life.link == .checking { return .checking }
+        return life.link == .works && !life.isOutOfReach ? .up : .down
+    }
+
+    private var recordingsHealth: LineHealth {
+        if sync.server == nil || sync.link == .notPaired { return .notPaired }
+        if isChecking || sync.link == .checking { return .checking }
+        return sync.link == .works ? .up : .down
+    }
+
+    private var hasFailure: Bool {
+        memoryHealth == .down || memoryHealth == .notPaired || recordingsHealth == .down
+            || recordingsHealth == .notPaired
+    }
 
     private var subtitle: String {
-        if isMemoryUp && isRecordingsUp { return "This iPhone reaches your computer" }
-        if !isMemoryUp && !isRecordingsUp { return "Not connected" }
+        if memoryHealth == .up && recordingsHealth == .up { return "This iPhone reaches your computer" }
+        if !hasFailure && (memoryHealth == .checking || recordingsHealth == .checking) {
+            return "Checking connection…"
+        }
+        if memoryHealth != .up && recordingsHealth != .up { return "Not connected" }
         return "One part doesn’t answer"
     }
 
     private var failureNote: String? {
         guard hasFailure else { return nil }
-        if isMemoryUp && !isRecordingsUp {
+        if memoryHealth == .up && recordingsHealth != .up {
             return ConnectionCheck.reason(.server, sync.outcome) ?? "New recordings wait safely on this iPhone."
         }
         return ConnectionCheck.reason(.life, life.outcome) ?? "Life can’t reach your computer right now."
@@ -37,15 +55,13 @@ struct ComputerConnectionPage: View {
         SettingsPageScaffold(title: "Connection", question: subtitle, ask: .computer) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                 RemindAgain(ids: ["outOfReach", "offline"], about: "When it can’t be reached")
-                ConnectionLinesPicture(isMemoryUp: isMemoryUp, isRecordingsUp: isRecordingsUp, shape: shape)
-                    .padding(.top, Metrics.Spacing.s)
+                ConnectionLinesPicture(
+                    memory: memoryHealth, recordings: recordingsHealth, shape: shape
+                )
+                .padding(.top, Metrics.Spacing.s)
                 HStack(spacing: Metrics.Spacing.l) {
-                    lineStatus(
-                        title: "Memory", isUp: isMemoryUp,
-                        detail: life.pairedOrigin == nil ? "Not paired" : isMemoryUp ? "Connected" : "No answer")
-                    lineStatus(
-                        title: "Recordings", isUp: isRecordingsUp,
-                        detail: sync.server == nil ? "Not paired" : isRecordingsUp ? "Connected" : "No answer")
+                    lineStatus(title: "Memory", health: memoryHealth)
+                    lineStatus(title: "Recordings", health: recordingsHealth)
                 }
                 if hasFailure {
                     if let failureNote {
@@ -90,10 +106,23 @@ struct ComputerConnectionPage: View {
         .task { await life.refreshSettings() }
     }
 
-    private func lineStatus(title: String, isUp: Bool, detail: String) -> some View {
-        VStack(spacing: Metrics.Spacing.optical) {
+    private func lineStatus(title: String, health: LineHealth) -> some View {
+        let detail: String =
+            switch health {
+            case .up: "Connected"
+            case .checking: "Checking…"
+            case .down: "No answer"
+            case .notPaired: "Not paired"
+            }
+        let color: Color =
+            switch health {
+            case .up: Palette.ok
+            case .checking: Palette.muted
+            case .down, .notPaired: Palette.flag
+            }
+        return VStack(spacing: Metrics.Spacing.optical) {
             Text(title).font(.rowTitle).foregroundStyle(Palette.fg)
-            Text(detail).font(isUp ? .line : .lineStrong).foregroundStyle(isUp ? Palette.ok : Palette.flag)
+            Text(detail).font(health == .up || health == .checking ? .line : .lineStrong).foregroundStyle(color)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
@@ -101,16 +130,16 @@ struct ComputerConnectionPage: View {
 
     private func retry() async {
         isChecking = true
-        if !isMemoryUp { await life.refreshItems() }
-        if !isRecordingsUp { await sync.checkNow() }
+        if memoryHealth != .up { await life.refreshItems() }
+        if recordingsHealth != .up { await sync.checkNow() }
         isChecking = false
     }
 }
 
 /// Two lines between this iPhone and the computer: Memory on top, Recordings underneath.
 private struct ConnectionLinesPicture: View {
-    let isMemoryUp: Bool
-    let isRecordingsUp: Bool
+    let memory: ComputerConnectionPage.LineHealth
+    let recordings: ComputerConnectionPage.LineHealth
     let shape: ComputerShape
 
     private static let box = CGSize(width: 306, height: 124)
@@ -124,8 +153,8 @@ private struct ConnectionLinesPicture: View {
             context.block(CGRect(x: 8, y: 14, width: 52, height: 96), radius: 12, Palette.frame)
             context.block(CGRect(x: 13, y: 19, width: 42, height: 86), radius: 7.5, Palette.paper)
             context.laptop(in: CGRect(x: 186, y: 22, width: 120, height: 79), shape: shape, cutout: Palette.bg)
-            drawLink(in: context, y: 46, isUp: isMemoryUp)
-            drawLink(in: context, y: 74, isUp: isRecordingsUp)
+            drawLink(in: context, y: 46, health: memory)
+            drawLink(in: context, y: 74, health: recordings)
         }
         .overlay {
             if shape != .mini(hasScreen: false) {
@@ -143,10 +172,13 @@ private struct ConnectionLinesPicture: View {
         .accessibilityHidden(true)
     }
 
-    private func drawLink(in context: GraphicsContext, y: CGFloat, isUp: Bool) {
-        if isUp {
+    private func drawLink(in context: GraphicsContext, y: CGFloat, health: ComputerConnectionPage.LineHealth) {
+        switch health {
+        case .up:
             context.line([CGPoint(x: 74, y: y), CGPoint(x: 178, y: y)], width: 6, Palette.ok)
-        } else {
+        case .checking:
+            context.line([CGPoint(x: 74, y: y), CGPoint(x: 178, y: y)], width: 6, Palette.frame)
+        case .down, .notPaired:
             context.line([CGPoint(x: 74, y: y), CGPoint(x: 110, y: y)], width: 6, Palette.flag)
             context.line([CGPoint(x: 142, y: y), CGPoint(x: 178, y: y)], width: 6, Palette.flag)
         }

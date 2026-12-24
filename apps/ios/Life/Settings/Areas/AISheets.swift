@@ -321,7 +321,7 @@ struct AIResetSheet: View {
 struct AIAccountsSheet: View {
     let close: () -> Void
     @State private var spending: ModelSpending?
-    @State private var isOpeningComputer = false
+    @State private var openingStepId: String?
     @State private var failure: String?
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
@@ -336,9 +336,10 @@ struct AIAccountsSheet: View {
         let view = settings.value
         let shares =
             view?.aiOverview.map { AccountShare.all($0, spending: spending, choices: life.agentChoices) } ?? []
+        let addSteps = computerAddSteps(in: view)
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if let overview = view?.aiOverview {
-                Text(shares.isEmpty ? "None signed in" : "\(shares.count) signed in")
+                Text(shares.isEmpty ? "No accounts" : shares.count == 1 ? "1 account" : "\(shares.count) accounts")
                     .font(.titleLight).foregroundStyle(Palette.muted)
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                     ForEach(shares) { share in accountRow(share, in: overview) }
@@ -346,19 +347,25 @@ struct AIAccountsSheet: View {
             } else {
                 Text("Unknown").font(.titleLight).foregroundStyle(Palette.muted)
             }
-            if let step = computerAddStep(in: view) {
-                Button("Add one on your computer") {
-                    Task {
-                        (isOpeningComputer, failure) = (true, nil)
-                        failure = await life.openMacSetupStep(step.id)
-                        isOpeningComputer = false
-                    }
-                }
-                .buttonStyle(.pill(.quiet, isBusy: isOpeningComputer))
-                .disabled(isOpeningComputer || life.isOutOfReach)
-            } else {
+            if addSteps.isEmpty {
                 Text("Sign in to more accounts on your computer.").font(.line).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(spacing: Metrics.Spacing.s) {
+                    ForEach(addSteps) { step in
+                        let label =
+                            addSteps.count == 1 ? "Add one on your computer" : "Open \(step.label) on your computer"
+                        Button(label) {
+                            Task {
+                                (openingStepId, failure) = (step.id, nil)
+                                failure = await life.openMacSetupStep(step.id)
+                                openingStepId = nil
+                            }
+                        }
+                        .buttonStyle(.pill(.quiet, isBusy: openingStepId == step.id))
+                        .disabled(openingStepId != nil || life.isOutOfReach)
+                    }
+                }
             }
             SettingsFailure(text: failure)
         }
@@ -400,10 +407,9 @@ struct AIAccountsSheet: View {
         .buttonStyle(SpringPressStyle(pressedScale: 0.98))
     }
 
-    private func computerAddStep(in view: SettingsView?) -> MacStep? {
-        guard let view else { return nil }
-        let steps = view.macSteps(in: "agents") + view.macSteps(in: "ai")
-        return steps.first { $0.canOpen }
+    private func computerAddSteps(in view: SettingsView?) -> [MacStep] {
+        guard let view else { return [] }
+        return (view.macSteps(in: "agents") + view.macSteps(in: "ai")).filter(\.canOpen)
     }
 
     private func detail(_ share: AccountShare) -> String {

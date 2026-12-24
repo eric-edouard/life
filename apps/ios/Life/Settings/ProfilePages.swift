@@ -461,7 +461,7 @@ struct AddLanguageRoute: View {
     }
 }
 
-/// Searchable list of real language names for "Add a language".
+/// Searchable list of real language names for "Add a language", also accepting any valid BCP-47 language code.
 private struct LanguagePickerPage: View {
     let existing: [String]
     var failure: String?
@@ -484,11 +484,29 @@ private struct LanguagePickerPage: View {
             }
     }
 
+    /// Any valid BCP-47 code typed in the search field that isn't already added or listed verbatim above.
+    private var customCode: (code: String, title: String, detail: String?)? {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard LanguageNames.isValidCode(trimmed) else { return nil }
+        let lower = trimmed.lowercased()
+        guard !existing.contains(where: { $0.lowercased() == lower }),
+            !options.contains(where: { $0.code.lowercased() == lower })
+        else { return nil }
+        let names = LanguageNames.of(trimmed)
+        let detail = names.native.lowercased() == lower ? nil : trimmed
+        return (code: trimmed, title: "Add \(names.native)", detail: detail)
+    }
+
     var body: some View {
         SettingsPageScaffold(title: "Add a language") {
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                Field(prompt: "Search languages", text: $query)
+                Field(prompt: "Search or type a code, like sw or pt-BR", text: $query)
                 SettingsFailure(text: failure)
+                if let custom = customCode {
+                    SettingsRowButton(title: custom.title, detail: custom.detail) {
+                        pick(custom.code)
+                    }
+                }
                 ForEach(options, id: \.code) { option in
                     SettingsRowButton(title: option.native, detail: option.localized) {
                         pick(option.code)
@@ -504,6 +522,17 @@ private enum LanguageNames {
         "en", "fr", "es", "de", "it", "pt", "nl", "pl", "sv", "no", "da", "fi", "cs", "hu", "ro", "el", "tr", "ru",
         "uk", "ar", "he", "hi", "th", "vi", "id", "ms", "zh", "ja", "ko",
     ]
+
+    /// Accepts standard BCP-47 language tags such as `sw`, `pt-BR`, `zh-Hant`.
+    static func isValidCode(_ raw: String) -> Bool {
+        let parts = raw.split(separator: "-", omittingEmptySubsequences: false)
+        guard let primary = parts.first, (2...3).contains(primary.count),
+            primary.allSatisfy({ $0.isASCII && $0.isLetter })
+        else { return false }
+        return parts.dropFirst().allSatisfy { subtag in
+            (2...8).contains(subtag.count) && subtag.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        }
+    }
 
     static func of(_ code: String) -> (native: String, localized: String?) {
         let rawNative = Locale(identifier: code).localizedString(forLanguageCode: code)
