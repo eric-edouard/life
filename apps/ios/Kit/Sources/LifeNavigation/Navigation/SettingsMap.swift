@@ -310,7 +310,7 @@ public enum SettingsMap {
             case .page(.aiUsage):
                 let page = aiPage(of: raw)
                 // Opened over its page when the page only leads to it.
-                let isOver = page == .limits || raw == memoryEffort || raw == askLifeAI
+                let isOver = page == .limits || raw == memoryEffort
                 return Place(
                     path: [.area(.aiUsage)] + (page == .limits ? [.more(.aiUsage)] : [])
                         + (page.map { [.ai($0)] } ?? []),

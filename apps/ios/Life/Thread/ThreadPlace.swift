@@ -1,3 +1,4 @@
+import LifeThreadState
 import SwiftUI
 import UIKit
 
@@ -53,5 +54,27 @@ import UIKit
     func draws(_ lines: [UUID]) {
         drawn = Set(lines)
         frames = frames.filter { drawn.contains($0.key) }
+    }
+
+    /// Scrolls directly to the real bottom of the underlying `UIScrollView`, cancelling any active deceleration and
+    /// bypassing SwiftUI `ScrollPosition` no-ops when `.bottom` is already stored.
+    @discardableResult
+    func scrollToBottom(animated: Bool) -> Bool {
+        guard let scroll else { return false }
+        let targetY = CGFloat(
+            ThreadScrollBottom.offsetY(
+                contentHeight: Double(scroll.contentSize.height),
+                boundsHeight: Double(scroll.bounds.height),
+                topInset: Double(scroll.adjustedContentInset.top),
+                bottomInset: Double(scroll.adjustedContentInset.bottom)
+            )
+        )
+        if scroll.isDecelerating {
+            scroll.setContentOffset(scroll.contentOffset, animated: false)
+        }
+        if abs(scroll.contentOffset.y - targetY) > 0.5 {
+            scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: targetY), animated: animated)
+        }
+        return true
     }
 }

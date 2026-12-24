@@ -557,7 +557,8 @@ struct ThreadView: View {
                 thread.showsScrollToBottom = metrics.isScrolledFarUp
             }
             scrollState.applyGeometry(
-                isAtBottom: metrics.isAtBottom, isHisScroll: place.phase == .interacting || place.phase == .decelerating
+                isAtBottom: metrics.isAtBottom,
+                isHisScroll: place.isPlacedByHim && (place.phase == .interacting || place.phase == .decelerating)
             )
             if thread.keepsBottomOnGrowth != scrollState.anchorsBottomOnSizeChanges {
                 thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
@@ -573,6 +574,9 @@ struct ThreadView: View {
             } else {
                 if phase == .idle {
                     scrollState.settleScrollIdle()
+                    if scrollState.mode == .bottom, !scrollState.isAtBottom, !place.isPlacedByHim {
+                        place.scrollToBottom(animated: false)
+                    }
                     // Back at the bottom from far up: the older turns he scrolled through leave the memory. Near it, turns
                     // stay as they are, with their open folds and what plays in them.
                     if scrollState.anchorsBottomOnSizeChanges, scrollState.isAtBottom,
@@ -672,14 +676,16 @@ struct ThreadView: View {
 
     private func scrollToBottom(animated: Bool, token: UUID) {
         Task { @MainActor in
-            // Yield one frame so new rows are laid out first.
+            // Yield one frame so new rows or an unpinned room collapse are laid out first.
             await Task.yield()
             guard thread.scroll.jump?.token == token else { return }
-            let scroll = { position.scrollTo(edge: .bottom) }
-            if animated {
-                Motion.animate(Motion.standard, scroll)
-            } else {
-                scroll()
+            if !place.scrollToBottom(animated: animated) {
+                let scroll = { position.scrollTo(edge: .bottom) }
+                if animated {
+                    Motion.animate(Motion.standard, scroll)
+                } else {
+                    scroll()
+                }
             }
             thread.scroll.clear(token)
         }

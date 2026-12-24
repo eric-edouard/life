@@ -9,6 +9,7 @@ import { repoFiles } from "@life/server/src/core/git";
 import type { SyntaxNode } from "./gate-source.test";
 import {
   isInstructionsFile,
+  isLearningFile,
   nameOf,
   nodesIn,
   parseCode,
@@ -111,7 +112,7 @@ const G2_REQUESTS = new Set(
 const isInG2 = (file: string) =>
   /^apps\/server\/src\/(?:memory|personal)\//u.test(file) &&
   !G2_REQUESTS.has(file) &&
-  (!G2_SKIPPED.test(file) || isInstructionsFile(file));
+  (!G2_SKIPPED.test(file) || isInstructionsFile(file) || isLearningFile(file));
 
 const kid = (n: SyntaxNode, key: string) => n[key] as SyntaxNode | undefined;
 const list = (n: SyntaxNode | undefined, key: string) =>

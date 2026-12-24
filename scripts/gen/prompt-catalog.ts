@@ -293,6 +293,12 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Matters",
     when: "Night step `icons`; by day by the watcher for open matters and asks with none (`pickIconsOnArrival`).",
   },
+  "memory-learned-skills": {
+    input:
+      "Input: `feedback` (recent owner feedback since cursor), `existing` learned skills, active `instructions`, and `now`.",
+    subgroup: "Night reading",
+    when: "Night step `learned skills`, at most one bounded tool-free call when new owner feedback exists (`learnSkills`, `memory/observer/learn-skills-writer.ts`).",
+  },
   "memory-matter-observer": {
     input:
       "Input: the `items` (with optional `chatState`), the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's standing instructions in words (`instructions`), rounds left (`roundsRemaining`); when at least one meaning wait is open, `meaningWaits` (`id`, `meaning`, optional `person`, `since`).",

@@ -26,6 +26,7 @@ import {
   shownClipsOf,
 } from "../../memory/needs-owner/voice-owner-requests";
 import { extract } from "../../memory/observations/extract";
+import { learnSkills } from "../../memory/observer/learn-skills-writer";
 import { sentDraftsNow } from "../../memory/owner-requests/submitted-requests";
 import { pages } from "../../memory/pages/pages";
 import { projectSituations } from "../../memory/pages/project-situations";
@@ -111,6 +112,7 @@ interface ProcessingStepResults extends AddOnStepResults {
   "historical-units": Awaited<ReturnType<typeof collectHistorical>>;
   icons: { failed: number };
   index: { failed: number };
+  "learned-skills": Awaited<ReturnType<typeof learnSkills>>;
   "matter-episodes": { failed: number };
   "matter-records": { failed: number };
   matters: { failed: number };
@@ -602,6 +604,16 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
     perNight:
       "The open matters, his agents' open cards, what he owes on none, two days' unheld observations and a month of Life's own first messages: one call.",
     run: () => prepareFirstMessage(),
+  }),
+  defineStep({
+    inNight: true,
+    logStep: "memory.learned-skills",
+    enrichment: true,
+    name: "learned-skills",
+    nightName: "learned skills",
+    perNight:
+      "Submitted request events, recently changed matters and non-deleted corrections since its cursor (bounded to 7 days on a first run), at most one tool-free call when new feedback exists.",
+    run: (ctx) => learnSkills({ now: ctx.now, since: ctx.since }),
   }),
   defineStep({
     name: "hear-voice-notes",

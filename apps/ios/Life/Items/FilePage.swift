@@ -68,6 +68,20 @@ struct FilePresentation: Identifiable {
     }
 }
 
+extension View {
+    /// Files and web previews share one native header, including while loading or retrying.
+    func attachmentHeader(_ title: String) -> some View {
+        self
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .scrollEdgeEffectStyle(.soft, for: .vertical)
+            .background(Palette.bg.ignoresSafeArea())
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.visible, for: .navigationBar)
+            .toolbar(.hidden, for: .tabBar)
+    }
+}
+
 /// Shared attachment viewer pushed over the thread: images with pinch/double-tap zoom and swipe paging across related
 /// images, videos with native `AVPlayerViewController` controls, untrusted HTML in an isolated `ArtifactPreviewWebKit`
 /// sandbox (zero scripts, zero external loads, zero privileged bridge), and documents in Quick Look.
@@ -75,6 +89,7 @@ struct FilePage: View {
     let presentation: FilePresentation
     @State private var pager: AttachmentPager
     @State private var activeIndex: Int?
+    @State private var availableFiles: [String: URL] = [:]
 
     init(presentation: FilePresentation) {
         self.presentation = presentation
@@ -117,22 +132,35 @@ struct FilePage: View {
                 }
             }
         }
-        .background(Palette.bg.ignoresSafeArea())
-        .navigationTitle(currentItem?.name ?? "File")
-        .navigationBarTitleDisplayMode(.inline)
+        .attachmentHeader(currentItem?.name ?? "File")
+        .navigationSubtitle(pager.positionLabel ?? "")
+        .onPreferenceChange(LoadedAttachment.self) { availableFiles = $0 }
         .toolbar {
-            if let positionLabel = pager.positionLabel {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Text(positionLabel)
-                        .font(.metaStrong)
-                        .foregroundStyle(Palette.muted)
-                        .monospacedDigit()
-                        .accessibleLineLimit()
-                        .accessibilityLabel("Item \(positionLabel)")
+            ToolbarItem(placement: .topBarTrailing) {
+                if let currentItem, let url = availableFiles[currentItem.id] {
+                    ShareLink(item: url) { Glyph(.share, size: 22) }
+                        .id(url)
+                        .accessibilityLabel("Share")
+                } else {
+                    Button {
+                        // Disabled until the attachment file finishes loading.
+                    } label: {
+                        Glyph(.share, size: 22)
+                    }
+                    .disabled(true)
+                    .accessibilityLabel("Share")
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
+    }
+}
+
+/// A lazy page publishes only its original local file. A neighbouring thumbnail can never be shared.
+private struct LoadedAttachment: PreferenceKey {
+    static let defaultValue: [String: URL] = [:]
+
+    static func reduce(value: inout [String: URL], nextValue: () -> [String: URL]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, latest in latest })
     }
 }
 
@@ -166,6 +194,7 @@ private struct FileItemPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(\.pageID) private var pageID
     @State private var phase: Phase = .loading
+    @State private var localFile: URL?
     @State private var reloadAttempt = 0
 
     var body: some View {
@@ -212,8 +241,6 @@ private struct FileItemPage: View {
                 .transition(Motion.replaces)
             }
         }
-        .padding(.top, Metrics.Spacing.s)
-        // Outside the padding, so the spinner reaches the screen's edges and centres on it.
         .overlay { if phase.isLoading, item.preview == nil { PageLoading() } }
         .motion(Motion.standard, value: phase.isLoading)
         .onChange(of: life.isOutOfReach) { wasOut, isOut in
@@ -221,6 +248,7 @@ private struct FileItemPage: View {
                 reloadAttempt += 1
             }
         }
+        .preference(key: LoadedAttachment.self, value: localFile.map { [item.id: $0] } ?? [:])
         .task(id: "\(item.id):\(reloadAttempt)") {
             await load()
         }
@@ -236,6 +264,7 @@ private struct FileItemPage: View {
     }
 
     private func load() async {
+        localFile = nil
         phase = .loading
         guard let pageID else {
             phase = .failed("Life couldn’t open this file.")
@@ -247,6 +276,7 @@ private struct FileItemPage: View {
             return
         }
         guard !Task.isCancelled else { return }
+        localFile = file
         let header = AttachmentKind.headerBytes(of: file)
         switch AttachmentKind.classify(url: file, headerBytes: header) {
         case .image:
@@ -324,7 +354,8 @@ private struct ZoomablePhoto: UIViewRepresentable {
         scroll.alwaysBounceVertical = false
         scroll.showsVerticalScrollIndicator = false
         scroll.showsHorizontalScrollIndicator = false
-        scroll.contentInsetAdjustmentBehavior = .never
+        scroll.topEdgeEffect.style = .soft
+        scroll.bottomEdgeEffect.style = .soft
         scroll.delegate = context.coordinator
         let view = UIImageView(image: image)
         view.contentMode = .scaleAspectFit
@@ -484,6 +515,8 @@ private struct IsolatedHTMLView: UIViewRepresentable {
         view.isOpaque = false
         view.backgroundColor = .clear
         view.scrollView.backgroundColor = .clear
+        view.scrollView.topEdgeEffect.style = .soft
+        view.scrollView.bottomEdgeEffect.style = .soft
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
         return view

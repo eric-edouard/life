@@ -84,6 +84,7 @@ struct ChatPage: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
             .toolbar(.hidden, for: .tabBar)
+            .stationaryNavigationBar()
             .modifier(ChatPageHeading(target: presentation.target, name: presentation.name))
             .modifier(FollowsDraftReply(target: presentation.target))
             .environment(\.messageTranslationOwner, messaging.list.read.value?.owner)

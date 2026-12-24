@@ -8,16 +8,11 @@ import {
   AGENT_SERVICE_MAIN_SESSION_STATUS,
   CACHE_OBSERVATIONS,
 } from "../core/paths";
-import {
-  accountLabelOf,
-  type AgentChoices,
-  readAgentChoices,
-} from "./agent-choices";
+import type { AgentChoices } from "./agent-choices";
+import { accountLabelOf, readAgentChoices } from "./agent-choices";
 import { selectionOf } from "./agent-service-read";
-import {
-  readStandingMainState,
-  type StandingMainState,
-} from "./standing-main-read";
+import type { StandingMainState } from "./standing-main-read";
+import { readStandingMainState } from "./standing-main-read";
 
 // Main session status for the phone's session pill (`read_life_conversation`):
 // extracts real context window usage (`providerThread.contextUsage`), active compaction, and prompt cache warmth
@@ -72,6 +67,7 @@ export const StoredMainSessionStatus = z.object({
   driver: z.string().optional(),
   model: z.string().optional(),
   providerInstanceId: z.string().optional(),
+  providerThreadId: z.string().optional(),
   threadId: z.string(),
   updatedAt: z.string(),
 });
@@ -143,6 +139,7 @@ export interface MainSessionProjectionInput {
     id: string;
     providerInstanceId?: string;
     status: string;
+    updatedAt?: string;
   }[];
   providerTurns: readonly {
     completedAt?: string | null;
@@ -153,6 +150,7 @@ export interface MainSessionProjectionInput {
     runAttemptId: string | null;
     status: string;
     tokenUsage?: {
+      autoCompactThreshold?: number;
       cachedInputTokens?: number;
       inputTokens?: number;
       maxTokens?: number | null;
@@ -180,10 +178,14 @@ export interface MainSessionProjectionInput {
     status: string;
   }[];
   turnItems?: readonly {
+    afterTokenCount?: number | null;
+    completedAt?: string | null;
     id: string;
+    providerThreadId?: string | null;
     runId: string | null;
     status: string;
     type: string;
+    updatedAt?: string | null;
   }[];
 }
 
@@ -199,6 +201,204 @@ export interface CacheDisplayFlags {
 }
 
 const COMPACTING_STATUSES = new Set(["running", "pending", "in_progress"]);
+
+function normalizeModelId(
+  model: string | null | undefined
+): string | undefined {
+  if (model === undefined || model === null) {
+    return undefined;
+  }
+  const trimmed = model.trim();
+  return trimmed === "" || trimmed === "default" ? undefined : trimmed;
+}
+
+const DATED_VARIANT_SUFFIX =
+  /^-(?:(?<y1>20\d{2})(?<m1>\d{2})(?<d1>\d{2})|(?<y2>20\d{2})-(?<m2>\d{2})-(?<d2>\d{2}))$/u;
+
+function isDatedVariantSuffix(suffix: string): boolean {
+  const groups = DATED_VARIANT_SUFFIX.exec(suffix)?.groups;
+  if (groups === undefined) {
+    return false;
+  }
+  const year = Number(groups.y1 ?? groups.y2);
+  const month = Number(groups.m1 ?? groups.m2);
+  const day = Number(groups.d1 ?? groups.d2);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+function modelMatches(
+  actual: string | undefined,
+  selected: string | undefined
+): boolean {
+  if (actual === undefined || selected === undefined) {
+    return true;
+  }
+  return (
+    actual === selected ||
+    (actual.startsWith(`${selected}-`) &&
+      isDatedVariantSuffix(actual.slice(selected.length)))
+  );
+}
+
+function toContextUsage(
+  usedTokens: number,
+  maxTokens?: number | null,
+  autoCompactThreshold?: number | null
+): MainSessionContextUsage | null {
+  if (!Number.isFinite(usedTokens) || usedTokens < 0) {
+    return null;
+  }
+  return {
+    ...(typeof autoCompactThreshold === "number" &&
+    Number.isFinite(autoCompactThreshold) &&
+    autoCompactThreshold > 0
+      ? { autoCompactThreshold: Math.round(autoCompactThreshold) }
+      : {}),
+    ...(typeof maxTokens === "number" &&
+    Number.isFinite(maxTokens) &&
+    maxTokens > 0
+      ? { maxTokens: Math.round(maxTokens) }
+      : {}),
+    usedTokens: Math.round(usedTokens),
+  };
+}
+
+/**
+ * Mirrors T3's `deriveLatestContextWindowSnapshot`: prefers newest live `providerTurn.tokenUsage` on the active
+ * provider thread, respects completed native compactions (showing `afterTokenCount` or clearing stale pre-compaction
+ * counts), and falls back to `providerThread.contextUsage`. Never invents context from cumulative `turnTokenUsage`.
+ */
+function deriveContextUsage(
+  projection: MainSessionProjectionInput,
+  provider: MainSessionProjectionInput["providerThreads"][number] | undefined
+): {
+  context: MainSessionContextUsage | null;
+  invalidatedByCompaction: boolean;
+} {
+  const rolledBackAttempts = new Set(
+    projection.runs
+      .filter((r) => r.status === "rolled_back" && r.activeAttemptId !== null)
+      .map((r) => r.activeAttemptId)
+  );
+  let liveUsage:
+    | NonNullable<
+        MainSessionProjectionInput["providerTurns"][number]["tokenUsage"]
+      >
+    | undefined;
+  let liveUsageMs = -Infinity;
+  for (const turn of projection.providerTurns) {
+    if (turn.tokenUsage === undefined) continue;
+    if (provider !== undefined && turn.providerThreadId !== provider.id) {
+      continue;
+    }
+    if (
+      turn.runAttemptId !== null &&
+      rolledBackAttempts.has(turn.runAttemptId)
+    ) {
+      continue;
+    }
+    const rawTs = turn.tokenUsage.updatedAt ?? turn.completedAt ?? undefined;
+    const ms = rawTs !== undefined ? Date.parse(rawTs) : 0;
+    const sortableMs = Number.isFinite(ms) ? ms : 0;
+    if (liveUsage === undefined || sortableMs >= liveUsageMs) {
+      liveUsage = turn.tokenUsage;
+      liveUsageMs = sortableMs;
+    }
+  }
+
+  const isRetiredCompaction = (
+    item: NonNullable<MainSessionProjectionInput["turnItems"]>[number]
+  ) =>
+    provider !== undefined &&
+    item.providerThreadId !== undefined &&
+    item.providerThreadId !== null &&
+    item.providerThreadId !== provider.id;
+
+  const latestCompletedCompaction = projection.turnItems?.findLast(
+    (item) =>
+      item.type === "compaction" &&
+      item.status === "completed" &&
+      !isRetiredCompaction(item)
+  );
+
+  const rawUsageAt =
+    liveUsage?.updatedAt ??
+    (provider?.contextUsage !== undefined && provider.contextUsage !== null
+      ? provider.updatedAt
+      : undefined);
+  const usageAtMs =
+    rawUsageAt !== undefined ? Date.parse(rawUsageAt) : Number.NaN;
+
+  if (latestCompletedCompaction !== undefined) {
+    const rawCompactedAt =
+      latestCompletedCompaction.completedAt ??
+      latestCompletedCompaction.updatedAt ??
+      undefined;
+    const compactedAtMs =
+      rawCompactedAt !== undefined ? Date.parse(rawCompactedAt) : Number.NaN;
+    // Usage reported before the compaction describes discarded context; usage at the same instant is post-compaction.
+    if (
+      !Number.isFinite(usageAtMs) ||
+      (Number.isFinite(compactedAtMs) && compactedAtMs > usageAtMs)
+    ) {
+      const maxTokens =
+        liveUsage?.maxTokens ?? provider?.contextUsage?.maxTokens;
+      const after = latestCompletedCompaction.afterTokenCount;
+      return {
+        context:
+          typeof after === "number" ? toContextUsage(after, maxTokens) : null,
+        invalidatedByCompaction: true,
+      };
+    }
+  }
+
+  if (liveUsage !== undefined) {
+    const context = toContextUsage(
+      liveUsage.usedTokens,
+      liveUsage.maxTokens ?? provider?.contextUsage?.maxTokens,
+      liveUsage.autoCompactThreshold ??
+        provider?.contextUsage?.autoCompactThreshold
+    );
+    if (context !== null) {
+      return { context, invalidatedByCompaction: false };
+    }
+  }
+
+  const providerUsage = provider?.contextUsage;
+  if (providerUsage !== undefined && providerUsage !== null) {
+    const context = toContextUsage(
+      providerUsage.usedTokens,
+      providerUsage.maxTokens,
+      providerUsage.autoCompactThreshold
+    );
+    if (context !== null) {
+      return { context, invalidatedByCompaction: false };
+    }
+  }
+
+  if (projection.turnItems !== undefined) {
+    for (let i = projection.turnItems.length - 1; i >= 0; --i) {
+      const item = projection.turnItems[i];
+      if (
+        item?.type === "compaction" &&
+        !isRetiredCompaction(item) &&
+        typeof item.afterTokenCount === "number"
+      ) {
+        const context = toContextUsage(item.afterTokenCount);
+        if (context !== null) {
+          return { context, invalidatedByCompaction: false };
+        }
+      }
+    }
+  }
+
+  return { context: null, invalidatedByCompaction: false };
+}
 
 function cachedPercentOf(
   turn: MainSessionProjectionInput["providerTurns"][number]
@@ -314,16 +514,23 @@ export function evaluateCacheSnapshot(
   latestRun: MainSessionProjectionInput["runs"][number] | undefined,
   selection: { instanceId: string; model?: string | null } | undefined,
   nowMs: number,
-  localObservations?: LocalCacheObservations
+  localObservations?: LocalCacheObservations,
+  completedRunIds?: ReadonlySet<string>
 ): MainSessionCacheStatus | null {
+  // Post-turn `thread.stop` cleanup can flip a just-completed run to `interrupted`; `completedRunIds` carries runs
+  // whose stream genuinely settled `completed` before cleanup ran.
+  const isRunCompleted = (
+    r: MainSessionProjectionInput["runs"][number] | undefined
+  ) =>
+    r !== undefined &&
+    (r.status === "completed" || completedRunIds?.has(r.id) === true);
+
   if (
     !projection ||
     !provider ||
     !selection ||
-    latestRun?.status !== "completed" ||
-    latestRun.completedAt === undefined ||
-    latestRun.completedAt === null ||
-    latestRun.completedAt === "" ||
+    !latestRun ||
+    !isRunCompleted(latestRun) ||
     selection.instanceId !== provider.providerInstanceId
   ) {
     return null;
@@ -332,18 +539,20 @@ export function evaluateCacheSnapshot(
   if (
     !run ||
     (run.activeAttemptId ?? "") === "" ||
-    run.status !== "completed" ||
+    !isRunCompleted(run) ||
     run.providerThreadId !== provider.id ||
     run.providerInstanceId !== selection.instanceId
   ) {
     return null;
   }
-  const selectedModel = selection.model ?? run.modelSelection?.model;
+  const requestedModel = normalizeModelId(selection.model);
+  const runModel = normalizeModelId(run.modelSelection?.model);
+  const selectedModel = requestedModel ?? runModel;
   if (
     selectedModel === undefined ||
-    selectedModel === "" ||
-    (run.modelSelection?.model !== undefined &&
-      run.modelSelection.model !== selectedModel)
+    (requestedModel !== undefined &&
+      runModel !== undefined &&
+      !modelMatches(runModel, requestedModel))
   ) {
     return null;
   }
@@ -362,15 +571,19 @@ export function evaluateCacheSnapshot(
   if (turn?.status !== "completed" || turn.promptDropped === true) {
     return null;
   }
-  const model = turn.model ?? selectedModel;
-  if (model !== selectedModel && !model.startsWith(`${selectedModel}-`)) {
+  const completedAt = latestRun.completedAt ?? turn.completedAt;
+  if (completedAt === undefined || completedAt === null || completedAt === "") {
+    return null;
+  }
+  const model = normalizeModelId(turn.model) ?? selectedModel;
+  if (!modelMatches(model, selectedModel)) {
     return null;
   }
   return estimateFromTurn(
     provider.driver,
     model,
     turn,
-    Date.parse(latestRun.completedAt),
+    Date.parse(completedAt),
     nowMs,
     localObservations
   );
@@ -387,7 +600,8 @@ export function displayCacheStatus(
   selection: { instanceId: string; model?: string | null } | undefined,
   nowMs: number,
   flags: CacheDisplayFlags,
-  localObservations?: LocalCacheObservations
+  localObservations?: LocalCacheObservations,
+  completedRunIds?: ReadonlySet<string>
 ): MainSessionCacheStatus {
   if (flags.offline === true) return { state: "offline" };
   if (flags.loading === true || flags.reverting === true) {
@@ -412,20 +626,59 @@ export function displayCacheStatus(
       latestRun,
       selection,
       nowMs,
-      localObservations
+      localObservations,
+      completedRunIds
     ) ?? { state: "unknown" }
   );
 }
 
-/** Extracts a `StoredMainSessionStatus` from a T3 thread projection. Uses only real `providerThread.contextUsage`. */
+/**
+ * Computes the status to persist when a main-session turn starts: preserves trustworthy same-session context while
+ * clearing prior-turn cache, or returns null when starting fresh, switching provider/model, or lacking context.
+ */
+export function sameSessionStatusForTurnStart(
+  prev: StoredMainSessionStatus | null,
+  opts: {
+    isNew?: boolean;
+    modelSelection: { instanceId: string; model?: string | null };
+    now?: Date;
+    threadId: string;
+  }
+): StoredMainSessionStatus | null {
+  if (
+    opts.isNew === true ||
+    prev === null ||
+    prev.context === undefined ||
+    prev.context === null ||
+    prev.threadId !== opts.threadId ||
+    (prev.providerInstanceId !== undefined &&
+      prev.providerInstanceId !== opts.modelSelection.instanceId) ||
+    !modelMatches(
+      normalizeModelId(prev.model),
+      normalizeModelId(opts.modelSelection.model)
+    )
+  ) {
+    return null;
+  }
+  return {
+    ...prev,
+    cache: { state: "unknown" },
+    compacting: false,
+    updatedAt: (opts.now ?? clock()).toISOString(),
+  };
+}
+
+/** Extracts a `StoredMainSessionStatus` from a T3 thread projection, preserving trustworthy same-session context. */
 export function extractMainSessionSnapshot(
   threadId: string,
   projection: MainSessionProjectionInput,
   selection: { instanceId: string; model?: string | null },
   opts: {
+    completedRunIds?: ReadonlySet<string>;
     flags?: CacheDisplayFlags;
     localObservations?: LocalCacheObservations;
     now?: Date;
+    previous?: StoredMainSessionStatus | null;
   } = {}
 ): StoredMainSessionStatus {
   const now = opts.now ?? clock();
@@ -443,28 +696,28 @@ export function extractMainSessionSnapshot(
     ) ??
     projection.providerThreads.at(-1);
 
-  const rawContext = provider?.contextUsage;
-  const context: MainSessionContextUsage | null =
-    rawContext !== undefined &&
-    rawContext !== null &&
-    Number.isFinite(rawContext.usedTokens) &&
-    rawContext.usedTokens >= 0
-      ? {
-          ...(typeof rawContext.autoCompactThreshold === "number" &&
-          rawContext.autoCompactThreshold > 0
-            ? {
-                autoCompactThreshold: Math.round(
-                  rawContext.autoCompactThreshold
-                ),
-              }
-            : {}),
-          ...(typeof rawContext.maxTokens === "number" &&
-          rawContext.maxTokens > 0
-            ? { maxTokens: Math.round(rawContext.maxTokens) }
-            : {}),
-          usedTokens: Math.round(rawContext.usedTokens),
-        }
-      : null;
+  const concreteModel =
+    normalizeModelId(selection.model) ??
+    normalizeModelId(latestRun?.modelSelection?.model);
+
+  const derived = deriveContextUsage(projection, provider);
+  const prev = opts.previous;
+  const canPreservePreviousContext =
+    derived.context === null &&
+    !derived.invalidatedByCompaction &&
+    prev !== undefined &&
+    prev !== null &&
+    prev.context !== undefined &&
+    prev.context !== null &&
+    prev.threadId === threadId &&
+    (prev.providerInstanceId === undefined ||
+      prev.providerInstanceId === selection.instanceId) &&
+    (provider === undefined ||
+      prev.providerThreadId === undefined ||
+      prev.providerThreadId === provider.id) &&
+    modelMatches(normalizeModelId(prev.model), concreteModel);
+
+  const context = canPreservePreviousContext ? prev.context : derived.context;
 
   const compacting =
     projection.turnItems?.some(
@@ -479,7 +732,8 @@ export function extractMainSessionSnapshot(
     selection,
     now.getTime(),
     opts.flags ?? {},
-    opts.localObservations
+    opts.localObservations,
+    opts.completedRunIds
   );
 
   return {
@@ -487,12 +741,9 @@ export function extractMainSessionSnapshot(
     compacting,
     context,
     ...(provider?.driver !== undefined ? { driver: provider.driver } : {}),
-    ...(selection.model !== undefined &&
-    selection.model !== null &&
-    selection.model !== ""
-      ? { model: selection.model }
-      : {}),
+    ...(concreteModel !== undefined ? { model: concreteModel } : {}),
     providerInstanceId: selection.instanceId,
+    ...(provider?.id !== undefined ? { providerThreadId: provider.id } : {}),
     threadId,
     updatedAt: now.toISOString(),
   };
@@ -649,15 +900,15 @@ export function projectMainSessionForWire(opts: {
     hasLiveSession &&
     stored.threadId === opts.sessionId &&
     !isSwitching &&
-    ((stored.model ?? "") === "" ||
-      (effectiveSelection?.model ?? "") === "" ||
-      stored.model === effectiveSelection?.model) &&
+    modelMatches(
+      normalizeModelId(stored.model),
+      normalizeModelId(effectiveSelection?.model)
+    ) &&
     (effectiveSelection === undefined ||
       stored.providerInstanceId === undefined ||
       stored.providerInstanceId === effectiveSelection.instanceId);
 
-  const compacting =
-    opts.isTurnRunning && matchesStored && stored.compacting === true;
+  const compacting = opts.isTurnRunning && matchesStored && stored.compacting;
   const context =
     matchesStored && stored.context !== undefined && stored.context !== null
       ? stored.context
@@ -693,7 +944,9 @@ export function projectMainSessionForWire(opts: {
       }
     } else {
       const completed = Date.parse(stored.cache.completedAt ?? "");
-      const elapsed = (now.getTime() - completed) / 60_000;
+      const elapsed = Number.isFinite(completed)
+        ? Math.max(0, (now.getTime() - completed) / 60_000)
+        : Number.NaN;
       const estimate = stored.cache.forecast?.findLast(
         (step) => elapsed >= step.minute
       );

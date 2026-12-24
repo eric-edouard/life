@@ -58,9 +58,7 @@ struct ArtifactPreviewPage: View {
             }
         }
         .motion(Motion.standard, value: loaded == nil)
-        .background(Palette.bg.ignoresSafeArea())
-        .navigationTitle(navigationTitle)
-        .navigationBarTitleDisplayMode(.inline)
+        .attachmentHeader(navigationTitle)
         .onChange(of: life.isOutOfReach) { wasOut, isOut in
             if wasOut, !isOut, case .some(.none) = loaded {
                 reloadAttempt += 1
@@ -149,6 +147,8 @@ private struct ArtifactSandboxedWebView: UIViewRepresentable {
         view.isOpaque = false
         view.backgroundColor = .clear
         view.scrollView.backgroundColor = .clear
+        view.scrollView.topEdgeEffect.style = .soft
+        view.scrollView.bottomEdgeEffect.style = .soft
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
         return view

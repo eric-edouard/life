@@ -242,3 +242,63 @@ private let sampleReadInstructionsJSON = #"""
         ])
     #expect(diff.removedFromDefault == ["Speak plainly."])
 }
+
+@Test internal func learnedSkillTapCarriesRevisionAndNoPermission() throws {
+    let source: String =
+        #"{"id":"lsk_111111111111","at":"2026-12-01T10:00:00.000Z","description":"When scheduling","reason":"Short replies","text":"One time","status":"disabled","refs":["dec_111111111111"]}"#
+    let skill: InstructionsView.LearnedSkill = try JSONDecoder().decode(
+        InstructionsView.LearnedSkill.self,
+        from: Data(source.utf8)
+    )
+    #expect(skill.status == .disabled)
+    let request: InstructionRequest = try #require(skill.request(.edited, text: "Two times"))
+    #expect(request.skillChange?.revision == skill.at)
+    #expect(request.skillChange?.text == "Two times")
+    #expect(request.effect == nil && request.about == nil && request.replaces == nil)
+    #expect(try #require(skill.request(.removed)).skillChange?.kind == .removed)
+}
+
+@Test internal func unknownLearnedSkillStatusDecodesAndFailsClosed() throws {
+    let payload: String = #"""
+        {
+          "groups": [],
+          "preferences": [],
+          "skills": [
+            {
+              "id": "lsk_unknown_status",
+              "at": "2026-12-01T10:00:00.000Z",
+              "description": "Retired skill",
+              "reason": "Old evidence",
+              "text": "Do not mutate",
+              "status": "retired",
+              "refs": []
+            },
+            {
+              "id": "lsk_removed_status",
+              "at": "2026-12-01T10:00:00.000Z",
+              "description": "Removed skill",
+              "reason": "Owner removed",
+              "text": "Can only restore",
+              "status": "removed",
+              "refs": []
+            }
+          ]
+        }
+        """#
+    let view: InstructionsView = try InstructionsView.parsed(payload)
+    #expect(view.skills.count == 2)
+
+    let unknownSkill: InstructionsView.LearnedSkill = try #require(view.skills.first { $0.id == "lsk_unknown_status" })
+    #expect(unknownSkill.status == .unknown)
+    #expect(unknownSkill.request(.enabled) == nil)
+    #expect(unknownSkill.request(.disabled) == nil)
+    #expect(unknownSkill.request(.edited, text: "Updated") == nil)
+    #expect(unknownSkill.request(.removed) == nil)
+
+    let removedSkill: InstructionsView.LearnedSkill = try #require(view.skills.first { $0.id == "lsk_removed_status" })
+    #expect(removedSkill.status == .removed)
+    #expect(removedSkill.request(.enabled)?.skillChange?.kind == .enabled)
+    #expect(removedSkill.request(.disabled) == nil)
+    #expect(removedSkill.request(.edited, text: "Updated") == nil)
+    #expect(removedSkill.request(.removed) == nil)
+}

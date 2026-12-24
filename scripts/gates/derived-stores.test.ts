@@ -31,6 +31,7 @@ import { hostStores, withStoreTable } from "../gen/data-architecture";
 const STATE_IN_OUT = new Set([
   "backfill.json",
   "home-arrival.json",
+  "learned-skills-state.json",
   "matter-deliveries.json",
   "runs",
 ]);

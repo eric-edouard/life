@@ -6,6 +6,7 @@ internal struct SheetRouter<Content: View>: View {
 
     internal var body: some View {
         NavigationStack(root: content)
+            .scrollEdgeEffectStyle(.soft, for: .vertical)
     }
 }
 

@@ -98,6 +98,130 @@ extension AIAccountsOverview.Agents {
     }
 }
 
+extension AIAccountsOverview.AskLife {
+    /// "Claude, Opus 4.7, High", or why Ask Life has no account yet.
+    public var effectiveWords: String {
+        if effective == "Off" { return "Automatic work is off" }
+        guard hasNoAccount == true else { return effective.replacing(" · ", with: ", ") }
+        return effective == "No account" ? "No account yet" : "Not chosen yet"
+    }
+}
+
+/// Pure display projection for the unified AI models Settings page (`AgentAIPage`), testable in Kit without UI.
+public struct AgentModelSummary: Equatable, Sendable {
+    public struct SwitchNote: Equatable, Sendable {
+        public let text: String
+        public let isFailed: Bool
+    }
+
+    public let askLifeResolved: String
+    public let agentsResolved: String
+    public let isAskLifeCustom: Bool
+    public let askLifeInheritance: String
+    public let askLifeTiming: String
+    public let askLifeSwitchNote: SwitchNote?
+    public let agentsCaption: String?
+    public let statusNotes: [String]
+
+    public init(settings: SettingsView, mainSession: MainSessionStatus? = nil) {
+        let overview = settings.aiOverview
+        let agentSetting = settings.setting(SettingsMap.agentAI)
+        let askSetting = settings.setting(SettingsMap.askLifeAI)
+        let choices = agentSetting?.choices ?? []
+        let agentSelection = agentSetting.flatMap { AISelection($0.value) }
+        let askSelection = askSetting.flatMap { AISelection($0.value) }
+        let isCustom = askSelection != nil
+        self.isAskLifeCustom = isCustom
+
+        let liveAskLife: String? = {
+            let model = mainSession?.model?.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let model, !model.isEmpty else { return nil }
+            let provider = mainSession?.providerName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let effort = mainSession?.effort?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let parts = [
+                provider?.isEmpty == false ? provider : nil,
+                model,
+                effort?.isEmpty == false ? "\(effort!.lowercased()) effort" : nil,
+            ].compactMap(\.self)
+            return parts.joined(separator: ", ")
+        }()
+
+        let overviewAsk = overview?.askLife.effectiveWords
+        self.askLifeResolved =
+            liveAskLife
+            ?? (overviewAsk?.isEmpty == false ? overviewAsk : nil)
+            ?? askSelection?.words(in: choices)
+            ?? agentSelection?.words(in: choices)
+            ?? "Unknown"
+
+        let overviewAgents = overview?.agents.effectiveWords
+        self.agentsResolved =
+            (overviewAgents?.isEmpty == false ? overviewAgents : nil)
+            ?? agentSelection?.words(in: choices)
+            ?? "Unknown"
+
+        let agentsOff = overview?.agents.effective == "Off"
+        if isCustom {
+            self.askLifeInheritance = "Uses its own model, separate from Agents."
+        } else {
+            switch overview?.askLife.source {
+            case .handOver:
+                self.askLifeInheritance = "Using your backup AI while your usual account is used up."
+            case .memoryOnly:
+                self.askLifeInheritance = "Using your Memory AI until you choose an account for Agents below."
+            case .inheritedSetup:
+                self.askLifeInheritance = "Using the AI from setup until you choose one for Agents below."
+            case .custom:
+                self.askLifeInheritance = "Uses its own model, separate from Agents."
+            case .inheritedAgents, .unset, .unknown, nil:
+                self.askLifeInheritance = agentsOff ? "" : "Follows Agents below."
+            }
+        }
+
+        self.askLifeTiming =
+            "Changes apply on your next message. Any reply in progress stays on the current model."
+
+        if let activeSwitch = mainSession?.pendingSwitch ?? overview?.askLife.switch {
+            let reason = activeSwitch.reason.trimmingCharacters(in: .whitespacesAndNewlines)
+            if activeSwitch.status == .failed {
+                let text =
+                    reason.isEmpty
+                    ? "Could not switch to \(activeSwitch.target)."
+                    : "Could not switch to \(activeSwitch.target): \(reason)"
+                self.askLifeSwitchNote = SwitchNote(text: text, isFailed: true)
+            } else {
+                let text =
+                    reason.isEmpty
+                    ? "Switching to \(activeSwitch.target) on your next message."
+                    : "Switching to \(activeSwitch.target) on your next message: \(reason)"
+                self.askLifeSwitchNote = SwitchNote(text: text, isFailed: false)
+            }
+        } else {
+            self.askLifeSwitchNote = nil
+        }
+
+        self.agentsCaption =
+            agentsOff
+            ? nil
+            : isCustom
+                ? "Used by your agents. Ask Life uses its own model above."
+                : "Used by your agents and by Ask Life."
+
+        var notes: [String] = []
+        for note in [overview?.askLife.status, overview?.agents.status].compactMap(\.self)
+        where !note.isEmpty && !notes.contains(note) {
+            notes.append(note)
+        }
+        self.statusNotes = notes
+    }
+
+    /// Concise detail for the AI usage list row.
+    public var rowSummary: String {
+        guard isAskLifeCustom, askLifeResolved != agentsResolved else { return agentsResolved }
+        return "\(agentsResolved). Ask Life: \(askLifeResolved)"
+    }
+}
+
 /// What an account keeps of what it reads, and how it is paid.
 public struct AccountTerms: Sendable, Equatable {
     public let dataKept: String

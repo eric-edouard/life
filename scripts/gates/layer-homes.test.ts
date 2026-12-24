@@ -385,6 +385,7 @@ const STORED_IN: Record<string, string> = {
   "icon-pick.ts": "memory/icon-picks.jsonl",
   "imported.ts": "memory/imported.jsonl",
   "inferred-person.ts": "memory/people-inferred.jsonl",
+  "learned-skill.ts": "memory/learned-skills.jsonl",
   "ledger-entry.ts": "memory/ledger.jsonl",
   "matter-event.ts": "memory/matter-log.jsonl",
   "matter.ts": "memory/matter-log.jsonl (a matter as its events fold it)",

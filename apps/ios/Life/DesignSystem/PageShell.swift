@@ -20,7 +20,9 @@ extension EnvironmentValues {
 ///   outgoing words or decision with destination and all answers together.
 /// - Because the view tree never swaps branches across rotation, child `@State` (including `SignInForm` and
 ///   in-progress picks) stays intact and scroll offsets map cleanly via `DuoCardLayout`.
-struct PageShell<Content: View, Actions: View, Trailing: View, JumpPill: View>: View {
+/// Non-generic shell so `PageShell.Body` never embeds caller view types (`CardFullScreenView`, `MatterFullScreenView`,
+/// etc.) into one deep `AttributeGraph` metadata chain (preventing Release iOS stack exhaustion on complex cards).
+struct PageShell: View {
     var trailingLabel: String?
     /// The page's first read runs with nothing to draw but what is already known: the spinner stands in the middle of
     /// the screen, over the scroll, and the sections that follow rise in (`arrivesAfterLoading`).
@@ -28,10 +30,10 @@ struct PageShell<Content: View, Actions: View, Trailing: View, JumpPill: View>: 
     private let hasActionsPane: Bool
     private let hasTrailing: Bool
     private let revealsWaitingDraft: Bool
-    @ViewBuilder var content: () -> Content
-    @ViewBuilder var actions: () -> Actions
-    @ViewBuilder var trailing: () -> Trailing
-    @ViewBuilder var draftPillContent: (@escaping () -> Void) -> JumpPill
+    private let content: () -> AnyView
+    private let actions: () -> AnyView
+    private let trailing: () -> AnyView
+    private let draftPillContent: (@escaping () -> Void) -> AnyView
     @State private var didLoad = false
     @State private var singlePosition = ScrollPosition()
     @State private var contextPosition = ScrollPosition()
@@ -61,7 +63,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View, JumpPill: View>: 
         case toSingle(y: Double, needsContextHeight: Bool)
     }
 
-    private struct ScrollMetrics: Equatable {
+    fileprivate struct ScrollMetrics: Equatable {
         let offsetY: CGFloat
         let contentHeight: CGFloat
         let containerHeight: CGFloat
@@ -71,42 +73,42 @@ struct PageShell<Content: View, Actions: View, Trailing: View, JumpPill: View>: 
     /// Bottom padding tall enough that the last answer and its effect line scroll completely clear of the soft bottom edge.
     private var bottomClearance: CGFloat { Metrics.tapTarget + Metrics.Spacing.s }
 
-    init(
+    init<Content: View>(
         trailingLabel: String? = nil,
         isLoading: Bool = false,
         @ViewBuilder content: @escaping () -> Content
-    ) where Actions == EmptyView, Trailing == EmptyView, JumpPill == EmptyView {
+    ) {
         self.trailingLabel = trailingLabel
         self.isLoading = isLoading
         self.hasActionsPane = false
         self.hasTrailing = false
         self.revealsWaitingDraft = false
         _draftReveal = State(initialValue: PageDraftReveal(revealsDraft: false))
-        self.content = content
-        self.actions = { EmptyView() }
-        self.trailing = { EmptyView() }
-        self.draftPillContent = { _ in EmptyView() }
+        self.content = { AnyView(content()) }
+        self.actions = { AnyView(EmptyView()) }
+        self.trailing = { AnyView(EmptyView()) }
+        self.draftPillContent = { _ in AnyView(EmptyView()) }
     }
 
-    init(
+    init<Content: View, Trailing: View>(
         trailingLabel: String? = nil,
         hasTrailing: Bool = true,
         @ViewBuilder trailing: @escaping () -> Trailing,
         @ViewBuilder content: @escaping () -> Content
-    ) where Actions == EmptyView, JumpPill == EmptyView {
+    ) {
         self.trailingLabel = trailingLabel
         self.isLoading = false
         self.hasActionsPane = false
-        self.hasTrailing = hasTrailing
+        self.hasTrailing = hasTrailing && Trailing.self != EmptyView.self
         self.revealsWaitingDraft = false
         _draftReveal = State(initialValue: PageDraftReveal(revealsDraft: false))
-        self.content = content
-        self.actions = { EmptyView() }
-        self.trailing = trailing
-        self.draftPillContent = { _ in EmptyView() }
+        self.content = { AnyView(content()) }
+        self.actions = { AnyView(EmptyView()) }
+        self.trailing = { AnyView(trailing()) }
+        self.draftPillContent = { _ in AnyView(EmptyView()) }
     }
 
-    init(
+    init<Content: View, Actions: View, Trailing: View>(
         trailingLabel: String? = nil,
         isLoading: Bool = false,
         hasActions: Bool = true,
@@ -115,20 +117,20 @@ struct PageShell<Content: View, Actions: View, Trailing: View, JumpPill: View>: 
         @ViewBuilder trailing: @escaping () -> Trailing,
         @ViewBuilder content: @escaping () -> Content,
         @ViewBuilder actions: @escaping () -> Actions
-    ) where JumpPill == EmptyView {
+    ) {
         self.trailingLabel = trailingLabel
         self.isLoading = isLoading
         self.hasActionsPane = hasActions
-        self.hasTrailing = hasTrailing
+        self.hasTrailing = hasTrailing && Trailing.self != EmptyView.self
         self.revealsWaitingDraft = revealsWaitingDraft
         _draftReveal = State(initialValue: PageDraftReveal(revealsDraft: revealsWaitingDraft))
-        self.content = content
-        self.actions = actions
-        self.trailing = trailing
-        self.draftPillContent = { _ in EmptyView() }
+        self.content = { AnyView(content()) }
+        self.actions = { AnyView(actions()) }
+        self.trailing = { AnyView(trailing()) }
+        self.draftPillContent = { _ in AnyView(EmptyView()) }
     }
 
-    init(
+    init<Content: View, Actions: View, Trailing: View, JumpPill: View>(
         trailingLabel: String? = nil,
         isLoading: Bool = false,
         hasActions: Bool = true,
@@ -142,13 +144,13 @@ struct PageShell<Content: View, Actions: View, Trailing: View, JumpPill: View>: 
         self.trailingLabel = trailingLabel
         self.isLoading = isLoading
         self.hasActionsPane = hasActions
-        self.hasTrailing = hasTrailing
+        self.hasTrailing = hasTrailing && Trailing.self != EmptyView.self
         self.revealsWaitingDraft = revealsWaitingDraft
         _draftReveal = State(initialValue: PageDraftReveal(revealsDraft: revealsWaitingDraft))
-        self.content = content
-        self.actions = actions
-        self.trailing = trailing
-        self.draftPillContent = draftPill
+        self.content = { AnyView(content()) }
+        self.actions = { AnyView(actions()) }
+        self.trailing = { AnyView(trailing()) }
+        self.draftPillContent = { jump in AnyView(draftPill(jump)) }
     }
 
     private var isSplit: Bool {
@@ -170,10 +172,12 @@ struct PageShell<Content: View, Actions: View, Trailing: View, JumpPill: View>: 
                 fallbackWidth: max(0, containerSize.width),
                 splitHeight: max(0, containerSize.height)
             ) {
-                paneScroll(
+                PagePaneScroll(
+                    isSplit: isSplit,
+                    hasTrailingSideBar: hasTrailingSideBar,
                     position: $contextPosition,
-                    editedFoot: .constant(nil),
-                    waitingDraftFrame: .constant(nil),
+                    editedFoot: nil,
+                    waitingDraftFrame: nil,
                     followsKeyboard: false,
                     measuredHeight: $contextHeight,
                     onMetrics: { metrics in
@@ -187,13 +191,14 @@ struct PageShell<Content: View, Actions: View, Trailing: View, JumpPill: View>: 
                             return
                         }
                         scrollState.recordSplitScroll(pane: .context, offset: Double(metrics.offsetY))
-                    }
-                ) {
-                    content()
-                }
+                    },
+                    content: content
+                )
 
                 if hasActionsPane {
-                    paneScroll(
+                    PagePaneScroll(
+                        isSplit: isSplit,
+                        hasTrailingSideBar: hasTrailingSideBar,
                         position: $actionsPosition,
                         editedFoot: $actionsFoot,
                         waitingDraftFrame: $actionsDraftFrame,
@@ -214,10 +219,9 @@ struct PageShell<Content: View, Actions: View, Trailing: View, JumpPill: View>: 
                         },
                         onScrollPhase: { phase in
                             handleScrollPhase(phase, forSplitActions: true)
-                        }
-                    ) {
-                        actions()
-                    }
+                        },
+                        content: actions
+                    )
                     .overlay(alignment: .bottom) { if isSplit { draftPill } }
                 }
             }
@@ -296,7 +300,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View, JumpPill: View>: 
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
-            if hasTrailing, Trailing.self != EmptyView.self {
+            if hasTrailing {
                 ToolbarItem(placement: .topBarTrailing) {
                     trailing()
                 }
@@ -470,43 +474,54 @@ struct PageShell<Content: View, Actions: View, Trailing: View, JumpPill: View>: 
         )
     }
 
-    private func paneScroll<Pane: View>(
-        position: Binding<ScrollPosition>, editedFoot: Binding<CGFloat?>, waitingDraftFrame: Binding<CGRect?>,
-        followsKeyboard: Bool, measuredHeight: Binding<CGFloat>,
-        onMetrics: @escaping (ScrollMetrics) -> Void, onScrollPhase: ((ScrollPhase) -> Void)? = nil,
-        @ViewBuilder body: () -> Pane
-    ) -> some View {
+}
+
+/// Independent scroll pane node inside `PageShell` so its modifier chain stays a shallow `AttributeGraph` subtree
+/// instead of being inlined twice into `PageShell.Body`.
+private struct PagePaneScroll: View {
+    let isSplit: Bool
+    let hasTrailingSideBar: Bool
+    @Binding var position: ScrollPosition
+    let editedFoot: Binding<CGFloat?>?
+    let waitingDraftFrame: Binding<CGRect?>?
+    let followsKeyboard: Bool
+    @Binding var measuredHeight: CGFloat
+    let onMetrics: (PageShell.ScrollMetrics) -> Void
+    var onScrollPhase: ((ScrollPhase) -> Void)?
+    let content: () -> AnyView
+
+    var body: some View {
         let splitTopPadding = hasTrailingSideBar ? Metrics.Spacing.l : Metrics.Spacing.s
-        return ScrollView(.vertical) {
+        ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                body()
+                content()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, isSplit ? splitTopPadding : Metrics.Spacing.zero)
             .padding(.bottom, isSplit ? Metrics.Spacing.l : Metrics.Spacing.zero)
-            .readsEditedDraftFoot(editedFoot)
-            .readsWaitingDraftFrame(waitingDraftFrame)
+            .optionalEditedDraftFoot(editedFoot)
+            .optionalWaitingDraftFrame(waitingDraftFrame)
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.height
             } action: { height in
-                if !isSplit, height > 0 { measuredHeight.wrappedValue = height }
+                if !isSplit, height > 0 { measuredHeight = height }
             }
         }
         // In single-column mode the inner scroll is disabled and sized to its content's natural height so the outer
         // ScrollView drives one unified vertical scroll without changing SwiftUI view identity on rotation.
-        .frame(height: isSplit ? nil : (measuredHeight.wrappedValue > 0 ? measuredHeight.wrappedValue : nil))
+        .frame(height: isSplit ? nil : (measuredHeight > 0 ? measuredHeight : nil))
         .scrollDisabled(!isSplit)
         .scrollBounceBehavior(isSplit ? .always : .basedOnSize, axes: .vertical)
         .scrollContentBackground(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollDismissesKeyboard(.interactively)
-        .scrollPosition(position)
-        .scrollsToBottomWithKeyboard(position, isEnabled: followsKeyboard, editedFoot: editedFoot.wrappedValue)
+        .scrollPosition($position)
+        .scrollsToBottomWithKeyboard($position, isEnabled: followsKeyboard, editedFoot: editedFoot?.wrappedValue)
         .onScrollPhaseChange { _, phase in
             onScrollPhase?(phase)
         }
-        .onScrollGeometryChange(for: ScrollMetrics.self) {
-            ScrollMetrics(
+        .onScrollGeometryChange(for: PageShell.ScrollMetrics.self) {
+            PageShell.ScrollMetrics(
                 offsetY: max(0, $0.contentOffset.y + $0.contentInsets.top),
                 contentHeight: $0.contentSize.height,
                 containerHeight: $0.containerSize.height,
@@ -515,6 +530,16 @@ struct PageShell<Content: View, Actions: View, Trailing: View, JumpPill: View>: 
         } action: { _, metrics in
             onMetrics(metrics)
         }
+    }
+}
+
+extension View {
+    @ViewBuilder fileprivate func optionalEditedDraftFoot(_ foot: Binding<CGFloat?>?) -> some View {
+        if let foot { readsEditedDraftFoot(foot) } else { self }
+    }
+
+    @ViewBuilder fileprivate func optionalWaitingDraftFrame(_ frame: Binding<CGRect?>?) -> some View {
+        if let frame { readsWaitingDraftFrame(frame) } else { self }
     }
 }
 

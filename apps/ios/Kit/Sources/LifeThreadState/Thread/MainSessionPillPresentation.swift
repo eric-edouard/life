@@ -20,6 +20,7 @@ public struct MainSessionPillPresentation: Equatable, Sendable {
     public let effort: String?
     public let isCompacting: Bool
     public let context: ContextDisplay?
+    public var contextText: String { context?.summary ?? "Unknown" }
     public let cacheText: String
     public let pendingSwitchText: String?
     public let hasKnownModel: Bool

@@ -593,6 +593,10 @@ import XCTest
             self.calls().contains { $0["file"] as? String == "/files/\(Self.ask)/0" }
         }
         vanishes(element(AID.askAnswer(Self.ask, "send")), "the card, under the file's page")
+        let share = app.navigationBars.buttons["Share"].firstMatch
+        poll("the original file is ready to share", within: 20) {
+            share.exists && share.isEnabled && share.isHittable
+        }
         back.tap()
         appears(element(AID.askAnswer(Self.ask, "send")), "the card again")
     }
