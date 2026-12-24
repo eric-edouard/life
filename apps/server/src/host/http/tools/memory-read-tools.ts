@@ -59,6 +59,10 @@ import { readPeopleAndOrganizations } from "../../matters/matter-rows";
 import { withPhoneParts } from "../../matters/person-now-inputs";
 import { messagingNow } from "../../messaging/chat-marks";
 import {
+  hasAnyHidden,
+  readHiddenSubjectsNow,
+} from "../../messaging/hidden-in-life";
+import {
   readOpenRequests,
   requestWithEventZones,
   SHOWN_NAMING_WAIT_MS,
@@ -494,6 +498,7 @@ export const MEMORY_READ_TOOLS = [
       before: Day.optional().describe(
         "Page back: only the evidence older than this day"
       ),
+      includeHidden: z.boolean().optional(),
       name: z.string().optional().describe("Name, alias or id"),
       query: z
         .string()
@@ -503,8 +508,106 @@ export const MEMORY_READ_TOOLS = [
     }),
     name: "read_people_and_organizations",
     paged: "people",
-    run: ({ name, before, query }) =>
-      readPeopleAndOrganizations(name, { before, query }),
+    run: async ({ name, before, includeHidden, query }, caller) => {
+      const result = await readPeopleAndOrganizations(name, { before, query });
+      if (
+        !caller.can.isHisRead ||
+        includeHidden === true ||
+        typeof result === "string"
+      ) {
+        return result;
+      }
+      const visibility = await readHiddenSubjectsNow();
+      if (!hasAnyHidden(visibility.hidden)) {
+        return result;
+      }
+      const isHiddenRef = (item: unknown): boolean => {
+        if (typeof item !== "object" || item === null || !("ref" in item)) {
+          return false;
+        }
+        return (
+          typeof item.ref === "string" && visibility.isPersonHidden(item.ref)
+        );
+      };
+      const filterParties = (list: readonly unknown[]) =>
+        list.filter((p) => !isHiddenRef(p));
+      if (name === undefined) {
+        return {
+          ...result,
+          ...("others" in result && Array.isArray(result.others)
+            ? { others: filterParties(result.others as readonly unknown[]) }
+            : {}),
+          ...("people" in result && Array.isArray(result.people)
+            ? { people: filterParties(result.people as readonly unknown[]) }
+            : {}),
+        };
+      }
+      const subjectRef =
+        "ref" in result && typeof result.ref === "string"
+          ? result.ref
+          : undefined;
+      const isDirectHiddenSubject = visibility.isPersonHidden(subjectRef);
+      const filterOpenMatters = (items: readonly unknown[]) =>
+        items.filter((m) => {
+          if (
+            typeof m !== "object" ||
+            m === null ||
+            !("id" in m) ||
+            typeof m.id !== "string"
+          ) {
+            return true;
+          }
+          const onlyParty =
+            "onlyParty" in m &&
+            typeof m.onlyParty === "object" &&
+            m.onlyParty !== null &&
+            "ref" in m.onlyParty &&
+            typeof m.onlyParty.ref === "string"
+              ? { ref: m.onlyParty.ref }
+              : undefined;
+          return !visibility.isMatterHidden({
+            id: m.id,
+            onlyParty,
+          });
+        });
+      const filterRequests = (items: readonly unknown[]) =>
+        items.filter((c) => {
+          if (typeof c !== "object" || c === null) {
+            return true;
+          }
+          return !visibility.isRequestHidden(c);
+        });
+      return {
+        ...result,
+        ...("candidates" in result && Array.isArray(result.candidates)
+          ? {
+              candidates: filterParties(
+                result.candidates as readonly unknown[]
+              ),
+            }
+          : {}),
+        ...("near" in result && Array.isArray(result.near)
+          ? { near: filterParties(result.near as readonly unknown[]) }
+          : {}),
+        ...("people" in result && Array.isArray(result.people)
+          ? { people: filterParties(result.people as readonly unknown[]) }
+          : {}),
+        ...(!isDirectHiddenSubject &&
+        "open" in result &&
+        Array.isArray(result.open)
+          ? { open: filterOpenMatters(result.open as readonly unknown[]) }
+          : {}),
+        ...(!isDirectHiddenSubject &&
+        "requestsForOwner" in result &&
+        Array.isArray(result.requestsForOwner)
+          ? {
+              requestsForOwner: filterRequests(
+                result.requestsForOwner as readonly unknown[]
+              ),
+            }
+          : {}),
+      };
+    },
     says: [
       "Who someone is to him: before he meets, calls or writes to them, and for any question about a person or organization. With `name` (a name, alias or id): who they are, how close, how to reach them, their details, how each writes to the other (write his drafts to them in that style), what of theirs needs him and their open Matters; older evidence by `before` and `fetch`. With no name: everyone, closest first; `query` narrows it. Their messages in order: `read_chat_history` with `who`.",
       peopleAndOrganizationsPage,

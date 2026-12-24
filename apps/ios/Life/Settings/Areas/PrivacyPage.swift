@@ -55,6 +55,7 @@ struct PrivacyPage: View {
         let on = sources?.count(where: \.isOn)
         row("Data sources", on.map { $0 == 1 ? "1 source on" : "\($0) sources on" } ?? "Unknown", .sources)
         row("About you", "Profile, language, people", .aboutYou)
+        row("Hidden", "People, chats, and matters", .hidden)
         let apps = ConnectedAppsPage.grouped(view.pairedApps).count
         row(
             "Connected apps", apps == 0 ? "None" : apps == 1 ? "1 app can reach Life" : "\(apps) apps can reach Life",
@@ -82,6 +83,7 @@ struct PrivacyPartView: View {
         case .sources: DataSourcesPage()
         case .otherSources: OtherSourcesPage()
         case .aboutYou: AboutYouPage()
+        case .hidden: HiddenInLifePage()
         case .connectedApps: ConnectedAppsPage()
         case .receipts: ReadReceiptsPage()
         case .diagnostics: UsageAndDiagnosticsPage()

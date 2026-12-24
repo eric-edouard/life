@@ -50,6 +50,7 @@ export const ChatMarks = z
   .object({
     archived: z.boolean().optional(),
     hidden: z.array(z.string()).min(1).max(HIDDEN_MAX).optional(),
+    hiddenInLife: z.literal(true).optional(),
     markedUnread: z.literal(true).optional(),
     mutedUntil: z.union([isoDateTime, z.literal("always")]).optional(),
     notify: ChatNotify.optional(),
@@ -60,6 +61,25 @@ export const ChatMarks = z
 export type ChatMarks = z.infer<typeof ChatMarks>;
 
 const NotifyOnly = z.object({ notify: ChatNotify }).strict();
+
+/** A person's Life-only marks: independent notification level and reversible visibility hide. */
+export const PersonMarks = z
+  .object({
+    hiddenInLife: z.literal(true).optional(),
+    notify: ChatNotify.optional(),
+  })
+  .strict();
+
+export type PersonMarks = z.infer<typeof PersonMarks>;
+
+/** A Matter's Life-only marks: reversible visibility hide. */
+export const MatterMarks = z
+  .object({
+    hiddenInLife: z.literal(true).optional(),
+  })
+  .strict();
+
+export type MatterMarks = z.infer<typeof MatterMarks>;
 
 /**
  * `chat-marks.json`: the marks, `seq` raised by each write, and the last `CHANGED_KEPT` scopes written; `filters`
@@ -72,7 +92,8 @@ export const ChatMarksFile = z
       .max(CHANGED_KEPT),
     chats: z.record(z.string(), ChatMarks),
     filters: z.array(ChatFilter).max(CHAT_FILTERS_MAX).optional(),
-    people: z.record(z.string(), NotifyOnly),
+    matters: z.record(z.string(), MatterMarks).optional(),
+    people: z.record(z.string(), PersonMarks),
     seq: z.int().min(0),
     sources: z.partialRecord(SourceName, NotifyOnly),
   })

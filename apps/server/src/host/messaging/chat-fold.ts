@@ -53,6 +53,7 @@ import {
   readChatReadThrough,
   readOnceEach,
 } from "./chat-marks";
+import { hiddenSubjectsOf } from "./hidden-in-life";
 
 // The chat fold (glossary "chat row"): every chat of every source with messaging reads, folded once per process over all
 // time and kept, so pinned, muted and marked-unread chats that went quiet are always in it and a chat list page is a
@@ -84,6 +85,8 @@ export type MessagingSource = Pick<
 
 /** Who people are and what they show, as the chat reads need it (`readPeople`'s). */
 export interface ChatPeople {
+  /** Canonicalizes a person ref across merges (`same-person`); identity when omitted in stubs. */
+  canon?: (ref: string) => string;
   /** Whether Life only guesses who `ref` is (not settled, not his word): a draft to them shows "~ " before their name. */
   isGuess: (ref: string) => boolean;
   partyOf: (ref: string) => Party;
@@ -577,6 +580,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
     const marksFile = readChatMarks(now, messagingOf);
     const {
       chats: marks,
+      matters: hiddenMatters,
       people: notifyPeople,
       sources: notifySources,
     } = marksFile;
@@ -679,6 +683,9 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       marks,
       notifyPeople,
       notifySources,
+      ...(hiddenMatters && Object.keys(hiddenMatters).length > 0
+        ? [hiddenMatters]
+        : []),
       peopleStamp,
       requestLogStamp,
       sync.seq,
@@ -702,7 +709,12 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       /** His chat filters, what they keep out of his list now and why (`filteringOf`), with the readings behind it. */
       filtering: { ...filtering, readings },
       handlePictures,
+      hidden: hiddenSubjectsOf(
+        marksFile,
+        fold.people.canon ?? ((ref: string) => ref)
+      ),
       marks,
+      matters: hiddenMatters ?? {},
       messagingOf,
       /** His notify marks on a person and on a network (`chat-marks.json`), each absent while unset. */
       notify: { people: notifyPeople, sources: notifySources },

@@ -192,6 +192,7 @@ struct RootView: View {
                 thread.wentToBackground()
                 sendQuestionPicks()
                 life.uploads.left()
+                life.resetHiddenStateForBackground(door: door)
             } else if phase == .active {
                 door.cameBack(at: life.now())
                 life.uploads.cameBack()
@@ -284,6 +285,9 @@ struct RootView: View {
                     .recoveryTargetKey
             }
             capture.notifier.foregroundPairing = { [cards] in cards.pairing }
+            capture.notifier.isHiddenSubject = { [life] route, info in
+                life.isNotificationHidden(route: route, userInfo: info)
+            }
             capture.notifier.refreshCardInFront = { [life, messaging, door, cards] pushId, ref, userInfo in
                 async let asks: Void = life.refreshItems()
                 async let badge: Void = messaging.cardPushed()

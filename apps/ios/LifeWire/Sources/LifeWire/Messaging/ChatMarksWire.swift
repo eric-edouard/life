@@ -54,6 +54,8 @@ public struct ChatMarksChange: Encodable, Sendable, Equatable {
         case chats([Chat])
         /// A `person:` ref.
         case person(String)
+        /// A `matter_` id (Hide in Life visibility only).
+        case matter(String)
         /// A network, by its source name.
         case source(String)
         /// The whole list: one chat filter added, changed or removed.
@@ -82,16 +84,19 @@ public struct ChatMarksChange: Encodable, Sendable, Equatable {
     public var markedUnread: Bool?
     public var hide: [MessageRef]?
     public var unhide: [MessageRef]?
+    /// Reversible visibility toggle (V10 Hide in Life) for chats, people or matters; omitted when untouched.
+    public var hiddenInLife: Bool?
     /// A level set, or cleared back to the default (its person's, then its network's, then on).
     public var notify: Edit<ChatNotify>?
 
     public init(
         _ scope: Scope, pinned: Edit<Int>? = nil, mutedUntil: Edit<ChatMute>? = nil, archived: Bool? = nil,
         markedUnread: Bool? = nil, hide: [MessageRef]? = nil, unhide: [MessageRef]? = nil,
-        notify: Edit<ChatNotify>? = nil
+        hiddenInLife: Bool? = nil, notify: Edit<ChatNotify>? = nil
     ) {
         (self.scope, self.pinned, self.mutedUntil, self.archived) = (scope, pinned, mutedUntil, archived)
-        (self.markedUnread, self.hide, self.unhide, self.notify) = (markedUnread, hide, unhide, notify)
+        (self.markedUnread, self.hide, self.unhide, self.hiddenInLife, self.notify) =
+            (markedUnread, hide, unhide, hiddenInLife, notify)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -99,6 +104,7 @@ public struct ChatMarksChange: Encodable, Sendable, Equatable {
         switch scope {
         case .chats(let chats): try container.encode(chats, forKey: .chats)
         case .person(let person): try container.encode(person, forKey: .person)
+        case .matter(let matter): try container.encode(matter, forKey: .matter)
         case .source(let source): try container.encode(source, forKey: .source)
         case .filter(let filter): try container.encode(filter, forKey: .filter)
         }
@@ -108,6 +114,7 @@ public struct ChatMarksChange: Encodable, Sendable, Equatable {
         try container.encodeIfPresent(markedUnread, forKey: .markedUnread)
         try container.encodeIfPresent(hide, forKey: .hide)
         try container.encodeIfPresent(unhide, forKey: .unhide)
+        try container.encodeIfPresent(hiddenInLife, forKey: .hiddenInLife)
         try Self.encode(notify, .notify, in: &container)
     }
 
@@ -122,14 +129,15 @@ public struct ChatMarksChange: Encodable, Sendable, Equatable {
     }
 
     private enum Key: String, CodingKey {
-        case chats, person, source, filter, pinned, mutedUntil, archived, markedUnread, hide, unhide, notify
+        case chats, person, matter, source, filter, pinned, mutedUntil, archived, markedUnread, hide, unhide,
+            hiddenInLife, notify
     }
 }
 
 /// `change_local_chat_state`' answer: each scope's Life-only marks as they now stand, each absent while unset.
 public struct ChatMarksResult: Decodable, Sendable, Equatable {
     public struct Scope: Decodable, Sendable, Equatable {
-        /// A `chat:`, `person:` or source name, or `list` for `filter`.
+        /// A `chat:`, `person:`, `matter_` or source name, or `list` for `filter`.
         public let scope: String
         /// With the `list` scope: his chat filters as they now stand.
         public let filters: [ChatFilter]?
@@ -139,6 +147,7 @@ public struct ChatMarksResult: Decodable, Sendable, Equatable {
         public let markedUnread: Bool?
         /// The read ids of his hidden messages.
         public let hidden: [String]?
+        public let hiddenInLife: Bool?
         public let notify: ChatNotify?
     }
 

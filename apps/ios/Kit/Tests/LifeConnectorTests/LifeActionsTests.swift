@@ -27,7 +27,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     var conversationPage: (@Sendable (String?, Int?, String?) async throws -> VersionedReadResponse<ThreadRead>)?
     let conversationCalls = Mutex<[(before: String?, beforeId: Int?, ifNot: String?)]>([])
 
-    func readLifeConversation(before: String?, beforeId: Int?, ifNot: String?) async throws
+    func readLifeConversation(before: String?, beforeId: Int?, ifNot: String?, includeHidden _: Bool) async throws
         -> VersionedReadResponse<ThreadRead>
     {
         conversationCalls.withLock { $0.append((before, beforeId, ifNot)) }
@@ -52,7 +52,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     }
     /// What `read_people_and_organizations` answers (the fixture by default).
     var peopleRead: @Sendable () throws -> String = { try wireText("life/read_people_and_organizations.json") }
-    func readPeople(ifNot _: String?) async throws -> VersionedReadResponse<PeopleList> {
+    func readPeople(ifNot _: String?, includeHidden _: Bool) async throws -> VersionedReadResponse<PeopleList> {
         try await VersionedReadResponse.decoded(try peopleRead(), parse: PeopleList.parsed)
     }
     func readIntegrations() async throws -> VersionedReadResponse<IntegrationList> {
@@ -116,7 +116,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readRegisteredAgents(ifNot _: String?) async throws -> VersionedReadResponse<RegisteredAgents> {
         try await VersionedReadResponse.decoded("{}", parse: RegisteredAgents.parsed)
     }
-    func readAgentWork(ifNot _: String?) async throws -> VersionedReadResponse<AgentWorkNow> {
+    func readAgentWork(ifNot _: String?, includeHidden _: Bool) async throws -> VersionedReadResponse<AgentWorkNow> {
         try await VersionedReadResponse.decoded(#"{"running":[],"finished":[]}"#, parse: AgentWorkNow.parsed)
     }
     func readNextCalendarEvent() throws -> NextCalendarEvent { NextCalendarEvent(event: nil) }
@@ -183,10 +183,12 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
             .replacingOccurrences(of: "\"sendsFromHere\": false", with: "\"sendsFromHere\": true")
     }
     func readChatList(
-        archived: Bool, before: String?, filter: String?, ifNot: String?, merged: Bool, sources: [String]?
+        archived: Bool, before: String?, filter: String?, ifNot: String?, merged: Bool, sources: [String]?,
+        includeHidden: Bool
     ) async throws -> VersionedReadResponse<ChatList> {
         let ask = ChatListAsk(
-            archived: archived, before: before, filter: filter, ifNot: ifNot, merged: merged, sources: sources)
+            archived: archived, before: before, filter: filter, ifNot: ifNot, merged: merged, sources: sources,
+            includeHidden: includeHidden)
         listAsks.withLock { $0.append(ask) }
 
         return try await VersionedReadResponse.decoded(try await listed(ask), parse: ChatList.parsed)
@@ -198,11 +200,13 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
             of: #""state": "unknown""#, with: #""state": "ready""#)
     }
     func readMessagingChatPage(
-        _ target: ChatPageTarget?, before: String?, after: String?, around: MessageRef?, limit: Int?
+        _ target: ChatPageTarget?, before: String?, after: String?, around: MessageRef?, limit: Int?,
+        includeHidden: Bool
     )
         async throws -> ChatPage
     {
-        let ask = ChatPageAsk(target: target, before: before, after: after, around: around, limit: limit)
+        let ask = ChatPageAsk(
+            target: target, before: before, after: after, around: around, limit: limit, includeHidden: includeHidden)
         pageAsks.withLock { $0.append(ask) }
 
         return try await decodeWire(try await paged(ask), as: ChatPage.self)
@@ -221,6 +225,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
             guard change.notify != nil else { return try wireText("life/change_local_chat_state.json") }
             scopes = chats.map(\.chat.description)
         case .person(let person): scopes = [person]
+        case .matter(let matter): scopes = [matter]
         case .source(let source): scopes = [source]
         case .filter(let filter):
             let kept: [String: Any] = ["scope": "list", "filters": keptFilters(after: filter)]
@@ -409,6 +414,7 @@ struct ChatPageAsk: Sendable, Equatable {
     var after: String?
     var around: MessageRef?
     var limit: Int?
+    var includeHidden = false
 }
 
 /// One `read_chat_list` as asked.
@@ -430,6 +436,7 @@ struct ChatListAsk: Sendable, Equatable {
     var ifNot: String?
     var merged = false
     var sources: [String]?
+    var includeHidden = false
 }
 
 private let at = Date(timeIntervalSince1970: 1_800_000_000)

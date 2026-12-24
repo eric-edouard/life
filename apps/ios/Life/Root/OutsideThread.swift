@@ -273,6 +273,28 @@ extension OutsideThread: TabbedPage {
         open(.ask(ask), zoom: zoom)
     }
 
+    /// Opens a hidden person's profile from Settings → Privacy → Hidden as its neutral private route.
+    func openHiddenPerson(ref: String, name: String, zoom: ZoomOrigin, closed: (() -> Void)? = nil) {
+        pages.closeModal(from: 0)
+        open(.profile(ProfilePresentation(ref: ref, name: name)), zoom: zoom, closed: closed)
+    }
+
+    /// Opens a hidden chat from Settings → Privacy → Hidden as its neutral private route.
+    func openHiddenChat(ref: ChatRef, name: String, zoom: ZoomOrigin, closed: (() -> Void)? = nil) {
+        pages.closeModal(from: 0)
+        open(.chatPage(ChatPagePresentation(target: .chat(ref), name: name)), zoom: zoom, closed: closed)
+    }
+
+    /// Opens a hidden Matter from Settings → Privacy → Hidden as its neutral private route.
+    func openHiddenMatter(
+        id: String, name: String, pairing: Int, zoom: ZoomOrigin, closed: (() -> Void)? = nil
+    ) {
+        pages.closeModal(from: 0)
+        open(
+            .matter(MatterPresentation(matterId: id, title: name, origin: nil, client: nil, pairing: pairing)),
+            zoom: zoom, closed: closed)
+    }
+
     /// External deep links and pushes: opens `what` in place of what its tab shows, with zero animation.
     func replace(with what: OutsideThread) {
         animate(false) { pages.replace(with: what) }
@@ -304,6 +326,21 @@ extension OutsideThread: TabbedPage {
     /// Closes everything on both tabs: only for another pairing.
     func closeAll(animated: Bool = true) {
         animate(animated) { pages.closeAll() }
+    }
+
+    /// Every chat target currently mounted on either tab's stack.
+    var openChatTargets: Set<ChatPageTarget> {
+        Set(shown.compactMap { if case .chatPage(let page) = $0.what { page.target } else { nil } })
+    }
+
+    /// Dismisses hidden pushed pages, modals, and `Settings → Privacy → Hidden` without animation on background reset.
+    @discardableResult
+    func dismissHiddenPages(isHidden: (OutsideThread) -> Bool) -> Bool {
+        var didDismiss = false
+        animate(false) {
+            didDismiss = pages.dismissPages(where: isHidden, popHiddenSettingsPath: { $0 == .privacy(.hidden) })
+        }
+        return didDismiss
     }
 
     fileprivate func closeModal(from level: Int) { pages.closeModal(from: level) }

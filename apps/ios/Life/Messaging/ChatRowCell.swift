@@ -14,6 +14,7 @@ struct ChatRowCell: View {
     let row: ChatRow
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(PartyBook.self) private var parties
     @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
@@ -65,6 +66,18 @@ struct ChatRowCell: View {
                     }
                 }
                 .disabled(!acts.isEnabled)
+                if let hideAction {
+                    Button {
+                        toggleHidden(hideAction)
+                    } label: {
+                        Label {
+                            Text(hideAction.isHidden ? "Show in Life" : PhoneCopy.hideInLife)
+                        } icon: {
+                            Glyph.image(hideAction.isHidden ? .tick : .hidden)
+                        }
+                    }
+                    .disabled(!acts.isEnabled)
+                }
             }
         }
         .haptic(.selection, trigger: marks)
@@ -145,6 +158,21 @@ struct ChatRowCell: View {
     }
 
     private func tap(_ mark: ChatMarkTap) { Task { await list.mark(row, mark) } }
+
+    /// Aligned Hide/Show target and state for this row (read state always matches the toggled scope).
+    private var hideAction: ChatRowHiddenAction? {
+        row.hiddenInLifeAction(marks: marks, hidden: settingsRead.value?.hiddenInLife)
+    }
+
+    private func toggleHidden(_ action: ChatRowHiddenAction) {
+        Task {
+            if action.isHidden {
+                _ = await life.showInLife(action.target)
+            } else {
+                _ = await life.hideInLife(action.target)
+            }
+        }
+    }
 
     private var typing: String? { row.face.typingLine(list.typing(in: row)) }
 

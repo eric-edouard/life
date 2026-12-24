@@ -161,13 +161,31 @@ function workOf(
   };
 }
 
+/** Raw matter ID bound to a turn or its assignment, if any. */
+const turnMatterIdOf = (
+  db: Database,
+  t: Pick<TurnRow, "assignment_id" | "matter_id">
+): string | null =>
+  t.matter_id ?? assignmentOf(db, t.assignment_id)?.matter_id ?? null;
+
 /** Every worker's open turn, oldest first, and the workers' turns that ended in the last `FINISHED_FOR`, newest first. */
 export function agentWorkOf(
   db: Database,
   now: number,
   choices = readAgentChoices(),
-  includeReminders = false
+  includeReminders = false,
+  isMatterHidden?: (matterId: string) => boolean
 ): AgentWorkNow {
+  const isTurnHidden = (t: TurnRow, work: AgentWork): boolean => {
+    if (isMatterHidden === undefined) {
+      return false;
+    }
+    const rawMatterId = turnMatterIdOf(db, t);
+    return (
+      (rawMatterId !== null && isMatterHidden(rawMatterId)) ||
+      (work.matter !== null && isMatterHidden(work.matter))
+    );
+  };
   const workers = activeAgents(db).filter(
     (a) => a.role === null || (includeReminders && a.role === "reminders")
   );
@@ -175,24 +193,35 @@ export function agentWorkOf(
     const t = latestTurnOfAgent(db, a.id);
     if (!t || t.ended_at !== null) return [];
     const work = workOf(db, a, t, now, choices);
+    if (isTurnHidden(t, work)) return [];
     if (a.role === "reminders") work.title = "Checking reminders";
     return [work];
   });
   const since = new Date(now - FINISHED_FOR).toISOString();
   const finished = turnsEndedSince(db, since, FINISHED_MAX * 3).flatMap((t) => {
     const a = agentOf(db, t.agent_id);
-    return a && a.role === null ? [workOf(db, a, t, now, choices)] : [];
+    if (!a || a.role !== null) return [];
+    const work = workOf(db, a, t, now, choices);
+    return isTurnHidden(t, work) ? [] : [work];
   });
   return { finished: finished.slice(0, FINISHED_MAX), running };
 }
 
 /** Local connector only. Live Activities keep their existing worker-only projection. */
-export function phoneAgentWorkOf(db: Database, now: number): AgentWorkNow {
+export function phoneAgentWorkOf(
+  db: Database,
+  now: number,
+  isMatterHidden?: (matterId: string) => boolean
+): AgentWorkNow {
   const choices = readAgentChoices();
-  const work = agentWorkOf(db, now, choices, true);
+  const work = agentWorkOf(db, now, choices, true, isMatterHidden);
   for (const helper of readActiveHelpers()) {
     const parent = turnOf(db, helper.parent);
     if (!parent || parent.ended_at !== null) continue;
+    if (isMatterHidden !== undefined) {
+      const parentMatterId = turnMatterIdOf(db, parent);
+      if (parentMatterId !== null && isMatterHidden(parentMatterId)) continue;
+    }
     const instance = choices?.instances.find(
       (i) => i.instanceId === helper.instance
     );
@@ -222,9 +251,12 @@ export function phoneAgentWorkOf(db: Database, now: number): AgentWorkNow {
 }
 
 /** The overview now; nothing while the agent service's store can't be read. */
-export const readAgentWork = (now = clock()): AgentWorkNow => {
+export const readAgentWork = (
+  now = clock(),
+  isMatterHidden?: (matterId: string) => boolean
+): AgentWorkNow => {
   const read = readAgentServiceStore(
-    (db) => phoneAgentWorkOf(db, now.getTime()),
+    (db) => phoneAgentWorkOf(db, now.getTime(), isMatterHidden),
     {
       finished: [],
       running: [],

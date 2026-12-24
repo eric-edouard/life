@@ -17,6 +17,8 @@ struct Toast: Equatable {
         case loginSaveOffer
         /// A first screen card of Settings put off, with Undo (`PutAwayButton`).
         case settingsReminder
+        /// Hide in Life confirmation with Undo (`LifeStore+HiddenInLife`).
+        case hiddenInLife
         /// A passing notice any screen posts, keyed by its words.
         case notice(String)
         /// A foreground notification routed through `ToastHost`, keyed by its stable event subject.

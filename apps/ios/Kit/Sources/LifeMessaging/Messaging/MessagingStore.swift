@@ -41,6 +41,15 @@ public final class MessagingStore {
         get { list.isOutOfReach }
         set { (list.isOutOfReach, archived.isOutOfReach) = (newValue, newValue) }
     }
+    /// Temporary UI reveal ("Show hidden"): propagated to list, archived, filter and page reads; never cached on disk.
+    @ObservationIgnored public var showsHiddenInLife: () -> Bool {
+        get { list.showsHiddenInLife }
+        set {
+            list.showsHiddenInLife = newValue
+            archived.showsHiddenInLife = newValue
+            for store in filtered.values { store.showsHiddenInLife = newValue }
+        }
+    }
 
     /// Current pairing, checked before acting on a notification.
     @ObservationIgnored public var pairedLife: () -> PairedLife? = { nil }
@@ -109,6 +118,7 @@ public final class MessagingStore {
             isArchived: true, rows: .chat, api: api, reads: reads, calendar: calendar, sleep: sleep,
             marks: list.marksStore, filterId: filterId)
         store.isOutOfReach = { [weak self] in self?.isOutOfReach() == true }
+        store.showsHiddenInLife = { [weak self] in self?.showsHiddenInLife() == true }
         filtered[filterId] = store
         return store
     }
@@ -124,6 +134,8 @@ public final class MessagingStore {
     /// The top six newest pages, read one at a time off the tap path; no read marks or receipts.
     private func prefetchPages() {
         prefetch?.cancel()
+        // Never prefetch hidden conversations into memory while temporary Show hidden is active.
+        guard !showsHiddenInLife() else { return }
         let rows = Array(list.rows.prefix(6)).filter { page($0.target).needsPrefetch(newest: $0.last.id) }
         let pairing = reads.generation.current
         prefetch = Task { [weak self] in
@@ -143,6 +155,39 @@ public final class MessagingStore {
                 page.seed(value)
             }
         }
+    }
+
+    /// Cancels/fences in-flight reads and drops closed (or all) pages, version/forward reads, decoded media, and
+    /// optionally in-memory/disk lists (`includeLists`).
+    public func purgeHiddenCaches(closeOpenPages: Bool = false, includeLists: Bool = true) {
+        prefetch?.cancel()
+        prefetch = nil
+        reads.invalidate()
+        versionReads.startOver()
+        forwardReads.startOver()
+        if includeLists {
+            list.purgeInMemoryAndDisk()
+            archived.purgeInMemoryAndDisk()
+            for store in filtered.values { store.purgeInMemoryAndDisk() }
+        }
+        if closeOpenPages {
+            pages.values.forEach { $0.empty() }
+            pages = [:]
+            recentChats = []
+        } else {
+            for (target, page) in pages where !page.isOpen {
+                page.empty()
+                pages.removeValue(forKey: target)
+            }
+            recentChats.removeAll { pages[$0] == nil }
+        }
+        api.clearChatFileCache()
+        NotificationCenter.default.post(name: Self.decodedChatFilesDropped, object: nil)
+    }
+
+    /// Read-only lookup of a chat page already in memory without allocating a new store.
+    public func pageIfLoaded(_ target: ChatPageTarget) -> ChatPageStore? {
+        pages[target]
     }
 
     /// The chat's row in a list he holds: what its page shows before its first read.

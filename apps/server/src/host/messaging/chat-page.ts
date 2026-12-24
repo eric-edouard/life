@@ -37,6 +37,13 @@ import {
 } from "./chat-list";
 import { chatOf, foldedMarksOf, isPast, readIdOf } from "./chat-marks";
 import { pageDraftsOf } from "./chat-page-drafts";
+import type { HiddenSubjects } from "./hidden-in-life";
+import {
+  hasAnyHidden,
+  isGroupSenderHidden,
+  isPersonHidden,
+  NO_HIDDEN,
+} from "./hidden-in-life";
 import type { MediaFacts } from "./media-facts";
 import { readMediaFacts } from "./media-facts";
 import { pageTranslator } from "./message-translations";
@@ -60,6 +67,8 @@ export interface ChatPageRequest {
   around?: string | null;
   before?: string | null;
   chat?: string | null;
+  /** Temporary UI reveal ("Show hidden"): keeps hidden group senders and independently hidden member chats visible. */
+  includeHidden?: boolean;
   limit?: number;
   person?: string | null;
 }
@@ -278,8 +287,15 @@ function cursorsAfter(
 }
 
 /** One chat reaction list as a page shows it: per emoji, how many, whether his, who. */
-function reactionsOf(m: ChatMessage, nameOf: (handle: string) => string) {
-  return [...Map.groupBy(m.reactions, (r) => r.key)].map(([key, list]) => ({
+function reactionsOf(
+  m: ChatMessage,
+  nameOf: (handle: string) => string,
+  isHiddenSender?: (handle: string) => boolean
+) {
+  const visible = isHiddenSender
+    ? m.reactions.filter((r) => r.fromMe || !isHiddenSender(r.sender))
+    : m.reactions;
+  return [...Map.groupBy(visible, (r) => r.key)].map(([key, list]) => ({
     count: list.length,
     key,
     mine: list.some((r) => r.fromMe),
@@ -352,12 +368,13 @@ function memberOf(fold: ChatFoldNow, ref: string): Member {
   };
 }
 
-/** The quote of the message `shown` replies to: gone ("Deleted") when he deleted it, else its shown text, its sender and kind. */
+/** The quote of the message `shown` replies to: gone ("Deleted") when he deleted it or when a hidden group sender wrote it, else its shown text, its sender and kind. */
 function replyOf(
   fold: ChatFoldNow,
   member: Member,
   taken: Read[],
-  parentId: string
+  parentId: string,
+  hidden: HiddenSubjects = NO_HIDDEN
 ) {
   const source = member.source.name;
   const parent =
@@ -365,8 +382,20 @@ function replyOf(
     member.m
       .page(member.key, { around: parentId }, 1)
       .find((p) => p.id === parentId);
-  const quote = replyShownOf(source, parentId, parent, fold.deletions);
   const id = messageRefOf(source, parentId);
+  if (
+    parent &&
+    !parent.fromMe &&
+    member.entry?.summary.isGroup === true &&
+    hasAnyHidden(hidden)
+  ) {
+    const canon = fold.people.canon ?? ((ref: string) => ref);
+    const parentSender = fold.people.resolve(parent.sender, source);
+    if (isGroupSenderHidden(hidden, canon, parentSender)) {
+      return { gone: true as const, id };
+    }
+  }
+  const quote = replyShownOf(source, parentId, parent, fold.deletions);
   if ("gone" in quote) {
     return { gone: true as const, id };
   }
@@ -504,9 +533,13 @@ function shownOf(
   members: Member[],
   texts: ReadonlyMap<string, { durationMs?: number; text?: string }>,
   facts: FactsOfFiles,
-  translations: ReadonlyMap<string, MessageTranslation>
+  translations: ReadonlyMap<string, MessageTranslation>,
+  hidden: HiddenSubjects = NO_HIDDEN
 ) {
   const pageChat = members[0]?.ref ?? "";
+  const isGroup =
+    members.length === 1 && members[0]?.entry?.summary.isGroup === true;
+  const canon = fold.people.canon ?? ((ref: string) => ref);
   const deliveryOf = deliveryReader(taken, members);
   const nameOf = (source: SourceName) => (handle: string) => {
     const person = fold.people.resolve(handle, source);
@@ -514,10 +547,23 @@ function shownOf(
       ? fold.people.partyOf(person).name
       : handle;
   };
+  const hiddenSenderOf = (source: SourceName) =>
+    isGroup && hasAnyHidden(hidden)
+      ? (handle: string) =>
+          isGroupSenderHidden(
+            hidden,
+            canon,
+            fold.people.resolve(handle, source)
+          )
+      : undefined;
   return taken.flatMap((read) => {
     const { m, stream } = read;
     const [shown] = chatMessagesShownOf(stream.source, [m], fold.deletions);
     if (!shown) {
+      return [];
+    }
+    const isHiddenSender = hiddenSenderOf(stream.source);
+    if (isHiddenSender && !shown.fromMe && isHiddenSender(shown.sender)) {
       return [];
     }
     const isCall = stream.key.startsWith("calls:");
@@ -538,10 +584,10 @@ function shownOf(
         id: messageRefOf(stream.source, shown.id),
         kind: shown.kind,
         link: shown.link,
-        reactions: reactionsOf(shown, nameOf(stream.source)),
+        reactions: reactionsOf(shown, nameOf(stream.source), isHiddenSender),
         replyTo:
           parentId !== null && parentId !== ""
-            ? replyOf(fold, memberOf(fold, chat), taken, parentId)
+            ? replyOf(fold, memberOf(fold, chat), taken, parentId, hidden)
             : null,
         sender: senderOf(fold, shown, stream.source),
         sentByCard: shown.fromMe
@@ -646,10 +692,12 @@ export function chatLanguagesOf(
 function headerOf(
   fold: ChatFoldNow,
   request: ChatPageRequest,
-  members: Member[]
+  members: Member[],
+  hidden: HiddenSubjects = NO_HIDDEN
 ) {
   const [head] = members;
   const e = head?.entry;
+  const canon = fold.people.canon ?? ((ref: string) => ref);
   const marks = marksOf(
     members.length > 0
       ? foldedMarksOf(
@@ -689,11 +737,19 @@ function headerOf(
     isGroup: Boolean(e?.summary.isGroup),
     ...(e?.summary.isGroup === true
       ? {
-          memberNames: e.summary.members.map((handle) => {
+          memberNames: e.summary.members.flatMap((handle) => {
             const person = fold.people.resolve(handle, e.source);
-            return person !== null && person !== ""
-              ? fold.people.partyOf(person).name
-              : handle;
+            if (
+              hasAnyHidden(hidden) &&
+              isGroupSenderHidden(hidden, canon, person)
+            ) {
+              return [];
+            }
+            return [
+              person !== null && person !== ""
+                ? fold.people.partyOf(person).name
+                : handle,
+            ];
           }),
         }
       : {}),
@@ -719,10 +775,18 @@ function headerOf(
 const personNotifyOf = (
   fold: ChatFoldNow,
   person: string | null | undefined
-) =>
-  person !== undefined && person !== null && person !== ""
-    ? { notify: fold.notify.people[person]?.notify ?? null, person }
-    : null;
+) => {
+  if (person === undefined || person === null || person === "") {
+    return null;
+  }
+  const canon = fold.people.canon ?? ((ref: string) => ref);
+  const isHidden = isPersonHidden(fold.hidden, canon, person);
+  return {
+    ...(isHidden ? { hiddenInLife: true as const } : {}),
+    notify: fold.notify.people[person]?.notify ?? null,
+    person,
+  };
+};
 
 /** One chat's read points as message refs: his (the later of the network's and Life's), and theirs; none on a merged page. */
 function readThroughOf(member: Member | undefined) {
@@ -771,14 +835,40 @@ function endsOf(
   };
 }
 
-/** The page's chats: the one asked, or the person's 1:1 chats, newest first. */
-const membersOf = (fold: ChatFoldNow, request: ChatPageRequest) =>
-  request.chat !== undefined && request.chat !== null && request.chat !== ""
-    ? [memberOf(fold, request.chat)]
-    : [...fold.entries.values()]
-        .filter((e) => personOfChat(e, fold.people) === request.person)
-        .sort((a, b) => byInstant(b.summary.last.at, a.summary.last.at))
-        .map((e) => memberOf(fold, e.ref));
+/** The page's chats: the one asked, or the person's 1:1 chats, newest first (filtering independently hidden member chats unless `includeHidden`). */
+const membersOf = (
+  fold: ChatFoldNow,
+  request: ChatPageRequest,
+  hidden: HiddenSubjects = NO_HIDDEN
+) => {
+  if (
+    request.chat !== undefined &&
+    request.chat !== null &&
+    request.chat !== ""
+  ) {
+    return [memberOf(fold, request.chat)];
+  }
+  const canon = fold.people.canon ?? ((ref: string) => ref);
+  const target =
+    request.person !== undefined &&
+    request.person !== null &&
+    request.person !== ""
+      ? canon(request.person)
+      : null;
+  return [...fold.entries.values()]
+    .filter((e) => {
+      const p = personOfChat(e, fold.people);
+      // Always exclude independently hidden member chats unless `includeHidden` cleared `hidden` to `NO_HIDDEN`.
+      return (
+        p !== null &&
+        target !== null &&
+        canon(p) === target &&
+        !hidden.chats.has(e.ref)
+      );
+    })
+    .sort((a, b) => byInstant(b.summary.last.at, a.summary.last.at))
+    .map((e) => memberOf(fold, e.ref));
+};
 
 /**
  * The chat holding the message a ref names, for a page asked by `around` alone (a tapped `msg:` link): its source's read
@@ -820,10 +910,11 @@ export function chatPageReader(
     }
     const limit = Math.min(asked.limit ?? 50, LIMIT_MAX);
     const fold = await readFold();
+    const hidden = asked.includeHidden === true ? NO_HIDDEN : fold.hidden;
     const request = isByMessage
       ? { ...asked, chat: chatAround(fold, asked.around ?? "") }
       : asked;
-    const members = membersOf(fold, request);
+    const members = membersOf(fold, request, hidden);
     const pageChat = members[0]?.ref ?? "";
     const keys = [
       ...new Set(
@@ -856,7 +947,7 @@ export function chatPageReader(
     const single = members.length === 1;
     const ends = endsOf(page, single, direction, Boolean(request.before));
     return {
-      chat: headerOf(fold, request, members),
+      chat: headerOf(fold, request, members, hidden),
       drafts: await pageDraftsOf(fold, members),
       ...ends,
       messages: shownOf(
@@ -876,7 +967,8 @@ export function chatPageReader(
             source: x.source.name,
           })),
           isHisPhone
-        )
+        ),
+        hidden
       ),
       readThrough: readThroughOf(single ? members[0] : undefined),
     };

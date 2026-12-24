@@ -620,6 +620,8 @@ public final class LifeThread {
     @ObservationIgnored public var reminderRinger: ReminderRinger?
     /// His tap moved a reminder.
     @ObservationIgnored public var remindersMoved: (@MainActor () -> Void)?
+    /// While temporary reveal is active, thread history stays in memory only and never writes to disk.
+    @ObservationIgnored public var suppressesDiskCache: () -> Bool = { false }
 
     private let api: any LifeAPI
     private let cache: ReadCache?
@@ -731,6 +733,24 @@ public final class LifeThread {
         (openQuestions, questionPicks, questionInputs, reopenedQuestions) = ([], [:], [:], [:])
         scroll = ThreadScroll()
         (replyTarget, changedReminder) = (nil, nil)
+        cache?.clear()
+    }
+
+    /// Clears server-read thread history from memory and `lifelog/life-thread` disk while keeping durable unsent asks
+    /// and local phone changes; bumps cursor generation and clears the cache fence so in-flight loads/writes cannot recache.
+    public func clearRevealedHistory() {
+        restored = true
+        historyCursorGeneration &+= 1
+        writing?.cancel()
+        writing = nil
+        movedRings.removeAll()
+        (wire, exchangeReveal, pinnedEntryID, promptSuggestion, mainSession, keptRead) = (
+            [], nil, nil, nil, nil, nil
+        )
+        (historyCursor, seededHeadCursor, contiguousHistoryIDs, hasAdvancedHistoryCursor, isLoadingEarlier) = (
+            nil, nil, [], false, false
+        )
+        openQuestions = []
         cache?.clear()
     }
 
@@ -2340,6 +2360,7 @@ public final class LifeThread {
     private func save() {
         restoreIfNeeded()
         guard cache == nil || restored else { return }
+        guard !suppressesDiskCache() else { return }
         // Trim only what is persisted to disk; in-memory scrolled-back history and stable row IDs stay intact for the
         // current session so pagination never loses loaded turns when a save fires.
         if pending.count > Self.kept { pending = Array(pending.suffix(Self.kept)) }

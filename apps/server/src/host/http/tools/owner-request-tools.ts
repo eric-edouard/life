@@ -172,6 +172,7 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
     input: z.object({
       after: z.string().optional().describe("A card's ref: the page after it"),
       ifNot: IfNot,
+      includeHidden: z.boolean().optional(),
       limit: z.int().min(1).max(MAX_PAGE).optional().describe("Default 50"),
       pushId: z
         .string()
@@ -180,11 +181,12 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
         .describe("A push's card id: only that card"),
     }),
     name: "read_pending_owner_requests",
-    run: ({ after, ifNot, limit = 50, pushId }, { can }) =>
+    run: ({ after, ifNot, includeHidden, limit = 50, pushId }, { can }) =>
       readPendingOwnerRequests(limit, {
         after,
         his: can.isHisRead,
         ifNot,
+        includeHidden,
         pushId,
       }),
     says: [
@@ -223,6 +225,7 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
         .optional()
         .describe("An instant: the page ending there"),
       ifNot: IfNot,
+      includeHidden: z.boolean().optional(),
       pushId: z
         .string()
         .optional()
@@ -232,11 +235,12 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
     }),
     isHisOnly: true,
     name: "read_life_conversation",
-    run: async ({ beforeId, before, ifNot, pushId }, call) => {
+    run: async ({ beforeId, before, ifNot, includeHidden, pushId }, call) => {
       const page = await readLifeConversation({
         beforeId,
         before,
         ifNot,
+        includeHidden,
         isHisPhone: call.isHisPhone,
         pushId,
       });

@@ -27,6 +27,9 @@ public final class PictureCache {
     /// Ids asked of Life since launch, oldest first, so a picture Life does not have is asked once, not on every read.
     @ObservationIgnored private var asked: [String] = []
     @ObservationIgnored private var askedSet: Set<String> = []
+    /// While temporary reveal or a hidden view is active, or for any hidden picture ID, pictures stay in memory only
+    /// and are never written to disk.
+    @ObservationIgnored public var suppressesDiskWrite: (String) -> Bool = { _ in false }
 
     /// At most this many ids in one call (`MAX_IDS`, `host/http/tools/memory-read-tools.ts`).
     static let batch = 64
@@ -85,10 +88,12 @@ public final class PictureCache {
             show(pictures)
             if let directory, !matched.isEmpty {
                 let writes = matched.compactMap { picture -> (file: URL, data: Data)? in
-                    guard let file = file(picture.id) else { return nil }
+                    guard !suppressesDiskWrite(picture.id), let file = file(picture.id) else { return nil }
                     return (file, picture.data)
                 }
-                await Self.writeDisk(writes, directory: directory, fence: fence, epoch: epoch)
+                if !writes.isEmpty {
+                    await Self.writeDisk(writes, directory: directory, fence: fence, epoch: epoch)
+                }
             }
         }
     }
@@ -98,6 +103,14 @@ public final class PictureCache {
         (asked, askedSet, wantedAt) = ([], [], [:])
         (shown, images) = ([:], [:])
         fence.clear(directory)
+    }
+
+    /// Drops in-memory pictures, fences in-flight fetches/writes, and removes any listed hidden picture files on disk.
+    public func dropMemory(removingDiskIDs ids: Set<String> = []) {
+        (asked, askedSet, wantedAt) = ([], [], [:])
+        (shown, images) = ([:], [:])
+        let files = ids.compactMap(file)
+        fence.dropFiles(files)
     }
 
     private func touch(_ id: String) {
@@ -199,6 +212,13 @@ public final class PictureCache {
             state.withLock {
                 $0 += 1
                 if let directory { try? FileManager.default.removeItem(at: directory) }
+            }
+        }
+
+        func dropFiles(_ files: [URL]) {
+            state.withLock {
+                $0 += 1
+                for file in files { try? FileManager.default.removeItem(at: file) }
             }
         }
     }

@@ -7,6 +7,13 @@ import {
   SettingChange,
   settingDefinitionOf,
 } from "../../../wire/settings/setting-definitions";
+import { readChatMarks } from "../../messaging/chat-marks";
+import {
+  hasAnyHidden,
+  hiddenSubjectsOf,
+  readHiddenInLifeSummary,
+} from "../../messaging/hidden-in-life";
+import { readListedRequests } from "../../open-requests/open-requests";
 import { readYesterdayNotifications } from "../../owner-requests/yesterday-notifications";
 import { changeSettingOf } from "../../settings/settings-gate";
 import { openMacSetupStep } from "../../setup/mac-steps";
@@ -39,10 +46,34 @@ export const READ_SETTINGS = connectorTool({
         ? readAgentScopeNames(Object.keys(scopes))
         : undefined;
     const agentScopes = names === undefined ? {} : { agentScopes: names };
+    // Reversible Hide in Life list for Settings → Privacy → Hidden: his own UI apps only, never budgeted agent reads.
+    const wantsHidden =
+      caller.can.isHisRead &&
+      caller.isBudgeted !== true &&
+      q.key === undefined &&
+      (q.section === undefined ||
+        q.section === "sources" ||
+        q.section === "profile");
+    const hiddenInLife = wantsHidden
+      ? await (async () => {
+          const marks = readChatMarks();
+          if (!hasAnyHidden(hiddenSubjectsOf(marks))) {
+            return { affectedMatters: [], chats: [], matters: [], people: [] };
+          }
+          const open = await readListedRequests().catch(() => []);
+          return await readHiddenInLifeSummary(open);
+        })()
+      : undefined;
+    const hiddenField = hiddenInLife === undefined ? {} : { hiddenInLife };
     if (!caller.isBudgeted || q.key !== undefined) {
       return q.key === undefined && q.section === undefined
-        ? { ...view, ...agentScopes, setupSteps: await readSetupSteps() }
-        : { ...view, ...agentScopes };
+        ? {
+            ...view,
+            ...agentScopes,
+            ...hiddenField,
+            setupSteps: await readSetupSteps(),
+          }
+        : { ...view, ...agentScopes, ...hiddenField };
     }
     const { aiOverview, profile, ...rest } = view;
     // Each account's plan usage stays on the section reads, so the whole read fits.

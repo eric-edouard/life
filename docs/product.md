@@ -461,6 +461,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   in Life only, from swipes and menus; opening a chat at its newest marks it read (and sends a read receipt only where
   he switched them on). A row's picture carries the marks of up to four apps that person is on, stacked, the newest one on
   top. The filters are round glass; under them, and under the tabs, the list softens in iOS's own scroll edge.
+  Hide in Life on a person covers linked direct chats. Hiding one chat leaves the person's other chats alone.
+  A hidden Matter can still need a decision. Review hidden items in Settings → Privacy → Hidden, show one again
+  or reveal them temporarily until Life goes into the background. Temporary reveal keeps alerts quiet.
+  Life still captures the source and can answer direct questions. Existing prose and unlinked mentions can include a name.
   A direct chat's header fits its name. A group shows its own photo or a group icon and one muted line of members
   separated by a comma and space. Typing temporarily replaces the names. Both leave room before the apps' marks, each of which
   opens the chat in its app. "New messages" stands over what came since he last read or answered, on any device. A

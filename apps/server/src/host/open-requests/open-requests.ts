@@ -33,6 +33,10 @@ import type {
 } from "../../memory/owner-requests/requests-for-owner";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
+import {
+  hasAnyHidden,
+  readHiddenSubjectsNow,
+} from "../../memory/reads/hidden-visibility";
 import { askDeepLinkOf } from "../../memory/refs/refs";
 import { readEventZone, zoneNow } from "../../memory/time/zone-store";
 import { readMessageById } from "../../memory/units/message-by-id";
@@ -237,10 +241,12 @@ export async function readPendingOwnerRequests(
     after?: string;
     his?: boolean;
     ifNot?: string;
+    includeHidden?: boolean;
     pushId?: string;
   } = {}
 ) {
-  const shown = requestsForReaderOf(
+  const now = clock();
+  let shown = requestsForReaderOf(
     (
       await readOpenRequestsAndKey({ coldNamingWaitMs: SHOWN_NAMING_WAIT_MS })
     ).requestsForOwner
@@ -248,6 +254,14 @@ export async function readPendingOwnerRequests(
       .map(requestWithEventZones),
     o.his
   );
+  let hiddenStamp = "";
+  if (o.his === true && o.includeHidden !== true) {
+    const visibility = await readHiddenSubjectsNow(now);
+    hiddenStamp = visibility.stamp;
+    if (hasAnyHidden(visibility.hidden)) {
+      shown = shown.filter((c) => !visibility.isRequestHidden(c));
+    }
+  }
   const from = o.after ? shown.findIndex((c) => c.ref === o.after) + 1 : 0;
   if (from === 0 && o.after) {
     throw new Error(
@@ -256,9 +270,15 @@ export async function readPendingOwnerRequests(
   }
   // The answer's own version, never the key's: under the lock a card can change under the same files' stamp (life#779),
   // checked enrichment and payment withholding included, and the counts change with his day and his Laters while the cards stay the same.
-  const counts = requestCountsOf(shown, clock(), zoneNow(), readRequestLater());
+  const counts = requestCountsOf(shown, now, zoneNow(), readRequestLater());
   const version = answerVersionOf(
-    JSON.stringify([shown, counts.deadlinesToday, counts.waiting])
+    JSON.stringify([
+      shown,
+      counts.deadlinesToday,
+      counts.waiting,
+      hiddenStamp,
+      o.includeHidden === true,
+    ])
   );
   if (o.ifNot === version) {
     return unchangedOf(version);

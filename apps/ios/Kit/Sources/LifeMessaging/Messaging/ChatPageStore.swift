@@ -358,11 +358,13 @@ public final class ChatPageStore {
             return
         }
         let mine = opening
+        let includeHidden = list.showsHiddenInLife()
         guard
             let (answer, asked) = await reads.answer(
                 slot,
-                { [api, target] in
-                    try await api.readMessagingChatPage(target, before: nil, after: nil, around: around, limit: nil)
+                { [api, target, includeHidden] in
+                    try await api.readMessagingChatPage(
+                        target, before: nil, after: nil, around: around, limit: nil, includeHidden: includeHidden)
                 }), mine == opening
         else { return }
         // A jump whose answer lacks its message found nothing either: never the wrong messages in place of his.
@@ -468,11 +470,13 @@ public final class ChatPageStore {
         let mine = opening
         isReadingEarlier = true
         defer { if mine == opening { isReadingEarlier = false } }
+        let includeHidden = list.showsHiddenInLife()
         guard
             let (answer, _) = await reads.answer(
                 "\(slot) earlier",
-                { [api, target] in
-                    try await api.readMessagingChatPage(target, before: cursor, after: nil, around: nil, limit: nil)
+                { [api, target, includeHidden] in
+                    try await api.readMessagingChatPage(
+                        target, before: cursor, after: nil, around: nil, limit: nil, includeHidden: includeHidden)
                 }), mine == opening, pages.first?.earlier == cursor, let page = parsed(answer)
         else { return }
         let held = Set(messages.map(\.id))
@@ -486,11 +490,13 @@ public final class ChatPageStore {
         let mine = opening
         isReadingLater = true
         defer { if mine == opening { isReadingLater = false } }
+        let includeHidden = list.showsHiddenInLife()
         guard
             let (answer, _) = await reads.answer(
                 "\(slot) later",
-                { [api, target] in
-                    try await api.readMessagingChatPage(target, before: nil, after: cursor, around: nil, limit: nil)
+                { [api, target, includeHidden] in
+                    try await api.readMessagingChatPage(
+                        target, before: nil, after: cursor, around: nil, limit: nil, includeHidden: includeHidden)
                 }), mine == opening, later == cursor, let page = parsed(answer)
         else { return }
         let held = Set(messages.map(\.id))
@@ -639,12 +645,13 @@ public final class ChatPageStore {
         var asked = Set(pages.last?.messages.map(\.id) ?? [])
         while let next = messages.last(where: { $0.translation?.pending == true && !asked.contains($0.id) }) {
             asked.insert(next.id)
+            let includeHidden = list.showsHiddenInLife()
             guard
                 let (answer, _) = await reads.answer(
                     "\(slot) translations",
-                    { [api, target] in
+                    { [api, target, includeHidden] in
                         try await api.readMessagingChatPage(
-                            target, before: nil, after: nil, around: next.id, limit: nil)
+                            target, before: nil, after: nil, around: next.id, limit: nil, includeHidden: includeHidden)
                     }), mine == opening, let page = parsed(answer)
             else { return }
             let fresh = Dictionary(page.messages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -664,11 +671,13 @@ public final class ChatPageStore {
         guard isOpening ? around == nil : later == nil else { return }
         let resume = resume
         let mine = opening
+        let includeHidden = list.showsHiddenInLife()
         guard
             let (answer, asked) = await reads.answer(
                 "\(slot) newest",
-                { [api, target] in
-                    try await api.readMessagingChatPage(target, before: nil, after: resume, around: nil, limit: nil)
+                { [api, target, includeHidden] in
+                    try await api.readMessagingChatPage(
+                        target, before: nil, after: resume, around: nil, limit: nil, includeHidden: includeHidden)
                 }), mine == opening, isOpening || later == nil
         else { return }
         if resume != nil, case .failure(let error) = answer, error.isRefusal {
