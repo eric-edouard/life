@@ -218,7 +218,7 @@ export const MEMORY_READ_TOOLS = [
     name: "fetch",
     run: (a, caller) => openFetched(a, caller),
     says: [
-      "Open anything a tool or card cited, by its id: a conversation or unit (one page), a Matter (`matter_…`, its timeline `<id>/thread`), `obs_…`, `ep_…`, `apt_…`, a message `msg:<source>|<id>`, a chat `chat:<source>|<chat>`, `file:<ref>`, `payments-days:<from>/<to>`, `payment-slip:<id>`, `screen-words:<from>/<to>`. Tool help: `ask/<tool>`; card rules: `ask/owner_request`. A card's `life:<ref>` is the same ref. `at`/`until` cut a recording to a span.",
+      "Open any cited id: conversation or unit (one page), Matter (`matter_…`, timeline `<id>/thread`), `obs_…`, `ep_…`, `apt_…`, `msg:<source>|<id>`, `chat:<source>|<chat>`, `file:<ref>`, `payments-days:<from>/<to>`, `payment-slip:<id>`, `screen-words:<from>/<to>`. Help: `ask/<tool>`; card rules: `ask/owner_request`. Card `life:<ref>` is the same ref. `at`/`until` cut a recording.",
       [
         "Open by id: a conversation or a unit (chat, mail) another tool cited, in full (who spoke and the words, a page of turns at a time; an ask's `ref` (a turn) opens its conversation as it is now, 5 turns before his words), or a part of a read: the ref a person read ends with under Next reads (`person:ana/year/2024`), an ask page (`ask/<name>`: how to ask a card's part), a matter (`matter_…`), a matter's thread (`<matter id>/thread`, JSON: `thread`, its lines in time order, each",
         "with `at`, `day`, `kind` (message, call, voice, quote: the line a fact cites, with `channel`, `speaker` (a party), `facts` (the observations citing it), `open` (the link into its app)",
