@@ -292,7 +292,7 @@ extension OutsideThread: TabbedPage {
     /// Selects `tab`, pops its pushed pages if already selected, and does nothing when already at root.
     @discardableResult
     func selectOrReselect(_ tab: AppTab, animated: Bool = true) -> TabReselectAction {
-        var action: TabReselectAction = .none
+        var action: TabReselectAction = .noChange
         animate(animated) { action = pages.selectOrReselect(tab) }
         return action
     }

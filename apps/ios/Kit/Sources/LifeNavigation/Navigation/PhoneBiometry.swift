@@ -5,7 +5,7 @@ public struct PhoneBiometry: Sendable {
     public enum Sensor: String, Sendable {
         case touch = "Touch ID"
         case face = "Face ID"
-        case none = "biometrics"
+        case unavailable = "biometrics"
     }
 
     public let sensor: Sensor
@@ -17,10 +17,10 @@ public struct PhoneBiometry: Sendable {
             switch type {
             case .faceID: .face
             case .touchID: .touch
-            default: .none
+            default: .unavailable
             }
         self.error = error
-        available = sensor != .none && canEvaluate
+        available = sensor != .unavailable && canEvaluate
     }
 
     public static var current: Self {
@@ -41,7 +41,7 @@ public struct PhoneBiometry: Sendable {
         case .touch: return "Check your fingerprints in Settings → Touch ID & Passcode, then try again."
         case .face where error == .biometryNotEnrolled: return "Set up Face ID in Settings → Face ID & Passcode."
         case .face: return "Check Settings → Face ID & Passcode → Other Apps. If Life is listed, allow Face ID."
-        case .none: return "Unlock from iPhone requires Touch ID or Face ID."
+        case .unavailable: return "Unlock from iPhone requires Touch ID or Face ID."
         }
     }
 }

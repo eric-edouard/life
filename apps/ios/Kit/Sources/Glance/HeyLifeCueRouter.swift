@@ -18,7 +18,7 @@ public struct HeyLifeCueRouter: Equatable, Sendable {
     }
 
     public enum Output: Equatable, Sendable {
-        case none
+        case silent
         case sound(Kind)
         case haptic(Haptic)
     }
@@ -67,22 +67,22 @@ public struct HeyLifeCueRouter: Equatable, Sendable {
         return true
     }
 
-    /// Evaluates one `HeyLifeState` change and returns the cue to emit (sound, main-thread haptic, or none).
+    /// Evaluates one `HeyLifeState` change and returns the cue to emit (sound, main-thread haptic, or silent).
     public mutating func follow(_ ask: HeyLifeState?, context: Context) -> Output {
-        guard let ask, let kind = Self.kind(for: ask) else { return .none }
+        guard let ask, let kind = Self.kind(for: ask) else { return .silent }
         let key = Key(askID: ask.id, kind: kind)
-        guard played.insert(key).inserted else { return .none }
+        guard played.insert(key).inserted else { return .silent }
         pruneIfNeeded(keeping: ask.id)
 
         if context.isOnMainThread {
             // Main thread uses haptics only; answers and local send failures are already tapped by `ThreadView`.
             switch kind {
             case .wake, .sent: return .haptic(.light)
-            case .answered: return .none
-            case .failure: return ask.sent != nil ? .none : .haptic(.error)
+            case .answered: return .silent
+            case .failure: return ask.sent != nil ? .silent : .haptic(.error)
             }
         }
-        guard !context.isQuiet, !context.isRecording else { return .none }
+        guard !context.isQuiet, !context.isRecording else { return .silent }
         return .sound(kind)
     }
 
