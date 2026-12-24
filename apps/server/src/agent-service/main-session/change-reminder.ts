@@ -35,6 +35,7 @@ import { clock, MIN, SECOND } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { notDone } from "../../core/refused";
 import { isTimeZone } from "../../core/time-zone";
+import { meaningFilterRefusalOf } from "../../events/wait-filters";
 import { syncReminderWait } from "../assignments/reminder-assignment";
 import { writing } from "../store/agent-service-writes";
 import {
@@ -82,7 +83,7 @@ const When = ScheduleFields.extend({
   on: EventSchedule.shape.on
     .optional()
     .describe(
-      "Instead of a time, the events it waits for: any of these filters. Life looks at each and tells him at the one he meant"
+      "Instead of a time, the events it waits for: any of these filters. Use `text_matches` for an exact word, or `meaning` for what is said in any wording or language (may take a few minutes; not with payments or places; combined with `person` or `chat`, both must hold). Life looks at each and tells him at the one he meant"
     ),
   times: ScheduleFields.shape.times.describe(
     "With day, week, month or year: several times on each day, HH:MM"
@@ -191,7 +192,14 @@ const scheduleOf = (
         "`on` goes with `words` and `everyTime` alone: a time is another reminder."
       );
     }
-    return checkedSchedule(EventSchedule, { everyTime, on, words });
+    const parsed = checkedSchedule(EventSchedule, { everyTime, on, words });
+    for (const f of parsed.on) {
+      const refusal = meaningFilterRefusalOf(f);
+      if (refusal !== null) {
+        throw notDone(refusal);
+      }
+    }
+    return parsed;
   }
   if (at !== undefined && inMinutes !== undefined) {
     throw notDone("give `at` or `inMinutes`, not both.");

@@ -9,6 +9,7 @@ import android.os.CancellationSignal
 import com.ericedouard.life.answers.OwnerCheck
 import com.ericedouard.life.answers.OwnerCheck.Outcome
 import com.ericedouard.life.answers.SaysItIsHim
+import javax.crypto.Cipher
 import kotlinx.coroutines.CompletableDeferred
 
 /**
@@ -17,7 +18,7 @@ import kotlinx.coroutines.CompletableDeferred
  */
 class OwnerPrompt : OwnerCheck {
     /** Where a prompt can open. `ask` opens one, says how it `ended`, and gives what closes it. */
-    fun interface Screen { fun ask(reason: String, ended: (Outcome) -> Unit): () -> Unit }
+    fun interface Screen { fun ask(reason: String, cipher: Cipher?, ended: (Outcome) -> Unit): () -> Unit }
 
     private var screen: Screen? = null
     private var asking: CompletableDeferred<Outcome>? = null
@@ -31,14 +32,17 @@ class OwnerPrompt : OwnerCheck {
         asking?.complete(stopped)
     }
 
-    override suspend fun check(reason: String): Outcome {
+    override suspend fun check(reason: String): Outcome = check(reason, null)
+
+    /** `cipher`: of a key that works only after his check, let through by this one alone. */
+    suspend fun check(reason: String, cipher: Cipher?): Outcome {
         val screen = screen
         if (screen == null || asking != null) return stopped
         val ended = CompletableDeferred<Outcome>()
         asking = ended
         var close = {}
         try {
-            close = screen.ask(reason) { ended.complete(it) }
+            close = screen.ask(reason, cipher) { ended.complete(it) }
             return ended.await()
         } finally {
             asking = null
@@ -64,21 +68,21 @@ class OwnerPrompt : OwnerCheck {
 
 /** The prompt over `activity`: a strong fingerprint or face, or the phone's screen lock, never a weaker class. */
 class SystemOwnerPrompt(private val activity: Activity) : OwnerPrompt.Screen {
-    override fun ask(reason: String, ended: (Outcome) -> Unit): () -> Unit {
+    override fun ask(reason: String, cipher: Cipher?, ended: (Outcome) -> Unit): () -> Unit {
         if (!activity.getSystemService(KeyguardManager::class.java).isDeviceSecure) {
             ended(OwnerPrompt.noScreenLock)
             return {}
         }
         val signal = CancellationSignal()
-        BiometricPrompt.Builder(activity).setTitle(reason).setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL).build().authenticate(
-            signal, activity.mainExecutor,
-            // A finger it did not know (`onAuthenticationFailed`) ends nothing: the prompt stays up.
-            object : BiometricPrompt.AuthenticationCallback() {
-                @OptIn(SaysItIsHim::class)
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) = ended(Outcome.Passed())
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) = ended(OwnerPrompt.failed(errorCode))
-            },
-        )
+        val prompt = BiometricPrompt.Builder(activity).setTitle(reason).setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL).build()
+        // A finger it did not know (`onAuthenticationFailed`) ends nothing: the prompt stays up.
+        val heard = object : BiometricPrompt.AuthenticationCallback() {
+            @OptIn(SaysItIsHim::class)
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) = ended(Outcome.Passed())
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) = ended(OwnerPrompt.failed(errorCode))
+        }
+        if (cipher == null) prompt.authenticate(signal, activity.mainExecutor, heard)
+        else prompt.authenticate(BiometricPrompt.CryptoObject(cipher), signal, activity.mainExecutor, heard)
         return signal::cancel
     }
 }

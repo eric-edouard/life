@@ -137,4 +137,10 @@ function applyRules(built: Built[], kept = new Set<string>()) {
 const sourceUnitsOf = (shown: SourceEvent[], resolve: Resolve) =>
   applyRules(messageUnits(shown, resolve), readKeptConversations());
 
-export { applyRules, isAutomatedOf, searchableMail, sourceUnitsOf };
+export {
+  applyRules,
+  isAutomatedOf,
+  isOneTimeCodeOf,
+  searchableMail,
+  sourceUnitsOf,
+};

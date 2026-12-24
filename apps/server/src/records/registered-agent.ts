@@ -77,6 +77,15 @@ export const EventFilter = z
       .max(180)
       .optional()
       .describe("With `latitude`: only events within `radius_m` of here"),
+    meaning: z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .optional()
+      .describe(
+        "What is said in any wording or language (may take a few minutes; not with `payments`, `places`, `quantity`, coordinates, `is_group` or `account`). Combined with `person`, `chat`, `channels`, `from_me` or `text_matches`, both must hold"
+      ),
     person: optionalText.describe(
       "Who: a name, handle or person id. Matches who wrote it; on his own messages, the other side of a 1:1 chat or a mail's recipients"
     ),

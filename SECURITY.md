@@ -119,6 +119,13 @@ opens, no address and no block (`refsLinkedBy`, the first message's own check), 
 it (`main-session/settle-reminder.ts`). When who or which chat brought it, or a record that line links, is one he
 marked sensitive, the read the phone makes its notification from holds his own title and line alone.
 
+While a meaning wait (`EventFilter.meaning`, on a reminder or registered agent's wait) is open, the attention observer
+(on his chosen provider) also sees open waits (`id`, `meaning`, optional `person`, `since`), and items skipped today (voice
+he didn't speak in, automated mail, groups not naming him) get a hits-only call (`memory-meaning-waits.v1`) that cannot
+open or change a matter. Code accepts only shown waits and refs at or after `since` (never deleted or hidden), saves
+refs/ids and a digest only (never words) to `LIFE_STATE_DIR/watch/meaning-hits.jsonl` before marking items seen, and trims
+handled or deleted lines. Planted text can cause one look at most, never an action.
+
 On his instruction of 20 Dec 2026, the main session alone can use `request_host_update` for his explicit request.
 It must quote his current ask or steer. A local timestamp requests one native check within a minute. It grants no
 download, approval or installation authority and exposes no arbitrary command, URL or package choice.
@@ -644,8 +651,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   the Mac link (end to end encrypted), and any app on his token that is a chat with a model (his Claude or ChatGPT
   connector), which passes what it reads, unredacted, to that model's provider, as for the IBAN above. Off: don't
   connect that app, or remove its sign-in. Only the chat list's first page is cached on the phone's disk (his yes of 10 Dec 2026; the website
-  logins he saves sit in its Keychain instead, this device only, behind Face ID or the passcode, never synced or restored to
-  another device, each leaving the phone only into `POST /sign-in` like a typed login, on his tap: his word of 19 Dec 2026):
+  logins he saves sit on the phone alone instead, never synced or restored to another device: on an iPhone in its Keychain, behind
+  Face ID or the passcode; on Android in Life's own private storage, encrypted with a key the phone's Keystore gives only after his
+  fingerprint, face or screen lock, and lost if he removes the screen lock; the site and account of each are listed without that check on both, each leaving the phone only into `POST /sign-in` like a typed login, on his tap: his word of 19 Dec 2026):
   encrypted with a pairing-specific key derived from this install's Keychain secret, protected with
   NSFileProtectionComplete and excluded from backups; edits, marks, rereads, local hides and pairing changes clear it. Chats' own pictures
   (a group's photo) are kept on the phone as people's pictures are (his ruling of 23 Dec 2026): out of backups, readable
@@ -1012,7 +1020,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   keeps `{token, vaultId, vaultName}` in `SECRETS.onePassword`, mode 0600, out of exports and backups, under the same Mac-user boundary
   as Life's other state files). And his word of 19 Dec 2026 (Vault 3b): a login he typed on a sign-in card is kept in
   the phone's memory until he taps Save on the toast (or a failure, Start over, 10 minutes, or the toast's 8 s drop it),
-  then in his iPhone's Keychain (`SavedLogins`, `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` with `.userPresence`);
+  then in his iPhone's Keychain (`SavedLogins`, `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` with `.userPresence`), or on Android in Life's own private storage, its password sealed
+  by a Keystore key each use of which asks for his fingerprint, face or screen lock (`KeystoreLoginKey`); the site and account name are not;
   the Mac never holds it, and it goes out only through his sign-in form's `POST /sign-in` on his tap.
 - A session in his own app (his token) asks a draft card (`submit_request_for_owner`, as `owner`) and answers it with
   `answer_request_for_owner` once he approved the exact text in its chat, which sends it (his word of 19 Nov 2026). A page or

@@ -56,7 +56,7 @@ export function readPeopleOnce(): ReadPeople {
 }
 
 /** Sent draft ids (`eventIdsOf`, including multi-part `moreEventIds`) keyed by each open assignment that already hears `requestForOwner.answered` for that card, so its own draft send never double-wakes it. */
-function sentByAssignmentOf(
+export function sentByAssignmentOf(
   db: AgentService["db"],
   assignments: { id: string; opened_at: string }[],
   all: ReturnType<typeof agentQuestionsNow>

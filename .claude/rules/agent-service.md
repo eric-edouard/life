@@ -96,10 +96,17 @@ The dated rulings below say what each step may and may not do.
   words. One assignment of each agent per event (`routeOf`), except that a matter's freshly claimed worker takes its
   wake even if that agent already heard the raw event elsewhere (`isFreshlyClaimed`, `wakes/arrival-route.ts`). On a matter it opens with Life's own record
   (`resumedRecordOf`), never the event's text.
-- Words choose a wake in two ways only; code only tests the text and queues the wake, never runs or hands it over:
+- Words choose a wake in three ways only; code only tests the text or checks the observer's hit and queues the wake, never runs or hands words over:
   - the wait's pattern (`text_matches`; `EventFilter`, `matcherOf`, shared with the connector's poll) on a message as
     its readers see it, a payment's merchant, category and note, an arrival's line, or a closed recorded
     conversation's words (`conversation.recorded`, read on the Mac only for a filter whose other keys pass).
+  - a saved meaning hit (`meaning` on `EventFilter`; `memory/observer/meaning-waits.ts`, `agent-service/wakes/meaning-hits-poll.ts`):
+    while a meaning wait is open, the attention observer returns `{ id, ref }` hits (and skipped items — voice he didn't
+    speak in, automated mail, groups not naming him — get a hits-only call that can never open or change a matter). Code
+    checks wait shown, ref shown, `item.at >= since`, deletions/hidden sources and any exact filter key beside `meaning`,
+    saves refs/ids only (never words) to `LIFE_STATE_DIR/watch/meaning-hits.jsonl` before marking the item seen, and
+    `pollMeaningHits` queues facts-only wakes using the message's own event id (ref for voice, `${watchKey}:watch:${ref}` for Matter watches via `wakeForMeaningWatchHit`), keeps unleased Matter hits for `SEEN_FOR`, and trims handled lines. Known limit: lines already read under an old meaning are not re-read if
+    he rewords the meaning.
   - the matter pipeline's real-time arrival observer (`memory/observer/matter-arrival.ts`, `memory/observer/matter-observer.ts`,
     `agent-service/wakes/arrival-route.ts`, `pollMatterWakes`): an open matter with `shouldInterrupt: true` wakes only the worker
     holding its `matter_work` lease, as a facts-only `matter.woke`; an unleased one is marked offered for the

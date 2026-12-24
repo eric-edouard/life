@@ -163,6 +163,12 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
         device.findObjects(By.clazz("android.widget.EditText")).last().text = words
     }
 
+    /** Into the last field of a card: the last on screen is the bar he asks Life from. */
+    fun writeInCard(words: String) {
+        find(By.clazz("android.widget.EditText"), "the field")
+        device.findObjects(By.clazz("android.widget.EditText")).dropLast(1).last().text = words
+    }
+
     fun scrollUp() { device.run { swipe(displayWidth / 2, displayHeight / 3, displayWidth / 2, displayHeight * 2 / 3, 10) } }
 
     fun seeIcon(name: String) { find(By.desc(name), name) }
@@ -191,6 +197,9 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
 
     /** What he answered to cards, as the computer got it. */
     val answers: List<String> get() = life!!.answers
+
+    /** The body of each sign-in the phone sent. */
+    val signIns: List<String> get() = life!!.signIns
 
     /** The phone has a screen lock while `then` runs. */
     fun withScreenLock(then: () -> Unit) {

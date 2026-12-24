@@ -52,6 +52,7 @@ import { pollMatterWakes } from "./wakes/arrival-route";
 import { endAgentsOnOverMatters } from "./wakes/close-over-matter-assignments";
 import type { ReadPeople } from "./wakes/event-queue";
 import { pollHandBacks } from "./wakes/hand-back";
+import { pollMeaningHits } from "./wakes/meaning-hits-poll";
 import { steerRunningTurns } from "./wakes/steer-running-turns";
 import { wakeDue } from "./wakes/wake-due";
 
@@ -378,6 +379,7 @@ export const TICK_PHASES: readonly TickPhase[] = [
       if (await pollMessages(agentService, people)) {
         await pollMatterWakes(agentService, people);
       }
+      await pollMeaningHits(agentService, people);
     },
   },
   {

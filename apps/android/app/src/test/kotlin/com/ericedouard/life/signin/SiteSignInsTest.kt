@@ -1,7 +1,10 @@
 package com.ericedouard.life.signin
 
+import com.ericedouard.life.FakePreferences
+import com.ericedouard.life.answers.OwnerCheck.Outcome
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.decoded
+import com.ericedouard.life.answers.passed
 import com.ericedouard.life.cards.signInHere
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
@@ -17,9 +20,14 @@ import com.ericedouard.life.signin.SiteSignIns.Flow
 import com.ericedouard.life.signin.SiteSignIns.Step
 import java.util.Collections
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -36,11 +44,19 @@ class SiteSignInsTest {
         "needs":[{"kind":"signin","line":"Sign in","url":"https://accounts.example.com/login","account":"ines@example.com"}]}""",
     )
 
+    private val need = card.signInHere!!.second
+    private var outcome: Outcome = passed()
+    /** Its own scope: the wait for his Save outlives a test. */
+    private val waiting = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val saved = SavedLogins(FakePreferences(), MadeUpKey(), { true }, waiting) { _, _ -> outcome }
+
+    @After fun stop() = waiting.cancel()
+
     private fun with(run: suspend CoroutineScope.(FakeLife, SiteSignIns, (Int, String) -> Unit) -> Unit) = FakeLife().use { life ->
         val held = life.pair()
         val client = MCPClient(FakeLife.Memory(held))
         runBlocking {
-            val signIns = SiteSignIns({ LifeAPI(client, it) }, { held.pairingId }, this) { isAwake++ }
+            val signIns = SiteSignIns({ LifeAPI(client, it) }, { held.pairingId }, this, saved) { isAwake++ }
             run(life, signIns) { code, text -> life.signIn = { path, body -> sent += path to body; code to text } }
         }
     }
@@ -51,9 +67,9 @@ class SiteSignInsTest {
         assertEquals("in" to "accounts.example.com", card.signInHere?.let { (option, need) -> option.id to need.signInSite })
         signIns.open(card)
         says(200, """{"outcome":"codeNeeded","why":"the site asks for a one-use code"}""")
-        signIns.signIn("dec_1", null, "hunter2 ")
+        signIns.signIn("dec_1", need, null, "hunter2 ")
         // A second tap while the first is on its way.
-        signIns.signIn("dec_1", null, "hunter2 ")
+        signIns.signIn("dec_1", need, null, "hunter2 ")
         assertFalse("hunter2" in signIns.flows.value.toString())
         assertEquals(Step.Code to null, signIns.settled().let { it.step to it.said })
         says(200, """{"outcome":"codeNeeded","why":"the site asks for a one-use code"}""")
@@ -86,7 +102,7 @@ class SiteSignInsTest {
             sent.clear()
             signIns.open(card)
             says(200, """{"outcome":"codeNeeded"}""")
-            signIns.signIn("dec_1", "work", "hunter2")
+            signIns.signIn("dec_1", need, "work", "hunter2")
             signIns.settled()
             says(code, text)
             signIns.enterCode("dec_1", "123456")
@@ -95,7 +111,7 @@ class SiteSignInsTest {
         }
         // No answer at all: it may have signed in, so it says so and waits for his tap.
         life.signIn = { _, _ -> error("the connection is cut") }
-        signIns.signIn("dec_1", null, "hunter2")
+        signIns.signIn("dec_1", need, null, "hunter2")
         assertEquals("Your computer didn’t answer. If it did sign in, this card closes by itself.", signIns.settled().said)
     }
 
@@ -104,9 +120,9 @@ class SiteSignInsTest {
         // Reached directly, as by a web address: no Mac link.
         val direct = held.copy(endpoint = held.endpoint.copy(origin = "https://life.example.com"))
         runBlocking {
-            val signIns = SiteSignIns({ LifeAPI(MCPClient(FakeLife.Memory(direct)), it) }, { direct.pairingId }, this) {}
+            val signIns = SiteSignIns({ LifeAPI(MCPClient(FakeLife.Memory(direct)), it) }, { direct.pairingId }, this, saved) {}
             signIns.open(card)
-            signIns.signIn("dec_1", null, "hunter2")
+            signIns.signIn("dec_1", need, null, "hunter2")
             assertEquals(MCPClient.NOT_ENCRYPTED, signIns.settled().said)
             val api = LifeAPI(MCPClient(FakeLife.Memory(direct)), direct.pairingId)
             assertEquals(MCPClient.NOT_ENCRYPTED, (runCatching { api.connectOnePassword("made-up-token") }.exceptionOrNull() as LifeError.Failed).reason)
@@ -173,15 +189,64 @@ class SiteSignInsTest {
         )
     }
 
+    @Test fun aTypedLoginIsOfferedOnceItSignedInThenUsedByHisTap() = with { _, signIns, says ->
+        signIns.open(card)
+        says(200, """{"outcome":"codeNeeded"}""")
+        signIns.signIn("dec_1", need, null, "hunter2")
+        signIns.settled()
+        assertNull("not before the site let him in", saved.offered.value)
+        says(200, """{"outcome":"signedIn"}""")
+        signIns.enterCode("dec_1", "123456")
+        assertEquals(
+            SavedLogins.Offer("dec_1", "accounts.example.com", SavedLogins.Action.Save), withTimeout(10_000) { saved.offered.filterNotNull().first() },
+        )
+        assertTrue(saved.save("dec_1"))
+        val login = saved.matching(need.url).single()
+        assertEquals("ines@example.com", login.account)
+        signIns.left("dec_1")
+        sent.clear()
+        signIns.signInWith(card, need, login)
+        withTimeout(10_000) { signIns.flows.first { it["dec_1"]?.isSignedIn == true } }
+        assertEquals(listOf("/sign-in" to """{"ref":"dec_1","cardVersion":"v1","password":"hunter2"}"""), sent)
+        assertFalse("what was saved already is not offered", saved.save("dec_1"))
+    }
+
+    @Test fun aSavedLoginGoesNowhereWithoutHisCheckOrToAnotherSite() = with { _, signIns, says ->
+        saved.began("dec_0", need.url, "ines@example.com", "hunter2")
+        assertTrue(saved.save("dec_0"))
+        val login = saved.list().single()
+        says(200, """{"outcome":"signedIn"}""")
+        signIns.signInWith(card, need.copy(url = "https://example.com/login"), login)
+        assertTrue(signIns.flows.value.isEmpty())
+        outcome = Outcome.NotPassed("You cancelled.")
+        signIns.signInWith(card, need, login)
+        val flow = withTimeout(10_000) { signIns.flows.first { it["dec_1"]?.said != null }.getValue("dec_1") }
+        assertEquals("You cancelled." to false, flow.said to flow.isSignedIn)
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun aRefusalAndStartOverDropWhatHeTyped() = with { _, signIns, says ->
+        signIns.open(card)
+        says(200, """{"outcome":"failed","why":"no"}""")
+        signIns.signIn("dec_1", need, null, "hunter2")
+        signIns.settled()
+        assertFalse(saved.save("dec_1"))
+        says(200, """{"outcome":"codeNeeded"}""")
+        signIns.signIn("dec_1", need, null, "hunter2")
+        signIns.settled()
+        signIns.startOver("dec_1")
+        assertFalse(saved.save("dec_1"))
+    }
+
     @Test fun startOverAndAnotherPairingLeaveNothing() = with { _, signIns, says ->
         signIns.open(card)
         says(200, """{"outcome":"codeNeeded"}""")
-        signIns.signIn("dec_1", null, "hunter2")
+        signIns.signIn("dec_1", need, null, "hunter2")
         signIns.settled()
         signIns.startOver("dec_1")
         assertEquals(Step.Login, signIns.settled().step)
         signIns.forget()
-        signIns.signIn("dec_1", null, "hunter2")
+        signIns.signIn("dec_1", need, null, "hunter2")
         assertEquals("nothing leaves for a card he has not opened", 1, sent.size)
         assertTrue(signIns.flows.value.isEmpty())
     }

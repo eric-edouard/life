@@ -165,10 +165,15 @@
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "61eb467b9f493977ab5052cb64f543751a21f5eeb0fe5ea027551d09195d3f8f"
   },
-  "memory-matter-observer.v20.md": {
+  "memory-matter-observer.v21.md": {
     "receipt": "prompts/rechecks/memory-matter-observer.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: 52/52 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
-    "sha256": "a7988f5bf77ad75e68718c651bce972d8e992f4f7cd1478e58dfaeb5846cb4ee"
+    "sha256": "692d7ac61a8f1b4412a80d128ec1757168e639a93255c79b7810cc4e152e9725"
+  },
+  "memory-meaning-waits.v1.md": {
+    "receipt": "prompts/rechecks/memory-meaning-waits.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-meaning-waits: 6/6 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
+    "sha256": "a9e2963387b284bcea1b841da6ad4e8c3c4cbfe7bbcdc823a8745a884c679beb"
   },
   "memory-matters-behind.v1.md": {
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-matters-behind: 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",

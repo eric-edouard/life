@@ -161,11 +161,12 @@ const READING = {
  * text matches the ending's words (`text_matches`). A sender alone (any reply of theirs) only wakes a reread.
  */
 const isEndingFilter = (f: EventFilter) =>
-  (Boolean(f.channels?.includes("payments")) &&
+  f.meaning === undefined &&
+  ((Boolean(f.channels?.includes("payments")) &&
     Boolean(f.quantity) &&
     f.above !== undefined &&
     f.below !== undefined) ||
-  (Boolean(f.person || f.chat) && isEndingText(f.text_matches));
+    (Boolean(f.person || f.chat) && isEndingText(f.text_matches)));
 
 /** Whether `pattern` names ending words: not blank, and not matching any text (a pattern that matches "" does). */
 function isEndingText(pattern: string | undefined) {

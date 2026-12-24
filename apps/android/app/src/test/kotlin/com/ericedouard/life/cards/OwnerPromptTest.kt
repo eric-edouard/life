@@ -2,6 +2,7 @@ package com.ericedouard.life.cards
 
 import com.ericedouard.life.answers.OwnerCheck.Outcome
 import com.ericedouard.life.answers.passed
+import javax.crypto.Cipher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
@@ -16,7 +17,7 @@ class OwnerPromptTest {
     private class MadeUpScreen : OwnerPrompt.Screen {
         val prompts = mutableListOf<(Outcome) -> Unit>()
         var closed = 0
-        override fun ask(reason: String, ended: (Outcome) -> Unit): () -> Unit {
+        override fun ask(reason: String, cipher: Cipher?, ended: (Outcome) -> Unit): () -> Unit {
             prompts += ended
             return { closed++ }
         }

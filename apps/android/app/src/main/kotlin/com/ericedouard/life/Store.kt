@@ -55,6 +55,8 @@ import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.settings.SleepChoices
 import com.ericedouard.life.settings.SpendingModel
 import com.ericedouard.life.share.SharedInbox
+import com.ericedouard.life.signin.KeystoreLoginKey
+import com.ericedouard.life.signin.SavedLogins
 import com.ericedouard.life.signin.SignInWorker
 import com.ericedouard.life.signin.SiteSignIns
 import com.ericedouard.life.thread.Reply
@@ -194,8 +196,14 @@ class Store(private val context: Context) {
         )
     }
 
+    /** The website logins he saved on this phone: his, whichever Life it is paired with. */
+    val savedLogins by lazy {
+        val lock = context.getSystemService(KeyguardManager::class.java)
+        SavedLogins(prefs, KeystoreLoginKey(), { lock.isDeviceSecure }, scope) { reason, cipher -> ownerPrompt.check(reason, cipher) }
+    }
+
     /** His sign-ins on cards, in memory alone. */
-    val signIns by lazy { SiteSignIns({ LifeAPI(client, it) }, { pairing.load()?.pairingId }, scope) { SignInWorker.start(context) } }
+    val signIns by lazy { SiteSignIns({ LifeAPI(client, it) }, { pairing.load()?.pairingId }, scope, savedLogins) { SignInWorker.start(context) } }
 
     /** His asks to Life not answered yet, on disk like his answers. */
     val askRecords = AnswerStore(prefs)
