@@ -2,7 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 
-import { Hono } from "hono";
+import { type Context, Hono, type Next } from "hono";
 
 import {
   isPhoneRinging,
@@ -448,12 +448,13 @@ const phoneOf = async (access: string) => {
 test("Life for Android, paired by the QR, may read and answer the computer's updates; by a typed code it may not", async () => {
   const back = "http://127.0.0.1/life-app";
   const app = new Hono<Admitted>()
-    .use(async (c, next) => {
-      const auth = await verify(c.req.header("authorization") ?? "");
+    .use(async (c: Context<Admitted>, next: Next) => {
+      const token = c.req.header("authorization") ?? "";
+      const auth = await verify(token);
       if ("refusal" in auth) {
         return c.text("unauthorized", 401);
       }
-      c.set("auth", auth);
+      c.set("auth", { ...auth, token });
       return await next();
     })
     .route("/", hostUpdateRoutes());

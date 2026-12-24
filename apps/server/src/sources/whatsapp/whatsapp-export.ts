@@ -416,9 +416,13 @@ const cutOf = (
 ): number | undefined => {
   const chats = db.nativeChats();
   const held = new Set<string | null>();
+  const others = new Set<string>();
   let name: string | undefined;
   let phoneKey: string | undefined;
   scanExport(scanFile(path), o, (m, chatName) => {
+    if (!m.fromMe) {
+      others.add(m.senderName);
+    }
     if (name === undefined && chatName !== null) {
       const normalized = whatsappExportNameOf(chatName);
       if (normalized !== null) {
@@ -438,6 +442,11 @@ const cutOf = (
       }
     }
   });
+  // A phone number names one person, never a group.
+  if (phoneKey !== undefined && others.size > 1) {
+    phoneKey = undefined;
+    name = undefined;
+  }
   for (const c of chats) {
     if (
       (phoneKey !== undefined && c.chat === phoneKey) ||

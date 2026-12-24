@@ -7,6 +7,7 @@ export const AGENT_PAGE_CHARS = 80_000;
 
 interface Item {
   at: string;
+  id?: number;
   isOpen?: boolean;
   kind: string;
   ref?: string;
@@ -33,31 +34,38 @@ const isPast = (i: Item) =>
 
 /** `page` held to `AGENT_PAGE_CHARS`. Pure. */
 export function agentPageOf<
+  I extends Item,
   P extends {
     earlier: string | null;
-    items: readonly Item[];
-    nextEntries?: unknown;
+    items: readonly I[];
+    nextEntries?: { before: string; beforeId: number };
   },
->(page: P) {
-  const open = page.items.filter((i) => i.isOpen === true).toReversed();
+>(
+  page: P
+): Omit<P, "earlier" | "items" | "nextEntries"> & {
+  earlier: string | null;
+  items: I[];
+  nextEntries?: { before: string; beforeId: number };
+  openRequestsLeftOut?: number;
+} {
+  const { earlier, items, nextEntries, ...rest } = page;
+  const open = items.filter((i) => i.isOpen === true).toReversed();
   const shownOpen = fitting(open, AGENT_PAGE_CHARS / 2);
-  const past = page.items.filter(isPast).toReversed();
+  const past = items.filter(isPast).toReversed();
   const newest = past[0];
   let { kept } = fitting(past, AGENT_PAGE_CHARS - shownOpen.used);
   if (kept.length === 0 && newest) {
     kept = [newest];
   }
   // Older entries are still unread (`nextEntries`): a cut at `oldest` would skip any unread entry sharing it.
-  let isCutAtOldest = false;
-  if (kept.length < past.length && page.nextEntries !== undefined) {
-    const oldest = page.items.find((i) => i.kind === "entry")?.at ?? "";
+  if (kept.length < past.length && nextEntries !== undefined) {
+    const { beforeId } = nextEntries;
+    const oldest =
+      items.find((i) => i.kind === "entry" && i.id === beforeId)?.at ??
+      items.find((i) => i.kind === "entry")?.at ??
+      "";
     const newer = kept.filter((i) => i.at > oldest);
-    if (newer.length > 0) {
-      kept = newer;
-    } else {
-      kept = kept.filter((i) => i.at >= oldest);
-      isCutAtOldest = true;
-    }
+    kept = newer.length > 0 ? newer : kept.filter((i) => i.at >= oldest);
   }
   const isCut = kept.length < past.length;
   // `before` excludes its instant, so everything of the oldest instant shown is shown.
@@ -65,14 +73,10 @@ export function agentPageOf<
   const shown = new Set<Item>([...shownOpen.kept, ...kept]);
   const openRequestsLeftOut = open.length - shownOpen.kept.length;
   return {
-    ...page,
-    ...(isCut
-      ? {
-          earlier: from,
-          ...(isCutAtOldest ? {} : { nextEntries: undefined }),
-        }
-      : {}),
-    items: page.items.filter(
+    ...rest,
+    earlier: isCut ? from : earlier,
+    ...(isCut || nextEntries === undefined ? {} : { nextEntries }),
+    items: items.filter(
       (i) => shown.has(i) || (isPast(i) ? i.at === from : i.isOpen !== true)
     ),
     ...(openRequestsLeftOut > 0 ? { openRequestsLeftOut } : {}),

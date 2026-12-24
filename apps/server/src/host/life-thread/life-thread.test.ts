@@ -1175,28 +1175,57 @@ it("agent-page-skips-no-entry: a cut among older cards stays above the oldest en
       kind: "entry",
     })),
   ];
-  const first = agentPageOf({
+  const firstInput: Parameters<typeof agentPageOf>[0] = {
     earlier: null,
     items: [...cards, ...sharedLoaded],
     nextEntries: { before: at(1001), beforeId: 101 },
-  });
+  };
+  const first = agentPageOf(firstInput);
   expect(first.earlier).toBe(at(1001));
   expect(first.nextEntries).toBeUndefined();
   expect(first.items).toHaveLength(99);
+});
 
-  // When >200 entries share one instant (all 200 loaded at at(1000), 1 unread at at(1000)), nothing is strictly
-  // newer: keep the loaded entries and preserve nextEntries so the 201st entry is still reachable and paging ends.
-  const allAtOne = Array.from({ length: 200 }, (_, i) => ({
-    at: at(1000),
-    id: 2 + i,
-    kind: "entry",
-  }));
-  const overflow = agentPageOf({
-    earlier: null,
-    items: [...cards, ...allAtOne],
-    nextEntries: { before: at(1001), beforeId: 2 },
-  });
-  expect(overflow.earlier).toBe(at(1000));
-  expect(overflow.nextEntries).toEqual({ before: at(1001), beforeId: 2 });
-  expect(overflow.items).toHaveLength(200);
+it("agent-page-late-spoken-ask: 300 entries plus an old spoken ask stored late are all reached by following cursors", async () => {
+  const start = Date.now() - 24 * 3_600_000;
+  const at = (n: number) => new Date(start + n * 60_000).toISOString();
+  const insert = db.query(
+    "insert into thread_entry (asked_at, words, answer, refs, answered_at) values (?, ?, ?, '[]', ?)"
+  );
+  // 150 entries share at(1000) (ids 1..150), 150 sit at at(1001)..at(1150) (ids 151..300),
+  // and one old spoken ask stored late (id 301) has an older time at(0) and a large answer.
+  for (let i = 1; i <= 300; i += 1) {
+    const t = i <= 150 ? at(1000) : at(1000 + i - 150);
+    insert.run(t, `Ask ${i}`, `Answer ${i}`, t);
+  }
+  insert.run(at(0), "Old spoken ask", "Long late answer. ".repeat(6000), at(0));
+
+  const seen = new Set<number>();
+  let before: string | undefined;
+  let beforeId: number | undefined;
+  for (let step = 0; step < 10; step += 1) {
+    const raw = await readLifeConversation({ before, beforeId });
+    if (!("items" in raw)) {
+      throw new Error("no page");
+    }
+    const bounded = agentPageOf(raw);
+    for (const item of bounded.items) {
+      if (item.kind === "entry") {
+        seen.add(item.id);
+      }
+    }
+    const next = bounded.nextEntries;
+    if (next !== undefined) {
+      before = next.before;
+      beforeId = next.beforeId;
+      continue;
+    }
+    if (bounded.earlier !== null) {
+      before = bounded.earlier;
+      beforeId = undefined;
+      continue;
+    }
+    break;
+  }
+  expect(seen.size).toBe(301);
 });
