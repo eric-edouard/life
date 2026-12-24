@@ -18,7 +18,6 @@ import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.ericedouard.life.connector.LifeError
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
@@ -65,10 +64,12 @@ interface AudioRouteMonitor {
  *
  * Guarantees:
  * - One sound at a time app-wide (transient audio focus).
- * - Out-loud playback confirms its quiet write **before** audio starts (coalesces concurrent resumes, aborts on save
- *   failure or voice-pairing change).
- * - Holds a local 30 s `SpeechDeadline` renewed every 15 s; posts only elapsed padded spans (`[start-2s, now+2s]`)
- *   to the append-only voice server so closing after 3 s never mutes 25 s of future conversation.
+ * - Out-loud playback durably persists its 30 s reservation in `QuietRangeOutbox` (atomic fsync on disk) **before** audio
+ *   starts, renewing every 15 s locally without posting the 30 s range to the append-only server yet.
+ * - On stop/pause/close, replaces that same `id` with `(start-2s, now+2s, finalized = true)` and immediately posts to
+ *   `POST /quiet-ranges` (removing on 200 or non-retryable 4xx).
+ * - On startup/init and before pendant audio uploads (`Uploader.upload`), flushes finalized OR abandoned/expired entries
+ *   (including stale `sessionId` from a crashed previous process) so zero room audio is ever transcribed unmuted.
  * - Splits spans into <= 10-minute pieces with deterministic idempotent UUIDs.
  * - Voice-pairing change stops playback immediately and clears quiet state without writing to the new pairing.
  */
@@ -82,6 +83,8 @@ class PlaybackStore(
     private val speeds: SpeedPreference = MemorySpeedPreference(),
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val sleepMs: suspend (Long) -> Unit = { delay(it) },
+    private val quietOutbox: QuietRangeOutbox = MemoryQuietRangeOutbox(),
+    private val sessionId: String = FileQuietRangeOutbox.PROCESS_SESSION_ID,
 ) {
     /** Whether audio is actively playing right now. */
     var isPlaying by mutableStateOf(false)
@@ -146,6 +149,11 @@ class PlaybackStore(
             }
         }
         backend.setRouteChanged(::onRouteChanged)
+        // Flush any finalized or crashed/abandoned reservations left from an earlier process.
+        val activePairing = pairingId()
+        if (activePairing != null) {
+            scope.launch { quietOutbox.flushDue(activePairing, nowMs(), sessionId, quietWriter) }
+        }
     }
 
     /** Plays in-memory audio bytes (e.g. an owner-voice WAV clip or chat voice note); nothing is written to disk. */
@@ -337,6 +345,7 @@ class PlaybackStore(
         localQuietReservation = null
         quietPairing = null
         quietScopeId = ""
+        scope.launch { quietOutbox.clear() }
     }
 
     /** Call when the route monitor is no longer needed (tests / teardown). */
@@ -427,15 +436,23 @@ class PlaybackStore(
             val scopeId = UUID.randomUUID().toString().lowercase()
             quietScopeId = scopeId
             quietPairing = expectedPairing
-            // Post only the elapsed padded span to the append-only server (never the 30 s future reservation).
-            val serverSpan = PlaybackQuiet.serverSpan(update, now)
-            val saved = writeQuietPieces(scopeId, serverSpan, expectedPairing)
+            // Persist the 30 s reservation locally on disk (atomic fsync); do NOT post it to the append-only server yet.
+            val entry = QuietRangeEntry(
+                id = scopeId,
+                pairingId = expectedPairing,
+                startMs = update.span.startMs,
+                endMs = update.span.endMs,
+                finalized = false,
+                sessionId = sessionId,
+            )
+            val saved = quietOutbox.save(entry)
             if (quietScopeId != scopeId || pendingQuiet !== pending) return false
             if (!saved || mine != generation || pairingId() != expectedPairing) {
                 quiet.reset()
                 localQuietReservation = null
                 quietPairing = null
                 quietScopeId = ""
+                if (saved) scope.launch { quietOutbox.remove(scopeId) }
                 return false
             }
             val stopAt = update.span.endMs - PlaybackQuiet.PADDING_MS
@@ -464,8 +481,15 @@ class PlaybackStore(
                     break
                 }
                 localQuietReservation = update.span
-                val serverSpan = PlaybackQuiet.serverSpan(update, now)
-                val saved = writeQuietPieces(quietScopeId, serverSpan, targetPairing)
+                val entry = QuietRangeEntry(
+                    id = quietScopeId,
+                    pairingId = targetPairing,
+                    startMs = update.span.startMs,
+                    endMs = update.span.endMs,
+                    finalized = false,
+                    sessionId = sessionId,
+                )
+                val saved = quietOutbox.save(entry)
                 if (mine != generation || !isPlaying || quiet.openedAt == null) break
                 if (pairingId() != targetPairing) {
                     forget()
@@ -492,26 +516,22 @@ class PlaybackStore(
         confirmedQuietUntilMs = null
         confirmedQuietPairing = null
         if (targetPairing == null || scopeId.isEmpty()) return
-        val serverSpan = PlaybackQuiet.serverSpan(update, now)
+        val finalEntry = QuietRangeEntry(
+            id = scopeId,
+            pairingId = targetPairing,
+            startMs = update.span.startMs,
+            endMs = update.span.endMs,
+            finalized = true,
+            sessionId = sessionId,
+        )
         val previous = quietJob
         quietJob = scope.launch {
             previous?.join()
             if (pairingId() != targetPairing) return@launch
-            writeQuietPieces(scopeId, serverSpan, targetPairing)
+            // Replace the same `id` with the shortened finalized span, then immediately attempt POST /quiet-ranges.
+            quietOutbox.save(finalEntry)
+            quietOutbox.flushEntry(finalEntry, quietWriter)
         }
-    }
-
-    private suspend fun writeQuietPieces(scopeId: String, span: QuietSpan, targetPairing: String): Boolean {
-        for (piece in PlaybackQuiet.pieces(span)) {
-            val id = PlaybackQuiet.pieceId(scopeId, piece)
-            val ok = try {
-                quietWriter.write(id, piece, targetPairing)
-            } catch (_: LifeError) {
-                false
-            }
-            if (!ok) return false
-        }
-        return true
     }
 
     private fun startPositionWatch(mine: Long) {
@@ -610,11 +630,23 @@ class MediaPlayerBackend(context: Context) : AudioBackend {
     override val outputLatencySeconds: Double
         get() {
             val mp = player ?: return 0.0
-            val ts = try { mp.timestamp } catch (_: IllegalStateException) { null } ?: return 0.0
-            if (ts.anchorSystemNanoTime <= 0L) return 0.0
-            val ageSeconds = (System.nanoTime() - ts.anchorSystemNanoTime) / 1_000_000_000.0
-            val estimatedMedia = (ts.anchorMediaTimeUs / 1_000_000.0) + ageSeconds * ts.mediaClockRate
-            return (positionSeconds - estimatedMedia).coerceIn(0.0, 2.0)
+            val measured = try {
+                val ts = mp.timestamp
+                if (ts != null && ts.anchorSystemNanoTime > 0L) {
+                    val ageSeconds = (System.nanoTime() - ts.anchorSystemNanoTime) / 1_000_000_000.0
+                    val estimatedMedia = (ts.anchorMediaTimeUs / 1_000_000.0) + ageSeconds * ts.mediaClockRate
+                    (positionSeconds - estimatedMedia).coerceIn(0.0, 2.0)
+                } else 0.0
+            } catch (_: IllegalStateException) {
+                0.0
+            }
+            val halSeconds = halOutputBufferSeconds(
+                framesPerBuffer = audio.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)?.toIntOrNull(),
+                sampleRate = audio.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull(),
+            )
+            val outputs = activeOutputs()?.takeIf { it.isNotEmpty() }
+                ?: audio.getAudioDevicesForAttributes(attributes).map { outputPortOf(it, bluetooth) }
+            return estimateOutputLatencySeconds(measured, outputs, halSeconds)
         }
 
     override fun loadBytes(bytes: ByteArray, rate: Float, onCompleted: () -> Unit): Boolean =
@@ -701,6 +733,33 @@ class MediaPlayerBackend(context: Context) : AudioBackend {
         override fun close() {}
     }
 }
+
+/** Native HAL output buffer duration from `AudioManager.getProperty` (zero when unavailable). */
+internal fun halOutputBufferSeconds(framesPerBuffer: Int?, sampleRate: Int?): Double {
+    if (framesPerBuffer == null || sampleRate == null || framesPerBuffer <= 0 || sampleRate <= 0) return 0.0
+    return (framesPerBuffer.toDouble() / sampleRate.toDouble()).coerceIn(0.0, 0.5)
+}
+
+/**
+ * Combines `MediaPlayer`'s timestamp estimate with the HAL output buffer and an honest platform route floor for
+ * wireless outputs (`MediaPlayer.timestamp` derives from `getCurrentPosition()` and Android exposes no public
+ * non-reflection A2DP sink latency getter for `MediaPlayer`).
+ */
+internal fun estimateOutputLatencySeconds(
+    measuredSeconds: Double,
+    outputs: List<OutputPort>,
+    halBufferSeconds: Double,
+): Double {
+    val routeFloor = when {
+        outputs.any { it.kind == OutputPort.Kind.BLUETOOTH_A2DP } -> BLUETOOTH_A2DP_LATENCY_FLOOR_SECONDS
+        outputs.any { it.kind == OutputPort.Kind.BLUETOOTH_LE } -> BLUETOOTH_LE_LATENCY_FLOOR_SECONDS
+        else -> 0.0
+    }
+    return maxOf(measuredSeconds, halBufferSeconds, routeFloor).coerceIn(0.0, 2.0)
+}
+
+internal const val BLUETOOTH_A2DP_LATENCY_FLOOR_SECONDS = 0.200
+internal const val BLUETOOTH_LE_LATENCY_FLOOR_SECONDS = 0.120
 
 /**
  * Reads the **selected** media speech output route (API 33+ `getAudioDevicesForAttributes`) instead of all attached

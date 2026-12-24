@@ -9,6 +9,10 @@ import com.ericedouard.life.api.models.ButtonPressInput
 import com.ericedouard.life.api.models.PageBatch
 import com.ericedouard.life.api.models.PageBatchPagesInner
 import com.ericedouard.life.api.models.PageConflict as ServerConflict
+import com.ericedouard.life.voice.FileQuietRangeOutbox
+import com.ericedouard.life.voice.QuietRangeOutbox
+import com.ericedouard.life.voice.QuietRangeWriter
+import com.ericedouard.life.voice.QuietRangesAPI
 import java.io.File
 import java.security.MessageDigest
 import java.time.Instant
@@ -37,7 +41,15 @@ class Uploader(
     private val presses: Presses,
     /** A fresh band for the pages from a 409 at the given page on, and its base (`PendantStore.rebandFrom`). */
     private val rebandFrom: (Long) -> Long,
+    /** Persisted quiet ranges flushed BEFORE any pendant audio page uploads (zero unmuted gap on crash). */
+    private val quietOutbox: QuietRangeOutbox? = null,
+    private val quietWriter: QuietRangeWriter? = null,
+    private val quietPairingId: String? = null,
+    private val nowMs: () -> Long = System::currentTimeMillis,
+    private val sessionId: String = FileQuietRangeOutbox.PROCESS_SESSION_ID,
 ) {
+    private val quietHttp = http
+    private val quietPairing = pairing
     private val api = DefaultApi(
         pairing.server.trimEnd('/'),
         // As long as its bytes keep going, an upload may last.
@@ -50,6 +62,14 @@ class Uploader(
         var uploaded = false
         var rebands = 0
         while (true) {
+            // Before ANY audio page uploads: flush finalized or crashed/abandoned quiet ranges so room playback is never transcribed.
+            if (quietOutbox != null && quietPairingId != null) {
+                val writer = quietWriter ?: QuietRangeWriter { id, span, _ ->
+                    QuietRangesAPI(quietPairing, quietHttp).putForOutbox(id, span)
+                }
+                val flushed = quietOutbox.flushDue(quietPairingId, nowMs(), sessionId, writer)
+                if (!flushed) return uploaded
+            }
             // Before each file: one he made while a backlog goes doesn't wait for its end.
             for (press in presses.waiting) if (attempt { runInterruptible { if (send(press)) presses.remove(press) } }.isFailure) break
             val file = outbox.files().firstOrNull { !clock.holdsBack(it) } ?: return uploaded

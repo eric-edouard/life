@@ -61,6 +61,40 @@ class QuietRangesAPI(private val pairing: Pairing, http: OkHttpClient) {
         }
     }
 
+    /**
+     * Outbox delivery for `POST /quiet-ranges`: returns `true` when the server accepted it (2xx) or refused it for good
+     * (non-retryable 4xx), and `false` on retryable statuses (`401, 403, 408, 429, 5xx`) or network failures so the entry
+     * stays persisted on disk until the next flush.
+     */
+    suspend fun putForOutbox(id: String, span: QuietSpan, source: String = "playback"): Boolean = withContext(Dispatchers.IO) {
+        if (span.endMs <= span.startMs) return@withContext true
+        val url = pairing.server.toHttpUrl().newBuilder().addPathSegment("quiet-ranges").build()
+        val payload = Json.encodeToString(
+            QuietRangeBody(
+                id = id,
+                startedAt = Instant.ofEpochMilli(span.startMs).toString(),
+                endedAt = Instant.ofEpochMilli(span.endMs).toString(),
+                source = source,
+            ),
+        )
+        val request = Request.Builder()
+            .url(url)
+            .header("authorization", "Bearer ${pairing.token}")
+            .post(payload.toRequestBody("application/json".toMediaType()))
+            .build()
+        try {
+            runInterruptible {
+                http.newCall(request).execute().use { response ->
+                    val code = response.code
+                    code in 200..299 || (code in 400..499 && code !in LATER)
+                }
+            }
+        } catch (_: IOException) {
+            currentCoroutineContext().ensureActive()
+            false
+        }
+    }
+
     @Serializable
     private data class QuietRangeBody(
         val id: String,
@@ -68,4 +102,9 @@ class QuietRangesAPI(private val pairing: Pairing, http: OkHttpClient) {
         val endedAt: String,
         val source: String,
     )
+
+    companion object {
+        /** Retryable HTTP codes matching `Uploader.LATER`: keep the entry in the outbox. */
+        private val LATER = setOf(401, 403, 408, 429)
+    }
 }

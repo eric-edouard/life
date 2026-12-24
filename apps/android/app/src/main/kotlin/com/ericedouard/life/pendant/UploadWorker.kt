@@ -33,6 +33,8 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
                 Uploader(
                     pairing, store.outbox, applicationContext.cacheDir, AppMacLink.of(applicationContext).client(pairing.macLink),
                     clock, store.pendant.presses, store.pendant::rebandFrom,
+                    quietOutbox = store.quietOutbox,
+                    quietPairingId = store.voicePairingId(pairing),
                 ).upload()
             }
         } finally {

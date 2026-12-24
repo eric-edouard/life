@@ -1,7 +1,13 @@
 package com.ericedouard.life.voice
 
+import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.pendant.LimitlessClock
+import com.ericedouard.life.pendant.Outbox
+import com.ericedouard.life.pendant.PendantStore
+import com.ericedouard.life.pendant.Presses
+import com.ericedouard.life.pendant.Uploader
 import com.sun.net.httpserver.HttpServer
 import java.io.File
 import java.net.InetSocketAddress
@@ -159,6 +165,17 @@ class PlaybackStoreTest {
 
     private data class SavedQuiet(val id: String, val span: QuietSpan, val pairingId: String)
 
+    private class FakeOutbox(
+        private val onSave: suspend (QuietRangeEntry) -> Boolean = { true },
+    ) : QuietRangeOutbox {
+        private val delegate = MemoryQuietRangeOutbox()
+        override suspend fun save(entry: QuietRangeEntry): Boolean =
+            if (onSave(entry)) delegate.save(entry) else false
+        override suspend fun remove(id: String) = delegate.remove(id)
+        override suspend fun clear() = delegate.clear()
+        override suspend fun all(): List<QuietRangeEntry> = delegate.all()
+    }
+
     private val speaker = listOf(OutputPort(OutputPort.Kind.SPEAKER, name = "Speaker"))
     private val headphones = listOf(OutputPort(OutputPort.Kind.HEADPHONES, name = "Headphones"))
 
@@ -169,38 +186,49 @@ class PlaybackStoreTest {
         val backend = FakeBackend(events)
         val routes = FakeRoutes(speaker)
         var shouldFail = false
+        val outbox = FakeOutbox { entry ->
+            events += "reserve"
+            if (shouldFail) false else true
+        }
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val store = PlaybackStore(
             backend = backend,
             routes = routes,
             quietWriter = { id, span, pairing ->
-                events += "quiet"
+                events += "post"
                 saves += SavedQuiet(id, span, pairing)
-                !shouldFail
+                true
             },
             pairingId = { "voice-pair-1" },
             scope = scope,
             nowMs = clock.nowMs,
             sleepMs = clock.sleepMs,
+            quietOutbox = outbox,
         )
         try {
             val t0 = clock.nowMs()
             assertTrue(store.playBytes("clip-1", byteArrayOf(1, 2, 3)))
-            val quietIdx = events.indexOf("quiet")
+            val reserveIdx = events.indexOf("reserve")
             val startIdx = events.indexOf("start")
-            assertTrue("quiet must be written before start: $events", quietIdx in 0 until startIdx)
+            assertTrue("30 s reservation must be persisted locally before start: $events", reserveIdx in 0 until startIdx)
+            assertTrue("30 s reservation must NOT be posted to append-only server yet", saves.isEmpty())
             assertTrue(store.isHeardByPendant)
-            assertEquals("voice-pair-1", saves.single().pairingId)
-            // Server gets only the elapsed padded span; local reservation holds the 30 s SpeechDeadline window.
-            assertEquals(QuietSpan(t0 - 2_000L, t0 + 2_000L), saves.single().span)
+            val entry = outbox.all().single()
+            assertFalse(entry.finalized)
+            assertEquals("voice-pair-1", entry.pairingId)
+            assertEquals(QuietSpan(t0 - 2_000L, t0 + 30_000L), entry.span)
             assertEquals(QuietSpan(t0 - 2_000L, t0 + 30_000L), store.localQuietReservation)
 
             store.stop()
             repeat(5) { yield() }
+            assertEquals(1, saves.size)
+            assertEquals(QuietSpan(t0 - 2_000L, t0 + 2_000L), saves.single().span)
+            assertTrue("outbox must remove finalized entry after server 200", outbox.all().isEmpty())
+
             events.clear()
             shouldFail = true
-            assertFalse("save failure must abort playback", store.playBytes("clip-2", byteArrayOf(4, 5, 6)))
-            assertFalse("start must never be called when quiet save fails: $events", "start" in events)
+            assertFalse("local save failure must abort playback", store.playBytes("clip-2", byteArrayOf(4, 5, 6)))
+            assertFalse("start must never be called when local quiet save fails: $events", "start" in events)
             assertFalse(store.isPlaying)
             assertNull(store.playingID)
             assertNull(store.pendingID)
@@ -215,6 +243,7 @@ class PlaybackStoreTest {
         val saves = mutableListOf<SavedQuiet>()
         val clock = FakeClock()
         val backend = FakeBackend(mutableListOf())
+        val outbox = MemoryQuietRangeOutbox()
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val store = PlaybackStore(
             backend = backend,
@@ -227,22 +256,195 @@ class PlaybackStoreTest {
             scope = scope,
             nowMs = clock.nowMs,
             sleepMs = clock.sleepMs,
+            quietOutbox = outbox,
         )
         try {
             val t0 = clock.nowMs()
             assertTrue(store.playBytes("clip-1", byteArrayOf(1)))
             repeat(5) { yield() }
+            assertTrue("no server POST while playing before finalize", saves.isEmpty())
+            assertEquals(QuietSpan(t0 - 2_000L, t0 + 30_000L), outbox.all().single().span)
+
             clock.advanceBy(3_000L)
             repeat(5) { yield() }
             val closeMs = clock.nowMs()
             store.stop()
             repeat(5) { yield() }
 
-            assertEquals(2, saves.size)
-            assertEquals(QuietSpan(t0 - 2_000L, t0 + 2_000L), saves[0].span)
-            assertEquals(QuietSpan(t0 - 2_000L, closeMs + 2_000L), saves[1].span)
-            assertTrue("no posted interval may mute past close+2s: $saves", saves.all { it.span.endMs <= closeMs + 2_000L })
+            // Stopping after 3 s posts ONLY the shortened 5 s span (t0-2s..t0+5s), never the 30 s reservation.
+            assertEquals(1, saves.size)
+            assertEquals(QuietSpan(t0 - 2_000L, closeMs + 2_000L), saves.single().span)
             assertEquals(QuietSpan(t0 - 2_000L, closeMs + 2_000L), store.localQuietReservation)
+            assertTrue(outbox.all().isEmpty())
+        } finally {
+            store.close()
+            scope.cancel()
+        }
+    }
+
+    @Test fun crashBeforeRenewalFlushesFullThirtySecondReservationBeforeAudioUpload() = runBlocking {
+        val dir = createTempDir("quiet-crash-test")
+        val threads = Executors.newCachedThreadPool()
+        val requestOrder = Collections.synchronizedList(mutableListOf<String>())
+        var postedQuietBody = ""
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/quiet-ranges") { ex ->
+                postedQuietBody = ex.requestBody.readBytes().decodeToString()
+                requestOrder += "POST /quiet-ranges"
+                val reply = "{}".toByteArray()
+                ex.sendResponseHeaders(200, reply.size.toLong())
+                ex.responseBody.use { it.write(reply) }
+            }
+            createContext("/sources/") { ex ->
+                ex.requestBody.readBytes()
+                requestOrder += "PUT ${ex.requestURI.path}"
+                val reply = """{"highestPage":1,"labeledUntil":null}""".toByteArray()
+                ex.responseHeaders.add("Content-Type", "application/json")
+                ex.sendResponseHeaders(200, reply.size.toLong())
+                ex.responseBody.use { it.write(reply) }
+            }
+            executor = threads
+            start()
+        }
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val outboxFile = File(dir, FileQuietRangeOutbox.FILE_NAME)
+            val proc1Outbox = FileQuietRangeOutbox(outboxFile)
+            val clock = FakeClock(startMs = 1_790_000_000_000L)
+            val t0 = clock.nowMs()
+            val pairing = Pairing("http://127.0.0.1:${server.address.port}", "tok")
+            val pairingId = "pair-1"
+            val proc1Player = PlaybackStore(
+                backend = FakeBackend(mutableListOf()),
+                routes = FakeRoutes(speaker),
+                quietWriter = { _, _, _ -> fail("proc-1 must NOT post 30 s reservation live"); false },
+                pairingId = { pairingId },
+                scope = scope,
+                nowMs = clock.nowMs,
+                sleepMs = clock.sleepMs,
+                quietOutbox = proc1Outbox,
+                sessionId = "proc-1",
+            )
+            assertTrue(proc1Player.playBytes("clip-1", byteArrayOf(1)))
+            assertTrue("nothing posted before crash", requestOrder.isEmpty())
+            assertTrue("reservation must be persisted on disk", outboxFile.exists())
+
+            // Simulate crash at t0 + 10s (before 15 s renewal) by abandoning proc-1 without calling stop().
+            clock.advanceBy(10_000L)
+
+            // Queue a pendant audio page to upload in proc-2.
+            val audioOutbox = Outbox(File(dir, "audio"))
+            val scratch = File(dir, "scratch").apply { mkdirs() }
+            audioOutbox.append(Uploader.SHARED_SOURCE, listOf(1L to byteArrayOf(1, 2, 3, 4)))
+            audioOutbox.close()
+
+            // New process (sessionId = "proc-2") runs Uploader.upload() BEFORE any audio page leaves.
+            val proc2Outbox = FileQuietRangeOutbox(outboxFile)
+            val uploader = Uploader(
+                pairing = pairing,
+                outbox = audioOutbox,
+                scratch = scratch,
+                http = OkHttpClient(),
+                clock = LimitlessClock(PendantStore(FakePreferences())),
+                presses = Presses(FakePreferences()),
+                rebandFrom = { error("Unexpected reband") },
+                quietOutbox = proc2Outbox,
+                quietPairingId = pairingId,
+                nowMs = clock.nowMs,
+                sessionId = "proc-2",
+            )
+            assertTrue(uploader.upload())
+            assertEquals("POST /quiet-ranges", requestOrder.first())
+            assertTrue(requestOrder.any { it.startsWith("PUT /sources/") })
+            val posted = Json.parseToJsonElement(postedQuietBody).jsonObject
+            assertEquals(java.time.Instant.ofEpochMilli(t0 - 2_000L).toString(), posted["startedAt"]!!.jsonPrimitive.content)
+            assertEquals(java.time.Instant.ofEpochMilli(t0 + 30_000L).toString(), posted["endedAt"]!!.jsonPrimitive.content)
+            assertTrue("flushed reservation must be removed from disk", proc2Outbox.all().isEmpty())
+        } finally {
+            scope.cancel()
+            server.stop(0)
+            threads.shutdownNow()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun outputLatencyAccountsForHalBufferAndBluetoothRouteFloor() {
+        assertEquals(0.0, halOutputBufferSeconds(null, 48_000), 0.0001)
+        assertEquals(0.01, halOutputBufferSeconds(480, 48_000), 0.0001)
+        assertEquals(0.01, estimateOutputLatencySeconds(0.0, speaker, 0.01), 0.0001)
+        assertEquals(0.01, estimateOutputLatencySeconds(0.0, headphones, 0.01), 0.0001)
+        assertEquals(
+            BLUETOOTH_A2DP_LATENCY_FLOOR_SECONDS,
+            estimateOutputLatencySeconds(0.0, listOf(OutputPort(OutputPort.Kind.BLUETOOTH_A2DP)), 0.01),
+            0.0001,
+        )
+        assertEquals(
+            BLUETOOTH_LE_LATENCY_FLOOR_SECONDS,
+            estimateOutputLatencySeconds(0.0, listOf(OutputPort(OutputPort.Kind.BLUETOOTH_LE)), 0.01),
+            0.0001,
+        )
+        assertEquals(
+            0.35,
+            estimateOutputLatencySeconds(0.35, listOf(OutputPort(OutputPort.Kind.BLUETOOTH_A2DP)), 0.01),
+            0.0001,
+        )
+    }
+
+    @Test fun clipListenControllerSupersedesPendingClipBeforeDownloadStarts() = runBlocking {
+        val events = mutableListOf<String>()
+        val gateA = CompletableDeferred<Boolean>()
+        val gateBDownload = CompletableDeferred<ByteArray>()
+        val clock = FakeClock()
+        val backend = FakeBackend(events)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        var gateFirst = true
+        val store = PlaybackStore(
+            backend = backend,
+            routes = FakeRoutes(speaker),
+            quietWriter = { _, _, _ -> true },
+            pairingId = { "voice-pair-1" },
+            scope = scope,
+            nowMs = clock.nowMs,
+            sleepMs = clock.sleepMs,
+            quietOutbox = FakeOutbox {
+                if (gateFirst) {
+                    gateFirst = false
+                    gateA.await()
+                } else true
+            },
+        )
+        try {
+            val controller = ClipListenController(store)
+            val aJob = async {
+                controller.toggle("clip-a") {
+                    events += "download-a"
+                    byteArrayOf(1)
+                }
+            }
+            repeat(5) { yield() }
+            assertEquals("clip-a", store.pendingID)
+            assertFalse("clip-a must not have started yet", "start" in events)
+
+            // User taps clip-b while clip-a is awaiting quiet confirmation: clip-a must be cancelled BEFORE clip-b downloads.
+            val bJob = async {
+                controller.toggle("clip-b") {
+                    events += "download-b-start"
+                    assertNull("clip-a pendingID must be cleared before clip-b downloads", store.pendingID)
+                    gateBDownload.await()
+                }
+            }
+            repeat(5) { yield() }
+            assertTrue("download-b-start" in events)
+
+            // Now clip-a's quiet gate resolves — clip-a must NEVER start.
+            gateA.complete(true)
+            aJob.await()
+            assertFalse("superseded clip-a must never start: $events", "start" in events)
+
+            gateBDownload.complete(byteArrayOf(2))
+            bJob.await()
+            assertEquals("clip-b", store.playingID)
+            assertTrue(store.isPlaying)
         } finally {
             store.close()
             scope.cancel()
@@ -256,20 +458,22 @@ class PlaybackStoreTest {
         val gate = CompletableDeferred<Boolean>()
         val clock = FakeClock()
         val backend = FakeBackend(events)
+        val outbox = FakeOutbox {
+            if (!gateResumes) true else {
+                resumeQuietCalls++
+                gate.await()
+            }
+        }
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val store = PlaybackStore(
             backend = backend,
             routes = FakeRoutes(speaker),
-            quietWriter = { _, _, _ ->
-                if (!gateResumes) true else {
-                    resumeQuietCalls++
-                    gate.await()
-                }
-            },
+            quietWriter = { _, _, _ -> true },
             pairingId = { "voice-pair-1" },
             scope = scope,
             nowMs = clock.nowMs,
             sleepMs = clock.sleepMs,
+            quietOutbox = outbox,
         )
         try {
             assertTrue(store.playBytes("clip-1", byteArrayOf(1)))
@@ -282,13 +486,13 @@ class PlaybackStoreTest {
             val r1 = async { store.resume() }
             val r2 = async { store.resume() }
             repeat(5) { yield() }
-            assertEquals("concurrent resumes must coalesce to one quiet write", 1, resumeQuietCalls)
+            assertEquals("concurrent resumes must coalesce to one quiet reservation", 1, resumeQuietCalls)
             assertFalse("neither resume may start before quiet confirms: $events", "start" in events)
 
             gate.complete(false)
             assertFalse(r1.await())
             assertFalse(r2.await())
-            assertFalse("failed quiet write must block both resumes: $events", "start" in events)
+            assertFalse("failed quiet save must block both resumes: $events", "start" in events)
             assertFalse(store.isPlaying)
         } finally {
             store.close()
@@ -305,11 +509,12 @@ class PlaybackStoreTest {
         val store = PlaybackStore(
             backend = backend,
             routes = FakeRoutes(speaker),
-            quietWriter = { _, _, _ -> gate.await() },
+            quietWriter = { _, _, _ -> true },
             pairingId = { "voice-pair-1" },
             scope = scope,
             nowMs = clock.nowMs,
             sleepMs = clock.sleepMs,
+            quietOutbox = FakeOutbox { gate.await() },
         )
         try {
             val attempt = async { store.playBytes("clip-1", byteArrayOf(1)) }
@@ -341,14 +546,15 @@ class PlaybackStoreTest {
         val store = PlaybackStore(
             backend = backend,
             routes = FakeRoutes(speaker),
-            quietWriter = { _, _, _ ->
-                events += "quiet"
-                gate.await()
-            },
+            quietWriter = { _, _, _ -> true },
             pairingId = { currentPairing },
             scope = scope,
             nowMs = clock.nowMs,
             sleepMs = clock.sleepMs,
+            quietOutbox = FakeOutbox {
+                events += "quiet"
+                gate.await()
+            },
         )
         try {
             val attempt = async { store.playBytes("clip-1", byteArrayOf(1)) }
@@ -432,7 +638,6 @@ class PlaybackStoreTest {
             backend = backend,
             routes = FakeRoutes(speaker),
             quietWriter = { id, span, pairing ->
-                events += "quiet"
                 saves += SavedQuiet(id, span, pairing)
                 true
             },
@@ -440,6 +645,10 @@ class PlaybackStoreTest {
             scope = scope,
             nowMs = clock.nowMs,
             sleepMs = clock.sleepMs,
+            quietOutbox = FakeOutbox {
+                events += "quiet"
+                true
+            },
         )
         try {
             val t0 = clock.nowMs()
@@ -494,12 +703,16 @@ class PlaybackStoreTest {
             quietWriter = { id, span, pairing ->
                 events += "quiet"
                 saves += SavedQuiet(id, span, pairing)
-                !failQuiet
+                true
             },
             pairingId = { "voice-pair-1" },
             scope = scope,
             nowMs = clock.nowMs,
             sleepMs = clock.sleepMs,
+            quietOutbox = FakeOutbox {
+                events += "reserve"
+                !failQuiet
+            },
         )
         try {
             // Even if fallback routes list speaker, backend.routedOutputs (headphones) wins.
@@ -507,17 +720,18 @@ class PlaybackStoreTest {
             repeat(5) { yield() }
             assertTrue("routed headphones must not write quiet range", saves.isEmpty())
 
-            // Headphones -> speaker pauses until quiet range is saved, then resumes.
+            // Headphones -> speaker pauses until quiet reservation is saved, then resumes.
             events.clear()
             val tSpeaker = clock.nowMs()
             backend.switchRouted(speaker)
             repeat(5) { yield() }
             assertTrue(store.isPlaying)
             assertTrue(store.isHeardByPendant)
-            assertEquals(listOf("pause", "quiet", "start"), events)
-            assertEquals(QuietSpan(tSpeaker - 2_000L, tSpeaker + 2_000L), saves.last().span)
+            assertEquals(listOf("pause", "reserve", "start"), events)
+            assertEquals(QuietSpan(tSpeaker - 2_000L, tSpeaker + 30_000L), store.localQuietReservation)
+            assertTrue("30 s reservation must stay local until closed", saves.isEmpty())
 
-            // Speaker -> headphones closes padded span.
+            // Speaker -> headphones closes padded span and posts ONLY the elapsed 4 s span.
             clock.advanceBy(4_000L)
             repeat(5) { yield() }
             backend.switchRouted(headphones)
@@ -544,18 +758,23 @@ class PlaybackStoreTest {
         val clock = FakeClock()
         val backend = FakeBackend(events)
         val routes = FakeRoutes(headphones)
+        var reserveCount = 0
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val store = PlaybackStore(
             backend = backend,
             routes = routes,
             quietWriter = { id, span, pairing ->
                 saves += SavedQuiet(id, span, pairing)
-                if (saves.size == 1) gate.await() else true
+                true
             },
             pairingId = { "voice-pair-1" },
             scope = scope,
             nowMs = clock.nowMs,
             sleepMs = clock.sleepMs,
+            quietOutbox = FakeOutbox {
+                reserveCount++
+                if (reserveCount == 1) gate.await() else true
+            },
         )
         try {
             assertTrue(store.playBytes("clip-1", byteArrayOf(1)))
@@ -583,6 +802,7 @@ class PlaybackStoreTest {
         val saves = mutableListOf<SavedQuiet>()
         val clock = FakeClock()
         val backend = FakeBackend(mutableListOf())
+        val outbox = MemoryQuietRangeOutbox()
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val store = PlaybackStore(
             backend = backend,
@@ -595,28 +815,38 @@ class PlaybackStoreTest {
             scope = scope,
             nowMs = clock.nowMs,
             sleepMs = clock.sleepMs,
+            quietOutbox = outbox,
         )
         try {
             val t0 = clock.nowMs()
             assertTrue(store.playBytes("clip-1", byteArrayOf(1)))
             // Yield so startQuietRefresh registers its 15 s sleeper before advancing the fake clock.
             repeat(5) { yield() }
-            assertEquals(1, saves.size)
-            assertEquals(QuietSpan(t0 - 2_000L, t0 + 2_000L), saves[0].span)
+            assertTrue("no server POST before close/crash", saves.isEmpty())
+            assertEquals(QuietSpan(t0 - 2_000L, t0 + 30_000L), outbox.all().single().span)
             assertEquals(QuietSpan(t0 - 2_000L, t0 + 30_000L), store.localQuietReservation)
+            val id0 = outbox.all().single().id
 
             clock.advanceBy(15_000L)
             repeat(10) { yield() }
-            assertEquals(2, saves.size)
-            assertEquals(QuietSpan(t0 - 2_000L, t0 + 17_000L), saves[1].span)
+            assertTrue(saves.isEmpty())
+            assertEquals("same id renewed in place", id0, outbox.all().single().id)
+            assertEquals(QuietSpan(t0 - 2_000L, t0 + 45_000L), outbox.all().single().span)
             assertEquals(QuietSpan(t0 - 2_000L, t0 + 45_000L), store.localQuietReservation)
-            assertNotEquals(saves[0].id, saves[1].id)
 
             clock.advanceBy(15_000L)
             repeat(10) { yield() }
-            assertEquals(3, saves.size)
-            assertEquals(QuietSpan(t0 - 2_000L, t0 + 32_000L), saves[2].span)
+            assertTrue(saves.isEmpty())
+            assertEquals(id0, outbox.all().single().id)
+            assertEquals(QuietSpan(t0 - 2_000L, t0 + 60_000L), outbox.all().single().span)
             assertEquals(QuietSpan(t0 - 2_000L, t0 + 60_000L), store.localQuietReservation)
+
+            // Stopping posts the elapsed span once (t0-2s..t0+32s) and removes the outbox entry.
+            store.stop()
+            repeat(5) { yield() }
+            assertEquals(1, saves.size)
+            assertEquals(QuietSpan(t0 - 2_000L, t0 + 32_000L), saves.single().span)
+            assertTrue(outbox.all().isEmpty())
         } finally {
             store.close()
             scope.cancel()
@@ -758,6 +988,7 @@ class PlaybackStoreTest {
         val saves = mutableListOf<SavedQuiet>()
         val clock = FakeClock()
         val backend = FakeBackend(mutableListOf())
+        val outbox = MemoryQuietRangeOutbox()
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val store = PlaybackStore(
             backend = backend,
@@ -770,17 +1001,20 @@ class PlaybackStoreTest {
             scope = scope,
             nowMs = clock.nowMs,
             sleepMs = clock.sleepMs,
+            quietOutbox = outbox,
         )
         try {
             assertTrue(store.playBytes("clip-1", byteArrayOf(1)))
-            assertEquals(1, saves.size)
+            assertEquals(1, outbox.all().size)
+            assertTrue(saves.isEmpty())
             store.forget()
             repeat(5) { yield() }
             assertFalse(store.isPlaying)
             assertNull(store.playingID)
             assertNull(store.localQuietReservation)
             assertFalse(store.isHeardByPendant)
-            assertEquals("forget must not send a closing span", 1, saves.size)
+            assertTrue("forget must clear outbox without sending", outbox.all().isEmpty())
+            assertTrue("forget must not send a closing span", saves.isEmpty())
         } finally {
             store.close()
             scope.cancel()

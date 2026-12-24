@@ -65,6 +65,7 @@ import com.ericedouard.life.thread.SystemThreadNotices
 import com.ericedouard.life.thread.ToldStore
 import com.ericedouard.life.update.HostUpdates
 import com.ericedouard.life.voice.AndroidAudioRouteMonitor
+import com.ericedouard.life.voice.FileQuietRangeOutbox
 import com.ericedouard.life.voice.MediaPlayerBackend
 import com.ericedouard.life.voice.OwnerVoiceAPI
 import com.ericedouard.life.voice.PlaybackStore
@@ -163,6 +164,9 @@ class Store(private val context: Context) {
 
     @Volatile private var playbackOrNull: PlaybackStore? = null
 
+    /** Persisted local quiet-range outbox (`quiet-ranges-outbox.json`, excluded by `no_backup.xml`). */
+    val quietOutbox by lazy { FileQuietRangeOutbox(File(context.filesDir, FileQuietRangeOutbox.FILE_NAME)) }
+
     /** The app's one shared audio player, keyed on the **voice server** pairing identity (not Life's connector pairing). */
     val playback by lazy {
         PlaybackStore(
@@ -170,15 +174,16 @@ class Store(private val context: Context) {
             routes = AndroidAudioRouteMonitor(context),
             quietWriter = { id, span, expectedPairing ->
                 val active = pairing.pairing?.takeIf { voicePairingId(it) == expectedPairing } ?: return@PlaybackStore false
-                QuietRangesAPI(active, macLink.client(active.macLink)).put(id, span)
+                QuietRangesAPI(active, macLink.client(active.macLink)).putForOutbox(id, span)
             },
             pairingId = { pairing.pairing?.let(::voicePairingId) },
             scope = scope,
             speeds = PrefsSpeedPreference(prefs),
+            quietOutbox = quietOutbox,
         ).also { playbackOrNull = it }
     }
 
-    private fun voicePairingId(voice: com.ericedouard.life.Pairing): String =
+    internal fun voicePairingId(voice: com.ericedouard.life.Pairing): String =
         "${voice.server}|${voice.macLink?.mac.orEmpty()}|${voice.token}"
 
     val pushToken by lazy {
