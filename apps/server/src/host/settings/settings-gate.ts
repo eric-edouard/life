@@ -414,6 +414,37 @@ function valueIn(
     : { key, value };
 }
 
+/**
+ * A change of the AI his agents run on carries everything with it (the owner, 24 Dec 2026: "it should change all"):
+ * Ask Life's own model and each area's or project's "starts on" were picked for the old AI, so they go. Who may see a
+ * scope's work (`allowed`) stays. Workers already running follow in the agent service (`followRuntimeSettings`).
+ */
+function oneAiFor(
+  was: Settings["agentService"],
+  next: Record<string, unknown>
+): Record<string, unknown> {
+  const service = next.agentService;
+  if (!isObject(service) || !isObject(service.defaultSelection)) return next;
+  const before = was?.defaultSelection?.instanceId ?? was?.setupProvider;
+  if (service.defaultSelection.instanceId === before) return next;
+  const { roleSelections: _, scopes, ...rest } = service;
+  return {
+    ...next,
+    agentService: {
+      ...rest,
+      ...(isObject(scopes) && {
+        scopes: Object.fromEntries(
+          Object.entries(scopes).flatMap(([key, scope]) => {
+            if (!isObject(scope)) return [];
+            const { selection: __, ...kept } = scope;
+            return Object.keys(kept).length > 0 ? [[key, kept]] : [];
+          })
+        ),
+      }),
+    },
+  };
+}
+
 /** `restored`: `agentService` as an automation level's Undo puts it back, in place of its switches' own setters. */
 async function changePartsOf(
   changes: readonly SettingChange[],
@@ -489,8 +520,20 @@ async function changePartsOf(
           from ? checkedOf(valueIn(from, now)).value : value
         );
       }, now);
+    const isNewAi =
+      inFile.some(({ def }) => def.key === "agentService.defaultSelection") &&
+      !inFile.some(
+        ({ def }) =>
+          def.key === "agentService.roleSelections" ||
+          def.key === "agentService.scopes"
+      );
     return restored === undefined
-      ? next
+      ? isNewAi
+        ? oneAiFor(
+            isObject(now.agentService) ? now.agentService : undefined,
+            next
+          )
+        : next
       : {
           ...next,
           agentService: agentServiceRestoredOf(next.agentService, restored),

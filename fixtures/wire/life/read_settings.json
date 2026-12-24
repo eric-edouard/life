@@ -2421,7 +2421,7 @@
       "hasLiveDefault": true,
       "info": {
         "default": "Your ChatGPT or Claude subscription from setup. With DeepSeek alone, choose an agent account separately.",
-        "effect": "Agents that name no choice of their own start here. One that is signed out or removed stops new work until you pick another.",
+        "effect": "Picking another AI moves Ask Life, every agent and every project to it. One that is signed out or removed stops new work until you pick another.",
         "note": "Agents send workspace and context data to the provider of the program you pick.",
         "title": "Agents run on",
         "what": "The default provider, model and thinking effort for Ask Life and other agents. Your memory provider stays separate."

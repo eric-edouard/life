@@ -155,7 +155,7 @@ test("a completed hand-over of main outranks setup, never a pending or failed on
   expect(current().setupProvider).toBe("codex");
 });
 
-test("followRuntimeSettings moves active roleless workers without overrides to defaultSelection, preserving overridden and inactive workers", async () => {
+test("followRuntimeSettings moves every active roleless worker to defaultSelection, one with its own model included, never a stopped one", async () => {
   const { db } = t.agentService;
   t.agentService.runtimes.codex = claude.runtime;
   seeding(db).run(
@@ -178,5 +178,8 @@ test("followRuntimeSettings moves active roleless workers without overrides to d
       "select agent_id, to_runtime from move where agent_id in ('w_default', 'w_override', 'w_stopped')"
     )
     .all();
-  expect(moves).toEqual([{ agent_id: "w_default", to_runtime: "codex" }]);
+  expect(moves).toEqual([
+    { agent_id: "w_default", to_runtime: "codex" },
+    { agent_id: "w_override", to_runtime: "codex" },
+  ]);
 });
