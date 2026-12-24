@@ -617,6 +617,7 @@ private let replyText = #"{"kind":"reply","entry":4,"text":"Done.","refs":[],"ac
     thread.ask("First", screen: MainSessionScreen())
     try await until { held.hasStarted() }
     let firstKey = try #require(thread.entries.first?.key)
+    life.asked = { _ in #"{"done":true}"# }
     await thread.stop()
     // Pressing Stop again while the first ask is already marked stopped does not re-send Stop for it.
     await thread.stop()

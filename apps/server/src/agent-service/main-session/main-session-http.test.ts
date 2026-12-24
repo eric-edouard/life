@@ -214,4 +214,70 @@ describe("main session HTTP", (): void => {
       expect(JSON.parse(last)).toMatchObject({ answer: end, kind: "answer" });
     }
   );
+  it("keyed Stop targets only the exact accepted voice ask, guards concurrent turns, and preserves a completed reply on race", async (): Promise<void> => {
+    const t = setup();
+    t.fake.isSteerless = true;
+    t.agentService.runtimes = { pi: t.fake.runtime };
+    setSettings({
+      agentService: {
+        defaultSelection: { instanceId: "pi", model: "default" },
+      },
+    });
+    const post = postToSession(agentToolPortHandler(t.agentService));
+    // 1. Concurrent turn guard: typed ask runs while accepted voice ask is queued behind it.
+    const runningTyped = await post({
+      key: "k-typed",
+      words: "Check calendar",
+    });
+    await flush();
+    const runningRef = t.fake.said[0]?.ref ?? "";
+    const queuedVoice = await post({
+      key: "entry_aabbccddeeff",
+      words: "Hey Life, book dinner",
+    });
+    await flush();
+    expect(
+      await (await post({ key: "entry_aabbccddeeff", stop: true })).json()
+    ).toEqual({ done: true });
+    const voiceLast = JSON.parse(
+      (await queuedVoice.text()).trim().split("\n").at(-1) ?? "{}"
+    );
+    expect(voiceLast).toMatchObject({
+      answer: { kind: "error", what: STOPPED },
+      kind: "answer",
+    });
+    // The concurrent typed ask is untouched and finishes normally.
+    t.fake.hear(runningRef, { kind: "words", text: "Calendar clear." });
+    t.fake.exit(runningRef);
+    const typedLast = JSON.parse(
+      (await runningTyped.text()).trim().split("\n").at(-1) ?? "{}"
+    );
+    expect(typedLast).toMatchObject({
+      answer: reply("Calendar clear."),
+      kind: "answer",
+    });
+
+    // 2. Completion race: spoken ask finishes normally, then late stop returns done: false without undoing it.
+    const racingVoice = await post({
+      key: "entry_112233445566",
+      words: "Hey Life, dim the hall",
+    });
+    await flush();
+    const voiceRef = t.fake.said[1]?.ref ?? "";
+    t.fake.hear(voiceRef, { kind: "words", text: "Dimmed." });
+    t.fake.exit(voiceRef);
+    const racingLast = JSON.parse(
+      (await racingVoice.text()).trim().split("\n").at(-1) ?? "{}"
+    );
+    expect(racingLast).toMatchObject({
+      answer: { kind: "reply", text: "Dimmed." },
+      kind: "answer",
+    });
+    expect(
+      await (await post({ key: "entry_112233445566", stop: true })).json()
+    ).toEqual({
+      done: false,
+      why: "Life is not answering anything now.",
+    });
+  });
 });

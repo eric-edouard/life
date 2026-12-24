@@ -3,6 +3,7 @@ package com.ericedouard.life.cards
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerOutcome
 import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.DraftAnswers
 import com.ericedouard.life.answers.DraftChange
 import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.HisClock
@@ -20,14 +21,124 @@ import com.ericedouard.life.answers.canSend
 import com.ericedouard.life.answers.change
 import com.ericedouard.life.answers.createsOrganizationBySheet
 import com.ericedouard.life.answers.heldAnswerWords
+import com.ericedouard.life.answers.isHandEdited
 import com.ericedouard.life.answers.isRecipientGuessed
 import com.ericedouard.life.answers.isSend
 import com.ericedouard.life.answers.isSentInPart
 import com.ericedouard.life.answers.mayHaveGone
 import com.ericedouard.life.answers.optionsInOrder
+import com.ericedouard.life.answers.overflowMenuOptions
 import com.ericedouard.life.answers.picked
 import com.ericedouard.life.answers.sendOutcome
+import com.ericedouard.life.answers.showsInMainRow
+import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.connector.ThreadPage
+
+/** Distinct full-page states for a card opened by ref (A110): never conflate handled, discarded, not found, and out of reach. */
+sealed interface CardLoadPhase {
+    data object Loading : CardLoadPhase
+    data class Ask(val ref: String) : CardLoadPhase
+    data object DraftDiscarded : CardLoadPhase
+    data object AlreadyHandled : CardLoadPhase
+    data object NotFound : CardLoadPhase
+    data object OutOfReach : CardLoadPhase
+    data class Failed(val reason: String) : CardLoadPhase
+}
+
+/** Resolves a card page's phase, separating discarded, already-handled, not-found, failed, and out-of-reach cleanly. */
+fun cardLoadPhase(
+    ask: RequestThreadItem?,
+    isOutOfReach: Boolean,
+    isDiscarded: Boolean,
+    hasLoadedThread: Boolean,
+    failureReason: String? = null,
+): CardLoadPhase = when {
+    ask != null && isDiscarded -> CardLoadPhase.DraftDiscarded
+    ask != null && !ask.isAnswerable && (ask.state == State.SETTLED || ask.state == State.OUTDATED) && !ask.isSendUnconfirmed ->
+        CardLoadPhase.AlreadyHandled
+    ask != null -> CardLoadPhase.Ask(ask.ref)
+    isOutOfReach -> CardLoadPhase.OutOfReach
+    failureReason != null -> CardLoadPhase.Failed(failureReason)
+    !hasLoadedThread -> CardLoadPhase.Loading
+    else -> CardLoadPhase.NotFound
+}
+
+/** Tickable options on a multi-select card (never `plainNo`, which stays a single tap). */
+fun RequestForOwner.multiSelectRows(isOutOfReach: Boolean): List<Option> =
+    if (!multiSelect) emptyList() else optionsInOrder.filter { option ->
+        !option.plainNo && option.takes == null && !option.signsIn && !option.unlocksHost &&
+            !option.showsComputer && !option.adds && !(isOutOfReach && SendTap.isOutwardAction(option, this))
+    }
+
+/** Initial ticked ids on a multi-select card: `recommended` only when it is a tickable row. */
+fun RequestForOwner.initialTicks(rows: List<Option>): Set<String> =
+    recommended?.takeIf { pick -> rows.any { it.id == pick } }?.let(::setOf).orEmpty()
+
+/** Binary non-multiSelect answers share one equal-width row (A118). */
+fun isYesNoRow(options: List<Option>, isMultiSelect: Boolean): Boolean =
+    !isMultiSelect && options.size == 2
+
+/** Spinner copy inside the tapped button while `state.isRunning` (A116). */
+fun runningLabel(isSend: Boolean): String = if (isSend) "Sending…" else "Confirming…"
+
+/** Main-row options excluding overflow (`•••`) menu items (`CardRules.kt` decides strictly by role & marks). */
+fun RequestForOwner.mainRowOptions(offered: List<Option>): List<Option> =
+    offered.filter { showsInMainRow(it) && it !in overflowMenuOptions }
+
+/** Options split cleanly between primary rows and the `•••` overflow menu (using `DraftAnswers.menu` for drafts). */
+data class CardButtons(val main: List<Option>, val overflow: List<Option>)
+
+fun RequestForOwner.splitButtons(offered: List<Option>, draftAnswers: DraftAnswers?): CardButtons {
+    val overflow = (draftAnswers?.menu ?: overflowMenuOptions).filter { it in offered }
+    val overflowIds = overflow.mapTo(mutableSetOf()) { it.id }
+    val main = if (draftAnswers != null) offered.filter { it.id !in overflowIds } else mainRowOptions(offered)
+    return CardButtons(main = main, overflow = overflow)
+}
+
+/** True only when own-words input was accepted for submission; false leaves the owner's typed words intact. */
+fun submitOwnWords(
+    words: String,
+    card: RequestForOwner,
+    isRunning: Boolean,
+    submit: (AnswerRequest) -> Boolean,
+): Boolean {
+    if (isRunning) return false
+    val trimmed = words.trim()
+    if (trimmed.isEmpty()) return false
+    val request = card.answer(trimmed) ?: return false
+    return submit(request)
+}
+
+/** Whether a completed answer shows a confirmed tick and auto-returns. Never true for uncertain (`MayHaveGone`) sends. */
+fun shouldAutoReturn(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?): Boolean {
+    if (state !is ActionState.Succeeded || card == null || given == null) return false
+    return state.isConfirmed(card.isSend(given))
+}
+
+/** Label for a confirmed completion tick; null while running, failed, uncertain, or left open. */
+fun doneTickLabel(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?): String? {
+    if (!shouldAutoReturn(state, given, card)) return null
+    return if (card != null && given != null && card.isSend(given)) "✓ Sent" else "✓ Done"
+}
+
+/** Page-level completion tick: survives thread refresh settling the card mid-delay, covers own-words, never fires on doubt. */
+fun pageAutoReturnTick(
+    submittedLocally: Boolean,
+    state: ActionState?,
+    given: AnswerRequest?,
+    card: RequestForOwner?,
+    latchedTick: String? = null,
+): String? = latchedTick ?: if (submittedLocally) doneTickLabel(state, given, card) else null
+
+/** Active visual for this card, suppressed once the owner hand-edits the draft (mirrors Swift `RequestForOwner.activeVisual`). */
+val RequestForOwner.activeVisual: LifeBlock.Visual?
+    get() = if (isHandEdited) null else visual?.let { LifeBlock.Visual(it.html, it.fallback, it.title, it.refs) }
+
+/** Matter label for a card when attached to one or more matters. */
+fun RequestForOwner.matterLine(): String? =
+    matter?.name ?: onMatters.mapNotNull { it.name.trim().ifEmpty { null } }.takeIf { it.isNotEmpty() }?.joinToString(", ")
+
+internal const val MULTI_SELECT_DONE_ID = "__multi_select_done__"
 
 /** What a card says under its words, and whether it is a problem. */
 data class CardLine(val words: String, val isProblem: Boolean = false)

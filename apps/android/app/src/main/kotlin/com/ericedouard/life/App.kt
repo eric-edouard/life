@@ -14,6 +14,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.Discards
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.isDiscarded
@@ -40,7 +41,9 @@ import com.ericedouard.life.matters.MatterPage
 import com.ericedouard.life.matters.Matters
 import com.ericedouard.life.messaging.CHAT_FILES_DIR
 import com.ericedouard.life.messaging.ChatPage
+import com.ericedouard.life.messaging.ChatSendDoor
 import com.ericedouard.life.messaging.Chats
+import com.ericedouard.life.messaging.OwnerComposedMessage
 import com.ericedouard.life.onboarding.Setup
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingModel
@@ -257,6 +260,25 @@ class App(application: Application) : AndroidViewModel(application) {
         isOutOfReach = { thread.outOfReachSince != null },
         chatFilesDir = File(application.cacheDir, CHAT_FILES_DIR),
         cache = store.reads,
+        sendDoor = object : ChatSendDoor {
+            override suspend fun askAndSend(
+                card: OwnerComposedMessage,
+                isReachable: () -> Boolean,
+                sameSecond: () -> List<String>,
+                asked: (ref: String, cardVersion: String) -> Unit,
+            ) = store.answers.askAndSendTyped(card, isReachable, sameSecond, asked)
+
+            override suspend fun answerCard(
+                ref: String,
+                cardVersion: String,
+                isReachable: () -> Boolean,
+            ) = store.answers.answerTypedCard(ref, cardVersion, isReachable = isReachable)
+
+            override suspend fun answerDraft(
+                answer: ChatAnswer,
+                isReachable: () -> Boolean,
+            ) = store.answers.answerDraftCard(answer.request, isSend = answer is ChatAnswer.Card, isReachable = isReachable)
+        },
     ) {
         store.settings.phone.value.messagingRows == PhoneSettings.MessagingRows.Person
     }

@@ -269,6 +269,34 @@ class Answers(
         return ChatAnswerEnd.Answered(ref, state)
     }
 
+    /**
+     * Door entry 3 for Life's drafts shown in a chat: reuses `Answers`'s single send/answer path, durable tap keys, and
+     * captured pairing. Outward sends (`isSend = true`) check both Life reach and the draft's own network (`isReachable`);
+     * answers that send nothing (`revise`, `later`, `no-reply`) check Life reach alone. Never queues.
+     */
+    suspend fun answerDraftCard(
+        request: AnswerRequest,
+        isSend: Boolean,
+        isReachable: () -> Boolean,
+    ): ChatAnswerEnd {
+        follow()
+        val target = pairing()
+        if (target == null || outOfReach.value || (isSend && !isReachable())) return ChatAnswerEnd.OutOfReach
+        val priorState = runs[request.ref]
+        val priorGiven = given[request.ref]
+        val alreadyUnsure = (isSend && unsure.value[request.ref]?.let { it.cardVersion == request.cardVersion } == true) ||
+            (priorState is ActionState.Failed && priorGiven?.copy(ownerVerified = null) == request &&
+                (priorState.failure.mayHaveHappened || (isSend && DraftDelivery.of(priorState) == DraftDelivery.MayHaveGone)))
+        val alreadySentInPart = priorState != null && priorGiven != null && priorGiven.ref == request.ref &&
+            priorGiven.cardVersion == request.cardVersion && DraftDelivery.of(priorState) is DraftDelivery.PartlySent
+        if (alreadyUnsure || alreadySentInPart) {
+            val fallback = ActionFailure("Life isn’t sure if this sent.", isRetryAllowed = false, mayHaveHappened = true, kind = ActionFailure.LIFES_WORD)
+            return ChatAnswerEnd.Answered(request.ref, priorState ?: ActionState.Failed(fallback))
+        }
+        val state = sendAndWait(request, target, DeliveryMode.SEND_NOW, isSend = isSend)
+        return ChatAnswerEnd.Answered(request.ref, state)
+    }
+
     private suspend fun send(request: AnswerRequest, target: String?, delivery: DeliveryMode, isSend: Boolean) {
         sendAndWait(request, target, delivery, isSend)
     }

@@ -96,6 +96,12 @@ data class ChatPageDraft(
     /** Whether the owner can ask Life to redo this draft (`revise`): revisable agent draft, not while redoing. */
     val canRevise: Boolean get() = isRevisable && draft != null && revision?.state != RequestForOwner.Revision.State.REDOING
 
+    /** Whether Life is redrafting after someone wrote since (never for the owner's own typed card). */
+    val isRedrafting: Boolean get() = wroteSince != null && !typed
+
+    /** Whether the owner has edited these words himself: never auto-redrafted. */
+    val isHandEdited: Boolean get() = handEditedAt != null || bubblesByOwner.isNotEmpty()
+
     companion object {
         internal fun decode(element: JsonElement): ChatPageDraft {
             val obj = element as? JsonObject ?: throw IllegalArgumentException("Draft card is not an object")

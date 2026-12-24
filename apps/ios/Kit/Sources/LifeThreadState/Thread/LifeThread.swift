@@ -140,6 +140,19 @@ public final class LiveAnswer {
 @preconcurrency
 @MainActor @Observable
 public final class LifeThread {
+    /// Per-ask stop progress for an accepted turn: distinguishes an in-flight stop request from a confirmed stop or failure.
+    public enum StopState: Equatable, Sendable {
+        case stopping
+        case failed(String)
+    }
+    /// Exact error line the server stores when an owner Stop ended the turn (`main-turn-end.ts` `STOPPED`).
+    private static let serverStoppedMessage = "You stopped this."
+    /// Per-ask stop state, cleared automatically once the ask settles (answered, confirmed stopped, or failed).
+    public private(set) var stopStates: [UUID: StopState] = [:]
+
+    /// Current stop progress or failure for a specific ask, if any.
+    public func stopState(for id: UUID) -> StopState? { stopStates[id] }
+
     /// Whether the user is actively viewing the main Life thread on screen: closes un-woken Hey Life continuations
     /// once the initial utterance submits so the phone stays under their direct control.
     @ObservationIgnored public var isOnMainThread = false
@@ -705,6 +718,7 @@ public final class LifeThread {
         deletedIDs.removeAll()
         deletedKeys.removeAll()
         pendingWakeCancels.removeAll()
+        stopStates.removeAll()
         awaitedWake = nil
         (askedKey, toldAsked) = (nil, nil)
         onAskedChange?(nil)
@@ -1002,7 +1016,7 @@ public final class LifeThread {
             live[ask.id] = nil
             // Tried by this launch: what ends it here is news to him, not history.
             if traces[ask.key] != nil {
-                if record.error != nil {
+                if record.error != nil && record.error != Self.serverStoppedMessage {
                     asksFailed += 1
                 } else if !hadBegun, record.replyEntry == nil, record.answer?.isEmpty == false {
                     answersBegun += 1
@@ -1010,7 +1024,9 @@ public final class LifeThread {
             }
             // Life answered an ask of an earlier launch before this one tried it.
             if traces[ask.key] == nil { traces[ask.key] = AskTrace(began: now(), isRestored: true) }
-            if record.error != nil {
+            if record.error == Self.serverStoppedMessage {
+                endTrace(ask.key, .stopped)
+            } else if record.error != nil {
                 endTrace(ask.key, .failed, reason: .adopted)
             } else {
                 endTrace(ask.key, record.replyEntry == nil ? .replied : .steered)
@@ -1062,6 +1078,7 @@ public final class LifeThread {
         pending.removeAll { $0.phase == .answered && $0.entry.map(settled.contains) == true }
         for (number, emoji) in reacted
         where read.first(where: { $0.id == number }).flatMap(Self.ownerReaction) == emoji { reacted[number] = nil }
+        clearSettledStopStates()
         save()
     }
 
@@ -1085,15 +1102,25 @@ public final class LifeThread {
     }
 
     private func entry(of w: ThreadWireEntry) -> ThreadEntry {
-        ThreadEntry(
+        let phase: ThreadEntry.Phase =
+            if w.error == Self.serverStoppedMessage {
+                .stopped
+            } else if w.error != nil {
+                .failed
+            } else if w.answer == nil {
+                .sending
+            } else {
+                .answered
+            }
+        return ThreadEntry(
             id: stableRowID(for: w.id), at: w.at,
             timeZone: w.timeZone, words: w.words ?? "", spoken: w.spoken, files: w.files, key: "",
-            phase: w.error != nil ? .failed : w.answer == nil ? .sending : .answered,
+            phase: phase,
             entry: w.id, replyEntry: w.replyEntry, answer: w.answer, memoryReceipt: w.memoryReceipt, refs: w.refs,
             lifeReaction: w.reactions.last { $0.by == "life" }?.with,
             ownerReaction: reacted[w.id] ?? Self.ownerReaction(w), input: rowInputs[w.id], why: w.error,
             code: w.canContinue == true ? .interrupted : w.isBlocked == true ? .blocked : nil,
-            failureAction: w.failureAction, follows: w.follows,
+            failureAction: w.failureAction, wakeStart: w.wakeStart, follows: w.follows,
             handed: w.handed,
             reactions: w.reactions, progress: w.progress, reminder: w.reminder,
             reminders: w.reminders?.compactMap { $0.row(at: now()) },
@@ -1153,18 +1180,44 @@ public final class LifeThread {
     /// Whether an ask is active or reconnecting.
     public var isWorking: Bool { entries.contains { $0.phase == .sending } }
 
+    private func isStoppableWireEntry(_ w: ThreadWireEntry) -> Bool {
+        w.answer == nil && w.error == nil && w.answeredAt == nil
+            && !(w.askKey ?? "").isEmpty
+            && !pending.contains { $0.phase != .sending && ($0.entry == w.id || isTheAsk($0, w)) }
+    }
+
+    /// Exact stoppable `askKey` for a specific row, or nil if that row is already settled or has no server key.
+    private func stoppableKey(for id: UUID) -> String? {
+        if let row = pending.first(where: { $0.id == id }) {
+            return row.phase == .sending && !row.key.isEmpty ? row.key : nil
+        }
+        return wire.first(where: { stableRowID(for: $0.id) == id && isStoppableWireEntry($0) })?.askKey
+    }
+
+    private func clearSettledStopStates() {
+        guard !stopStates.isEmpty else { return }
+        for id in Array(stopStates.keys) where stoppableKey(for: id) == nil {
+            stopStates.removeValue(forKey: id)
+        }
+    }
+
     /// Not one this phone already saw end, whose record is only older. One still under way here counts: a Stop that
     /// never reached Life can be tapped again.
-    private var stoppableWireKey: String? {
-        wire.last { w in
-            w.answer == nil && w.error == nil
-                && !pending.contains { $0.phase != .sending && ($0.entry == w.id || isTheAsk($0, w)) }
-        }?.askKey
+    private var stoppableWireEntry: ThreadWireEntry? {
+        wire.last { isStoppableWireEntry($0) && stopStates[stableRowID(for: $0.id)] != .stopping }
+    }
+
+    private var stoppableWireKey: String? { stoppableWireEntry?.askKey }
+
+    /// Whether a specific ask can currently be stopped (active with a known key and not already stopping).
+    public func canStop(entryID id: UUID) -> Bool {
+        stoppableKey(for: id) != nil && stopStates[id] != .stopping
     }
 
     /// Whether the active turn has a stoppable key (`pending` or the latest running `wire` turn carrying an `askKey`).
     public var canStop: Bool {
-        pending.contains { $0.phase == .sending && !stopped.contains($0.id) } || stoppableWireKey != nil
+        pending.contains { $0.phase == .sending && !stopped.contains($0.id) && stopStates[$0.id] != .stopping }
+            || stoppableWireKey != nil
     }
 
     /// One working line while follow-ups are in transit (including recent server-originated spoken asks). Only the server can join their answers.
@@ -1190,6 +1243,7 @@ public final class LifeThread {
     /// phone marked gets no push, so its entry is looked for until it lands, five minutes at most (a busy computer took
     /// two and a half); then an entry this phone doesn't stream is followed until ten minutes pass with no new step.
     public var rereadsEvery: TimeInterval? {
+        if stopStates.values.contains(.stopping) { return 2 }
         if let wake = awaitedWake, now().timeIntervalSince(wake) < 300,
             !wire.contains(where: { $0.wakeStart.map { HeyLifeAsks.isSame($0, wake) } ?? false })
         {
@@ -1341,6 +1395,7 @@ public final class LifeThread {
         if !merged.isEmpty {
             let incomingIDs = Set(merged.map(\.id))
             wire = newestRings(wire.filter { !incomingIDs.contains($0.id) } + merged).sorted { $0.at < $1.at }
+            clearSettledStopStates()
             save()
         }
         _ = revealEntry(targetID, calendar: calendar)
@@ -1367,6 +1422,7 @@ public final class LifeThread {
         }
         let ids = Set(taken.map(\.id))
         wire = newestRings(wire.filter { !ids.contains($0.id) } + taken).sorted { $0.at < $1.at }
+        clearSettledStopStates()
         save()
     }
 
@@ -1379,6 +1435,7 @@ public final class LifeThread {
         if !incoming.isEmpty {
             let incomingIDs: Set<Int> = Set(incoming.map(\.id))
             wire = newestRings(wire.filter { !incomingIDs.contains($0.id) } + incoming).sorted { $0.at < $1.at }
+            clearSettledStopStates()
             save()
         }
         if revealEntry(targetID, calendar: calendar) || pendingID == nil { exchangeReveal = nil }
@@ -1568,6 +1625,10 @@ public final class LifeThread {
     public func sendWaiting(screen: MainSessionScreen) async {
         await flushWakeCancels()
         let pairing = currentPairing
+        if !stopStates.isEmpty {
+            await refreshConversation?()
+            guard pairing == currentPairing else { return }
+        }
         guard sendingWaitingPairing.map({ $0 == pairing }) != true else { return }
         sendingWaitingPairing = pairing
         defer { if sendingWaitingPairing.map({ $0 == pairing }) == true { sendingWaitingPairing = nil } }
@@ -1825,38 +1886,98 @@ public final class LifeThread {
         save()
     }
 
-    /// Stop the first active ask, including during backoff.
+    private struct StopResponse: Decodable {
+        let done: Bool?
+        let why: String?
+    }
+
+    private static func stopFailureMessage(for error: any Error) -> String {
+        switch MCPError.of(error) {
+        case .offline:
+            return "You’re offline. Try Stop again when reconnected."
+        case .unreachable, .timedOut, .streamDropped:
+            return "Couldn’t reach your computer. Tap Stop to try again."
+        case .cancelled:
+            return "Stop didn’t finish. Tap Stop to try again."
+        case let other:
+            let reason = other.reason.trimmingCharacters(in: .whitespacesAndNewlines)
+            return reason.isEmpty ? "Couldn’t stop right now. Try again." : reason
+        }
+    }
+
+    /// Stop the active ask targeted by the composer, reusing the exact-ask stop path.
     public func stop() async {
         stopSayingStillListening()
-        let pairing = currentPairing
-        if let running = pending.first(where: { $0.phase == .sending && !stopped.contains($0.id) }) {
-            if flying.contains(running.id) {
-                stopped.insert(running.id)
-            } else {
-                live[running.id] = nil
-                update(running.id) { $0.phase = .stopped }
-                endTrace(running.key, .stopped)
-                save()
-            }
-            guard pairing == currentPairing else { return }
-            do {
-                _ = try await api.askLife(.stop, answerKey: running.key) { _ in
-                    // Stop streams no response body.
-                }
-            } catch {
-                // Best-effort remote stop; local state is already updated.
-            }
+        if let running = pending.first(where: {
+            $0.phase == .sending && !stopped.contains($0.id) && stopStates[$0.id] != .stopping
+        }) {
+            await stop(running.id)
             return
         }
-        // A pendant- or server-originated turn lives in `wire` rather than `pending`; pass its `askKey` so the
-        // server's stop endpoint accepts and cancels the active turn.
-        guard isWorking, pairing == currentPairing, let wireKey = stoppableWireKey else { return }
+        guard isWorking, let wireEntry = stoppableWireEntry else { return }
+        await stop(stableRowID(for: wireEntry.id))
+    }
+
+    /// Stop one exact ask by row ID. Targets only that ask's `askKey`, guards duplicate taps and concurrent turns,
+    /// avoids false confirmation before an authoritative outcome, and surfaces failure/reconnect states.
+    public func stop(_ id: UUID) async {
+        guard stopStates[id] != .stopping else { return }
+        guard let key = stoppableKey(for: id) else {
+            stopStates.removeValue(forKey: id)
+            return
+        }
+        if let entry = entries.first(where: { $0.id == id }), isHeyLifeRow(entry) {
+            stopSayingStillListening()
+        }
+        let pairing = currentPairing
+        let running = pending.first(where: { $0.id == id && $0.phase == .sending })
+        // An unconfirmed local ask in reconnect backoff (never received by Life and not a pendant wake) drops its
+        // local retry loop at once, then sends best-effort stop with its key.
+        if let running, !flying.contains(running.id), running.entry == nil,
+            (live[running.id]?.lineCount ?? 0) == 0, running.wakeStart == nil
+        {
+            live[running.id] = nil
+            update(running.id) { $0.phase = .stopped }
+            endTrace(running.key, .stopped)
+            save()
+            guard pairing == currentPairing else { return }
+            _ = try? await api.askLife(.stop, answerKey: running.key) { _ in }
+            return
+        }
+        stopStates[id] = .stopping
         do {
-            _ = try await api.askLife(.stop, answerKey: wireKey) { _ in
+            let raw = try await api.askLife(.stop, answerKey: key) { _ in
                 // Stop streams no response body.
             }
+            guard pairing == currentPairing, stopStates[id] == .stopping, stoppableKey(for: id) == key else { return }
+            let parsed = try? JSONDecoder().decode(StopResponse.self, from: Data(raw.utf8))
+            if parsed?.done != true {
+                // Likely a completion race: refresh to pull the authoritative outcome before showing failure.
+                await refreshConversation?()
+                guard pairing == currentPairing else { return }
+                if stoppableKey(for: id) != nil {
+                    stopStates[id] = .failed(parsed?.why ?? "Couldn’t stop right now.")
+                } else {
+                    stopStates.removeValue(forKey: id)
+                }
+                return
+            }
+            if let running, running.wakeStart == nil, running.spoken == nil {
+                stopped.insert(id)
+            }
+            // Keep `.stopping` until the stream or a conversation read delivers the authoritative outcome.
+            if running == nil || !flying.contains(id) {
+                await refreshConversation?()
+                guard pairing == currentPairing else { return }
+                clearSettledStopStates()
+            }
         } catch {
-            // Best-effort remote stop.
+            guard pairing == currentPairing else { return }
+            if stoppableKey(for: id) != nil {
+                stopStates[id] = .failed(Self.stopFailureMessage(for: error))
+            } else {
+                stopStates.removeValue(forKey: id)
+            }
         }
     }
 
@@ -1935,7 +2056,7 @@ public final class LifeThread {
     }
 
     private func deliver(_ id: UUID, screen: MainSessionScreen, in pairing: (Int, Int), delay: Int = 1) async {
-        guard pairing == currentPairing, let e = pending.first(where: { $0.id == id }),
+        guard pairing == currentPairing, stopStates[id] != .stopping, let e = pending.first(where: { $0.id == id }),
             e.phase == .sending || e.phase == .waiting, flying.insert(id).inserted
         else {
             // An attempt already on its way ends the wait itself.
@@ -2025,7 +2146,7 @@ public final class LifeThread {
             } else {
                 reconnect(id, screen: screen, in: pairing, delay: delay)
             }
-        case .failure(.offline) where !wasStopped && answer.lineCount > 0:
+        case .failure(.offline) where !wasStopped && (answer.lineCount > 0 || stopStates[id] == .stopping):
             // Already received. The network observer resumes this row with its original key.
             answer.connection = .offline
         case .failure(.offline): update(id) { $0.phase = wasStopped ? .stopped : .waiting }
@@ -2043,7 +2164,7 @@ public final class LifeThread {
         case .success(.error(let what, let number, let code, let action)):
             update(id) {
                 ($0.phase, $0.why, $0.code, $0.entry, $0.failureAction) = (
-                    wasStopped ? .stopped : .failed, what, code, number, action
+                    wasStopped || what == Self.serverStoppedMessage ? .stopped : .failed, what, code, number, action
                 )
                 $0.isRefused = number == nil ? true : nil
             }
@@ -2056,7 +2177,10 @@ public final class LifeThread {
             update(id) { ($0.phase, $0.why, $0.code) = (.failed, why, nil) }
         }
         if pending.first(where: { $0.id == id })?.phase == .failed { asksFailed += 1 }
-        if !pending.contains(where: { $0.id == id && $0.phase == .sending }) { live[id] = nil }
+        if !pending.contains(where: { $0.id == id && $0.phase == .sending }) {
+            live[id] = nil
+            stopStates.removeValue(forKey: id)
+        }
         endTrace(ofDelivered: id, outcome)
         save()
         if let closedTap {

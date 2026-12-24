@@ -131,7 +131,7 @@ import Testing
             defer { value = true }
             return value
         }
-        guard !wasStarted else { return "{}" }
+        guard !wasStarted else { return #"{"done":true}"# }
         for await _ in stream {
             // Drained: only its end matters.
         }

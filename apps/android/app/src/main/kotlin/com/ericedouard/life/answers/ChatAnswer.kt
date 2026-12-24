@@ -8,9 +8,35 @@ fun interface TypedSubmitCall {
     suspend fun submit(card: OwnerComposedMessage, pairingId: String): OwnerMessageSubmission
 }
 
-/** Outcome of `Answers`'s typed-card door entries so callers distinguish never-asked from asked-and-answered. */
+/** An answer to one of Life's drafts from a chat page (`ChatAnswer` in `ChatSends.swift`). */
+sealed interface ChatAnswer {
+    val request: AnswerRequest
+
+    /** An outgoing send answer: checks Life reach AND the draft's own network reach. */
+    data class Card(override val request: AnswerRequest) : ChatAnswer
+
+    /** An answer that sends nothing outward (`revise`, `later`, `no-reply`): checks Life reach alone. */
+    data class SendsNothing(override val request: AnswerRequest) : ChatAnswer
+}
+
+/** Outcome of `Answers`'s chat-send door entries so callers distinguish never-asked from asked-and-answered. */
 sealed interface ChatAnswerEnd {
     data object OutOfReach : ChatAnswerEnd
     data class NotAsked(val reason: String) : ChatAnswerEnd
     data class Answered(val ref: String, val state: ActionState) : ChatAnswerEnd
+
+    /** Life took the answer (a quick edit used, never offered again here). */
+    val isTaken: Boolean get() = this is Answered && state is ActionState.Succeeded
+
+    /** Why a one-tap send didn't go, in plain words; null once it went. */
+    val whyNotSent: String?
+        get() = when (this) {
+            OutOfReach -> "Life or the chat’s app is out of reach"
+            is NotAsked -> reason
+            is Answered -> when {
+                DraftDelivery.of(state) == DraftDelivery.Sent -> null
+                state is ActionState.Failed -> state.failure.reason
+                else -> "It wasn’t confirmed"
+            }
+        }
 }
