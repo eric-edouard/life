@@ -31,14 +31,14 @@ private func memory(_ change: (inout UnlockMemory) -> Void = { _ in /* As new. *
     let onOpen = try read(true, isLocked: false)
     let readyLocked = UnlockState.of(onLocked, memory: saved, hasBiometry: true)
     #expect(readyLocked == .ready(isUntried: true, isOpen: false))
-    #expect(readyLocked.keyTitle == "Unlock your Mac")
+    #expect(readyLocked.keyTitle == "Unlock your computer")
     #expect(readyLocked.note == nil)
     #expect(readyLocked.canUnlockNow && !readyLocked.isOpen && readyLocked.isUntried)
 
     let readyOpen = UnlockState.of(onOpen, memory: saved, hasBiometry: true)
     #expect(readyOpen == .ready(isUntried: true, isOpen: true))
-    #expect(readyOpen.keyTitle == "Your Mac is unlocked")
-    #expect(readyOpen.summary == "Your Mac is unlocked")
+    #expect(readyOpen.keyTitle == "Your computer is unlocked")
+    #expect(readyOpen.summary == "Your computer is unlocked")
     #expect(readyOpen.note == nil)
     #expect(!readyOpen.canUnlockNow && readyOpen.isOpen && readyOpen.isUntried)
 
@@ -46,7 +46,7 @@ private func memory(_ change: (inout UnlockMemory) -> Void = { _ in /* As new. *
     let pendingOpen = UnlockState.of(
         try read(false, isLocked: false), memory: saved, hasBiometry: true, isSwitchConfirmed: true)
     #expect(pendingOpen == .ready(isUntried: true, isOpen: true))
-    #expect(pendingOpen.keyTitle == "Your Mac is unlocked")
+    #expect(pendingOpen.keyTitle == "Your computer is unlocked")
 
     #expect(UnlockState.of(onLocked, memory: saved, hasBiometry: false).note == UnlockTrouble.noBiometry.title)
     #expect(UnlockState.of(onLocked, memory: memory(), hasBiometry: true).note == "Tap to turn on")

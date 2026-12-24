@@ -203,7 +203,7 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
 
     // Even before a fresh settings read lands, a stale off view still reports enabled and reflects Mac open state.
     #expect(store.state(offOpen) == .ready(isUntried: true, isOpen: true))
-    #expect(store.state(offOpen).keyTitle == "Your Mac is unlocked")
+    #expect(store.state(offOpen).keyTitle == "Your computer is unlocked")
 
     // The pre-save read lands late with isOn == false: it must NOT delete the saved password or revert to setup.
     store.read(offOpen, from: staleToken)
@@ -215,7 +215,7 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
     store.read(onOpen, from: confirmedToken)
     #expect(store.state(onOpen) == .ready(isUntried: true, isOpen: true))
     #expect(store.state(onLocked) == .ready(isUntried: true, isOpen: false))
-    #expect(store.state(onLocked).keyTitle == "Unlock your Mac")
+    #expect(store.state(onLocked).keyTitle == "Unlock your computer")
 
     // Relaunch before first unlock preserves enabled state for the same pairing.
     let relaunched = UnlockStore(

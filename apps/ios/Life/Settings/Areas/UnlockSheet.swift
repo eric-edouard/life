@@ -83,13 +83,13 @@ struct UnlockSheet: View {
             if isOpen {
                 Glyph(.unlock, size: Metrics.Settings.roundKey).foregroundStyle(Palette.ok)
                 words(
-                    "Your Mac is unlocked",
-                    "Your iPhone has the key. Next time your Mac is locked, tap Unlock your Mac.")
+                    "Your computer is unlocked",
+                    "Your iPhone has the key. Next time your computer is locked, tap Unlock.")
                 Button("Done", action: close).buttonStyle(.pill(.filled))
             } else {
                 UnlockKeyPicture(teeth: UnlockKeyPicture.longest, isKept: true)
                 words("Your iPhone has the key", "Not tried yet. The first unlock shows if the password is right.")
-                Button("Unlock your Mac") {
+                Button("Unlock your computer") {
                     Task { _ = await life.unlockHostOutcome() }
                     close()
                 }
@@ -99,7 +99,7 @@ struct UnlockSheet: View {
             if state.isOpen {
                 Glyph(.unlock, size: Metrics.Settings.roundKey).foregroundStyle(Palette.fg)
                 words(
-                    "Your Mac is unlocked",
+                    "Your computer is unlocked",
                     (state.isUntried ? "Not tried yet. " : "")
                         + "Your computer’s password stays on this iPhone, behind \(PhoneBiometry.current.name).")
             } else {
@@ -108,7 +108,7 @@ struct UnlockSheet: View {
                     "Unlock is on",
                     (state.isUntried ? "Not tried yet. " : "")
                         + "Your computer’s password stays on this iPhone, behind \(PhoneBiometry.current.name).")
-                Button("Unlock your Mac") {
+                Button("Unlock your computer") {
                     Task { _ = await life.unlockHostOutcome() }
                     close()
                 }
