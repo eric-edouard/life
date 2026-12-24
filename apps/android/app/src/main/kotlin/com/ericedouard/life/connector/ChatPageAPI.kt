@@ -41,6 +41,22 @@ suspend fun LifeAPI.readMessageVersions(message: String): List<MessageVersion> {
     return failingAsLifeError { LifeAPI.json.decodeFromString<WireVersions>(text).versions }
 }
 
+/** His `text` written in `into` (BCP 47) as he writes in `chat` (`adapt_message_to_chat_language`, his computer's AI provider). */
+suspend fun LifeAPI.adaptMessageToChatLanguage(chat: String, into: String, text: String): TranslatedText {
+    val reply = call(
+        "adapt_message_to_chat_language",
+        buildJsonObject {
+            put("chat", chat)
+            put("into", into)
+            put("text", text)
+        },
+    )
+    return failingAsLifeError { LifeAPI.json.decodeFromString<TranslatedText>(reply) }
+}
+
+/** `adapt_message_to_chat_language`'s answer: translated words, back-translation in his language, and optional nuance note. */
+@Serializable data class TranslatedText(val text: String, val back: String, val differs: String? = null)
+
 /** A chat voice note's transcript with per-word timings (`read_voice_note_transcript`, contract `TimedWords`). */
 suspend fun LifeAPI.readVoiceNoteTranscript(message: String): VoiceNoteWords {
     val text = call("read_voice_note_transcript", buildJsonObject { put("message", message) })
@@ -165,6 +181,8 @@ data class ChatPageDraft(
     val merged: List<Member>? = null, val partyKind: String? = null, val picture: ChatPicture? = null, val marks: ChatRow.Marks = ChatRow.Marks(),
     val signals: Receipts? = null, val takes: Receipts? = null, val personNotify: PersonNotify? = null, val open: ChatOpen? = null,
     val sendVia: List<String>? = null, val networkReach: NetworkReach? = null,
+    /** The chat's languages as Life knows them (BCP 47), most likely first. */
+    val languages: List<String>? = null,
 ) {
     @Serializable data class Member(
         val ref: String, val last: ChatRow.Newest, val mine: String? = null, val lastIncoming: ChatRow.Newest? = null,
@@ -207,6 +225,8 @@ fun sourceOf(chat: String): String = chat.removePrefix("chat:").substringBefore(
     val hidden: Boolean = false,
     /** The card ref that sent this message, when sent through Life. */
     val sentByCard: String? = null,
+    /** Message translation produced on the owner's computer (`ChatMessage.Translation`). */
+    val translation: Translation? = null,
 ) {
     val writer: String get() = if (fromMe) "me" else sender?.ref ?: sender?.name.orEmpty()
 
@@ -256,6 +276,8 @@ fun sourceOf(chat: String): String = chat.removePrefix("chat:").substringBefore(
 
     /** `seconds` null: how long is not known. */
     @Serializable data class Call(val seconds: Int? = null, val video: Boolean = false, val missed: Boolean = false)
+    /** A message's words in the owner's language, made on his computer. */
+    @Serializable data class Translation(val into: String, val text: String? = null, val pending: Boolean? = null)
     /** A voice note's transcript state and measured length (`ChatMessage.Voice` in `ChatWire.swift`). */
     @Serializable data class Voice(
         val state: State = State.UNKNOWN,
