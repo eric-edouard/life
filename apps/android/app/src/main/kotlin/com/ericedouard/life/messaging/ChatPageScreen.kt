@@ -230,6 +230,8 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                                     ),
                                 )
                             },
+                            playback = app.store.playback,
+                            loadVoiceWords = { id -> app.chats.voiceTranscripts.words(id) },
                         )
                     }
                 }

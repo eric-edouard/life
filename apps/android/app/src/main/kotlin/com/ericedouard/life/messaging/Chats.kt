@@ -64,6 +64,7 @@ class Chats(
     val archived = ChatListModel(api, isArchived = true) { shape }
     val pictures = ChatPictures(api)
     val media = ChatMedia(api, chatFilesDir)
+    val voiceTranscripts = VoiceNoteTranscriptCache(api)
 
     /** The chats he opened, the last one last: those closed keep their newest page, `PAGES_KEPT` of them. */
     private val pages = LinkedHashMap<ChatTarget, ChatPageModel>()
@@ -341,6 +342,7 @@ class Chats(
         archived.forget()
         pictures.forget()
         media.forget()
+        voiceTranscripts.forget()
         pages.values.forEach(ChatPageModel::close)
         pages.clear()
         chatSends.values.forEach(ChatSends::stopHolding)

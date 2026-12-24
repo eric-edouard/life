@@ -5,6 +5,8 @@ import com.ericedouard.life.answers.DraftReader
 import com.ericedouard.life.answers.InstantReader
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.WireInstant
+import com.ericedouard.life.answers.WireWord
+import com.ericedouard.life.answers.WireWordReader
 import com.ericedouard.life.answers.wireJson
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -38,6 +40,14 @@ suspend fun LifeAPI.readMessageVersions(message: String): List<MessageVersion> {
     val text = call("read_message_versions", buildJsonObject { put("message", message) })
     return failingAsLifeError { LifeAPI.json.decodeFromString<WireVersions>(text).versions }
 }
+
+/** A chat voice note's transcript with per-word timings (`read_voice_note_transcript`, contract `TimedWords`). */
+suspend fun LifeAPI.readVoiceNoteTranscript(message: String): VoiceNoteWords {
+    val text = call("read_voice_note_transcript", buildJsonObject { put("message", message) })
+    return failingAsLifeError { LifeAPI.json.decodeFromString<VoiceNoteWords>(text) }
+}
+
+@Serializable data class VoiceNoteWords(val text: String, val words: List<List<Long>>, val durationMs: Long? = null)
 
 @Serializable data class MessageVersion(val at: WireInstant, val text: String)
 @Serializable private data class WireVersions(val versions: List<MessageVersion>)
@@ -246,5 +256,23 @@ fun sourceOf(chat: String): String = chat.removePrefix("chat:").substringBefore(
 
     /** `seconds` null: how long is not known. */
     @Serializable data class Call(val seconds: Int? = null, val video: Boolean = false, val missed: Boolean = false)
-    @Serializable data class Voice(val transcript: String? = null)
+    /** A voice note's transcript state and measured length (`ChatMessage.Voice` in `ChatWire.swift`). */
+    @Serializable data class Voice(
+        val state: State = State.UNKNOWN,
+        val transcript: String? = null,
+        val durationMs: Long? = null,
+    ) {
+        @Serializable(with = State.Reader::class)
+        enum class State(override val wire: String) : WireWord {
+            PENDING("pending"),
+            READY("ready"),
+            NO_SPEECH("no_speech"),
+            FAILED("failed"),
+            UNAVAILABLE("unavailable"),
+            NOT_TRANSCRIBED("not_transcribed"),
+            UNKNOWN("unknown");
+
+            object Reader : WireWordReader<State>("Voice.State", entries, UNKNOWN)
+        }
+    }
 }
