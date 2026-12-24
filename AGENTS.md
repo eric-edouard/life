@@ -43,8 +43,11 @@ Life's value is what it captures, the memory it builds and the tools it gives ag
 
 ## Model judgment
 
-Load and apply the `unhobble` skill whenever working on agent work, providers, prompts, tools, in-app intelligence, model behavior, capabilities, routing or workflows.
+Load and apply the `unhobble` skill as soon as an investigation, plan, change or review touches agent work, model behavior, providers, prompts, tools, in-app intelligence, capabilities, routing or workflows.
 
+- No monkey patches. Use the reported example to trace the failure. Fix the smallest shared cause without hardcoding the example.
+- Challenge each new heuristic, prompt instruction or orchestration step. What failure does it prevent that the model cannot handle with better context or tools?
+- Verify the fix on the original case and a materially different one. Show that the safeguards still hold.
 - Give models the context, available actions and product capabilities they need to decide.
 - Put current priorities, standing instructions and decisive context in the agent's input before it chooses what to read. Leave reference details discoverable.
 - Let models interpret meaning and choose how to reach the goal. Keep permissions, invariants, validation and rendering in deterministic code.
@@ -226,6 +229,7 @@ normal publication rules would refuse it. Verify the remote result. The exceptio
 ## Workflow
 
 - Code, plans and reviews use two lenses: `ponytail` (ultra: question the ask, then the smallest complete change) and `unhobble` (give models judgment, keep invariants in code). Every review brief names both.
+- For agent behavior, reviewers check [Model judgment](#model-judgment), including whether a fix addresses the shared cause and preserves the model's discretion and safeguards.
 - Read [how code moves](docs/workflow.md) first: priorities, the path to his devices and to production, and who fixes what when main is red. Main may be red; value lands fast; production is verified.
 - After review and proof, land on main without waiting on pending Life CI. If unsure, run `tools/merge-pr.sh NUMBER --check-only`. Failing checks never block it (see the top of this file).
 - Keep one simulator per thread. Before booting a new interactive simulator run `bun scripts/e2e/simulator.ts` and respect its result. Leave other sessions alone.
