@@ -452,7 +452,7 @@ test("a matter he put off to a later day or dismissed is not shown; one asleep s
   ];
   await prepareFirstMessage(NOW);
   expect(shownInput().matters).toMatchObject([
-    { asleepUntil: until, ref: TAX, waitsFor: ["the letter"] },
+    { asleepUntil: "2026-12-20 10:00", ref: TAX, waitsFor: ["the letter"] },
   ]);
   // Due before the wait ends: not asleep.
   stored = [
