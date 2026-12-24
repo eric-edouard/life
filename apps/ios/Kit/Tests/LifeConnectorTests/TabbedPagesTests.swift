@@ -299,3 +299,38 @@ enum FakePage: TabbedPage {
     pages.swap(landing, for: .chat)
     #expect(pages.messagingPath.map(\.id) == [chat])
 }
+
+/// R3 review P1 privacy: Life's shared composer stays visible across Matter -> main, but disappears when opening a
+/// non-composer page (file/artifact/etc.), a modal, or another tab so the root suspends the shared microphone.
+@MainActor @Test func lifeComposerVisibilityDropsOnNonComposerPagesAndModalsButStaysAcrossMatterToMain() {
+    let pages = Dropped().pages
+    #expect(pages.hasLifeComposer)
+
+    // Matter -> main keeps the shared composer visible continuously.
+    pages.open(.matter)
+    #expect(pages.hasLifeComposer)
+    pages.lifePath.removeLast()
+    #expect(pages.hasLifeComposer)
+
+    // Pushing a non-composer page (e.g. file/artifact) hides the composer so the root suspends the mic.
+    pages.open(.file)
+    #expect(!pages.hasLifeComposer)
+    pages.lifePath.removeLast()
+    #expect(pages.hasLifeComposer)
+
+    // Opening a non-composer page or modal from Matter also hides the composer.
+    pages.open(.matter)
+    #expect(pages.hasLifeComposer)
+    pages.open(.file)
+    #expect(!pages.hasLifeComposer)
+    pages.lifePath.removeLast()
+    #expect(pages.hasLifeComposer)
+    pages.open(.settings)
+    #expect(!pages.hasLifeComposer)
+    pages.closeModal(from: 0)
+    #expect(pages.hasLifeComposer)
+
+    // Switching away from Life hides the shared composer.
+    pages.selectedTab = .messaging
+    #expect(!pages.hasLifeComposer)
+}

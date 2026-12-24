@@ -124,7 +124,7 @@ struct Dictating: ViewModifier {
         let capture: Dictation.Begin = DictationCapture.run(
             library: library, sync: sync,
             recovery: target != .field
-                ? .init(store: .shared, target: { [run] in run.dictation.recoveryTarget })
+                ? .init(store: .shared, target: { [weak run] in run?.dictation.recoveryTarget })
                 : nil,
             preflight: AppleThenHost.preflight(isPaired: client != nil) {
                 try await AppleSpeechDictation.live.checkAvailability()

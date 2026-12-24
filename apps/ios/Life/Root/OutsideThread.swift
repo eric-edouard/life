@@ -219,6 +219,8 @@ extension OutsideThread: TabbedPage {
     var askPages: [UUID] { pages.askPages }
     /// The top Life page (Ask, Matter, or Profile) `AskField` speaks to.
     var topField: OutsideThread? { pages.topField }
+    /// Whether the visible destination currently shows Life's shared composer.
+    var hasLifeComposer: Bool { pages.hasLifeComposer }
 
     func isTopLayer(_ page: UUID?, in tab: AppTab) -> Bool { pages.isTopLayer(page, in: tab) }
     func isUncovered(_ path: SettingsPath) -> Bool { pages.isUncovered(path) }

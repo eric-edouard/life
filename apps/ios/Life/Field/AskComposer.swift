@@ -263,7 +263,7 @@ struct AskComposer<Plus: View>: View {
             }
         }
         .onChange(of: dictation.landed) { _, landed in
-            guard let landed, !landed.shouldSend(to: .composer) else { return }
+            guard let landed, !dictation.shouldSend(landed, to: .composer) else { return }
             let words = landed.words.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !words.isEmpty else { return }
             let previousDraft = (run.keptCaret?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)

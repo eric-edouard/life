@@ -550,3 +550,59 @@ func aPhoneThatCannotHearSaysWhichWithoutAskingForWords(_ failure: Dictation.Sta
     for _ in 0..<20 { await Task.yield() }
     #expect(rig.dictation.landed?.id == lateLanded.id)
 }
+
+/// R3 review P1: if transcription finishes after Back before SwiftUI runs `onChange(of: owner)` (or finishes just
+/// before `disarmSend()` runs), `Landed` keeps the words for the field and never auto-sends across destinations.
+@MainActor @Test func sendCompletionBeforeDisarmOrOwnerChangeNeverAutoSendsAcrossDestinations() async throws {
+    @MainActor final class DestinationBox { var value: String? = "composer:matter:m1" }
+    let rig = Rig()
+    let liveDestination = DestinationBox()
+    rig.dictation.composes()
+    rig.dictation.liveDestination = { liveDestination.value }
+
+    // 1. Completion BEFORE disarm, consumption AFTER disarm: text stays, auto-send is blocked.
+    rig.dictation.start()
+    try await until { rig.begins.count == 1 }
+    rig.begins[0].resume()
+    try await until { rig.dictation.phase == .listening }
+    rig.dictation.send()
+    try await until { rig.asks.count == 1 }
+    rig.asks[0].answer.resume(returning: .success("Keep this draft"))
+    try await until { rig.dictation.landed != nil }
+    let completedBeforeDisarm = try #require(rig.dictation.landed)
+    rig.dictation.disarmSend()
+    #expect(rig.dictation.claimLanded(completedBeforeDisarm))
+    #expect(completedBeforeDisarm.words == "Keep this draft")
+    #expect(!rig.dictation.shouldSend(completedBeforeDisarm, to: .composer))
+
+    // 2. Back changes live destination BEFORE SwiftUI owner onChange calls `disarmSend()`: text stays, never sends.
+    liveDestination.value = "composer:matter:m1"
+    rig.dictation.start()
+    try await until { rig.begins.count == 2 }
+    rig.begins[1].resume()
+    try await until { rig.dictation.phase == .listening }
+    rig.dictation.send()
+    try await until { rig.asks.count == 2 }
+    // User popped Matter -> main; SwiftUI has not yet called `disarmSend()`.
+    liveDestination.value = "composer:thread"
+    rig.asks[1].answer.resume(returning: .success("Matter text after back"))
+    try await until { rig.dictation.landed?.id != completedBeforeDisarm.id }
+    let landedAfterBack = try #require(rig.dictation.landed)
+    #expect(rig.dictation.claimLanded(landedAfterBack))
+    #expect(landedAfterBack.words == "Matter text after back")
+    #expect(!rig.dictation.shouldSend(landedAfterBack, to: .composer))
+
+    // 3. Staying on the same destination still auto-sends normally.
+    liveDestination.value = "composer:matter:m1"
+    rig.dictation.start()
+    try await until { rig.begins.count == 3 }
+    rig.begins[2].resume()
+    try await until { rig.dictation.phase == .listening }
+    rig.dictation.send()
+    try await until { rig.asks.count == 3 }
+    rig.asks[2].answer.resume(returning: .success("Same matter send"))
+    try await until { rig.dictation.landed?.id != landedAfterBack.id }
+    let sameDestinationLanded = try #require(rig.dictation.landed)
+    #expect(rig.dictation.claimLanded(sameDestinationLanded))
+    #expect(rig.dictation.shouldSend(sameDestinationLanded, to: .composer))
+}
