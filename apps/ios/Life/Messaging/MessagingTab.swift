@@ -8,6 +8,7 @@ import TipKit
 /// networks' filters.
 struct MessagingTab: View {
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.areCompactTabsShown) private var showsTabs
     @Environment(LifeStore.self) private var life
     @Environment(MessagingStore.self) private var messaging
 
@@ -29,15 +30,21 @@ struct MessagingTab: View {
                 .toolbarTitleDisplayMode(.inline)
                 .stationaryNavigationBar()
                 .modifier(PhoneControls(scope: "messaging"))
+                .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { tabRoom }
                 .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                     let destination = OverlayPage(door: door, page: page)
-                    // The conversation and archived list already reserve the tabs in their own bars.
-                    switch page.what {
-                    case .chatPage, .archivedChats: destination
-                    default: destination.messagingTabInset(unless: page.what.hidesTabs)
+                    // A chat already reserves the tabs below its composer.
+                    if case .chatPage = page.what {
+                        destination
+                    } else {
+                        destination.safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { tabRoom }
                     }
                 }
         }
+    }
+
+    @ViewBuilder private var tabRoom: some View {
+        if showsTabs { CompactTabsSlot().padding(.top, Metrics.Spacing.l) }
     }
 
     private var list: ChatListStore { messaging.list }
@@ -61,17 +68,5 @@ struct MessagingTab: View {
         )
         .padding(.top, Metrics.Spacing.xs)
         .padding(.bottom, Metrics.Spacing.s)
-    }
-}
-
-extension View {
-    @ViewBuilder func messagingTabInset(unless isFullScreen: Bool = false) -> some View {
-        if isFullScreen {
-            self
-        } else {
-            self.safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
-                CompactTabsSlot().padding(.top, Metrics.Spacing.l)
-            }
-        }
     }
 }

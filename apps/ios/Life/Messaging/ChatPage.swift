@@ -8,6 +8,16 @@ import SwiftUI
 import Translation
 import UIKit
 
+/// Only the visible conversation can claim the room normally used by the tabs.
+enum ChatInteraction: PreferenceKey {
+    enum Value { case idle, typing, reviewing }
+    static let defaultValue = Value.idle
+
+    static func reduce(value: inout Value, nextValue: () -> Value) {
+        if value == .idle { value = nextValue() }
+    }
+}
+
 /// What a chat page opens on: a chat or a person's chats merged, the name its row showed (the head's until the page is
 /// read), and the message to open around (a search hit, a link); nil: the newest.
 struct ChatPagePresentation: Hashable {
@@ -33,6 +43,7 @@ struct ChatPage: View {
     @Environment(PartyBook.self) private var parties
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.pageID) private var pageID
+    @Environment(\.isTopLayer) private var isTopLayer
     @State private var didOpen = false
     @State private var position = ScrollPosition(idType: MessageRef.self)
     /// The foot is in view above the field, as the geometry has it.
@@ -100,6 +111,10 @@ struct ChatPage: View {
             .overlay { lifted }
             .overlay {
                 if let review { TranslationReviewOverlay(review: review).transition(.opacity) }
+            }
+            .transformPreference(ChatInteraction.self) {
+                [isTopLayer, isReviewing = focus != nil || review != nil] value in
+                if !isTopLayer { value = .idle } else if isReviewing { value = .reviewing }
             }
             .background { UIViewRefAnchor { [place] in place.pageView = $0 } }
             .task {

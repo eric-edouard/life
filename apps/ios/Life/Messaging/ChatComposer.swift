@@ -99,6 +99,7 @@ struct ChatComposer: View {
 
     var body: some View {
         field
+            .preference(key: ChatInteraction.self, value: isFocused ? .typing : .idle)
             .padding(.horizontal, Metrics.Spacing.l)
             .padding(.vertical, Metrics.Spacing.s)
             .onChange(of: [handEdit?.ref ?? "", goesTranslated ? "translated" : ""], initial: true) {

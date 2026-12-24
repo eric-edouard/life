@@ -262,7 +262,14 @@ const checks: Record<string, () => void> = {
     // What scrolls behind them softens in the system's own scroll edge, nothing of Life's.
     expect(app("Root/CompactTabsSlot")).not.toContain(".background");
     expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot()");
-    expect(app("Messaging/ChatListScreen")).toContain(".messagingTabInset()");
+    expect(app("Messaging/MessagingTab")).toContain(
+      "if showsTabs { CompactTabsSlot()"
+    );
+    expect(app("Messaging/ChatPage")).toContain(
+      "focus != nil || review != nil"
+    );
+    expect(rootView).toContain("chatInteraction != .reviewing");
+    expect(rootView).toContain("isAsking || chatInteraction == .typing");
     expect(app("Messaging/ChatPage")).toContain("CompactTabsSlot()");
     for (const page of ["Messaging/ChatPage", "Messaging/DraftLandingPage"]) {
       expect(app(page)).not.toContain("for: .tabBar");

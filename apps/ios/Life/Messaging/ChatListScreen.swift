@@ -48,7 +48,6 @@ struct ChatListScreen: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .messagingTabInset()
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .pageLoading(list.read.isAwaitingFirstValue && !life.isOutOfReach)
         .background(Palette.bg.ignoresSafeArea())
