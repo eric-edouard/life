@@ -17,6 +17,7 @@ import { whatsappLive } from "../../host/platform/whatsapp-live";
 import { refreshAgentChoices } from "../runtimes/t3/t3-catalog";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import {
+  announceHostUpdateInThread,
   mainSessionHealthAt,
   refreshMainSessionHealth,
 } from "./main-session-health";
@@ -327,6 +328,53 @@ test("Windows reports only active linked sync failures without chat-sync, accoun
     expect(() => publishLinkFailure("down", local, at)).not.toThrow();
     expect(existsSync(noStore)).toBe(false);
   } finally {
+    rmSync(local, { recursive: true, force: true });
+  }
+});
+
+test("announceHostUpdateInThread posts once per newer version with a direct Updates link", () => {
+  setSystemTime(at);
+  const local = mkdtempSync(join(tmpdir(), "life-health-thread-"));
+  const db = openAgentServiceStore(join(local, "service.sqlite"));
+  try {
+    expect(announceHostUpdateInThread(db, at)).toBe(false);
+
+    publish({
+      platform: "mac",
+      phase: "available",
+      offerId: crypto.randomUUID(),
+    });
+    expect(announceHostUpdateInThread(db, at)).toBe(true);
+    expect(announceHostUpdateInThread(db, at)).toBe(false);
+
+    publish({
+      platform: "windows",
+      phase: "desktop",
+      target: "1.3.0",
+    });
+    expect(announceHostUpdateInThread(db, at)).toBe(true);
+
+    const rows = db
+      .query<{ ask_key: string; answer: string; words: string | null }, []>(
+        "select ask_key, answer, words from thread_entry order by id"
+      )
+      .all();
+    expect(rows).toEqual([
+      {
+        ask_key: "host_update:1.2.0",
+        answer:
+          "Life 1.2.0 is ready for your Mac. [Open Updates](life://open?screen=settings/computer/updates) to install it.",
+        words: null,
+      },
+      {
+        ask_key: "host_update:1.3.0",
+        answer:
+          "Life 1.3.0 is ready for your PC. [Open Updates](life://open?screen=settings/computer/updates) to see how to install it.",
+        words: null,
+      },
+    ]);
+  } finally {
+    db.close();
     rmSync(local, { recursive: true, force: true });
   }
 });

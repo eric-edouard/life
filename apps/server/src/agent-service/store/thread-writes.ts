@@ -218,6 +218,17 @@ export const insertReminderUncheckedEntry = (
     [e.key, e.at, e.answer, JSON.stringify([e.reminder])]
   );
 
+/** Inserts one main-thread notice for a computer update (`host_update:<target>`): once per target version, no push. */
+export const insertHostUpdateNoticeEntry = (
+  db: Database,
+  e: { answer: string; at: string; key: string }
+) =>
+  runWrite(
+    db,
+    "insert or ignore into thread_entry (ask_key, asked_at, answer, refs, answered_at) values (?1, ?2, ?3, '[]', ?2)",
+    [e.key, e.at, e.answer]
+  ).changes > 0;
+
 /** Links `thread_entry` `entryId` to running turn `turnId`. */
 export const linkThreadEntryTurn = (
   db: Database,
