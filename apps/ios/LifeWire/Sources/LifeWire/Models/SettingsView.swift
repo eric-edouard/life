@@ -693,9 +693,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
             if case .thread(_, let entryId, _, _)? = route {
                 let ids = [entryId, userInfo[ThreadNotification.holderKey] as? Int].compactMap(\.self)
                 if ids.contains(where: { id in
-                    entriesById[id].map {
-                        hides(entryMatter: $0.matter, handedMatters: $0.handedMatters, refs: $0.refs)
-                    }
+                    entriesById[id].map { hides(entryMatter: $0.matter, handedMatters: $0.handedMatters, refs: $0.refs) }
                         == true
                 }) {
                     return true

@@ -32,9 +32,6 @@ import { withPhoneParts } from "../../matters/person-now-inputs";
 import { messagingNow } from "../../messaging/chat-marks";
 import {
   hasAnyHidden,
-  isMatterHidden,
-  isPersonHidden,
-  isRequestHidden,
   readHiddenSubjectsNow,
 } from "../../messaging/hidden-in-life";
 import { readPublishedMeeting } from "../../outputs/appointments-calendar";
@@ -303,8 +300,8 @@ export const MEMORY_READ_TOOLS = [
       ) {
         return result;
       }
-      const { hidden, people } = await readHiddenSubjectsNow();
-      if (!hasAnyHidden(hidden)) {
+      const visibility = await readHiddenSubjectsNow();
+      if (!hasAnyHidden(visibility.hidden)) {
         return result;
       }
       const isHiddenRef = (item: unknown): boolean => {
@@ -312,8 +309,7 @@ export const MEMORY_READ_TOOLS = [
           return false;
         }
         return (
-          typeof item.ref === "string" &&
-          isPersonHidden(hidden, people.canon, item.ref)
+          typeof item.ref === "string" && visibility.isPersonHidden(item.ref)
         );
       };
       const filterParties = (list: readonly unknown[]) =>
@@ -333,11 +329,7 @@ export const MEMORY_READ_TOOLS = [
         "ref" in result && typeof result.ref === "string"
           ? result.ref
           : undefined;
-      const isDirectHiddenSubject = isPersonHidden(
-        hidden,
-        people.canon,
-        subjectRef
-      );
+      const isDirectHiddenSubject = visibility.isPersonHidden(subjectRef);
       const filterOpenMatters = (items: readonly unknown[]) =>
         items.filter((m) => {
           if (
@@ -356,7 +348,7 @@ export const MEMORY_READ_TOOLS = [
             typeof m.onlyParty.ref === "string"
               ? { ref: m.onlyParty.ref }
               : undefined;
-          return !isMatterHidden(hidden, people.canon, {
+          return !visibility.isMatterHidden({
             id: m.id,
             onlyParty,
           });
@@ -366,22 +358,7 @@ export const MEMORY_READ_TOOLS = [
           if (typeof c !== "object" || c === null) {
             return true;
           }
-          const matter =
-            "matter" in c &&
-            typeof c.matter === "object" &&
-            c.matter !== null &&
-            "id" in c.matter &&
-            typeof c.matter.id === "string"
-              ? { id: c.matter.id }
-              : undefined;
-          const subject =
-            "subject" in c && typeof c.subject === "string"
-              ? c.subject
-              : undefined;
-          return !isRequestHidden(hidden, people.canon, {
-            matter,
-            subject,
-          });
+          return !visibility.isRequestHidden(c);
         });
       return {
         ...result,

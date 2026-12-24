@@ -33,8 +33,10 @@ import {
   MAIN_SESSION_PATH,
 } from "../../connector/connector-http";
 import { localKey } from "../../connector/local-key";
-import { readChatMarks } from "../../messaging/chat-marks";
-import { hasAnyHidden, hiddenSubjectsOf } from "../../messaging/hidden-in-life";
+import {
+  hasAnyHidden,
+  readHiddenSubjectsNow,
+} from "../../messaging/hidden-in-life";
 import { withAgentSpending } from "../../status/spending-read";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite } from "./shared-write";
@@ -225,22 +227,19 @@ export const AGENT_TOOLS = [
     }),
     isHisOnly: true,
     name: "read_agent_work",
-    run: ({ includeHidden }) => {
-      const work = readAgentWork();
+    run: async ({ includeHidden }) => {
       if (includeHidden === true) {
-        return Promise.resolve({ ...work });
+        return { ...readAgentWork() };
       }
-      const hidden = hiddenSubjectsOf(readChatMarks());
-      if (!hasAnyHidden(hidden) || hidden.matters.size === 0) {
-        return Promise.resolve({ ...work });
-      }
-      const isVisible = (item: { matter: string | null }) =>
-        item.matter === null || !hidden.matters.has(item.matter);
-      return Promise.resolve({
-        ...work,
-        finished: work.finished.filter(isVisible),
-        running: work.running.filter(isVisible),
-      });
+      const visibility = await readHiddenSubjectsNow();
+      return {
+        ...readAgentWork(
+          clock(),
+          hasAnyHidden(visibility.hidden)
+            ? visibility.isMatterIdHidden
+            : undefined
+        ),
+      };
     },
     says: [
       "What his agents are working on now, besides Ask Life's own conversation (JSON); `read_registered_agents`.",

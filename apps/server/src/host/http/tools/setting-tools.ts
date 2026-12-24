@@ -58,7 +58,7 @@ export const READ_SETTINGS = connectorTool({
       ? await (async () => {
           const marks = readChatMarks();
           if (!hasAnyHidden(hiddenSubjectsOf(marks))) {
-            return { chats: [], matters: [], people: [] };
+            return { affectedMatters: [], chats: [], matters: [], people: [] };
           }
           const open = await readListedRequests().catch(() => []);
           return await readHiddenInLifeSummary(open);

@@ -4,24 +4,39 @@ import { rmSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/server";
 
 import { clock, DAY } from "../../core/clock";
+import { appendJsonl } from "../../core/jsonl";
+import { pushIdOf } from "../../core/push-id";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
+import { MATTER_INDEX } from "../../memory/matters/matter-index";
 import * as checks from "../../memory/needs-owner/owner-request-model";
-import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import {
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
+  SubmittedRequestEvent,
+} from "../../memory/owner-requests/submitted-request-events";
+import * as readPeopleModule from "../../memory/people/read-people";
 import {
   CHAT_SEARCH,
   indexChatsOnce,
 } from "../../memory/search/chat-search-index";
-import { CORRECTIONS } from "../../memory/store/memory-paths";
+import * as memoryLock from "../../memory/store/memory-lock";
+import { CORRECTIONS, MATTER_LOG } from "../../memory/store/memory-paths";
+import * as sourcesModule from "../../memory/units/sources";
 import * as voiceServerPush from "../../phone-push/voice-server-push";
 import { ChatMarksFile } from "../../records/chat-mark";
+import { MatterEvent } from "../../records/matter-event";
 import {
   chatMessage,
   fakeMessaging,
   fakePeople,
 } from "../../test-data/messaging-fake";
+import * as agentWorkModule from "../agents/agent-work";
+import { AGENT_TOOLS } from "../http/tools/agent-tools";
 import { messagingToolsOf } from "../http/tools/messaging-tools";
+import { readPendingOwnerRequests } from "../open-requests/open-requests";
 import {
   pushNewRequestsForOwner,
+  pushNewRequestsIfChanged,
   SEEN,
 } from "../owner-requests/owner-request-push";
 import type { ChatReadDeps, MessagingSource } from "./chat-fold";
@@ -39,6 +54,7 @@ import {
   isMatterHidden,
   isRefHidden,
   isRequestHidden,
+  readHiddenInLifeSummary,
 } from "./hidden-in-life";
 
 const NOW = new Date("2026-12-24T12:00:00.000Z");
@@ -82,6 +98,53 @@ function resetMarks() {
   rmSync(SEEN, { force: true });
   rmSync(OWNER_REQUESTS, { force: true });
   rmSync(CORRECTIONS, { force: true });
+  rmSync(MATTER_LOG, { force: true });
+  rmSync(MATTER_INDEX, { force: true });
+  rmSync(`${MATTER_INDEX}-wal`, { force: true });
+  rmSync(`${MATTER_INDEX}-shm`, { force: true });
+}
+
+async function spyPeopleWith(
+  basePeople: ReturnType<typeof fakePeople>,
+  holdersOf: (addr: string) => string[] = () => []
+) {
+  const real = await readPeopleModule.readPeople();
+  return spyOn(readPeopleModule, "readPeople").mockResolvedValue({
+    ...real,
+    ...basePeople,
+    canon: (ref: string) => ref,
+    holdersOf,
+    nameOf: (ref: string) => basePeople.partyOf(ref).name,
+    refOf: (ref: string) => ref,
+  });
+}
+
+function spyMessagingSources(
+  entries: {
+    label: string;
+    messaging: ReturnType<typeof fakeMessaging>["reads"];
+    name: "whatsapp" | "telegram";
+  }[]
+) {
+  const real = sourcesModule.enabledSources();
+  const byName = new Map<string, (typeof entries)[number]>(
+    entries.map((e) => [e.name, e])
+  );
+  const overrides = entries.map((e) => {
+    const existing = real.find((s) => s.name === e.name);
+    if (existing) {
+      return { ...existing, messaging: e.messaging };
+    }
+    const base = real[0];
+    if (!base) {
+      throw new Error("no enabled sources available to clone");
+    }
+    return { ...base, label: e.label, messaging: e.messaging, name: e.name };
+  });
+  return spyOn(sourcesModule, "enabledSources").mockReturnValue([
+    ...overrides,
+    ...real.filter((s) => !byName.has(s.name)),
+  ]);
 }
 
 describe("V10 Hide in Life — storage, identity folding, chat/group/person/matter visibility", () => {
@@ -704,6 +767,783 @@ describe("V10 Hide in Life — storage, identity folding, chat/group/person/matt
       "msg:whatsapp|m2",
       "msg:whatsapp|m3",
       "msg:whatsapp|m4",
+    ]);
+  });
+
+  test("readHiddenInLifeSummary returns affectedMatters for matters linked to hidden people or hidden chats, separate from explicit matters", async () => {
+    const waFake = fakeMessaging([
+      {
+        chat: "15550100088@s.whatsapp.net",
+        members: ["+15550100088"],
+        name: "Cedar",
+      },
+      {
+        chat: "grp_secret@g.us",
+        isGroup: true,
+        members: ["+15550100002", "+15550100003"],
+        name: "Secret Crew",
+      },
+    ]);
+    const origKey = waFake.reads.readChatKeyOf;
+    waFake.reads.readChatKeyOf = () => (key: string) =>
+      key === "999@lid" ? "15550100088@s.whatsapp.net" : origKey()(key);
+
+    const basePeople = fakePeople(
+      {
+        "+15550100001": "person:northwind",
+        "+15550100002": "person:alder",
+        "+15550100088": "person:cedar",
+      },
+      {
+        "person:northwind": { name: "Northwind" },
+        "person:alder": { name: "Alder" },
+        "person:cedar": { name: "Cedar" },
+      }
+    );
+    const peopleSpy = await spyPeopleWith(basePeople);
+
+    try {
+      // Empty fast path includes empty affectedMatters.
+      expect(await readHiddenInLifeSummary([], NOW)).toEqual({
+        affectedMatters: [],
+        chats: [],
+        matters: [],
+        people: [],
+      });
+
+      const openedAt = "2026-12-24T10:00:00.000Z";
+      const writeOpened = (e: MatterEvent) =>
+        appendJsonl(MATTER_LOG, MatterEvent, [e]);
+      // Explicit hidden matter (must stay in explicit `matters` only, never duplicated in `affectedMatters`).
+      writeOpened({
+        at: openedAt,
+        by: "model",
+        goal: "Explicitly hidden matter",
+        id: "mev_000000000001",
+        kind: "opened",
+        matterId: "matter_000000000001",
+        origin: "inferred",
+        people: ["person:northwind"],
+        primary: {
+          at: openedAt,
+          channel: "gmail",
+          ref: "msg:gmail|gmail:t1/m1",
+        },
+        projects: [],
+        title: "Explicit secret",
+      });
+      // Multi-person matter involving hidden person (no `onlyParty`) -> must appear in `affectedMatters`.
+      writeOpened({
+        at: openedAt,
+        by: "model",
+        goal: "Joint trip with Northwind and Alder",
+        id: "mev_000000000002",
+        kind: "opened",
+        matterId: "matter_000000000002",
+        origin: "inferred",
+        people: ["person:northwind", "person:alder"],
+        primary: {
+          at: openedAt,
+          channel: "gmail",
+          ref: "msg:gmail|gmail:t2/m2",
+        },
+        projects: [],
+        title: "Joint trip",
+      });
+      // Reply matter linked to a hidden chat via folded @lid chat key -> must appear in `affectedMatters`.
+      writeOpened({
+        at: openedAt,
+        by: "model",
+        goal: "Reply in Cedar chat",
+        id: "mev_000000000003",
+        kind: "opened",
+        matterId: "matter_000000000003",
+        matterKey: "reply:999@lid",
+        origin: "inferred",
+        people: ["person:cedar"],
+        primary: {
+          at: openedAt,
+          channel: "whatsapp",
+          ref: "msg:whatsapp|whatsapp:999@lid/m1",
+        },
+        projects: [],
+        title: "Reply to Cedar",
+      });
+      // Matter linked to a hidden group chat via cited message ref -> must appear in `affectedMatters`.
+      writeOpened({
+        at: openedAt,
+        by: "model",
+        goal: "Book table for Secret Crew",
+        id: "mev_000000000004",
+        kind: "opened",
+        matterId: "matter_000000000004",
+        origin: "inferred",
+        people: ["person:alder"],
+        primary: {
+          at: openedAt,
+          channel: "whatsapp",
+          ref: "msg:whatsapp|whatsapp:grp_secret@g.us/m9",
+        },
+        projects: [],
+        title: "Crew booking",
+      });
+      // Unrelated visible matter -> must appear in neither `matters` nor `affectedMatters`.
+      writeOpened({
+        at: openedAt,
+        by: "model",
+        goal: "Alder coffee",
+        id: "mev_000000000005",
+        kind: "opened",
+        matterId: "matter_000000000005",
+        origin: "inferred",
+        people: ["person:alder"],
+        primary: {
+          at: openedAt,
+          channel: "gmail",
+          ref: "msg:gmail|gmail:t5/m5",
+        },
+        projects: [],
+        title: "Coffee with Alder",
+      });
+
+      const messagingOf = (source: string) =>
+        source === "whatsapp" ? waFake.reads : undefined;
+      await changeLocalChatState(
+        { hiddenInLife: true, matter: "matter_000000000001" },
+        TAP,
+        messagingOf
+      );
+      await changeLocalChatState(
+        { hiddenInLife: true, person: "person:northwind" },
+        TAP,
+        messagingOf,
+        (r) => r
+      );
+      await changeLocalChatState(
+        {
+          chats: [
+            { chat: "chat:whatsapp|15550100088@s.whatsapp.net" },
+            { chat: "chat:whatsapp|grp_secret@g.us" },
+          ],
+          hiddenInLife: true,
+        },
+        TAP,
+        messagingOf
+      );
+
+      const summary = await readHiddenInLifeSummary([], NOW, messagingOf);
+      expect(summary.matters.map((m) => m.id)).toEqual(["matter_000000000001"]);
+      expect(summary.affectedMatters).toEqual([
+        "matter_000000000002",
+        "matter_000000000003",
+        "matter_000000000004",
+      ]);
+      expect(summary.affectedMatters).not.toContain("matter_000000000001");
+      expect(summary.affectedMatters).not.toContain("matter_000000000005");
+    } finally {
+      peopleSpy.mockRestore();
+    }
+  });
+
+  test("read_agent_work hides running and finished work on matters linked to hidden people/chats while includeHidden reveals it", async () => {
+    const basePeople = fakePeople(
+      { "+15550100001": "person:northwind", "+15550100002": "person:alder" },
+      {
+        "person:northwind": { name: "Northwind" },
+        "person:alder": { name: "Alder" },
+      }
+    );
+    const openedAt = "2026-12-24T10:00:00.000Z";
+    appendJsonl(MATTER_LOG, MatterEvent, [
+      {
+        at: openedAt,
+        by: "model",
+        goal: "Follow up with Northwind",
+        id: "mev_000000000011",
+        kind: "opened",
+        matterId: "matter_000000000011",
+        origin: "inferred",
+        people: ["person:northwind", "person:alder"],
+        primary: {
+          at: openedAt,
+          channel: "gmail",
+          ref: "msg:gmail|gmail:t11/m11",
+        },
+        projects: [],
+        title: "Hidden person matter",
+      },
+      {
+        at: openedAt,
+        by: "model",
+        goal: "Follow up with Alder",
+        id: "mev_000000000012",
+        kind: "opened",
+        matterId: "matter_000000000012",
+        origin: "inferred",
+        people: ["person:alder"],
+        primary: {
+          at: openedAt,
+          channel: "gmail",
+          ref: "msg:gmail|gmail:t12/m12",
+        },
+        projects: [],
+        title: "Visible matter",
+      },
+    ]);
+    await changeLocalChatState(
+      { hiddenInLife: true, person: "person:northwind" },
+      TAP,
+      undefined,
+      (r) => r
+    );
+
+    const makeWork = (
+      matter: string | null,
+      title: string,
+      turn: number
+    ): agentWorkModule.AgentWork => ({
+      doing: "Drafting reply",
+      endedAt: null,
+      eta: null,
+      isSilent: false,
+      isStarting: false,
+      matter,
+      outcome: null,
+      runsOn: { driver: "codex", label: "Codex", model: null },
+      since: openedAt,
+      steps: null,
+      title,
+      turn,
+    });
+    const allWork: agentWorkModule.AgentWorkNow = {
+      finished: [
+        {
+          ...makeWork("matter_000000000011", "Hidden finished", 1),
+          endedAt: openedAt,
+          outcome: "done",
+        },
+        {
+          ...makeWork("matter_000000000012", "Visible finished", 2),
+          endedAt: openedAt,
+          outcome: "done",
+        },
+      ],
+      running: [
+        makeWork("matter_000000000011", "Hidden running", 3),
+        makeWork("matter_000000000012", "Visible running", 4),
+      ],
+    };
+
+    const peopleSpy = await spyPeopleWith(basePeople);
+    const workSpy = spyOn(agentWorkModule, "readAgentWork").mockImplementation(
+      (_now, isHidden) => ({
+        finished: allWork.finished.filter(
+          (w) => !(w.matter !== null && isHidden?.(w.matter) === true)
+        ),
+        running: allWork.running.filter(
+          (w) => !(w.matter !== null && isHidden?.(w.matter) === true)
+        ),
+      })
+    );
+    const tool = AGENT_TOOLS.find((t) => t.name === "read_agent_work");
+    if (!tool) throw new Error("missing read_agent_work");
+    const caller = {
+      can: {
+        actsOnHisTurnOnly: false,
+        isHisRead: true,
+        requiresSaid: false,
+        word: "his" as const,
+        writesQuietLine: false,
+      },
+      isHisPhone: true,
+      reader: { clientId: "phone", kind: "app" as const },
+      report: () => {},
+      server: {
+        mcp: new McpServer({ name: "test", version: "0.0.0" }),
+        mode: "connector" as const,
+        pages: new Map(),
+      },
+    };
+    const matterIdsOf = (
+      answer: unknown,
+      key: "finished" | "running"
+    ): (string | null)[] => {
+      if (typeof answer !== "object" || answer === null) return [];
+      const list: unknown = Reflect.get(answer, key);
+      if (!Array.isArray(list)) return [];
+      return list.flatMap((item: unknown) =>
+        typeof item === "object" &&
+        item !== null &&
+        "matter" in item &&
+        (typeof item.matter === "string" || item.matter === null)
+          ? [item.matter]
+          : []
+      );
+    };
+    try {
+      const hiddenView = await tool.run({}, caller);
+      expect(matterIdsOf(hiddenView, "running")).toEqual([
+        "matter_000000000012",
+      ]);
+      expect(matterIdsOf(hiddenView, "finished")).toEqual([
+        "matter_000000000012",
+      ]);
+
+      const revealed = await tool.run({ includeHidden: true }, caller);
+      expect(matterIdsOf(revealed, "running")).toEqual([
+        "matter_000000000011",
+        "matter_000000000012",
+      ]);
+      expect(matterIdsOf(revealed, "finished")).toEqual([
+        "matter_000000000011",
+        "matter_000000000012",
+      ]);
+    } finally {
+      workSpy.mockRestore();
+      peopleSpy.mockRestore();
+    }
+  });
+
+  test("pushNewRequestsIfChanged while memory lock is held suppresses hidden subject, matter party, mailParty and chat draft cards", async () => {
+    const waFake = fakeMessaging([
+      {
+        chat: "15550100001@s.whatsapp.net",
+        members: ["+15550100001"],
+        name: "Northwind",
+      },
+    ]);
+    waFake.add(
+      "15550100001@s.whatsapp.net",
+      chatMessage({
+        at: "2026-12-24T11:00:00.000Z",
+        chat: "15550100001@s.whatsapp.net",
+        id: "w1",
+        sender: "+15550100001",
+        text: "Hi",
+      })
+    );
+    const origKey = waFake.reads.readChatKeyOf;
+    waFake.reads.readChatKeyOf = () => (key: string) =>
+      key === "777@lid" ? "15550100001@s.whatsapp.net" : origKey()(key);
+
+    const basePeople = fakePeople(
+      {
+        "+15550100001": "person:northwind",
+        "northwind@example.com": "person:northwind",
+        "alder@example.com": "person:alder",
+      },
+      {
+        "person:northwind": { name: "Northwind" },
+        "person:alder": { name: "Alder" },
+      }
+    );
+
+    const nowIso = clock().toISOString();
+    const deadlineIso = new Date(clock().getTime() + 2 * DAY).toISOString();
+    appendJsonl(MATTER_LOG, MatterEvent, [
+      {
+        at: nowIso,
+        by: "model",
+        goal: "Matter with Northwind",
+        id: "mev_000000000021",
+        kind: "opened",
+        matterId: "matter_000000000021",
+        origin: "inferred",
+        people: ["person:northwind"],
+        primary: {
+          at: nowIso,
+          channel: "gmail",
+          ref: "msg:gmail|gmail:t21/m21",
+        },
+        projects: [],
+        title: "Northwind errand",
+      },
+    ]);
+
+    await changeLocalChatState(
+      { hiddenInLife: true, person: "person:northwind" },
+      TAP,
+      undefined,
+      (r) => r
+    );
+
+    const pushSpy = spyOn(voiceServerPush, "notifyPhone").mockResolvedValue(
+      true
+    );
+    const lockSpy = spyOn(memoryLock, "isLocked").mockReturnValue(true);
+    const lookSpy = spyOn(checks, "readRequestsForOwner").mockResolvedValue([]);
+    const peopleSpy = await spyPeopleWith(basePeople, (addr) =>
+      addr === "northwind@example.com"
+        ? ["person:northwind"]
+        : addr === "alder@example.com"
+          ? ["person:alder"]
+          : []
+    );
+    const sourcesSpy = spyMessagingSources([
+      { label: "WhatsApp", messaging: waFake.reads, name: "whatsapp" },
+    ]);
+
+    try {
+      // Baseline SEEN so subsequent locked pass pushes genuinely new visible cards.
+      lockSpy.mockReturnValue(false);
+      await pushNewRequestsIfChanged();
+      lockSpy.mockReturnValue(true);
+      pushSpy.mockClear();
+
+      const writeCard = (
+        id: string,
+        extra: Partial<Extract<SubmittedRequestEvent, { kind: "asked" }>>
+      ): void => {
+        appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+          {
+            ask: "Confirm action",
+            asker: "worker",
+            at: nowIso,
+            context: "Context",
+            deadline: deadlineIso,
+            id,
+            kind: "asked",
+            links: [],
+            onSilence: null,
+            options: [
+              { id: "yes", label: "Yes" },
+              { id: "no", label: "No" },
+            ],
+            question: "Go ahead?",
+            recommended: "yes",
+            schemaVersion: OWNER_REQUESTS_VERSION,
+            title: id,
+            ...extra,
+          },
+          {
+            at: nowIso,
+            id,
+            kind: "delivered",
+            schemaVersion: OWNER_REQUESTS_VERSION,
+            verdict: "deliver",
+          },
+        ]);
+      };
+
+      // 1. Hidden subject directly.
+      writeCard("dec_0000000000a1", { subject: "person:northwind" });
+      // 2. Hidden matter onlyParty / linked person (matter itself NOT explicitly hidden).
+      writeCard("dec_0000000000a2", { matter: "matter_000000000021" });
+      // 3. Hidden mail recipient (mailParty).
+      writeCard("dec_0000000000a3", {
+        draft: {
+          channel: "gmail",
+          subject: "Hello",
+          text: "Checking in",
+          to: "northwind@example.com",
+        },
+      });
+      // 4. Hidden WhatsApp chat via unfolded @lid draft.
+      writeCard("dec_0000000000a4", {
+        draft: {
+          channel: "whatsapp",
+          chat: "777@lid",
+          text: "Ping",
+          to: "Northwind",
+        },
+      });
+      // 5. Unrelated visible card -> MUST still push while locked.
+      writeCard("dec_0000000000a5", {
+        draft: {
+          channel: "gmail",
+          subject: "Coffee",
+          text: "See you soon",
+          to: "alder@example.com",
+        },
+      });
+
+      await pushNewRequestsIfChanged();
+      expect(pushSpy).toHaveBeenCalledTimes(1);
+      expect(pushSpy).toHaveBeenCalledWith({
+        kind: "requestForOwner.new",
+        level: "active",
+        pushId: pushIdOf("dec_0000000000a5"),
+      });
+    } finally {
+      sourcesSpy.mockRestore();
+      peopleSpy.mockRestore();
+      lookSpy.mockRestore();
+      lockSpy.mockRestore();
+      pushSpy.mockRestore();
+    }
+  });
+
+  test("readPendingOwnerRequests folds chat keys, resolves opaque 1:1 chats via summary (not raw chat ID) including NSE pushId, and preserves agent access", async () => {
+    const waFake = fakeMessaging([
+      {
+        chat: "15550100088@s.whatsapp.net",
+        members: ["+15550100088"],
+        name: "Cedar",
+      },
+    ]);
+    const origKey = waFake.reads.readChatKeyOf;
+    waFake.reads.readChatKeyOf = () => (key: string) =>
+      key === "555@lid" ? "15550100088@s.whatsapp.net" : origKey()(key);
+
+    const tgFake = fakeMessaging([
+      {
+        chat: "tg_opaque_room_1",
+        isGroup: false,
+        members: ["tg_northwind_handle"],
+        name: "Northwind",
+      },
+      {
+        chat: "tg_northwind_handle",
+        isGroup: true,
+        members: ["tg_alder_handle", "tg_other_handle"],
+        name: "Visible group with colliding chat ID",
+      },
+    ]);
+    tgFake.add(
+      "tg_opaque_room_1",
+      chatMessage({
+        at: "2026-12-24T11:00:00.000Z",
+        chat: "tg_opaque_room_1",
+        id: "tm1",
+        sender: "tg_northwind_handle",
+        text: "Private DM",
+      })
+    );
+    tgFake.add(
+      "tg_northwind_handle",
+      chatMessage({
+        at: "2026-12-24T11:05:00.000Z",
+        chat: "tg_northwind_handle",
+        id: "tm2",
+        sender: "tg_alder_handle",
+        text: "Group update",
+      })
+    );
+
+    const basePeople = fakePeople(
+      {
+        "+15550100088": "person:cedar",
+        tg_northwind_handle: "person:northwind",
+        tg_alder_handle: "person:alder",
+      },
+      {
+        "person:northwind": { name: "Northwind" },
+        "person:cedar": { name: "Cedar" },
+        "person:alder": { name: "Alder" },
+      }
+    );
+
+    await changeLocalChatState(
+      { hiddenInLife: true, person: "person:northwind" },
+      TAP,
+      undefined,
+      (r) => r
+    );
+    await changeLocalChatState(
+      {
+        chats: [{ chat: "chat:whatsapp|555@lid" }],
+        hiddenInLife: true,
+      },
+      TAP
+    );
+
+    const makeCard = (
+      ref: string,
+      pushId: string,
+      draft: { channel: string; chat: string; to: string }
+    ): checks.OpenRequestForOwner => ({
+      about: [],
+      asker: "Life",
+      at: null,
+      cardVersion: "v1",
+      clips: [],
+      confirm: [],
+      context: null,
+      deadline: new Date(clock().getTime() + 2 * DAY).toISOString(),
+      draft: {
+        channel: draft.channel,
+        chat: draft.chat,
+        text: "Draft text",
+        to: draft.to,
+      },
+      goal: null,
+      group: "agent question",
+      isWaitingOnOwner: true,
+      kind: "agent question",
+      lifeLinks: [],
+      likelyPeople: [],
+      links: [],
+      matter: null,
+      notSent: null,
+      onMatters: [],
+      onSilence: null,
+      options: [],
+      pushId,
+      question: "Send?",
+      ref,
+      ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
+      said: null,
+      since: null,
+      subject: null,
+      title: ref,
+    });
+
+    // 1. Folded chat key: stored mark is 555@lid, draft uses folded phone JID.
+    const foldedCard = makeCard("dec_folded_1", "1111111111111111", {
+      channel: "whatsapp",
+      chat: "15550100088@s.whatsapp.net",
+      to: "Cedar",
+    });
+    // 2. Opaque 1:1 Telegram chat ID whose sole member resolves to hidden person:northwind.
+    const opaqueDmCard = makeCard("dec_opaque_dm", "2222222222222222", {
+      channel: "telegram",
+      chat: "tg_opaque_room_1",
+      to: "Northwind",
+    });
+    // 3. Visible group whose raw chat ID happens to equal Northwind's handle (must NOT be mis-resolved as handle).
+    const groupCard = makeCard("dec_group_visible", "3333333333333333", {
+      channel: "telegram",
+      chat: "tg_northwind_handle",
+      to: "Visible group",
+    });
+
+    const peopleSpy = await spyPeopleWith(basePeople);
+    const sourcesSpy = spyMessagingSources([
+      { label: "WhatsApp", messaging: waFake.reads, name: "whatsapp" },
+      { label: "Telegram", messaging: tgFake.reads, name: "telegram" },
+    ]);
+    const lookSpy = spyOn(checks, "ownerRequestsAndKeyNow").mockResolvedValue({
+      generation: 1,
+      key: "test-key",
+      requestsForOwner: [foldedCard, opaqueDmCard, groupCard],
+    });
+
+    try {
+      // Owner full list hides folded chat and opaque 1:1 DM, keeps visible group.
+      const ownerList = await readPendingOwnerRequests(50, { his: true });
+      expect("requestsForOwner" in ownerList).toBe(true);
+      if (!("requestsForOwner" in ownerList)) throw new Error("expected list");
+      expect(ownerList.requestsForOwner.map((c) => c.ref)).toEqual([
+        "dec_group_visible",
+      ]);
+
+      // NSE pushId lookup must also hide both the folded chat card and opaque 1:1 DM card.
+      const nseFolded = await readPendingOwnerRequests(1, {
+        his: true,
+        pushId: "1111111111111111",
+      });
+      expect(
+        "requestsForOwner" in nseFolded && nseFolded.requestsForOwner
+      ).toEqual([]);
+
+      const nseOpaque = await readPendingOwnerRequests(1, {
+        his: true,
+        pushId: "2222222222222222",
+      });
+      expect(
+        "requestsForOwner" in nseOpaque && nseOpaque.requestsForOwner
+      ).toEqual([]);
+
+      const nseVisible = await readPendingOwnerRequests(1, {
+        his: true,
+        pushId: "3333333333333333",
+      });
+      expect(
+        "requestsForOwner" in nseVisible
+          ? nseVisible.requestsForOwner.map((c) => c.ref)
+          : []
+      ).toEqual(["dec_group_visible"]);
+
+      // Agent access (his: false) sees all cards untouched.
+      const agentList = await readPendingOwnerRequests(50, { his: false });
+      expect("requestsForOwner" in agentList).toBe(true);
+      if (!("requestsForOwner" in agentList)) throw new Error("expected list");
+      expect(agentList.requestsForOwner.map((c) => c.ref)).toEqual([
+        "dec_folded_1",
+        "dec_opaque_dm",
+        "dec_group_visible",
+      ]);
+    } finally {
+      lookSpy.mockRestore();
+      sourcesSpy.mockRestore();
+      peopleSpy.mockRestore();
+    }
+  });
+
+  test("chat-page membersOf still excludes independently hidden chats when opening a hidden person directly unless includeHidden is set", async () => {
+    const waFake = fakeMessaging([
+      { chat: "wa_secret", members: ["+15550100001"], name: "Northwind" },
+    ]);
+    waFake.add(
+      "wa_secret",
+      chatMessage({
+        at: "2026-12-24T11:50:00.000Z",
+        chat: "wa_secret",
+        id: "w1",
+        sender: "+15550100001",
+        text: "Independently hidden WhatsApp chat",
+      })
+    );
+    const tgFake = fakeMessaging([
+      {
+        chat: "tg_normal",
+        members: ["tg_northwind_handle"],
+        name: "Northwind",
+      },
+    ]);
+    tgFake.add(
+      "tg_normal",
+      chatMessage({
+        at: "2026-12-24T11:55:00.000Z",
+        chat: "tg_normal",
+        id: "t1",
+        sender: "tg_northwind_handle",
+        text: "Telegram chat only hidden via person",
+      })
+    );
+
+    const people = fakePeople(
+      {
+        "+15550100001": "person:northwind",
+        tg_northwind_handle: "person:northwind",
+      },
+      { "person:northwind": { name: "Northwind" } }
+    );
+    const deps = makeDeps(
+      [
+        makeSource("whatsapp", "WhatsApp", waFake),
+        makeSource("telegram", "Telegram", tgFake),
+      ],
+      people
+    );
+    const page = chatPageReader(chatFoldReader(deps), () => []);
+
+    await changeLocalChatState(
+      { hiddenInLife: true, person: "person:northwind" },
+      TAP,
+      undefined,
+      (ref) => ref
+    );
+    await changeLocalChatState(
+      { chats: [{ chat: "chat:whatsapp|wa_secret" }], hiddenInLife: true },
+      TAP
+    );
+
+    // Direct open of hidden person without includeHidden: independently hidden WA chat stays excluded.
+    const opened = await page({ person: "person:northwind" }, true);
+    expect(opened.messages.map((m) => m.id)).toEqual(["msg:telegram|t1"]);
+    expect(
+      "merged" in opened.chat ? opened.chat.merged.map((m) => m.ref) : []
+    ).toEqual(["chat:telegram|tg_normal"]);
+
+    // With includeHidden: true, independently hidden WA chat is also shown.
+    const revealed = await page(
+      { includeHidden: true, person: "person:northwind" },
+      true
+    );
+    expect(revealed.messages.map((m) => m.id)).toEqual([
+      "msg:telegram|t1",
+      "msg:whatsapp|w1",
     ]);
   });
 });

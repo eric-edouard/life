@@ -26,7 +26,6 @@ import { matterRowsNowOf, readMatterRowsNow } from "../../matters/matter-rows";
 import { readMatterTalk } from "../../matters/matter-talk-read";
 import {
   hasAnyHidden,
-  isMatterHidden,
   readHiddenSubjectsNow,
 } from "../../messaging/hidden-in-life";
 import {
@@ -89,16 +88,20 @@ export const MATTER_TOOLS = [
     run: async ({ ifNot, includeHidden, ...q }, { can, reader }) => {
       const answer = await readMatterRowsNow(q, readActiveAgentOf());
       if (can.isHisRead && includeHidden !== true) {
-        const { hidden, people, stamp } = await readHiddenSubjectsNow();
-        if (hasAnyHidden(hidden)) {
+        const visibility = await readHiddenSubjectsNow();
+        if (hasAnyHidden(visibility.hidden)) {
           const filtered = {
             ...answer,
             matters: answer.matters.filter(
-              (m) => !isMatterHidden(hidden, people.canon, m)
+              (m) => !visibility.isMatterHidden(m)
             ),
           };
           const version = answerVersionOf(
-            JSON.stringify([filtered.matters, filtered.nextBefore, stamp])
+            JSON.stringify([
+              filtered.matters,
+              filtered.nextBefore,
+              visibility.stamp,
+            ])
           );
           if (version === ifNot) {
             return unchangedOf(ifNot);

@@ -1,15 +1,27 @@
 import { clock } from "../../core/clock";
+import { SourceName } from "../../core/source-name";
 import type { Party } from "../../memory/identity/party";
-import { readMatterById } from "../../memory/matters/matter-index-reads";
-import { readPeople } from "../../memory/people/read-people";
 import {
+  readMatterById,
+  readMergedInto,
+  readUnmergedMatters,
+} from "../../memory/matters/matter-index-reads";
+import { readPeople } from "../../memory/people/read-people";
+import type {
+  HiddenSubjects,
+  MatterLinkContext,
+  RequestVisibilityTarget,
+} from "../../memory/reads/hidden-visibility";
+import {
+  affectedMatterIdsOf,
+  foldChatRef,
+  foldStoredChatRef,
   hasAnyHidden,
   hiddenSubjectsOf,
   isRequestHidden,
-  type HiddenSubjects,
-  type RequestVisibilityTarget,
+  personOfChatKey,
 } from "../../memory/reads/hidden-visibility";
-import { chatRefOf } from "../../memory/refs/refs";
+import { idPartsOfSource } from "../../memory/units/sources";
 import {
   chatOf,
   messagingNow,
@@ -18,19 +30,28 @@ import {
 } from "./chat-marks";
 
 export {
+  affectedMatterIdsOf,
   type CanonOf,
+  foldChatKey,
+  foldChatRef,
+  foldStoredChatRef,
   hasAnyHidden,
   type HiddenSubjects,
+  type HiddenVisibilityNow,
   hiddenStampOf,
   hiddenSubjectsOf,
   isChatHidden,
   isGroupSenderHidden,
   isMatterHidden,
+  isMatterIdHiddenOf,
   isPersonHidden,
   isRefHidden,
   isRequestHidden,
+  isStoredMatterLinkedToHidden,
+  type MatterLinkContext,
   type MatterVisibilityTarget,
   NO_HIDDEN,
+  personOfChatKey,
   readHiddenSubjectsNow,
   type RequestVisibilityResolvers,
   type RequestVisibilityTarget,
@@ -38,6 +59,8 @@ export {
 
 /** One hidden item listed inside Settings → Privacy → Hidden. */
 export interface HiddenInLifeSummary {
+  /** Raw IDs of non-explicit matters linked to hidden people or hidden chats (separate from explicit `matters`). */
+  readonly affectedMatters: string[];
   readonly chats: {
     readonly isGroup: boolean;
     readonly name: string;
@@ -67,26 +90,63 @@ export interface HiddenInLifeSummary {
  */
 export async function readHiddenInLifeSummary(
   openRequests: readonly RequestVisibilityTarget[] = [],
-  now = clock()
+  now = clock(),
+  messaging = messagingNow
 ): Promise<HiddenInLifeSummary> {
-  const marks = readChatMarks(now);
+  const marks = readChatMarks(now, messaging);
   const rawHidden = hiddenSubjectsOf(marks);
   if (!hasAnyHidden(rawHidden)) {
-    return { chats: [], matters: [], people: [] };
+    return { affectedMatters: [], chats: [], matters: [], people: [] };
   }
   const people = await readPeople();
-  const hidden = hiddenSubjectsOf(marks, people.canon);
-  const messagingOf = readOnceEach(messagingNow);
+  const messagingOf = readOnceEach(messaging);
+  const foldChat = (ref: string) => foldStoredChatRef(messagingOf, ref);
+  const hidden = hiddenSubjectsOf(marks, people.canon, foldChat);
+  const mergedInto = readMergedInto();
+  const unmerged =
+    hidden.people.size > 0 || hidden.chats.size > 0
+      ? readUnmergedMatters()
+      : [];
+  const matterCtx: MatterLinkContext = {
+    canon: people.canon,
+    messagingOf,
+    now,
+    resolve: people.resolve,
+  };
+  const affectedMatters = [
+    ...affectedMatterIdsOf(hidden, unmerged, matterCtx),
+  ].toSorted((a, b) => a.localeCompare(b));
 
-  const chatRefOfDraft = (channel: string, chat: string) => {
-    const m = messagingOf(channel);
-    return chatRefOf(channel, m !== undefined ? m.readChatKeyOf()(chat) : chat);
+  const baseResolvers = {
+    chatRefOfDraft: (channel: string, chat: string) =>
+      foldChatRef(messagingOf, channel, chat),
+    chatRefOfMessage: (source: SourceName, id: string) => {
+      const chat =
+        idPartsOfSource(source, id)?.chat ??
+        messagingOf(source)?.chatOfMessage?.(id);
+      return chat !== undefined && chat !== ""
+        ? foldChatRef(messagingOf, source, chat)
+        : null;
+    },
+    foldChatRef: foldChat,
+    mergedInto,
+    personOfDraft: (channel: string, chat: string) =>
+      personOfChatKey(channel, chat, people, messagingOf, now),
+    resolveMailAddress: (channel: string, address: string) => {
+      const parsed = SourceName.safeParse(channel);
+      return parsed.success ? people.resolve(address, parsed.data) : null;
+    },
   };
 
-  const countFor = (sub: HiddenSubjects) =>
-    openRequests.filter((r) =>
-      isRequestHidden(sub, people.canon, r, { chatRefOfDraft })
+  const countFor = (sub: HiddenSubjects) => {
+    const subAffected = affectedMatterIdsOf(sub, unmerged, matterCtx);
+    return openRequests.filter((r) =>
+      isRequestHidden(sub, people.canon, r, {
+        ...baseResolvers,
+        affectedMatters: subAffected,
+      })
     ).length;
+  };
 
   const hiddenPeople = [...hidden.people]
     .map((ref) => {
@@ -163,6 +223,7 @@ export async function readHiddenInLifeSummary(
     .toSorted((a, b) => a.name.localeCompare(b.name));
 
   return {
+    affectedMatters,
     chats: hiddenChats,
     matters: hiddenMatters,
     people: hiddenPeople,

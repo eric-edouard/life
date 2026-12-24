@@ -849,15 +849,22 @@ const membersOf = (
     return [memberOf(fold, request.chat)];
   }
   const canon = fold.people.canon ?? ((ref: string) => ref);
-  const personHidden = isPersonHidden(hidden, canon, request.person);
+  const target =
+    request.person !== undefined &&
+    request.person !== null &&
+    request.person !== ""
+      ? canon(request.person)
+      : null;
   return [...fold.entries.values()]
     .filter((e) => {
-      if (personOfChat(e, fold.people) !== request.person) {
-        return false;
-      }
-      // Keep independently hidden chats out of a visible person's merged view; if the whole person was opened directly
-      // from Hidden settings, still exclude independently hidden chats unless `includeHidden` is set.
-      return personHidden || !hidden.chats.has(e.ref);
+      const p = personOfChat(e, fold.people);
+      // Always exclude independently hidden member chats unless `includeHidden` cleared `hidden` to `NO_HIDDEN`.
+      return (
+        p !== null &&
+        target !== null &&
+        canon(p) === target &&
+        !hidden.chats.has(e.ref)
+      );
     })
     .sort((a, b) => byInstant(b.summary.last.at, a.summary.last.at))
     .map((e) => memberOf(fold, e.ref));

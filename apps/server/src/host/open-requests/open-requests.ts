@@ -35,10 +35,9 @@ import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submi
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import {
   hasAnyHidden,
-  isRequestHidden,
   readHiddenSubjectsNow,
 } from "../../memory/reads/hidden-visibility";
-import { askDeepLinkOf, chatRefOf } from "../../memory/refs/refs";
+import { askDeepLinkOf } from "../../memory/refs/refs";
 import { readEventZone, zoneNow } from "../../memory/time/zone-store";
 import { readMessageById } from "../../memory/units/message-by-id";
 import { readFiles, showFiles } from "../../memory/units/read-files";
@@ -257,17 +256,10 @@ export async function readPendingOwnerRequests(
   );
   let hiddenStamp = "";
   if (o.his === true && o.includeHidden !== true) {
-    const { hidden, people, personOfHandle, stamp } =
-      await readHiddenSubjectsNow();
-    hiddenStamp = stamp;
-    if (hasAnyHidden(hidden)) {
-      shown = shown.filter(
-        (c) =>
-          !isRequestHidden(hidden, people.canon, c, {
-            chatRefOfDraft: (channel, chat) => chatRefOf(channel, chat),
-            personOfDraft: (channel, chat) => personOfHandle(channel, chat),
-          })
-      );
+    const visibility = await readHiddenSubjectsNow(now);
+    hiddenStamp = visibility.stamp;
+    if (hasAnyHidden(visibility.hidden)) {
+      shown = shown.filter((c) => !visibility.isRequestHidden(c));
     }
   }
   const from = o.after ? shown.findIndex((c) => c.ref === o.after) + 1 : 0;
