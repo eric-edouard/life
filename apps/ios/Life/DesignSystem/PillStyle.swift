@@ -31,7 +31,8 @@ struct PillStyle: ButtonStyle {
             configuration.label.multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 // A long label stops at 3 lines, so the answer bar stays bounded (compact pills hold one).
                 .accessibleLineLimit(size == .compact || size == .tile ? 1 : 3)
-                .opacity(isCentred ? 0 : 1)
+                // Not 0: VoiceOver skips what is fully clear, and the button would lose its name.
+                .opacity(isCentred ? 0.001 : 1)
         }
         .overlay { if isCentred { Spinner() } }
         .font(size == .tile ? .heading : .bodyStrong)

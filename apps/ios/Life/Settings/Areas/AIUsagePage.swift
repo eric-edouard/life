@@ -98,14 +98,12 @@ struct AIUsagePage: View {
                 id: AID.settingsRow(SettingsMap.agentAI)
             ) { door.openSettings(.ai(.agents)) }
             let limit = view.setting(SettingsMap.spendingLimit)
-            if view.isSpendingCounted(spending) != false || limit?.isChanged == true {
-                SettingsRowButton(
-                    title: limit?.label ?? "Spending limit",
-                    detail: SpendingLimits.words(
-                        spent: spending?.month?.amount, limit: limit.flatMap { $0.isUnavailable ? nil : $0.value }),
-                    id: AID.settingsRow(SettingsMap.spendingLimit)
-                ) { door.openSettings(.ai(.spendingLimit)) }
-            }
+            SettingsRowButton(
+                title: limit?.label ?? "Spending limit",
+                detail: SpendingLimits.words(
+                    spent: spending?.month?.amount, limit: limit.flatMap { $0.isUnavailable ? nil : $0.value }),
+                id: AID.settingsRow(SettingsMap.spendingLimit)
+            ) { door.openSettings(.ai(.spendingLimit)) }
             NamedPlaceRow(area: .aiUsage)
         }
     }

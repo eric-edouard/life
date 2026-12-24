@@ -433,6 +433,14 @@ public enum Metrics {
         public static let quoteRule: CGFloat = 3
         public static let loginPlates: CGFloat = 260
         public static let loginPlateLine: CGFloat = 9
+        /// Redesigned Settings pages: AI account tile, to-do choice mark, goal number column, connection/backup/pair drawings.
+        public static let accountLogo: CGFloat = 48
+        public static let accountLogoRadius: CGFloat = 14
+        public static let todoChoiceMark: CGFloat = 44
+        public static let todoChoiceTop: CGFloat = 26
+        public static let goalNumber: CGFloat = 24
+        public static let connectionPicture: CGFloat = 124
+        public static let pairPicture: CGFloat = 150
     }
 
     /// The Home Screen widget's.

@@ -213,6 +213,8 @@ struct SettingsAlertCard: View {
     /// His way out is on its way.
     @State private var isLeaving = false
     @State private var failure: String?
+    /// The toasts were told this card says it.
+    @State private var isSaying = false
 
     var body: some View {
         let window = alert.windowWaiting(in: settings.value)
@@ -238,8 +240,16 @@ struct SettingsAlertCard: View {
             answers(words, isOpen: window != nil)
         }
         .settingsCard("Needs you", id: AID.settingsAlert)
-        .onAppear { if alert.isOutOfReach { toasts.outOfReachCard(isShown: true) } }
-        .onDisappear { if alert.isOutOfReach { toasts.outOfReachCard(isShown: false) } }
+        // Only while it is in sight: scrolled away, the toast says it again.
+        .onScrollVisibilityChange(threshold: 0.5) { say(inSight: $0) }
+        .onDisappear { say(inSight: false) }
+    }
+
+    private func say(inSight: Bool) {
+        let says = inSight && alert.isOutOfReach
+        guard says != isSaying else { return }
+        isSaying = says
+        toasts.outOfReachCard(isShown: says)
     }
 
     private func answers(_ words: SettingsAlert.Words, isOpen: Bool) -> some View {

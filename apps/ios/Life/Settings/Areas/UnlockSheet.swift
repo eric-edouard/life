@@ -28,8 +28,7 @@ struct UnlockSheet: View {
         VStack(spacing: Metrics.Spacing.l) { content(picked ?? first(state), state) }
             .motion(Motion.standard, value: picked)
             .sheetScroll { SheetHeader(close: close) }
-            // Its last control sits as close to the edge as drawn: the home indicator's room is already under it.
-            .fittedSheet(countsBottom: false)
+            .fittedSheet()
             .task { await life.refreshSettings() }
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active { password = "" }
@@ -219,6 +218,10 @@ struct UnlockSheet: View {
             switch await life.unlock.save(typed, turnOn: turnOn) {
             case .kept: picked = .saved
             case .cancelled: picked = back
+            case .faceLocked:
+                (failure, picked) = (
+                    "Face ID is locked. Lock your iPhone and enter your passcode, then try again.", .setup
+                )
             case .refused(let why): (failure, picked) = (why, .setup)
             case .notKept: (failure, picked) = ("This iPhone couldn’t keep it. Try again.", .setup)
             }

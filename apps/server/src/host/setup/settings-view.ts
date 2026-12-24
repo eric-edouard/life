@@ -43,6 +43,7 @@ import {
   connectorOrigin,
 } from "../connector/connector-http";
 import { readPairingCodeEnds, readPairedApps } from "../connector/oauth-store";
+import { readHostComputerOnMac } from "../platform/computer-mac";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { readHostPower } from "../platform/never-sleep";
 import { readUnlock } from "../platform/unlock-mac";
@@ -75,8 +76,13 @@ const cachedOpenRouterProbe = makeDisplayProbeCache<
 >();
 const cachedHostPowerProbe =
   makeDisplayProbeCache<Awaited<ReturnType<typeof readHostPower>>>();
+const cachedHostComputerProbe =
+  makeDisplayProbeCache<Awaited<ReturnType<typeof readHostComputerOnMac>>>();
 
 const readDefaultHost = async (windows: boolean, scopeKey: string) => ({
+  hostComputer: windows
+    ? { shape: "laptop" as const }
+    : await cachedHostComputerProbe(scopeKey, () => readHostComputerOnMac()),
   hostPower: await cachedHostPowerProbe(scopeKey, () =>
     readHostPower(hostPlatformFor(windows).power)
   ),

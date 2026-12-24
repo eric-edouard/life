@@ -1,5 +1,19 @@
+import LifeReadState
 import LifeUI
+import LifeWire
 import SwiftUI
+
+/// Which computer shape is drawn wherever a laptop stands (`LaptopPicture`, `GraphicsContext.laptop`).
+enum ComputerShape: Equatable, Sendable {
+    case laptop
+    case mini(hasScreen: Bool)
+}
+
+extension SettingsView.HostComputer {
+    var computerShape: ComputerShape {
+        shape == .mini ? .mini(hasScreen: hasScreen != false) : .laptop
+    }
+}
 
 /// How the drawn lock screen stands through an unlock (Unlock from iPhone, the drawing's `ulPic`).
 struct LockFace: Equatable {
@@ -19,6 +33,9 @@ struct LaptopPicture: View {
 
     var screen = Screen.life
     var lock = LockFace()
+    /// Nil reads the paired computer's shape from `SettingsView` (defaulting to `.laptop`).
+    var shape: ComputerShape?
+    @Environment(ReadStore<SettingsView>.self) private var settings: ReadStore<SettingsView>?
 
     static let box = CGSize(width: 200, height: 132)
     /// Its screen in `box`, where a real one is drawn (`ComputerStill`).
@@ -26,43 +43,93 @@ struct LaptopPicture: View {
     static let glassRadius = 5.0
     private static let dots = [0.35, 0.9, 0.6, 1, 0.5]
 
+    static func glass(for shape: ComputerShape) -> CGRect? {
+        switch shape {
+        case .laptop: glass
+        case .mini(hasScreen: true): CGRect(x: 15, y: 7, width: 170, height: 98)
+        case .mini(hasScreen: false): nil
+        }
+    }
+
+    private var resolvedShape: ComputerShape {
+        shape ?? settings?.value?.hostComputer?.computerShape ?? .laptop
+    }
+
     var body: some View {
+        let current = resolvedShape
         Canvas { context, size in
             context.scaleBy(x: size.width / Self.box.width, y: size.height / Self.box.height)
-            func fill(_ rect: CGRect, _ radius: Double, _ color: Color) {
-                context.fill(
-                    Path(roundedRect: rect, cornerRadius: radius, style: .continuous), with: .color(color))
+            switch current {
+            case .laptop: drawLaptop(in: context)
+            case .mini(hasScreen: true): drawMiniWithScreen(in: context)
+            case .mini(hasScreen: false): drawMiniAlone(in: context)
             }
-            fill(CGRect(x: 18, y: 0, width: 164, height: 112), 11, Palette.frame)
-            fill(Self.glass, Self.glassRadius, screen == .dark ? .black : Palette.paper)
-            if screen == .memory {
-                for index in 0..<84 {
-                    let center = CGPoint(
-                        x: 36 + Double(index % 14) * 9.85, y: 20 + Double(index / 14) * 14.5)
-                    context.fill(
-                        Path(ellipseIn: CGRect(x: center.x - 2.7, y: center.y - 2.7, width: 5.4, height: 5.4)),
-                        with: .color(Palette.fg.opacity(Self.dots[index * 7 % 5])))
-                }
-            }
-            let base = UnevenRoundedRectangle(
-                topLeadingRadius: 4, bottomLeadingRadius: 14, bottomTrailingRadius: 14, topTrailingRadius: 4)
-            context.fill(
-                base.path(in: CGRect(x: 0, y: 114, width: 200, height: 16)), with: .color(Palette.line))
         }
         .aspectRatio(Self.box, contentMode: .fit)
         .overlay {
-            GeometryReader { space in
-                if screen == .life {
-                    Glyph(.life, size: space.size.width * 0.24).foregroundStyle(Palette.fg)
-                        .position(x: space.size.width / 2, y: space.size.height * 0.425)
-                } else if screen == .locked || screen == .desktop {
-                    LockGlass(face: screen == .desktop ? LockFace(isOpen: true) : lock)
-                        .frame(width: Self.box.width, height: Self.box.height)
-                        .scaleEffect(space.size.width / Self.box.width, anchor: .topLeading)
+            if let glassRect = Self.glass(for: current) {
+                GeometryReader { space in
+                    if screen == .life {
+                        Glyph(.life, size: space.size.width * 0.24).foregroundStyle(Palette.fg)
+                            .position(x: space.size.width / 2, y: space.size.height * 0.425)
+                    } else if screen == .locked || screen == .desktop {
+                        LockGlass(face: screen == .desktop ? LockFace(isOpen: true) : lock, glass: glassRect)
+                            .frame(width: Self.box.width, height: Self.box.height)
+                            .scaleEffect(space.size.width / Self.box.width, anchor: .topLeading)
+                    }
                 }
             }
         }
         .accessibilityHidden(true)
+    }
+
+    private func fill(_ context: GraphicsContext, _ rect: CGRect, _ radius: Double, _ color: Color) {
+        context.fill(Path(roundedRect: rect, cornerRadius: radius, style: .continuous), with: .color(color))
+    }
+
+    private func drawMemoryDots(in context: GraphicsContext) {
+        guard screen == .memory else { return }
+        for index in 0..<84 {
+            let center = CGPoint(x: 36 + Double(index % 14) * 9.85, y: 20 + Double(index / 14) * 14.5)
+            context.fill(
+                Path(ellipseIn: CGRect(x: center.x - 2.7, y: center.y - 2.7, width: 5.4, height: 5.4)),
+                with: .color(Palette.fg.opacity(Self.dots[index * 7 % 5])))
+        }
+    }
+
+    private func drawLaptop(in context: GraphicsContext) {
+        fill(context, CGRect(x: 18, y: 0, width: 164, height: 112), 11, Palette.frame)
+        fill(context, Self.glass, Self.glassRadius, screen == .dark ? .black : Palette.paper)
+        drawMemoryDots(in: context)
+        let base = UnevenRoundedRectangle(
+            topLeadingRadius: 4, bottomLeadingRadius: 14, bottomTrailingRadius: 14, topTrailingRadius: 4)
+        context.fill(base.path(in: CGRect(x: 0, y: 114, width: 200, height: 16)), with: .color(Palette.line))
+    }
+
+    private func drawMiniWithScreen(in context: GraphicsContext) {
+        fill(context, CGRect(x: 86, y: 104, width: 28, height: 22), 0, Palette.line)
+        fill(context, CGRect(x: 62, y: 124, width: 76, height: 6), 3, Palette.line)
+        fill(context, CGRect(x: 8, y: 0, width: 184, height: 112), 10, Palette.frame)
+        fill(context, CGRect(x: 15, y: 7, width: 170, height: 98), 4.5, screen == .dark ? .black : Palette.paper)
+        drawMemoryDots(in: context)
+        // Cutout separates the mini cleanly from the screen's corner.
+        fill(context, CGRect(x: 139, y: 101, width: 60, height: 31), 10, Palette.bg)
+        fill(context, CGRect(x: 142, y: 104, width: 54, height: 26), 7.27, Palette.faint)
+        fill(context, CGRect(x: 151.35, y: 118.56, width: 5.19, height: 2.49), 1.25, Palette.line)
+        fill(context, CGRect(x: 159.65, y: 118.56, width: 5.19, height: 2.49), 1.25, Palette.line)
+        context.fill(
+            Path(ellipseIn: CGRect(x: 183.85, y: 118.04, width: 3.53, height: 3.53)),
+            with: .color(screen == .dark ? Palette.muted : Palette.fg))
+    }
+
+    private func drawMiniAlone(in context: GraphicsContext) {
+        fill(context, CGRect(x: 16, y: 104, width: 168, height: 5), 2.5, Palette.line)
+        fill(context, CGRect(x: 26, y: 32, width: 148, height: 72), 19.92, Palette.faint)
+        fill(context, CGRect(x: 51.62, y: 72.32, width: 14.23, height: 6.83), 3.42, Palette.line)
+        fill(context, CGRect(x: 74.38, y: 72.32, width: 14.23, height: 6.83), 3.42, Palette.line)
+        context.fill(
+            Path(ellipseIn: CGRect(x: 140.7, y: 70.9, width: 9.68, height: 9.68)),
+            with: .color(screen == .dark ? Palette.muted : Palette.fg))
     }
 }
 
@@ -70,6 +137,7 @@ struct LaptopPicture: View {
 /// computer's own answer opens it.
 private struct LockGlass: View {
     let face: LockFace
+    let glass: CGRect
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -80,7 +148,7 @@ private struct LockGlass: View {
                         startPoint: .topLeading, endPoint: .bottomTrailing)
                 )
                 .opacity(face.isOpen ? 1 : face.isDimmed ? 0.12 : 0.35)
-                .place(LaptopPicture.glass)
+                .place(glass)
             lock.opacity(face.isOpen ? 0 : face.isDimmed ? 0.4 : 1)
             if face.isTyped && !face.isOpen { typed }
         }

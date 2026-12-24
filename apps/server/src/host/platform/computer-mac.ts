@@ -1,14 +1,32 @@
 import { statfsSync } from "node:fs";
 import { release, totalmem } from "node:os";
 
+import { z } from "zod";
+
 import { HOME } from "../../core/platform";
 import { exec } from "../../core/proc";
 import {
   canRecognize,
   freeSpaceOf,
+  hostComputerOf,
   isCapable,
   macComputerOf,
 } from "./computer-facts";
+
+const HardwareSchema = z.object({
+  SPDisplaysDataType: z
+    .array(z.object({ spdisplays_ndrvs: z.array(z.unknown()).optional() }))
+    .optional(),
+  SPHardwareDataType: z
+    .array(
+      z.object({
+        chip_type: z.string().optional(),
+        machine_name: z.string().optional(),
+        physical_memory: z.string().optional(),
+      })
+    )
+    .optional(),
+});
 
 const factsHere = () => ({
   chip: process.arch === "arm64" ? "Apple" : "",
@@ -24,11 +42,39 @@ export const readComputerOnMac = async () => {
     "SPHardwareDataType",
     "-json",
   ]);
-  let facts = {};
+  let facts: {
+    chip_type?: string;
+    machine_name?: string;
+    physical_memory?: string;
+  } = {};
   try {
-    facts = JSON.parse(machine.stdout).SPHardwareDataType?.[0] ?? {};
+    const parsed = HardwareSchema.safeParse(JSON.parse(machine.stdout));
+    if (parsed.success) {
+      facts = parsed.data.SPHardwareDataType?.[0] ?? {};
+    }
   } catch {
     // An unavailable system profiler leaves the optional machine fields empty.
   }
   return macComputerOf(facts, isCapableHere(), freeSpaceOf(bavail * bsize));
+};
+
+export const readHostComputerOnMac = async () => {
+  const out = await exec([
+    "/usr/sbin/system_profiler",
+    "SPHardwareDataType",
+    "SPDisplaysDataType",
+    "-json",
+  ]);
+  try {
+    const parsed = HardwareSchema.safeParse(JSON.parse(out.stdout));
+    if (parsed.success) {
+      return hostComputerOf(
+        parsed.data.SPHardwareDataType?.[0] ?? {},
+        parsed.data.SPDisplaysDataType
+      );
+    }
+  } catch {
+    // Fall back to laptop when system_profiler cannot be read.
+  }
+  return { shape: "laptop" as const };
 };

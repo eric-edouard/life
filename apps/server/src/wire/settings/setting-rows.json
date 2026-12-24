@@ -1178,14 +1178,14 @@
   },
   {
     "key": "agentService.requestedWorkSince",
-    "label": "Only what I ask for",
+    "label": "Start only when I ask",
     "section": "agents",
     "kept": {
       "since": true
     },
     "rules": ["disable"],
     "info": {
-      "title": "Only what I ask for",
+      "title": "Start only when I ask",
       "what": "Life works on new requests, your answers and their follow-ups.",
       "effect": "Turning this off lets agents act on new events and upcoming deadlines, including those on existing matters. Past events stay in your history.",
       "default": "Off. Agents can work on matters they discover."

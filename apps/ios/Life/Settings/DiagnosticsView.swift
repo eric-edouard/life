@@ -66,7 +66,7 @@ struct DiagnosticsView: View {
     }
 
     private static func pendantMark(_ capture: CaptureStore) -> StateMark {
-        let isConnected = if case .ready = capture.shown.connection { true } else { false }
+        let isConnected = isPendantConnected(capture)
         let liveOmi = isConnected && capture.shown.deviceKind == .omi && capture.shown.isOmiLive
         let resting = capture.guidanceKind == .omi && capture.shown.completedBatchAt != nil
         return StateMark(
@@ -106,7 +106,11 @@ struct DiagnosticsView: View {
         guard capture.hasKnownPendant else { return nil }
         // Its audio stops short of the computer while the pendant server doesn't answer.
         if sync.link.mark.glyph == .flag { return .down }
-        return if case .ready = capture.shown.connection { .up } else { .resting }
+        return isPendantConnected(capture) ? .up : .resting
+    }
+
+    static func isPendantConnected(_ capture: CaptureStore) -> Bool {
+        if case .ready = capture.shown.connection { true } else { false }
     }
 
     /// Whole only once a read got an answer; until then neither whole nor broken.
@@ -122,6 +126,7 @@ struct DiagnosticsView: View {
             readings: rows,
             isAllWell: Self.summary(life: life, sync: sync, capture: capture) == "Everything works",
             computer: Self.computerLink(life), pendant: Self.pendantLink(capture, sync),
+            isPendantConnected: Self.isPendantConnected(capture),
             version: version, isChecking: isChecking, isCopied: copied, run: checkAll
         ) {
             UIPasteboard.general.string =

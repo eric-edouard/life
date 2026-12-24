@@ -317,10 +317,12 @@ struct AIResetSheet: View {
     }
 }
 
-/// Every account Life can tell of, and the sign-ins only his computer takes.
+/// Every account Life can tell of, with real brand marks, usage bars and the sign-ins only his computer takes.
 struct AIAccountsSheet: View {
     let close: () -> Void
     @State private var spending: ModelSpending?
+    @State private var openingStepId: String?
+    @State private var failure: String?
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
@@ -332,39 +334,92 @@ struct AIAccountsSheet: View {
 
     var body: some View {
         let view = settings.value
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+        let shares =
+            view?.aiOverview.map { AccountShare.all($0, spending: spending, choices: life.agentChoices) } ?? []
+        let addSteps = computerAddSteps(in: view)
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if let overview = view?.aiOverview {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                    ForEach(AccountShare.all(overview, spending: spending, choices: life.agentChoices)) { share in
-                        SettingsRowButton(title: share.name, detail: detail(share)) {
-                            door.open(.aiSheet(.account(share.id)))
-                        }
-                    }
+                Text(shares.isEmpty ? "No accounts" : shares.count == 1 ? "1 account" : "\(shares.count) accounts")
+                    .font(.titleLight).foregroundStyle(Palette.muted)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    ForEach(shares) { share in accountRow(share, in: overview) }
                 }
             } else {
                 Text("Unknown").font(.titleLight).foregroundStyle(Palette.muted)
             }
-            if let view, let words = view.macStepWords {
-                let steps = view.macSteps(in: "ai") + view.macSteps(in: "agents")
-                if !steps.isEmpty { MacStepRows(steps: steps, words: words) }
+            if addSteps.isEmpty {
+                Text("Sign in to more accounts on your computer.").font(.line).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(spacing: Metrics.Spacing.s) {
+                    ForEach(addSteps) { step in
+                        let label =
+                            addSteps.count == 1 ? "Add one on your computer" : "Open \(step.label) on your computer"
+                        Button(label) {
+                            Task {
+                                (openingStepId, failure) = (step.id, nil)
+                                failure = await life.openMacSetupStep(step.id)
+                                openingStepId = nil
+                            }
+                        }
+                        .buttonStyle(.pill(.quiet, isBusy: openingStepId == step.id))
+                        .disabled(openingStepId != nil || life.isOutOfReach)
+                    }
+                }
             }
-            Text("Sign in to more accounts on your computer.").font(.line).foregroundStyle(Palette.muted)
-                .fixedSize(horizontal: false, vertical: true)
+            SettingsFailure(text: failure)
         }
         .sheetScroll { SheetHeader(title: "AI accounts", close: close) }
         .fittedSheet()
         .task { if let read = await life.readSpending() { spending = read } }
     }
 
+    private func accountRow(_ share: AccountShare, in overview: AIAccountsOverview) -> some View {
+        let product = overview.product(ofAccount: share.id, named: share.name)
+        return Button {
+            door.open(.aiSheet(.account(share.id)))
+        } label: {
+            HStack(alignment: .top, spacing: Metrics.Spacing.content) {
+                ProductTile(product: product, name: share.name, size: Metrics.Settings.accountLogo)
+                    .padding(.top, Metrics.Spacing.xs)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    HStack(spacing: Metrics.Spacing.m) {
+                        SettingsRowWords(title: share.name, detail: detail(share), isFlagged: false)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if share.needsAccess {
+                            Text("Allow").font(.lineStrong).foregroundStyle(Palette.fg)
+                                .padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.s)
+                                .pillFill(Palette.tint)
+                        } else {
+                            RowValue()
+                        }
+                    }
+                    .frame(minHeight: Metrics.Settings.row)
+                    if share.left != nil {
+                        UsageBar(
+                            left: share.left, color: Palette.fg, height: Metrics.Settings.usageWindowBar,
+                            pace: share.pace(now: .now))
+                    }
+                }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+    }
+
+    private func computerAddSteps(in view: SettingsView?) -> [MacStep] {
+        guard let view else { return [] }
+        return (view.macSteps(in: "agents") + view.macSteps(in: "ai")).filter(\.canOpen)
+    }
+
     private func detail(_ share: AccountShare) -> String {
         let figure = share.figure
+        if share.needsAccess { return "Limit not known yet" }
         let left =
-            share.needsAccess
-            ? "Permission needed"
-            : figure.isAmount
-                ? "\(figure.words) \(share.credit == nil ? "" : "credit ")left"
-                : figure.words == "Unknown" ? "Usage unknown" : figure.words
-        return "\(share.jobWords). \(left)"
+            figure.isAmount
+            ? "\(figure.words) \(share.credit == nil ? "" : "credit ")left"
+            : figure.words == "Unknown" ? "Limit not known yet" : figure.words
+        return share.jobWords.isEmpty ? left : "\(share.jobWords), \(left)"
     }
 }
 

@@ -39,7 +39,7 @@ extension View {
 
     /// A small sheet sized to what it shows, its scroll's content and bars, never a half-empty detent (UI review, 9 Dec);
     /// the system stops it at full height when it holds more. `.medium` until its first measure.
-    func fittedSheet(countsBottom: Bool = true) -> some View { modifier(FittedSheet(countsBottom: countsBottom)) }
+    func fittedSheet() -> some View { modifier(FittedSheet()) }
 
     private var sheetScrolled: some View {
         ScrollView {
@@ -110,8 +110,6 @@ private struct SheetFill: View {
 }
 
 private struct FittedSheet: ViewModifier {
-    /// False: the bottom inset, which a sheet adds under its detent anyway, is not asked for twice.
-    let countsBottom: Bool
     @State private var height: CGFloat = 0
 
     private static var homeIndicator: CGFloat {
@@ -122,8 +120,7 @@ private struct FittedSheet: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                geometry.contentSize.height + geometry.contentInsets.top
-                    + (countsBottom ? geometry.contentInsets.bottom : 0)
+                geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom
             } action: { _, height in
                 // A detent's height stops above the home indicator, which iOS adds itself: counted once.
                 self.height = height - Self.homeIndicator

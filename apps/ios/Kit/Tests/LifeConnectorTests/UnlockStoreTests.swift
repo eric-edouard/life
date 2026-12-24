@@ -55,10 +55,10 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
     )
 }
 
-@MainActor private func phone(_ items: Keychain) -> (UnlockStore, MacPassword) {
+@MainActor private func phone(_ items: Keychain, look: UnlockStore.Look = .passed) -> (UnlockStore, MacPassword) {
     let passwords = MacPassword(items: items, hasBiometry: { true }, authenticate: { _ in true })
     let store = UnlockStore(
-        passwords: passwords, device: UnlockStore.Device(hasFaceID: { true }, look: { _ in true }),
+        passwords: passwords, device: UnlockStore.Device(hasFaceID: { true }, look: { _ in look }),
         defaults: UserDefaults(suiteName: UUID().uuidString) ?? .standard,
         unlockedFor: .milliseconds(20), busyFor: .milliseconds(20))
     store.paired(link)
@@ -98,6 +98,15 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
     let (refusing, _) = phone(Keychain(addStatus: errSecNotAvailable))
     #expect(await refusing.save("made-up") { nil } == .notKept)
     #expect(!refusing.memory.hasPassword)
+    let lockedItems = Keychain()
+    let (locked, _) = phone(lockedItems, look: .locked)
+    var turnedOn = false
+    #expect(
+        await locked.save("made-up") {
+            turnedOn = true
+            return nil
+        } == .faceLocked)
+    #expect(!turnedOn && lockedItems.password == nil && !locked.memory.hasPassword)
 }
 
 @MainActor @Test func theRedCardGoesOnlyOnAReadThatSaysOpen() async throws {

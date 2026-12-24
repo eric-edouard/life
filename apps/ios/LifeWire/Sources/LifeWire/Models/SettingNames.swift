@@ -61,7 +61,7 @@ enum SettingNames {
         "memoryLanguage": ("Language", ["Life writes in"]),
         "search.semanticModel": ("Search by meaning", []),
         "agentService": ("Automatic work", ["Starts by itself"]),
-        "agentService.requestedWorkSince": ("Only when asked", []),
+        "agentService.requestedWorkSince": ("Start only when I ask", ["Only when asked", "Only what I ask for"]),
         "agentService.autoUpdateProviders": ("Agent program updates", []),
         "agentService.defaultSelection": (
             "Agent AI", ["Who runs Ask Life and agents?", "Who answers and works for you?"]
