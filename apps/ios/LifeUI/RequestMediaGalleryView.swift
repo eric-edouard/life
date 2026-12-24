@@ -118,10 +118,11 @@ private struct RequestMediaTile: View {
     @State private var loaded: (key: String, image: UIImage)?
     @State private var failedKey: String?
 
-    private var key: String { item.source.thumbnailCacheKey }
+    private var key: String { item.source.stableID }
 
     private var image: UIImage? {
-        loaded.flatMap { $0.key == key ? $0.image : nil } ?? Thumbnails.image(key)
+        loaded.flatMap { $0.key == key ? $0.image : nil }
+            ?? item.source.thumbnailCacheKey.flatMap { Thumbnails.image($0) }
     }
 
     private var loadState: RequestMediaLoadState {
@@ -205,7 +206,7 @@ private struct RequestMediaTile: View {
         let decoded = await thumbnails.load(thumbnailSource)
         guard !Task.isCancelled else { return }
         if let decoded {
-            Thumbnails.keep(decoded, for: key)
+            if let cacheKey = item.source.thumbnailCacheKey { Thumbnails.keep(decoded, for: cacheKey) }
             Motion.animate { loaded = (key, decoded) }
         } else {
             Motion.animate { failedKey = key }

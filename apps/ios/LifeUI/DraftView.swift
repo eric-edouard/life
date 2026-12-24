@@ -754,11 +754,11 @@ public struct DraftThumbnails {
         case requestFile(id: String)
 
         /// Its key in `Thumbnails`: a chat file's shares its chat bubble's.
-        var key: String {
+        var key: String? {
             switch self {
             case .chatFile(let token): token
             case .draftFile(let card, let index): "\(card)/\(index)"
-            case .requestFile(let id): "req-\(id)"
+            case .requestFile: nil
             }
         }
     }
@@ -776,10 +776,10 @@ private struct DraftThumb: View {
     let isVideo: Bool
     let loader: DraftThumbnails?
     /// With its key: a tile reused for another file never keeps the last one's picture.
-    @State private var loaded: (key: String, image: UIImage)?
+    @State private var loaded: (source: DraftThumbnails.Source, image: UIImage)?
     /// Decoded once while the app runs (`Thumbnails`): drawn at once when the tile comes back.
     private var image: UIImage? {
-        loaded.flatMap { $0.key == source.key ? $0.image : nil } ?? Thumbnails.image(source.key)
+        loaded.flatMap { $0.source == source ? $0.image : nil } ?? source.key.flatMap { Thumbnails.image($0) }
     }
 
     var body: some View {
@@ -802,8 +802,8 @@ private struct DraftThumb: View {
             guard image == nil, let loader,
                 let image = await loader.load(source)
             else { return }
-            Thumbnails.keep(image, for: source.key)
-            loaded = (source.key, image)
+            if let key = source.key { Thumbnails.keep(image, for: key) }
+            loaded = (source, image)
         }
     }
 }

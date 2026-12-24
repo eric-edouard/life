@@ -36,6 +36,7 @@ private func makeLifeLink(_ ref: String, kind: String = "file") throws -> Reques
         files: [try makeDraftFile("doc.pdf", mime: "application/pdf"), try makeDraftFile("hero.jpg")]
     )
     #expect(one.items.count == 1)
+    #expect(one.items[0].source.thumbnailCacheKey == "\(card)/1")
     #expect(one.items[0].source == .draftFile(card: card, index: 1))
     #expect(one.presentation == .cover(one.items[0]))
     let oneSelection = try #require(one.pagerSelection(tappingVisibleIndex: 0))
@@ -110,6 +111,8 @@ private func makeLifeLink(_ ref: String, kind: String = "file") throws -> Reques
     ]
     let gallery = RequestMediaGallery.contextPictures(card: card, lifeLinks: links)
     #expect(gallery.items.map(\.source) == [.requestFile(card: card, id: id1), .requestFile(card: card, id: id2)])
+    // Reopening after the last thread holder is deleted must never hit a shared preview.
+    #expect(gallery.items.allSatisfy { $0.source.thumbnailCacheKey == nil })
     guard case .grid(let visible, let overflow) = gallery.presentation else {
         Issue.record("Expected grid for 2 context pictures")
         return

@@ -15,10 +15,11 @@ public struct RequestMediaItem: Identifiable, Equatable, Sendable {
             }
         }
 
-        public var thumbnailCacheKey: String {
+        /// A linked picture can lose its last thread holder while its request survives. Recheck it on every open.
+        public var thumbnailCacheKey: String? {
             switch self {
             case .draftFile(let card, let index): "\(card)/\(index)"
-            case .requestFile(_, let id): "req-\(id)"
+            case .requestFile: nil
             }
         }
     }

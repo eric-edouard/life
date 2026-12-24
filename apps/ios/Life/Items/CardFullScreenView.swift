@@ -648,7 +648,7 @@ struct CardFullScreenView: View {
                         return FileItem(
                             name: item.name,
                             source: .requestFile(card: requestCard, file: file),
-                            preview: Thumbnails.image(item.source.thumbnailCacheKey)
+                            preview: nil
                         )
                     }
                     guard !fileItems.isEmpty else { return }
