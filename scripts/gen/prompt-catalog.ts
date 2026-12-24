@@ -301,7 +301,7 @@ export const CATALOG: Record<string, Entry> = {
   },
   "memory-matter-observer": {
     input:
-      "Input: the `items` (with optional `chatState`), the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's standing instructions in words (`instructions`), rounds left (`roundsRemaining`); when at least one meaning wait is open, `meaningWaits` (`id`, `meaning`, optional `person`, `since`).",
+      "Input: the `items` (with optional `chatState`), the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's standing instructions in words (`instructions`), rounds left (`roundsRemaining`); optional `learnedSuggestions` (`index`, `read`) when active learned skills match the batch; when at least one meaning wait is open, `meaningWaits` (`id`, `meaning`, optional `person`, `since`).",
     subgroup: "Arrivals",
     when: "On each arrival chunk, in rounds; on each matter an episode shows to be behind (`showEpisodesToMatters`); and in the night's matter sweep (`sweepMatters`), with no `items`.",
   },

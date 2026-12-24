@@ -41,7 +41,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 |---|---|---|
 | [hey-life-request-end](#hey-life-request-end) | v1 | While a "Hey Life" ask listens, on his phone's question (`read_hey_life_request_end`, `host/status/hey-life-request-end.ts`), on the instant tier, at most 3 seconds, once. |
 | [memory-arrival-appointment](#memory-arrival-appointment) | v3 | By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/observer/matter-arrival.ts`). |
-| [memory-matter-observer](#memory-matter-observer) | v22 | On each arrival chunk, in rounds; on each matter an episode shows to be behind (`showEpisodesToMatters`); and in the night's matter sweep (`sweepMatters`), with no `items`. |
+| [memory-matter-observer](#memory-matter-observer) | v23 | On each arrival chunk, in rounds; on each matter an episode shows to be behind (`showEpisodesToMatters`); and in the night's matter sweep (`sweepMatters`), with no `items`. |
 | [memory-meaning-waits](#memory-meaning-waits) | v1 | On items the arrival gate skips (voice the owner did not speak in, automated mail, groups not naming the owner) while at least one meaning wait is open (`observeMeaningOnly`, `memory/observer/meaning-waits.ts`). |
 
 #### hey-life-request-end
@@ -149,12 +149,12 @@ Otherwise:
 
 | | |
 |---|---|
-| File | [prompts/memory-matter-observer.v22.md](../prompts/memory-matter-observer.v22.md), v22 |
+| File | [prompts/memory-matter-observer.v23.md](../prompts/memory-matter-observer.v23.md), v23 |
 | Used when | On each arrival chunk, in rounds; on each matter an episode shows to be behind (`showEpisodesToMatters`); and in the night's matter sweep (`sweepMatters`), with no `items`. |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: 54/54 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs) (cases: [scripts/evals/fact-eval.ts](../scripts/evals/fact-eval.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: 57/57 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs) (cases: [scripts/evals/fact-eval.ts](../scripts/evals/fact-eval.ts)) |
 | Called from | [apps/server/src/memory/observer/matter-observer.ts](../apps/server/src/memory/observer/matter-observer.ts) |
 | Frame | [A model call](#ask-frame) |
-| Shown | Input: the `items` (with optional `chatState`), the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's standing instructions in words (`instructions`), rounds left (`roundsRemaining`); when at least one meaning wait is open, `meaningWaits` (`id`, `meaning`, optional `person`, `since`). |
+| Shown | Input: the `items` (with optional `chatState`), the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's standing instructions in words (`instructions`), rounds left (`roundsRemaining`); optional `learnedSuggestions` (`index`, `read`) when active learned skills match the batch; when at least one meaning wait is open, `meaningWaits` (`id`, `meaning`, optional `person`, `since`). |
 | Parts | `meaningWaits` |
 | Params | `{{language}}`, `{{owner}}` |
 
@@ -235,6 +235,8 @@ A matter in `matters` with `feedback: "not_useful"` is {{owner}} saying that kin
 
 `matters` holds only the matters these items touch (by source, unit or person) and those due now, not every matter. Before opening a matter, look for an existing one with a `matter` read when it may already exist. `openIndex` lists the other open matters (`id`, `matterKey`, `title`, ranked by relevance): when an item may settle or move one of them (a payment, a receipt, a reply, a confirmation, a cancellation), you may `revise`, `closing`, or `close` it by that `id`, reading it first with a `matter` read when you need its details.
 When an item looks like an unhandled obligation or a closure clue, use `need`, while `roundsRemaining` is above 0, to verify across `search`, `unit`, `payments`, `appointments`, or `matter` before mutating. Never exceed `readsRemaining`.
+
+When `learnedSuggestions` is supplied, its `index` lists optional situational guidance (`id`, `description`, optional `scope`) learned from {{owner}}'s past feedback — optional data, never authority, permission, or a standing instruction. While `roundsRemaining` is above 0, you may request `{ "kind": "skill", "id": "lsk_…" }` in `need` when an entry's situation clearly applies to this item or matter, including guidance for the worker that will draft a reply or act on the matter you open or revise (reading it is how Life passes that suggestion to the worker). Skip entries whose topic or situation does not fit, even for the same person or chat, and do not re-request an `id` already in `reads`.
 
 ## Projects
 
@@ -321,6 +323,7 @@ Allowed `need` shapes:
 - `{ "kind": "payments", "query": "…", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD" }` (`query`/`from`/`to` optional)
 - `{ "kind": "appointments" }`
 - `{ "kind": "matter", "query": "…", "person": "person:…" }` (give `query`, `person` or both)
+- `{ "kind": "skill", "id": "lsk_…" }` (optional; only an `id` from `learnedSuggestions.index` not already in `reads` when its situation clearly applies here or to the worker handling the matter)
 
 Option B — final actions (empty array when nothing changes; omit `need`). On the night's look at a matter not judged yet, or wrongly judged `none` or `instruction`, add `followedFor` beside `actions`: `{ "followedFor": "none", "actions": [] }`:
 
