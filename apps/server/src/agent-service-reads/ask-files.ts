@@ -364,23 +364,31 @@ export function liveAskFileOf(
   return { ...found, path, size: statSync(path).size };
 }
 
-/** Per store, what its last sweep saw (deletions, the folder's last change, and request/correction stamps while any card holds reviewFiles) and when bytes it kept unclaimed come due. */
+/** Per store, what its last sweep saw (deletions, kept-file ownership cursors, the folder's last change, and request/correction stamps while any card holds reviewFiles or kept-file owners exist) and when bytes it kept unclaimed come due. */
 const lastSweeps = new WeakMap<
   Database,
-  { dueAt: number; hasReviewFiles: boolean; requestSeen: string; seen: string }
+  { dueAt: number; requestSeen: string; seen: string; watchRequests: boolean }
 >();
 
-/** What a sweep can act on without reading files: deleted thread entries and folder changes. */
-function sweepSeenOf(db: Database) {
+/** Whether any `kept-file:` ownership cursor exists in `db` (0 file stats; PK range seek). */
+const hasKeptFileOwners = (db: Database) =>
+  db
+    .query<{ one: number }, []>(
+      "select 1 as one from cursor where name >= 'kept-file:' and name < 'kept-file;' limit 1"
+    )
+    .get() !== null;
+
+/** What a sweep can act on without reading files: deleted thread entries, kept-file ownership cursors, and folder changes. */
+function sweepSeenOf(db: Database, hasKept = hasKeptFileOwners(db)) {
   const d = db
     .query<{ last: string | null; n: number }, []>(
       "select count(*) as n, max(deleted_at) as last from thread_entry where deleted_at is not null"
     )
     .get();
-  return `${d?.n} ${d?.last} ${statSync(ASK_FILES_DIR).mtimeMs}`;
+  return `${d?.n} ${d?.last} ${hasKept ? 1 : 0} ${statSync(ASK_FILES_DIR).mtimeMs}`;
 }
 
-/** Request/correction file stamps, checked only while the last sweep saw active cards holding `reviewFiles`. */
+/** Request/correction file stamps, checked while the last sweep saw active cards holding `reviewFiles` or `kept-file:` ownership cursors. */
 const requestSeenOf = () =>
   `${JSON.stringify(readFileStamp(OWNER_REQUESTS))} ${JSON.stringify(readFileStamp(CORRECTIONS))}`;
 
@@ -455,7 +463,7 @@ export function sweepAskFiles(db: Database) {
     last &&
     now < last.dueAt &&
     last.seen === sweepSeenOf(db) &&
-    (!last.hasReviewFiles || last.requestSeen === requestSeenOf())
+    (!last.watchRequests || last.requestSeen === requestSeenOf())
   ) {
     return 0;
   }
@@ -499,12 +507,13 @@ export function sweepAskFiles(db: Database) {
       dueAt = Math.min(dueAt, uploadedAt + UNCLAIMED_FOR);
     }
   }
-  const hasReviewFiles = requestFiles.held.size > 0;
+  const hasKept = hasKeptFileOwners(db);
+  const watchRequests = requestFiles.held.size > 0 || hasKept;
   lastSweeps.set(db, {
     dueAt,
-    hasReviewFiles,
-    requestSeen: hasReviewFiles ? requestSeenOf() : "",
-    seen: sweepSeenOf(db),
+    requestSeen: watchRequests ? requestSeenOf() : "",
+    seen: sweepSeenOf(db, hasKept),
+    watchRequests,
   });
   return removed;
 }
