@@ -52,7 +52,6 @@ struct LifeApp: App {
             case .active:
                 becameActive()
                 appDelegate.claimLocation()
-                Task { await appDelegate.appleHealth.refreshSleep(appDelegate.sync.client) }
             case .background: appDelegate.sync.wentToBackground()
             default: break
             }
@@ -111,6 +110,7 @@ struct LifeApp: App {
             await appDelegate.capture.becameActive()
             await HeyLifeCue.refreshNotificationSoundSetting()
         }
+        Task { await appDelegate.appleHealth.refreshSleep(appDelegate.sync.client) }
     }
 
 }
