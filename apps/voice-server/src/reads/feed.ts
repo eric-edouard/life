@@ -321,6 +321,12 @@ function loadFeedTurns(
         t.turnIndex
       );
       const person = personOf(speaker);
+      // A split voice has its own rows, so an answer on the whole voice is read from the label's row too.
+      const isNoOne =
+        !person &&
+        [speaker, speakerOf(byJob.get(t.jobId), t.speakerLabel, null)].some(
+          isNoOneAnswer
+        );
       const conversationId = holder(t);
       const voices = names.get(conversationId ?? "");
       return {
@@ -331,6 +337,7 @@ function loadFeedTurns(
         speaker: {
           basis: person ? (speaker?.source ?? null) : null,
           displayName: displayName(person, voices, t),
+          isNoOne,
           isOwner: person?.id === ownerPersonId,
           label: t.speakerLabel,
           personId: person?.id ?? null,
@@ -343,6 +350,12 @@ function loadFeedTurns(
     }),
   };
 }
+
+// An answer that names no one (the owner's: a stranger, media, not relevant, several people), or a voice that sounds
+// like one he called a stranger.
+const isNoOneAnswer = (a?: { source: string; status: string }) =>
+  a !== undefined &&
+  (a.status === "stranger" || (a.source === "owner" && a.status !== "person"));
 
 // The turn's speaker as its conversation's transcript names it: the person, else its voice there.
 const displayName = (

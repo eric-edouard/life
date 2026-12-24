@@ -123,6 +123,7 @@ test("turns come with their conversation, and again with a newer seq when revise
   expect(first.turns[0]?.speaker).toEqual({
     basis: null,
     displayName: "Speaker 1",
+    isNoOne: false,
     isOwner: false,
     label: "speaker_0",
     personId: null,
@@ -622,4 +623,29 @@ test("feed carries per-turn speaker.basis: recognized vs owner vs null, scoped t
   expect(
     afterGuest.turns.find((t) => t.turnIndex === 0)?.speaker
   ).toMatchObject({ basis: "recognized", isOwner: true });
+});
+
+test("feed says when the answer names no one, a split voice included; a named or unanswered voice does not", async () => {
+  const { jobId } = conversation();
+  // The recogniser split speaker_1: its turn has its own unnamed row.
+  env.db
+    .insert(speakerAssignments)
+    .values({
+      jobId,
+      source: "recognized",
+      speakerLabel: "speaker_1",
+      status: "unknown",
+      turnIndex: 1,
+    })
+    .run();
+  const noOne = async () =>
+    (await get("since=0")).turns.map((t) => t.speaker.isNoOne);
+  expect(await noOne()).toEqual([false, false]);
+  assign(env.db, {
+    jobId,
+    speakerLabel: "speaker_1",
+    target: { kind: "not_relevant" },
+    turnIndex: null,
+  });
+  expect(await noOne()).toEqual([false, true]);
 });

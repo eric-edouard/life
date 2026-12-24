@@ -62,7 +62,7 @@ for (const version of [0, 1, 2]) {
           turn_index: 0,
         });
         expect(voiceDbOf(current).query("pragma user_version").get()).toEqual({
-          user_version: 3,
+          user_version: 4,
         });
         expect(existsSync(current.cursor)).toBe(false);
         expect(() => requireCaughtUp(current)).toThrow(
