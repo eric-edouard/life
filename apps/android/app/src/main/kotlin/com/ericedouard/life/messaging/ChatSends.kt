@@ -135,6 +135,9 @@ class ChatSends(
     /** Owner stopped the ask: a draft that lands all the same is there, never announced as new. */
     private var isAskStopped = false
 
+    /** Last newest message ID seen on this page, so reopening with the same ID never clears Stop suppression. */
+    private var lastSeenNewestId: String? = null
+
     private val stoppedChanges = mutableMapOf<String, String>()
 
     /** The typed card stopped by a wrote-since: its words went back to the composer. */
@@ -174,9 +177,22 @@ class ChatSends(
         isAskStopped = isStopped
     }
 
-    /** A newer incoming message arrived: any draft landing from here answers it, not the ask he stopped. */
-    fun newestChanged() {
-        isAskStopped = false
+    /**
+     * Notes the page's newest message id. Reopening with the same id keeps Stop suppression intact; a genuinely
+     * different/newer message detaches any actively drafting ask, and if incoming clears Stop suppression.
+     */
+    fun newestChanged(messageId: String? = null, isIncoming: Boolean = true): Boolean {
+        if (messageId == null) {
+            isAskStopped = false
+            endAsk()
+            return true
+        }
+        val previous = lastSeenNewestId
+        lastSeenNewestId = messageId
+        if (previous == null || previous == messageId) return false
+        if (isIncoming) isAskStopped = false
+        endAsk()
+        return true
     }
 
     /** The bubble id a draft draws in: the draft it was redone from, the ask it answers, else its own ref. */
@@ -315,7 +331,7 @@ class ChatSends(
             if (answer is ChatAnswer.Card && shown != null && draft != null && draft.isWordsOnly) {
                 activeDrafts = activeDrafts + (ref to ActiveDraftSend(ref, ref, shown, draft.bubbleWords))
             }
-            val draftChannel = channel ?: draft?.channel
+            val draftChannel = if (draft?.isMail == true) null else (channel ?: draft?.channel)
             val reach: () -> Boolean = when (answer) {
                 is ChatAnswer.Card -> { { isDraftReachable(draftChannel) } }
                 is ChatAnswer.SendsNothing -> isLifeReachable

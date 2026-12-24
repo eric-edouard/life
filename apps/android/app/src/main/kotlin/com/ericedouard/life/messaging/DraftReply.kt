@@ -8,6 +8,7 @@ import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestForOwnerGroup
+import com.ericedouard.life.answers.UnsureSend
 import com.ericedouard.life.connector.ChatMessage
 import com.ericedouard.life.connector.ChatPageDraft
 import com.ericedouard.life.connector.ListedNetwork
@@ -251,6 +252,18 @@ fun ChatPageDraft.whyNotSend(
     return null
 }
 
+/** True when `draft`'s exact version may already have gone, so Send / Try again MUST stay hidden even after reopen. */
+fun isDraftUnsure(
+    draft: ChatPageDraft,
+    action: ActionState,
+    actionRef: String,
+    unsureSends: Map<String, UnsureSend>,
+): Boolean {
+    if (unsureSends[draft.requestForOwner]?.cardVersion == draft.cardVersion) return true
+    if (unsureSends[actionRef]?.cardVersion == draft.cardVersion) return true
+    return DraftDelivery.of(action) == DraftDelivery.MayHaveGone
+}
+
 /** Computes the `DraftBarState` for one chat-page slot (active stand-in, writing, or open draft). */
 fun chatDraftBarState(
     slot: DraftFootSlot,
@@ -258,9 +271,11 @@ fun chatDraftBarState(
     tappedOption: String?,
     sendOptionId: String?,
     sends: ChatSends,
+    isUnsure: Boolean = false,
 ): DraftBarState {
     if (slot.writing != null && slot.draft == null) return DraftBarState.Writing
     val draft = slot.draft ?: return DraftBarState.Done
+    if (isUnsure) return DraftBarState.MayHaveGone
     if (slot.active != null) {
         return when (DraftDelivery.of(action)) {
             DraftDelivery.Sent -> DraftBarState.Done

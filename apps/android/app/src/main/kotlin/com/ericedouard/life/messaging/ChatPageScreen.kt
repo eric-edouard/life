@@ -112,11 +112,14 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     val sends = remember(model.target) { app.chats.sends(model.target) }
     val gone by app.discards.gone.collectAsState()
     val answerStates by app.store.answers.states.collectAsState()
+    val unsureSends by app.store.answers.unsureSends.collectAsState()
     val openDrafts = remember(model.drafts, gone) { DraftReply.openDrafts(model.drafts, gone) }
     val pageTarget = remember(model.target) { model.target.toPageTarget() }
     val newestMsg = model.messages.lastOrNull()
     val activeEntry = pageTarget?.let { DraftReply.findEntry(app.thread.entries, sends.draftAskID, it, newestMsg, sends.endedAsks) }
-    val writing = pageTarget?.let { DraftReply.writing(activeEntry, it, newestMsg, activeEntry?.let(app.thread.live::get), app.thread.isOffline) }
+    val writing = pageTarget?.let { target ->
+        DraftReply.writing(activeEntry, target, newestMsg, activeEntry?.let { entry -> app.thread.live[entry.id] }, app.thread.isOffline)
+    }
     val hasWaitingDraft = DraftReply.hasWaitingDraft(openDrafts, sends)
     val showsFoot = sends.outgoing.isNotEmpty() || openDrafts.isNotEmpty() || sends.activeDrafts.isNotEmpty() || writing != null
     /** What stands under the newest message. */
@@ -155,7 +158,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     }
     val latestEntry by rememberUpdatedState(activeEntry)
     LaunchedEffect(newestMsg?.id) {
-        if (newestMsg?.fromMe == false) sends.newestChanged()
+        if (newestMsg != null) sends.newestChanged(newestMsg.id, isIncoming = !newestMsg.fromMe)
         if (!DraftReply.isDrafting(latestEntry)) sends.endAsk()
     }
     LaunchedEffect(activeEntry?.id) {
@@ -249,7 +252,16 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                 val line = Modifier.widthIn(max = READING_WIDTH).fillMaxWidth().padding(horizontal = gutter)
                 if (showsFoot) {
                     item("outgoing") {
-                        ChatPageSends(app, model, openDrafts, writing, answerStates, onStopAsk = ::stopDraftAsk, modifier = line.padding(top = 8.dp))
+                        ChatPageSends(
+                            app,
+                            model,
+                            openDrafts,
+                            writing,
+                            answerStates,
+                            unsureSends,
+                            onStopAsk = ::stopDraftAsk,
+                            modifier = line.padding(top = 8.dp),
+                        )
                     }
                 }
                 if (typing.isNotEmpty()) item("typing") { TypingBubble(typing, line.padding(top = 10.dp)) }

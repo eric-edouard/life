@@ -10,6 +10,7 @@ import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.DraftBarState
 import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.answers.UnsureSend
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.connector.ChatMessage
@@ -19,6 +20,9 @@ import com.ericedouard.life.connector.ListedNetwork
 import com.ericedouard.life.thread.LiveAnswer
 import com.ericedouard.life.thread.ThreadEntry
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -223,15 +227,69 @@ class DraftReplyAndChatDraftsTest {
     @Test fun newerIncomingMessageClearsStopSoLaterDraftCountsAsNew() {
         val sends = ChatSends(FakeDoor())
         sends.reads(emptyList())
+        assertFalse(sends.newestChanged("m1", isIncoming = true))
         sends.asked("e1")
         sends.endAsk(isStopped = true)
 
-        sends.newestChanged()
+        // Reopening with the same newest message ID must keep Stop suppression intact.
+        assertFalse(sends.newestChanged("m1", isIncoming = true))
+        val late = draft(ref = "dec_still_late", version = "v1")
+        sends.reads(listOf(late))
+        assertTrue("dec_still_late" in sends.lateDrafts)
+        assertFalse(sends.isNew(late))
+
+        // A genuinely newer incoming message clears Stop suppression.
+        assertTrue(sends.newestChanged("m2", isIncoming = true))
         val after = draft(ref = "dec_after", version = "v1")
         sends.reads(listOf(after))
         assertFalse("dec_after" in sends.lateDrafts)
         assertTrue(sends.isNew(after))
         assertTrue(DraftReply.hasWaitingDraft(listOf(after), sends))
+    }
+
+    @Test fun genuinelyNewerMessageDetachesActiveDraftAsk() {
+        val sends = ChatSends(FakeDoor())
+        sends.newestChanged("m1", isIncoming = true)
+        sends.asked("e1")
+        assertEquals("e1", sends.draftAskID)
+
+        // Same newest ID keeps ask attached.
+        assertFalse(sends.newestChanged("m1", isIncoming = true))
+        assertEquals("e1", sends.draftAskID)
+
+        // Genuinely newer message ends and detaches the active ask.
+        assertTrue(sends.newestChanged("m2", isIncoming = true))
+        assertNull(sends.draftAskID)
+        assertTrue("e1" in sends.endedAsks)
+    }
+
+    @Test fun mailDraftBearingChannelUsesLifeOnlyReach() = runBlocking {
+        val checkedChannels = mutableListOf<String?>()
+        val door = FakeDoor { _, reachable ->
+            assertTrue(reachable)
+            ChatAnswerEnd.Answered("dec_mail", ActionState.Succeeded(ActionProof.Recorded))
+        }
+        val sends = ChatSends(
+            door = door,
+            isDraftReachable = { channel ->
+                checkedChannels += channel
+                channel == null
+            },
+        )
+        val mailWithChannel = draft(
+            ref = "dec_mail",
+            channel = "gmail",
+            from = "me@example.com",
+            fields = setOf("from", "to", "text", "channel"),
+        )
+        val end = sends.answerDraft(
+            ChatAnswer.Card(AnswerRequest("dec_mail", listOf("send"), "v1")),
+            ref = "dec_mail",
+            shown = mailWithChannel,
+            channel = null,
+        )
+        assertTrue(end is ChatAnswerEnd.Answered)
+        assertEquals(listOf<String?>(null), checkedChannels)
     }
 
     @Test fun changedDraftKeepsOriginalBubbleSlot() {
@@ -294,12 +352,12 @@ class DraftReplyAndChatDraftsTest {
         }
         val sends = ChatSends(door)
         // Hold an active draft send in memory by keeping door pending.
-        val deferred = kotlinx.coroutines.CompletableDeferred<ChatAnswerEnd>()
+        val deferred = CompletableDeferred<ChatAnswerEnd>()
         val busyDoor = FakeDoor { _, _ -> deferred.await() }
         val busySends = ChatSends(busyDoor)
         val sentDraft = draft(ref = "dec_gone", version = "v1")
         val openDraft = draft(ref = "dec_open", version = "v1")
-        val job = kotlinx.coroutines.async(kotlinx.coroutines.Dispatchers.Unconfined) {
+        val job = async(Dispatchers.Unconfined) {
             busySends.answerDraft(ChatAnswer.Card(AnswerRequest("dec_gone", listOf("send"), "v1")), "dec_gone", shown = sentDraft)
         }
         val writing = DraftReply.Writing(id = "ask-9", channel = "whatsapp", step = "Thinking…")
@@ -355,13 +413,37 @@ class DraftReplyAndChatDraftsTest {
         )
         val handEditedState = chatDraftBarState(
             DraftFootSlot("dec_1", draft = handEdited),
-            ActionState.Failed(ActionFailure("Pat wrote since", isRetryAllowed = true, wrote = AnswerResult.Wrote("Pat"))),
+            ActionState.Failed(ActionFailure("Pat wrote since", isRetryAllowed = true, wrote = AnswerResult.Wrote(by = "Pat"))),
             tappedOption = "send",
             sendOptionId = "send",
             sends = sends,
         )
         assertTrue(handEditedState is DraftBarState.NotSent)
         assertTrue(DraftBarState.Control.TRY_AGAIN in handEditedState.controls)
+    }
+
+    @Test fun uncertainDraftStaysMayHaveGoneAfterStopHoldingAndReopen() {
+        val sends = ChatSends(FakeDoor())
+        val d = draft(ref = "dec_unsure", version = "v1")
+        // Simulate leaving the chat (stopHolding clears activeDrafts) and reopening with no local tapped state.
+        sends.stopHolding()
+        val unsureMap = mapOf("dec_unsure" to UnsureSend(cardVersion = "v1", isLifesWord = true))
+        val isUnsure = isDraftUnsure(d, ActionState.Idle, "dec_unsure", unsureMap)
+        assertTrue(isUnsure)
+        val reopenedState = chatDraftBarState(
+            DraftFootSlot("dec_unsure", draft = d, active = null),
+            ActionState.Idle,
+            tappedOption = null,
+            sendOptionId = "send",
+            sends = sends,
+            isUnsure = isUnsure,
+        )
+        assertEquals(DraftBarState.MayHaveGone, reopenedState)
+        assertEquals(listOf(DraftBarState.Control.CHECK), reopenedState.controls)
+
+        // A newer cardVersion is a different draft and is NOT blocked by the old version's uncertainty.
+        val newer = draft(ref = "dec_unsure", version = "v2")
+        assertFalse(isDraftUnsure(newer, ActionState.Idle, "dec_unsure", unsureMap))
     }
 
     @Test fun retriedAfterUsesRemainderCardWhenStoppedPartway() {

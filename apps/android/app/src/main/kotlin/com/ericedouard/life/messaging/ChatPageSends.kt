@@ -50,6 +50,7 @@ import com.ericedouard.life.answers.DraftBarState
 import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.answers.UnsureSend
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.cards.DraftBlock
 import com.ericedouard.life.cards.hisClock
@@ -76,6 +77,7 @@ internal fun ChatPageSends(
     openDrafts: List<ChatPageDraft>,
     writing: DraftReply.Writing?,
     answerStates: Map<String, ActionState>,
+    unsureSends: Map<String, UnsureSend> = emptyMap(),
     onStopAsk: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -166,11 +168,13 @@ internal fun ChatPageSends(
                     val actionRef = slot.active?.activeRef ?: ref
                     val action = answerStates[actionRef] ?: ActionState.Idle
                     val answers = DraftAnswers(draft.options, draft.askAgainAt, isDebt = draft.isPayment)
+                    val isUnsure = isDraftUnsure(draft, action, actionRef, unsureSends)
                     val tapped = tappedByRef[ref]?.takeIf {
                         action != ActionState.Idle || ref in sends.answeringDrafts
                     }
-                    val barState = chatDraftBarState(slot, action, tapped, answers.send?.id, sends)
+                    val barState = chatDraftBarState(slot, action, tapped, answers.send?.id, sends, isUnsure = isUnsure)
                     val delivery = when {
+                        isUnsure -> DraftDelivery.MayHaveGone
                         slot.active != null || (tapped != null && tapped == answers.send?.id) -> DraftDelivery.of(action)
                         else -> DraftDelivery.NotSent
                     }
