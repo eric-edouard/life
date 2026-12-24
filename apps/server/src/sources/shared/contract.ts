@@ -260,7 +260,7 @@ export type Descriptor = {
     askedLogin: () => string | undefined;
     isReplaced: () => boolean;
   };
-  /** Mail accounts owned by this source (`mail`, `gmail`), composed by `memory/units/sources.ts` for event filters and the send guard. */
+  /** Mail accounts owned by this source (`mail`, `gmail`), composed by `memory/units/sources.ts` for event filters. */
   ownAccounts?: () => {
     accounts: { address?: string; addresses: string[] }[];
     active: string[];
