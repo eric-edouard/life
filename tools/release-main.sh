@@ -286,7 +286,7 @@ for t in ${=LANE_TARGETS[$LANE]}; do
   (( again )) || { [[ -n $files ]] && touches $t <<<"$files" } || { print $HEAD >$ST/$t.released; continue }
   [[ $(cat $ST/$t.failed 2>/dev/null) == $HEAD ]] && continue
   if [[ $t == mac && -s $ST/mac.busy-at ]] && (( NOW - $(<$ST/mac.busy-at) < 900 )); then
-    HELD+=("mac waits for open agent turns or the running heavy job"); continue
+    HELD+=("mac waits for open agent turns, the night or the running heavy job"); continue
   fi
   if [[ $t == phone && -s $ST/phone.at ]] && (( NOW - $(<$ST/phone.at) < 900 )); then
     HELD+=("phone waits 15 min since the last phone build"); continue
@@ -410,6 +410,8 @@ release_mac() {
       [[ $out == *BUILD_BAD* ]] || break
     done
     # An open agent turn holds the swap: nothing changed, so it is tried again after 15 min, never marked failed.
+    # So does a running night: a swap would begin it again.
+    [[ $out == *NIGHT_BUSY* ]] && { date +%s >$ST/mac.busy-at; say "mac waits for the night to finish (${HEAD:0:9})"; return }
     [[ $out == *DRAIN_BUSY* ]] && { date +%s >$ST/mac.busy-at; say "mac waits for open agent turns (${HEAD:0:9})"; return }
     # The time ran out in heavy.sh's queue, before the build's first step: nothing was built, so the same wait.
     if (( swap_rc == 124 )) && grep -qF '[heavy] waiting' "$build_log" 2>/dev/null && ! grep -qE '^\[[0-9.]+s\] ' "$build_log"; then

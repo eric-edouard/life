@@ -54,7 +54,11 @@ interface ReleaseFaultOptions {
   /** The Mac build runs out of time, having written these lines to its log. */
   macTimesOut?: string[];
   /** The landing also touches the Mac app, whose build and swap end with this line. */
-  macEnds?: "SWAP_OK" | "SWAP_HELD" | "SWAP_ROLLBACK_OK previous 0.0.1";
+  macEnds?:
+    | "SWAP_OK"
+    | "SWAP_HELD"
+    | "NIGHT_BUSY"
+    | "SWAP_ROLLBACK_OK previous 0.0.1";
   /** The landing also touches the Mac app, and another agent's pull moves the checkout before its build. */
   macHeadMoves?: boolean;
   /** Tailscale drops during the phone build, so neither it nor the restored one can be checked. */
