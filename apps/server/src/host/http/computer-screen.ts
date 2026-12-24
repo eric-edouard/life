@@ -233,6 +233,8 @@ const HELPER_ENV = ["HOME", "PATH", "SystemRoot", "TMPDIR", "USER"];
 export interface Viewer {
   clientId: string;
   expiresAt?: number;
+  /** Whether their phone reaches this computer with nothing in between, asked while the view lasts; the relay else. */
+  isDirect?: () => boolean;
 }
 
 /** Why this phone may no longer see his computer, though its call was let in. */
@@ -343,6 +345,8 @@ function startView(
   let helper: Helper | undefined;
   let hasPicture = false;
   let phone: ReadableStreamDefaultController<Uint8Array> | undefined;
+  /** What the helper was last told of the link: it takes the relay for granted. */
+  let isDirect = false;
   /** Pictures sent and not acknowledged, oldest first. */
   let waiting: { bytes: number; seq: number }[] = [];
   const gone = Promise.withResolvers<void>();
@@ -380,6 +384,24 @@ function startView(
     }
   };
 
+  /** One line for the helper's stdin. */
+  const say = (line: object) => {
+    try {
+      void helper?.stdin.write(`${JSON.stringify(line)}\n`);
+      // Never waited for: a helper that reads nothing holds back no one else.
+      Promise.resolve(helper?.stdin.flush()).catch(() => close("failed"));
+    } catch {
+      close("failed");
+    }
+  };
+  const tellPath = () => {
+    const now = viewer.isDirect?.() ?? false;
+    if (helper && now !== isDirect) {
+      isDirect = now;
+      say({ isDirect });
+    }
+  };
+
   const check = () => {
     try {
       const lapse = lapseOf(viewer, deps);
@@ -390,6 +412,8 @@ function startView(
         close(lapse);
       } else if (!deps.isOn()) {
         close("off");
+      } else {
+        tellPath();
       }
     } catch (error) {
       // Sign-in state that can't be read never keeps a view open.
@@ -476,14 +500,10 @@ function startView(
     }
     // Before the first picture there is nothing to click.
     if (helper) {
+      // A path gone back to the relay is said before the next picture it lets through.
+      tellPath();
       const { batch: _, view: __, ...line } = batch;
-      try {
-        void helper.stdin.write(`${JSON.stringify(line)}\n`);
-        // Never waited for: a helper that reads nothing holds back no one else.
-        Promise.resolve(helper.stdin.flush()).catch(() => close("failed"));
-      } catch {
-        close("failed");
-      }
+      say(line);
     }
     return "taken";
   };

@@ -38,7 +38,7 @@ The macOS app (SwiftUI, macOS 14+) that installs and runs Life, in the Dock and 
 - `Sources/LifeListen`: `life-listen`, which hears the owner's calls for `life call-sound`, only while Listens to calls is on; when it counts as a call, how the two sides are mixed and what it writes are `Sources/ListenRules`.
 - `Sources/LifeEventKit`: `life-eventkit`, the permissions helper: one-shot commands for an access card (`access status|ask`) and the Past calendar through EventKit.
 - `Sources/LifeScreen`: `life-screen`, his computer's screen on his phone and his hands on it, run by Life's server only while
-  his phone watches (`stream`; `release` lets go of a button a killed one left down). It draws the menu bar sign with Stop,
+  his phone watches (`stream`; `release` lets go of a button or modifier a killed one left down). It draws the menu bar sign with Stop,
   so the sign lasts exactly as long as the view. Its rules (frames, how much picture may be on its way, what his hand
   holds) are `Sources/ScreenRules`, tested by `Tests/ScreenRulesTests`. `life-screen words <apps left out…>` is another life of it: the
   front window's words, one JSON line each time it changed and settled, for the archive process while Remembers your

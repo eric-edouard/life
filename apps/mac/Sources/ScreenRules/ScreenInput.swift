@@ -2,13 +2,15 @@ import CoreGraphics
 import Foundation
 
 /// One line of `life-screen`'s input: what his phone sent in one batch, already checked, numbered and put in order by the
-/// host (`ScreenBatch`, `host/http/computer-screen.ts`).
+/// host (`ScreenBatch`, `host/http/computer-screen.ts`), or the host's own word of how the phone is reached.
 public struct ScreenLine: Decodable, Sendable {
     public let ack: UInt32?
     public let refresh: Bool?
     public let showDisplay: UInt32?
     public let display: UInt32?
     public let inputs: [ScreenInput]?
+    /// The server's own, never the phone's: whether the phone reaches this computer with nothing in between.
+    public let isDirect: Bool?
 }
 
 public enum ScreenButton: String, Decodable, CaseIterable, Sendable { case left, right }
