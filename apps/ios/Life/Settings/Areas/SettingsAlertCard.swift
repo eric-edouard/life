@@ -254,8 +254,9 @@ struct SettingsAlertCard: View {
                 } else if case .ready = life.unlock.state(settings.value) {
                     Task {
                         _ = await life.unlockHostOutcome()
-                        // Something only the computer can allow or take away: the sheet shows it, from Home too.
-                        if life.unlock.gate != nil { door.open(.computerUnlock) }
+                        // Something only the computer can allow or take away: the sheet shows it. The Computer page,
+                        // where the card is its own, opens it itself.
+                        if !isOwn, life.unlock.gate != nil { door.open(.computerUnlock) }
                     }
                 } else {
                     // Trying again needs the key, or something only the computer can allow first.

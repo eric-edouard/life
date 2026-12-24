@@ -14,7 +14,7 @@ private func row(_ account: String) -> [String: Any] { [kSecAttrAccount as Strin
 @MainActor private func store(
     _ items: FakeSavedLoginItems, biometry: Bool = true, faceID: Bool = true
 ) -> MacPassword {
-    MacPassword(items: items, hasBiometry: { biometry }, authenticate: { _ in faceID })
+    MacPassword(items: items, hasBiometry: { biometry }, authenticate: { _ in faceID }, faces: { nil })
 }
 
 @MainActor @Test func aTypedPasswordIsKeptOnlyOnceAcceptedAsExactlyThisItem() async throws {
@@ -139,14 +139,28 @@ private func row(_ account: String) -> [String: Any] { [kSecAttrAccount as Strin
     }
 }
 
-/// iOS answers the same after a new face and after too many failed looks: only the first leaves it unreadable.
-@MainActor @Test func aFaceIDLockoutDeletesNothing() async {
-    for isLockedOut in [true, false] {
+/// iOS may answer the same after a new face and after failed looks: only changed faces take the item with them.
+@MainActor @Test func aFailedReadDeletesOnlyOnceTheEnrolledFacesChanged() async {
+    let then = Data("then".utf8)
+    let cases: [(kept: Data?, now: Data?, isGone: Bool)] = [
+        (then, Data("anew".utf8), true), (then, then, false), (then, nil, false), (nil, then, false),
+    ]
+    for (kept, now, isGone) in cases {
         let items = FakeSavedLoginItems()
         items.readFailure = errSecAuthFailed
-        let password = MacPassword(
-            items: items, hasBiometry: { true }, authenticate: { _ in true }, isLockedOut: { isLockedOut })
+        items.rows = [row(link).merging(kept.map { [kSecAttrGeneric as String: $0] } ?? [:]) { $1 }]
+        let password = MacPassword(items: items, hasBiometry: { true }, authenticate: { _ in true }, faces: { now })
         #expect(await password.approve(typed: nil, link: link, reason: "Run") { _ in .accepted } == .notSent)
-        #expect(items.deleted.isEmpty == isLockedOut)
+        #expect(items.deleted.isEmpty != isGone)
     }
+}
+
+@MainActor @Test func theItemRecordsTheFacesItWasKeptWith() throws {
+    let items = FakeSavedLoginItems()
+    let password = MacPassword(
+        items: items, hasBiometry: { true }, authenticate: { _ in true }, faces: { Data("then".utf8) })
+    #expect(password.keep("made-up", for: link))
+    let item = try #require(items.added.first)
+    #expect(item[kSecAttrGeneric as String] as? Data == Data("then".utf8))
+    #expect(item[kSecAttrAccessControl as String] != nil)
 }

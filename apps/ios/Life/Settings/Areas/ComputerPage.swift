@@ -75,11 +75,6 @@ struct ComputerPage: View {
         .onChange(of: life.unlock.gate) { _, gate in
             if gate != nil { door.open(.computerUnlock) }
         }
-        .task(id: life.unlock.phase) {
-            guard life.unlock.phase == .unlocked else { return }
-            do { try await Task.sleep(for: .seconds(2)) } catch { return }
-            life.unlock.dismiss()
-        }
         .onDisappear { life.unlock.dismiss() }
     }
 

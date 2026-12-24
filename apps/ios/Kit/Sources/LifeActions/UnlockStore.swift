@@ -56,6 +56,11 @@ public final class UnlockStore {
 
     /// Past this a try reads as slow.
     private static let slow = Duration.seconds(3)
+    /// How long "Unlocked" stays, and how long a busy computer is waited out before he may tap again.
+    private let unlockedFor: Duration
+    private let busyFor: Duration
+    /// Ends the phase by itself; nothing is sent.
+    private var settling: Task<Void, Never>?
     /// One `UnlockMemory` per computer's link id.
     private static let memoryKey = "unlock.memory"
 
@@ -71,8 +76,12 @@ public final class UnlockStore {
     private let passwords: MacPassword
     private let device: Device
 
-    @preconcurrency public init(passwords: MacPassword, device: Device, defaults: UserDefaults = .standard) {
+    @preconcurrency public init(
+        passwords: MacPassword, device: Device, defaults: UserDefaults = .standard,
+        unlockedFor: Duration = .seconds(2), busyFor: Duration = .seconds(10)
+    ) {
         (self.passwords, self.device, self.defaults) = (passwords, device, defaults)
+        (self.unlockedFor, self.busyFor) = (unlockedFor, busyFor)
     }
 
     public var hasFaceID: Bool { device.hasFaceID() }
@@ -164,6 +173,7 @@ public final class UnlockStore {
         guard case .ready = state, let link, !isBusy else { return .failed(state.summary) }
         if isOutOfReach { return end(.outOfReach) }
         (phase, trouble, gate) = (.looking, nil, nil)
+        settling?.cancel()
         var slow: Task<Void, Never>?
         defer { slow?.cancel() }
         let ended = await UnlockTry.run(
@@ -192,16 +202,26 @@ public final class UnlockStore {
         }
     }
 
+    private func settle(after pause: Duration) {
+        let ending = phase
+        settling = Task {
+            try? await Task.sleep(for: pause)
+            if !Task.isCancelled, phase == ending { phase = .idle }
+        }
+    }
+
     private func end(_ result: UnlockResult) -> HostUnlockOutcome {
         keep { $0.took(result) }
         phase = .idle
         switch result.shows {
         case .unlocked:
             phase = .unlocked
+            settle(after: unlockedFor)
             device.feel(true)
             return .unlocked
         case .stillUnlocking:
             phase = .sending(isSlow: true)
+            settle(after: busyFor)
             return .failed("Still unlocking…")
         case .trouble(let found):
             trouble = found

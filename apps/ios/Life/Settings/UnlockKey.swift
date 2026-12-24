@@ -9,10 +9,12 @@ nonisolated enum UnlockKey {
     /// The signing keys of the Unlock this replaced.
     private static let oldAccount = "app.life.unlock.key"
 
+    /// A lockout is Face ID that waits for his passcode, not one he has to turn on.
     static var hasFaceID: Bool {
         let context = LAContext()
-        return context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
-            && context.biometryType == .faceID
+        var error: NSError?
+        let can = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+        return context.biometryType == .faceID && (can || error?.code == LAError.biometryLockout.rawValue)
     }
 
     /// Face ID now, for saving: false when it failed or he cancelled.

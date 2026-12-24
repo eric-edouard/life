@@ -28,7 +28,8 @@ struct UnlockSheet: View {
         VStack(spacing: Metrics.Spacing.l) { content(picked ?? first(state), state) }
             .motion(Motion.standard, value: picked)
             .sheetScroll { SheetHeader(close: close) }
-            .fittedSheet()
+            // Its last control sits as close to the edge as drawn: the home indicator's room is already under it.
+            .fittedSheet(countsBottom: false)
             .task { await life.refreshSettings() }
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active { password = "" }
@@ -98,12 +99,15 @@ struct UnlockSheet: View {
         }
     }
 
-    private func words(_ title: String, _ lead: String? = nil) -> some View {
+    /// `width` nil: a lead that fits one line as drawn, never narrowed into two.
+    private func words(
+        _ title: String, _ lead: String? = nil, width: CGFloat? = Metrics.Settings.unlockWords
+    ) -> some View {
         VStack(spacing: Metrics.Spacing.s) {
             Text(title).font(.settingsFigure).foregroundStyle(Palette.fg).accessibilityAddTraits(.isHeader)
             if let lead {
                 Text(lead).font(.titleLight).foregroundStyle(Palette.muted)
-                    .frame(maxWidth: Metrics.Settings.unlockWords)
+                    .frame(maxWidth: width)
             }
         }
         .multilineTextAlignment(.center)
@@ -115,11 +119,15 @@ struct UnlockSheet: View {
         UnlockKeyPicture(teeth: password.count)
         words(
             isChange ? "Change the password" : again == nil ? "Give this iPhone the key" : "Type it again",
-            isChange ? "The new one replaces the old one here." : lead(again))
+            isChange ? "The new one replaces the old one here." : lead(again),
+            width: isChange ? nil : Metrics.Settings.unlockWords)
         SignInField(
             prompt: "Your computer’s password", text: $password, content: .password, isSecret: true,
             font: .onboardingLead, isCentered: true)
-        if let failure { Text(failure).font(.body15).foregroundStyle(Palette.flag).multilineTextAlignment(.center) }
+        if let failure {
+            Text(failure).font(.body15).foregroundStyle(Palette.flag).multilineTextAlignment(.center)
+                .frame(maxWidth: Metrics.Settings.unlockWords)
+        }
         Button("Save with Face ID", action: save).buttonStyle(.pill(.filled))
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             fact(.phone, "Kept only on this iPhone, behind Face ID.")
@@ -164,6 +172,7 @@ struct UnlockSheet: View {
             if isMoreShown {
                 Text("One catch: a harmful program already on your computer could see it too.")
                     .font(.body15).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                    .frame(maxWidth: Metrics.Settings.unlockWords)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -185,7 +194,8 @@ struct UnlockSheet: View {
                     failure = await life.openMacSetupStep(step)
                     isAsked = failure == nil
                 }
-            }
+            },
+            others: isOn ? [SetupChoice(words: "Turn off") { picked = .confirmOff }] : []
         ) {
             LaptopPicture(screen: .desktop).frame(width: Metrics.Settings.finishLaptop)
         }

@@ -42,7 +42,7 @@ import Security
     nonisolated private let items: any SavedLoginItems
     private let hasBiometry: () -> Bool
     private let authenticate: @Sendable (String) async -> Bool
-    private let isLockedOut: @Sendable () -> Bool
+    private let faces: @Sendable () -> Data?
     /// Grows at each unpairing or pairing (`sweep`): a password sent before it is never kept after it.
     private var sweeps = 0
 
@@ -52,17 +52,17 @@ import Security
             LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
         },
         authenticate: @escaping @Sendable (String) async -> Bool = MacPassword.deviceOwner,
-        isLockedOut: @escaping @Sendable () -> Bool = MacPassword.faceIDIsLockedOut
+        faces: @escaping @Sendable () -> Data? = MacPassword.enrolledFaces
     ) {
-        (self.items, self.hasBiometry, self.authenticate, self.isLockedOut) =
-            (items, hasBiometry, authenticate, isLockedOut)
+        (self.items, self.hasBiometry, self.authenticate, self.faces) = (items, hasBiometry, authenticate, faces)
     }
 
-    /// Too many failed looks: Face ID waits for his passcode, and nothing kept behind it is gone.
-    nonisolated public static func faceIDIsLockedOut() -> Bool {
-        var error: NSError?
-        _ = LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
-        return error?.code == LAError.biometryLockout.rawValue
+    /// Which faces or fingers are enrolled, as iOS's own digest: it changes with them. Nil when iOS won't say, as in a
+    /// lockout.
+    nonisolated public static func enrolledFaces() -> Data? {
+        let context = LAContext()
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else { return nil }
+        return context.domainState.biometry.stateHash
     }
 
     /// Face ID, Touch ID or the passcode, on a fresh context.
@@ -106,7 +106,7 @@ import Security
 
     /// The kept password behind Face ID, on a fresh context.
     public func kept(for link: String, reason: String) async -> Kept {
-        await Self.read(items, link: link, reason: reason, isLockedOut: isLockedOut)
+        await Self.read(items, link: link, reason: reason, faces: faces)
     }
 
     public func forget(_ link: String) { _ = items.delete(Self.query(link)) }
@@ -122,7 +122,7 @@ import Security
 
     /// Replaces what is kept for `link`. False where it couldn't be kept behind Face ID.
     public func keep(_ password: String, for link: String) -> Bool {
-        guard hasBiometry(), let item = Self.newItem(link, password: password) else { return false }
+        guard hasBiometry(), let item = Self.newItem(link, password: password, faces: faces()) else { return false }
         forget(link)
         return items.add(item) == errSecSuccess
     }
@@ -134,10 +134,10 @@ import Security
     }
 
     /// Off the main thread: the read waits on Face ID, on a fresh context each time. One that Face ID re-enrolled left
-    /// unreadable is removed, so he types it again. iOS says `errSecAuthFailed` for that and for a lockout, which only
-    /// the passcode ends: a locked-out read removes nothing.
+    /// unreadable is removed, so he types it again. Apple doesn't say `errSecAuthFailed` means only that, so on it the
+    /// item goes only when the enrolled faces differ from those it was kept with; else it was a failed look.
     @concurrent nonisolated private static func read(
-        _ items: any SavedLoginItems, link: String, reason: String, isLockedOut: @Sendable () -> Bool
+        _ items: any SavedLoginItems, link: String, reason: String, faces: @Sendable () -> Data?
     ) async -> Kept {
         let context = LAContext()
         context.localizedReason = reason
@@ -145,7 +145,7 @@ import Security
             kSecReturnData as String: true, kSecUseAuthenticationContext as String: context,
         ]) { $1 }
         let (status, result) = items.copyMatching(query)
-        if status == errSecAuthFailed, isLockedOut() { return .cancelled }
+        if status == errSecAuthFailed, !isEnrolledAnew(items, link: link, faces: faces()) { return .cancelled }
         if status == errSecItemNotFound || status == errSecAuthFailed { _ = items.delete(Self.query(link)) }
         switch status {
         case errSecSuccess:
@@ -154,6 +154,15 @@ import Security
         case errSecItemNotFound, errSecAuthFailed: return .gone
         default: return .cancelled
         }
+    }
+
+    nonisolated private static func isEnrolledAnew(
+        _ items: any SavedLoginItems, link: String, faces: Data?
+    ) -> Bool {
+        let rows = items.copyMatching(listQuery).1 as? [[String: Any]] ?? []
+        let kept = rows.first { $0[kSecAttrAccount as String] as? String == link }
+        guard let faces, let then = kept?[kSecAttrGeneric as String] as? Data else { return false }
+        return then != faces
     }
 
     // MARK: Queries
@@ -173,14 +182,16 @@ import Security
     }
 
     /// Nil when the access control can't be made: never an item without it.
-    nonisolated static func newItem(_ link: String, password: String) -> [String: Any]? {
+    nonisolated static func newItem(_ link: String, password: String, faces: Data?) -> [String: Any]? {
         guard
             let access = SecAccessControlCreateWithFlags(
                 nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .biometryCurrentSet, nil)
         else { return nil }
-        return query(link).merging([
-            kSecValueData as String: Data(password.utf8), kSecAttrAccessControl as String: access,
-            kSecAttrSynchronizable as String: false,
-        ]) { $1 }
+        return query(link).merging(
+            [
+                kSecValueData as String: Data(password.utf8), kSecAttrAccessControl as String: access,
+                kSecAttrSynchronizable as String: false,
+            ].merging(faces.map { [kSecAttrGeneric as String: $0] } ?? [:]) { $1 }
+        ) { $1 }
     }
 }

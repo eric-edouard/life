@@ -59,7 +59,8 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
     let passwords = MacPassword(items: items, hasBiometry: { true }, authenticate: { _ in true })
     let store = UnlockStore(
         passwords: passwords, device: UnlockStore.Device(hasFaceID: { true }, look: { _ in true }),
-        defaults: UserDefaults(suiteName: UUID().uuidString) ?? .standard)
+        defaults: UserDefaults(suiteName: UUID().uuidString) ?? .standard,
+        unlockedFor: .milliseconds(20), busyFor: .milliseconds(20))
     store.paired(link)
     return (store, passwords)
 }
@@ -140,4 +141,30 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
     #expect(await approve(nil) == .notSent && sent.isEmpty)
     #expect(await approve("made-up-again") == .sent(.accepted))
     #expect(items.password == "made-up-again")
+}
+
+@MainActor private func settled(_ store: UnlockStore) async throws {
+    for _ in 0..<200 where store.phase != .idle { try await Task.sleep(for: .milliseconds(10)) }
+}
+
+@MainActor @Test func aBusyComputerCanBeTriedAgainAndKeepsTheRedCard() async throws {
+    let items = Keychain()
+    let (store, _) = phone(items)
+    _ = await store.save("made-up") { nil }
+    await unlock(store, "not-cleared")
+    let life = FakeLife()
+    let ready = UnlockState.ready(isUntried: true, isOpen: false)
+    life.unlockStart = UnlockStartAnswer(status: "refused", why: "busy")
+    _ = await store.run(api: life, isOutOfReach: false, state: ready)
+    #expect(store.phase == .sending(isSlow: true))
+    try await settled(store)
+    #expect(store.phase == .idle && store.memory.isLeftTyped && life.sealedUnlocks.isEmpty)
+    let key = Curve25519.KeyAgreement.PrivateKey().publicKey.rawRepresentation.base64EncodedString()
+    life.unlockStart = UnlockStartAnswer(status: "ready", key: key)
+    life.unlockFinish = UnlockFinishAnswer(outcome: "unlocked")
+    #expect(await store.run(api: life, isOutOfReach: false, state: ready) == .unlocked)
+    #expect(life.sealedUnlocks.count == 1 && !store.memory.isLeftTyped && store.phase == .unlocked)
+    // "Unlocked" ends by itself, whichever page is up.
+    try await settled(store)
+    #expect(store.phase == .idle)
 }
