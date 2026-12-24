@@ -53,6 +53,7 @@ struct MessagingTab: View {
             rows: ChatRowsToggle(rows: list.rowsBy) { PhoneSettings.pickMessagingRows($0, life: life) },
             isGroupingOff: life.isOutOfReach
         )
-        .padding(.vertical, Metrics.Spacing.xs)
+        .padding(.top, Metrics.Spacing.xs)
+        .padding(.bottom, Metrics.Spacing.s)
     }
 }
