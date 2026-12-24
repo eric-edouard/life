@@ -350,7 +350,7 @@ func aTapOverTheChatsAskInFlightHearsHowItEnds(end: String, standings: [ThreadNo
     try await until { said.standings == [.stopped] }
 }
 
-private final class Shelf: DeliveredNotifications, @unchecked Sendable {
+private final class Shelf: DeliveredNotifications {
     var added: [UNNotificationRequest] = []
     var removed: [String] = []
     func add(_ request: UNNotificationRequest, withCompletionHandler done: (@Sendable ((any Error)?) -> Void)?) {
