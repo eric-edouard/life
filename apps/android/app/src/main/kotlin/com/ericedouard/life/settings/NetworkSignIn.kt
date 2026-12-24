@@ -43,13 +43,12 @@ private val SECRETS = setOf("password", "passcode", "token", "secret")
             get() {
                 val wireType = type.orEmpty().lowercase()
                 val fieldId = id.lowercase()
-                // Explicit wire type always wins over field id prefix fallback.
+                // Secret IDs always mask even when the wire type is generic "text"; otherwise explicit wire type wins over id fallback.
                 return when {
-                    wireType in SECRETS -> Kind.Secret
+                    wireType in SECRETS || fieldId in SECRETS -> Kind.Secret
                     wireType == "email" -> Kind.Email
                     wireType == "phone_number" -> Kind.Phone
                     wireType == "2fa_code" -> Kind.Code
-                    wireType.isEmpty() && fieldId in SECRETS -> Kind.Secret
                     wireType.isEmpty() && fieldId == "email" -> Kind.Email
                     wireType.isEmpty() && fieldId.startsWith("phone") -> Kind.Phone
                     wireType.isEmpty() && fieldId == "2fa_code" -> Kind.Code

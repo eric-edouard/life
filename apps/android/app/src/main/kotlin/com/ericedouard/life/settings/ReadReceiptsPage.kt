@@ -240,8 +240,8 @@ private fun TheirPhonePreview(source: String, seen: SeenSignals, modifier: Modif
             }
         }
         Box(Modifier.heightIn(min = 28.dp), contentAlignment = Alignment.CenterStart) {
-            if (seen.typing == true) {
-                Row(
+            when (seen.typing) {
+                true -> Row(
                     Modifier
                         .clip(RoundedCornerShape(16.dp))
                         .background(brand.tint)
@@ -250,6 +250,8 @@ private fun TheirPhonePreview(source: String, seen: SeenSignals, modifier: Modif
                 ) {
                     repeat(3) { Box(Modifier.size(6.dp).background(brand.muted, CircleShape)) }
                 }
+                null -> BasicText(Setting.CANT_TELL, style = small(brand.muted))
+                false -> {}
             }
         }
     }

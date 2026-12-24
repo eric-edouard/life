@@ -136,6 +136,7 @@ class ReadReceiptsAndOtpTest {
     /** B239 — Field kind inference matches Swift `NetworkSignIn.swift:171-185`, including `phone*` prefix fallback. */
     @Test fun signInFieldKindMatchesSwiftIncludingPhonePrefix() {
         assertEquals(SignInStep.Field.Kind.Secret, SignInStep.Field("pw", "Password", type = "password").kind)
+        assertEquals(SignInStep.Field.Kind.Secret, SignInStep.Field("password", "Password", type = "text").kind)
         assertEquals(SignInStep.Field.Kind.Secret, SignInStep.Field("secret", "Secret").kind)
         assertEquals(SignInStep.Field.Kind.Email, SignInStep.Field("user", "Email", type = "email").kind)
         assertEquals(SignInStep.Field.Kind.Email, SignInStep.Field("email", "Email").kind)
