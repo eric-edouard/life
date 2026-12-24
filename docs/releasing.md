@@ -79,7 +79,7 @@ persisted step at a time, at most one batch every 30 minutes while main has unve
    titled `Promote v<version> · <n> changes`, and verifies the
    run's workflow, event, branch, commit, repository and every job. A runner fault reruns the missing jobs once.
 5. Runs `bun scripts/gates/check.ts --promotion` on C in a separate checkout without GitHub or Git credentials: every
-   full step except those the hosted groups proved on C. Private and live steps always run.
+   full step except those the hosted groups proved on C, its preflight included. Private and live steps always run.
 6. Fast-forwards production from P to C through `scripts/doors/publication.py promote`, under production's lock. C
    must descend from P and its first-parent line must reach main: a main snapshot, or a repaired batch's picks on one. The
    publisher and the pre-push hook both re-read the hosted run from GitHub (`scripts/doors/promotion-run.ts verify`),
