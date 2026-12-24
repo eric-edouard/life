@@ -54,6 +54,7 @@ import com.ericedouard.life.answers.bankApp
 import com.ericedouard.life.answers.httpsHost
 import com.ericedouard.life.answers.payCode
 import com.ericedouard.life.connector.Appointment
+import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.readAppointment
 import com.ericedouard.life.connector.setAppointmentKept
@@ -134,6 +135,45 @@ fun handoffStatusCopy(
 /** Whether copying `need`'s fact must mark the Android clipboard sensitive (`ClipDescription.EXTRA_IS_SENSITIVE`). */
 internal fun isSensitiveNeed(need: Need): Boolean =
     need.kind == Need.Kind.ACCOUNT || need.kind == Need.Kind.TEXT || need.kind == Need.Kind.QR
+
+/** Describes a clipboard copy button on a need box, keeping codes and QR payloads strictly sensitive. */
+internal data class NeedCopyAction(val text: String, val label: String, val isSecret: Boolean)
+
+/** Returns the sensitive copy action for `CodeBox` when `canCopy` is true; null when copying is disallowed. */
+internal fun codeCopyAction(code: String, label: String?, canCopy: Boolean): NeedCopyAction? =
+    if (canCopy) NeedCopyAction(code, label = "Copy ${label ?: "code"}", isSecret = true) else null
+
+/** Returns the sensitive copy action for a payment QR payload. */
+internal fun qrCopyAction(payload: String): NeedCopyAction =
+    NeedCopyAction(payload, label = "Copy payment code", isSecret = true)
+
+/** Outcome of toggling an appointment's kept state with pairing isolation. */
+internal sealed interface AppointmentChangeResult {
+    data class Updated(val appointment: Appointment) : AppointmentChangeResult
+    data class Failed(val reason: String) : AppointmentChangeResult
+    data object PairingChanged : AppointmentChangeResult
+}
+
+/** Runs `setAppointmentKept` + re-read only while the active pairing matches the appointment's `originPairingId`. */
+internal suspend fun changeAppointmentKept(
+    api: () -> LifeAPI?,
+    originPairingId: String?,
+    appointmentId: String,
+    restore: Boolean,
+): AppointmentChangeResult {
+    if (originPairingId == null) return AppointmentChangeResult.PairingChanged
+    val active = api()?.takeIf { it.pairingId == originPairingId } ?: return AppointmentChangeResult.PairingChanged
+    return try {
+        active.setAppointmentKept(appointmentId, isOn = restore)
+        if (api()?.pairingId != originPairingId) return AppointmentChangeResult.PairingChanged
+        val updated = active.readAppointment(appointment = appointmentId)
+        if (api()?.pairingId != originPairingId) AppointmentChangeResult.PairingChanged
+        else AppointmentChangeResult.Updated(updated)
+    } catch (e: LifeError) {
+        if (api()?.pairingId != originPairingId) AppointmentChangeResult.PairingChanged
+        else AppointmentChangeResult.Failed(e.reason)
+    }
+}
 
 /** Safely launches a bank app by package name, falling back to its Play Store page without crashing. */
 internal fun launchBankApp(context: Context, bankApp: BankApp, openLink: (String) -> Unit, onToast: (String) -> Unit) {
@@ -233,6 +273,8 @@ private fun PayCodeBox(code: PayCode) {
         code.invoiceAmount?.let { invoice ->
             BasicText("Its invoice says $invoice", style = small(brand.flag).copy(fontWeight = FontWeight.SemiBold))
         }
+        val copy = remember(code.payload) { qrCopyAction(code.payload) }
+        CopyButton(copy.text, label = copy.label, isSecret = copy.isSecret)
     }
 }
 
@@ -324,6 +366,7 @@ private fun EventBox(rows: List<NeedRow>) {
 @Composable
 private fun CodeBox(code: String, label: String?, canCopy: Boolean) {
     val brand = Brand.current
+    val copy = codeCopyAction(code, label, canCopy)
     Row(
         Modifier
             .fillMaxWidth()
@@ -334,9 +377,10 @@ private fun CodeBox(code: String, label: String?, canCopy: Boolean) {
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             label?.let { BasicText(it, style = small(brand.muted)) }
-            SelectionContainer { BasicText(code, style = body(brand.ink).copy(fontFamily = Brand.mono)) }
+            // No SelectionContainer: copying codes goes solely through CopyButton (EXTRA_IS_SENSITIVE) and respects canCopy.
+            BasicText(code, style = body(brand.ink).copy(fontFamily = Brand.mono))
         }
-        if (canCopy) CopyButton(code, label = "Copy ${label ?: "code"}", isSecret = true)
+        copy?.let { CopyButton(it.text, label = it.label, isSecret = it.isSecret) }
     }
 }
 
@@ -447,16 +491,21 @@ data class AppointmentPage(val appointmentId: String? = null, val pushId: String
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         var appointment by remember(appointmentId, pushId) { mutableStateOf<Appointment?>(null) }
+        var loadedPairingId by remember(appointmentId, pushId) { mutableStateOf<String?>(null) }
         var problem by remember(appointmentId, pushId) { mutableStateOf<String?>(null) }
         var isBusy by remember { mutableStateOf(false) }
 
         LaunchedEffect(appointmentId, pushId) {
             val api = app.store.api() ?: run { problem = LifeError.NotPaired.reason; return@LaunchedEffect }
+            val startPairingId = api.pairingId
             try {
-                appointment = api.readAppointment(appointmentId, pushId)
+                val read = api.readAppointment(appointmentId, pushId)
+                if (app.store.api()?.pairingId != startPairingId) return@LaunchedEffect
+                appointment = read
+                loadedPairingId = startPairingId
                 problem = null
             } catch (e: LifeError) {
-                problem = e.reason
+                if (app.store.api()?.pairingId == startPairingId) problem = e.reason
             }
         }
 
@@ -500,16 +549,16 @@ data class AppointmentPage(val appointmentId: String? = null, val pushId: String
                 }
                 Pill(if (current.isRemoved) "Put back in calendar" else "Remove from calendar", primary = false) {
                     if (isBusy) return@Pill
-                    val api = app.store.api() ?: return@Pill
+                    val originPairingId = loadedPairingId ?: return@Pill
                     isBusy = true
                     problem = null
                     scope.launch {
                         try {
-                            val restore = current.isRemoved
-                            api.setAppointmentKept(current.appointment, isOn = restore)
-                            appointment = api.readAppointment(appointment = current.appointment)
-                        } catch (e: LifeError) {
-                            problem = e.reason
+                            when (val res = changeAppointmentKept(app.store::api, originPairingId, current.appointment, restore = current.isRemoved)) {
+                                is AppointmentChangeResult.Updated -> appointment = res.appointment
+                                is AppointmentChangeResult.Failed -> problem = res.reason
+                                AppointmentChangeResult.PairingChanged -> {}
+                            }
                         } finally {
                             isBusy = false
                         }

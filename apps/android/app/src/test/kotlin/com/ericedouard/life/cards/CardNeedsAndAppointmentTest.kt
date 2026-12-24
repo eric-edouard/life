@@ -13,13 +13,17 @@ import com.ericedouard.life.answers.payCode
 import com.ericedouard.life.answers.wireJson
 import com.ericedouard.life.connector.Appointment
 import com.ericedouard.life.connector.AppointmentChange
+import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.pageOf
 import com.ericedouard.life.ui.qrSquares
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -194,5 +198,62 @@ class CardNeedsAndAppointmentTest {
         val la = ZoneId.of("America/Los_Angeles")
         assertEquals(Instant.parse("2026-11-20T08:00:00Z").toEpochMilli(), trip.calendarStartMillis(la))
         assertEquals(Instant.parse("2026-11-20T00:00:00Z").toEpochMilli(), trip.calendarStartMillis(ZoneOffset.UTC))
+    }
+
+    /** Astra blocker 1: `apt_...` refs route to `AppointmentPage` and `changeAppointmentKept` ignores stale pairings. */
+    @Test fun appointmentRefRoutesAndGuardsAgainstPairingChange() = runBlocking {
+        val ref = "apt_0123456789ab"
+        assertEquals(AppointmentPage(appointmentId = ref), pageOf(ref))
+
+        FakeLife().use { life ->
+            var calls = 0
+            life.answer = { name ->
+                calls += 1
+                when (name) {
+                    "remove_or_restore_life_appointment" -> fixture("remove_or_restore_life_appointment_removed.json")
+                    else -> fixture("read_life_calendar_appointment_removed.json")
+                }
+            }
+            val creds = FakeLife.Memory(life.pair())
+            val client = MCPClient(creds)
+            val originalPairing = creds.held!!.pairingId
+
+            // Pairing changed before tap: zero network calls.
+            val skipped = changeAppointmentKept(
+                api = { creds.held?.let { LifeAPI(client, it.pairingId) } },
+                originPairingId = "other-pairing",
+                appointmentId = ref,
+                restore = false,
+            )
+            assertEquals(AppointmentChangeResult.PairingChanged, skipped)
+            assertEquals(0, calls)
+
+            // Matching pairing: calls remove + re-read and returns Updated.
+            val updated = changeAppointmentKept(
+                api = { creds.held?.let { LifeAPI(client, it.pairingId) } },
+                originPairingId = originalPairing,
+                appointmentId = ref,
+                restore = false,
+            )
+            assertTrue(updated is AppointmentChangeResult.Updated)
+            assertEquals(2, calls)
+        }
+    }
+
+    /** Astra blocker 3: codes and QR payloads copy only via sensitive `CopyButton`, respecting `canCopy`. */
+    @Test fun codeAndQrCopyActionsAlwaysSensitiveAndRespectCanCopy() {
+        assertNull(codeCopyAction("K7TQ 92HD", "PIN", canCopy = false))
+        assertEquals(
+            NeedCopyAction("K7TQ 92HD", label = "Copy PIN", isSecret = true),
+            codeCopyAction("K7TQ 92HD", "PIN", canCopy = true),
+        )
+        assertEquals(
+            NeedCopyAction("123456", label = "Copy code", isSecret = true),
+            codeCopyAction("123456", label = null, canCopy = true),
+        )
+        assertEquals(
+            NeedCopyAction("000201...", label = "Copy payment code", isSecret = true),
+            qrCopyAction("000201..."),
+        )
     }
 }
