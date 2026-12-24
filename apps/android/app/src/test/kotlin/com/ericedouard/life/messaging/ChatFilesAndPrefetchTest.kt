@@ -92,19 +92,68 @@ class ChatFilesAndPrefetchTest {
         assertEquals(emptyList<ThreadFile>(), ChatFiles.readyFiles(emptyList(), emptyList()))
     }
 
-    @Test fun tryConsumeSendSlotAllowsTrayFileOnlyMessageAndPreventsDoubleSend() {
+    @Test fun tryConsumeSendSlotRevalidatesLiveTrayPreventsDoubleSendAndKeepsNewUpload() {
         val store = ComposerStore<ThreadFile>()
         val target = ChatPageTarget.Chat(wa)
         val slot = store[target]
         val card = slot.ownerComposedMessage(wa, isTranslated = false, files = listOf(file1), newest = MessageRef("whatsapp", "1"))
         assertNotNull(card)
 
-        // Without hasTrayFiles, empty slot blocks send; with hasTrayFiles, send succeeds once.
-        assertNull(tryConsumeSendSlot(store, target, slot, card, hasTrayFiles = false))
-        val consumed = tryConsumeSendSlot(store, target, slot, card, hasTrayFiles = true)
-        assertEquals(card, consumed)
-        // Once tray files are cleared via app.tray.asked(...), a second callback in the same frame cannot duplicate.
-        assertNull(tryConsumeSendSlot(store, target, slot, card, hasTrayFiles = false))
+        // Live mutable tray simulates real app.tray.of(fileSubject) + app.tray.asked(fileSubject).
+        val liveTray = mutableListOf("t1")
+        val capturedIds = liveTray.toList()
+        val first = tryConsumeSendSlot(
+            store = store,
+            pageTarget = target,
+            capturedSlot = slot,
+            card = card,
+            capturedTrayIds = capturedIds,
+            readLiveTrayIds = { liveTray.toList() },
+            consumeTray = { liveTray.clear() },
+        )
+        assertEquals(card, first)
+        assertTrue(liveTray.isEmpty())
+
+        // Second same-frame callback reuses the EXACT same captured arguments: live tray != captured -> refused!
+        val second = tryConsumeSendSlot(
+            store = store,
+            pageTarget = target,
+            capturedSlot = slot,
+            card = card,
+            capturedTrayIds = capturedIds,
+            readLiveTrayIds = { liveTray.toList() },
+            consumeTray = { liveTray.clear() },
+        )
+        assertNull("second same-frame callback must be refused", second)
+
+        // A new upload arriving after capture must NOT be dropped or sent without.
+        liveTray += listOf("t1", "t2")
+        val withNewUpload = tryConsumeSendSlot(
+            store = store,
+            pageTarget = target,
+            capturedSlot = slot,
+            card = card,
+            capturedTrayIds = capturedIds,
+            readLiveTrayIds = { liveTray.toList() },
+            consumeTray = { liveTray.clear() },
+        )
+        assertNull("must refuse send when a new upload arrived after capture", withNewUpload)
+        assertEquals(listOf("t1", "t2"), liveTray)
+    }
+
+    @Test fun trayOnlyAttachmentLocksBegunInAgainstOtherNetwork() {
+        val store = ComposerStore<ThreadFile>()
+        val personTarget = ChatPageTarget.Person("person:pat_sample")
+        val emptySlot = store[personTarget]
+
+        // Tray has a file even though text slot is empty -> begunIn MUST lock to WhatsApp.
+        applyComposerInput(store, personTarget, emptySlot, into = wa, hasTrayFiles = true)
+        assertEquals(wa, store.network(personTarget).begunIn)
+        assertEquals(wa, store.network(personTarget).resolveInto(personTarget, emptySlot, pageChat = null))
+
+        // Removing the last tray file releases begunIn when slot is also empty.
+        applyComposerInput(store, personTarget, emptySlot, into = wa, hasTrayFiles = false)
+        assertNull(store.network(personTarget).begunIn)
     }
 
     @Test fun removeReturnedFileKeepsTypedWordsAndOtherFiles() {
@@ -136,6 +185,23 @@ class ChatFilesAndPrefetchTest {
         assertEquals(1, model.messages.size)
         assertFalse("same newest must not prefetch again", model.needsPrefetch("msg:whatsapp|10"))
         assertTrue("newer message must trigger prefetch", model.needsPrefetch("msg:whatsapp|11"))
+
+        // When a newer page arrives for a closed page that already holds messages, seed folds/refreshes it instead of discarding it.
+        val newerPage = ChatPageRead(
+            chat = PageChat(ref = chatRef, name = "Pat Sample"),
+            messages = listOf(
+                ChatMessage(id = "msg:whatsapp|11", chat = chatRef, at = t0.plusSeconds(10), fromMe = false, text = "Newer"),
+                ChatMessage(id = "msg:whatsapp|10", chat = chatRef, at = t0, fromMe = false, text = "Hello"),
+            ),
+            earlier = null,
+            later = null,
+            isStart = true,
+            readThrough = ReadThrough(),
+        )
+        model.seed(newerPage)
+        assertFalse("refreshed prefetch must stay closed", model.isOpen)
+        assertEquals(listOf("msg:whatsapp|10", "msg:whatsapp|11"), model.messages.map { it.id })
+        assertFalse("already freshly held newest must skip redundant prefetch", model.needsPrefetch("msg:whatsapp|11"))
     }
 
     @Test fun startPrefetchReadsAtMostSixAndNeverMarksReadOrCrossesPairing() = runBlocking {

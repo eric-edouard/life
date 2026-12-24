@@ -84,34 +84,46 @@ data class ComposerNetworkState(
     }
 }
 
-/** Atomically consumes `capturedSlot` from `store[pageTarget]` so two send callbacks in one frame never duplicate a send. */
+/**
+ * Atomically consumes `capturedSlot` and `capturedTrayIds` against live state so:
+ * - two same-frame callbacks cannot duplicate a send (second sees live != captured after `consumeTray()` runs), and
+ * - a newly added upload arriving after capture is never dropped or sent without.
+ */
 fun <A> tryConsumeSendSlot(
     store: ComposerStore<A>,
     pageTarget: ChatPageTarget,
     capturedSlot: ComposerStore.Slot<A>,
     card: OwnerComposedMessage?,
-    hasTrayFiles: Boolean = false,
+    capturedTrayIds: List<String> = emptyList(),
+    readLiveTrayIds: () -> List<String> = { emptyList() },
+    consumeTray: () -> Unit = {},
 ): OwnerComposedMessage? {
-    if (card == null || (capturedSlot.isEmpty && !hasTrayFiles)) return null
+    val hasCapturedTray = capturedTrayIds.isNotEmpty()
+    if (card == null || (capturedSlot.isEmpty && !hasCapturedTray)) return null
     val live = store[pageTarget]
-    if ((live.isEmpty && !hasTrayFiles) || live != capturedSlot) return null
+    val liveTrayIds = readLiveTrayIds()
+    if ((live.isEmpty && liveTrayIds.isEmpty()) || live != capturedSlot || liveTrayIds != capturedTrayIds) {
+        return null
+    }
     store[pageTarget] = live.clear()
+    if (hasCapturedTray) consumeTray()
     return card
 }
 
 /**
  * Writes a composer slot and synchronously locks/releases `begunIn` so a failed send returned before Compose effects run
- * can never merge across networks into a newly typed draft.
+ * can never merge across networks into a newly typed draft or tray-only attachment.
  */
 fun <A> applyComposerInput(
     store: ComposerStore<A>,
     pageTarget: ChatPageTarget,
     next: ComposerStore.Slot<A>,
     into: ChatRef?,
+    hasTrayFiles: Boolean = false,
 ) {
     store[pageTarget] = next
     val currentNet = store.network(pageTarget)
-    val synced = currentNet.syncedWithSlot(next.isEmpty, into)
+    val synced = currentNet.syncedWithSlot(next.isEmpty && !hasTrayFiles, into)
     if (synced != currentNet) store.setNetwork(pageTarget, synced)
 }
 

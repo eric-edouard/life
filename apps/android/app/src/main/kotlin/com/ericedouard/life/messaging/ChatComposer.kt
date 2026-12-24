@@ -90,9 +90,13 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     val choices = netState.choices(slot, chat, row, into)
     var menuOpen by remember(pageTarget) { mutableStateOf(false) }
 
-    // Lock `begunIn` when writing starts; release when empty. Messages arriving on another network never move it.
-    LaunchedEffect(slot.isEmpty) {
-        val synced = app.chats.composers.network(pageTarget).syncedWithSlot(slot.isEmpty, into)
+    val fileSubject = remember(pageTarget) { ChatFiles.subjectFor(pageTarget) }
+    val trayAttachments = app.tray.of(fileSubject)
+    val isComposerEmpty = slot.isEmpty && trayAttachments.isEmpty()
+
+    // Lock `begunIn` when writing or attaching starts; release only when both text slot and tray are empty.
+    LaunchedEffect(isComposerEmpty) {
+        val synced = app.chats.composers.network(pageTarget).syncedWithSlot(isComposerEmpty, into)
         if (synced != app.chats.composers.network(pageTarget)) writeNet(synced)
     }
 
@@ -122,8 +126,6 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
 
     val canSend = into != null && MessagingReach.canSend(isLifeOutOfReach, sendsFromHere, networks, into.source)
     val disabledReason = sendDisabledReason(isLifeOutOfReach, sendsFromHere, networks, into?.source)
-    val fileSubject = remember(pageTarget) { ChatFiles.subjectFor(pageTarget) }
-    val trayAttachments = app.tray.of(fileSubject)
     val canAttach = ChatFiles.canAttach(chat, into)
     val readyFiles = ChatFiles.readyFiles(trayAttachments.map { it.sent }, slot.attachments)
     val hasFiles = trayAttachments.isNotEmpty() || slot.attachments.isNotEmpty()
@@ -155,11 +157,19 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
         }
     }
 
+    val capturedTrayIds = trayAttachments.map { it.id }
     fun sendOnce() {
         if (!isSendReady) return
         val targetChat = into ?: return
-        val card = tryConsumeSendSlot(app.chats.composers, pageTarget, slot, composedCard, hasTrayFiles = trayAttachments.isNotEmpty()) ?: return
-        app.tray.asked(fileSubject)
+        val card = tryConsumeSendSlot(
+            store = app.chats.composers,
+            pageTarget = pageTarget,
+            capturedSlot = slot,
+            card = composedCard,
+            capturedTrayIds = capturedTrayIds,
+            readLiveTrayIds = { app.tray.of(fileSubject).map { it.id } },
+            consumeTray = { app.tray.asked(fileSubject) },
+        ) ?: return
         typing.stop()
         app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat))
         slotVersion += 1
@@ -179,7 +189,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                 isWarning = true,
                 onDismiss = null,
             )
-            sends.movedBy != null && !slot.isEmpty -> ComposerNoticeBanner(
+            sends.movedBy != null && !isComposerEmpty -> ComposerNoticeBanner(
                 title = "${sends.movedBy} wrote while you were typing",
                 subtitle = "Your text is kept.",
                 isWarning = false,
@@ -259,7 +269,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                     value = slot.text,
                     onValueChange = { words ->
                         val next = ChatComposerRules.onTextChanged(slot, words, into, model.messages, chat)
-                        applyComposerInput(app.chats.composers, pageTarget, next, into)
+                        applyComposerInput(app.chats.composers, pageTarget, next, into, hasTrayFiles = trayAttachments.isNotEmpty())
                         slotVersion += 1
                         sends.clearRefusal()
                         typingTracker.sync(into, typingAllowed, typing::stop)

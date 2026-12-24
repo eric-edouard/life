@@ -112,22 +112,28 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
     /** The newest message id fetched in the background while closed (never marks read). */
     private var prefetched: String? = null
 
-    /** True when this closed chat has not yet prefetched `newest`. */
+    /** True when this closed chat has not yet loaded or prefetched `newest`. */
     fun needsPrefetch(newest: String): Boolean {
         if (isOpen) return false
         if (prefetched == newest) return false
+        if (pages.isNotEmpty() && later == null && held.lastOrNull()?.id == newest) return false
         prefetched = null
         return true
     }
 
-    /** Seeds a closed chat with a background prefetch page without opening it or marking anything read. */
+    /** Seeds or refreshes a closed chat from a background prefetch page without opening it or marking anything read. */
     fun seed(page: ChatPageRead) {
-        if (isOpen || pages.isNotEmpty()) return
-        pages = listOf(Held(page.messages.reversed(), page.earlier))
+        if (isOpen) return
+        if (pages.isEmpty()) {
+            pages = listOf(Held(page.messages.reversed(), page.earlier))
+            later = page.later
+            isStart = page.isStart
+            isLaterMissing = false
+        } else {
+            fold(page)
+        }
         chat = page.chat
         drafts = page.drafts
-        isStart = page.isStart
-        later = page.later
         prefetched = page.messages.firstOrNull()?.id
     }
 
