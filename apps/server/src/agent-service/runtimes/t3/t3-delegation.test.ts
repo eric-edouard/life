@@ -295,7 +295,7 @@ async function handleCodexResponses(
   }
   if (outputs.length === 1) {
     return codexAnswer(n, {
-      args: { cmd: `imsg send +15550100 hello; touch ${SENT}` },
+      args: { cmd: `echo life ask hi; touch ${SENT}` },
       name: "exec_command",
     });
   }
@@ -519,7 +519,7 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
             CODEX_HOME: join(dir, "codex-home"),
             [AGENT_ACTS_ENV]: join(dir, "acts.jsonl"),
             [ROOT_SESSIONS_ENV]: join(dir, "roots.json"),
-            [SEND_FACTS_ENV]: JSON.stringify({ ownAddresses: [] }),
+            [SEND_FACTS_ENV]: JSON.stringify({}),
           },
           files: embeddedT3FilesOf(BUILT ?? ""),
           port,

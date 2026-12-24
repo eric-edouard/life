@@ -380,7 +380,7 @@ export function createT3ToolHooksHarness() {
   const scenarios: Record<T3HooksProvider, T3HooksScenarios> = {
     claude: {
       gmail: {
-        input: { command: "gog gmail send --to someone@example.com" },
+        input: { command: "gog life ask hi" },
         name: "Bash",
       },
       mcp: {
@@ -411,7 +411,7 @@ export function createT3ToolHooksHarness() {
     },
     codex: {
       gmail: {
-        input: { cmd: "gog gmail send --to someone@example.com" },
+        input: { cmd: "gog life ask hi" },
         name: "exec_command",
       },
       mcp: {
@@ -451,7 +451,7 @@ export function createT3ToolHooksHarness() {
         name: "edit",
       },
       gmail: {
-        input: { command: "gog gmail send --to someone@example.com" },
+        input: { command: "gog life ask hi" },
         name: "bash",
       },
       read: { input: { path: join(work, "ALLOWED-READ.txt") }, name: "read" },
@@ -655,7 +655,7 @@ export function createT3ToolHooksHarness() {
         isMcp: true,
         name: "change_todo_item",
       },
-      gmail: shell("gog gmail send --to someone@example.com --body hi"),
+      gmail: shell("gog life ask hi"),
       read: shell(`cat ${join(work, "ALLOWED-READ.txt")}`),
     };
   };
@@ -791,7 +791,7 @@ export function createT3ToolHooksHarness() {
           ...env,
           BUN_BE_BUN: "1",
           [AGENT_ACTS_ENV]: join(dir, `acts-his-${provider}.jsonl`),
-          [SEND_FACTS_ENV]: JSON.stringify({ ownAddresses: [] }),
+          [SEND_FACTS_ENV]: JSON.stringify({}),
         },
         his: { home },
         name: "his-hooks",

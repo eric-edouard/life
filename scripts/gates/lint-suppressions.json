@@ -1051,11 +1051,6 @@
       "count": 1
     }
   },
-  "apps/server/src/agent-service/runtimes/send-guard-env.ts": {
-    "typescript/strict-boolean-expressions": {
-      "count": 1
-    }
-  },
   "apps/server/src/agent-service/runtimes/send-guard-hook.test.ts": {
     "typescript/no-unsafe-member-access": {
       "count": 1
@@ -1082,7 +1077,7 @@
   },
   "apps/server/src/agent-service/runtimes/send-guard.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "typescript/strict-boolean-expressions": {
       "count": 2
