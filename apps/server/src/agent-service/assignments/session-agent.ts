@@ -21,6 +21,7 @@ import {
   scopeRecipientsOf,
   scopeSelectionOf,
 } from "../../memory/matters/matter-scope";
+import { briefText } from "../../models/prompt-parts";
 import { titleOfMatter } from "../../records/matter-event";
 import type { AgentPower, Agent as SessionAgent } from "../runtimes/contract";
 import { PrePromptCancelled } from "../runtimes/contract";
@@ -33,11 +34,12 @@ import type { AgentService } from "../store/agent-service-writes";
 import { isAgentRuntimePinned } from "../store/move-writes";
 import { recordClaimedModel } from "../store/turn-writes";
 import { rulesOf } from "./agent-packet";
+import { REMINDER_PROMPT } from "./reminder-packet";
 import { readWorkerBrief } from "./role-agents";
 
 /** Whose standing-instructions reading a session gets: the main session's, else an agent's. Pure. */
 const standingStepOf = (role: AgentRole | null): "agent" | "main" =>
-  role === null ? "agent" : "main";
+  role === "main" ? "main" : "agent";
 
 // Single session-agent builder for every agent service runtime call (`wakeDue`, `tryRemind`, `main-session`):
 // resolves standing rules (`rulesOf`, including `main`) in one place.
@@ -45,6 +47,7 @@ const standingStepOf = (role: AgentRole | null): "agent" | "main" =>
 /** The names of the standing roles whose brief is Life's, not his: what their sessions are called until he names them. */
 const ROLE_NAMES: Record<AgentRole, string> = {
   main: "Ask Life",
+  reminders: "Reminders",
 };
 
 /** The longest matter title a worker's session title carries, in characters: past it, cut with "…". */
@@ -220,7 +223,10 @@ export function sessionAgentFor(
     inForce: readInForce(standingStepOf(a.role)),
     // The turn's power, read as it was claimed (`readAssignmentPower`); a keep call has no turn grant and arms no tools.
     power: powerOfSession(a, grant),
-    rules: rulesOf(profile, isOwnLife()),
+    rules:
+      a.role === "reminders"
+        ? briefText(REMINDER_PROMPT)
+        : rulesOf(profile, isOwnLife()),
     title: sessionTitleOf(
       a,
       a.role ? undefined : readAssignmentMatterTitle(db, start.assignmentId)

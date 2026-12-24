@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 
 import { z } from "zod";
 
-import { SECOND } from "../core/clock";
+import { DAY, SECOND } from "../core/clock";
 import { parseJsonWith } from "../core/json";
 import { deletionsNow } from "../memory/corrections/corrections";
 import { threadEntryRefOf } from "../memory/refs/refs";
@@ -460,6 +460,14 @@ export const toldNowSince = (db: Database, since: string) =>
       "select id, asked_at as at, answer as said, refs from thread_entry where kind = 'told_now' and deleted_at is null and asked_at >= ? order by asked_at, id"
     )
     .all(since);
+
+/** What entry `entry` says and since when, unless deleted. */
+export const saidOnEntry = (db: Database, entry: number) =>
+  db
+    .query<{ at: string; said: string }, [number]>(
+      "select asked_at as at, answer as said from thread_entry where id = ? and deleted_at is null and answer is not null"
+    )
+    .get(entry);
 
 /** Entry `entry` unless deleted: its words, when, what it cited and its kind. */
 export const threadEntryOf = (db: Database, entry: number) =>

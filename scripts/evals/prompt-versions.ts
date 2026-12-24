@@ -239,6 +239,9 @@ const STAGE_RECEIPT_CODE: Record<string, readonly string[]> = {
   ],
   "person-now": [],
   "person-portrait": [],
+  "reminder-judge": [
+    "apps/server/src/agent-service/assignments/reminder-packet.ts",
+  ],
   "send-guard-t3-refusal": [
     "apps/server/src/agent-service/runtimes/send-guard.ts",
   ],

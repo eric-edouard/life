@@ -5,10 +5,12 @@ import { z } from "zod";
 import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
 import { ownerDayAt } from "../../agent-service-reads/owner-day";
 import {
+  isPutOff,
   nextTimeOf,
   openRemindersOf,
   undeletedReminders,
 } from "../../agent-service-reads/reminder-reads";
+import { isOnEvent } from "../../agent-service-reads/reminder-schedule";
 import {
   firstMessagesSince,
   hasSpokenFirstSince,
@@ -28,6 +30,7 @@ import {
 } from "../../memory/corrections/corrections";
 import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
 import { hiddenIdsIn } from "../../memory/index/hidden-source-reads";
+import { readRawUnitsByIds } from "../../memory/index/memory-reads";
 import { readDraftShown } from "../../memory/lookups/draft-shown";
 import { isOpenableRef } from "../../memory/lookups/find-refs";
 import {
@@ -185,6 +188,9 @@ export const isPreparedCurrent = (p: Prepared, now: Date) =>
  * Until when `m` is asleep: it waits on an event, and neither its deadline nor an open step comes due before the wait
  * ends. The one seam with the shared asleep check (the quiet attention plan's PR 2), which replaces this function.
  */
+const localTimeOf = (at: string | null | undefined) =>
+  typeof at === "string" ? localTime(at) : undefined;
+
 const asleepUntilOf = (m: MatterNow | undefined, now: Date) => {
   if (m?.nextStep?.kind !== "wait_event") {
     return undefined;
@@ -308,15 +314,15 @@ export async function readFirstMessageRecords(people: People, now: Date) {
       const last = v.steps.at(-1);
       return [
         {
-          asleepUntil: asleepUntilOf(m, now),
-          deadline: m.deadline ?? undefined,
+          asleepUntil: localTimeOf(asleepUntilOf(m, now)),
+          deadline: localTimeOf(m.deadline),
           goal: v.goal?.text,
           important: v.important || undefined,
           last: last && stepOf(last, people.nameOf),
           name: v.name,
           next: next && { kind: next.kind, text: next.text },
           open: v.openSteps.map((s) => stepOf(s, people.nameOf)),
-          putOff: m.deferredAt,
+          putOff: localTimeOf(m.deferredAt),
           ref: v.id,
           uncertain: m.evidence === "uncertain" || undefined,
           waitsFor: activeWaitsOfMatter(m).map(([, w]) => w.expects),
@@ -325,6 +331,18 @@ export async function readFirstMessageRecords(people: People, now: Date) {
     }
   );
   const observations = new Map(records.observations.map((o) => [o.id, o]));
+  const units = new Map(
+    readRawUnitsByIds(records.observations.map((o) => o.unit)).map((u) => [
+      u.id,
+      u.key,
+    ])
+  );
+  /** The chats records `refs` were read in, as his instructions name one (`channel:<chat key>`). */
+  const chatsOf = (refs: readonly string[]) => [
+    ...new Set(
+      refs.flatMap((ref) => units.get(observations.get(ref)?.unit ?? "") ?? [])
+    ),
+  ];
   /** Who and where record `ref` is about, for his instructions: what its observation names, and who its step is with. */
   const subjectOf = (ref: string, stepWith?: string): Thing["subject"] => {
     const o = observations.get(ref);
@@ -335,7 +353,7 @@ export async function readFirstMessageRecords(people: People, now: Date) {
       stepWith,
     ].flatMap((r) => (r === undefined ? [] : [records.refOf(r)]));
     return {
-      channels: o ? [o.source.channel] : [],
+      channels: o ? [o.source.channel, ...chatsOf([ref])] : [],
       people: about.filter((r) => r.startsWith("person:")),
       // An instruction names a project by its id alone (`project:<id>`).
       projects: about.flatMap((r) =>
@@ -387,7 +405,14 @@ export async function readFirstMessageRecords(people: People, now: Date) {
           thingOf(
             m.deadline,
             [m.next?.text, m.open.map((s) => [s.text, s.due])],
-            { matter: m.ref }
+            {
+              channels: chatsOf(
+                book
+                  .filter((v) => v.id === m.ref)
+                  .flatMap((v) => v.steps.map((s) => s.ref))
+              ),
+              matter: m.ref,
+            }
           ),
         ] as const
     ),
@@ -470,13 +495,19 @@ const readThread = (now: Date) => {
           said: e.said.split(QUESTION_FENCE, 1).join(""),
         })),
       reminders: reminders.flatMap((r) => {
-        const next = nextTimeOf(r);
+        // A good moment's time is only when Life starts looking: shown as a ring, it would pass for one that will sound.
+        const isLookedFor =
+          !isOnEvent(r.schedule) && r.schedule.look === "good_moment";
+        const next = isLookedFor && !isPutOff(r) ? undefined : nextTimeOf(r);
         return next
           ? [{ next: dayAndTime(next.toInstant().toString()), title: r.title }]
           : [];
       }),
       rang: undeletedReminders(db).flatMap((r) =>
-        r.rang_at !== null && r.rang_at >= today
+        r.rang_at !== null &&
+        r.rang_at >= today &&
+        // Settled without a sound (`quiet`): done at the very moment its entry was written.
+        !(r.answered === "done" && r.answered_at === r.rang_at)
           ? [{ at: localTime(r.rang_at), title: r.title }]
           : []
       ),
@@ -515,23 +546,28 @@ const isLinkingElsewhere = (message: string) => {
   );
 };
 
+/** The records that words of the model's in Life's voice link, each once. Throws when they hold any other link, an address or a block. */
+export const refsLinkedBy = (message: string) => {
+  if (isLinkingElsewhere(message)) {
+    throw new Error("it links only to records");
+  }
+  if (message.includes("```")) {
+    throw new Error("it writes no block itself");
+  }
+  return [...new Set(lifeRefsOf(message))];
+};
+
 /** The records `message` links: 1 to `MOST_REFS`, all shown. Throws why it can't be used. */
 const refsOfMessage = (
   message: string,
   shown: ReadonlyMap<string, unknown>
 ) => {
-  if (isLinkingElsewhere(message)) {
-    throw new Error("a first message links only to records");
-  }
-  const refs = [...new Set(lifeRefsOf(message))];
+  const refs = refsLinkedBy(message);
   if (refs.length === 0 || refs.length > MOST_REFS) {
     throw new Error(`a first message names 1 to ${MOST_REFS} records`);
   }
   if (refs.some((r) => !shown.has(r))) {
     throw new Error(`a first message names records it was not shown`);
-  }
-  if (message.includes("```")) {
-    throw new Error("a first message writes no block itself");
   }
   return refs;
 };

@@ -120,7 +120,7 @@ const initiativeEvents = (
   events: SelectedEvent[]
 ): SelectedEvent[] => {
   const period = settings().agentService?.initiative;
-  if (!period) {
+  if (!period || s.reminder_id !== null) {
     return events;
   }
   const cutoff = Date.parse(period.since);
@@ -169,6 +169,10 @@ export const requestedWaitSince = (
   s: AssignmentRow,
   since: string
 ): string | undefined => {
+  // His words set the reminder: its wait is his ask from its start.
+  if (s.reminder_id !== null) {
+    return s.opened_at;
+  }
   if (s.wait_is_default) {
     return undefined;
   }
@@ -213,7 +217,10 @@ export const listeningAssignments = (db: Database): AssignmentRow[] => {
     const start = initiativeSince();
     if (start !== undefined) {
       for (const s of open) {
-        if (Date.parse(s.opened_at) < Date.parse(start)) {
+        if (
+          s.reminder_id === null &&
+          Date.parse(s.opened_at) < Date.parse(start)
+        ) {
           s.opened_at = start;
         }
       }

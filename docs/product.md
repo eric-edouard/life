@@ -190,6 +190,19 @@ Under it stands the reminder's row, drawn as [approved](design/2026-12-23-remind
 - "What are my reminders?" answers with a row each. No page keeps them.
 - A computer that slept through it rings once on waking and says which time it was for, unless it no longer matters; in a row, "Late, was at
   9:00" beside its useful fact.
+- One with a time, whose thing Life's records could show done ("pay the rent"), is looked at just before: if it is done,
+  that ring is skipped and its row in the chat ticks itself and says why ("Paid at 8:12, so I didn't ring"), with "Not done?"
+  to set it back. In any doubt it rings on time. An iPhone
+  that can't be reached, or has less than a minute to go, still rings.
+- It can wait for something instead of a time: "when I get to the office", "when Sam sends the quote", "when the refund
+  arrives", or "once a month at a good moment". Life looks each time something fits and tells him once, only when it is
+  what he meant, or "every time Sam writes", each time until he stops it; an event nobody saw stays set. Under the title
+  Life may add one line on what happened: "The quote came, for three windows instead of four." The row says what it waits for: "When Sam writes". An arrival is told 5
+  to 10 minutes late, a payment when the bank's list is read. These rings need the computer on and are never an alarm.
+  "Quiet" on a person or a chat doesn't stop one he asked for. When what brought it is something he marked sensitive,
+  the notification shows his own title and line alone; the rest is in the chat.
+- When Life can't check one (the AI doesn't answer, or his spending limit is reached), it says so once in the chat with
+  no push, keeps the reminder and tries again.
 - "Make it 10", "not on weekends", "stop", "put it back" and "what are my reminders?" are words, in the chat. "At 9" is 9
   where he is.
 
