@@ -2,7 +2,7 @@ import type { LifeCommand } from "../../core/life-processes";
 import type { AccessStatus, AccessStatuses } from "../../memory/asks/access";
 import type { MacStep } from "../../wire/settings/mac-step-catalog";
 import type { SpeechMode } from "./computer-facts";
-import type { ComputerClipboardRead } from "./screen-windows";
+import type { ComputerClipboardRead } from "./screen-clipboard";
 
 /** What the host's power reads now; null where the OS gave no answer. */
 export interface PowerNow {

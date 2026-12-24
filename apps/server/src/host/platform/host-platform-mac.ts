@@ -18,7 +18,7 @@ import { MAC_POWER } from "./power-mac";
 import {
   CLIPBOARD_MAX_BYTES,
   parseClipboardReadOutput,
-} from "./screen-windows";
+} from "./screen-clipboard";
 import { readIsLocked } from "./unlock-mac";
 
 const MAC_CLIPBOARD_ENV = ["HOME", "PATH", "TMPDIR", "USER"];
