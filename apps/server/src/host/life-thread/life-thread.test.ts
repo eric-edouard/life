@@ -1133,11 +1133,12 @@ it("agent-page-skips-no-entry: a cut among older cards stays above the oldest en
     id: 101 + i,
     kind: "entry",
   }));
-  const page = agentPageOf({
+  const whole: Parameters<typeof agentPageOf>[0] = {
     earlier: null,
     items: [...cards, ...entries],
     nextEntries: { before: at(1000), beforeId: 101 },
-  });
+  };
+  const page = agentPageOf(whole);
   // Entries 1 to 100 lie just before it, so the next page finds them.
   expect(page.earlier).toBe(at(1000));
   expect(page.nextEntries).toBeUndefined();

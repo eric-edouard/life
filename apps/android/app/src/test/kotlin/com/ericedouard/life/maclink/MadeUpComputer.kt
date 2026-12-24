@@ -41,9 +41,13 @@ class MadeUpComputer(private val port: Int = 0) : AutoCloseable {
     /** The phone's link, dialing this computer directly. */
     fun phone(secret: ByteArray? = ByteArray(32) { 7 }, now: () -> Long = { System.nanoTime() / 1_000_000 }) = phone({ secret }, now = now)
 
-    fun phone(secret: () -> ByteArray?, renew: () -> Unit = {}, now: () -> Long = { System.nanoTime() / 1_000_000 }) = MacLink(
-        secret, renew, now = now, relay = { RelayMode.disabled() },
+    fun phone(
+        secret: () -> ByteArray?, renew: () -> Unit = {}, now: () -> Long = { System.nanoTime() / 1_000_000 },
+        log: (String) -> Unit = {}, bindMillis: Long = 10_000L, bindEndpoint: suspend (EndpointBuilder) -> Endpoint = { it.bind() },
+    ) = MacLink(
+        secret, renew, now = now, log = log, relay = { RelayMode.disabled() },
         direct = { endpoint.boundSockets().filter { it.startsWith("127.") } },
+        bindMillis = bindMillis, bindEndpoint = bindEndpoint,
     )
 
     init {

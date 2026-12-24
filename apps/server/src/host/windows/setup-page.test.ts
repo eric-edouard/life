@@ -815,7 +815,7 @@ for (const [id, name] of [
         expect(said.split(why).length - 1).toBe(1);
         await captureOf(page, `windows-f1-${id}-later`);
         await later.click();
-        await page.locator("h2.q", { hasText: "Now your iPhone" }).waitFor();
+        await page.locator("h2.q", { hasText: "Now your phone" }).waitFor();
         await page.locator("[data-pair-later]:visible").first().click();
         await page.locator("h2.q", { hasText: "Almost ready" }).waitFor();
         await page
@@ -2284,7 +2284,7 @@ test.skipIf(!browser)(
       // 3. Click secondary Pair now -> mints exactly ONE new code (never 2 competing codes) -> pairing confirms -> You're connected.
       expect(pairMints).toBe(1);
       await page.getByRole("button", { name: "Pair now", exact: true }).click();
-      await page.locator("h2.q", { hasText: "Now your iPhone" }).waitFor();
+      await page.locator("h2.q", { hasText: "Now your phone" }).waitFor();
       await page.locator("#qr svg").waitFor();
       expect(pairMints).toBe(2);
       paired = true;
