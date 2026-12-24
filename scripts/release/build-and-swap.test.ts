@@ -21,12 +21,15 @@ async function runBuildAndSwap(
     drain = "echo 0",
     held,
     isServiceRunning = true,
+    night,
   }: {
     bunStub?: string;
     drain?: string;
     /** The release state file holding the Mac: the owner's kill switch or the Mac's own hold. */
     held?: "hold" | "mac.hold";
     isServiceRunning?: boolean;
+    /** The day each part of the night last succeeded, as Life records it. */
+    night?: { backup: string; nightly: string };
   } = {}
 ): Promise<{
   exitCode: number;
@@ -59,6 +62,14 @@ async function runBuildAndSwap(
   );
   await mkdir(store, { recursive: true });
   await writeFile(join(store, "agent-service.sqlite"), "fixture");
+  const memory = join(store, "../memory");
+  await mkdir(memory, { recursive: true });
+  for (const [part, date] of Object.entries(night ?? {})) {
+    await writeFile(
+      join(memory, `${part}.json`),
+      JSON.stringify({ attempts: 0, date, status: "ok" })
+    );
+  }
   stub(
     bin,
     "sqlite3",
@@ -118,6 +129,25 @@ describe("build-and-swap", () => {
       expect(result.stdout).not.toContain("SWAP_OK");
       expect(result.exitCode).toBe(1);
     }
+  });
+  // Regression case: swap-cuts-the-night (24 Dec 2026): each swap began the night again, so two days had no night and no
+  // backup.
+  it("swap-cuts-the-night: a running night holds the swap until its backup is made", async () => {
+    const swap = "#!/bin/zsh\necho SWAP_OK\nexit 0\n";
+    const today = new Date().toLocaleDateString("sv-SE");
+    for (const night of [
+      { backup: "2026-01-01", nightly: "2026-01-01" },
+      { backup: "2026-01-01", nightly: today },
+    ]) {
+      const held = await runBuildAndSwap(swap, { night });
+      expect(held.stdout).toContain("NIGHT_BUSY");
+      expect(held.stdout).not.toContain("SWAP_OK");
+      expect(held.exitCode).toBe(1);
+    }
+    const done = { backup: today, nightly: today };
+    expect((await runBuildAndSwap(swap, { night: done })).stdout).toContain(
+      "SWAP_OK"
+    );
   });
   it("never waits on a leftover open turn when no agent service runs", async () => {
     const result = await runBuildAndSwap("#!/bin/zsh\necho SWAP_OK\nexit 0\n", {

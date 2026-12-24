@@ -1,12 +1,27 @@
 #!/bin/zsh
-# Build Life.app from main (or the revision given, from a clean checkout), verify, wait until no agent turn is open,
-# swap with rollback.
+# Build Life.app from main (or the revision given, from a clean checkout), verify, wait until no agent turn is open and
+# no night runs, swap with rollback.
 set -o pipefail
 : ${LIFE_SIGN_IDENTITY:=8FAFA5E5A85BE2903317DB3CB253478D856C37EE}
 SP=$(cd "$(dirname "$0")" && pwd); S=${LIFE_TOOLS_STATE:-/private/tmp/life-tools}
 cd "${LIFE_RELEASE_REPO:-$HOME/Work/life}" || exit 1
 EXPECTED=${1:-$(git rev-parse origin/main)}
 [[ $(git rev-parse HEAD) == $EXPECTED ]] || { echo HEAD_CHANGED; exit 1; }
+STATE="$HOME/Library/Application Support/Life/state"
+# A swap restarts the night from its beginning, and the daily backup waits for the night (24 Dec 2026: two days of nights
+# cut short by swaps, no backup). So a running tick holds the swap until today's night and backup are both done.
+night_running() {
+  pgrep -f "Life.app/Contents/Helpers/life memory nightly([[:space:]]|$)" >/dev/null || return 1
+  local part done_on
+  for part in nightly backup; do
+    [[ -e "$STATE/memory/$part.json" ]] || continue
+    done_on=$(plutil -extract status raw -o - "$STATE/memory/$part.json"):$(plutil -extract date raw -o - "$STATE/memory/$part.json")
+    [[ $done_on == "ok:$(date +%F)" ]] || return 0
+  done
+  return 1
+}
+# Before the build, so a long night costs no build every 15 min; again before the swap, for one that began meanwhile.
+night_running && { echo NIGHT_BUSY; exit 1; }
 mkdir -p "$S"
 bun install >/dev/null 2>&1 || { echo INSTALL_FAILED; exit 1; }
 rm -rf $S/life-build && mkdir -p $S/life-build
@@ -16,7 +31,6 @@ rm -rf $S/life-build && mkdir -p $S/life-build
 # LIFE_MAIN_UPDATER: this build has no update feed, so its menu asks release-main.sh instead (MainUpdate.swift).
 POSTHOG_PROJECT_TOKEN=$POSTHOG_PROJECT_TOKEN LIFE_SIGN_IDENTITY=$LIFE_SIGN_IDENTITY LIFE_MAIN_UPDATER=$SP/release-main.sh bun scripts/packaging/app.ts $S/life-build 2>&1 | bun scripts/gates/scrub-check.ts --mask > $S/build.log || { echo BUILD_BAD; exit 1; }
 codesign --verify --deep --strict $S/life-build/Life.app || { echo BUILD_BAD; exit 1; }
-STATE="$HOME/Library/Application Support/Life/state"
 D="$STATE/agent-service/agent-service.sqlite"
 n=0
 # With no agent service running, an open turn is a killed run's leftover, closed at its next start.
@@ -30,6 +44,7 @@ if [[ -e "$D" ]] && pgrep -f "Life.app/Contents/Helpers/life agent-service([[:sp
 fi
 [[ "$n" = 0 ]] || { echo DRAIN_BUSY; exit 1; }
 echo "open turns: $n"
+night_running && { echo NIGHT_BUSY; exit 1; }
 # A hold placed during the build stops it here. The mark comes before the read: `release-main.sh hold mac` writes its
 # hold, then waits out a live mark, so one of the two always sees the other.
 R=${LIFE_RELEASE_STATE:-$HOME/.local/state/life-release}; mkdir -p "$R"
