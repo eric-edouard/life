@@ -22,6 +22,8 @@ const DOORS: Record<string, string> = {
   "agent-service/assignments/packet-records.ts":
     "the agent packet's and a resumed wake's fact line",
   "host/matters/matter-rows.ts": "matter rows' cache key",
+  "host/messaging/latest-messages.ts":
+    "the main session's latest chat messages digest",
   "host/setup/settings-view.ts": "read_settings' fact line",
   "host/status/activity-page.ts": "Activity's lines, cards and task names",
   "host/status/host-activity.ts": "what came in, per source",
