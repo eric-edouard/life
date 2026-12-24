@@ -2,14 +2,14 @@
 
 Created: 2026-12-24
 Updated: 2026-12-24
-Branch: t3/life-v2-dictation-controls
-PRs: #5338 (N8, merged), #5339 (R1, merged)
+Branch: t3/life-v2-composer-continuity
+PRs: #5338 (N8, merged), #5339 (R1, merged), #5340 (R2, merged)
 
 Goal: keep conversations usable through drafts, dictation and navigation, then make status and answers easier to act on. One thread, one checklist. Check each item only with evidence. Keep private examples and screenshots in the original conversation or local source. Use synthetic reproductions in code.
 
 ## Resume here
 
-Revision 6, 24 Dec. Plan review passed. R1 and N8 landed. Device verification outstanding. R2 implemented, check landing and device status. V9 is a proposal awaiting design selection. R3 follows. The five groups below contain 28 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
+Revision 7, 24 Dec. Plan review passed. R1 and N8 landed. Device verification outstanding. R2 landed. R3 active with Neon. Reconcile its diff before reassigning. V9 remains discussion only. The five groups below contain 28 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
 
 At each checkpoint update this paragraph, the affected checkbox and the log together. Record the last verified revision, open work, next action, pending design decisions and PRs. Mirror milestone status in the coordinator tasks. Before compaction or handoff save the plan with related changes. On resume read this exact file, newer owner instructions, git status and actual PR and device state before repeating an action. Never infer delivery from a checked build.
 
@@ -121,8 +121,10 @@ Verify a contextual “like that” request, a different partial edit, a fresh s
 
 - 24 Dec, revision 6. Added V9 after tracing a saved instruction. The editor prioritizes the source request and summary while the runtime uses the full text. No live changes. R2 removed slide-to-send. 68 focused tests passed with one known issue. Test build passed. Drag UI test compiled, execution pending.
 
+- 24 Dec, revision 7. R2 landed in #5340 at d43671c1cc. R3 proceeds in parallel with V9 discussion. Explore defaults across prompts, effective preferences after compaction, skill discovery and scoped reset. No implementation authorized by the discussion.
+
 ## Execution
 
 Keep routine searches and checks local. Batch mechanical work for Helium if eligible, ordinary implementation for Neon, and cross-cutting reasoning and required independent review for Astra. Claude is permitted only for design. Pass only affected files, acceptance checks and brief results. No parallel redesigns or standing worker pool.
 
-Next: verify R2 with taps, accidental drags and cancellation. Check the voice rules before iOS changes, use the mini for device proof and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.
+Next: trace R3 across Matter and main navigation. Check the voice rules before iOS changes, use the mini for device proof and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.
