@@ -8,7 +8,10 @@ const SCRIPT = join(import.meta.dir, "../../tools/mini.sh");
 
 test("mini-snapshot: the build Mac gets uncommitted and untracked files, never ignored ones", () => {
   using dir = testWorkspace();
-  const env = { ...process.env, MINI_DELEGATED: "1" };
+  const env: Record<string, string | undefined> = {
+    ...process.env,
+    MINI_DELEGATED: "1",
+  };
   for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]) {
     delete env[key];
   }
