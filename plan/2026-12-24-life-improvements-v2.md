@@ -2,14 +2,14 @@
 
 Created: 2026-12-24
 Updated: 2026-12-24
-Branch: t3/life-v2-voice-cues
-PRs: #5338 (N8, merged), #5339 (R1, merged), #5340 (R2, merged), #5342 (R3, merged), #5352 (R4/R5, merged), #5366 (N1/N2, merged), #5370 (N3/N4, merged), #5377 (N5–N7, merged), #5380 (H1, merged), #5384 (H3/H4, merged)
+Branch: t3/life-v2-viewers
+PRs: #5338 (N8, merged), #5339 (R1, merged), #5340 (R2, merged), #5342 (R3, merged), #5352 (R4/R5, merged), #5366 (N1/N2, merged), #5370 (N3/N4, merged), #5377 (N5–N7, merged), #5380 (H1, merged), #5384 (H3/H4, merged), #5390 (H2, merged)
 
 Goal: keep conversations usable through drafts, dictation and navigation, then make status and answers easier to act on. One thread, one checklist. Check each item only with evidence. Keep private examples and screenshots in the original conversation or local source. Use synthetic reproductions in code.
 
 ## Resume here
 
-Revision 27, 24 Dec. Use one local simulator for UI and profiling under the execution rules below. V10 visibility-only scope approved for implementation. Coordinate with H2–H4 before notification work. R1–R5 and N1–N8 have changes on main. Device verification and exact N6 target still open. H1 merged, awaiting device proof. H3/H4 merged, pending interactive proof. H2 in progress. V1 awaiting selection. V9 is in planning only with P1 static audit below. A selected for P3. Rehearse M1–M3 before any personal cutover. Verify provider behavior and decide the learning path before P5. The five groups below contain 29 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
+Revision 28, 24 Dec. Use one local simulator for UI and profiling under the execution rules below. V10 visibility-only scope approved for implementation. Coordinate with H2–H4 before notification work. R1–R5 and N1–N8 have changes on main. Device verification and exact N6 target still open. H1 merged, awaiting device proof. H3/H4 merged, pending interactive proof. H2 merged. V5 before V2. V1 awaiting selection. V9 is in planning only with P1 static audit below. A selected for P3. Rehearse M1–M3 before any personal cutover. Verify provider behavior and decide the learning path before P5. The five groups below contain 29 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
 
 At each checkpoint update this paragraph, the affected checkbox and the log together. Record the last verified revision, open work, next action, pending design decisions and PRs. Mirror milestone status in the coordinator tasks. Before compaction or handoff save the plan with related changes. On resume read this exact file, newer owner instructions, git status and actual PR and device state before repeating an action. Never infer delivery from a checked build.
 
@@ -37,7 +37,7 @@ Append corrections with date, affected IDs, changed decision and reason. Keep th
   - [ ] N8 · Give the first chat more space below the combined grouping and network row. Landed on main. Verify visually on phone.
 - [ ] Control Hey Life and notifications · One signal per event.
   - [ ] H1 · Stop an accepted voice ask from its bubble. Trace to the exact running turn and distinguish stopping, confirmed stop, failure and completion racing stop. Never imply undo of completed actions. Merged #5380. Verify on device, including a shared turn.
-  - [ ] H2 · Compare short, distinct Hey Life cues for listening, acceptance and failure. Respect quiet settings and avoid duplicate cues.
+  - [ ] H2 · Compare short, distinct Hey Life cues for listening, acceptance and failure. Respect quiet settings and avoid duplicate cues. Merged #5390, hardware verification pending.
   - [ ] H3 · Suppress foreground system presentation across notifications. Update visible content in place, especially draft ready in the active conversation. Use ToastHost elsewhere. Preserve background delivery. Merged #5384, check real pushes.
   - [ ] H4 · Stack temporary toasts above persistent ones. Swipe up dismisses all temporary items, including a single one. Check mixed stacks, expiry and accessible dismissal. Merged #5384, check gestures.
 - [ ] Design and build richer views · Text first, then proposals, then selected designs only.
@@ -221,6 +221,8 @@ Proposed P5 decision. Reuse the nightly pipeline for one bounded, tool-free pass
 
 - 24 Dec, revision 27. V1 interactive comparison presented with sample data. A expands in place (recommended), B opens a bottom sheet. Both use the same Main session settings. Await selection before app work. T3 checkout exposes provider thread contextUsage and compaction turn items. Life t3-wire.ts currently drops provider thread contextUsage. Verify embedded version and widget parity before using estimates. Save timing is a proposed interaction, still to verify.
 
+- 24 Dec, revision 28. H2 merged #5390 at 95e0ffa815. Four original cues bundled, 34 focused tests passed, final Debug simulator build and independent review clear after replacing stale audio category check with a live recording lease. Verify hardware mute, Focus, recording then wake, Bluetooth, lock screen and fallback delivery. Refusal filtering depends on server wording. 17 of 29 on main, distinct from device acceptance.
+
 ## Execution
 
 Use one shared local simulator through the Device panel. Use the installed local Life instance for real reads, navigation, profiling and ordinary Ask Life session interactions. Avoid incidental outward effects such as live typing and receipts during chat tests. Any check that exercises sending or another outward action uses an isolated mock host with synthetic data and fake transports. Verify the destination before testing and never give the mock live credentials. Keep private captures out of the repo and PRs. Record app revision, device, data source, result and gaps. Separate simulator evidence from actual phone delivery. Prioritize unverified R1–R5, N1–N4 and N8 as their layouts become available.
@@ -228,4 +230,4 @@ Use one shared local simulator through the Device panel. Use the installed local
 
 Keep routine searches and checks local. In this session use Gemini Helium for mechanical work, simple fixes and bounded investigations. Prefer Gemini Neon for larger builds, including complex implementation. Use Astra for required independent reviews or escalation. Claude is permitted only for design. Pass only affected files, acceptance checks and brief results. No parallel redesigns or standing worker pool.
 
-Next: H2. Verify active-chat suppression and one signal per event. Check the voice rules before iOS changes, use the local simulator for device checks and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.
+Next: V5 viewer audit and V2 gallery. Keep V1 pending selection. Check the voice rules before iOS changes, use the local simulator for device checks and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.
