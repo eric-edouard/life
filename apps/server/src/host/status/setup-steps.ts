@@ -7,6 +7,8 @@ import { errorOf } from "../../core/log-line";
 import { OUTPUTS } from "../../core/outputs";
 import type { Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
+import { readMemoryHoldings } from "../../memory/reads/memory-holdings";
+import { dayNow } from "../../memory/time/zone-store";
 import { readOwnerVoiceState } from "../../voice-server/teach-owner-voice";
 import type {
   SetupStepId,
@@ -121,9 +123,43 @@ export function messagingStepOf(
   return networks.some((n) => n.state === "broken") ? unknown : needed();
 }
 
-/** How far back: done once he picked a day, whatever Life holds: a first message of today never answers it. Pure. */
-export const howFarBackStepOf = (picked: string | undefined): SetupStepFact =>
-  picked === undefined ? needed() : done(false);
+/**
+ * How far back: done once he picked a day, or when Life's memory already holds units from before today.
+ * A first day of today alone never answers it; an unread index stays unknown rather than asking on a read failure. Pure.
+ */
+export const howFarBackStepOf = (
+  picked: string | undefined,
+  earliestMemoryDay: string | null | undefined,
+  today: string
+): SetupStepFact => {
+  if (picked !== undefined) {
+    return done(false);
+  }
+  if (earliestMemoryDay === undefined) {
+    return unknown;
+  }
+  return earliestMemoryDay !== null && earliestMemoryDay < today
+    ? done(true)
+    : needed();
+};
+
+const readEarliestMemoryDay = (): string | null => {
+  const holdings = readMemoryHoldings();
+  if (!holdings) {
+    return null;
+  }
+  let earliest: string | null = null;
+  for (const h of holdings.values()) {
+    if (
+      h.earliest !== null &&
+      h.earliest !== "" &&
+      (earliest === null || h.earliest < earliest)
+    ) {
+      earliest = h.earliest;
+    }
+  }
+  return earliest;
+};
 
 /** The pendant, and the two voice steps, which a person without one has too (their iPhone or computer hears them). Pure. */
 export const pendantStepsOf = ({
@@ -183,15 +219,23 @@ const readFacts = async (
 ): Promise<SetupStepFacts> => {
   const { asksFullDiskAccess } = hostPlatform;
   const isPhoneWithoutPendant = current.phone?.noPendant === true;
-  const [integrations, reads, access, power, backup, ownerVoice] =
-    await Promise.all([
-      tried(() => integrationsNow(now)),
-      tried(() => readIntegrationReads(now)),
-      asksFullDiskAccess ? tried(readAccess) : undefined,
-      tried(() => hostPlatform.power.read()),
-      tried(() => readBackupStep(current, now)),
-      cached("owner voice state", 30_000, readOwnerVoiceState),
-    ]);
+  const [
+    integrations,
+    reads,
+    access,
+    power,
+    backup,
+    ownerVoice,
+    earliestMemoryDay,
+  ] = await Promise.all([
+    tried(() => integrationsNow(now)),
+    tried(() => readIntegrationReads(now)),
+    asksFullDiskAccess ? tried(readAccess) : undefined,
+    tried(() => hostPlatform.power.read()),
+    tried(() => readBackupStep(current, now)),
+    cached("owner voice state", 30_000, readOwnerVoiceState),
+    tried(readEarliestMemoryDay),
+  ]);
   const integration = (id: string) => integrations?.find((i) => i.id === id);
   const permissionOf = (id: "full_disk_access" | "screen_recording") =>
     access?.statuses[id];
@@ -218,7 +262,11 @@ const readFacts = async (
     // No `unlock`: it is set up on the phone, which keeps the password, so nothing here is left undone or broken.
     reach: readReachStep(),
     backup: backup ?? unknown,
-    how_far_back: howFarBackStepOf(current.backfillFrom),
+    how_far_back: howFarBackStepOf(
+      current.backfillFrom,
+      earliestMemoryDay,
+      dayNow(now)
+    ),
     ...(OUTPUTS.agentService.on() && {
       agents: accountChoices
         ? accountChoices.instances.length > 0

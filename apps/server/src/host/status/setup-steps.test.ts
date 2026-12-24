@@ -276,9 +276,19 @@ test("setup-steps-pendant: the voice steps are there with or without a pendant; 
   });
 });
 
-test("setup-steps-how-far-back: only a day picked answers it, never what Life holds", () => {
-  expect(howFarBackStepOf(undefined).state).toBe("needed");
-  expect(howFarBackStepOf("2026-01-02").state).toBe("done");
+test("setup-steps-how-far-back: done once a day is picked or memory already holds days before today; today alone stays needed; unread stays unknown", () => {
+  const today = "2026-12-24";
+  expect(howFarBackStepOf(undefined, null, today).state).toBe("needed");
+  expect(howFarBackStepOf(undefined, today, today).state).toBe("needed");
+  expect(howFarBackStepOf(undefined, "2026-12-23", today)).toEqual({
+    isTested: true,
+    state: "done",
+  });
+  expect(howFarBackStepOf(undefined, undefined, today).state).toBe("unknown");
+  expect(howFarBackStepOf("2026-01-02", null, today)).toEqual({
+    isTested: false,
+    state: "done",
+  });
 });
 
 test("setup-steps-google-offline: no network says nothing of his sign-in", () => {
