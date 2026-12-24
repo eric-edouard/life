@@ -2,6 +2,7 @@ import { describe, expect, test as it } from "bun:test";
 
 import { agentOf } from "../../agent-service-reads/agent-service-read";
 import { isReadsSession } from "../../agent-service-reads/agent-service-turn-reads";
+import { parkedSessionOf } from "../../agent-service-reads/move-read";
 import { clock, HOUR } from "../../core/clock";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import type { setup as setupOf } from "../test-support/test-agent-service";
@@ -130,5 +131,119 @@ describe("read-only power and sessions", () => {
     const [given] = t.fake.said;
     expect(given?.power).toBe("full");
     expect(given?.ref).toBe("ses_made_up");
+  });
+
+  it("same-assignment reads wakes reuse their own reads session without killing a sibling full session", async () => {
+    const t = setup();
+    const id = register(t.agentService, {
+      brief: "Test brief",
+      runtime: "fake",
+    });
+    seeding(t.agentService.db).run(
+      "update assignment set wait_until = ? where agent_id = ?",
+      [LATER, id]
+    );
+    const fullWork = openAssignment(t.agentService, id, {
+      matter: "mat_owner_work",
+      openedBy: "owner",
+    });
+    await wakeDue(t.agentService);
+    const fullRef = t.fake.said[0]?.ref ?? "";
+    expect(t.fake.said[0]?.power).toBe("full");
+    expect(isReadsSession(t.agentService.db, id, fullRef)).toBe(false);
+    endAndWait(t, id, fullWork);
+    seeding(t.agentService.db).run(
+      "update assignment set wait_until = ? where id = ?",
+      [LATER, fullWork]
+    );
+
+    const readsWork = strangers(t.agentService)(id);
+    await wakeDue(t.agentService);
+    const readsRef = t.fake.said[1]?.ref ?? "";
+    expect(t.fake.said[1]?.power).toBe("reads");
+    expect(readsRef).not.toBe(fullRef);
+    expect(isReadsSession(t.agentService.db, id, readsRef)).toBe(true);
+
+    // Second wake on the same reads assignment reuses its own reads session.
+    endAndWait(t, id, readsWork);
+    await wakeDue(t.agentService);
+    expect(t.fake.said[2]?.power).toBe("reads");
+    expect(t.fake.said[2]?.ref).toBe(readsRef);
+
+    // Sibling full assignment still resumes its own full session (never killed by readsWork).
+    endAndWait(t, id, fullWork);
+    seeding(t.agentService.db).run(
+      "update assignment set wait_until = ? where id = ?",
+      [LATER, readsWork]
+    );
+    await wakeDue(t.agentService);
+    expect(t.fake.said[3]?.power).toBe("full");
+    expect(t.fake.said[3]?.ref).toBe(fullRef);
+    expect(agentOf(t.agentService.db, id)?.session).toBe(fullRef);
+  });
+
+  it("multi-assignment full turns keep separate reusable sessions per assignment", async () => {
+    const t = setup();
+    const id = register(t.agentService, {
+      brief: "Test brief",
+      runtime: "fake",
+    });
+    seeding(t.agentService.db).run(
+      "update assignment set wait_until = ? where agent_id = ?",
+      [LATER, id]
+    );
+    const workA = openAssignment(t.agentService, id, {
+      matter: "mat_a",
+      openedBy: "owner",
+    });
+    await wakeDue(t.agentService);
+    const refA = t.fake.said[0]?.ref ?? "";
+    endAndWait(t, id, workA);
+    seeding(t.agentService.db).run(
+      "update assignment set wait_until = ? where id = ?",
+      [LATER, workA]
+    );
+
+    const workB = openAssignment(t.agentService, id, {
+      matter: "mat_b",
+      openedBy: "owner",
+    });
+    await wakeDue(t.agentService);
+    const refB = t.fake.said[1]?.ref ?? "";
+    expect(refB).not.toBe(refA);
+    endAndWait(t, id, workA);
+    seeding(t.agentService.db).run(
+      "update assignment set wait_until = ? where id = ?",
+      [LATER, workB]
+    );
+
+    await wakeDue(t.agentService);
+    expect(t.fake.said[2]?.ref).toBe(refA);
+    expect(agentOf(t.agentService.db, id)?.session).toBe(refA);
+  });
+
+  it("parkedSessionOf excludes reads sessions and restores model/options from the parking move", () => {
+    const t = setup();
+    const id = register(t.agentService, {
+      brief: "Test brief",
+      runtime: "fake",
+    });
+    const at = clock().toISOString();
+    seeding(t.agentService.db).run(
+      `insert into session (agent_id, runtime, ref, link, started_at, ended_at, why_ended, is_reads) values
+        (?, 'fake', 'ses_full_a', 'link_a', ?, ?, 'runtime', 0),
+        (?, 'fake', 'ses_full_b', 'link_b', ?, ?, 'runtime', 0),
+        (?, 'fake', 'life-reads-c', 'link_c', ?, ?, 'runtime', 1)`,
+      [id, at, at, id, at, at, id, at, at]
+    );
+    seeding(t.agentService.db).run(
+      `insert into move (ask, agent_id, asked_at, from_runtime, from_model, from_options, from_session, moved_at)
+       values ('ask_park', ?, ?, 'fake', 'custom-model', '[{"id":"effort","value":"high"}]', 'ses_full_a', ?)`,
+      [id, at, at]
+    );
+    const parked = parkedSessionOf(t.agentService.db, id, "fake");
+    expect(parked?.ref).toBe("ses_full_b");
+    expect(parked?.model).toBe("custom-model");
+    expect(parked?.options).toBe('[{"id":"effort","value":"high"}]');
   });
 });

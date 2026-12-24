@@ -453,16 +453,6 @@ export const canResumeWork = (
   turn: number
 ): boolean => {
   const since = requestedWorkSince();
-  if (since === undefined) {
-    if (s.matter_id === null) {
-      return true;
-    }
-    return !db
-      .query(
-        "select 1 from turn where session = ? and id < ? and begun_at is not null and matter_id is not null and matter_id <> ? limit 1"
-      )
-      .get(session, turn, s.matter_id);
-  }
   const previous = db
     .query<
       Pick<TurnRow, "id" | "assignment_id" | "matter_id" | "started_at">,
@@ -471,6 +461,20 @@ export const canResumeWork = (
       "select id, assignment_id, matter_id, started_at from turn where session = ? and id < ? and begun_at is not null order by id limit 1"
     )
     .get(session, turn);
+  if (since === undefined) {
+    if (s.matter_id === null) {
+      return true;
+    }
+    return (
+      previous?.assignment_id === s.id &&
+      previous.matter_id === s.matter_id &&
+      !db
+        .query(
+          "select 1 from turn where session = ? and id < ? and begun_at is not null and (assignment_id <> ? or matter_id is not ?) limit 1"
+        )
+        .get(session, turn, s.id, s.matter_id)
+    );
+  }
   return (
     previous?.assignment_id === s.id &&
     previous.matter_id === s.matter_id &&

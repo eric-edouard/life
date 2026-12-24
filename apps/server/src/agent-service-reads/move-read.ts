@@ -226,9 +226,9 @@ export const parkedSessionOf = (
   db
     .query<ParkedSession, [string, string, string]>(
       `select s.ref, s.link,
-        (select m.from_model from move m where m.agent_id = s.agent_id and m.from_runtime = s.runtime and m.from_session = s.ref and m.moved_at is not null order by m.moved_at desc limit 1) as model,
-        (select m.from_options from move m where m.agent_id = s.agent_id and m.from_runtime = s.runtime and m.from_session = s.ref and m.moved_at is not null order by m.moved_at desc limit 1) as options
-      from session s where s.agent_id = ? and s.runtime = ? and s.why_ended = 'runtime' and s.ended_at >= ?
+        (select m.from_model from move m where m.agent_id = s.agent_id and m.from_runtime = s.runtime and m.moved_at is not null order by (m.from_session = s.ref) desc, m.moved_at desc limit 1) as model,
+        (select m.from_options from move m where m.agent_id = s.agent_id and m.from_runtime = s.runtime and m.moved_at is not null order by (m.from_session = s.ref) desc, m.moved_at desc limit 1) as options
+      from session s where s.agent_id = ? and s.runtime = ? and s.why_ended = 'runtime' and s.is_reads = 0 and s.ref not like 'life-reads-%' and s.ended_at >= ?
       order by s.ended_at desc, s.rowid desc limit 1`
     )
     .get(
