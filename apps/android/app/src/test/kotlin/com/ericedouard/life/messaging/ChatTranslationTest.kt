@@ -185,7 +185,7 @@ class ChatTranslationTest {
         val target = ChatPageTarget.Chat(wa)
         val readyBubble = ComposerBubble("Hello", translated = "สวัสดี", translatedFrom = "Hello", backTranslation = "Hello")
         val review = TranslationReview("English", "Thai", "whatsapp", listOf(0), listOf(readyBubble), count = 1)
-        val waOk = listOf(ListedNetwork("whatsapp", "WhatsApp", state = "connected"))
+        val waOk = listOf(ListedNetwork("whatsapp", "WhatsApp", state = "ready"))
         val waDown = listOf(ListedNetwork("whatsapp", "WhatsApp", state = "disconnected"))
 
         val store = ComposerStore<ThreadFile>()
