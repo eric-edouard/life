@@ -226,6 +226,15 @@ private struct FileItemPage: View {
         }
     }
 
+    private static func isVideoPlayable(at url: URL) async -> Bool {
+        let asset = AVURLAsset(url: url)
+        do {
+            return try await asset.load(.isPlayable)
+        } catch {
+            return false
+        }
+    }
+
     private func load() async {
         phase = .loading
         guard let pageID else {
@@ -274,15 +283,6 @@ private struct FileItemPage: View {
             }
         case .document:
             phase = .ready(.document(file))
-        }
-    }
-
-    private static func isVideoPlayable(at url: URL) async -> Bool {
-        let asset = AVURLAsset(url: url)
-        do {
-            return try await asset.load(.isPlayable)
-        } catch {
-            return false
         }
     }
 }
