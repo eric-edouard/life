@@ -429,13 +429,20 @@ public final class ThreadRequests {
         }
     }
 
-    /// Whether `ref` is currently a live, answerable draft in the main Life thread that the persistent composer can edit.
+    /// Whether `ref` is currently a live, inline-eligible draft in the main Life thread that the persistent composer can edit.
     public func canEditDraftInThread(_ ref: String, isDiscarded: (RequestForOwner) -> Bool) -> Bool {
         let liveRef = latestRef(from: ref)
-        guard liveRef == ref, !isWithdrawn(ref), !isQueued(ref),
-            let live = ask(ref), live.isAnswerable,
-            let card = live.requestForOwner, card.draft != nil, card.replacedBy == nil, !card.isBrokenSetup,
-            answeredAsks[ref] == nil, !isDiscarded(card)
+        guard liveRef == ref, let live = ask(ref), let card = live.requestForOwner, answeredAsks[ref] == nil else {
+            return false
+        }
+        guard
+            case .inlineDraft = ThreadRequestPresentation.evaluate(
+                ask: live,
+                latestRef: liveRef,
+                isWithdrawn: isWithdrawn(ref),
+                isQueued: isQueued(ref),
+                isDiscarded: isDiscarded(card)
+            )
         else { return false }
         return true
     }

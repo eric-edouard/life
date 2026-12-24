@@ -3,6 +3,7 @@
 @testable import LifeWire
 import Foundation
 import Testing
+import UserNotifications
 import Wire
 
 // Plan 2026-12-24-conversation-requests (D1–D4 first actionable thread slice):
@@ -223,14 +224,36 @@ private func parsedItem(_ json: String) throws -> RequestThreadItem {
         draftItemJSON(ref: "dec_faceid").replacingOccurrences(
             of: #""outgoing":true"#, with: #""outgoing":true,"verifiesOwner":true"#))
     #expect(ThreadRequestPresentation.evaluate(ask: verifiesOwner, latestRef: "dec_faceid") == .row)
+
+    // Draft carrying bound proof/reviewFiles never renders inline or unlocks in-thread composer edits.
+    let sha = String(repeating: "a", count: 64)
+    let reviewField =
+        #","reviewFiles":[{"index":0,"id":"file_\#(sha)","name":"proof.png","mime":"image/png","size":128,"sha256":"\#(sha)","available":true}]"#
+    let withReviewFiles = try parsedItem(draftItemJSON(ref: "dec_proof", extraRequestFields: reviewField))
+    #expect(ThreadRequestPresentation.evaluate(ask: withReviewFiles, latestRef: "dec_proof") == .row)
+
+    // Notification quick actions never expose proof-bound approvals/sends while preserving decline/drop.
+    let proofCard = try #require(withReviewFiles.requestForOwner)
+    #expect(proofCard.requiresProofReview(forOption: "send"))
+    #expect(!proofCard.requiresProofReview(forOption: "discard"))
+    let actionIDs = OwnerRequestNotification.actions(proofCard).map(\.identifier)
+    #expect(!actionIDs.contains(OwnerRequestNotification.send))
+    #expect(actionIDs.contains("option:discard"))
 }
 
 @MainActor @Test func inThreadDraftEditHonorsLiveSafeguardsAndTracksRevisions() throws {
     let cards = ThreadRequests(cache: nil)
     let live = draftItemJSON(ref: "dec_1", cardVersion: "v1")
-    cards.read.apply(.succeeded(try ThreadRead.parsed(#"{"items":[\#(live)]}"#), sliceNow))
+    let sha = String(repeating: "b", count: 64)
+    let proofDraft = draftItemJSON(
+        ref: "dec_proof", cardVersion: "v1",
+        extraRequestFields:
+            #","reviewFiles":[{"index":0,"id":"file_\#(sha)","name":"proof.pdf","mime":"application/pdf","size":256,"sha256":"\#(sha)","available":true}]"#
+    )
+    cards.read.apply(.succeeded(try ThreadRead.parsed(#"{"items":[\#(live),\#(proofDraft)]}"#), sliceNow))
 
     #expect(cards.canEditDraftInThread("dec_1", isDiscarded: { _ in false }))
+    #expect(!cards.canEditDraftInThread("dec_proof", isDiscarded: { _ in false }))
     #expect(!cards.canEditDraftInThread("dec_1", isDiscarded: { $0.ref == "dec_1" }))
 
     cards.beginDraftEdit(

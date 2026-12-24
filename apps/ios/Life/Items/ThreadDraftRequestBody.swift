@@ -83,7 +83,7 @@ struct ThreadDraftRequestBody: View {
 
     private var requestButton: some View {
         Button {
-            door?.open(.ask(.ref(ask.ref)), zoomFrom: zoomID(row))
+            door?.open(.ask(.ref(ask.ref)), zoom: .from(zoomID(row)))
         } label: {
             HStack(spacing: Metrics.Spacing.m) {
                 ItemDisc(face: face)
@@ -114,8 +114,11 @@ struct ThreadDraftRequestBody: View {
     }
 
     private func chatButton(_ target: ChatPageTarget) -> some View {
-        Button {
-            door?.open(.chatPage(ChatPagePresentation(target: target, name: info.recipientName, revealsDraft: true)))
+        let chatSource = zoomID(row, "chat")
+        return Button {
+            door?.open(
+                .chatPage(ChatPagePresentation(target: target, name: info.recipientName, revealsDraft: true)),
+                zoom: .from(chatSource))
         } label: {
             HStack(spacing: Metrics.Spacing.xs) {
                 Text(PhoneCopy.seeFullChat)
@@ -128,6 +131,7 @@ struct ThreadDraftRequestBody: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .pageZoomSource(chatSource)
         .accessibilityIdentifier(AID.draftChat(ask.ref))
     }
 

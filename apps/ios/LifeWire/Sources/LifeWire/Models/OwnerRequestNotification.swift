@@ -242,17 +242,20 @@ public struct OwnerRequestNotification: Sendable, Equatable {
             && option.verifiesOwner != true
             // His computer's screen opens in the app.
             && option.showsComputer != true
+            // Proof-bound approvals must inspect attached review files in the app first.
+            && !requestForOwner.requiresProofReview(forOption: option.id)
             && (option.looks != true || requestForOwner.doneSeenBy == .access)
             && !requestForOwner.isHandOver(option) && !requestForOwner.createsOrganizationBySheet(option)
     }
 
-    /// Sends the card's draft, shown whole above it; never on a card that asks who its recipient is (`confirm`) or
-    /// while its draft is being redone.
+    /// Sends the card's draft, shown whole above it; never on a card that asks who its recipient is (`confirm`),
+    /// requires inspecting attached proof files, or while its draft is being redone.
     private static func isSend(_ option: RequestForOwner.Option, of requestForOwner: RequestForOwner) -> Bool {
         option.outgoing == true && option.takes == nil && requestForOwner.draft != nil
             && requestForOwner.draft?.replacesMessage == nil
             && !requestForOwner.isRecipientGuessed
             && !requestForOwner.isRedoing
+            && !requestForOwner.requiresProofReview(forOption: option.id)
     }
 
     private static func sendOption(_ requestForOwner: RequestForOwner) -> RequestForOwner.Option? {

@@ -676,16 +676,23 @@ extension RequestForOwner {
     /// Whether any option on this card closes its entire matter (`ends: "matter"`), requiring native evidence to remain visible.
     public var hasMatterEndingOption: Bool { options.contains { $0.ends == .matter } }
 
-    /// Why picking `optionId` is blocked because a required review file is unavailable or failed to load; nil when
-    /// allowed (ordinary file-free choices, declines/drops/put-offs, or options whose bound proof files are intact).
-    public func unavailableProofReason(forOption optionId: String, failedFileIDs: Set<String> = []) -> String? {
-        guard let reviewFiles, !reviewFiles.isEmpty else { return nil }
-        guard let option = options.first(where: { $0.id == optionId }) else { return nil }
+    /// Whether picking `optionId` approves or acts on bound review files that must be inspected in the app first
+    /// (never blocks declines, drops, discards, put-offs, or unrelated file-free choices).
+    public func requiresProofReview(forOption optionId: String) -> Bool {
+        guard let reviewFiles, !reviewFiles.isEmpty else { return false }
+        guard let option = options.first(where: { $0.id == optionId }) else { return false }
         if option.isPutOff || option.isDiscard || option.plainNo == true || option.role == .noReply
             || option.role == .decline || option.showsComputer == true
         {
-            return nil
+            return false
         }
+        return reviewFiles.contains { $0.optionId == nil || $0.optionId == optionId }
+    }
+
+    /// Why picking `optionId` is blocked because a required review file is unavailable or failed to load; nil when
+    /// allowed (ordinary file-free choices, declines/drops/put-offs, or options whose bound proof files are intact).
+    public func unavailableProofReason(forOption optionId: String, failedFileIDs: Set<String> = []) -> String? {
+        guard requiresProofReview(forOption: optionId), let reviewFiles else { return nil }
         let broken = reviewFiles.first { file in
             let applies = file.optionId == nil || file.optionId == optionId
             return applies && (!file.isAvailable || failedFileIDs.contains(file.id))

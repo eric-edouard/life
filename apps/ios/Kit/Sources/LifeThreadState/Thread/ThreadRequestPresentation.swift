@@ -60,6 +60,7 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
             !card.isAdminRun,
             !card.isMultiSelect,
             !card.options.contains(where: { $0.verifiesOwner == true || $0.unlocksHost == true || $0.takes != nil }),
+            (card.reviewFiles ?? []).isEmpty,
             RequestMediaGallery.contextPictures(card: card.ref, lifeLinks: card.lifeLinks).isEmpty
         else { return .row }
 

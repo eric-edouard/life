@@ -33,15 +33,23 @@ import type { Caller } from "../../host/connector/tool-call";
 import { askFileRoutes } from "../../host/http/ask-files-routes";
 import { admittedPort } from "../../host/http/auth";
 import { submitRequestAtConnector } from "../../host/http/tools/submit-request-for-owner";
+import { readVisibleCards } from "../../host/messaging/chat-draft-visibility";
 import { answerWithResult } from "../../host/owner-requests/answer-result";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import {
   agentQuestionCheckOf,
   agentQuestionVersionOf,
 } from "../../memory/needs-owner/submitted-request-summary";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { sendOnAnswer } from "../../memory/owner-requests/owner-request-send";
+import { resolveReviewFilesForTurn } from "./owner-request-review-files";
 import { STALE_OWNER_REQUEST } from "../../memory/owner-requests/owner-request-version";
-import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import {
+  Answered,
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
+} from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
@@ -950,4 +958,137 @@ test("option artwork variants bind per-option proof independently; unrelated fil
       { isHisPhone: true, reader: { kind: "owner" }, report: () => undefined }
     )
   ).rejects.toThrow(STALE_OWNER_REQUEST);
+});
+
+test("proof-bound drafts stay off chat inline surface, revise atomically on changed proofs, and block send when proof changes before delivery", async () => {
+  const { assignment, workerId } = setupOpenWorker("proof draft worker");
+  const proofV1Path = writeAsset("proof-v1.png", makePng("draft-proof-v1"));
+  const proofV2Path = writeAsset("proof-v2.png", makePng("draft-proof-v2"));
+  const resolveFakeChat = async (asked: { to: string; text?: string }) => ({
+    channel: "whatsapp",
+    chat: "chat-proof-1",
+    text: asked.text ?? "Looks good to print.",
+    to: asked.to,
+  });
+  const held = {
+    assignment: assignment.id,
+    resolveReviewFiles: (files: Parameters<typeof resolveReviewFilesForTurn>[1]) =>
+      resolveReviewFilesForTurn(
+        t.agentService.db,
+        files,
+        { agent: workerId, assignment: assignment.id },
+        assignment
+      ),
+  };
+
+  const v1 = await submitOwnerRequest(
+    "agent_service",
+    {
+      agent: workerId,
+      ask: "Approve proof and send confirmation",
+      context: "Attached proof v1 alongside the confirmation message.",
+      deadline: ahead(DAY),
+      draft: {
+        channel: "whatsapp",
+        text: "Approved to print v1.",
+        to: "Print Shop",
+      },
+      onSilence: null,
+      options: [
+        { id: "send", label: "Send", outgoing: true },
+        { icon: "drop", id: "drop", label: "Drop" },
+      ],
+      push: "none",
+      question: "Send print approval?",
+      recommended: "send",
+      reviewFiles: [{ label: "Proof v1", name: "proof-v1.png", path: proofV1Path }],
+      title: "Print approval v1",
+    },
+    clock(),
+    resolveFakeChat,
+    held
+  );
+  recordDelivered(v1.id, { verdict: "deliver" });
+
+  // Proof-bound draft must never appear on ChatPage's inline draft surface.
+  expect(readVisibleCards(agentQuestionsNow(), clock(), new Set()).cards.size).toBe(0);
+
+  // Proof changes -> worker supersedes v1 atomically via `revises`, withdrawing v1.
+  const v1Version = agentQuestionVersionOf(
+    must(readAll().get(v1.id), "v1 proof draft")
+  );
+  const v2 = await submitOwnerRequest(
+    "agent_service",
+    {
+      agent: workerId,
+      ask: "Approve revised proof and send confirmation",
+      changed: ["condition"],
+      context: "Updated proof v2 replaces v1.",
+      deadline: ahead(DAY),
+      draft: {
+        channel: "whatsapp",
+        text: "Approved to print v2.",
+        to: "Print Shop",
+      },
+      onSilence: null,
+      options: [
+        { id: "send", label: "Send", outgoing: true },
+        { icon: "drop", id: "drop", label: "Drop" },
+      ],
+      push: "none",
+      question: "Send revised print approval?",
+      recommended: "send",
+      reviewFiles: [
+        { changed: true, label: "Proof v2", name: "proof-v2.png", path: proofV2Path },
+      ],
+      revises: v1.id,
+      title: "Print approval v2",
+    },
+    clock(),
+    resolveFakeChat,
+    held
+  );
+  const v1After = agentQuestionsNow().find((d) => d.id === v1.id);
+  expect(v1After?.state).toBe("withdrawn");
+  expect(v1After?.withdrawn?.replacedBy).toBe(v2.id);
+
+  // Stale approval of v2 with v1's cardVersion is rejected.
+  const v2Stored = must(readAll().get(v2.id), "v2 proof draft");
+  const v2Version = agentQuestionVersionOf(v2Stored);
+  expect(v2Version).not.toBe(v1Version);
+  await expect(
+    answerSubmittedRequest(v2.id, ["send"], undefined, {
+      version: { named: v1Version, shown: v2Version },
+      via: "connector",
+    })
+  ).rejects.toThrow(STALE_OWNER_REQUEST);
+
+  // Even if proof bytes vanish after recording an answer, sendOnAnswer fails closed without delivering.
+  const v2FileId = must(v2.attachedFiles?.[0], "v2 proof file").id;
+  const directAnswer = {
+    at: clock().toISOString(),
+    cardVersion: v2Version,
+    id: v2.id,
+    kind: "answered" as const,
+    options: ["send"],
+    schemaVersion: OWNER_REQUESTS_VERSION,
+    via: "connector" as const,
+  };
+  appendJsonl(OWNER_REQUESTS, Answered, [directAnswer]);
+  rmSync(askFilePathOf(v2FileId), { force: true });
+  let delivered = false;
+  const sendOutcome = await sendOnAnswer(
+    { ...v2Stored, answer: directAnswer, draft: must(v2Stored.draft, "v2 draft") },
+    {
+      deliver: async () => {
+        delivered = true;
+        return ["should-never-send"];
+      },
+    }
+  );
+  expect(sendOutcome).toMatchObject({ kind: "send-failed" });
+  expect(sendOutcome.kind === "send-failed" && sendOutcome.error).toContain(
+    "required proof"
+  );
+  expect(delivered).toBe(false);
 });

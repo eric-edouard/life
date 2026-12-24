@@ -109,6 +109,7 @@ struct RequestReviewFilesView: View {
         }
         .buttonStyle(.plain)
         .disabled(!item.isAvailable)
+        .pageZoomSource(zoomID)
         .accessibilityHint("Opens document")
     }
 
@@ -164,6 +165,6 @@ struct RequestReviewFilesView: View {
         let initialIndex = allReview.items.firstIndex(where: { $0.id == tapped.id }) ?? 0
         door?.open(
             .file(FilePresentation(items: fileItems, initialIndex: initialIndex)),
-            zoomFrom: zoomID)
+            zoom: .from(zoomID))
     }
 }

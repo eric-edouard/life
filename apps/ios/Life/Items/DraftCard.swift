@@ -26,6 +26,8 @@ struct DraftCard: View {
     var isSent = false
     /// On the chat page: it goes right after another message of his.
     var continuesRun = false
+    /// Bound review file ids whose proof preview failed to load on the parent card screen.
+    var failedReviewFileIDs: Set<String> = []
     var answered: ((String) -> Void)?
 
     @Environment(LifeStore.self) private var life
@@ -49,10 +51,12 @@ struct DraftCard: View {
     /// A card as Life gives it, on the card page or the matter page.
     init(
         requestForOwner: RequestForOwner, context: DraftView.Context, isAnswerable: Bool = true, isSent: Bool = false,
-        answered: ((String) -> Void)? = nil
+        failedReviewFileIDs: Set<String> = [], answered: ((String) -> Void)? = nil
     ) {
         card = .request(requestForOwner)
-        (self.context, self.isAnswerable, self.isSent, self.answered) = (context, isAnswerable, isSent, answered)
+        (self.context, self.isAnswerable, self.isSent, self.failedReviewFileIDs, self.answered) = (
+            context, isAnswerable, isSent, failedReviewFileIDs, answered
+        )
     }
 
     /// One of a chat page's drafts, in its chat. `active` is his send of it from this page (`ChatSends.activeDraft`).
@@ -273,8 +277,14 @@ struct DraftCard: View {
 
     private var isSavingEdit: Bool { cards.isSavingEdit(of: card.ref, cardVersion: card.cardVersion) }
 
-    /// Send waits on the draft's own network (`canSendDraft`); mail only on Life. Off, it says why.
+    /// Send waits on intact bound proof files and the draft's own network (`canSendDraft`); mail only on Life. Off, it says why.
     private func whyNotSend(_ draft: RequestForOwner.Draft) -> String? {
+        if let sendID = answers.send?.id,
+            let proofWhy = card.request?.unavailableProofReason(
+                forOption: sendID, failedFileIDs: failedReviewFileIDs)
+        {
+            return proofWhy
+        }
         if life.isOutOfReach { return "Your computer is offline" }
         return messaging.whyNotSendDraft(through: draft.isMail ? nil : draft.channel, in: card.chatTarget)
     }

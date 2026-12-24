@@ -191,7 +191,14 @@ struct CardFullScreenView: View {
                     tapped = nil
                     handoffTapConfirmedAt = nil
                     inProgress = AskInProgressState()
+                    failedReviewFileIDs.removeAll()
                     open(latest)
+                }
+                .onChange(of: ask?.requestForOwner?.cardVersion) { old, new in
+                    guard old != nil, old != new else { return }
+                    tapped = nil
+                    inProgress = AskInProgressState()
+                    failedReviewFileIDs.removeAll()
                 }
                 .onChange(of: cards.readConfirmedAt) { _, confirmedAt in
                     if let tapAt = handoffTapConfirmedAt, tapAt != (confirmedAt ?? .distantPast) {
@@ -569,7 +576,8 @@ struct CardFullScreenView: View {
                 DraftCard(
                     requestForOwner: card, context: .card,
                     isAnswerable: (ask.isAnswerable || isAnswered) && !isQueued,
-                    isSent: ask.closed?.sent != nil
+                    isSent: ask.closed?.sent != nil,
+                    failedReviewFileIDs: failedReviewFileIDs
                 ) { picked in
                     // Discarded, nothing is left here: on he goes, its Undo in the toast.
                     let isDiscard: Bool = card.options.first { $0.id == picked }?.isDiscard == true

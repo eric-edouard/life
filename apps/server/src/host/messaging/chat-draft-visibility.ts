@@ -74,17 +74,19 @@ const cardsByRef = (
   );
   const byRef = new Map<string, Card[]>();
   for (const [key, list] of openCardsByChat(cards)) {
-    const visible = list.filter((c) =>
-      isShownTo(
-        "chatPage",
-        draftVisibilityOf(c, {
-          deleted,
-          // An agent's payment draft whose cited evidence no longer holds (a message he deleted) never shows, nor sends.
-          isUnsafe: isUnsafeCard(c),
-          laterUntil: laterOf(c),
-          now,
-        })
-      )
+    const visible = list.filter(
+      (c) =>
+        (c.reviewFiles?.length ?? 0) === 0 &&
+        isShownTo(
+          "chatPage",
+          draftVisibilityOf(c, {
+            deleted,
+            // An agent's payment draft whose cited evidence no longer holds (a message he deleted) never shows, nor sends.
+            isUnsafe: isUnsafeCard(c),
+            laterUntil: laterOf(c),
+            now,
+          })
+        )
     );
     if (visible.length > 0) {
       byRef.set(

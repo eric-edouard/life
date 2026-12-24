@@ -398,7 +398,8 @@ function revisedOf(
     d !== undefined &&
     isOwn &&
     d.state === "open" &&
-    d.draft === undefined &&
+    (d.draft === undefined ||
+      ((d.reviewFiles?.length ?? 0) > 0 && d.handEditedAt === undefined)) &&
     !d.options.some((o) => o.signsIn === true || o.runsAdmin === true);
   if (isWorkRevision) {
     if (changed === undefined || changed.length === 0) {
@@ -444,6 +445,9 @@ export function contestOfAskIn(
   const revised = ask.revises
     ? revisedOf(all, ask.revises, ask.changed, by)
     : undefined;
+  if (revised && isSending(revised)) {
+    throw notDone(`${revised.id} is already being sent; wait until it ends.`);
+  }
   const merged = ask.merges ? waitingOnOf(all, ask.merges, by) : undefined;
   // A merge withdraws the held card at once: past its deadline it stays his until a new card reaches him instead.
   if (merged && Date.parse(merged.held.deadline) <= now.getTime()) {

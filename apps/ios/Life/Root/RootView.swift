@@ -708,7 +708,9 @@ struct RootView: View {
     ) -> String? {
         if case .matter(let presentation) = page {
             // The draft its page draws (`MatterFullScreenView`).
-            return matters[presentation.matterId].value?.requestsForOwner.first { $0.draft != nil }?.ref
+            return matters[presentation.matterId].value?.requestsForOwner.first {
+                $0.draft != nil && ($0.reviewFiles ?? []).isEmpty
+            }?.ref
         }
         guard case .ask(let presentation) = page else { return nil }
         return switch presentation.kind {
