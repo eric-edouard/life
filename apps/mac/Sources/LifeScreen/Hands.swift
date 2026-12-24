@@ -14,6 +14,9 @@ import ScreenRules
             mouse(button == .left ? .leftMouseDragged : .rightMouseDragged, place, button)
         case .button(let button, let isDown, let place, let clicks, let modifiers):
             mouse(type(of: button, isDown: isDown), place, button, clicks: clicks, modifiers)
+            if !isDown, !modifiers.isEmpty {
+                leaveDown(CGEventSource.flagsState(.hidSystemState).subtracting(flags(modifiers)))
+            }
         case .scrolled(let dx, let dy):
             CGEvent(
                 scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2, wheel1: Int32(dy), wheel2: Int32(dx),
@@ -84,12 +87,22 @@ import ScreenRules
             type(key)
             return
         }
+        let before = CGEventSource.flagsState(.hidSystemState)
         for isDown in [true, false] {
             let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: isDown)
             // An arrow's own flags stay.
             event?.flags.formUnion(flags(modifiers))
             event?.post(tap: .cghidEventTap)
         }
+        leaveDown(before)
+    }
+
+    /// An event's flags stay down in the computer's state, under its next key, until a modifier change says otherwise.
+    /// A key he holds at the computer itself is his keyboard's own, and stays down on it.
+    private static func leaveDown(_ flags: CGEventFlags) {
+        let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_Shift), keyDown: false)
+        event?.flags = flags
+        event?.post(tap: .cghidEventTap)
     }
 
     private static func flags(_ modifiers: [ScreenModifier]) -> CGEventFlags {
