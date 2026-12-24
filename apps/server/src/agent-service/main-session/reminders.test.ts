@@ -41,6 +41,7 @@ import { tick } from "../agent-service-cycle";
 import { register } from "../assignments/assignment-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
+import { ringReminder } from "../store/reminder-writes";
 import {
   readOwedRemovals,
   readUnsentThreadPushes,
@@ -831,6 +832,34 @@ test.each(["Apple refused the removal", "it rang in the same tick"])(
     expect(await sent()).toEqual([removal]);
   }
 );
+
+/** Same case: a quiet ring shows nothing, so it takes no deleted one's place. */
+test("a ring he deleted is still removed after a quiet one", () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  const { id } = change(db, VITAMINS);
+  at("2026-11-19T08:00:00Z");
+  ringDueReminders(agentService);
+  blankThreadEntries(
+    db,
+    rings(db).map((r) => r.id),
+    [],
+    clock().toISOString()
+  );
+  const reminder = reminderById(db, id);
+  if (!reminder) {
+    throw new Error("no reminder");
+  }
+  ringReminder(db, reminder, {
+    answer: "Already taken.",
+    isQuiet: true,
+    next: {},
+    now: clock(),
+  });
+  expect(readOwedRemovals(db).map((r) => r.pushId)).toContain(
+    reminderPushIdOf(id)
+  );
+});
 
 /** Regression case `reminder-retimed-keeps-his-done`: moving one he had done made it wait for him again. */
 test("moved to another time, one he had done stays done until its next ring", () => {
