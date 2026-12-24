@@ -105,7 +105,7 @@ export const ExactAlertSpec = z
 export type ExactAlertSpec = z.infer<typeof ExactAlertSpec>;
 
 /** The times of day a `batch` line holds cards until, or a `later` line's Later ends at, in his zone, as HH:MM. */
-export const ClockTimes = z
+const ClockTimes = z
   .array(
     z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u, "a time of day as HH:MM")
   )
@@ -535,7 +535,7 @@ function withDirectOf<I extends Ranked>(
 }
 
 /** Which model reads his standing instructions: the matter observer, an agent's turn, the main session, Life's first message, the top of a person's page. */
-export type StandingStep =
+type StandingStep =
   | "observer"
   | "agent"
   | "main"
@@ -619,7 +619,7 @@ export function voicePreferencesOf(lines: readonly OwnerInstruction[]) {
   const defaults = briefText("life-voice.v2").trim().split("\n\n");
   return VOICE.map((part, index) => {
     const defaultText = defaults[index];
-    if (!defaultText) {
+    if (defaultText === undefined || defaultText === "") {
       throw new Error("Missing voice default");
     }
     const line = lines.find((i) => i.scope === part.scope && !i.effect);
@@ -634,8 +634,10 @@ export function voicePreferencesOf(lines: readonly OwnerInstruction[]) {
 
 /** Edited paragraphs already travel with their original scope and id in the standing block. */
 export function lifeVoice(lines: readonly OwnerInstruction[]) {
-  const remaining = voicePreferencesOf(lines).filter((part) => !part.line);
-  if (!remaining.length) return "";
+  const remaining = voicePreferencesOf(lines).filter(
+    (part) => part.line === undefined
+  );
+  if (remaining.length === 0) return "";
   return [
     "Life's voice for answers and cards, subject to more specific instructions:",
     ...remaining.map((part) => part.defaultText),
