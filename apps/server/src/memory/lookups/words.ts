@@ -724,14 +724,15 @@ export async function readChatsPage(
     const room = Math.floor((budget - bare.length) / page.length);
     text = textOfPage({
       next,
-      page: page.map((e) =>
-        e.text.length <= room
-          ? e
+      page: page.map((e) => {
+        const safe = redact(e.text);
+        return safe.length <= room
+          ? { ...e, text: safe }
           : {
               ...e,
-              text: `${clip(e.text, Math.max(1, room - CUT_MESSAGE.length))}${CUT_MESSAGE}`,
-            }
-      ),
+              text: `${clip(safe, Math.max(1, room - CUT_MESSAGE.length))}${CUT_MESSAGE}`,
+            };
+      }),
     });
   }
   return text;

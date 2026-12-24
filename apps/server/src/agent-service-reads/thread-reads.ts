@@ -639,14 +639,30 @@ export const entriesOfCards = (
       "select id, asked_at, words, refs, turn_id, acts, deleted_at from thread_entry where asked_at >= ? order by id"
     )
     .all(from)
-    .map(({ acts, ...e }) => ({
-      ...e,
-      cards: parseJsonWith(acts, CardActs, "thread entry acts").flatMap((a) =>
+    .map(({ acts, ...e }) => {
+      const fromActs = parseJsonWith(
+        acts,
+        CardActs,
+        "thread entry acts"
+      ).flatMap((a) =>
         a.requestForOwner !== undefined && wanted.has(a.requestForOwner)
           ? [a.requestForOwner]
           : []
-      ),
-    }));
+      );
+      // `blankThreadEntries` clears `acts` and keeps opaque card ids in `refs` so a deleted ask stays linked to its card.
+      const fromDeletedRefs =
+        e.deleted_at === null
+          ? []
+          : parseJsonWith(
+              e.refs,
+              z.array(z.string()),
+              "thread entry refs"
+            ).filter((r) => wanted.has(r));
+      return {
+        ...e,
+        cards: [...new Set([...fromActs, ...fromDeletedRefs])],
+      };
+    });
   const byTurn = new Map<number, string[]>();
   for (const e of rows) {
     if (e.turn_id !== null && e.cards.length > 0) {

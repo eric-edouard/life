@@ -158,11 +158,15 @@ export const showableDraftsOf = (
   const isDeleted = (e: (typeof all)[number]) =>
     e.deleted_at !== null || isGoneOf(gone, e);
   const goneCards = new Set(all.filter(isDeleted).flatMap((e) => e.cards));
+  const kept = cards.filter(
+    (d) => !(goneCards.has(d.id) || isSourceHidden(d.draft?.channel))
+  );
+  const keptIds = new Set(kept.map((d) => d.id));
   return {
-    cards: cards.filter(
-      (d) => !(goneCards.has(d.id) || isSourceHidden(d.draft?.channel))
+    cards: kept,
+    entries: all.filter(
+      (e) => !isDeleted(e) && e.cards.some((id) => keptIds.has(id))
     ),
-    entries: all.filter((e) => !isDeleted(e)),
   };
 };
 

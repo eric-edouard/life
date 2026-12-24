@@ -23,6 +23,7 @@ import {
 } from "../../test-data/draft-card-fixture";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { openAgentServiceStore } from "../store/agent-service-writes";
+import { blankThreadEntries } from "../store/thread-writes";
 import { seeding } from "../test-support/test-agent-service";
 import { cardOutcomeOf, chatContextLinesOf } from "./chat-context";
 
@@ -248,6 +249,55 @@ test("each state of a card is told apart, never a send that failed as an answer"
     "open again, his Send failed"
   );
   expect(outcomeOf({ deadline: at(20) })).toContain("lapsed");
+});
+
+test("blanking a deleted ask preserves its card link, and excluded cards never leak owner words into surviving blocks", async () => {
+  const before = readSettings();
+  const { db, entry, own } = claimed();
+  const blanked = entry(5, "Secret ask behind dec_blanked", {
+    cards: ["dec_blanked"],
+    turn: 10,
+  });
+  entry(6, "Surviving follow-up on blanked card's turn", { turn: 10 });
+  entry(7, "Hidden source ask behind dec_hidden", {
+    cards: ["dec_hidden"],
+    turn: 11,
+  });
+  entry(8, "Visible ask behind dec_visible", {
+    cards: ["dec_visible"],
+    turn: 12,
+  });
+  blankThreadEntries(db, [blanked], [], at(9));
+  setSettings({ memory: { ...before.memory, hiddenSources: ["imessage"] } });
+  try {
+    const text = await textOf(
+      db,
+      own,
+      [
+        card("dec_blanked", 6),
+        card("dec_hidden", 7, {
+          draft: {
+            channel: "imessage",
+            chat: CHAT,
+            text: "Hidden draft",
+            to: "Ana",
+          },
+        }),
+        card("dec_visible", 8),
+      ],
+      "full"
+    );
+    expect(text).toContain("Draft of dec_visible");
+    expect(text).toContain("Visible ask behind dec_visible");
+    expect(text).not.toContain("dec_blanked");
+    expect(text).not.toContain("Draft of dec_blanked");
+    expect(text).not.toContain("Surviving follow-up on blanked card's turn");
+    expect(text).not.toContain("dec_hidden");
+    expect(text).not.toContain("Hidden draft");
+    expect(text).not.toContain("Hidden source ask behind dec_hidden");
+  } finally {
+    writeSettings(SETTINGS, before);
+  }
 });
 
 test("out-of-scope and unauthorized stranger-originated siblings and their cards are excluded; visible siblings carry matterId and title", async () => {

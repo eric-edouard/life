@@ -118,3 +118,14 @@ test("one message longer than the budget is cut with a note, never the whole pag
   expect(shownIn(short)).toEqual([0, 1]);
   expect(short).not.toContain("too long");
 });
+
+test("an oversized message is redacted before clipping so a cut through a secret line never exposes the secret", async () => {
+  const secret = "s3cr3t-v4lu3-must-never-appear-9999";
+  const secretLine = `password: ${secret}`;
+  // Place the secret line right across the clip boundary (~READ_BUDGET).
+  const padded = `${"a".repeat(READ_BUDGET - 600)}\n${secretLine}\n${"b".repeat(READ_BUDGET)}`;
+  const text = await readerOver([padded])();
+  expect(text.length).toBeLessThanOrEqual(READ_BUDGET);
+  expect(text).toContain("too long for this page");
+  expect(text).not.toContain(secret);
+});
