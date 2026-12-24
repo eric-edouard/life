@@ -588,8 +588,7 @@ The situation (docs/glossary.md) of the owner (`me`), someone with a page or an 
 story's `<ref>/story` it rests on), `shown` (every ref the call was shown, cited or not, with the units and facts behind its episodes and the facts in none: a deletion reaching one hides it), `inputs` (a hash of the prompt's variant name (`madeBy.prompt`) and what was shown:
 the episodes with them in the 30 days ending at their newest, the last 10 with their facts, a digest of the page with the facts that sit in no episode and, while the
 `personas` add-on is on, the persona's readings; never the story, another summary, and never the date), `built`,
-`madeBy`, `schemaVersion` (2; a file of 1 reads as absent until it is redone). Rewritten whole, never from its own last
-version; kept however old their newest episode; removed when the person has no page any more or the organization left
+`madeBy`, `schemaVersion` (2; a file of 1 reads as absent until it is redone). Rewritten whole. The owner’s `shown` includes a digest of retention instructions. Eligible wording from earlier that day can guide phrasing but never backs a citation or enters `inputs`. Kept however old their newest episode; removed when the person has no page any more or the organization left
 his directory. A reader drops a part whose episode is no longer live, and the whole situation when `madeBy.prompt` is
 not the variant now or a deletion it was shown is newer (`situation:<ref>`). His correction is a line on the page.
 

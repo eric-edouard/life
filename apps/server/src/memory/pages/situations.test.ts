@@ -94,7 +94,7 @@ test("his own situation may cite any standing episode: his episodes leave him ou
     madeBy: {
       engine: "claude",
       model: "m",
-      prompt: promptNameOf("memory-situation.v6"),
+      prompt: promptNameOf("memory-owner-situation.v1"),
       run: "r",
     },
     parts: [{ cites: [A], markdown: "He moves flats in March." }],

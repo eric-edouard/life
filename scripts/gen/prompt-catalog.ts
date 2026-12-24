@@ -347,11 +347,17 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Matters",
     when: "When the owner records a rule (`apply_owner_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/matters/apply-instruction.ts`); also `life memory rule-matches` on a copy.",
   },
+  "memory-owner-situation": {
+    input:
+      "Input: the owner's episodes, facts, page, persona and date, plus eligible wording from earlier today for phrasing only.",
+    subgroup: "People",
+    when: "Day pass and night step `situations`, for the owner. Ask Life receives the full situation and subsequent amendments.",
+  },
   "memory-situation": {
     input:
       "Input: the person's `episodes` (the last ten days' with their `facts`), `page`, `persona`, `story`, `today`. Context: the directory.",
     subgroup: "People",
-    when: "Day pass and night step `situations`; the owner's own is given to the main session with each ask.",
+    when: "Day pass and night step `situations`; for other people and organizations.",
   },
   "memory-voice-naming": {
     input:

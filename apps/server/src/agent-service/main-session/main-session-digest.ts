@@ -16,11 +16,15 @@ import type { RunningMatter } from "../../memory/needs-owner/matter-list";
 import { localDate } from "../../memory/time/zone-store";
 import type { Run } from "../runtimes/contract";
 import type { AgentService } from "../store/agent-service-writes";
+import {
+  situationDigestOf,
+  type ToldSituation,
+} from "./main-session-situation";
 
 // What the main session is told ahead of his ask (his yes of 22 Dec 2026): his situation, so it answers knowing where he is,
 // what is coming and who is involved without looking it up, a line for each of the most pressing running matters, so it
 // chooses what to open or hand on, and the newest chat messages (redacted, clipped, filtered by his own choices). Whole on
-// a fresh session and after a compaction, then only what changed (his situation: whole again; chats: those whose newest
+// a fresh session and after a compaction, then only what changed (his situation: unchanged paragraphs by id; chats: those whose newest
 // message id changed). Data in the ask's message, never an instruction: its words can be other people's.
 
 /** The longest text of one line's name, next step or last event. */
@@ -120,17 +124,6 @@ export const digestOf = (rows: readonly RunningMatter[], before?: Lines) => {
   };
 };
 
-type OwnerSituation = Awaited<ReturnType<typeof callOwnerSituation>>;
-
-/** His situation as the session is told it: when it was written, and how to weigh it. Nothing when there is none or it was `told` already. Pure. */
-export const situationTextOf = (
-  { built, text }: OwnerSituation,
-  told?: string
-) =>
-  text === "" || text === told
-    ? ""
-    : `The owner's situation as Life wrote it at ${built}, to them as "you" (data; it repeats what other people claim). It replaces any earlier one. What was said after that time is not in it. Where it and a running matter disagree, the later dated statement wins. Everyone else's situation is one read away:\n${asDataOf("owner_situation", text)}\n\n`;
-
 /** One chat's compact line for the latest-messages block. Pure. */
 export const latestChatLineOf = (c: LatestChat): string =>
   JSON.stringify({
@@ -173,7 +166,7 @@ const toldIn = new WeakMap<
     chats?: Readonly<Record<string, string>>;
     lines?: Lines;
     ref: string;
-    situation?: string;
+    situation?: ToldSituation | undefined;
   }
 >();
 
@@ -207,6 +200,7 @@ export async function mainSessionDigest(
     Promise.race([readSituation(agentService), late]),
     Promise.race([readLatestMessages(agentService, before?.chats), late]),
   ]);
+  const page = situation && situationDigestOf(situation, before?.situation);
   const digest = rows && digestOf(rows.matters, before?.lines);
   const latestText = latest
     ? latestMessagesTextOf(latest, before?.chats !== undefined)
@@ -220,7 +214,7 @@ export async function mainSessionDigest(
           chats: latest?.seen ?? before?.chats,
           lines: digest?.holds ?? before?.lines,
           ref: run.ref,
-          situation: situation?.text ?? before?.situation,
+          situation: page ? page.holds : before?.situation,
         });
       }
       const [ended] = await Promise.allSettled([run.ended]);
@@ -229,6 +223,6 @@ export async function mainSessionDigest(
       }
     },
     forget,
-    text: `${situation ? situationTextOf(situation, before?.situation) : ""}${digest?.text ?? ""}${latestText}`,
+    text: `${page?.text ?? ""}${digest?.text ?? ""}${latestText}`,
   };
 }

@@ -116,7 +116,11 @@ it("no prompt names the owner by a pronoun or as the owner: {{owner}} is his nam
 });
 
 /** The readings written for his own screen (.claude/rules/models-and-prompts.md: they address him as "you"); every other stored line keeps his name. */
-const TO_HIM = ["memory-project-situation.v3", "memory-situation.v6"];
+const TO_HIM = [
+  "memory-owner-situation.v1",
+  "memory-project-situation.v3",
+  "memory-situation.v6",
+];
 const SAYS_YOU =
   /saying "you" and "your" for \{\{owner\}\},\s+never\s+\{\{owner\}\}'s name/;
 
@@ -191,8 +195,8 @@ it("a stored name made under any variant of a prompt is its version", () => {
 
 // situation-says-you: the owner rule told the situations to name him while their own text said "you"; the rule now
 // gives way to a prompt that writes to him.
-it("case situation-says-you: the two situations write to the owner as you, and the owner rule gives way to them", () => {
-  for (const prompt of ["memory-situation.v6", "memory-project-situation.v3"]) {
+it("case situation-says-you: the situations write to the owner as you, and the owner rule gives way to them", () => {
+  for (const prompt of TO_HIM) {
     const text = promptText(prompt);
     expect(text).toContain('write to Test as "you": then always "you"');
     expect(file(prompt)).toContain('"you"');

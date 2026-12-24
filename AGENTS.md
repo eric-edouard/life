@@ -16,7 +16,7 @@ Windows and macOS are first-class hosts. For shared host changes, check both pat
 Keep platform differences explicit. See [the Windows host](docs/architecture.md#the-windows-host) and [pilot checks](docs/roadmap.md#the-pilot).
 Design for a fresh installation. A converted installation must run the same code.
 
-- Ship a change live and test it on real use. No shadow modes, dark launches, feature flags, staged rollouts or replay-only proof before it acts: measure live, fix forward.
+- Test on the owner's current instance with real data whenever possible. Isolate experimental writes on a current copy, then verify live after landing. No shadow modes, dark launches, feature flags, staged rollouts or replay-only proof before it acts: measure live, fix forward.
 - No legacy code, shims or compatibility paths. Migrate the data that still has value, then delete the old path.
 - Remove superseded implementations and update all clients together. Prefer deletion even when the change is larger.
 - Before reporting, assigning or fixing a regression, ask whether a fresh installation needs that behavior. Identify any real work or data at risk separately.

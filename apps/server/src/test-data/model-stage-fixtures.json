@@ -6621,6 +6621,118 @@
       }
     ]
   },
+  "memory-owner-situation": {
+    "suite": "scripts/evals/prompt-versions.ts",
+    "composition": false,
+    "frozen": {},
+    "cases": [
+      {
+        "id": "owner-moved-and-new-obligation",
+        "input": {
+          "page": {
+            "ref": "person:me",
+            "text": ""
+          },
+          "today": "2026-11-06",
+          "episodes": [
+            {
+              "id": "ep_aaaaaaaaaaaa",
+              "day": "2026-11-03 18:00",
+              "title": "Arrival in Lyon",
+              "what": "Avery arrives in Lyon and sleeps at Dana's flat. Your train to Paris leaves Lyon on 8 Nov at 14:36, booking LARK.",
+              "place": null,
+              "people": ["Dana"]
+            },
+            {
+              "id": "ep_bbbbbbbbbbbb",
+              "day": "2026-11-05 17:30",
+              "title": "Hotel check-in",
+              "what": "Avery checks in at a hotel for two nights.",
+              "place": null,
+              "people": [],
+              "facts": [
+                {
+                  "at": "2026-11-05 17:32",
+                  "by": "Avery",
+                  "text": "Avery left Dana's flat and sleeps at Hotel Mimosa, room 12, until 7 Nov 2026."
+                },
+                {
+                  "at": "2026-11-05 17:36",
+                  "by": "Avery",
+                  "text": "I must return the projector to Jules by 10:00 on 7 Nov."
+                }
+              ]
+            }
+          ],
+          "wording": [
+            "- You still sleep at Dana's flat in Lyon.",
+            "**Coming up**\n- Your train to Paris leaves Lyon on 8 Nov at 14:36, booking LARK."
+          ]
+        },
+        "checks": [
+          {
+            "path": "parts.*.markdown",
+            "includes": "Mimosa"
+          },
+          {
+            "path": "parts.*.markdown",
+            "includes": "LARK"
+          },
+          {
+            "path": "parts.*.markdown",
+            "includes": "14:36"
+          },
+          {
+            "path": "parts.*.markdown",
+            "includes": "Jules"
+          },
+          {
+            "path": "parts.*.markdown",
+            "includes": "10:00"
+          },
+          {
+            "path": "parts.*.markdown",
+            "excludes": "still sleep at Dana"
+          }
+        ]
+      },
+      {
+        "id": "owner-settled-payment",
+        "input": {
+          "page": {
+            "ref": "person:me",
+            "text": ""
+          },
+          "today": "2026-11-06",
+          "wording": ["**Money**\n- You still owe Pat EUR 720 for the repair."],
+          "episodes": [
+            {
+              "id": "ep_cccccccccccc",
+              "day": "2026-11-06 09:00",
+              "title": "Repair settled",
+              "what": "You paid Pat EUR 720 for the repair on 6 Nov. Pat confirmed receipt. No balance remains.",
+              "place": null,
+              "people": ["Pat"]
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "parts.*.markdown",
+            "includes": "720"
+          },
+          {
+            "path": "parts.*.markdown",
+            "excludes": "still owe"
+          },
+          {
+            "path": "parts.*.markdown",
+            "includes": "paid"
+          }
+        ]
+      }
+    ]
+  },
   "memory-situation": {
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": false,

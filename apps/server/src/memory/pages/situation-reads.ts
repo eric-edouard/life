@@ -7,6 +7,7 @@ import { OWNER } from "../identity/read-truth";
 import { SITUATIONS, situationPath } from "../store/memory-paths";
 import { localTime } from "../time/zone-store";
 import {
+  OWNER_SITUATION_PROMPT,
   partsCitingOnly,
   promptNameNow,
   readSituation,
@@ -25,7 +26,7 @@ const readSituationParts = (ref: string) =>
   situationPartsNow(
     situationPath(ref),
     shownKeyOf.situation(ref),
-    SITUATION_PROMPT
+    ref === OWNER ? OWNER_SITUATION_PROMPT : SITUATION_PROMPT
   );
 
 /** The ids of the episodes `parts` cite, once each. */
