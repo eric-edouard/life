@@ -19,31 +19,42 @@ import kotlinx.coroutines.launch
  */
 class Discards(private val answers: Answers, private val scope: CoroutineScope, private val undoTime: suspend () -> Unit = { delay(UNDO_MILLIS) }) {
     private class Waiting(
-        val request: AnswerRequest, val pairing: String?, val ended: () -> Unit, val refused: (String) -> Unit, val leave: () -> Job?,
+        val request: AnswerRequest, val pairing: String?, val ended: () -> Unit, val refused: (String) -> Unit, val unsure: (String) -> Unit,
+        val leave: () -> Job?,
     ) {
         var timer: Job? = null
         var isLeaving = false
     }
 
-    private val waiting = mutableMapOf<String, Waiting>()
+    private val waiting = MutableStateFlow(emptyMap<String, Waiting>())
     /** His discard of each card, by its ref: while it waits, and as long as his answer stands. */
     private val asked = MutableStateFlow(emptyMap<String, AnswerRequest>())
 
-    /** The version he discarded of each card still open in what was read last. */
-    val gone: StateFlow<Map<String, String?>> = combine(asked, answers.queued, answers.states) { asked, _, _ ->
-        asked.filter { (ref, request) -> ref in waiting || isTaken(request) }.mapValues { it.value.cardVersion }
+    /** His discard (or restored queued answer) of each card, by ref: while waiting, queued, running, or succeeded until a newer read settles it. */
+    val gone: StateFlow<Map<String, AnswerRequest>> = combine(asked, waiting, answers.queued, answers.states) { asked, waiting, queued, states ->
+        buildMap {
+            for ((ref, state) in states) {
+                if (state !is ActionState.Failed) answers.answerGiven(ref)?.let { put(ref, it) }
+            }
+            for (entry in queued) put(entry.request.ref, entry.request)
+            for ((ref, request) in asked) {
+                if (ref in waiting || isTaken(request)) put(ref, request)
+            }
+        }
     }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     /** Hides `card` now, and gives Life his `option` once its Undo is over: `ended` is told then, `refused` why Life did not
-     * take it. False, doing nothing, while another answer of his runs on the card. */
+     * take it or it never left, `unsure` when it left and Life's answer was lost so it may or may not have gone. False,
+     * doing nothing, while another answer of his runs on the card. */
     fun discard(
         option: Option, card: RequestForOwner, drawn: Set<String>, cardNow: () -> RequestForOwner?, ended: () -> Unit, refused: (String) -> Unit,
+        unsure: (String) -> Unit,
     ): Boolean {
         val ref = card.ref
         val request = card.answer(option) ?: return false
-        if (ref in waiting || answers.states.value[ref]?.isRunning == true) return false
-        val one = Waiting(request, answers.pairingId, ended, refused) { answers.answer(request, card, drawn, cardNow) }
-        waiting[ref] = one
+        if (ref in waiting.value || answers.states.value[ref]?.isRunning == true) return false
+        val one = Waiting(request, answers.pairingId, ended, refused, unsure) { answers.answer(request, card, drawn, cardNow) }
+        waiting.value += ref to one
         asked.value += ref to request
         one.timer = scope.launch {
             undoTime()
@@ -54,24 +65,24 @@ class Discards(private val answers: Answers, private val scope: CoroutineScope, 
 
     /** His Undo, while Life has heard nothing: the draft is as it was. */
     fun undo(ref: String) {
-        val one = waiting[ref]?.takeUnless { it.isLeaving } ?: return
+        val one = waiting.value[ref]?.takeUnless { it.isLeaving } ?: return
         one.timer?.cancel()
-        waiting -= ref
+        waiting.value -= ref
         asked.value -= ref
     }
 
     /** He leaves the app: Life hears each one now. */
-    fun endAll() = waiting.keys.toList().forEach(::end)
+    fun endAll() = waiting.value.keys.toList().forEach(::end)
 
     /** Another Life, or none. */
     fun clear() {
-        waiting.values.forEach { it.timer?.cancel() }
-        waiting.clear()
+        waiting.value.values.forEach { it.timer?.cancel() }
+        waiting.value = emptyMap()
         asked.value = emptyMap()
     }
 
     private fun end(ref: String) {
-        val one = waiting[ref]?.takeUnless { it.isLeaving } ?: return
+        val one = waiting.value[ref]?.takeUnless { it.isLeaving } ?: return
         one.isLeaving = true
         scope.launch { give(one) }
         one.timer?.cancel()
@@ -84,11 +95,15 @@ class Discards(private val answers: Answers, private val scope: CoroutineScope, 
         if (answers.pairingId == one.pairing) one.leave()?.join()
         // Life went out of reach as it left: kept for its return, under the same tap's key.
         if (answers.pairingId == one.pairing && failureOf(request)?.canTryAgain == true && answers.isOutOfReach.value) one.leave()?.join()
-        if (waiting[ref] !== one) return
-        waiting -= ref
+        if (waiting.value[ref] !== one) return
+        waiting.value -= ref
         if (isTaken(request)) return
         asked.value -= ref
-        if (answers.pairingId == one.pairing) one.refused(failureOf(request)?.reason ?: "The draft is still open.")
+        if (answers.pairingId != one.pairing) return
+        val failure = failureOf(request)
+        val why = failure?.reason ?: "The draft is still open."
+        val isUnsure = failure?.mayBeLost == true || (failure?.isSameTap == true && answers.isTapMayBeLost(request))
+        if (isUnsure) one.unsure(why) else one.refused(why)
     }
 
     private fun failureOf(request: AnswerRequest) =
@@ -103,4 +118,8 @@ class Discards(private val answers: Answers, private val scope: CoroutineScope, 
 }
 
 /** Whether he discarded this very version of an open card (`Discards.gone`): a newer one is another draft, and shows. */
-fun RequestThreadItem.isDiscarded(gone: Map<String, String?>): Boolean = isOpen && card != null && gone[ref] == card.cardVersion
+fun RequestThreadItem.isDiscarded(gone: Map<String, AnswerRequest>): Boolean {
+    val request = gone[ref] ?: return false
+    return isOpen && card != null && request.cardVersion == card.cardVersion &&
+        card.options.any { it.isDiscard && request.options == listOf(it.id) }
+}

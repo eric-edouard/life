@@ -38,6 +38,9 @@ class Answers(
     private val actions = LifeActions(call, now, pause)
     /** The last answer that ran on each card: what its state is of. */
     private val given = mutableMapOf<String, AnswerRequest>()
+    /** Counts thread reads as they start: an answer succeeded at the count then held, so only a read begun later can reopen it. */
+    private var readTurn = 0L
+    private val succeededAt = mutableMapOf<String, Long>()
     /** By card, the send that left and may have gone: it is not sent again, whatever he answered since (`checked`). */
     private val unsure = MutableStateFlow(emptyMap<String, UnsureSend>())
     /** The cards whose tap has not reached Life yet: his check may still be up. */
@@ -57,6 +60,9 @@ class Answers(
     val settled: SharedFlow<String> get() = ended
 
     fun answerGiven(ref: String): AnswerRequest? = given[ref]
+
+    /** Whether an unresolved tap key for `request` under the current pairing had an attempt that may have reached Life. */
+    fun isTapMayBeLost(request: AnswerRequest): Boolean = taps.isMayBeLost(request, pairing())
 
     /** The pairing an answer would leave under now; null when not paired. */
     val pairingId: String? get() = pairing()
@@ -131,15 +137,26 @@ class Answers(
         return scope.launch { fail(last, ActionFailure.neverCame) }
     }
 
-    /** The cards as Life read them last. One closed by its record of his send or of his discard says so by itself: this
-     * phone's own copy goes, so an Undo from another device opens the card here too. */
-    fun saw(asks: Collection<RequestThreadItem>) {
+    /** Marks the start of a read of Life's cards; pass the number it returns to `saw`. */
+    fun beginRead(): Long = ++readTurn
+
+    /** The cards as Life read them last, from a read started at `readStarted` (`beginRead`). One closed by its record of
+     * his send or of his discard says so by itself; one open again in a read started after his discard succeeded was
+     * undone elsewhere: this phone's own copy goes, so the card is open here too. */
+    fun saw(asks: Collection<RequestThreadItem>, readStarted: Long? = null) {
         for (ask in asks) {
-            val closed = ask.closed ?: continue
             val last = given[ask.ref] ?: continue
             if (runs[ask.ref] !is ActionState.Succeeded || ask.ref in leaving) continue
-            if (closed.sent == null && closed.options.none { it.isDiscard && last.options == listOf(it.id) }) continue
+            val closed = ask.closed
+            val shouldClear = if (closed != null) {
+                closed.sent != null || closed.options.any { it.isDiscard && last.options == listOf(it.id) }
+            } else {
+                ask.isOpen && ask.card != null && ask.card.options.any { it.isDiscard && last.options == listOf(it.id) } &&
+                    readStarted != null && succeededAt[ask.ref]?.let { readStarted > it } == true
+            }
+            if (!shouldClear) continue
             given -= ask.ref
+            succeededAt -= ask.ref
             runs.forget(ask.ref)
         }
     }
@@ -221,18 +238,26 @@ class Answers(
 
     private suspend fun run(request: AnswerRequest, key: String, pairingId: String): ActionState {
         given[request.ref] = request
-        val run = runs.performAnswer(request, request.ref, key) { emit ->
+        succeededAt -= request.ref
+        val run = runs.performAnswer(request, request.ref, key, succeeded = {
+            if (runs.pairing == pairingId) succeededAt[request.ref] = readTurn
+        }) { emit ->
             actions.answer(request, key, pairingId, isPaired = { pairing() == pairingId }, emit)
         }
         follow()
         if (runs.pairing != pairingId) return ActionState.Idle
         // Silenced, its key stays: the same tap may already run again with it.
-        if (!run.isSilenced) taps.ended(request, run.outcome)
+        if (run.isSilenced) {
+            if ((run.outcome as? ActionState.Failed)?.failure?.mayBeLost == true) taps.markMayBeLost(request)
+        } else {
+            taps.ended(request, run.outcome)
+        }
         return run.outcome
     }
 
     private suspend fun fail(request: AnswerRequest, failure: ActionFailure) {
         given[request.ref] = request
+        succeededAt -= request.ref
         runs.perform(request.ref) { emit ->
             emit(ActionEvent.Started)
             emit(ActionEvent.Failed(failure))
@@ -248,6 +273,7 @@ class Answers(
         taps.startOver(now)
         queue.startOver(now)
         given.clear()
+        succeededAt.clear()
         unsure.value = emptyMap()
     }
 }

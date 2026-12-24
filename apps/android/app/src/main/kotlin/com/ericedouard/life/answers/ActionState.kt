@@ -43,6 +43,9 @@ data class ActionFailure(
     /** No byte of any try left this phone (`MCPClient` tells such a call from one cut off), so nothing can have gone. */
     val hasNeverLeft: Boolean get() = kind == CallError.Unreachable.kind || kind == CallError.UNSENT
 
+    /** It left this phone without a clear answer from Life: it may or may not have happened. */
+    val mayBeLost: Boolean get() = mayHaveHappened || (isSameTap && !hasNeverLeft)
+
     /** The line a failed answer shows, as is: who wrote since, else its reason, then, on a send that may have gone, where
      * to look before sending again (`channel`, else "the chat"). */
     fun line(sends: Boolean, channel: String? = null): String = when {

@@ -102,13 +102,13 @@ class ActionRuns<Key : Any>(
 
     /** `perform`, held as the card's running answer until it ends. A second answer while one runs is ignored. */
     suspend fun performAnswer(
-        request: AnswerRequest, key: Key, tap: String, body: suspend (emit: (ActionEvent) -> Unit) -> Unit,
+        request: AnswerRequest, key: Key, tap: String, succeeded: () -> Unit = {}, body: suspend (emit: (ActionEvent) -> Unit) -> Unit,
     ): Run {
         book[key]?.takeIf { it.isRunning }?.let { return Run(it) }
         val running = Running(request)
         answers[request.ref] = running
         try {
-            return perform(key, tap, body = body)
+            return perform(key, tap, succeeded = succeeded, body = body)
         } finally {
             if (answers[request.ref] === running) answers -= request.ref
         }
