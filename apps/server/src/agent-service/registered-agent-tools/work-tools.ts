@@ -308,7 +308,10 @@ export function workToolsOf(
           requestedWorkSince() === undefined ? undefined : turn?.id,
           requestedWakeOf(agentService.db, s).events,
           turn !== undefined,
-          turn && activeTurnCredentialOf(agentService.db, turn.id)?.power
+          turn
+            ? (activeTurnCredentialOf(agentService.db, turn.id)?.power ??
+                undefined)
+            : undefined
         ),
       says: "Where the work stands, at a turn's start: this turn's Matter and its projects' context (each one's line and his notes), the brief and rules (unless the runtime holds them), the Matter's working document, the current wait, the events waiting, the open cards for the owner and earlier cards' outcomes.",
       turnRules: READS_PACKET,
