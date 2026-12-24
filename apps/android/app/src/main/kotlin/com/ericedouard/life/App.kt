@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.Discards
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.cards.CardPage
@@ -259,6 +260,11 @@ class App(application: Application) : AndroidViewModel(application) {
                 cardVersion: String,
                 isReachable: () -> Boolean,
             ) = store.answers.answerTypedCard(ref, cardVersion, isReachable = isReachable)
+
+            override suspend fun answerDraft(
+                answer: ChatAnswer,
+                isReachable: () -> Boolean,
+            ) = store.answers.answerDraftCard(answer.request, isSend = answer is ChatAnswer.Card, isReachable = isReachable)
         },
     ) {
         store.settings.phone.value.messagingRows == PhoneSettings.MessagingRows.Person
