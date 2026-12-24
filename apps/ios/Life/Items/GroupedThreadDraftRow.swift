@@ -66,6 +66,7 @@ struct GroupedThreadDraftRow: View {
                 .frame(minHeight: Metrics.tapTarget)
                 .contentShape(.rect)
             }
+            .disabled(isExpanded && !cards.canDismissIndependentAppearance(ask))
             .buttonStyle(SpringPressStyle(pressedScale: 0.97))
             .accessibilityValue(isExpanded ? UICopy.expanded : UICopy.collapsed)
             .accessibilityIdentifier(AID.askRow(ask.ref))

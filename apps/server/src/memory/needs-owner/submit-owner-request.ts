@@ -10,7 +10,7 @@ import { isOnlyWhatHeAsks } from "../../core/settings";
 import { readAdminUses } from "../asks/admin-command";
 import type { AdminUse } from "../asks/admin-command";
 import type { Cursor, StoredDraft } from "../asks/draft";
-import { isNewMessageDraft } from "../asks/draft";
+import { isNewMessageDraft, latestCursorOf } from "../asks/draft";
 import { adminNeedOf, signInNeedOf } from "../asks/needs";
 import type { ReviewFileInput, StoredReviewFile } from "../asks/review-files";
 import {
@@ -612,7 +612,10 @@ async function submitRequestForOwner(
       hisAsk ?? askContestOf(ask, asker, draft, typed, now, cardsNow);
     const effectiveSince =
       !hisAsk && revised && isSameDraftTarget(revised, { draft })
-        ? sinceOf(revised)
+        ? latestCursorOf([
+            sinceOf(revised),
+            ...(since && ask.changed?.includes("message") ? [since] : []),
+          ])
         : since;
     refuseChangedSince(seen, [
       ...(hisAsk?.others ?? []),

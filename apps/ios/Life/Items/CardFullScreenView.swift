@@ -717,6 +717,10 @@ struct CardFullScreenView: View {
             Field(
                 prompt: GlanceCopy.yourWords, text: $words
             ) { if !words.trimmingCharacters(in: .whitespaces).isEmpty { answer(wordsOption.id, ask: ask) } }
+            .disabled(
+                requestForOwner.unavailableProofReason(forOption: wordsOption.id, failedFileIDs: failedReviewFileIDs)
+                    != nil
+            )
             .appears(Motion.fade)
         }
     }
@@ -763,6 +767,9 @@ struct CardFullScreenView: View {
                 let request = ownerRequest.answer(naming: .person(guess.ref))
             else { return }
             tap(request, on: ownerRequest)
+            return
+        }
+        guard ownerRequest.unavailableProofReason(forOption: id, failedFileIDs: failedReviewFileIDs) == nil else {
             return
         }
         guard let option = ownerRequest.options.first(where: { $0.id == id }) else { return }

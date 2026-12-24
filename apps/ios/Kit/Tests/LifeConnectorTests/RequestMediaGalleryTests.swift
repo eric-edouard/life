@@ -155,7 +155,7 @@ private func makeLifeLink(_ ref: String, kind: String = "file") throws -> Reques
           "asker": "agent_service",
           "options": [
             {"id": "opt_a", "label": "Terracotta"},
-            {"id": "opt_b", "label": "Deep navy"},
+            {"id": "opt_b", "label": "Deep navy", "takes": "note"},
             {"id": "drop", "label": "Drop", "icon": "drop", "plainNo": true}
           ],
           "reviewFiles": [

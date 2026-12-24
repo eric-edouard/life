@@ -1283,34 +1283,43 @@ test("revising a proof-bound draft without d.revision preserves original sinceOf
   const v1Since = sinceOf(v1Stored);
 
   // Worker revises proof 5 minutes later WITHOUT owner-requested d.revision.
-  const v2 = await submitOwnerRequest(
-    "agent_service",
-    {
-      agent: workerId,
-      ask: "Approve proof v2",
-      changed: ["condition"],
-      context: "Proof v2 updated.",
-      deadline: ahead(DAY),
-      draft: { channel: "whatsapp", text: "Approved v2.", to: "Print Shop" },
-      onSilence: null,
-      options: [
-        { id: "send", label: "Send", outgoing: true },
-        { icon: "drop", id: "drop", label: "Drop" },
-      ],
-      push: "none",
-      question: "Send v2?",
-      recommended: "send",
-      reviewFiles: [
-        { changed: true, name: "cursor-v2.png", path: proofV2Path },
-      ],
-      revises: v1.id,
-      title: "Proof cursor v2",
-    },
-    t1,
-    resolveFakeChat,
-    held
-  );
+  const revise = (changed: "condition" | "message", id: string, at: Date) =>
+    submitOwnerRequest(
+      "agent_service",
+      {
+        agent: workerId,
+        ask: "Approve proof v2",
+        changed: [changed],
+        context: "Proof v2 updated.",
+        deadline: ahead(DAY),
+        draft: { channel: "whatsapp", text: "Approved v2.", to: "Print Shop" },
+        onSilence: null,
+        options: [
+          { id: "send", label: "Send", outgoing: true },
+          { icon: "drop", id: "drop", label: "Drop" },
+        ],
+        push: "none",
+        question: "Send v2?",
+        recommended: "send",
+        reviewFiles: [
+          { changed: true, name: "cursor-v2.png", path: proofV2Path },
+        ],
+        revises: id,
+        title: "Proof cursor v2",
+      },
+      at,
+      resolveFakeChat,
+      held
+    );
+  const v2 = await revise("condition", v1.id, t1);
   const v2Stored = must(readAll().get(v2.id), "v2 cursor card");
   expect(v2Stored.at).toBe(t0.toISOString());
   expect(sinceOf(v2Stored)).toEqual(v1Since);
+  recordDelivered(v2.id, { verdict: "deliver" });
+  const t2 = new Date(t1.getTime() + MIN);
+  const v3 = await revise("message", v2.id, t2);
+  expect(sinceOf(must(readAll().get(v3.id), "message revision"))).toEqual({
+    ...cursorAt(t2),
+    sameSecond: [`msg-at-${t2.getTime()}`],
+  });
 });
