@@ -1,9 +1,9 @@
 [
   {
-    "after": ["sha256:7c240df1f87f5334"],
+    "after": ["sha256:999202c5627ff688"],
     "before": ["sha256:33da24f2f67e8ac0"],
     "key": "tool:read_life_status",
-    "ruling": "The owner asked on 23 Dec 2026 (plan/2026-12-23-lighter-ask-context.md) for Ask Life to stop carrying what it has no use for: the status read names only what needs a look, and `full` returns the whole."
+    "ruling": "The owner asked on 23 Dec 2026 (plan/2026-12-23-lighter-ask-context.md) for Ask Life to stop carrying what it has no use for: the status read names only what needs a look, and `full` returns the whole. The short help was trimmed to fit the 16,000-character budget of all descriptions; help text only."
   },
   {
     "after": null,
@@ -961,10 +961,10 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
-    "after": ["sha256:78651acf41563148"],
+    "after": ["sha256:fabf74763a2c2909"],
     "before": ["sha256:66c7447d44e9cc5e"],
     "key": "tool:read_life_conversation",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20). Owner go 18 Dec 2026 (docs/design/reviews/2026-12-18-vertical-1 BUILD-PLAN \"owner's go, 18 Dec\", group 1 Home thread; its design draws \"All clear: Hi and one line\", #3588): the all-clear greeting comes as `greeting` plus an optional `subtitle`. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" No opening screen: the first page holds every open request."
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20). Owner go 18 Dec 2026 (docs/design/reviews/2026-12-18-vertical-1 BUILD-PLAN \"owner's go, 18 Dec\", group 1 Home thread; its design draws \"All clear: Hi and one line\", #3588): the all-clear greeting comes as `greeting` plus an optional `subtitle`. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" No opening screen: the first page holds every open request. Then #3522 (#5264): for any caller but his phone a page is held to about 80,000 characters, since the whole page was past agents' tool-result limits; `earlier` pages back, so nothing is lost. A bug fix."
   },
   {
     "after": ["sha256:cc09841b39f86abe"],
@@ -3709,5 +3709,11 @@
     ],
     "key": "const:GH_POST",
     "ruling": "Owner, 24 Dec 2026, asked \"cut GitHub\" or \"keep it\" about the send guard's GitHub block: \"cut\"."
+  },
+  {
+    "after": ["29", "4"],
+    "before": ["3"],
+    "key": "const:STORE_VERSION",
+    "ruling": "Owner ruling 22 Dec 2026 (plan/2026-12-22-continuous-updates-and-migrations.md), .claude/rules/memory.md category B: a derived store bumps its version and is rebuilt. #5252 bumped the voice store 3 to 4 to replay the feed with its new columns; 29 is the agent service store's own constant of the same name, stepped by #5247."
   }
 ]
