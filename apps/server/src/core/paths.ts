@@ -83,9 +83,10 @@ export interface DefaultOwnerDataContext {
 
 /**
  * Whether this entry may implicitly default `OWNER_DATA_DIR` to `~/Life` when `NODE_ENV !== "test"` and
- * `LIFE_OWNER_DATA_DIR` is unset: compiled helpers, the CLI (`life-entry.ts`), its search worker, tracked repo scripts under
- * `scripts/` or `apps/voice-server/scripts/`, and the voice server. Refuses `bun -e`, `bun -` (stdin), and scratch
- * scripts so an ad hoc invocation can never default to live `~/Life` (Dec 2026: a `bun -e` wiped a request ledger).
+ * `LIFE_OWNER_DATA_DIR` is unset: compiled helpers, the CLI (`life-entry.ts`), the send guard's hook
+ * (`send-guard-hook.ts` / bundled `send-guard-hook.js`), its search worker, tracked repo scripts under `scripts/` or
+ * `apps/voice-server/scripts/`, and the voice server. Refuses `bun -e`, `bun -` (stdin), and scratch scripts so an ad
+ * hoc invocation can never default to live `~/Life` (Dec 2026: a `bun -e` wiped a request ledger).
  */
 export function mayDefaultOwnerDataDirOf({
   codeDir,
@@ -119,6 +120,28 @@ export function mayDefaultOwnerDataDirOf({
         "src",
         "agent-service",
         "life-entry.ts"
+      )
+    ) ||
+    exact(
+      paths.join(
+        codeDir,
+        "apps",
+        "server",
+        "src",
+        "agent-service",
+        "runtimes",
+        "send-guard-hook.ts"
+      )
+    ) ||
+    exact(
+      paths.join(
+        codeDir,
+        "apps",
+        "server",
+        "src",
+        "agent-service",
+        "runtimes",
+        "send-guard-hook.js"
       )
     ) ||
     (!mainThread &&
