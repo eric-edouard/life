@@ -1,11 +1,12 @@
 import Foundation
+import os
 
 /// What the console shows: this user's session, locked or open, or somebody else's (the login window included).
 public enum ConsoleScreen: Sendable { case locked, open, otherUser }
 
 /// The lock screen as the try sees it; `life-unlock` answers through Accessibility, tests through a fake.
-public protocol LockScreen: AnyObject {
-    associatedtype Field
+public protocol LockScreen: AnyObject, Sendable {
+    associatedtype Field: Sendable
     func screen() -> ConsoleScreen
     func isTrusted() -> Bool
     func canPost() -> Bool
@@ -29,31 +30,33 @@ public protocol LockScreen: AnyObject {
 
 /// One try at the lock screen: check, show the field, then, given the password, clear, write, count, submit once. Every
 /// way out that is still locked clears the field, and nothing can be written after that last clear. It never retries.
-public final class UnlockRun<Lock: LockScreen>: @unchecked Sendable {
+public final class UnlockRun<Lock: LockScreen>: Sendable {
+    private struct State: Sendable {
+        var isOver = false
+        var isReported = false
+        var field: Lock.Field?
+        var stage = UnlockReport.Stage.checked
+        var revealed: UnlockReport.Reveal?
+        var secureFields: Int?
+        var hasWritten = false
+    }
+
     private let lock: Lock
     private let limit: Double
     private let isEnded: @Sendable () -> Bool
-    private let beforeSubmit: () -> Void
+    private let beforeSubmit: @Sendable () -> Void
     private let finish: @Sendable (UnlockReport) -> Void
 
     /// Held for each step that touches the field, and for good by whoever leaves.
     private let touching = NSLock()
     /// Guards what the time limit reads from another thread.
-    private let state = NSLock()
-    private var isOver = false
-    private var isReported = false
-    private var field: Lock.Field?
-    private var stage = UnlockReport.Stage.checked
-    private var revealed: UnlockReport.Reveal?
-    private var secureFields: Int?
-    private var hasWritten = false
-    private var timer: (any DispatchSourceTimer)?
+    private let state = OSAllocatedUnfairLock(initialState: State())
 
     /// `finish` is called exactly once, with how the try ended; `beforeSubmit` is for the lock-screen proof alone.
     @preconcurrency
     public init(
         lock: Lock, limit: Double = 30, isEnded: @escaping @Sendable () -> Bool,
-        beforeSubmit: @escaping () -> Void = { /* nothing between the two */  },
+        beforeSubmit: @escaping @Sendable () -> Void = { /* nothing between the two */  },
         finish: @escaping @Sendable (UnlockReport) -> Void
     ) {
         self.lock = lock
@@ -73,8 +76,8 @@ public final class UnlockRun<Lock: LockScreen>: @unchecked Sendable {
     }
 
     public func unlock(_ password: String) {
-        startLimit()
-        defer { timer?.cancel() }
+        let timer = startLimit()
+        defer { timer.cancel() }
         guard !isEnded() else {
             end(.ended)
             return
@@ -86,7 +89,7 @@ public final class UnlockRun<Lock: LockScreen>: @unchecked Sendable {
             _ = refuseWithoutField()
             return
         }
-        state.withLock { self.field = field }
+        state.withLock { $0.field = field }
         let before = lock.failedTries()
         guard step({ clear(field) }) else {
             end(.fillRefused)
@@ -94,15 +97,15 @@ public final class UnlockRun<Lock: LockScreen>: @unchecked Sendable {
         }
         let want = password.utf16.count
         let isWritten = step {
-            if state.withLock({ isOver }) || isEnded() { return false }
-            state.withLock { hasWritten = true }
+            if state.withLock({ $0.isOver }) || isEnded() { return false }
+            state.withLock { $0.hasWritten = true }
             return lock.write(password, to: field)
         }
         guard isWritten else {
             end(stopWhy ?? .fillRefused)
             return
         }
-        state.withLock { stage = .filled }
+        state.withLock { $0.stage = .filled }
         guard lock.count(field) == want else {
             end(.notTyped)
             return
@@ -118,8 +121,8 @@ public final class UnlockRun<Lock: LockScreen>: @unchecked Sendable {
         }
         // Never on a field that doesn't hold exactly what was written: an empty Return opens the "Reset Password" note.
         let isSent = step {
-            guard !state.withLock({ isOver }), lock.count(field) == want else { return false }
-            state.withLock { stage = .submitted }
+            guard !state.withLock({ $0.isOver }), lock.count(field) == want else { return false }
+            state.withLock { $0.stage = .submitted }
             lock.pressReturn(field)
             return true
         }
@@ -151,27 +154,27 @@ public final class UnlockRun<Lock: LockScreen>: @unchecked Sendable {
     }
 
     private var stopWhy: UnlockReport.Why? {
-        state.withLock { isOver } ? .timeLimit : isEnded() ? .ended : nil
+        state.withLock { $0.isOver } ? .timeLimit : isEnded() ? .ended : nil
     }
 
     /// A strict timer with no leeway: an ordinary delayed block fired two seconds late in the proof.
-    private func startLimit() {
+    private func startLimit() -> any DispatchSourceTimer {
         let timer = DispatchSource.makeTimerSource(flags: .strict, queue: .global(qos: .userInitiated))
         timer.schedule(deadline: .now() + limit, leeway: .nanoseconds(0))
         timer.setEventHandler { [self] in
             // Set before the lock is asked for: a write not yet made is never made.
-            state.withLock { isOver = true }
+            state.withLock { $0.isOver = true }
             end(.timeLimit)
         }
         timer.resume()
-        self.timer = timer
+        return timer
     }
 
     /// Nobody leaves while it is locked without clearing what was written. A clear macOS refused has its own word.
     private func end(_ why: UnlockReport.Why) {
         let isHeld = touching.lock(before: Date() + 2)
         defer { if isHeld { touching.unlock() } }
-        let (field, hasWritten) = state.withLock { (self.field, self.hasWritten) }
+        let (field, hasWritten) = state.withLock { ($0.field, $0.hasWritten) }
         let isCleared = field.map(clear)
         if lock.screen() == .open {
             report(.refused, why: .notLocked, cleared: isCleared)
@@ -209,9 +212,9 @@ public final class UnlockRun<Lock: LockScreen>: @unchecked Sendable {
                 if let now = lock.field(), lock.isSame(first, now) {
                     let count = lock.secureFields()
                     state.withLock {
-                        revealed = attempt < 6 ? .activity : .shift
-                        secureFields = count
-                        stage = .shown
+                        $0.revealed = attempt < 6 ? .activity : .shift
+                        $0.secureFields = count
+                        $0.stage = .shown
                     }
                     return now
                 }
@@ -237,10 +240,10 @@ public final class UnlockRun<Lock: LockScreen>: @unchecked Sendable {
 
     private func report(_ outcome: UnlockReport.Outcome, why: UnlockReport.Why? = nil, cleared: Bool?) {
         let report: UnlockReport? = state.withLock {
-            if isReported { return nil }
-            isReported = true
+            if $0.isReported { return nil }
+            $0.isReported = true
             return UnlockReport(
-                outcome: outcome, why: why, stage: stage, revealed: revealed, secureFields: secureFields,
+                outcome: outcome, why: why, stage: $0.stage, revealed: $0.revealed, secureFields: $0.secureFields,
                 cleared: cleared)
         }
         if let report { finish(report) }
