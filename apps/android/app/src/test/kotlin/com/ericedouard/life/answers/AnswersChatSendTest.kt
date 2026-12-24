@@ -7,6 +7,7 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.ListedNetwork
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.SUBMIT_FILES_SILENCE_SECONDS
+import com.ericedouard.life.connector.ThreadFile
 import com.ericedouard.life.connector.answerRequestForOwner
 import com.ericedouard.life.connector.submitSilenceSeconds
 import com.ericedouard.life.connector.submitTypedMessage
@@ -321,7 +322,7 @@ class AnswersChatSendTest {
             chat = ben,
             bubbles = listOf(ComposerBubble.Outgoing("", null)),
             composed = listOf(ComposerBubble("")),
-            files = listOf(OwnerComposedMessage.File("tok_1", "photo.jpg", "image/jpeg")),
+            files = listOf(ThreadFile(id = "tok_1", name = "photo.jpg", type = "image/jpeg")),
             seenUpTo = seen,
         )
         assertNull(submitSilenceSeconds(wordsOnly))

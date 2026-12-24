@@ -14,7 +14,7 @@ suspend fun LifeAPI.answerRequestForOwner(request: AnswerRequest, answerKey: Str
 internal const val SUBMIT_FILES_SILENCE_SECONDS = 300L
 
 internal fun submitSilenceSeconds(card: OwnerComposedMessage): Long? =
-    if (card.files.isNotEmpty()) SUBMIT_FILES_SILENCE_SECONDS else null
+    if (!card.draft.files.isNullOrEmpty()) SUBMIT_FILES_SILENCE_SECONDS else null
 
 /**
  * Submits the owner's own typed chat message (`submit_request_for_owner` `typed` part).
