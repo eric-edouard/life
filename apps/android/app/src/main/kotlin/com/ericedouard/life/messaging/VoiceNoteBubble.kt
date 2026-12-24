@@ -89,7 +89,7 @@ internal fun VoiceNoteBubble(
 
     val isCurrent = token != null && playback.playingID == token
     val isPlaying = isCurrent && playback.isPlaying
-    val measuredDurationMs = if (durationMs > 0L) durationMs else ((playback.duration ?: 0.0) * 1000.0).toLong()
+    val measuredDurationMs = VoiceNoteState.measuredDurationMs(durationMs, isCurrent, playback.duration)
 
     // Stop playback when this bubble leaves the screen, only if it owns the active sound.
     var isDisposed by remember(token) { mutableStateOf(false) }
@@ -110,16 +110,17 @@ internal fun VoiceNoteBubble(
         }
         isFetching = true
         failed = false
+        val attempt = VoiceNotePlayCoordinator.shared.claim { playback.stop() }
         scope.launch {
             val bytes = media.readBytes(token, ChatFileForm.PLAYABLE)
             isFetching = false
-            if (isDisposed) return@launch
+            if (isDisposed || !VoiceNotePlayCoordinator.shared.isOwner(attempt)) return@launch
             if (bytes == null) {
                 failed = true
                 return@launch
             }
             val played = playback.playBytes(token, bytes, applyPreferredSpeed = true)
-            if (isDisposed) {
+            if (isDisposed || !VoiceNotePlayCoordinator.shared.isOwner(attempt)) {
                 if (played && playback.playingID == token) playback.stop()
                 return@launch
             }

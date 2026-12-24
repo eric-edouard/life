@@ -5,6 +5,7 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.VoiceNoteWords
 import com.ericedouard.life.connector.readVoiceNoteTranscript
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.floor
 
 /**
@@ -67,6 +68,17 @@ object VoiceNoteState {
         else -> "No transcript"
     }
 
+    /**
+     * Duration for this voice note only: prefers the message's own `durationMs`; falls back to the shared player's
+     * duration ONLY when this bubble is the active recording so idle notes never borrow another recording's length.
+     */
+    fun measuredDurationMs(durationMs: Long, isCurrent: Boolean, playerDurationSeconds: Double?): Long =
+        when {
+            durationMs > 0L -> durationMs
+            isCurrent -> ((playerDurationSeconds ?: 0.0) * 1000.0).toLong().coerceAtLeast(0L)
+            else -> 0L
+        }
+
     /** Clock line at the voice note's foot: elapsed time while playing, length while idle, else `"Voice message"`. */
     fun clockText(isCurrent: Boolean, heardSeconds: Double, durationMs: Long): String {
         val lengthSeconds = durationMs / 1000.0
@@ -115,5 +127,25 @@ class VoiceNoteTranscriptCache(
     fun forget() {
         cached.clear()
         pairingId = null
+    }
+}
+
+/**
+ * Coordinates voice-note fetch ownership before audio downloads finish so tapping note B while note A is downloading
+ * immediately supersedes A and prevents A from interrupting B if B finishes first.
+ */
+class VoiceNotePlayCoordinator {
+    private val generation = AtomicLong(0L)
+
+    fun claim(stopActive: () -> Unit): Long {
+        val next = generation.incrementAndGet()
+        stopActive()
+        return next
+    }
+
+    fun isOwner(attempt: Long): Boolean = generation.get() == attempt
+
+    companion object {
+        val shared = VoiceNotePlayCoordinator()
     }
 }

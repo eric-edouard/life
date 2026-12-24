@@ -144,4 +144,29 @@ class VoiceNoteTest {
         val voiceWithText = voiceOnly.copy(text = "Listen to this")
         assertEquals("Listen to this", voiceWithText.textWords)
     }
+
+    @Test fun competingVoiceNoteDownloadsNeverInterruptNewerTap() {
+        val coordinator = VoiceNotePlayCoordinator()
+        var stops = 0
+        val attemptA = coordinator.claim { stops++ }
+        assertTrue(coordinator.isOwner(attemptA))
+
+        // User taps B while A is still downloading.
+        val attemptB = coordinator.claim { stops++ }
+        assertEquals(2, stops)
+        assertFalse("A must be superseded as soon as B is tapped", coordinator.isOwner(attemptA))
+        assertTrue("B must own playback when it finishes first", coordinator.isOwner(attemptB))
+
+        // A finishes downloading late: ownership check rejects it so B is never interrupted.
+        assertFalse(coordinator.isOwner(attemptA))
+    }
+
+    @Test fun idleVoiceNoteWithoutDurationNeverBorrowsAnotherRecordingsLength() {
+        val idle = VoiceNoteState.measuredDurationMs(durationMs = 0L, isCurrent = false, playerDurationSeconds = 42.0)
+        assertEquals(0L, idle)
+        assertEquals("Voice message", VoiceNoteState.clockText(isCurrent = false, heardSeconds = 0.0, durationMs = idle))
+
+        val active = VoiceNoteState.measuredDurationMs(durationMs = 0L, isCurrent = true, playerDurationSeconds = 42.0)
+        assertEquals(42_000L, active)
+    }
 }
