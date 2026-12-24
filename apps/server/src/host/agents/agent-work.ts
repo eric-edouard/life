@@ -5,6 +5,7 @@ import type { AgentChoices } from "../../agent-service-reads/agent-choices";
 import { readAgentChoices } from "../../agent-service-reads/agent-choices";
 import {
   latestTurnOfAgent,
+  latestTurnOfAssignment,
   turnPlanOf,
   turnsEndedSince,
 } from "../../agent-service-reads/agent-reads";
@@ -86,7 +87,7 @@ export const clippedLineOf = (s: string, max: number) => {
 /** What turn `t` of `a` ran on, in T3's words (`AgentWork.runsOn`). */
 function runsOnOf(
   a: AgentRow,
-  t: TurnRow | null,
+  t: TurnRow | undefined,
   choices: AgentChoices | undefined
 ) {
   // The turn's own snapshot (`<instance>:<model>`, `default` the instance's own) beats the agent's selection now.
@@ -120,7 +121,7 @@ export function driverOfAssignment(
 ) {
   const s = assignmentOf(db, id);
   const a = s && agentOf(db, s.agent_id);
-  return a ? runsOnOf(a, latestTurnOfAgent(db, a.id), choices).driver : null;
+  return a ? runsOnOf(a, latestTurnOfAssignment(db, id), choices).driver : null;
 }
 
 /** Turn `t` of worker `a`, as the overview shows it. */
