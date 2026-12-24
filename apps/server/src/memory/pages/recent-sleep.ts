@@ -1,12 +1,8 @@
 import { clock, DAY } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
 import { deletionsNow } from "../corrections/corrections";
-import {
-  type Deletions,
-  isCut,
-  isGone,
-  messageRefOf,
-} from "../corrections/deletions";
+import type { Deletions } from "../corrections/deletions";
+import { isCut, isGone, messageRefOf } from "../corrections/deletions";
 import { isSourceHidden } from "../corrections/hidden-sources";
 import { localTime } from "../time/zone-store";
 import {
@@ -14,22 +10,31 @@ import {
   enabledSources,
   hasReader,
   quietly,
+  sourceOf,
 } from "../units/sources";
 import { dayUnitId } from "../units/unit-ids";
 
 /** The last day's measured sleep, independent of when the narrative was rebuilt. A sample end is not a wake signal. */
 export async function readRecentSleep(now = clock()) {
-  const name = "apple-health";
-  const source = enabledSources().find((s) => s.name === name);
-  if (!source || !hasReader(source) || isSourceHidden(name)) {
+  const sources = enabledSources()
+    .filter(hasReader)
+    .filter((s) => s.kind === "physical" && !isSourceHidden(s.name));
+  if (sources.length === 0) {
     return "";
   }
   const since = now.getTime() - DAY;
-  const rows = await quietly(
-    name,
-    () => deletedReadOf(name, source.read)(new Date(since - DAY), now),
-    []
-  );
+  const rows = (
+    await Promise.all(
+      sources.map((source) =>
+        quietly(
+          source.name,
+          () =>
+            deletedReadOf(source.name, source.read)(new Date(since - DAY), now),
+          []
+        )
+      )
+    )
+  ).flat();
   return recentSleepOf(rows, now, deletionsNow());
 }
 
@@ -41,7 +46,7 @@ export function recentSleepOf(
   const since = now.getTime() - DAY;
   const lines = rows.flatMap((e) => {
     if (
-      e.source !== "apple-health" ||
+      sourceOf(e.source).kind !== "physical" ||
       !e.id.endsWith("/sleep") ||
       typeof e.until !== "string" ||
       Date.parse(e.until) < since ||
