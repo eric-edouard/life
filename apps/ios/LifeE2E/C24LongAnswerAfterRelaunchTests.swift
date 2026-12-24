@@ -3,6 +3,34 @@ import XCTest
 /// Regression case `long-entry-after-a-cold-start`, acceptance `#1`: the thread rests at its bottom after a launch, and
 /// the first read brings something long. Its end stands above the composer, with no touch from him.
 @MainActor internal final class C24LongAnswerAfterRelaunchTests: FlowTest {
+    func testSessionPillStaysLevelWhileReadingHistory() {
+        relaunchAllAnswered()
+        let pill = app.buttons["thread.sessionPill"]
+        let settings = app.buttons["thread.settings"]
+        let pendant = app.buttons["Pendant, not recording"]
+        appears(pill, "session model")
+        appears(settings, "settings")
+        comesToRest(pill)
+        let y = pill.frame.midY
+        func checkHeader() {
+            XCTAssertEqual(pill.frame.midY, y, accuracy: 1)
+            if settings.frame.midX < pill.frame.midX && (!pendant.exists || pendant.frame.midX > pill.frame.midX) {
+                XCTAssertEqual(pill.frame.midY, settings.frame.midY, accuracy: 1)
+                if pendant.exists {
+                    XCTAssertEqual(pill.frame.midY, pendant.frame.midY, accuracy: 1)
+                    XCTAssertEqual(pill.frame.midX, (settings.frame.midX + pendant.frame.midX) / 2, accuracy: 2)
+                }
+            }
+        }
+        checkHeader()
+        app.swipeDown(velocity: .fast)
+        appears(app.buttons["Scroll to bottom"], "reading history")
+        checkHeader()
+        app.swipeUp(velocity: .fast)
+        comesToRest(pill)
+        checkHeader()
+    }
+
     /// Everything was answered when he closed the app, and Life wrote something long meanwhile.
     internal func testALongEntryReadAfterAColdStartIsOnTheScreen() {
         relaunchAllAnswered()

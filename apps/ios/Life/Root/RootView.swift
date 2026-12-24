@@ -83,8 +83,8 @@ struct RootView: View {
     @State private var voiceRefusalBaselineAt: Date? = nil
     /// Latest newly-arrived unverified spoken refusal surfaced in the composer instead of a ghost thread row.
     @State private var voiceRefusalNoticeID: UUID? = nil
-    /// Native header `.principal` anchor frame for the expanding main session pill.
-    @State private var sessionPillAnchor: CGRect = .zero
+    /// The native controls stay put while the navigation title can move with the scroll.
+    @State private var settingsCenterY: CGFloat?
     /// Whether the main session pill is expanded in place.
     @State private var isSessionPillExpanded = false
 
@@ -460,7 +460,7 @@ struct RootView: View {
         lifeEnvironment(lifeStack)
             .modifier(
                 MainSessionPillHost(
-                    anchor: sessionPillAnchor,
+                    settingsCenterY: sideBar == nil ? settingsCenterY : nil,
                     isVisible: door.isTopLayer(nil, in: .life) && !isPhraseShown && !showsDedicatedOnboarding,
                     isExpanded: $isSessionPillExpanded
                 )
@@ -485,13 +485,9 @@ struct RootView: View {
             .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(isPhraseShown ? .hidden : .visible, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    MainSessionHeaderAnchor(frame: $sessionPillAnchor)
-                }
-                .sharedBackgroundVisibility(.hidden)
-            }
-            .modifier(PhoneControls(scope: Self.lifeScope, isRailOnly: isSessionPillExpanded))
+            .modifier(
+                PhoneControls(scope: Self.lifeScope, isRailOnly: isSessionPillExpanded, centerY: $settingsCenterY)
+            )
             .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                 // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
                 OverlayPage(door: door, page: page)

@@ -2,14 +2,14 @@
 
 Created: 2026-12-24
 Updated: 2026-12-24
-Branch: t3/life-v2-request-media
-PRs: #5338 (N8, merged), #5339 (R1, merged), #5340 (R2, merged), #5342 (R3, merged), #5352 (R4/R5, merged), #5366 (N1/N2, merged), #5370 (N3/N4, merged), #5377 (N5–N7, merged), #5380 (H1, merged), #5384 (H3/H4, merged), #5390 (H2, merged), #5398 (V1, reopened), #5407 (U1/U2, merged)
+Branch: t3/life-v2-unlock-header
+PRs: #5338 (N8, merged), #5339 (R1, merged), #5340 (R2, merged), #5342 (R3, merged), #5352 (R4/R5, merged), #5366 (N1/N2, merged), #5370 (N3/N4, merged), #5377 (N5–N7, merged), #5380 (H1, merged), #5384 (H3/H4, merged), #5390 (H2, merged), #5398 (V1, reopened), #5407 (U1/U2, merged), #5409 (S1–3, N9, V1, V5, merged), #5410 (V2–4, V6–8, A1–2, merged)
 
 Goal: keep conversations usable through drafts, dictation and navigation, then make status and answers easier to act on. One thread, one checklist. Check each item only with evidence. Keep private examples and screenshots in the original conversation or local source. Use synthetic reproductions in code.
 
 ## Resume here
 
-Revision 40, 24 Dec. U1/U2 merged df1edad4d7. S1–3, N9, V1 and V5 merged #5409 at 0a40700434. V2–4, V6–8 and A1–2 built, verification underway. Next V9 and V10. Local simulator uses fixtures after a live pairing failure. Use one local simulator for UI and profiling under the execution rules below. V10 visibility-only scope approved for implementation. Coordinate with H2–H4 before notification work. R1–R5 and N1–N8 have changes on main. Device verification and exact N6 target still open. H1 merged, awaiting device proof. H3/H4 merged, pending interactive proof. H2 merged. V5 before V2. V1 A merged, awaiting device proof. V9 is in planning only with P1 static audit below. A selected for P3. Rehearse M1–M3 before any personal cutover. Verify provider behavior and decide the learning path before P5. The five groups below contain 29 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
+Revision 45, 24 Dec. U1/U2 merged df1edad4d7. S1–3, N9, V1 and V5 merged #5409 at 0a40700434. V2–4, V6–8 and A1–2 merged #5410 at 60590dbb1f. 27/29 original outcomes have code on main. Verify U3/U4 and V1 alignment first, then V9 and V10. Device claim conflict blocked interactive checks. Local simulator uses fixtures after a live pairing failure. Use one local simulator for UI and profiling under the execution rules below. V10 visibility-only scope approved for implementation. Coordinate with H2–H4 before notification work. R1–R5 and N1–N8 have changes on main. Device verification and exact N6 target still open. H1 merged, awaiting device proof. H3/H4 merged, pending interactive proof. H2 merged. V5 before V2. V1 A merged, awaiting device proof. V9 is in planning only with P1 static audit below. A selected for P3. Rehearse M1–M3 before any personal cutover. Verify provider behavior and decide the learning path before P5. The five groups below contain 29 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
 
 At each checkpoint update this paragraph, the affected checkbox and the log together. Record the last verified revision, open work, next action, pending design decisions and PRs. Mirror milestone status in the coordinator tasks. Before compaction or handoff save the plan with related changes. On resume read this exact file, newer owner instructions, git status and actual PR and device state before repeating an action. Never infer delivery from a checked build.
 
@@ -42,18 +42,18 @@ Append corrections with date, affected IDs, changed decision and reason. Keep th
   - [ ] H4 · Stack temporary toasts above persistent ones. Swipe up dismisses all temporary items, including a single one. Check mixed stacks, expiry and accessible dismissal. Merged #5384, check gestures.
 - [ ] Design and build richer views · Text first, then proposals, then selected designs only.
   - [ ] V1 · Session pill and main provider settings per proposal below. Merged #5398. Verify runtime, animation and tap targets on device.
-  - [ ] V2 · Requests for owner show one cover or a three-column gallery of up to 12 with expandable, swipeable images. Keep overflow accessible. Test 0, 1, 2, 12, 13 and failed loads.
-  - [ ] V3 · Render Markdown with short sections, readable lists, links and clear actions. Keep exact outgoing text separate.
-  - [ ] V4 · Replace call separators with cards showing direction, outcome and known duration. Distinguish missed from zero duration.
-  - [ ] V5 · Review image, video, document and HTML viewers together. Support zoom or playback where relevant, loading, failure, safe isolated HTML and return to position.
-  - [ ] V6 · Show a quick contact with circular person or rounded-square organization avatar, small name, bold phone number and glass call button. Call only on tap.
-  - [ ] V7 · Make resolved people tappable even in numbered answers. Check both names in the reported example and an ambiguous namesake.
-  - [ ] V8 · Give each ready draft one clear destination. Avoid duplicate inline and attached links while preserving distinct drafts.
+  - [ ] V2 · Requests for owner show one cover or a three-column gallery of up to 12 with expandable, swipeable images. Keep overflow accessible. Test 0, 1, 2, 12, 13 and failed loads. Code merged #5410. Device verification open.
+  - [ ] V3 · Render Markdown with short sections, readable lists, links and clear actions. Keep exact outgoing text separate. Code merged #5410. Device verification open.
+  - [ ] V4 · Replace call separators with cards showing direction, outcome and known duration. Distinguish missed from zero duration. Code merged #5410. Device verification open.
+  - [ ] V5 · Review image, video, document and HTML viewers together. Support zoom or playback where relevant, loading, failure, safe isolated HTML and return to position. Merged #5409. Device verification open.
+  - [ ] V6 · Show a quick contact with circular person or rounded-square organization avatar, small name, bold phone number and glass call button. Call only on tap. Code merged #5410. Device verification open.
+  - [ ] V7 · Make resolved people tappable even in numbered answers. Check both names in the reported example and an ambiguous namesake. Code merged #5410. Device verification open.
+  - [ ] V8 · Give each ready draft one clear destination. Avoid duplicate inline and attached links while preserving distinct drafts. Code merged #5410. Device verification open.
   - [ ] V9 · Inspect and edit the actual preference wording through Settings or conversation, with undo. Show the full effective voice, a good default and reset. Keep the original request and short interpretation as history. Keep reply formatting separate.
   - [ ] V10 · Hide a person or item across Life and show it again without deleting data. See privacy playbook below.
 - [ ] Verify answers and sleep · Trace real evidence and a different case for each.
-  - [ ] A1 · Reconstruct the restaurant decision, retrieval and answer. Surface the latest agreement alongside competing evidence. Offer both contacts if genuinely uncertain. Never hardcode a venue.
-  - [ ] A2 · Trace Health sleep samples through sync and Life's current context. Measure wake-to-availability and total asleep excluding awake intervals and overlapping sources. Check missing, delayed, interrupted and overnight data. Distinguish last recorded sleep from confirmed wake.
+  - [ ] A1 · Reconstruct the restaurant decision, retrieval and answer. Surface the latest agreement alongside competing evidence. Offer both contacts if genuinely uncertain. Never hardcode a venue. Code merged #5410. Device verification open.
+  - [ ] A2 · Trace Health sleep samples through sync and Life's current context. Measure wake-to-availability and total asleep excluding awake intervals and overlapping sources. Check missing, delayed, interrupted and overnight data. Distinguish last recorded sleep from confirmed wake. Code merged #5410. Device verification open.
 
 ## Milestone playbooks
 
@@ -253,3 +253,8 @@ Next: V2 gallery using V5 shared paging. Check the voice rules before iOS change
 40. V2–4, V6–8 and A1–2 implemented in the shared checkout. The combined simulator build passed. Interactive verification stopped at a device claim conflict. Gallery covers draft photos and linked pictures still held by live entries. Keep file access and deletion checks unchanged. Calls distinguish missed, unknown and measured durations. Deduplicate only an adjacent matching draft. Sleep refreshes on foreground and unlock, with dated evidence and no inferred wake instant. Confirm Health delivery latency on hardware.
 41. Owner approved the main brief version change. Apply unhobble to every prompt. Provide evidence and rendering options, leave judgment to the model, keep permissions in code. Verify resolved list links, changed plans and competing contacts with isolated synthetic inputs. Use only non-Claude models outside design.
 42. Main v36 passed all 76 cases in one live OpenRouter run and answer-first passed both. Earlier runs each missed a different case, bulk action then reminder timing. Three new cases passed separately. Simulator device claim still blocked. Three inherited folder checks remain red, covering PageShell, Toasts and host startup.
+43. [ ] U3 · Reproduce successful biometric save returning to setup. Keep enablement separate from current Mac lock state. Show an open lock when unlocked and an explicit biometric key action when locked. Verify stale reads, real off, new pairing and both biometric types.
+44. [ ] U4 · Share the composer glass container with secure entry. Keep Save and password above the keyboard at large text sizes. No mic, attachments or draft storage. Check on compact phone and Duo.
+45. [ ] V1 follow-up · Keep the content-sized model pill fixed on scroll in either direction. Center it between the native Settings and Pendant buttons on standard iPhone, retain the Duo rail and single expanding surface. Verify keyboard, overscroll and rotation.
+46. #5410 merged. Independent review caught a linked thumbnail surviving deletion. Reopening a request now fetches a fresh preview under the original file access checks. All three gallery tests and the simulator build passed.
+47. V1 follow-up uses the actual Settings button center and a fixed rail inset, removing the scrolling principal title. Debug build-for-testing and two native design checks passed. The history scroll regression still needs an interactive run.

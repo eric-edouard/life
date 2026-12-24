@@ -5,28 +5,11 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// Invisible principal-toolbar anchor that reports the exact native header center and available width between
-/// Settings and Pendant without drawing a second glass surface.
-struct MainSessionHeaderAnchor: View {
-    @Binding var frame: CGRect
-
-    var body: some View {
-        Color.clear
-            .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
-            .accessibilityHidden(true)
-            .onGeometryChange(for: CGRect.self) {
-                $0.frame(in: .global)
-            } action: {
-                if $0.width > 0 && $0.height > 0 { frame = $0 }
-            }
-    }
-}
-
 /// Hosts the single expanding Liquid Glass session pill above the Life tab's `NavigationStack` so it stays centered
 /// in the native header when collapsed and grows downward in place into one continuous glass shape when expanded,
 /// without clipping in `UINavigationBar`, moving the thread, or disturbing top scroll-edge blur.
 struct MainSessionPillHost: ViewModifier {
-    let anchor: CGRect
+    let settingsCenterY: CGFloat?
     let isVisible: Bool
     @Binding var isExpanded: Bool
 
@@ -70,15 +53,15 @@ struct MainSessionPillHost: ViewModifier {
                                 door.open(.aiSheet(.model(.askLife)))
                             }
                         )
-                        .padding(.top, topOffset)
+                        .frame(height: isExpanded ? nil : Metrics.tapTarget)
+                        .offset(y: topOffset)
                     }
                 }
             }
     }
 
     private var collapsedMaxWidth: CGFloat {
-        let room = max(140, containerFrame.width - 136)
-        return anchor.width > 80 ? min(anchor.width, room) : room
+        max(140, containerFrame.width - 136)
     }
 
     private var expandedWidth: CGFloat {
@@ -87,12 +70,9 @@ struct MainSessionPillHost: ViewModifier {
     }
 
     private var topOffset: CGFloat {
-        guard anchor.height > 0, containerFrame.height > 0 else {
-            return Metrics.Spacing.xs
-        }
-        let collapsedHeight: CGFloat = Metrics.tapTarget - Metrics.Spacing.s
-        let localCenterY = anchor.midY - containerFrame.minY
-        return max(localCenterY - collapsedHeight / 2, Metrics.Spacing.xs)
+        // A rail has no top buttons. Use the tab’s safe top edge, independent of scroll position.
+        guard let settingsCenterY, containerFrame.height > 0 else { return Metrics.Spacing.xs }
+        return settingsCenterY - containerFrame.minY - Metrics.tapTarget / 2
     }
 }
 
