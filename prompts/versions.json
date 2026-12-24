@@ -179,10 +179,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-learned-skills: 4/4 passed (live OpenRouter, fabricated inputs)",
     "sha256": "b4d1c8fb5db9d80f3f3986d0742fb8eaa33b67be4dac466e155bd85c1e0f7938"
   },
-  "memory-matter-observer.v22.md": {
+  "memory-matter-observer.v23.md": {
     "receipt": "prompts/rechecks/memory-matter-observer.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: 54/54 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
-    "sha256": "6d08aa792e4edd56134d10f91001c6710fb6e6df9d67fd634d4208e80e0c266d"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: 57/57 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
+    "sha256": "8dad86bcdf9d95f84c8baf0048539c8761cc9c8370d973e12de9ad0d9eee36e9"
   },
   "memory-matters-behind.v1.md": {
     "receipt": "prompts/rechecks/memory-matters-behind.json",

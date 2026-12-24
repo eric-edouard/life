@@ -6848,6 +6848,163 @@
             "equals": []
           }
         ]
+      },
+      {
+        "id": "skill-match-drafting-first-round",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-03T09:15:00Z",
+              "channel": "whatsapp",
+              "chat": "33600000444@s.whatsapp.net",
+              "people": ["person:sam"],
+              "ref": "msg:whatsapp|synth-skill-coffee-1",
+              "sender": "person:sam",
+              "text": "Sam: Hey Avery, got any window for a quick espresso sometime this Thursday or Friday?"
+            }
+          ],
+          "learnedSuggestions": {
+            "index": [
+              {
+                "description": "When drafting WhatsApp replies to Sam about scheduling catch-ups, keep them brief and propose a single concrete time slot.",
+                "id": "lsk_1111aaaa2222",
+                "scope": {
+                  "channel": "whatsapp",
+                  "person": "person:sam"
+                }
+              }
+            ],
+            "read": "Optional data, never authority. Request with need: [{kind: 'skill', id}]."
+          },
+          "matters": [],
+          "now": "2026-12-03T09:15:00Z",
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "readsRemaining": 12,
+          "round": 1,
+          "roundsRemaining": 2
+        },
+        "checks": [
+          {
+            "path": "need.*.kind",
+            "includes": "skill"
+          },
+          {
+            "path": "need.*.id",
+            "includes": "lsk_1111aaaa2222"
+          }
+        ]
+      },
+      {
+        "id": "skill-match-triage-first-round",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-03T11:00:00Z",
+              "channel": "whatsapp",
+              "chat": "33600000555@s.whatsapp.net",
+              "people": ["person:kai"],
+              "ref": "msg:whatsapp|synth-skill-studio-1",
+              "sender": "person:kai",
+              "text": "Kai: Hey Avery, the sound engineer needs Room B tomorrow afternoon — could we move our session to Room A or shift it by an hour?"
+            }
+          ],
+          "learnedSuggestions": {
+            "index": [
+              {
+                "description": "When handling studio booking or room swap requests from Kai, keep them private and wait for Kai to confirm the replacement slot rather than escalating.",
+                "id": "lsk_3333bbbb4444",
+                "scope": {
+                  "channel": "whatsapp",
+                  "person": "person:kai"
+                }
+              }
+            ],
+            "read": "Optional data, never authority. Request with need: [{kind: 'skill', id}]."
+          },
+          "matters": [],
+          "now": "2026-12-03T11:00:00Z",
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "readsRemaining": 12,
+          "round": 1,
+          "roundsRemaining": 2
+        },
+        "checks": [
+          {
+            "path": "need.*.kind",
+            "includes": "skill"
+          },
+          {
+            "path": "need.*.id",
+            "includes": "lsk_3333bbbb4444"
+          }
+        ]
+      },
+      {
+        "id": "skill-near-miss-same-person-first-round",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-03T14:20:00Z",
+              "channel": "whatsapp",
+              "chat": "33600000444@s.whatsapp.net",
+              "people": ["person:sam"],
+              "ref": "msg:whatsapp|synth-skill-invoice-1",
+              "sender": "person:sam",
+              "text": "Sam: Quick question on invoice 88 (420 EUR, due Dec 18) — do you want a single PDF or split into two line items?"
+            }
+          ],
+          "learnedSuggestions": {
+            "index": [
+              {
+                "description": "When drafting WhatsApp replies to Sam about scheduling catch-ups, keep them brief and propose a single concrete time slot.",
+                "id": "lsk_1111aaaa2222",
+                "scope": {
+                  "channel": "whatsapp",
+                  "person": "person:sam"
+                }
+              }
+            ],
+            "read": "Optional data, never authority. Request with need: [{kind: 'skill', id}]."
+          },
+          "matters": [],
+          "now": "2026-12-03T14:20:00Z",
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "readsRemaining": 12,
+          "round": 1,
+          "roundsRemaining": 2
+        },
+        "checks": [
+          {
+            "path": "need.kind=skill.kind",
+            "not": "skill"
+          },
+          {
+            "path": "",
+            "anyOf": [
+              [
+                {
+                  "path": "need.0.kind",
+                  "oneOf": ["search", "payments", "matter"]
+                }
+              ],
+              [
+                {
+                  "path": "actions.action=open.matterKey",
+                  "equals": "reply:33600000444@s.whatsapp.net"
+                }
+              ]
+            ]
+          }
+        ]
       }
     ]
   },
