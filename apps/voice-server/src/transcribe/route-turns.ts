@@ -127,9 +127,14 @@ export function uncut(words: Word[], spans: CutSpan[]): Word[] {
   });
 }
 
+// A word with no letter or digit, like a lone "?".
+const MARK_ONLY = /^[^\p{L}\p{N}]+$/u;
+
 // The block's transcript in storage format: the service's words outside the routed turns, MAI's
 // (already in block seconds) inside them, each with the speaker of the turn it starts in, or of the
-// nearest one. Its language is MAI's when MAI heard most of it, else the longest spoken local language.
+// nearest one; a mark alone ends the sentence before it, so it keeps that word's speaker (in a sliver
+// of another voice it would open a turn of its own, and an ask it closes would read as two voices).
+// Its language is MAI's when MAI heard most of it, else the longest spoken local language.
 export function transcriptOf(
   { durationSeconds, turns, words }: Heard,
   routed: HeardTurn[],
@@ -151,6 +156,12 @@ export function transcriptOf(
       .filter((w) => isRouted(w.start))
       .map((w) => ({ ...w, fromMAI: true })),
   ].sort((a, b) => a.start - b.start);
+  const turnOf: ReturnType<typeof turnAt<HeardTurn>>[] = [];
+  for (const [i, w] of placed.entries()) {
+    turnOf.push(
+      i > 0 && MARK_ONLY.test(w.text) ? turnOf[i - 1] : turnAt(turns, w.start)
+    );
+  }
   const spoken = (language: string) =>
     seconds(
       turns.filter((t) => t.language === language && !routed.includes(t))
@@ -167,10 +178,10 @@ export function transcriptOf(
     language_probability: 1,
     words: placed.flatMap((w, i) => {
       const before = placed[i - 1];
-      const turn = turnAt(turns, w.start);
+      const turn = turnOf[i];
       // MAI's spacing holds within one of its turns (some scripts have none); anywhere else, a space.
       const spacing =
-        before?.fromMAI && w.fromMAI && turnAt(turns, before.start) === turn
+        before?.fromMAI && w.fromMAI && turnOf[i - 1] === turn
           ? w.spacing
           : " ";
       return [

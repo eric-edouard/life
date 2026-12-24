@@ -81,10 +81,12 @@ export const exchangeReadWorkIn = async (
   from: string
 ) => {
   const people = await peopleIn(ctx);
+  const readAt = clock();
+  const read = await readWithPeople(
+    new Date(dayStart(from).getTime() - EXCHANGE_READ_SLACK)
+  );
   return readExchangeReadWork(
-    await readWithPeople(
-      new Date(dayStart(from).getTime() - EXCHANGE_READ_SLACK)
-    ),
+    { ...read, readAt },
     readChatDirectory(people.resolve, refreshPeriodDirectory()),
     people,
     ctx.now,

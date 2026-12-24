@@ -1,3 +1,4 @@
+import { clock } from "../../core/clock";
 import { CONVERSATION_ENDS_AFTER } from "../../core/quiet";
 import { isModelProviderReachable } from "../../models/llm";
 import { VOICE_NAMING_READ } from "../../records/model-analysis-result";
@@ -159,6 +160,7 @@ export async function nameVoicesOnArrival(
     }
     return calls;
   };
+  const readAt = clock();
   for (const c of held) {
     const parts = await o.spoken(c.turns, people);
     if (!(parts.length > 0 && (c.closed || isGroupDue(parts, queue, asked)))) {
@@ -175,7 +177,7 @@ export async function nameVoicesOnArrival(
     return 0;
   }
   const work = await o.work(
-    { parts: due },
+    { parts: due, readAt },
     people,
     { shownClipsForQueue, shownClipsOf },
     where

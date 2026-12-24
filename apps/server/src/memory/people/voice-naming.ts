@@ -428,8 +428,14 @@ function namingsOf(
   {
     again,
     hiding,
+    readAt,
     shownClipsOf,
-  }: { again?: boolean; hiding?: Hiding; shownClipsOf: ShownClipsOf }
+  }: {
+    again?: boolean;
+    hiding?: Hiding;
+    readAt: Date;
+    shownClipsOf: ShownClipsOf;
+  }
 ) {
   const { hidden, rows } = hiding?.(voices) ?? { rows: voices };
   const namings = due.flatMap((part) => {
@@ -451,6 +457,7 @@ function namingsOf(
         firstAt: part.at,
         input: n.input,
         keys: n.keys,
+        readAt,
         reads: readsOf(part.units.map((unit) => ({ source: "voice", unit }))),
         starts: [0],
       },
@@ -466,7 +473,7 @@ function namingsOf(
  * even when a reply is stored. With `hiding` (the score's hidden run) the voices it names are shown as unnamed.
  */
 export async function readVoiceNamingWork(
-  found: Pick<ConversationSummaryWork, "parts">,
+  found: Pick<ConversationSummaryWork, "parts" | "readAt">,
   people: People,
   {
     again,
@@ -530,6 +537,7 @@ export async function readVoiceNamingWork(
         const done = namingsOf(t.parts, t.due, voices[i] ?? [], c, index, {
           again,
           hiding,
+          readAt: found.readAt,
           shownClipsOf: queueShown,
         });
         asked.push(...done.asked);
