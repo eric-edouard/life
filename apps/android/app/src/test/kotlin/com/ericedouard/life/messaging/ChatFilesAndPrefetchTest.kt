@@ -3,6 +3,7 @@ package com.ericedouard.life.messaging
 import com.ericedouard.life.connector.ChatMessage
 import com.ericedouard.life.connector.ChatPageRead
 import com.ericedouard.life.connector.ChatTarget
+import com.ericedouard.life.connector.ChatTakes
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
@@ -78,8 +79,8 @@ class ChatFilesAndPrefetchTest {
         // Before the page loads, + is shown so words don't shift when it arrives.
         assertTrue(ChatFiles.canAttach(chat = null, into = wa))
 
-        val accepts = PageChat(ref = wa.description, name = "Pat", takes = Receipts(file = true))
-        val refuses = PageChat(ref = wa.description, name = "Pat", takes = Receipts(file = false))
+        val accepts = PageChat(ref = wa.description, name = "Pat", takes = ChatTakes(file = true))
+        val refuses = PageChat(ref = wa.description, name = "Pat", takes = ChatTakes(file = false))
         assertTrue(ChatFiles.canAttach(accepts, wa))
         assertFalse(ChatFiles.canAttach(refuses, wa))
         assertFalse(ChatFiles.canAttach(accepts, into = null))

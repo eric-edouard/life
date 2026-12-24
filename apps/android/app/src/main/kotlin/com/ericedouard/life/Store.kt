@@ -161,6 +161,7 @@ class Store(private val context: Context) {
         computerNotice.clear()
         reads.dropOthers()
         files.dropOthers()
+        com.ericedouard.life.messaging.clearCopiedPhotos(context.cacheDir)
         homeGlance.clear()
         HomeWidget.refresh(context)
         settings.forgetReminders()

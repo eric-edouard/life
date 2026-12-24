@@ -260,6 +260,7 @@ class App(application: Application) : AndroidViewModel(application) {
         isOutOfReach = { thread.outOfReachSince != null },
         chatFilesDir = File(application.cacheDir, CHAT_FILES_DIR),
         cache = store.reads,
+        unsureUnsendsFile = File(application.filesDir, "unsure-unsends.json"),
         sendDoor = object : ChatSendDoor {
             override suspend fun askAndSend(
                 card: OwnerComposedMessage,
@@ -413,6 +414,7 @@ class App(application: Application) : AndroidViewModel(application) {
         fields.clear()
         tray.open()
         evidence.words.clear()
+        com.ericedouard.life.messaging.clearCopiedPhotos(getApplication<Application>().cacheDir)
         chats.forget()
         people.forget()
         matters.forget()

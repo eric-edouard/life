@@ -1,0 +1,137 @@
+package com.ericedouard.life.messaging
+
+import com.ericedouard.life.connector.ChatMessage
+import com.ericedouard.life.connector.ChatTakes
+import java.time.Instant
+
+/**
+ * Actions available on a long-pressed chat message (`MessageActs.swift`), computed strictly from
+ * the message's **own** chat's `ChatTakes` (never a hardcoded list).
+ */
+sealed interface MessageAct {
+    data object Reply : MessageAct
+    data object Edit : MessageAct
+    /** Confirmation names `windowSeconds` after send; null means no limit. */
+    data class Unsend(val windowSeconds: Int?) : MessageAct
+    data object CopyWords : MessageAct
+    data object CopyPhoto : MessageAct
+    data class Hide(val toHidden: Boolean) : MessageAct
+}
+
+/** Quick reaction emojis shown above a long-pressed message (`QuickReactions.swift`). */
+data class QuickReactions(val keys: List<String>, val hasMore: Boolean) {
+    companion object {
+        val USUAL = listOf("❤️", "👍", "👎", "😂", "😮", "😢")
+
+        /**
+         * Builds the bar for `takes.reaction` (null if reactions are disabled).
+         * Always includes `mine` when set so tapping it takes the reaction back.
+         */
+        fun of(takes: ChatTakes.Reactions?, mine: String?, mostUsed: List<String> = emptyList()): QuickReactions? {
+            if (takes == null || takes is ChatTakes.Reactions.None) return null
+            return when (takes) {
+                is ChatTakes.Reactions.Only -> {
+                    val base = takes.keys.distinct()
+                    val keys = if (mine != null && mine !in base) base + mine else base
+                    if (keys.isEmpty()) null else QuickReactions(keys, hasMore = false)
+                }
+                ChatTakes.Reactions.Any -> {
+                    val filled = (mostUsed + USUAL).distinct().take(6)
+                    val keys = if (mine != null && mine !in filled) filled.dropLast(1) + mine else filled
+                    QuickReactions(keys, hasMore = true)
+                }
+                ChatTakes.Reactions.None -> null
+            }
+        }
+    }
+}
+
+/** Outcome of tapping a reaction emoji: either send a new typed reaction card or remove `mine` via `act_in_chat`. */
+sealed interface ReactionTap {
+    data class React(val card: OwnerComposedMessage) : ReactionTap
+    data class Unreact(val act: ChatAct) : ReactionTap
+}
+
+/** Decides whether tapping `key` reacts (typed card, never queued) or unreacts (`act_in_chat`). */
+fun reactionTap(key: String, mine: String?, chat: ChatRef, message: MessageRef): ReactionTap =
+    if (key == mine) ReactionTap.Unreact(ChatAct.unreact(key, chat, message))
+    else ReactionTap.React(OwnerComposedMessage.reaction(key, chat, message))
+
+/** Whether a message carries non-blank words of its own. */
+val ChatMessage.hasWords: Boolean get() = text.trim().isNotEmpty()
+
+/** Text copied by "Copy": message text, else voice note transcript; null for deleted or blank messages. */
+fun ChatMessage.copyableText(): String? {
+    if (deleted != null) return null
+    return text.takeIf { it.isNotBlank() } ?: voice?.transcript?.takeIf { it.isNotBlank() }
+}
+
+/** First present photo file eligible for "Copy photo", or null if deleted/missing. */
+fun ChatMessage.copyablePhoto(): ChatMessage.File? {
+    if (deleted != null) return null
+    return files.firstOrNull { it.kind == "photo" && it.present && it.token != null }
+}
+
+/** Whether the owner's own message can be edited right now (`MessageActs.swift:26–29`). */
+fun canEditMessage(message: ChatMessage, takes: ChatTakes?, now: Instant): Boolean {
+    if (message.deleted != null || message.hidden || message.kind == "call" || message.kind == "system") return false
+    if (!message.fromMe || !message.hasWords || message.files.isNotEmpty()) return false
+    val window = takes?.edit ?: return false
+    if (!window.isOpen(message.at, now)) return false
+    val editsUsed = (message.edited?.versions ?: 1) - 1
+    return window.maxCount?.let { editsUsed < it } ?: true
+}
+
+/** Whether the phone may run outward chat acts (react / unreact / unsend): phone token + reachable only. */
+fun canRunChatAct(sendsFromHere: Boolean?, isLifeOutOfReach: Boolean): Boolean =
+    sendsFromHere == true && !isLifeOutOfReach
+
+/**
+ * Computes the long-press menu acts in order for `message` using its own chat's `takes`.
+ * Messages with an unsure unsend NEVER offer Unsend again as if it failed.
+ */
+fun messageActs(
+    message: ChatMessage,
+    takes: ChatTakes?,
+    now: Instant,
+    canAct: Boolean,
+    isUnsureUnsend: Boolean = false,
+): List<MessageAct> {
+    if (message.kind == "call" || message.kind == "system" || message.deleted != null) return emptyList()
+    val out = mutableListOf<MessageAct>()
+    if (!message.hidden) {
+        if (canAct && takes?.reply == true) out += MessageAct.Reply
+        if (canAct && message.fromMe && !isUnsureUnsend) {
+            takes?.unsend?.takeIf { it.isOpen(message.at, now) }?.let { out += MessageAct.Unsend(it.maxAgeS) }
+        }
+        if (message.copyableText() != null) out += MessageAct.CopyWords
+        if (message.copyablePhoto() != null) out += MessageAct.CopyPhoto
+    }
+    out += MessageAct.Hide(toHidden = !message.hidden)
+    return out
+}
+
+/** Human-readable confirmation copy naming the unsend time limit (or no limit). */
+fun unsendConfirmText(windowSeconds: Int?): String = when {
+    windowSeconds == null -> "Remove this message for everyone in the chat?"
+    windowSeconds < 120 -> "You can unsend within $windowSeconds seconds of sending. Remove for everyone?"
+    windowSeconds < 3600 -> {
+        val mins = windowSeconds / 60
+        "You can unsend within $mins minute${if (mins == 1) "" else "s"} of sending. Remove for everyone?"
+    }
+    windowSeconds < 86_400 -> {
+        val hours = windowSeconds / 3600
+        "You can unsend within $hours hour${if (hours == 1) "" else "s"} of sending. Remove for everyone?"
+    }
+    else -> {
+        val days = windowSeconds / 86_400
+        "You can unsend within $days day${if (days == 1) "" else "s"} of sending. Remove for everyone?"
+    }
+}
+
+/** True when a horizontal swipe crossed the reply threshold (only when chat takes replies). */
+fun isSwipeReplyTriggered(dragPx: Float, thresholdPx: Float, canReply: Boolean): Boolean =
+    canReply && dragPx >= thresholdPx
+
+/** Current owner reaction key on `message`, if any. */
+fun ChatMessage.myReactionKey(): String? = reactions.firstOrNull { it.mine }?.key

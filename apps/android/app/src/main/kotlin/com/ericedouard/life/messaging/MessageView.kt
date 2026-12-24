@@ -15,12 +15,14 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -30,6 +32,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -44,7 +47,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -88,6 +94,11 @@ internal fun MessageView(
     openFile: (ChatMessage.File, ImageBitmap?) -> Unit = { _, _ -> },
     playback: PlaybackStore? = null,
     loadVoiceWords: (suspend (String) -> List<List<Long>>?)? = null,
+    isUnsureUnsend: Boolean = false,
+    canSwipeReply: Boolean = false,
+    onFocus: ((ChatMessage) -> Unit)? = null,
+    onSwipeReply: ((ChatMessage) -> Unit)? = null,
+    onTapReaction: ((ChatMessage.Reaction) -> Unit)? = null,
 ) {
     val message = row.message
     if (message.isLine) return ChatLine(message.call?.line(time) ?: message.text.ifEmpty { wordOf(message.kind) }, isProblem = message.call?.missed == true)
@@ -112,11 +123,44 @@ internal fun MessageView(
                 BasicText(sender.name, Modifier.padding(start = 4.dp, bottom = 2.dp), style = small(hues[hueOf(sender.name, hues.size)]).copy(fontWeight = FontWeight.SemiBold))
             }
             if (message.hidden) BasicText("Hidden in Life", Modifier.padding(horizontal = 4.dp, vertical = 2.dp), style = small(Brand.current.muted).copy(fontWeight = FontWeight.SemiBold))
-            Box(if (message.hidden) Modifier.alpha(0.5f) else Modifier) {
+            val haptics = LocalHapticFeedback.current
+            val swipeThresholdPx = with(LocalDensity.current) { 56.dp.toPx() }
+            var dragX by remember(message.id) { mutableFloatStateOf(0f) }
+            val swipeModifier = if (canSwipeReply && onSwipeReply != null && message.deleted == null && !message.hidden) {
+                Modifier
+                    .offset { IntOffset(dragX.roundToInt(), 0) }
+                    .pointerInput(message.id, canSwipeReply) {
+                        var triggered = false
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                dragX = 0f
+                                triggered = false
+                            },
+                            onDragCancel = {
+                                dragX = 0f
+                                triggered = false
+                            },
+                            onHorizontalDrag = { _, delta ->
+                                val next = (dragX + delta).coerceIn(0f, swipeThresholdPx * 1.4f)
+                                dragX = next
+                                if (!triggered && isSwipeReplyTriggered(next, swipeThresholdPx, canReply = true)) {
+                                    triggered = true
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onSwipeReply(message)
+                                }
+                            },
+                        )
+                    }
+            } else Modifier
+            Box((if (message.hidden) Modifier.alpha(0.5f) else Modifier).then(swipeModifier)) {
                 var isMenuOpen by remember { mutableStateOf(false) }
-                val press = if (hide == null) Modifier else Modifier.longPress { isMenuOpen = true }
+                val press = when {
+                    onFocus != null -> Modifier.longPress { onFocus(message) }
+                    hide != null -> Modifier.longPress { isMenuOpen = true }
+                    else -> Modifier
+                }
                 MessageBody(row, delivery, time, isFlashed, jump, openVersions, media, chatKey, open, openFile, playback, loadVoiceWords, press)
-                if (hide != null) DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
+                if (onFocus == null && hide != null) DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
                     // Time lives on long-press instead of inside every bubble (A211).
                     BasicText(time, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = small(Brand.current.muted))
                     Choice(if (message.hidden) "Show in Life again" else "Hide in Life", canHide, note = if (canHide) "Only in Life" else Chats.OUT_OF_REACH) {
@@ -125,7 +169,10 @@ internal fun MessageView(
                     }
                 }
             }
-            if (message.reactions.isNotEmpty()) Reactions(message.reactions)
+            if (isUnsureUnsend) {
+                BasicText("May have been unsent", Modifier.padding(horizontal = 4.dp, vertical = 2.dp), style = small(Brand.current.flag))
+            }
+            if (message.reactions.isNotEmpty()) Reactions(message.reactions, onTapReaction)
             val statusWord = if (message.fromMe && message.deleted == null) deliveryCaption(delivery) else null
             val showEdited = message.edited != null && message.deleted == null
             if (statusWord != null || showEdited) {
@@ -392,7 +439,8 @@ internal fun UnreadDivider(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Reactions(reactions: List<ChatMessage.Reaction>) {
+private fun Reactions(reactions: List<ChatMessage.Reaction>, onTap: ((ChatMessage.Reaction) -> Unit)? = null) {
+    val brand = Brand.current
     Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(4.dp)) {
         reactions.forEach { reaction ->
             val state = remember(reaction.key) { MutableTransitionState(false).apply { targetState = true } }
@@ -401,11 +449,16 @@ private fun Reactions(reactions: List<ChatMessage.Reaction>) {
                 enter = scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)) + fadeIn(),
                 exit = scaleOut() + fadeOut(),
             ) {
+                val bg = if (reaction.mine) brand.tint else brand.card
                 BasicText(
                     if (reaction.count > 1) "${reaction.key} ${reaction.count}" else reaction.key,
-                    Modifier.background(Brand.current.card, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp)
+                    Modifier
+                        .clip(CircleShape)
+                        .background(bg)
+                        .then(if (onTap != null) Modifier.clickable(role = Role.Button) { onTap(reaction) } else Modifier)
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
                         .semantics { contentDescription = "${reaction.key} from ${listed(reaction.names)}" },
-                    style = small(Brand.current.ink),
+                    style = small(brand.ink),
                 )
             }
         }

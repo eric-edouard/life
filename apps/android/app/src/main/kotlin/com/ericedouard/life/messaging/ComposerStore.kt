@@ -1,5 +1,8 @@
 package com.ericedouard.life.messaging
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.connector.ChatMessage
 import com.ericedouard.life.connector.ChatRow
@@ -15,6 +18,10 @@ import com.ericedouard.life.connector.ThreadFile
 class ComposerStore<Attachment> {
     private val slots = mutableMapOf<ChatPageTarget, Slot<Attachment>>()
     private val networkStates = mutableMapOf<ChatPageTarget, ComposerNetworkState>()
+
+    /** Bumped on every slot or network mutation so Compose callers react to external updates (e.g. reply/give-back). */
+    var revision by mutableIntStateOf(0)
+        private set
 
     /** One chat's composer. */
     data class Slot<Attachment>(
@@ -115,12 +122,14 @@ class ComposerStore<Attachment> {
 
     operator fun set(chat: ChatPageTarget, value: Slot<Attachment>) {
         if (value.isEmpty) slots.remove(chat) else slots[chat] = value
+        revision += 1
     }
 
     fun network(chat: ChatPageTarget): ComposerNetworkState = networkStates[chat] ?: ComposerNetworkState()
 
     fun setNetwork(chat: ChatPageTarget, state: ComposerNetworkState) {
         if (state == ComposerNetworkState()) networkStates.remove(chat) else networkStates[chat] = state
+        revision += 1
     }
 
     val chats: Set<ChatPageTarget> get() = slots.keys.toSet()
@@ -129,6 +138,7 @@ class ComposerStore<Attachment> {
     fun startOver() {
         slots.clear()
         networkStates.clear()
+        revision += 1
     }
 }
 

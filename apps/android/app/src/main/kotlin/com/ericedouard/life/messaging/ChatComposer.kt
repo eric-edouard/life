@@ -29,7 +29,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -86,17 +85,15 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     val replyFailure = DraftReply.failure(replyEntry)
     val isCurrentDraftRedrafting = model.drafts.any { it.requestForOwner in sends.redrafting }
 
-    // Trigger recomposition whenever we mutate the in-memory `ComposerStore` (slot OR network lock).
-    var slotVersion by remember(pageTarget) { mutableIntStateOf(0) }
-    val slot = remember(pageTarget, slotVersion) { app.chats.composers[pageTarget] }
-    val netState = remember(pageTarget, slotVersion) { app.chats.composers.network(pageTarget) }
+    // Recompose whenever `ComposerStore` mutates (typing, picker, reply/edit from thread, or give-back).
+    val revision = app.chats.composers.revision
+    val slot = remember(pageTarget, revision) { app.chats.composers[pageTarget] }
+    val netState = remember(pageTarget, revision) { app.chats.composers.network(pageTarget) }
     fun writeSlot(next: ComposerStore.Slot<com.ericedouard.life.connector.ThreadFile>) {
         app.chats.composers[pageTarget] = next
-        slotVersion += 1
     }
     fun writeNet(next: ComposerNetworkState) {
         app.chats.composers.setNetwork(pageTarget, next)
-        slotVersion += 1
     }
 
     val into = netState.resolveInto(pageTarget, slot, chat, model.messages, row)
@@ -150,7 +147,6 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                 hasTrayFiles = app.tray.of(fileSubject).isNotEmpty(),
             ) { it }
             typing.load(app.chats.composers[pageTarget].text)
-            slotVersion += 1
         }
     }
 
@@ -199,7 +195,6 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                     val live = app.chats.composers[pageTarget]
                     if (idx in live.bubbles.indices) {
                         app.chats.composers[pageTarget] = live.copy(bubbles = live.bubbles.toMutableList().apply { set(idx, updated) })
-                        slotVersion += 1
                     }
                     review = review?.let { r ->
                         val liveBubbles = app.chats.composers[pageTarget].bubbles
@@ -248,7 +243,6 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
         ) ?: return
         typing.stop()
         app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat))
-        slotVersion += 1
         app.store.scope.launch { sends.send(card) }
     }
 
@@ -272,7 +266,6 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
         if (card == null) return
         typing.stop()
         app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat))
-        slotVersion += 1
         app.store.scope.launch { sends.send(card) }
     }
 
@@ -297,7 +290,6 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                 ) { updated ->
                     val nextBubbles = if (live.bubbles.isEmpty()) listOf(updated) else live.bubbles.dropLast(1) + updated
                     app.chats.composers[pageTarget] = live.copy(bubbles = nextBubbles)
-                    slotVersion += 1
                 }
                 if (applied) sends.clearRefusal()
             } catch (_: LifeError) {
@@ -444,7 +436,6 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                     onValueChange = { words ->
                         val next = ChatComposerRules.onTextChanged(slot, words, into, model.messages, chat)
                         applyComposerInput(app.chats.composers, pageTarget, next, into, hasTrayFiles = trayAttachments.isNotEmpty())
-                        slotVersion += 1
                         sends.clearRefusal()
                         typingTracker.sync(into, typingAllowed, typing::stop)
                         typing.isAllowed = typingAllowed

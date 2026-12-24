@@ -19,6 +19,7 @@ import com.ericedouard.life.connector.PICTURES_AT_ONCE
 import com.ericedouard.life.connector.ReadReceipt
 import com.ericedouard.life.connector.ReadTo
 import com.ericedouard.life.connector.ThreadFile
+import com.ericedouard.life.connector.actInChat
 import com.ericedouard.life.connector.changeChatMarks
 import com.ericedouard.life.connector.changePersonNotify
 import com.ericedouard.life.connector.pollChatChanges
@@ -40,7 +41,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.time.Instant
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
@@ -49,11 +53,53 @@ import java.io.File
  * His chats, in memory only except the first page of the default unarchived list (`ReadCache`, metadata only:
  * `last.preview` and `draft` stripped before writing, excluded from backups, dropped on pairing change).
  */
+/**
+ * Persists uncertain unsends per pairing in app-private storage (excluded by `res/xml/no_backup.xml`)
+ * so a process restart never re-offers an unsend whose outcome is unknown.
+ */
+internal class UnsureUnsendsStore(private val file: File?) {
+    @Serializable private data class Saved(val pairingId: String, val items: Map<String, String>)
+
+    fun load(pairingId: String): Map<String, String> {
+        val target = file ?: return emptyMap()
+        if (!target.exists()) return emptyMap()
+        val saved = runCatching { LifeAPI.json.decodeFromString<Saved>(target.readText()) }.getOrNull()
+        if (saved == null || saved.pairingId != pairingId) {
+            target.delete()
+            return emptyMap()
+        }
+        return saved.items
+    }
+
+    fun save(pairingId: String, items: Map<String, String>) {
+        val target = file ?: return
+        if (items.isEmpty()) {
+            target.delete()
+            return
+        }
+        runCatching {
+            target.parentFile?.mkdirs()
+            val tmp = File(target.parentFile, "${target.name}.tmp")
+            tmp.writeText(LifeAPI.json.encodeToString(Saved(pairingId, items)))
+            try {
+                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: Exception) {
+                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        }
+    }
+
+    fun clear() {
+        file?.delete()
+    }
+}
+
 class Chats(
     private val api: () -> LifeAPI?, private val pause: suspend (Long) -> Unit = { delay(it) }, private val isOutOfReach: () -> Boolean = { false },
     chatFilesDir: File? = null,
     cache: ReadCache? = null,
     private val sendDoor: ChatSendDoor = NoSendDoor,
+    unsureUnsendsFile: File? = null,
     private val keptByPerson: () -> Boolean,
 ) {
     /** Only these networks; null: all. Kept until he changes it, or the app closes. */
@@ -77,11 +123,100 @@ class Chats(
     val composers = ComposerStore<ThreadFile>()
     private var prefetchJob: Job? = null
 
+    /** Messages whose unsend returned `unsure`: persisted per pairing so restart never re-offers them. */
+    private val unsureUnsendsStore = UnsureUnsendsStore(unsureUnsendsFile)
+    private var unsurePairingId: String? = null
+    val unsureUnsends = mutableStateMapOf<String, String>()
+    /** Message ids with an unsend confirmation currently in flight (blocks concurrent double confirmation). */
+    private val inFlightUnsends = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    private fun syncUnsurePairing(pairingId: String?) {
+        if (pairingId == unsurePairingId) return
+        unsurePairingId = pairingId
+        unsureUnsends.clear()
+        if (pairingId != null) unsureUnsends.putAll(unsureUnsendsStore.load(pairingId))
+    }
+
+    /** Restores persisted uncertain unsends for the current pairing (called lazily and at startup). */
+    fun hydrateUnsureUnsends() {
+        syncUnsurePairing(api()?.pairingId)
+    }
+
+    init {
+        hydrateUnsureUnsends()
+    }
+
     /** Fire-and-forget typing indicator for a chat; silently dropped if unpaired, typed-code paired, or out of reach. */
     suspend fun setTyping(chat: ChatRef, isTyping: Boolean) {
         val api = api() ?: return
         if (isOutOfReach() || list.newest?.sendsFromHere != true) return
         runCatching { api.sendTyping(chat.description, isTyping) }
+    }
+
+    /** Sends a typed reaction card directly through `Answers` (never queued behind `ChatSends`). */
+    suspend fun react(chat: ChatRef, message: MessageRef, key: String): ChatAnswerEnd {
+        if (!canRunChatAct(list.newest?.sendsFromHere, isOutOfReach())) return ChatAnswerEnd.OutOfReach
+        val card = OwnerComposedMessage.reaction(key, chat, message)
+        return sendDoor.askAndSend(
+            card = card,
+            isReachable = {
+                MessagingReach.canSend(
+                    isLifeOutOfReach = isOutOfReach(),
+                    sendsFromHere = list.newest?.sendsFromHere,
+                    networks = list.newest?.networks.orEmpty(),
+                    source = chat.source,
+                )
+            },
+        )
+    }
+
+    /** Removes the owner's reaction via `act_in_chat`, gated on phone token + reach. */
+    suspend fun unreact(chat: ChatRef, message: MessageRef, key: String): ChatActEnd {
+        val api = api() ?: return ChatActEnd.OutOfReach
+        if (!canRunChatAct(list.newest?.sendsFromHere, isOutOfReach())) return ChatActEnd.OutOfReach
+        val end = api.actInChat(ChatAct.unreact(key, chat, message))
+        if (api()?.pairingId != api.pairingId) return ChatActEnd.OutOfReach
+        return end
+    }
+
+    /** Unsends a message for everyone via `act_in_chat` (`confirmed = true`); `unsure` sticks across restarts and concurrent calls are blocked. */
+    suspend fun unsend(chat: ChatRef, message: MessageRef): ChatActEnd {
+        val api = api() ?: return ChatActEnd.OutOfReach
+        syncUnsurePairing(api.pairingId)
+        if (!canRunChatAct(list.newest?.sendsFromHere, isOutOfReach())) return ChatActEnd.OutOfReach
+        val key = message.description
+        if (key in unsureUnsends) {
+            return ChatActEnd.Unsure(unsureUnsends[key].orEmpty())
+        }
+        if (!inFlightUnsends.add(key)) {
+            return ChatActEnd.Unsure("Unsend is already in progress.")
+        }
+        return try {
+            val end = api.actInChat(ChatAct.unsend(chat, message))
+            if (api()?.pairingId != api.pairingId) return ChatActEnd.OutOfReach
+            if (end is ChatActEnd.Unsure) {
+                unsureUnsends[key] = end.reason
+                unsureUnsendsStore.save(api.pairingId, unsureUnsends.toMap())
+            }
+            end
+        } finally {
+            inFlightUnsends.remove(key)
+        }
+    }
+
+    /** Sets the composer reply target for `target`, resetting `seenUpTo` when replying on a different chat/network. */
+    fun replyTo(target: ChatTarget, message: ChatMessage) {
+        val pageTarget = target.toPageTarget() ?: return
+        val ref = MessageRef.parse(message.id) ?: return
+        val replyChat = ChatRef.parse(message.chat)
+        val existing = composers[pageTarget]
+        val nextSeen = when {
+            existing.seenUpTo == null -> null
+            replyChat != null && replyChat.holds(existing.seenUpTo) -> existing.seenUpTo
+            replyChat != null -> ChatComposerRules.newestIn(replyChat, pages[target]?.messages.orEmpty(), pages[target]?.chat)
+            else -> null
+        }
+        composers[pageTarget] = existing.copy(target = ComposerTarget.Reply(ref), seenUpTo = nextSeen)
     }
 
     fun page(target: ChatTarget): ChatPageModel {
@@ -393,6 +528,10 @@ class Chats(
         typing.clear()
         refused.clear()
         receiptsGone.clear()
+        unsureUnsends.clear()
+        inFlightUnsends.clear()
+        unsureUnsendsStore.clear()
+        unsurePairingId = null
         sources = null
         pickedByPerson = null
         cursor = null

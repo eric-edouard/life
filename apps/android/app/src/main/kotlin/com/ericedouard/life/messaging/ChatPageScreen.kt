@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -50,6 +51,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.connector.AskRequest
 import com.ericedouard.life.connector.ChatMessage
@@ -107,6 +109,11 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     var jumpTo by remember { mutableStateOf(around.takeUnless { hasLanded }) }
     var flashed by remember { mutableStateOf<String?>(null) }
     var edited by remember { mutableStateOf<ChatMessage?>(null) }
+    var focusedMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var confirmUnsend by remember { mutableStateOf<Pair<ChatMessage, Int?>?>(null) }
+    var reactionDetail by remember { mutableStateOf<ChatMessage.Reaction?>(null) }
+    var emojiPickerFor by remember { mutableStateOf<ChatMessage?>(null) }
+    val context = LocalContext.current
     val shown by rememberUpdatedState(rows)
     val hasAsked by rememberUpdatedState(hasOpened)
     val sends = remember(model.target) { app.chats.sends(model.target) }
@@ -237,6 +244,30 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
         }
     }
 
+    fun reactOrUnreact(message: ChatMessage, key: String) {
+        val chatRef = ChatRef.parse(message.chat) ?: return
+        val msgRef = MessageRef.parse(message.id) ?: return
+        val outcome = reactionTap(key, message.myReactionKey(), chatRef, msgRef)
+        app.store.scope.launch {
+            when (outcome) {
+                is ReactionTap.React -> {
+                    val end = app.chats.react(chatRef, msgRef, key)
+                    reactionFailureToast(end)?.let { why -> app.toasts.say(why) }
+                }
+                is ReactionTap.Unreact -> when (val end = app.chats.unreact(chatRef, msgRef, key)) {
+                    ChatActEnd.Done -> {}
+                    ChatActEnd.OutOfReach -> app.toasts.say("Couldn’t remove reaction while offline.")
+                    is ChatActEnd.Unsure -> app.toasts.post(Toast("May not have worked", detail = end.reason, tone = Toast.Tone.Problem))
+                    is ChatActEnd.NotDone -> app.toasts.post(Toast("Reaction not removed", detail = end.reason, tone = Toast.Tone.Problem))
+                }
+            }
+        }
+    }
+
+    val canAct = canRunChatAct(app.chats.list.newest?.sendsFromHere, app.thread.outOfReachSince != null)
+    val nowInstant = remember(now) { now }
+    val newestMineId = newestOwnMessageId(model.messages)
+
     Column(Modifier.padding(top = padding.calculateTopPadding())) {
         app.chats.list.newest?.networks?.filter { it.source in chat.networks }?.forEach { network ->
             network.notice?.let { (title, detail) -> Box(Modifier.padding(horizontal = gutter, vertical = 6.dp)) { Notice(title, detail) } }
@@ -266,7 +297,6 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                 }
                 if (typing.isNotEmpty()) item("typing") { TypingBubble(typing, line.padding(top = 10.dp)) }
                 if (model.isLaterMissing) item("later missing") { MissingPage("Newer messages couldn’t be read.", line) { scope.launch { model.readLater(isAsked = true) } } }
-                val newestMineId = newestOwnMessageId(model.messages)
                 itemsIndexed(rows, key = { _, row -> row.message.id }, contentType = { _, _ -> "message" }) { _, row ->
                     Column(line.animateItem()) {
                         row.newDay?.let { ChatLine(pauseLine(it, now.atZone(clock.zone).toLocalDate(), clock.time(row.message.at))) }
@@ -293,6 +323,11 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                             },
                             playback = app.store.playback,
                             loadVoiceWords = { id -> app.chats.voiceTranscripts.words(id) },
+                            isUnsureUnsend = row.message.id in app.chats.unsureUnsends,
+                            canSwipeReply = canAct && chat.takesFor(row.message.chat)?.reply == true,
+                            onFocus = { focusedMessage = it },
+                            onSwipeReply = { app.chats.replyTo(model.target, it) },
+                            onTapReaction = { reactionDetail = it },
                         )
                     }
                 }
@@ -353,6 +388,80 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
         }
     }
     edited?.let { message -> Versions(app, message) { edited = null } }
+    focusedMessage?.let { message ->
+        val ownTakes = chat.takesFor(message.chat)
+        val mine = message.myReactionKey()
+        val quick = if (canAct && message.deleted == null && !message.hidden) {
+            QuickReactions.of(ownTakes?.reaction, mine)
+        } else null
+        val acts = messageActs(
+            message = message,
+            takes = ownTakes,
+            now = nowInstant,
+            canAct = canAct,
+            isUnsureUnsend = message.id in app.chats.unsureUnsends,
+        )
+        MessageFocusOverlay(
+            time = clock.moment(message.at),
+            quick = quick,
+            mine = mine,
+            acts = acts,
+            onReact = { key -> reactOrUnreact(message, key) },
+            onMoreEmoji = { emojiPickerFor = message },
+            onAct = { act ->
+                when (act) {
+                    MessageAct.Reply -> app.chats.replyTo(model.target, message)
+                    is MessageAct.Unsend -> confirmUnsend = message to act.windowSeconds
+                    MessageAct.CopyWords -> message.copyableText()?.let {
+                        copyWordsToClipboard(context, it)
+                        app.toasts.say("Copied")
+                    }
+                    MessageAct.CopyPhoto -> message.copyablePhoto()?.let { photo ->
+                        app.store.scope.launch {
+                            val ok = copyPhotoToClipboard(context, app.chats.media, photo)
+                            app.toasts.say(if (ok) "Photo copied" else "Couldn’t copy that photo.")
+                        }
+                    }
+                    is MessageAct.Hide -> hide(message, act.toHidden)
+                    MessageAct.Edit -> {}
+                }
+            },
+            onDismiss = { focusedMessage = null },
+        )
+    }
+    confirmUnsend?.let { (message, windowSeconds) ->
+        UnsendConfirmDialog(
+            windowSeconds = windowSeconds,
+            onDismiss = { confirmUnsend = null },
+            onConfirm = {
+                confirmUnsend = null
+                val chatRef = ChatRef.parse(message.chat) ?: return@UnsendConfirmDialog
+                val msgRef = MessageRef.parse(message.id) ?: return@UnsendConfirmDialog
+                app.store.scope.launch {
+                    when (val end = app.chats.unsend(chatRef, msgRef)) {
+                        ChatActEnd.Done -> {}
+                        ChatActEnd.OutOfReach -> app.toasts.say("Unsend needs your computer.")
+                        is ChatActEnd.Unsure -> app.toasts.post(Toast("May have been unsent", detail = end.reason, tone = Toast.Tone.Problem))
+                        is ChatActEnd.NotDone -> app.toasts.post(Toast("Message not unsent", detail = end.reason, tone = Toast.Tone.Problem))
+                    }
+                }
+            },
+        )
+    }
+    reactionDetail?.let { reaction -> ReactionWhoSheet(reaction) { reactionDetail = null } }
+    emojiPickerFor?.let { message ->
+        EmojiPickDialog(
+            onPick = { key -> reactOrUnreact(message, key) },
+            onDismiss = { emojiPickerFor = null },
+        )
+    }
+}
+
+/** User-facing toast copy when a reaction send fails, is uncertain, or cannot leave; null when confirmed sent. */
+internal fun reactionFailureToast(end: ChatAnswerEnd): String? = when (end) {
+    ChatAnswerEnd.OutOfReach -> "Reaction needs your computer."
+    is ChatAnswerEnd.NotAsked -> end.reason
+    is ChatAnswerEnd.Answered -> end.whyNotSent
 }
 
 @Composable
