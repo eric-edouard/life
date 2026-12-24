@@ -176,9 +176,10 @@ async function post<T>(
       error: "identity_unavailable",
       message: String(error),
       // Bun 1.4 names it "ConnectionRefused", 1.5 "ECONNREFUSED".
-      ...(["ConnectionRefused", "ECONNREFUSED"].includes(
-        (error as { code?: string }).code ?? ""
-      ) && { unreached: true }),
+      ...(error instanceof Error &&
+        "code" in error &&
+        (error.code === "ConnectionRefused" ||
+          error.code === "ECONNREFUSED") && { unreached: true }),
     };
   }
   return await parseSpeechServiceAnswer(res, schema);
