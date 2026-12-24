@@ -84,6 +84,13 @@ enum AID {
     static let vaultDisconnect = "settings.vault.1password.disconnect"
     static let instructionsHistory = "settings.instructions.history"
     static let instructionsAdd = "settings.instructions.add"
+    static let settingsPreferences = "settings.preferences"
+    static func preferenceRow(_ key: String) -> String { "settings.preferences.\(key)" }
+    static let preferenceEdit = "settings.preferences.edit"
+    static let preferenceSave = "settings.preferences.save"
+    static let preferenceReset = "settings.preferences.reset"
+    static let preferenceResetAll = "settings.preferences.resetAll"
+    static let preferenceUndo = "settings.preferences.undo"
 
     // Unlock on the computer's page, and its sheet's controls
     static let unlockNow = "host.unlock.now"

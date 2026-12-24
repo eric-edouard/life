@@ -19,14 +19,105 @@ public struct InstructionsView: Decodable, Sendable, Equatable, ParsedRead, Name
         public let label: String
     }
 
+    public struct Preference: Decodable, Hashable, Sendable, Identifiable {
+        /// Keys eligible for "Reset all preferences" (never touches other instructions or permissions).
+        public static let resettableKeys: Set<String> = ["personality", "format"]
+
+        public var id: String { key }
+        public let key: String
+        public let title: String
+        /// Exact server scope string, used verbatim for history matching and writes.
+        public let scope: String
+        public let defaultText: String
+        public let current: String
+        /// Active instruction id when customized; nil when using Life's default.
+        public let line: String?
+
+        public var isCustomized: Bool { line != nil }
+        public var isResettableInBatch: Bool { Self.resettableKeys.contains(key) }
+
+        /// `apply_owner_instruction` via tap for an edited preference; nil when empty or unchanged.
+        /// Saving wording equal to `defaultText` resets an active override (`until: .now`).
+        public func saveRequest(text rawText: String) -> InstructionRequest? {
+            let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, trimmed != current else { return nil }
+            if trimmed == defaultText { return resetRequest() }
+            return InstructionRequest(
+                scope: scope, about: nil, text: trimmed, said: trimmed, effect: nil, until: nil, replaces: line)
+        }
+
+        /// Ends the active override on Life's clock (`until: .now`), restoring `defaultText`.
+        public func resetRequest() -> InstructionRequest? {
+            guard let line else { return nil }
+            return InstructionRequest(
+                scope: scope, about: nil, text: current, said: current, effect: nil, until: .now, replaces: line)
+        }
+
+        /// Copies earlier wording as a new revision replacing the active line if present.
+        public func restoreRequest(text priorText: String) -> InstructionRequest? {
+            let trimmed = priorText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, trimmed != current else { return nil }
+            if trimmed == defaultText { return resetRequest() }
+            return InstructionRequest(
+                scope: scope, about: nil, text: trimmed, said: trimmed, effect: nil, until: nil, replaces: line)
+        }
+
+        /// Reverts to a captured prior snapshot: copies prior wording as a new revision, or resets if it was default.
+        public func undoRequest(to prior: PreferenceSnapshot) -> InstructionRequest? {
+            guard prior.scope == scope else { return nil }
+            if prior.wasCustomized {
+                return InstructionRequest(
+                    scope: scope, about: nil, text: prior.text, said: prior.text, effect: nil, until: nil,
+                    replaces: line)
+            }
+            return resetRequest()
+        }
+    }
+
     public let groups: [Group]
     public let history: [Instruction]?
     public let effects: [Effect]?
     /// His two defaults on Everything, Settings' first rows of their section.
     public let defaults: [DefaultRow]?
+    /// Editable response preferences (`personality`, `format`), each with exact server scope, default and active text.
+    public let preferences: [Preference]
 
     public var parties: [Party] { [] }
     public var count: Int { groups.reduce(0) { $0 + $1.lines.count } }
+
+    /// Exact server scopes owned by structured Preferences, used to filter duplicate generic editing.
+    public var preferenceScopes: Set<String> { Set(preferences.map(\.scope)) }
+
+    public func preference(_ key: String) -> Preference? { preferences.first { $0.key == key } }
+
+    /// Only customized `personality` and `format` preferences eligible for Reset all preferences.
+    public var resettableCustomizedPreferences: [Preference] {
+        preferences.filter { $0.isResettableInBatch && $0.isCustomized }
+    }
+
+    /// Active instruction lines excluding exact preference scopes so they aren't edited twice.
+    public var genericLines: [Instruction] {
+        let scopes = preferenceScopes
+        return groups.flatMap(\.lines).filter { !scopes.contains($0.scope) }
+    }
+
+    /// Historical instruction lines excluding exact preference scopes.
+    public var genericHistory: [Instruction] {
+        let scopes = preferenceScopes
+        return (history ?? []).filter { !scopes.contains(historyScope($0)) }
+    }
+
+    /// Follow the server's revision chain when a general instruction became a preference.
+    private func historyScope(_ entry: Instruction) -> String {
+        guard let id = entry.restoreTarget ?? entry.replacedBy, let target = line(id) else { return entry.scope }
+        return target.scope
+    }
+
+    /// Show the current source alongside earlier versions, newest first.
+    public func preferenceHistory(for preference: Preference) -> [Instruction] {
+        let current = preference.line.flatMap { line($0) }
+        return [current].compactMap { $0 } + (history ?? []).filter { historyScope($0) == preference.scope }
+    }
 
     public func line(_ id: String) -> Instruction? {
         (groups.flatMap(\.lines) + (history ?? [])).first { $0.id == id }
@@ -215,5 +306,148 @@ public struct InstructionRequest: Encodable, Sendable {
             (scope, text, said, effect, end, replaces)
         self.restore = restore
         self.about = effect == nil || effect == "none" ? nil : about
+    }
+}
+
+/// Captured preference state before a change, so Undo can copy prior wording as a new revision or reset back to default.
+public struct PreferenceSnapshot: Equatable, Sendable {
+    public let key: String
+    public let title: String
+    public let scope: String
+    public let text: String
+    public let wasCustomized: Bool
+
+    public init(of preference: InstructionsView.Preference) {
+        self.key = preference.key
+        self.title = preference.title
+        self.scope = preference.scope
+        self.text = preference.current
+        self.wasCustomized = preference.isCustomized
+    }
+}
+
+/// Batch reset for ONLY customized `personality` and `format` preferences, tracking partial failures accurately.
+public enum PreferenceReset {
+    public struct Failure: Equatable, Sendable {
+        public let preference: InstructionsView.Preference
+        public let reason: String
+
+        public init(preference: InstructionsView.Preference, reason: String) {
+            self.preference = preference
+            self.reason = reason
+        }
+    }
+
+    public struct Outcome: Equatable, Sendable {
+        public let succeeded: [PreferenceSnapshot]
+        public let failed: [Failure]
+
+        public init(succeeded: [PreferenceSnapshot], failed: [Failure]) {
+            self.succeeded = succeeded
+            self.failed = failed
+        }
+
+        public var isPartialFailure: Bool { !succeeded.isEmpty && !failed.isEmpty }
+        public var allSucceeded: Bool { failed.isEmpty }
+
+        public var failureMessage: String? {
+            guard !failed.isEmpty else { return nil }
+            let failedSummary = failed.map { "\($0.preference.title): \($0.reason)" }.joined(separator: " ")
+            if succeeded.isEmpty {
+                return failed.count == 1
+                    ? "Couldn’t reset \(failed[0].preference.title). \(failed[0].reason)"
+                    : "Couldn’t reset preferences. \(failedSummary)"
+            }
+            let resetNames = succeeded.map(\.title).formatted(.list(type: .and))
+            return "Reset \(resetNames). Couldn’t reset \(failedSummary)"
+        }
+    }
+
+    /// Resets only resettable customized preferences sequentially, reporting both succeeded and failed writes.
+    public static func run(
+        isolation: isolated (any Actor)? = #isolation,
+        targets: [InstructionsView.Preference],
+        apply: (InstructionRequest) async -> String?
+    ) async -> Outcome {
+        var succeeded: [PreferenceSnapshot] = []
+        var failed: [Failure] = []
+        for pref in targets where pref.isResettableInBatch {
+            guard let request = pref.resetRequest() else { continue }
+            let snapshot = PreferenceSnapshot(of: pref)
+            if let reason = await apply(request) {
+                failed.append(Failure(preference: pref, reason: reason))
+            } else {
+                succeeded.append(snapshot)
+            }
+        }
+        return Outcome(succeeded: succeeded, failed: failed)
+    }
+}
+
+/// Sentence-level comparison between a preference's current wording and its default wording.
+/// Concatenating `segments.map(\.text)` always reproduces `current` verbatim.
+public struct PreferenceDiff: Equatable, Sendable {
+    public struct Segment: Equatable, Sendable {
+        public let text: String
+        public let isChanged: Bool
+
+        public init(text: String, isChanged: Bool) {
+            self.text = text
+            self.isChanged = isChanged
+        }
+    }
+
+    public let segments: [Segment]
+    public let removedFromDefault: [String]
+
+    /// True when some sentences were added/edited alongside retained default sentences.
+    public var hasPartialHighlights: Bool {
+        segments.contains(where: \.isChanged) && segments.contains { !$0.isChanged }
+    }
+
+    public init(current: String, defaultText: String) {
+        let currentParts = Self.splitPreservingWhitespace(current)
+        let defaultSentences = Self.trimmedSentences(defaultText)
+        let currentTrimmed = Set(
+            currentParts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
+
+        self.segments = currentParts.map { part in
+            let core = part.trimmingCharacters(in: .whitespacesAndNewlines)
+            let isChanged = !core.isEmpty && !defaultText.contains(core)
+            return Segment(text: part, isChanged: isChanged)
+        }
+        self.removedFromDefault = defaultSentences.filter { sentence in
+            !currentTrimmed.contains(sentence) && !current.contains(sentence)
+        }
+    }
+
+    private static func trimmedSentences(_ text: String) -> [String] {
+        splitPreservingWhitespace(text)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    /// Splits text after sentence-ending punctuation followed by space, or at newlines, keeping every character intact.
+    private static func splitPreservingWhitespace(_ text: String) -> [String] {
+        guard !text.isEmpty else { return [] }
+        var result: [String] = []
+        var start = text.startIndex
+        var i = text.startIndex
+        while i < text.endIndex {
+            let ch = text[i]
+            let next = text.index(after: i)
+            if ch == "\n" {
+                result.append(String(text[start..<next]))
+                start = next
+            } else if ".!?".contains(ch), next < text.endIndex, text[next] == " " {
+                result.append(String(text[start..<next]))
+                start = next
+            }
+            i = next
+        }
+        if start < text.endIndex {
+            result.append(String(text[start..<text.endIndex]))
+        }
+        return result
     }
 }

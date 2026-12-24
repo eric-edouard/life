@@ -1,8 +1,8 @@
 {
-  "agent-service-brief.v22.md": {
+  "agent-service-brief.v23.md": {
     "receipt": "prompts/rechecks/agent-service-brief.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 27/27 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs), one full run on 24 Dec 2026; v22 lets mail and messages go without a card where the owner's instructions say so.",
-    "sha256": "06bf07afa34202ecbac70236cfa3ae488b9e9ca3dd01e4f0e548bc856c11d0a3"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 27/27 passed (live OpenRouter, fabricated inputs)",
+    "sha256": "f476a8c2380710fa5d0b077484ba3573f62e82a92098ceba886dc2a13f97666e"
   },
   "answer-first.v3.md": {
     "receipt": "prompts/rechecks/answer-first.json",
@@ -92,9 +92,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage life-first-message, live openrouter/deepseek-v4.1-flash-1214, fabricated inputs, each case asked once per run, no receipt. Run 1: 19 of 22; missed first-message-old-matter-becomes-possible and first-message-card-matters-today (told now, wanted in the opening message) and first-message-tell-closes-today (said nothing). The cases then showed less than production or contradicted themselves (older ones lacked the fields a real call sends; an open step said \"today\" on an earlier day), so their inputs were fixed, the prompt untouched. Run 2, the last: 21 of 22; missed first-message-card-matters-today (said nothing about a card that had already buzzed, wanted it in the opening message). 24 Dec 2026, matters' deadline, asleepUntil and putOff now shown as local time and the cases with them: 17 of 22, no receipt; missed first-message-old-matter-becomes-possible, first-message-hour-only-in-the-text, first-message-card-matters-today, first-message-question-when-the-choice-is-his and first-message-tell-meeting-closes-later (told, wanted silence). Batch 5039b0ea repair, same day: this prompt again 19 of 22 (old-matter-becomes-possible, hour-only-in-the-text, card-matters-today). Prompt: first come first served is not closing yet; a card that already buzzed and closes today belongs in the message; news about a matter links the matter; what `mayWrite` leaves to carry a chance that closes later today; a stranger's urgency is no loss. Case fixed: hour-only's excludes no longer counts \"the\" plus a noun as a repeated phrase (it failed \"confirm the oven size ... [the oven arrives at 17:00]\"). Wordings were tried on the affected cases, several of which miss at times. Receipt run 1 stopped at first-message-tell-strangers-urgency (told of a likely scam); after the last sentence, receipt run 2: 22 of 22. That receipt was overwritten before it was committed (the repair's own sampling script copied the old files over it), so the unchanged prompt was run once more: 22 of 22, the receipt on file.",
     "sha256": "8a039cbdbc499750fec3f904ce1f11efa69561431035248a683a344be0ee0f1c"
   },
-  "life-voice.v1.md": {
-    "rechecked": "none: life-voice.md renamed, text unchanged (10 Dec 2026)",
-    "sha256": "6a957852897ebefdef2f57d0ddce1bf75efd806cb520ac29c9e6c574d9194b4f"
+  "life-voice.v2.md": {
+    "receipt": "prompts/rechecks/life-voice.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage life-voice: 2/2 passed (live OpenRouter, fabricated inputs)",
+    "sha256": "ef0d3cdc4e5d3c4704b35483604dd9f9016bdc7d1ae054f8fd160f3c5f69d26d"
   },
   "main-session-carried.v2.md": {
     "receipt": "prompts/rechecks/main-session-carried.json",
@@ -111,10 +112,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 5/5 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
     "sha256": "91618a46752dbb1b340489c5e75e8263ffccf3475bdfcd48eb2f4ebe00ab6232"
   },
-  "main-session.v36.md": {
+  "main-session.v37.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session, fabricated data, live OpenRouter DeepSeek Flash, 24 Dec 2026. All 76 passed together. Earlier runs stopped on bulk-change-choice then reminder-skipped-remind-me-anyway. No grading or prompt changes between runs.",
-    "sha256": "c3f267e1515ca29235a8a2703e091b69b234981e24a0448b118f6e90a70ec163"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 78/78 passed (live OpenRouter, fabricated inputs)",
+    "sha256": "025696f3f2703045c1df1bc8edea1e828c07f5bc887bac5724635f7dc37c7d48"
   },
   "matter-visual.v1.md": {
     "receipt": "prompts/rechecks/matter-visual.json",
@@ -179,9 +180,9 @@
     "sha256": "692d7ac61a8f1b4412a80d128ec1757168e639a93255c79b7810cc4e152e9725"
   },
   "memory-matters-behind.v1.md": {
+    "receipt": "prompts/rechecks/memory-matters-behind.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-matters-behind: 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
-    "sha256": "13293fd95bac9e22904ad014edea964333bd55da5bc869466f98f8fd6504d0dc",
-    "receipt": "prompts/rechecks/memory-matters-behind.json"
+    "sha256": "13293fd95bac9e22904ad014edea964333bd55da5bc869466f98f8fd6504d0dc"
   },
   "memory-meaning-waits.v1.md": {
     "receipt": "prompts/rechecks/memory-meaning-waits.json",

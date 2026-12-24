@@ -43,6 +43,10 @@ public enum SettingsPath: Hashable, Sendable {
     case phone(PhonePage)
     /// Exceptions and instructions he replaced or ended.
     case history
+    /// Editable response preferences (Personality, Replies).
+    case preferences
+    /// One preference's detail view, by its server key (`personality`, `format`).
+    case preference(String)
     case vault
     case updates
     case ownerVoice

@@ -625,9 +625,10 @@ async function readFirstMessageInput(
     people,
     now
   );
+  const standing = standingInstructionsFor({ step: "first_message" }, now);
   const input = {
     asks: thread?.asks ?? [],
-    instructions: standingInstructionsFor({ step: "first_message" }, now).block,
+    instructions: standing.block,
     interruptions: LEVEL_SAID[readPreferences().minInterruptImpact],
     matters: records.matters,
     mayWrite,
@@ -644,6 +645,7 @@ async function readFirstMessageInput(
   };
   return {
     input,
+    voice: lifeVoice(standing.lines),
     inputs: inputsOf(FIRST_MESSAGE_PROMPT, input),
     mayWrite,
     people,
@@ -722,7 +724,7 @@ export async function prepareFirstMessage(now = clock(), isDryRun = false) {
   );
   const ask = async () => {
     const reply = await step.ask({
-      context: { ...meContext(people.truth), voice: lifeVoice() },
+      context: { ...meContext(people.truth), voice: read.voice },
       dir: step.dir,
       input: {
         ...input,

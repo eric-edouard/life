@@ -646,3 +646,58 @@ describe("preference history", () => {
     expect(instructionsNow().map((i) => i.id)).toStrictEqual([travel, revived]);
   });
 });
+
+it("Settings and sessions resolve one voice revision without changing unrelated controls", async () => {
+  const { readInForce } = await import("../../../memory/matters/instructions");
+  const owner = await his();
+  const write = (request: object) =>
+    call(owner, "apply_owner_instruction", request);
+  const [tone, format] = (await read()).preferences;
+  expect(tone.current).toBe(tone.defaultText);
+  expect(format.current).toBe(format.defaultText);
+  const change = {
+    scope: tone.scope,
+    said: "Use that voice from now on",
+    text: "Speak as a playful teammate who challenges assumptions.",
+    via: "tap",
+  };
+  const id = Added.parse(JSON.parse((await write(change)).text)).line.id;
+  expect((await write(change)).isError).toBe(true);
+  expect(
+    (await write({ ...change, replaces: id, effect: "quiet", about: "all" }))
+      .isError
+  ).toBe(true);
+  const control = await write({
+    said: "Mute all",
+    scope: "all",
+    effect: "quiet",
+    text: "Mute all",
+    via: "tap",
+  });
+  expect(control.isError).toBe(false);
+  for (const step of ["agent", "main"] as const) {
+    const active = readInForce(step);
+    expect(active.split(change.text)).toHaveLength(2);
+    expect(active).not.toContain(tone.defaultText);
+    expect(active).toContain(format.defaultText);
+    expect(active).toContain("Mute all");
+  }
+  const amended = {
+    ...change,
+    replaces: id,
+    text: change.text + " Be gentle with bad news.",
+  };
+  const next = Added.parse(JSON.parse((await write(amended)).text)).line.id;
+  expect((await write(amended)).isError).toBe(true);
+  const view = await read({ history: true });
+  expect(view.preferences[0].current).toBe(amended.text);
+  expect(view.history).toContainEqual(
+    expect.objectContaining({ id, said: change.said, text: change.text })
+  );
+  expect(
+    (await write({ ...amended, replaces: next, until: "now" })).isError
+  ).toBe(false);
+  expect((await read()).preferences[0]).toEqual(tone);
+  expect(readInForce("main")).not.toContain(change.text);
+  expect(readInForce("main")).toContain("Mute all");
+});

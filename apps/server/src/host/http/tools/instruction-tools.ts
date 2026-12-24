@@ -41,6 +41,7 @@ export const READ_INSTRUCTIONS = connectorTool({
     "How he told Life to behave, in force now (JSON `groups` by what a code effect is about: Everything (words alone too), People and organizations, Projects, Matters, Chats, an empty one left out). " +
       "Each line: `id`, `scope` (his words), `about` and its `name` (a code effect's subject), `effect`, `label` (its effect as he reads it; none: Life follows his words), `text`, `understood` (how Life understood it, when recorded), `said` (his words), `at`, `until`, `via` (`tap`: set on his screen), " +
       "`deciding` (it holds on its scope), `overriddenFor` (narrower scopes where a later line holds instead). `history`: the lines replaced (`replacedBy`) or ended. `restoreTarget` is the latest version to replace on restore, absent if unsafe. " +
+      "`preferences`: each editable part of Life’s voice with its scope, defaultText, current wording and active line ID if customized. " +
       "`effects`: every effect he can pick, each `{effect, label}`. `defaults`: his default on Everything as Settings draws it, each `{family, section (Settings' section that leads with it), label, caption, info, choices: [{effect, label}] (one `effect: null`, its default: no line), effect (his pick now; null: the default), line (its id)}`; " +
       "a pick writes `apply_owner_instruction` on `all` replacing `line` with `until` never, the null one ends `line` (`until` now). On his word, one changes through `apply_owner_instruction` and is deleted through `delete_from_memory` on its id.",
   ],

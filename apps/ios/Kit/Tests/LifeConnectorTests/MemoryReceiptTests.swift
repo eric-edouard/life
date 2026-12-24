@@ -84,7 +84,7 @@ import Testing
         #"{"id":"\#(id)","scope":"all","label":"x","text":"t","said":"t","at":"2026-11-18T10:00:00Z"\#(more)}"#
     }
     let json = """
-        {"groups":[{"kind":"all","title":"Everything","lines":[\(line("c"))]}],"history":[
+        {"preferences":[],"groups":[{"kind":"all","title":"Everything","lines":[\(line("c"))]}],"history":[
         \(line("b", #","replacedBy":"c","restoreTarget":"c""#)),\(line("a", #","replacedBy":"b","restoreTarget":"c""#)),
         \(line("ended", #","until":"2026-11-18T10:00:00Z","restoreTarget":"ended""#))]}
         """
