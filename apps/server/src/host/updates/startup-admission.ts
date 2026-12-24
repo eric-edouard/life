@@ -15,7 +15,7 @@ import {
   OWNER_DATA_DIR,
   selfCommandOf,
 } from "../../core/paths";
-import { isAppState, isMac, isPathInAppState } from "../../core/platform";
+import { isAppState, isPathInAppState } from "../../core/platform";
 import {
   migrateSettingsFile,
   needsSettingsMigration,
@@ -33,6 +33,7 @@ import {
   writeConnectorOriginPolicy,
   writeUpdateChecksPolicy,
 } from "../health/update-checks-policy";
+import { hostPlatform } from "../platform/host-platform";
 import {
   chatMarksOf,
   convertChatMarks,
@@ -237,7 +238,7 @@ async function runAdmissionSteps(
     }
 
     if (
-      isMac &&
+      hostPlatform.unlocksFromPhone &&
       active &&
       ["installing", "preflight", "validating"].includes(active.phase)
     ) {
