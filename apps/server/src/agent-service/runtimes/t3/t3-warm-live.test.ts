@@ -173,7 +173,7 @@ async function startLife(isControl: boolean) {
           [AGENT_ACTS_ENV]: join(base, "acts.jsonl"),
           BUN_BE_BUN: "1",
           [ROOT_SESSIONS_ENV]: join(base, "roots.json"),
-          [SEND_FACTS_ENV]: JSON.stringify({ ownAddresses: [] }),
+          [SEND_FACTS_ENV]: JSON.stringify({}),
         },
         files: embeddedT3FilesOf(BUILT ?? ""),
         port,

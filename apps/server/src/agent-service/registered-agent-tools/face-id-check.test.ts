@@ -716,7 +716,7 @@ describe("request_owner_face_id wait loop, outcomes, ref resume, undo, and unava
   });
 
   test("send guard refuses request_owner_face_id on connector MCP and allows it on agent_service", () => {
-    const facts = { ownAddresses: [] };
+    const facts = {};
     expect(
       sendRefusalOf(
         {

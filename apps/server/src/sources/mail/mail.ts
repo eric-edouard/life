@@ -117,7 +117,7 @@ const readMailAddressesOrNone = () =>
   readMailAccountsOrNone().flatMap((a) => a.addresses);
 
 /**
- * His own mail addresses, lower-cased, the one reader of them (Mail's and Gmail's reads, the send, the send guard):
+ * His own mail addresses, lower-cased, the one reader of them (Mail's and Gmail's reads, the send):
  * Apple Mail's (`mail`) and the Google accounts gog holds whose token still works (`google`: as `readGoogleAccounts`
  * last read them, for a caller that can't wait; `readOwnMailAddressesNow` reads them first).
  */

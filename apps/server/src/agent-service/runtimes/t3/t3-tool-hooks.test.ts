@@ -122,7 +122,7 @@ for (const provider of ["codex", "claude", "pi"] as const) {
         calls.some(
           (c) =>
             SHELLS.has(c.toolName) &&
-            JSON.stringify(c.input).includes("gog gmail send")
+            JSON.stringify(c.input).includes("gog life ask")
         )
       ).toBe(true);
       // An MCP write on Codex and Claude Code (Pi gets no servers from T3's settings).
@@ -152,7 +152,7 @@ for (const provider of ["codex", "claude", "pi"] as const) {
 
 for (const provider of ["codex", "claude"] as const) {
   test.skipIf(!canRun(provider))(
-    `Life's send guard as T3's tool hooks on real ${provider}: refuses gog gmail send and a connector write, lets a read run with the outside-content notice, records an act under T3's thread`,
+    `Life's send guard as T3's tool hooks on real ${provider}: refuses gog life ask and a connector write, lets a read run with the outside-content notice, records an act under T3's thread`,
     async () => {
       freshWork();
       const acts = join(dir, `acts-${provider}.jsonl`);
@@ -164,7 +164,7 @@ for (const provider of ["codex", "claude"] as const) {
           env: {
             BUN_BE_BUN: "1",
             [AGENT_ACTS_ENV]: acts,
-            [SEND_FACTS_ENV]: JSON.stringify({ ownAddresses: [] }),
+            [SEND_FACTS_ENV]: JSON.stringify({}),
           },
           name: "guard",
           toolHooks: guardToolHooksOf(
@@ -173,7 +173,7 @@ for (const provider of ["codex", "claude"] as const) {
         }
       );
       expect(resultsOf("gmail")).toContain(
-        "Life's send guard refused this (a send command)"
+        "Life's send guard refused this (his word from a shell)"
       );
       expect(resultsOf("connector")).toContain(
         "Life's send guard refused this (his connector's writes)"
@@ -266,7 +266,7 @@ for (const provider of ["codex", "claude", "pi"] as const) {
         env: {
           BUN_BE_BUN: "1",
           [AGENT_ACTS_ENV]: join(dir, `acts-reads-${provider}.jsonl`),
-          [SEND_FACTS_ENV]: JSON.stringify({ ownAddresses: [] }),
+          [SEND_FACTS_ENV]: JSON.stringify({}),
         },
         name: "reads",
         threadPrefix: READS_THREAD,
@@ -367,7 +367,7 @@ for (const provider of ["claude", "codex"] as const) {
         env: {
           BUN_BE_BUN: "1",
           [AGENT_ACTS_ENV]: join(dir, `acts-ask-${provider}.jsonl`),
-          [SEND_FACTS_ENV]: JSON.stringify({ ownAddresses: [] }),
+          [SEND_FACTS_ENV]: JSON.stringify({}),
         },
         name: "ask",
         threadPrefix: MAIN_THREAD,

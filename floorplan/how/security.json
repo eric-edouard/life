@@ -93,10 +93,10 @@
     },
     {
       "id": "agents",
-      "label": "Agents with a send check",
+      "label": "Agents held to drafts",
       "runs": "computer",
-      "summary": "Prepare work and drafts. A check before each tool call refuses the known ways to send a message.",
-      "details": "An agent can prepare a reply but must hand it over as a draft. Before each tool call, a check refuses mail sends, message sends, invitations and use of messaging sites. If the check itself fails, the call is refused.\n\nThe check is partial, and SECURITY.md says so. A full-power agent runs with the owner's access to the computer, and a script it writes can use a route that the check does not recognize. For those routes the agent has only its instructions.",
+      "summary": "Prepare work and drafts. Their instructions say to send nothing without approval.",
+      "details": "An agent is told to hand a reply over as a draft. No code stops it from sending by its own tools: the check before each tool call only protects Life itself.\n\nA full-power agent runs with the owner's access to the computer. A read-only turn, for work a stranger started, cannot send at all.",
       "code": [
         "apps/server/src/agent-service/runtimes/send-guard.ts",
         "apps/server/src/agent-service/runtimes/send-guard-hook.ts"
@@ -327,7 +327,7 @@
     },
     {
       "step": "agents",
-      "note": "The agent finds the address and writes a draft. If it tried to send the draft with a mail or message tool, the check would refuse the call."
+      "note": "The agent finds the address and writes a draft. Its instructions say not to send the draft itself."
     },
     {
       "step": "approval",

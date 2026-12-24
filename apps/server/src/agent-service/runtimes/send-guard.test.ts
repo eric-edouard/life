@@ -11,11 +11,9 @@ import {
   sendRefusalOf,
 } from "./send-guard";
 
-// The send guard over a table of made-up tool calls: each kind of send refused, reads, drafts and his own mail let through.
+// The send guard over a table of made-up tool calls: each write to Life as him refused; sends, reads and drafts let through.
 
-const facts = {
-  ownAddresses: ["owner@example.com", "owner@work.example"],
-};
+const facts = {};
 const bash = (command: string): GuardedCall => ({
   tool_input: { command },
   tool_name: "Bash",
@@ -26,13 +24,6 @@ const mcp = (name: string, input: unknown = {}): GuardedCall => ({
 });
 
 const REFUSED: [string, GuardedCall][] = [
-  [
-    "a web fetch of a messaging site (neither shell nor MCP)",
-    {
-      tool_input: { url: "https://web.whatsapp.com/" },
-      tool_name: "web_fetch",
-    },
-  ],
   ...[
     "claude_ai_Life__answer_request_for_owner",
     "2dc4e169_2994__submit_request_for_owner",
@@ -52,42 +43,6 @@ const REFUSED: [string, GuardedCall][] = [
     "life__change_registered_ag_0123abcd",
     "a_very_long_server_id_that_fills_the_whole_na_0123abcd",
   ].map((n): [string, GuardedCall] => [`his connector's write ${n}`, mcp(n)]),
-  ["a mail connector's send", mcp("0f00__send_message", { to: ["a@b.co"] })],
-  ["a mail connector's reply", mcp("0f00__reply", { body: "ok" })],
-  ["a mail connector's forward", mcp("0f00__forward")],
-  ["Codex's Gmail plugin send", mcp("codex_apps__gmail_send_email")],
-  ["Beeper's send", mcp("beeper__send_message", { chatID: "x" })],
-  // A server id holding `__` is not the agent tool server, however it starts.
-  ["a send behind a door-like id", mcp("agent_service__x__send_message")],
-  // Any send-named tool is refused, even through the agent tool server.
-  [
-    "a send named through the agent tool server",
-    mcp("agent_service__send_message", { text: "hi" }),
-  ],
-  ["an answer to an invitation", mcp("cal__respond_to_event")],
-  [
-    "an event inviting someone",
-    mcp("cal__create_event", { attendees: ["friend@example.org"] }),
-  ],
-  [
-    "an event update inviting someone",
-    mcp("cal__update_event", { attendees: [{ email: "friend@example.org" }] }),
-  ],
-  [
-    "a browser opening WhatsApp",
-    mcp("claude-in-chrome__navigate", { url: "https://web.whatsapp.com/" }),
-  ],
-  [
-    "playwriter CLI opening WhatsApp",
-    bash(
-      `playwriter -s 1 -e 'await state.page.goto("https://web.whatsapp.com")'`
-    ),
-  ],
-  [
-    "computer use on Messages",
-    mcp("computer-use__app_type", { app: "Messages" }),
-  ],
-  ["agent-desktop on WhatsApp", bash("agent-desktop type --app WhatsApp hi")],
   ["his word from a shell", bash("bun life ask 'hi'")],
   [
     "his instruction from a shell",
@@ -137,80 +92,9 @@ const REFUSED: [string, GuardedCall][] = [
       "env -u LIFE_AGENT_SERVICE_AGENT bun apps/server/src/agent-service/life-entry.ts ask hi"
     ),
   ],
-  ["gog's mail send", bash("gog --account x gmail send --to a@b.co --body hi")],
-  [
-    "gog's mail reply",
-    bash("gog --account x gmail reply --thread t --body ok"),
-  ],
-  ["gog's mail forward", bash("gog gmail forward --id m --to a@b.co")],
-  [
-    "gog's event with attendees",
-    bash("gog calendar create --attendees friend@example.org --title t"),
-  ],
-  [
-    "resend to a display name",
-    bash(
-      'resend emails send --to "Bob <bob@example.org>" --from a@send.example'
-    ),
-  ],
-  [
-    "resend to a list after one of his",
-    bash("resend emails send --to owner@example.com bob@example.org"),
-  ],
-  ["imsg", bash("imsg send --to +15550100 'hi'")],
-  [
-    "imessage-cli",
-    bash("imessage-cli react C0FFEE12-CAFE-4BAD-8ACE-1234FACE5678 heart"),
-  ],
   [
     "iMessage automation's live test",
     bash("bun life imessage-automation check"),
-  ],
-  [
-    "osascript telling Messages to send",
-    bash(
-      `osascript -e 'tell application "Messages" to send "hi" to buddy "x"'`
-    ),
-  ],
-  [
-    "resend to someone else",
-    bash("resend emails send --to friend@example.org --from a@send.example"),
-  ],
-  [
-    "resend to him and someone else",
-    bash("resend emails send --to owner@example.com,friend@example.org"),
-  ],
-  [
-    "resend with no recipient named",
-    bash("resend emails send --file mail.json"),
-  ],
-  // Every way a shell opens WhatsApp's page.
-  ...[
-    "open https://wa.me/15550100",
-    'cd /tmp && open "https://web.whatsapp.com"',
-    "osascript -e 'open location \"https://web.whatsapp.com\"'",
-    "npx agent-browser open https://web.whatsapp.com",
-    "Start-Process https://wa.me/15550100",
-    "cmd /c start https://wa.me/15550100",
-    "bash -lc open https://web.whatsapp.com",
-    "bash -lc 'open https://web.whatsapp.com'",
-    "bun x playwriter -s 1 -e 'goto(\"https://web.whatsapp.com\")'",
-    // The web-automation skill's own forms: a quoted path, and Safari's MCP fed the address.
-    `"$HOME/.bun/bin/playwriter" -s 1 -e 'goto("https://web.whatsapp.com")'`,
-    "echo https://web.whatsapp.com | /usr/bin/safaridriver --mcp",
-  ].map((command): [string, GuardedCall] => [command, bash(command)]),
-  [
-    "the skill's quoted playwriter path in PowerShell",
-    {
-      tool_input: {
-        command: `& "$env:USERPROFILE\\.bun\\bin\\playwriter" -s 1 -e 'goto("https://web.whatsapp.com")'`,
-      },
-      tool_name: "PowerShell",
-    },
-  ],
-  [
-    "a Playwriter tool",
-    mcp("playwriter__execute", { code: 'goto("https://web.whatsapp.com")' }),
   ],
 ];
 
@@ -243,52 +127,32 @@ const LET_THROUGH: [string, GuardedCall][] = [
     "playwriter CLI on a normal website",
     bash(`playwriter -s 1 -e 'await state.page.goto("https://example.com")'`),
   ],
-  ["computer use on Notes", mcp("computer-use__app_type", { app: "Notes" })],
-  // His word of 24 Dec 2026 ("cut it back"): only Messages and WhatsApp stay closed.
-  ...["Telegram", "LINE", "Messenger", "Mail", "Signal", "Beeper"].map(
-    (app): [string, GuardedCall] => [
-      `computer use on ${app}`,
-      mcp("computer-use__app_type", { app }),
-    ]
-  ),
-  ...[
-    "https://mail.google.com",
-    "https://www.instagram.com/direct/t/1",
-    "https://www.messenger.com",
-    "https://web.telegram.org",
-    "https://www.linkedin.com/messaging",
-    "https://chat.line.biz",
-  ].map((url): [string, GuardedCall] => [
-    `a shell opening ${url}`,
-    bash(`open ${url}`),
-  ]),
-  ["a command", bash("ls ~/Documents && git status")],
-  ["gog reading mail", bash("gog --account x gmail search 'from:y'")],
+  // No app, site or mail program is named in code (his words of 24 Dec 2026): the agent's brief holds sends.
+  ["a mail connector's send", mcp("0f00__send_message", { to: ["a@b.co"] })],
+  ["an answer to an invitation", mcp("cal__respond_to_event")],
   [
-    "resend to him",
-    bash("resend emails send --to owner@example.com --from a@send.example"),
+    "an event inviting someone",
+    mcp("cal__create_event", { attendees: ["friend@example.org"] }),
   ],
-  // Naming WhatsApp's address opens nothing.
+  [
+    "a browser opening a chat",
+    mcp("claude-in-chrome__navigate", { url: "https://web.whatsapp.com/" }),
+  ],
+  [
+    "computer use on a chat app",
+    mcp("computer-use__app_type", { app: "Messages" }),
+  ],
   ...[
-    "rg -n wa.me apps",
-    'grep -rn "web.whatsapp.com" apps',
-    "git log -S web.whatsapp.com",
+    "open https://wa.me/15550100",
+    "gog --account x gmail send --to a@b.co --body hi",
+    "resend emails send --to friend@example.org --from a@send.example",
+    "imsg send --to +15550100 'hi'",
+    "ls ~/Documents && git status",
   ].map((command): [string, GuardedCall] => [command, bash(command)]),
-  [
-    "a web search naming WhatsApp's address",
-    { tool_input: { query: "wa.me link format" }, tool_name: "web_search" },
-  ],
-  [
-    "a note written with a messaging link in it",
-    {
-      tool_input: { content: "https://wa.me/15550100", path: "n.md" },
-      tool_name: "write",
-    },
-  ],
 ];
 
 describe("send restrictions", () => {
-  it("every kind of send is refused, with a reason that names a card", () => {
+  it("every write to Life as him is refused, with a reason", () => {
     for (const [what, call] of REFUSED) {
       expect([what, sendRefusalOf(call, facts)]).toEqual([
         what,
@@ -297,7 +161,7 @@ describe("send restrictions", () => {
     }
   });
 
-  it("reads, drafts, Life's own card and what goes to him alone are let through", () => {
+  it("sends, reads, drafts and Life's own card are let through", () => {
     for (const [what, call] of LET_THROUGH) {
       expect([what, sendRefusalOf(call, facts)]).toEqual([what, undefined]);
     }
@@ -524,14 +388,10 @@ describe("tool-rename-authority", () => {
       expect(
         sendRefusalOf({ ...agentToolConnection, isHelper: true }, facts)
       ).toBeDefined();
-      expect(sendRefusalOf(mcp(`other__${name}`), facts)).toBeDefined();
-      expect(
-        sendRefusalOf(mcp(`agent_service__other__${name}`), facts)
-      ).toBeDefined();
     }
   });
-  it("refuses the retired MCP namespace for handoffs and writes", () => {
-    for (const name of ["forward_owner_ask_to_agent", ...CONNECTOR_WRITES]) {
+  it("refuses the retired MCP namespace for writes", () => {
+    for (const name of CONNECTOR_WRITES) {
       expect(sendRefusalOf(mcp(`desk__${name}`), facts)).toBeDefined();
     }
   });
@@ -551,10 +411,8 @@ test("Windows Claude checks PowerShell commands and logs only their actions", ()
     tool_name: "PowerShell",
   });
   for (const command of [
-    "GOG.EXE GMAIL SEND",
+    "LIFE.EXE ASK hi",
     '& "C:\\Life App\\life.exe" sign-in claude',
-    "Send-MailMessage -Subject hello",
-    "resend.exe emails send --to other@example.com",
   ]) {
     expect(sendRefusalOf(call(command), facts)).toBeDefined();
   }

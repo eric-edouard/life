@@ -1,13 +1,12 @@
 import { UNLINKED } from "../../core/agent-acts";
-import { FILE_TOOLS } from "../../core/agent-tool-wire";
 import { isOtherOpenRouterModel } from "../../core/model-selection";
-// The send guard: what an agent of his own Life may not send by itself (his word of 20 Nov 2026: "yes you can add it":
-// the tools that put words in front of another person in his name, outside a card, are refused; everything else keeps
-// full power). Pure: the rules over one tool call and the facts its row passes (`SendFacts`), and `agentActOf`, what a
+// The send guard: the few calls an agent of his own Life may not make, all of them Life's own doors (writing to Life as
+// him, T3's threads, the provider's pages). No app, site or mail program is named here: what goes out in his name is the
+// agent's judgment under its brief (his words of 24 Dec 2026: "We shouldn't have like provider specific messaging
+// provider specific instructions in the code. If you just want that, they can ask for it.").
+// Pure: the rules over one tool call and the facts its row passes (`SendFacts`), and `agentActOf`, what a
 // call does for the action log. Its hook (`send-guard-hook.ts`) runs as the embedded T3's tool hooks before every tool
 // call of every driver whatever its name, so a tool that comes later is guarded as it comes; nothing goes in his own config.
-// Partial on purpose (SECURITY.md): it reads a call's text, so any other app or site, a tab already open on WhatsApp, a script that
-// builds its address, `curl` to a service's API, or another program the agent starts get past it.
 import { changesOf } from "../../core/session-exchanges";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
 import { briefText } from "../../models/prompt-parts";
@@ -21,44 +20,14 @@ export interface GuardedCall {
   tool_name: string;
 }
 
-/** What the row knows at spawn and the hook can't read itself: his own addresses and name. */
+/** What the row knows at spawn and the hook can't read itself: his name. */
 export interface SendFacts {
-  ownAddresses: string[];
   owner?: string;
 }
 
 /** The environment variable that carries `SendFacts` to the guard outside the agent service's process (the hook). */
 export const SEND_FACTS_ENV = "LIFE_SEND_FACTS";
 
-/** WhatsApp's pages, never opened, and the two apps never driven (his word of 24 Dec 2026: "cut it back"). */
-export const MESSAGING_SITES = /\b(web\.whatsapp\.com|wa\.me)/i;
-/**
- * A tool that opens a page, and the words by which a shell command does. Anywhere in the command, so a quoted path or a
- * `bash -lc` wrapper counts; a search for the address alone passes.
- */
-const PAGE_TOOL = /browser|chrome|playwri|navigate|fetch|computer.?use/i;
-const PAGE_COMMAND =
-  /\b(open|start|explorer|osascript|safaridriver|playwriter|agent-browser|agent-desktop)\b/i;
-export const MESSAGING_APPS = /\b(Messages|WhatsApp)\b/;
-const COMPUTER_USE = /computer.?use/i;
-const AGENT_DESKTOP = /\bagent-desktop\b/;
-const SEND_TOOL = /(^|_)(send|reply|forward)(_|$)/i;
-const EVENT_TOOL = /(^|_)(create|update)_event$/;
-const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
-const SEND_COMMANDS = [
-  /\bsend-mailmessage\b/i,
-  /\bgog\b[^\n|;&]*\bgmail\b[^\n|;&]*\b(send|reply|reply-all|replyall|forward|fwd|post)\b/,
-  /\bgog\b[^\n|;&]*\bcalendar\b[^\n|;&]*--attendees?\b/,
-  /\bimsg\s+send\b/,
-  // Life's iMessage automation (`sources/imessage/imessage-app.ts`): every command of it acts in Messages in his name, and its
-  // live test sends into his own chat: his tap only.
-  /\bimessage-cli\b/,
-  /\bimessage-automation\s+check\b/,
-  /\bosascript\b.*application\s+\\?"(Messages|Mail)\\?".*\bsend\b/is,
-];
-const RESEND = /\bresend\b[^\n|;&]*\bsend\b/;
-/** resend's sender options, whose address is no recipient. */
-const SENDER = /--(from|reply-to)[=\s]+("[^"]*"|'[^']*'|\S+)/g;
 /** The `bun life` commands that write as him (`OWNER_WRITES`, `host/cli.ts`, read here), by the CLI's name or its entry file; dash tokens before the command or verb never bypass it. */
 const LIFE_OWNER_WRITE = new RegExp(
   `\\blife(-entry\\.ts)?(?:\\s+-\\S+)*\\s+(${Object.entries(OWNER_WRITES)
@@ -86,31 +55,13 @@ function isConnectorWrite(tool: string) {
   );
 }
 
-const CARD =
-  "Ask him with a card instead (`submit_request_for_owner` with the message as its draft): Life sends it on his yes.";
-
-/** A call's text: a shell call's command, nothing of a file tool's, else its whole input. */
-const textOf = (c: GuardedCall) => {
+/** A shell call's command, or nothing: the one text a rule reads. */
+const commandOf = (c: GuardedCall) => {
   const input = c.tool_input as { command?: unknown } | undefined;
-  if (FILE_TOOLS.includes(c.tool_name)) {
-    return "";
-  }
   return c.tool_name === "Bash" && typeof input?.command === "string"
     ? input.command
-    : JSON.stringify(c.tool_input ?? {});
+    : "";
 };
-
-/** Whether the call opens a page. */
-const isPageOpen = (c: GuardedCall, text: string) =>
-  c.tool_name === "Bash"
-    ? PAGE_COMMAND.test(text)
-    : PAGE_TOOL.test(c.tool_name);
-
-/** The addresses in `text` that are not his. */
-const othersIn = (text: string, own: string[]) =>
-  (text.match(EMAIL) ?? []).filter(
-    (a) => !own.some((o) => o.toLowerCase() === a.toLowerCase())
-  );
 
 /**
  * Life's embedded T3's own MCP servers, as every runtime names their tools (`mcp__t3-code__…`, `mcp__t3_code_direct__…`):
@@ -332,33 +283,6 @@ const SEND_RULES: {
       T3_OWN_TOOL.test(c.tool_name) ? t3RefusalOf(c, f) : undefined,
   },
   {
-    name: "WhatsApp on the web",
-    why: (c, text) =>
-      MESSAGING_SITES.test(text) && isPageOpen(c, text)
-        ? `Agents don't open WhatsApp on the web. ${CARD}`
-        : undefined,
-  },
-  {
-    name: "Messages or WhatsApp driven",
-    why: (c, text) =>
-      (COMPUTER_USE.test(c.tool_name) ||
-        (c.tool_name === "Bash" && AGENT_DESKTOP.test(text))) &&
-      MESSAGING_APPS.test(text)
-        ? `Agents don't drive Messages or WhatsApp. ${CARD}`
-        : undefined,
-  },
-  {
-    name: "a connector's send",
-    why: (c) => {
-      const tool = c.tool_name.split("__").at(-1) ?? "";
-      return c.tool_name.startsWith("mcp__") &&
-        c.tool_name !== `${AGENT_TOOL_PREFIX}forward_owner_ask_to_agent` &&
-        (SEND_TOOL.test(tool) || tool === "respond_to_event")
-        ? `Agents don't send, reply, forward or answer invitations. A draft is fine. ${CARD}`
-        : undefined;
-    },
-  },
-  {
     name: "his connector's writes",
     why: (c) => {
       const parts = c.tool_name.split("__");
@@ -376,43 +300,10 @@ const SEND_RULES: {
   {
     // The shell twins of `ask_life` and `apply_owner_instruction`: an agent never writes as him, whatever the environment it runs in.
     name: "his word from a shell",
-    why: (c, text) =>
-      c.tool_name === "Bash" && LIFE_OWNER_WRITE.test(text)
+    why: (_c, text) =>
+      LIFE_OWNER_WRITE.test(text)
         ? "Agents don't ask Life or change his instructions as him. Ask him through your registered agent tools (`submit_request_for_owner` there)."
         : undefined,
-  },
-  {
-    name: "an invitation to others",
-    why: (c, _text, f) =>
-      EVENT_TOOL.test(c.tool_name) &&
-      othersIn(
-        JSON.stringify(
-          (c.tool_input as { attendees?: unknown } | undefined)?.attendees ?? []
-        ),
-        f.ownAddresses
-      ).length > 0
-        ? `An event with attendees other than him invites them. ${CARD}`
-        : undefined,
-  },
-  {
-    name: "a send command",
-    why: (c, text) =>
-      c.tool_name === "Bash" && SEND_COMMANDS.some((r) => r.test(text))
-        ? `Agents don't send messages or mail. ${CARD}`
-        : undefined,
-  },
-  {
-    name: "resend to others",
-    why: (c, text, f) => {
-      if (c.tool_name !== "Bash" || !RESEND.test(text)) {
-        return undefined;
-      }
-      const named = text.replace(SENDER, "").match(EMAIL) ?? [];
-      return named.length > 0 &&
-        othersIn(named.join(" "), f.ownAddresses).length === 0
-        ? undefined
-        : `resend goes only to his own addresses (${f.ownAddresses.join(", ") || "none known"}), named with --to. ${CARD}`;
-    },
   },
 ];
 
@@ -425,11 +316,9 @@ export function sendRefusalOf(
   // life.exe like its bare command, including after the call operator.
   const powershell = c.tool_name.toLowerCase() === "powershell";
   const call = powershell ? { ...c, tool_name: "Bash" } : c;
-  const raw = textOf(call);
+  const raw = commandOf(call);
   const text = powershell
-    ? raw
-        .toLowerCase()
-        .replaceAll(/\b(life|gog|resend)(?:\.exe)?["']?(?=\s)/g, "$1")
+    ? raw.toLowerCase().replaceAll(/\b(life)(?:\.exe)?["']?(?=\s)/g, "$1")
     : raw;
   for (const rule of SEND_RULES) {
     const why =
