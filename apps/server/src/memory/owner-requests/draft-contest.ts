@@ -426,6 +426,12 @@ export function contestOfAskIn(
       `${merged.held.id} is past its deadline; ask a new card: it takes its place once he sees it.`
     );
   }
+  // Nor one that is partly his: a merge's card holds its agent's words, never his.
+  if (merged && isShapedByHim(merged.held)) {
+    throw notDone(
+      `he edited or changed ${merged.held.id}; keep it (\`keep\`) or let ${merged.waiting.id} wait.`
+    );
+  }
   // A redraft takes the place of the cards into its chat at once (his yes of 25 Nov 2026, question 10).
   const replacing = editReplacesOf(all, ask.changed, draft, by, isSending, now);
   if (replacing && !revised) {

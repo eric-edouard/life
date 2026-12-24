@@ -389,3 +389,18 @@ test("openCardsByChat keys each pending card with a chat draft by its channel an
     ["whatsapp 33600000001@s.whatsapp.net", ["dec_a", "dec_b"]],
   ]);
 });
+
+test("an agent's merge never withdraws a card he edited by hand: his words stay, and it may still keep it", async () => {
+  const held = await ask(HOLDER);
+  const waiting = await ask(ASKER);
+  await editDraftByHand(
+    held.id,
+    { bubbles: [{ i: 0, text: "My own words" }] },
+    later(MIN)
+  );
+  await expect(
+    ask(HOLDER, later(2 * MIN), { merges: waiting.id })
+  ).rejects.toThrow("keep");
+  expect(of(held.id, later(3 * MIN))).toMatchObject({ state: "open" });
+  expect(of(held.id, later(3 * MIN))?.draft?.text).toBe("My own words");
+});
