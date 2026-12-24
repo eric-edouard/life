@@ -295,8 +295,8 @@ private fun SharedWithGoogle(isPushed: Boolean) {
     val (gets, never) = DataRecipient.google(isPushed)
     Received(gets, never)
     Said(
-        if (isPushed) "To send nothing, turn off Life’s notifications in Android’s settings, and open or paste the pairing link instead of scanning it."
-        else "To send nothing, open or paste the pairing link instead of scanning it.",
+        if (isPushed) "To send nothing, turn off Life’s notifications in Android’s settings, open or paste the pairing link instead of scanning it, and leave location off for Life."
+        else "To send nothing, open or paste the pairing link instead of scanning it, and leave location off for Life.",
     )
 }
 

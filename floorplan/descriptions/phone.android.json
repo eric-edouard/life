@@ -524,6 +524,18 @@
       "name": "Android pendant step",
       "description": "Asks at setup which pendant the owner wears and pairs an Omi."
     },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/location/LocationRecorder.kt": {
+      "name": "Android location recorder",
+      "description": "Notes where the phone is every five minutes while sync runs, and sends it to the owner's computer."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/location/PlaceFix.kt": {
+      "name": "Android places waiting",
+      "description": "Keeps each place on the phone until the owner's computer has it."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/location/LocationStep.kt": {
+      "name": "Android location step",
+      "description": "Asks for location at setup, once a pendant is paired."
+    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/OmiPicker.kt": {
       "name": "Nearby Omi list",
       "description": "Finds the Omis nearby for the owner to pick one, or says Bluetooth is off."

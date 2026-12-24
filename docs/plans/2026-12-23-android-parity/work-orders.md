@@ -383,7 +383,8 @@ the cut never re-arms it. One wake makes one ask, however many times its audio a
 
 ### O1. Location
 #5130 is written: rebase, strict review, land. Place names stay blank: Google's lookup is not approved. Rows C151 C152.
-**Must hold:** asked in two steps, off at one tap, no fix kept once off.
+**Must hold:** asked in two steps; no place while the pendant is paused; turned off in the phone’s own location settings
+(on Android, sync off stops it too); on Android no fix kept once off.
 
 ### O2. Health
 **Waits for the owner's yes** to rename the stored `apple-health` label. Then the migration by the repo's own flow, with its backup, in its own PR, and Health Connect after it, read only. Rows C149 B29.

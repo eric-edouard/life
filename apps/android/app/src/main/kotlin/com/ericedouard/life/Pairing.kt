@@ -54,6 +54,9 @@ data class LifePairing(val origin: String, val code: String, val phoneProof: Str
 @Serializable
 data class Pairing(val server: String, val token: String, val macLink: MacLinkAddress? = null) {
     val host: String get() = addressWords(server, macLink)
+
+    /** Whether `other` leads to the same place: a new token there is no other computer. */
+    fun isSameComputer(other: Pairing) = server == other.server && macLink?.mac == other.macLink?.mac
 }
 
 /** An address as he reads it: its host. Over `macLink` that is the loopback the computer pipes to, which means nothing to

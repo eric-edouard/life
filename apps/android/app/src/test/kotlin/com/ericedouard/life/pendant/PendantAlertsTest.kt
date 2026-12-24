@@ -317,6 +317,19 @@ class PendantAlertsTest {
         }
     }
 
+    /** No place is taken while it does: what it last said outlives the link and the app, and goes with the pendant. */
+    @Test fun aPauseIsKnownUntilItRecordsAgain() {
+        assertFalse("an Omi never says", alerts.saysPaused)
+        alerts.recording(RecordingState.Paused, isHis = true, hasStopped = false)
+        alerts.recording(RecordingState.Unknown, isHis = false, hasStopped = false)
+        assertTrue(alerts().saysPaused)
+        alerts.recording(RecordingState.Recording, isHis = true, hasStopped = false)
+        assertFalse(alerts.saysPaused)
+        alerts.recording(RecordingState.Paused, isHis = false, hasStopped = false)
+        alerts.forget()
+        assertFalse(alerts.saysPaused)
+    }
+
     @Test fun oneThatStoppedByItselfIsStillMissed() = runBlocking {
         alerts.answered(0)
         alerts.recording(RecordingState.Recording, isHis = false, hasStopped = false)
