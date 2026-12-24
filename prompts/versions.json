@@ -103,13 +103,13 @@
   },
   "main-session-health.v3.md": {
     "receipt": "prompts/rechecks/main-session-health.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live claude/haiku, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
     "sha256": "7c3dd6dbe8f0b84366dc9c5b1de9703237105fada297f87f0bb7d4e8c244e3bc"
   },
-  "main-session-steer.v2.md": {
+  "main-session-steer.v3.md": {
     "receipt": "prompts/rechecks/main-session-steer.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
-    "sha256": "092938a48841e1fcab87c98e78fb919522dff2b1839ee5ee5104a057ee61300b"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 5/5 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
+    "sha256": "91618a46752dbb1b340489c5e75e8263ffccf3475bdfcd48eb2f4ebe00ab6232"
   },
   "main-session.v36.md": {
     "receipt": "prompts/rechecks/main-session.json",

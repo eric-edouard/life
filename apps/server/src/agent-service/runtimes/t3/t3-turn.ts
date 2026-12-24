@@ -629,6 +629,7 @@ export async function runT3Turn(
   /** True while `onStreamItem` is replaying a full snapshot (new followers pushed mid-loop will hear it too). */
   let isHearingSnapshot = false;
   const tasks = delegatedTasksOf({
+    ...(agent.turnId !== undefined ? { turnId: agent.turnId } : {}),
     changed: () => {
       if (!isHearingRoot) {
         endIfOwedNothing();

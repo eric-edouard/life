@@ -214,6 +214,36 @@ test("a recap gives no authority. A later request hands the grouped goal to the 
   }
 });
 
+test("a later inline answer leaves the first worker running and the first ask gets its result once", async () => {
+  const { t, worker } = opened();
+  const { db } = t.agentService;
+  await asked(
+    t,
+    BIKE_ASK,
+    handOn(t, { agent: worker, matter: BIKE, said: BIKE_ASK })
+  );
+  await tick(t);
+  const original = runningOn(t, worker);
+  expect(original).not.toBe("");
+  expect(undeliveredWork(db)).toHaveLength(1);
+  await asked(t, "What time is the train?", async () => "", "At noon.");
+  expect(runningOn(t, worker)).toBe(original);
+  expect(undeliveredWork(db)).toHaveLength(1);
+  const report = () =>
+    call(t, worker, "report_work_result", { text: "Spoke Shop opens Sunday." });
+  expect(await report()).toContain("in the conversation");
+  expect(undeliveredWork(db)).toHaveLength(0);
+  expect(await report()).toContain("Not done");
+  const entries = threadEntriesAskedIn(db, "", "9999");
+  const first = entries.find((e) => e.words === BIKE_ASK);
+  expect(
+    entries.filter((e) => e.follows === first?.id).map((e) => e.answer)
+  ).toEqual(["Spoke Shop opens Sunday."]);
+  expect(
+    entries.find((e) => e.words === "What time is the train?")?.answer
+  ).toBe("At noon.");
+});
+
 test("a handoff on an existing matter lands on its assignment, beside his other work on another matter, and each result goes to its own ask once", async () => {
   const { t, worker } = opened();
   // The tap already has its own assignment; the bike gets one on his handoff.

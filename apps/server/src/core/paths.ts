@@ -97,6 +97,8 @@ if (TEST) {
 const stateFile = (name: string): string => join(LIFE_STATE_DIR, name);
 const agentServicePath = (name: string): string =>
   join(LIFE_STATE_DIR, "agent-service", name);
+/** Rebuilt from active T3 tasks. No prompt or result text. */
+export const ACTIVE_HELPERS = agentServicePath("active-helpers.json");
 /** The agent service's store (`apps/server/src/agent-service/`): his registered agents, their waits, turns and queued events. Host reads it read-only. */
 export const AGENT_SERVICE_STORE = agentServicePath("agent-service.sqlite");
 /** The embedded T3 server's private base folder (`--base-dir`, `agent-service/runtimes/t3/t3-server.ts`): its settings, auth state, provider homes, journals and transient secrets. Never exported or restored. */

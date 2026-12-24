@@ -109,7 +109,7 @@ export function mainSessionToolsOf(
           .max(200)
           .optional()
           .describe(
-            "An open Matter's id when the ask is about it: the work goes to its assignment or a new one on it, never a second Matter"
+            "Open Matter with the same goal. Sharing a person or chat alone does not make it the same work."
           ),
         reports_to: z
           .string()
@@ -196,7 +196,7 @@ export function mainSessionToolsOf(
         "Hand the owner's ask (`said`, his exact words) to one active registered `agent` (`read_registered_agents`), a durable worker that keeps the work, waits for replies or events, and reports back. A message he asks for is yours to write (`submit_request_for_owner`). On an existing Matter pass `matter`; when his agent choices for its area or project (`agentService.scopes`, `read_settings`) name a program, hand it to an agent on that program, since one his scope leaves out is refused. A quick lookup needs no agent. `question` asks it about its work instead. Returns a receipt: `handed` is assigned, not done.",
         [
           "`kind`: research, lookup, booking, reply, redraft (his comment on its own draft; the receipt means no new card exists yet) or other; `question` asks the agent about its work, its answer back within `wait_seconds` (60 by default) or on his thread. With no active agent, ask `change_registered_agent` to start one on his word.",
-          "On an existing Matter pass its open `matter` id: the work joins it, never a second Matter. `to`: an open assignment from an earlier receipt or answered question, to add to that work (`read_matter` and `read_registered_agents` show no assignment ids). With Only what I ask for on, omit `to` for distinct new work. `reports_to`: when several assignments make one answer, the one this reports to (corrections too).",
+          "Pass `matter` to join its existing goal. Separate outcomes need independent work even in one chat. `to`: an open assignment from an earlier receipt or answered question, to add to that work (`read_matter` and `read_registered_agents` show no assignment ids). For independent work start a worker with `change_registered_agent` or, in Only what I ask for, omit `to`. `reports_to`: when several assignments make one answer, the one this reports to (corrections too).",
           "One forward per ask and destination: the same again returns the same receipt. The receipt says what happens `next` and where the `result` goes (his thread, with a push attempt): don't poll for it. When he asks how it is going, `read_assignment` or `read_matter` shows it. If nothing could take the work, tell him.",
           `An agent can wait for ${waits}, and follow up in Life while the host runs. Verify the wait in read_assignment. Assignment alone proves no schedule. Push depends on notifications and delivery.`,
           '"Remind me", at a time or when something happens, is yours: `change_reminder`, never an agent.',

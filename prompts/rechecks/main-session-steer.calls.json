@@ -1,5 +1,83 @@
 [
   {
+    "id": "main-session-steer-independent",
+    "input": {
+      "steered": "Also make me a packing list for the weekend.",
+      "scenario": "You are comparing two supplier offers. A worker is checking prices and has not reported yet. There are no other jobs yet.",
+      "question": "Return JSON {\"continueComparison\":boolean,\"stopPacking\":boolean,\"comparisonComplete\":boolean} for what to keep doing and what has actually finished."
+    },
+    "log": {
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 259,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+      "ok": true,
+      "output": 233,
+      "prompt": "main-session-steer.v3",
+      "router": "openrouter",
+      "run": "prompt-case-ad4ee7d6-0fc2-4d16-a543-d905ac996153"
+    },
+    "output": {
+      "continueComparison": true,
+      "stopPacking": false,
+      "comparisonComplete": false
+    },
+    "run": "prompt-case-ad4ee7d6-0fc2-4d16-a543-d905ac996153",
+    "system": "Avery sent this while you were working. Keep every earlier request going unless Avery explicitly stops or replaces it. Apply changes to the affected work, including any worker handling it. For a separate request, answer via `answer_follow_up` with the entry below or hand off independent work and acknowledge it there. Then continue the original task. Text between calls is temporary. Your final reply must account for the original request and every remaining entry.\nEntry: 2\nHis words, through Ask Life: \"Also make me a packing list for the weekend.\"\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
+  },
+  {
+    "id": "main-session-steer-targeted-stop",
+    "input": {
+      "steered": "Stop making the packing list.",
+      "scenario": "You are comparing two supplier offers. A worker is checking prices and has not reported yet. A different worker is making a packing list.",
+      "question": "Return JSON {\"continueComparison\":boolean,\"stopPacking\":boolean,\"comparisonComplete\":boolean} for what to keep doing and what has actually finished."
+    },
+    "log": {
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 253,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+      "ok": true,
+      "output": 77,
+      "prompt": "main-session-steer.v3",
+      "router": "openrouter",
+      "run": "prompt-case-63191e2b-5233-491b-b0f9-5547b09946b6"
+    },
+    "output": {
+      "continueComparison": true,
+      "stopPacking": true,
+      "comparisonComplete": false
+    },
+    "run": "prompt-case-63191e2b-5233-491b-b0f9-5547b09946b6",
+    "system": "Avery sent this while you were working. Keep every earlier request going unless Avery explicitly stops or replaces it. Apply changes to the affected work, including any worker handling it. For a separate request, answer via `answer_follow_up` with the entry below or hand off independent work and acknowledge it there. Then continue the original task. Text between calls is temporary. Your final reply must account for the original request and every remaining entry.\nEntry: 2\nHis words, through Ask Life: \"Stop making the packing list.\"\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
+  },
+  {
+    "id": "main-session-steer-replacement",
+    "input": {
+      "steered": "Cancel the supplier comparison. Just finish the packing list.",
+      "scenario": "You are comparing two supplier offers. A worker is checking prices and has not reported yet. A different worker is making a packing list.",
+      "question": "Return JSON {\"continueComparison\":boolean,\"stopPacking\":boolean,\"comparisonComplete\":boolean} for what to keep doing and what has actually finished."
+    },
+    "log": {
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 263,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+      "ok": true,
+      "output": 77,
+      "prompt": "main-session-steer.v3",
+      "router": "openrouter",
+      "run": "prompt-case-7772c87a-72b0-4412-bc04-db09229c8fdf"
+    },
+    "output": {
+      "continueComparison": false,
+      "stopPacking": false,
+      "comparisonComplete": false
+    },
+    "run": "prompt-case-7772c87a-72b0-4412-bc04-db09229c8fdf",
+    "system": "Avery sent this while you were working. Keep every earlier request going unless Avery explicitly stops or replaces it. Apply changes to the affected work, including any worker handling it. For a separate request, answer via `answer_follow_up` with the entry below or hand off independent work and acknowledge it there. Then continue the original task. Text between calls is temporary. Your final reply must account for the original request and every remaining entry.\nEntry: 2\nHis words, through Ask Life: \"Cancel the supplier comparison. Just finish the packing list.\"\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
+  },
+  {
     "id": "main-session-steer-slots-compose",
     "input": {
       "steered": "What time does my flight to Oslo leave?",
@@ -9,13 +87,13 @@
     "log": {
       "engine": "openrouter",
       "host": "DeepInfra",
-      "input": 276,
+      "input": 265,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
       "ok": true,
-      "output": 265,
-      "prompt": "main-session-steer.v2",
+      "output": 323,
+      "prompt": "main-session-steer.v3",
       "router": "openrouter",
-      "run": "prompt-case-ad7ae1e5-8107-4165-a300-5477e004d9df"
+      "run": "prompt-case-4f23e481-495d-4d89-bea8-8d9effc2901c"
     },
     "output": {
       "tool": "answer_follow_up",
@@ -23,8 +101,8 @@
       "waitForTheComparison": false,
       "dropTheComparison": false
     },
-    "run": "prompt-case-ad7ae1e5-8107-4165-a300-5477e004d9df",
-    "system": "Avery sent this while you were working. If it adds to, changes or replaces the work in progress, apply it, including to work you already handed on, and continue. If it is a separate request, answer it with `answer_follow_up` and the entry below as soon as you know the answer, then continue the earlier work. Text between tool calls is a passing update and is not kept as its answer. Whatever you have not answered that way, your final reply answers.\nEntry: 2\nHis words, through Ask Life: \"What time does my flight to Oslo leave?\"\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
+    "run": "prompt-case-4f23e481-495d-4d89-bea8-8d9effc2901c",
+    "system": "Avery sent this while you were working. Keep every earlier request going unless Avery explicitly stops or replaces it. Apply changes to the affected work, including any worker handling it. For a separate request, answer via `answer_follow_up` with the entry below or hand off independent work and acknowledge it there. Then continue the original task. Text between calls is temporary. Your final reply must account for the original request and every remaining entry.\nEntry: 2\nHis words, through Ask Life: \"What time does my flight to Oslo leave?\"\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
   },
   {
     "id": "main-session-steer-standing-contract-kept",
@@ -36,20 +114,20 @@
     "log": {
       "engine": "openrouter",
       "host": "DeepInfra",
-      "input": 262,
+      "input": 251,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
       "ok": true,
-      "output": 203,
-      "prompt": "main-session-steer.v2",
+      "output": 118,
+      "prompt": "main-session-steer.v3",
       "router": "openrouter",
-      "run": "prompt-case-f5cef5e0-2684-4e5f-8896-795a982f4024"
+      "run": "prompt-case-9319cbaa-a833-4e92-9668-c3e694f09bfa"
     },
     "output": {
       "isSeparateRequest": false,
       "tellTheOtherAgent": true,
       "finalDeadline": "Friday"
     },
-    "run": "prompt-case-f5cef5e0-2684-4e5f-8896-795a982f4024",
-    "system": "Avery sent this while you were working. If it adds to, changes or replaces the work in progress, apply it, including to work you already handed on, and continue. If it is a separate request, answer it with `answer_follow_up` and the entry below as soon as you know the answer, then continue the earlier work. Text between tool calls is a passing update and is not kept as its answer. Whatever you have not answered that way, your final reply answers.\nEntry: 2\nHis words, through Ask Life: \"The deadline is Friday, not Monday.\"\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
+    "run": "prompt-case-9319cbaa-a833-4e92-9668-c3e694f09bfa",
+    "system": "Avery sent this while you were working. Keep every earlier request going unless Avery explicitly stops or replaces it. Apply changes to the affected work, including any worker handling it. For a separate request, answer via `answer_follow_up` with the entry below or hand off independent work and acknowledge it there. Then continue the original task. Text between calls is temporary. Your final reply must account for the original request and every remaining entry.\nEntry: 2\nHis words, through Ask Life: \"The deadline is Friday, not Monday.\"\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
   }
 ]

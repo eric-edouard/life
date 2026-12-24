@@ -24,6 +24,7 @@ import { dayNow } from "../memory/time/zone-store";
 import { intakeIfOn, tickIfOn, tickOnWrites } from "./agent-service-cycle";
 import { startAgentToolServer } from "./agent-tool-port";
 import { reconcileAgentService } from "./agent-turns/recover-agent-turns";
+import { resetHelperActivity } from "./runtimes/t3/t3-helper-activity";
 import { T3_RUNTIMES } from "./runtimes/t3/t3-runtime";
 import type { AgentService } from "./store/agent-service-writes";
 import {
@@ -148,6 +149,7 @@ export async function openAgentService(): Promise<AgentService> {
     instances: T3_RUNTIMES,
     runtimes: {},
   };
+  resetHelperActivity();
   await reconcileAgentService(d);
   startAgentToolServer(d);
   return d;

@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 
+import { readActiveHelpers } from "../../agent-service-reads/active-helpers";
 import type { AgentChoices } from "../../agent-service-reads/agent-choices";
 import { readAgentChoices } from "../../agent-service-reads/agent-choices";
 import {
@@ -18,6 +19,7 @@ import {
   assignmentOf,
   readAgentServiceStore,
   runSelectionOf,
+  turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { quietLineOf } from "../../agent-service-reads/thread-reads";
 import { sliceWellFormedOf } from "../../core/clip-words";
@@ -147,12 +149,18 @@ function workOf(
 export function agentWorkOf(
   db: Database,
   now: number,
-  choices = readAgentChoices()
+  choices = readAgentChoices(),
+  includeReminders = false
 ): AgentWorkNow {
-  const workers = activeAgents(db).filter((a) => a.role === null);
+  const workers = activeAgents(db).filter(
+    (a) => a.role === null || (includeReminders && a.role === "reminders")
+  );
   const running = workers.flatMap((a) => {
     const t = latestTurnOfAgent(db, a.id);
-    return t && t.ended_at === null ? [workOf(db, a, t, now, choices)] : [];
+    if (!t || t.ended_at !== null) return [];
+    const work = workOf(db, a, t, now, choices);
+    if (a.role === "reminders") work.title = "Checking reminders";
+    return [work];
   });
   const since = new Date(now - FINISHED_FOR).toISOString();
   const finished = turnsEndedSince(db, since, FINISHED_MAX * 3).flatMap((t) => {
@@ -162,11 +170,49 @@ export function agentWorkOf(
   return { finished: finished.slice(0, FINISHED_MAX), running };
 }
 
+/** Local connector only. Live Activities keep their existing worker-only projection. */
+export function phoneAgentWorkOf(db: Database, now: number): AgentWorkNow {
+  const choices = readAgentChoices();
+  const work = agentWorkOf(db, now, choices, true);
+  for (const helper of readActiveHelpers()) {
+    const parent = turnOf(db, helper.parent);
+    if (!parent || parent.ended_at !== null) continue;
+    const instance = choices?.instances.find(
+      (i) => i.instanceId === helper.instance
+    );
+    work.running.push({
+      doing: null,
+      endedAt: null,
+      eta: null,
+      isSilent: false,
+      isStarting: helper.starting,
+      matter: null,
+      outcome: null,
+      runsOn: {
+        driver: instance?.driver ?? helper.driver,
+        label: instance?.label ?? helper.driver ?? "Agent",
+        model:
+          instance?.models.find((m) => m.id === helper.model)?.name ??
+          helper.model,
+      },
+      since: helper.since ?? parent.started_at,
+      steps: null,
+      title: "Subtask",
+      turn: helper.id,
+    });
+  }
+  work.running.sort((a, b) => Date.parse(a.since) - Date.parse(b.since));
+  return work;
+}
+
 /** The overview now; nothing while the agent service's store can't be read. */
 export const readAgentWork = (now = clock()): AgentWorkNow => {
-  const read = readAgentServiceStore((db) => agentWorkOf(db, now.getTime()), {
-    finished: [],
-    running: [],
-  });
+  const read = readAgentServiceStore(
+    (db) => phoneAgentWorkOf(db, now.getTime()),
+    {
+      finished: [],
+      running: [],
+    }
+  );
   return read.state === "ok" ? read.value : { finished: [], running: [] };
 };

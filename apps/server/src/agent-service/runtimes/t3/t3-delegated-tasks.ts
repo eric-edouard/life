@@ -1,5 +1,6 @@
 import type { Usage } from "../contract";
 import type { T3Client } from "./t3-client";
+import { helperActivityOf } from "./t3-helper-activity";
 import { runFollowerOf } from "./t3-run-events";
 import type { T3StreamItem } from "./t3-wire";
 import { T3Run, T3Subagent, t3RowsOf } from "./t3-wire";
@@ -38,10 +39,7 @@ const tasksIn = (threadId: string, item: T3StreamItem | { kind: "ended" }) => {
   if (item.kind === "event" && item.event.type === "subagent.updated") {
     rows.push(item.event.payload);
   }
-  return rows.filter(
-    (t): t is T3Subagent & { childThreadId: string } =>
-      t.childThreadId !== null && (t.threadId ?? threadId) === threadId
-  );
+  return rows.filter((t) => (t.threadId ?? threadId) === threadId);
 };
 
 /** The runs a stream item names. Pure. */
@@ -61,6 +59,7 @@ const runIdsIn = (item: T3StreamItem | { kind: "ended" }) => {
  * `toolStarted` at each child tool call.
  */
 export function delegatedTasksOf(o: {
+  turnId?: number;
   changed: () => void;
   client: Pick<T3Client, "follow">;
   heard: () => void;
@@ -73,11 +72,22 @@ export function delegatedTasksOf(o: {
     string,
     { row: T3Subagent; runs: Map<string, number>; unfollow: () => void }
   >();
+  const activity =
+    o.turnId === undefined ? undefined : helperActivityOf(o.turnId);
   let isClosed = false;
   const follow =
     (parent: string, isRun: (runId: string | null) => boolean) =>
     (item: T3StreamItem | { kind: "ended" }) => {
-      for (const task of tasksIn(parent, item)) {
+      const rows = tasksIn(parent, item);
+      if (rows.length || item.kind === "snapshot" || item.kind === "ended") {
+        activity?.update(
+          parent,
+          rows.filter((t) => isRun(t.runId)),
+          item.kind !== "event"
+        );
+      }
+      for (const task of rows) {
+        if (task.childThreadId === null) continue;
         const child = task.childThreadId;
         const known = tasks.get(child);
         if (known) {
@@ -126,6 +136,7 @@ export function delegatedTasksOf(o: {
   return {
     close() {
       isClosed = true;
+      activity?.close();
       for (const t of tasks.values()) {
         t.unfollow();
       }

@@ -78,7 +78,7 @@ const BRIEFS = new Set([
   "life-voice.v1",
   "move-lines.v1",
   "main-session-carried.v2",
-  "main-session-steer.v2",
+  "main-session-steer.v3",
   "main-session.v36",
   "reminder-judge.v1",
   "setup-interview.v3",
