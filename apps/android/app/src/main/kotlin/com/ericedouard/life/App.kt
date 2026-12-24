@@ -424,6 +424,7 @@ class App(application: Application) : AndroidViewModel(application) {
         hostUpdates.forget()
         look.forget()
         voice.forget()
+        store.playback.forget()
         sleptComputer.forget()
         store.pairedApps.forget()
         store.profileChanges.forget()

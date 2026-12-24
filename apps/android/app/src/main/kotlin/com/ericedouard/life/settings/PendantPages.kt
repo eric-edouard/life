@@ -33,7 +33,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -41,13 +40,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
-import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
-import com.ericedouard.life.voice.ClipPlayer
+import com.ericedouard.life.voice.ClipListenController
 import com.ericedouard.life.voice.OwnerVoiceStatus
 import com.ericedouard.life.voice.VoiceClip
 import kotlinx.coroutines.launch
@@ -307,44 +305,32 @@ internal fun VoiceRecognitionRows(app: App, view: SettingsView) {
     view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in view.listed }?.let { SpeechRow(app, it) }
 }
 
-/** Each clip to hear, then say whether it is him. What plays ends with the page. */
+/** Each clip to hear, then say whether it is him. What plays (or waits to start) ends with the page, a new tap, or an answer. */
 @Composable
 private fun Clips(app: App, clips: List<VoiceClip>) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val player = remember { ClipPlayer(context) }
-    DisposableEffect(player) { onDispose(player::stop) }
-    var loading by remember { mutableStateOf<String?>(null) }
-    var problem by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val player = app.store.playback
+    val controller = remember(player) { ClipListenController(player) }
 
-    fun listen(clip: VoiceClip) {
-        problem = null
-        if (player.playing == clip.id) return player.stop()
-        val server = app.store.ownerVoice() ?: return
-        loading = clip.id
-        scope.launch {
-            val why = try {
-                val sound = server.sound(clip)
-                // He tapped another meanwhile.
-                if (loading != clip.id || player.play(clip.id, sound)) null else "This phone can’t play it now."
-            } catch (e: LifeError) {
-                e.reason
-            }
-            if (loading != clip.id) return@launch
-            loading = null
-            problem = why?.let { clip.id to it }
-        }
+    DisposableEffect(controller, clips) {
+        onDispose { controller.cancelAll(clips.map { it.id }) }
     }
+
     for (clip in clips) {
         ClipRow(
-            clip, isPlaying = player.playing == clip.id, isLoading = loading == clip.id, isConfirming = app.voice.confirming == clip.id,
-            listen = { listen(clip) },
+            clip,
+            isPlaying = player.playingID == clip.id && player.isPlaying,
+            isLoading = controller.loading == clip.id,
+            isConfirming = app.voice.confirming == clip.id,
+            listen = {
+                val server = app.store.ownerVoice() ?: return@ClipRow
+                scope.launch { controller.toggle(clip.id) { server.sound(clip) } }
+            },
         ) { isHim ->
-            if (player.playing == clip.id) player.stop()
-            if (loading == clip.id) loading = null
+            controller.stopClip(clip.id)
             app.voice.answer(clip, isHim)
         }
-        problem?.takeIf { it.first == clip.id }?.let { Said(it.second, isProblem = true) }
+        controller.problem?.takeIf { it.first == clip.id }?.let { Said(it.second, isProblem = true) }
     }
 }
 

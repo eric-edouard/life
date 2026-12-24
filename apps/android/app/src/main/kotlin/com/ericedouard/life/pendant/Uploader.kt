@@ -9,7 +9,12 @@ import com.ericedouard.life.api.models.ButtonPressInput
 import com.ericedouard.life.api.models.PageBatch
 import com.ericedouard.life.api.models.PageBatchPagesInner
 import com.ericedouard.life.api.models.PageConflict as ServerConflict
+import com.ericedouard.life.voice.FileQuietRangeOutbox
+import com.ericedouard.life.voice.QuietRangeOutbox
+import com.ericedouard.life.voice.QuietRangeWriter
+import com.ericedouard.life.voice.QuietRangesAPI
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -35,9 +40,17 @@ class Uploader(
     /** What a Limitless page's upload needs of the phone (`LimitlessClock`). */
     private val clock: LimitlessClock,
     private val presses: Presses,
-    /** A fresh band for the pages from a 409 at the given page on, and its base (`PendantStore.rebandFrom`). */
+    /** Persisted quiet ranges flushed BEFORE any pendant audio page uploads (zero unmuted gap on crash). */
+    private val quietOutbox: QuietRangeOutbox? = null,
+    private val quietWriter: QuietRangeWriter? = null,
+    private val quietPairingId: String? = null,
+    private val nowMs: () -> Long = System::currentTimeMillis,
+    private val sessionId: String = FileQuietRangeOutbox.PROCESS_SESSION_ID,
+    /** A fresh band for the pages from a 409 at the given page on, and its base (`PendantStore.rebandFrom`). Kept last for trailing lambdas. */
     private val rebandFrom: (Long) -> Long,
 ) {
+    private val quietHttp = http
+    private val quietPairing = pairing
     private val api = DefaultApi(
         pairing.server.trimEnd('/'),
         // As long as its bytes keep going, an upload may last.
@@ -50,6 +63,19 @@ class Uploader(
         var uploaded = false
         var rebands = 0
         while (true) {
+            // Before ANY audio page uploads: flush finalized or crashed/abandoned quiet ranges and defer while live playback holds a reservation.
+            if (quietOutbox != null && quietPairingId != null) {
+                val now = nowMs()
+                val writer = quietWriter ?: QuietRangeWriter { id, span, _ ->
+                    QuietRangesAPI(quietPairing, quietHttp).putForOutbox(id, span)
+                }
+                if (!quietOutbox.flushDue(quietPairingId, now, sessionId, writer)) {
+                    throw IOException("Quiet range upload deferred")
+                }
+                if (quietOutbox.hasAnyReservation(quietPairingId)) {
+                    throw IOException("Quiet range still pending; audio upload deferred")
+                }
+            }
             // Before each file: one he made while a backlog goes doesn't wait for its end.
             for (press in presses.waiting) if (attempt { runInterruptible { if (send(press)) presses.remove(press) } }.isFailure) break
             val file = outbox.files().firstOrNull { !clock.holdsBack(it) } ?: return uploaded
