@@ -3,6 +3,7 @@ import type { Database } from "bun:sqlite";
 import { readAgentChoices } from "../../agent-service-reads/agent-choices";
 import {
   readAgentServiceStore,
+  readCursor,
   selectionOf,
 } from "../../agent-service-reads/agent-service-read";
 import { estimateOf } from "../../agent-service-reads/agent-service-turn-reads";
@@ -10,6 +11,7 @@ import { shownAskFilesOf } from "../../agent-service-reads/ask-files";
 import { openQuestionsOf } from "../../agent-service-reads/open-questions";
 import { readPromptSuggestion } from "../../agent-service-reads/prompt-suggestion-read";
 import {
+  discreetCursorOf,
   reminderById,
   reminderPushIdOf,
   reminderRingsByEntry,
@@ -471,7 +473,20 @@ function entryByPushIdOf(db: Database, pushId: string, now: Date) {
   const combined = [
     ...new Map([...shared, ...rows].map((r) => [r.id, r])).values(),
   ];
-  return { entries: shapeEntries(db, combined, now), matchedEntryId: id };
+  // The phone makes its Lock Screen notification of this read: the full words stay in the chat.
+  const isDiscreet = readCursor(db, discreetCursorOf(id)) !== null;
+  const entries = shapeEntries(db, combined, now).map((e) =>
+    isDiscreet && e.id === id
+      ? {
+          ...e,
+          answer: [e.reminder?.title, e.reminder?.line]
+            .flatMap((l) => l ?? [])
+            .join("\n\n"),
+          refs: "[]",
+        }
+      : e
+  );
+  return { entries, matchedEntryId: id };
 }
 
 /** The entries asked in [`from`, `to`) with their handed work (its kind, since when, whether it runs, its quiet line, its estimate and its assignment's matter), and whether any is older. */
@@ -1047,7 +1062,13 @@ export const threadEntriesHolding: DeletionThreadReads["holding"] = (holds) => {
     // A reminder goes with the ask that set it, and with any words it holds.
     ...reminders.flatMap((r): DeletionCopy[] =>
       holds(
-        [r.said, r.title, r.line ?? "", r.before ?? ""],
+        [
+          r.said,
+          r.title,
+          r.line ?? "",
+          r.before ?? "",
+          JSON.stringify(r.schedule),
+        ],
         [
           r.id,
           ...(r.asked_entry === null ? [] : [threadEntryRefOf(r.asked_entry)]),

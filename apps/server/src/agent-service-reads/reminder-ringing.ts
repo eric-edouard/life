@@ -20,7 +20,13 @@ import {
   reminderPushIdOf,
   zoneOfReminder,
 } from "./reminder-reads";
-import { nextRingOf, zonedAt } from "./reminder-schedule";
+import {
+  everyOf,
+  isJudgedSchedule,
+  isOnEvent,
+  nextRingOf,
+  zonedAt,
+} from "./reminder-schedule";
 
 // His iPhones ring reminders by themselves, so they ring with the computer off (docs/glossary.md, "ringing phone"). Life
 // works out each ring's moment here; each phone sets them as notifications and says which it holds; a ring a phone holds
@@ -117,7 +123,10 @@ export const isNeitherAllowed = (now = clock()) =>
 
 /** How the next ring of alarm reminder `r` stands with his iPhones: set only once a phone says it holds that ring. */
 export const alarmStandingOf = (r: Reminder) => {
-  if (r.schedule.every?.unit === "minute") {
+  if (isJudgedSchedule(r.schedule)) {
+    return "rings as a notification: an alarm needs its time set ahead on his iPhone";
+  }
+  if (everyOf(r.schedule)?.unit === "minute") {
     return "rings as a notification: an alarm can't repeat every minute";
   }
   if (isNeitherAllowed()) {
@@ -231,6 +240,9 @@ const isoOf = (z: Zoned) => z.toInstant().toString();
 
 /** Whether `r` is one time each day or every minute with nothing else to it: one repeating notification says all of it. */
 const repeatOf = (r: Reminder): PhoneRing["repeat"] => {
+  if (isOnEvent(r.schedule)) {
+    return undefined;
+  }
   const { between, days, every, monthDays, times, until } = r.schedule;
   const isPlain =
     every?.n === 1 &&
@@ -246,14 +258,15 @@ const repeatOf = (r: Reminder): PhoneRing["repeat"] => {
     : undefined;
 };
 
-/** The moments reminder `r` rings from `now` on, soonest first. */
+/** The moments reminder `r` rings from `now` on, soonest first: of a judged one (`isJudgedSchedule`), only a ring already told, again. */
 function ringsOf(r: Reminder, now: Date): PhoneRing[] {
   const zone = zoneOfReminder(r);
   const here = zonedAt(now, zone);
-  const { every } = r.schedule;
+  const every = everyOf(r.schedule);
   // Minutes and hours, and a moment he said as a duration, are instants; the rest are what the clock reads where he is.
   const isFloating =
     r.zone === null &&
+    !isOnEvent(r.schedule) &&
     !r.schedule.at.endsWith("Z") &&
     every?.unit !== "minute" &&
     every?.unit !== "hour";
@@ -273,7 +286,9 @@ function ringsOf(r: Reminder, now: Date): PhoneRing[] {
   });
   const isAhead = (z: Zoned) => z.epochMilliseconds > now.getTime();
   const ringAfter = (...after: Zoned[]) =>
-    nextRingOf(r.schedule, zone, ...after);
+    isJudgedSchedule(r.schedule)
+      ? undefined
+      : nextRingOf(r.schedule, zone, ...after);
   const out: PhoneRing[] = [];
   // A ring from `first`, then again as the record says: until it stops mattering or the next time takes its place.
   const chain = (first: Zoned, due: Zoned, isWall: boolean, till?: Zoned) => {

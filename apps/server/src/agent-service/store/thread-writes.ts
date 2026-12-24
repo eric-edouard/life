@@ -204,6 +204,17 @@ export const insertToldNowEntry = (
     ).lastInsertRowid
   );
 
+/** Inserts the one line that Life can't judge reminder `e.reminder` now (`tellUnchecked`): once a `key`. */
+export const insertReminderUncheckedEntry = (
+  db: Database,
+  e: { answer: string; at: string; key: string; reminder: string }
+) =>
+  runWrite(
+    db,
+    "insert or ignore into thread_entry (ask_key, asked_at, answer, refs, answered_at) values (?1, ?2, ?3, ?4, ?2)",
+    [e.key, e.at, e.answer, JSON.stringify([e.reminder])]
+  );
+
 /** Links `thread_entry` `entryId` to running turn `turnId`. */
 export const linkThreadEntryTurn = (
   db: Database,

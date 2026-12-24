@@ -75,13 +75,15 @@ export function addAssignment(
     matter: string | null;
     openedAt: string;
     openedBy: OpenedBy;
+    /** The reminder of his it judges. */
+    reminder?: string;
     said?: string | null;
     waitReason: string;
   }
 ) {
   runWrite(
     db,
-    "insert into assignment (id, agent_id, opened_at, opened_by, said, wait_until, wait_reason, matter_id) values (?1, ?2, ?3, ?4, ?5, ?3, ?7, ?6)",
+    "insert into assignment (id, agent_id, opened_at, opened_by, said, wait_until, wait_reason, matter_id, reminder_id) values (?1, ?2, ?3, ?4, ?5, ?3, ?7, ?6, ?8)",
     [
       s.id,
       s.agentId,
@@ -90,6 +92,7 @@ export function addAssignment(
       s.said ?? null,
       s.matter,
       s.waitReason,
+      s.reminder ?? null,
     ]
   );
   if (

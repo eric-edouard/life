@@ -848,8 +848,8 @@ private struct EntryView: View {
         // Read here, not by the thread: `live` changes only as an ask starts or ends, and a streamed word changes this
         // entry's own `LiveAnswer`, so it redraws this turn alone.
         let live = thread.live[entry.id]
-        // A ring he answered or stopped folds into its row, its words with it.
-        let isFolded = entry.reminder.map { [.done, .later, .stopped].contains($0.state) } == true
+        // A ring he answered or stopped, or one set again, folds into its row, its words with it.
+        let isFolded = entry.reminder.map { [.done, .later, .stopped, .set].contains($0.state) } == true
         let items = isFolded ? [] : answerItems(live: live)
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             if live == nil, let receipt = entry.memoryReceipt, !receipt.isEmpty {

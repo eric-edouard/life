@@ -1183,3 +1183,28 @@ it("a store already at 26 keeps its reminders and gets what Undo needs", () => {
     db.close();
   }
 });
+
+it("a store already at 28 keeps its assignments, which wait for no reminder", () => {
+  const { dir, path } = freshAt(28);
+  const seed = openWritable(path, WAIT_MS, { strict: true });
+  seed.run("drop index if exists assignment_reminder");
+  seed.run("alter table assignment drop column reminder_id");
+  seed.run(
+    "insert into agent (id, name, runtime, brief, folder, status, created_at) values ('agt_a1', 'Test', 'fake', '', 'x', 'active', 'x')"
+  );
+  seed.run(
+    "insert into assignment (id, agent_id, opened_at, opened_by, wait_until) values ('asg_a1', 'agt_a1', 'x', 'owner', 'x')"
+  );
+  seed.close();
+  runStoreSteps(path, dir);
+  runStoreSteps(path, dir);
+  const db = openAgentServiceStore(path);
+  try {
+    expect(storeVersionOf(db)).toBe(STORE_VERSION);
+    expect(db.query("select id, reminder_id from assignment").all()).toEqual([
+      { id: "asg_a1", reminder_id: null },
+    ]);
+  } finally {
+    db.close();
+  }
+});

@@ -362,7 +362,9 @@ export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
   const interrupted =
     entry === undefined ? [] : interruptedBefore(db, entry, ask.continues);
   const questions = openQuestionsOf(db);
-  const reminders = remindersTold(db, clock()).map(reminderLineOf);
+  const reminders = remindersTold(db, clock()).map((r) =>
+    reminderLineOf(db, r)
+  );
   const text = [
     ...(interrupted.length
       ? [

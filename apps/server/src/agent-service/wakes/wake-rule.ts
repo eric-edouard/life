@@ -93,7 +93,7 @@ export const AgentWaitAsk = AgentWait.extend({
 export type AgentWaitAsk = z.infer<typeof AgentWaitAsk>;
 
 /** An agent wait ends any time up to 365 days ahead (the owner's decision of 19 Dec 2026: no floor). */
-const WAIT_TO = 365 * DAY;
+export const WAIT_TO = 365 * DAY;
 /** The default wait, when a turn ends with neither `set_assignment_wake_conditions` nor `finish_assignment`. */
 const DEFAULT_WAIT = DAY;
 /** An event other than his answer wakes an agent once this has passed since its last turn, and a burst of events waits this long at most. */
@@ -416,6 +416,9 @@ const deadlineBoundaryOf = (
   s: AssignmentRow,
   activation?: string
 ): string | undefined => {
+  if (s.reminder_id !== null) {
+    return undefined;
+  }
   const since = ownerWorkSince();
   if (
     activation !== undefined &&

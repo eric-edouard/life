@@ -234,7 +234,9 @@ export const Settings = z
           })
           .strict()
           .optional(),
-        roleSelections: z.partialRecord(AgentRole, SettingSelection).optional(),
+        roleSelections: z
+          .partialRecord(AgentRole.extract(["main"]), SettingSelection)
+          .optional(),
         scopes: z
           .record(
             ScopeKey,
