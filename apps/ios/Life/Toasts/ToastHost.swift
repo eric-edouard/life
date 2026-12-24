@@ -1,11 +1,16 @@
 import LifeUI
 import SwiftUI
 
+extension EnvironmentValues {
+    /// True while a modal sheet covers `ToastHost` so covered notices do not start or continue expiry tasks.
+    @Entry var isToastHostCovered = false
+}
+
 /// Where every toast shows: floating at the top of the app, just under the header of the page in front, whatever its
 /// height (`toastsUnderHeader`; never over Back, a chat's name or a bar's buttons), newest first, each its own glass capsule. A pure overlay: it pushes no content and masks nothing, and a
 /// touch beside a toast reaches the page. `RootView` places it, alone; a sheet covers it.
 struct ToastHost: View {
-    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(\.isToastHostCovered) private var isCovered
     @Environment(Toasts.self) private var toasts
     /// Where the app's safe area begins, from the top of the screen.
     @State private var top: CGFloat = 0
@@ -19,7 +24,7 @@ struct ToastHost: View {
         GlassEffectContainer(spacing: Metrics.Spacing.s) {
             VStack(spacing: Metrics.Spacing.s) {
                 // A covered host must not start or continue a notice’s expiry task.
-                ForEach(door?.modals.isEmpty == false ? [] : toasts.stack.shown) { entry in
+                ForEach(isCovered ? [] : toasts.stack.shown) { entry in
                     ToastView(entry: entry).appears(AnyTransition(GlassTravel(edge: .top)))
                 }
             }

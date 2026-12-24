@@ -155,6 +155,7 @@ struct RootView: View {
                 // Every toast, over both tabs and every page pushed on them, floating at the top over whatever is there
                 // (the owner's rulings, 17 Dec 2026). Life out of reach is the first to post one.
                 .overlay(alignment: .top) { ToastHost() }
+                .environment(\.isToastHostCovered, !door.modals.isEmpty)
                 .connectionToast()
                 .spokenListeningToast()
                 .transition(.opacity)
