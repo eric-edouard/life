@@ -447,16 +447,18 @@ struct AddLanguageRoute: View {
 
     var body: some View {
         let existing = settings.value?.profile?.languages ?? []
-        LanguagePickerPage(existing: existing, failure: failure) { code in
-            guard !existing.contains(code) else {
-                dismiss()
-                return
-            }
-            failure = nil
-            Task {
-                let error = await life.changeDirectoryEntry(.languages(existing + [code]))
-                if let error { failure = error } else { dismiss() }
-            }
+        LanguagePickerPage(existing: existing, failure: failure) { addLanguage($0, existing: existing) }
+    }
+
+    private func addLanguage(_ code: String, existing: [String]) {
+        guard !existing.contains(code) else {
+            dismiss()
+            return
+        }
+        failure = nil
+        Task {
+            let error = await life.changeDirectoryEntry(.languages(existing + [code]))
+            if let error { failure = error } else { dismiss() }
         }
     }
 }

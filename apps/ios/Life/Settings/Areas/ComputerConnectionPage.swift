@@ -70,7 +70,7 @@ struct ComputerConnectionPage: View {
                             .frame(maxWidth: .infinity)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    Button(PhoneCopy.tryAgain) { Task { await retry() } }
+                    Button(PhoneCopy.tryAgain) { retryTapped() }
                         .buttonStyle(.pill(.filled, isBusy: isChecking))
                         .accessibilityIdentifier("connection.check")
                 }
@@ -105,6 +105,8 @@ struct ComputerConnectionPage: View {
         .notesOpening(.connection)
         .task { await life.refreshSettings() }
     }
+
+    private func retryTapped() { Task { await retry() } }
 
     private func lineStatus(title: String, health: LineHealth) -> some View {
         let detail: String =
