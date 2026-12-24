@@ -194,7 +194,11 @@ function windowsKernel() {
             times.subarray(2, 3),
             times.subarray(3, 4)
           ) === 0 ||
-          kernel32.K32GetProcessMemoryInfo(handle, memory, MEMORY_SIZE) === 0
+          kernel32.K32GetProcessMemoryInfo(
+            handle,
+            new Uint8Array(memory.buffer),
+            MEMORY_SIZE
+          ) === 0
         ) {
           return undefined;
         }
@@ -234,7 +238,8 @@ function windowsKernel() {
     memory.setUint32(0, 64, true);
     // `SYSTEM_POWER_STATUS`: AC line (0, 1, or 255 unknown), battery flag (128: none), percent (255 unknown).
     const power = new Uint8Array(12);
-    const hasMemory = kernel32.GlobalMemoryStatusEx(memory) !== 0;
+    const hasMemory =
+      kernel32.GlobalMemoryStatusEx(new Uint8Array(memory.buffer)) !== 0;
     const hasPower = kernel32.GetSystemPowerStatus(power) !== 0;
     return {
       memory: hasMemory ? memory : null,
