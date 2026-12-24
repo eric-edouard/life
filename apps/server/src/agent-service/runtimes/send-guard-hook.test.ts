@@ -41,7 +41,7 @@ const run = (call: Call | string, env: Record<string, string> = {}) =>
       [AGENT_ACTS_ENV]: acts,
       BUN_BE_BUN: "1",
       PATH: process.env.PATH ?? "",
-      [SEND_FACTS_ENV]: JSON.stringify({ ownAddresses: ["owner@example.com"] }),
+      [SEND_FACTS_ENV]: JSON.stringify({}),
       ...env,
     },
     stdin:
@@ -106,13 +106,11 @@ test("provider-publishing-refused: a provider's cloud agent, project, plugin or 
 });
 
 test("Codex's shell, as Bash with a string or an argv command: a send refused with its reason, a read let through", async () => {
-  const send = await run(
-    shell("Bash", { command: "gog gmail send --to someone@example.com" })
-  );
+  const send = await run(shell("Bash", { command: "gog life ask hi" }));
   expect(send.code).toBe(2);
-  expect(send.stderr).toContain("a send command");
+  expect(send.stderr).toContain("his word from a shell");
   const argvSend = await run(
-    shell("Bash", { command: ["bash", "-lc", "imsg send --to +15550100 hi"] })
+    shell("Bash", { command: ["bash", "-lc", "gog life ask hi"] })
   );
   expect(argvSend.code).toBe(2);
   expect((await run(shell("Bash", { command: "ls" }))).code).toBe(0);
@@ -125,17 +123,13 @@ test("every driver's shell is read as a shell by its tool name alone: a send thr
     "shell_command",
     "local_shell",
   ]) {
-    const send = await run(
-      shell(toolName, { cmd: "gog gmail send --to someone@example.com" })
-    );
+    const send = await run(shell(toolName, { cmd: "gog life ask hi" }));
     expect([toolName, send.code]).toEqual([toolName, 2]);
   }
 });
 
 test("Pi's lowercase bash, write and edit are guarded like Claude's", async () => {
-  const send = await run(
-    shell("bash", { command: "gog gmail send --to someone@example.com" })
-  );
+  const send = await run(shell("bash", { command: "gog life ask hi" }));
   expect(send.code).toBe(2);
   // A file tool's content is never read as a send: a draft mentioning a messaging site is fine.
   for (const toolName of ["write", "edit"]) {

@@ -185,7 +185,8 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   turn is the first card and its outcome, never a second send (`askCardInTurn`). An agent's card never overtakes one he
   asked for before its deadline (`hisOpenCardsOf`), unless he shaped it, and a Send withdraws only what it replaces: of two
   messages of his, asked for or shaped, neither (`isReplacedBySendOf`).
-- Agents hold no send tool, and the send guard refuses their own sends (`agent-service/runtimes/send-guard.ts`); the main
+- Life gives agents no send tool; their own tools are held to the card by instruction only (the send guard names no app or
+  site). The main
   session's `sendNow` (above) is Life's own answer of its card, not a send tool. A session in his own app
   sends only this way too: it asks the card as `owner` and answers it once he approved the exact text in that chat,
   never by typing in another app.

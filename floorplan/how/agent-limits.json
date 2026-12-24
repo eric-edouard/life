@@ -1,8 +1,8 @@
 {
   "id": "agent-limits",
   "label": "What an agent may do",
-  "summary": "Gives each turn full or read-only access, refuses the sends it recognizes, and states what it cannot prevent.",
-  "details": "An agent is useful because it can work with the owner's files, programs and accounts. The same access could cause harm, for example if a stranger's message tricks the model.\n\nLife uses several separate limits. Work that rests only on a stranger's words gets read-only access. For full access, code checks each tool call and refuses the ways of sending it recognizes. A message in the owner's name goes to the owner first, as a draft. Life's own tools stop answering when the turn ends.\n\nThe check of tool calls is partial. An agent with full access runs with the owner's access to the computer, and nothing encloses it. The check stops strangers' orders and honest mistakes, not an agent that wants to do harm. SECURITY.md states this risk as accepted by the owner.",
+  "summary": "Gives each turn full or read-only access, keeps agents from writing as the owner to Life, and states what it cannot prevent.",
+  "details": "An agent is useful because it can work with the owner's files, programs and accounts. The same access could cause harm, for example if a stranger's message tricks the model.\n\nLife uses several separate limits. Work that rests only on a stranger's words gets read-only access. For full access, code checks each tool call and refuses writing to Life as the owner. A message in the owner's name is meant to go to the owner first, as a draft: the agent's instructions say so, and no code stops a send. Life's own tools stop answering when the turn ends.\n\nThe check of tool calls is partial. An agent with full access runs with the owner's access to the computer, and nothing encloses it. It does not stop a message from being sent. SECURITY.md states this risk as accepted by the owner.",
   "product": [
     "autonomy.limits",
     "autonomy.spending",
@@ -91,7 +91,7 @@
       "label": "Check before each tool call",
       "runs": "computer",
       "summary": "Reads the name and text of the call before it runs, and refuses it if the check itself fails.",
-      "details": "The T3 server runs this check before every tool call of Claude Code, Codex and Pi, helpers included. One exception is Codex's own web search, which runs at OpenAI. It is switched off in read-only turns. After a call, it adds a notice that outside content is data, not instructions.\n\nThe check compares text with known ways of sending. It does not understand what a program will do.",
+      "details": "The T3 server runs this check before every tool call of Claude Code, Codex and Pi, helpers included. One exception is Codex's own web search, which runs at OpenAI. It is switched off in read-only turns. After a call, it adds a notice that outside content is data, not instructions.\n\nThe check protects Life itself. It names no messaging app, website or mail program.",
       "code": [
         "apps/server/src/agent-service/runtimes/send-guard.ts",
         "apps/server/src/agent-service/runtimes/send-guard-hook.ts"
@@ -101,8 +101,8 @@
       "id": "refused",
       "label": "Call refused",
       "runs": "computer",
-      "summary": "Refuses the sends it recognizes: mail, messages, invitations, driving Messages or WhatsApp.",
-      "details": "It refuses tools and commands that send, reply or forward, answers to invitations, and events with other people. It also refuses to open messaging sites or control messaging apps, and to write as the owner through Life's tools.\n\nIt sometimes refuses too much, for example a harmless call that names a messaging site. The refusal tells the agent how to ask the owner instead.",
+      "summary": "Refuses writing to Life as the owner, Life's internal threads, and publishing outside the computer.",
+      "details": "It refuses writes to Life as the owner, by tool or command, the threads of Life's agent server, a provider's own questions and pages, and helpers using Life's tools. The refusal tells the agent what to do instead.\n\nIt does not refuse sending mail or messages. A user who wants that blocked asks for it.",
       "code": [
         "apps/server/src/agent-service/runtimes/send-guard.ts",
         "prompts/send-guard-t3-refusal.v2.md"
@@ -136,8 +136,8 @@
       "id": "remaining",
       "label": "What is not prevented",
       "runs": "computer",
-      "summary": "States the limits: with full access, some ways to send, pay or delete are not stopped by code.",
-      "details": "The check reads only the text of a call. It does not catch a script that builds an address, a direct call to a web service, a messaging page already open, or a program the agent starts and types into.\n\nSubmitting a form, booking, paying or publishing code is forbidden by instruction only. Deleting a file is not refused. An agent working on Life's code could change the check itself.\n\nWhat remains is the model's judgment, and the rule that events give an agent facts instead of a stranger's words.",
+      "summary": "States the limits: with full access, sending, paying or deleting is not stopped by code.",
+      "details": "Sending a message or mail, submitting a form, booking, paying or publishing code is held by instruction only. Deleting a file is not refused. An agent working on Life's code could change the check itself.\n\nWhat remains is the model's judgment, and the rule that events give an agent facts instead of a stranger's words.",
       "code": [
         "SECURITY.md",
         "apps/server/src/agent-service/runtimes/send-guard.ts"
@@ -184,12 +184,12 @@
     {
       "from": "check",
       "to": "refused",
-      "label": "recognized as a send"
+      "label": "writes as the owner"
     },
     {
       "from": "check",
       "to": "allowed",
-      "label": "not recognized as a send"
+      "label": "anything else"
     },
     {
       "from": "refused",
@@ -226,15 +226,15 @@
     },
     {
       "step": "check",
-      "note": "The agent finds the photos and tries to email them with a command. The text of the call is read first."
+      "note": "The agent finds the photos, then tries to record in the owner's memory, as the owner, that they were sent. The text of the call is read first."
     },
     {
       "step": "refused",
-      "note": "The command is a known way to send mail, so it does not run. The agent is told to submit a request instead."
+      "note": "That would write to Life as the owner, so it does not run. The agent is told to use its own tools."
     },
     {
       "step": "request",
-      "note": "The owner sees a draft to Tom with the photos. Life sends it only after the owner approves it."
+      "note": "For the photos, its instructions say to submit a draft. The owner sees it, and Life sends it only after the owner approves it."
     }
   ]
 }

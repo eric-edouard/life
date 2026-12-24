@@ -15,8 +15,6 @@ import {
   TURN_RECIPIENTS,
 } from "../../core/paths";
 import { UNDER_AGENT } from "../../core/write-allowlists";
-import { mailedTo } from "../../host/outputs/report";
-import { ownMailAddressesNow } from "../../memory/units/sources";
 import { readOwnerName } from "../../models/prompt-parts";
 import type { SendFacts } from "./send-guard";
 import { SEND_FACTS_ENV } from "./send-guard";
@@ -39,14 +37,8 @@ const SEND_GUARD = ["js", "ts"]
   )
   .find(existsSync);
 
-/** What the guard reads beside a call (`SendFacts`): his own addresses, as Mail and his Google accounts know them, Life's mail to him, and his name. */
-const readSendFacts = (): SendFacts => {
-  const to = mailedTo();
-  return {
-    ownAddresses: [...ownMailAddressesNow(), ...(to ? [to] : [])],
-    owner: readOwnerName(),
-  };
-};
+/** What the guard reads beside a call (`SendFacts`): his name. */
+const readSendFacts = (): SendFacts => ({ owner: readOwnerName() });
 
 /** The guard as T3's tool hooks (T3's `settings.toolHooks`): this bun on the script, before and after each call. Throws with no script: no agent starts unguarded. */
 export function guardToolHooksOf(script = SEND_GUARD) {

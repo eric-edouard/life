@@ -149,13 +149,13 @@
     "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: the plain words for each finished step. The people pages he approved on 23 Dec 2026 (plan/2026-12-23-people-page-visuals.md; PRs #4957 and #5114) add the words for their two steps."
   },
   {
-    "after": [
+    "after": ["\"/[^\\\\s\\\"'<>@]+@[^\\\\s\\\"'<>@]+/gu\""],
+    "before": [
       "\"/[\\\\w.+-]+@[\\\\w-]+(\\\\.[\\\\w-]+)+/g\"",
-      "\"/[^\\\\s\\\"'<>@]+@[^\\\\s\\\"'<>@]+/gu\""
+      "\"/^[^@\\\\s]+@[^@\\\\s]+\\\\.[^@\\\\s]+$/\""
     ],
-    "before": ["\"/^[^@\\\\s]+@[^@\\\\s]+\\\\.[^@\\\\s]+$/\""],
     "key": "const:EMAIL",
-    "ruling": "round-1-unaudited: Wave 4 audit; PR #4737 (his yes of 22 Dec 2026, plan/2026-12-22-visual-settings.md, PR 2) adds a second constant of the same name, which masks addresses in T3's refusals."
+    "ruling": "round-1-unaudited: Wave 4 audit; PR #4737 (his yes of 22 Dec 2026, plan/2026-12-22-visual-settings.md, PR 2) adds a second constant of the same name, which masks addresses in T3's refusals. Owner, 24 Dec 2026: \"We shouldn't have like provider specific messaging provider specific instructions in the code. If you just want that, they can ask for it.\" The send guard's send rules are removed."
   },
   {
     "after": null,
@@ -799,15 +799,12 @@
     "ruling": "Owner direction 19 Dec 2026 (plan/2026-12-18-finish-t3.md, providers: \"Life must be blind to providers\"; T3 owns setup, sign-in and provider instances; \"intelligence parity with personal T3\", 18 Dec 2026): agents run on T3's own instances on native homes, so Life's Codex/Claude home builders and Pi extension were deleted, and the send guard runs as T3's toolHooks for every driver (patch 0004). The Pi extension bundle went with it. Owner, 23 Dec 2026 (\"custom plumbing allowed if strictly necessary\"): the tool shim is gone, unused since T3's gateway serves Life's tools (patch 0015)."
   },
   {
-    "after": [
-      "\"/\\\\b(?:\\\\d[ -]?){13,19}\\\\b/g\"",
-      "\"Ask him with a card instead (`submit_request_for_owner` with the message as its draft): Life sends it on his yes.\""
-    ],
+    "after": ["\"/\\\\b(?:\\\\d[ -]?){13,19}\\\\b/g\""],
     "before": [
       "\"Ask him with a card instead (`request_decision` with the message as its draft): Life sends it on his yes.\""
     ],
     "key": "const:CARD",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20) Owner, 24 Dec 2026: \"We shouldn't have like provider specific messaging provider specific instructions in the code. If you just want that, they can ask for it.\" The send guard's send rules are removed."
   },
   {
     "after": ["sha256:707341a853a68c85"],
@@ -2364,10 +2361,10 @@
     "ruling": "Owner direction 19 Dec 2026 (plan/2026-12-18-finish-t3.md, providers: \"Life must be blind to providers\"; T3 owns setup, sign-in and provider instances; \"intelligence parity with personal T3\", 18 Dec 2026): agents run on T3's own instances on native homes, so Life's Codex/Claude home builders and Pi extension were deleted, and the send guard runs as T3's toolHooks for every driver (patch 0004). Same rule (Bash, PowerShell, MCP results are outside content) now in `send-guard-hook.ts`'s `isOutsideResult`, on T3's neutral tool call."
   },
   {
-    "after": ["sha256:3eac3c64131dbd53"],
+    "after": null,
     "before": ["sha256:f0e9f881740bdcc9"],
     "key": "const:SEND_COMMANDS",
-    "ruling": "Owner request, 18 Dec 2026: support Windows as a first-class host (plan/2026-12-18-windows-t3-pilot.md, reviewed in #3564). Refuse direct sends through Send-MailMessage under the existing send guard."
+    "ruling": "Owner request, 18 Dec 2026: support Windows as a first-class host (plan/2026-12-18-windows-t3-pilot.md, reviewed in #3564). Refuse direct sends through Send-MailMessage under the existing send guard. Owner, 24 Dec 2026: \"We shouldn't have like provider specific messaging provider specific instructions in the code. If you just want that, they can ask for it.\" The send guard's send rules are removed."
   },
   {
     "after": ["[\"Bash\",\"bash\"]"],
@@ -3664,18 +3661,18 @@
     "ruling": "No owner ruling on this constant. #5166 removed it to fix a new private chat briefly showing apart from its person: a bridge's chats are now read again when its database changes, not kept for 60 s. The owner, 23 Dec 2026, told in chat that #5163 was unmerged because of that fault and that it was being fixed: \"No, just ship that. We're good to go. Let's go.\""
   },
   {
-    "after": ["\"/\\\\b(Messages|WhatsApp)\\\\b/\""],
+    "after": null,
     "before": [
       "\"/\\\\b(Messages|WhatsApp|Mail|Telegram|LINE|Beeper|Signal|Messenger)\\\\b/\""
     ],
     "key": "const:MESSAGING_APPS",
-    "ruling": "Owner, 24 Dec 2026, on the block of every messaging app and site, \"i never asked that agents are left out of any messageing app\", then \"cut it back\" to his yes of 20 Nov 2026: direct send tools, and driving Messages or WhatsApp."
+    "ruling": "Owner, 24 Dec 2026, on the send guard's app rules: \"We shouldn't have like provider specific messaging provider specific instructions in the code. If you just want that, they can ask for it.\" The send rules are removed."
   },
   {
-    "after": ["\"/\\\\b(web\\\\.whatsapp\\\\.com|wa\\\\.me)/i\""],
+    "after": null,
     "before": ["sha256:3ffeedbfa3322dc8"],
     "key": "const:MESSAGING_SITES",
-    "ruling": "Owner, 24 Dec 2026, on the block of every messaging app and site, \"i never asked that agents are left out of any messageing app\", then \"cut it back\" to his yes of 20 Nov 2026: direct send tools, and driving Messages or WhatsApp."
+    "ruling": "Owner, 24 Dec 2026, on the send guard's app rules: \"We shouldn't have like provider specific messaging provider specific instructions in the code. If you just want that, they can ask for it.\" The send rules are removed."
   },
   {
     "after": [
@@ -3698,10 +3695,10 @@
     "ruling": "No owner ruling on this constant. The owner, 23 Dec 2026, asked to investigate Life's CPU and memory use and its telemetry; #5217 found the sample's momentary `pcpu` overstated the watcher, so it reads `ps`'s CPU time (`m:ss.ss`) and takes what was spent since the last sample."
   },
   {
-    "after": ["sha256:812d07c030858b2d"],
+    "after": ["sha256:9ba20d549089aa7f"],
     "before": ["sha256:a9d2940c4aec06c0"],
-    "key": "prompt:prompts/agent-service-brief.v20.md",
-    "ruling": "Owner approved capability acquisition within existing authority and both playbook versions on 17 Dec 2026. Native agent baseline and prompt simplification approved 17 Dec 2026. Owner approved optional sign-in recovery within existing permissions and honoring refusals (17 Dec 2026), retaining the 15 Dec removal of hardcoded project plumbing. Owner approved prompt bumps for the embedded T3 cutover, dropping the frozen-copy reads part and the retired plugin manual-session tools clause (18 Dec 2026). Owner approved v10: a reset or code without the mailbox gets nothing, ask for the sign-in on a card (19 Dec 2026) Then the owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\"; v11 drops its Apify part. Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences. Then the owner's decision of 19 Dec 2026 in chat: \"Drop the forced closing card\": agents mark the steps their work completed done (`end_matter_steps`). Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Then the owner approved v15 (19 Dec 2026): the line that delegating to helpers within a turn is fine, cut by the slimming, comes back. Owner approved v16 on 20 Dec 2026 to expose transcript waits and their limits to workers. Owner approved v17 on 20 Dec 2026 to clarify host capabilities and forwarded quotes. Owner approved v18 on 21 Dec 2026 for a short worker subject without another model call. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): v19, what only he can do is prepared for him on one card. Owner, 24 Dec 2026, \"i never asked that agents are left out of any messageing app\", then \"cut it back\": v20 says the guard blocks only what it now blocks."
+    "key": "prompt:prompts/agent-service-brief.v21.md",
+    "ruling": "Owner approved capability acquisition within existing authority and both playbook versions on 17 Dec 2026. Native agent baseline and prompt simplification approved 17 Dec 2026. Owner approved optional sign-in recovery within existing permissions and honoring refusals (17 Dec 2026), retaining the 15 Dec removal of hardcoded project plumbing. Owner approved prompt bumps for the embedded T3 cutover, dropping the frozen-copy reads part and the retired plugin manual-session tools clause (18 Dec 2026). Owner approved v10: a reset or code without the mailbox gets nothing, ask for the sign-in on a card (19 Dec 2026) Then the owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\"; v11 drops its Apify part. Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences. Then the owner's decision of 19 Dec 2026 in chat: \"Drop the forced closing card\": agents mark the steps their work completed done (`end_matter_steps`). Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Then the owner approved v15 (19 Dec 2026): the line that delegating to helpers within a turn is fine, cut by the slimming, comes back. Owner approved v16 on 20 Dec 2026 to expose transcript waits and their limits to workers. Owner approved v17 on 20 Dec 2026 to clarify host capabilities and forwarded quotes. Owner approved v18 on 21 Dec 2026 for a short worker subject without another model call. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): v19, what only he can do is prepared for him on one card. Owner, 24 Dec 2026, \"i never asked that agents are left out of any messageing app\", then \"cut it back\": v20 says the guard blocks only what it now blocks. Then his word of the same day: \"We shouldn't have like provider specific messaging provider specific instructions in the code. If you just want that, they can ask for it.\": v21 drops the guard's Messages and WhatsApp clause."
   },
   {
     "after": null,
@@ -3716,5 +3713,43 @@
     "before": ["3"],
     "key": "const:STORE_VERSION",
     "ruling": "Owner ruling 22 Dec 2026 (plan/2026-12-22-continuous-updates-and-migrations.md), .claude/rules/memory.md category B: a derived store bumps its version and is rebuilt. #5252 bumped the voice store 3 to 4 to replay the feed with its new columns; 29 is the agent service store's own constant of the same name, stepped by #5247."
+  },
+  {
+    "after": null,
+    "before": ["\"/\\\\bagent-desktop\\\\b/\""],
+    "key": "const:AGENT_DESKTOP",
+    "ruling": "Owner, 24 Dec 2026: \"We shouldn't have like provider specific messaging provider specific instructions in the code. If you just want that, they can ask for it.\" The send guard's send rules are removed."
+  },
+  {
+    "after": null,
+    "before": ["\"/computer.?use/i\""],
+    "key": "const:COMPUTER_USE",
+    "ruling": "Owner, 24 Dec 2026: \"We shouldn't have like provider specific messaging provider specific instructions in the code. If you just want that, they can ask for it.\" The send guard's send rules are removed."
+  },
+  {
+    "after": null,
+    "before": ["\"/(^|_)(create|update)_event$/\""],
+    "key": "const:EVENT_TOOL",
+    "ruling": "Owner, 24 Dec 2026: \"We shouldn't have like provider specific messaging provider specific instructions in the code. If you just want that, they can ask for it.\" The send guard's send rules are removed."
+  },
+  {
+    "after": null,
+    "before": ["\"/\\\\bresend\\\\b[^\\\\n|;&]*\\\\bsend\\\\b/\""],
+    "key": "const:RESEND",
+    "ruling": "Owner, 24 Dec 2026: \"We shouldn't have like provider specific messaging provider specific instructions in the code. If you just want that, they can ask for it.\" The send guard's send rules are removed."
+  },
+  {
+    "after": null,
+    "before": [
+      "\"/--(from|reply-to)[=\\\\s]+(\\\"[^\\\"]*\\\"|'[^']*'|\\\\S+)/g\""
+    ],
+    "key": "const:SENDER",
+    "ruling": "Owner, 24 Dec 2026: \"We shouldn't have like provider specific messaging provider specific instructions in the code. If you just want that, they can ask for it.\" The send guard's send rules are removed."
+  },
+  {
+    "after": null,
+    "before": ["\"/(^|_)(send|reply|forward)(_|$)/i\""],
+    "key": "const:SEND_TOOL",
+    "ruling": "Owner, 24 Dec 2026: \"We shouldn't have like provider specific messaging provider specific instructions in the code. If you just want that, they can ask for it.\" The send guard's send rules are removed."
   }
 ]
