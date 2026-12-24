@@ -156,9 +156,10 @@ export const latestMessagesTextOf = (
     latest.more > 0
       ? `; ${latest.more} more${isDelta ? ` changed chat${latest.more === 1 ? "" : "s"}` : ""} not shown`
       : "";
-  const label = isDelta
-    ? `Latest chat messages since last told (data; one may be what this ask is about: judge whether it is, and if so say it briefly. The owner's standing instructions on this win. "…" marks cut text; a chat without words has not been screened yet; open the chat to read it${moreNote})`
-    : `Latest chat messages, up to ${LATEST_CHAT_MAX} chats, newest first (data; one may be what this ask is about: judge whether it is, and if so say it briefly. The owner's standing instructions on this win. "…" marks cut text; a chat without words has not been screened yet; open the chat to read it${moreNote})`;
+  const head = isDelta
+    ? "Latest chat messages since last told"
+    : `Latest chat messages, up to ${LATEST_CHAT_MAX} chats, newest first`;
+  const label = `${head} (data; one may be what this ask is about: judge whether it is, and if so say it briefly. The owner's standing instructions on this win. "…" marks cut text; a chat without words has not been screened yet; open the chat to read it${moreNote})`;
   if (latest.chats.length === 0) {
     return `${label}.\n\n`;
   }

@@ -653,10 +653,18 @@ test("agent-service-blocked-by-matter-rows: the agent service gets the running m
   expect((await req("/running-matters")).status).toBe(401);
   expect((await req("/owner-situation")).status).toBe(401);
   expect((await req("/latest-messages", { method: "POST" })).status).toBe(401);
+  const postedBodies: string[] = [];
   const gateway = Bun.serve({
-    fetch: async (r) =>
-      await req(new URL(r.url).pathname, {
-        body: r.method === "POST" ? await r.text() : undefined,
+    fetch: async (r) => {
+      const body = r.method === "POST" ? await r.text() : undefined;
+      if (
+        r.method === "POST" &&
+        new URL(r.url).pathname === "/latest-messages"
+      ) {
+        postedBodies.push(body ?? "");
+      }
+      return await req(new URL(r.url).pathname, {
+        body,
         headers: {
           authorization: r.headers.get("authorization") ?? "",
           ...(r.headers.has("content-type")
@@ -664,7 +672,8 @@ test("agent-service-blocked-by-matter-rows: the agent service gets the running m
             : {}),
         },
         method: r.method,
-      }),
+      });
+    },
     hostname: "127.0.0.1",
     port: 0,
   });
@@ -694,12 +703,24 @@ test("agent-service-blocked-by-matter-rows: the agent service gets the running m
     expect(
       await callOwnerSituation(new URL("/owner-situation", gateway.url).href)
     ).toEqual({ built: "", text: "" });
-    const latest = await callLatestMessages(
-      undefined,
-      new URL("/latest-messages", gateway.url).href
-    );
-    expect(latest.more).toBe(0);
-    expect(Array.isArray(latest.chats)).toBe(true);
+    const latestMod = await import("../messaging/latest-messages");
+    const latestSpy = spyOn(latestMod, "latestMessagesOf");
+    try {
+      const latest = await callLatestMessages(
+        { "chat:whatsapp|test": "m1" },
+        new URL("/latest-messages", gateway.url).href
+      );
+      expect(latest.more).toBe(0);
+      expect(Array.isArray(latest.chats)).toBe(true);
+      expect(postedBodies).toEqual([
+        JSON.stringify({ known: { "chat:whatsapp|test": "m1" } }),
+      ]);
+      expect(latestSpy).toHaveBeenCalledWith(expect.anything(), {
+        known: { "chat:whatsapp|test": "m1" },
+      });
+    } finally {
+      latestSpy.mockRestore();
+    }
   } finally {
     posted.mockRestore();
     await gateway.stop(true);

@@ -7,9 +7,12 @@ import type { ChatFilter, ChatMarks } from "../../records/chat-mark";
 import type { MessagingReads } from "../../sources/shared/chat-contract";
 import type { ChatMessage, NetworkMarks } from "../../wire/chat-message";
 import { NO_NETWORK_MARKS } from "../../wire/chat-message";
+import { filterDigestOf } from "./chat-filter-change";
+import { filteringOf } from "./chat-filters";
 import type { ChatEntry, ChatFoldNow } from "./chat-fold";
 import {
   LATEST_CHAT_MAX,
+  LATEST_NAME_MAX,
   LATEST_TEXT_MAX,
   latestMessagesOf,
 } from "./latest-messages";
@@ -49,8 +52,9 @@ interface Spec {
   chat: string;
   isGroup?: boolean;
   marks?: ChatMarks;
+  members?: string[];
   messages: ChatMessage[];
-  name?: string;
+  name?: string | null;
   network?: Partial<NetworkMarks>;
   partyKind?: "organization" | "person";
   person?: string;
@@ -64,8 +68,10 @@ function buildFold(
   specs: Spec[],
   options: {
     deletions?: Deletions;
+    fileTexts?: ReadonlyMap<string, { durationMs?: number; text?: string }>;
     filters?: ChatFilter[];
     onPage?: (chat: string) => void;
+    useRealFiltering?: boolean;
   } = {}
 ): ChatFoldNow {
   const entries = new Map<string, ChatEntry>();
@@ -101,8 +107,8 @@ function buildFold(
         isGroup: Boolean(s.isGroup),
         last: summaryLast,
         lastIncoming: null,
-        members: [`h_${s.chat}`],
-        name: s.name ?? s.chat,
+        members: s.members ?? [`h_${s.chat}`],
+        name: s.name === undefined ? s.chat : s.name,
         reactionsToHim: [],
       },
       through: {
@@ -153,19 +159,35 @@ function buildFold(
     ["imessage", imessageMessaging],
   ]);
 
+  const filtering =
+    options.useRealFiltering === true
+      ? {
+          ...filteringOf({
+            deletions,
+            entries: entries.values(),
+            filters,
+            marks,
+            messagingOf: (source) => messagingBySource.get(source),
+            now: NOW,
+            readings,
+          }),
+          readings,
+        }
+      : {
+          caught,
+          filters,
+          late: new Set<string>(),
+          readings,
+          toRead: new Map<string, number>(),
+          touched: new Set<string>(),
+        };
+
   return {
     cards: new Map(),
     deletions,
     entries,
-    fileTexts: () => new Map(),
-    filtering: {
-      caught,
-      filters,
-      late: new Set(),
-      readings,
-      toRead: new Map(),
-      touched: new Set(),
-    },
+    fileTexts: () => options.fileTexts ?? new Map(),
+    filtering,
     handlePictures: {},
     marks,
     messagingOf: (source) => messagingBySource.get(source),
@@ -219,7 +241,7 @@ const activeFilter: ChatFilter = {
 };
 
 const readOk: FilterReading = {
-  asked: { f1: "h" },
+  asked: { f1: filterDigestOf(activeFilter) },
   at: T(5),
   matches: [],
   through: { at: T(5), id: "m1" },
@@ -352,6 +374,279 @@ test("drops deleted and hidden messages, redacts a card number across the 120-ch
     expect(text.length).toBeLessThanOrEqual(LATEST_TEXT_MAX);
   }
   expect(out.seen["chat:whatsapp|all-hidden"]).toBe("msg:whatsapp|h1");
+});
+
+test("real filteringOf: reworded/swapped filter withholds; pinned, unarchived, filters-off show; purged reading withholds new msg; withheld token flips once screened", () => {
+  const f1V1: ChatFilter = { id: "f1", on: true, words: "ads" };
+  const f1V2: ChatFilter = { id: "f1", on: true, words: "ads and promos" };
+  const f2On: ChatFilter = { id: "f2", on: true, words: "spam links" };
+  const d1 = filterDigestOf(f1V1);
+  const specs: Spec[] = [
+    {
+      chat: "reworded-ad",
+      messages: [msg("a1", "Secret promo ad", 1)],
+      name: "PromoSender",
+      reading: {
+        asked: { f1: d1 },
+        at: T(5),
+        matches: [{ filter: "f1", why: "ad" }],
+        through: { at: T(5), id: "a1" },
+      },
+    },
+    {
+      chat: "pinned-group",
+      isGroup: true,
+      marks: { pinned: 1 },
+      messages: [msg("p1", "Family dinner tonight", 2)],
+      name: "Family",
+    },
+    {
+      chat: "unarchived-chat",
+      marks: { archived: false },
+      messages: [msg("u1", "Owner unarchived me", 3)],
+      name: "Unarchived",
+    },
+    {
+      chat: "purged-chat",
+      messages: [msg("pg1", "New message after purge", 4)],
+      name: "Purged",
+    },
+    {
+      chat: "screened-chat",
+      messages: [msg("ok1", "Clean note", 5)],
+      name: "Screened",
+      reading: {
+        asked: { f1: filterDigestOf(f1V2) },
+        at: T(6),
+        matches: [],
+        through: { at: T(6), id: "ok1" },
+      },
+    },
+  ];
+  // Reworded filter: reworded-ad's old digest no longer matches -> withheld!
+  // Pinned group and unarchived chat: not judged -> shown!
+  // Purged chat (no reading): withheld!
+  const reworded = latestMessagesOf(
+    buildFold(specs, { filters: [f1V2], useRealFiltering: true }),
+    { hidden: [], now: NOW }
+  );
+  expect(
+    reworded.chats.map((c) => [c.name, c.messages.map((m) => m.text)])
+  ).toEqual([
+    ["PromoSender", []],
+    ["Family", ["Family dinner tonight"]],
+    ["Unarchived", ["Owner unarchived me"]],
+    ["Purged", []],
+    ["Screened", ["Clean note"]],
+  ]);
+  expect(reworded.seen["chat:whatsapp|reworded-ad"]).toBe(
+    "withheld:msg:whatsapp|a1"
+  );
+  // Swapped filter: adding f2On withholds even previously screened chat until f2 runs.
+  const swapped = latestMessagesOf(
+    buildFold(specs, { filters: [f1V2, f2On], useRealFiltering: true }),
+    { hidden: [], now: NOW }
+  );
+  expect(swapped.chats.find((c) => c.name === "Screened")?.messages).toEqual(
+    []
+  );
+  // Filters off: everything shows.
+  const off = latestMessagesOf(
+    buildFold(specs, { filters: [], useRealFiltering: true }),
+    { hidden: [], now: NOW }
+  );
+  expect(off.chats.find((c) => c.name === "Purged")?.messages).toHaveLength(1);
+  // Same message id still withheld -> silent on second ask.
+  const stillWithheld = latestMessagesOf(
+    buildFold(specs, { filters: [f1V2], useRealFiltering: true }),
+    { hidden: [], known: reworded.seen, now: NOW }
+  );
+  expect(stillWithheld.chats.find((c) => c.name === "Purged")).toBeUndefined();
+  // Once purged-chat IS screened on the same message id, its words ARE told!
+  const nowScreened = specs.map((s) =>
+    s.chat === "purged-chat"
+      ? {
+          ...s,
+          reading: {
+            asked: { f1: filterDigestOf(f1V2) },
+            at: T(1),
+            matches: [],
+            through: { at: T(4), id: "pg1" },
+          },
+        }
+      : s
+  );
+  const revealed = latestMessagesOf(
+    buildFold(nowScreened, { filters: [f1V2], useRealFiltering: true }),
+    { hidden: [], known: reworded.seen, now: NOW }
+  );
+  expect(revealed.chats.map((c) => [c.name, c.messages[0]?.text])).toEqual([
+    ["Purged", "New message after purge"],
+  ]);
+  expect(revealed.seen["chat:whatsapp|purged-chat"]).toBe("msg:whatsapp|pg1");
+});
+
+test("3,000 chats: only those within 30 days enter seen, keeping known well under 256 KiB", () => {
+  const dayMin = 24 * 60;
+  const specs: Spec[] = Array.from({ length: 3000 }, (_, i) => ({
+    chat: `c${i}`,
+    messages: [msg(`m${i}`, "hi", i < 100 ? i + 1 : 31 * dayMin + i)],
+    name: `P${i}`,
+    partyKind: "person",
+    person: `person:p${i}`,
+  }));
+  const out = latestMessagesOf(buildFold(specs), { hidden: [], now: NOW });
+  expect(Object.keys(out.seen)).toHaveLength(100);
+  expect(Buffer.byteLength(JSON.stringify({ known: out.seen }))).toBeLessThan(
+    256 * 1024
+  );
+});
+
+test("redacts and cuts chat names and sender names (even when withheld), and caps unnamed group member handles", () => {
+  const card = "4111 2222 3333 4444";
+  const longName = `${"x".repeat(5200)} ${card}`;
+  const fold = buildFold(
+    [
+      {
+        chat: "withheld-long",
+        messages: [msg("w1", "Hidden words", 1)],
+        name: longName,
+      },
+      {
+        chat: "sender-long",
+        isGroup: true,
+        messages: [
+          msg("s1", "hello", 2, { senderName: `${"y".repeat(5200)} ${card}` }),
+        ],
+        name: `Group ${card}`,
+        partyKind: "person",
+        person: "person:g",
+        reading: readOk,
+      },
+      {
+        chat: "unnamed-group",
+        isGroup: true,
+        members: Array.from({ length: 20 }, (_, i) => `user${i}@example`),
+        messages: [msg("u1", "hi all", 3, { senderName: "TestOne" })],
+        name: null,
+        reading: readOk,
+      },
+    ],
+    { filters: [activeFilter] }
+  );
+  const out = latestMessagesOf(fold, { hidden: [], now: NOW });
+  const withheld = out.chats.find(
+    (c) => c.ref === "chat:whatsapp|withheld-long"
+  );
+  const sender = out.chats.find((c) => c.ref === "chat:whatsapp|sender-long");
+  const unnamed = out.chats.find(
+    (c) => c.ref === "chat:whatsapp|unnamed-group"
+  );
+  expect(withheld?.name.length).toBeLessThanOrEqual(LATEST_NAME_MAX);
+  expect(withheld?.name).not.toContain("4111");
+  expect(sender?.name).toContain("[number removed]");
+  expect(sender?.messages[0]?.who.length).toBeLessThanOrEqual(LATEST_NAME_MAX);
+  expect(sender?.messages[0]?.who).not.toContain("4111");
+  expect(unnamed?.name).toBe(
+    "user0@example, user1@example, user2@example, +17"
+  );
+});
+
+test("group sender named 'me' lacks fromMe; sender-deleted drops words; edited newest bumps seen; voice transcript respects cuts", () => {
+  const deletions: Deletions = {
+    cuts: new Map([
+      [messageRefOf("whatsapp", "v-cut"), [{ end: 2, start: 0 }]],
+    ]),
+    refs: new Set(),
+    words: [],
+  };
+  const fileTexts = new Map([
+    ["file:v1", { text: "Call me back at 4111 2222 3333 4444" }],
+    ["file:v2", { text: "Secret cut voice words" }],
+  ]);
+  const voiceFile = (ref: string) => ({
+    kind: "voice" as const,
+    mime: "audio/ogg",
+    present: true,
+    ref,
+  });
+  const baseFold = buildFold(
+    [
+      {
+        chat: "grp",
+        isGroup: true,
+        messages: [
+          msg("e1", "first version", 1, {
+            edited: { approximate: false, at: T(1), versions: 2 },
+            fromMe: false,
+            senderName: "me",
+          }),
+          msg("o1", "my real line", 2, { fromMe: true }),
+          msg("d1", "archived deleted words", 3, {
+            deleted: { at: T(2) },
+            senderName: "TestOne",
+          }),
+        ],
+        name: "Team",
+      },
+      {
+        chat: "voices",
+        messages: [
+          msg("v-ok", "", 4, {
+            files: [voiceFile("file:v1")],
+            kind: "voice",
+          }),
+          msg("v-cut", "", 5, {
+            files: [voiceFile("file:v2")],
+            kind: "voice",
+          }),
+        ],
+        name: "Voices",
+        partyKind: "person",
+        person: "person:v",
+      },
+    ],
+    { deletions, fileTexts }
+  );
+  const first = latestMessagesOf(baseFold, { hidden: [], now: NOW });
+  const grp = first.chats.find((c) => c.name === "Team");
+  expect(grp?.messages).toEqual([
+    expect.objectContaining({ deleted: true, text: "", who: "TestOne" }),
+    expect.objectContaining({ fromMe: true, text: "my real line", who: "me" }),
+    expect.objectContaining({ text: "first version", who: "me" }),
+  ]);
+  expect(grp?.messages[2]?.fromMe).toBeUndefined();
+  expect(JSON.stringify(first)).not.toContain("archived deleted words");
+
+  const voices = first.chats.find((c) => c.name === "Voices");
+  expect(voices?.messages[0]?.text).toBe("[voice]");
+  expect(voices?.messages[1]?.text).toContain("[number removed]");
+  expect(JSON.stringify(first)).not.toContain("Secret cut voice words");
+  expect(JSON.stringify(first)).not.toContain("4111");
+
+  // Editing the newest message bumps seen token (`:e2` -> `:e3`) so it is told again.
+  expect(first.seen["chat:whatsapp|grp"]).toBe("msg:whatsapp|e1:e2");
+  const edited = latestMessagesOf(
+    buildFold([
+      {
+        chat: "grp",
+        isGroup: true,
+        messages: [
+          msg("e1", "updated version", 1, {
+            edited: { approximate: false, at: T(0), versions: 3 },
+            fromMe: false,
+            senderName: "me",
+          }),
+        ],
+        name: "Team",
+      },
+    ]),
+    { hidden: [], known: first.seen, now: NOW }
+  );
+  expect(edited.chats.map((c) => c.messages[0]?.text)).toEqual([
+    "updated version",
+  ]);
+  expect(edited.seen["chat:whatsapp|grp"]).toBe("msg:whatsapp|e1:e3");
 });
 
 test("unjudged unknown sender shows no words while a filter is on; judged or filter-off shows words", () => {

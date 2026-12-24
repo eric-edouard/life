@@ -50,7 +50,7 @@ situation-page cut (decision 5) was dropped after evaluation, so this change no 
    yet, and open the chat to read it. The model decides what the lines mean: it may offer an act; doing it needs the
    owner's word.
 
-Limit: an ask added to a turn already running carries no digest, as today.
+Limit: an ask added to a turn already running carries no digest, as today; only chats active within `FILTERED_FOR` (30 days) are eligible so `known` stays bounded under the local body cap and old chats without app-side mute/archive marks stay out (a purged no-match reading stays withheld if a newer message arrives until screened again); edits to older messages inside a chat (not its newest `summary.last`) keep the chat's seen token unchanged.
 Not built: ranking, summaries, mail, a setting, deduplication against matters and cards (about 100 characters each).
 
 ## Checks

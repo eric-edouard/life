@@ -123,7 +123,6 @@ it("latest messages: told whole once, then delta, whole after compaction, and la
         app: "WhatsApp",
         isGroup: false,
         lastAt: "2026-10-12 18:30",
-        lastId: "m1",
         messages: [
           { at: "2026-10-12 18:30", text: "See you soon", who: "Sam" },
         ],
@@ -136,37 +135,68 @@ it("latest messages: told whole once, then delta, whole after compaction, and la
     more: 0,
     seen: { "chat:whatsapp|sam": "m1" },
   };
-  const first = await told(null, [], { latest: sample });
-  expect(first).toContain("Latest chat messages, up to 10 chats");
-  expect(first).toContain("judge whether it is, and if so say it briefly");
-  expect(first).toContain("standing instructions on this win");
-  expect(first).toContain("See you soon");
-  expect(await told("s1", [], { latest: EMPTY_LATEST })).toBe("");
-  // Failed read: omitted, next ask still receives known map and succeeds.
-  const failed = await mainSessionDigest(
-    {
-      db: t.agentService.db,
-      latestMessages: () => Promise.reject(new Error("boom")),
-      ownerSituation: () => Promise.resolve({ built: "", text: "" }),
-      runningMatters: () => Promise.resolve({ matters: [] }),
-    },
-    "s1"
-  );
+  const seenKnown: (Readonly<Record<string, string>> | undefined)[] = [];
+  const call = (
+    session: string | null,
+    fn: (known?: Readonly<Record<string, string>>) => Promise<LatestMessages>,
+    ref = session ?? "s1"
+  ) =>
+    mainSessionDigest(
+      {
+        db: t.agentService.db,
+        latestMessages: (k) => {
+          seenKnown.push(k);
+          return fn(k);
+        },
+        ownerSituation: () => Promise.resolve({ built: "", text: "" }),
+        runningMatters: () => Promise.resolve({ matters: [] }),
+      },
+      session
+    ).then(async (digest) => {
+      void digest.follow({
+        begun: Promise.resolve(),
+        ended: Promise.resolve(ENDED),
+        ref,
+      });
+      await Bun.sleep(0);
+      return digest;
+    });
+  const first = await call(null, () => Promise.resolve(sample));
+  expect(first.text).toContain("Latest chat messages, up to 10 chats");
+  expect(first.text).toContain("judge whether it is, and if so say it briefly");
+  expect(first.text).toContain("standing instructions on this win");
+  expect(first.text).toContain("See you soon");
+  expect(seenKnown[0]).toBeUndefined();
+  expect((await call("s1", () => Promise.resolve(EMPTY_LATEST))).text).toBe("");
+  expect(seenKnown[1]).toEqual({ "chat:whatsapp|sam": "m1" });
+  // Failed read: omitted, and the next ask still receives the prior known map.
+  const failed = await call("s1", () => Promise.reject(new Error("boom")));
   expect(failed.text).toBe("");
+  expect(seenKnown[2]).toEqual({});
   const [firstChat] = sample.chats;
   if (!firstChat) {
     throw new Error("missing sample chat");
   }
-  const delta = await told("s1", [], {
-    latest: {
+  const delta = await call("s1", () =>
+    Promise.resolve({
       ...sample,
-      chats: [{ ...firstChat, lastId: "m2" }],
+      chats: [firstChat],
       more: 2,
       seen: { "chat:whatsapp|sam": "m2" },
-    },
-  });
-  expect(delta).toContain("Latest chat messages since last told");
-  expect(delta).toContain("2 more changed chats not shown");
+    })
+  );
+  expect(seenKnown[3]).toEqual({});
+  expect(delta.text).toContain("Latest chat messages since last told");
+  expect(delta.text).toContain("2 more changed chats not shown");
+  // Now restore m1 in known, fail once, and verify m1 stays preserved.
+  await call("s1", () =>
+    Promise.resolve({ ...EMPTY_LATEST, seen: { "chat:whatsapp|sam": "m1" } })
+  );
+  expect((await call("s1", () => Promise.reject(new Error("boom")))).text).toBe(
+    ""
+  );
+  await call("s1", () => Promise.resolve(EMPTY_LATEST));
+  expect(seenKnown.at(-1)).toEqual({ "chat:whatsapp|sam": "m1" });
   // Compaction resets: next ask is whole again.
   await told("s1", [], { isCompacted: true, latest: EMPTY_LATEST });
   expect(await told("s1", [], { latest: sample })).toContain(
@@ -180,6 +210,7 @@ it("his situation goes with the ask when the matters hang, and the matters when 
   const page = await mainSessionDigest(
     {
       db,
+      latestMessages: () => Promise.resolve(EMPTY_LATEST),
       ownerSituation: () => Promise.resolve({ built: "", text: "In Lyon." }),
       runningMatters: hangs,
     },
@@ -189,6 +220,7 @@ it("his situation goes with the ask when the matters hang, and the matters when 
   const rows = await mainSessionDigest(
     {
       db,
+      latestMessages: () => Promise.resolve(EMPTY_LATEST),
       ownerSituation: hangs,
       runningMatters: () => Promise.resolve({ matters: [row("a")] }),
     },
@@ -206,6 +238,7 @@ it("a read that fails or hangs leaves his ask alone, and the next one is still r
     const { text } = await mainSessionDigest(
       {
         db: t.agentService.db,
+        latestMessages: () => Promise.resolve(EMPTY_LATEST),
         ownerSituation: runningMatters,
         runningMatters,
       },

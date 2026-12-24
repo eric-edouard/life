@@ -46,6 +46,7 @@ import type {
   EventFilter,
   QuietLine,
 } from "../../records/registered-agent";
+import type { LatestMessages } from "../../wire/latest-messages-wire";
 import type { Runtime } from "../runtimes/contract";
 
 // The agent service's writes to its store (schema: `agent-service-reads/agent-service-schema.ts`), and its one opener: only the store writes it.
@@ -72,21 +73,9 @@ export interface AgentService {
   /** His situation the main session is told of; none given: the gateway's (`callOwnerSituation`). */
   ownerSituation?: () => Promise<{ built: string; text: string }>;
   /** His latest chat messages the main session is told of; none given: the gateway's (`callLatestMessages`). */
-  latestMessages?: (known?: Readonly<Record<string, string>>) => Promise<{
-    chats: {
-      app: string;
-      isGroup: boolean;
-      lastAt: string;
-      lastId: string;
-      messages: { at: string; text: string; who: string }[];
-      name: string;
-      ref: string;
-      unread: number;
-      who: "person" | "organization" | "unknown";
-    }[];
-    more: number;
-    seen: Record<string, string>;
-  }>;
+  latestMessages?: (
+    known?: Readonly<Record<string, string>>
+  ) => Promise<LatestMessages>;
   /** Runtimes by instance id that answer before `instances` (a test's fakes). */
   runtimes: Record<string, Runtime>;
   sources?: ListenedSource[];
