@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 
-import { DAY, HOUR, minutes } from "../../core/clock";
+import { DAY, HOUR, iso, MIN, minutes } from "../../core/clock";
 import { openReadOnly } from "../../core/sqlite";
 import type { SourceEvent } from "../../records/source";
 import { voiceServerMissing } from "../../voice-server/voice-server-call";
@@ -18,18 +18,15 @@ import {
 const whole = (n: number) => Math.round(n).toLocaleString("en-US");
 type Sleep = Extract<Measurement, { kind: "sleep" }>;
 
-/** The union of intervals, so two devices never count the same time twice. */
-function durationOf(segments: Sleep[]) {
-  let end = Number.NEGATIVE_INFINITY;
-  let ms = 0;
-  for (const s of segments.toSorted(
-    (a, b) => Date.parse(a.startAt) - Date.parse(b.startAt)
-  )) {
-    const until = Date.parse(s.endAt);
-    ms += Math.max(0, until - Math.max(end, Date.parse(s.startAt)));
-    end = Math.max(end, until);
-  }
-  return ms;
+const STAGES = [
+  ["deep", "deep"],
+  ["rem", "REM"],
+  ["core", "core"],
+] as const;
+type SpecificStage = (typeof STAGES)[number][0];
+
+function isSpecificStage(stage: Sleep["stage"]): stage is SpecificStage {
+  return stage === "deep" || stage === "rem" || stage === "core";
 }
 
 const eventOf = (
@@ -64,39 +61,105 @@ export function nightsOf(segments: Sleep[]): SourceEvent[] {
     end = Math.max(end, Date.parse(s.endAt));
   }
   return groups.flatMap((group) => {
-    const asleep = group.filter(
-      (s) => s.stage !== "in_bed" && s.stage !== "awake"
-    );
-    const [first] = asleep;
-    if (!first) {
+    const spans = group
+      .filter((s) => s.stage !== "in_bed")
+      .map((s) => ({
+        end: Date.parse(s.endAt),
+        id: s.id,
+        stage: s.stage,
+        start: Date.parse(s.startAt),
+      }))
+      .filter((s) => s.end > s.start);
+    if (spans.length === 0) {
       return [];
     }
-    const until = asleep.reduce(
-      (latest, s) =>
-        Date.parse(s.endAt) > Date.parse(latest) ? s.endAt : latest,
-      first.endAt
-    );
-    // A broad sleep sample can span a more precise awake interval from another device.
-    const wakes = group.filter((s) => s.stage === "awake");
-    const awake = durationOf(wakes);
-    const sleepingMs = (parts: Sleep[]) =>
-      durationOf([...parts, ...wakes]) - awake;
-    const asleepMs = sleepingMs(asleep);
-    if (!asleepMs) {
+    const points = [
+      ...new Set(spans.flatMap((s) => [s.start, s.end])),
+    ].toSorted((a, b) => a - b);
+
+    let firstId: string | undefined;
+    let actualStart = Number.POSITIVE_INFINITY;
+    let actualEnd = Number.NEGATIVE_INFINITY;
+    let asleepMs = 0;
+    let unstagedMs = 0;
+    const stageMs: Record<SpecificStage, number> = {
+      core: 0,
+      deep: 0,
+      rem: 0,
+    };
+    const awakeSpans: [number, number][] = [];
+
+    for (let i = 0; i < points.length - 1; i++) {
+      const a = points[i];
+      const b = points[i + 1];
+      if (a === undefined || b === undefined || b <= a) {
+        continue;
+      }
+      const dt = b - a;
+      let isAwake = false;
+      let hasAsleep = false;
+      let sliceFirstId: string | undefined;
+      let stage: SpecificStage | "conflict" | undefined;
+      for (const s of spans) {
+        if (s.start > a || s.end < b) {
+          continue;
+        }
+        if (s.stage === "awake") {
+          isAwake = true;
+          break;
+        }
+        hasAsleep = true;
+        sliceFirstId ??= s.id;
+        if (isSpecificStage(s.stage)) {
+          stage =
+            stage === undefined || stage === s.stage ? s.stage : "conflict";
+        }
+      }
+      if (isAwake) {
+        // A broad sleep sample can span a more precise awake interval from another device.
+        awakeSpans.push([a, b]);
+        continue;
+      }
+      if (!hasAsleep) {
+        continue;
+      }
+      firstId ??= sliceFirstId;
+      actualStart = Math.min(actualStart, a);
+      actualEnd = Math.max(actualEnd, b);
+      asleepMs += dt;
+      if (stage === undefined || stage === "conflict") {
+        unstagedMs += dt;
+      } else {
+        stageMs[stage] += dt;
+      }
+    }
+
+    if (!asleepMs || firstId === undefined) {
       return [];
     }
-    const stages = (["deep", "rem", "core"] as const).flatMap((stage) => {
-      const ms = sleepingMs(asleep.filter((s) => s.stage === stage));
-      return ms > 0
-        ? [`${stage === "rem" ? "REM" : stage} ${minutes(ms)}`]
-        : [];
-    });
+
+    // Awake outside the actual sleep window is pre- or post-sleep, not a mid-sleep wake.
+    const awakeMs = awakeSpans.reduce(
+      (sum, [a, b]) =>
+        a >= actualStart && b <= actualEnd ? sum + (b - a) : sum,
+      0
+    );
+    const stages = STAGES.flatMap(([key, label]) =>
+      Math.round(stageMs[key] / MIN) > 0
+        ? [`${label} ${minutes(stageMs[key])}`]
+        : []
+    );
+    if (stages.length > 0 && Math.round(unstagedMs / MIN) > 0) {
+      stages.push(`unstaged ${minutes(unstagedMs)}`);
+    }
+    const awakeText =
+      Math.round(awakeMs / MIN) > 0 ? `, awake ${minutes(awakeMs)}` : "";
     return [
       eventOf(
-        `${first.id}/sleep`,
-        first.startAt,
-        until,
-        `slept ${minutes(asleepMs)}${stages.length ? ` (${stages.join(", ")})` : ""}${awake ? `, awake ${minutes(awake)}` : ""}`
+        `${firstId}/sleep`,
+        iso(actualStart),
+        iso(actualEnd),
+        `slept ${minutes(asleepMs)}${stages.length ? ` (${stages.join(", ")})` : ""}${awakeText}`
       ),
     ];
   });

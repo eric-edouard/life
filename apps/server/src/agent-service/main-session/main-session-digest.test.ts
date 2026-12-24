@@ -180,6 +180,46 @@ it("tells his situation whole on a fresh session, after a compaction and when it
   expect(await told("s1", [], { page: later })).toContain(later);
 });
 
+it("emits a situation delta when recent sleep arrives or changes with the same narrative timestamp", async () => {
+  const built = "2026-10-12 06:00";
+  const narrative =
+    "You are in Lyon for the week, working from the studio near the river with the same plan through Friday.";
+  const nightSleep =
+    "Apple Health sleep records (local times, last 24 h, wake unconfirmed): 2026-10-11 23:00 to 2026-10-12 06:00: slept 7 h";
+  const nightAndNap = `${nightSleep}; 2026-10-12 13:00 to 2026-10-12 13:25: slept 25 min`;
+
+  const first = await told(null, [], { built, page: narrative });
+  expect(first).toContain(built);
+  expect(first).toContain(narrative);
+
+  // Recent sleep arrives later while the narrative timestamp `built` stays identical.
+  const withSleep = await told("s1", [], {
+    built,
+    page: `${narrative}\n\n${nightSleep}`,
+  });
+  expect(withSleep).toContain(nightSleep);
+  expect(withSleep).toContain(built);
+  expect(withSleep).not.toContain(narrative);
+
+  // A later nap updates recent sleep while `built` and the narrative paragraph still stay identical.
+  const withNap = await told("s1", [], {
+    built,
+    page: `${narrative}\n\n${nightAndNap}`,
+  });
+  expect(withNap).toContain("slept 25 min");
+  expect(withNap).not.toContain(narrative);
+
+  // Unchanged sleep and narrative emit nothing.
+  expect(
+    await told("s1", [], { built, page: `${narrative}\n\n${nightAndNap}` })
+  ).toBe("");
+
+  // Sleep without any stored narrative (`built: ""`) still reaches a fresh session cleanly.
+  const sleepOnly = await told("s2", [], { built: "", page: nightSleep });
+  expect(sleepOnly).toContain(nightSleep);
+  expect(sleepOnly).not.toContain("as Life wrote it at");
+});
+
 it("reconstructs the current page from amendments, withdrawing omitted paragraphs without repeating them", async () => {
   const train =
     "The train leaves at 10:00 on 7 May, ticket confirmed by the station.";
