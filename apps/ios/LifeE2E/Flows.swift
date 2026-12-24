@@ -110,7 +110,7 @@ import XCTest
         poll("its photo asked") { self.calls().contains { $0["chatFile"] != nil } }
         poll("the held poll") { self.calls().contains { $0["poll"] != nil } }
         XCTAssertFalse(calls().contains { $0["tool"] as? String == "fetch" }, "never read as evidence")
-        // The page hides the tab bar; Back shows it was Messaging's.
+        appears(element(AID.messagingTab), "the tabs remain available in the conversation")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         appears(element(AID.messagingList), "the chat list, under the chat page")
     }

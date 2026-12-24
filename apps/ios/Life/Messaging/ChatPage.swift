@@ -8,6 +8,16 @@ import SwiftUI
 import Translation
 import UIKit
 
+/// Only the visible conversation can claim the room normally used by the tabs.
+enum ChatInteraction: PreferenceKey {
+    enum Value { case idle, typing, reviewing }
+    static let defaultValue = Value.idle
+
+    static func reduce(value: inout Value, nextValue: () -> Value) {
+        if value == .idle { value = nextValue() }
+    }
+}
+
 /// What a chat page opens on: a chat or a person's chats merged, the name its row showed (the head's until the page is
 /// read), and the message to open around (a search hit, a link); nil: the newest.
 struct ChatPagePresentation: Hashable {
@@ -33,6 +43,7 @@ struct ChatPage: View {
     @Environment(PartyBook.self) private var parties
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.pageID) private var pageID
+    @Environment(\.isTopLayer) private var isTopLayer
     @State private var didOpen = false
     @State private var position = ScrollPosition(idType: MessageRef.self)
     /// The foot is in view above the field, as the geometry has it.
@@ -83,7 +94,6 @@ struct ChatPage: View {
             .background(Palette.bg.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
-            .toolbar(.hidden, for: .tabBar)
             .stationaryNavigationBar()
             .modifier(ChatPageHeading(target: presentation.target, name: presentation.name))
             .modifier(FollowsDraftReply(target: presentation.target))
@@ -91,15 +101,20 @@ struct ChatPage: View {
             // Under the bar, or the composer would lose its own.
             .accessibilityIdentifier(AID.chatPage)
             .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
-                ChatComposer(target: presentation.target, review: $review)
-                    // Transparent top breathing room extends iOS 26's native `.soft` scroll edge blur above the
-                    // composer, matching `RootView.bottomBar`.
-                    .padding(.top, Metrics.Spacing.l)
+                VStack(spacing: Metrics.Spacing.zero) {
+                    ChatComposer(target: presentation.target, review: $review)
+                    CompactTabsSlot()
+                }
+                .padding(.top, Metrics.Spacing.l)
             }
             // Over the composer too, or it would cover the menu's foot.
             .overlay { lifted }
             .overlay {
                 if let review { TranslationReviewOverlay(review: review).transition(.opacity) }
+            }
+            .transformPreference(ChatInteraction.self) {
+                [isTopLayer, isReviewing = focus != nil || review != nil] value in
+                if !isTopLayer { value = .idle } else if isReviewing { value = .reviewing }
             }
             .background { UIViewRefAnchor { [place] in place.pageView = $0 } }
             .task {

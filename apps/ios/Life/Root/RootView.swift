@@ -67,6 +67,8 @@ struct RootView: View {
     /// One shared dictation owner across Life's thread and pushed Matter/overlay pages (never shared with chats).
     @State private var dictationRun = FieldDictationRun()
     @FocusState private var isAsking: Bool
+    @State private var chatInteraction = ChatInteraction.defaultValue
+    private var isComposerFocused: Bool { isAsking || chatInteraction == .typing }
     /// The software keyboard is up (the field's, the search's or a composer's): the compact tabs give it the room.
     @State private var isKeyboardUp = false
     /// The field focused with no software keyboard come up for it (a hardware keyboard, dictation).
@@ -127,8 +129,9 @@ struct RootView: View {
                 }
                 // The chosen tab in cream (`fg`), never the system's white or blue.
                 .tint(Palette.fg)
-                // Drawn once over the tab view (one bar: its pill slides between tabs); each tab keeps their room.
-                .overlay(alignment: .bottom) { CompactTabs() }
+                // One native bar lets iOS soften scrolling content behind the tabs, even without a composer.
+                // TabView keeps the bar's inset for itself, so each page still reserves its slot.
+                .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { CompactTabs() }
                 .environment(\.areCompactTabsShown, areCompactTabsShown)
                 .environment(\.homeIndicatorRoom, homeIndicatorRoom)
                 .background {
@@ -153,7 +156,7 @@ struct RootView: View {
                     isKeyboardUp = false
                 }
                 // The field focused and no software keyboard came (a hardware keyboard, dictation): hidden all the same.
-                .task(id: isAsking) { await observeHardwareKeyboard() }
+                .task(id: isComposerFocused) { await observeHardwareKeyboard() }
                 // Every toast, over both tabs and every page pushed on them, floating at the top over whatever is there
                 // (the owner's rulings, 17 Dec 2026). Life out of reach is the first to post one.
                 .overlay(alignment: .top) { ToastHost() }
@@ -166,6 +169,7 @@ struct RootView: View {
             LaunchSplashOverlay()
         }
         .motion(Motion.onboardingStep, value: showsDedicatedOnboarding)
+        .onPreferenceChange(ChatInteraction.self) { chatInteraction = $0 }
         .onPreferenceChange(PhraseShown.self) { shown in Motion.animate { isPhraseShown = shown } }
         .onPreferenceChange(SecretFieldFocused.self) { typing in Motion.animate { isTypingSecret = typing } }
         // Never keep the keyboard open when presenting a new sheet or full-screen Ask/Matter/Profile view.
@@ -1204,19 +1208,20 @@ struct RootView: View {
     /// No vertical bar on the side: Life's compact tabs under the field, on every width (owner, 18 Dec 2026).
     private var isTabBarAtBottom: Bool { sideBar == nil }
     private var areCompactTabsShown: Bool {
-        door.tabsShown(
-            isTabBarAtBottom: isTabBarAtBottom, isKeyboardUp: isKeyboardUp, isFieldFocused: isFocusedWithoutKeyboard
-        ) == .compact
+        chatInteraction != .reviewing
+            && door.tabsShown(
+                isTabBarAtBottom: isTabBarAtBottom, isKeyboardUp: isKeyboardUp, isFieldFocused: isFocusedWithoutKeyboard
+            ) == .compact
     }
     /// Hidden where Life's compact tabs stand in for it (read on each tab's content, not on the tab view).
-    private var systemTabBar: Visibility { isTabBarAtBottom ? .hidden : .automatic }
+    private var systemTabBar: Visibility { isTabBarAtBottom || chatInteraction == .reviewing ? .hidden : .automatic }
 
     private static let lifeScope = "life"
 
     private func observeHardwareKeyboard() async {
         isFocusedWithoutKeyboard = false
         // ponytail: a fixed wait for the keyboard's notice; read GCKeyboard if it misfires.
-        guard isAsking else { return }
+        guard isComposerFocused else { return }
         do {
             try await Task.sleep(for: .milliseconds(300))
         } catch {

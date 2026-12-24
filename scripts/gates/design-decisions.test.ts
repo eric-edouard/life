@@ -241,7 +241,7 @@ const checks: Record<string, () => void> = {
     const rootView = app("Root/RootView");
     expect(rootView).toContain("CompactTabsSlot()");
     expect(rootView).toContain(
-      ".overlay(alignment: .bottom) { CompactTabs() }"
+      ".safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { CompactTabs() }"
     );
     expect(rootView).toContain("isFieldFocused: isFocusedWithoutKeyboard");
     expect(rootView).toContain("UIResponder.keyboardWillShowNotification");
@@ -262,8 +262,21 @@ const checks: Record<string, () => void> = {
     // What scrolls behind them softens in the system's own scroll edge, nothing of Life's.
     expect(app("Root/CompactTabsSlot")).not.toContain(".background");
     expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot()");
+    expect(app("Messaging/MessagingTab")).toContain(
+      "if showsTabs { CompactTabsSlot()"
+    );
+    expect(app("Messaging/ChatPage")).toContain(
+      "focus != nil || review != nil"
+    );
+    expect(rootView).toContain("chatInteraction != .reviewing");
+    expect(rootView).toContain("isAsking || chatInteraction == .typing");
+    expect(app("Messaging/ChatPage")).toContain("CompactTabsSlot()");
+    for (const page of ["Messaging/ChatPage", "Messaging/DraftLandingPage"]) {
+      expect(app(page)).not.toContain("for: .tabBar");
+    }
   },
   "settings-left-pendant-right": () => {
+    expect(app("Root/PhoneControls")).not.toContain(".buttonStyle(.glass)");
     // Off the Duo's rail. Titles never fold: a large one over the chat list's filters made it tremble.
     expect(app("Root/PhoneControls")).toContain(
       "ToolbarItem(placement: rail == nil ? .topBarLeading : .topBarTrailing)"

@@ -8,6 +8,7 @@ import TipKit
 /// networks' filters.
 struct MessagingTab: View {
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.areCompactTabsShown) private var showsTabs
     @Environment(LifeStore.self) private var life
     @Environment(MessagingStore.self) private var messaging
 
@@ -29,22 +30,21 @@ struct MessagingTab: View {
                 .toolbarTitleDisplayMode(.inline)
                 .stationaryNavigationBar()
                 .modifier(PhoneControls(scope: "messaging"))
-                .safeAreaBar(edge: .bottom, spacing: 0) {
-                    CompactTabsSlot().padding(.top, Metrics.Spacing.l)
-                }
+                .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { tabRoom }
                 .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
-                    // Each page takes the bar itself, as on Life; pages that hide tabs (`ChatPage`, `DraftLandingPage`)
-                    // own their own bottom `safeAreaBar` so an outer zero-height bar never cancels the native `.soft`
-                    // bottom scroll edge blur on compact iPhones.
-                    if page.what.hidesTabs {
-                        OverlayPage(door: door, page: page)
+                    let destination = OverlayPage(door: door, page: page)
+                    // A chat already reserves the tabs below its composer.
+                    if case .chatPage = page.what {
+                        destination
                     } else {
-                        OverlayPage(door: door, page: page).safeAreaBar(edge: .bottom, spacing: 0) {
-                            CompactTabsSlot().padding(.top, Metrics.Spacing.l)
-                        }
+                        destination.safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { tabRoom }
                     }
                 }
         }
+    }
+
+    @ViewBuilder private var tabRoom: some View {
+        if showsTabs { CompactTabsSlot().padding(.top, Metrics.Spacing.l) }
     }
 
     private var list: ChatListStore { messaging.list }

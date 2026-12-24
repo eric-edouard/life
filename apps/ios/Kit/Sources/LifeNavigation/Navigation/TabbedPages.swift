@@ -14,7 +14,7 @@ public protocol TabbedPage {
     var isFieldPage: Bool { get }
     /// The id of the ask this page shows, if it is an ask's page.
     var askID: UUID? { get }
-    /// A page that takes the whole height (a chat page, its composer at the bottom): the tabs hide while it is on top.
+    /// A page that takes the whole height (a full-screen preview): the tabs hide while it is on top.
     var hidesTabs: Bool { get }
     /// A page only on its way to another (a draft-ready tap still reading): going anywhere else closes it, whichever
     /// tab holds it, so it never lands under him later.

@@ -30,14 +30,12 @@ struct PhoneControls: ViewModifier {
                 }
                 ToolbarItem(placement: rail == nil ? .topBarLeading : .topBarTrailing) {
                     SettingsButton(scope: scope)
-                        .buttonStyle(.glass)
                         .onGeometryChange(for: CGFloat.self) {
                             $0.frame(in: .global).midY
                         } action: { y in
                             if rail == nil, y > 0 { centerY?.wrappedValue = y }
                         }
                 }
-                .sharedBackgroundVisibility(.hidden)
                 .matchedTransitionSource(id: SettingsButton.zoomID(scope), in: zoom)
                 .prefersVerticalRail()
             }
