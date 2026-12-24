@@ -97,7 +97,7 @@ internal fun ChatInfo(app: App, model: ChatPageModel, chat: PageChat, close: () 
             val receipts = receiptNote(app.chats.sent(model.receipts))
             SettingsHeading(chatInfoHeading(receipts.takeIf { isOn }))
             if (!isOn) Box(Modifier.inset.padding(vertical = 8.dp)) { QuietNote(Chats.OUT_OF_REACH) }
-            val refused = app.chats.notSaved(model.target)
+            val refused = app.chats.notSaved(model.effectiveTarget)
             val network = listNetworks.firstOrNull { it.source == chat.networks.firstOrNull() }?.notify ?: "on"
             val person = chat.personNotify
             Column(Modifier.alpha(if (isOn) 1f else 0.5f)) {

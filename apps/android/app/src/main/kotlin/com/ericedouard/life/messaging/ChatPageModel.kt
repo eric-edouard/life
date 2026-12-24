@@ -160,9 +160,18 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
         return holds(message)
     }
 
-    /** Target used for subsequent reads once a message-only `around` link has resolved its chat (#5134). */
-    private val readTarget: ChatTarget
-        get() = target.takeIf { it.chat != null || it.person != null } ?: chat?.ref?.let { ChatTarget(chat = it) } ?: target
+    /**
+     * Target promoted from the loaded `chat` once a message-only `around` link (#5134) resolves its chat, so composer,
+     * drafts, replies, edits, typing, and sends all work on the resolved conversation.
+     */
+    val effectiveTarget: ChatTarget
+        get() = target.takeIf { it.chat != null || it.person != null }
+            ?: chat?.let { resolved ->
+                resolved.ref?.let { ChatTarget(chat = it) }
+                    ?: resolved.person?.let { ChatTarget(person = it) }
+                    ?: resolved.chats.firstOrNull()?.let { ChatTarget(chat = it) }
+            }
+            ?: target
 
     /** Reads the newest page, or the one he came for; whether nothing is left to read again. */
     suspend fun refresh(): Boolean = reading.withLock { readAgain() }
@@ -174,7 +183,7 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
             problem = null
             return true
         }
-        val queryTarget = readTarget
+        val queryTarget = effectiveTarget
         if (around == null && queryTarget.chat == null && queryTarget.person == null) {
             problem = "Couldn’t find that message."
             return false
@@ -199,9 +208,10 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
         loadedAt = Instant.now()
         reads++
         taps.settle(saved)
+        val resolvedTarget = effectiveTarget
         mineAtOpen = mineAtOpen ?: page.chat.merged?.mapNotNull { member -> member.mine?.let { member.ref to it } }?.toMap()
-            ?: listOfNotNull(readTarget.chat?.let { ref -> page.readThrough.mine?.let { ref to it } }).toMap()
-        readTarget.chat?.let { noteReach(it, page.readThrough) }
+            ?: listOfNotNull(resolvedTarget.chat?.let { ref -> page.readThrough.mine?.let { ref to it } }).toMap()
+        resolvedTarget.chat?.let { noteReach(it, page.readThrough) }
         return true
     }
 
@@ -223,7 +233,7 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
         try {
             reading.withLock {
                 val cursor = pages.firstOrNull()?.earlier ?: return
-                val (page) = read { readChatPage(readTarget, before = cursor) } ?: return
+                val (page) = read { readChatPage(effectiveTarget, before = cursor) } ?: return
                 isEarlierMissing = page == null
                 if (page == null) return
                 pages = listOf(Held(new(page), page.earlier)) + pages
@@ -241,7 +251,7 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
         try {
             reading.withLock {
                 val cursor = later ?: return
-                val (page) = read { readChatPage(readTarget, after = cursor) } ?: return
+                val (page) = read { readChatPage(effectiveTarget, after = cursor) } ?: return
                 isLaterMissing = page == null
                 if (page == null) return
                 pages += Held(new(page), page.earlier)

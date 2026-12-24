@@ -122,6 +122,8 @@ class Chats(
 
     /** The chats he opened, the last one last: those closed keep their newest page, `PAGES_KEPT` of them. */
     private val pages = LinkedHashMap<ChatTarget, ChatPageModel>()
+    /** Message-only `msg:` opens (#5134) keyed by `around` ref so distinct iMessage links never collide on empty `ChatTarget()`. */
+    private val messagePages = mutableMapOf<String, ChatPageModel>()
     private val chatSends = mutableMapOf<ChatTarget, ChatSends>()
     /** Per-chat composer state kept in memory only, dropped on unpair/pairing change. */
     val composers = ComposerStore<ThreadFile>()
@@ -230,7 +232,10 @@ class Chats(
         val nextSeen = when {
             existing.seenUpTo == null -> null
             replyChat != null && replyChat.holds(existing.seenUpTo) -> existing.seenUpTo
-            replyChat != null -> ChatComposerRules.newestIn(replyChat, pages[target]?.messages.orEmpty(), pages[target]?.chat)
+            replyChat != null -> {
+                val page = heldPage(target)
+                ChatComposerRules.newestIn(replyChat, page?.messages.orEmpty(), page?.chat)
+            }
             else -> null
         }
         composers[pageTarget] = existing.copy(target = ComposerTarget.Reply(ref), seenUpTo = nextSeen)
@@ -293,7 +298,16 @@ class Chats(
         return end
     }
 
-    fun page(target: ChatTarget): ChatPageModel {
+    private fun heldPage(target: ChatTarget): ChatPageModel? =
+        pages[target] ?: messagePages.values.firstOrNull { it.effectiveTarget == target }
+
+    fun page(target: ChatTarget, around: String? = null): ChatPageModel {
+        if (target.chat == null && target.person == null) {
+            if (around == null) return ChatPageModel(api, target) { media.dropChat(chatTempKey(it)) }
+            return messagePages.getOrPut(around) {
+                ChatPageModel(api, target) { media.dropChat(chatTempKey(it)) }
+            }
+        }
         val page = pages.remove(target) ?: ChatPageModel(api, target) { media.dropChat(chatTempKey(it)) }
         pages[target] = page
         pages.values
@@ -310,7 +324,10 @@ class Chats(
     fun sends(target: ChatTarget): ChatSends = chatSends.getOrPut(target) {
         ChatSends(
             door = sendDoor,
-            newest = { chatRef -> ChatComposerRules.newestIn(chatRef, pages[target]?.messages.orEmpty(), pages[target]?.chat) },
+            newest = { chatRef ->
+                val page = heldPage(target)
+                ChatComposerRules.newestIn(chatRef, page?.messages.orEmpty(), page?.chat)
+            },
             isReachable = { chatRef ->
                 MessagingReach.canSend(
                     isLifeOutOfReach = isOutOfReach(),
@@ -328,7 +345,7 @@ class Chats(
                 )
             },
             isLifeReachable = { !isOutOfReach() },
-            sameSecond = { ref -> ChatComposerRules.sameSecondOf(ref, pages[target]?.messages.orEmpty()) },
+            sameSecond = { ref -> ChatComposerRules.sameSecondOf(ref, heldPage(target)?.messages.orEmpty()) },
         )
     }
 
@@ -511,7 +528,7 @@ class Chats(
                 val api = api() ?: return@coroutineScope
                 val from = cursor
                 pages.values.filterNot { hasPage(it.target) }.forEach(ChatPageModel::close)
-                val isPageOwed = pages.values.any { it.isOpen && it.problem != null }
+                val isPageOwed = (pages.values + messagePages.values).any { it.isOpen && it.problem != null }
                 val news = try {
                     api.pollChatChanges(from, if (isListOwed || isPageOwed) 0 else HELD_MILLIS)
                 } catch (e: LifeError) {
@@ -524,7 +541,7 @@ class Chats(
                 facts.forEach { if ("typing" in it.changes && it.chat != null) types(it.chat, it.typing) }
                 val isListOld = news == null || isListOwed || facts.any { fact -> fact.changes.any { it != "typing" } }
                 // The chat he has open first.
-                val arePagesRead = pages.values.toList().map { it.follow(facts.takeUnless { news == null || from == null }) }.all { it }
+                val arePagesRead = (pages.values + messagePages.values).distinct().map { it.follow(facts.takeUnless { news == null || from == null }) }.all { it }
                 val isRead = (!isListOld || list.refresh()) && arePagesRead
                 if (isListOld && isRead && !isOutOfReach()) startPrefetch(this)
                 if (news != null) cursor = news.cursor.takeIf { isRead }
@@ -596,6 +613,8 @@ class Chats(
         voiceTranscripts.forget()
         pages.values.forEach(ChatPageModel::close)
         pages.clear()
+        messagePages.values.forEach(ChatPageModel::close)
+        messagePages.clear()
         chatSends.values.forEach(ChatSends::stopHolding)
         chatSends.clear()
         composers.startOver()

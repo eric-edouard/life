@@ -30,8 +30,9 @@ data class ChatPage(val target: ChatTarget, val name: String?, val around: Strin
     override val hidesTabs get() = true
 
     @Composable override fun Content(app: App) {
-        val model = remember(target) { app.chats.page(target) }
-        val row = app.chats.run { list.rows + archived.rows }.firstOrNull { it.target == target }
+        val model = remember(target, around) { app.chats.page(target, around) }
+        val activeTarget = model.effectiveTarget
+        val row = app.chats.run { list.rows + archived.rows }.firstOrNull { it.target == activeTarget }
         val openLink = LocalOpenLink.current
         var hasOpened by rememberSaveable { mutableStateOf(false) }
         InFront(app, model) {
@@ -45,15 +46,15 @@ data class ChatPage(val target: ChatTarget, val name: String?, val around: Strin
         }
         DisposableEffect(model) {
             // Another tab, or a page over it, hides it without closing it.
-            onDispose { if (!app.pages.hasChat(target)) model.close() }
+            onDispose { if (!app.pages.hasChat(target, around)) model.close() }
         }
         val chat = model.chat
         var isInfoOpen by rememberSaveable { mutableStateOf(false) }
-        val headAction = remember(chat, target, name, row?.name) { chatHeadAction(chat, target, name ?: row?.name) }
+        val headAction = remember(chat, activeTarget, name, row?.name) { chatHeadAction(chat, activeTarget, name ?: row?.name) }
         val openLinks = remember(chat) { chat?.let(::chatOpenLinks).orEmpty() }
         val about: Pair<String, () -> Unit>? = when (headAction) {
             is ChatHeadAction.OpenPerson -> "Open profile" to {
-                app.pages.open(PersonPage(headAction.personRef, headAction.name, chatTarget = target))
+                app.pages.open(PersonPage(headAction.personRef, headAction.name, chatTarget = activeTarget))
             }
             ChatHeadAction.OpenChatInfo -> chat?.let { "Chat info" to { isInfoOpen = true } }
         }
@@ -80,4 +81,9 @@ data class ChatPage(val target: ChatTarget, val name: String?, val around: Strin
 }
 
 /** Whether a page of this chat is open, on top or not. */
-internal fun TabbedPages.hasChat(target: ChatTarget): Boolean = Tab.entries.any { tab -> stack(tab).any { (it.page as? ChatPage)?.target == target } }
+internal fun TabbedPages.hasChat(target: ChatTarget, around: String? = null): Boolean = Tab.entries.any { tab ->
+    stack(tab).any {
+        val page = it.page as? ChatPage ?: return@any false
+        page.target == target && (target.chat != null || target.person != null || page.around == around)
+    }
+}

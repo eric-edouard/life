@@ -117,12 +117,13 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     val context = LocalContext.current
     val shown by rememberUpdatedState(rows)
     val hasAsked by rememberUpdatedState(hasOpened)
-    val sends = remember(model.target) { app.chats.sends(model.target) }
+    val activeTarget = model.effectiveTarget
+    val sends = remember(activeTarget) { app.chats.sends(activeTarget) }
     val gone by app.discards.gone.collectAsState()
     val answerStates by app.store.answers.states.collectAsState()
     val unsureSends by app.store.answers.unsureSends.collectAsState()
     val openDrafts = remember(model.drafts, gone) { DraftReply.openDrafts(model.drafts, gone) }
-    val pageTarget = remember(model.target) { model.target.toPageTarget() }
+    val pageTarget = remember(activeTarget) { activeTarget.toPageTarget() }
     val newestMsg = model.messages.lastOrNull()
     val activeEntry = pageTarget?.let { DraftReply.findEntry(app.thread.entries, sends.draftAskID, it, newestMsg, sends.endedAsks) }
     val writing = pageTarget?.let { target ->
@@ -239,7 +240,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
         // Life reads around a message in one chat only: from a person's page it is that chat's own.
         val there = ChatTarget(chat = message.chat)
         if (model.holds(to)) jumpTo = to
-        else if (there != model.target) app.pages.open(ChatPage(there, chat.name, around = to))
+        else if (there != activeTarget) app.pages.open(ChatPage(there, chat.name, around = to))
         else scope.launch {
             if (model.find(to)) jumpTo = to else app.toasts.say("Couldn’t open that message.")
         }
@@ -307,7 +308,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                             row, chat.isGroup, if (row.message.id == newestMineId) model.delivery(row.message) else null, clock.time(row.message.at), isFlashed = flashed == row.message.id,
                             app.chats.pictures, jump = { jump(row.message, it) }, openVersions = { edited = row.message },
                             canHide = app.thread.outOfReachSince == null, hide = { hide(row.message, it) },
-                            media = app.chats.media, chatKey = chatTempKey(model.target), open = chat.openFor(row.message.chat),
+                            media = app.chats.media, chatKey = chatTempKey(activeTarget), open = chat.openFor(row.message.chat),
                             openFile = { file, preview ->
                                 val token = file.token ?: return@MessageView
                                 val appLink = chat.openFor(row.message.chat)
@@ -327,7 +328,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                             isUnsureUnsend = row.message.id in app.chats.unsureUnsends,
                             canSwipeReply = canAct && chat.takesFor(row.message.chat)?.reply == true,
                             onFocus = { focusedMessage = it },
-                            onSwipeReply = { app.chats.replyTo(model.target, it) },
+                            onSwipeReply = { app.chats.replyTo(activeTarget, it) },
                             onTapReaction = { reactionDetail = it },
                         )
                     }
@@ -411,7 +412,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
             onMoreEmoji = { emojiPickerFor = message },
             onAct = { act ->
                 when (act) {
-                    MessageAct.Reply -> app.chats.replyTo(model.target, message)
+                    MessageAct.Reply -> app.chats.replyTo(activeTarget, message)
                     is MessageAct.Unsend -> confirmUnsend = message to act.windowSeconds
                     MessageAct.CopyWords -> message.copyableText()?.let {
                         copyWordsToClipboard(context, it)
@@ -424,7 +425,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                         }
                     }
                     is MessageAct.Hide -> hide(message, act.toHidden)
-                    MessageAct.Edit -> app.chats.edit(model.target, message)
+                    MessageAct.Edit -> app.chats.edit(activeTarget, message)
                     MessageAct.Forward -> forwarding = message
                 }
             },

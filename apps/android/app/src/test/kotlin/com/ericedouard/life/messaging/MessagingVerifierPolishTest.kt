@@ -24,6 +24,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -239,5 +241,113 @@ class MessagingVerifierPolishTest {
         assertEquals(EvidencePage("msg:|guid-99"), pageOf("msg:|guid-99"))
         assertEquals(EvidencePage("chat:imessage|"), pageOf("chat:imessage|"))
         assertEquals(EvidencePage("chat:|+5550001"), pageOf("chat:|+5550001"))
+    }
+
+    /** #5134 Astra P2 #1 & #2: sequential iMessage `msg:` opens keep separate models and promote composer targets. */
+    @Test fun sequentialMessageOnlyOpensStayIsolatedAndPromoteComposerTarget() = runBlocking {
+        val msgA = "msg:imessage|imessage:guid-a"
+        val msgB = "msg:imessage|imessage:guid-b"
+        val chatA = "chat:imessage|+5550001"
+        val chatB = "chat:imessage|+5550002"
+        fun pageJson(chatRef: String, name: String, msgId: String, text: String) = """
+            {
+              "chat": {"ref": "$chatRef", "name": "$name"},
+              "messages": [{"id": "$msgId", "chat": "$chatRef", "at": "2026-11-18T10:00:00.000Z", "fromMe": false, "text": "$text"}],
+              "earlier": null,
+              "later": null,
+              "isStart": true,
+              "readThrough": {}
+            }
+        """.trimIndent()
+
+        FakeLife().use { life ->
+            life.answer = {
+                val body = life.bodies.last()
+                when {
+                    body.contains(msgA) -> pageJson(chatA, "Pat Sample", msgA, "From Pat")
+                    body.contains(msgB) -> pageJson(chatB, "Sam Reader", msgB, "From Sam")
+                    else -> """{"error":"unexpected"}"""
+                }
+            }
+            val creds = FakeLife.Memory(life.pair())
+            val client = MCPClient(creds)
+            val chats = Chats(api = { creds.held?.let { LifeAPI(client, it.pairingId) } }) { true }
+
+            val modelA = chats.page(ChatTarget(), around = msgA)
+            val modelB = chats.page(ChatTarget(), around = msgB)
+            assertNotSame("Distinct msg: links must not share an empty ChatTarget() model", modelA, modelB)
+            assertNull(modelA.effectiveTarget.toPageTarget())
+
+            modelA.open(around = msgA)
+            modelB.open(around = msgB)
+
+            assertEquals(ChatTarget(chat = chatA), modelA.effectiveTarget)
+            assertEquals(ChatTarget(chat = chatB), modelB.effectiveTarget)
+            assertEquals(listOf("From Pat"), modelA.messages.map { it.text })
+            assertEquals(listOf("From Sam"), modelB.messages.map { it.text })
+
+            // Composer target becomes valid once resolved, and sends() sees the promoted page's messages.
+            val targetA = modelA.effectiveTarget.toPageTarget()
+            assertEquals(ChatPageTarget.Chat(ChatRef("imessage", "+5550001")), targetA)
+            val sendsA = chats.sends(modelA.effectiveTarget)
+            assertNotNull(sendsA)
+        }
+    }
+
+    /** A230 Astra note: forward `MayHaveGone` lock is strictly isolated per pairing. */
+    @Test fun forwardMayHaveGoneLockIsIsolatedAcrossPairings() = runBlocking {
+        val dir = Files.createTempDirectory("unsure-forwards-pairings").toFile()
+        try {
+            val storeFile = File(dir, "unsure-forwards.json")
+            FakeLife().use { life ->
+                life.answer = { name ->
+                    if (name == "read_chat_list") wireChatList() else """{"ok":true}"""
+                }
+                var sendCalls = 0
+                val door = object : ChatSendDoor {
+                    override suspend fun askAndSend(
+                        card: OwnerComposedMessage,
+                        isReachable: () -> Boolean,
+                        sameSecond: () -> List<String>,
+                        asked: (ref: String, cardVersion: String) -> Unit,
+                    ): ChatAnswerEnd {
+                        sendCalls += 1
+                        return ChatAnswerEnd.Answered("dec_fwd_p$sendCalls", ActionState.Failed(ActionFailure.of(CallError.TimedOut)))
+                    }
+
+                    override suspend fun answerCard(ref: String, cardVersion: String, isReachable: () -> Boolean): ChatAnswerEnd =
+                        ChatAnswerEnd.OutOfReach
+                }
+                val creds = FakeLife.Memory(life.pair())
+                val client = MCPClient(creds)
+                val chats = Chats(
+                    api = { creds.held?.let { LifeAPI(client, it.pairingId) } },
+                    sendDoor = door,
+                    unsureForwardsFile = storeFile,
+                ) { true }
+                chats.list.refresh()
+
+                val msg = ChatMessage(
+                    id = "msg:whatsapp|whatsapp:${wa.key}/7",
+                    chat = wa.description,
+                    at = now,
+                    fromMe = true,
+                    text = "See you at 8",
+                )
+
+                // Lock under pairing A.
+                chats.forward(msg, into = wa, seen = emptyList())
+                assertEquals(1, sendCalls)
+                assertEquals("May have gone. Check WhatsApp.", chats.unsureForwardReason(msg.id, wa))
+
+                // Switch to pairing B (distinct pairingId): pairing A's lock must NOT leak.
+                creds.held = creds.held!!.copy(pairingId = "pairing-b")
+                assertNull(chats.unsureForwardReason(msg.id, wa))
+                chats.forward(msg, into = wa, seen = emptyList())
+                assertEquals(2, sendCalls)
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }
