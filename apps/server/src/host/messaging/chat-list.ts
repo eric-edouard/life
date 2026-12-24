@@ -30,7 +30,7 @@ import type {
   UnavailableContent,
 } from "../../wire/chat-message";
 import { NO_NETWORK_MARKS } from "../../wire/chat-message";
-import type { Card } from "./chat-draft-visibility";
+import type { ChatDraftCard } from "./chat-draft-visibility";
 import type {
   ChatEntry,
   ChatFoldNow,
@@ -301,7 +301,7 @@ function reactionOf(
 }
 
 /** A card's draft as bubbles of words: its own (`bubblesOf`), else its reaction alone. */
-export const draftBubblesOf = (card: Card) => {
+export const draftBubblesOf = (card: ChatDraftCard) => {
   const bubbles = card.draft ? bubblesOf(card.draft) : [];
   return bubbles.length > 0 ? bubbles : [card.draft?.reaction ?? ""];
 };
@@ -314,7 +314,7 @@ interface RowDraft {
 }
 
 /** A chat's open card, newest first: the list's draft. */
-const rowDraftOf = (cards: Card[] | undefined): RowDraft | null => {
+const rowDraftOf = (cards: ChatDraftCard[] | undefined): RowDraft | null => {
   const card = cards?.at(-1);
   return card
     ? {
