@@ -124,7 +124,6 @@ const ESCAPES: Record<string, number> = {
   "apps/ios/NotificationService/NotificationService.swift": 1,
   "apps/ios/Shared/AppGroup.swift": 1,
   "apps/ios/Watch/App/PhoneLink.swift": 2,
-  "apps/mac/Sources/UnlockRules/UnlockRun.swift": 1,
 };
 
 /** The escapes of one file with no reason: no `//` on its line, nor in the comment right above it (lines holding an
