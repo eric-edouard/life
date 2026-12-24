@@ -14,10 +14,19 @@ class PrivacyPictures : Pictures() {
         see("Memory stored here")
     }
 
-    @Test fun sharedWithAi() = at("settings-shared-ai", "Settings, Privacy, the memory's AI", "What it gets, how long it keeps it, and its setting.", "privacy", Light, LargeText) {
+    @Test fun sharedWithAi() = at("settings-shared-ai", "Settings, Privacy, the memory's AI", "What it gets, how long it keeps it, and its setting.", "privacy", Light, LargeText, life = ::withSeparateAgent) {
+        scrollTo("New messages, notes, talks")
         tap("New messages, notes, talks")
-        see("Data kept")
+        scrollTo("Data kept")
     }
+
+    /** The shared fixture's agents, on Studio so Claude builds memory alone. */
+    private fun withSeparateAgent() = MadeUpLife(
+        mapOf(
+            "read_life_conversation" to MadeUpDay.thread,
+            "read_registered_agents" to MadeUpLife.fixture("read_registered_agents")!!.replace("\"runtime\": \"claude\"", "\"runtime\": \"studio\""),
+        ),
+    )
 
     @Test fun sharedWithGoogle() = at("settings-shared-google", "Settings, Privacy, Google", "The code scanner and location help, as SECURITY.md says them.", "privacy") {
         tap("Google")
@@ -27,7 +36,7 @@ class PrivacyPictures : Pictures() {
     @Test fun diagnostics() = at("settings-diagnostics", "Settings, Usage and diagnostics", "The three switches, what goes now and what never does.", "privacy", Light, Dark, LargeText) {
         scrollTo("Usage and diagnostics")
         tap("Usage and diagnostics")
-        see("Not shared")
+        scrollTo("Not shared")
     }
 
     @Test fun problemReport() = at("settings-problem-report", "Settings, Report a problem", "His words go to Life, which drafts the report for him to read.", "privacy", Light, LargeText) {
@@ -124,6 +133,7 @@ class PrivacyPictures : Pictures() {
     @Test fun connect() = at("settings-connect-app", "Settings, Connect an app", "The address to add and a code that works once.", "privacy", Light, LargeText, life = ::withApps) {
         scrollTo("Connected apps")
         tap("Connected apps")
+        scrollTo("Connect an app")
         tap("Connect an app")
         tap("Get a pairing code")
         see("ABC234")

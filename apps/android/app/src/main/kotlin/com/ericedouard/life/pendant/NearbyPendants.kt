@@ -51,15 +51,17 @@ fun nearbyPendants(context: Context) = callbackFlow<HeardPendant> {
 
 /** Whether Bluetooth is on, as it changes. */
 fun isBluetoothOn(context: Context) = callbackFlow {
-    val adapter = context.getSystemService(BluetoothManager::class.java).adapter
+    // Outlives a Service destroyed before `awaitClose` runs asynchronously.
+    val app = context.applicationContext
+    val adapter = app.getSystemService(BluetoothManager::class.java).adapter
     val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             trySend(adapter.isEnabled)
         }
     }
-    context.registerReceiver(receiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
+    app.registerReceiver(receiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
     send(adapter.isEnabled)
-    awaitClose { context.unregisterReceiver(receiver) }
+    awaitClose { app.unregisterReceiver(receiver) }
 }.distinctUntilChanged()
 
 /**
@@ -81,9 +83,11 @@ suspend fun bond(context: Context, address: String) {
                     if (state != BluetoothDevice.BOND_BONDING) trySend(Unit)
                 }
             }
-            context.registerReceiver(receiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED))
+            // The activity may be destroyed while the bond is under way.
+            val app = context.applicationContext
+            app.registerReceiver(receiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED))
             if (!device.createBond() && device.bondState != BluetoothDevice.BOND_BONDING) send(Unit)
-            awaitClose { context.unregisterReceiver(receiver) }
+            awaitClose { app.unregisterReceiver(receiver) }
         }.first()
     }
 }

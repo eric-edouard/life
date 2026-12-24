@@ -118,8 +118,8 @@ class SettingsPictures : Pictures() {
     }
 
     @Test fun earlier() = at("settings-earlier", "Earlier instructions", "What he replaced, with its way back and the question before it.", "automation", Light, Dark) {
-        scrollTo("More")
-        tap("More")
+        scrollTo("Agents and apps")
+        tap("Agents and apps")
         scrollTo("Earlier instructions")
         tap("Earlier instructions")
         tap("Restore")
@@ -158,19 +158,19 @@ class SettingsPictures : Pictures() {
         tap("Model and effort")
         tap("Work account")
         tap("Large")
-        see("High")
+        scrollTo("High")
     }
 
     @Test fun workingAgents() = at("settings-agents", "Settings, Agents", "Who works for him, what each is on and where it runs.", "automation", Light, LargeText) {
-        scrollTo("More")
-        tap("More")
+        scrollTo("Agents and apps")
+        tap("Agents and apps")
         tap("Agents")
         see("Active")
     }
 
     @Test fun workingAgent() = at("settings-agent-page", "Settings, one agent", "Whether it works, its AI account, model and effort.", "automation", Light, Dark, life = ::onStudio) {
-        scrollTo("More")
-        tap("More")
+        scrollTo("Agents and apps")
+        tap("Agents and apps")
         tap("Agents")
         tap("Get Gran's watch mended")
         see("Effort")
@@ -197,8 +197,9 @@ class SettingsPictures : Pictures() {
     }
 
     @Test fun aiAccounts() = at("settings-ai-accounts", "Settings, AI accounts", "Every account, whose work it does and what is left.", "ai-usage", life = { withAccounts(62) }) {
-        scrollTo("More")
-        tap("More")
+        scrollTo("Accounts and models")
+        tap("Accounts and models")
+        scrollTo("AI accounts")
         tap("AI accounts")
         see("Spare")
     }
@@ -207,7 +208,7 @@ class SettingsPictures : Pictures() {
 
     @Test fun network() = at("settings-network", "Settings, one messaging network", "Its sign-in, how its drafts notify him, then what people see.", "messaging", Light, LargeText, life = ::withNetworks) {
         tap("WhatsApp")
-        see("Send read receipts")
+        scrollTo("Send read receipts")
     }
 
     @Test fun networkSignIn() = at("settings-network-sign-in", "Signing in to a network", "What it asks, in its own words, and another way to sign in.", "messaging", Light, Dark, LargeText, life = { withNetworks("reconnect_messaging_network_step") }) {
@@ -229,16 +230,16 @@ class SettingsPictures : Pictures() {
     }
 
     @Test fun chatFilters() = at("settings-chat-filters", "Settings, Chat filters", "Each filter in his words, with what it keeps out.", "phone", Light, LargeText, life = ::withChatFilters) {
-        scrollTo("More")
-        tap("More")
+        scrollTo("Text and messaging")
+        tap("Text and messaging")
         scrollTo("Chat filters")
         tap("Chat filters")
         see("Football groups")
     }
 
     @Test fun chatFilter() = at("settings-chat-filter", "One chat filter", "Its words, its switch, the chats it keeps out with why, and Remove.", "phone", Light, Dark, LargeText, life = ::withChatFilters) {
-        scrollTo("More")
-        tap("More")
+        scrollTo("Text and messaging")
+        tap("Text and messaging")
         scrollTo("Chat filters")
         tap("Chat filters")
         tap("Football groups")
