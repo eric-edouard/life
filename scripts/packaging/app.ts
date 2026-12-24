@@ -202,42 +202,6 @@ await Promise.all([
   mkdir(join(contents, "Frameworks"), { recursive: true }),
 ]);
 
-/**
- * Unlock from iPhone's lock-screen plug-in (`apps/mac/unlock/plugin.m`): a loadable bundle, both chips, signed. His
- * admin prompt copies it root-owned (`host/platform/unlock-mac.ts`); nothing loads it from the app.
- */
-const buildUnlockPlugin = async (): Promise<void> => {
-  const plugin = join(helpers, "LifeUnlock.bundle");
-  await mkdir(join(plugin, "Contents", "MacOS"), { recursive: true });
-  await cp(
-    join(MAC, "unlock", "Info.plist"),
-    join(plugin, "Contents", "Info.plist")
-  );
-  await run([
-    "clang",
-    "-fobjc-arc",
-    "-Wall",
-    "-Wextra",
-    "-Werror",
-    "-bundle",
-    "-arch",
-    "arm64",
-    "-arch",
-    "x86_64",
-    "-mmacosx-version-min=14.0",
-    "-framework",
-    "Foundation",
-    "-framework",
-    "Security",
-    "-framework",
-    "SystemConfiguration",
-    join(MAC, "unlock", "plugin.m"),
-    "-o",
-    join(plugin, "Contents", "MacOS", "LifeUnlock"),
-  ]);
-  await sign(plugin);
-};
-
 const buildMacApp = async (): Promise<void> => {
   await sparkle();
   await run(["swift", "build", "-c", "release"], MAC);
@@ -249,10 +213,8 @@ const buildMacApp = async (): Promise<void> => {
     cp(join(bin, "LifeRecovery"), join(helpers, "LifeRecovery")),
     cp(join(bin, "life-eventkit"), join(helpers, "life-eventkit")),
     cp(join(bin, "life-listen"), join(helpers, "life-listen")),
-    cp(join(bin, "life-unlock"), join(helpers, "life-unlock")),
     cp(join(bin, "life-screen"), join(helpers, "life-screen")),
     run(["ditto", "--norsrc", join(bin, "Sparkle.framework"), framework]),
-    buildUnlockPlugin(),
   ]);
   await rm(join(framework, "Versions", "B", "XPCServices"), {
     force: true,
@@ -263,7 +225,6 @@ const buildMacApp = async (): Promise<void> => {
     sign(join(helpers, "LifeRecovery")),
     signWith(appEntitlements, join(helpers, "life-eventkit")),
     signWith(appEntitlements, join(helpers, "life-listen")),
-    sign(join(helpers, "life-unlock")),
     sign(join(helpers, "life-screen")),
     sign(join(framework, "Versions", "B", "Autoupdate")),
     sign(join(framework, "Versions", "B", "Updater.app")),

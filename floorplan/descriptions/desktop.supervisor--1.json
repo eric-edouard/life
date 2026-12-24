@@ -101,8 +101,8 @@
       "description": "Toggles the sources and messaging apps to read, opens their sign-ins and rechecks Full Disk Access."
     },
     "apps/mac/Sources/LifeAppCore/SetupUnlock.swift": {
-      "name": "Phone unlock install step",
-      "description": "Installs or removes unlock from the phone, keeping the step open if the administrator prompt is declined."
+      "name": "Old Unlock removal step",
+      "description": "Takes the old Unlock off the Mac, keeping the step open with a reason if that did not happen."
     },
     "apps/mac/Sources/LifeAppCore/SetupVoice.swift": {
       "name": "Owner voice teaching",

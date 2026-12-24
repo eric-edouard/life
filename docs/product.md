@@ -391,10 +391,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   recognised or cancelled, "Not confirmed" with one glass Try again. No card shows in his thread and no push goes while
   it is handled there; still open after about 20 s (`FACE_ID_INLINE_GRACE_MS`: he left), the card is delivered and
   pushed as above. Android has no check in place yet: there the card comes once those 20 s are over.
-- An unlock ask card (none new while Unlock is paused; "Unlock your computer", asked by `ask_owner_to_unlock_host` when an agent needs his computer
-  unlocked) draws no new visible element: `Unlock`, `Not now`. `Unlock` (`unlocksHost`) runs Unlock from iPhone (Face
-  ID signs the computer's challenge) and answers the card only once the computer unlocked; a cancel sends nothing, a
-  failure shows its reason under the card and sends nothing. Out of reach it reads "Unlocking needs your computer."
+- An unlock ask card (none new while Unlock is paused; one asked before: "Unlock your computer", `Unlock`, `Not now`):
+  `Unlock` (`unlocksHost`) shows "Unlock is paused. Life is making it safer." under the card and sends nothing.
+  Out of reach it reads "Unlocking needs your computer."
 - A phrase shown to someone fills the screen while the field and the top controls fade.
 - **The phone's setup is one day** (owner's pick of 23 Dec 2026, `docs/design/2026-12-23-phone-onboarding/`): after
   pairing, one page for each moment, from the night to the evening, with a sun on its way above. A page switches one
@@ -660,7 +659,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   and goes. No Later. Only a clear "it is broken" raises it and only a clear "it works", or turning it off, clears it: a
   read that failed, or one made offline, changes nothing. Never set up is not broken; what worked before Life first looked
   is, by what it left in memory. Several networks signed out at once are one notification that names them. Voice and
-  Life's checking are mended on the computer, and say so: "Open Life on your computer". It writes nothing in the chat, so
+  Life's checking are mended on the computer, and say so: "Open Life on your computer". One is urgent and skips the wait:
+  an old Unlock whose lock-screen rule is there without its files notifies at once ("Your computer could open without a
+  password") and comes first, with "Remove it" on Settings, until it is safe again. It writes nothing in the chat, so
   it never uses up Life's first message. With voice stopped no push can leave: the line says it alone. Out of reach keeps its own toast.
 - When his Mac stops answering the phone's syncs for 2 minutes while the phone has a network, one notification says
   so ("Your computer isn't answering"), and its next answer replaces it with "Your computer is back" (his ask of 8 Dec 2026). The

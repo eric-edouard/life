@@ -44,10 +44,6 @@
       "name": "Multi-field setting form",
       "description": "Shows input fields built from the host's schema and edits them as one draft."
     },
-    "apps/ios/Life/Settings/UnlockKey.swift": {
-      "name": "Computer unlock key",
-      "description": "Creates a Secure Enclave signing key that needs Face ID, used to unlock the owner's computer from the phone."
-    },
     "apps/ios/Life/Settings/UpdatesPage.swift": {
       "name": "Computer update page",
       "description": "Shows the host's update status, install steps and recovery, following the computer's progress while the page is open."

@@ -159,7 +159,7 @@ No model call, no write and no restart, either way. Episodes and extraction keep
   cache key holds the hidden list instead of the index stamp, so a toggle never rebuilds the index.
 - Chat reads (`read_chat_history`, titled chats) stay archive reads, like Messaging.
 
-## Part 4: Unlock from iPhone (U01)
+## Part 4: Unlock from iPhone (U01) [SUPERSEDED by `2026-12-23-unlock-options.md`]
 
 From the Mac Unlock thread's approved design (`docs/design/2026-12-17-mac-unlock/`, branch
 `t3/remote-mac-unlock-design`) and its VM proof of 18 Dec (`~/Work/oss/life-unlock-proof/`). Our own code: TailRemote is

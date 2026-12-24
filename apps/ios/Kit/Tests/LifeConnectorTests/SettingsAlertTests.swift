@@ -75,6 +75,24 @@ private func setup(
     #expect(all.first == .memoryAIStopped(.signedOut(name: "Claude")))
 }
 
+/// The old Unlock that may let somebody in comes before everything, says its fix ask only once, and never goes unfixed.
+@Test func anUnsafeOldUnlockComesFirst() throws {
+    let unsafe = try JSONDecoder().decode(
+        SettingsView.self,
+        from: Data(
+            #"""
+            {"sections":[],"settings":[],"macSteps":[{"id":"unlock","label":"Remove Unlock from iPhone","section":"host",
+            "status":"needed","canOpen":true}],"hostUnlock":{"hasRule":true,"isLocked":false,"isUnsafe":true}}
+            """#.utf8))
+    let first = try #require(alerts(unsafe).first)
+    #expect(first == .oldUnlock)
+    #expect(first.id == "step:old-unlock")
+    #expect(first.fix.button == "Remove it" && first.fix.landing == .computerStep("unlock"))
+    let asked = ComputerStepStage("unlock", view: unsafe, isOutOfReach: false)
+    #expect(asked.title == "Remove the rest of the old Unlock")
+    #expect(asked.lead == "Until then, your computer could open without a password.")
+}
+
 @Test func neverSetUpIsAStepAndStoppedIsAnAlert() throws {
     let fresh = try view([
         "ai": "needed", "backup": "needed", "power": "needed", "google": "needed",
@@ -304,6 +322,7 @@ private func setup(
 private func everyAlert() -> [SettingsAlert] {
     func next(_ alert: SettingsAlert) -> SettingsAlert? {
         switch alert {
+        case .oldUnlock: .offline
         case .offline: .outOfReach
         case .outOfReach: .memoryAIStopped(.usedUp(name: "Claude", until: now))
         case .memoryAIStopped(.usedUp): .memoryAIStopped(.signedOut(name: "Claude"))
@@ -316,7 +335,7 @@ private func everyAlert() -> [SettingsAlert] {
         case .stepStopped: nil
         }
     }
-    return Array(sequence(first: .offline, next: next))
+    return Array(sequence(first: .oldUnlock, next: next))
 }
 
 /// The computer's own list of steps, as it sends them.

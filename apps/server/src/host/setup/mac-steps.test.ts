@@ -115,11 +115,7 @@ test("mac-step-unlock-paused: never offered to set up or called broken; whatever
   try {
     for (const unlockFromPhone of [true, false]) {
       const statusWith = async (hasRule: boolean, hasFiles: boolean) => {
-        read.mockResolvedValue({
-          hasRule,
-          isInstalled: hasRule && hasFiles,
-          isLocked: false,
-        });
+        read.mockResolvedValue({ hasRule, isLocked: false, isUnsafe: false });
         toRemove.mockImplementation((rule) => rule || hasFiles);
         const statuses = await readMacStepStatuses(step, now, {
           ...readSettings(),
@@ -147,8 +143,8 @@ test.skipIf(!hostPlatform.unlocksFromPhone)(
   async () => {
     const read = spyOn(unlockMac, "readUnlock").mockResolvedValue({
       hasRule: false,
-      isInstalled: false,
       isLocked: false,
+      isUnsafe: false,
     });
     const toRemove = spyOn(unlockMac, "hasUnlockToRemove");
     const opened: string[] = [];

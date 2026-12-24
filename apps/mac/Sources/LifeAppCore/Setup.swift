@@ -162,9 +162,7 @@ public final class Setup {
     public var returnFromAgents: SetupStep?
     /// Whether the pre-activation DeepSeek memory-only & cost disclosure is currently shown on `AIStep`.
     public var confirmingDeepSeek = false
-    /// Unlock from iPhone: whether its page installs (never while it is paused: it only removes), and whether its admin
-    /// prompt is up.
-    public internal(set) var unlockWanted = false
+    /// The old Unlock's removal: whether its admin prompt is up.
     public internal(set) var changingUnlock = false
     // Step 8: the copy.
     public internal(set) var folders: [CloudFolder] = []

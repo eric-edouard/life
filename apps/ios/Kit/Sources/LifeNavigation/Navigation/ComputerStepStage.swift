@@ -91,13 +91,15 @@ public struct ComputerStepStage: Hashable, Sendable {
             isRepair || step?.status == .broken
             ? ComputerStepWords.again(step, ai: view?.aiOverview?.memory.provider) : nil
         let name = again?.title ?? step?.label ?? "This step"
+        // What is left of the old Unlock could let somebody in.
+        let isUnsafe = id == "unlock" && state == .ask && view?.hostUnlock?.isUnsafe == true
         title =
             switch state {
             case .open: "Finish at your computer"
             case .locked: "Unlock your computer there"
             case .noAnswer: "No answer"
             case .done: again?.done ?? "Done"
-            case .ask, .unknown, .leftOff: name
+            case .ask, .unknown, .leftOff: isUnsafe ? "Remove the rest of the old Unlock" : name
             }
         lead =
             switch state {
@@ -110,7 +112,10 @@ public struct ComputerStepStage: Hashable, Sendable {
                     : step.map(ComputerStepWords.gain) ?? ComputerStepWords.known[id]?.gain ?? ""
             case .unknown: "Life couldn’t read this from your computer."
             case .ask, .leftOff:
-                (didNotHold ? SettingsAlert.didNotHold : "") + (again?.lead ?? step.map(ComputerStepWords.gain) ?? "")
+                isUnsafe
+                    ? "Until then, your computer could open without a password."
+                    : (didNotHold ? SettingsAlert.didNotHold : "")
+                        + (again?.lead ?? step.map(ComputerStepWords.gain) ?? "")
             }
         let isAsked = [.open, .locked].contains(state)
         lines =

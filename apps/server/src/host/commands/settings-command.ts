@@ -4,7 +4,7 @@ import { notDone } from "../../core/refused";
 import { settings } from "../../core/settings";
 import { hostPlatform } from "../platform/host-platform";
 import { liftNeverSleep } from "../platform/never-sleep";
-import { installUnlock, removeUnlock } from "../platform/unlock-mac";
+import { removeUnlock } from "../platform/unlock-mac";
 import { changeSetting } from "../settings/settings-gate";
 import { SETUP_SETTINGS } from "../settings/setup-settings";
 import { openMacSetupStep } from "../setup/mac-steps";
@@ -81,18 +81,18 @@ export function buildSettingsCommand(slot: ExitSlot): Command {
       throw notDone("never-sleep takes grant, lift or revoke.");
     })
   );
-  addSub(cmd, "unlock <install|remove>", slot, (act: string) =>
+  addSub(cmd, "unlock <remove>", slot, (act: string) =>
     refusingCommand(async () => {
       // His Mac step: macOS' own admin prompt, on the Mac (`host/platform/unlock-mac.ts`).
-      if (act === "install") {
-        const o = await installUnlock();
-        return printJson({ declined: o.isDeclined, installed: o.done });
-      }
       if (act === "remove") {
         const o = await removeUnlock();
-        return printJson({ declined: o.isDeclined, removed: o.done });
+        return printJson({
+          declined: o.isDeclined,
+          notPutBack: o.isNotPutBack,
+          removed: o.done,
+        });
       }
-      throw notDone("unlock takes install or remove.");
+      throw notDone("unlock takes remove.");
     })
   );
   // One choice of a panel's control in Life's window, by the ids its answer gave; `--confirmed` once he said yes there.

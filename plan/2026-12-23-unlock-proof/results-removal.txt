@@ -1,0 +1,55 @@
+Thu Dec 24 05:00:46 CET 2026
+f419e00ec16ef9bdcead483e56657f075ad038deac150010f25087ea70df74b6  host.sh
+0b26d98621e3ccfb68830a312da78e38855d72b2bdccd5e6d50eacaacd5e9074  guest.sh
+0f4a7b9aa3afb9d8ab6b3a8a96e2f7dc81ea7707646edda55efdb78e3370cac7  probe.swift
+a0d86de18b57e825b05bc1c95ddb0262676603b8d14591f8c677552f76ce217f  remove-old-install.sh
+05e6ffcdd3fedcab8e1d2a92fbb660b42145a6cbdaf9d49e34e369788becdb2a  removal-cases.sh
+ProductVersion:		27.3
+BuildVersion:		26C62
+PASS prepare | locked, a password field, an empty Return counted 0, opened by typing the password | failures 0>0 | keychain open
+PASS ours-beside-apple | 0 ["use-login-window-ui"] none 0
+PASS run-again | 0 ["use-login-window-ui"] none 0
+PASS ours-beside-another-app | 0 ["use-login-window-ui","proof.other"] 1 0
+PASS the-owners-order | 0 ["proof.other","use-login-window-ui"] 1 0
+PASS plug-in-gone | 0 ["use-login-window-ui"] none 0
+PASS helper-gone | 0 ["use-login-window-ui"] none 0
+PASS every-file-gone | 0 ["use-login-window-ui"] none 0
+PASS definition-gone | 0 ["use-login-window-ui"] none 0
+PASS files-without-our-rule | 0 ["use-login-window-ui","proof.other"] 1 0
+PASS read-back-wrong | 1 ["use-login-window-ui","proof.other","app.life.unlock"] 1 4
+PASS put-back-fails | 1 ["use-login-window-ui","proof.other"] 2 4
+right put back: ["use-login-window-ui"]
+PASS no-k | 0 ["proof.other","use-login-window-ui"] 1 0
+PASS opens | empty refused, the password opened it | failures 0>0 | keychain open | after no-k
+right put back: ["use-login-window-ui"]
+before no-k-undefined: ["proof.other","use-login-window-ui"] none
+PASS no-k-undefined | 0 ["proof.other","use-login-window-ui"] 1 0
+PASS opens | empty refused, the password opened it | failures 0>0 | keychain open | after no-k-undefined
+right put back: ["use-login-window-ui"]
+PASS k-two | 0 ["proof.other","use-login-window-ui"] 1 0
+PASS opens | empty refused, the password opened it | failures 0>0 | keychain open | after k-two
+right put back: ["use-login-window-ui"]
+before k-two-undefined: ["proof.other","use-login-window-ui"] 2
+PASS k-two-undefined | 0 ["proof.other","use-login-window-ui"] 1 0
+PASS opens | empty refused, the password opened it | failures 0>0 | keychain open | after k-two-undefined
+right put back: ["use-login-window-ui"]
+PASS apple-gone | 0 ["use-login-window-ui","proof.other"] 1 0
+PASS opens | empty refused, the password opened it | failures 0>0 | keychain open | after apple-gone
+right put back: ["use-login-window-ui"]
+before apple-gone-undefined: ["proof.other"] 1
+PASS apple-gone-undefined | 0 ["use-login-window-ui","proof.other"] 1 0
+PASS opens | empty refused, the password opened it | failures 0>0 | keychain open | after apple-gone-undefined
+right put back: ["use-login-window-ui"]
+PASS only-ours | 0 ["use-login-window-ui"] none 0
+PASS opens | empty refused, the password opened it | failures 0>0 | keychain open | after only-ours
+right put back: ["use-login-window-ui"]
+before only-ours-undefined:  1
+PASS only-ours-undefined | 0 ["use-login-window-ui"] none 0
+PASS opens | empty refused, the password opened it | failures 0>0 | keychain open | after only-ours-undefined
+right put back: ["use-login-window-ui"]
+before no-rule-left:  none
+PASS no-rule-left | 0 ["use-login-window-ui"] none 0
+PASS opens | empty refused, the password opened it | failures 0>0 | keychain open | after no-rule-left
+right put back: ["use-login-window-ui"]
+image kept: host.sh down deletes it
+Thu Dec 24 05:05:58 CET 2026

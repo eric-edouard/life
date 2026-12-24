@@ -1,7 +1,7 @@
 import LifeAppCore
 import SwiftUI
 
-/// Unlock from iPhone: opened from his phone once he turns it on (or off); macOS asks for his password once, here.
+/// The old Unlock from iPhone, still on this Mac: opened from Computer setup; macOS asks for his password once, here.
 struct UnlockStep: View {
     let setup: Setup
 
@@ -12,23 +12,10 @@ struct UnlockStep: View {
             setup: setup, answer: setup.unlockAnswer, isAnswerOn: !setup.changingUnlock,
             act: { submit() }
         ) {
-            Part(at: 0) {
-                Question(
-                    setup.unlockWanted ? "Let your iPhone unlock this Mac?" : "Stop your iPhone unlocking this Mac?")
-            }
-            Part(at: 1) {
-                Lead(
-                    setup.unlockWanted
-                        ? "Face ID on your phone will open this Mac's lock screen. Check that the code macOS shows matches the one on your phone."
-                        : "Your phone's key and Life's lock-screen part come off this Mac.")
-            }
-            Part(at: 2) {
-                PrivacyLine(
-                    "Life never sees your Mac password. Your phone's key never leaves it, and only Face ID can use it. Your password still unlocks the Mac as always."
-                )
-            }
+            Part(at: 0) { Question("Stop your iPhone unlocking this Mac?") }
+            Part(at: 1) { Lead("Your phone's key and Life's lock-screen part come off this Mac.") }
             if let why = setup.saveWhy {
-                Part(at: 3) { Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag) }
+                Part(at: 2) { Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag) }
             }
         }
     }
