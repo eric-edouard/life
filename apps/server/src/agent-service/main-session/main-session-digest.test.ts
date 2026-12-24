@@ -138,7 +138,8 @@ it("latest messages: told whole once, then delta, whole after compaction, and la
   };
   const first = await told(null, [], { latest: sample });
   expect(first).toContain("Latest chat messages, up to 10 chats");
-  expect(first).toContain("not raised unasked");
+  expect(first).toContain("judge whether it is, and if so say it briefly");
+  expect(first).toContain("standing instructions on this win");
   expect(first).toContain("See you soon");
   expect(await told("s1", [], { latest: EMPTY_LATEST })).toBe("");
   // Failed read: omitted, next ask still receives known map and succeeds.
