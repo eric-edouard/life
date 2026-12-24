@@ -99,6 +99,22 @@ fun <A> tryConsumeSendSlot(
 }
 
 /**
+ * Writes a composer slot and synchronously locks/releases `begunIn` so a failed send returned before Compose effects run
+ * can never merge across networks into a newly typed draft.
+ */
+fun <A> applyComposerInput(
+    store: ComposerStore<A>,
+    pageTarget: ChatPageTarget,
+    next: ComposerStore.Slot<A>,
+    into: ChatRef?,
+) {
+    store[pageTarget] = next
+    val currentNet = store.network(pageTarget)
+    val synced = currentNet.syncedWithSlot(next.isEmpty, into)
+    if (synced != currentNet) store.setNetwork(pageTarget, synced)
+}
+
+/**
  * Returns failed/held sends back to their **original** destination network without ever merging two different networks
  * under one composer destination.
  *
@@ -124,7 +140,7 @@ fun <A> giveBackReturnedSends(
     val byOtherChat = LinkedHashMap<ChatRef, MutableList<ReturnedSend>>()
     for (one in returned) {
         val dest = one.chat
-        if (dest == null || anchorChat == null || dest == anchorChat) {
+        if (dest == null || (anchorChat == null && currentSlot.isEmpty) || dest == anchorChat) {
             forHere += one
         } else {
             byOtherChat.getOrPut(dest) { mutableListOf() } += one

@@ -239,7 +239,8 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                     value = slot.text,
                     onValueChange = { words ->
                         val next = ChatComposerRules.onTextChanged(slot, words, into, model.messages, chat)
-                        writeSlot(next)
+                        applyComposerInput(app.chats.composers, pageTarget, next, into)
+                        slotVersion += 1
                         sends.clearRefusal()
                         typingTracker.sync(into, typingAllowed, typing::stop)
                         typing.isAllowed = typingAllowed

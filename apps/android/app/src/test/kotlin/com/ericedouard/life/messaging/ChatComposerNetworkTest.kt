@@ -292,4 +292,30 @@ class ChatComposerNetworkTest {
         assertEquals("Sent: One", outgoingBubbleDescription("One", 0, partial, "whatsapp", "WhatsApp"))
         assertEquals("Not sent: Two", outgoingBubbleDescription("Two", 1, partial, "whatsapp", "WhatsApp"))
     }
+
+    @Test fun typingLocksDestinationSynchronouslyBeforeReturnedSendCanCrossNetworks() {
+        val store = ComposerStore<ThreadFile>()
+        val mergedTarget = ChatPageTarget.Person("person:merged")
+        val wa = ChatRef("whatsapp", "chat_wa")
+        val tg = ChatRef("telegram", "chat_tg")
+        val seen = Instant.parse("2026-12-24T12:00:00Z")
+
+        // User starts typing a new message for Telegram before any Compose LaunchedEffect runs.
+        val typed = ComposerStore.Slot<ThreadFile>(text = "New Telegram draft", seenUpTo = seen)
+        applyComposerInput(store, mergedTarget, typed, into = tg)
+        assertEquals(tg, store.network(mergedTarget).begunIn)
+
+        // A previously sent WhatsApp message fails and returns immediately.
+        giveBackReturnedSends(
+            store = store,
+            pageTarget = mergedTarget,
+            returned = listOf(ReturnedSend(bubbles = listOf(ComposerBubble(words = "Failed WA")), chat = wa)),
+        ) { it }
+
+        // The Telegram draft and its seenUpTo stay untouched; the WhatsApp failure stays on WhatsApp.
+        assertEquals("New Telegram draft", store[mergedTarget].text)
+        assertEquals(seen, store[mergedTarget].seenUpTo)
+        assertEquals("Failed WA", store[ChatPageTarget.Chat(wa)].text)
+        assertEquals(wa, store.network(ChatPageTarget.Chat(wa)).via)
+    }
 }
