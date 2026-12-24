@@ -18,12 +18,14 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.PICTURES_AT_ONCE
 import com.ericedouard.life.connector.ReadReceipt
 import com.ericedouard.life.connector.ReadTo
+import com.ericedouard.life.connector.ThreadFile
 import com.ericedouard.life.connector.changeChatMarks
 import com.ericedouard.life.connector.changePersonNotify
 import com.ericedouard.life.connector.pollChatChanges
 import com.ericedouard.life.connector.readChatList
 import com.ericedouard.life.connector.readPictures
 import com.ericedouard.life.connector.sendReadReceipt
+import com.ericedouard.life.connector.sendTyping
 import com.ericedouard.life.connector.target
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +68,15 @@ class Chats(
     /** The chats he opened, the last one last: those closed keep their newest page, `PAGES_KEPT` of them. */
     private val pages = LinkedHashMap<ChatTarget, ChatPageModel>()
     private val chatSends = mutableMapOf<ChatTarget, ChatSends>()
+    /** Per-chat composer state kept in memory only, dropped on unpair/pairing change. */
+    val composers = ComposerStore<ThreadFile>()
+
+    /** Fire-and-forget typing indicator for a chat; silently dropped if unpaired or out of reach. */
+    suspend fun setTyping(chat: ChatRef, isTyping: Boolean) {
+        val api = api() ?: return
+        if (isOutOfReach()) return
+        runCatching { api.sendTyping(chat.description, isTyping) }
+    }
 
     fun page(target: ChatTarget): ChatPageModel {
         val page = pages.remove(target) ?: ChatPageModel(api, target) { media.dropChat(chatTempKey(it)) }
@@ -325,6 +336,7 @@ class Chats(
         pages.clear()
         chatSends.values.forEach(ChatSends::stopHolding)
         chatSends.clear()
+        composers.startOver()
         typing.clear()
         refused.clear()
         receiptsGone.clear()

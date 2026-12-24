@@ -117,8 +117,10 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     }
     // The pages between an older message and the newest are not news.
     LaunchedEffect(model) { snapshotFlow { model.hasLater }.drop(1).collect { if (!it && !isAtNewest) leftAt = shown.firstOrNull()?.message?.id } }
+    val sends = remember(model.target) { app.chats.sends(model.target) }
+    LaunchedEffect(model.messages) { sends.shown(model.messages) }
     // What comes at the foot pushes nothing by itself: the list holds the row it had.
-    LaunchedEffect(rows.first().message.id, typing.isEmpty()) { if (isAtNewest && jumpTo == null) state.scrollToItem(0) }
+    LaunchedEffect(rows.first().message.id, typing.isEmpty(), sends.launched) { if (isAtNewest && jumpTo == null) state.scrollToItem(0) }
     LaunchedEffect(state) {
         snapshotFlow { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) to state.layoutInfo.totalItemsCount }
             .collect { (last, count) -> if (count > 0 && last >= count - ROWS_AHEAD) scope.launch { model.readEarlier() } }
@@ -193,6 +195,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                 verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 val line = Modifier.widthIn(max = READING_WIDTH).fillMaxWidth().padding(horizontal = gutter)
+                if (sends.outgoing.isNotEmpty()) item("outgoing") { ChatPageSends(app, model, line.padding(top = 8.dp)) }
                 if (typing.isNotEmpty()) item("typing") { TypingBubble(typing, line.padding(top = 10.dp)) }
                 if (model.isLaterMissing) item("later missing") { MissingPage("Newer messages couldn’t be read.", line) { scope.launch { model.readLater(isAsked = true) } } }
                 itemsIndexed(rows, key = { _, row -> row.message.id }, contentType = { _, _ -> "message" }) { _, row ->

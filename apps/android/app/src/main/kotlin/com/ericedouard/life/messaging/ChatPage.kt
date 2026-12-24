@@ -43,6 +43,7 @@ data class ChatPage(val target: ChatTarget, val name: String?, val around: Strin
         PageFrame(
             app, chat?.name ?: name ?: row?.name ?: "Chat", under = chat?.let { typingLine(app.chats.typingIn(it.chats), it.isGroup) ?: it.subline },
             about = chat?.let { "Chat info" to { isInfoOpen = true } },
+            field = { ChatComposer(app, model, row) },
         ) { padding -> ChatPageScreen(app, model, around, hasOpened, row, padding) }
         if (isInfoOpen && chat != null) ChatInfo(app, model, chat) { isInfoOpen = false }
     }
