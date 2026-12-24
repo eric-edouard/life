@@ -24,13 +24,17 @@ const withSession = (
   { agentService, fake }: ReturnType<typeof setupOf>,
   opener: Opener,
   ref = "ses_made_up"
-): string => {
+): { id: string; work: string } => {
   const id = register(agentService, { brief: "Test brief", runtime: "fake" });
   seeding(agentService.db).run(
     "update assignment set wait_until = ? where agent_id = ?",
     [LATER, id]
   );
   const first = opener(id);
+  seeding(agentService.db).run(
+    "insert into session (agent_id, runtime, ref, link, started_at, is_reads) values (?, 'fake', ?, ?, ?, 0)",
+    [id, ref, `fake://${ref}`, LATER]
+  );
   seeding(agentService.db).run(
     "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at, session) values (?, ?, 'first turn', ?, ?, ?, ?)",
     [id, first, LATER, LATER, LATER, ref]
@@ -39,12 +43,12 @@ const withSession = (
     "update assignment set wait_until = ? where id = ?",
     [LATER, first]
   );
-  seeding(agentService.db).run("update agent set session = ? where id = ?", [
-    ref,
-    id,
-  ]);
+  seeding(agentService.db).run(
+    "update agent set session = ?, link = ? where id = ?",
+    [ref, `fake://${ref}`, id]
+  );
   fake.sessions.set(ref, { running: false });
-  return id;
+  return { id, work: first };
 };
 
 /** Work an unknown sender's words alone started: Life opened it on a matter he knows no one in. */
@@ -84,7 +88,7 @@ const endAndWait = (
 describe("read-only power and sessions", () => {
   it("a read-only turn starts a fresh session, never the idle one its agent holds", async () => {
     const t = setup();
-    const id = withSession(t, his(t.agentService));
+    const { id } = withSession(t, his(t.agentService));
     strangers(t.agentService)(id);
     await wakeDue(t.agentService);
     const [given] = t.fake.said;
@@ -125,12 +129,74 @@ describe("read-only power and sessions", () => {
 
   it("a full turn still resumes the idle session his own work opened", async () => {
     const t = setup();
-    const id = withSession(t, his(t.agentService));
-    his(t.agentService)(id);
+    const { id, work } = withSession(t, his(t.agentService));
+    seeding(t.agentService.db).run(
+      "update assignment set wait_until = ? where id = ?",
+      [clock().toISOString(), work]
+    );
     await wakeDue(t.agentService);
     const [given] = t.fake.said;
     expect(given?.power).toBe("full");
     expect(given?.ref).toBe("ses_made_up");
+  });
+
+  it("a matterless assignment does not borrow a sibling matter session (A -> own -> A)", async () => {
+    const t = setup();
+    const id = register(t.agentService, {
+      brief: "Test brief",
+      runtime: "fake",
+    });
+    seeding(t.agentService.db).run(
+      "update assignment set wait_until = ? where agent_id = ?",
+      [LATER, id]
+    );
+    const matterWork = openAssignment(t.agentService, id, {
+      matter: "mat_a",
+      openedBy: "owner",
+    });
+    await wakeDue(t.agentService);
+    const refA = t.fake.said[0]?.ref ?? "";
+    endAndWait(t, id, matterWork);
+    seeding(t.agentService.db).run(
+      "update assignment set wait_until = ? where id = ?",
+      [LATER, matterWork]
+    );
+
+    const ownWork = his(t.agentService)(id);
+    await wakeDue(t.agentService);
+    const refOwn = t.fake.said[1]?.ref ?? "";
+    expect(refOwn).not.toBe(refA);
+
+    endAndWait(t, id, matterWork);
+    seeding(t.agentService.db).run(
+      "update assignment set wait_until = ? where id = ?",
+      [LATER, ownWork]
+    );
+    await wakeDue(t.agentService);
+    expect(t.fake.said[2]?.ref).toBe(refA);
+  });
+
+  it("a busy sibling thread does not block an idle assignment from waking", async () => {
+    const t = setup();
+    const { id, work: sibling } = withSession(
+      t,
+      his(t.agentService),
+      "ses_busy_sibling"
+    );
+    t.fake.sessions.set("ses_busy_sibling", { running: true });
+    seeding(t.agentService.db).run(
+      "update assignment set wait_until = ? where id = ?",
+      [LATER, sibling]
+    );
+    const target = openAssignment(t.agentService, id, {
+      matter: "mat_idle_target",
+      openedBy: "owner",
+    });
+    await wakeDue(t.agentService);
+    expect(t.fake.said).toHaveLength(1);
+    expect(t.fake.said[0]?.ref).not.toBe("ses_busy_sibling");
+    expect(agentOf(t.agentService.db, id)?.session).toBe(t.fake.said[0]?.ref);
+    expect(target).toBeTruthy();
   });
 
   it("same-assignment reads wakes reuse their own reads session without killing a sibling full session", async () => {

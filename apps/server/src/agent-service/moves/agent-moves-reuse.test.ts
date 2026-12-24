@@ -503,8 +503,8 @@ it("a secondary isOwn assignment waking after move clears still receives NOTES.m
   });
   await endOn(agentService, fake, old);
 
-  // Now own wakes with move === null, but prevTurn.session !== firstSession.
-  // Even if that first wake fails before beginning (`begun_at === null`), its retry must still receive NOTES.md.
+  // Now own wakes with move === null, never borrowing the matter's firstSession.
+  // Even if that first wake fails before beginning (`begun_at === null`), its retry still receives NOTES.md.
   advance(2 * DAY + MIN);
   fake.isFailing = true;
   await wakeDue(agentService);
@@ -512,8 +512,8 @@ it("a secondary isOwn assignment waking after move clears still receives NOTES.m
   advance(15 * MIN);
   await wakeDue(agentService);
   const ownResumed = fake.said.at(-1);
-  expect(ownResumed?.ref).toBe(firstSession);
-  expect(ownResumed?.message).toContain("Woken by the agent service: retry.");
+  expect(ownResumed?.ref).toBeTruthy();
+  expect(ownResumed?.ref).not.toBe(firstSession);
   await setAssignmentWakeConditions(agentService, own, {
     events: [ANA],
     reason: "own next",
@@ -521,9 +521,10 @@ it("a secondary isOwn assignment waking after move clears still receives NOTES.m
   });
   await endOn(agentService, fake, old);
 
-  // Next normal wake on the same session (move === null and prevTurn.session === firstSession) omits NOTES.md.
+  // Next normal wake on the same session omits NOTES.md and resumes own's session.
   advance(DAY + MIN);
   await wakeDue(agentService);
+  expect(fake.said.at(-1)?.ref).toBe(ownResumed?.ref);
   expect(fake.said.at(-1)?.message).not.toContain(
     "Test notes: own assignment update from other"
   );

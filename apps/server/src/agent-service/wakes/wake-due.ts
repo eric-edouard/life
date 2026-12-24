@@ -198,16 +198,6 @@ async function isRefusedOnItsMatter(
  */
 async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
   const { db } = agentService;
-  const runtime = runtimeFor(agentService, a.runtime);
-  // null: the runtime can't say; the send then tells.
-  const state =
-    a.session && runtime
-      ? await runtime.state(a.session).catch(() => null)
-      : "gone";
-  if (state === "running") {
-    // A due wake on a busy T3 session waits until its active turn finishes.
-    return false;
-  }
   // Read again right before claiming: since the tick listed it, the agent may have finished, set a later wait or been
   // woken (a runtime's start can take 30 s); its session takes one turn at a time.
   const found = dueOf(db, a.id, s.id);
@@ -276,20 +266,16 @@ async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
       selectedEvents: due.selectedEvents,
     },
     dispatch: async ({ events, signal, turn }) =>
-      await dispatchWake(
-        agentService,
-        {
-          a: due.a,
-          cause: due.cause,
-          events,
-          move: due.move,
-          s: due.s,
-          said: due.cause === SPENDING_STOP ? stop?.line : undefined,
-          signal,
-          turn,
-        },
-        state
-      ),
+      await dispatchWake(agentService, {
+        a: due.a,
+        cause: due.cause,
+        events,
+        move: due.move,
+        s: due.s,
+        said: due.cause === SPENDING_STOP ? stop?.line : undefined,
+        signal,
+        turn,
+      }),
     move: due.move,
   });
   return result.kind === "started" || result.kind === "settled";
@@ -306,7 +292,7 @@ const resumedSessionOf = (
     a,
     s,
   }: {
-    a: Pick<AgentRow, "id" | "link" | "runtime" | "session">;
+    a: Pick<AgentRow, "id" | "runtime">;
     s: AssignmentRow;
   },
   turn: number
@@ -316,11 +302,13 @@ const resumedSessionOf = (
   }
   const power = activeTurnCredentialOf(db, turn)?.power ?? "reads";
   const isReads = power === "reads";
-  const candidate =
-    assignmentSessionOf(db, s.agent_id, s.id, a.runtime, isReads) ??
-    (s.matter_id === null && !isReads && a.session
-      ? { link: a.link ?? "", ref: a.session }
-      : null);
+  const candidate = assignmentSessionOf(
+    db,
+    s.agent_id,
+    s.id,
+    a.runtime,
+    isReads
+  );
   return candidate &&
     canResumeWork(db, s, candidate.ref, turn) &&
     isReadsSession(db, s.agent_id, candidate.ref) === isReads &&
@@ -351,8 +339,7 @@ async function dispatchWake(
     said?: string;
     signal: AbortSignal;
     turn: number;
-  },
-  state: "running" | "idle" | "gone" | null
+  }
 ) {
   if (signal.aborted) {
     throw new PrePromptCancelled("cancelled");
@@ -374,10 +361,7 @@ async function dispatchWake(
   const candidate = resumedSessionOf(db, { a, s }, turn);
   let resumed: { link: string; ref: string } | null = null;
   if (candidate !== null) {
-    const candidateState =
-      candidate.ref === a.session
-        ? state
-        : await runtime.state(candidate.ref).catch(() => null);
+    const candidateState = await runtime.state(candidate.ref).catch(() => null);
     if (candidateState === "running") {
       throw new SessionLive("session running");
     }

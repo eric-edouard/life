@@ -462,9 +462,6 @@ export const canResumeWork = (
     )
     .get(session, turn);
   if (since === undefined) {
-    if (s.matter_id === null) {
-      return true;
-    }
     return (
       previous?.assignment_id === s.id &&
       previous.matter_id === s.matter_id &&
