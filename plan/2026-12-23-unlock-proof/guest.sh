@@ -24,12 +24,21 @@ expect() {
   if [ "$1" = outcome=unlocked ] && [ "$CHAIN" != open ]; then end FAIL; fi
   end PASS
 }
-byHand() { $P key 56; sleep 1; $P type "$1"; $P key 36; sleep 3; }
+# A person's key press wakes a sleeping display, a posted one doesn't: `caffeinate -u` does that part, until the field
+# is on screen. The display can go off again right as it is woken.
+wake() { for _ in 1 2 3 4 5; do caffeinate -u -t 1; $P key 56; sleep 1; [ "$(field shown)" = true ] && return; done; return 1; }
+byHand() { wake; $P type "$1"; $P key 36; sleep 3; }
 unlock() { OUT=$(printf '%s\n' "$1" | $P unlock "$WAY"); CHAIN=$($P keychain); }
-setPassword() {
-  dscl . -passwd "/Users/$USER" "$PW" "$1" && security set-keychain-password -o "$PW" -p "$1" login.keychain-db &&
-    printf '%s' "$1" > password && PW=$1
+# A new login keychain for a password: `security set-keychain-password` refuses the right old one here. `security` can
+# report an error and have done it all the same, so only the keychain's own state says whether the password opens it.
+newKeychain() {
+  security delete-keychain login.keychain-db; security create-keychain -p "$1" login.keychain-db
+  security set-keychain-settings login.keychain-db; security login-keychain -s login.keychain-db
+  security default-keychain -s login.keychain-db; security list-keychains -d user -s login.keychain-db
+  security lock-keychain login.keychain-db; security unlock-keychain -p "$1" login.keychain-db
+  [ "$($P keychain)" = open ]
 }
+setPassword() { dscl . -passwd "/Users/$USER" "$PW" "$1" && printf '%s' "$1" > password && PW=$1 && newKeychain "$1" >/dev/null 2>&1; }
 # Locks the login keychain too: macOS leaves it open behind a locked screen, so "open" after would prove nothing.
 lock() {
   $P lock; sleep 4; isLocked || { OUT="did not lock"; end SKIP; }
@@ -41,12 +50,15 @@ textEdit() { : > empty.txt; open -a TextEdit empty.txt; sleep 2; TEXTEDIT=$(pgre
 closeTextEdit() { kill "$TEXTEDIT" 2>/dev/null; }
 # Fills, then holds for $1 seconds before submitting. The case acts in between.
 fillAndHold() {
+  # The display stays on, so that only the helper's own clear can have emptied the field when Return is pressed.
+  caffeinate -d -u -t "$1" >/dev/null 2>&1 &
   printf '%s\n' "$PW" | $P unlock "$WAY" "$1" > midway.log & HELPER=$!
   for _ in {1..40}; do grep -q filled midway.log 2>/dev/null && return; sleep 0.5; done
   OUT="never filled: $(cat midway.log)"; end FAIL
 }
 # Somebody walks up and presses Return: still locked, and no try counted, so nothing was left in the field.
 returnFindsNothing() {
+  [ "$(field shown)" = true ] || { OUT="$OUT, the field was gone, so Return proves nothing"; end SKIP; }
   AT=$(failures); $P key 36; sleep 5
   isLocked || { OUT="$OUT, and Return then unlocked it"; end FAIL; }
   [ "$(failures)" = "$AT" ] || { OUT="$OUT, and Return then counted a try"; end FAIL; }
@@ -54,6 +66,8 @@ returnFindsNothing() {
 
 mkdir -p shots
 isLocked && byHand "$PW"
+# `other-focus` leaves the focus on a button: the display going off puts it back on an empty field.
+isLocked && { pmset displaysleepnow; sleep 3; byHand "$PW"; }
 isLocked && { OUT="still locked from the case before"; BEFORE='?'; end SKIP; }
 [ "$CASE" = prepare ] || [ "$PW" = "$MADE_UP" ] || setPassword "$MADE_UP"
 rm -f midway.log
@@ -69,14 +83,11 @@ prepare)
   OLD=""; dscl . -authonly "$USER" admin 2>/dev/null && OLD=admin
   sudo -n sh -c 'dscl . -passwd "/Users/$0" ${1:+"$1"} "$(cat made-up)"' "$USER" "$OLD"; cp made-up password; PW=$MADE_UP
   dscl . -authonly "$USER" "$PW" || { OUT="the password did not change"; end FAIL; }
-  echo "gate: keychain"; security delete-keychain login.keychain-db; security create-keychain -p "$PW" login.keychain-db
-  security set-keychain-settings login.keychain-db; security login-keychain -s login.keychain-db
-  security default-keychain -s login.keychain-db; security list-keychains -d user -s login.keychain-db
-  security unlock-keychain -p "$PW" login.keychain-db; CHAIN=$($P keychain)
-  [ "$CHAIN" = open ] || { OUT="no new login keychain"; end FAIL; }
+  echo "gate: keychain"; newKeychain "$PW" || { OUT="no new login keychain"; end FAIL; }
+  CHAIN=open
   echo "gate: ask for the password at once"; sysadminctl -screenLock immediate -password "$PW"; sysadminctl -screenLock status
-  echo "gate: lock"; lock; $P key 56; sleep 2; shot field; now
-  now | grep -q "subrole=AXSecureTextField" || { OUT="locked, but no password field: $(now)"; end FAIL; }
+  echo "gate: lock"; lock; wake; shot field; now
+  now | grep -q "shown=true" || { OUT="locked, but no password field: $(now)"; end FAIL; }
   # An empty Return must count nothing, or the cases that end midway can't tell.
   echo "gate: Return, then the password, at the keyboard"; $P key 36; sleep 5
   isLocked || { OUT="Return alone opened it"; end FAIL; }
@@ -86,8 +97,12 @@ prepare)
   OUT="$OUT, opened by typing the password"; end PASS ;;
 plain) lock; unlock "$PW"; expect outcome=unlocked ;;
 field-hidden)
-  lock; now | grep -q AXSecureTextField && { $P key 53; sleep 2; }
-  now | grep -q AXSecureTextField && { OUT="the field shows from the start here"; end SKIP; }
+  # The screen saver, as on a Mac left alone: it locks, and shows no field until something wakes it.
+  open -a ScreenSaverEngine; sleep 4; isLocked || { OUT="the screen saver did not lock"; end SKIP; }
+  security lock-keychain login.keychain-db; CHAIN=$($P keychain)
+  [ "$CHAIN" = LOCKED ] || { OUT="the login keychain did not lock"; end SKIP; }
+  shot locked
+  [ "$(field shown)" = false ] || { OUT="the field shows from the start here"; end SKIP; }
   unlock "$PW"; expect outcome=unlocked ;;
 display-asleep)
   lock; pmset displaysleepnow; sleep 5
@@ -97,7 +112,7 @@ question-mark | help-open)
   # The "?" the owner's Mac showed on 23 Dec. `other-focus` stands in if no image shows it.
   sudo -n dscl . -create "/Users/$USER" hint "made up"
   sudo -n defaults write /Library/Preferences/com.apple.loginwindow RetriesUntilHint -int 1
-  lock; byHand wrong; $P key 56; sleep 1
+  lock; byHand wrong; wake
   now | grep -q "help=true" || { OUT="no ? on this lock screen: $(now)"; end SKIP; }
   if [ "$CASE" = question-mark ]; then unlock "$PW"; expect outcome=unlocked; fi
   WERE=$(field elements); PRESSED=$($P help); sleep 2; ARE=$(field elements)
@@ -109,7 +124,7 @@ question-mark | help-open)
 other-focus)
   # Something else on the lock screen has the focus, as "?" had: never pressed, nothing submitted.
   defaults write -g AppleKeyboardUIMode -int 3
-  lock; $P key 56; sleep 1; $P key 48; sleep 1
+  lock; wake; $P key 48; sleep 1
   now | grep -q "loginwindow role=AXButton" || { OUT="the focus is not on a button: $(now)"; end SKIP; }
   unlock "$PW"
   case "$OUT" in *outcome=unlocked*) expect outcome=unlocked ;; *why=no-field*) [ "$(failures)" = "$BEFORE" ] && end PASS ;; esac
@@ -132,7 +147,10 @@ wrong)
   lock; unlock "not the password"
   [ "$(failures)" -eq $((BEFORE + 1)) ] || { OUT="$OUT, the count did not rise by one"; end FAIL; }
   expect outcome=wrong ;;
-half-typed) lock; $P key 56; sleep 1; $P type xy; unlock "$PW"; expect outcome=unlocked ;;
+half-typed)
+  lock; wake; $P type xy
+  [ "$(field length)" = 2 ] || { OUT="nothing is half typed: $(now)"; end SKIP; }
+  unlock "$PW"; expect outcome=unlocked ;;
 ended-midway)
   lock; fillAndHold 20; kill -TERM "$HELPER"; wait "$HELPER" 2>/dev/null; OUT=$(tail -1 midway.log)
   # A written value can be proven cleared; keys give no receipt, so there only Return tells.
@@ -179,7 +197,7 @@ by-hand-filled)
 not-locked) unlock "$PW"; expect why=not-locked ;;
 waiting)
   # Too many wrong tries by hand: is there a wait, and does the helper name it?
-  lock; for n in 1 2 3 4 5 6; do byHand "wrong $n"; done
+  lock; for n in 1 2 3 4 5 6; do byHand "wrong $n"; done; caffeinate -u -t 2
   now | grep -q "disabled=true" || { OUT="no wait after six: $(now)"; end SKIP; }
   unlock "$PW"; expect why=field-disabled ;;
 other-user)

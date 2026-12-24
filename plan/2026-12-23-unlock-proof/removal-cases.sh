@@ -22,7 +22,7 @@ state() {
 # Run as Life runs it: AppleScript's `do shell script`, which is /bin/sh.
 # check <case> <exit> <rules> <k-of-n> <files left>
 check() {
-  osascript -e 'on run its' -e 'do shell script (read POSIX file (item 1 of its))' -e 'end run' \
+  osascript -e 'on run argv' -e 'do shell script (read POSIX file (item 1 of argv))' -e 'end run' \
     "$PWD/remove-old-install.sh" >/dev/null 2>&1; CODE=$?
   LEFT=0; for f in "${FILES[@]}"; do [ -e "$f" ] && LEFT=$((LEFT + 1)); done
   GOT="$CODE $(rules) $(count) $LEFT"

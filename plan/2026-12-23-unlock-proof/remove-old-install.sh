@@ -13,7 +13,9 @@ readRight() { /usr/bin/security authorizationdb read "$RIGHT" > "$NOW" 2>/dev/nu
 hasOurs() { /usr/bin/grep -q "<string>$RULE</string>" "$NOW"; }
 
 readRight
-if hasOurs; then
+# macOS 27.3 drops a rule from the right when its definition is removed, and leaves the `k-of-n` our install added: that
+# one goes too, over a single rule.
+if hasOurs || { [ "$(buddy "Print :k-of-n" 2>/dev/null)" = 1 ] && ! buddy "Print :rule:1" >/dev/null 2>&1; }; then
   i=0
   while rule="$(buddy "Print :rule:$i" 2>/dev/null)"; do
     if [ "$rule" = "$RULE" ]; then buddy "Delete :rule:$i"; else i=$((i + 1)); fi

@@ -55,15 +55,18 @@ has none to wipe. The sealing is Apple's own (`HPKE` in CryptoKit, iOS 17, macOS
 
 ### 3. On the Mac
 
-- **First way: straight into the lock screen's own field** (`AXUIElementSetAttributeValue`, then `AXConfirm`). Layout,
+- **First way: straight into the lock screen's own field** (`AXUIElementSetAttributeValue`, then Return sent to
+  `loginwindow`'s process alone: in the VM `AXConfirm` reports success, drops the focus and submits nothing). Layout,
   accents and Caps Lock play no part, and it is given to one element of `loginwindow`, not to whatever is in front.
 - **Second way: key events sent to `loginwindow`'s process alone** (`CGEvent.postToPid`, each carrying its character),
   after the same checks before every character. Return only after the last one was sent. macOS gives no receipt for a key, so this way is weaker.
 - **One ships, never both.** The VM tries both in one run. The first way ships if it passes everything, else the second,
   else the build stops and this plan comes back. The loser is deleted, not kept as a fallback.
 - **Checked before start, before filling and before submitting:** this user's own session is on screen and locked; the
-  focus is on a secure text field, not disabled, of `/System/Library/CoreServices/loginwindow.app`, and it is the same
-  element as before. It must have been there half a second, because macOS empties it just after showing it.
+  focus is on a secure text field, not disabled, of `/System/Library/CoreServices/loginwindow.app`, and before
+  submitting it is the same element that was filled. It must be in the lock window: behind the screen saver or with the
+  display off `loginwindow` still names its old, unseen field as focused. While locked macOS 27.3 refuses the
+  system-wide focus question, so `loginwindow` is asked for its own. It must have been there half a second, because macOS empties it just after showing it.
 - **Never read back.** A secure field reads as empty whatever it holds, so no check may lean on that. The helper clears
   the field, fills it, and submits only if macOS accepted both (the first way; the second can only check the element after each key). **Words somebody left half typed there are erased.** A key
   pressed at the Mac in that same instant can spoil the one try.
@@ -74,7 +77,10 @@ has none to wipe. The sealing is Apple's own (`HPKE` in CryptoKit, iOS 17, macOS
   - A SIGKILL between filling and submitting: an instant for the first way, about 30 ms a character for the second.
   - A clear macOS refuses. The helper says so with its own word, `not-cleared`. With keys there is no receipt, so a clear
     that failed there can't be noticed.
-- **Showing the field:** declared user activity, then Shift alone. Never Return, never a letter. Shift was only seen
+- **Showing the field:** declared user activity, then Shift alone, when asked and again when the password arrives (the
+  lock screen turns its display off about 5 seconds after locking). Never Return, never a letter. From the password's
+  arrival the helper also holds the display awake: the lock screen turns it off, emptying the field, about 30 seconds
+  after the last key. Shift was only seen
   working in a VM; a Mac with Touch ID or an Apple Watch hides the field differently. If it doesn't show, the phone says
   so and nothing is entered.
 - **Once.** One fill, one submit, no retry anywhere. Then one of three answers within 10 seconds:
@@ -121,7 +127,8 @@ challenge and grant, the phone's signing keys, the trusted key, the number, `POS
 
 - `removeScriptOf`, now needing neither the installed helper nor one from the app: the draft is
   `2026-12-23-unlock-proof/remove-old-install.sh`. Our rule leaves first and is read back gone, then the files go. It
-  never writes a right with no rule left. Other apps' rules stay.
+  never writes a right with no rule left. Other apps' rules stay. macOS 27.3 itself drops our rule from the right when
+  its definition is removed, leaving `k-of-n 1`: the script takes that off too.
 - What finds an old install, and its one row in Computer setup ("Remove", one admin prompt).
 - The watcher's repair, which calls the helper **already installed** there, until our rule is gone.
 - **Our rule without its plug-in, its helper or its definition is urgent, never a quiet row:** the lock screen may let an

@@ -1,7 +1,7 @@
 // Throwaway proof for plan/2026-12-23-unlock-options.md, VM only. It never runs on a real Mac: it refuses outside a VM.
 // `probe unlock ax|keys [seconds between fill and submit]` is the planned order: check, show the field, wait for the
-// password on stdin (Face ID), check, clear, fill, check, submit once. `ax` writes it into the field; `keys` sends it
-// as key events to loginwindow's process alone. One of the two ships. `type` only plays the person there.
+// password on stdin (Face ID), show the field again, clear, fill, check, submit once with Return sent to loginwindow's
+// process alone. `ax` writes it into the field; `keys` sends it as key events to that process. One of the two ships. `type` only plays the person there.
 import AppKit
 import ApplicationServices
 import Carbon
@@ -52,15 +52,24 @@ func pathOf(_ element: AXUIElement) -> String {
     return length > 0 ? String(bytes: path.prefix(length), encoding: .utf8) ?? "" : ""
 }
 
+func lockApp() -> AXUIElement? {
+    NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.loginwindow").first.map {
+        AXUIElementCreateApplication($0.processIdentifier)
+    }
+}
+
+/// What has the focus. macOS 27.3 refuses the system-wide question here (cannot complete), so one app is asked for its
+/// own: loginwindow while locked, the app in front otherwise (which only the cases that look for typed words need).
 func focused() -> AXUIElement? {
-    let everything = AXUIElementCreateSystemWide()
-    AXUIElementSetMessagingTimeout(everything, 1)
-    guard let found = value(kAXFocusedUIElementAttribute, of: everything), CFGetTypeID(found) == AXUIElementGetTypeID()
+    let front = NSWorkspace.shared.frontmostApplication.map { AXUIElementCreateApplication($0.processIdentifier) }
+    guard let asked = isLocked() ? lockApp() : front else { return nil }
+    AXUIElementSetMessagingTimeout(asked, 1)
+    guard let found = value(kAXFocusedUIElementAttribute, of: asked), CFGetTypeID(found) == AXUIElementGetTypeID()
     else { return nil }
     return unsafeDowncast(found, to: AXUIElement.self)
 }
 
-let lockApp = "/System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow"
+let lockPath = "/System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow"
 
 func isPasswordField(_ element: AXUIElement) -> Bool {
     value(kAXSubroleAttribute, of: element) as? String == "AXSecureTextField"
@@ -68,11 +77,13 @@ func isPasswordField(_ element: AXUIElement) -> Bool {
 
 func isDisabled(_ element: AXUIElement) -> Bool { value(kAXEnabledAttribute, of: element) as? Bool == false }
 
-/// The lock screen's password field, when it has the focus and takes words. Its contents can't be read.
+/// The lock screen's password field, when it is shown, has the focus and takes words. Its contents can't be read.
+/// Focus alone isn't enough: behind the screen saver or with the display off, loginwindow still names its old field,
+/// which is no longer in its window, and words written there go nowhere.
 func lockField() -> AXUIElement? {
-    guard let field = focused(), pathOf(field) == lockApp, isPasswordField(field), !isDisabled(field) else {
-        return nil
-    }
+    guard let field = focused(), pathOf(field) == lockPath, isPasswordField(field), !isDisabled(field),
+        lockWindowElements().contains(where: { CFEqual($0, field) })
+    else { return nil }
     return field
 }
 
@@ -103,10 +114,10 @@ func key(_ code: CGKeyCode, _ text: String? = nil) {
 }
 
 /// The field, shown by activity alone or, if that isn't enough, by Shift alone. Says which.
-func reveal() -> String? {
+func reveal() -> (how: String, field: AXUIElement)? {
     for step in 0..<20 {
         declareActivity()
-        if settledField() != nil { return step < 6 ? "activity" : "shift" }
+        if let field = settledField() { return (step < 6 ? "activity" : "shift", field) }
         if step == 5 || step == 12 { key(56) }
         usleep(250_000)
     }
@@ -177,11 +188,18 @@ func unlock(byKeys: Bool, holdFilled: UInt32) {
     // Whatever stalls, SIGALRM's own default ends the helper: here before anything is filled, below soon after.
     alarm(120)
     guard AXIsProcessTrusted() else { refuse("no-accessibility") }
-    guard screen() == .locked, let how = reveal() else { refuseWithoutField() }
+    guard screen() == .locked, let how = reveal()?.how else { refuseWithoutField() }
     guard var password = waitForPassword(), isEnded == 0 else { refuse("ended") }
     alarm(33)
     let limit = DispatchTime.now() + 30
-    guard screen() == .locked, let field = settledField() else { refuseWithoutField() }
+    // Held until this process ends: the lock screen turns its display off, emptying the field, seconds after locking or
+    // half a minute after the last key, and that could land in the middle of a try.
+    var awake = IOPMAssertionID(0)
+    _ = IOPMAssertionCreateWithName(
+        kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
+        "unlock proof" as CFString, &awake)
+    // Shown again, not only looked for: a lock screen turns its display off and drops the field while Face ID is up.
+    guard screen() == .locked, let field = reveal()?.field else { refuseWithoutField() }
     var pid: pid_t = 0
     AXUIElementGetPid(field, &pid)
     let before = failedTries()
@@ -229,9 +247,8 @@ func unlock(byKeys: Bool, holdFilled: UInt32) {
     guard isStillThere() else { stop("field-changed") }
 
     let began = Date()
-    let sent: String = step {
-        byKeys ? "\(post(36, to: pid))" : "\(AXUIElementPerformAction(field, kAXConfirmAction as CFString).rawValue)"
-    }
+    // Return for loginwindow alone, both ways: on 27.3 `AXConfirm` reports success, drops the focus and submits nothing.
+    let sent = step { post(36, to: pid) }
     // Submitted: a signal ends nothing now, only the answer or the limit does. A count that rose says macOS counted a
     // failed try.
     var isWrong = false
@@ -253,10 +270,8 @@ func unlock(byKeys: Bool, holdFilled: UInt32) {
 }
 
 func lockWindowElements() -> [AXUIElement] {
-    guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.loginwindow").first else {
-        return []
-    }
-    var (found, next) = ([AXUIElement](), [AXUIElementCreateApplication(app.processIdentifier)])
+    guard let app = lockApp() else { return [] }
+    var (found, next) = ([AXUIElement](), [app])
     while let element = next.popLast(), found.count < 300 {
         found.append(element)
         next += value(kAXChildrenAttribute, of: element) as? [AXUIElement] ?? []
@@ -266,10 +281,15 @@ func lockWindowElements() -> [AXUIElement] {
 
 func helpButton() -> AXUIElement? {
     lockWindowElements().first { element in
-        let words = [kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXHelpAttribute]
-            .compactMap { value($0, of: element) as? String }
+        // 27.3 names the "?" LUIBUTTON_PASSWORD_HINT, described "password hint".
+        let words = [
+            kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXHelpAttribute, kAXIdentifierAttribute,
+        ].compactMap { value($0, of: element) as? String }
         return value(kAXRoleAttribute, of: element) as? String == kAXButtonRole
-            && words.contains { $0 == "AXHelpButton" || $0 == "?" || $0.localizedCaseInsensitiveContains("help") }
+            && words.contains {
+                $0 == "AXHelpButton" || $0 == "?" || $0 == "LUIBUTTON_PASSWORD_HINT"
+                    || $0.localizedCaseInsensitiveContains("help")
+            }
     }
 }
 
@@ -329,6 +349,7 @@ case "state":
     add("subrole", field.flatMap { value(kAXSubroleAttribute, of: $0) as? String } ?? "none")
     add("length", field.flatMap { (value(kAXValueAttribute, of: $0) as? String)?.count } ?? -1)
     add("help", helpButton() != nil)
+    add("shown", lockField() != nil)
     add("disabled", hasDisabledField())
     add("elements", lockWindowElements().count)
     add("caps", CGEventSource.flagsState(.hidSystemState).contains(.maskAlphaShift))

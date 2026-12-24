@@ -73,6 +73,10 @@ ready() {
     done
   done
   inside sudo -n launchctl kickstart -k system/com.apple.tccd || true
+  # The cases take screenshots, and macOS would answer the first with a dialog that takes the focus: approved ahead.
+  inside bash -c 'd="$HOME/Library/Group Containers/group.com.apple.replayd"; mkdir -p "$d"
+    p=$(readlink -f "$(command -v tart-guest-agent)") || exit 0
+    printf "<plist version=\"1.0\"><dict><key>%s</key><dict><key>kScreenCaptureApprovalLastAlerted</key><date>2100-01-01T00:00:00Z</date><key>kScreenCapturePrivacyHintDate</key><date>2100-01-01T00:00:00Z</date></dict></dict></plist>" "$p" > "$d/ScreenCaptureApprovals.plist"'
   STATE=$(inside "$AT/probe" state); echo "$STATE"
   case $STATE in *screen=open*) ;; *) echo "GATE FAIL: not in the session on the console"; return 1 ;; esac
   case $STATE in *trusted=true*) ;; *) echo "GATE FAIL: the probe has no Accessibility"; return 1 ;; esac
