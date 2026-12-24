@@ -30,7 +30,7 @@ struct AllSettingsPage: View {
                     }
                     SettingsRowButton(
                         title: item.title, detail: item.detail, id: item.accessibilityID,
-                        zooming: { door.openSettings(item, in: view, zoomFrom: $0) }
+                        zooming: { door.openSettings(item, in: view, zoom: .from($0)) }
                     )
                 }
             }

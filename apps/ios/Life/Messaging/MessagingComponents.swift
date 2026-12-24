@@ -52,7 +52,9 @@ extension View {
 
 extension View {
     /// A chat page under its head.
-    func chatPageHead(_ head: ChatPageHead) -> some View { modifier(ChatPageBar(head: head)) }
+    func chatPageHead(_ head: ChatPageHead, zoomFrom: String? = nil) -> some View {
+        modifier(ChatPageBar(head: head, zoomFrom: zoomFrom))
+    }
 }
 
 extension View {

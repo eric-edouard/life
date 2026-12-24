@@ -87,8 +87,8 @@ public struct DraftView: View {
     public var isBoxed: Bool
     /// The chat's own scroll, for a notification that cannot scroll; none on a page, which scrolls once, whole.
     public var maxChatHeight: CGFloat?
-    /// Opens the draft's chat page ("See full chat", the head): only the app hands it.
-    public var openChat: (() -> Void)?
+    /// Opens the draft's chat page ("See full chat", the head): only the app hands it, with the tapped source ID.
+    public var openChat: ((String?) -> Void)?
     /// The part drawn (`all` but on iPhone Duo's split card).
     public var section: Section = .all
 
@@ -104,7 +104,8 @@ public struct DraftView: View {
         confirmed: Int = 0, step: String? = nil, reveal: DraftReveal = .still,
         check: String? = nil, isRedrafting: Bool = false, edit: ((Int) -> Void)? = nil, editing: Int? = nil,
         isAside: Bool = false, thumbnails: DraftThumbnails? = nil, landed: Int = 0, continuesRun: Bool = false,
-        isBoxed: Bool = false, maxChatHeight: CGFloat? = nil, openChat: (() -> Void)? = nil, section: Section = .all,
+        isBoxed: Bool = false, maxChatHeight: CGFloat? = nil, openChat: ((String?) -> Void)? = nil,
+        section: Section = .all,
         isGuessed: Bool = false
     ) {
         (self.card, self.draft, self.recipient, self.context) = (card, draft, recipient, context)
@@ -123,7 +124,7 @@ public struct DraftView: View {
         requestForOwner: RequestForOwner, context: Context, delivery: DraftDelivery = .notSent,
         isRedrafting: Bool = false, edit: ((Int) -> Void)? = nil, thumbnails: DraftThumbnails? = nil,
         isBoxed: Bool = false, maxChatHeight: CGFloat? = nil, section: Section = .all,
-        openChat: (() -> Void)? = nil
+        openChat: ((String?) -> Void)? = nil
     ) {
         guard let draft = requestForOwner.draft else { return nil }
         self.init(
@@ -855,9 +856,11 @@ private struct ChatHead: View {
     let isGuessed: Bool
     let look: ChatLook
     /// Opens its chat page (P5): the head's tap, and its menu beside Open in <app>; none where nothing can push a page.
-    let openChat: (() -> Void)?
+    let openChat: ((String?) -> Void)?
 
     @Environment(\.openURL) private var openURL
+    @Environment(\.draftFileOpening) private var opening
+    @State private var zoomScope = UUID()
     /// The system took no app for the chat's link: said under the head.
     @State private var isUnopened = false
 
@@ -871,25 +874,44 @@ private struct ChatHead: View {
     }
 
     private func head(_ url: URL?) -> some View {
-        HStack(spacing: Metrics.Spacing.m) {
+        let headID = "\(zoomScope.uuidString)-head"
+        let fullID = "\(zoomScope.uuidString)-full"
+        return HStack(spacing: Metrics.Spacing.m) {
             if let openChat {
-                Button(action: openChat) { who }.buttonStyle(.plain).accessibilityHint("Opens the chat")
+                let button = Button {
+                    openChat(headID)
+                } label: {
+                    who
+                }
+                .buttonStyle(.plain).accessibilityHint("Opens the chat")
+                if let ns = opening?.namespace {
+                    button.matchedTransitionSource(id: headID, in: ns)
+                } else {
+                    button
+                }
             } else {
                 who
             }
             Spacer(minLength: 0)
             if let openChat, !draft.isMail {
-                Button(PhoneCopy.seeFullChat, action: openChat)
+                let button = Button(PhoneCopy.seeFullChat) { openChat(fullID) }
                     .font(.metaStrong)
                     .foregroundStyle(look.accent)
                     .frame(minHeight: Metrics.tapTarget)
                     .contentShape(.rect)
                     .buttonStyle(.plain)
+                if let ns = opening?.namespace {
+                    button.matchedTransitionSource(id: fullID, in: ns)
+                } else {
+                    button
+                }
             }
             if let openChat {
                 // The whole chat in Life, or the network's own app, one tap away (P5).
                 Menu {
-                    Button(action: openChat) {
+                    Button {
+                        openChat(nil)
+                    } label: {
                         Label {
                             Text(PhoneCopy.seeFullChat)
                         } icon: {

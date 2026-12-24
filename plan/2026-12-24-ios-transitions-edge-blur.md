@@ -1,8 +1,8 @@
-# Default Native iOS Zoom Transitions, Scroll Edge Blur & Fixed Headers [REVIEWING]
+# Default Native iOS Zoom Transitions, Scroll Edge Blur & Fixed Headers [IMPLEMENTING]
 
 Created: 2026-12-24
 Updated: 2026-12-24
-Branch: `t3/ios-transitions-edge-blur`
+Branch: `t3/ios-zoom-origin-sweep`
 Work-Outcome: Every user-tapped iOS screen transition uses native `.navigationTransition(.zoom)` (enforced at compile time via `ZoomOrigin`), every vertical `ScrollView`/`List` screen has native `.scrollEdgeEffectStyle(.soft, for: .vertical)` (including sheets without an opaque top bar), and `ast-grep` guards block regressions to hard/disabled scroll edges, bare `NavigationLink`, `.large` collapsible titles, or `hidesBarsOnSwipe`.
 
 ## Objective
@@ -55,9 +55,9 @@ Make native zoom transitions, native soft scroll edge blur, and non-disappearing
 
 ## Milestones
 
-- [ ] Independent plan review passes · P01
-- [ ] PR 1: edge blur defaults, Sheets.swift cleanup, inline headers, fullScreenCover/ForwardSheet zoom, ast-grep rules · P02
-- [ ] PR 1: Mac mini build, independent PR review, merge to main · P03
-- [ ] PR 2: compile-time ZoomOrigin + sweep all tap sites · P04
+- [x] Independent plan review passes · P01
+- [x] PR 1: edge blur defaults, Sheets.swift cleanup, inline headers, fullScreenCover/ForwardSheet zoom, ast-grep rules · P02
+- [x] PR 1: Mac mini build, independent PR review, merge to main · P03
+- [x] PR 2: compile-time ZoomOrigin + sweep all tap sites · P04
 - [ ] PR 2: Mac mini build, independent PR review, merge to main · P05
 - [ ] Independent intent verification on origin/main · P06

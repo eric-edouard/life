@@ -248,7 +248,7 @@ struct ComputerStepRow: View {
 
     private func open() {
         if step.signsInHere, let door {
-            door.open(.setupStep(step.signInOpening))
+            door.open(.setupStep(step.signInOpening), zoom: .system)
             return
         }
         (isOpening, failure) = (true, nil)

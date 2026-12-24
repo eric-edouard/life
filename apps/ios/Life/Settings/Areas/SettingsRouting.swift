@@ -13,55 +13,55 @@ struct SettingDetail {
 extension OutsideThreadDoor {
     /// Opens a Settings page over the one shown: pushed on the tab's stack, or inside Settings' own when a link opened
     /// it as a sheet.
-    func openSettings(_ path: SettingsPath, zoomFrom: String? = nil) {
+    func openSettings(_ path: SettingsPath, zoom: ZoomOrigin) {
         if modals.contains(where: { $0.what.modalNavigation == .settings }) {
-            settingsPath.append(SettingsStep(path, zoomFrom: zoomFrom))
+            settingsPath.append(SettingsStep(path, zoomFrom: zoom.sourceID))
         } else {
-            open(.settingsPage(path), zoomFrom: zoomFrom)
+            open(.settingsPage(path), zoom: zoom)
         }
     }
 
     /// A place in Settings tapped elsewhere in the app: its page alone over the one shown, so back returns there. Settings
     /// as a sheet stays for a link from outside, and here for a setting no read has placed yet.
-    internal func openPage(_ place: SettingsPlace, in view: SettingsView?, zoomFrom: String?) {
+    internal func openPage(_ place: SettingsPlace, in view: SettingsView?, zoom: ZoomOrigin) {
         switch place {
-        case .phone(let page): openSettings(.phone(page), zoomFrom: zoomFrom)
-        case .reconnectNetwork: open(.settings(place))
+        case .phone(let page): openSettings(.phone(page), zoom: zoom)
+        case .reconnectNetwork: open(.settings(place), zoom: zoom)
         case .setting(let key):
             guard let found = SettingsMap.place(of: key, in: view), let page = found.path.last else {
-                open(.settings(place))
+                open(.settings(place), zoom: zoom)
                 return
             }
             if let setting = found.setting.flatMap({ view?.setting($0) }) {
-                openSetting(setting, zoomFrom: zoomFrom)
+                openSetting(setting, zoom: zoom)
             } else {
-                openSettings(page, zoomFrom: zoomFrom)
+                openSettings(page, zoom: zoom)
             }
         }
     }
 
     /// One setting where it is changed: a sheet when its control is one tap, else its own page.
-    func openSetting(_ setting: Setting, zoomFrom: String? = nil) {
-        if openAISetting(setting.key, zoomFrom: zoomFrom) { return }
+    func openSetting(_ setting: Setting, zoom: ZoomOrigin) {
+        if openAISetting(setting.key, zoom: zoom) { return }
         if setting.key == SettingsMap.customWords {
-            open(.pendantSheet(.customWords), zoomFrom: zoomFrom)
+            open(.pendantSheet(.customWords), zoom: zoom)
         } else if SettingsMap.isSpeakerName(setting.key) {
-            open(.pendantSheet(.speakerNames), zoomFrom: zoomFrom)
+            open(.pendantSheet(.speakerNames), zoom: zoom)
         } else if let sheet = ComputerPage.cover(of: setting.key) {
-            open(sheet, zoomFrom: zoomFrom)
+            open(sheet, zoom: zoom)
         } else if setting.key == SettingsMap.history {
-            open(.privacySheet(.history), zoomFrom: zoomFrom)
+            open(.privacySheet(.history), zoom: zoom)
         } else if setting.changesInOneTap {
-            open(.settingDetail(SettingDetail(title: setting.label, keys: [setting.key])), zoomFrom: zoomFrom)
+            open(.settingDetail(SettingDetail(title: setting.label, keys: [setting.key])), zoom: zoom)
         } else {
-            openSettings(.value(setting.key), zoomFrom: zoomFrom)
+            openSettings(.value(setting.key), zoom: zoom)
         }
     }
 
-    func openSettings(_ found: SettingsFind, in view: SettingsView?, zoomFrom: String? = nil) {
+    func openSettings(_ found: SettingsFind, in view: SettingsView?, zoom: ZoomOrigin) {
         switch found.target {
-        case .path(let path): openSettings(path, zoomFrom: zoomFrom)
-        case .computerScreen: open(.computerScreen)
+        case .path(let path): openSettings(path, zoom: zoom)
+        case .computerScreen: open(.computerScreen, zoom: zoom)
         case .setting(let key):
             guard let view, let setting = view.setting(key), let place = SettingsMap.place(of: key, in: view) else {
                 return
@@ -72,10 +72,10 @@ extension OutsideThreadDoor {
                 || [.computerSleep, .phone(.connection)].contains(place.path.last)
             {
                 for (index, step) in place.path.enumerated() {
-                    openSettings(step, zoomFrom: index == 0 ? zoomFrom : nil)
+                    openSettings(step, zoom: index == 0 ? zoom : .system)
                 }
             } else {
-                openSetting(setting, zoomFrom: zoomFrom)
+                openSetting(setting, zoom: zoom)
             }
         }
     }

@@ -118,7 +118,8 @@ struct MessageRow: View {
             MessageCaption(
                 status: isNewest && isMine && !isLine && !isCall
                     ? page.delivery(of: message).flatMap(MessageCaption.status) : nil,
-                openVersions: isEdited ? { door.open(.messageVersions(message.id)) } : nil, isMine: isMine
+                openVersions: isEdited ? { door.open(.messageVersions(message.id), zoom: .system) } : nil,
+                isMine: isMine
             )
             .padding(.leading, hasGutter ? Metrics.Chat.headFace + Metrics.Spacing.s : Metrics.Spacing.zero)
         }
@@ -400,7 +401,7 @@ struct MessageRow: View {
                     presentation = FilePresentation(
                         name: file.name ?? ChatPage.word(of: file.kind), source: .chat(file.token), preview: thumb)
                 }
-                door.open(.file(presentation), zoomFrom: zoomID(zoomScope, file.token))
+                door.open(.file(presentation), zoom: .from(zoomID(zoomScope, file.token)))
             } label: {
                 FileBubble(
                     kind: Self.kind(of: file), name: file.name ?? ChatPage.word(of: file.kind), size: file.size,
@@ -442,7 +443,7 @@ struct MessageRow: View {
         }
         if messaging.isUnpairedToSend {
             acts.insert(
-                .init(title: PhoneCopy.pairAgainToSend) { door.openSettings(.phone(.pair)) }, at: 0)
+                .init(title: PhoneCopy.pairAgainToSend) { door.openSettings(.phone(.pair), zoom: .system) }, at: 0)
         }
         if !message.text.isEmpty {
             acts.append(
@@ -482,7 +483,7 @@ struct MessageRow: View {
         case .forward:
             return MessageFocusAct(
                 title: PhoneCopy.forward, isTile: true, mark: .forward, isEnabled: !isOff
-            ) { door.open(.forward(ForwardPresentation(message: message))) }
+            ) { door.open(.forward(ForwardPresentation(message: message)), zoom: .system) }
         case .translate:
             return MessageFocusAct(
                 title: translationVisibility.isShown(automatically: isTranslated)
@@ -578,7 +579,7 @@ struct MessageRow: View {
                     page.unsend(message.id, animate: { Motion.animate(Motion.standard, $0) }) { [messaging, message] in
                         Self.why(await messaging.act(.unsend(message))).map { "Not unsent: \($0)" }
                     }
-                }))
+                }), zoom: .system)
     }
 
     /// Why a chat act didn't go, in Life's words; nil once done.

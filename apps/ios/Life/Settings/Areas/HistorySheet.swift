@@ -15,7 +15,7 @@ struct HistorySheet: View {
             if let setting = settings.value?.setting(SettingsMap.history) {
                 HistoryPicker(setting: setting)
                 Button {
-                    door.open(.settingsAsk(.privacy))
+                    door.open(.settingsAsk(.privacy), zoom: .system)
                 } label: {
                     Text("Or just ask Life").font(.line).underline().foregroundStyle(Palette.muted)
                         .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget).contentShape(.rect)
@@ -176,7 +176,7 @@ struct HistoryPicker: View {
                         isSaving = false
                         asked = nil
                     }
-                }))
+                }), zoom: .system)
     }
 }
 

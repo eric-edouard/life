@@ -49,7 +49,7 @@ struct SettingsSetupCard: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             HStack(alignment: .top, spacing: Metrics.Spacing.l) {
                 Button {
-                    door.openSettings(.computerSetup)
+                    door.openSettings(.computerSetup, zoom: .system)
                 } label: {
                     SetupRing(setup: setup, size: Metrics.Settings.setupRing, showsCount: true).contentShape(.circle)
                 }
@@ -116,7 +116,7 @@ struct SettingsRestRow: View {
         if count > 0 {
             Button {
                 if count > 1 {
-                    door.open(.settingsWaiting)
+                    door.open(.settingsWaiting, zoom: .system)
                 } else if let alert = alerts.first {
                     door.fix(alert, in: $repairs)
                 } else if let landing = setup?.next?.landing {
@@ -248,7 +248,7 @@ struct SetupStepSheet: View {
             if opening.didNotHold, !isDone {
                 Button("Send a problem report") {
                     close()
-                    door.open(.settingsAsk(.problemReport))
+                    door.open(.settingsAsk(.problemReport), zoom: .system)
                 }
                 .buttonStyle(.pill(.quiet))
             }

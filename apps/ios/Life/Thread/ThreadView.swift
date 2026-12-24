@@ -822,7 +822,7 @@ private struct EntryView: View {
                 MatterPresentation(
                     matterId: matter, title: nil, origin: life.pairedOrigin?.absoluteString,
                     client: life.pairedClientID, pairing: cards.pairing)),
-            zoomFrom: zoomID(zoomScope, "\(offset)"))
+            zoom: .from(zoomID(zoomScope, "\(offset)")))
     }
 
     private func icon(of work: ThreadWireEntry.Handed) -> Glyph.Mark {
@@ -1030,12 +1030,12 @@ private struct EntryView: View {
 
     private func runFailureAction(_ action: MainSessionFailureAction) {
         if action == .openAIAccounts || action == .signInOnComputer, let signIn, let door {
-            door.open(.setupStep(signIn.signInOpening))
+            door.open(.setupStep(signIn.signInOpening), zoom: .system)
             return
         }
         switch action {
         case .openAgentsSettings:
-            door?.openSettings(.area(.aiUsage))
+            door?.openSettings(.area(.aiUsage), zoom: .system)
         case .openAIAccounts, .signInOnComputer:
             stepFailure = nil
             Task {

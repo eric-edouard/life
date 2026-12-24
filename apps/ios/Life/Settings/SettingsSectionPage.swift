@@ -18,7 +18,7 @@ struct SettingsSectionPage: View {
                     MacStepRows(steps: view.macSteps(in: id), words: words)
                 }
                 ForEach(view.settings(in: id).filter { isVisibleSetting($0, view: view) }) { setting in
-                    LiveSettingRow(setting: setting) { door.openSettings(.value(setting.key)) }
+                    LiveSettingRow(setting: setting) { door.openSettings(.value(setting.key), zoom: .system) }
                 }
             } else {
                 ReadWait(state: settings[""])

@@ -38,7 +38,7 @@ struct UsageAndDiagnosticsPage: View {
                     }
                 }
                 SettingsAside(text: note(settings))
-                Button("Send a problem report") { door.open(.settingsAsk(.problemReport)) }
+                Button("Send a problem report") { door.open(.settingsAsk(.problemReport), zoom: .system) }
                     .buttonStyle(.pill(.quiet)).disabled(life.isOutOfReach)
             } else {
                 ReadWait(state: settingsRead[""])

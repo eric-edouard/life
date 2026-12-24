@@ -32,9 +32,11 @@ struct MemoryAIPage: View {
                 RemindAgain(ids: ["memoryAI"], about: "When Life can’t learn")
                 AISignIn(section: "ai")
                 if let effort = view?.setting(SettingsMap.memoryEffort) {
-                    SettingsRowButton(title: effort.label, detail: effort.now, id: AID.settingsRow(effort.key)) {
-                        door.openSetting(effort)
-                    }
+                    SettingsRowButton(
+                        title: effort.label, detail: effort.now, id: AID.settingsRow(effort.key),
+                        zooming: {
+                            door.openSetting(effort, zoom: .from($0))
+                        })
                 }
             }
         }

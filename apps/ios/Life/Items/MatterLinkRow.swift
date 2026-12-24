@@ -24,7 +24,7 @@ struct MatterLinkRow: View {
                         origin: origin ?? life.pairedOrigin?.absoluteString,
                         client: client ?? life.pairedClientID,
                         pairing: cards.pairing)),
-                zoomFrom: zoomID(zoomScope, matter.id))
+                zoom: .from(zoomID(zoomScope, matter.id)))
         }
         .pageZoomSource(zoomID(zoomScope, matter.id))
     }

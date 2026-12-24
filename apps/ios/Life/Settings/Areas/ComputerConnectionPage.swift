@@ -78,7 +78,7 @@ struct ComputerConnectionPage: View {
                     if let remote = view?.setting("connector.origin") {
                         SettingsRowButton(
                             title: "Away from home", detail: remote.now, id: AID.settingsRow(remote.key),
-                            zooming: { door.openSetting(remote, zoomFrom: $0) }
+                            zooming: { door.openSetting(remote, zoom: .from($0)) }
                         )
                     }
                     if let connector = view?.setting("connector") {
@@ -92,15 +92,15 @@ struct ComputerConnectionPage: View {
                             title: "Connected apps",
                             detail: apps == 0 ? "None" : apps == 1 ? "1 app" : "\(apps) apps",
                             id: AID.settingsSection("privacy.connectedApps"),
-                            zooming: { door.openSettings(.privacy(.connectedApps), zoomFrom: $0) }
+                            zooming: { door.openSettings(.privacy(.connectedApps), zoom: .from($0)) }
                         )
                     }
                     SettingsRowButton(
-                        title: GlanceCopy.pairAgain, zooming: { door.openSettings(.phone(.pair), zoomFrom: $0) }
+                        title: GlanceCopy.pairAgain, zooming: { door.openSettings(.phone(.pair), zoom: .from($0)) }
                     )
                     SettingsRowButton(
                         title: "Details", detail: "Addresses, checks, forget",
-                        zooming: { door.openSettings(.connectionDetails, zoomFrom: $0) }
+                        zooming: { door.openSettings(.connectionDetails, zoom: .from($0)) }
                     )
                 }
             }
@@ -209,7 +209,7 @@ struct ConnectionDetailsPage: View {
                 ForEach(connections) { connection in
                     VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                         SettingsGroupTitle(title: connection.name)
-                        ConnectionPage(connection: connection) { door.openSettings(.phone(.pair)) }
+                        ConnectionPage(connection: connection) { door.openSettings(.phone(.pair), zoom: .system) }
                     }
                 }
                 if let view { ConnectorAddress(address: view.connectorAddress) }

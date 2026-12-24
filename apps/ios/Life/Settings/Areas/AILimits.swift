@@ -56,7 +56,7 @@ private struct AILimitRow: View {
         }
     }
 
-    private func open() { door.open(.aiSheet(.limit(setting.key))) }
+    private func open() { door.open(.aiSheet(.limit(setting.key)), zoom: .system) }
 }
 
 /// Writes a limit's number once he lets go: one write at a time, the last number he left always sent, even once the
@@ -131,7 +131,7 @@ struct AILimitSheet: View {
                 }
                 SettingsFailure(text: writer.failure)
                 Button {
-                    door.open(.settingsAsk(.aiUsage))
+                    door.open(.settingsAsk(.aiUsage), zoom: .system)
                 } label: {
                     Text("Or just ask Life").font(.line).underline().foregroundStyle(Palette.muted)
                         .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget).contentShape(.rect)

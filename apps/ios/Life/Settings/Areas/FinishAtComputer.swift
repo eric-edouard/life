@@ -119,7 +119,7 @@ struct ComputerStepButton: View {
 
     var body: some View {
         Button(isWaiting ? "Waiting for your computer" : title) {
-            if let step = FinishStep(rawValue: step) { door?.open(.finishAtComputer(step)) }
+            if let step = FinishStep(rawValue: step) { door?.open(.finishAtComputer(step), zoom: .system) }
         }
         .buttonStyle(.pill(isWaiting ? .quiet : kind))
         .disabled(life.isOutOfReach)

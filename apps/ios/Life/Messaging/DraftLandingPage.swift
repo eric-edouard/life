@@ -91,7 +91,7 @@ struct DraftLandingPage: View {
                     ChatPagePresentation(target: target, name: name, waitingSince: began, revealsDraft: true)))
         case let (.fix(request), _):
             door.closeAll(in: .life, animated: false)
-            door.openFix(of: request)
+            door.openFix(of: request, zoom: .system)
         case let (.card, .draft(pushId, _)):
             door.replace(
                 with: .ask(

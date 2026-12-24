@@ -162,7 +162,7 @@ private struct GoalsEditor: View {
             Section {
                 ForEach(Array(goals.enumerated()), id: \.element.id) { index, goal in
                     Button {
-                        door?.openSettings(.goalEdit(goal.number))
+                        door?.openSettings(.goalEdit(goal.number), zoom: .system)
                     } label: {
                         HStack(spacing: Metrics.Spacing.content) {
                             Text("\(index + 1)").font(.settingsFigure).foregroundStyle(Palette.muted)
@@ -189,7 +189,7 @@ private struct GoalsEditor: View {
                 }
                 .onMove(perform: move)
                 Button {
-                    door?.openSettings(.goalEdit(nil))
+                    door?.openSettings(.goalEdit(nil), zoom: .system)
                 } label: {
                     HStack(spacing: Metrics.Spacing.content) {
                         Text("+").font(.settingsFigure).foregroundStyle(Palette.muted)
@@ -232,7 +232,7 @@ private struct GoalsEditor: View {
                 .init(
                     title: "Remove this goal?", message: "Life stops steering toward this goal.",
                     action: GlanceCopy.remove, isDestructive: true
-                ) { write(.removeGoal(goal)) }))
+                ) { write(.removeGoal(goal)) }), zoom: .system)
     }
 
     private func write(_ change: DirectoryEntryChange) {
@@ -336,7 +336,7 @@ private struct GoalEditPage: View {
                         isSaving = false
                         if failure == nil { dismiss() }
                     }
-                }))
+                }), zoom: .system)
     }
 }
 
@@ -393,7 +393,7 @@ private struct LanguagesEditor: View {
                         }
                     }
                 }
-                Button("Add a language") { door?.openSettings(.addLanguage) }
+                Button("Add a language") { door?.openSettings(.addLanguage, zoom: .system) }
                     .buttonStyle(.pill(.quiet))
                     .listRowInsets(
                         EdgeInsets(

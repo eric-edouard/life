@@ -59,7 +59,7 @@ struct SavedWordsSheet: View {
                 .confirm(
                     .init(
                         title: SavedLinePreview.title, message: preview.message, action: "Remove", isDestructive: true
-                    ) { remove(preview, by: removal) }))
+                    ) { remove(preview, by: removal) }), zoom: .system)
         }
     }
 

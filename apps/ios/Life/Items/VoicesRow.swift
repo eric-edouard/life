@@ -20,7 +20,7 @@ struct VoicesRow: View {
                 face: .mark(.wave),
                 accessibilityID: AID.voicesRow
             ) {
-                door?.open(.ask(.voices()), zoomFrom: zoomID(zoomScope))
+                door?.open(.ask(.voices()), zoom: .from(zoomID(zoomScope)))
             }
             .pageZoomSource(zoomID(zoomScope))
         }

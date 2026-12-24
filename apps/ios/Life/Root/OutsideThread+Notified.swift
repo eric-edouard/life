@@ -48,7 +48,8 @@ extension OutsideThreadDoor {
                 .confirm(
                     .init(title: title, message: message, action: "Open Calendar") {
                         if let calendarURL { UIApplication.shared.open(calendarURL) }
-                    }))
+                    }),
+                zoom: .system)
         }
     }
 }

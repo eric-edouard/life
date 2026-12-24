@@ -71,7 +71,7 @@ struct PairPage: View {
             case .denied: DayButton(title: "Open iPhone Settings") { openAppSettings() }
             case .live: EmptyView()
             }
-            DayQuiet(title: "I don’t see a code") { door.open(.pairOtherOptions) }
+            DayQuiet(title: "I don’t see a code") { door.open(.pairOtherOptions, zoom: .system) }
         }
         .motion(Motion.onboardingStep, value: scanner)
     }

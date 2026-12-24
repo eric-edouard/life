@@ -37,7 +37,7 @@ struct AIUsagePage: View {
                             AIAccountButton(
                                 share: share, product: overview?.product(ofAccount: share.id, named: share.name),
                                 isReading: !hasRead && share.left == nil && share.id == AccountShare.memoryID
-                            ) { door.open(.aiSheet(.account(share.id))) }
+                            ) { door.open(.aiSheet(.account(share.id)), zoom: .system) }
                         }
                         SettingsNoteLine(text: "Whole accounts, including your own chats.")
                     }
@@ -92,12 +92,12 @@ struct AIUsagePage: View {
             SettingsRowButton(
                 title: view.setting(SettingsMap.memoryAI)?.label ?? "Memory AI",
                 detail: view.setting(SettingsMap.memoryAI)?.now ?? "Unknown", id: AID.settingsRow(SettingsMap.memoryAI),
-                zooming: { door.openSettings(.ai(.memory), zoomFrom: $0) }
+                zooming: { door.openSettings(.ai(.memory), zoom: .from($0)) }
             )
             SettingsRowButton(
                 title: view.setting(SettingsMap.agentAI)?.label ?? "Agent AI", detail: view.agentAIWords,
                 id: AID.settingsRow(SettingsMap.agentAI),
-                zooming: { door.openSettings(.ai(.agents), zoomFrom: $0) }
+                zooming: { door.openSettings(.ai(.agents), zoom: .from($0)) }
             )
             let limit = view.setting(SettingsMap.spendingLimit)
             SettingsRowButton(
@@ -105,7 +105,7 @@ struct AIUsagePage: View {
                 detail: SpendingLimits.words(
                     spent: spending?.month?.amount, limit: limit.flatMap { $0.isUnavailable ? nil : $0.value }),
                 id: AID.settingsRow(SettingsMap.spendingLimit),
-                zooming: { door.openSettings(.ai(.spendingLimit), zoomFrom: $0) }
+                zooming: { door.openSettings(.ai(.spendingLimit), zoom: .from($0)) }
             )
             NamedPlaceRow(area: .aiUsage)
         }

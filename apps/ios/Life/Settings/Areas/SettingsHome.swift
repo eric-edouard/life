@@ -73,7 +73,7 @@ struct SettingsHome: View {
                 }
                 SettingsRowButton(
                     title: "Preferences", detail: "Personality and replies", id: AID.settingsPreferences,
-                    zooming: { door.openSettings(.preferences, zoomFrom: $0) }
+                    zooming: { door.openSettings(.preferences, zoom: .from($0)) }
                 )
             }
         }
@@ -157,7 +157,7 @@ struct SettingsHome: View {
     ) -> some View {
         let id = zoomID(scope, area.rawValue)
         return Button {
-            door.openSettings(.area(area), zoomFrom: id)
+            door.openSettings(.area(area), zoom: .from(id))
         } label: {
             VStack(spacing: Metrics.Spacing.row) {
                 picture().overlay(alignment: .topTrailing) {
@@ -186,7 +186,7 @@ struct SettingsHome: View {
         let id = zoomID(scope, area.rawValue)
         let words = now ?? (isReading ? nil : "Unknown")
         return Button {
-            door.openSettings(.area(area), zoomFrom: id)
+            door.openSettings(.area(area), zoom: .from(id))
         } label: {
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 picture().frame(height: Metrics.Settings.tilePicture)

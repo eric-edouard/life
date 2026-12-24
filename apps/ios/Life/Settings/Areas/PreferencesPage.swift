@@ -32,7 +32,7 @@ struct PreferencesPage: View {
                             title: pref.title,
                             detail: pref.isCustomized ? "Customized" : "Life default",
                             id: AID.preferenceRow(pref.key),
-                            zooming: { door.openSettings(.preference(pref.key), zoomFrom: $0) }
+                            zooming: { door.openSettings(.preference(pref.key), zoom: .from($0)) }
                         )
                     }
                 }
@@ -93,7 +93,7 @@ struct PreferencesPage: View {
                     isDestructive: true
                 ) {
                     runResetAll(targets)
-                }))
+                }), zoom: .system)
     }
 
     private func runResetAll(_ targets: [InstructionsView.Preference]) {
@@ -493,7 +493,7 @@ struct PreferenceDetailPage: View {
                     isDestructive: true
                 ) {
                     performReset(pref)
-                }))
+                }), zoom: .system)
     }
 
     private func performReset(_ pref: InstructionsView.Preference) {

@@ -173,7 +173,7 @@ struct AgentDetail: View {
                     title: "Stop \(agent.name ?? agent.title)?",
                     message: "This agent stops handling work until you start it again.",
                     action: GlanceCopy.stop, isDestructive: true
-                ) { send(.status(false, agent: agent.id, said: GlanceCopy.stopped), isStop: true) }))
+                ) { send(.status(false, agent: agent.id, said: GlanceCopy.stopped), isStop: true) }), zoom: .system)
     }
 
     private func send(_ change: AgentSettingChange, isStop: Bool = false) {

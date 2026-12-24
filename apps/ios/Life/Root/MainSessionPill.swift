@@ -50,7 +50,8 @@ struct MainSessionPillHost: ViewModifier {
                             expandedWidth: expandedWidth,
                             openModelSettings: {
                                 Motion.animate(Motion.toast) { isExpanded = false }
-                                door.open(.aiSheet(.model(.askLife)))
+                                // Inside `GlassEffectContainer`, so no `pageZoomSource` (apps/ios/AGENTS.md).
+                                door.open(.aiSheet(.model(.askLife)), zoom: .system)
                             }
                         )
                         .frame(height: isExpanded ? nil : Metrics.tapTarget)

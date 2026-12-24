@@ -154,7 +154,7 @@ struct ConnectionPage: View {
                                 } else {
                                     Task { await sync.forgetPairing() }
                                 }
-                            }))
+                            }), zoom: .system)
                 }.buttonStyle(.pill(.quiet))
             }
             RowGroup(surface: .sheet) {

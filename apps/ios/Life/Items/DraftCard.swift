@@ -383,10 +383,13 @@ struct DraftCard: View {
         }
     }
 
-    private var openChat: (() -> Void)? {
+    private var openChat: ((String?) -> Void)? {
         guard let target = card.chatTarget else { return nil }
         let name = card.recipient.name
-        return { door?.open(.chatPage(ChatPagePresentation(target: target, name: name, revealsDraft: true))) }
+        return { source in
+            door?.open(
+                .chatPage(ChatPagePresentation(target: target, name: name, revealsDraft: true)), zoom: .of(source))
+        }
     }
 
     /// His look in the network's own app, where a send that may have gone is checked.

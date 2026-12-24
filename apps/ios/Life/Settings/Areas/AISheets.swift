@@ -30,15 +30,15 @@ enum AIModelTarget: Hashable {
 
 extension OutsideThreadDoor {
     /// Opens an AI usage setting where it is drawn; false for any other setting.
-    func openAISetting(_ key: String, zoomFrom: String? = nil) -> Bool {
+    func openAISetting(_ key: String, zoom: ZoomOrigin) -> Bool {
         if key == AgentScopes.key {
-            open(.aiSheet(.scopes), zoomFrom: zoomFrom)
+            open(.aiSheet(.scopes), zoom: zoom)
             return true
         }
         switch SettingsMap.aiPage(of: key) {
-        case .limits: open(.aiSheet(.limit(key)), zoomFrom: zoomFrom)
-        case .agents where key == SettingsMap.askLifeAI: open(.aiSheet(.model(.askLife)), zoomFrom: zoomFrom)
-        case let page? where key != SettingsMap.memoryEffort: openSettings(.ai(page), zoomFrom: zoomFrom)
+        case .limits: open(.aiSheet(.limit(key)), zoom: zoom)
+        case .agents where key == SettingsMap.askLifeAI: open(.aiSheet(.model(.askLife)), zoom: zoom)
+        case let page? where key != SettingsMap.memoryEffort: openSettings(.ai(page), zoom: zoom)
         default: return false
         }
         return true

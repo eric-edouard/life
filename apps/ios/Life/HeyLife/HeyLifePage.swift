@@ -64,9 +64,9 @@ struct HeyLifePage: View {
                 DayButton(title: "Pair again") {
                     // First setup has no tab to push a page on: there it comes as a sheet.
                     if leave == nil {
-                        door.openSettings(.phone(.pair))
+                        door.openSettings(.phone(.pair), zoom: .system)
                     } else {
-                        door.open(.settings(.phone(.pair)))
+                        door.open(.settings(.phone(.pair)), zoom: .system)
                     }
                 }
                 if let leave { DayQuiet(title: "Go on with my phone") { leave(.later) } }
@@ -488,7 +488,7 @@ private struct HeyLifeStages: View {
             DayButton(title: "Teach Life my voice", act: flow.addSample)
             skip
         case .needsPendant:
-            DayButton(title: "Connect a pendant") { door.open(.pendantPair) }
+            DayButton(title: "Connect a pendant") { door.open(.pendantPair, zoom: .system) }
             more
         case .off: if isWalk { onward }
         case .pendantAway:
@@ -540,7 +540,7 @@ private struct HeyLifeStages: View {
     private var goOn: some View { DayQuiet(title: "Go on with my phone") { leave?(.later) } }
 
     @ViewBuilder private var signInAgain: some View {
-        DayButton(title: "Sign in again") { door.open(.setupStep(.init(id: "ai", isRepair: true))) }
+        DayButton(title: "Sign in again") { door.open(.setupStep(.init(id: "ai", isRepair: true)), zoom: .system) }
         if isWalk { notNow }
     }
 
@@ -550,7 +550,7 @@ private struct HeyLifeStages: View {
             DayWait(words: "Looking for clips of you")
         } else if flow.hasClips {
             DayButton(title: "Review clips") {
-                if let clips = flow.clipsToReview() { door.open(.ownerVoiceClips(clips)) }
+                if let clips = flow.clipsToReview() { door.open(.ownerVoiceClips(clips), zoom: .system) }
             }
             if flow.canRecord { DayQuiet(title: "Read a few lines more", act: flow.addSample) }
         } else if flow.canRecord {

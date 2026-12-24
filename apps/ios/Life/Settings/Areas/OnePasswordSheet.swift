@@ -84,7 +84,7 @@ struct OnePasswordSheet: View {
                         await write { try await life.disconnectOnePassword() }
                         isDisconnecting = false
                     }
-                }))
+                }), zoom: .system)
     }
 
     /// What his computer answers is what shows; a failure keeps what was known and says why.

@@ -57,7 +57,7 @@ struct SettingsScreen: View {
                 break
             }
             door.settingsPath = place.path.map { SettingsStep($0) }
-            if let setting = place.setting.flatMap({ view?.setting($0) }) { door.openSetting(setting) }
+            if let setting = place.setting.flatMap({ view?.setting($0) }) { door.openSetting(setting, zoom: .system) }
         }
         hasOpenedInitial = true
     }

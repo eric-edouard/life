@@ -45,14 +45,14 @@ private struct AIPlaceTiles: View {
             PlaceTileGrid {
                 PlaceTile(
                     title: "AI accounts", words: overview?.accounts.map { "\($0.count) signed in" } ?? "Unknown",
-                    act: { door.open(.aiSheet(.accounts)) }
+                    zooming: { door.open(.aiSheet(.accounts), zoom: .from($0)) }
                 ) { AIMarks(marks: accountMarks(overview), size: Metrics.Settings.aiPlaceMark) }
                 PlaceTile(
                     title: "Backup AI",
                     words: backup.map { backup in
                         backup.name.map { backup.unused == nil ? $0 : "Not used now" } ?? "Nobody"
                     } ?? "Unknown",
-                    act: { door.open(.aiSheet(.backup)) }
+                    zooming: { door.open(.aiSheet(.backup), zoom: .from($0)) }
                 ) { relay(backup, overview) }
                 PlaceSettingTile(key: SettingsMap.accountDefaults, words: chosen) { _ in AIPlacePicture(what: .dots) }
                 PlaceSettingTile(key: AgentScopes.key, words: projects) { value in
@@ -218,7 +218,7 @@ private struct AILimitsRow: View {
         let own = limits.count(where: \.isChanged)
         SettingsRowButton(
             title: "Limits", detail: own == 0 ? "Nothing changed" : "\(own) of \(limits.count) set by you",
-            zooming: { door.openSettings(.ai(.limits), zoomFrom: $0) }
+            zooming: { door.openSettings(.ai(.limits), zoom: .from($0)) }
         )
         .padding(.top, Metrics.Spacing.l)
     }
@@ -272,7 +272,7 @@ struct AIModelsPage: View {
             setting.isUnavailable
             ? "Unknown" : AISelection(own)?.words(in: choices, withAccount: false) ?? "Default model"
         return Button {
-            door.open(.aiSheet(.model(.account(id, name: name))))
+            door.open(.aiSheet(.model(.account(id, name: name))), zoom: .system)
         } label: {
             VStack(alignment: .leading, spacing: Metrics.Spacing.row) {
                 ThinkingPicture(

@@ -30,7 +30,7 @@ struct DataSourcesPage: View {
                         SettingsRowButton(
                             title: "Other sources", detail: others == 1 ? "1 you can add" : "\(others) you can add",
                             id: AID.settingsSection("privacy.otherSources"),
-                            zooming: { door.openSettings(.privacy(.otherSources), zoomFrom: $0) }
+                            zooming: { door.openSettings(.privacy(.otherSources), zoom: .from($0)) }
                         )
                     }
                 } else {
@@ -93,7 +93,7 @@ private struct SourceGrid: View {
             ForEach(sources) { source in
                 let origin = zoomID(zoomScope, "source.\(source.id)")
                 Button {
-                    door.open(.privacySheet(.source(source.id)), zoomFrom: origin)
+                    door.open(.privacySheet(.source(source.id)), zoom: .of(origin))
                 } label: {
                     VStack(spacing: Metrics.Spacing.optical) {
                         SourceIcon(source: source).padding(.bottom, Metrics.Spacing.compact)

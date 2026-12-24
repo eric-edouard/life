@@ -19,7 +19,7 @@ struct AreaSettingLine: View {
             } else {
                 SettingsRowButton(
                     title: setting.label, detail: setting.now, id: AID.settingsRow(key),
-                    zooming: { door.openSetting(setting, zoomFrom: $0) }
+                    zooming: { door.openSetting(setting, zoom: .from($0)) }
                 )
             }
         }

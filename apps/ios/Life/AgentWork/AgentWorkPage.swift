@@ -166,6 +166,6 @@ private struct WorkRow: View {
                 MatterPresentation(
                     matterId: matter, title: work.title, origin: life.pairedOrigin?.absoluteString,
                     client: life.pairedClientID, pairing: cards.pairing)),
-            zoomFrom: zoomID(zoomScope, "turn.\(work.turn)"))
+            zoom: .from(zoomID(zoomScope), "turn.\(work.turn)"))
     }
 }

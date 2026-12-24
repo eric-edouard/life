@@ -83,7 +83,7 @@ struct WriteReceiptRow: View {
     private func open(_ destination: MemoryReceipt.Row.Destination) {
         switch destination {
         case .instruction(let id): openInstruction(id)
-        case .savedWords(let words, let ref): door?.open(.savedWords(words, ref: ref))
+        case .savedWords(let words, let ref): door?.open(.savedWords(words, ref: ref), zoom: .system)
         case .record(let ref): if let url = URL.lifeOpen(ref) { openURL(url) }
         }
     }
@@ -104,9 +104,9 @@ struct WriteReceiptRow: View {
                 return
             }
             if let line = view.inForce(for: id) {
-                door.open(.ownWords(OwnWords(line: line)))
+                door.open(.ownWords(OwnWords(line: line)), zoom: .system)
             } else {
-                door.openSettings(.history)
+                door.openSettings(.history, zoom: .system)
             }
         }
     }

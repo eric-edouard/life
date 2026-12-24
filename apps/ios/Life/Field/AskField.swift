@@ -269,7 +269,7 @@ struct AskField: View {
                                     say(error.isOutOfSpace ? PhoneCopy.phoneIsFull : "Couldn’t add that photo")
                                 }
                             }
-                        })
+                        }, zoom: .system)
                 } label: {
                     Label {
                         Text("Camera")
@@ -288,7 +288,7 @@ struct AskField: View {
                 door.open(
                     .photos { photos in
                         add(photos, pairing: startPairing, owner: startOwner, target: target)
-                    })
+                    }, zoom: .system)
             } label: {
                 Label {
                     Text(PhoneCopy.photos)
@@ -312,7 +312,7 @@ struct AskField: View {
                             add(read.attachments, pairing: startPairing, owner: startOwner, target: target)
                             say(read, of: urls.count, orElse: "Couldn’t read all of those files")
                         }
-                    })
+                    }, zoom: .system)
             } label: {
                 Label {
                     Text("Files")

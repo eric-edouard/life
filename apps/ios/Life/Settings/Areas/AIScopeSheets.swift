@@ -64,7 +64,7 @@ struct AIScopesSheet: View {
             VStack(spacing: Metrics.Spacing.row) {
                 ForEach(list) { scope in
                     Button {
-                        door.open(.aiSheet(.scope(scope.id)))
+                        door.open(.aiSheet(.scope(scope.id)), zoom: .system)
                     } label: {
                         AIScopeCard(scope: scope, accounts: accounts)
                     }
@@ -81,7 +81,7 @@ struct AIScopesSheet: View {
                         + rest.map { (choice: String?.some($0.id), name: $0.name) },
                     selection: String?.none
                 ) { id in
-                    if let id { door.open(.aiSheet(.scope(id))) }
+                    if let id { door.open(.aiSheet(.scope(id)), zoom: .system) }
                 }
             }
         } else if view.agentScopes == nil {
@@ -98,7 +98,7 @@ struct AIScopesSheet: View {
                     title: "Same AI for every project?",
                     message: "Each area and project goes back to your usual AI, and every AI may see its work.",
                     action: "Use default", isDestructive: true
-                ) { write.send(setting, confirmed: true, life: life) { _ in .null } }))
+                ) { write.send(setting, confirmed: true, life: life) { _ in .null } }), zoom: .system)
     }
 }
 
@@ -330,7 +330,7 @@ struct AIScopeSheet: View {
             .confirm(
                 .init(title: title, message: message, action: "Change") {
                     write.send(setting, confirmed: true, life: life, by: change)
-                }))
+                }), zoom: .system)
     }
 
     private func remove(_ scope: AgentScope, _ setting: Setting) {
@@ -342,7 +342,7 @@ struct AIScopeSheet: View {
                     isDestructive: true
                 ) {
                     write.send(setting, confirmed: true, life: life, done: close) { AgentScopes($0).removing(scope.id) }
-                }))
+                }), zoom: .system)
     }
 }
 

@@ -105,18 +105,18 @@ extension OutsideThreadDoor {
     }
 
     /// The place a fix lands on.
-    func open(_ landing: SettingsFix.Landing, isRepair: Bool, didNotHold: Bool = false) {
+    func open(_ landing: SettingsFix.Landing, isRepair: Bool, didNotHold: Bool = false, zoom: ZoomOrigin = .system) {
         switch landing {
-        case .page(let path): openSettings(path)
+        case .page(let path): openSettings(path, zoom: zoom)
         case .computerStep(let id):
-            self.open(.setupStep(.init(id: id, isRepair: isRepair, didNotHold: didNotHold)))
+            self.open(.setupStep(.init(id: id, isRepair: isRepair, didNotHold: didNotHold)), zoom: zoom)
         // The Pendant page with none paired is the drawn pairing page, back and all.
-        case .pairPendant: openSettings(.area(.pendant))
+        case .pairPendant: openSettings(.area(.pendant), zoom: zoom)
         case .interview:
             interviewAsks += 1
             closeAll(in: .life)
-        case .reach: self.open(.reachComputer)
-        case .syncPendant: self.open(.pendantSheet(.sync))
+        case .reach: self.open(.reachComputer, zoom: zoom)
+        case .syncPendant: self.open(.pendantSheet(.sync), zoom: zoom)
         }
     }
 }
@@ -264,11 +264,11 @@ struct SettingsAlertCard: View {
                         _ = await life.unlockHostOutcome()
                         // Something only the computer can allow or take away: the sheet shows it. The Computer page,
                         // where the card is its own, opens it itself.
-                        if !isOwn, life.unlock.gate != nil { door.open(.computerUnlock) }
+                        if !isOwn, life.unlock.gate != nil { door.open(.computerUnlock, zoom: .system) }
                     }
                 } else {
                     // Trying again needs the key, or something only the computer can allow first.
-                    door.open(.computerUnlock)
+                    door.open(.computerUnlock, zoom: .system)
                 }
             }
             .buttonStyle(.pill(.filled, size: .row))

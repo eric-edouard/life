@@ -34,7 +34,7 @@ struct CustomWordsSheet: View {
                 ReadWait(state: settings[""])
             }
             Button {
-                door.open(.settingsAsk(.pendant))
+                door.open(.settingsAsk(.pendant), zoom: .system)
             } label: {
                 Text("Or just ask Life").font(.line).underline().foregroundStyle(Palette.muted)
                     .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
