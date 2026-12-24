@@ -6,6 +6,7 @@ import Foundation
 import Synchronization
 import Testing
 import UserNotifications
+import Wire
 
 // A question's answer tapped on its notification: queued with no read, marked, and the notification says what is true.
 // Made-up words.
@@ -328,6 +329,32 @@ func aTapOverTheChatsAskInFlightHearsHowItEnds(end: String, standings: [ThreadNo
     #expect(said.standings == standings)
     #expect(thread.entries.last?.phase == (end == booked ? .answered : .failed))
     #expect(thread.entries.last?.tapped == nil)
+    #expect(life.askedRequests.withLock { $0.count } == 1)
+}
+
+/// The stream drops and a read is what tells it failed: the notification hears that too, whatever it last said.
+@MainActor
+@Test(arguments: [
+    (false, [ThreadNotification.Standing.notSent, .failed]), (true, [.received, .failed]),
+])
+func aTappedAnswerAReadFindsFailedSaysSo(isHeard: Bool, standings: [ThreadNotification.Standing]) async throws {
+    let life = FakeLife()
+    life.asked = { progress in
+        if isHeard { progress(Data(received.utf8)) }
+        throw MCPError.streamDropped
+    }
+    let thread = LifeThread(api: life)
+    let said = listening(thread)
+    #expect(try await tap("Friday", on: thread))
+    let json =
+        #"{"id":6,"at":"2026-12-16T10:01:00Z","words":"Friday","error":"No AI account.","handed":[],"refs":[],"reactions":[]}"#
+    var ended = try JSONDecoder.wire.decode(ThreadWireEntry.self, from: Data(json.utf8))
+    ended.askKey = key
+    thread.refreshConversation = { [weak thread] in thread?.adopt([ended]) }
+    try await until { thread.live.isEmpty && said.standings.count == standings.count }
+    thread.adopt([ended])
+    await thread.sendWaiting(screen: MainSessionScreen())
+    #expect(said.standings == standings)
     #expect(life.askedRequests.withLock { $0.count } == 1)
 }
 

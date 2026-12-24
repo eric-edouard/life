@@ -984,6 +984,10 @@ public final class LifeThread {
             } else {
                 endTrace(ask.key, record.replyEntry == nil ? .replied : .steered)
             }
+            // A tapped answer that failed stops saying it is on its way, or that Life has it.
+            if record.error != nil, let tap = tapsAsked.removeValue(forKey: ask.id) ?? ask.tapped {
+                Task { await sayOfTappedAnswer?(tap, .failed) }
+            }
             pending.removeAll { $0.id == ask.id }
             if record.answer != nil, record.replyEntry == nil {
                 latestLandedAnswer = ask.id
