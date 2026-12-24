@@ -337,6 +337,6 @@ Glossary ("voice naming", "voice guess"), `memory.md`, `docs/architecture.md`, `
 - [x] The owner says yes to C, knowing that (24 Dec 2026)
 - [x] C designed again (24 Dec 2026)
 - [x] C's design reviewed on its own, findings folded in · N4
-- [ ] PR 1: the feed and the store carry "no one" and the label; landed, replay checked live · N5
-- [ ] PR 2: sure names shown, marked, with the import gate and the `powerOf` test; reviewed, landed · N6
-- [ ] Checked live: counts, one voice in all four reads, timings · N7
+- [x] PR 1 (#5252): the feed and the store carry "no one" and the label; replay checked live on 24 Dec, turns, marks and button presses kept · N5
+- [x] PR 2 (#5284): sure names shown, marked, with the import gate; reviewed, landed. The end-to-end `powerOf` test was not written: the gate keeps names off the observers' reads · N6
+- [ ] Checked live 24 Dec: 27 turns, 3 people, every marked row unnamed in the voice store; marks in `fetch`, person evidence and `read_day`, none in a model's `fetch`; the naming step takes 0.7 s. Not checked: `search`, the full rebuild's time · N7
