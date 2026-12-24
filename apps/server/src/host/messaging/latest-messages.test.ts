@@ -31,7 +31,10 @@ const msg = (
   over: Partial<ChatMessage> = {}
 ): ChatMessage => ({
   at: T(minutesAgo),
+  call: null,
+  chat: "c",
   deleted: null,
+  delivery: null,
   edited: null,
   files: [],
   fromMe: false,
@@ -42,8 +45,8 @@ const msg = (
   replyTo: null,
   sender: "handle",
   senderName: "TestSender",
+  sticker: null,
   text,
-  unavailable: null,
   ...over,
 });
 
@@ -112,6 +115,7 @@ function buildFold(
         reactionsToHim: [],
       },
       through: {
+        delivered: null,
         mine: null,
         network: { ...NO_NETWORK_MARKS, ...s.network },
         theirs: null,
@@ -140,9 +144,10 @@ function buildFold(
   }
 
   const makeMessaging = (source: string): MessagingReads => ({
-    changed: () => ({ chats: [], to: {} }),
+    changed: () => ({ chats: [], messages: [], to: {} }),
     chatList: () => [],
     end: () => ({}),
+    fileOf: () => undefined,
     page: (chat) => {
       options.onPage?.(chat);
       return pages.get(`${source}|${chat}`) ?? [];
@@ -210,21 +215,11 @@ function buildFold(
     sentBy: new Map(),
     sources: [
       {
-        appOpenUrl: undefined,
-        chatOpenOf: undefined,
-        group: "messages",
-        handleOf: undefined,
-        hasPhoneHandles: false,
         label: "WhatsApp",
         messaging: whatsappMessaging,
         name: "whatsapp",
       },
       {
-        appOpenUrl: undefined,
-        chatOpenOf: undefined,
-        group: "messages",
-        handleOf: undefined,
-        hasPhoneHandles: false,
         label: "iMessage",
         messaging: imessageMessaging,
         name: "imessage",
@@ -332,9 +327,8 @@ test("drops deleted and hidden messages, redacts a card number across the 120-ch
   // Card number earlier so the full `[number removed]` token is also visible.
   const midText = `${"b".repeat(80)} ${card} tail words`;
   const deletions: Deletions = {
-    cuts: new Map(),
+    ...NO_DELETIONS,
     refs: new Set([messageRefOf("whatsapp", "m-del")]),
-    words: [],
   };
   const fold = buildFold(
     [
@@ -553,12 +547,12 @@ test("redacts and cuts chat names and sender names (even when withheld), and cap
 });
 
 test("group sender named 'me' lacks fromMe; sender-deleted drops words; edited newest bumps seen; voice transcript respects cuts", () => {
+  const cutRef = messageRefOf("whatsapp", "v-cut");
   const deletions: Deletions = {
+    ...NO_DELETIONS,
     cuts: new Map([
-      [messageRefOf("whatsapp", "v-cut"), [{ end: 2, start: 0 }]],
+      [cutRef, [{ digest: "0".repeat(64), from: 0, ref: cutRef, to: 2 }]],
     ]),
-    refs: new Set(),
-    words: [],
   };
   const fileTexts = new Map([
     ["file:v1", { text: "Call me back at 4111 2222 3333 4444" }],
