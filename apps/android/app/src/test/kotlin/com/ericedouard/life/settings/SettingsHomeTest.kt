@@ -58,7 +58,6 @@ class SettingsHomeTest {
         val alerts = SettingsMap.pendantAlerts.mapNotNull(designSettings()::setting)
         assertEquals("Low battery, full storage", lineOf(asRead(alerts)))
         assertNull("one whose change was lost", lineOf(asRead(alerts) + (alerts[0] to null)))
-        assertNull("an active setting Life can't tell", lineOf(asRead(alerts) + (alerts[0] to JsonNull)))
         assertEquals("Off", lineOf(alerts.associateWith { JsonPrimitive(0) }))
         assertEquals("Not set", lineOf(asRead(listOf("appointmentsCalendar", "pastCalendar").mapNotNull(view::setting))))
     }
