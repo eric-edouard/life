@@ -26,8 +26,7 @@ extension LifeStore {
 
     func publishHomeWork() {
         guard let target = pairedTarget, let work = agentWork.value, let readAt = agentWork.loadedAt else { return }
-        let hiddenMatters = hiddenInLife.matterIDs
-        let visible = work.running.filter { $0.matter.map { !hiddenMatters.contains($0) } ?? true }
+        let visible = hiddenInLife.visibleRunningWork(in: work)
         homeGlance.publish(for: target, now: now()) {
             $0.work = .init(readAt: readAt, doing: visible.map { $0.doing ?? $0.title })
         }

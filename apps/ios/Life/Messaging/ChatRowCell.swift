@@ -14,6 +14,7 @@ struct ChatRowCell: View {
     let row: ChatRow
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(PartyBook.self) private var parties
     @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
@@ -65,14 +66,14 @@ struct ChatRowCell: View {
                     }
                 }
                 .disabled(!acts.isEnabled)
-                if let hideTarget {
+                if let hideAction {
                     Button {
-                        toggleHidden(hideTarget)
+                        toggleHidden(hideAction)
                     } label: {
                         Label {
-                            Text(marks.hiddenInLife ? "Show in Life" : PhoneCopy.hideInLife)
+                            Text(hideAction.isHidden ? "Show in Life" : PhoneCopy.hideInLife)
                         } icon: {
-                            Glyph.image(marks.hiddenInLife ? .tick : .hidden)
+                            Glyph.image(hideAction.isHidden ? .tick : .hidden)
                         }
                     }
                     .disabled(!acts.isEnabled)
@@ -158,24 +159,17 @@ struct ChatRowCell: View {
 
     private func tap(_ mark: ChatMarkTap) { Task { await list.mark(row, mark) } }
 
-    /// Resolved person (across all linked direct chats) when known, else the single chat ref.
-    private var hideTarget: HiddenInLifeTarget? {
-        if let person = row.person, person != "person:me" {
-            return .person(ref: person, name: row.name)
-        }
-        if let ref = row.ref {
-            return .chat(ref: ref, name: row.name)
-        }
-        return nil
+    /// Aligned Hide/Show target and state for this row (read state always matches the toggled scope).
+    private var hideAction: ChatRowHiddenAction? {
+        row.hiddenInLifeAction(marks: marks, hidden: settingsRead.value?.hiddenInLife ?? .init())
     }
 
-    private func toggleHidden(_ target: HiddenInLifeTarget) {
-        let isHidden = marks.hiddenInLife
+    private func toggleHidden(_ action: ChatRowHiddenAction) {
         Task {
-            if isHidden {
-                _ = await life.showInLife(target)
+            if action.isHidden {
+                _ = await life.showInLife(action.target)
             } else {
-                _ = await life.hideInLife(target)
+                _ = await life.hideInLife(action.target)
             }
         }
     }

@@ -192,7 +192,7 @@ struct RootView: View {
                 thread.wentToBackground()
                 sendQuestionPicks()
                 life.uploads.left()
-                life.endTemporaryRevealIfNeeded()
+                life.resetHiddenStateForBackground(door: door)
             } else if phase == .active {
                 door.cameBack(at: life.now())
                 life.uploads.cameBack()

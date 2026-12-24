@@ -555,15 +555,154 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         public let people: [Person]
         public let chats: [Chat]
         public let matters: [Matter]
+        /// Matter IDs implicitly hidden because they are linked to a hidden person (separate from explicit `matters`).
+        public let affectedMatters: [String]
 
-        public init(people: [Person] = [], chats: [Chat] = [], matters: [Matter] = []) {
-            (self.people, self.chats, self.matters) = (people, chats, matters)
+        private enum CodingKeys: String, CodingKey {
+            case people, chats, matters, affectedMatters
         }
 
-        public var isEmpty: Bool { people.isEmpty && chats.isEmpty && matters.isEmpty }
+        public init(
+            people: [Person] = [], chats: [Chat] = [], matters: [Matter] = [], affectedMatters: [String] = []
+        ) {
+            (self.people, self.chats, self.matters, self.affectedMatters) = (people, chats, matters, affectedMatters)
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            people = try c.decodeIfPresent([Person].self, forKey: .people) ?? []
+            chats = try c.decodeIfPresent([Chat].self, forKey: .chats) ?? []
+            matters = try c.decodeIfPresent([Matter].self, forKey: .matters) ?? []
+            affectedMatters = try c.decodeIfPresent([String].self, forKey: .affectedMatters) ?? []
+        }
+
+        public var isEmpty: Bool { people.isEmpty && chats.isEmpty && matters.isEmpty && affectedMatters.isEmpty }
         public var personRefs: Set<String> { Set(people.map(\.ref)) }
         public var chatRefs: Set<String> { Set(chats.map(\.ref)) }
+        /// Explicitly hidden matter IDs (shown in Settings → Privacy → Hidden and on a matter's own Hide/Show control).
         public var matterIDs: Set<String> { Set(matters.map(\.id)) }
+        /// Explicit hidden matters plus matters linked to hidden people (`affectedMatters`).
+        public var allHiddenMatterIDs: Set<String> { Set(matters.map(\.id)).union(affectedMatters) }
+        /// Cached picture IDs of hidden people and chats, for cache eviction.
+        public var pictureIDs: Set<String> {
+            Set(people.compactMap(\.picture?.id) + chats.compactMap(\.picture?.id))
+        }
+
+        /// Returns a copy guaranteed to include `target` (used as fallback during hide if a settings refresh fails).
+        public func including(_ target: HiddenInLifeTarget) -> Self {
+            switch target {
+            case .person(let ref, let name):
+                guard !personRefs.contains(ref) else { return self }
+                return Self(
+                    people: people + [Person(ref: ref, name: name)],
+                    chats: chats, matters: matters, affectedMatters: affectedMatters)
+            case .chat(let ref, let name):
+                guard !chatRefs.contains(ref.description) else { return self }
+                return Self(
+                    people: people,
+                    chats: chats + [Chat(ref: ref.description, name: name, source: ref.source)],
+                    matters: matters, affectedMatters: affectedMatters)
+            case .matter(let id, let name):
+                guard !matterIDs.contains(id) else { return self }
+                return Self(
+                    people: people, chats: chats,
+                    matters: matters + [Matter(id: id, name: name)],
+                    affectedMatters: affectedMatters)
+            }
+        }
+
+        /// Whether a ref (`person:...`, `chat:...`, `matter_...`) is hidden directly or via `affectedMatters`.
+        public func hides(ref: String) -> Bool {
+            guard !isEmpty else { return false }
+            return personRefs.contains(ref) || allHiddenMatterIDs.contains(ref) || chatRefs.contains(ref)
+        }
+
+        /// Whether a matter ID is hidden explicitly or linked to a hidden person (`affectedMatters`).
+        public func hides(matterID: String) -> Bool {
+            allHiddenMatterIDs.contains(matterID)
+        }
+
+        /// Whether a card belongs to any hidden person, chat, or matter (including `affectedMatters`).
+        public func hides(card: RequestForOwner) -> Bool {
+            guard !isEmpty else { return false }
+            let hiddenMatters = allHiddenMatterIDs
+            if let matterID = card.matter?.id, hiddenMatters.contains(matterID) { return true }
+            if let partyRef = card.matter?.onlyParty?.ref, personRefs.contains(partyRef) { return true }
+            if (card.onMatters ?? []).contains(where: { hiddenMatters.contains($0.id) }) { return true }
+            if (card.ridesOn?.matterIds ?? []).contains(where: { hiddenMatters.contains($0) }) { return true }
+            if let partyRef = card.networkIdentity?.party?.ref, personRefs.contains(partyRef) { return true }
+            if let mailRef = card.mailParty?.ref, personRefs.contains(mailRef) { return true }
+            if let chatRef = card.chatPage?.chatRef?.description, chatRefs.contains(chatRef) { return true }
+            if let personRef = card.chatPage?.person, personRefs.contains(personRef) { return true }
+            if let subject = card.subject, hides(ref: subject) { return true }
+            return false
+        }
+
+        /// Whether a running or finished worker turn belongs to a hidden or person-linked matter.
+        public func hides(work: AgentWork) -> Bool {
+            work.matter.map(allHiddenMatterIDs.contains) == true
+        }
+
+        /// Running agent work visible on badges/widgets (never includes hidden or person-linked matters).
+        public func visibleRunningWork(in work: AgentWorkNow) -> [AgentWork] {
+            work.running.filter { !hides(work: $0) }
+        }
+
+        /// Whether a thread entry references a hidden matter (explicit or person-linked) or hidden subject ref.
+        public func hides(entryMatter: String?, handedMatters: [String] = [], refs: [String] = []) -> Bool {
+            guard !isEmpty else { return false }
+            let hiddenMatters = allHiddenMatterIDs
+            if let entryMatter, hiddenMatters.contains(entryMatter) { return true }
+            if handedMatters.contains(where: { hiddenMatters.contains($0) }) { return true }
+            if refs.contains(where: { hides(ref: $0) }) { return true }
+            return false
+        }
+
+        /// Immutable metadata of a thread entry used to evaluate delivered/incoming notifications off-actor.
+        public struct EntryLink: Sendable, Equatable {
+            public let matter: String?
+            public let handedMatters: [String]
+            public let refs: [String]
+
+            public init(matter: String? = nil, handedMatters: [String] = [], refs: [String] = []) {
+                (self.matter, self.handedMatters, self.refs) = (matter, handedMatters, refs)
+            }
+        }
+
+        /// Whether a notification belongs to any hidden subject (never relaxed by temporary reveal).
+        public func hidesNotification(
+            route: NotificationRoute?,
+            userInfo: [AnyHashable: Any],
+            cardsByRef: [String: RequestForOwner] = [:],
+            cardsByPushId: [String: RequestForOwner] = [:],
+            entriesById: [Int: EntryLink] = [:]
+        ) -> Bool {
+            guard !isEmpty else { return false }
+            if let card = OwnerRequestNotification.card(in: userInfo), hides(card: card) {
+                return true
+            }
+            if let chat = userInfo["chat"] as? String, chatRefs.contains(chat) { return true }
+            if let person = userInfo["person"] as? String, personRefs.contains(person) { return true }
+            if let matter = userInfo["matter"] as? String, allHiddenMatterIDs.contains(matter) { return true }
+            if case .requestForOwner(let pushId, _, _, _, _)? = route {
+                let ref = OwnerRequestNotification.shownRef(in: userInfo)
+                if let existing = ref.flatMap({ cardsByRef[$0] }) ?? cardsByPushId[pushId], hides(card: existing) {
+                    return true
+                }
+            }
+            if case .thread(_, let entryId, _, _)? = route {
+                let ids = [entryId, userInfo[ThreadNotification.holderKey] as? Int].compactMap(\.self)
+                if ids.contains(where: { id in
+                    entriesById[id].map {
+                        hides(entryMatter: $0.matter, handedMatters: $0.handedMatters, refs: $0.refs)
+                    }
+                        == true
+                }) {
+                    return true
+                }
+            }
+            return false
+        }
     }
 
     private enum CodingKeys: String, CodingKey {

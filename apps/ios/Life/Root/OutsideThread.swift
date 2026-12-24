@@ -326,6 +326,21 @@ extension OutsideThread: TabbedPage {
         animate(animated) { pages.closeAll() }
     }
 
+    /// Every chat target currently mounted on either tab's stack.
+    var openChatTargets: Set<ChatPageTarget> {
+        Set(shown.compactMap { if case .chatPage(let page) = $0.what { page.target } else { nil } })
+    }
+
+    /// Dismisses hidden pushed pages, modals, and `Settings → Privacy → Hidden` without animation on background reset.
+    @discardableResult
+    func dismissHiddenPages(isHidden: (OutsideThread) -> Bool) -> Bool {
+        var didDismiss = false
+        animate(false) {
+            didDismiss = pages.dismissPages(where: isHidden, popHiddenSettingsPath: { $0 == .privacy(.hidden) })
+        }
+        return didDismiss
+    }
+
     fileprivate func closeModal(from level: Int) { pages.closeModal(from: level) }
 
     private func animate(_ animated: Bool, _ change: () -> Void) {

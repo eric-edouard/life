@@ -356,6 +356,14 @@ public final class ThreadRequests {
         (savedEdits, keptEdits, heldChanges, asked) = ([:], [:], [:], nil)
     }
 
+    /// Clears cached read/card state and fences in-flight thread reads after a hidden-visibility reset, while preserving
+    /// durable offline queued answers, tap keys, and the active pairing counter.
+    public func clearRevealedReads() {
+        readStore.startOver()
+        resolutions = [:]
+        (pushedCards, answeredAsks, matterChecks) = (PushedCards(), [:], [:])
+    }
+
     // MARK: Asks
 
     /// Prefer the local answer, then the newest thread read, then the tapped push.
@@ -420,10 +428,16 @@ public final class ThreadRequests {
     /// Whether his answer to `ref` waits for Life to be back.
     public func isQueued(_ ref: String) -> Bool { queued.holds(ref) }
 
-    /// How many requests wait on him now, less those he answered or discarded meanwhile: the app's badge.
-    public func waitingCount(isDiscarded: (RequestForOwner) -> Bool) -> Int? {
+    /// How many requests wait on him now, less those he answered, discarded, or hid in Life: the app's badge.
+    public func waitingCount(
+        isDiscarded: (RequestForOwner) -> Bool,
+        isHidden: (RequestForOwner) -> Bool = { _ in false }
+    ) -> Int? {
         read.value.map { read in
-            read.waiting.filter { !queued.holds($0.ref) && $0.requestForOwner.map(isDiscarded) != true }.count
+            read.waiting.filter { item in
+                !queued.holds(item.ref)
+                    && item.requestForOwner.map { isDiscarded($0) || isHidden($0) } != true
+            }.count
         }
     }
 

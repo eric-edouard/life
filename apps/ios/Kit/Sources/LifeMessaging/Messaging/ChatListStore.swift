@@ -196,7 +196,7 @@ public final class ChatListStore {
                     try await api.readChatList(
                         archived: isArchived, before: nil, filter: filterId, ifNot: ifNot,
                         merged: shape.rows == .person, sources: shape.sources, includeHidden: includeHidden)
-                }), shape == self.shape
+                }), shape == self.shape, includeHidden == showsHiddenInLife()
         else { return }
         switch answer {
         case .failure(let error):
@@ -261,7 +261,7 @@ public final class ChatListStore {
                     try await api.readChatList(
                         archived: isArchived, before: cursor, filter: filterId, ifNot: nil,
                         merged: shape.rows == .person, sources: shape.sources, includeHidden: includeHidden)
-                }), shape == self.shape
+                }), shape == self.shape, includeHidden == showsHiddenInLife()
         else { return }
         guard case .success(.value(let list, _)) = answer else {
             cursorsAsked.remove(cursor)  // asked again when a row next appears
@@ -336,6 +336,17 @@ public final class ChatListStore {
     public func dropHeld() {
         cache?.clear()
         base = [:]
+    }
+
+    /// Cancels in-flight reads and clears both in-memory rows/read state and disk cache (keeping the user's shape).
+    public func purgeInMemoryAndDisk() {
+        reading?.task.cancel()
+        reading = nil
+        dropHeld()
+        (read, rows, pages, cursorsAsked, chatsReadHere, typing, isReadingEarlier) = (
+            ReadState(), [], [], [], [], [:], false
+        )
+        (readShape, isStandingIn, appearedEarly) = (nil, false, nil)
     }
 
     // MARK: Changes

@@ -1,35 +1,16 @@
 import Foundation
 import LifeMessaging
+import LifeNavigation
 import LifeReadState
+import LifeThreadState
 import LifeUI
 import LifeWire
 import UserNotifications
 
-/// A resolved person, single chat, or Matter that can be hidden or shown again in Life (V10).
-enum HiddenInLifeTarget: Hashable, Sendable {
-    case person(ref: String, name: String)
-    case chat(ref: ChatRef, name: String)
-    case matter(id: String, name: String)
-
-    var scope: ChatMarksChange.Scope {
-        switch self {
-        case .person(let ref, _): .person(ref)
-        case .chat(let ref, _): .chats([ChatMarksChange.Chat(ref)])
-        case .matter(let id, _): .matter(id)
-        }
-    }
-
-    var name: String {
-        switch self {
-        case .person(_, let name), .chat(_, let name), .matter(_, let name): name
-        }
-    }
-}
-
 extension LifeStore {
     private static let hideExplainedKey = "life.hideInLife.explained"
 
-    /// People, chats and matters currently hidden in Life (from the latest `read_settings`).
+    /// People, chats, matters and affected matters currently hidden in Life (from the latest `read_settings`).
     var hiddenInLife: SettingsView.HiddenInLife {
         settings.value?.hiddenInLife ?? .init()
     }
@@ -46,56 +27,26 @@ extension LifeStore {
         hiddenInLife.matterIDs.contains(id)
     }
 
-    /// Whether a card belongs to any currently hidden person, chat or matter (independent of temporary reveal).
+    /// Whether a card belongs to any currently hidden person, chat, matter, or person-linked matter (`affectedMatters`).
     func isCardHiddenInLife(_ card: RequestForOwner) -> Bool {
-        let hidden = hiddenInLife
-        guard !hidden.isEmpty else { return false }
-        if let matterID = card.matter?.id, hidden.matterIDs.contains(matterID) { return true }
-        if let partyRef = card.matter?.onlyParty?.ref, hidden.personRefs.contains(partyRef) { return true }
-        if (card.onMatters ?? []).contains(where: { hidden.matterIDs.contains($0.id) }) { return true }
-        if let partyRef = card.networkIdentity?.party?.ref, hidden.personRefs.contains(partyRef) { return true }
-        if let mailRef = card.mailParty?.ref, hidden.personRefs.contains(mailRef) { return true }
-        if let chatRef = card.chatPage?.chatRef?.description, hidden.chatRefs.contains(chatRef) { return true }
-        if let personRef = card.chatPage?.person, hidden.personRefs.contains(personRef) { return true }
-        if let subject = card.subject {
-            if hidden.personRefs.contains(subject) || hidden.matterIDs.contains(subject)
-                || hidden.chatRefs.contains(subject)
-            {
-                return true
-            }
-        }
-        return false
+        hiddenInLife.hides(card: card)
     }
 
     /// Whether an incoming foreground notification belongs to a hidden subject. Never relaxed by temporary reveal.
     func isNotificationHidden(route: NotificationRoute?, userInfo: [AnyHashable: Any]) -> Bool {
         let hidden = hiddenInLife
         guard !hidden.isEmpty else { return false }
-        if let card = OwnerRequestNotification.card(in: userInfo), isCardHiddenInLife(card) {
-            return true
-        }
-        if case .requestForOwner(let pushId, _, _, _, _)? = route {
-            let ref = OwnerRequestNotification.shownRef(in: userInfo)
-            if let existing = ref.flatMap({ cards.ask($0)?.requestForOwner })
-                ?? cards.read.value?.cards.first(where: { $0.requestForOwner?.pushId == pushId })?.requestForOwner,
-                isCardHiddenInLife(existing)
-            {
-                return true
-            }
-            if let chat = userInfo["chat"] as? String, hidden.chatRefs.contains(chat) {
-                return true
-            }
-        }
-        if case .thread(_, let entryId?, _, _)? = route,
-            let entry = thread.entries.first(where: { $0.entry == entryId })
-        {
-            return entry.matter.map(hidden.matterIDs.contains) == true
-                || entry.handed?.contains(where: { $0.matter.map(hidden.matterIDs.contains) == true }) == true
-        }
-        return false
+        let snapshot = notificationLookupSnapshot()
+        return hidden.hidesNotification(
+            route: route,
+            userInfo: userInfo,
+            cardsByRef: snapshot.cardsByRef,
+            cardsByPushId: snapshot.cardsByPushId,
+            entriesById: snapshot.entriesById)
     }
 
-    /// Hides a resolved person, single chat, or Matter in Life with immediate cache cleanup and an Undo toast.
+    /// Hides a resolved person, single chat, or Matter in Life with fresh settings, reliable alert cleanup, cache purge,
+    /// and an Undo toast.
     @discardableResult
     func hideInLife(_ target: HiddenInLifeTarget) async -> Bool {
         guard !isOutOfReach else {
@@ -104,6 +55,9 @@ extension LifeStore {
                 about: .hiddenInLife, stay: .seconds(4))
             return false
         }
+        // Snapshot pre-refresh cards & thread entries so delivered alerts (e.g. draft-ready pushes carrying only pushId)
+        // can still be matched to the hidden subject after refreshSettings() updates hiddenInLife.
+        let preHideSnapshot = notificationLookupSnapshot()
         do {
             _ = try await api.changeLocalChatState(ChatMarksChange(target.scope, hiddenInLife: true))
         } catch {
@@ -112,9 +66,21 @@ extension LifeStore {
                 about: .hiddenInLife, stay: .seconds(4))
             return false
         }
-        messaging.purgeHiddenCaches()
-        await removeDeliveredNotificationsMatchingHidden()
-        await refreshAfterVisibilityChange()
+        // Refresh settings BEFORE clearing delivered notifications so `hiddenInLife` includes fresh people/chats/
+        // matters/affectedMatters; union `target` as fallback if the settings refresh fails transiently.
+        await refreshSettings()
+        let effectiveHidden = hiddenInLife.including(target)
+        await Self.removeDeliveredNotificationsMatching(
+            hidden: effectiveHidden,
+            cardsByRef: preHideSnapshot.cardsByRef,
+            cardsByPushId: preHideSnapshot.cardsByPushId,
+            entriesById: preHideSnapshot.entriesById)
+        // Purge lists/thread/notification caches & fence pre-hide in-flight reads without blanking an open detail page.
+        purgeHiddenMemoryAndDisk(clearDetailPages: false)
+        await refreshAfterVisibilityChange(includeSettings: false)
+        updateBadge()
+        publishHomeCards()
+        publishHomeWork()
         let firstTime = !UserDefaults.standard.bool(forKey: Self.hideExplainedKey)
         if firstTime { UserDefaults.standard.set(true, forKey: Self.hideExplainedKey) }
         let detail = firstTime ? "Out of lists, search, and alerts. Data stays." : nil
@@ -148,7 +114,8 @@ extension LifeStore {
                 about: .hiddenInLife, stay: .seconds(4))
             return false
         }
-        await refreshAfterVisibilityChange()
+        await refreshSettings()
+        await refreshAfterVisibilityChange(includeSettings: false)
         if showToast {
             toasts.post(
                 Toast(mark: .tick, isDone: true, title: "Shown in Life", accessibilityID: "toast.shownInLife"),
@@ -157,41 +124,215 @@ extension LifeStore {
         return true
     }
 
-    /// Temporary "Show hidden" toggle inside Settings → Privacy → Hidden. Never persisted and never re-enables alerts.
+    /// Temporary "Show hidden" toggle inside Settings → Privacy → Hidden. Never persisted and never re-enables alerts,
+    /// badges, widgets, or disk caching.
     func setShowsHiddenInLife(_ show: Bool) async {
         guard showsHiddenInLife != show else { return }
         showsHiddenInLife = show
-        if !show {
-            messaging.purgeHiddenCaches()
+        if show {
+            // Ensure `hiddenInLife` (including `affectedMatters`) is fresh before revealed items/work update badge & widget.
+            await refreshSettings()
+            guard showsHiddenInLife else { return }
+            await refreshAfterVisibilityChange(includeSettings: false)
+        } else {
+            purgeHiddenMemoryAndDisk(clearDetailPages: true)
+            await refreshAfterVisibilityChange(includeSettings: true)
         }
-        await refreshAfterVisibilityChange()
     }
 
-    /// Resets temporary reveal whenever the app backgrounds or switches pairings so hidden items never linger.
-    func endTemporaryRevealIfNeeded() {
-        guard showsHiddenInLife else { return }
+    /// Resets temporary reveal and dismisses hidden pages whenever the app backgrounds so hidden items never linger
+    /// in navigation stacks, memory, `ThreadNotificationCache`, or disk caches, and stale responses cannot recache.
+    func resetHiddenStateForBackground(door: OutsideThreadDoor) {
+        let wasRevealed = showsHiddenInLife
+        let hidden = hiddenInLife
+        guard wasRevealed || !hidden.isEmpty else { return }
         showsHiddenInLife = false
-        messaging.purgeHiddenCaches()
-        Task { await refreshAfterVisibilityChange() }
+        let dismissedHidden = door.dismissHiddenPages { page in
+            isPageHiddenInLife(page, hidden: hidden, wasTemporaryReveal: wasRevealed)
+        }
+        messaging.closePages(notIn: door.openChatTargets)
+        guard wasRevealed || dismissedHidden else { return }
+        purgeHiddenMemoryAndDisk(clearDetailPages: true)
     }
 
-    private func refreshAfterVisibilityChange() async {
-        async let settingsTask: Void = refreshSettings()
+    /// Clears revealed/hidden in-memory stores, `ThreadNotificationCache`, `lifelog/life-thread`, and `lifelog/chat-list`
+    /// on disk, and fences all in-flight reads so stale responses can never repopulate memory or disk.
+    func purgeHiddenMemoryAndDisk(clearDetailPages: Bool) {
+        hiddenResetEpoch &+= 1
+        messaging.purgeHiddenCaches(closeOpenPages: false)
+        peopleStore.startOver()
+        agentWorkStore.startOver()
+        cards.clearRevealedReads()
+        thread.clearRevealedHistory()
+        ThreadNotificationCache.clearExchanges(in: AppGroup.defaults)
+        if clearDetailPages {
+            personStore.startOver()
+            mattersStore.startOver()
+            linksStore.startOver()
+            parties.clearMemory(removingPictureIDs: hiddenInLife.pictureIDs)
+        }
+    }
+
+    /// Whether a pushed page or modal displays a hidden subject or the Hidden settings screen.
+    func isPageHiddenInLife(
+        _ page: OutsideThread, hidden: SettingsView.HiddenInLife, wasTemporaryReveal: Bool
+    ) -> Bool {
+        switch page {
+        case .settingsPage(.privacy(.hidden)), .settings(.setting("privacy/hidden")):
+            return true
+        case .profile(let presentation):
+            return hidden.personRefs.contains(presentation.ref)
+                || (presentation.chat.map { isChatTargetHiddenInLife($0, hidden: hidden) } ?? false)
+        case .matter(let presentation):
+            return hidden.hides(matterID: presentation.matterId)
+        case .chatPage(let presentation):
+            return isChatTargetHiddenInLife(presentation.target, hidden: hidden)
+        case .chatInfo(let target):
+            return isChatTargetHiddenInLife(target, hidden: hidden)
+        case .ask(let presentation):
+            return isAskPageHiddenInLife(presentation, hidden: hidden)
+        case .draftLanding(let landing):
+            switch landing.subject {
+            case .draft(let pushId, _):
+                if let card = cards.read.value?.cards.first(where: { $0.requestForOwner?.pushId == pushId })?
+                    .requestForOwner
+                {
+                    return hidden.hides(card: card)
+                }
+                return wasTemporaryReveal
+            case .message:
+                return wasTemporaryReveal
+            }
+        case .file(let presentation):
+            return presentation.items.contains { item in
+                switch item.source {
+                case .card(let cardRef, _), .requestFile(card: let cardRef, _):
+                    return hidden.hides(ref: cardRef)
+                        || (cards.askOnAMatter(cardRef)?.requestForOwner.map(hidden.hides(card:)) == true)
+                case .chat:
+                    return wasTemporaryReveal
+                case .ask:
+                    return false
+                }
+            }
+        case .forward(let presentation):
+            return isChatTargetHiddenInLife(.chat(presentation.message.chat), hidden: hidden) || wasTemporaryReveal
+        case .messageVersions:
+            return wasTemporaryReveal
+        default:
+            return false
+        }
+    }
+
+    private func isAskPageHiddenInLife(
+        _ presentation: AskPresentation, hidden: SettingsView.HiddenInLife
+    ) -> Bool {
+        switch presentation.kind {
+        case .ref(let ref, _, _), .evidence(let ref, _, _):
+            if hidden.hides(ref: ref) { return true }
+            if let card = cards.askOnAMatter(ref)?.requestForOwner, hidden.hides(card: card) { return true }
+        case .notification(let pushId, let kept, let origin, let client):
+            if let card = cards.askNamed(
+                pushId: pushId, kept: kept, origin: origin, client: client, pairedWith: pairedTarget
+            )?.requestForOwner, hidden.hides(card: card) {
+                return true
+            }
+        case .people(let refs):
+            if refs.contains(where: { ref in
+                hidden.hides(ref: ref)
+                    || (cards.askOnAMatter(ref)?.requestForOwner.map(hidden.hides(card:)) == true)
+            }) {
+                return true
+            }
+        case .voices(let selected):
+            if let selected, let card = cards.askOnAMatter(selected)?.requestForOwner, hidden.hides(card: card) {
+                return true
+            }
+        }
+        if let openRef = cards.openedAsk(for: presentation.id) {
+            if hidden.hides(ref: openRef) { return true }
+            if let card = cards.askOnAMatter(openRef)?.requestForOwner, hidden.hides(card: card) { return true }
+        }
+        return false
+    }
+
+    private func isChatTargetHiddenInLife(_ target: ChatPageTarget, hidden: SettingsView.HiddenInLife) -> Bool {
+        let loadedChat = messaging.pageIfLoaded(target)?.read.value?.chat
+        if loadedChat?.marks.hiddenInLife == true { return true }
+        if let person = loadedChat?.person, hidden.personRefs.contains(person) { return true }
+        if let notify = loadedChat?.personNotify,
+            hidden.personRefs.contains(notify.person) || notify.hiddenInLife == true
+        {
+            return true
+        }
+        switch target {
+        case .chat(let ref):
+            if hidden.chatRefs.contains(ref.description) { return true }
+            if let person = messaging.heldRow(target)?.person, hidden.personRefs.contains(person) { return true }
+            return false
+        case .person(let ref):
+            return hidden.personRefs.contains(ref)
+        }
+    }
+
+    private func refreshAfterVisibilityChange(includeSettings: Bool = true) async {
+        if includeSettings {
+            await refreshSettings()
+        }
         async let itemsTask: Void = refreshItems()
         async let listTask: Void = messaging.list.refresh(isWhole: true, isAfterChange: true)
         async let archivedTask: Void = messaging.archived.refresh(isWhole: true, isAfterChange: true)
         async let peopleTask: Void = refreshPeople()
         async let workTask: Void = refreshAgentWork()
-        _ = await (settingsTask, itemsTask, listTask, archivedTask, peopleTask, workTask)
+        _ = await (itemsTask, listTask, archivedTask, peopleTask, workTask)
     }
 
-    private func removeDeliveredNotificationsMatchingHidden() async {
+    private func notificationLookupSnapshot() -> (
+        cardsByRef: [String: RequestForOwner],
+        cardsByPushId: [String: RequestForOwner],
+        entriesById: [Int: SettingsView.HiddenInLife.EntryLink]
+    ) {
+        var cardsByRef: [String: RequestForOwner] = [:]
+        var cardsByPushId: [String: RequestForOwner] = [:]
+        for item in cards.read.value?.cards ?? [] {
+            guard let card = cards.ask(item.ref)?.requestForOwner ?? item.requestForOwner else { continue }
+            cardsByRef[card.ref] = card
+            if let pushId = card.pushId { cardsByPushId[pushId] = card }
+        }
+        var entriesById: [Int: SettingsView.HiddenInLife.EntryLink] = [:]
+        for entry in thread.entries {
+            guard let id = entry.entry else { continue }
+            entriesById[id] = SettingsView.HiddenInLife.EntryLink(
+                matter: entry.matter,
+                handedMatters: entry.handed?.compactMap(\.matter) ?? [],
+                refs: entry.refs)
+        }
+        return (cardsByRef, cardsByPushId, entriesById)
+    }
+
+    /// Runs delivered-notification lookup & removal off the main actor using an immutable snapshot of hidden subjects.
+    @concurrent nonisolated private static func removeDeliveredNotificationsMatching(
+        hidden: SettingsView.HiddenInLife,
+        cardsByRef: [String: RequestForOwner],
+        cardsByPushId: [String: RequestForOwner],
+        entriesById: [Int: SettingsView.HiddenInLife.EntryLink]
+    ) async {
+        #if DEBUG
+            if E2E.isOn { return }
+        #endif
+        guard !hidden.isEmpty else { return }
         let center = UNUserNotificationCenter.current()
         let delivered = await center.deliveredNotifications()
         let toRemove = delivered.compactMap { notification -> String? in
             let info = notification.request.content.userInfo
             let route = NotificationRoute(userInfo: info, title: notification.request.content.title)
-            return isNotificationHidden(route: route, userInfo: info) ? notification.request.identifier : nil
+            return hidden.hidesNotification(
+                route: route,
+                userInfo: info,
+                cardsByRef: cardsByRef,
+                cardsByPushId: cardsByPushId,
+                entriesById: entriesById)
+                ? notification.request.identifier : nil
         }
         if !toRemove.isEmpty {
             center.removeDeliveredNotifications(withIdentifiers: toRemove)

@@ -214,6 +214,33 @@ public final class TabbedPages<Page: TabbedPage> {
         close(Array(list[level...]))
     }
 
+    /// Dismisses any hidden pushed pages (and pages stacked above them), hidden modals, and matching `settingsPath`
+    /// entries. Returns whether anything was dismissed.
+    @discardableResult
+    public func dismissPages(
+        where isHidden: (Page) -> Bool,
+        popHiddenSettingsPath: (SettingsPath) -> Bool = { _ in false }
+    ) -> Bool {
+        var didDismiss = false
+        for tab in [AppTab.life, .messaging] {
+            let stack = pages(in: tab)
+            if let firstHidden = stack.firstIndex(where: { isHidden($0.what) }) {
+                close(Array(stack[firstHidden...]))
+                didDismiss = true
+            }
+        }
+        let openModals = modals
+        if let firstHidden = openModals.firstIndex(where: { isHidden($0.what) }) {
+            close(Array(openModals[firstHidden...]))
+            didDismiss = true
+        }
+        if let firstHidden = settingsPath.firstIndex(where: { popHiddenSettingsPath($0.page) }) {
+            settingsPath = Array(settingsPath.prefix(firstHidden))
+            didDismiss = true
+        }
+        return didDismiss
+    }
+
     private func pages(in tab: AppTab) -> [Shown] { shown.filter { $0.what.isPushed && $0.tab == tab } }
 
     private func setPath(of tab: AppTab, to path: [Shown]) {

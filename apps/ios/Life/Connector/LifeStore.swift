@@ -99,6 +99,8 @@ final class LifeStore {
     var isActingOnAIAccount = false
     /// Temporary in-memory reveal of hidden items (Settings → Privacy → Hidden). Resets on background; never persists.
     var showsHiddenInLife = false
+    /// Bumped whenever hidden state is purged or reset so stale in-flight reads never repopulate memory or disk.
+    @ObservationIgnored var hiddenResetEpoch = 0
     /// What the Home Screen widget draws.
     @ObservationIgnored let homeGlance = HomeGlancePublisher()
     /// Everyone the reads name, and their pictures.
@@ -272,9 +274,11 @@ final class LifeStore {
             thread.setOpenQuestions(value.openQuestions)
         }
         thread.refreshConversation = { [weak self] in await self?.refreshItems() }
+        thread.suppressesDiskCache = { [weak self] in self?.showsHiddenInLife == true }
         thread.onSpokenWakeSettled = {
             ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults)
         }
+        parties.pictures.suppressesDiskWrite = { [weak self] in self?.showsHiddenInLife == true }
         cards.holdMatter = { [weak self] in await self?.holdMatter($0, isHis: $1) ?? false }
         messaging.noteRead = { [weak self] result, asked in
             let event: ReadState<Bool>.Event =
@@ -464,15 +468,19 @@ final class LifeStore {
     func readForTap(pushId: String?, entryId: Int?, calendar: Calendar) async {
         tapReads += 1
         defer { tapReads -= 1 }
+        let resetEpoch = hiddenResetEpoch
         if let pushId, let target = pairedTarget {
             do {
                 let focused = try await api.readLifeConversation(pushId: pushId, for: target, timeout: nil)
+                guard resetEpoch == hiddenResetEpoch else { return }
                 thread.adoptFocusedExchange(focused, calendar: calendar)
             } catch {
                 // The full thread read below still shows the exchange when it is within the window.
             }
         }
+        guard resetEpoch == hiddenResetEpoch else { return }
         await refreshItems()
+        guard resetEpoch == hiddenResetEpoch else { return }
         if pushId != nil || entryId != nil {
             thread.resolvePendingExchangeReveal(calendar: calendar)
         }
@@ -490,15 +498,17 @@ final class LifeStore {
         hasReadSinceLaunch = true
         let heldSince = cards.read.loadedAt
         let includeHidden = showsHiddenInLife
+        let resetEpoch = hiddenResetEpoch
         let outcome = await read(
             cards.readStore,
             keep: {
-                guard !includeHidden, !self.showsHiddenInLife else { return }
+                guard !includeHidden, !self.showsHiddenInLife, resetEpoch == self.hiddenResetEpoch else { return }
                 self.thread.keep(read: $0, at: $1, deleted: self.cards.read.value?.deleted ?? [])
             }
         ) { [api, includeHidden] in
             try await api.readLifeConversation(before: nil, beforeId: nil, ifNot: $0, includeHidden: includeHidden)
         }
+        guard resetEpoch == hiddenResetEpoch, includeHidden == showsHiddenInLife else { return .stalePairing }
         if onlyNews, cards.read.loadedAt == heldSince { return outcome }
         updateBadge()
         // Only a whole read that succeeded says what is no longer open: a cached or failed one does not.
@@ -511,7 +521,12 @@ final class LifeStore {
             thread.setMainSession(read.mainSession)
             publishHomeCards()
             thread.setOpenQuestions(read.openQuestions)
-            let open = Set(read.cards.compactMap(\.openPushId))
+            let hidden = hiddenInLife
+            let open = Set(
+                read.cards.compactMap { item -> String? in
+                    if let card = item.requestForOwner, hidden.hides(card: card) { return nil }
+                    return item.openPushId
+                })
             // Nor does any read while he is out of the app: an answer from a notification or the widget reads the cards
             // too, and he hasn't seen its result.
             let isSparing = sparingResults || UIApplication.shared.applicationState == .background
@@ -633,10 +648,11 @@ final class LifeStore {
 
     func refreshAgentWork() async {
         let includeHidden = showsHiddenInLife
+        let resetEpoch = hiddenResetEpoch
         if await read(
             agentWorkStore,
             fetch: { [api, includeHidden] in try await api.readAgentWork(ifNot: $0, includeHidden: includeHidden) }
-        ) == .succeeded {
+        ) == .succeeded, resetEpoch == hiddenResetEpoch, includeHidden == showsHiddenInLife {
             publishHomeWork()
         }
     }
@@ -675,7 +691,12 @@ final class LifeStore {
             if case .succeeded(let value, _) = event {
                 received(value)
                 let pictures = parties.remember(value.parties, at: asked, pairing: parties.generation.current)
-                if let view = value as? SettingsView { appliesSettings(view) }
+                if let view = value as? SettingsView {
+                    appliesSettings(view)
+                    updateBadge()
+                    publishHomeCards()
+                    publishHomeWork()
+                }
                 // A face's first picture reaches the widget once it is on this phone.
                 if value is ThreadRead, let pictures {
                     Task {
@@ -707,7 +728,12 @@ final class LifeStore {
             recordConnection(event, asked: asked)
             if case .succeeded(let value, _) = event {
                 parties.remember(value.parties, at: asked, pairing: parties.generation.current)
-                if let view = value as? SettingsView { appliesSettings(view) }
+                if let view = value as? SettingsView {
+                    appliesSettings(view)
+                    updateBadge()
+                    publishHomeCards()
+                    publishHomeWork()
+                }
                 // With the page, never after: its rows draw from these.
                 if let matter = value as? Matter { cards.keep(matterChecks: matter.requestsForOwner, of: key) }
             }
@@ -762,12 +788,15 @@ final class LifeStore {
         thread.outOfReach(isOffline: isOffline, since: since, triedAt: hasPath ? triedAt : now())
     }
 
-    /// The count of cards waiting on him, once a read says it.
+    /// The count of cards waiting on him (never counting hidden subjects), once a read says it.
     func updateBadge() {
+        let hidden = hiddenInLife
         let isDiscarded = { [self] (card: RequestForOwner) in
             isDraftDiscarded(card.ref, cardVersion: card.cardVersion, options: card.options)
         }
-        if let count = cards.waitingCount(isDiscarded: isDiscarded) { setBadge(count) }
+        if let count = cards.waitingCount(isDiscarded: isDiscarded, isHidden: { hidden.hides(card: $0) }) {
+            setBadge(count)
+        }
     }
 
     // MARK: Pairing
@@ -820,6 +849,7 @@ final class LifeStore {
     /// keys), and every read or action of it still under way applies nothing (`PairingGeneration`).
     private func startOver() {
         showsHiddenInLife = false
+        hiddenResetEpoch &+= 1
         SettingsRepairs.startOver(in: .standard)
         hostUpdates.reset()
         homeGlance.clear()

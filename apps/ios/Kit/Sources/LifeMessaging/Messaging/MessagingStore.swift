@@ -157,18 +157,34 @@ public final class MessagingStore {
         }
     }
 
-    /// Drops cached chat lists, closed pages and decoded media caches after hiding a subject or ending temporary reveal.
-    public func purgeHiddenCaches() {
+    /// Cancels/fences in-flight reads and drops in-memory lists, closed (or all) pages, disk caches, and decoded media.
+    public func purgeHiddenCaches(closeOpenPages: Bool = false) {
         prefetch?.cancel()
-        list.dropHeld()
-        archived.dropHeld()
-        for store in filtered.values { store.dropHeld() }
-        for (target, page) in pages where !page.isOpen {
-            pages.removeValue(forKey: target)
+        prefetch = nil
+        reads.invalidate()
+        versionReads.startOver()
+        forwardReads.startOver()
+        list.purgeInMemoryAndDisk()
+        archived.purgeInMemoryAndDisk()
+        for store in filtered.values { store.purgeInMemoryAndDisk() }
+        if closeOpenPages {
+            pages.values.forEach { $0.empty() }
+            pages = [:]
+            recentChats = []
+        } else {
+            for (target, page) in pages where !page.isOpen {
+                page.empty()
+                pages.removeValue(forKey: target)
+            }
+            recentChats.removeAll { pages[$0] == nil }
         }
-        recentChats.removeAll { pages[$0] == nil }
         api.clearChatFileCache()
         NotificationCenter.default.post(name: Self.decodedChatFilesDropped, object: nil)
+    }
+
+    /// Read-only lookup of a chat page already in memory without allocating a new store.
+    public func pageIfLoaded(_ target: ChatPageTarget) -> ChatPageStore? {
+        pages[target]
     }
 
     /// The chat's row in a list he holds: what its page shows before its first read.

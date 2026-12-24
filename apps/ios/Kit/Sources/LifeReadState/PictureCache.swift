@@ -27,6 +27,8 @@ public final class PictureCache {
     /// Ids asked of Life since launch, oldest first, so a picture Life does not have is asked once, not on every read.
     @ObservationIgnored private var asked: [String] = []
     @ObservationIgnored private var askedSet: Set<String> = []
+    /// While temporary reveal is active, pictures stay in memory only and are never written to disk.
+    @ObservationIgnored public var suppressesDiskWrite: () -> Bool = { false }
 
     /// At most this many ids in one call (`MAX_IDS`, `host/http/tools/memory-read-tools.ts`).
     static let batch = 64
@@ -83,7 +85,7 @@ public final class PictureCache {
             // Another Life was paired meanwhile: nothing of the last one shows or is kept.
             guard fence.epoch == epoch else { return }
             show(pictures)
-            if let directory, !matched.isEmpty {
+            if let directory, !matched.isEmpty, !suppressesDiskWrite() {
                 let writes = matched.compactMap { picture -> (file: URL, data: Data)? in
                     guard let file = file(picture.id) else { return nil }
                     return (file, picture.data)
@@ -98,6 +100,14 @@ public final class PictureCache {
         (asked, askedSet, wantedAt) = ([], [], [:])
         (shown, images) = ([:], [:])
         fence.clear(directory)
+    }
+
+    /// Drops in-memory pictures, fences in-flight fetches/writes, and removes any listed hidden picture files on disk.
+    public func dropMemory(removingDiskIDs ids: Set<String> = []) {
+        (asked, askedSet, wantedAt) = ([], [], [:])
+        (shown, images) = ([:], [:])
+        let files = ids.compactMap(file)
+        fence.dropFiles(files)
     }
 
     private func touch(_ id: String) {
@@ -199,6 +209,13 @@ public final class PictureCache {
             state.withLock {
                 $0 += 1
                 if let directory { try? FileManager.default.removeItem(at: directory) }
+            }
+        }
+
+        func dropFiles(_ files: [URL]) {
+            state.withLock {
+                $0 += 1
+                for file in files { try? FileManager.default.removeItem(at: file) }
             }
         }
     }
