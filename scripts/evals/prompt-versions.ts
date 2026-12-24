@@ -142,11 +142,16 @@ const sentTextIn = async (dir: string): Promise<string> => {
 };
 
 /** Grade the named fabricated expectations; missing data cannot be an expected null. */
-export function casePasses(fixture: StageCase, output: unknown) {
+export function casePasses(fixture: StageCase, output: unknown): boolean {
   return (
     fixture.checks !== undefined &&
     fixture.checks.length > 0 &&
     fixture.checks.every((check) => {
+      if (check.anyOf) {
+        return check.anyOf.some((checks) =>
+          casePasses({ ...fixture, checks }, output)
+        );
+      }
       let value = output;
       for (const key of check.path.split(".")) {
         // `reply.question`: what a reply's last block of that kind holds, only if Life can read it as his phone gets it.
@@ -239,6 +244,9 @@ const STAGE_RECEIPT_CODE: Record<string, readonly string[]> = {
   ],
   "person-now": [],
   "person-portrait": [],
+  "reminder-judge": [
+    "apps/server/src/agent-service/assignments/reminder-packet.ts",
+  ],
   "send-guard-t3-refusal": [
     "apps/server/src/agent-service/runtimes/send-guard.ts",
   ],

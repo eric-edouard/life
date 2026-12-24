@@ -54,7 +54,7 @@ import { encode } from "../../memory/store/page-cursor";
 import { enabledSources } from "../../memory/units/sources";
 import type { MatterWatch } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
-import type { OpenedBy } from "../../records/registered-agent";
+import type { OpenedBy, WaitFilter } from "../../records/registered-agent";
 import { MatterId } from "../../wire/matter-id";
 import { withdrawOpenRequests } from "../owner-requests/owner-request-asks";
 import { runtimeFor } from "../runtimes/runtime-for";
@@ -436,6 +436,30 @@ const prepareMessageWait = ({ db, sources }: AgentService): void => {
   }
 };
 
+/** Why a wait on `filters` can't be heard (a channel unknown, off or unreadable, a key it can't answer, a person Life doesn't know), or nothing once it can, from now on. */
+export const prepareWait = async (
+  agentService: AgentService,
+  filters: readonly WaitFilter[]
+): Promise<string | undefined> => {
+  const channels = agentService.channels ?? EVENT_CHANNELS;
+  const lists = waitChannelsOf(agentService.sources, channels);
+  const refusal = filters
+    .map((f) => filterRefusalOf(f, lists, channels))
+    .find(Boolean);
+  if (refusal || filters.length === 0) {
+    return refusal ?? undefined;
+  }
+  const people = await readPeople();
+  const unknown = filters
+    .map((f) => unknownInFilterOf(f, people))
+    .find(Boolean);
+  if (unknown) {
+    return unknown;
+  }
+  prepareMessageWait(agentService);
+  return undefined;
+};
+
 const priorWaitFiltersOf = (
   db: AgentService["db"],
   cur: AssignmentRow,
@@ -535,29 +559,15 @@ export async function setAssignmentWakeConditions(
     return r;
   }
   const asked = r.wait;
-  const channels = agentService.channels ?? EVENT_CHANNELS;
-  const lists = waitChannelsOf(agentService.sources, channels);
-  const refusal = asked.events
-    .map((f) => filterRefusalOf(f, lists, channels))
-    .find(Boolean);
-  if (refusal) {
-    return { error: refusal };
-  }
   const stranger = asked.results?.find(
     (from) => reportingWorkOf(agentService.db, from, s.id).length === 0
   );
   if (stranger !== undefined) {
     return { error: `${stranger} has no work that reports to you` };
   }
-  if (asked.events.length > 0) {
-    const people = await readPeople();
-    const unknown = asked.events
-      .map((f) => unknownInFilterOf(f, people))
-      .find(Boolean);
-    if (unknown) {
-      return { error: unknown };
-    }
-    prepareMessageWait(agentService);
+  const refusal = await prepareWait(agentService, asked.events);
+  if (refusal !== undefined) {
+    return { error: refusal };
   }
   const cur = beforeCommit ? beforeCommit() : s;
   const parsedMatter = MatterId.safeParse(cur.matter_id);
