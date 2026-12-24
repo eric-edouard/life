@@ -242,6 +242,7 @@ export interface AppointmentReads {
 
 async function runAppointmentReads(
   candidates: readonly AppointmentCandidate[],
+  readAt: Date,
   where: string
 ): Promise<AppointmentReads> {
   if (candidates.length === 0 || !isOn("appointmentsCalendar")) {
@@ -262,6 +263,7 @@ async function runAppointmentReads(
           lines: c.lines,
         },
         keys: c.keys,
+        readAt,
         reads: readsOf([{ source: c.source, unit: c.unitId }]),
         starts: [0],
         unit: c.unitId,
@@ -487,7 +489,7 @@ export interface ArrivalMatterResult {
 
 /** Runs appointment reads and Stage 1 / Stage 2 matter screening over today's ready chat/mail and voice arrivals. */
 export async function runMatterArrival(
-  evidence: Pick<Evidence, "built" | "fileEvents"> &
+  evidence: Pick<Evidence, "at" | "built" | "fileEvents"> &
     Partial<Pick<Evidence, "fileLines">> & { voice?: RecentVoice },
   people: {
     nameOf: (ref: string) => string;
@@ -580,7 +582,7 @@ export async function runMatterArrival(
   const readCandidates =
     opts.appointments ??
     ((c: AppointmentCandidate[]) =>
-      runAppointmentReads(c, opts.where ?? READ_REPLIES));
+      runAppointmentReads(c, evidence.at, opts.where ?? READ_REPLIES));
   const { failed, stored: appointmentReads } =
     readCandidates && settled.length > 0
       ? await readCandidates(settled)

@@ -23,6 +23,7 @@ import {
 } from "./microphone-windows";
 import { hasPhoneLink } from "./phone-link";
 import { WINDOWS_POWER } from "./power-windows";
+import { readWindowsResources } from "./resource-windows";
 import {
   helperBesideLife,
   readIsLockedOnWindows,
@@ -131,7 +132,7 @@ export const WINDOWS_HOST: HostPlatform = {
       stdout: "inherit",
       windowsHide: true,
     }).exited,
-  sampleResources: false,
+  readResources: readWindowsResources,
   screenAccess: {
     ask: openMicrophoneSettings,
     // Windows asks for neither the screen nor the hands.

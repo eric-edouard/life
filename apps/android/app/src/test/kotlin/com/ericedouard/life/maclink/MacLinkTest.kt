@@ -17,9 +17,11 @@ import com.ericedouard.life.pendant.PendantStore
 import com.ericedouard.life.pendant.Presses
 import com.ericedouard.life.pendant.Uploader
 import com.ericedouard.life.pendant.record
+import computer.iroh.Endpoint
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -45,6 +47,7 @@ import java.net.SocketTimeoutException
 import java.net.URI
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /** The link over real iroh, both ends in this process. What only a phone proves: docs/plans/2026-12-23-android-parity/mac-link-proof.md. */
@@ -351,6 +354,43 @@ class MacLinkTest {
             stream.send().finish()
         }
         assertThrows(IOException::class.java) { client.newCall(get()).execute() }
+    }
+
+    /** A bind that hangs past its limit is never kept: the next try binds afresh and pairs, and a late endpoint closes. */
+    @Test fun aHungBindDoesNotBlockTheNextTry() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val first = CompletableDeferred<Endpoint>()
+        val attempts = AtomicInteger(0)
+        val logs = CopyOnWriteArrayList<String>()
+        val retrying = computer.phone(
+            secret = { ByteArray(32) { 7 } },
+            log = { logs += it },
+            bindMillis = 200L,
+            bindEndpoint = { builder ->
+                if (attempts.incrementAndGet() == 1) {
+                    gate.await()
+                    builder.bind().also { first.complete(it) }
+                } else {
+                    builder.bind()
+                }
+            },
+        )
+        try {
+            assertTrue(runCatching { retrying.prove(MadeUpComputer.CODE, MadeUpComputer.SECRET, computer.address) }.exceptionOrNull() is MacLinkUnreachable)
+            assertEquals(1, attempts.get())
+            assertTrue(logs.any { it.startsWith("not bound in ") })
+            // Attempt 2 runs while attempt 1 is still hung on `gate`, with no network change and no idle wait.
+            assertTrue(retrying.prove(MadeUpComputer.CODE, MadeUpComputer.SECRET, computer.address))
+            assertEquals(2, attempts.get())
+            assertEquals(2, logs.count { it == "binding" })
+            assertEquals(listOf(MacLink.idOf(ByteArray(32) { 7 })), computer.paired)
+            gate.complete(Unit)
+            val late = withTimeout(5_000) { first.await() }
+            withTimeout(5_000) { while (!late.isClosed()) delay(20) }
+        } finally {
+            gate.complete(Unit)
+            retrying.networkChanged()
+        }
     }
 
     /** After another network, or a long idle (a sleep), the next request starts from a new endpoint. */

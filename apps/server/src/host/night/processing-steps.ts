@@ -1,4 +1,4 @@
-import { SECOND } from "../../core/clock";
+import { clock, SECOND } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
@@ -506,7 +506,11 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
       const cards = opts.from
         ? { asked: [], counts: { calls: 0, parts: 0 } }
         : await readVoiceNamingWork(
-            { parts: await readVoiceCardParts(ctx.now, people) },
+            // The clock is read first: the parts are read after it.
+            {
+              readAt: clock(),
+              parts: await readVoiceCardParts(ctx.now, people),
+            },
             people,
             { shownClipsForQueue: shownClipsForQueueOf, shownClipsOf }
           );

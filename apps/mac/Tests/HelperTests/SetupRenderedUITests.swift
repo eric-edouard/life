@@ -916,7 +916,7 @@ internal struct SetupRenderedUITests {
 
         // 1. PairStep waiting with Pair later visible.
         let pairText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(pairText.contains("Now your iPhone"))
+        #expect(pairText.contains("Now your phone"))
         #expect(RenderedSetupHarness.findButton(named: "Pair later", in: hosting) != nil)
         if let captureDir = ProcessInfo.processInfo.environment["LIFE_CAPTURE_D5_DIR"] {
             try? await Task.sleep(for: .milliseconds(700))

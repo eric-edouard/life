@@ -913,10 +913,10 @@
     "ruling": "Clean v8 replacement (2026-12-15): retired worker-count agentCoverageOf and its REASONS table in favor of obligationsMissingNextStepOf."
   },
   {
-    "after": ["sha256:1492b2e398ae12c1"],
+    "after": ["sha256:4e1c891b0b99d215"],
     "before": ["sha256:733d26b1dbb9681b"],
     "key": "tool:apply_owner_instruction",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): the help says `direct` is also \"get on it whenever they ask\". The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): `understood`, how the model read his words, for him to check; `quiet` says it covers Life's notifications only. plan/2026-12-22-quiet-attention.md, PR 3 (#4754): the help says a rule on what Life follows takes its topic as scope, never everything; help text only. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" The open requests replace the inbox in the help; no behaviour change."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): the help says `direct` is also \"get on it whenever they ask\". The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): `understood`, how the model read his words, for him to check; `quiet` says it covers Life's notifications only. plan/2026-12-22-quiet-attention.md, PR 3 (#4754): the help says a rule on what Life follows takes its topic as scope, never everything; help text only. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" The open requests replace the inbox in the help; no behaviour change. The owner's \"yes\" of 23 Dec 2026 to deleting the month-long re-read (#5227): messages already read are not read again, and the help says to `search` them when his words call for it."
   },
   {
     "after": ["sha256:50c765cceee17ea6"],
@@ -1152,7 +1152,7 @@
     "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
   },
   {
-    "after": ["sha256:2d6a7337cfe956e3"],
+    "after": ["sha256:2f17785c9db8a2de"],
     "before": ["sha256:087405f4dd1d95d6"],
     "key": "const:ALERTS",
     "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13) + exactAlert.matched (2026-12-15) + Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): chat.suggestions_ready push kind removed. + Owner-approved 16 Dec 2026: intended by #3271 (Pendant short press-to-ask and faster answers); RETRY_DELAYS_MS keeps 250/750 ms as named constants. + Owner 22 Dec 2026: push a notification when a new host version is available (hostUpdate.available, #4603). + Owner 23 Dec 2026, \"Yes, to all\": setup's test notification (notifications.test, plan/2026-12-23-phone-onboarding.md, power 6)."
@@ -1832,10 +1832,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:996f8941db938fd0"],
+    "after": ["sha256:fa33fb5125e1d081"],
     "before": ["sha256:16526c6fa4de4faf"],
     "key": "tool:ask_life",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired. Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): Ask Life may send a message he explicitly asks it to send, unless he set Always ask before sending there. Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated ask_life tool schema/description. On 21 Dec 2026 the owner delegated the release decision for #4442. The paired phone may include the start of captured speech separately from the wake time when submitting a tapped Hey Life ask. Owner ruling 22 Dec 2026 (\"As long as we have like you know nice progress bars for all of these things then we it's not a problem, right? People own their own machine. We shouldn't we shouldn't have no say about like deterministic arbitrary values\", plan/2026-12-22-any-size-files.md): an ask takes any number of files. The owner said yes on 23 Dec 2026, 02:43 (\"Yes to all six decisions\"): his phone may say it opened the app, `opened` (#4751). `closed` (#4729) was not in that question: the coordinating agent (T3 thread THE UNBLOCKER) decided it under the owner's mandate of 23 Dec 2026, 02:43 (\"Feel free to make recommended decisions on my behalf\"), because it only makes Life hold a message it would otherwise have sent. Owner ruling 23 Dec 2026 (plan/2026-12-23-reminders.md): \"remind me\" stays in Life, which keeps and rings it. He approved its design on 23 Dec 2026 (docs/design/2026-12-23-reminders): his tap may also be Stop or Undo."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired. Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): Ask Life may send a message he explicitly asks it to send, unless he set Always ask before sending there. Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated ask_life tool schema/description. On 21 Dec 2026 the owner delegated the release decision for #4442. The paired phone may include the start of captured speech separately from the wake time when submitting a tapped Hey Life ask. Owner ruling 22 Dec 2026 (\"As long as we have like you know nice progress bars for all of these things then we it's not a problem, right? People own their own machine. We shouldn't we shouldn't have no say about like deterministic arbitrary values\", plan/2026-12-22-any-size-files.md): an ask takes any number of files. The owner said yes on 23 Dec 2026, 02:43 (\"Yes to all six decisions\"): his phone may say it opened the app, `opened` (#4751). `closed` (#4729) was not in that question: the coordinating agent (T3 thread THE UNBLOCKER) decided it under the owner's mandate of 23 Dec 2026, 02:43 (\"Feel free to make recommended decisions on my behalf\"), because it only makes Life hold a message it would otherwise have sent. Owner ruling 23 Dec 2026 (plan/2026-12-23-reminders.md): \"remind me\" stays in Life, which keeps and rings it. He approved its design on 23 Dec 2026 (docs/design/2026-12-23-reminders): his tap may also be Stop or Undo. Then the owner's \"go\" of 23 Dec 2026 (21:56 UTC) to the pictures of answering from a notification: `fromNotification` marks an answer tapped on one, so its ending is always pushed and a closed question refuses it (#5219, the Mac's half)."
   },
   {
     "after": ["sha256:958b197d9b555233"],
@@ -1926,10 +1926,10 @@
     "ruling": "Owner request to fix Ask Life attribution (16 Dec 2026, #3256). Tool help allows quotes from a recent owner ask and excludes agent replies."
   },
   {
-    "after": ["sha256:e6bbf679ef5efae9"],
+    "after": ["sha256:5848a97348029b85"],
     "before": ["sha256:b40f22a67722973c"],
     "key": "tool:create_matter",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Then the owner's \"yes\" of 23 Dec 2026 to deleting the month-long re-read, with the agent searching old messages when his words call for it (#5227): one ask found that way may need several Matters, so a repeat is the same ask and `name` (a fix from that PR's review)."
   },
   {
     "after": null,
@@ -3681,5 +3681,25 @@
     "before": ["sha256:3ffeedbfa3322dc8"],
     "key": "const:MESSAGING_SITES",
     "ruling": "Owner, 23 Dec 2026 (plan/2026-12-23-one-entry-per-app.md): \"Make sure there's no regressions and functionally everything stays the same but everything is just cleaner.\" The pattern is now built from the networks' own entries and matches the same things: send-guard-patterns-whole pins its source and flags to the old literal."
+  },
+  {
+    "after": [
+      "[\"--all-day\",\"--check\",\"--force\",\"--force-consent\",\"--ids-only\",\"--manual\",\"--no-reminders\",\"--readonly\",\"--show-completed\",\"--show-deleted\",\"--show-hidden\"]"
+    ],
+    "before": [
+      "[\"--all-day\",\"--check\",\"--force\",\"--force-consent\",\"--ids-only\",\"--no-reminders\",\"--readonly\",\"--show-completed\",\"--show-deleted\",\"--show-hidden\"]"
+    ],
+    "key": "const:BOOLEAN_FLAGS",
+    "ruling": "Owner 23 Dec 2026, \"Yes, to all\" to plan/2026-12-23-phone-onboarding.md (D05, D06, power 5): Google sign-in from the phone runs gog's `auth add --manual`, which takes no value (#5239)."
+  },
+  {
+    "after": [
+      "\"/^\\\\s*(\\\\d+)\\\\s+(\\\\d+)\\\\s+([\\\\d.:]+)\\\\s+(\\\\d+)\\\\s+(.*)$/\""
+    ],
+    "before": [
+      "\"/^\\\\s*(\\\\d+)\\\\s+(\\\\d+)\\\\s+([\\\\d.]+)\\\\s+(\\\\d+)\\\\s+(.*)$/\""
+    ],
+    "key": "const:PS_LINE",
+    "ruling": "No owner ruling on this constant. The owner, 23 Dec 2026, asked to investigate Life's CPU and memory use and its telemetry; #5217 found the sample's momentary `pcpu` overstated the watcher, so it reads `ps`'s CPU time (`m:ss.ss`) and takes what was spent since the last sample."
   }
 ]

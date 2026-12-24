@@ -100,7 +100,7 @@ const directoryOf = (events: SourceEvent[]) => {
 };
 const workOf = (events: SourceEvent[], now = LATER) =>
   readExchangeReadWork(
-    { events, failed: [] },
+    { events, failed: [], readAt: new Date() },
     directoryOf(events),
     people,
     now,
@@ -232,7 +232,7 @@ test("a night asks only the exchanges finished in its window; a failed source gi
   // The second exchange ended on 2 Oct (UTC), the first on 1 Oct: a window from 2 Oct asks only the second.
   const from = "2026-10-02";
   const work = readExchangeReadWork(
-    { events: talk, failed: [] },
+    { events: talk, failed: [], readAt: new Date() },
     directoryOf(talk),
     people,
     LATER,
@@ -242,7 +242,7 @@ test("a night asks only the exchanges finished in its window; a failed source gi
   expect(work?.map((w) => w.call.keys)).toEqual([talk.slice(2).map(eventKey)]);
   expect(
     readExchangeReadWork(
-      { events: talk, failed: ["mail"] },
+      { events: talk, failed: ["mail"], readAt: new Date() },
       directoryOf(talk),
       people,
       LATER,
