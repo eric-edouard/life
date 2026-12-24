@@ -544,9 +544,6 @@
     }
   },
   "apps/server/src/agent-service/main-session/main-session-http.test.ts": {
-    "typescript/no-unsafe-assignment": {
-      "count": 1
-    },
     "typescript/no-unsafe-return": {
       "count": 3
     }
@@ -2973,25 +2970,10 @@
   },
   "apps/server/src/host/http/tools/instruction-tools.test.ts": {
     "typescript/no-unsafe-argument": {
-      "count": 9
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 16
-    },
-    "typescript/no-unsafe-call": {
-      "count": 7
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 41
-    },
-    "typescript/no-unsafe-return": {
-      "count": 3
-    },
-    "typescript/no-unsafe-type-assertion": {
       "count": 2
     },
-    "unicorn/prefer-type-error": {
-      "count": 1
+    "typescript/no-unsafe-assignment": {
+      "count": 2
     }
   },
   "apps/server/src/host/http/tools/life-status-tools.ts": {
