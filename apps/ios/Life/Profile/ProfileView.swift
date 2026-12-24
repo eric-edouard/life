@@ -84,9 +84,7 @@ struct ProfileView: View {
                                 ? "Hidden from lists, search, widgets, and alerts"
                                 : "Keep out of lists, search, widgets, and alerts"
                         ) {
-                            let target = HiddenInLifeTarget.person(ref: read.row.party.ref, name: read.row.party.name)
-                            let hidden = isHiddenInLife
-                            Task { _ = hidden ? await life.showInLife(target) : await life.hideInLife(target) }
+                            toggleHiddenInLife(ref: read.row.party.ref, name: read.row.party.name)
                         }
                         .disabled(life.isOutOfReach)
                     }
@@ -180,5 +178,11 @@ struct ProfileView: View {
     }
 
     private func refreshProfile() { Task { await refresh() } }
+
+    private func toggleHiddenInLife(ref: String, name: String) {
+        let target = HiddenInLifeTarget.person(ref: ref, name: name)
+        let hidden = isHiddenInLife
+        Task { _ = hidden ? await life.showInLife(target) : await life.hideInLife(target) }
+    }
 
 }
