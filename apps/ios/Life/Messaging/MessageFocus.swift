@@ -87,6 +87,7 @@ struct MessageFocus: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollIndicators(.hidden)
+        .scrollEdgeEffectStyle(.soft, for: .vertical)
         .frame(width: Metrics.Chat.focusMenu)
         .clipShape(.rect(cornerRadius: Metrics.Radius.pill))
         .glassEffect(.regular, in: .rect(cornerRadius: Metrics.Radius.pill))

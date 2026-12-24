@@ -190,7 +190,9 @@ public struct DraftView: View {
             } else if let maxChatHeight {
                 ViewThatFits(in: .vertical) {
                     chat
-                    ScrollView { chat }.defaultScrollAnchor(.bottom)
+                    ScrollView { chat }
+                        .defaultScrollAnchor(.bottom)
+                        .scrollEdgeEffectStyle(.soft, for: .vertical)
                 }
                 .frame(maxHeight: maxChatHeight)
                 .fixedSize(horizontal: false, vertical: true)
