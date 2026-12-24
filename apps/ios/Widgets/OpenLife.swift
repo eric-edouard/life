@@ -6,7 +6,11 @@ struct OpenLifeControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "OpenLifeControl") {
             ControlWidgetButton(action: OpenLifeIntent()) {
-                Label(GlanceCopy.openLife, image: "life.mark")
+                Label {
+                    Text(GlanceCopy.openLife)
+                } icon: {
+                    Image(.lifeMark)
+                }
             }
         }
         .displayName(LocalizedStringResource(stringLiteral: GlanceCopy.openLife))
