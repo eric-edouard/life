@@ -76,13 +76,14 @@ export interface DefaultOwnerDataContext {
   isBundledVoiceServer?: boolean;
   isCompiledHelper: boolean;
   isMainThread: boolean;
+  isTrackedTool?: boolean;
   main: string;
   paths?: typeof HOST_PATHS;
 }
 
 /**
  * Whether this entry may implicitly default `OWNER_DATA_DIR` to `~/Life` when `NODE_ENV !== "test"` and
- * `LIFE_OWNER_DATA_DIR` is unset: compiled helpers, the CLI (`life-entry.ts`), its search worker, repo scripts under
+ * `LIFE_OWNER_DATA_DIR` is unset: compiled helpers, the CLI (`life-entry.ts`), its search worker, tracked repo scripts under
  * `scripts/` or `apps/voice-server/scripts/`, and the voice server. Refuses `bun -e`, `bun -` (stdin), and scratch
  * scripts so an ad hoc invocation can never default to live `~/Life` (Dec 2026: a `bun -e` wiped a request ledger).
  */
@@ -91,6 +92,7 @@ export function mayDefaultOwnerDataDirOf({
   isBundledVoiceServer = false,
   isCompiledHelper,
   isMainThread: mainThread,
+  isTrackedTool,
   main,
   paths = HOST_PATHS,
 }: DefaultOwnerDataContext): boolean {
@@ -132,8 +134,21 @@ export function mayDefaultOwnerDataDirOf({
         )
       )) ||
     exact(paths.join(codeDir, "apps", "voice-server", "src", "index.ts")) ||
-    inside(paths.join(codeDir, "scripts")) ||
-    inside(paths.join(codeDir, "apps", "voice-server", "scripts"))
+    ((inside(paths.join(codeDir, "scripts")) ||
+      inside(paths.join(codeDir, "apps", "voice-server", "scripts"))) &&
+      (isTrackedTool ?? isCommittedScript(codeDir, main)))
+  );
+}
+
+// A scratch file in scripts/ is still scratch. Only checkout tools need Git, never the app or CLI.
+function isCommittedScript(root: string, entry: string): boolean {
+  const name = relative(root, entry).split(sep).join("/");
+  return (
+    Bun.spawnSync(["git", "-C", root, "cat-file", "-e", `HEAD:${name}`], {
+      stdout: "ignore",
+      stderr: "ignore",
+      windowsHide: true,
+    }).exitCode === 0
   );
 }
 

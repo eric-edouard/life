@@ -24,11 +24,6 @@ import {
 } from "./paths";
 
 const PATHS_MODULE = join(LIFE_CODE_DIR, "apps/server/src/core/paths.ts");
-const MEMORY_PATHS_MODULE = join(
-  LIFE_CODE_DIR,
-  "apps/server/src/memory/store/memory-paths.ts"
-);
-
 const runBun = (
   args: string[],
   options: {
@@ -199,6 +194,7 @@ test("mayDefaultOwnerDataDirOf allows compiled helpers, CLI, search worker, repo
       codeDir: macRepo,
       isCompiledHelper: false,
       isMainThread: true,
+      isTrackedTool: true,
       main: `${macRepo}/scripts/gates/scrub-check.ts`,
       paths: posix,
     })
@@ -208,6 +204,7 @@ test("mayDefaultOwnerDataDirOf allows compiled helpers, CLI, search worker, repo
       codeDir: macRepo,
       isCompiledHelper: false,
       isMainThread: true,
+      isTrackedTool: true,
       main: `${macRepo}/apps/voice-server/scripts/eval-voices.ts`,
       paths: posix,
     })
@@ -256,6 +253,7 @@ test("mayDefaultOwnerDataDirOf allows compiled helpers, CLI, search worker, repo
       codeDir: winRepo,
       isCompiledHelper: false,
       isMainThread: true,
+      isTrackedTool: true,
       main: `${winRepo}\\scripts\\gates\\cases-check.ts`,
       paths: win32,
     })
@@ -427,18 +425,20 @@ test("ad hoc eval, stdin and scratch scripts without NODE_ENV or LIFE_OWNER_DATA
     mkdirSync(join(fakeLive, "memory"), { recursive: true });
     writeFileSync(ledger, originalLedger);
 
-    const probe = [
-      `const { writeFileSync } = await import("node:fs");`,
-      `const { OWNER_DATA_DIR } = await import(${JSON.stringify(PATHS_MODULE)});`,
-      `const { OWNER_REQUESTS } = await import(${JSON.stringify(MEMORY_PATHS_MODULE)});`,
-      `writeFileSync(OWNER_REQUESTS, "");`,
-      `console.log(OWNER_DATA_DIR);`,
-    ].join("\n");
-
+    const probe = `const { OWNER_DATA_DIR } = await import(${JSON.stringify(PATHS_MODULE)}); console.log(OWNER_DATA_DIR);`;
+    const toolScratch = join(sandbox, "scripts", "scratch.ts");
+    mkdirSync(join(sandbox, "scripts"));
+    writeFileSync(toolScratch, probe);
     const scratch = join(sandbox, "scratch.ts");
     writeFileSync(scratch, probe);
 
     const refusedRuns = [
+      {
+        args: [toolScratch],
+        cwd: sandbox,
+        env: sandboxEnvOf(sandbox, { LIFE_CODE_DIR: sandbox }),
+        label: "scratch in scripts without a committed entry",
+      },
       {
         args: ["-e", probe],
         cwd: LIFE_CODE_DIR,
