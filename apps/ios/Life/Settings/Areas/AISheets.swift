@@ -355,15 +355,9 @@ struct AIAccountsSheet: View {
                     ForEach(addSteps) { step in
                         let label =
                             addSteps.count == 1 ? "Add one on your computer" : "Open \(step.label) on your computer"
-                        Button(label) {
-                            Task {
-                                (openingStepId, failure) = (step.id, nil)
-                                failure = await life.openMacSetupStep(step.id)
-                                openingStepId = nil
-                            }
-                        }
-                        .buttonStyle(.pill(.quiet, isBusy: openingStepId == step.id))
-                        .disabled(openingStepId != nil || life.isOutOfReach)
+                        Button(label) { openAddStep(step.id) }
+                            .buttonStyle(.pill(.quiet, isBusy: openingStepId == step.id))
+                            .disabled(openingStepId != nil || life.isOutOfReach)
                     }
                 }
             }
@@ -372,6 +366,14 @@ struct AIAccountsSheet: View {
         .sheetScroll { SheetHeader(title: "AI accounts", close: close) }
         .fittedSheet()
         .task { if let read = await life.readSpending() { spending = read } }
+    }
+
+    private func openAddStep(_ stepId: String) {
+        Task {
+            (openingStepId, failure) = (stepId, nil)
+            failure = await life.openMacSetupStep(stepId)
+            openingStepId = nil
+        }
     }
 
     private func accountRow(_ share: AccountShare, in overview: AIAccountsOverview) -> some View {
