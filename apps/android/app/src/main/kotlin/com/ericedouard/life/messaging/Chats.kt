@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import com.ericedouard.life.ReadCache
 import com.ericedouard.life.answers.ChatAnswerEnd
+import com.ericedouard.life.connector.ChatFileForm
 import com.ericedouard.life.connector.ChatList
 import com.ericedouard.life.connector.ChatMessage
 import com.ericedouard.life.connector.ChatRow
@@ -217,6 +218,54 @@ class Chats(
             else -> null
         }
         composers[pageTarget] = existing.copy(target = ComposerTarget.Reply(ref), seenUpTo = nextSeen)
+    }
+
+    /** Opens `message` for editing, saving any prior draft inside `beforeEdit` so Cancel/Send restores it. */
+    fun edit(target: ChatTarget, message: ChatMessage) {
+        val pageTarget = target.toPageTarget() ?: return
+        val chatRef = ChatRef.parse(message.chat) ?: return
+        val msgRef = MessageRef.parse(message.id) ?: return
+        composers[pageTarget] = composers[pageTarget].edit(msgRef, chatRef, message.text)
+    }
+
+    /** Reads `chat`'s newest floor epoch second for a forward preview; null if pairing changed or unpaired. */
+    suspend fun newestSecond(chat: ChatRef): Result<List<ChatMessage>>? {
+        val startApi = api() ?: return null
+        return try {
+            val page = startApi.readChatPage(ChatTarget(chat = chat.description))
+            if (api()?.pairingId != startApi.pairingId) return null
+            Result.success(newestSecondOf(page.messages))
+        } catch (e: LifeError) {
+            if (api()?.pairingId != startApi.pairingId) return null
+            Result.failure(e)
+        }
+    }
+
+    /** Forwards `message` into `into` using the exact digest of its text and full file bytes, seen up to `seen`. */
+    suspend fun forward(message: ChatMessage, into: ChatRef, seen: List<ChatMessage>): ChatAnswerEnd {
+        val startApi = api() ?: return ChatAnswerEnd.OutOfReach
+        val canGo: () -> Boolean = {
+            MessagingReach.canSend(
+                isLifeOutOfReach = isOutOfReach(),
+                sendsFromHere = list.newest?.sendsFromHere,
+                networks = list.newest?.networks.orEmpty(),
+                source = into.source,
+            )
+        }
+        if (!canGo()) return ChatAnswerEnd.OutOfReach
+        val bytes = mutableListOf<ByteArray>()
+        for (file in message.files) {
+            val token = file.token
+            val data = if (token != null) media.readBytes(token, ChatFileForm.FULL) else null
+            if (data == null) {
+                return if (isOutOfReach() || api()?.pairingId != startApi.pairingId) ChatAnswerEnd.OutOfReach
+                else ChatAnswerEnd.NotAsked("Couldn’t read the file to forward. Nothing was sent.")
+            }
+            bytes += data
+        }
+        if (api()?.pairingId != startApi.pairingId) return ChatAnswerEnd.OutOfReach
+        val card = buildForwardCard(message, into, seen, bytes)
+        return sendDoor.askAndSend(card = card, isReachable = canGo)
     }
 
     fun page(target: ChatTarget): ChatPageModel {

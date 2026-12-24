@@ -100,6 +100,11 @@ class FakeLife : AutoCloseable {
             val body = it.requestBody.readBytes().decodeToString().also(uploads::add)
             it.answer(200, """{"id":"${idOf(body)}","size":${body.length}}""")
         }
+        server.createContext("/chat-files") {
+            if (it.requestHeaders.getFirst("authorization") != "Bearer $accessToken") return@createContext it.answer(401)
+            files?.let { custom -> return@createContext custom(it) }
+            it.answer(200, "the bytes", "image/jpeg")
+        }
         for (path in listOf("/sign-in", "/vault")) server.createContext(path) {
             if (it.requestHeaders.getFirst("authorization") != "Bearer $accessToken") return@createContext it.answer(401)
             val (code, text) = signIn(it.requestURI.path, it.requestBody.readBytes().decodeToString())

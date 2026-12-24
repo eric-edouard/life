@@ -1,0 +1,348 @@
+package com.ericedouard.life.messaging
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.ericedouard.life.App
+import com.ericedouard.life.R
+import com.ericedouard.life.answers.NetworkName
+import com.ericedouard.life.connector.ChatMessage
+import com.ericedouard.life.connector.ChatRow
+import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.Face
+import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.chatColours
+import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.small
+import kotlinx.coroutines.launch
+
+/**
+ * Pure forward target picker (`ForwardSheet.swift`): filters rows by name (case-insensitive) and routes a person's
+ * merged row into the member chat written in last.
+ */
+fun forwardChatChoices(rows: List<ChatRow>, query: String): List<Pair<ChatRow, ChatRef>> {
+    val needle = query.trim()
+    return rows.mapNotNull { row ->
+        if (needle.isNotEmpty() && !row.name.contains(needle, ignoreCase = true)) return@mapNotNull null
+        val refString = row.ref ?: row.merged?.maxByOrNull { it.last.at }?.ref ?: return@mapNotNull null
+        val ref = ChatRef.parse(refString) ?: return@mapNotNull null
+        row to ref
+    }
+}
+
+/** Keeps every message stamped in the newest message's floor epoch second (input is newest-first). */
+fun newestSecondOf(messages: List<ChatMessage>): List<ChatMessage> {
+    val second = messages.firstOrNull()?.at?.epochSecond ?: return emptyList()
+    return messages.takeWhile { it.at.epochSecond == second }
+}
+
+/** Formats the picked chat's newest message line for `ForwardPreview`; null while loading. */
+fun forwardLastLine(newest: List<ChatMessage>?): String? {
+    if (newest == null) return null
+    val last = newest.firstOrNull() ?: return "Nothing here yet"
+    val words = last.text.ifEmpty { last.files.firstOrNull()?.let { wordOf(it.kind) }.orEmpty() }
+    val who = if (last.fromMe) "You" else last.sender?.name
+    return if (who != null) "$who: $words" else words
+}
+
+/** Builds a forward card stamped with the server-matching `ForwardDigest` and `seenUpTo` + `sameSecond`. */
+fun buildForwardCard(
+    message: ChatMessage,
+    into: ChatRef,
+    seen: List<ChatMessage>,
+    fileBytes: List<ByteArray>,
+): OwnerComposedMessage {
+    val msgRef = MessageRef.parse(message.id) ?: MessageRef(into.source, message.id)
+    val digest = ForwardDigest.of(message.text, fileBytes)
+    val seenUpTo = seen.firstOrNull()?.let { MessageRef.parse(it.id) }
+    val base = OwnerComposedMessage.forward(msgRef, digest = digest, into = into, seenUpTo = seenUpTo)
+    val others = if (seen.size > 1) seen.drop(1).map { it.id } else null
+    return base.copy(sameSecond = others)
+}
+
+/**
+ * Forward sheet (`ForwardSheet.swift` + `ForwardPreview.swift`): searchable chat picker, then preview showing the
+ * target chat's freshly read newest message, exact outgoing bubble(s), and Send. A refusal shows verbatim and re-reads
+ * the target chat's newest message before allowing another Send.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ForwardSheet(
+    app: App,
+    message: ChatMessage,
+    onDismiss: () -> Unit,
+) {
+    val brand = Brand.current
+    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var picked by remember { mutableStateOf<Pair<ChatRow, ChatRef>?>(null) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = brand.page) {
+        val current = picked
+        if (current == null) {
+            val rows = app.chats.list.rows
+            val chats = remember(rows, query) { forwardChatChoices(rows, query) }
+            Column(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                BasicText("Forward", style = heading(brand.ink))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(brand.card)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    if (query.isEmpty()) BasicText("Search chats", style = body(brand.muted))
+                    BasicTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        textStyle = body(brand.ink),
+                        cursorBrush = SolidColor(brand.ink),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                when {
+                    app.thread.outOfReachSince != null && rows.isEmpty() ->
+                        QuietNote("Forwarding needs your computer.")
+                    rows.isEmpty() && app.chats.list.problem != null -> {
+                        QuietNote(app.chats.list.problem.orEmpty())
+                        Pill("Try again", primary = false) { scope.launch { app.chats.list.refresh() } }
+                    }
+                    rows.isEmpty() -> QuietNote("Reading chats…")
+                    chats.isEmpty() -> QuietNote("No chat named “$query”")
+                    else -> LazyColumn(
+                        Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        items(chats, key = { (_, into) -> into.description }) { (row, into) ->
+                            ForwardTargetRow(row = row, into = into) { picked = row to into }
+                        }
+                    }
+                }
+            }
+        } else {
+            val (row, into) = current
+            var newest by remember(into) { mutableStateOf<List<ChatMessage>?>(null) }
+            var refusal by remember(into) { mutableStateOf<String?>(null) }
+            var isSending by remember(into) { mutableStateOf(false) }
+
+            suspend fun readNewest() {
+                when (val result = app.chats.newestSecond(into)) {
+                    null -> {}
+                    else -> result
+                        .onSuccess { newest = it }
+                        .onFailure { refusal = (it as? LifeError)?.reason ?: it.message ?: "Couldn’t read this chat." }
+                }
+            }
+
+            LaunchedEffect(into, app.thread.outOfReachSince != null) {
+                if (newest == null) readNewest()
+            }
+
+            val lastLine = remember(newest) { forwardLastLine(newest) }
+            val canSend = MessagingReach.canSend(
+                isLifeOutOfReach = app.thread.outOfReachSince != null,
+                sendsFromHere = app.chats.list.newest?.sendsFromHere,
+                networks = app.chats.list.newest?.networks.orEmpty(),
+                source = into.source,
+            )
+            ForwardPreviewContent(
+                chatName = row.name,
+                network = into.source,
+                lastLine = lastLine,
+                words = message.text.ifEmpty { null },
+                files = message.files.map { it.name ?: wordOf(it.kind) },
+                refusal = refusal,
+                isSending = isSending,
+                canSend = canSend,
+                onBack = { picked = null },
+                onSend = {
+                    val seen = newest ?: return@ForwardPreviewContent
+                    isSending = true
+                    refusal = null
+                    scope.launch {
+                        try {
+                            val end = app.chats.forward(message, into, seen)
+                            val why = end.whyNotSent
+                            if (why != null) {
+                                refusal = why
+                                readNewest()
+                            } else {
+                                onDismiss()
+                            }
+                        } finally {
+                            isSending = false
+                        }
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ForwardTargetRow(row: ChatRow, into: ChatRef, onClick: () -> Unit) {
+    val brand = Brand.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(40.dp)) {
+            Face(row.name, row.partyKind == "organization", null, 40.dp)
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(brand.page)
+                    .padding(1.dp),
+            ) {
+                NetworkMark(into.source, Modifier.size(14.dp))
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            BasicText(row.name, style = body(brand.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(NetworkName.of(into.source), style = small(brand.muted), maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun ForwardPreviewContent(
+    chatName: String,
+    network: String,
+    lastLine: String?,
+    words: String?,
+    files: List<String>,
+    refusal: String?,
+    isSending: Boolean,
+    canSend: Boolean,
+    onBack: () -> Unit,
+    onSend: () -> Unit,
+) {
+    val brand = Brand.current
+    val colours = chatColours(network)
+    val sendEnabled = canSend && !isSending && lastLine != null
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+                Icon(painterResource(R.drawable.ic_back), contentDescription = "Back", tint = brand.ink)
+            }
+            NetworkMark(network, Modifier.size(24.dp))
+            BasicText("Forward to $chatName", style = heading(brand.ink), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+
+        if (lastLine != null) {
+            BasicText(
+                lastLine,
+                Modifier.semantics { contentDescription = "Last in this chat: $lastLine" },
+                style = body(brand.muted),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        } else {
+            BasicText("Reading newest in $chatName…", style = body(brand.muted))
+        }
+
+        Column(
+            Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            files.forEach { name ->
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colours.sent)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(painterResource(R.drawable.ic_doc), contentDescription = null, Modifier.size(16.dp), tint = colours.text)
+                    BasicText(name, style = body(colours.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (!words.isNullOrEmpty()) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colours.sent)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    BasicText(words, style = body(colours.text))
+                }
+            }
+        }
+
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            refusal?.let { BasicText(it, style = small(brand.flag)) }
+            Box(Modifier.fillMaxWidth().alpha(if (sendEnabled) 1f else 0.45f)) {
+                Pill(
+                    text = if (isSending) "Sending…" else "Send",
+                    primary = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { if (sendEnabled) onSend() },
+                )
+            }
+        }
+    }
+}
