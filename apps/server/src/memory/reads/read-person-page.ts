@@ -11,6 +11,7 @@ import {
   isBeingMade,
   styleForChat,
 } from "../communication-styles/communication-style-read";
+import { readCorrections } from "../corrections/corrections";
 import {
   isSourceHidden,
   visibleSourceSqlOf,
@@ -24,6 +25,7 @@ import { directoryPartiesOf, OWNER } from "../identity/read-truth";
 import { slugOf } from "../identity/slugs";
 import { nameKey } from "../identity/unit-names";
 import { withoutHiddenEpisodes } from "../index/hidden-source-reads";
+import { readEpisodesByIds } from "../index/memory-reads";
 import { requestsWithoutMatterByPartyOf } from "../needs-owner/owner-request-model";
 import { readSituationNow } from "../pages/situation-reads";
 import { levelsWith, pagedNow } from "../people/closeness";
@@ -47,11 +49,19 @@ import {
 import {
   episodeLine,
   latest,
+  unitLine,
   observationLine,
   pageBlock,
   section,
   withIndex,
 } from "../search/index-rows";
+import {
+  lifeNamesOfEpisodes,
+  lifeNamesOfTurns,
+  lifeNamesOfUnits,
+  namedByLife,
+} from "../search/named-by-life";
+import { unitRowsOf } from "../search/search";
 import { holdsAll } from "../search/text-match";
 import { pagePath } from "../store/memory-paths";
 import { dayNow, localDate } from "../time/zone-store";
@@ -333,6 +343,11 @@ export async function person(
         ref: partRef,
         span: o.span,
         timeline,
+        // Life's names add to the evidence alone: counts and `now` stay what is stored.
+        named:
+          partRef === undefined || part === "evidence"
+            ? namedTimeline(db, ref)
+            : undefined,
       };
       if (!partRef) {
         return heardEvidence(inputs);
@@ -541,6 +556,46 @@ async function peopleList(
   };
 }
 
+/** What a person is in by Life's names alone, for the evidence. */
+function namedTimeline(db: Database, ref: string): Dated[] {
+  const { episodes, turns, units } = namedByLife(db, ref);
+  const said = lifeNamesOfTurns(db, turns);
+  const filed = new Set(
+    latest(
+      db,
+      "join observation_subjects l on l.observation = o.id where l.subject = ?",
+      ref,
+      -1
+    ).map((r) => r.id)
+  );
+  const facts = latest(
+    db,
+    "where o.ref in (select value from json_each(?))",
+    JSON.stringify(turns),
+    -1
+  ).filter((r) => !filed.has(r.id));
+  const found = readEpisodesByIds(episodes, readCorrections());
+  const inEpisodes = lifeNamesOfEpisodes(db, found);
+  const inUnits = lifeNamesOfUnits(db, units);
+  return [
+    ...facts.map((r) => ({
+      day: r.date,
+      kind: "observation" as const,
+      line: observationLine(r, said),
+    })),
+    ...found.map((m) => ({
+      day: daysOf(m)[0],
+      kind: "episode" as const,
+      line: episodeLine(m, inEpisodes),
+    })),
+    ...unitRowsOf(db, units).map((u) => ({
+      day: u.date,
+      kind: "conversation" as const,
+      line: unitLine(u, inUnits),
+    })),
+  ];
+}
+
 /** One timeline, newest first: the person's observations, episodes and recorded conversations. */
 function timelineOf(
   db: Database,
@@ -612,6 +667,8 @@ export interface PartInputs {
   ref?: string;
   span?: string;
   timeline: Dated[];
+  /** `namedTimeline`, only where the evidence is built. */
+  named?: Dated[];
 }
 
 /** A next read of this person: `read-part.ts` writes it. */
@@ -642,7 +699,9 @@ export function paged(o: PartInputs, items: Dated[], fixed: string[]) {
 function evidenceLines(o: PartInputs) {
   const { next, taken } = paged(
     o,
-    o.timeline.filter((t) => !o.span || t.day.startsWith(o.span)),
+    [...o.timeline, ...(o.named ?? [])]
+      .filter((t) => !o.span || t.day.startsWith(o.span))
+      .toSorted((a, b) => b.day.localeCompare(a.day)),
     []
   );
   const lines = (kind: Dated["kind"]) =>

@@ -30,6 +30,8 @@ import { meant, nameRefusalOf, readPeople } from "../people/read-people";
 import type { TitledChat } from "../people/titled-chats";
 import { withGuessesShown } from "../people/voice-guesses";
 import { chatLinesOf, namedSenderOf } from "../search/chat-hits";
+import { lifeNameWords, lifeNamesOfTurns } from "../search/named-by-life";
+import { readIndex } from "../store/read-index";
 import { localDate, time } from "../time/zone-store";
 import { readJudgments } from "../units/read-units";
 import type { Within } from "../units/recording-cut";
@@ -75,6 +77,8 @@ const PAGE_CHARS = 50_000;
 const LEAD = 5;
 
 export interface FetchOptions extends Within {
+  /** Show who Life names an unnamed voice, and its guesses: for a person's or an agent's read, never one a model's stored prose is made from. */
+  withLifeNames?: boolean;
   spokenEvidence?: (
     conversation: string,
     refs: readonly string[]
@@ -239,7 +243,16 @@ export async function readFetch(
   const span = isCut ? spanOf(within, unit) : null;
   const head = headOf(id, unit, span);
   const read = isVoice
-    ? await spokenPage(id, unit, span, fromTurn, limit, people, open)
+    ? await spokenPage(
+        id,
+        unit,
+        span,
+        fromTurn,
+        limit,
+        people,
+        open,
+        within.withLifeNames ?? false
+      )
     : await writtenPage(unit, fromTurn, limit, people);
   if (!read) {
     return asData([
@@ -322,6 +335,36 @@ async function fetchTurn(
     : asData([`(${at.why})`]);
 }
 
+/** The lines with what Life thinks of each unnamed voice: its name where Life is sure, else its guess when the owner shows those. */
+function shownNames(
+  lines: ReturnType<typeof voiceLines>,
+  turns: readonly {
+    at: string;
+    jobId: string;
+    noOne?: boolean;
+    turnIndex: number;
+  }[],
+  people: People
+) {
+  const noOne = new Set(
+    turns.filter((t) => t.noOne).map((t) => turnRef(t.jobId, t.turnIndex, t.at))
+  );
+  const named =
+    readIndex((db) =>
+      lifeNamesOfTurns(
+        db,
+        lines.map((l) => l.ref)
+      )
+    ) ?? new Map();
+  return withGuessesShown(
+    lines.map((l) => ({ ...l, noOne: noOne.has(l.ref) })),
+    people
+  ).map((l) => {
+    const name = named.get(l.ref)?.[0];
+    return name?.byLife ? { ...l, speaker: lifeNameWords(name) } : l;
+  });
+}
+
 /**
  * A recording's lines, a page of them: its turns from Life's store (a unit's, or cut to a span), the words from the voice server.
  * Null when turns are shown but none has words.
@@ -333,7 +376,8 @@ async function spokenPage(
   from: number,
   limit: number,
   people: People,
-  open: typeof openStore
+  open: typeof openStore,
+  withLifeNames: boolean
 ) {
   if (!listening()) {
     return { lines: [], total: 0 };
@@ -391,10 +435,10 @@ async function spokenPage(
   const place = new Map(
     shown.map((t, n) => [turnRef(t.jobId, t.turnIndex, t.at), from + n])
   );
-  const lines = withGuessesShown(
-    voiceLines(shown, said, people.resolve),
-    people
-  ).map((l) => ({ ...l, n: place.get(l.ref) }));
+  const heard = voiceLines(shown, said, people.resolve);
+  const lines = (withLifeNames ? shownNames(heard, shown, people) : heard).map(
+    (l) => ({ ...l, n: place.get(l.ref) })
+  );
   return !span && shown.length > 0 && lines.length === 0
     ? null
     : { lines, pending, total: turns.length };

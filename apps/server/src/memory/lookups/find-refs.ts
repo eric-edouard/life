@@ -111,7 +111,13 @@ export type Hit =
   | { kind: "matter"; matter: BookMatter }
   | {
       kind: "observation";
-      observation: { date: string; id: string; text: string };
+      observation: {
+        date: string;
+        id: string;
+        ref: string | null;
+        speaker: string | null;
+        text: string;
+      };
     }
   | { from: string; kind: "payments"; to: string }
   | { kind: "person" }
@@ -421,6 +427,8 @@ async function findMatterOrObservation(
         observation: {
           date: observation.date,
           id: observation.id,
+          ref: observation.ref,
+          speaker: observation.speaker,
           text: observation.text,
         },
       })
@@ -440,13 +448,14 @@ export function findIndexedObservation(id: string) {
           date: string;
           id: string;
           ref: string | null;
+          speaker: string | null;
           superseded_by: string | null;
           text: string;
           unit: string | null;
         },
         [string]
       >(
-        "select id, date, text, channel, ref, unit, superseded_by from observations where id = ?"
+        "select id, date, text, channel, ref, speaker, unit, superseded_by from observations where id = ?"
       )
       .get(id)
   );

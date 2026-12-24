@@ -24,6 +24,8 @@ import { SURE_AT } from "../units/quote-check";
 import { kindOf } from "../units/sources";
 import { asData } from "../units/unit-lines";
 import { clip } from "../units/units";
+import type { LifeNames } from "./named-by-life";
+import { lifeNameWords } from "./named-by-life";
 
 // The index's rows as the read path prints them (LIFE_STATE_DIR/memory/index.sqlite, written by index-writer.ts): an
 // observation's line, a unit's, an episode's, a page with its observations, and the read under the usual heading.
@@ -36,8 +38,14 @@ export const episodeTextNow = (m: Episode) =>
   episodeText(m, (ref) => named({ speaker: ref }));
 
 /** An episode as the read path prints it: its id (to correct it), `episodeText`, and units to `fetch`. */
-export const episodeLine = (m: Episode) =>
-  `- ${m.id} ${episodeTextNow(m)}${m.start ? "" : ` (${m.day}, undated)`} [${m.units.slice(0, 3).join(" ")}]`;
+export const episodeLine = (m: Episode, names?: LifeNames) =>
+  `- ${m.id} ${episodeTextNow(m)}${m.start ? "" : ` (${m.day}, undated)`}${withNames(names, m.id)} [${m.units.slice(0, 3).join(" ")}]`;
+
+/** Who Life's names add to a unit or an episode; nothing unless the door passed them. */
+const withNames = (names: LifeNames | undefined, id: string) => {
+  const found = names?.get(id);
+  return found ? ` (with ${found.map(lifeNameWords).join(", ")})` : "";
+};
 
 export const QUOTE_MAX = 140;
 const TITLE_MAX = 50;
@@ -59,16 +67,25 @@ export interface IndexRow {
 }
 
 /** Who said it, when not him: "by" a sender (exact), "heard as" a voice (the voice server names one wrongly about 5% of the time). Labelled, never filtered. */
-const byOf = ({ channel, speaker }: IndexRow) =>
-  !speaker || speaker === OWNER
-    ? ""
-    : ` ${kindOf(channel) === "voice" ? "heard as" : "by"} ${named({ speaker })}`;
+const byOf = ({ channel, ref, speaker }: IndexRow, names?: LifeNames) => {
+  if (!speaker || speaker === OWNER) {
+    return "";
+  }
+  // A voice nobody named: the name of its turn, when the door passed one.
+  const name = speaker.startsWith("unknown:")
+    ? names?.get(ref ?? "")?.[0]
+    : undefined;
+  if (name) {
+    return ` heard as ${lifeNameWords(name)}`;
+  }
+  return ` ${kindOf(channel) === "voice" ? "heard as" : "by"} ${named({ speaker })}`;
+};
 
 /** An observation hit, with its date if it carries one, who said it when not him, a doubt, and where it comes from: `(channel "unit title"; people ids)`. */
-export const observationLine = (r: IndexRow) => {
+export const observationLine = (r: IndexRow, names?: LifeNames) => {
   const q = r.quote.replaceAll(/\s+/g, " ");
   const from = `${r.channel} "${clip(r.title ?? "", TITLE_MAX)}"${r.people ? `; ${r.people}` : ""}`;
-  const about = `${r.when ? ` (for ${r.when})` : ""}${byOf(r)}${r.confidence < SURE_AT ? " (unsure)" : ""}`;
+  const about = `${r.when ? ` (for ${r.when})` : ""}${byOf(r, names)}${r.confidence < SURE_AT ? " (unsure)" : ""}`;
   return `- ${r.id} ${r.date} ${r.type}: ${r.text}${about} "${q.length > QUOTE_MAX ? `${sliceWellFormedOf(q, QUOTE_MAX)}…` : q}" (${from})`;
 };
 
@@ -82,8 +99,8 @@ export interface UnitRow {
   topics: string;
 }
 
-export const unitLine = (u: UnitRow) =>
-  `- ${u.id} ${u.date} ${u.source}: ${clip(u.title, 80)}${u.topics ? ` [${u.topics}]` : ""}`;
+export const unitLine = (u: UnitRow, names?: LifeNames) =>
+  `- ${u.id} ${u.date} ${u.source}: ${clip(u.title, 80)}${u.topics ? ` [${u.topics}]` : ""}${withNames(names, u.id)}`;
 
 export const COLUMNS = `o.id, o.date, o.type, o.text, o.quote, o.channel, o.confidence, o."when", o.speaker, o.ref, o.unit,
   (select title from units where id = o.unit) as title,
