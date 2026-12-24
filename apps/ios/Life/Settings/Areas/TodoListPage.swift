@@ -44,7 +44,7 @@ struct TodoListPage: View {
                         choiceTile(
                             title: "Reminders",
                             subtitle: currentBackend == "reminders"
-                                ? "Used now" : isWindows ? "Mac only" : "On this Mac",
+                                ? "Used now" : isWindows ? "Not on Windows" : "On your computer",
                             isSelected: currentBackend == "reminders",
                             isDisabled: isWindows || isSaving || life.isOutOfReach
                         ) {
