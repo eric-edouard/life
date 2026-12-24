@@ -323,6 +323,26 @@ it("reply-matter-heard-wake-claims-once: a wake its matter already heard opens n
   expect(activeAssignmentOfMatter(s.agentService.db, ID)).toBeUndefined();
 });
 
+// #3376: the chat's next message still reaches someone after a turn that set no wait.
+it("reply-matter-next-message: under requests-only, a later message wakes a worker again after a turn that set no wait", async () => {
+  const { asg, s } = await pollReplyNews({
+    agentReplies: true,
+    requestsOnly: true,
+  });
+  advance(MIN);
+  await tick(s.agentService, false);
+  // It ends with neither a wait nor a finish, its nudge too.
+  for (let i = 0; i < 2; i++) {
+    advance(MIN);
+    await s.end(asg?.agent_id ?? "");
+    await flush();
+  }
+  advance(MIN);
+  writers.set(refOfMessage(LATER), KNOWN);
+  expect(wakeOnMessage(s, LATER).queued).toHaveLength(1);
+  expect(await nextPowerOf(s)).toBe("full");
+});
+
 for (const requestsOnly of [true, false]) {
   it(`reply-matter-off: with Draft my replies off, a reply matter gets no worker (requests-only ${requestsOnly})`, async () => {
     const { asg } = await pollReplyNews({ agentReplies: false, requestsOnly });
