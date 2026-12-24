@@ -298,14 +298,35 @@ extension GraphicsContext {
         stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
     }
 
-    /// The drawn laptop, as wide as `rect`.
-    func laptop(in rect: CGRect) {
+    /// The drawn computer, as wide as `rect`: a laptop or Mac mini (with or without a screen).
+    func laptop(in rect: CGRect, shape: ComputerShape = .laptop, cutout: Color = Palette.tile) {
         var inner = self
         inner.translateBy(x: rect.minX, y: rect.minY)
         inner.scaleBy(x: rect.width / 200, y: rect.width / 200)
-        inner.block(CGRect(x: 18, y: 0, width: 164, height: 112), radius: 11, Palette.frame)
-        inner.block(CGRect(x: 25, y: 7, width: 150, height: 98), radius: 5, Palette.paper)
-        inner.block(CGRect(x: 0, y: 114, width: 200, height: 16), radius: 7, Palette.line)
+        switch shape {
+        case .laptop:
+            inner.block(CGRect(x: 18, y: 0, width: 164, height: 112), radius: 11, Palette.frame)
+            inner.block(CGRect(x: 25, y: 7, width: 150, height: 98), radius: 5, Palette.paper)
+            inner.block(CGRect(x: 0, y: 114, width: 200, height: 16), radius: 7, Palette.line)
+        case .mini(hasScreen: true):
+            inner.block(CGRect(x: 86, y: 104, width: 28, height: 22), radius: 0, Palette.line)
+            inner.block(CGRect(x: 62, y: 124, width: 76, height: 6), radius: 3, Palette.line)
+            inner.block(CGRect(x: 8, y: 0, width: 184, height: 112), radius: 10, Palette.frame)
+            inner.block(CGRect(x: 15, y: 7, width: 170, height: 98), radius: 4.5, Palette.paper)
+            inner.block(CGRect(x: 139, y: 101, width: 60, height: 31), radius: 10, cutout)
+            inner.block(CGRect(x: 142, y: 104, width: 54, height: 26), radius: 7.27, Palette.faint)
+            inner.block(CGRect(x: 151.35, y: 118.56, width: 5.19, height: 2.49), radius: 1.25, Palette.line)
+            inner.block(CGRect(x: 159.65, y: 118.56, width: 5.19, height: 2.49), radius: 1.25, Palette.line)
+            inner.fill(
+                Path(ellipseIn: CGRect(x: 183.85, y: 118.04, width: 3.53, height: 3.53)), with: .color(Palette.fg))
+        case .mini(hasScreen: false):
+            inner.block(CGRect(x: 16, y: 104, width: 168, height: 5), radius: 2.5, Palette.line)
+            inner.block(CGRect(x: 26, y: 32, width: 148, height: 72), radius: 19.92, Palette.faint)
+            inner.block(CGRect(x: 51.62, y: 72.32, width: 14.23, height: 6.83), radius: 3.42, Palette.line)
+            inner.block(CGRect(x: 74.38, y: 72.32, width: 14.23, height: 6.83), radius: 3.42, Palette.line)
+            inner.fill(
+                Path(ellipseIn: CGRect(x: 140.7, y: 70.9, width: 9.68, height: 9.68)), with: .color(Palette.fg))
+        }
     }
 }
 

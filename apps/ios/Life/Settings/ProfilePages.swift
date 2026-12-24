@@ -1,7 +1,7 @@
 import LifeNavigation
 import LifeReadState
-import LifeWire
 import LifeUI
+import LifeWire
 import SwiftUI
 
 // His profile in Settings: what Life calls him, who he is, his goals, what Life may keep and the languages he reads,
@@ -36,193 +36,485 @@ struct ProfilePage: View {
     let part: ProfilePart
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
-    @Environment(\.dismiss) private var dismiss
-    @State private var text = ""
-    @State private var failure: String?
-    @State private var isSaving = false
 
     private var profile: ProfileSummary? { settings.value?.profile }
 
     var body: some View {
-        SettingsScroll {
-            // An editor starts from what is stored: opened on nothing, its Save would replace it.
+        Group {
             if let profile {
                 switch part {
-                case .called: field("Your name", initial: profile.called) { .called($0) }
-                case .about: field("A short note about you", initial: profile.about) { .about($0) }
-                case .mayKeep: field("What Life may and may not keep", initial: profile.mayKeep) { .mayKeep($0) }
+                case .called:
+                    ProfileWordsEditor(
+                        title: part.title, subtitle: "What Life calls you", prompt: "Your name",
+                        hint: nil, initial: profile.called
+                    ) { .called($0) }
+                case .about:
+                    ProfileWordsEditor(
+                        title: part.title, subtitle: "In your own words", prompt: "A line or two about you",
+                        hint: "For example: your work, where you live, who is at home.", initial: profile.about
+                    ) { .about($0) }
+                case .mayKeep:
+                    ProfileWordsEditor(
+                        title: part.title, subtitle: "In your own words", prompt: "Anything Life should not keep",
+                        hint: "For example: health details, private notes, or nothing off-limits.",
+                        initial: profile.mayKeep
+                    ) { .mayKeep($0) }
                 case .goals: GoalsEditor(goals: profile.goals)
                 case .languages: LanguagesEditor(initial: profile.languages)
                 }
             } else {
-                ReadWait(state: settings[""])
+                SettingsPageScaffold(title: part.title, ask: .privacy) { ReadWait(state: settings[""]) }
             }
-            if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
         }
         .disabled(life.isOutOfReach)
-        .navigationTitle(part.title)
-        .navigationBarTitleDisplayMode(.inline)
     }
+}
 
-    /// One line of his words and Save.
-    private func field(
-        _ prompt: String, initial: String?, change: @escaping (String) -> DirectoryEntryChange
-    ) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            Field(prompt: prompt, text: $text)
-            Button(GlanceCopy.save) {
-                let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                (isSaving, failure) = (true, nil)
-                Task {
-                    failure = await life.changeDirectoryEntry(change(words))
-                    isSaving = false
-                    if failure == nil { dismiss() }
+/// Large, quiet own-words editor for Your name, Who you are, and What Life may keep.
+private struct ProfileWordsEditor: View {
+    let title: String
+    let subtitle: String
+    let prompt: String
+    let hint: String?
+    let initial: String?
+    let change: (String) -> DirectoryEntryChange
+
+    @Environment(LifeStore.self) private var life
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var failure: String?
+    @State private var isSaving = false
+    @FocusState private var isWriting: Bool
+
+    var body: some View {
+        SettingsPageScaffold(title: title, question: subtitle) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                DictationField(
+                    prompt: prompt, label: title, text: $text, axis: .vertical, focused: $isWriting
+                )
+                .font(.settingsFigure).foregroundStyle(Palette.fg)
+                .padding(.top, Metrics.Spacing.s)
+                if let hint {
+                    Text(hint).font(.body15).foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                SettingsFailure(text: failure)
             }
-            .buttonStyle(.pill(.filled, isBusy: isSaving))
-            .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
-        .onAppear { text = initial ?? "" }
-        // Opened by a link, the page draws before its read lands: words he hasn't touched follow the stored ones.
+        .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
+            Button(GlanceCopy.save, action: save)
+                .buttonStyle(.pill(.filled, isBusy: isSaving))
+                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
+                .padding(.horizontal, Metrics.gutter)
+                .padding(.vertical, Metrics.Spacing.m)
+        }
+        .onAppear {
+            text = initial ?? ""
+            isWriting = true
+        }
         .onChange(of: initial) { old, new in
             if text == old ?? "" { text = new ?? "" }
         }
     }
+
+    private func save() {
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { return }
+        (isSaving, failure) = (true, nil)
+        Task {
+            failure = await life.changeDirectoryEntry(change(words))
+            isSaving = false
+            if failure == nil { dismiss() }
+        }
+    }
 }
 
-/// His goals in his order: each moved up or down, or removed after "Remove this goal?"; one added last.
+/// His goals in his order: tap to edit (or remove), drag to reorder, swipe to remove, plus "Add a goal".
 private struct GoalsEditor: View {
     let goals: [ProfileSummary.Goal]
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-
-    @State private var added = ""
-    @State private var editing: Int?
-    @State private var edited = ""
     @State private var failure: String?
 
     var body: some View {
-        if goals.isEmpty {
-            Text("No goals yet.").font(.line).foregroundStyle(Palette.muted)
-        } else {
-            RowGroup {
-                ForEach(Array(goals.enumerated()), id: \.element.id) { index, goal in
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                        Row(title: goal.text) {
-                            move(index, by: -1, label: "Move up")
-                            move(index, by: 1, label: "Move down")
-                            RowButton(title: GlanceCopy.edit) {
-                                editing = goal.number; edited = goal.text
-                            }
-                            RowButton(title: GlanceCopy.remove) { remove(goal) }
-                        }
-                        if editing == goal.number {
-                            Field(prompt: "Goal", text: $edited)
-                            RowButton(title: GlanceCopy.save) {
-                                let text = edited.trimmingCharacters(in: .whitespacesAndNewlines)
-                                guard !text.isEmpty else { return }
-                                write(.editGoal(number: goal.number, text: text)) { editing = nil }
-                            }
-                            RowButton(title: PhoneCopy.cancel) { editing = nil }
-                        }
-                    }
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    Text("Goals").font(.settingsTitle).foregroundStyle(Palette.fg)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Drag the most important to the top").font(.titleLight).foregroundStyle(Palette.muted)
+                }
+                .listRowInsets(
+                    EdgeInsets(top: 0, leading: Metrics.gutter, bottom: Metrics.Spacing.l, trailing: Metrics.gutter)
+                )
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                if let failure {
+                    SettingsFailure(text: failure)
+                        .listRowInsets(
+                            EdgeInsets(
+                                top: 0, leading: Metrics.gutter, bottom: Metrics.Spacing.s, trailing: Metrics.gutter)
+                        )
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 }
             }
-            .padding(.horizontal, -Metrics.gutter)
+            Section {
+                ForEach(Array(goals.enumerated()), id: \.element.id) { index, goal in
+                    Button {
+                        door?.openSettings(.goalEdit(goal.number))
+                    } label: {
+                        HStack(spacing: Metrics.Spacing.content) {
+                            Text("\(index + 1)").font(.settingsFigure).foregroundStyle(Palette.muted)
+                                .frame(width: Metrics.Settings.goalNumber, alignment: .leading)
+                            Text(goal.text).font(.header).foregroundStyle(Palette.fg)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                            GoalGrip()
+                        }
+                        .padding(.vertical, Metrics.Spacing.s)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+                    .listRowInsets(
+                        EdgeInsets(
+                            top: Metrics.Spacing.xs, leading: Metrics.gutter, bottom: Metrics.Spacing.xs,
+                            trailing: Metrics.gutter)
+                    )
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        Button(GlanceCopy.remove, role: .destructive) { confirmRemove(goal) }
+                    }
+                }
+                .onMove(perform: move)
+                Button {
+                    door?.openSettings(.goalEdit(nil))
+                } label: {
+                    HStack(spacing: Metrics.Spacing.content) {
+                        Text("+").font(.settingsFigure).foregroundStyle(Palette.muted)
+                            .frame(width: Metrics.Settings.goalNumber, alignment: .leading)
+                        Text("Add a goal").font(.header).foregroundStyle(Palette.muted)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.vertical, Metrics.Spacing.s)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+                .listRowInsets(
+                    EdgeInsets(
+                        top: Metrics.Spacing.xs, leading: Metrics.gutter, bottom: Metrics.Spacing.xs,
+                        trailing: Metrics.gutter)
+                )
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
         }
-        Field(prompt: "Add a goal", text: $added)
-        Button("Add goal") {
-            let words = added.trimmingCharacters(in: .whitespacesAndNewlines)
-            write(.addGoal(words)) { added = "" }
-        }
-        .buttonStyle(.pill(.filled))
-        .disabled(added.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(Palette.bg)
+        .navigationTitle("Goals")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func move(_ index: Int, by step: Int, label: String) -> some View {
-        let to = index + step
-        return Button {
-            editing = nil
-            var order = goals.map(\.number)
-            order.swapAt(index, to)
-            write(.reorderGoals(order, said: "\(label): \(goals[index].text)"))
-        } label: {
-            // The fold mark points up; down is the same mark turned.
-            Glyph(.fold, size: 14).foregroundStyle(Palette.fg).rotationEffect(.degrees(step > 0 ? 180 : 0))
-                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget).contentShape(.rect)
-        }
-        .buttonStyle(SpringPressStyle(pressedScale: 0.96))
-        .disabled(!goals.indices.contains(to))
-        .opacity(goals.indices.contains(to) ? 1 : Metrics.Opacity.faded)
-        .accessibilityLabel(label)
+    private func move(from source: IndexSet, to destination: Int) {
+        var reordered = goals
+        reordered.move(fromOffsets: source, toOffset: destination)
+        let order = reordered.map(\.number)
+        guard order != goals.map(\.number) else { return }
+        let moved = source.first.map { goals[$0].text } ?? "goal"
+        write(.reorderGoals(order, said: "Reorder: \(moved)"))
     }
 
-    private func remove(_ goal: ProfileSummary.Goal) {
+    private func confirmRemove(_ goal: ProfileSummary.Goal) {
         door?.open(
             .confirm(
                 .init(
                     title: "Remove this goal?", message: "Life stops steering toward this goal.",
-                    action: GlanceCopy.remove,
-                    isDestructive: true
-                ) {
-                    editing = nil; write(.removeGoal(goal))
-                }))
+                    action: GlanceCopy.remove, isDestructive: true
+                ) { write(.removeGoal(goal)) }))
     }
 
-    private func write(_ change: DirectoryEntryChange, kept: @escaping () -> Void = {}) {
+    private func write(_ change: DirectoryEntryChange) {
         failure = nil
-        Task {
-            failure = await life.changeDirectoryEntry(change)
-            if failure == nil { kept() }
-        }
+        Task { failure = await life.changeDirectoryEntry(change) }
     }
-
 }
 
-/// The languages he reads, in order, written together on Save.
-private struct LanguagesEditor: View {
-    let initial: [String]
-    @Environment(LifeStore.self) private var life
-    @Environment(\.dismiss) private var dismiss
-    @State private var codes: [String] = []
-    @State private var added = ""
-    @State private var failure: String?
-    @State private var isSaving = false
+/// Two quiet horizontal bars signaling drag-to-reorder.
+private struct GoalGrip: View {
+    var body: some View {
+        Canvas { context, size in
+            context.line([CGPoint(x: 1, y: 2), CGPoint(x: size.width - 1, y: 2)], width: 2, Palette.muted)
+            context.line(
+                [CGPoint(x: 1, y: size.height - 2), CGPoint(x: size.width - 1, y: size.height - 2)], width: 2,
+                Palette.muted)
+        }
+        .frame(width: Metrics.pie, height: Metrics.pieSmall)
+        .opacity(Metrics.Opacity.notSent)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Route wrapper for editing or adding a goal.
+struct GoalEditRoute: View {
+    let number: Int?
+    @Environment(ReadStore<SettingsView>.self) private var settings
 
     var body: some View {
-        RowGroup {
-            ForEach(codes, id: \.self) { code in
-                Row(title: code) {
-                    RowButton(title: GlanceCopy.remove) { codes.removeAll { $0 == code } }
-                }
+        let goal = number.flatMap { num in settings.value?.profile?.goals.first { $0.number == num } }
+        GoalEditPage(goal: goal)
+    }
+}
+
+/// Edit or add one goal, including goal removal right inside the edit view.
+private struct GoalEditPage: View {
+    let goal: ProfileSummary.Goal?
+    @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var failure: String?
+    @State private var isSaving = false
+    @FocusState private var isWriting: Bool
+
+    var body: some View {
+        SettingsPageScaffold(title: goal == nil ? "Add a goal" : "Goal", question: "In your own words") {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                DictationField(
+                    prompt: "What are you working towards?", label: "Goal", text: $text, axis: .vertical,
+                    focused: $isWriting
+                )
+                .font(.settingsFigure).foregroundStyle(Palette.fg)
+                .padding(.top, Metrics.Spacing.s)
+                SettingsFailure(text: failure)
             }
         }
-        .padding(.horizontal, -Metrics.gutter)
-        Field(prompt: "Language code, like en or fr", text: $added) {
-            let code = added.trimmingCharacters(in: .whitespaces)
-            guard !code.isEmpty, !codes.contains(code) else { return }
-            codes.append(code)
-            added = ""
+        .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
+            VStack(spacing: Metrics.Spacing.s) {
+                Button(GlanceCopy.save, action: save)
+                    .buttonStyle(.pill(.filled, isBusy: isSaving))
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
+                if let goal {
+                    Button("Remove goal") { confirmRemove(goal) }
+                        .buttonStyle(.pill(.quiet))
+                        .disabled(isSaving)
+                }
+            }
+            .padding(.horizontal, Metrics.gutter)
+            .padding(.vertical, Metrics.Spacing.m)
         }
-        Button(GlanceCopy.save) {
-            save()
+        .onAppear {
+            text = goal?.text ?? ""
+            isWriting = true
         }
-        .buttonStyle(.pill(.filled, isBusy: isSaving))
-        .disabled(codes.isEmpty || codes == initial)
-        .onAppear { codes = initial }
-        .onChange(of: initial) { old, new in
-            if codes == old { codes = new }
-        }
-        if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
     }
+
     private func save() {
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { return }
         (isSaving, failure) = (true, nil)
         Task {
-            failure = await life.changeDirectoryEntry(.languages(codes))
+            let change: DirectoryEntryChange =
+                if let goal { .editGoal(number: goal.number, text: words) } else { .addGoal(words) }
+            failure = await life.changeDirectoryEntry(change)
             isSaving = false
             if failure == nil { dismiss() }
         }
     }
 
+    private func confirmRemove(_ goal: ProfileSummary.Goal) {
+        door?.open(
+            .confirm(
+                .init(
+                    title: "Remove this goal?", message: "Life stops steering toward this goal.",
+                    action: GlanceCopy.remove, isDestructive: true
+                ) {
+                    (isSaving, failure) = (true, nil)
+                    Task {
+                        failure = await life.changeDirectoryEntry(.removeGoal(goal))
+                        isSaving = false
+                        if failure == nil { dismiss() }
+                    }
+                }))
+    }
+}
+
+/// The languages he speaks and reads, shown by their real names, swipe to remove, plus a searchable picker.
+private struct LanguagesEditor: View {
+    let initial: [String]
+    @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @State private var codes: [String] = []
+    @State private var failure: String?
+
+    var body: some View {
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    Text("Languages").font(.settingsTitle).foregroundStyle(Palette.fg)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("What you speak and read").font(.titleLight).foregroundStyle(Palette.muted)
+                }
+                .listRowInsets(
+                    EdgeInsets(top: 0, leading: Metrics.gutter, bottom: Metrics.Spacing.l, trailing: Metrics.gutter)
+                )
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                if let failure {
+                    SettingsFailure(text: failure)
+                        .listRowInsets(
+                            EdgeInsets(
+                                top: 0, leading: Metrics.gutter, bottom: Metrics.Spacing.s, trailing: Metrics.gutter)
+                        )
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
+            }
+            Section {
+                ForEach(codes, id: \.self) { code in
+                    let names = LanguageNames.of(code)
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+                        Text(names.native).font(.rowTitle).foregroundStyle(Palette.fg)
+                        if let localized = names.localized {
+                            Text(localized).font(.line).foregroundStyle(Palette.muted)
+                        }
+                    }
+                    .padding(.vertical, Metrics.Spacing.s)
+                    .frame(maxWidth: .infinity, minHeight: Metrics.Settings.row, alignment: .leading)
+                    .listRowInsets(
+                        EdgeInsets(top: 0, leading: Metrics.gutter, bottom: 0, trailing: Metrics.gutter)
+                    )
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        if codes.count > 1 {
+                            Button(GlanceCopy.remove, role: .destructive) { remove(code) }
+                        }
+                    }
+                }
+                Button("Add a language") { door?.openSettings(.addLanguage) }
+                    .buttonStyle(.pill(.quiet))
+                    .listRowInsets(
+                        EdgeInsets(
+                            top: Metrics.Spacing.l, leading: Metrics.gutter, bottom: Metrics.Spacing.l,
+                            trailing: Metrics.gutter)
+                    )
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(Palette.bg)
+        .navigationTitle("Languages")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { codes = initial }
+        .onChange(of: initial) { _, new in codes = new }
+    }
+
+    private func add(_ code: String) {
+        guard !codes.contains(code) else { return }
+        write(codes + [code])
+    }
+
+    private func remove(_ code: String) {
+        let next = codes.filter { $0 != code }
+        guard !next.isEmpty else { return }
+        write(next)
+    }
+
+    private func write(_ next: [String]) {
+        let previous = codes
+        codes = next
+        failure = nil
+        Task {
+            let error = await life.changeDirectoryEntry(.languages(next))
+            if let error {
+                codes = previous
+                failure = error
+            }
+        }
+    }
+}
+
+/// Route wrapper for picking a language to add to his profile.
+struct AddLanguageRoute: View {
+    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(\.dismiss) private var dismiss
+    @State private var failure: String?
+
+    var body: some View {
+        let existing = settings.value?.profile?.languages ?? []
+        LanguagePickerPage(existing: existing, failure: failure) { code in
+            guard !existing.contains(code) else {
+                dismiss()
+                return
+            }
+            failure = nil
+            Task {
+                let error = await life.changeDirectoryEntry(.languages(existing + [code]))
+                if let error { failure = error } else { dismiss() }
+            }
+        }
+    }
+}
+
+/// Searchable list of real language names for "Add a language".
+private struct LanguagePickerPage: View {
+    let existing: [String]
+    var failure: String?
+    let pick: (String) -> Void
+    @State private var query = ""
+
+    private var options: [(code: String, native: String, localized: String?)] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return LanguageNames.common
+            .filter { !existing.contains($0) }
+            .map { code in
+                let names = LanguageNames.of(code)
+                return (code: code, native: names.native, localized: names.localized)
+            }
+            .filter { item in
+                guard !needle.isEmpty else { return true }
+                return item.native.lowercased().contains(needle)
+                    || (item.localized?.lowercased().contains(needle) ?? false)
+                    || item.code.lowercased().contains(needle)
+            }
+    }
+
+    var body: some View {
+        SettingsPageScaffold(title: "Add a language") {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                Field(prompt: "Search languages", text: $query)
+                SettingsFailure(text: failure)
+                ForEach(options, id: \.code) { option in
+                    SettingsRowButton(title: option.native, detail: option.localized) {
+                        pick(option.code)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private enum LanguageNames {
+    static let common = [
+        "en", "fr", "es", "de", "it", "pt", "nl", "pl", "sv", "no", "da", "fi", "cs", "hu", "ro", "el", "tr", "ru",
+        "uk", "ar", "he", "hi", "th", "vi", "id", "ms", "zh", "ja", "ko",
+    ]
+
+    static func of(_ code: String) -> (native: String, localized: String?) {
+        let rawNative = Locale(identifier: code).localizedString(forLanguageCode: code)
+        let rawLocalized = Locale.current.localizedString(forLanguageCode: code)
+        let native = capitalize(rawNative ?? rawLocalized ?? code)
+        let localized = rawLocalized.map(capitalize)
+        return (native: native, localized: localized == native ? nil : localized)
+    }
+
+    private static func capitalize(_ text: String) -> String {
+        guard let first = text.first else { return text }
+        return first.uppercased() + text.dropFirst()
+    }
 }

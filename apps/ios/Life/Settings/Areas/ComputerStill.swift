@@ -13,6 +13,8 @@ struct ComputerStill: View {
     var lock = LockFace()
     /// An unlock is on screen: the drawn lock stands in for whatever the screen read says.
     var isUnlocking = false
+    /// Drawn beside the stacked round keys: fills its column without extra side margin.
+    var isBesideKeys = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.isTopLayer) private var isTopLayer
     @Environment(LifeStore.self) private var life: LifeStore?
@@ -33,7 +35,8 @@ struct ComputerStill: View {
         VStack(spacing: Metrics.Spacing.s) {
             ComputerStillLook(
                 shown: isUnlocking ? .locked : stills.shown(known), picture: stills.picture, before: stills.before,
-                isOutOfReach: isOutOfReach, isWaiting: step?.status == .waiting, isBusy: isBusy, lock: lock
+                isOutOfReach: isOutOfReach, isWaiting: step?.status == .waiting, isBusy: isBusy, lock: lock,
+                isBesideKeys: isBesideKeys, shape: settings?.value?.hostComputer?.computerShape ?? .laptop
             ) { act in
                 switch act {
                 case .see: door?.open(.computerScreen)
@@ -116,6 +119,8 @@ struct ComputerStillLook: View {
     var isWaiting = false
     var isBusy = false
     var lock = LockFace()
+    var isBesideKeys = false
+    var shape = ComputerShape.laptop
     let act: (Act) -> Void
 
     var body: some View {
@@ -124,11 +129,11 @@ struct ComputerStillLook: View {
             if let tap { act(tap) }
         } label: {
             VStack(spacing: Metrics.Spacing.m) {
-                LaptopPicture(screen: screen, lock: lock).overlay { onGlass }
+                LaptopPicture(screen: screen, lock: lock, shape: shape).overlay { onGlass }
                     .anchorPreference(key: UnlockFlightAnchors.self, value: .bounds) {
                         UnlockFlightAnchors.Value(laptop: $0)
                     }
-                    .padding(.horizontal, Metrics.Settings.computerSide)
+                    .padding(.horizontal, isBesideKeys ? Metrics.Spacing.zero : Metrics.Settings.computerSide)
                     .frame(maxWidth: Metrics.Settings.computer)
                 if let caption {
                     SettingsNoteLine(text: caption)
@@ -199,12 +204,13 @@ struct ComputerStillLook: View {
     /// What is on the laptop's own screen.
     private var onGlass: some View {
         GeometryReader { space in
-            let scale: CGFloat = space.size.width / LaptopPicture.box.width
-            let glass: CGRect = LaptopPicture.glass
-            inGlass
-                .frame(width: glass.width * scale, height: glass.height * scale)
-                .clipShape(.rect(cornerRadius: LaptopPicture.glassRadius * scale, style: .continuous))
-                .offset(x: glass.minX * scale, y: glass.minY * scale)
+            if let glass = LaptopPicture.glass(for: shape) {
+                let scale: CGFloat = space.size.width / LaptopPicture.box.width
+                inGlass
+                    .frame(width: glass.width * scale, height: glass.height * scale)
+                    .clipShape(.rect(cornerRadius: LaptopPicture.glassRadius * scale, style: .continuous))
+                    .offset(x: glass.minX * scale, y: glass.minY * scale)
+            }
         }
     }
 

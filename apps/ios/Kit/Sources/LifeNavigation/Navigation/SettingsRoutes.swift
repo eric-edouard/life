@@ -76,6 +76,12 @@ public enum SettingsPath: Hashable, Sendable {
     case chatFilters
     /// Who works for him.
     case agents
+    /// Full connection details: addresses, individual checks, forget.
+    case connectionDetails
+    /// Edit one goal by its 1-based number, or nil to add a new goal.
+    case goalEdit(Int?)
+    /// Pick a language by name to add to his profile.
+    case addLanguage
     #if DEBUG
         /// The capture dump, from Diagnostics.
         case captureDump

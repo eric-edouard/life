@@ -17,16 +17,18 @@ nonisolated enum UnlockKey {
         return context.biometryType == .faceID && (can || error?.code == LAError.biometryLockout.rawValue)
     }
 
-    /// Face ID now, for saving: false when it failed or he cancelled.
-    static func look(_ reason: String) async -> Bool {
+    /// Face ID now, for saving: locked when waiting for his passcode, cancelled when he stopped or it failed.
+    static func look(_ reason: String) async -> UnlockStore.Look {
         let context = LAContext()
         // Face ID only, never the passcode in its place.
         context.localizedFallbackTitle = ""
         do {
             return try await context.evaluatePolicy(
-                .deviceOwnerAuthenticationWithBiometrics, localizedReason: reason)
+                .deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) ? .passed : .cancelled
+        } catch let error as LAError where error.code == .biometryLockout {
+            return .locked
         } catch {
-            return false
+            return .cancelled
         }
     }
 

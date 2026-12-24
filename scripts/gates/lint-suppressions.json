@@ -4015,14 +4015,6 @@
       "count": 1
     }
   },
-  "apps/server/src/host/platform/computer-mac.ts": {
-    "typescript/no-unsafe-assignment": {
-      "count": 1
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 1
-    }
-  },
   "apps/server/src/host/platform/computer.test.ts": {
     "bun:test/expect-expect": {
       "count": 1

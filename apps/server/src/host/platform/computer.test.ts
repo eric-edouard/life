@@ -11,7 +11,9 @@ import {
 } from "./computer";
 import {
   computerLineOf,
+  computerShapeOf,
   freeSpaceOf,
+  hostComputerOf,
   isCapable,
   LOCAL_LANGUAGES,
   macComputerOf,
@@ -57,6 +59,26 @@ test("only an Apple chip, macOS 14 and 16 GB of memory can hear his voice", (): 
   expect(isCapable({ ...apple, gigabytes: 8 })).toBe(false);
   expect(LOCAL_LANGUAGES).toContain("English");
   expect(LOCAL_LANGUAGES).not.toContain("Thai");
+});
+
+test("hostComputerOf detects Mac mini and whether a display is attached", (): void => {
+  expect(computerShapeOf("Mac mini")).toBe("mini");
+  expect(computerShapeOf("MacBook Pro")).toBe("laptop");
+  expect(computerShapeOf(undefined)).toBe("laptop");
+  expect(hostComputerOf({ machine_name: "MacBook Air" }, [])).toEqual({
+    shape: "laptop",
+  });
+  expect(
+    hostComputerOf({ machine_name: "Mac mini" }, [
+      { spdisplays_ndrvs: [{ _name: "Studio Display" }] },
+    ])
+  ).toEqual({ hasScreen: true, shape: "mini" });
+  expect(
+    hostComputerOf({ machine_name: "Mac mini" }, [{ spdisplays_ndrvs: [] }])
+  ).toEqual({ hasScreen: false, shape: "mini" });
+  expect(hostComputerOf({ machine_name: "Mac mini" })).toEqual({
+    shape: "mini",
+  });
 });
 
 test("a Mac's `life computer` answer, as Life.app decodes it (its LifeAppWireTests read this fixture)", (): void => {

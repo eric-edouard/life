@@ -58,6 +58,27 @@ export const speechModeOf = (of: {
   return isCloud && of.recognizes && of.speakers ? "recognition" : undefined;
 };
 
+export type ComputerShape = "laptop" | "mini";
+
+/** Whether a Mac's `machine_name` names a Mac mini (pure). */
+export const computerShapeOf = (machineName?: string): ComputerShape =>
+  /\bmac\s*mini\b/i.test(machineName ?? "") ? "mini" : "laptop";
+
+/** What the phone draws for this computer: Mac mini (with or without a screen) or a laptop (pure). */
+export const hostComputerOf = (
+  machine: { machine_name?: string },
+  displays?: readonly { spdisplays_ndrvs?: readonly unknown[] }[]
+): { hasScreen?: boolean; shape: ComputerShape } => {
+  const shape = computerShapeOf(machine.machine_name);
+  if (shape !== "mini") {
+    return { shape };
+  }
+  const hasScreen = displays
+    ? displays.some((display) => (display.spdisplays_ndrvs?.length ?? 0) > 0)
+    : undefined;
+  return hasScreen === undefined ? { shape } : { hasScreen, shape };
+};
+
 export const macComputerOf = (
   machine: {
     chip_type?: string;

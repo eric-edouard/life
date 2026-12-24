@@ -1,5 +1,7 @@
 import AVFoundation
+import LifeReadState
 import LifeUI
+import LifeWire
 import MacLink
 import ServerAPI
 import SwiftUI
@@ -286,6 +288,157 @@ struct PairingCard: View {
                 .accessibilityIdentifier(AID.pairRetry)
             Button(PhoneCopy.cancel) { life.pairOffer = nil }.buttonStyle(.pill(.quiet)).accessibilityIdentifier(
                 AID.pairCancel)
+        }
+    }
+}
+
+/// Settings' "Pair with your computer" page: one picture, Scan, and Paste a link instead; hands off to `PairingFlowBody`
+/// once a pairing link is open.
+struct PairingPage: View {
+    @Environment(SyncStore.self) private var sync
+    @Environment(LifeStore.self) private var life
+    @Environment(OnboardingStore.self) private var onboarding
+    @Environment(ReadStore<SettingsView>.self) private var settings: ReadStore<SettingsView>?
+    @Environment(\.openURL) private var openURL
+    @State private var refusal: String?
+    @State private var isScanning = false
+
+    private var phase: PairOffer.Phase { life.pairOffer?.phase ?? .confirming }
+
+    var body: some View {
+        SettingsPageScaffold(title: title, ask: .computer) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                if let offer = life.pairOffer {
+                    PairingFlowBody(offer: offer)
+                    VStack(spacing: Metrics.Spacing.m) { buttons(offer) }
+                } else if isScanning {
+                    InlineQRPreview(isActive: true, onCode: scanned)
+                        .aspectRatio(1, contentMode: .fit)
+                        .clipShape(.rect(cornerRadius: Metrics.Radius.sheet, style: .continuous))
+                    Button(PhoneCopy.cancel) { isScanning = false }.buttonStyle(.pill(.quiet))
+                } else {
+                    PairComputerPicture(shape: settings?.value?.hostComputer?.computerShape ?? .laptop)
+                        .padding(.top, Metrics.Spacing.s)
+                    Text("Open Life there and point this iPhone at the square.")
+                        .font(.titleLight).foregroundStyle(Palette.muted)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, Metrics.Spacing.s)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Scan") { Task { await startScanning() } }.buttonStyle(.pill(.filled))
+                    Button("Paste a link instead") { pasteLink() }.buttonStyle(.pill(.quiet))
+                    SettingsFailure(text: refusal).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                }
+            }
+        }
+    }
+
+    private var title: String {
+        switch phase {
+        case _ where life.pairOffer == nil, .confirming: GlanceCopy.pairWithYourComputer
+        case .pairing: GlanceCopy.pairing
+        case .done: (life.pairOffer?.isAllKept ?? false) ? PhoneCopy.paired : PhoneCopy.notPaired
+        }
+    }
+
+    private func startScanning() async {
+        let isAllowed = await AVCaptureDevice.requestAccess(for: .video)
+        if isAllowed {
+            refusal = nil
+            isScanning = true
+        } else {
+            refusal = "Allow the camera in iOS Settings to scan."
+        }
+    }
+
+    private func scanned(_ raw: String) {
+        guard let url = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)), PairOffer(link: url) != nil
+        else {
+            refusal = GlanceCopy.thatIsnTALifePairingCode
+            return
+        }
+        isScanning = false
+        refusal = nil
+        openURL(url)
+    }
+
+    private func pasteLink() {
+        let text = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if let url = URL(string: text), PairOffer(link: url) != nil {
+            refusal = nil
+            openURL(url)
+        } else {
+            refusal = "That isn’t a pairing link."
+        }
+    }
+
+    @ViewBuilder private func buttons(_ offer: PairOffer) -> some View {
+        switch phase {
+        case .confirming:
+            Button(PhoneCopy.pairThisPhone) { offer.start(life: life, sync: sync, onboarding: onboarding) }
+                .buttonStyle(.pill(.filled))
+                .accessibilityIdentifier(AID.pairConfirm)
+            Button(PhoneCopy.cancel) { life.pairOffer = nil }.buttonStyle(.pill(.quiet))
+        case .pairing:
+            Button(PhoneCopy.pairing) {}.buttonStyle(.pill(.filled, isBusy: true))
+            Button(PhoneCopy.cancel) { offer.cancel() }.buttonStyle(.pill(.quiet)).accessibilityIdentifier(
+                AID.pairCancel)
+        case .done where offer.isAllKept:
+            Button(GlanceCopy.done) { life.pairOffer = nil }.buttonStyle(.pill(.filled)).accessibilityIdentifier(
+                AID.pairDone)
+        case .done:
+            Button(PhoneCopy.tryAgain) { offer.start(life: life, sync: sync, onboarding: onboarding) }
+                .buttonStyle(.pill(.filled))
+                .accessibilityIdentifier(AID.pairRetry)
+            Button(PhoneCopy.cancel) { life.pairOffer = nil }.buttonStyle(.pill(.quiet)).accessibilityIdentifier(
+                AID.pairCancel)
+        }
+    }
+}
+
+/// Computer showing a QR square, with an iPhone in front framing it in Life's AI colour.
+private struct PairComputerPicture: View {
+    let shape: ComputerShape
+    private static let box = CGSize(width: 306, height: 150)
+
+    var body: some View {
+        Canvas { context, size in
+            let scale = min(size.width / Self.box.width, size.height / Self.box.height)
+            context.translateBy(
+                x: (size.width - Self.box.width * scale) / 2, y: (size.height - Self.box.height * scale) / 2)
+            context.scaleBy(x: scale, y: scale)
+            let drawn = shape == .mini(hasScreen: false) ? .mini(hasScreen: true) : shape
+            context.laptop(in: CGRect(x: 44, y: 4, width: 240, height: 158), shape: drawn, cutout: Palette.bg)
+            drawQR(in: context, origin: CGPoint(x: 150, y: 40))
+            context.block(CGRect(x: 30, y: 40, width: 58, height: 106), radius: 13, Palette.frame)
+            context.block(CGRect(x: 35.5, y: 45.5, width: 47, height: 95), radius: 8, Palette.paper)
+            for corner in [
+                [CGPoint(x: 47, y: 82), CGPoint(x: 47, y: 75), CGPoint(x: 54, y: 75)],
+                [CGPoint(x: 71, y: 82), CGPoint(x: 71, y: 75), CGPoint(x: 64, y: 75)],
+                [CGPoint(x: 47, y: 104), CGPoint(x: 47, y: 111), CGPoint(x: 54, y: 111)],
+                [CGPoint(x: 71, y: 104), CGPoint(x: 71, y: 111), CGPoint(x: 64, y: 111)],
+            ] {
+                context.line(corner, width: 3.4, Palette.ai)
+            }
+        }
+        .frame(height: Metrics.Settings.pairPicture)
+        .frame(maxWidth: .infinity)
+        .accessibilityHidden(true)
+    }
+
+    private func drawQR(in context: GraphicsContext, origin: CGPoint) {
+        for finder in [CGPoint(x: 0, y: 0), CGPoint(x: 36, y: 0), CGPoint(x: 0, y: 36)] {
+            let rect = CGRect(x: origin.x + finder.x, y: origin.y + finder.y, width: 17, height: 17)
+            context.block(rect, radius: 3, Palette.fg)
+            context.block(rect.insetBy(dx: 4, dy: 4), radius: 1, Palette.paper)
+            context.block(rect.insetBy(dx: 6, dy: 6), radius: 1, Palette.fg)
+        }
+        for (x, y) in [
+            (18, 0), (24, 0), (30, 0), (18, 6), (24, 6), (30, 6), (0, 18), (12, 18), (18, 18), (24, 18), (30, 18),
+            (6, 24), (12, 24), (42, 24), (12, 30), (18, 30), (24, 30), (48, 30), (48, 36), (24, 42), (30, 42),
+            (36, 42), (48, 42), (18, 48), (30, 48), (42, 48), (48, 48),
+        ] as [(CGFloat, CGFloat)] {
+            context.block(CGRect(x: origin.x + x, y: origin.y + y, width: 5.2, height: 5.2), radius: 1.3, Palette.fg)
         }
     }
 }

@@ -460,6 +460,22 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     /// The same of the code last used, however long ago.
     public let usedPairingExpiresAt: Date?
     public let profile: ProfileSummary?
+    /// What this computer looks like on the phone (`host/platform/computer-mac.ts`); nil outside Your Mac.
+    public let hostComputer: HostComputer?
+
+    /// `read_settings`' `hostComputer`.
+    public struct HostComputer: Decodable, Sendable, Equatable {
+        public enum Shape: String, UnknownTolerant, Sendable { case laptop, mini, unknown }
+
+        public let shape: Shape
+        /// Nil when unknown; false on a Mac mini with no screen attached.
+        public let hasScreen: Bool?
+
+        public init(shape: Shape, hasScreen: Bool? = nil) {
+            (self.shape, self.hasScreen) = (shape, hasScreen)
+        }
+    }
+
     /// What never sleep is doing on his computer now (Your Mac's live line); nil outside that section.
     public let hostPower: HostPower?
 
@@ -487,7 +503,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
 
     private enum CodingKeys: String, CodingKey {
         case version, aiOverview, sections, settings, macSteps, macStepWords, pairedApps, connectorAddress, profile,
-            hostPower, hostUnlock, automation, yesterday, setupSteps, agentScopes, openPairingExpiresAt,
+            hostComputer, hostPower, hostUnlock, automation, yesterday, setupSteps, agentScopes, openPairingExpiresAt,
             lockedPairingExpiresAt, usedPairingExpiresAt
     }
 
@@ -508,6 +524,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         lockedPairingExpiresAt = try c.decodeIfPresent(Date.self, forKey: .lockedPairingExpiresAt)
         usedPairingExpiresAt = try c.decodeIfPresent(Date.self, forKey: .usedPairingExpiresAt)
         profile = try c.decodeIfPresent(ProfileSummary.self, forKey: .profile)
+        hostComputer = try c.decodeIfPresent(HostComputer.self, forKey: .hostComputer)
         hostPower = try c.decodeIfPresent(HostPower.self, forKey: .hostPower)
         hostUnlock = try c.decodeIfPresent(HostUnlock.self, forKey: .hostUnlock)
         // Android's own pendant sync never shows on the iPhone.

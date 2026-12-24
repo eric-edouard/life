@@ -30,12 +30,11 @@ extension PhonePage {
         case .connection: ComputerConnectionPage()
         case .diagnostics: DiagnosticsPage()
         case .permissions: PhonePermissionsPage()
-        case .phoneBackup: page { BackupView() }
-        case .pair: page { PairingCard() }
+        case .phoneBackup:
+            SettingsPageScaffold(
+                title: "Copy of your recordings", question: "Everything on this iPhone, in one file", ask: .phone
+            ) { BackupView() }
+        case .pair: PairingPage()
         }
-    }
-
-    private func page(@ViewBuilder _ content: () -> some View) -> some View {
-        SettingsScroll(content: content).navigationTitle(title).navigationBarTitleDisplayMode(.inline)
     }
 }

@@ -134,6 +134,7 @@ struct ComputerControls: View {
     var takeWayOn: (UnlockTrouble) -> Void = { _ in /* nothing to take in a picture */ }
     let sleep: () -> Void
     @Environment(\.accessibilityReduceMotion) private var isStill
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// The key has left its button: the keys stay until it is home, so it has somewhere to come back to.
     @State private var isKeyAway = false
     @State private var flight = 0.0
@@ -147,9 +148,31 @@ struct ComputerControls: View {
     /// The keyhole says no before the key comes home.
     private static let refusal = 0.33
 
+    private var showsKeysBeside: Bool {
+        state.power == .awake && !(isLeftTyped && !isKeyAway) && !(trouble != nil && !isKeyAway)
+            && !typeSize.isAccessibilitySize
+    }
+
     var body: some View {
-        VStack(spacing: Metrics.Spacing.xl) {
-            ComputerStill(state: state, isOutOfReach: isOutOfReach, lock: lock, isUnlocking: isUnlocking)
+        VStack(spacing: Metrics.Spacing.l) {
+            if showsKeysBeside {
+                HStack(alignment: .center, spacing: Metrics.Spacing.content) {
+                    ComputerStill(
+                        state: state, isOutOfReach: isOutOfReach, lock: lock, isUnlocking: isUnlocking,
+                        isBesideKeys: true
+                    )
+                    .frame(maxWidth: .infinity)
+                    GlassEffectContainer {
+                        VStack(spacing: Metrics.Spacing.content) {
+                            unlockKey
+                            sleepKey
+                        }
+                    }
+                    .frame(width: Metrics.reachButton)
+                }
+            } else {
+                ComputerStill(state: state, isOutOfReach: isOutOfReach, lock: lock, isUnlocking: isUnlocking)
+            }
             // The red card and what went wrong stand in the keys' place, reachable or not.
             if state.power == .awake, let caption = phase.caption {
                 Text(caption).font(.lineStrong).foregroundStyle(phase == .unlocked ? Palette.ok : Palette.muted)
@@ -158,15 +181,11 @@ struct ComputerControls: View {
                 SettingsAlertCard(alert: .leftTyped, isOwn: true)
             } else if let trouble, !isKeyAway {
                 UnlockTroubleBlock(trouble: trouble) { takeWayOn(trouble) }
-            } else if state.power == .awake {
+            } else if state.power == .awake, !showsKeysBeside {
                 GlassEffectContainer {
                     HStack(alignment: .top, spacing: Metrics.Spacing.xl) {
-                        UnlockRoundKey(
-                            state: unlock, phase: phase, isDisabled: isOutOfReach, isKeyAway: isKeyAway, act: tapUnlock
-                        )
-                        .allowsHitTesting(phase == .idle || phase == .unlocked)
-                        RoundKey(title: "Sleep now", isDisabled: isOutOfReach, action: sleep) { Glyph(.moon) }
-                            .accessibilityIdentifier("host.sleepNow")
+                        unlockKey
+                        sleepKey
                     }
                 }
             }
@@ -186,6 +205,18 @@ struct ComputerControls: View {
             .allowsHitTesting(false)
         }
         .onChange(of: phase, initial: true) { _, _ in fly() }
+    }
+
+    private var unlockKey: some View {
+        UnlockRoundKey(
+            state: unlock, phase: phase, isDisabled: isOutOfReach, isKeyAway: isKeyAway, act: tapUnlock
+        )
+        .allowsHitTesting(phase == .idle || phase == .unlocked)
+    }
+
+    private var sleepKey: some View {
+        RoundKey(title: "Sleep now", isDisabled: isOutOfReach, action: sleep) { Glyph(.moon) }
+            .accessibilityIdentifier("host.sleepNow")
     }
 
     /// The key follows the try and never leads it: it leaves as the password goes, and comes home only on an answer that

@@ -30,9 +30,12 @@ public final class UnlockStore {
         }
     }
 
+    /// What a Face ID check for saving came to.
+    public enum Look: Equatable, Sendable { case passed, cancelled, locked }
+
     /// What keeping a password came to.
     public enum Saved: Equatable, Sendable {
-        case kept, cancelled, notKept
+        case kept, cancelled, faceLocked, notKept
         /// The computer's switch wouldn't go on, and why.
         case refused(String)
     }
@@ -40,13 +43,13 @@ public final class UnlockStore {
     /// What only the app can ask of this iPhone: Face ID, the keys of the Unlock this replaced, and a tap back.
     public struct Device: Sendable {
         let hasFaceID: @MainActor @Sendable () -> Bool
-        let look: @Sendable (String) async -> Bool
+        let look: @Sendable (String) async -> Look
         let deleteOldKeys: @MainActor @Sendable () -> Void
         /// True: it opened.
         let feel: @MainActor @Sendable (Bool) -> Void
 
         @preconcurrency public init(
-            hasFaceID: @escaping @MainActor @Sendable () -> Bool, look: @escaping @Sendable (String) async -> Bool,
+            hasFaceID: @escaping @MainActor @Sendable () -> Bool, look: @escaping @Sendable (String) async -> Look,
             deleteOldKeys: @escaping @MainActor @Sendable () -> Void = { /* none here */  },
             feel: @escaping @MainActor @Sendable (Bool) -> Void = { _ in /* none here */ }
         ) {
@@ -150,7 +153,12 @@ public final class UnlockStore {
     /// Face ID, then the computer's switch, then the item: a read that still says off forgets a kept password, so
     /// nothing is kept until the switch is on. `turnOn` answers why it wouldn't.
     public func save(_ password: String, turnOn: () async -> String?) async -> Saved {
-        guard let link, await device.look("Keep your computer’s password") else { return .cancelled }
+        guard let link else { return .cancelled }
+        switch await device.look("Keep your computer’s password") {
+        case .passed: break
+        case .cancelled: return .cancelled
+        case .locked: return .faceLocked
+        }
         if let why = await turnOn() { return .refused(why) }
         guard self.link == link, passwords.keep(password, for: link) else { return .notKept }
         keep { $0.saved() }

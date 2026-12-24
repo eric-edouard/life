@@ -112,24 +112,28 @@ private struct ComputerPlacePicture: View {
     }
 
     let what: What
+    @Environment(ReadStore<SettingsView>.self) private var settings: ReadStore<SettingsView>?
     private static let laptop = CGRect(x: 20, y: 6, width: 100, height: 66)
     private static let waves: [CGFloat] = [5, 11, 18, 9, 22, 14, 7, 16, 24, 10, 18, 8, 13, 5]
     private static let dots = 18
 
+    private var shape: ComputerShape { settings?.value?.hostComputer?.computerShape ?? .laptop }
+
     var body: some View {
+        let shape = self.shape
         PlacePicture { context in
             switch what {
-            case .link(let isUp): Self.link(isUp: isUp, in: context)
+            case .link(let isUp): Self.link(isUp: isUp, shape: shape, in: context)
             case .steps(let steps): Self.steps(steps, in: context)
-            case .unlock: Self.unlock(in: context)
+            case .unlock: Self.unlock(shape: shape, in: context)
             case .screen: Self.screen(in: context)
             case .calls: Self.calls(in: context)
-            case .login: context.laptop(in: Self.laptop)
+            case .login: context.laptop(in: Self.laptop, shape: shape)
             case .developer: Self.developer(in: context)
             }
         }
         .overlay {
-            if what == .login {
+            if what == .login, shape != .mini(hasScreen: false) {
                 GeometryReader { space in
                     Glyph(.life, size: space.size.width * 0.17).foregroundStyle(Palette.fg)
                         .position(x: space.size.width / 2, y: space.size.height * 0.42)
@@ -138,7 +142,7 @@ private struct ComputerPlacePicture: View {
         }
     }
 
-    private static func link(isUp: Bool, in context: GraphicsContext) {
+    private static func link(isUp: Bool, shape: ComputerShape, in context: GraphicsContext) {
         context.block(CGRect(x: 4, y: 10, width: 32, height: 60), radius: 8, Palette.frame)
         context.block(CGRect(x: 7, y: 13, width: 26, height: 54), radius: 6, Palette.paper)
         let middle: CGFloat = 40
@@ -147,7 +151,7 @@ private struct ComputerPlacePicture: View {
             context.line(
                 [CGPoint(x: from, y: middle), CGPoint(x: to, y: middle)], width: 4, isUp ? Palette.fg : Palette.flag)
         }
-        context.laptop(in: CGRect(x: 72, y: 18, width: 68, height: 45))
+        context.laptop(in: CGRect(x: 72, y: 18, width: 68, height: 45), shape: shape)
     }
 
     private static func steps(_ steps: [ComputerSetup.Mark], in context: GraphicsContext) {
@@ -162,8 +166,8 @@ private struct ComputerPlacePicture: View {
         }
     }
 
-    private static func unlock(in context: GraphicsContext) {
-        context.laptop(in: laptop)
+    private static func unlock(shape: ComputerShape, in context: GraphicsContext) {
+        context.laptop(in: laptop, shape: shape)
         context.block(CGRect(x: 58, y: 29, width: 24, height: 18), radius: 4, Palette.fg)
         // Open: its shackle ends above the body on one side.
         var shackle = Path()

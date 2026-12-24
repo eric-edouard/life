@@ -58,6 +58,7 @@ struct SettingsPageView: View {
         case .developer: DeveloperPage()
         case .section(let id): SettingsSectionPage(id: id)
         case .value(SettingsMap.notificationWording): NotificationWordingPage()
+        case .value(TodoApp.key): TodoListPage()
         case .value(let key): SettingValuePage(key: key)
         case .phone(let phonePage): phonePage.view
         case .history: InstructionsHistoryPage()
@@ -82,6 +83,9 @@ struct SettingsPageView: View {
         case .messagingNetwork(let source): MessagingNetworkPage(source: source)
         case .chatFilters: ChatFiltersPage()
         case .agents: AgentsPage()
+        case .connectionDetails: ConnectionDetailsPage()
+        case .goalEdit(let number): GoalEditRoute(number: number)
+        case .addLanguage: AddLanguageRoute()
         #if DEBUG
             case .captureDump: CaptureDump()
         #endif
@@ -101,8 +105,8 @@ extension SettingsPath {
             .speechToText:
             .pendant
         case .phone, .textAndSpacing: .phone
-        case .privacy, .profile, .vault: .privacy
-        case .computerSleep, .computerSetup, .connectionAndSetup, .updates, .developer: .computer
+        case .privacy, .profile, .vault, .goalEdit, .addLanguage: .privacy
+        case .computerSleep, .computerSetup, .connectionAndSetup, .connectionDetails, .updates, .developer: .computer
         case .agents, .agent: .automation
         default: .home
         }
