@@ -270,10 +270,6 @@
       "isSkippable": true
     },
     {
-      "id": "unlock",
-      "isSkippable": true
-    },
-    {
       "id": "reach",
       "isSkippable": true
     },
