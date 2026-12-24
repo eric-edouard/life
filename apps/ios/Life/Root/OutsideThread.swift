@@ -274,21 +274,23 @@ extension OutsideThread: TabbedPage {
     }
 
     /// Opens a hidden person's profile from Settings → Privacy → Hidden as its neutral private route.
-    func openHiddenPerson(ref: String, name: String) {
+    func openHiddenPerson(ref: String, name: String, zoom: ZoomOrigin) {
         pages.closeModal(from: 0)
-        open(.profile(ProfilePresentation(ref: ref, name: name)))
+        open(.profile(ProfilePresentation(ref: ref, name: name)), zoom: zoom)
     }
 
     /// Opens a hidden chat from Settings → Privacy → Hidden as its neutral private route.
-    func openHiddenChat(ref: ChatRef, name: String) {
+    func openHiddenChat(ref: ChatRef, name: String, zoom: ZoomOrigin) {
         pages.closeModal(from: 0)
-        open(.chatPage(ChatPagePresentation(target: .chat(ref), name: name)))
+        open(.chatPage(ChatPagePresentation(target: .chat(ref), name: name)), zoom: zoom)
     }
 
     /// Opens a hidden Matter from Settings → Privacy → Hidden as its neutral private route.
-    func openHiddenMatter(id: String, name: String, pairing: Int) {
+    func openHiddenMatter(id: String, name: String, pairing: Int, zoom: ZoomOrigin) {
         pages.closeModal(from: 0)
-        open(.matter(MatterPresentation(matterId: id, title: name, origin: nil, client: nil, pairing: pairing)))
+        open(
+            .matter(MatterPresentation(matterId: id, title: name, origin: nil, client: nil, pairing: pairing)),
+            zoom: zoom)
     }
 
     /// External deep links and pushes: opens `what` in place of what its tab shows, with zero animation.

@@ -37,7 +37,7 @@ struct HiddenInLifePage: View {
                                 detail: waitingDetail(person.waitingCount),
                                 target: .person(ref: person.ref, name: person.name)
                             ) {
-                                door.openHiddenPerson(ref: person.ref, name: person.name)
+                                door.openHiddenPerson(ref: person.ref, name: person.name, zoom: .from($0))
                             }
                         }
                     }
@@ -50,7 +50,7 @@ struct HiddenInLifePage: View {
                                 target: ChatRef(chat.ref).map { .chat(ref: $0, name: chat.name) }
                             ) {
                                 if let chatRef = ChatRef(chat.ref) {
-                                    door.openHiddenChat(ref: chatRef, name: chat.name)
+                                    door.openHiddenChat(ref: chatRef, name: chat.name, zoom: .from($0))
                                 }
                             }
                         }
@@ -63,7 +63,8 @@ struct HiddenInLifePage: View {
                                 detail: waitingDetail(matter.waitingCount),
                                 target: .matter(id: matter.id, name: matter.name)
                             ) {
-                                door.openHiddenMatter(id: matter.id, name: matter.name, pairing: cards.pairing)
+                                door.openHiddenMatter(
+                                    id: matter.id, name: matter.name, pairing: cards.pairing, zoom: .from($0))
                             }
                         }
                     }
@@ -80,15 +81,10 @@ struct HiddenInLifePage: View {
     }
 
     private func hiddenRow(
-        title: String, detail: String?, target: HiddenInLifeTarget?, open: @escaping () -> Void
+        title: String, detail: String?, target: HiddenInLifeTarget?, open: @escaping (String) -> Void
     ) -> some View {
         HStack(spacing: Metrics.Spacing.m) {
-            Button(action: open) {
-                SettingsRowWords(title: title, detail: detail, isFlagged: false)
-                    .frame(maxWidth: .infinity, minHeight: Metrics.Settings.row, alignment: .leading)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+            SettingsRowButton(title: title, detail: detail, zooming: open)
             if let target {
                 GlassKey(title: "Show", isDisabled: life.isOutOfReach) {
                     Task { _ = await life.showInLife(target) }
