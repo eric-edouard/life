@@ -256,20 +256,25 @@ internal fun SkipSetupStep(app: App, place: Landing, onSkip: () -> Unit = {}) {
     var failure by remember { mutableStateOf<String?>(null) }
 
     fun skip(step: ListedSetupStep) {
+        val originPairing = view?.readFrom?.takeIf { it.isNotEmpty() } ?: app.store.api()?.pairingId ?: return
         leaving = step.id
         failure = null
         app.viewModelScope.launch {
-            val why = model.skipSetupStep(step.id, isSkipped = true)
+            val result = model.skipSetupStep(step.id, isSkipped = true, expectedPairingId = originPairing)
             leaving = null
-            if (why != null) {
-                failure = why
-                return@launch
+            when (result) {
+                SettingsModel.SkipResult.PairingChanged -> return@launch
+                is SettingsModel.SkipResult.Failed -> {
+                    failure = result.reason
+                    return@launch
+                }
+                SettingsModel.SkipResult.Skipped -> {}
             }
             val undo = Toast.Action("Undo") {
                 app.viewModelScope.launch {
-                    val undoWhy = model.skipSetupStep(step.id, isSkipped = false)
-                    if (undoWhy != null) {
-                        app.toasts.post(Toast("Undo didn’t work", detail = undoWhy, tone = Toast.Tone.Problem))
+                    val undoResult = model.skipSetupStep(step.id, isSkipped = false, expectedPairingId = originPairing)
+                    if (undoResult is SettingsModel.SkipResult.Failed) {
+                        app.toasts.post(Toast("Undo didn’t work", detail = undoResult.reason, tone = Toast.Tone.Problem))
                     }
                 }
             }

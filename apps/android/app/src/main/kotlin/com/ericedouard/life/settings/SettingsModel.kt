@@ -296,15 +296,24 @@ class SettingsModel(
         if (newest[key] == mine && isKnown) picked.remove(key)
     }
 
-    /** "I don't need this": Life stops offering the step, on every phone. Null, or why it couldn't be. */
-    suspend fun skipSetupStep(id: String, isSkipped: Boolean): String? {
-        val api = current() ?: return LifeError.NotPaired.reason
+    /** Outcome of skipping or restoring a setup step, preserving pairing isolation. */
+    sealed interface SkipResult {
+        data object Skipped : SkipResult
+        data object PairingChanged : SkipResult
+        data class Failed(val reason: String) : SkipResult
+    }
+
+    /** "I don't need this": Life stops offering the step, on every phone. Captures and verifies `expectedPairingId`. */
+    suspend fun skipSetupStep(id: String, isSkipped: Boolean, expectedPairingId: String? = null): SkipResult {
+        val api = current() ?: return SkipResult.Failed(LifeError.NotPaired.reason)
+        if (expectedPairingId != null && api.pairingId != expectedPairingId) return SkipResult.PairingChanged
         return try {
             api.changeSkippedSetupStep(id, isSkipped)
+            if (!holds(api)) return SkipResult.PairingChanged
             refresh()
-            null
+            SkipResult.Skipped
         } catch (e: LifeError) {
-            e.reason
+            if (!holds(api)) SkipResult.PairingChanged else SkipResult.Failed(e.reason)
         }
     }
 

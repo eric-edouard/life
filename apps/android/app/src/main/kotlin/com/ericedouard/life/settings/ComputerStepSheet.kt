@@ -83,7 +83,6 @@ internal fun ComputerStepSheet(
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val brand = Brand.current
-    val finishStep = FinishStep.of(stepId)
     val system = ComputerSystem.of(app.hostUpdates.status?.platform)
     var isOpening by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
@@ -93,14 +92,23 @@ internal fun ComputerStepSheet(
 
     val view = model.view
     val isOutOfReach = app.thread.outOfReachSince != null
-    val finishStage = finishStep?.let { FinishStage.of(it, view, isOutOfReach, hasOpened, didNotHold, system) }
-    val genericStage = if (finishStep == null) ComputerStepStage.of(stepId, view, isRepair, didNotHold, isOutOfReach) else null
-    val state = finishStage?.state ?: genericStage!!.state
-    val stageTitle = finishStage?.title ?: genericStage!!.title
-    val stageLead = finishStage?.lead ?: genericStage!!.lead
-    val stageLines = finishStage?.lines ?: genericStage!!.lines
-    val buttonLabel = finishStage?.button(isOpening) ?: genericStage!!.button(isOpening)
-    val isMain = finishStage?.let { !it.isTheirs } ?: (state != FinishStage.State.Open && state != FinishStage.State.Locked)
+    val resolved = resolveStepSheetStage(
+        stepId = stepId,
+        view = view,
+        isOutOfReach = isOutOfReach,
+        hasOpened = hasOpened,
+        isRepair = isRepair,
+        didNotHold = didNotHold,
+        system = system,
+        isOpening = isOpening,
+    )
+    val state = resolved.state
+    val stageTitle = resolved.title
+    val stageLead = resolved.lead
+    val stageLines = resolved.lines
+    val buttonLabel = resolved.buttonLabel
+    val isMain = resolved.isMain
+    val finishStage = resolved.finishStage
     val isWatching = state.isWaiting || (hasOpened && state == FinishStage.State.Ask)
 
     fun openOnComputer() {
@@ -182,6 +190,52 @@ internal fun ComputerStepSheet(
                 SkipSetupStep(app, Landing.ComputerStep(stepId), onSkip = close)
             }
         }
+    }
+}
+
+/** Resolved stage model for `ComputerStepSheet`, avoiding any cross-branch null fallback. */
+internal data class StepSheetStage(
+    val state: FinishStage.State,
+    val title: String,
+    val lead: String,
+    val lines: List<FinishLine>,
+    val buttonLabel: String?,
+    val isMain: Boolean,
+    val finishStage: FinishStage? = null,
+)
+
+internal fun resolveStepSheetStage(
+    stepId: String,
+    view: SettingsView?,
+    isOutOfReach: Boolean,
+    hasOpened: Boolean,
+    isRepair: Boolean,
+    didNotHold: Boolean,
+    system: ComputerSystem,
+    isOpening: Boolean,
+): StepSheetStage {
+    val finishStep = FinishStep.of(stepId)
+    return if (finishStep != null) {
+        val stage = FinishStage.of(finishStep, view, isOutOfReach, hasOpened, didNotHold, system)
+        StepSheetStage(
+            state = stage.state,
+            title = stage.title,
+            lead = stage.lead,
+            lines = stage.lines,
+            buttonLabel = stage.button(isOpening),
+            isMain = !stage.isTheirs,
+            finishStage = stage,
+        )
+    } else {
+        val stage = ComputerStepStage.of(stepId, view, isRepair, didNotHold, isOutOfReach)
+        StepSheetStage(
+            state = stage.state,
+            title = stage.title,
+            lead = stage.lead,
+            lines = stage.lines,
+            buttonLabel = stage.button(isOpening),
+            isMain = stage.state != FinishStage.State.Open && stage.state != FinishStage.State.Locked,
+        )
     }
 }
 

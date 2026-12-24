@@ -245,10 +245,30 @@ internal fun millisOfDay(day: String?): Long? =
 
 internal fun dayOfMillis(millis: Long): String = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toString()
 
+/**
+ * Replaces `original` in `current` without blindly trusting `indexHint`: prefers `indexHint` when it still holds
+ * `original`, falls back to finding `original` in the fresh list, and returns `null` if it was concurrently removed.
+ */
+internal fun replaceListItem(
+    current: JsonElement,
+    original: JsonElement,
+    replacement: String,
+    indexHint: Int,
+): JsonElement? {
+    val list = current.items
+    val targetIndex = when {
+        indexHint in list.indices && list[indexHint] == original -> indexHint
+        else -> list.indexOfFirst { it == original }
+    }
+    if (targetIndex < 0) return null
+    return JsonArray(list.toMutableList().also { it[targetIndex] = JsonPrimitive(replacement) })
+}
+
 /** Free words, one row each, with add, edit in place, and remove. */
 @Composable
 private fun Items(model: SettingsModel, setting: Setting, shown: JsonElement) {
     var editingIndex by remember(setting.key, shown) { mutableStateOf<Int?>(null) }
+    var editingOriginal by remember(setting.key, shown) { mutableStateOf<JsonElement?>(null) }
     val editState = rememberTextFieldState()
     if (shown.items.isEmpty()) Said("None yet")
     shown.items.forEachIndexed { index, item ->
@@ -257,13 +277,18 @@ private fun Items(model: SettingsModel, setting: Setting, shown: JsonElement) {
             SettingField(editState, "Edit item in ${setting.label}")
             val updated = editState.text.trim().toString()
             Row(Modifier.inset.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton({ editingIndex = null }) { Text("Cancel") }
+                TextButton({
+                    editingIndex = null
+                    editingOriginal = null
+                }) { Text("Cancel") }
                 if (updated.isNotEmpty() && updated != words) {
                     Pill("Save", primary = true) {
-                        model.changePart(setting, kept = { editingIndex = null }) { current ->
-                            JsonArray(
-                                current.items.toMutableList().also { if (index in it.indices) it[index] = JsonPrimitive(updated) },
-                            )
+                        val original = editingOriginal ?: item
+                        model.changePart(setting, kept = {
+                            editingIndex = null
+                            editingOriginal = null
+                        }) { current ->
+                            replaceListItem(current, original, updated, index) ?: current
                         }
                     }
                 }
@@ -274,6 +299,7 @@ private fun Items(model: SettingsModel, setting: Setting, shown: JsonElement) {
                     TextButton({
                         editState.setTextAndPlaceCursorAtEnd(words)
                         editingIndex = index
+                        editingOriginal = item
                     }) {
                         Text("Edit", Modifier.semantics { contentDescription = "Edit $words" })
                     }
