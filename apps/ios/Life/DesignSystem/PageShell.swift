@@ -27,6 +27,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
     private let isLoading: Bool
     private let hasActionsPane: Bool
     private let hasTrailing: Bool
+    private let revealsWaitingDraft: Bool
     @ViewBuilder var content: () -> Content
     @ViewBuilder var actions: () -> Actions
     @ViewBuilder var trailing: () -> Trailing
@@ -41,11 +42,18 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
     /// Where the draft he edits ends, in the scroll that holds it.
     @State private var singleFoot: CGFloat?
     @State private var actionsFoot: CGFloat?
+    @State private var singleMetrics: ScrollMetrics?
+    @State private var actionsMetrics: ScrollMetrics?
+    @State private var singleDraftFrame: CGRect?
+    @State private var actionsDraftFrame: CGRect?
+    @State private var draftReveal: PageDraftReveal
+    @State private var isUserScrolling = false
     @State private var liveContextOffset: CGFloat = 0
     @State private var liveActionsOffset: CGFloat = 0
     @State private var pendingRestore: PendingScrollRestore?
     @State private var scrollRestoreTask: Task<Void, Never>?
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
+    @Environment(\.isTopLayer) private var isTopLayer
 
     private enum PendingScrollRestore: Equatable {
         case toSplit(context: Double, actions: Double)
@@ -56,6 +64,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         let offsetY: CGFloat
         let contentHeight: CGFloat
         let containerHeight: CGFloat
+        let visibleHeight: CGFloat
     }
 
     /// Bottom padding tall enough that the last answer and its effect line scroll completely clear of the soft bottom edge.
@@ -70,6 +79,8 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         self.isLoading = isLoading
         self.hasActionsPane = false
         self.hasTrailing = false
+        self.revealsWaitingDraft = false
+        _draftReveal = State(initialValue: PageDraftReveal(revealsDraft: false))
         self.content = content
         self.actions = { EmptyView() }
         self.trailing = { EmptyView() }
@@ -85,6 +96,8 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         self.isLoading = false
         self.hasActionsPane = false
         self.hasTrailing = hasTrailing
+        self.revealsWaitingDraft = false
+        _draftReveal = State(initialValue: PageDraftReveal(revealsDraft: false))
         self.content = content
         self.actions = { EmptyView() }
         self.trailing = trailing
@@ -95,6 +108,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         isLoading: Bool = false,
         hasActions: Bool = true,
         hasTrailing: Bool = true,
+        revealsWaitingDraft: Bool = false,
         @ViewBuilder trailing: @escaping () -> Trailing,
         @ViewBuilder content: @escaping () -> Content,
         @ViewBuilder actions: @escaping () -> Actions
@@ -103,6 +117,8 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         self.isLoading = isLoading
         self.hasActionsPane = hasActions
         self.hasTrailing = hasTrailing
+        self.revealsWaitingDraft = revealsWaitingDraft
+        _draftReveal = State(initialValue: PageDraftReveal(revealsDraft: revealsWaitingDraft))
         self.content = content
         self.actions = actions
         self.trailing = trailing
@@ -130,6 +146,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
                 paneScroll(
                     position: $contextPosition,
                     editedFoot: .constant(nil),
+                    waitingDraftFrame: .constant(nil),
                     followsKeyboard: false,
                     measuredHeight: $contextHeight,
                     onMetrics: { metrics in
@@ -152,10 +169,12 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
                     paneScroll(
                         position: $actionsPosition,
                         editedFoot: $actionsFoot,
+                        waitingDraftFrame: $actionsDraftFrame,
                         followsKeyboard: isSplit,
                         measuredHeight: $actionsHeight,
                         onMetrics: { metrics in
                             liveActionsOffset = metrics.offsetY
+                            actionsMetrics = metrics
                             if !isSplit {
                                 if metrics.offsetY > 0.5 { actionsPosition.scrollTo(y: 0) }
                                 return
@@ -165,10 +184,14 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
                                 return
                             }
                             scrollState.recordSplitScroll(pane: .actions, offset: Double(metrics.offsetY))
+                        },
+                        onScrollPhase: { phase in
+                            handleScrollPhase(phase, forSplitActions: true)
                         }
                     ) {
                         actions()
                     }
+                    .overlay(alignment: .bottom) { if isSplit { draftPill } }
                 }
             }
             .padding(.leading, Metrics.Spacing.l)
@@ -176,6 +199,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
             .padding(.top, isSplit ? Metrics.Spacing.zero : Metrics.Spacing.s)
             .padding(.bottom, isSplit ? Metrics.Spacing.zero : bottomClearance)
             .readsEditedDraftFoot($singleFoot)
+            .readsWaitingDraftFrame($singleDraftFrame)
         }
         .scrollDisabled(isSplit)
         // Even a short page drags in single-column mode, so a drag down pulls the keyboard away, as on the thread.
@@ -185,13 +209,18 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         .scrollDismissesKeyboard(.interactively)
         .scrollPosition($singlePosition)
         .scrollsToBottomWithKeyboard($singlePosition, isEnabled: !isSplit, editedFoot: singleFoot)
+        .onScrollPhaseChange { _, phase in
+            handleScrollPhase(phase, forSplitActions: false)
+        }
         .onScrollGeometryChange(for: ScrollMetrics.self) {
             ScrollMetrics(
                 offsetY: max(0, $0.contentOffset.y + $0.contentInsets.top),
                 contentHeight: $0.contentSize.height,
-                containerHeight: $0.containerSize.height
+                containerHeight: $0.containerSize.height,
+                visibleHeight: $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom
             )
         } action: { _, metrics in
+            singleMetrics = metrics
             if isSplit {
                 if metrics.offsetY > 0.5 { singlePosition.scrollTo(y: 0) }
                 return
@@ -202,8 +231,14 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
             }
             scrollState.recordSingleScroll(Double(metrics.offsetY))
         }
+        .overlay(alignment: .bottom) { if !isSplit { draftPill } }
         .overlay { if isLoading { PageLoading() } }
-        .onChange(of: isLoading, initial: true) { if isLoading { didLoad = true } }
+        .onChange(of: isLoading, initial: true) { _, loading in
+            if loading { didLoad = true } else { revealDraftIfNeeded() }
+        }
+        .onChange(of: activeDraftGeometry, initial: true) { revealDraftIfNeeded() }
+        .onChange(of: isTopLayer) { _, isTop in if isTop { revealDraftIfNeeded() } }
+        .onChange(of: pendingRestore == nil) { _, settled in if settled { revealDraftIfNeeded() } }
         .environment(\.didPageLoad, didLoad)
         .environment(\.isDuoSplitPane, isSplit)
         .onGeometryChange(for: CGSize.self) {
@@ -307,10 +342,112 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         }
     }
 
+    private var activeDraftGeometry: PageDraftReveal.Geometry? {
+        guard revealsWaitingDraft else { return nil }
+        let metrics = isSplit ? actionsMetrics : singleMetrics
+        let frame = isSplit ? actionsDraftFrame : singleDraftFrame
+        guard let metrics, let frame else { return nil }
+        return PageDraftReveal.Geometry(
+            offsetY: Double(metrics.offsetY),
+            contentHeight: Double(metrics.contentHeight),
+            containerHeight: Double(metrics.visibleHeight),
+            draftMinY: Double(frame.minY),
+            draftMaxY: Double(frame.maxY)
+        )
+    }
+
+    private var showsDraftPill: Bool {
+        PageDraftReveal.showsDraftPill(
+            hasWaitingDraft: revealsWaitingDraft && activeDraftGeometry != nil,
+            isRestoringRotation: pendingRestore != nil,
+            isAnimatingReveal: draftReveal.isAnimatingReveal,
+            geometry: activeDraftGeometry,
+            topMargin: Double(Metrics.Spacing.m),
+            bottomMargin: Double(Metrics.Spacing.m)
+        )
+    }
+
+    private var draftPill: some View {
+        GlassEffectContainer {
+            if showsDraftPill {
+                NewMessagesPill(waiting: .draft) {
+                    jumpToWaitingDraft()
+                }
+                .padding(.bottom, Metrics.Spacing.m)
+                .appears(AnyTransition(GlassTravel(edge: .bottom)))
+            }
+        }
+        .motion(Motion.toast, value: showsDraftPill)
+    }
+
+    private func handleScrollPhase(_ phase: ScrollPhase, forSplitActions: Bool) {
+        guard revealsWaitingDraft, forSplitActions == isSplit else { return }
+        let isHis = Self.isUserScroll(phase)
+        isUserScrolling = isHis
+        if isHis {
+            draftReveal.noteUserScroll()
+        } else if phase != .idle, !draftReveal.isAnimatingReveal, UIAccessibility.isVoiceOverRunning {
+            draftReveal.noteUserScroll()
+        } else if phase == .idle {
+            draftReveal.noteScrollIdle()
+        }
+    }
+
+    private static func isUserScroll(_ phase: ScrollPhase) -> Bool {
+        switch phase {
+        case .tracking, .interacting, .decelerating: true
+        case .idle, .animating: false
+        }
+    }
+
+    private func revealDraftIfNeeded() {
+        guard revealsWaitingDraft, !isLoading else { return }
+        guard
+            let target = draftReveal.revealTarget(
+                hasWaitingDraft: activeDraftGeometry != nil,
+                isTopLayer: isTopLayer,
+                isRestoringRotation: pendingRestore != nil,
+                isUserScrolling: isUserScrolling,
+                geometry: activeDraftGeometry,
+                topMargin: Double(Metrics.Spacing.m),
+                bottomMargin: Double(Metrics.Spacing.m)
+            )
+        else { return }
+        scrollToDraft(target)
+    }
+
+    private func jumpToWaitingDraft() {
+        guard let geometry = activeDraftGeometry,
+            let target = PageDraftReveal.targetOffset(
+                for: geometry,
+                topMargin: Double(Metrics.Spacing.m),
+                bottomMargin: Double(Metrics.Spacing.m))
+        else { return }
+        draftReveal.notePillJump(targetY: target)
+        scrollToDraft(target)
+    }
+
+    private func scrollToDraft(_ target: Double) {
+        Motion.animate(
+            Motion.standard,
+            {
+                if isSplit {
+                    actionsPosition.scrollTo(y: CGFloat(target))
+                } else {
+                    singlePosition.scrollTo(y: CGFloat(target))
+                }
+            },
+            completion: {
+                draftReveal.noteScrollIdle()
+            }
+        )
+    }
+
     private func paneScroll<Pane: View>(
-        position: Binding<ScrollPosition>, editedFoot: Binding<CGFloat?>, followsKeyboard: Bool,
-        measuredHeight: Binding<CGFloat>,
-        onMetrics: @escaping (ScrollMetrics) -> Void, @ViewBuilder body: () -> Pane
+        position: Binding<ScrollPosition>, editedFoot: Binding<CGFloat?>, waitingDraftFrame: Binding<CGRect?>,
+        followsKeyboard: Bool, measuredHeight: Binding<CGFloat>,
+        onMetrics: @escaping (ScrollMetrics) -> Void, onScrollPhase: ((ScrollPhase) -> Void)? = nil,
+        @ViewBuilder body: () -> Pane
     ) -> some View {
         let splitTopPadding = hasTrailingSideBar ? Metrics.Spacing.l : Metrics.Spacing.s
         return ScrollView(.vertical) {
@@ -321,6 +458,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
             .padding(.top, isSplit ? splitTopPadding : Metrics.Spacing.zero)
             .padding(.bottom, isSplit ? Metrics.Spacing.l : Metrics.Spacing.zero)
             .readsEditedDraftFoot(editedFoot)
+            .readsWaitingDraftFrame(waitingDraftFrame)
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.height
             } action: { height in
@@ -337,11 +475,15 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         .scrollDismissesKeyboard(.interactively)
         .scrollPosition(position)
         .scrollsToBottomWithKeyboard(position, isEnabled: followsKeyboard, editedFoot: editedFoot.wrappedValue)
+        .onScrollPhaseChange { _, phase in
+            onScrollPhase?(phase)
+        }
         .onScrollGeometryChange(for: ScrollMetrics.self) {
             ScrollMetrics(
                 offsetY: max(0, $0.contentOffset.y + $0.contentInsets.top),
                 contentHeight: $0.contentSize.height,
-                containerHeight: $0.containerSize.height
+                containerHeight: $0.containerSize.height,
+                visibleHeight: $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom
             )
         } action: { _, metrics in
             onMetrics(metrics)
@@ -455,11 +597,46 @@ extension View {
             }
         }
     }
+    /// Marks the waiting outgoing draft on a request page so `PageShell` can reveal it on arrival and offer
+    /// `NewMessagesPill(.draft)` when scrolled away.
+    func isWaitingDraftTarget(_ isTarget: Bool) -> some View {
+        backgroundPreferenceValue(DraftContextEnd.self) { end in
+            Color.clear.anchorPreference(key: WaitingDraftBounds.self, value: .bounds) {
+                isTarget ? WaitingDraftBounds(card: $0, contextEnd: end) : nil
+            }
+        }
+    }
+
+    /// Where the waiting outgoing draft stands, in this scroll content's coordinate space.
+    fileprivate func readsWaitingDraftFrame(_ frame: Binding<CGRect?>) -> some View {
+        backgroundPreferenceValue(WaitingDraftBounds.self) { bounds in
+            GeometryReader { proxy in
+                Color.clear.onChange(of: bounds.map { $0.rect(in: proxy) }, initial: true) { _, new in
+                    frame.wrappedValue = new
+                }
+            }
+        }
+    }
 }
 
 private struct EditedDraftBounds: PreferenceKey {
     static var defaultValue: Anchor<CGRect>? { nil }
     static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
+}
+
+private struct WaitingDraftBounds: PreferenceKey {
+    let card: Anchor<CGRect>
+    let contextEnd: Anchor<CGPoint>?
+
+    func rect(in proxy: GeometryProxy) -> CGRect {
+        let bounds = proxy[card]
+        guard let contextEnd else { return bounds }
+        let top = max(bounds.minY, proxy[contextEnd].y)
+        return CGRect(x: bounds.minX, y: top, width: bounds.width, height: max(0, bounds.maxY - top))
+    }
+
+    static var defaultValue: Self? { nil }
+    static func reduce(value: inout Self?, nextValue: () -> Self?) { value = value ?? nextValue() }
 }
 
 /// The scroll's bottom edge: its visible height, where it stands, the offset that shows the end, and whether he reads it.

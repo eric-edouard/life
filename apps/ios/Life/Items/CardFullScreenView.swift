@@ -1,3 +1,5 @@
+import LifeMessaging
+import LifeNavigation
 import LifeReadState
 import LifeThreadState
 import LifeWire
@@ -42,6 +44,7 @@ struct AskPresentation: Identifiable {
 struct CardFullScreenView: View {
     let presentation: AskPresentation
     @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
     @Environment(ThreadRequests.self) private var cards
     @Environment(ReadStore<PeopleList>.self) private var people
     @Environment(ReadStore<LifeLinkRead>.self) private var links
@@ -267,6 +270,7 @@ struct CardFullScreenView: View {
             isLoading: isLoading,
             hasActions: ask != nil,
             hasTrailing: !moreItems.isEmpty,
+            revealsWaitingDraft: !isEvidencePresentation,
             trailing: { CardMoreMenu(items: moreItems) },
             content: { if let ask { askContextPane(ask) } else { paneWithoutAsk } },
             actions: { if let ask { askActionsPane(ask).arrivesAfterLoading(3) } }
@@ -574,6 +578,7 @@ struct CardFullScreenView: View {
                     let isDiscard: Bool = card.options.first { $0.id == picked }?.isDiscard == true
                     if isDiscard { goOn() } else { tapped = picked }
                 }
+                .isWaitingDraftTarget(hasWaitingOutgoingDraft(for: ask))
                 if isShown {
                     askNoteField(ask: ask, requestForOwner: card, look: look)
                         .disabled(isAnswered || action.isRunning)
@@ -890,6 +895,31 @@ struct CardFullScreenView: View {
         guard !Task.isCancelled, !isConfirmingUndo, !isEditingThisDraft else { return }
         goOn()
 
+    }
+
+    /// True only when `ask` is an open, unqueued, unsent, undiscarded outgoing send draft waiting on the owner.
+    private func hasWaitingOutgoingDraft(for ask: RequestThreadItem) -> Bool {
+        guard let ownerRequest = ask.requestForOwner else { return false }
+        let action = life.state(of: .answer(ref: ask.ref))
+        let isSendingInChat =
+            ownerRequest.chatPage.map { messaging.sends($0).activeDraft(ownerRequest.ref) != nil } ?? false
+        let isDiscarded = life.isDraftDiscarded(
+            ownerRequest.ref, cardVersion: ownerRequest.cardVersion, options: ownerRequest.options)
+        let hasOutgoingOption =
+            DraftAnswers(
+                options: ownerRequest.options, askAgainAt: ownerRequest.askAgainAt, isDebt: ownerRequest.isPayment
+            ).send != nil
+        return PageDraftReveal.isWaitingOutgoingDraft(
+            hasDraft: ownerRequest.draft != nil,
+            hasOutgoingOption: hasOutgoingOption,
+            isAnswerable: ask.isAnswerable,
+            isClosed: ask.closed != nil,
+            isSent: ask.closed?.sent != nil || action.isConfirmed(isSend: true),
+            isQueued: cards.isQueued(ask.ref),
+            isDiscarded: isDiscarded,
+            isAnswering: tapped != nil || action.isRunning || isSendingInChat,
+            isEditing: isEditingThisDraft
+        )
     }
 
     private func resolveCard() { Task { await resolveIfNeeded() } }

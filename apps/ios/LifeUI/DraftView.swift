@@ -3,6 +3,14 @@ import SwiftUI
 import Translation
 import UIKit
 
+/// Where the quoted conversation ends inside a request. A long quote can fill the whole viewport.
+public struct DraftContextEnd: PreferenceKey {
+    public static var defaultValue: Anchor<CGPoint>? { nil }
+    public static func reduce(value: inout Anchor<CGPoint>?, nextValue: () -> Anchor<CGPoint>?) {
+        value = nextValue() ?? value
+    }
+}
+
 /// One draft, drawn the same wherever it shows (plan 2026-12-18-unified-draft, decision 8): the exact message he
 /// approves, as a strip of the chat it goes into (decision 82): a header, Life's note or check line, the draft's bubbles
 /// (or a mail's sheet), dashed on a wash of the platform's colour until he sends, then solid where they stand
@@ -301,7 +309,12 @@ public struct DraftView: View {
     @ViewBuilder private var chatLines: some View {
         if showsRecent {
             let lines = draft.chatLines(calendar: calendar)
-            ForEach(lines.indices, id: \.self) { i in line(lines[i]) }
+            ForEach(lines.indices, id: \.self) { i in
+                line(lines[i])
+                    .anchorPreference(key: DraftContextEnd.self, value: .bottom) {
+                        i == lines.indices.last ? $0 : nil
+                    }
+            }
         }
         if showsOutgoing, isNoteOverBubbles, let shownNote {
             // Under the chat's last messages, right over his outgoing bubbles: it names them, never the message above.
@@ -548,6 +561,7 @@ public struct DraftView: View {
                 } ?? ""
             Text("\(who)\(when) · \(thread.text)").font(.line).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
+                .anchorPreference(key: DraftContextEnd.self, value: .bottom) { $0 }
             if isNoteOverBubbles, let shownNote {
                 // Under the mail it answers, right over his outgoing sheet: it names his mail, never theirs.
                 Text(shownNote).font(.line).foregroundStyle(Palette.muted).padding(.top, Metrics.Spacing.s)
