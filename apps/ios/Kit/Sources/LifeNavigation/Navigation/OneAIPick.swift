@@ -1,22 +1,7 @@
 import LifeWire
 
-/// The one AI everything runs on, and what a tap on its account, its thinking or its model sends.
+/// The one AI everything runs on, and what a tap on its account or its model sends.
 public struct OneAIPick: Sendable {
-    /// How hard it thinks, in three words. Other efforts stay in the exact model's menus.
-    public enum Depth: String, CaseIterable, Sendable {
-        case fast = "Fast"
-        case normal = "Normal"
-        case deep = "Deep"
-
-        var effort: String {
-            switch self {
-            case .fast: "low"
-            case .normal: "medium"
-            case .deep: "high"
-            }
-        }
-    }
-
     public let instanceId: String?
     private let choices: [Setting.Choice]
     private let accountDefaults: SettingValue
@@ -43,19 +28,6 @@ public struct OneAIPick: Sendable {
         options.first { $0.agent?.effort?.lowercased() == effort.lowercased() }?.value
     }
 
-    public var depths: [Depth] {
-        let options = options(on: instanceId, model: model)
-        return Depth.allCases.filter { Self.option($0.effort, in: options) != nil }
-    }
-
-    public var depth: Depth? {
-        held?.effort.flatMap { effort in Depth.allCases.first { $0.effort == effort.lowercased() } }
-    }
-
-    public func value(at depth: Depth) -> SettingValue? {
-        Self.option(depth.effort, in: options(on: instanceId, model: model))
-    }
-
     /// Another model of the same account, thinking as hard where it can.
     public func value(model id: String) -> SettingValue? {
         value(among: options(on: instanceId, model: id))
@@ -70,7 +42,7 @@ public struct OneAIPick: Sendable {
 
     private func value(among options: [Setting.Choice]) -> SettingValue? {
         held?.effort.flatMap { Self.option($0, in: options) }
-            ?? Self.option(Depth.normal.effort, in: options)
+            ?? Self.option("medium", in: options)
             ?? options.first?.value
     }
 }

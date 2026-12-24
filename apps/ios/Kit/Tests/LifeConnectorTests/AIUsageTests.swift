@@ -202,16 +202,6 @@ private func choices() throws -> [Setting.Choice] {
     #expect(custom.rowSummary == "Claude, Big. Ask Life: ChatGPT, Other")
 }
 
-@Test func thinkingDepthUnwrapsAskLifeMainSelection() throws {
-    let choices = try choices()
-    let high = choices[1].value
-    let low = choices[2].value
-    let askHigh = ThinkingDepth(AISelection.forAskLife(high), in: choices)
-    let askLow = ThinkingDepth(AISelection.forAskLife(low), in: choices)
-    #expect(askHigh.isSet && askLow.isSet)
-    #expect(askHigh.full > askLow.full)
-}
-
 @Test func whatAnAccountKeepsIsSaidOnlyWhereLifeKnows() {
     #expect(["openrouter", "allmodels"].map { AccountTerms($0).dataKept } == ["None", "None"])
     #expect(["claude", "codex", "claudeAgent"].allSatisfy { AccountTerms($0).dataKept == "Set by your plan" })

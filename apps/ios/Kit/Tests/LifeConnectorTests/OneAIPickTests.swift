@@ -19,24 +19,19 @@ private let choices = [
     choice("b", "other", "Medium"), choice("b", "other", "High"),
 ]
 
-@Test func aTapOnAnotherAccountKeepsHowHardItThinks() {
+@Test func aTapOnAnotherAccountKeepsItsEffort() {
     let pick = OneAIPick(choices: choices, value: choices[2].value, accountDefaults: .null, running: nil)
     #expect(pick.instanceId == "a")
-    #expect(pick.depth == .deep)
-    #expect(pick.depths == [.fast, .normal, .deep])
     #expect(pick.value(onAccount: "b") == choices[5].value)
-    #expect(pick.value(at: .fast) == choices[0].value)
 }
 
-@Test func anEffortOutsideTheThreeLightsNoneAndFallsToNormalElsewhere() {
+@Test func anEffortTheOtherAccountLacksFallsToMedium() {
     let pick = OneAIPick(choices: choices, value: choices[3].value, accountDefaults: .null, running: nil)
-    #expect(pick.depth == nil)
     #expect(pick.value(onAccount: "b") == choices[4].value)
 }
 
 @Test func aChoiceNeverMadeFollowsWhatRuns() {
     let pick = OneAIPick(choices: choices, value: .null, accountDefaults: .null, running: "b")
     #expect(pick.instanceId == "b")
-    #expect(pick.depths == [.normal, .deep])
     #expect(pick.value(onAccount: "c") == AISelection.account("c"))
 }

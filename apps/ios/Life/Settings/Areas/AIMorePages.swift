@@ -54,7 +54,9 @@ private struct AIPlaceTiles: View {
                     } ?? "Unknown",
                     zooming: { door.open(.aiSheet(.backup), zoom: .from($0)) }
                 ) { relay(backup, overview) }
-                PlaceSettingTile(key: SettingsMap.accountDefaults, words: chosen) { _ in AIPlacePicture(what: .dots) }
+                PlaceSettingTile(key: SettingsMap.accountDefaults, words: chosen) { _ in
+                    AIMarks(marks: accountMarks(overview), size: Metrics.Settings.aiPlaceMark)
+                }
                 PlaceSettingTile(key: AgentScopes.key, words: projects) { value in
                     ZStack {
                         AIPlacePicture(what: .folder)
@@ -149,7 +151,7 @@ private struct AIMarks: View {
 /// The small pictures of Accounts and models, on one 140 by 80 box.
 private struct AIPlacePicture: View {
     enum What: Equatable {
-        case dots, folder, months
+        case folder, months
         case meaning(isOn: Bool)
     }
 
@@ -158,20 +160,10 @@ private struct AIPlacePicture: View {
     var body: some View {
         PlacePicture { context in
             switch what {
-            case .dots: Self.dots(in: context)
             case .folder: Self.folder(in: context)
             case .months: Self.months(in: context)
             case .meaning(let isOn): Self.meaning(isOn: isOn, in: context)
             }
-        }
-    }
-
-    private static func dots(in context: GraphicsContext) {
-        for index in 0..<ThinkingDepth.dots {
-            let x: CGFloat = 10 + CGFloat(index) * 9.2
-            let y: CGFloat = 40 + CGFloat(sin(Double(index) * 1.1)) * 9
-            let color: Color = index < 9 ? Palette.ai : Palette.frame
-            context.block(CGRect(x: x - 3.6, y: y - 3.6, width: 7.2, height: 7.2), radius: 3.6, color)
         }
     }
 
@@ -277,9 +269,9 @@ struct AIModelsPage: View {
             door.open(.aiSheet(.model(id, name: name)), zoom: .from(cardSource))
         } label: {
             VStack(alignment: .leading, spacing: Metrics.Spacing.row) {
-                ThinkingPicture(
+                ProductTile(
                     product: settings.value?.aiOverview?.product(ofAccount: id, named: name) ?? KnownProduct(id: id),
-                    name: name, depth: ThinkingDepth(own, in: choices), isSmall: true)
+                    name: name, size: Metrics.tapTarget, isRound: true)
                 VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                     Text(name).font(.rowTitle).foregroundStyle(Palette.fg)
                     Text(words).font(.line).foregroundStyle(Palette.muted)

@@ -5,8 +5,8 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// Which AI runs Life: one tap on an account moves everything to it, then how hard it thinks. A different AI for one
-/// thing, the memory's and the backup are quiet rows under them.
+/// Which AI runs Life: one tap on an account moves everything to it, then its model and thinking effort. A different
+/// AI for one thing, the memory's and the backup are quiet rows under them.
 struct AgentAIPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
@@ -16,7 +16,6 @@ struct AgentAIPage: View {
     @State private var change = AISwitch(SettingsMap.agentAI)
     /// What he last tapped, shown while it saves.
     @State private var tapped: SettingValue?
-    @State private var isExact = false
 
     var body: some View {
         let view = settings.value
@@ -69,49 +68,23 @@ struct AgentAIPage: View {
                 .accessibilityIdentifier(AID.settingsRow(setting.key))
                 AISwitchResult(change: change)
             }
-            if let account = accounts.first(where: { $0.instanceId == pick.instanceId }) {
-                thinking(pick, value: value, on: account, setting: setting, in: view)
-            }
+            if pick.instanceId != nil { model(pick, value: value, choices: choices) }
         }
     }
 
-    @ViewBuilder private func thinking(
-        _ pick: OneAIPick, value: SettingValue, on account: Setting.AgentOption, setting: Setting, in view: SettingsView
-    ) -> some View {
-        let choices = setting.choices ?? []
+    /// The real model and thinking effort, each saved as he picks it.
+    private func model(_ pick: OneAIPick, value: SettingValue, choices: [Setting.Choice]) -> some View {
         let menu = AgentMenu(choices: choices, stored: value)
-        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            SettingsGroupTitle(title: "How hard it thinks", isFirst: true)
-            if pick.depths.count > 1 {
-                ChoiceSelector(
-                    label: nil, choices: pick.depths.map { (value: $0, title: $0.rawValue) }, selection: pick.depth
-                ) { depth in
-                    guard depth != pick.depth, let next = pick.value(at: depth) else { return }
-                    use(next, named: "\(depth.rawValue.lowercased()) thinking")
-                }
-                .disabled(change.isBusy || life.isOutOfReach)
-            }
-            ThinkingPicture(
-                product: view.aiOverview?.product(ofAccount: account.instanceId, named: account.account)
-                    ?? KnownProduct(id: account.instanceId),
-                name: account.account, depth: ThinkingDepth(value, in: choices), isSmall: true)
-            SettingsSwitchLine(title: "Choose the exact model", isOn: isExact, failure: nil) { on in
-                Motion.animate { isExact = on }
-            }
-            if isExact {
-                AIChoiceLines(menu: menu, showsAccounts: false) { next in
-                    let chosen =
-                        next.selected
-                        ?? (next.model == menu.model ? nil : next.model.flatMap { pick.value(model: $0) })
-                        ?? next.draft
-                    if let chosen {
-                        use(chosen, named: AISelection(chosen)?.words(in: choices, withAccount: false) ?? "it")
-                    }
-                }
-                .disabled(change.isBusy || life.isOutOfReach)
-                .appears()
+        return AIChoiceLines(menu: menu, showsAccounts: false) { next in
+            let chosen =
+                next.selected
+                ?? (next.model == menu.model ? nil : next.model.flatMap { pick.value(model: $0) })
+                ?? next.draft
+            if let chosen {
+                use(chosen, named: AISelection(chosen)?.words(in: choices, withAccount: false) ?? "it")
             }
         }
+        .disabled(change.isBusy || life.isOutOfReach)
     }
 
     private func rows(_ view: SettingsView, summary: AgentModelSummary) -> some View {
@@ -197,7 +170,7 @@ private struct AITiles: View {
                 ProductTile(
                     product: overview?.product(ofAccount: account.instanceId, named: account.account)
                         ?? KnownProduct(id: account.instanceId),
-                    name: account.account, size: Metrics.Settings.thinkingMark, isRound: true
+                    name: account.account, size: Metrics.Settings.accountChoiceMark, isRound: true
                 )
                 .scaleEffect(isSelected ? 1 : 0.86)
                 VStack(spacing: Metrics.Spacing.optical) {

@@ -441,7 +441,6 @@ struct AIModelSheet: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if let setting, !setting.isUnavailable {
                 let menu = edited ?? stored(setting)
-                if let account = menu.account { thinking(menu, on: account) }
                 AIChoiceLines(menu: menu, showsAccounts: false) { next in (edited, failure) = (next, nil) }
                     .disabled(isSaving)
                 if let edited {
@@ -464,14 +463,6 @@ struct AIModelSheet: View {
 
     private func stored(_ setting: Setting) -> AgentMenu {
         AgentMenu(choices: life.agentChoices, stored: AccountDefaults(setting.value).selection(of: id))
-    }
-
-    private func thinking(_ menu: AgentMenu, on account: String) -> some View {
-        let choices = life.agentChoices
-        let name = menu.accounts.compactMap(\.agent).first { $0.instanceId == account }?.account ?? account
-        return ThinkingPicture(
-            product: settings.value?.aiOverview?.product(ofAccount: account, named: name) ?? KnownProduct(id: account),
-            name: name, depth: ThinkingDepth(menu.draft ?? .null, in: choices))
     }
 
     private func save(_ menu: AgentMenu, _ setting: Setting) {
