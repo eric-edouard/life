@@ -22,9 +22,12 @@ struct SavedLoginsPage: View {
         let count = shown?.count ?? life.savedLogins.list().count
         SettingsPageScaffold(title: "Saved logins", question: "Which sign-ins can Life use?", ask: .privacy) {
             if isPasswordKept { passwordRow }
-            if count == 0 {
+            // "None yet" would deny the password shown right above it.
+            if count == 0, !isPasswordKept {
                 Text("None yet. When a card asks you to sign in, tap Save login there.")
                     .font(.titleLight).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            } else if count == 0 {
+                EmptyView()
             } else if let shown {
                 ForEach(shown, content: row)
             } else {
@@ -72,7 +75,7 @@ struct SavedLoginsPage: View {
 
     private var passwordRow: some View {
         HStack(spacing: Metrics.Spacing.m) {
-            Glyph(.lock, size: 20).foregroundStyle(Palette.fg).frame(width: Metrics.tapTarget)
+            Glyph(.lock, size: 20).foregroundStyle(Palette.fg).frame(width: Metrics.Settings.rowTile)
                 .accessibilityHidden(true)
             SettingsRowWords(title: "Computer password", detail: "Kept on this phone for Run once", isFlagged: false)
                 .frame(maxWidth: .infinity, alignment: .leading)
