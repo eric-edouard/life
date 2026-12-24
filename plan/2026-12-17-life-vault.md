@@ -53,6 +53,7 @@ Follow [Life’s invariants](../AGENTS.md), [security inventory](../SECURITY.md)
 - 19 Dec, his words "build the store anyway": 3b is no longer parked. It is built on his phone's Keychain (see 3b).
 
 - 3b landed. 23 Dec: he approved Administrator as section 4 now describes and dropped 3c. Checked the same day: nothing on main runs an admin command for a worker.
+- 24 Dec: Administrator is on main (#5295, 6d527c12a9). Real sudo passed on a hosted Mac with an invented user. Open before it is ticked: his one harmless command with real Face ID, together with the saved-logins check 3b still owes. Untested on a Windows PC, where it is not offered.
 - Section 4's plan review (Opus 5.6, 24 Dec): reshape at 9e5960bd4e, six blockers folded in; recheck at d5821894b1, one blocker left (a run past ten minutes lost its real result), fixed with the reviewer's own wording, and their notes 1 to 4 taken. Left for later: holding Life's own update while an admin command runs.
 
 ## 1. Handoff
@@ -159,7 +160,7 @@ A run never repeats: a second tap, a second device and a retry find the first an
 
 ### The password on the phone
 
-- **One stored copy, shared with Unlock.** Checked: he chose on 23 Dec ("yes !") that the iPhone keeps the Mac password behind Face ID and Life types it at the lock screen (`t3/unlock-submit`, #4932, plan only, still paused). That plan's item is the one built here, in Kit as `MacPassword` beside `SavedLogins`: one generic password, `WhenPasscodeSetThisDeviceOnly` with `biometryCurrentSet`, never synced, named by the paired computer's link id, a fresh `LAContext` for every read. Unlock will read the same item. Nothing about Unlock changes here: `UNLOCK_PAUSED`, its routes, helper and screens stay. One line of its plan must change when it resumes: switching Unlock off no longer deletes the password by itself.
+- **One stored copy, shared with Unlock.** Checked: he chose on 23 Dec ("yes !") that the iPhone keeps the Mac password behind Face ID and Life types it at the lock screen (`plan/2026-12-23-unlock-options.md`, still paused). That plan's item is the one built here, in Kit as `MacPassword` beside `SavedLogins`: one generic password, `WhenPasscodeSetThisDeviceOnly` with `biometryCurrentSet`, never synced, named by the paired computer's link id, a fresh `LAContext` for every read. Unlock will read the same item. Nothing about Unlock changes here: it stays paused (`UNLOCK_PAUSED`), and #5303 removed its old routes and helper. One line of its plan must change when it resumes: switching Unlock off no longer deletes the password by itself.
 - **Face ID every time,** the first included (he types it, then Face ID, then it is sent). No silent reuse, no grace period.
 - **Saved only once macOS accepted it.** The field is emptied on send, close and background; the one call in flight holds the typed password until Life's answer, then saves or drops it.
 - **Gone when:** macOS refuses it, he deletes it (one row on Settings → Privacy → Saved logins), Face ID is enrolled again (he types it again), or the phone unpairs or pairs with another computer.
