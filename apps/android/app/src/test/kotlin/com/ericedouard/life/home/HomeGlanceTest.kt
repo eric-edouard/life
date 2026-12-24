@@ -18,6 +18,11 @@ import com.ericedouard.life.shell.LinkAction
 import java.nio.file.Files
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -300,7 +305,10 @@ class HomeGlanceTest {
         val published = mutableListOf<String?>()
         val firstEntered = java.util.concurrent.CountDownLatch(1)
         val releaseFirst = java.util.concurrent.CountDownLatch(1)
-        var current: HomeGlance? = HomeGlance(readAt = NOW, work = HomeGlance.Work(listOf("Checking receipts"), NOW))
+        var current: HomeGlance? = HomeGlance(
+            pairingId = "pair-1",
+            work = HomeGlance.Work(readAt = NOW, doing = listOf("Checking receipts")),
+        )
 
         val slowRender = Thread {
             HomeWidget.renderSerialized(
@@ -327,5 +335,62 @@ class HomeGlanceTest {
 
         // Unpair refresh must ALWAYS win as the final published state (null), never overwritten by stale words.
         assertEquals(listOf("Checking receipts", null), published)
+    }
+
+    @Test fun serializedCardPublisherNeverOverwritesSettledStateWithEarlierRead() = runBlocking {
+        val dir = Files.createTempDirectory("home-glance-order").toFile()
+        try {
+            val store = HomeGlanceStore(dir) { "pair-1" }
+            val page = ThreadPage(entries = emptyList(), cards = listOf(card("req_1", title = "Reply to Pat")))
+            val threadRead = MutableStateFlow<Triple<String, ThreadPage, Long>?>(null)
+            val gone = MutableStateFlow<Map<String, String>>(emptyMap())
+            val queued = MutableStateFlow<Set<String>>(emptySet())
+            val states = MutableStateFlow<Map<String, ActionState>>(emptyMap())
+
+            val firstEntered = CompletableDeferred<Unit>()
+            val releaseFirst = CompletableDeferred<Unit>()
+            val settledDone = CompletableDeferred<Unit>()
+            var publications = 0
+
+            val job = launch {
+                combine(threadRead, gone, queued, states) { read, g, q, s ->
+                    read?.let { (pairingId, p, readAt) ->
+                        val cards = HomeGlance.cardsOf(p, readAt, "https://life.example", "client-1") { ask ->
+                            HomeGlance.isLocallyHandled(
+                                ask = ask,
+                                isDiscarded = g[ask.ref] == ask.card?.cardVersion,
+                                queuedRefs = q,
+                                states = s,
+                            )
+                        }
+                        cards to pairingId
+                    }
+                }.collect { pair ->
+                    val (cards, pairingId) = pair ?: return@collect
+                    publications++
+                    if (publications == 1) {
+                        firstEntered.complete(Unit)
+                        releaseFirst.await()
+                    }
+                    store.update(pairingId, "https://life.example", "client-1") { it.copy(cards = cards) }
+                    if (cards.count == 0) settledDone.complete(Unit)
+                }
+            }
+
+            // Emit an open-card read first, then settle the card locally while the first publication is in flight.
+            threadRead.value = Triple("pair-1", page, NOW)
+            firstEntered.await()
+            gone.value = mapOf("req_1" to "v1")
+            releaseFirst.complete(Unit)
+            settledDone.await()
+            job.cancel()
+
+            val stored = store.read()
+            assertNotNull(stored)
+            assertEquals(0, stored?.cards?.count)
+            assertTrue(stored?.cards?.first.orEmpty().isEmpty())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }
