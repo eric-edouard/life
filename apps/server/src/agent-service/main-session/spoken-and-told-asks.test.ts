@@ -45,6 +45,7 @@ import {
   WAKE_ALREADY_ASKED,
 } from "../../wire/main-session-wire";
 import { tickIfOn } from "../agent-service-cycle";
+import { openAssignment } from "../assignments/assignment-writes";
 import { defaultWorkerOf, readWorkerBrief } from "../assignments/role-agents";
 import { readsServerOf } from "../registered-agent-tools/agent-tool-mcp";
 import { PrePromptCancelled } from "../runtimes/contract";
@@ -606,6 +607,45 @@ test("his words told to one agent go there; its agent ended, to a worker the age
   ).toEqual([]);
   // No thread entry: the main session wrote his.
   expect(d.entryOf(kept)).toBeNull();
+});
+
+test("words told on one matter's work never move to another matter's", async () => {
+  const d = agentServiceOf();
+  d.s.agentService.runtimes.claude = d.s.fake.runtime;
+  setSettings({
+    agentService: {
+      defaultSelection: { instanceId: "claude", model: "default" },
+    },
+  });
+  const { db } = d.s.agentService;
+  const agent = await d.s.waiting();
+  const bike = asgOf(d.s.agentService, agent);
+  seeding(db).run(
+    "update assignment set matter_id = 'matter_bike' where id = ?",
+    [bike]
+  );
+  const tap = openAssignment(d.s.agentService, agent, {
+    matter: "matter_tap",
+    openedBy: "owner",
+  });
+  ask(
+    {
+      at: new Date().toISOString(),
+      quote: "fix the tap",
+      ref: "tell-life:tap",
+    },
+    { agent: AGENT_SERVICE_ID, to: tap },
+    "connector",
+    "his words through Tell Life to one agent"
+  );
+  closeOpenAssignment(db, tap, { outcome: "done" });
+  await d.receive();
+  const placed = db
+    .query<{ matter_id: string | null }, []>(
+      `select s.matter_id from event e join assignment s on s.id = e.assignment_id where e.name = '${ASK_TOLD}'`
+    )
+    .all();
+  expect(placed).toEqual([{ matter_id: null }]);
 });
 
 test("typed phone settings are never set on spoken words", async () => {

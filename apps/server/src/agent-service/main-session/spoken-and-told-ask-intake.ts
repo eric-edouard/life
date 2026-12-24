@@ -65,7 +65,7 @@ import { sendThreadReceipt, startThreadPushRetries } from "./thread-pushes";
 const ROWS_PER_TICK = 1000;
 
 /**
- * Where his words told to assignment `to` go: there while it is open, else its agent's open assignment outside requests-only mode; no destination when
+ * Where his words told to assignment `to` go: there while it is open, else its agent's open assignment on no other matter outside requests-only mode; no destination when
  * there is none (its agent ended: they go to the default worker, `workerAssignmentOf`).
  */
 function toldPlaceOf(db: AgentService["db"], to: string) {
@@ -77,7 +77,11 @@ function toldPlaceOf(db: AgentService["db"], to: string) {
     ownerWorkSince() === undefined
       ? currentAssignmentOf(db, s.agent_id)
       : undefined;
-  return now?.closed_at === null ? now.id : undefined;
+  // Never another matter's work: his words there would read as about it.
+  return now?.closed_at === null &&
+    (now.matter_id === null || now.matter_id === s.matter_id)
+    ? now.id
+    : undefined;
 }
 
 /** A told ask's `ask.told` facts: where his words are and the assignment they were told to, never the words. */
