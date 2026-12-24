@@ -83,8 +83,8 @@ interface AnswerRecords {
  * gave or for any other answer to the card, since Life returns the first result to whatever carries a key it knows.
  */
 class AnswerTaps(private val records: AnswerRecords, private val make: () -> String = { UUID.randomUUID().toString() }) {
-    /** `answer`: the answer's digest, never his words. */
-    @Serializable private data class Tap(val pairingId: String, val ref: String, val answer: String, val key: String)
+    /** `answer`: the answer's digest, never his words. `mayBeLost`: an attempt under this key may have reached Life. */
+    @Serializable private data class Tap(val pairingId: String, val ref: String, val answer: String, val key: String, val mayBeLost: Boolean = false)
 
     private var held: List<Tap> = records.read(NAME)?.let { runCatching { wireJson.decodeFromString<List<Tap>>(it) }.getOrNull() }.orEmpty()
         set(value) {
@@ -101,11 +101,23 @@ class AnswerTaps(private val records: AnswerRecords, private val make: () -> Str
         return tap.key
     }
 
-    /** The tap ended as `state`: only a failure of the connection keeps its key. */
+    /** The tap ended as `state`: only a failure of the connection keeps its key, remembering if it may have been lost. */
     fun ended(request: AnswerRequest, state: ActionState) {
-        if ((state as? ActionState.Failed)?.failure?.isSameTap == true) return
+        val failure = (state as? ActionState.Failed)?.failure
+        if (failure?.isSameTap == true) {
+            if (failure.mayBeLost) markMayBeLost(request)
+            return
+        }
         held = held.filterNot { it.ref == request.ref }
     }
+
+    fun markMayBeLost(request: AnswerRequest) {
+        val answer = digest(request)
+        held = held.map { if (it.ref == request.ref && it.answer == answer) it.copy(mayBeLost = true) else it }
+    }
+
+    fun isMayBeLost(request: AnswerRequest, pairingId: String?): Boolean =
+        pairingId != null && held.any { it.pairingId == pairingId && it.ref == request.ref && it.answer == digest(request) && it.mayBeLost }
 
     /** Another Life, or none: only the taps of `pairingId` stay. */
     fun startOver(pairingId: String?) { held = held.filter { it.pairingId == pairingId } }

@@ -61,6 +61,9 @@ class Answers(
 
     fun answerGiven(ref: String): AnswerRequest? = given[ref]
 
+    /** Whether an unresolved tap key for `request` under the current pairing had an attempt that may have reached Life. */
+    fun isTapMayBeLost(request: AnswerRequest): Boolean = taps.isMayBeLost(request, pairing())
+
     /** The pairing an answer would leave under now; null when not paired. */
     val pairingId: String? get() = pairing()
 
@@ -244,7 +247,11 @@ class Answers(
         follow()
         if (runs.pairing != pairingId) return ActionState.Idle
         // Silenced, its key stays: the same tap may already run again with it.
-        if (!run.isSilenced) taps.ended(request, run.outcome)
+        if (run.isSilenced) {
+            if ((run.outcome as? ActionState.Failed)?.failure?.mayBeLost == true) taps.markMayBeLost(request)
+        } else {
+            taps.ended(request, run.outcome)
+        }
         return run.outcome
     }
 

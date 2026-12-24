@@ -368,6 +368,69 @@ class DiscardsTest {
         assertEquals(listOf("Already handled"), refusals)
     }
 
+    /** Uncertainty persists alongside the tap key across an app restart, so an unsent retry after restart stays unsure. */
+    @Test fun aSecondUnsentAttemptAfterTimeoutSurvivesRestart() {
+        val records = MemoryRecords()
+        val firstAnswers = Answers(
+            ScriptedCall({ throw CallError.TimedOut }), records, { pairing }, scope,
+            { OwnerCheck.Outcome.NotPassed("") }, { HostUnlock.Outcome.Cancelled }, now = { t0 }, pause = {},
+        )
+        val firstDiscards = discards(firstAnswers)
+        assertTrue(firstDiscards.tap())
+        undos.last().complete(Unit)
+        assertEquals(1, unsures.size)
+        assertTrue(refusals.isEmpty())
+
+        // Restart: new Answers + Discards sharing persisted records.
+        val retryReplies = buildList<suspend () -> String> {
+            repeat(LifeActions.TRIES) { add { throw CallError.Unreachable } }
+            add { throw CallError.Refused("Already handled") }
+        }
+        val secondAnswers = Answers(
+            ScriptedCall(*retryReplies.toTypedArray()), records, { pairing }, scope,
+            { OwnerCheck.Outcome.NotPassed("") }, { HostUnlock.Outcome.Cancelled }, now = { t0 }, pause = {},
+        )
+        val secondDiscards = discards(secondAnswers)
+        assertTrue(secondDiscards.tap())
+        undos.last().complete(Unit)
+        assertEquals(2, unsures.size)
+        assertTrue("unsent retry after restart on unresolved tap key must stay unsure", refusals.isEmpty())
+
+        // Definitive refusal settles and clears the tap key.
+        assertTrue(secondDiscards.tap())
+        undos.last().complete(Unit)
+        assertEquals(2, unsures.size)
+        assertEquals(listOf("Already handled"), refusals)
+    }
+
+    /** A queued offline discard that times out during flush persists its uncertainty so a later unsent tap stays unsure. */
+    @Test fun aQueuedDiscardTimeoutDuringFlushKeepsLaterUnsentRetryUnsure() {
+        val records = MemoryRecords()
+        val replies = buildList<suspend () -> String> {
+            add { throw CallError.TimedOut }
+            repeat(LifeActions.TRIES) { add { throw CallError.Unreachable } }
+        }
+        val answers = Answers(
+            ScriptedCall(*replies.toTypedArray()), records, { pairing }, scope,
+            { OwnerCheck.Outcome.NotPassed("") }, { HostUnlock.Outcome.Cancelled }, now = { t0 }, pause = {},
+        )
+        val discards = discards(answers)
+        answers.lost()
+        assertTrue(discards.tap())
+        undos.last().complete(Unit)
+        assertEquals(1, answers.queued.value.size)
+
+        // Reconnect: flush runs and times out (may have gone), persisting mayBeLost on the tap key.
+        answers.reached()
+        assertFalse(discards.hides())
+
+        // User taps Discard again and it fails before leaving -> must stay unsure, never a false refusal.
+        assertTrue(discards.tap())
+        undos.last().complete(Unit)
+        assertEquals(1, unsures.size)
+        assertTrue("unsent retry after queued flush timeout must stay unsure", refusals.isEmpty())
+    }
+
     /** End-to-end through ThreadModel.refresh(): an in-flight read hides it; a later identical-JSON read reopens it. */
     @Test fun threadModelReadStartedBeforeDiscardKeepsItHiddenAndLaterReadReopensIt() = runBlocking {
         FakeLife().use { life ->
