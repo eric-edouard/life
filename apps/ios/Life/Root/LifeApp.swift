@@ -105,7 +105,12 @@ struct LifeApp: App {
             }
             .stores(of: appDelegate)
     }
-    private func becameActive() { Task { await appDelegate.capture.becameActive() } }
+    private func becameActive() {
+        Task {
+            await appDelegate.capture.becameActive()
+            await HeyLifeCue.refreshNotificationSoundSetting()
+        }
+    }
 
 }
 
@@ -295,7 +300,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 HeyLifeLiveWords.QuietGuard(
                     isActiveDictation: { library.hasActiveDictation(at: $0) },
                     quietRanges: { library.recentQuietRanges(overlapping: $0) }))
+            HeyLifeCue.isQuietRange = {
+                let now = Date.now
+                let span = CaptureInstant(now)..<CaptureInstant(now.addingTimeInterval(1))
+                return library.isQuietOrDictatingNow(overlapping: span, at: now)
+            }
         }
+        Task { await HeyLifeCue.refreshNotificationSoundSetting() }
         capture.heyLifeDetector.setOnWakeCandidate { [weak self, capture, sync] start, end in
             Task { @MainActor in
                 guard let self else { return }
