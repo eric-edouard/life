@@ -334,10 +334,7 @@ async function gateCard(
   const replyAt = replyAtOf(d.draft, askedAt);
   const hisAsk = asked.readHisAsk();
   const isHisAsk =
-    hisAsk === "owed" ||
-    (hisAsk === undefined &&
-      preferences.minInterruptImpact === "asked" &&
-      asked.isStandingAsk());
+    hisAsk === "owed" || (hisAsk === undefined && asked.isStandingAsk());
   // An inline Face ID check he left: its asker waits in the turn, so it pushes as one asked outside Ask Life does.
   const v: GateVerdict = isFaceIdInlineHold(d.delivered)
     ? { rules: ["face id"], verdict: "deliver" }

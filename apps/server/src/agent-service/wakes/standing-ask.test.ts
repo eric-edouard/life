@@ -360,37 +360,40 @@ describe("a standing ask starts a worker under requests-only", () => {
     expect(await nextPowerOf(s)).toBe("full");
   });
 
-  it("Only what I ask lets a standing request notify at a good moment", async () => {
-    const s = await requestsOnly();
-    setSettings({ preferences: { minInterruptImpact: "asked" } });
-    direct();
-    seed(write(1));
-    await poll(s);
-    const worker = workerOf(s);
-    if (!worker) throw new Error("Missing standing request worker");
-    spyOn(ownerState, "ownerMomentNow").mockResolvedValue({
-      line: "available",
+  for (const level of ["asked", "high", "medium"] as const) {
+    it(`A standing request can notify at a good moment under ${level}`, async () => {
+      const s = await requestsOnly();
+      setSettings({ preferences: { minInterruptImpact: level } });
+      direct();
+      seed(write(1));
+      await poll(s);
+      const worker = workerOf(s);
+      if (!worker) throw new Error("Missing standing request worker");
+      spyOn(ownerState, "ownerMomentNow").mockResolvedValue({
+        line: "available",
+      });
+      const card = await submitAgentRequest(s.agentService, worker, {
+        ask: "Pick a day",
+        context: "The call needs a date.",
+        deadline: ahead(48 * HOUR),
+        options: [
+          { id: "tue", label: "Tuesday" },
+          { id: "wed", label: "Wednesday" },
+        ],
+        push: "good_moment",
+        question: "Which day suits you?",
+        recommended: "tue",
+        title: "Schedule the call",
+      });
+      await checkPendingOwnerRequests(s.agentService, clock());
+      expect(readSubmittedRequestById(card.id)?.delivered).toMatchObject({
+        rules: ["good moment"],
+        isHisAsk: true,
+        verdict: "deliver",
+      });
+      expect(card.quiet).toBeUndefined();
     });
-    const card = await submitAgentRequest(s.agentService, worker, {
-      ask: "Pick a day",
-      context: "The call needs a date.",
-      deadline: ahead(48 * HOUR),
-      options: [
-        { id: "tue", label: "Tuesday" },
-        { id: "wed", label: "Wednesday" },
-      ],
-      push: "good_moment",
-      question: "Which day suits you?",
-      recommended: "tue",
-      title: "Schedule the call",
-    });
-    await checkPendingOwnerRequests(s.agentService, clock());
-    expect(readSubmittedRequestById(card.id)?.delivered).toMatchObject({
-      rules: ["good moment"],
-      verdict: "deliver",
-    });
-    expect(card.quiet).toBeUndefined();
-  });
+  }
 
   it("standing-ask-unconfirmed-person: it starts though the matter names only someone Life can't confirm", async () => {
     const s = await requestsOnly();
