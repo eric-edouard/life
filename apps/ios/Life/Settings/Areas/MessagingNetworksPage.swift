@@ -249,6 +249,7 @@ struct MessagingNetworkPage: View {
     @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
+    @State private var zoomScope = UUID()
 
     private var list: ChatListStore { messaging.list }
 
@@ -276,14 +277,20 @@ struct MessagingNetworkPage: View {
             SettingsFactRow(title: "Sign-in", detail: network.connection, isFlagged: network.isFlagged) {
                 if network.canSignInHere {
                     if let ref = life.signInCard(for: source)?.signInPINRef(for: source) {
+                        let pinID = zoomID(zoomScope, "signInPIN")
                         GlassKey(title: PhoneCopy.showSignInPIN, isDisabled: life.isOutOfReach) {
-                            door.openAsk(.ref(ref), zoom: .system)
+                            door.openAsk(.ref(ref), zoom: .from(pinID))
                         }
+                        .pageZoomSource(pinID)
                     } else {
+                        let signInID = zoomID(zoomScope, "signIn")
                         GlassKey(
                             title: network.isOffered ? "Connect" : "Sign in",
                             isDisabled: life.isOutOfReach
-                        ) { door.open(.phoneSheet(.signIn(source: source, label: network.label)), zoom: .system) }
+                        ) {
+                            door.open(.phoneSheet(.signIn(source: source, label: network.label)), zoom: .from(signInID))
+                        }
+                        .pageZoomSource(signInID)
                         .accessibilityIdentifier(AID.reconnectNetwork(source))
                     }
                 }

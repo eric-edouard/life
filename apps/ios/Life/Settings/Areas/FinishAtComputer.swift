@@ -116,12 +116,15 @@ struct ComputerStepButton: View {
     var kind = PillStyle.Kind.filled
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @State private var zoomScope = UUID()
 
     var body: some View {
+        let buttonID = zoomID(zoomScope, step)
         Button(isWaiting ? "Waiting for your computer" : title) {
-            if let step = FinishStep(rawValue: step) { door?.open(.finishAtComputer(step), zoom: .system) }
+            if let step = FinishStep(rawValue: step) { door?.open(.finishAtComputer(step), zoom: .from(buttonID)) }
         }
         .buttonStyle(.pill(isWaiting ? .quiet : kind))
+        .pageZoomSource(buttonID)
         .disabled(life.isOutOfReach)
         .accessibilityIdentifier(AID.macStep(step))
     }
