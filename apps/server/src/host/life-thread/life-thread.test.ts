@@ -37,6 +37,7 @@ import { agentQuestionsNow } from "../../memory/owner-requests/submitted-request
 import { shownCardOf } from "../../memory/refs/refs";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
+import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { AGENT_PAGE_CHARS, agentPageOf } from "./agent-page";
 import {
@@ -1099,6 +1100,24 @@ it("agent-page-was-940k: an agent's page is bounded, and what it left out is one
   }
   // Nothing falls between the pages.
   expect(entriesOn(older).at(-1)).toBe(Math.min(...shown) - 1);
+
+  // Through the tool: the bound is an agent's and any other app's, never his phone's.
+  const lengthFor = async (claims: Record<string, unknown>) =>
+    JSON.stringify(
+      (
+        await rpc(await token(claims), "tools/call", {
+          arguments: {},
+          name: "read_life_conversation",
+        })
+      ).json
+    ).length;
+  expect(await lengthFor({ agent: undefined, phone: true })).toBeGreaterThan(
+    700_000
+  );
+  expect(await lengthFor({ agent: undefined })).toBeLessThan(
+    AGENT_PAGE_CHARS * 1.5
+  );
+  expect(await lengthFor({})).toBeLessThan(AGENT_PAGE_CHARS * 1.5);
 });
 
 it("agent-page-skips-no-entry: a cut among older cards stays above the oldest entry here while more entries wait", () => {

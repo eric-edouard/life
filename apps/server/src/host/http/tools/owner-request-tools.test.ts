@@ -36,7 +36,6 @@ import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
 import { runCommander } from "../../commands/cli-output";
 import { buildMemoryCommand } from "../../commands/memory-command";
-import * as lifeThread from "../../life-thread/life-thread";
 import { CONNECTOR_TOOLS } from "../mcp";
 import { saysOf } from "../mcp-tool";
 
@@ -668,26 +667,4 @@ test("only the paired phone approving the exact edit may send it, once, without 
   expect(
     agentQuestionsNow(new Date()).find((d) => d.id === other.id)?.state
   ).toBe("open");
-});
-
-test("agent-page-was-940k: through the tool, an agent reads a bounded page, and his phone the whole one", async () => {
-  const page = spyOn(lifeThread, "readLifeConversation").mockResolvedValue({
-    deleted: [],
-    earlier: null,
-    items: Array.from({ length: 200 }, (_, i) => ({
-      at: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(),
-      id: i,
-      kind: "entry",
-      words: "A made-up line about the garden fence. ".repeat(60),
-    })),
-  } as unknown as Awaited<ReturnType<typeof lifeThread.readLifeConversation>>);
-  const lengthFor = async (over: Record<string, unknown>) =>
-    (await call("read_life_conversation", {}, over)).content[0]?.text.length;
-  try {
-    expect(await lengthFor(PHONE)).toBeGreaterThan(400_000);
-    expect(await lengthFor(AGENT)).toBeLessThan(100_000);
-    expect(await lengthFor(PLAIN)).toBeLessThan(100_000);
-  } finally {
-    page.mockRestore();
-  }
 });

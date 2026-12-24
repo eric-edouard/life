@@ -48,7 +48,7 @@ export function agentPageOf<
     kept = [newest];
   }
   // Older entries are still unread (`nextEntries`): a cut below the oldest one here would skip them.
-  if (kept.length < past.length && page.nextEntries) {
+  if (kept.length < past.length && page.nextEntries !== undefined) {
     const oldest = page.items.find((i) => i.kind === "entry")?.at ?? "";
     kept = kept.filter((i) => i.at >= oldest);
   }
