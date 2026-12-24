@@ -36,6 +36,7 @@ import {
   openWatchesOf,
 } from "../../host/matters/matter-waits";
 import { CHAT_MARKS } from "../../host/messaging/chat-marks";
+import * as ownerState from "../../host/owner-requests/owner-state";
 import { recordCorrection } from "../../memory/corrections/record-corrections";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
@@ -47,6 +48,7 @@ import { readIsDirect } from "../../memory/matters/matter-direct";
 import { indexFileOf } from "../../memory/matters/matter-index";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
+import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { readPeople } from "../../memory/people/read-people";
 import {
   CORRECTIONS,
@@ -63,6 +65,8 @@ import { RUN_FAILURE } from "../../wire/main-session-wire";
 import { tick } from "../agent-service-cycle";
 import { reconcileAgentService } from "../agent-turns/recover-agent-turns";
 import { setAssignmentWakeConditions } from "../assignments/assignment-writes";
+import { checkPendingOwnerRequests } from "../owner-requests/gate";
+import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import type { RunEnd } from "../runtimes/contract";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
 import {
@@ -354,6 +358,38 @@ describe("a standing ask starts a worker under requests-only", () => {
     await poll(s);
     expect(admittedOf(s)).toEqual([idOf(1)]);
     expect(await nextPowerOf(s)).toBe("full");
+  });
+
+  it("Only what I ask lets a standing request notify at a good moment", async () => {
+    const s = await requestsOnly();
+    setSettings({ preferences: { minInterruptImpact: "asked" } });
+    direct();
+    seed(write(1));
+    await poll(s);
+    const worker = workerOf(s);
+    if (!worker) throw new Error("Missing standing request worker");
+    spyOn(ownerState, "ownerMomentNow").mockResolvedValue({
+      line: "available",
+    });
+    const card = await submitAgentRequest(s.agentService, worker, {
+      ask: "Pick a day",
+      context: "The call needs a date.",
+      deadline: ahead(48 * HOUR),
+      options: [
+        { id: "tue", label: "Tuesday" },
+        { id: "wed", label: "Wednesday" },
+      ],
+      push: "good_moment",
+      question: "Which day suits you?",
+      recommended: "tue",
+      title: "Schedule the call",
+    });
+    await checkPendingOwnerRequests(s.agentService, clock());
+    expect(readSubmittedRequestById(card.id)?.delivered).toMatchObject({
+      rules: ["good moment"],
+      verdict: "deliver",
+    });
+    expect(card.quiet).toBeUndefined();
   });
 
   it("standing-ask-unconfirmed-person: it starts though the matter names only someone Life can't confirm", async () => {
