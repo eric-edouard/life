@@ -10,7 +10,7 @@
       "id": "need", "label": "Agent needs a site", "runs": "computer",
       "summary": "An agent names the sign-in page, which account it needs, and why, and never asks for the password in words.",
       "details": "The agent first uses what it already has: the document may be in the mail. Only an agent working on an assignment can ask, because it alone can use the result. The Ask Life session has to pass the work to such an agent.",
-      "code": ["prompts/ask-sign-in-page.v2.md", "apps/server/src/memory/asks/needs.ts", "prompts/agent-service-brief.v19.md"],
+      "code": ["prompts/ask-sign-in-page.v2.md", "apps/server/src/memory/asks/needs.ts", "prompts/agent-service-brief.v20.md"],
       "see": "agent-work"
     },
     {

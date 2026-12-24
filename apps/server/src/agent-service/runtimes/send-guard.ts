@@ -6,12 +6,11 @@ import { isOtherOpenRouterModel } from "../../core/model-selection";
 // full power). Pure: the rules over one tool call and the facts its row passes (`SendFacts`), and `agentActOf`, what a
 // call does for the action log. Its hook (`send-guard-hook.ts`) runs as the embedded T3's tool hooks before every tool
 // call of every driver whatever its name, so a tool that comes later is guarded as it comes; nothing goes in his own config.
-// Partial on purpose (SECURITY.md): it reads a call's text, so a tab already open on a messaging site, a script that
-// builds its address, `gh api` or `curl` to a service's API, or another program the agent starts get past it.
+// Partial on purpose (SECURITY.md): it reads a call's text, so any other app or site, a tab already open on WhatsApp, a script that
+// builds its address, `curl` to a service's API, or another program the agent starts get past it.
 import { changesOf } from "../../core/session-exchanges";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
 import { briefText } from "../../models/prompt-parts";
-import { NETWORKS } from "../../sources/shared/networks";
 import { AGENT_TOOL_PREFIX, CONNECTOR_TOOL } from "./tool-results";
 
 /** A tool call as the guard reads it (`send-guard-hook.ts` maps T3's call to it): a shell's is `Bash`. */
@@ -31,20 +30,16 @@ export interface SendFacts {
 /** The environment variable that carries `SendFacts` to the guard outside the agent service's process (the hook). */
 export const SEND_FACTS_ENV = "LIFE_SEND_FACTS";
 
-const GUARDED = NETWORKS.map((n) => n.guard);
-/** The message pages and the apps an agent never opens or drives: each network's own (`NETWORKS`), then the rest. */
-export const MESSAGING_SITES = new RegExp(
-  `\\b(${[
-    ...GUARDED.flatMap((g): readonly string[] => g.sites),
-    "mail.google.com",
-  ]
-    .map((site) => site.replaceAll(".", "\\."))
-    .join("|")})`,
-  "i"
-);
-export const MESSAGING_APPS = new RegExp(
-  `\\b(${[...GUARDED.flatMap((g): readonly string[] => g.apps), "Messages", "Mail", "Beeper", "Signal"].join("|")})\\b`
-);
+/** WhatsApp's pages, never opened, and the two apps never driven (his word of 24 Dec 2026: "cut it back"). */
+export const MESSAGING_SITES = /\b(web\.whatsapp\.com|wa\.me)/i;
+/**
+ * A tool that opens a page, and the words by which a shell command does. Anywhere in the command, so a quoted path or a
+ * `bash -lc` wrapper counts; a search for the address alone passes.
+ */
+const PAGE_TOOL = /browser|chrome|playwri|navigate|fetch|computer.?use/i;
+const PAGE_COMMAND =
+  /\b(open|start|explorer|osascript|safaridriver|playwriter|agent-browser|agent-desktop)\b/i;
+export const MESSAGING_APPS = /\b(Messages|WhatsApp)\b/;
 const COMPUTER_USE = /computer.?use/i;
 const AGENT_DESKTOP = /\bagent-desktop\b/;
 const SEND_TOOL = /(^|_)(send|reply|forward)(_|$)/i;
@@ -74,7 +69,6 @@ const LIFE_OWNER_WRITE = new RegExp(
     )
     .join("|")})\\b`
 );
-const GH_POST = /\bgh\s+(issue\s+(comment|create)|pr\s+(comment|review))\b/;
 
 /**
  * A tool name shortened to fit or to tell twins apart: what is left, then `_` and a hash, 12 hex from Codex
@@ -105,6 +99,12 @@ const textOf = (c: GuardedCall) => {
     ? input.command
     : JSON.stringify(c.tool_input ?? {});
 };
+
+/** Whether the call opens a page. */
+const isPageOpen = (c: GuardedCall, text: string) =>
+  c.tool_name === "Bash"
+    ? PAGE_COMMAND.test(text)
+    : PAGE_TOOL.test(c.tool_name);
 
 /** The addresses in `text` that are not his. */
 const othersIn = (text: string, own: string[]) =>
@@ -332,19 +332,19 @@ const SEND_RULES: {
       T3_OWN_TOOL.test(c.tool_name) ? t3RefusalOf(c, f) : undefined,
   },
   {
-    name: "a messaging site",
-    why: (_c, text) =>
-      MESSAGING_SITES.test(text)
-        ? `Agents don't open a messaging site. ${CARD}`
+    name: "WhatsApp on the web",
+    why: (c, text) =>
+      MESSAGING_SITES.test(text) && isPageOpen(c, text)
+        ? `Agents don't open WhatsApp on the web. ${CARD}`
         : undefined,
   },
   {
-    name: "a messaging app driven",
+    name: "Messages or WhatsApp driven",
     why: (c, text) =>
       (COMPUTER_USE.test(c.tool_name) ||
         (c.tool_name === "Bash" && AGENT_DESKTOP.test(text))) &&
       MESSAGING_APPS.test(text)
-        ? `Agents don't drive a messaging app. ${CARD}`
+        ? `Agents don't drive Messages or WhatsApp. ${CARD}`
         : undefined,
   },
   {
@@ -414,13 +414,6 @@ const SEND_RULES: {
         : `resend goes only to his own addresses (${f.ownAddresses.join(", ") || "none known"}), named with --to. ${CARD}`;
     },
   },
-  {
-    name: "a GitHub post",
-    why: (c, text) =>
-      c.tool_name === "Bash" && GH_POST.test(text)
-        ? `Agents don't post on GitHub. ${CARD}`
-        : undefined,
-  },
 ];
 
 /** Why the call is refused (the first rule that refuses it), or undefined when it may run. Pure. */
@@ -429,14 +422,14 @@ export function sendRefusalOf(
   f: SendFacts
 ): string | undefined {
   // Windows shell commands are case insensitive. Treat a quoted path to
-  // life.exe or gh.exe like its bare command, including after the call operator.
+  // life.exe like its bare command, including after the call operator.
   const powershell = c.tool_name.toLowerCase() === "powershell";
   const call = powershell ? { ...c, tool_name: "Bash" } : c;
   const raw = textOf(call);
   const text = powershell
     ? raw
         .toLowerCase()
-        .replaceAll(/\b(life|gh|gog|resend)(?:\.exe)?["']?(?=\s)/g, "$1")
+        .replaceAll(/\b(life|gog|resend)(?:\.exe)?["']?(?=\s)/g, "$1")
     : raw;
   for (const rule of SEND_RULES) {
     const why =

@@ -2647,7 +2647,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 
 | Prompt | Version | Used when |
 |---|---|---|
-| [agent-service-brief](#agent-service-brief) | v19 | Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
+| [agent-service-brief](#agent-service-brief) | v20 | Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
 | [answer-first](#answer-first) | v3 | Answer and evidence guidance in the main session’s `answerFirst` fill (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [connector-instructions](#connector-instructions) | v4 | Every client of the connector, at its start: the rules every tool shares, said once (`createMcp`, `host/http/mcp.ts`). |
 | [event-message](#event-message) | v2 | A client lists the connector's events: the `message.received` event's description (`eventTypes`, `events/events.ts`). |
@@ -2671,9 +2671,9 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 
 | | |
 |---|---|
-| File | [prompts/agent-service-brief.v19.md](../prompts/agent-service-brief.v19.md), v19 |
+| File | [prompts/agent-service-brief.v20.md](../prompts/agent-service-brief.v20.md), v20 |
 | Used when | Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 22/22 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs), one full run on 23 Dec 2026. Prompt text unchanged; re-run because agent-packet.ts changed. Two case questions were clarified first, checks unchanged: worker-subject-on-short-turn now says the JSON only carries the free-form opening, and worker-missing-quote that no tool runs. (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 22/22 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs), one full run on 24 Dec 2026; v20 narrows the send-guard sentence. (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Parts on: own Life or a second one (`ownLife`, `otherLife`), `workerSubject` for workers. Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`. Before it, the agent's own brief. |
@@ -2695,7 +2695,7 @@ If {{owner}} declines a sign-in, take no other route to it for this task (other 
 ## The one gate
 When {{owner}} writes in your session, answer there. Otherwise anything needing {{owner}}'s answer goes on a card (`submit_request_for_owner`, one request each), never a question left in the chat. Anything outward in {{owner}}'s name (a send, post, payment, booking, acceptance, change or deletion) needs {{owner}}'s yes to that exact action on its card; a yes in chat is not enough. Never send yourself: Life sends the card's exact draft on approval. Recipient: {{recipientRule}}. Life's voice: {{lifeVoice}}
 What only {{owner}} can do (a call, a visit, a signature) is still yours to prepare: find who, the number or link, why now and what to say, then ask one card {{owner}} can act on, with a `call` need for a phone call when the tool offers it. A reply sent or dropped doesn't end the thing that was asked.
-<!-- part:ownLife -->The send guard blocks messaging apps, sites and writes through {{owner}}'s personal Life connector: use your registered agent tools, and if they are missing, report that and stop. Reaching {{owner}} by mail follows {{owner}}'s rules.
+<!-- part:ownLife -->The send guard blocks driving Messages or WhatsApp, and writes through {{owner}}'s personal Life connector: use your registered agent tools, and if they are missing, report that and stop. Reaching {{owner}} by mail follows {{owner}}'s rules.
 <!-- /part -->
 ## What survives
 Sessions are disposable. Keep the outcome, evidence and what remains in the Matter's notes (`replace_matter_work_notes`; direct tasks have none). A handoff, a submitted card, a delivered card, an answer and a completed act are different facts.
@@ -3065,7 +3065,7 @@ That line is all you write to {{owner}}. End once it is settled.
 |---|---|
 | File | [prompts/send-guard-t3-refusal.v2.md](../prompts/send-guard-t3-refusal.v2.md), v2 |
 | Used when | When the send guard refuses a non-task call on Life's embedded `t3-code` MCP server (`t3RefusalOf`, `agent-service/runtimes/send-guard.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage send-guard-t3-refusal: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage send-guard-t3-refusal: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs), one full run on 24 Dec 2026; re-run because send-guard.ts changed. (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/runtimes/send-guard.ts](../apps/server/src/agent-service/runtimes/send-guard.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
