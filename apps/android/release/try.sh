@@ -30,15 +30,19 @@ fail() {
   screen >&2
   exit 1
 }
+tap_once() { # <words on a button>: taps if present now, else returns 1
+  local at left top right bottom x y
+  at=$(screen | grep -oE "text=\"$1\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" | grep -oE '[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+' | tr ',][' '   ' || true)
+  [ -n "$at" ] || return 1
+  read -r left top right bottom <<< "$at"
+  x=$(((left + right) / 2))
+  y=$(((top + bottom) / 2))
+  echo "Tapping \"$1\" at $x $y"
+  adb shell input tap "$x" "$y"
+}
 tap() { # <words on a button>
-  local at
   for _ in $(seq 30); do
-    at=$(screen | grep -oE "text=\"$1\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" | grep -oE '[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+' | tr ',][' '   ' || true)
-    if [ -n "$at" ]; then
-      read -r left top right bottom <<< "$at"
-      adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
-      return
-    fi
+    tap_once "$1" && return
     sleep 2
   done
   fail "No \"$1\" on screen"
@@ -58,7 +62,7 @@ is_gone() {
 
 [ -n "$pid" ] || fail "The app did not start"
 tap "Pair this phone"
-again=0
+taps=0
 dialed=
 for _ in $(seq 45); do
   adb logcat -d > "$log"
@@ -68,10 +72,14 @@ for _ in $(seq 45); do
     dialed=yes
     break
   fi
-  # iroh sometimes never ends its first bind on this emulator. The next one must: a missing keep rule breaks them all.
-  if [ "$(grep -c "MacLink *: not bound in" "$log")" -gt "$again" ] && [ "$again" -lt 2 ]; then
-    again=$((again + 1))
-    tap "Try again"
+  # iroh sometimes never ends its first bind on this emulator. Tap again while the error screen stays (bounded), so a
+  # lost tap cannot strand the check; a missing keep rule or permanent hang still fails it.
+  failed_binds=$(grep -c "MacLink *: not bound in" "$log" || true)
+  binds=$(grep -c "MacLink *: binding" "$log" || true)
+  if [ "$failed_binds" -gt 0 ] && [ "$failed_binds" -le 2 ] && [ "$binds" -le "$failed_binds" ] && [ "$taps" -lt 6 ]; then
+    if tap_once "Try again"; then
+      taps=$((taps + 1))
+    fi
   fi
   sleep 2
 done

@@ -194,22 +194,7 @@ class MacLink(
         endpoint?.let { held -> if (boundRelay == relay && !held.isCancelled) return held }
         drop()
         boundRelay = relay
-        return scope.async {
-            val me = coroutineContext[Job]
-            try {
-                bind(relay)
-            } catch (e: Throwable) {
-                // `isCancelled` stays false on a failed `Deferred`: clear it before waiters wake and retry.
-                synchronized(this@MacLink) {
-                    if (endpoint === me) {
-                        dials.clear()
-                        boundRelay = null
-                        endpoint = null
-                    }
-                }
-                throw e
-            }
-        }.also { endpoint = it }
+        return scope.async { bind(relay) }.also { endpoint = it }
     }
 
     private suspend fun bind(url: String): Endpoint {
