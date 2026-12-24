@@ -22,14 +22,12 @@ public struct ConnectAppStage: Hashable, Sendable {
     }
 
     public let state: State
-    private let isOutOfReach: Bool
 
     /// How long a code works (`PAIRING_MS`, `host/http/oauth.ts`).
     public static let codeSeconds: TimeInterval = 5 * 60
 
     /// - Parameter codeEnds: when the code this phone asked for runs out; nil when it asked for none.
-    public init(view: SettingsView, codeEnds: Date?, now: Date, isOutOfReach: Bool) {
-        self.isOutOfReach = isOutOfReach
+    public init(view: SettingsView, codeEnds: Date?, now: Date) {
         guard let codeEnds else {
             state = view.connectorAddress == nil ? .noAddress : .start
             return
@@ -77,8 +75,8 @@ public struct ConnectAppStage: Hashable, Sendable {
             "Apps like Claude and ChatGPT can use your memory. First Life needs a web address, so they can find it."
         case .start: "Apps like Claude and ChatGPT can then read your memory."
         case .code: "Add Life as a connector with this address. Then type the code."
-        // Without an answer from his computer, whether something connected is not known.
-        case .ranOut: isOutOfReach ? "Codes work for 5 minutes." : "Nothing was connected. Codes work for 5 minutes."
+        // Never that nothing was connected: another device's code may have been used meanwhile.
+        case .ranOut: "Codes work for 5 minutes."
         case .replaced: "Only the newest one works."
         case .wrongTries: "This code no longer works. Get a new one."
         case .connected: "It can read your memory. Revoke it here at any time."

@@ -26,12 +26,12 @@ private func app(_ client: String = "c1", usedAt: Date?) -> String {
 }
 
 private func state(_ view: SettingsView, after seconds: TimeInterval = 60) -> ConnectAppStage.State {
-    ConnectAppStage(view: view, codeEnds: ends, now: made.addingTimeInterval(seconds), isOutOfReach: false).state
+    ConnectAppStage(view: view, codeEnds: ends, now: made.addingTimeInterval(seconds)).state
 }
 
 @Test func connectingAnAppStartsWithAnAddress() throws {
     func start(_ view: SettingsView) -> ConnectAppStage {
-        ConnectAppStage(view: view, codeEnds: nil, now: made, isOutOfReach: false)
+        ConnectAppStage(view: view, codeEnds: nil, now: made)
     }
     #expect(start(try read(address: false)).state == .noAddress)
     #expect(start(try read()).state == .start)
@@ -65,11 +65,10 @@ private func state(_ view: SettingsView, after seconds: TimeInterval = 60) -> Co
     #expect(state(try read(open: ends.addingTimeInterval(-30))) == .code)
     #expect(state(try read(locked: ends.addingTimeInterval(-30))) == .code)
     #expect(state(try read(locked: ends)) == .wrongTries)
-    func over(isOutOfReach: Bool) throws -> String {
-        ConnectAppStage(view: try read(), codeEnds: ends, now: ends, isOutOfReach: isOutOfReach).lead
-    }
-    #expect(try over(isOutOfReach: false).contains("Nothing was connected"))
-    #expect(try !over(isOutOfReach: true).contains("Nothing was connected"))
+    // Another device's newer code was used: this one ran out, and something was connected.
+    let other = try read(used: newer)
+    #expect(state(other, after: 400) == .ranOut)
+    #expect(ConnectAppStage(view: other, codeEnds: ends, now: ends).lead == "Codes work for 5 minutes.")
 }
 
 @Test func onePasswordStandsWhereTheComputerSays() {

@@ -53,7 +53,7 @@ struct ConnectAppFlow: View {
 
     private var stage: ConnectAppStage? {
         settings.value.map {
-            ConnectAppStage(view: $0, codeEnds: code?.expiresAt, now: now, isOutOfReach: life.isOutOfReach)
+            ConnectAppStage(view: $0, codeEnds: code?.expiresAt, now: now)
         }
     }
 
@@ -188,8 +188,7 @@ struct ConnectAppLook: View {
             ScrollView {
                 ConnectAppLook(
                     stage: ConnectAppStage(
-                        view: view, codeEnds: ends.map(Self.now.addingTimeInterval), now: Self.now,
-                        isOutOfReach: false),
+                        view: view, codeEnds: ends.map(Self.now.addingTimeInterval), now: Self.now),
                     address: view.connectorAddress, code: nil, now: { Self.now }
                 ) { /* made up */  }
                 .padding(Metrics.gutter)

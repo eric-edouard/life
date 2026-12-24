@@ -2,14 +2,15 @@
 
 Every real setting, and where the prototype keeps it.
 
-**84 settings. 8 more are removed on purpose, with the owner’s yes of 22 Dec 2026.** Before that removal, 336 values made with the prototype’s own controls passed Life’s validators.
+**83 settings. 8 more were removed on purpose, with the owner’s yes of 22 Dec 2026.** Dictation’s engine choice went on 23 Dec (#5208). Before that, 336 values made with the prototype’s own controls passed Life’s validators.
+
+**Where** is the prototype’s. The lower pages of 23 Dec (`docs/design/2026-12-23-settings-depth/`) moved many “More” rows onto their area’s own page; `apps/ios` holds the current place.
 
 Taps start on the first screen of Settings. A range means the main choice first, then its deepest part.
 
 | Key | Where | Taps | How it is edited |
 | --- | --- | --- | --- |
 | `phone.notificationWording` | Interruptions > More > Notification wording | 3 | Title and text of each kind, with Life’s usual text one tap away |
-| `phone.dictation` | Pendant > Speech to text > Dictation | 3 | Pick one: On your phone, On your computer, Cloud |
 | `reporting.diagnostics` | Privacy > Life’s developer | 2 | On or off |
 | `reporting.analytics` | Privacy > Life’s developer | 2 | On or off |
 | `reporting.setup` | Privacy > Life’s developer | 2 | On or off |
@@ -101,6 +102,8 @@ Taps start on the first screen of Settings. A range means the main choice first,
 Life judges these case by case. A number someone changed becomes an instruction first. Deadlines and a guard against floods of to-dos or agent turns stay in code.
 
 `askWithinDays`, `urgentWithinHours`, `cardMaxHoldHours`, `notNowHoldHours`, `ownPromiseWaitHours`, `autoAddDaily`, `wakeSettleSeconds`, `eventWakeGapMinutes`
+
+`phone.dictation`: Life picks the engine itself (#5208).
 
 **Card alerts** is now an exception in words, such as “Everything together at 09:00”.
 
