@@ -271,12 +271,12 @@ function checkChange(c: ChatMarksChange) {
     Boolean
   ).length;
   if (scopes !== 1) {
-    throw new Error(
-      "Not done: name exactly one of chats, person, matter, source or filter."
+    throw notDone(
+      "name exactly one of chats, person, matter, source or filter."
     );
   }
   if ((c.hide || c.unhide) && c.chats?.length !== 1) {
-    throw new Error("Not done: hide and unhide take exactly one chat.");
+    throw notDone("hide and unhide take exactly one chat.");
   }
   const isChatOnly = [
     c.archived,
@@ -290,23 +290,23 @@ function checkChange(c: ChatMarksChange) {
     c.filter &&
     (isChatOnly || c.notify !== undefined || c.hiddenInLife !== undefined)
   ) {
-    throw new Error("Not done: filter takes no other scope or mark.");
+    throw notDone("filter takes no other scope or mark.");
   }
   if (
     c.matter &&
     (isChatOnly || c.notify !== undefined || c.hiddenInLife === undefined)
   ) {
-    throw new Error("Not done: matter takes only hiddenInLife.");
+    throw notDone("matter takes only hiddenInLife.");
   }
   if (c.source && c.hiddenInLife !== undefined) {
-    throw new Error("Not done: source takes only notify.");
+    throw notDone("source takes only notify.");
   }
   if (c.person === "person:me" && c.hiddenInLife === true) {
-    throw new Error("Not done: you cannot hide yourself in Life.");
+    throw notDone("you cannot hide yourself in Life.");
   }
   if (!c.chats && isChatOnly) {
-    throw new Error(
-      "Not done: Marks are per chat; a person or a network takes only notify."
+    throw notDone(
+      "Marks are per chat; a person or a network takes only notify."
     );
   }
 }
@@ -374,8 +374,8 @@ function chatMarksAfter(
       ]),
     ].filter((id) => !out.has(id));
     if (hidden.length > HIDDEN_MAX) {
-      throw new Error(
-        `Not done: a chat hides at most ${HIDDEN_MAX} messages; unhide some first.`
+      throw notDone(
+        `a chat hides at most ${HIDDEN_MAX} messages; unhide some first.`
       );
     }
     next.hidden = hidden.length > 0 ? hidden : undefined;
@@ -572,8 +572,8 @@ function marksAfter(
   }
   const marked = (f: ChatMarksFile): number => Object.keys(f.chats).length;
   if (marked(after) > MARKED_CHATS_MAX && marked(after) > marked(before)) {
-    throw new Error(
-      `Not done: too many chats marked (${MARKED_CHATS_MAX} at most); unmark some first.`
+    throw notDone(
+      `too many chats marked (${MARKED_CHATS_MAX} at most); unmark some first.`
     );
   }
   return after;
