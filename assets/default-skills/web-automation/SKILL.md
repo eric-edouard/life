@@ -100,7 +100,7 @@ Pick the cleanest path for what the task actually needs:
 - **Setup declines & resumed setup:** if the owner says no to installing a browser, adding an extension, or granting a permission, respect it immediately without nagging or trying another browser unasked. If they approve later, re-probe local state first and run only the remaining steps.
 - **No cloud browsers by default:** keep `--browser cloud` and `playwriter cloud` out of the default setup unless the owner explicitly asks for a cloud browser.
 - **Read-only turns:** install nothing, sign in nowhere, and run no browser commands.
-- **Outward acts (Chrome AND Safari), already-open tabs included:** anything outward in the owner's name—sending messages, posting, booking, paying, accepting terms, or submitting commitments—requires explicit owner approval on a card (`submit_request_for_owner`).
+- **Outward acts (Chrome AND Safari), already-open tabs included:** anything outward in the owner's name—sending messages, posting, booking, paying, accepting terms, or submitting commitments—requires explicit owner approval on a card (`submit_request_for_owner`), except mail and messages the owner's own instructions say to send without asking.
 
 ## 4. Installing and Running Playwriter (Clean-Host Safe)
 

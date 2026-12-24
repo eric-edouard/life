@@ -194,7 +194,7 @@ export interface AgentsRead {
 
 const AGENTS = {
   about:
-    "They draft replies and do research. They never send a message without your OK.",
+    "They draft replies and do research. They ask before sending a message, unless you told them to just send.",
   group: 0,
   icon: "agents",
   id: "agents",

@@ -163,8 +163,8 @@ the code calls one that isn't listed there.
 
 Life runs on a computer of yours that stays on: a Mac, or a Windows PC. A model reads your
 life a day at a time, every channel together, so the voice note, the WhatsApp thread and the mail about the same
-dinner end up in one place. Your phone reaches that computer directly, encrypted end to end. Life never sends a
-message on its own: it drafts one, and it goes only when you tap **Send**.
+dinner end up in one place. Your phone reaches that computer directly, encrypted end to end. Life drafts a message, and
+it goes when you tap **Send**, or without a tap only where you told Life to send without asking.
 
 You pay for the AI Life thinks with: your Claude or ChatGPT plan, or OpenRouter. Nothing else.
 
