@@ -25,8 +25,12 @@ import {
   sourceRefOf,
 } from "../corrections/deletions";
 import { isSourceHidden } from "../corrections/hidden-sources";
+import { OWNER } from "../identity/read-truth";
 import { policyHashOf, standingInstructionsFor } from "../matters/instructions";
-import { readOpenMatters } from "../matters/matter-index-reads";
+import {
+  readOpenMatters,
+  readUnmergedMatters,
+} from "../matters/matter-index-reads";
 import type { MatterReading } from "../matters/matter-steps";
 import { sourceOfChannel } from "../matters/matter-subject";
 import type { FreshRead } from "../matters/matter-support";
@@ -97,6 +101,22 @@ const Turn = z.object({
 
 export type OwnerStepAsk = (input: unknown, round: number) => Promise<unknown>;
 
+/**
+ * The raw lines of the matters he ended himself: what someone told him there never comes back as a new one. His own lines
+ * don't count: he says several things in one turn.
+ * shortcut: a message telling him two things is over with the matter of either, judge them apart once that is missed.
+ */
+const linesHeEnded = () =>
+  new Set(
+    readUnmergedMatters().flatMap((m) =>
+      m.closed?.proof === "owner"
+        ? [m.primary, ...m.steps.flatMap((s) => s.refs)].map((r) =>
+            refKeyOf(r.ref)
+          )
+        : []
+    )
+  );
+
 type World = Awaited<ReturnType<typeof readWorld>>;
 const readWorld = async (now: Date) => {
   const people = await readPeople();
@@ -107,6 +127,11 @@ const readWorld = async (now: Date) => {
   });
   const standing = standingInstructionsFor({ step: "observer" }, now);
   const observations = new Map(records.observations.map((o) => [o.id, o]));
+  const ended = linesHeEnded();
+  const isEndedByHim = (o: Observation | undefined) =>
+    o !== undefined &&
+    o.speaker !== OWNER &&
+    ended.has(refKeyOf(sourceRefOf(o.source.channel, o.source.ref)));
   return {
     instructions: standing.block,
     nameOf: people.nameOf,
@@ -114,7 +139,10 @@ const readWorld = async (now: Date) => {
     // The book is raw: a step from a source he hid is looked at once he shows it again.
     ownerSteps: new Map(
       ownerSteps
-        .filter((s) => !isSourceHidden(observations.get(s.id)?.source.channel))
+        .filter((s) => {
+          const o = observations.get(s.id);
+          return !(isSourceHidden(o?.source.channel) || isEndedByHim(o));
+        })
         .map((s) => [s.id, s])
     ),
     policyHash: policyHashOf(standing.lines),

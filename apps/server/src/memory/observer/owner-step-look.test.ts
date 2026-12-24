@@ -1228,3 +1228,51 @@ test("told-step-judged: a told to_do about him reaches the look (cost-bounded to
   expect(second.calls).toHaveLength(0);
   expect(await lone()).toEqual([]);
 });
+
+test.each([
+  ["done", true, []],
+  ["dropped", false, ["The shop insurance is due"]],
+] as const)(
+  "told-step-he-ended: what someone told him never comes back once he ended its matter (%s), covered before: %p",
+  async (ending, isCoveredFirst, askedAfter) => {
+    const id = "matter_0000000000b1";
+    const ref = "msg:whatsapp|m1";
+    const at = `${DAY}T09:15:00.000Z`;
+    seedMatterEvents([
+      {
+        at,
+        goal: "The shop tax is paid",
+        id,
+        primary: { at, quote: "tax", ref },
+        title: "Pay the shop tax",
+      },
+    ]);
+    const told = { about: OWNER, speaker: "person:manager" };
+    const due = { type: "to_do", when: "2031-08-24" } as const;
+    say(1, "The shop tax is due", { ...told, ...due });
+    say(2, "The shop insurance is due", { ...told, ...due });
+    const { ask, calls } = model({
+      "The shop insurance is due": noticed,
+      "The shop tax is due": { matter: "m1", verdict: "covered" },
+    });
+    const wordsAsked = () =>
+      calls.splice(0).flatMap((c) => c.steps.flatMap((s) => s.words));
+    if (isCoveredFirst) {
+      await look(ask);
+    }
+    expect(wordsAsked().includes("The shop tax is due")).toBe(isCoveredFirst);
+    appendMatterEvents([
+      {
+        at: NOW.toISOString(),
+        by: "owner",
+        ending,
+        kind: "closed",
+        matterId: id,
+        refs: [],
+      },
+    ]);
+    await look(ask);
+    expect(wordsAsked()).toEqual([...askedAfter]);
+    expect(readOpenMatters()).toEqual([]);
+  }
+);
