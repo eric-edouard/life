@@ -3940,16 +3940,7 @@
   },
   "apps/server/src/host/owner-requests/owner-request-push.ts": {
     "typescript/no-unnecessary-condition": {
-      "count": 2
-    },
-    "typescript/no-unsafe-argument": {
-      "count": 2
-    },
-    "typescript/no-unsafe-assignment": {
       "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 5
     }
   },
   "apps/server/src/host/owner-requests/owner-state.ts": {
@@ -5225,9 +5216,6 @@
     "typescript/no-unsafe-type-assertion": {
       "count": 7
     },
-    "typescript/strict-boolean-expressions": {
-      "count": 14
-    },
     "typescript/switch-exhaustiveness-check": {
       "count": 1
     }
@@ -5530,12 +5518,6 @@
   "apps/server/src/memory/needs-owner/submit-owner-request.ts": {
     "require-await": {
       "count": 1
-    },
-    "typescript/prefer-nullish-coalescing": {
-      "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 9
     }
   },
   "apps/server/src/memory/needs-owner/submitted-request-summary.ts": {
@@ -5906,11 +5888,8 @@
     "typescript/no-unsafe-member-access": {
       "count": 1
     },
-    "typescript/prefer-nullish-coalescing": {
-      "count": 11
-    },
     "typescript/strict-boolean-expressions": {
-      "count": 22
+      "count": 13
     }
   },
   "apps/server/src/memory/owner-requests/owner-request-send.ts": {

@@ -240,12 +240,13 @@ function loadProblemOf(ask: z.infer<typeof Ask>) {
     ...(ask.plan ?? []).flatMap((p) => [p.text, p.when ?? ""]),
   ].join("\n");
   const internal = INTERNAL.exec(read);
-  return (
-    (internal &&
-      `"${internal[0]}" is Life's inside: he reads no ids and no names of agents or roles; link Life's things as \`[words](life:<ref>)\``) ||
-    (context.length > CONTEXT_CHARS &&
-      `\`context\` holds ${context.length} characters as he reads them (${CONTEXT_CHARS} at most): keep only what he needs to decide`)
-  );
+  if (internal) {
+    return `"${internal[0]}" is Life's inside: he reads no ids and no names of agents or roles; link Life's things as \`[words](life:<ref>)\``;
+  }
+  if (context.length > CONTEXT_CHARS) {
+    return `\`context\` holds ${context.length} characters as he reads them (${CONTEXT_CHARS} at most): keep only what he needs to decide`;
+  }
+  return false;
 }
 
 /** Labels that fit their pill: the recommended one (each, on a multi-select card's rows) at most five words, the others short enough to share a row. */
@@ -260,14 +261,14 @@ function labelLengthProblemOf(ask: OptionsPart) {
   const first = ask.options.find(
     (o) => o.id === (ask.recommended ?? ask.options[0]?.id)
   );
+  if (first !== undefined && isWordy(first)) {
+    return "the recommended option's `label` is at most five words";
+  }
   return (
-    (first &&
-      isWordy(first) &&
-      "the recommended option's `label` is at most five words") ||
-    (ask.options.some(
+    ask.options.some(
       (o) => o !== first && o.label.trim().length > SHARED_ROW_CHARS
     ) &&
-      `an option other than the recommended one is at most ${SHARED_ROW_CHARS} characters: they share the row below it`)
+    `an option other than the recommended one is at most ${SHARED_ROW_CHARS} characters: they share the row below it`
   );
 }
 
@@ -316,38 +317,45 @@ function silenceProblemOf(
   ask: z.infer<typeof Ask>,
   silence: z.infer<typeof Option> | undefined
 ) {
-  return (
-    (ask.onSilence !== null &&
-      !silence &&
-      "`onSilence` must be an option id") ||
-    (silence?.outgoing &&
-      "`onSilence` never takes an `outgoing` option: on silence nothing goes out") ||
-    (silence !== undefined &&
-      ask.reviewFiles !== undefined &&
-      ask.reviewFiles.length > 0 &&
-      ask.reviewFiles.some(
-        (f) =>
-          f.optionId === silence.id ||
-          (f.optionId === undefined && !isNonApprovalReviewOption(silence))
-      ) &&
-      "`onSilence` never takes a proof-bound approval option: on silence nothing approves attached `reviewFiles`")
-  );
+  if (ask.onSilence !== null && !silence) {
+    return "`onSilence` must be an option id";
+  }
+  if (silence?.outgoing === true) {
+    return "`onSilence` never takes an `outgoing` option: on silence nothing goes out";
+  }
+  if (
+    silence !== undefined &&
+    ask.reviewFiles !== undefined &&
+    ask.reviewFiles.length > 0 &&
+    ask.reviewFiles.some(
+      (f) =>
+        f.optionId === silence.id ||
+        (f.optionId === undefined && !isNonApprovalReviewOption(silence))
+    )
+  ) {
+    return "`onSilence` never takes a proof-bound approval option: on silence nothing approves attached `reviewFiles`";
+  }
+  return false;
 }
 
 /** What breaks the rules of an `event` need's times and his calendar; false when nothing does. */
 function eventProblemOf(ask: z.infer<typeof Ask>) {
   const event = eventOf(ask.needs);
-  return (
-    (event &&
-      !(
-        Date.parse(event.end) > Date.parse(event.start) &&
-        Date.parse(event.start) > Date.parse(ask.deadline)
-      ) &&
-      'an `event` starts after the card\'s `deadline` and ends after it starts (fetch("ask/event"))') ||
-    (event &&
-      !isOn("appointmentsCalendar") &&
-      "an `event` card needs his calendar set up: it is off in his settings")
-  );
+  if (!event) {
+    return false;
+  }
+  if (
+    !(
+      Date.parse(event.end) > Date.parse(event.start) &&
+      Date.parse(event.start) > Date.parse(ask.deadline)
+    )
+  ) {
+    return 'an `event` starts after the card\'s `deadline` and ends after it starts (fetch("ask/event"))';
+  }
+  if (!isOn("appointmentsCalendar")) {
+    return "an `event` card needs his calendar set up: it is off in his settings";
+  }
+  return false;
 }
 
 /** How many action marks an option carries (`adds`, `ends`, `looks`, `outgoing`, `runsAdmin`, `showsComputer`, `signsIn`, `takes`, `verifiesOwner`). */
@@ -378,14 +386,19 @@ function verifiesOwnerProblemOf(
   if (marked.length === 0) {
     return false;
   }
-  return (
-    (marked.length > 1 && "at most one `verifiesOwner` option") ||
-    (silence?.verifiesOwner &&
-      "`onSilence` never takes a `verifiesOwner` option: silence never confirms his identity") ||
-    (marked.some((o) => markCountOf(o) > 1) &&
-      "a `verifiesOwner` option has no other mark") ||
-    (ask.draft !== undefined && "a `verifiesOwner` card has no `draft`")
-  );
+  if (marked.length > 1) {
+    return "at most one `verifiesOwner` option";
+  }
+  if (silence?.verifiesOwner === true) {
+    return "`onSilence` never takes a `verifiesOwner` option: silence never confirms his identity";
+  }
+  if (marked.some((o) => markCountOf(o) > 1)) {
+    return "a `verifiesOwner` option has no other mark";
+  }
+  if (ask.draft !== undefined) {
+    return "a `verifiesOwner` card has no `draft`";
+  }
+  return false;
 }
 
 /** What breaks the rules of a `showsComputer` option: it answers nothing, so there is one at most, alone in its mark, never what silence or a send picks, and only while his screen is on. */
@@ -427,18 +440,22 @@ function optionNeedProblemOf(
   const a = mark === "adds" ? "an" : "a";
   const marked = ask.options.filter((o) => o[mark]);
   const needs = ask.needs?.filter((n) => n.kind === need) ?? [];
-  return (
-    (marked.length !== (needs.length > 0 ? 1 : 0) &&
-      `one \`${need}\` need goes with exactly one \`${mark}\` option, and neither without the other (fetch("ask/${need}"))`) ||
-    (needs.length > 1 && `at most one \`${need}\` need`) ||
-    (silence?.[mark] &&
-      `\`onSilence\` never takes ${a} \`${mark}\` option: on silence nothing ${onSilenceNothing}`) ||
-    (marked.some((o) => markCountOf(o) > 1) &&
-      `${a} \`${mark}\` option has no other mark (fetch("ask/${need}"))`) ||
-    (ask.draft !== undefined &&
-      marked.length > 0 &&
-      `${a} \`${mark}\` card has no \`draft\``)
-  );
+  if (marked.length !== (needs.length > 0 ? 1 : 0)) {
+    return `one \`${need}\` need goes with exactly one \`${mark}\` option, and neither without the other (fetch("ask/${need}"))`;
+  }
+  if (needs.length > 1) {
+    return `at most one \`${need}\` need`;
+  }
+  if (silence?.[mark] === true) {
+    return `\`onSilence\` never takes ${a} \`${mark}\` option: on silence nothing ${onSilenceNothing}`;
+  }
+  if (marked.some((o) => markCountOf(o) > 1)) {
+    return `${a} \`${mark}\` option has no other mark (fetch("ask/${need}"))`;
+  }
+  if (ask.draft !== undefined && marked.length > 0) {
+    return `${a} \`${mark}\` card has no \`draft\``;
+  }
+  return false;
 }
 
 /** What asks a sign-in Life can't do on this computer yet; false when nothing does. */
@@ -453,25 +470,43 @@ function lookProblemOf(
   silence?: z.infer<typeof Option>
 ) {
   const looks = ask.options.filter((o) => o.looks);
-  return (
-    ((silence?.looks || silence?.takes) &&
-      "`onSilence` never takes a `looks` or `takes` option: on silence he did nothing and said nothing") ||
-    (ask.options.some((o) => (o.looks || o.takes) && markCountOf(o) > 1) &&
-      'an option that `looks` or `takes` his words has no other mark (fetch("ask/options"))') ||
-    (looks.length > 1 && "at most one option `looks`") ||
-    (ask.options.some((o) => o.takes) &&
-      ask.needs?.some((n) => n.kind === "signin") === true &&
-      'a `signin` card takes no `note`: he never types a password in words (fetch("ask/signin"))') ||
-    (ask.options.some((o) => o.takes) &&
-      adminNeedOf(ask.needs) !== undefined &&
-      'an `admin` card takes no `note`: he never types a password in words (fetch("ask/admin"))') ||
-    (looks.length > 0 &&
-      ask.doneSeenBy !== "payment" &&
-      ask.doneSeenBy !== "access" &&
-      'a `looks` option needs `doneSeenBy: "payment"` (fetch("ask/payment")) or `"access"` (fetch("ask/access"))') ||
-    accessProblemOf(ask, looks.length) ||
-    paymentProblemOf(ask)
-  );
+  if (silence?.looks === true || silence?.takes !== undefined) {
+    return "`onSilence` never takes a `looks` or `takes` option: on silence he did nothing and said nothing";
+  }
+  if (
+    ask.options.some(
+      (o) => (o.looks === true || o.takes !== undefined) && markCountOf(o) > 1
+    )
+  ) {
+    return 'an option that `looks` or `takes` his words has no other mark (fetch("ask/options"))';
+  }
+  if (looks.length > 1) {
+    return "at most one option `looks`";
+  }
+  if (
+    ask.options.some((o) => o.takes) &&
+    ask.needs?.some((n) => n.kind === "signin") === true
+  ) {
+    return 'a `signin` card takes no `note`: he never types a password in words (fetch("ask/signin"))';
+  }
+  if (
+    ask.options.some((o) => o.takes) &&
+    adminNeedOf(ask.needs) !== undefined
+  ) {
+    return 'an `admin` card takes no `note`: he never types a password in words (fetch("ask/admin"))';
+  }
+  if (
+    looks.length > 0 &&
+    ask.doneSeenBy !== "payment" &&
+    ask.doneSeenBy !== "access"
+  ) {
+    return 'a `looks` option needs `doneSeenBy: "payment"` (fetch("ask/payment")) or `"access"` (fetch("ask/access"))';
+  }
+  const accessProblem = accessProblemOf(ask, looks.length);
+  if (accessProblem !== false) {
+    return accessProblem;
+  }
+  return paymentProblemOf(ask);
 }
 
 /** What breaks a payment card's rules (`doneSeenBy: "payment"`, `fetch("ask/payment")`); false when nothing does. */
@@ -481,23 +516,40 @@ function paymentProblemOf(ask: z.infer<typeof Ask>) {
     ask.needs?.some(
       (n) => n.kind === "amount" || n.kind === "account" || n.kind === "qr"
     ) === true;
-  return (
-    (ask.doneSeenBy === "payment" &&
-      ask.needs?.filter((n) => n.kind === "amount").length !== 1 &&
-      '`doneSeenBy: "payment"` needs one `amount` need (fetch("ask/payment"))') ||
-    (ask.needs?.some(
-      (n) => n.kind === "account" && n.holderLocalScript && !n.holder
-    ) &&
-      'an `account`\'s `holderLocalScript` goes with its `holder`, the name his card shows (fetch("ask/account"))') ||
-    (ask.needs?.some((n) => n.kind === "qr" && !n.ref) &&
-      'every `qr` need must cite its source message or file in `ref` (fetch("ask/qr"))') ||
-    (isPayment &&
-      ask.needs?.some((n) => n.kind === "text" && isBankTextNeed(n)) &&
-      'bank or account details go in an `account` need, never `text` (fetch("ask/account"))') ||
-    (ask.doneSeenBy === "payment" &&
-      payeeNamesOf(ask.needs).length === 0 &&
-      '`doneSeenBy: "payment"` needs the payee\'s name as the bank shows it: the `account`\'s `holder` or the `link`\'s `vendor` (fetch("ask/payment"))')
-  );
+  if (
+    ask.doneSeenBy === "payment" &&
+    ask.needs?.filter((n) => n.kind === "amount").length !== 1
+  ) {
+    return '`doneSeenBy: "payment"` needs one `amount` need (fetch("ask/payment"))';
+  }
+  if (
+    ask.needs?.some(
+      (n) =>
+        n.kind === "account" &&
+        n.holderLocalScript !== undefined &&
+        n.holderLocalScript !== "" &&
+        (n.holder === undefined || n.holder === "")
+    ) === true
+  ) {
+    return 'an `account`\'s `holderLocalScript` goes with its `holder`, the name his card shows (fetch("ask/account"))';
+  }
+  if (
+    ask.needs?.some(
+      (n) => n.kind === "qr" && (n.ref === undefined || n.ref === "")
+    ) === true
+  ) {
+    return 'every `qr` need must cite its source message or file in `ref` (fetch("ask/qr"))';
+  }
+  if (
+    isPayment &&
+    ask.needs?.some((n) => n.kind === "text" && isBankTextNeed(n)) === true
+  ) {
+    return 'bank or account details go in an `account` need, never `text` (fetch("ask/account"))';
+  }
+  if (ask.doneSeenBy === "payment" && payeeNamesOf(ask.needs).length === 0) {
+    return '`doneSeenBy: "payment"` needs the payee\'s name as the bank shows it: the `account`\'s `holder` or the `link`\'s `vendor` (fetch("ask/payment"))';
+  }
+  return false;
 }
 
 /** What breaks an access card's rules (`doneSeenBy: "access"`, `fetch("ask/access")`); false when nothing does. */

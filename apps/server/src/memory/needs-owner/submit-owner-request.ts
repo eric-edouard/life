@@ -211,14 +211,21 @@ export function submitOwnerRequest(
   isAlreadyAsked?: true;
   waits?: { on: string; until: string; why: string };
 }> {
-  if (request.withdraw) {
+  if (isPresent(request.withdraw)) {
     return Promise.try(() => withdrawRequestForOwner(asker, request, now));
   }
-  return request.keep
+  return isPresent(request.keep)
     ? // Its read and its line in one turn, like every write on a card.
       inOwnerRequestsTurn(() => keepDraft(asker, request, now))
     : submitRequestForOwner(asker, request, now, readChat, held);
 }
+
+const isPresent = (value: unknown): boolean =>
+  value !== undefined &&
+  value !== null &&
+  value !== false &&
+  value !== "" &&
+  value !== 0;
 
 export interface AgentChecks {
   instructions?: string[];
@@ -280,7 +287,7 @@ async function resolveAskDraft(
   const { styleDigest: _styleDigest, ...asked } = ask.draft ?? { to: "" };
   const draft = ask.draft && (await readChat(asked, now, undefined, onSeen));
   const outgoingProblem = outgoingProblemOf(ask.options, draft);
-  if (outgoingProblem) {
+  if (outgoingProblem !== false) {
     throw notDone(`${outgoingProblem}.`);
   }
   return draft;
@@ -291,11 +298,15 @@ const askedDraftRefusalOf = (
   draft: z.infer<typeof Ask>["draft"],
   typed: true | undefined,
   seenUpTo: Cursor | undefined
-) =>
-  draftPartsRefusalOf(draft, typed) ||
-  (typed && draft && isNewMessageDraft(draft) && !seenUpTo
+) => {
+  const parts = draftPartsRefusalOf(draft, typed);
+  if (parts !== undefined && parts !== "") {
+    return parts;
+  }
+  return typed && draft && isNewMessageDraft(draft) && !seenUpTo
     ? "Not asked: no `seenUpTo`: a new message names the newest one his phone showed."
-    : undefined);
+    : undefined;
+};
 
 /**
  * A card's ask, checked whole: every problem found goes back in one refusal (its shape's, the rules beyond it, a blank
@@ -326,7 +337,7 @@ function parseAsk(
   const parsed = Ask.safeParse(request);
   if (parsed.success) {
     const refusal = askedDraftRefusalOf(parsed.data.draft, typed, seenUpTo);
-    if (refusal) {
+    if (refusal !== undefined && refusal !== "") {
       throw new Error(refusal);
     }
   }
@@ -372,7 +383,7 @@ const warnIfRecentOwnerMail = (
     asker === OWNER_ASKER ||
     asker === LIFE_ASKER ||
     typed ||
-    isRecentMailAcknowledged ||
+    isRecentMailAcknowledged === true ||
     !ask.draft
   ) {
     return;
@@ -522,7 +533,7 @@ async function submitRequestForOwner(
     );
   }
   const endsProblem = endsProblemOf(ask, matter);
-  if (endsProblem) {
+  if (endsProblem !== false) {
     throw notDone(`${endsProblem}.`);
   }
   // An `ends` card on a matter's id rides on its newest open step (`endsProblemOf` checked one is there): its newest
@@ -614,7 +625,9 @@ async function submitRequestForOwner(
       !hisAsk && revised && isSameDraftTarget(revised, { draft })
         ? latestCursorOf([
             sinceOf(revised),
-            ...(since && ask.changed?.includes("message") ? [since] : []),
+            ...(since && ask.changed?.includes("message") === true
+              ? [since]
+              : []),
           ])
         : since;
     refuseChangedSince(seen, [
@@ -633,12 +646,12 @@ async function submitRequestForOwner(
           sourceVersions,
           ...(matter ? { matter: matter.id } : {}),
           ...(instructions.length > 0 ? { instructions } : {}),
-          ...(contests ? { contests } : {}),
+          ...(contests !== undefined && contests !== "" ? { contests } : {}),
           ...(draft ? { draft } : {}),
           ...(reviewFiles !== undefined && reviewFiles.length > 0
             ? { reviewFiles }
             : {}),
-          ...(subject ? { subject } : {}),
+          ...(subject !== undefined && subject !== "" ? { subject } : {}),
           ...(typed ? { origin: "typed" as const } : {}),
           ...(seenUpTo ? { seenUpTo } : {}),
           ...(effectiveSince ? { since: effectiveSince } : {}),

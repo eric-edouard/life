@@ -194,7 +194,7 @@ test("a proof-bound draft stays open for inspection on sendNow and refuses via a
       },
       undefined,
       readChat,
-      { resolveReviewFiles: async () => [proof], silent: true }
+      { resolveReviewFiles: () => Promise.resolve([proof]), silent: true }
     );
     const res = await sendCardOnHisAsk(asked, call, peopleOf());
     expect(res.answered).toBe(false);
