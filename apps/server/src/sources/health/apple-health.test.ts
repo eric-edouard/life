@@ -25,7 +25,7 @@ const sleep = (
   stage: Extract<Measurement, { kind: "sleep" }>["stage"] = "asleep"
 ) => ({ endAt, id, kind: "sleep" as const, stage, startAt });
 
-test("sleep unions overlapping devices, keeps stages and awake time, and separates a nap at an hour's gap", () => {
+test("sleep unions overlapping devices, marks conflicting or unspecified stages unstaged, keeps awake time, and separates a nap at an hour's gap", () => {
   const segments = [
     sleep("bed", "2024-02-01T19:00:00Z", "2024-02-02T04:00:00Z", "in_bed"),
     sleep("watch", "2024-02-01T20:00:00Z", "2024-02-02T03:00:00Z"),
@@ -40,7 +40,7 @@ test("sleep unions overlapping devices, keeps stages and awake time, and separat
     [
       "2024-02-01T20:00:00.000Z",
       "2024-02-02T03:05:00.000Z",
-      "slept 6 h 40 min (deep 1 h, REM 30 min, core 5 h 40 min), awake 25 min",
+      "slept 6 h 40 min (deep 30 min, core 4 h 40 min, unstaged 1 h 30 min), awake 25 min",
     ],
     ["2024-02-02T05:00:00.000Z", "2024-02-02T05:25:00.000Z", "slept 25 min"],
   ]);
@@ -234,4 +234,63 @@ test("overlapping awake samples exclude only shared sleeping minutes", () => {
   expect(nightsOf([hour, { ...hour, id: "awake", stage: "awake" }])).toEqual(
     []
   );
+});
+
+test("conflicting stages preserve union without stage priority, while agreeing overlaps keep their stage", () => {
+  // Full conflict between two specific stages omits the breakdown instead of picking a winner.
+  expect(
+    nightsOf([
+      sleep("d", "2024-02-01T22:00:00Z", "2024-02-01T23:00:00Z", "deep"),
+      sleep("r", "2024-02-01T22:00:00Z", "2024-02-01T23:00:00Z", "rem"),
+    ])[0]?.text
+  ).toBe("slept 1 h");
+
+  // Overlapping agreeing devices union cleanly; partial conflict becomes unstaged.
+  expect(
+    nightsOf([
+      sleep("d1", "2024-02-01T22:00:00Z", "2024-02-01T22:40:00Z", "deep"),
+      sleep("d2", "2024-02-01T22:20:00Z", "2024-02-01T23:00:00Z", "deep"),
+      sleep("c1", "2024-02-01T22:45:00Z", "2024-02-02T00:00:00Z", "core"),
+      sleep("r1", "2024-02-02T00:00:00Z", "2024-02-02T00:30:00Z", "rem"),
+    ])[0]?.text
+  ).toBe(
+    "slept 2 h 30 min (deep 45 min, REM 30 min, core 1 h, unstaged 15 min)"
+  );
+});
+
+test("awake is clamped to the actual sleep window across pre-wake, post-wake, and edge overlaps", () => {
+  // Pre-sleep and post-sleep awake intervals outside the sleep window are omitted.
+  expect(
+    nightsOf([
+      sleep("pre", "2024-02-01T21:30:00Z", "2024-02-01T22:00:00Z", "awake"),
+      sleep("s1", "2024-02-01T22:00:00Z", "2024-02-02T01:00:00Z", "core"),
+      sleep("mid", "2024-02-02T01:00:00Z", "2024-02-02T01:20:00Z", "awake"),
+      sleep("s2", "2024-02-02T01:20:00Z", "2024-02-02T05:00:00Z", "core"),
+      sleep("post", "2024-02-02T05:00:00Z", "2024-02-02T05:30:00Z", "awake"),
+    ]).map((e) => [e.at, e.until, e.text])
+  ).toEqual([
+    [
+      "2024-02-01T22:00:00.000Z",
+      "2024-02-02T05:00:00.000Z",
+      "slept 6 h 40 min (core 6 h 40 min), awake 20 min",
+    ],
+  ]);
+
+  // Pre-wake and post-wake overlapping the edges of a broad asleep sample trim the sleep window
+  // instead of reporting edge wakes as mid-sleep awake time.
+  expect(
+    nightsOf([
+      sleep("broad", "2024-02-01T22:00:00Z", "2024-02-02T05:00:00Z"),
+      sleep("pre", "2024-02-01T21:45:00Z", "2024-02-01T22:15:00Z", "awake"),
+      sleep("mid1", "2024-02-02T01:00:00Z", "2024-02-02T01:15:00Z", "awake"),
+      sleep("mid2", "2024-02-02T01:10:00Z", "2024-02-02T01:25:00Z", "awake"),
+      sleep("post", "2024-02-02T04:40:00Z", "2024-02-02T05:10:00Z", "awake"),
+    ]).map((e) => [e.at, e.until, e.text])
+  ).toEqual([
+    [
+      "2024-02-01T22:15:00.000Z",
+      "2024-02-02T04:40:00.000Z",
+      "slept 6 h, awake 25 min",
+    ],
+  ]);
 });

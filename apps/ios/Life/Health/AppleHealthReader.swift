@@ -8,13 +8,29 @@ import UIKit
 final class AppleHealthReader {
     private let store = HKHealthStore()
     private var task: Task<Void, Never>?
-    private var isSyncing = false
-    private var lastStarted: ContinuousClock.Instant?
-    private var lastSleepCheck: ContinuousClock.Instant?
+    @ObservationIgnored private lazy var coordinator = AppleHealthSync(
+        isProtectedDataAvailable: { await MainActor.run { UIApplication.shared.isProtectedDataAvailable } },
+        hasAsked: { try await Self.hasAsked() },
+        read: { [weak self] kind, from in
+            guard let self else { return [] }
+            return try await self.readMeasurements(kind: kind, from: from)
+        },
+        syncedThrough: { kind in
+            UserDefaults.standard.object(forKey: Self.cursorKey(for: kind)) as? Date
+        },
+        setSyncedThrough: { kind, date in
+            UserDefaults.standard.set(date, forKey: Self.cursorKey(for: kind))
+        },
+        report: { _ = report($0) }
+    )
 
     private static let types: [(AppleHealthMeasurement.Kind, HKSampleType)] = [
         (.sleep, HKCategoryType(.sleepAnalysis)), (.workout, HKWorkoutType.workoutType()),
     ]
+
+    nonisolated private static func cursorKey(for kind: AppleHealthMeasurement.Kind) -> String {
+        "apple-health.syncedThrough.\(kind.rawValue)"
+    }
 
     static var isAvailable: Bool {
         HKHealthStore.isHealthDataAvailable()
@@ -45,51 +61,22 @@ final class AppleHealthReader {
 
     /// Recheck recent sleep after unlock or foreground without resending the full weekly overlap.
     func refreshSleep(_ client: ServerClient?) async {
-        guard task != nil else { return }
-        await sync(client, recentSleepOnly: lastStarted != nil)
+        guard task != nil, Self.isAvailable, let client else { return }
+        await coordinator.refreshSleep { try await client.addAppleHealth($0) }
     }
 
     /// ponytail: deletions and arrivals over seven days late stay unsent; upgrade to anchored queries and tombstones.
     /// Sends what Health has past each kind's acknowledged end to `client`; nothing when not paired (nil).
     func sync(_ client: ServerClient?, recentSleepOnly: Bool = false) async {
-        let previous = recentSleepOnly ? lastSleepCheck : lastStarted
-        guard Self.isAvailable, UIApplication.shared.isProtectedDataAvailable,
-            let client, !isSyncing,
-            previous.map({ $0.duration(to: .now) >= .seconds(recentSleepOnly ? 300 : 3600) }) ?? true
-        else { return }
-        isSyncing = true
-        defer { isSyncing = false }
-        do {
-            guard try await Self.hasAsked() else { return }
-            if !recentSleepOnly { lastStarted = .now }
-            lastSleepCheck = .now
-            for (kind, type) in Self.types where !recentSleepOnly || kind == .sleep {
-                do {
-                    try Task.checkCancellation()
-                    let key = "apple-health.syncedThrough.\(kind.rawValue)"
-                    let syncedThrough = UserDefaults.standard.object(forKey: key) as? Date
-                    let from =
-                        recentSleepOnly
-                        ? Date().addingTimeInterval(-86_400)
-                        : AppleHealthMeasurement.queryStartOf(syncedThrough: syncedThrough)
-                    let measurements = try await readMeasurements(type: type, from: from)
-                    for chunk in AppleHealthMeasurement.chunksOf(measurements) {
-                        try Task.checkCancellation()
-                        try await client.addAppleHealth(chunk)
-                        if !recentSleepOnly, let end = chunk.last?.endAt {
-                            UserDefaults.standard.set(max(syncedThrough ?? end, end), forKey: key)
-                        }
-                    }
-                } catch {
-                    if error is CancellationError { return }
-                    _ = report(error)
-                }
-            }
-        } catch { _ = report(error) }
+        guard Self.isAvailable, let client else { return }
+        await coordinator.sync(recentSleepOnly: recentSleepOnly) { try await client.addAppleHealth($0) }
     }
 
-    private func readMeasurements(type: HKSampleType, from: Date?) async throws -> [AppleHealthMeasurement] {
-        try await withCheckedThrowingContinuation { continuation in
+    private func readMeasurements(kind: AppleHealthMeasurement.Kind, from: Date?) async throws
+        -> [AppleHealthMeasurement]
+    {
+        guard let type = Self.types.first(where: { $0.0 == kind })?.1 else { return [] }
+        return try await withCheckedThrowingContinuation { continuation in
             let query = HKSampleQuery(
                 sampleType: type,
                 predicate: HKQuery.predicateForSamples(withStart: from, end: nil),

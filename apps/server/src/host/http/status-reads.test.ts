@@ -1,9 +1,23 @@
 import { expect, spyOn, test } from "bun:test";
+import { rmSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 
+import { z } from "zod";
+
+import { clock, HOUR, iso, MIN } from "../../core/clock";
+import { writeJson } from "../../core/files";
 import { notDone } from "../../core/refused";
+import { setSettings, settings } from "../../core/settings";
+import { OWNER } from "../../memory/identity/read-truth";
+import { situationPath } from "../../memory/store/memory-paths";
 import type { readEngineCheck } from "../../models/llm";
+import { promptNameOf } from "../../models/prompt-parts";
+import {
+  copyPathOf,
+  syncAppleHealth,
+} from "../../sources/health/apple-health-sync";
 import { seedMatterEvents } from "../../test-data/test-matters";
+import { WATCH } from "../../voice-server/voice-store";
 import { LOCAL_PORT } from "../connector/connector-http";
 import { keyRefusal, localKey } from "../connector/local-key";
 import { integrationsNow } from "../integrations/integrations";
@@ -764,4 +778,106 @@ test("Life's window: its three reads open to the app on this computer alone, and
   expect(await ask("/status/overview/words")).toBe(400);
   expect(await ask("/status/overview/words?id=matter_1")).toBe(404);
   expect(await ask("/status/overview/activity?layer=full")).toBe(200);
+});
+
+test("owner-situation includes nonempty recent sleep and updates text even when the narrative timestamp stays the same", async () => {
+  const prevSources = settings().sources;
+  const prevVoice = settings().voice;
+  const prevToken = process.env.VOICE_TOKEN;
+  const now = clock().getTime();
+  const narrativeBuilt = iso(now - 6 * HOUR);
+  const night = {
+    endAt: iso(now - 3 * HOUR),
+    id: "night-1",
+    kind: "sleep",
+    seq: 1,
+    stage: "core",
+    startAt: iso(now - 10 * HOUR),
+  };
+  const nap = {
+    endAt: iso(now - 35 * MIN),
+    id: "nap-1",
+    kind: "sleep",
+    seq: 2,
+    stage: "asleep",
+    startAt: iso(now - HOUR),
+  };
+  let measurements: (typeof night | typeof nap)[] = [night];
+  const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      (input: string | URL | Request) => {
+        const raw =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.href
+              : input.url;
+        const after = Number(new URL(raw).searchParams.get("after"));
+        return Promise.resolve(
+          Response.json({
+            measurements: measurements.filter((m) => m.seq > after),
+          })
+        );
+      },
+      { preconnect: globalThis.fetch.preconnect }
+    )
+  );
+  const OwnerSituation = z.object({ built: z.string(), text: z.string() });
+
+  try {
+    setSettings({
+      sources: [...new Set([...prevSources, "apple-health"])],
+      voice: { url: "https://voice.example" },
+    });
+    process.env.VOICE_TOKEN = "made-up-device-token";
+    writeJson(situationPath(OWNER), {
+      built: narrativeBuilt,
+      inputs: "0123456789abcdef",
+      madeBy: {
+        engine: "claude",
+        model: "m",
+        prompt: promptNameOf("memory-owner-situation.v1"),
+        run: "r",
+      },
+      parts: [{ cites: [OWNER], markdown: "You are in Lyon." }],
+      schemaVersion: 2,
+      shown: [],
+      subject: OWNER,
+    });
+    await syncAppleHealth(WATCH);
+
+    const headers = { authorization: `Bearer ${localKey()}` };
+    const firstResp = await req("/owner-situation", { headers });
+    expect(firstResp.status).toBe(200);
+    const first = OwnerSituation.parse(await firstResp.json());
+    expect(first.built).not.toBe("");
+    expect(first.text).toContain("You are in Lyon.");
+    expect(first.text).toContain("Apple Health sleep records");
+    expect(first.text).toContain("slept 7 h (core 7 h)");
+
+    // Sync a later nap without rebuilding the owner situation narrative.
+    measurements = [night, nap];
+    await syncAppleHealth(WATCH);
+
+    const secondResp = await req("/owner-situation", { headers });
+    expect(secondResp.status).toBe(200);
+    const second = OwnerSituation.parse(await secondResp.json());
+    expect(second.built).toBe(first.built);
+    expect(second.text).not.toBe(first.text);
+    expect(second.text).toContain("You are in Lyon.");
+    expect(second.text).toContain("slept 7 h (core 7 h)");
+    expect(second.text).toContain("slept 25 min");
+  } finally {
+    fetchSpy.mockRestore();
+    setSettings({ sources: prevSources, voice: prevVoice ?? null });
+    if (prevToken === undefined) {
+      delete process.env.VOICE_TOKEN;
+    } else {
+      process.env.VOICE_TOKEN = prevToken;
+    }
+    rmSync(situationPath(OWNER), { force: true });
+    for (const suffix of ["", "-wal", "-shm"]) {
+      rmSync(`${copyPathOf(WATCH)}${suffix}`, { force: true });
+    }
+  }
 });
