@@ -26,7 +26,10 @@ struct SettingsFind: Identifiable {
                 "AI usage", .aiUsage, .area(.aiUsage),
                 ["AI", "AI accounts", "Backup AI", "Plenty of AI left", "Limits"]),
             page("Agents", .automation, .agents, ["Run agents", "AI accounts"]),
-            page("Earlier instructions", .automation, .history, ["Preferences", "History"]),
+            SettingsFind(
+                title: "Preferences", detail: "Personality and replies", target: .path(.preferences),
+                also: ["Personality", "Replies", "Tone", "Format", "Voice", "Style"]),
+            page("Earlier instructions", .automation, .history, ["History", "Instructions"]),
             page("Text size and spacing", .phone, .textAndSpacing, ["Text and spacing", "Font", "Size"]),
             page("Permissions", .phone, .phone(.permissions), ["This phone allows"]),
             page("Connection", .computer, .phone(.connection), ["Server", "Offline"]),

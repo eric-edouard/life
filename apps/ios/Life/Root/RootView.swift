@@ -443,14 +443,13 @@ struct RootView: View {
         .tint(Palette.fg)
     }
 
-    /// Routes system `TabView` taps (e.g. Duo vertical rail) through the same root-reselect behavior as `CompactTabs`.
+    /// Routes system `TabView` taps (e.g. Duo vertical rail) through the same tab-switch and root-pop behavior as
+    /// `CompactTabs`, doing nothing when already at a tab's root.
     private var tabSelection: Binding<AppTab> {
         Binding(
             get: { door.selectedTab },
             set: { tab in
-                if door.selectOrReselect(tab) == .scrollToLatest {
-                    thread.scrollToLatestIfNeeded()
-                }
+                door.selectOrReselect(tab)
             }
         )
     }
@@ -646,7 +645,7 @@ struct RootView: View {
             if isShown {
                 Button {
                     Haptics.play(.selection)
-                    thread.scrollToLatestIfNeeded()
+                    thread.scroll.go(.bottom)
                 } label: {
                     Glyph(.arrowDown, size: 18)
                         .foregroundStyle(Palette.fg)

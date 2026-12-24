@@ -71,6 +71,10 @@ struct SettingsHome: View {
                         SharingPicture(recipients: shared(view)?.recipients ?? []).frame(maxWidth: .infinity)
                     }
                 }
+                SettingsRowButton(
+                    title: "Preferences", detail: "Personality and replies", id: AID.settingsPreferences,
+                    zooming: { door.openSettings(.preferences, zoomFrom: $0) }
+                )
             }
         }
         .motion(Motion.standard, value: needs)

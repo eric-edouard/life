@@ -77,7 +77,7 @@ struct AutomationPage: View {
             OwnWordsList(
                 title: "Instructions", addTitle: "Add instruction", addID: AID.instructionsAdd,
                 empty: "Nothing yet. Tell Life how you like things done.",
-                lines: (instructionsRead.value?.groups.flatMap(\.lines) ?? []).filter { !$0.isException }
+                lines: (instructionsRead.value?.genericLines ?? []).filter { !$0.isException }
                     .sorted { $0.at > $1.at }
             ) {
                 door.open(.ownWords(OwnWords()))

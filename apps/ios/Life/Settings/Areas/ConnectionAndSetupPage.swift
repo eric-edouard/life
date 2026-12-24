@@ -44,12 +44,12 @@ private struct ConnectionAndSetupTiles: View {
         PlaceTileGrid {
             PlaceTile(
                 title: "Connection", words: link.word, isFlagged: !isLinked,
-                act: { door.openSettings(.phone(.connection)) }
+                zooming: { door.openSettings(.phone(.connection), zoomFrom: $0) }
             ) { ComputerPlacePicture(what: .link(isUp: isLinked)) }
             .accessibilityIdentifier(AID.settingsSection("devicesAndPairing"))
             PlaceTile(
                 title: "Computer setup", words: setup.summary, isFlagged: setup.hasStopped,
-                act: { door.openSettings(.computerSetup) }
+                zooming: { door.openSettings(.computerSetup, zoomFrom: $0) }
             ) { ComputerPlacePicture(what: .steps(setup.steps.map(\.mark))) }
             let unlockState = life.unlock.state(view)
             PlaceSettingTile(
@@ -66,7 +66,8 @@ private struct ConnectionAndSetupTiles: View {
             PlaceSettingTile(key: Self.openAtLogin, words: "By itself") { _ in ComputerPlacePicture(what: .login) }
             if isDeveloperShown {
                 PlaceTile(
-                    title: "Developer", words: "Building and testing", act: { door.openSettings(.developer) }
+                    title: "Developer", words: "Building and testing",
+                    zooming: { door.openSettings(.developer, zoomFrom: $0) }
                 ) { ComputerPlacePicture(what: .developer) }
             }
         }
@@ -95,9 +96,10 @@ private struct ConnectionAndSetupRows: View {
             }
             UnlockSetupRow()
             ForEach(SettingsMap.newSections(in: view)) { section in
-                SettingsRowButton(title: section.title, id: AID.settingsSection(section.id)) {
-                    door.openSettings(.section(section.id))
-                }
+                SettingsRowButton(
+                    title: section.title, id: AID.settingsSection(section.id),
+                    zooming: { door.openSettings(.section(section.id), zoomFrom: $0) }
+                )
             }
             NamedPlaceFoot(area: .computer, drawn: Set(ConnectionAndSetupTiles.drawn))
         }

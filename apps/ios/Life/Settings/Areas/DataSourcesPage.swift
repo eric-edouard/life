@@ -29,8 +29,9 @@ struct DataSourcesPage: View {
                     if others > 0 {
                         SettingsRowButton(
                             title: "Other sources", detail: others == 1 ? "1 you can add" : "\(others) you can add",
-                            id: AID.settingsSection("privacy.otherSources")
-                        ) { door.openSettings(.privacy(.otherSources)) }
+                            id: AID.settingsSection("privacy.otherSources"),
+                            zooming: { door.openSettings(.privacy(.otherSources), zoomFrom: $0) }
+                        )
                     }
                 } else {
                     Text(DataSource.unknown).font(.titleLight).foregroundStyle(Palette.flag)
@@ -72,6 +73,7 @@ struct OtherSourcesPage: View {
 
 /// Sources as tiles: icon, name and, when it isn't simply read, the word that says so.
 private struct SourceGrid: View {
+    @State private var zoomScope = UUID()
     let sources: [DataSource]
     /// False where every one is off, so none says it.
     var saysOff = true
@@ -89,8 +91,9 @@ private struct SourceGrid: View {
             spacing: Metrics.Spacing.l + Metrics.Spacing.xs
         ) {
             ForEach(sources) { source in
+                let origin = zoomID(zoomScope, "source.\(source.id)")
                 Button {
-                    door.open(.privacySheet(.source(source.id)))
+                    door.open(.privacySheet(.source(source.id)), zoomFrom: origin)
                 } label: {
                     VStack(spacing: Metrics.Spacing.optical) {
                         SourceIcon(source: source).padding(.bottom, Metrics.Spacing.compact)
@@ -105,6 +108,7 @@ private struct SourceGrid: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(SpringPressStyle(pressedScale: 0.96))
+                .pageZoomSource(origin)
                 .accessibilityElement(children: .combine)
                 // The closed eye, when the word under the name says something more pressing.
                 .accessibilityValue(source.isOn && source.isHidden && source.problem != nil ? "Hidden" : "")

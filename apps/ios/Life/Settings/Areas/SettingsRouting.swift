@@ -15,7 +15,7 @@ extension OutsideThreadDoor {
     /// it as a sheet.
     func openSettings(_ path: SettingsPath, zoomFrom: String? = nil) {
         if modals.contains(where: { $0.what.modalNavigation == .settings }) {
-            settingsPath.append(path)
+            settingsPath.append(SettingsStep(path, zoomFrom: zoomFrom))
         } else {
             open(.settingsPage(path), zoomFrom: zoomFrom)
         }
@@ -42,25 +42,25 @@ extension OutsideThreadDoor {
 
     /// One setting where it is changed: a sheet when its control is one tap, else its own page.
     func openSetting(_ setting: Setting, zoomFrom: String? = nil) {
-        if openAISetting(setting.key) { return }
+        if openAISetting(setting.key, zoomFrom: zoomFrom) { return }
         if setting.key == SettingsMap.customWords {
-            open(.pendantSheet(.customWords))
+            open(.pendantSheet(.customWords), zoomFrom: zoomFrom)
         } else if SettingsMap.isSpeakerName(setting.key) {
-            open(.pendantSheet(.speakerNames))
+            open(.pendantSheet(.speakerNames), zoomFrom: zoomFrom)
         } else if let sheet = ComputerPage.cover(of: setting.key) {
-            open(sheet)
+            open(sheet, zoomFrom: zoomFrom)
         } else if setting.key == SettingsMap.history {
-            open(.privacySheet(.history))
+            open(.privacySheet(.history), zoomFrom: zoomFrom)
         } else if setting.changesInOneTap {
-            open(.settingDetail(SettingDetail(title: setting.label, keys: [setting.key])))
+            open(.settingDetail(SettingDetail(title: setting.label, keys: [setting.key])), zoomFrom: zoomFrom)
         } else {
             openSettings(.value(setting.key), zoomFrom: zoomFrom)
         }
     }
 
-    func openSettings(_ found: SettingsFind, in view: SettingsView?) {
+    func openSettings(_ found: SettingsFind, in view: SettingsView?, zoomFrom: String? = nil) {
         switch found.target {
-        case .path(let path): openSettings(path)
+        case .path(let path): openSettings(path, zoomFrom: zoomFrom)
         case .computerScreen: open(.computerScreen)
         case .setting(let key):
             guard let view, let setting = view.setting(key), let place = SettingsMap.place(of: key, in: view) else {
@@ -71,9 +71,11 @@ extension OutsideThreadDoor {
                 || key == SettingsMap.transcriber
                 || [.computerSleep, .phone(.connection)].contains(place.path.last)
             {
-                place.path.forEach { openSettings($0) }
+                for (index, step) in place.path.enumerated() {
+                    openSettings(step, zoomFrom: index == 0 ? zoomFrom : nil)
+                }
             } else {
-                openSetting(setting)
+                openSetting(setting, zoomFrom: zoomFrom)
             }
         }
     }

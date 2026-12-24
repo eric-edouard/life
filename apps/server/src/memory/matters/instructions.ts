@@ -592,19 +592,55 @@ export function standingInstructionsFor(
   if (lines.length === 0) {
     return { block: "", lines };
   }
-  const block = [
+  const heading = [
     "{{owner}}'s standing instructions, newest first. Each scope is in {{owner}}'s words: judge where it reaches.",
     USE[ctx.step],
     PRECEDENCE,
-    ...lines.map((i) => standingLineOf(i, ctx.step)),
   ]
     .join("\n")
     .replaceAll("{{owner}}", readOwnerName());
+  const block = [
+    heading,
+    ...lines.map((i) => standingLineOf(i, ctx.step)),
+  ].join("\n");
   return { block, lines };
 }
 
-/** Life's voice (`prompts/life-voice.v1.md`), his name in it: how Life talks to him, an ask in the same voice as an answer. */
-export const lifeVoice = () => briefText("life-voice.v1");
+/** These are ordinary instruction revisions. One named scope replaces one paragraph of the shipped voice. */
+const VOICE = [
+  { key: "personality", title: "Personality", scope: "Life personality" },
+  { key: "format", title: "Reply format", scope: "Life reply format" },
+] as const;
+
+export const isVoiceScope = (scope: string) =>
+  VOICE.some((part) => part.scope === scope);
+
+export function voicePreferencesOf(lines: readonly OwnerInstruction[]) {
+  const defaults = briefText("life-voice.v2").trim().split("\n\n");
+  return VOICE.map((part, index) => {
+    const defaultText = defaults[index];
+    if (!defaultText) {
+      throw new Error("Missing voice default");
+    }
+    const line = lines.find((i) => i.scope === part.scope && !i.effect);
+    return {
+      ...part,
+      defaultText,
+      current: line?.text ?? defaultText,
+      ...(line && { line: line.id }),
+    };
+  });
+}
+
+/** Edited paragraphs already travel with their original scope and id in the standing block. */
+export function lifeVoice(lines: readonly OwnerInstruction[]) {
+  const remaining = voicePreferencesOf(lines).filter((part) => !part.line);
+  if (!remaining.length) return "";
+  return [
+    "Life's voice for answers and cards, subject to more specific instructions:",
+    ...remaining.map((part) => part.defaultText),
+  ].join("\n");
+}
 
 /**
  * What holds on every request a session makes (an agent's or the main session's), read fresh each time so it never
@@ -616,13 +652,14 @@ export const readInForce = (
     StandingStep,
     "first_message" | "observer" | "person_now"
   > = "agent",
-  now = clock(),
-  { voiceInBrief = false } = {}
-) =>
-  [
-    voiceInBrief ? "" : lifeVoice(),
-    standingInstructionsFor({ step }, now).block,
+  now = clock()
+) => {
+  const { block, lines } = standingInstructionsFor({ step }, now);
+  return [
+    lifeVoice(lines),
+    block,
     step === "agent" ? interruptionLevelLine() : "",
   ]
     .filter(Boolean)
     .join("\n\n");
+};

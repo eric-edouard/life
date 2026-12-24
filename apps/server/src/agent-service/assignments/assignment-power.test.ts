@@ -208,7 +208,7 @@ describe("a turn's power", () => {
     });
     expect(agent.power).toBe("reads");
     expect(
-      [agent.rules, agent.inForce].join("\n").split(lifeVoice())
+      [agent.rules, agent.inForce].join("\n").split(lifeVoice([]))
     ).toHaveLength(2);
   });
 });

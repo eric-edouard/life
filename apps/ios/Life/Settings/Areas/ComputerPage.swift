@@ -295,21 +295,25 @@ struct ComputerRows: View {
         SettingsRowButton(
             title: "Computer sleep",
             detail: sleep.needsSetup ? "Setup not finished" : sleep.choice?.title ?? "Unknown",
-            isFlagged: sleep.needsSetup, id: AID.settingsRow("host.neverSleep")
-        ) { door.openSettings(.computerSleep) }
+            isFlagged: sleep.needsSetup, id: AID.settingsRow("host.neverSleep"),
+            zooming: { door.openSettings(.computerSleep, zoomFrom: $0) }
+        )
         let backup = ComputerBackup(view)
         SettingsRowButton(
-            title: "Backup", detail: backup.words, isFlagged: backup.needsHim, id: AID.settingsRow("backup")
-        ) { door.open(.computerBackup) }
+            title: "Backup", detail: backup.words, isFlagged: backup.needsHim, id: AID.settingsRow("backup"),
+            zooming: { door.open(.computerBackup, zoomFrom: $0) }
+        )
         SettingsRowButton(
             title: "Updates", detail: hostUpdates.trailingSettingsSummary,
-            isFlagged: hostUpdates.needsRecoveryAttention, id: AID.settingsRow("updateChecks")
-        ) { door.open(.computerUpdates) }
+            isFlagged: hostUpdates.needsRecoveryAttention, id: AID.settingsRow("updateChecks"),
+            zooming: { door.open(.computerUpdates, zoomFrom: $0) }
+        )
         let setup = ComputerSetup(view, integrations: integrations.value)
         SettingsRowButton(
             title: SettingsArea.computer.placeTitle, detail: setup.summary, isFlagged: setup.hasStopped,
-            id: AID.connectionAndSetup
-        ) { door.openSettings(.connectionAndSetup) }
+            id: AID.connectionAndSetup,
+            zooming: { door.openSettings(.connectionAndSetup, zoomFrom: $0) }
+        )
     }
 }
 

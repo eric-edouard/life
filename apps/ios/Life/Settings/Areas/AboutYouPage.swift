@@ -42,9 +42,10 @@ struct AboutYouPage: View {
             SettingsLiveSwitch(
                 setting: setting, detail: setting.key == PageLine.sensitive.rawValue ? "Your views and health" : nil)
         } else {
-            SettingsRowButton(title: setting.label, detail: words(setting), id: AID.settingsRow(setting.key)) {
-                door.openSetting(setting)
-            }
+            SettingsRowButton(
+                title: setting.label, detail: words(setting), id: AID.settingsRow(setting.key),
+                zooming: { door.openSetting(setting, zoomFrom: $0) }
+            )
         }
     }
 

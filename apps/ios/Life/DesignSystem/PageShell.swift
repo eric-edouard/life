@@ -553,7 +553,9 @@ extension EnvironmentValues {
 extension View {
     /// What a page grows from when it opens and shrinks back into (`OutsideThreadDoor.open`'s `zoomFrom`, the same
     /// id); the system draws both. The id is the view's own (`zoomID`), so a ref shown on two layers never clashes.
-    func pageZoomSource(_ id: String) -> some View { modifier(PageZoomSource(id: id)) }
+    @ViewBuilder func pageZoomSource(_ id: String?) -> some View {
+        if let id { modifier(PageZoomSource(id: id)) } else { self }
+    }
 }
 
 /// A zoom source's id: the view's own scope (a `@State` UUID) and what it opens.

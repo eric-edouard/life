@@ -34,6 +34,9 @@ struct SettingsAsk {
         screen: "settings/ai-usage", examples: ["Never spend more than $10", "Build my memory with Claude"])
     static let automation = SettingsAsk(
         screen: "settings/automation", examples: ["Add to-dos without asking", "Only start what I ask for"])
+    static let preferences = SettingsAsk(
+        screen: "settings/preferences",
+        examples: ["Be more playful, even during technical work", "Lead with one sentence and numbered steps"])
 }
 
 extension SettingsArea {

@@ -1,5 +1,16 @@
 import Foundation
 
+/// A pushed page keeps its own tapped source until the native back transition ends.
+public struct SettingsStep: Hashable, Sendable {
+    public let page: SettingsPath
+    public let zoomFrom: String?
+
+    public init(_ page: SettingsPath, zoomFrom: String? = nil) {
+        self.page = page
+        self.zoomFrom = zoomFrom
+    }
+}
+
 public enum PhonePage: String, Hashable, CaseIterable, Sendable {
     case permissions, connection, diagnostics, pair
     case phoneBackup = "phone-backup"
@@ -43,6 +54,10 @@ public enum SettingsPath: Hashable, Sendable {
     case phone(PhonePage)
     /// Exceptions and instructions he replaced or ended.
     case history
+    /// Editable response preferences (Personality, Replies).
+    case preferences
+    /// One preference's detail view, by its server key (`personality`, `format`).
+    case preference(String)
     case vault
     case updates
     case ownerVoice

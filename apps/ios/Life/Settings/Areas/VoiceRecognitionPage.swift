@@ -424,18 +424,21 @@ private struct VoiceChoices: View {
             AreaSettingLine(key: SettingsMap.heyLife)
             if let setting = settings.value?.setting(SettingsMap.transcriber) {
                 SettingsRowButton(
-                    title: setting.label, detail: SpeechPlace.now(setting), id: AID.settingsRow(setting.key)
-                ) { door.openSettings(.speechToText) }
+                    title: setting.label, detail: SpeechPlace.now(setting), id: AID.settingsRow(setting.key),
+                    zooming: { door.openSettings(.speechToText, zoomFrom: $0) }
+                )
             }
             if canRecord, pendant.hasKnownPendant {
-                SettingsRowButton(title: "Record with your pendant", detail: "In the voice it hears every day") {
-                    door.openSettings(.ownerVoiceRecording)
-                }
+                SettingsRowButton(
+                    title: "Record with your pendant", detail: "In the voice it hears every day",
+                    zooming: { door.openSettings(.ownerVoiceRecording, zoomFrom: $0) }
+                )
             }
             if status?.state == .ready, canPractice {
-                SettingsRowButton(title: "Practice “Hey Life”", detail: "Three times, for future training") {
-                    door.openSettings(.ownerVoicePractice)
-                }
+                SettingsRowButton(
+                    title: "Practice “Hey Life”", detail: "Three times, for future training",
+                    zooming: { door.openSettings(.ownerVoicePractice, zoomFrom: $0) }
+                )
             }
             WhoRows()
         }

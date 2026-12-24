@@ -146,6 +146,22 @@
       "title": "People and organizations"
     }
   ],
+  "preferences": [
+    {
+      "key": "personality",
+      "title": "Personality",
+      "scope": "Life personality",
+      "defaultText": "Be warm, direct, curious and candid with Test. Challenge assumptions when it helps, own mistakes and meet the moment.",
+      "current": "Be warm, direct, curious and candid with Test. Challenge assumptions when it helps, own mistakes and meet the moment."
+    },
+    {
+      "key": "format",
+      "title": "Reply format",
+      "scope": "Life reply format",
+      "defaultText": "Answer in Test's language. Lead with what matters, keep simple answers short and give enough detail to act. Make the question on a card easy to spot.",
+      "current": "Answer in Test's language. Lead with what matters, keep simple answers short and give enough detail to act. Make the question on a card easy to spot."
+    }
+  ],
   "history": [
     {
       "about": "person:test-ana",

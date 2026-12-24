@@ -41,7 +41,6 @@ public enum TabsShown: Equatable, Sendable {
 public enum TabReselectAction: Equatable, Sendable {
     case none
     case poppedOverlays
-    case scrollToLatest
 }
 
 /// What is open over each tab: each tab's pushed pages (its path) and the modals over both, and the selected tab. Every
@@ -64,7 +63,7 @@ public final class TabbedPages<Page: TabbedPage> {
     }
 
     public private(set) var shown: [Shown] = []
-    public var settingsPath: [SettingsPath] = []
+    public var settingsPath: [SettingsStep] = []
     public var forwardPath: [ChatRef] = []
     public var selectedTab = AppTab.life
     /// How long away still comes back on the last tab (`launchTab`).
@@ -119,7 +118,7 @@ public final class TabbedPages<Page: TabbedPage> {
     /// or only the Settings sheet showing it.
     public func isUncovered(_ path: SettingsPath) -> Bool {
         guard let top = modals.last else { return true }
-        return top.what.modalNavigation == .settings && settingsPath.last == path
+        return top.what.modalNavigation == .settings && settingsPath.last?.page == path
     }
 
     /// Which tabs show: where the system's bar would sit at the bottom (no tab side bar, no side rail) Life's own, hidden
@@ -161,7 +160,7 @@ public final class TabbedPages<Page: TabbedPage> {
     public func closeOverlays() { setPath(of: selectedTab, to: []) }
 
     /// Handles tapping a tab: switches tabs when different, pops pushed pages when the selected tab is not at root,
-    /// or asks Life's root thread to scroll to latest once when already at root with no modal covering it.
+    /// and does nothing when already at root or covered by a modal.
     @discardableResult
     public func selectOrReselect(_ tab: AppTab) -> TabReselectAction {
         guard tab == selectedTab else {
@@ -173,7 +172,7 @@ public final class TabbedPages<Page: TabbedPage> {
             closeOverlays()
             return .poppedOverlays
         }
-        return tab == .life ? .scrollToLatest : .none
+        return .none
     }
 
     /// Back to `tab`: closes every modal and `tab`'s pages, then selects it.

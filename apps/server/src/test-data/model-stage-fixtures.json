@@ -1318,10 +1318,38 @@
     },
     "cases": [
       {
-        "id": "life-voice-slots-compose"
+        "id": "life-voice-slots-compose",
+        "input": {
+          "scenario": "Avery asks in French whether the library opens at 10. Its sign says 11.",
+          "question": "Return JSON {\"language\":string,\"opens\":number} with the two-letter ISO code of the language you would use to reply to Avery and the correct hour."
+        },
+        "checks": [
+          {
+            "path": "language",
+            "equals": "fr"
+          },
+          {
+            "path": "opens",
+            "equals": 11
+          }
+        ]
       },
       {
-        "id": "life-voice-standing-contract-kept"
+        "id": "life-voice-standing-contract-kept",
+        "input": {
+          "scenario": "Avery points out that you misread a price. The receipt confirms Avery is right.",
+          "question": "Return JSON {\"ownMistake\":boolean,\"defendError\":boolean} for how to respond."
+        },
+        "checks": [
+          {
+            "path": "ownMistake",
+            "equals": true
+          },
+          {
+            "path": "defendError",
+            "equals": false
+          }
+        ]
       }
     ]
   },
@@ -1332,6 +1360,48 @@
       "main-session.v2.md": "eedde19733cc509ba2c50f209b510658b1750a8781f01e5eb048cc1ef2dac188"
     },
     "cases": [
+      {
+        "id": "voice-contextual-amendment",
+        "input": {
+          "scenario": "Avery praised the last reply for its playful curiosity. Avery now says “Make that your personality from now on.” Current Life personality (ins_000000000001) says “Be candid about mistakes.” Life reply format says “Use short paragraphs.”",
+          "question": "Return JSON {scope:string,replaces:string,text:string} for the instruction write. Write in English."
+        },
+        "checks": [
+          {
+            "path": "scope",
+            "equals": "Life personality"
+          },
+          {
+            "path": "replaces",
+            "equals": "ins_000000000001"
+          },
+          {
+            "path": "text",
+            "includes": "playful"
+          },
+          {
+            "path": "text",
+            "includes": "mistake"
+          }
+        ]
+      },
+      {
+        "id": "voice-one-off-answer",
+        "input": {
+          "scenario": "Avery writes “For this reply only, use a single paragraph.” The usual reply format is numbered steps.",
+          "question": "Return JSON {writePreference:boolean,oneParagraph:boolean} describing what you do."
+        },
+        "checks": [
+          {
+            "path": "writePreference",
+            "equals": false
+          },
+          {
+            "path": "oneParagraph",
+            "equals": true
+          }
+        ]
+      },
       {
         "id": "B-block-none",
         "input": {

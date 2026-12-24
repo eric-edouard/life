@@ -72,8 +72,9 @@ private struct PendantPageContent: View {
     @ViewBuilder private var speechToText: some View {
         if let setting = settings.value?.setting(SettingsMap.transcriber) {
             SettingsRowButton(
-                title: setting.label, detail: SpeechPlace.now(setting), id: AID.settingsRow(setting.key)
-            ) { door.openSettings(.speechToText) }
+                title: setting.label, detail: SpeechPlace.now(setting), id: AID.settingsRow(setting.key),
+                zooming: { door.openSettings(.speechToText, zoomFrom: $0) }
+            )
         }
     }
 
@@ -97,8 +98,9 @@ private struct PendantPageContent: View {
                 speechToText
                 SettingsRowButton(
                     title: "Hey Life", detail: heyLife.line(isReading: isReading), isFlagged: heyLife.next.needsHim,
-                    id: AID.settingsRow(SettingsMap.heyLife)
-                ) { door.openSettings(.ownerVoice) }
+                    id: AID.settingsRow(SettingsMap.heyLife),
+                    zooming: { door.openSettings(.ownerVoice, zoomFrom: $0) }
+                )
                 NamedPlaceRow(area: .pendant)
             }
         }

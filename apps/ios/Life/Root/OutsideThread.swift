@@ -180,7 +180,7 @@ extension OutsideThread: TabbedPage {
     /// How many times he asked for setup's questions from Settings: the thread asks them after his last words
     /// (`ThreadView`). Zero once he said "Later".
     var interviewAsks = 0
-    var settingsPath: [SettingsPath] {
+    var settingsPath: [SettingsStep] {
         get { pages.settingsPath }
         set { pages.settingsPath = newValue }
     }
@@ -250,7 +250,7 @@ extension OutsideThread: TabbedPage {
     /// Whether the Settings Updates page is currently uncovered in front.
     var isHostUpdatesInFront: Bool {
         if let top = modals.last {
-            return top.what.modalNavigation == .settings && settingsPath.last == .updates
+            return top.what.modalNavigation == .settings && settingsPath.last?.page == .updates
         }
         let path = selectedTab == .life ? lifePath : messagingPath
         guard let top = path.last, isTopLayer(top.id, in: selectedTab), case .settingsPage(.updates) = top.what else {
@@ -289,7 +289,7 @@ extension OutsideThread: TabbedPage {
         animate(animated) { pages.closeOverlays() }
     }
 
-    /// Selects `tab`, pops its pushed pages if already selected, or reports `.scrollToLatest` at Life's root.
+    /// Selects `tab`, pops its pushed pages if already selected, and does nothing when already at root.
     @discardableResult
     func selectOrReselect(_ tab: AppTab, animated: Bool = true) -> TabReselectAction {
         var action: TabReselectAction = .none
@@ -324,19 +324,26 @@ extension View {
     }
 }
 
+struct PageTransition: ViewModifier {
+    let source: String?
+    @Environment(\.pageZoom) private var zoom
+
+    func body(content: Content) -> some View {
+        if let source, let zoom {
+            content.navigationTransition(.zoom(sourceID: source, in: zoom))
+        } else {
+            content
+        }
+    }
+}
+
 /// One page pushed over the thread: an Ask, Matter or Profile, on the thread's ground. It keeps what it shows while
 /// the system slides it away, after the door has let it go.
 struct OverlayPage: View {
     let door: OutsideThreadDoor
     let page: OutsideThreadDoor.Shown
-    @Environment(\.pageZoom) private var zoom
-
     var body: some View {
-        if let id = page.zoomFrom, let zoom {
-            content.navigationTransition(.zoom(sourceID: id, in: zoom))
-        } else {
-            content
-        }
+        content.modifier(PageTransition(source: page.zoomFrom))
     }
 
     private var content: some View {

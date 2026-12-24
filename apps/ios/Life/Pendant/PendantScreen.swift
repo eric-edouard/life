@@ -70,7 +70,12 @@ struct PendantScreen: View {
             .background(Palette.bg)
         }
         .background(Palette.bg.ignoresSafeArea())
+        // Keep the navigation bar and native back arrow visible on iPhone Duo when `settingsItem` moves to the
+        // vertical rail.
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(false)
+        .toolbar(.visible, for: .navigationBar)
         .toolbar {
             // On the item: the system finds no zoom source inside one.
             if let pageZoom {
