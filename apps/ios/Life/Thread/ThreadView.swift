@@ -492,7 +492,13 @@ struct ThreadView: View {
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.vertical, catalog.number("thread.gutter"))
             .coordinateSpace(.named(Self.space))
-            .background { EnclosingScrollView { [place] in place.scroll = $0 } }
+            .background {
+                EnclosingScrollView { [place] scroll in
+                    place.scroll = scroll
+                    // Bottom-anchored chat: never let UIKit's tab-reselect or status-bar scroll-to-top jump upward.
+                    scroll?.scrollsToTop = false
+                }
+            }
             .contentShape(.rect)
             // A tap beside the turns puts the keyboard away (the field's focus follows).
             .onTapGesture {
@@ -542,6 +548,7 @@ struct ThreadView: View {
             screensAbove = metrics.screensAbove
             viewportHeight = metrics.viewportHeight
             thread.isAtBottom = metrics.isAtBottom
+            if metrics.isAtBottom { thread.isScrollingToBottom = false }
             if thread.replyTarget?.question != nil, metrics.viewportHeight < before.viewportHeight {
                 keepAboveField(place.question)
             }
@@ -557,10 +564,12 @@ struct ThreadView: View {
             self.phase = phase
             if phase == .interacting {
                 isPlacedByHim = true
+                thread.isScrollingToBottom = false
                 scrollState.beginUserDrag()
                 thread.scroll.dragged()
             } else {
                 if phase == .idle {
+                    thread.isScrollingToBottom = false
                     scrollState.settleScrollIdle()
                     // Back at the bottom from far up: the older turns he scrolled through leave the memory. Near it, turns
                     // stay as they are, with their open folds and what plays in them.
@@ -601,14 +610,18 @@ struct ThreadView: View {
             thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
             switch jump.target {
             case .bottom, .firstMessage:
-                scrollToBottom(animated: viewportHeight > 0)
+                let animated = viewportHeight > 0
+                thread.isScrollingToBottom = animated && !thread.isAtBottom
+                scrollToBottom(animated: animated)
                 thread.scroll.clear(jump.token)
             case .pin(let id):
+                thread.isScrollingToBottom = false
                 sentBubbleID = id
                 door?.interviewAsks = 0
                 scrollToPinnedTurn(id)
                 thread.scroll.clear(jump.token)
             case .entry(let entry):
+                thread.isScrollingToBottom = false
                 let id = timeline.turnID(of: entry)
                 if let target = lines[..<first].firstIndex(where: { $0.turnID == id }) {
                     firstDrawnTurn = lines[max(0, target - Self.drawnTurns)].turnID

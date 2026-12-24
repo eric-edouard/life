@@ -334,3 +334,45 @@ enum FakePage: TabbedPage {
     pages.selectedTab = .messaging
     #expect(!pages.hasLifeComposer)
 }
+
+/// Regression case N1: reselecting Life at root requests a bottom jump, while switching tabs, popping pushed pages,
+/// returning via back navigation, or tapping behind a modal never trigger a bottom jump.
+@MainActor @Test func reselectingLifeAtRootScrollsToLatestWhilePreservingTabSwitchesAndBackNavigation() {
+    let pages = Dropped().pages
+
+    // Already at Life root: reselecting Life asks to scroll to latest.
+    #expect(pages.selectOrReselect(.life) == .scrollToLatest)
+    #expect(pages.selectedTab == .life)
+
+    // Switching from Life to Messaging and back preserves state without triggering a scroll jump.
+    #expect(pages.selectOrReselect(.messaging) == .none)
+    #expect(pages.selectedTab == .messaging)
+    #expect(pages.selectOrReselect(.messaging) == .none)
+    #expect(pages.selectOrReselect(.life) == .none)
+    #expect(pages.selectedTab == .life)
+
+    // With a pushed page on Life, reselecting Life pops to root first; only a subsequent tap at root scrolls.
+    pages.open(.matter)
+    #expect(pages.lifePath.count == 1)
+    #expect(pages.selectOrReselect(.life) == .poppedOverlays)
+    #expect(pages.lifePath.isEmpty)
+    #expect(pages.selectOrReselect(.life) == .scrollToLatest)
+
+    // Returning via system back navigation leaves reselect untouched until tapped at root.
+    pages.open(.ask(UUID()))
+    pages.lifePath.removeLast()
+    #expect(pages.lifePath.isEmpty)
+
+    // Behind a modal (e.g. Settings sheet), reselecting Life does nothing.
+    pages.open(.settings)
+    #expect(pages.selectOrReselect(.life) == .none)
+    pages.closeModal(from: 0)
+    #expect(pages.selectOrReselect(.life) == .scrollToLatest)
+
+    // Messaging reselect pops pushed chat pages and never asks Life to scroll.
+    pages.open(.chat)
+    #expect(pages.selectedTab == .messaging)
+    #expect(pages.selectOrReselect(.messaging) == .poppedOverlays)
+    #expect(pages.messagingPath.isEmpty)
+    #expect(pages.selectOrReselect(.messaging) == .none)
+}

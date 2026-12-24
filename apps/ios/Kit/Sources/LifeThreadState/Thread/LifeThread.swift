@@ -313,6 +313,19 @@ public final class LifeThread {
     /// Whether `ThreadView` anchors `.sizeChanges` to `.bottom` (true at the bottom or while prepending earlier
     /// history above; false when new bottom content arrives while scrolled up).
     public var keepsBottomOnGrowth = true
+    /// Whether `ThreadView` is mid-animation scrolling to `.bottom`, preventing duplicate bounces on rapid taps.
+    public var isScrollingToBottom = false
+
+    /// Jumps to the latest message once when not already settled at or heading to the bottom.
+    @discardableResult
+    public func scrollToLatestIfNeeded() -> Bool {
+        guard scroll.jump?.target != .bottom,
+            !isScrollingToBottom,
+            !(isAtBottom && keepsBottomOnGrowth)
+        else { return false }
+        scroll.go(.bottom)
+        return true
+    }
     /// Independent backward pagination cursor, seeded from live reads and advanced by matching-pairing history page
     /// fetches (never derived from `wire.first`).
     public private(set) var historyCursor: HistoryCursor?
@@ -705,8 +718,9 @@ public final class LifeThread {
         (
             historyCursor, seededHeadCursor, contiguousHistoryIDs, hasAdvancedHistoryCursor, isLoadingEarlier,
             isAtBottom,
-            keepsBottomOnGrowth
-        ) = (nil, nil, [], false, false, true, true)
+            keepsBottomOnGrowth,
+            isScrollingToBottom
+        ) = (nil, nil, [], false, false, true, true, false)
         historyCursorGeneration &+= 1
         (openQuestions, questionPicks, questionInputs, reopenedQuestions) = ([], [:], [:], [:])
         scroll = ThreadScroll()

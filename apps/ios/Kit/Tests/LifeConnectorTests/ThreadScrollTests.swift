@@ -140,3 +140,47 @@ import Testing
     state.applyJump(try #require(thread.scroll.jump?.target))
     #expect(state.pinnedTurnID(in: thread.timeline(calendar: calendar)) == added)
 }
+
+/// Regression case N1: tapping selected L at root jumps to `.bottom` once, suppresses duplicate bounces while
+/// already scrolling or settled at bottom, releases a pinned turn, and still reaches late arrivals when scrolled up.
+@MainActor @Test func scrollToLatestIfNeededJumpsOnceWithoutRepeatedBouncing() throws {
+    let thread = LifeThread(api: FakeLife(), cache: nil)
+
+    // Already settled at bottom: no jump or bounce.
+    #expect(thread.isAtBottom && thread.keepsBottomOnGrowth)
+    #expect(!thread.scrollToLatestIfNeeded())
+    #expect(thread.scroll.jump == nil)
+
+    // Scrolled up in reading mode (including after late arrivals): first tap queues `.bottom` once.
+    thread.isAtBottom = false
+    thread.keepsBottomOnGrowth = false
+    #expect(thread.scrollToLatestIfNeeded())
+    let firstJump = try #require(thread.scroll.jump)
+    #expect(firstJump.target == .bottom)
+
+    // Second tap while jump is still pending: ignored (same token, no bounce).
+    #expect(!thread.scrollToLatestIfNeeded())
+    #expect(thread.scroll.jump == firstJump)
+
+    // ThreadView consumes token and starts animated scroll: rapid repeat tap mid-flight is ignored.
+    thread.scroll.clear(firstJump.token)
+    thread.keepsBottomOnGrowth = true
+    thread.isScrollingToBottom = true
+    #expect(!thread.scrollToLatestIfNeeded())
+    #expect(thread.scroll.jump == nil)
+
+    // Scroll settles at bottom: repeat tap at bottom is ignored.
+    thread.isAtBottom = true
+    thread.isScrollingToBottom = false
+    #expect(!thread.scrollToLatestIfNeeded())
+    #expect(thread.scroll.jump == nil)
+
+    // Short pinned answer (`isAtBottom == true` but `keepsBottomOnGrowth == false`): tap releases pin once.
+    thread.keepsBottomOnGrowth = false
+    #expect(thread.scrollToLatestIfNeeded())
+    let unpinJump = try #require(thread.scroll.jump)
+    #expect(unpinJump.target == .bottom)
+    thread.scroll.clear(unpinJump.token)
+    thread.keepsBottomOnGrowth = true
+    #expect(!thread.scrollToLatestIfNeeded())
+}

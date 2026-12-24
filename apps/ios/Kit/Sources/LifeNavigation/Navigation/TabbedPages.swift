@@ -37,6 +37,13 @@ public enum TabsShown: Equatable, Sendable {
     case system, compact, none
 }
 
+/// Outcome of tapping a tab bar item (`TabbedPages.selectOrReselect`).
+public enum TabReselectAction: Equatable, Sendable {
+    case none
+    case poppedOverlays
+    case scrollToLatest
+}
+
 /// What is open over each tab: each tab's pushed pages (its path) and the modals over both, and the selected tab. Every
 /// close path funnels the pages it closes through one place, which calls each one's `closed` and drops its files
 /// (`PageTempFiles`).
@@ -152,6 +159,22 @@ public final class TabbedPages<Page: TabbedPage> {
 
     /// Pops the selected tab's pages.
     public func closeOverlays() { setPath(of: selectedTab, to: []) }
+
+    /// Handles tapping a tab: switches tabs when different, pops pushed pages when the selected tab is not at root,
+    /// or asks Life's root thread to scroll to latest once when already at root with no modal covering it.
+    @discardableResult
+    public func selectOrReselect(_ tab: AppTab) -> TabReselectAction {
+        guard tab == selectedTab else {
+            selectedTab = tab
+            return .none
+        }
+        guard modals.isEmpty else { return .none }
+        if !pages(in: tab).isEmpty {
+            closeOverlays()
+            return .poppedOverlays
+        }
+        return tab == .life ? .scrollToLatest : .none
+    }
 
     /// Back to `tab`: closes every modal and `tab`'s pages, then selects it.
     public func closeAll(in tab: AppTab) {

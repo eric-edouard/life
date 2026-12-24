@@ -365,7 +365,8 @@ const checks: Record<string, () => void> = {
     expect(landing).toContain(
       "ChatPageHead(faces: ChatFace.of(nil, name: name, kind: nil).faces, name: name"
     );
-    expect(landing).toContain("door.replace(with: .chatPage(");
+    expect(landing).toMatch(/door\.replace\(\s*with: \.chatPage\(/);
+    expect(landing).toContain("revealsDraft: true");
     expect(app("Root/RootView")).toContain(".draftLanding(");
   },
   "faces-stay": () => {
@@ -499,9 +500,8 @@ const checks: Record<string, () => void> = {
   "messaging-tab": () => {
     // Two tabs once paired: Life's thread with its field and pendant, and Messaging's own stack.
     const rootView = app("Root/RootView");
-    expect(rootView).toContain(
-      "TabView(selection: Bindable(door).selectedTab)"
-    );
+    expect(rootView).toContain("TabView(selection: tabSelection)");
+    expect(rootView).toContain("door.selectOrReselect(tab)");
     expect(rootView).not.toContain("tabBarMinimizeBehavior");
     expect(rootView).toMatch(TABS_ONCE_SET_UP);
     expect(app("Messaging/MessagingTab")).toContain(

@@ -201,14 +201,18 @@ export function extraDesignDecisionChecksOf({
       );
       expect(app("Pendant/PendantView")).not.toContain("settingsEntry");
       const rootView = app("Root/RootView");
-      // Two buttons, never merged, and each page grows out of its own (the owner, 23 Dec 2026).
+      const phoneControls = app("Root/PhoneControls");
+      // Two buttons, never merged, and each page grows out of its own in the native bar (the owner, 23 Dec 2026).
       expect(rootView).toContain(
-        ".pageZoomSource(SettingsButton.zoomID(Self.lifeScope))"
+        ".modifier(PhoneControls(scope: Self.lifeScope))"
       );
-      expect(rootView).toContain(
-        ".pageZoomSource(PendantButton.zoomID(Self.lifeScope))"
+      expect(phoneControls).toContain(
+        ".matchedTransitionSource(id: SettingsButton.zoomID(scope), in: zoom)"
       );
-      expect(app("Root/PhoneControls")).toContain("door.open(.settings(nil),");
+      expect(phoneControls).toContain(
+        ".matchedTransitionSource(id: PendantButton.zoomID(scope), in: zoom)"
+      );
+      expect(phoneControls).toContain("door.open(.settings(nil),");
       const door = app("Root/OutsideThread");
       expect(door).toContain("case settings(SettingsPlace?)");
       expect(door).toContain("case settingInfo(Setting.Info)");
