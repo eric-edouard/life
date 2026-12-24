@@ -127,7 +127,8 @@ fun pageAutoReturnTick(
     state: ActionState?,
     given: AnswerRequest?,
     card: RequestForOwner?,
-): String? = if (submittedLocally) doneTickLabel(state, given, card) else null
+    latchedTick: String? = null,
+): String? = latchedTick ?: if (submittedLocally) doneTickLabel(state, given, card) else null
 
 /** Active visual for this card, suppressed once the owner hand-edits the draft (mirrors Swift `RequestForOwner.activeVisual`). */
 val RequestForOwner.activeVisual: LifeBlock.Visual?

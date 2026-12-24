@@ -62,17 +62,20 @@ data class CardPage(val ref: String) : Page {
         val isDiscarded = ask?.isDiscarded(gone) == true
         val failureReason = app.thread.problem.takeIf { page == null && !isOutOfReach }
         val phase = cardLoadPhase(ask, isOutOfReach, isDiscarded, hasLoadedThread = page != null, failureReason = failureReason)
-        // Held at page level so a thread refresh settling the card mid-delay never cancels auto-return.
+        // Held at page level so a thread refresh settling the card (and Answers.saw clearing state/given) never cancels auto-return.
         var submittedLocally by remember(activeRef) { mutableStateOf(false) }
         var lastSubmittedCard by remember(activeRef) { mutableStateOf<RequestForOwner?>(null) }
+        var confirmedTick by remember(activeRef) { mutableStateOf<String?>(null) }
         val autoReturnTick = pageAutoReturnTick(
             submittedLocally = submittedLocally,
             state = states[activeRef],
             given = app.store.answers.answerGiven(activeRef),
             card = ask?.card ?: ask?.asked ?: lastSubmittedCard,
+            latchedTick = confirmedTick,
         )
-        LaunchedEffect(autoReturnTick) {
-            if (autoReturnTick != null) {
+        if (confirmedTick == null && autoReturnTick != null) confirmedTick = autoReturnTick
+        LaunchedEffect(confirmedTick) {
+            if (confirmedTick != null) {
                 delay(CARD_AUTO_RETURN_MILLIS)
                 app.pages.back()
             }

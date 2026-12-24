@@ -246,8 +246,10 @@ class CardStandingTest {
         val sent = ActionState.Succeeded(ActionProof.Answered(AnswerResult("s2", "answer", send = AnswerResult.Send(AnswerResult.SendState.SENT))))
         val settledDuringDelay = page(cardJson("s2", isOpen = false)).card("s2")!!
         assertEquals(CardLoadPhase.AlreadyHandled, cardLoadPhase(settledDuringDelay, isOutOfReach = false, isDiscarded = false, hasLoadedThread = true))
-        // Page keeps `lastSubmittedCard` even after refresh removes `ask.card`.
-        assertEquals("✓ Sent", pageAutoReturnTick(submittedLocally = true, state = sent, given = sendReq, card = sendCard))
+        // Page keeps `lastSubmittedCard` and latches the confirmed tick even after Answers.saw() removes state and given.
+        val latched = pageAutoReturnTick(submittedLocally = true, state = sent, given = sendReq, card = sendCard)
+        assertEquals("✓ Sent", latched)
+        assertEquals("✓ Sent", pageAutoReturnTick(submittedLocally = true, state = null, given = null, card = sendCard, latchedTick = latched))
 
         val uncertain = ActionState.Succeeded(ActionProof.Answered(AnswerResult("s2", "answer", send = AnswerResult.Send(AnswerResult.SendState.MAY_HAVE_GONE))))
         assertNull(pageAutoReturnTick(submittedLocally = true, state = uncertain, given = sendReq, card = sendCard))
