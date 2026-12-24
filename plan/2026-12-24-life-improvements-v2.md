@@ -2,7 +2,7 @@
 
 Created: 2026-12-24
 Updated: 2026-12-24
-Branch: t3/life-v2-viewers
+Branch: t3/life-v2-session-pill
 PRs: #5338 (N8, merged), #5339 (R1, merged), #5340 (R2, merged), #5342 (R3, merged), #5352 (R4/R5, merged), #5366 (N1/N2, merged), #5370 (N3/N4, merged), #5377 (N5–N7, merged), #5380 (H1, merged), #5384 (H3/H4, merged), #5390 (H2, merged)
 
 Goal: keep conversations usable through drafts, dictation and navigation, then make status and answers easier to act on. One thread, one checklist. Check each item only with evidence. Keep private examples and screenshots in the original conversation or local source. Use synthetic reproductions in code.
@@ -224,6 +224,8 @@ Proposed P5 decision. Reuse the nightly pipeline for one bounded, tool-free pass
 - 24 Dec, revision 28. H2 merged #5390 at 95e0ffa815. Four original cues bundled, 34 focused tests passed, final Debug simulator build and independent review clear after replacing stale audio category check with a live recording lease. Verify hardware mute, Focus, recording then wake, Bluetooth, lock screen and fallback delivery. Refusal filtering depends on server wording. 17 of 29 on main, distinct from device acceptance.
 
 - 24 Dec, revision 29. Owner chose A and corrected its geometry. The model pill grows into one glass surface, keeping the model row inside. The detached panel in the original prototype is superseded.
+
+- V5 inventory. Reuse FilePage, ZoomablePhoto, QuickLookView, protected PageTempFiles and isolated ArtifactPreviewWebKit. Add paging, retry and video controls. V2 needs general request image references beyond Draft.files and visual. Keep access scoped to the request.
 
 ## Execution
 
