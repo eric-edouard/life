@@ -210,6 +210,7 @@
     "people/who.ts",
     "reads/changes.ts",
     "reads/day-records.ts",
+    "reads/hidden-visibility.ts",
     "reads/instructions-view.ts",
     "reads/learned-skills.ts",
     "reads/memory-holdings.ts",

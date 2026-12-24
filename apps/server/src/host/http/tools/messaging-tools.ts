@@ -35,6 +35,7 @@ import {
   chatListReader,
   chatPictureOf,
   chatSearchHeadsOf,
+  isEntryHiddenInLife,
   partyKindOf,
 } from "../../messaging/chat-list";
 import type { MessagingOf } from "../../messaging/chat-marks";
@@ -44,6 +45,11 @@ import {
   chatOf,
 } from "../../messaging/chat-marks";
 import { chatPageReader } from "../../messaging/chat-page";
+import {
+  hasAnyHidden,
+  isGroupSenderHidden,
+  NO_HIDDEN,
+} from "../../messaging/hidden-in-life";
 import type { TranslateDeps } from "../../messaging/translate-text";
 import {
   adaptMessageToChatLanguage,
@@ -109,7 +115,11 @@ const changeLocalChatStateOf = (
   sharedWrite({
     access: "reversible",
     connector: { omit: ["said"] },
-    agentTool: { fields: { said: z.string().min(1).max(2000) } },
+    // Never infer a hide from a conversation: hiddenInLife and matter scope are app-tap/CLI only.
+    agentTool: {
+      fields: { said: z.string().min(1).max(2000) },
+      omit: ["hiddenInLife", "matter"],
+    },
     allowedAgentRoles: ["main"],
     input: ChatMarksChange.extend({
       said: z
@@ -184,6 +194,7 @@ export function messagingToolsOf(
         before: z.string().nullish(),
         filter: z.string().startsWith("cf_").nullish(),
         ifNot: IfNot.nullish(),
+        includeHidden: z.boolean().optional(),
         limit: z.int().min(1).max(100).optional(),
         merged: z.boolean().optional(),
         sources: z.array(z.string()).nullish(),
@@ -204,6 +215,7 @@ export function messagingToolsOf(
         around: MessageRef.nullish(),
         before: z.string().nullish(),
         chat: ChatRef.nullish(),
+        includeHidden: z.boolean().optional(),
         limit: z.int().min(1).max(60).optional(),
         person: z.string().startsWith("person:").nullish(),
         watch: z.boolean().optional(),
@@ -327,6 +339,7 @@ export function messagingToolsOf(
       input: z.object({
         before: z.string().nullish(),
         chat: ChatRef.nullish(),
+        includeHidden: z.boolean().optional(),
         limit: z.int().min(1).max(SEARCH_MAX).optional(),
         q: z.string().min(1),
         sources: z.array(z.string()).nullish(),
@@ -334,11 +347,20 @@ export function messagingToolsOf(
       isHisOnly: true,
       isOffered,
       name: "search_chat_messages",
-      run: async ({ before, chat, limit, q, sources }, caller) => {
+      run: async (
+        { before, chat, includeHidden, limit, q, sources },
+        caller
+      ) => {
         const started = clock().getTime();
         const fold = await readFold();
-        if (searchHeads?.stamp !== fold.stamp) {
-          searchHeads = { rows: chatSearchHeadsOf(fold), stamp: fold.stamp };
+        const hidden = includeHidden === true ? NO_HIDDEN : fold.hidden;
+        const canon = fold.people.canon ?? ((ref: string) => ref);
+        const searchKey = `${fold.stamp}:${includeHidden === true ? 1 : 0}`;
+        if (searchHeads?.stamp !== searchKey) {
+          searchHeads = {
+            rows: chatSearchHeadsOf(fold, hidden),
+            stamp: searchKey,
+          };
         }
         const rows = new Map(
           searchHeads.rows.flatMap((r) =>
@@ -376,21 +398,38 @@ export function messagingToolsOf(
           earlier: found.earlier && encode(found.earlier),
           hits: found.hits.flatMap(({ message: m, snippet, source }) => {
             const ref = chatRefOf(source, m.chat);
-            // His hidden messages are never hits.
-            return fold.marks[ref]?.hidden?.includes(m.id)
-              ? []
-              : [
-                  {
-                    chat: headOf(ref, source, m.chat),
-                    message: {
-                      at: m.at,
-                      fromMe: m.fromMe,
-                      id: messageRefOf(source, m.id),
-                      senderName: m.fromMe ? "You" : m.senderName,
-                      snippet,
-                    },
-                  },
-                ];
+            // His hidden messages, hidden chats/people and hidden group senders are never hits.
+            if (fold.marks[ref]?.hidden?.includes(m.id)) {
+              return [];
+            }
+            if (hasAnyHidden(hidden)) {
+              const entry = fold.entries.get(ref);
+              if (
+                hidden.chats.has(ref) ||
+                (entry !== undefined &&
+                  isEntryHiddenInLife(fold, entry, hidden))
+              ) {
+                return [];
+              }
+              if (entry?.summary.isGroup === true && !m.fromMe) {
+                const senderRef = fold.people.resolve(m.sender, entry.source);
+                if (isGroupSenderHidden(hidden, canon, senderRef)) {
+                  return [];
+                }
+              }
+            }
+            return [
+              {
+                chat: headOf(ref, source, m.chat),
+                message: {
+                  at: m.at,
+                  fromMe: m.fromMe,
+                  id: messageRefOf(source, m.id),
+                  senderName: m.fromMe ? "You" : m.senderName,
+                  snippet,
+                },
+              },
+            ];
           }),
         };
       },

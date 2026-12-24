@@ -78,6 +78,8 @@ public final class ChatListStore {
     @ObservationIgnored var isOutOfReach: () -> Bool = { false }
     @ObservationIgnored var isUnpairedToSend: () -> Bool = { false }
     @ObservationIgnored var isPolling: () -> Bool = { false }
+    /// Temporary UI reveal ("Show hidden" in Settings → Privacy → Hidden): never persisted to disk cache.
+    @ObservationIgnored public var showsHiddenInLife: () -> Bool = { false }
     @ObservationIgnored var didRead: () -> Void = {}
     /// A change of his chat filters was recorded: the other lists (the archived one, a filter's) are read again too.
     @ObservationIgnored var didChangeFilters: (() async -> Void)?
@@ -184,15 +186,16 @@ public final class ChatListStore {
 
     private func readPageOne(shape: Shape, isWhole: Bool) async {
         guard shape == self.shape else { return }
+        let includeHidden = showsHiddenInLife()
         let ifNot = isWhole || !isShapeRead ? nil : read.value?.version
         read.apply(.started)
         guard
             let (answer, asked) = await reads.answer(
                 slot,
-                { [api, isArchived, filterId] in
+                { [api, isArchived, filterId, includeHidden] in
                     try await api.readChatList(
                         archived: isArchived, before: nil, filter: filterId, ifNot: ifNot,
-                        merged: shape.rows == .person, sources: shape.sources)
+                        merged: shape.rows == .person, sources: shape.sources, includeHidden: includeHidden)
                 }), shape == self.shape
         else { return }
         switch answer {
@@ -207,8 +210,8 @@ public final class ChatListStore {
             }
             return
         case .success(.value(let list, let text)):
-            // A launch starts on every network, so only that page is worth keeping.
-            let persistGate = shape.sources == nil ? cache?.writeGate() : nil
+            // Never persist temporarily revealed hidden items to disk cache.
+            let persistGate = shape.sources == nil && !includeHidden && !showsHiddenInLife() ? cache?.writeGate() : nil
             let persistKey = cacheKey
             read.apply(.succeeded(list, asked))
             let page = (rows: list.chats, earlier: list.earlier)
@@ -250,13 +253,14 @@ public final class ChatListStore {
         cursorsAsked.insert(cursor)
         isReadingEarlier = true
         defer { if shape == self.shape { isReadingEarlier = false } }
+        let includeHidden = showsHiddenInLife()
         guard
             let (answer, _) = await reads.answer(
                 "\(slot) \(cursor)",
-                { [api, isArchived, filterId] in
+                { [api, isArchived, filterId, includeHidden] in
                     try await api.readChatList(
                         archived: isArchived, before: cursor, filter: filterId, ifNot: nil,
-                        merged: shape.rows == .person, sources: shape.sources)
+                        merged: shape.rows == .person, sources: shape.sources, includeHidden: includeHidden)
                 }), shape == self.shape
         else { return }
         guard case .success(.value(let list, _)) = answer else {
@@ -329,7 +333,7 @@ public final class ChatListStore {
 
     /// Drops the first page kept on disk and the rows held for a filter: a hidden or deleted chat never comes back from
     /// either.
-    func dropHeld() {
+    public func dropHeld() {
         cache?.clear()
         base = [:]
     }

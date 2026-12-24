@@ -25,6 +25,12 @@ import {
 import { matterRowsNowOf, readMatterRowsNow } from "../../matters/matter-rows";
 import { readMatterTalk } from "../../matters/matter-talk-read";
 import {
+  hasAnyHidden,
+  isMatterHidden,
+  readHiddenSubjectsNow,
+} from "../../messaging/hidden-in-life";
+import {
+  answerVersionOf,
   matterRequestsForOwnerOf,
   readOpenRequestsAndKey,
   unchangedOf,
@@ -65,6 +71,7 @@ export const MATTER_TOOLS = [
         "Closed only: the last page's nextBefore, or an instant"
       ),
       ifNot: IfNot,
+      includeHidden: z.boolean().optional(),
       noProject: z
         .boolean()
         .optional()
@@ -79,8 +86,26 @@ export const MATTER_TOOLS = [
         .describe("running (the default), open or closed"),
     }),
     name: "read_matters",
-    run: async ({ ifNot, ...q }, { reader }) => {
+    run: async ({ ifNot, includeHidden, ...q }, { can, reader }) => {
       const answer = await readMatterRowsNow(q, readActiveAgentOf());
+      if (can.isHisRead && includeHidden !== true) {
+        const { hidden, people, stamp } = await readHiddenSubjectsNow();
+        if (hasAnyHidden(hidden)) {
+          const filtered = {
+            ...answer,
+            matters: answer.matters.filter(
+              (m) => !isMatterHidden(hidden, people.canon, m)
+            ),
+          };
+          const version = answerVersionOf(
+            JSON.stringify([filtered.matters, filtered.nextBefore, stamp])
+          );
+          if (version === ifNot) {
+            return unchangedOf(ifNot);
+          }
+          return { ...filtered, version };
+        }
+      }
       if (answer.version === ifNot) {
         return unchangedOf(ifNot);
       }

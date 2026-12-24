@@ -27,6 +27,7 @@ struct ProfileView: View {
     var client: String? = nil
     var chat: ChatPageTarget? = nil
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(ThreadRequests.self) private var cards
     @Environment(PartyBook.self) private var parties
@@ -48,6 +49,7 @@ struct ProfileView: View {
     private var party: Party? { read?.row.party ?? parties.byRef[ref] }
 
     private var isLoading: Bool { person[ref].isAwaitingFirstValue && !life.isOutOfReach }
+    private var isHiddenInLife: Bool { settingsRead.value?.hiddenInLife?.personRefs.contains(ref) == true }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
@@ -76,6 +78,17 @@ struct ProfileView: View {
                     if read.row.party.ref != "person:me" {
                         HowLifeHandles(
                             title: "How Life handles this", subject: read.instructionSubject, name: read.row.party.name)
+                        SettingsRowButton(
+                            title: isHiddenInLife ? "Show in Life" : PhoneCopy.hideInLife,
+                            detail: isHiddenInLife
+                                ? "Hidden from lists, search, widgets, and alerts"
+                                : "Keep out of lists, search, widgets, and alerts"
+                        ) {
+                            let target = HiddenInLifeTarget.person(ref: read.row.party.ref, name: read.row.party.name)
+                            let hidden = isHiddenInLife
+                            Task { _ = hidden ? await life.showInLife(target) : await life.hideInLife(target) }
+                        }
+                        .disabled(life.isOutOfReach)
                     }
                 }
                 .padding(.top, top == nil ? Metrics.Spacing.zero : Self.sectionRoom - Metrics.Spacing.l)
@@ -128,6 +141,9 @@ struct ProfileView: View {
             if let facts = read?.facts() {
                 Text(facts).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
                     .transition(Motion.replaces)
+            }
+            if isHiddenInLife {
+                Text("Hidden in Life").font(.meta).foregroundStyle(Palette.muted)
             }
         }
         .frame(maxWidth: .infinity)

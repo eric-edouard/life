@@ -497,10 +497,79 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         public let isLocked: Bool?
     }
 
+    /// Reversible Hide in Life summary (`Settings → Privacy → Hidden`, V10); nil from older hosts or narrowed reads.
+    public let hiddenInLife: HiddenInLife?
+
+    /// People, chats and matters currently hidden in Life (never shown on the parent Settings or Privacy page).
+    public struct HiddenInLife: Decodable, Sendable, Equatable {
+        public struct Picture: Decodable, Sendable, Equatable {
+            public let id: String
+            public init(id: String) { self.id = id }
+        }
+
+        public struct Person: Decodable, Sendable, Equatable, Identifiable {
+            public var id: String { ref }
+            public let ref: String
+            public let name: String
+            public let partyKind: Party.Kind?
+            public let picture: Picture?
+            public let waitingCount: Int
+
+            public init(
+                ref: String, name: String, partyKind: Party.Kind? = nil, picture: Picture? = nil, waitingCount: Int = 0
+            ) {
+                (self.ref, self.name, self.partyKind, self.picture, self.waitingCount) =
+                    (ref, name, partyKind, picture, waitingCount)
+            }
+        }
+
+        public struct Chat: Decodable, Sendable, Equatable, Identifiable {
+            public var id: String { ref }
+            public let ref: String
+            public let name: String
+            public let source: String
+            public let isGroup: Bool
+            public let partyKind: Party.Kind?
+            public let picture: Picture?
+            public let waitingCount: Int
+
+            public init(
+                ref: String, name: String, source: String, isGroup: Bool = false, partyKind: Party.Kind? = nil,
+                picture: Picture? = nil, waitingCount: Int = 0
+            ) {
+                (self.ref, self.name, self.source, self.isGroup, self.partyKind, self.picture, self.waitingCount) =
+                    (ref, name, source, isGroup, partyKind, picture, waitingCount)
+            }
+        }
+
+        public struct Matter: Decodable, Sendable, Equatable, Identifiable {
+            public let id: String
+            public let name: String
+            public let waitingCount: Int
+
+            public init(id: String, name: String, waitingCount: Int = 0) {
+                (self.id, self.name, self.waitingCount) = (id, name, waitingCount)
+            }
+        }
+
+        public let people: [Person]
+        public let chats: [Chat]
+        public let matters: [Matter]
+
+        public init(people: [Person] = [], chats: [Chat] = [], matters: [Matter] = []) {
+            (self.people, self.chats, self.matters) = (people, chats, matters)
+        }
+
+        public var isEmpty: Bool { people.isEmpty && chats.isEmpty && matters.isEmpty }
+        public var personRefs: Set<String> { Set(people.map(\.ref)) }
+        public var chatRefs: Set<String> { Set(chats.map(\.ref)) }
+        public var matterIDs: Set<String> { Set(matters.map(\.id)) }
+    }
+
     private enum CodingKeys: String, CodingKey {
         case version, aiOverview, sections, settings, macSteps, macStepWords, pairedApps, connectorAddress, profile,
             hostComputer, hostPower, hostUnlock, automation, yesterday, setupSteps, agentScopes, openPairingExpiresAt,
-            lockedPairingExpiresAt, usedPairingExpiresAt
+            lockedPairingExpiresAt, usedPairingExpiresAt, hiddenInLife
     }
 
     public init(from decoder: any Decoder) throws {
@@ -510,6 +579,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         automation = try c.decodeIfPresent(Automation.self, forKey: .automation)
         yesterday = try c.decodeIfPresent(YesterdayNotifications.self, forKey: .yesterday)
         agentScopes = try c.decodeIfPresent([AgentScopeName].self, forKey: .agentScopes)
+        hiddenInLife = try c.decodeIfPresent(HiddenInLife.self, forKey: .hiddenInLife)
         sections = try c.decode([Section].self, forKey: .sections)
         macSteps = try c.decodeIfPresent([MacStep].self, forKey: .macSteps) ?? []
         setupSteps = try c.decodeIfPresent([ListedSetupStep].self, forKey: .setupSteps)

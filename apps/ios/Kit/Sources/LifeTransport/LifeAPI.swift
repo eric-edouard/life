@@ -9,7 +9,7 @@ public protocol LifeAPI: Sendable {
     func readDesignCatalog(ifNot: String?) async throws -> VersionedReadResponse<DesignCatalog>
     /// A page of his thread, newest 3 days first (`before` / `beforeId`: the page `earlier` / `nextEntries` named);
     /// `ifNot` the version held.
-    func readLifeConversation(before: String?, beforeId: Int?, ifNot: String?) async throws
+    func readLifeConversation(before: String?, beforeId: Int?, ifNot: String?, includeHidden: Bool) async throws
         -> VersionedReadResponse<ThreadRead>
     /// One exact thread exchange addressed by its opaque notification `pushId` (for notification previews & deep links).
     func readLifeConversation(pushId: String, for target: PairingTarget, timeout: TimeInterval?) async throws
@@ -21,7 +21,7 @@ public protocol LifeAPI: Sendable {
     /// A matter in full (`read_matter`), as `Matter`: its page, from `target` (nil: the Life paired now).
     func readMatter(_ id: String, for target: PairingTarget) async throws -> String
     /// His directory: everyone with a page, as `PeopleList` (`read_people_and_organizations` with no name).
-    func readPeople(ifNot: String?) async throws -> VersionedReadResponse<PeopleList>
+    func readPeople(ifNot: String?, includeHidden: Bool) async throws -> VersionedReadResponse<PeopleList>
     /// What he can turn on and where each stands (`read_integrations`), for the onboarding.
     func readIntegrations() async throws -> VersionedReadResponse<IntegrationList>
     /// His computer's processor, memory and disk as they are loaded now (`read_system_resource_samples`, `computer`).
@@ -69,7 +69,7 @@ public protocol LifeAPI: Sendable {
     func changeDirectoryEntry(_ change: DirectoryEntryChange) async throws -> String
     func readRegisteredAgents(ifNot: String?) async throws -> VersionedReadResponse<RegisteredAgents>
     /// What his workers are doing now, besides Ask Life (`read_agent_work`): the pill and its page.
-    func readAgentWork(ifNot: String?) async throws -> VersionedReadResponse<AgentWorkNow>
+    func readAgentWork(ifNot: String?, includeHidden: Bool) async throws -> VersionedReadResponse<AgentWorkNow>
     /// The next event of the calendar Life is given (`read_next_calendar_event`), for the Home Screen widget.
     func readNextCalendarEvent() async throws -> NextCalendarEvent
     func changeRegisteredAgent(_ change: AgentSettingChange) async throws -> String
@@ -122,11 +122,13 @@ public protocol LifeAPI: Sendable {
     /// (`merged`), only these networks (`sources`, nil: all), only what one chat filter keeps out
     /// (`filter`, its id), before `earlier`; `ifNot` the version held.
     func readChatList(
-        archived: Bool, before: String?, filter: String?, ifNot: String?, merged: Bool, sources: [String]?
+        archived: Bool, before: String?, filter: String?, ifNot: String?, merged: Bool, sources: [String]?,
+        includeHidden: Bool
     ) async throws -> VersionedReadResponse<ChatList>
     /// One chat page (`read_messaging_chat_page`), as `ChatPage`: the newest, or before or after a cursor, or around a message.
     func readMessagingChatPage(
-        _ target: ChatPageTarget?, before: String?, after: String?, around: MessageRef?, limit: Int?
+        _ target: ChatPageTarget?, before: String?, after: String?, around: MessageRef?, limit: Int?,
+        includeHidden: Bool
     )
         async throws -> ChatPage
     /// Every version of an edited message (`read_message_versions`), as `MessageVersions`.
@@ -207,6 +209,35 @@ public protocol LifeAPI: Sendable {
 }
 
 extension LifeAPI {
+    public func readLifeConversation(before: String?, beforeId: Int? = nil, ifNot: String?) async throws
+        -> VersionedReadResponse<ThreadRead>
+    {
+        try await readLifeConversation(before: before, beforeId: beforeId, ifNot: ifNot, includeHidden: false)
+    }
+
+    public func readPeople(ifNot: String?) async throws -> VersionedReadResponse<PeopleList> {
+        try await readPeople(ifNot: ifNot, includeHidden: false)
+    }
+
+    public func readAgentWork(ifNot: String?) async throws -> VersionedReadResponse<AgentWorkNow> {
+        try await readAgentWork(ifNot: ifNot, includeHidden: false)
+    }
+
+    public func readChatList(
+        archived: Bool, before: String?, filter: String?, ifNot: String?, merged: Bool, sources: [String]?
+    ) async throws -> VersionedReadResponse<ChatList> {
+        try await readChatList(
+            archived: archived, before: before, filter: filter, ifNot: ifNot, merged: merged, sources: sources,
+            includeHidden: false)
+    }
+
+    public func readMessagingChatPage(
+        _ target: ChatPageTarget?, before: String?, after: String?, around: MessageRef?, limit: Int?
+    ) async throws -> ChatPage {
+        try await readMessagingChatPage(
+            target, before: before, after: after, around: around, limit: limit, includeHidden: false)
+    }
+
     /// One setup step he doesn't need, or needs again: the others stay as Life holds them now, not as a screen last saw.
     public func changeSkippedSetupStep(_ id: String, isSkipped: Bool) async throws -> String {
         let skipped = try await readSkippedSetupSteps()
@@ -240,14 +271,19 @@ public struct MCPLifeAPI: LifeAPI {
         let before: String?
         let beforeId: Int?
         let ifNot: String?
+        let includeHidden: Bool?
     }
 
-    public func readLifeConversation(before: String?, beforeId: Int? = nil, ifNot: String?) async throws
+    public func readLifeConversation(
+        before: String?, beforeId: Int? = nil, ifNot: String?, includeHidden: Bool = false
+    ) async throws
         -> VersionedReadResponse<ThreadRead>
     {
         try await VersionedReadResponse.decoded(
             try await client.call(
-                "read_life_conversation", ConversationRead(before: before, beforeId: beforeId, ifNot: ifNot)),
+                "read_life_conversation",
+                ConversationRead(
+                    before: before, beforeId: beforeId, ifNot: ifNot, includeHidden: includeHidden ? true : nil)),
             parse: ThreadRead.parsed)
     }
     public func readLifeConversation(pushId: String, for target: PairingTarget, timeout: TimeInterval? = nil)
@@ -267,9 +303,13 @@ public struct MCPLifeAPI: LifeAPI {
     public func readMatter(_ id: String, for target: PairingTarget) async throws -> String {
         try await client.call("read_matter", ["id": id], for: target)
     }
-    public func readPeople(ifNot: String?) async throws -> VersionedReadResponse<PeopleList> {
+    public func readPeople(ifNot: String?, includeHidden: Bool = false) async throws
+        -> VersionedReadResponse<PeopleList>
+    {
         try await VersionedReadResponse.decoded(
-            try await readPages("read_people_and_organizations", field: "people", ifNot: ifNot),
+            try await readPages(
+                "read_people_and_organizations", field: "people", ifNot: ifNot,
+                includeHidden: includeHidden ? true : nil),
             parse: PeopleList.parsed)
     }
     public func readIntegrations() async throws -> VersionedReadResponse<IntegrationList> {
@@ -376,9 +416,18 @@ public struct MCPLifeAPI: LifeAPI {
             try await readPages("read_registered_agents", field: "agents", ifNot: ifNot), parse: RegisteredAgents.parsed
         )
     }
-    public func readAgentWork(ifNot: String?) async throws -> VersionedReadResponse<AgentWorkNow> {
+    private struct AgentWorkRead: Encodable {
+        let ifNot: String?
+        let includeHidden: Bool?
+    }
+
+    public func readAgentWork(ifNot: String?, includeHidden: Bool = false) async throws
+        -> VersionedReadResponse<AgentWorkNow>
+    {
         try await VersionedReadResponse.decoded(
-            try await client.call("read_agent_work", ReadPageRequest(ifNot: ifNot)), parse: AgentWorkNow.parsed)
+            try await client.call(
+                "read_agent_work", AgentWorkRead(ifNot: ifNot, includeHidden: includeHidden ? true : nil)),
+            parse: AgentWorkNow.parsed)
     }
     public func readNextCalendarEvent() async throws -> NextCalendarEvent {
         try NextCalendarEvent.parsed(try await client.call("read_next_calendar_event", [String: String]()))
@@ -492,20 +541,24 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     public func readChatList(
-        archived: Bool, before: String?, filter: String?, ifNot: String?, merged: Bool, sources: [String]?
+        archived: Bool, before: String?, filter: String?, ifNot: String?, merged: Bool, sources: [String]?,
+        includeHidden: Bool = false
     ) async throws -> VersionedReadResponse<ChatList> {
         try await VersionedReadResponse.decoded(
             try await client.call(
                 "read_chat_list",
                 ChatListArguments(
                     archived: archived ? true : nil, before: before, filter: filter, ifNot: ifNot,
-                    merged: merged ? true : nil, sources: sources)), parse: ChatList.parsed)
+                    includeHidden: includeHidden ? true : nil, merged: merged ? true : nil, sources: sources)),
+            parse: ChatList.parsed)
     }
 
     public func readMessagingChatPage(
-        _ target: ChatPageTarget?, before: String?, after: String?, around: MessageRef?, limit: Int?
+        _ target: ChatPageTarget?, before: String?, after: String?, around: MessageRef?, limit: Int?,
+        includeHidden: Bool = false
     ) async throws -> ChatPage {
-        var arguments = ChatPageArguments(before: before, after: after, around: around, limit: limit)
+        var arguments = ChatPageArguments(
+            before: before, after: after, around: around, limit: limit, includeHidden: includeHidden ? true : nil)
         switch target {
         case .chat(let chat)?: arguments.chat = chat
         case .person(let person)?: arguments.person = person
@@ -668,6 +721,7 @@ private struct ChatListArguments: Encodable {
     let before: String?
     let filter: String?
     let ifNot: String?
+    let includeHidden: Bool?
     let merged: Bool?
     let sources: [String]?
 }
@@ -680,6 +734,7 @@ private struct ChatPageArguments: Encodable {
     let after: String?
     let around: MessageRef?
     let limit: Int?
+    let includeHidden: Bool?
 }
 
 /// `change_setting`'s arguments for one signal's whole value.

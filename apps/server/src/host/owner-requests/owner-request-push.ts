@@ -40,6 +40,11 @@ import {
   readChatMarks,
   readOnceEach,
 } from "../messaging/chat-marks";
+import {
+  hasAnyHidden,
+  hiddenSubjectsOf,
+  isRequestHidden,
+} from "../messaging/hidden-in-life";
 import { readListedRequests } from "../open-requests/open-requests";
 
 // A push for each agent's card the gate delivers, once, the only push of cards (the v4 plan, bundle E; Life's own checks
@@ -73,7 +78,10 @@ type Open = Pick<
   "deadline" | "group" | "pushId" | "ref"
 > & {
   draft?: StoredDraft | null;
-  matter?: { id: string } | null;
+  matter?: { id: string; onlyParty?: { ref?: string } | null } | null;
+  networkIdentity?: { party?: { ref: string } | null } | null;
+  onMatters?: readonly { id: string }[] | null;
+  subject?: string | null;
 };
 
 /** The one push a card has: its kind and its id, never a word of it. */
@@ -281,18 +289,56 @@ export async function cardPushLevelsNow(
   );
 }
 
-/** The one rule, on cards the gate let through: `none` for one delivered silent or edited by hand, or whose chat notifies `off`. */
+/** Resolves whether each card targets a hidden person, chat or matter (read once per push pass). */
+async function hiddenMatcherNow(now: Date) {
+  const marks = readChatMarks(now);
+  const raw = hiddenSubjectsOf(marks);
+  if (!hasAnyHidden(raw)) {
+    return () => false;
+  }
+  const people = await readPeople();
+  const hidden = hiddenSubjectsOf(marks, people.canon);
+  const messagingOf = readOnceEach(messagingNow);
+  const resolvers = {
+    chatRefOfDraft: (channel: string, chat: string) => {
+      const m = messagingOf(channel);
+      return chatRefOf(channel, m ? m.readChatKeyOf()(chat) : chat);
+    },
+    personOfDraft: (channel: string, chat: string) => {
+      const m = messagingOf(channel);
+      const parsed = SourceName.safeParse(channel);
+      if (!(m && parsed.success)) {
+        return null;
+      }
+      const key = m.readChatKeyOf()(chat);
+      const summary = m
+        .chatList(now, undefined, { chats: [key], only: true })
+        .find((c) => c.chat === key);
+      return summary
+        ? personOfChat({ source: parsed.data, summary }, people)
+        : null;
+    },
+  };
+  return (c: Omit<Open, "pushId">) =>
+    isRequestHidden(hidden, people.canon, c, resolvers);
+}
+
+/** The one rule, on cards the gate let through: `none` for one delivered silent, edited by hand, hidden in Life, or whose chat notifies `off`. */
 async function decideLevels(
   cards: readonly Omit<Open, "pushId">[],
   now: Date,
   gates: ReturnType<typeof gateStatesOf>,
-  notifyOf: typeof cardNotifyNow
+  notifyOf: typeof cardNotifyNow,
+  isHiddenOf?: (c: Omit<Open, "pushId">) => boolean
 ): Promise<Map<string, CardPushLevel>> {
   const agents = cards.filter((c) => c.group === "agent question");
+  const isHidden = isHiddenOf ?? (await hiddenMatcherNow(now));
   const silent = agents.flatMap((c) =>
-    gates.silent.has(c.ref) ? [[c.ref, "none"] as const] : []
+    gates.silent.has(c.ref) || isHidden(c) ? [[c.ref, "none"] as const] : []
   );
-  const mayPush = agents.filter((c) => !gates.silent.has(c.ref));
+  const mayPush = agents.filter(
+    (c) => !(gates.silent.has(c.ref) || isHidden(c))
+  );
   if (mayPush.length === 0) {
     return new Map(silent);
   }
@@ -324,8 +370,9 @@ async function decideLevels(
 
 /**
  * Pushes what is new among `open` (in their order) since the last look, then remembers it; the first run (no
- * state) pushes nothing. A `whole` look holds every open card, and what was open at the last one and is not now is
- * removed from his phone; without it `open` holds only some kinds, and nothing is removed.
+ * state) pushes nothing. A `whole` look holds every open card, and what was open at the last one and is not now (or
+ * became hidden in Life) is removed from his phone; hidden cards stay recorded in `seen` without pushing so unhiding
+ * never floods duplicate backlogged notifications. Without `whole`, `open` holds only some kinds, and nothing is removed.
  */
 async function pushNew(
   open: Open[],
@@ -339,6 +386,7 @@ async function pushNew(
   if (!(before || whole)) {
     return;
   }
+  const isHidden = await hiddenMatcherNow(now);
   const cutoff = daysBefore(today, FORGET_DAYS);
   const seen = Object.fromEntries([
     ...Object.entries(before?.seen ?? {}).filter(([, day]) => day > cutoff),
@@ -347,7 +395,9 @@ async function pushNew(
       [subjectIdOf(c), today],
     ]),
   ]);
-  const looked = whole ? open.map((c) => c.pushId) : before?.open;
+  const looked = whole
+    ? open.filter((c) => !isHidden(c)).map((c) => c.pushId)
+    : before?.open;
   const removalTimestamps: Map<string, string> = pendingRemovalsOf(
     before,
     looked,
@@ -380,7 +430,7 @@ async function pushNew(
   }
   await removeEditedNotifications(edited, before);
   const fresh = open.filter((c) => !isSeen(c, before.seen));
-  const levels = await decideLevels(fresh, now, gates, notifyOf);
+  const levels = await decideLevels(fresh, now, gates, notifyOf, isHidden);
   await pushInOrder(
     fresh.flatMap((c): CardPush[] => {
       const level = levels.get(c.ref);

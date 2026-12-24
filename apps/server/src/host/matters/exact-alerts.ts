@@ -17,8 +17,15 @@ import {
 } from "../../memory/matters/instructions";
 import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
+import { chatRefOf } from "../../memory/refs/refs";
 import { MAX_PAGE } from "../../memory/store/page-cursor";
 import { notifyPhone } from "../../phone-push/voice-server-push";
+import { messagingNow, readChatMarks } from "../messaging/chat-marks";
+import {
+  hiddenSubjectsOf,
+  isChatHidden,
+  isPersonHidden,
+} from "../messaging/hidden-in-life";
 
 // Exact local alerts evaluated directly by the watcher without any Matters, model provider, or agent service.
 // Every match produces one opaque alert ID per `(instructionId, sourceEventId)`; pushes carry IDs only (zero private
@@ -118,7 +125,22 @@ const buildExactAlertRecord = (params: {
         : []),
     ],
   };
+  const hidden = hiddenSubjectsOf(readChatMarks(), people.canon);
+  const foldedChatRef =
+    message.chat !== undefined && message.chat.length > 0
+      ? chatRefOf(
+          message.source,
+          messagingNow(message.source)?.readChatKeyOf()(message.chat) ??
+            message.chat
+        )
+      : undefined;
+  const isHiddenSubject =
+    isPersonHidden(hidden, people.canon, resolvedSender) ||
+    isPersonHidden(hidden, people.canon, rule.effect.spec.filter.person) ||
+    (foldedChatRef !== undefined &&
+      isChatHidden(hidden, people.canon, foldedChatRef, resolvedSender));
   const isSensitive =
+    isHiddenSubject ||
     rule.effect.spec.sensitive === true ||
     rule.effect.spec.delivery === "silent" ||
     instructionsOn(allInstructions, subject).some(

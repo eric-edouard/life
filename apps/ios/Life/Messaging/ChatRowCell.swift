@@ -65,6 +65,18 @@ struct ChatRowCell: View {
                     }
                 }
                 .disabled(!acts.isEnabled)
+                if let hideTarget {
+                    Button {
+                        toggleHidden(hideTarget)
+                    } label: {
+                        Label {
+                            Text(marks.hiddenInLife ? "Show in Life" : PhoneCopy.hideInLife)
+                        } icon: {
+                            Glyph.image(marks.hiddenInLife ? .tick : .hidden)
+                        }
+                    }
+                    .disabled(!acts.isEnabled)
+                }
             }
         }
         .haptic(.selection, trigger: marks)
@@ -145,6 +157,28 @@ struct ChatRowCell: View {
     }
 
     private func tap(_ mark: ChatMarkTap) { Task { await list.mark(row, mark) } }
+
+    /// Resolved person (across all linked direct chats) when known, else the single chat ref.
+    private var hideTarget: HiddenInLifeTarget? {
+        if let person = row.person, person != "person:me" {
+            return .person(ref: person, name: row.name)
+        }
+        if let ref = row.ref {
+            return .chat(ref: ref, name: row.name)
+        }
+        return nil
+    }
+
+    private func toggleHidden(_ target: HiddenInLifeTarget) {
+        let isHidden = marks.hiddenInLife
+        Task {
+            if isHidden {
+                _ = await life.showInLife(target)
+            } else {
+                _ = await life.hideInLife(target)
+            }
+        }
+    }
 
     private var typing: String? { row.face.typingLine(list.typing(in: row)) }
 

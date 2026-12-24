@@ -97,6 +97,8 @@ final class LifeStore {
     @ObservationIgnored let settingSaves = SettingSaves()
     /// His act on an AI account is on its way: no second one starts, wherever he tries.
     var isActingOnAIAccount = false
+    /// Temporary in-memory reveal of hidden items (Settings → Privacy → Hidden). Resets on background; never persists.
+    var showsHiddenInLife = false
     /// What the Home Screen widget draws.
     @ObservationIgnored let homeGlance = HomeGlancePublisher()
     /// Everyone the reads name, and their pictures.
@@ -283,6 +285,7 @@ final class LifeStore {
             self?.recordConnection(event, asked: asked)
         }
         messaging.isOutOfReach = { [weak self] in self?.isOutOfReach ?? true }
+        messaging.showsHiddenInLife = { [weak self] in self?.showsHiddenInLife == true }
         // A chat's answers are never queued (D18): out of reach, his words go back to its composer.
         messaging.answer = { [weak self] request, life in
             await self?.answer(request, for: life, delivery: .sendNow) ?? .idle
@@ -486,10 +489,15 @@ final class LifeStore {
     func refreshItemsChecked(sparingResults: Bool = false, onlyNews: Bool = false) async -> ReadOutcome {
         hasReadSinceLaunch = true
         let heldSince = cards.read.loadedAt
+        let includeHidden = showsHiddenInLife
         let outcome = await read(
-            cards.readStore, keep: { self.thread.keep(read: $0, at: $1, deleted: self.cards.read.value?.deleted ?? []) }
-        ) { [api] in
-            try await api.readLifeConversation(before: nil, beforeId: nil, ifNot: $0)
+            cards.readStore,
+            keep: {
+                guard !includeHidden, !self.showsHiddenInLife else { return }
+                self.thread.keep(read: $0, at: $1, deleted: self.cards.read.value?.deleted ?? [])
+            }
+        ) { [api, includeHidden] in
+            try await api.readLifeConversation(before: nil, beforeId: nil, ifNot: $0, includeHidden: includeHidden)
         }
         if onlyNews, cards.read.loadedAt == heldSince { return outcome }
         updateBadge()
@@ -579,7 +587,10 @@ final class LifeStore {
 
     /// His directory, read when the person picker opens.
     func refreshPeople() async {
-        await read(peopleStore) { [api] in try await api.readPeople(ifNot: $0) }
+        let includeHidden = showsHiddenInLife
+        await read(peopleStore) { [api, includeHidden] in
+            try await api.readPeople(ifNot: $0, includeHidden: includeHidden)
+        }
     }
 
     func refreshIntegrations() async {
@@ -621,7 +632,11 @@ final class LifeStore {
     }
 
     func refreshAgentWork() async {
-        if await read(agentWorkStore, fetch: { [api] in try await api.readAgentWork(ifNot: $0) }) == .succeeded {
+        let includeHidden = showsHiddenInLife
+        if await read(
+            agentWorkStore,
+            fetch: { [api, includeHidden] in try await api.readAgentWork(ifNot: $0, includeHidden: includeHidden) }
+        ) == .succeeded {
             publishHomeWork()
         }
     }
@@ -804,6 +819,7 @@ final class LifeStore {
     /// Another Life, or none: nothing of the last one stays (its reads and their copies, files, cards, answers and their
     /// keys), and every read or action of it still under way applies nothing (`PairingGeneration`).
     private func startOver() {
+        showsHiddenInLife = false
         SettingsRepairs.startOver(in: .standard)
         hostUpdates.reset()
         homeGlance.clear()

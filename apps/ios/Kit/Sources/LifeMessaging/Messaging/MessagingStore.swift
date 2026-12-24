@@ -41,6 +41,15 @@ public final class MessagingStore {
         get { list.isOutOfReach }
         set { (list.isOutOfReach, archived.isOutOfReach) = (newValue, newValue) }
     }
+    /// Temporary UI reveal ("Show hidden"): propagated to list, archived, filter and page reads; never cached on disk.
+    @ObservationIgnored public var showsHiddenInLife: () -> Bool {
+        get { list.showsHiddenInLife }
+        set {
+            list.showsHiddenInLife = newValue
+            archived.showsHiddenInLife = newValue
+            for store in filtered.values { store.showsHiddenInLife = newValue }
+        }
+    }
 
     /// Current pairing, checked before acting on a notification.
     @ObservationIgnored public var pairedLife: () -> PairedLife? = { nil }
@@ -109,6 +118,7 @@ public final class MessagingStore {
             isArchived: true, rows: .chat, api: api, reads: reads, calendar: calendar, sleep: sleep,
             marks: list.marksStore, filterId: filterId)
         store.isOutOfReach = { [weak self] in self?.isOutOfReach() == true }
+        store.showsHiddenInLife = { [weak self] in self?.showsHiddenInLife() == true }
         filtered[filterId] = store
         return store
     }
@@ -124,6 +134,8 @@ public final class MessagingStore {
     /// The top six newest pages, read one at a time off the tap path; no read marks or receipts.
     private func prefetchPages() {
         prefetch?.cancel()
+        // Never prefetch hidden conversations into memory while temporary Show hidden is active.
+        guard !showsHiddenInLife() else { return }
         let rows = Array(list.rows.prefix(6)).filter { page($0.target).needsPrefetch(newest: $0.last.id) }
         let pairing = reads.generation.current
         prefetch = Task { [weak self] in
@@ -143,6 +155,20 @@ public final class MessagingStore {
                 page.seed(value)
             }
         }
+    }
+
+    /// Drops cached chat lists, closed pages and decoded media caches after hiding a subject or ending temporary reveal.
+    public func purgeHiddenCaches() {
+        prefetch?.cancel()
+        list.dropHeld()
+        archived.dropHeld()
+        for store in filtered.values { store.dropHeld() }
+        for (target, page) in pages where !page.isOpen {
+            pages.removeValue(forKey: target)
+        }
+        recentChats.removeAll { pages[$0] == nil }
+        api.clearChatFileCache()
+        NotificationCenter.default.post(name: Self.decodedChatFilesDropped, object: nil)
     }
 
     /// The chat's row in a list he holds: what its page shows before its first read.

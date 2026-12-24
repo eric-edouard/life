@@ -55,10 +55,14 @@ struct ChatInfoContent: View {
     var offWhy = ""
     /// The last mark he tapped here, when Life refused it.
     var failure: Failure?
+    var isHiddenInLife = false
+    var isPersonHiddenInLife = false
     let showsHidden: Bool
     var tap: (ChatMarkTap) -> Void = { _ in }
     /// His notify pick for the person (nil: back to the default).
     var notifyPerson: (ChatNotify?) -> Void = { _ in }
+    var hideChat: ((Bool) -> Void)?
+    var hidePerson: ((Bool) -> Void)?
     var showHidden: (Bool) -> Void = { _ in }
 
     var body: some View {
@@ -138,6 +142,20 @@ struct ChatInfoContent: View {
             }
             Row(title: PhoneCopy.archive, state: state(.archive)) {
                 RowSwitch(title: PhoneCopy.archive, isOn: marks.isArchived) { tap($0 ? .archive : .unarchive) }
+            }
+            if let hideChat {
+                Row(title: PhoneCopy.hideInLife, detail: "Keep this chat out of lists, search, and alerts") {
+                    RowSwitch(title: PhoneCopy.hideInLife, isOn: isHiddenInLife, set: hideChat)
+                }
+            }
+            if let person, let hidePerson {
+                let firstName = person.name.split(separator: " ").first.map(String.init) ?? person.name
+                Row(
+                    title: "Hide \(firstName) in Life",
+                    detail: "Keep direct chats with \(firstName) out of sight"
+                ) {
+                    RowSwitch(title: "Hide \(person.name) in Life", isOn: isPersonHiddenInLife, set: hidePerson)
+                }
             }
             // A one-shot act, not a state: a plain row he taps, its words the act it does now.
             Button {

@@ -49,6 +49,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { ASK_JOIN_GAP_MS } from "../../core/quiet";
 import { settings } from "../../core/settings";
+import { SourceName } from "../../core/source-name";
 import { lap } from "../../core/trace";
 import { wakePartsOf } from "../../core/wake-words";
 import { requestAnswerEventMatchOf } from "../../events/events";
@@ -85,7 +86,11 @@ import {
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPeopleStamp } from "../../memory/people/people-stamp";
 import { readPeople } from "../../memory/people/read-people";
-import { isReminderRef, threadEntryRefOf } from "../../memory/refs/refs";
+import {
+  chatRefOf,
+  isReminderRef,
+  threadEntryRefOf,
+} from "../../memory/refs/refs";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { dayNow, readEventZone, zoneAt } from "../../memory/time/zone-store";
 import { holdsWholeWords, locate } from "../../memory/units/quote-check";
@@ -103,6 +108,22 @@ import {
   remindersOfActs,
 } from "../../wire/main-session-wire";
 import { turnedOffSetupOf } from "../integrations/integrations";
+import { personOfChat } from "../messaging/chat-list";
+import {
+  messagingNow,
+  readChatMarks,
+  readOnceEach,
+} from "../messaging/chat-marks";
+import type { HiddenSubjects } from "../messaging/hidden-in-life";
+import {
+  hasAnyHidden,
+  hiddenStampOf,
+  hiddenSubjectsOf,
+  isRefHidden,
+  isRequestHidden,
+  NO_HIDDEN,
+  readHiddenSubjectsNow,
+} from "../messaging/hidden-in-life";
 import {
   answerVersionOf,
   isSafePaymentCard,
@@ -594,13 +615,33 @@ export const withMatterIcons = <
   };
 };
 
+/** Whether a thread entry references any hidden person, chat or matter via its stored refs or handed work. */
+function isThreadEntryTouchingHidden(
+  e: Pick<ThreadRow, "handed" | "refs">,
+  hidden: HiddenSubjects,
+  canon: (ref: string) => string
+): boolean {
+  if (!hasAnyHidden(hidden)) {
+    return false;
+  }
+  if (storedRefsOf(e).some((ref) => isRefHidden(hidden, canon, ref))) {
+    return true;
+  }
+  return e.handed.some(
+    (h) => h.matter !== null && h.matter !== "" && hidden.matters.has(h.matter)
+  );
+}
+
 async function readPushIdConversation(
   pushId: string,
   isHisPhone: boolean | undefined,
   now: Date
 ) {
   // The one wait: what he deleted and the exchange are read after it, together.
-  const looks = await pushedLooks();
+  const [looks, { hidden, people }] = await Promise.all([
+    pushedLooks(),
+    readHiddenSubjectsNow(),
+  ]);
   const gone = deletionsNow().refs;
   const matched = readAgentServiceStore(
     (db) => entryByPushIdOf(db, pushId, now),
@@ -610,9 +651,28 @@ async function readPushIdConversation(
   const found = matched.state === "ok" ? matched.value : null;
   const entryItems = (found?.entries ?? [])
     .filter((e) => !isGoneOf(gone, e))
-    .map((e) =>
-      wireThreadEntryOf(e, looks, isHisPhone, usageCtx, found?.matchedEntryId)
-    );
+    .map((e) => {
+      // Never expose hidden subject names or excerpts in Lock Screen notification previews while keeping the full
+      // private answer readable inside the thread.
+      const redacted = isThreadEntryTouchingHidden(e, hidden, people.canon)
+        ? {
+            ...e,
+            answer: "Open Life to read.",
+            refs: "[]",
+            reminder: e.reminder
+              ? { ...e.reminder, line: undefined, title: "Private reminder" }
+              : undefined,
+            words: null,
+          }
+        : e;
+      return wireThreadEntryOf(
+        redacted,
+        looks,
+        isHisPhone,
+        usageCtx,
+        found?.matchedEntryId
+      );
+    });
   const version = answerVersionOf(
     JSON.stringify({
       items: entryItems,
@@ -827,6 +887,7 @@ export async function readLifeConversation(
     beforeId?: number;
     before?: string;
     ifNot?: string;
+    includeHidden?: boolean;
     isHisPhone?: boolean;
     pushId?: string;
   } = {}
@@ -844,6 +905,41 @@ export async function readLifeConversation(
     o.isHisPhone === true && o.before === undefined
   );
   const { looks, people, pushLevels } = awaited;
+  const marks = readChatMarks(now);
+  const hidden =
+    o.includeHidden === true
+      ? NO_HIDDEN
+      : hiddenSubjectsOf(marks, people.canon);
+  const hiddenStamp =
+    o.includeHidden === true ? "include-hidden" : hiddenStampOf(marks);
+  const messagingOf = hasAnyHidden(hidden)
+    ? readOnceEach(messagingNow)
+    : undefined;
+  const requestResolvers = messagingOf
+    ? {
+        chatRefOfDraft: (channel: string, chat: string) => {
+          const m = messagingOf(channel);
+          return chatRefOf(channel, m ? m.readChatKeyOf()(chat) : chat);
+        },
+        personOfDraft: (channel: string, chat: string) => {
+          const m = messagingOf(channel);
+          const parsed = SourceName.safeParse(channel);
+          if (!(m && parsed.success)) {
+            return null;
+          }
+          const key = m.readChatKeyOf()(chat);
+          const summary = m
+            .chatList(now, undefined, { chats: [key], only: true })
+            .find((c) => c.chat === key);
+          return summary
+            ? personOfChat({ source: parsed.data, summary }, people)
+            : null;
+        },
+      }
+    : {};
+  const isHiddenCard = (c: Parameters<typeof isRequestHidden>[2]): boolean =>
+    hasAnyHidden(hidden) &&
+    isRequestHidden(hidden, people.canon, c, requestResolvers);
   const gone = deletionsNow().refs;
   const { entries, isOlder, nextEntryId, openQuestions, deleted } =
     readThreadStorePage(from, to, now, gone, o);
@@ -855,7 +951,7 @@ export async function readLifeConversation(
     all.filter((d) => d.state !== "open").map((d) => d.id)
   );
   const allOpen = awaited.allOpen.filter(
-    (c) => isSafePaymentCard(c) && !settled.has(c.ref)
+    (c) => isSafePaymentCard(c) && !settled.has(c.ref) && !isHiddenCard(c)
   );
   const open = new Map(allOpen.filter(isListedRequest).map((c) => [c.ref, c]));
   // Every card still open belongs to the first page, however old: what waits on him is never a page away.
@@ -865,7 +961,15 @@ export async function readLifeConversation(
   const isShown = readDraftShown("lifeThread", now);
   const cards = all.filter(
     (d) =>
-      (open.has(d.id) ? !o.before : d.at >= from) && d.at < to && isShown(d)
+      (open.has(d.id) ? !o.before : d.at >= from) &&
+      d.at < to &&
+      isShown(d) &&
+      !isHiddenCard({
+        draft: d.draft,
+        matter:
+          d.matter !== undefined && d.matter !== "" ? { id: d.matter } : null,
+        subject: d.subject,
+      })
   );
   const runningRead = readAgentServiceStore(
     (db) =>
@@ -882,7 +986,14 @@ export async function readLifeConversation(
   const closedReads =
     closed.length > 0 ? { access: readAccessStatuses(), offers, people } : null;
   const laterUntil = readLaterUntil(now);
-  const visibleEntries = entries.filter((e) => !isGoneOf(gone, e));
+  // Keep direct questions from the owner (`words` present) visible privately without unhiding; suppress unsolicited
+  // notices/recaps (`words` absent) that cite hidden subjects.
+  const visibleEntries = entries.filter(
+    (e) =>
+      !isGoneOf(gone, e) &&
+      ((e.words !== null && e.words !== "") ||
+        !isThreadEntryTouchingHidden(e, hidden, people.canon))
+  );
   const promptSuggestion = promptSuggestionFor(visibleEntries, o.before);
   const setupTurnedOff = o.before === undefined ? turnedOffSetupOf() : [];
   const mainSession =
@@ -916,6 +1027,7 @@ export async function readLifeConversation(
   const version = answerVersionOf(
     JSON.stringify(
       {
+        hiddenStamp,
         items,
         deleted,
         mainSession,

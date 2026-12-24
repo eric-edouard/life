@@ -40,6 +40,13 @@ import type {
 } from "./chat-fold";
 import { UNREAD_READ_MAX } from "./chat-fold";
 import { foldedMarksOf } from "./chat-marks";
+import type { HiddenSubjects } from "./hidden-in-life";
+import {
+  hasAnyHidden,
+  isChatHidden,
+  isGroupSenderHidden,
+  NO_HIDDEN,
+} from "./hidden-in-life";
 import type { NetworkReach } from "./network-reach";
 
 // The chat list (glossary "chat row", `read_chat_list`): the fold's chats as rows, one per chat or one per person
@@ -129,6 +136,7 @@ const incomingOf = (e: ChatEntry) =>
 /** Life's marks as a row or a chat page's head shows them; `notify` its own, null while it follows the default. */
 export const marksOf = (m: ChatMarks | undefined) => ({
   archived: Boolean(m?.archived),
+  ...(m?.hiddenInLife ? { hiddenInLife: true as const } : {}),
   markedUnread: Boolean(m?.markedUnread),
   mutedUntil: m?.mutedUntil ?? null,
   notify: m?.notify ?? null,
@@ -248,15 +256,31 @@ export function chatRowNameOf(e: ChatEntry, people: ChatPeople) {
  * ponytail: the summary holds those after the chat's newest stored message; with that one deleted by him, a reaction
  * between it and the one shown is not told.
  */
-function reactionOf(fold: ChatFoldNow, entries: ChatEntry[], lastAt: string) {
+function reactionOf(
+  fold: ChatFoldNow,
+  entries: ChatEntry[],
+  lastAt: string,
+  hidden: HiddenSubjects = NO_HIDDEN
+) {
+  const canon = fold.people.canon ?? ((ref: string) => ref);
   const [newest] = entries
     .flatMap((e) =>
       e.summary.reactionsToHim
-        .filter(
-          (r) =>
-            byInstant(r.at, lastAt) > 0 &&
-            !isChatMessageGone(e.source, r.on, fold.deletions)
-        )
+        .filter((r) => {
+          if (
+            byInstant(r.at, lastAt) <= 0 ||
+            isChatMessageGone(e.source, r.on, fold.deletions)
+          ) {
+            return false;
+          }
+          if (e.summary.isGroup && hasAnyHidden(hidden)) {
+            const senderRef = fold.people.resolve(r.sender, e.source);
+            if (isGroupSenderHidden(hidden, canon, senderRef)) {
+              return false;
+            }
+          }
+          return true;
+        })
         .map((r) => ({ e, r }))
     )
     .toSorted((a, b) => byInstant(b.r.at, a.r.at));
@@ -491,14 +515,80 @@ function mergedRowOf(
   };
 }
 
-/** Every row of the fold: one per chat, or with `merged` one per person for the 1:1 chats whose handle resolves. */
-export function chatRowsOf(fold: ChatFoldNow, merged: boolean) {
-  if (!merged) {
-    return [...fold.entries.values()].flatMap(
-      (entry) => rowOfEntry(fold, entry) ?? []
-    );
+/** Whether `entry` is hidden in Life under `hidden` (single chat hide or hidden 1:1 person; groups stay visible unless hidden themselves). */
+export function isEntryHiddenInLife(
+  fold: Pick<ChatFoldNow, "people">,
+  entry: ChatEntry,
+  hidden: HiddenSubjects
+): boolean {
+  if (!hasAnyHidden(hidden)) {
+    return false;
   }
-  const members: RowMember[] = [...fold.entries.values()].flatMap((entry) => {
+  const canon = fold.people.canon ?? ((ref: string) => ref);
+  return isChatHidden(
+    hidden,
+    canon,
+    entry.ref,
+    personOfChat(entry, fold.people)
+  );
+}
+
+/** A group chat's newest message that is not attributed to a hidden person; falls back to a neutral preview when all recent messages are hidden. */
+function visibleGroupRowOf(
+  fold: ChatFoldNow,
+  entry: ChatEntry,
+  base: ChatRow,
+  hidden: HiddenSubjects
+): ChatRow {
+  if (!(entry.summary.isGroup && hasAnyHidden(hidden))) {
+    return base;
+  }
+  const canon = fold.people.canon ?? ((ref: string) => ref);
+  const isSenderHidden = (m: ChatMessage) =>
+    !m.fromMe &&
+    isGroupSenderHidden(
+      hidden,
+      canon,
+      fold.people.resolve(m.sender, entry.source)
+    );
+  const rawLast = shownLastOf(entry, fold);
+  let last = base.last;
+  if (rawLast && isSenderHidden(rawLast)) {
+    const messaging = fold.messagingOf(entry.source);
+    const fallback = messaging
+      ? chatMessagesShownOf(
+          entry.source,
+          messaging.page(entry.summary.chat, {}, UNREAD_READ_MAX),
+          fold.deletions
+        ).find((m) => !isSenderHidden(m))
+      : undefined;
+    last = fallback
+      ? lastOf(entry.source, fallback)
+      : { ...base.last, preview: "", senderName: null };
+  }
+  return {
+    ...base,
+    last,
+    reaction: reactionOf(fold, [entry], last.at, hidden),
+  };
+}
+
+/** Every row of the fold: one per chat, or with `merged` one per person for the 1:1 chats whose handle resolves. */
+export function chatRowsOf(
+  fold: ChatFoldNow,
+  merged: boolean,
+  hidden: HiddenSubjects = NO_HIDDEN
+) {
+  const entries = [...fold.entries.values()].filter(
+    (entry) => !isEntryHiddenInLife(fold, entry, hidden)
+  );
+  if (!merged) {
+    return entries.flatMap((entry) => {
+      const row = rowOfEntry(fold, entry);
+      return row ? [visibleGroupRowOf(fold, entry, row, hidden)] : [];
+    });
+  }
+  const members: RowMember[] = entries.flatMap((entry) => {
     const row = rowOfEntry(fold, entry);
     const last = row && shownLastOf(entry, fold);
     return last ? [{ entry, last }] : [];
@@ -512,7 +602,7 @@ export function chatRowsOf(fold: ChatFoldNow, merged: boolean) {
     } else {
       const row = rowOfEntry(fold, m.entry);
       if (row) {
-        rows.push(row);
+        rows.push(visibleGroupRowOf(fold, m.entry, row, hidden));
       }
     }
   }
@@ -523,8 +613,14 @@ export function chatRowsOf(fold: ChatFoldNow, merged: boolean) {
 }
 
 /** Search's chat names, kept rows reused but pictures read only for the hits it shows. */
-export const chatSearchHeadsOf = (fold: ChatFoldNow) =>
+export const chatSearchHeadsOf = (
+  fold: ChatFoldNow,
+  hidden: HiddenSubjects = NO_HIDDEN
+) =>
   [...fold.entries.values()].flatMap((entry) => {
+    if (isEntryHiddenInLife(fold, entry, hidden)) {
+      return [];
+    }
     const row = rowOfEntry(fold, entry);
     return row
       ? [{ name: row.name, ref: entry.ref, source: entry.source }]
@@ -565,6 +661,8 @@ export interface ChatListRequest {
   /** Only the rows this filter of his keeps out of his list. */
   filter?: string | null;
   ifNot?: string | null;
+  /** Temporary UI reveal ("Show hidden"): includes hidden chats and people without persisting or re-enabling alerts. */
+  includeHidden?: boolean;
   limit?: number;
   merged?: boolean;
   sources?: string[] | null;
@@ -645,10 +743,15 @@ function listedRowOf(
 }
 
 /** Each listed source's network reach. */
-function listedReachesOf(fold: ChatFoldNow): ListedReach[] {
+function listedReachesOf(
+  fold: ChatFoldNow,
+  hidden: HiddenSubjects = NO_HIDDEN
+): ListedReach[] {
   return fold.sources.map((s) => {
     const reach: NetworkReach = fold.reach.get(s.name) ?? { state: "unknown" };
-    const chats = [...fold.entries.values()].filter((e) => e.source === s.name);
+    const chats = [...fold.entries.values()].filter(
+      (e) => e.source === s.name && !isEntryHiddenInLife(fold, e, hidden)
+    );
     const unread = chats
       .filter(
         (e) =>
@@ -706,7 +809,8 @@ const listPageAnswerOf = (args: {
   version: string;
 }): ChatListAnswer => {
   const { fold, owner, request, signals, version } = args;
-  const rows = chatRowsOf(fold, Boolean(request.merged));
+  const hidden = request.includeHidden === true ? NO_HIDDEN : fold.hidden;
+  const rows = chatRowsOf(fold, Boolean(request.merged), hidden);
   const live = rows.filter((r) => !r.marks.archived);
   // A merged person is on every network they have a chat on, or unread messages counted there would have no row.
   const { sources } = request;
@@ -737,12 +841,16 @@ const listPageAnswerOf = (args: {
     earlier: earlierCursorOf(from, limit),
     filters: fold.filtering.filters.map((f) => ({
       ...f,
-      caught: [...fold.filtering.caught.values()].filter((matches) =>
-        matches.some((m) => m.filter === f.id)
-      ).length,
+      caught: [...fold.filtering.caught.entries()].filter(([ref, matches]) => {
+        const entry = fold.entries.get(ref);
+        return (
+          !(entry && isEntryHiddenInLife(fold, entry, hidden)) &&
+          matches.some((m) => m.filter === f.id)
+        );
+      }).length,
       toRead: fold.filtering.toRead.get(f.id) ?? 0,
     })),
-    networkReach: listedReachesOf(fold),
+    networkReach: listedReachesOf(fold, hidden),
     owner,
     unreadChats: live.filter(
       (r) => (r.unread > 0 || r.marks.markedUnread) && !r.marks.mutedUntil

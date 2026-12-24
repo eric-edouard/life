@@ -138,6 +138,30 @@ public struct ChatMarks: Decodable, Sendable, Equatable {
     public var markedUnread: Bool
     /// How it notifies, its own pick; nil: it follows its person's, then its network's (§8.2).
     public var notify: ChatNotify?
+    /// Whether this chat is hidden in Life (V10 reversible visibility; absent when not hidden).
+    public var hiddenInLife: Bool
+
+    public init(
+        pinned: Int? = nil, mutedUntil: ChatMute? = nil, archived: Bool = false, markedUnread: Bool = false,
+        notify: ChatNotify? = nil, hiddenInLife: Bool = false
+    ) {
+        (self.pinned, self.mutedUntil, self.archived, self.markedUnread, self.notify, self.hiddenInLife) =
+            (pinned, mutedUntil, archived, markedUnread, notify, hiddenInLife)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case pinned, mutedUntil, archived, markedUnread, notify, hiddenInLife
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        pinned = try c.decodeIfPresent(Int.self, forKey: .pinned)
+        mutedUntil = try c.decodeIfPresent(ChatMute.self, forKey: .mutedUntil)
+        archived = try c.decode(Bool.self, forKey: .archived)
+        markedUnread = try c.decode(Bool.self, forKey: .markedUnread)
+        notify = try c.decodeIfPresent(ChatNotify.self, forKey: .notify)
+        hiddenInLife = try c.decodeIfPresent(Bool.self, forKey: .hiddenInLife) ?? false
+    }
 
     /// Whether it is muted at `now`: always, or until a time still ahead.
     public func isMuted(at now: Date) -> Bool {
@@ -406,6 +430,11 @@ public struct ChatPageChat: Decodable, Sendable, Equatable {
     public struct PersonNotify: Decodable, Sendable, Equatable {
         public let person: String
         public let notify: ChatNotify?
+        public let hiddenInLife: Bool?
+
+        public init(person: String, notify: ChatNotify?, hiddenInLife: Bool? = nil) {
+            (self.person, self.notify, self.hiddenInLife) = (person, notify, hiddenInLife)
+        }
     }
 }
 
