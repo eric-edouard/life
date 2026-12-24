@@ -489,7 +489,7 @@ export interface ArrivalMatterResult {
 
 /** Runs appointment reads and Stage 1 / Stage 2 matter screening over today's ready chat/mail and voice arrivals. */
 export async function runMatterArrival(
-  evidence: Pick<Evidence, "built" | "fileEvents"> &
+  evidence: Pick<Evidence, "at" | "built" | "fileEvents"> &
     Partial<Pick<Evidence, "fileLines">> & { voice?: RecentVoice },
   people: {
     nameOf: (ref: string) => string;
@@ -518,7 +518,6 @@ export async function runMatterArrival(
   }
 ): Promise<ArrivalMatterResult> {
   const now = opts.now ?? clock();
-  const readAt = clock();
   const online = opts.online ?? isModelProviderReachable;
   if (!(await online())) {
     return { applied: 0, appointmentReads: 0, items: 0, reviewed: false };
@@ -583,7 +582,7 @@ export async function runMatterArrival(
   const readCandidates =
     opts.appointments ??
     ((c: AppointmentCandidate[]) =>
-      runAppointmentReads(c, readAt, opts.where ?? READ_REPLIES));
+      runAppointmentReads(c, evidence.at, opts.where ?? READ_REPLIES));
   const { failed, stored: appointmentReads } =
     readCandidates && settled.length > 0
       ? await readCandidates(settled)
