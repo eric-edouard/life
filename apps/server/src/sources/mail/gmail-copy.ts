@@ -47,8 +47,8 @@ const liveQueryOf = (newest: string | undefined) => {
   return `${start} ${BACKFILL_QUERY}`;
 };
 /**
- * Mail taken out of Spam or Trash keeps its old date, behind the newer-mail search: once a day, every id of the days
- * either keeps mail (30), so what was rescued is copied.
+ * Mail taken out of Spam or Trash keeps its old date, behind the newer-mail search: once a day, every id of the last 31
+ * days by that date, so what was rescued is copied. Older mail trashed later and then restored is not seen.
  */
 const RESCUE_QUERY = `newer_than:31d ${BACKFILL_QUERY}`;
 /** gog's words for a message gone between its search and its get: skipped, never a failure. */

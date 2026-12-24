@@ -95,16 +95,6 @@ test("bridged-uncommitted-event: a later visible event never moves the copy past
   expect(copy()).toBe(2);
 });
 
-test("bridged-chat-deleted-before-copy: what arrived before the bridge's bot left its room is still copied", () => {
-  const { event, hs, synapse } = stores();
-  const archive = mkdtempSync(join(tmpdir(), "archive-"));
-  event("m.room.message", ANA, { body: "last words", msgtype: "m.text" });
-  hs.run("update room_memberships set membership = 'leave' where user_id = ?", [
-    BOT,
-  ]);
-  expect(copyBridged("line", archive, Date.now(), synapse).messages).toBe(1);
-});
-
 test("owner-sender-mapped: what he sends from the real app under double puppeting is stored as his ghost, as before", () => {
   const { event, synapse } = stores();
   const archive = mkdtempSync(join(tmpdir(), "archive-"));

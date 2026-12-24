@@ -249,8 +249,7 @@ function copyPass(
     const eventsIn = hs.query<MatrixEvent, [number, number, string]>(
       `${EVENTS} where e.stream_ordering > ? and e.stream_ordering <= ? and e.type in ${COPIED_TYPES}
          and e.rejection_reason is null and not e.outlier
-         -- A chat deleted before this pass: the bot has left its room, its messages are still his.
-         and e.room_id in (select room_id from room_memberships where user_id = ? and membership in ('join', 'leave'))
+         and e.room_id in (select room_id from room_memberships where user_id = ? and membership = 'join')
        order by e.stream_ordering limit ${SLICE}`
     );
     const byId = hs.query<MatrixEvent, [string]>(

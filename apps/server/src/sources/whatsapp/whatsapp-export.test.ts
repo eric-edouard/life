@@ -262,6 +262,30 @@ it("whatsapp-export-unheld-chat: a chat the archive doesn't hold is imported who
   ).toMatchObject({ added: 4, left: 0 });
 });
 
+it("whatsapp-export-bridge-tag: a chat the bridge named with its tag is the export's chat, however short its lines", async () => {
+  const dir = tmp("wa-tagged-");
+  const copies = join(dir, "imports", "whatsapp");
+  const file = join(dir, "chat.txt");
+  await writeFile(file, IOS_CHAT);
+  copyWhatsappExport(file, copies);
+  const archive = join(dir, "archive");
+  const db = openWhatsapp(archive);
+  db.run(
+    "insert into messages values ('S9', '66@s.whatsapp.net', 'Jane Doe (WA)', '+6600000001', 'Jane', 0, '2025-03-01T09:00:00.000Z', 0, 'ok', '', '2025-03-10T09:07:00.000Z')"
+  );
+  db.close();
+
+  expect(
+    importWhatsappExports(new Set<string>(), {
+      archive,
+      atWallOf,
+      copies,
+      windows: false,
+      ownerNames,
+    })
+  ).toMatchObject({ added: 0, left: 4 });
+});
+
 it("whatsapp-export-renamed-chat: a held chat under another name is known by its words, and only its earlier lines come", async () => {
   const dir = tmp("wa-renamed-");
   const copies = join(dir, "imports", "whatsapp");

@@ -19,7 +19,7 @@ import type {
   WhatsappExportMessage,
 } from "../archive/archive-store";
 import { withWhatsappArchive } from "../archive/archive-store";
-import { ARCHIVE, archiveDb } from "../archive/archived";
+import { ARCHIVE, archiveDb, shownChatNameOf } from "../archive/archived";
 import { isInstagramExport, SAME_WITHIN } from "../instagram/instagram-export";
 import type { ExportContext, ExportDoor } from "../shared/contract";
 import { stripDirectionMarks } from "../shared/normalize";
@@ -401,7 +401,7 @@ const TELLING_CHARS = 16;
 
 /**
  * From when the archive's own copy covers this export's chat: the earliest copied message of every copied chat of its
- * name or holding one of its telling lines. None for a chat the archive doesn't hold, imported whole.
+ * name (a bridge's tag on it aside) or holding one of its telling lines. None for a chat the archive doesn't hold, imported whole.
  */
 const cutOf = (
   db: WhatsappArchive,
@@ -412,7 +412,7 @@ const cutOf = (
   const held = new Set<string | null>();
   let name: string | undefined;
   scanExport(scanFile(path), o, (m, chatName) => {
-    name ??= chatName?.trim().toLowerCase();
+    name ??= shownChatNameOf(chatName)?.toLowerCase();
     if (m.text.length >= TELLING_CHARS) {
       for (const chat of db.nativeChatsSaying(
         { at: m.at, fromMe: m.fromMe ? 1 : 0, text: m.text },
@@ -424,7 +424,10 @@ const cutOf = (
     }
   });
   for (const c of chats) {
-    if (name !== undefined && c.chatName?.trim().toLowerCase() === name) {
+    if (
+      name !== undefined &&
+      shownChatNameOf(c.chatName)?.toLowerCase() === name
+    ) {
       held.add(c.chat);
     }
   }
