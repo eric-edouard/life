@@ -164,6 +164,15 @@ describe("exact local alerts & personal guide", () => {
         text: "Alert me on gate codes",
       }).success
     ).toBe(false);
+    expect(
+      InstructionRequest.safeParse({
+        alert: { filter: { meaning: "the gate code changed" } },
+        effect: "alert",
+        said: "Alert me on gate codes",
+        scope: "all",
+        text: "Alert me on gate codes",
+      }).error?.issues[0]?.path
+    ).toEqual(["alert", "filter"]);
   });
 
   it("preserves 3-alert bursts with ID-only pushes and zero duplicates on replay", async () => {

@@ -159,7 +159,10 @@ const Understood = z.string().trim().min(1).max(300);
 export const InstructionRequest = z
   .object({
     about: About.optional(),
-    alert: ExactAlertSpec.optional(),
+    // No `meaning` on an alert: the watcher runs no model, so `matcherOf` would never fire it.
+    alert: ExactAlertSpec.safeExtend({
+      filter: EventFilter.omit({ meaning: true }),
+    }).optional(),
     effect: z.enum([...EFFECTS, "none"]).optional(),
     /** A `later` line that waits for his arrival home. */
     home: z.literal(true).optional(),
