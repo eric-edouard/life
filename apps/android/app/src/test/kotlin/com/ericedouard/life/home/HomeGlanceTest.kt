@@ -385,7 +385,7 @@ class HomeGlanceTest {
             settledDone.await()
             job.cancel()
 
-            val stored = store.read()
+            val stored = store.load("pair-1")
             assertNotNull(stored)
             assertEquals(0, stored?.cards?.count)
             assertTrue(stored?.cards?.first.orEmpty().isEmpty())
