@@ -298,10 +298,10 @@ class ChatComposerNetworkTest {
         val mergedTarget = ChatPageTarget.Person("person:merged")
         val wa = ChatRef("whatsapp", "chat_wa")
         val tg = ChatRef("telegram", "chat_tg")
-        val seen = Instant.parse("2026-12-24T12:00:00Z")
+        val seen = MessageRef("telegram", "m-9")
 
         // User starts typing a new message for Telegram before any Compose LaunchedEffect runs.
-        val typed = ComposerStore.Slot<ThreadFile>(text = "New Telegram draft", seenUpTo = seen)
+        val typed = ComposerStore.Slot<ThreadFile>(seenUpTo = seen).withText("New Telegram draft")
         applyComposerInput(store, mergedTarget, typed, into = tg)
         assertEquals(tg, store.network(mergedTarget).begunIn)
 
