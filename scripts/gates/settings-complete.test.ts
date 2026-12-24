@@ -257,6 +257,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   alertSettings:
     "local applied cache of phone warning settings, followed by PhoneSettings",
   appearance: "local cache of phone.appearance for first paint",
+  "apple-health.restoreSleepObserver":
+    "restores the sleep query at launch after Health setup, never grants access",
   "apple-health.syncedThrough.\\(kind.rawValue)":
     "per-kind Health import cursor",
   "playback.clipSpeed":

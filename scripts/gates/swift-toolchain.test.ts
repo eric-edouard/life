@@ -437,6 +437,25 @@ const missingBudgetWorkers = (
         )
     )
     .map(([activity]) => activity);
+test("a cold HealthKit wake restores the sleep observer synchronously after setup", () => {
+  const reader = readFileSync(
+    `${LIFE_CODE_DIR}/apps/ios/Life/Health/AppleHealthReader.swift`,
+    "utf8"
+  );
+  const launch = reader.slice(
+    reader.indexOf("func start(client:"),
+    reader.indexOf("task = Task {")
+  );
+  expect(launch).toContain(
+    "if UserDefaults.standard.bool(forKey: Self.sleepObserverKey)"
+  );
+  expect(launch).toContain("installSleepObserverIfNeeded()");
+  expect(launch).not.toContain("isProtectedDataAvailable");
+  expect(reader).toContain(
+    "UserDefaults.standard.set(asked, forKey: Self.sleepObserverKey)"
+  );
+});
+
 test("every background activity is admitted by its worker and crash proof is never shipped", () => {
   const sources = Object.fromEntries(
     Object.values(BACKGROUND_WORKERS).map((file) => [

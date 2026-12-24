@@ -3,7 +3,7 @@ import Observation
 import ServerAPI
 import UIKit
 
-/// Health is the durable store; only each kind's acknowledged end is kept on the phone.
+/// Health is the durable store; the phone tracks import cursors and whether to restore the sleep observer at launch.
 @Observable
 final class AppleHealthReader {
     private enum BackgroundDeliveryState {
@@ -12,6 +12,7 @@ final class AppleHealthReader {
         case unavailable
     }
 
+    private static let sleepObserverKey = "apple-health.restoreSleepObserver"
     private let store = HKHealthStore()
     private var task: Task<Void, Never>?
     @ObservationIgnored private var clientProvider: (() -> ServerClient?)?
@@ -60,6 +61,11 @@ final class AppleHealthReader {
     func start(client: @escaping () -> ServerClient?) {
         guard Self.isAvailable, task == nil else { return }
         clientProvider = client
+        // Cold background launches must restore the query before launch returns, even when locked.
+        // This marker never authorizes a read. The coordinator checks access again before syncing.
+        if UserDefaults.standard.bool(forKey: Self.sleepObserverKey) {
+            installSleepObserverIfNeeded()
+        }
         task = Task {
             while !Task.isCancelled {
                 await sync(client())
@@ -104,7 +110,9 @@ final class AppleHealthReader {
 
     private func performSleepObservationSetup() async {
         do {
-            guard try await Self.hasAsked() else { return }
+            let asked = try await Self.hasAsked()
+            UserDefaults.standard.set(asked, forKey: Self.sleepObserverKey)
+            guard asked else { return }
         } catch {
             if !Self.isExpectedObserverError(error) {
                 _ = report(error)
