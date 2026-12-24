@@ -11,6 +11,8 @@ struct SleepPage: View {
     let isLit: Bool
     let leave: (DayLeave) -> Void
     @Environment(OnboardingStore.self) private var onboarding
+    @Environment(AppleHealthReader.self) private var appleHealth
+    @Environment(SyncStore.self) private var sync
     @State private var isAsking = false
 
     var body: some View {
@@ -39,6 +41,7 @@ struct SleepPage: View {
         Task {
             await onboarding.allow(.health, pick: 0)
             isAsking = false
+            if onboarding.status(.health) == .asked { await appleHealth.sync(sync.client) }
         }
     }
 }
