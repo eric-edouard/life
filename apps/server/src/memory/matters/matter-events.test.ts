@@ -12,6 +12,7 @@ import {
 import { NO_DELETIONS } from "../corrections/deletions";
 import { recordMatterControl } from "./matter-controls";
 import {
+  isClosedMatterNow,
   isClosingMatter,
   isEventDeleted,
   isOpenMatter,
@@ -692,6 +693,12 @@ test("isOpenMatter and isClosingMatter: one lifecycle rule", () => {
   expect(isClosingMatter(closing)).toBe(true);
   expect(isClosingMatter(closed)).toBe(false);
   expect(isClosingMatter(merged)).toBe(false);
+  expect(isClosedMatterNow(open)).toBe(false);
+  expect(isClosedMatterNow(closing)).toBe(false);
+  expect(isClosedMatterNow(closed)).toBe(true);
+  expect(isClosedMatterNow(merged)).toBe(false);
+  expect(isClosedMatterNow(undefined)).toBe(false);
+  expect(isClosedMatterNow(null)).toBe(false);
 });
 
 // Regression case: matter-key-shared-fallback

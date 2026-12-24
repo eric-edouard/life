@@ -159,7 +159,7 @@ struct MatterFullScreenView: View {
     }
 
     @ViewBuilder private func matterBody(_ matter: Matter) -> some View {
-        let draftRequest = matter.requestsForOwner.first { $0.draft != nil }
+        let draftRequest = matter.requestsForOwner.first { $0.draft != nil && ($0.reviewFiles ?? []).isEmpty }
 
         // 2. The Goal (native when no visual briefing replaces it)
         if matter.activeVisual == nil,

@@ -1,24 +1,40 @@
 import type { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
 import {
-  closeSync,
   existsSync,
   mkdirSync,
-  openSync,
   readdirSync,
-  readSync,
   renameSync,
   rmSync,
   statSync,
   utimesSync,
 } from "node:fs";
 import { type FileHandle, open } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
+
+import { z } from "zod";
 
 import { clock, DAY } from "../core/clock";
+import { readFileStamp } from "../core/file-stamp";
 import { sha256Hasher } from "../core/hash";
-import { AGENT_SERVICE_STORE } from "../core/paths";
+import {
+  ASK_FILES_DIR,
+  askFilePathOf,
+  isAskFileId,
+  readImageType,
+} from "../memory/asks/review-files";
+import {
+  deletionsNow,
+  readCorrections,
+} from "../memory/corrections/corrections";
+import { OWNER_REQUESTS } from "../memory/owner-requests/submitted-request-events";
+import {
+  isHiddenByDeletion,
+  readAll,
+} from "../memory/owner-requests/submitted-request-state";
+import { CORRECTIONS } from "../memory/store/memory-paths";
 import type { AskFile } from "../wire/main-session-wire";
+import { readCursor } from "./agent-service-read";
 
 // The files he attaches to his asks (Ask Life's photos and files): their bytes, one file per sha256, beside the agent service's
 // store; which ask carries which, in order with the name and type he gave, is the agent service's `thread_entry_file`. The
@@ -30,7 +46,110 @@ import type { AskFile } from "../wire/main-session-wire";
 // the Mac".
 
 /** Where the bytes are: `<sha256>`, nothing else. */
-export const ASK_FILES_DIR = join(dirname(AGENT_SERVICE_STORE), "ask-files");
+export {
+  ASK_FILES_DIR,
+  askFilePathOf,
+  isAskFileId,
+  readImageType,
+  readReviewFileType,
+} from "../memory/asks/review-files";
+
+/** Cursor key storing authorized ownership records for kept private files (`kept-file:<id>`). */
+export const keptFileOwnerCursorOf = (id: string) => `kept-file:${id}`;
+
+/** Stored ownership entry for a kept private file. */
+export interface KeptFileOwner {
+  agent: string;
+  assignment?: string;
+  at: string;
+}
+
+const KeptFileOwnersRecord = z.object({
+  owners: z.array(
+    z.object({
+      agent: z.string(),
+      assignment: z.string().optional(),
+      at: z.string(),
+    })
+  ),
+});
+
+/** Reads the authorized owners recorded for kept file `id` (never trusts unrecorded hashes). */
+export function readKeptFileOwners(db: Database, id: string): KeptFileOwner[] {
+  const raw = readCursor(db, keptFileOwnerCursorOf(id));
+  if (raw === null || raw === "") {
+    return [];
+  }
+  try {
+    const parsed = KeptFileOwnersRecord.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data.owners : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Whether kept file `id` is owned/authorized by `caller`:
+ * - recorded in `kept-file:<id>` for this agent or assignment (via `keep_picture` or direct attachment),
+ * - already bound in `reviewFiles` of a non-deleted card of this agent/assignment (for revisions carrying unchanged files),
+ * - attached to an undeleted owner ask handed to this assignment (`handed_work` + `thread_entry_file`), or
+ * - for the main session, any live undeleted thread entry attachment (`liveAskFileOf`).
+ */
+export function isKeptFileOwnedBy(
+  db: Database,
+  id: string,
+  caller: { agent?: string; assignment?: string; isMain?: boolean }
+): boolean {
+  if (!isAskFileId(id)) {
+    return false;
+  }
+  const owners = readKeptFileOwners(db, id);
+  if (
+    owners.some(
+      (o) =>
+        (caller.assignment !== undefined &&
+          o.assignment === caller.assignment) ||
+        (caller.agent !== undefined && o.agent === caller.agent)
+    )
+  ) {
+    return true;
+  }
+  const gone = deletionsNow().refs;
+  for (const card of readAll().values()) {
+    if (
+      card.reviewFiles?.some((f) => f.id === id) !== true ||
+      isHiddenByDeletion(gone, card)
+    ) {
+      continue;
+    }
+    if (
+      (caller.assignment !== undefined &&
+        card.assignment === caller.assignment) ||
+      (caller.agent !== undefined && card.agent === caller.agent) ||
+      (caller.isMain === true &&
+        card.asker === "owner" &&
+        card.agent === undefined)
+    ) {
+      return true;
+    }
+  }
+  if (caller.assignment !== undefined) {
+    const forwarded = db
+      .query<{ id: number }, [string, string]>(
+        "select f.entry_id as id from handed_work h join thread_entry_file f on f.entry_id = h.entry_id join thread_entry e on e.id = f.entry_id where h.assignment_id = ? and f.file_id = ? and e.deleted_at is null limit 1"
+      )
+      .get(caller.assignment, id);
+    if (forwarded && !gone.has(`thread:${forwarded.id}`)) {
+      return true;
+    }
+  }
+  if (caller.isMain === true) {
+    return (
+      liveAskFileOf(db, id, (e) => gone.has(`thread:${e.id}`)) !== undefined
+    );
+  }
+  return false;
+}
 
 /** How long an upload may send nothing before it is given up: it may last as long as its bytes keep coming. */
 const UPLOAD_IDLE_MS = 60_000;
@@ -40,50 +159,8 @@ const UNCLAIMED_FOR = DAY;
 
 const HEX = /^[0-9a-f]{64}$/;
 
-const ID = /^file_[0-9a-f]{64}$/;
-
-/** Whether `id` is a kept file's. */
-export const isAskFileId = (id: string) => ID.test(id);
-
 /** The one name a made picture goes by, on this computer and on his phone (which saves it under it). */
 const MADE_PICTURE_NAME = "picture";
-
-const HEIC_BRANDS = /^(?:heic|heix|heim|heis|hevc|hevx|mif1|msf1)$/;
-
-/** The type of the image whose first bytes are `head`; none for anything Life doesn't show as a picture. */
-function imageTypeOf(head: Buffer) {
-  const text = head.toString("latin1");
-  if (text.startsWith("\u0089PNG\r\n\u001A\n")) {
-    return "image/png";
-  }
-  if (text.startsWith("\u00FF\u00D8\u00FF")) {
-    return "image/jpeg";
-  }
-  if (text.startsWith("GIF87a") || text.startsWith("GIF89a")) {
-    return "image/gif";
-  }
-  if (text.startsWith("RIFF") && text.slice(8, 12) === "WEBP") {
-    return "image/webp";
-  }
-  return text.slice(4, 8) === "ftyp" && HEIC_BRANDS.test(text.slice(8, 12))
-    ? "image/heic"
-    : undefined;
-}
-
-/** The type of the image in the regular file at `path`, by its first bytes; none for anything else. */
-export function readImageType(path: string) {
-  // Looked at before it is opened: opening a named pipe waits for its writer.
-  if (statSync(path, { throwIfNoEntry: false })?.isFile() !== true) {
-    return undefined;
-  }
-  const head = Buffer.alloc(12);
-  const file = openSync(path, "r");
-  try {
-    return imageTypeOf(head.subarray(0, readSync(file, head)));
-  } finally {
-    closeSync(file);
-  }
-}
 
 /** The type of kept picture `id`; none when its bytes are gone or are no image. */
 export const keptPictureTypeOf = (id: string) =>
@@ -99,10 +176,6 @@ export const readKeptPictureSize = (id: string) =>
       format === "heic" ? undefined : { height, width },
     () => undefined
   );
-
-/** The path of file `id`'s bytes (never checks they are there). */
-export const askFilePathOf = (id: string) =>
-  join(ASK_FILES_DIR, id.slice("file_".length));
 
 /** Whether a write failed because the disk, or his share of it, is full. */
 export const isDiskFull = (error: unknown) =>
@@ -293,14 +366,53 @@ export function liveAskFileOf(
 /** Per store, what its last sweep saw (deletions, the folder's last change) and when bytes it kept unclaimed come due. */
 const lastSweeps = new WeakMap<Database, { dueAt: number; seen: string }>();
 
-/** What a sweep can act on, as one value: the entries deleted, and the folder's last change (an upload, a torn part). */
+/** What a sweep can act on, as one value: deleted entries, folder changes, and request/correction file stamps. */
 function sweepSeenOf(db: Database) {
   const d = db
     .query<{ last: string | null; n: number }, []>(
       "select count(*) as n, max(deleted_at) as last from thread_entry where deleted_at is not null"
     )
     .get();
-  return `${d?.n} ${d?.last} ${statSync(ASK_FILES_DIR).mtimeMs}`;
+  return `${d?.n} ${d?.last} ${statSync(ASK_FILES_DIR).mtimeMs} ${JSON.stringify(readFileStamp(OWNER_REQUESTS))} ${JSON.stringify(readFileStamp(CORRECTIONS))}`;
+}
+
+/** Kept file ids held by live owner requests, plus deletion timestamps for files whose cards were deleted. */
+function reviewFilesStateOfRequests(): {
+  deletedAt: Map<string, number>;
+  held: Set<string>;
+} {
+  const gone = deletionsNow().refs;
+  const deletions = readCorrections().filter((c) => c.kind === "deleted");
+  const held = new Set<string>();
+  const deletedAt = new Map<string, number>();
+  for (const card of readAll().values()) {
+    if (card.reviewFiles === undefined || card.reviewFiles.length === 0) {
+      continue;
+    }
+    if (isHiddenByDeletion(gone, card)) {
+      const at = Math.max(
+        Date.parse(card.at),
+        ...deletions
+          .filter(
+            (c) =>
+              c.refs.includes(card.id) ||
+              (card.subject !== undefined && c.refs.includes(card.subject))
+          )
+          .map((c) => Date.parse(c.at))
+      );
+      for (const f of card.reviewFiles) {
+        deletedAt.set(f.id, Math.max(deletedAt.get(f.id) ?? 0, at));
+      }
+      continue;
+    }
+    if (card.withdrawn !== undefined) {
+      continue;
+    }
+    for (const f of card.reviewFiles) {
+      held.add(f.id);
+    }
+  }
+  return { deletedAt, held };
 }
 
 /**
@@ -345,23 +457,29 @@ export function sweepAskFiles(db: Database) {
     db,
     (id) => typeof held.get(id)?.deletedAt === "string"
   );
+  const requestFiles = reviewFilesStateOfRequests();
   const before = now - UNCLAIMED_FOR;
   let removed = 0;
   let dueAt = Number.POSITIVE_INFINITY;
   for (const name of readdirSync(ASK_FILES_DIR)) {
     const path = join(ASK_FILES_DIR, name);
-    const h = HEX.test(name) ? held.get(`file_${name}`) : undefined;
+    const id = `file_${name}`;
+    const h = HEX.test(name) ? held.get(id) : undefined;
     const uploadedAt = statSync(path, { throwIfNoEntry: false })?.mtimeMs;
     // Gone while it looked: an upload's part, kept or refused since.
     if (uploadedAt === undefined) {
       continue;
     }
-    if (h?.isLive === 1 || waiting.has(`file_${name}`)) {
+    if (h?.isLive === 1 || waiting.has(id) || requestFiles.held.has(id)) {
       // A turn that fails lets go with no deletion and no upload: look again in a day.
       dueAt = Math.min(dueAt, now + UNCLAIMED_FOR);
       continue;
     }
-    if (uploadedAt < before || uploadedAt <= Date.parse(h?.deletedAt ?? "")) {
+    const deletedMs = Math.max(
+      Date.parse(h?.deletedAt ?? "") || 0,
+      requestFiles.deletedAt.get(id) ?? 0
+    );
+    if (uploadedAt < before || uploadedAt <= deletedMs) {
       rmSync(path, { force: true });
       removed += 1;
     } else {

@@ -57,6 +57,34 @@ private func card(draft: String = #"{"to":"Mai Tran","channel":"whatsapp","text"
     #expect(NotifiedDraft.of(mail) == .card)
 }
 
+@Test func aChatDraftWithReviewFilesRoutesToCardAndNeverBecomesDraftReady() throws {
+    let sha = String(repeating: "a", count: 64)
+    let options =
+        #"[{"id":"send","label":"Send","outgoing":true},{"id":"drop","label":"Don't send","plainNo":true},"#
+        + #"{"id":"later","label":"Later","role":"later"}]"#
+    let json =
+        #"{"ref":"dec_proof","cardVersion":"0000000000000000","pushId":"push_proof","group":"agent question","#
+        + #""title":"Approve flyer reply","question":"Send this flyer?","asker":"agent_service","options":\#(options),"#
+        + #""clips":[],"likelyPeople":[],"links":[],"recommended":"send","#
+        + #""networkIdentity":{"chat":"166@s.whatsapp.net","network":"WhatsApp"},"#
+        + #""draft":{"to":"Mai Tran","channel":"whatsapp","text":"Attached is the final flyer"},"#
+        + #""reviewFiles":[{"index":0,"id":"file_\#(sha)","name":"flyer.png","mime":"image/png","size":128,"sha256":"\#(sha)","available":true}]}"#
+    let proofCard = try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(json.utf8))
+    // Hidden from chat pages, so tapping the notification must route to `.card`, never `.chat`.
+    #expect(NotifiedDraft.of(proofCard) == .card)
+    let note = OwnerRequestNotification.of(proofCard, card: json)
+    #expect(note.draftReady == nil)
+    #expect(note.title == "Approve flyer reply")
+    #expect(DraftReadyNotification.name(inTitle: note.title) == nil)
+    #expect(note.category == OwnerRequestNotification.category)
+    #expect(note.kept[OwnerRequestNotification.userInfoKey] == json)
+    #expect(note.kept[DraftReadyNotification.keptKey] == nil)
+    let actionIDs = OwnerRequestNotification.expandedActions(userInfo: note.kept)?.map(\.identifier) ?? []
+    #expect(!actionIDs.contains(OwnerRequestNotification.send))
+    #expect(!actionIDs.contains(DraftReadyNotification.edit))
+    #expect(actionIDs.contains("option:drop"))
+}
+
 @Test func aCardWhoseDraftChangedAnswersNothing() throws {
     let note = OwnerRequestNotification.of(try card(), card: "{}")
     #expect(DraftReadyNotification.refusal(of: try card(), in: note.kept) == nil)

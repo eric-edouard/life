@@ -10,14 +10,21 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
 import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
+import { isRequestedAssignment } from "../../agent-service-reads/requested-work";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { notDone } from "../../core/refused";
-import { isOnlyWhatHeAsks } from "../../core/settings";
+import { isOnlyWhatHeAsks, requestedWorkSince } from "../../core/settings";
 import { MAIN_QUESTION } from "../../events/events";
 import { adminRunProblem } from "../../host/acts/admin-readiness";
 import type { StoredDraft } from "../../memory/asks/draft";
+import { deletionsNow } from "../../memory/corrections/corrections";
 import { effectOf } from "../../memory/matters/instructions";
+import { isClosedMatterNow } from "../../memory/matters/matter-events";
+import {
+  readMatterById,
+  readMergedInto,
+} from "../../memory/matters/matter-index-reads";
 import type { AgentChecks } from "../../memory/needs-owner/submit-owner-request";
 import {
   cardsSeenNow,
@@ -48,6 +55,7 @@ import { lastToldAtOf } from "../store/forwarded-ask-reads";
 import { owedNow } from "../store/handed-results";
 import { answeredAskProblemOf } from "./answered-ask";
 import { readOwnerRequestHome } from "./owner-request-home";
+import { resolveReviewFilesForTurn } from "./owner-request-review-files";
 import { recordSpendingStopRequest, spendingStopTurnOf } from "./spending-stop";
 
 // An assignment's cards: which are its, asking one (`submit_request_for_owner`), reading one in a contest with its own
@@ -63,14 +71,68 @@ const keptTickCards = new WeakMap<AgentService["db"], TickCards>();
 const isWithdrawable = (d: Pick<SubmittedRequestForOwner, "state">): boolean =>
   isPending(d) || d.state === "held";
 
+/** Whether the owner manually edited this draft or has an active revision ask on it. */
+const hasOwnerSteering = (
+  d: Pick<SubmittedRequestForOwner, "changed" | "handEditedAt" | "revision">
+): boolean =>
+  d.handEditedAt !== undefined ||
+  d.revision !== undefined ||
+  d.changed?.includes("edit:hand") === true;
+
+/** Whether card `d` on canonical matter `canonical` belongs to the current requests-only period (`since`) rather than pre-period suspended work. */
+const isRequestedCard = (
+  db: AgentService["db"],
+  d: Pick<SubmittedRequestForOwner, "at">,
+  owner: AssignmentRow | null,
+  canonical: string,
+  matterNow: (id: string) => string,
+  since: string
+): boolean =>
+  Date.parse(d.at) >= Date.parse(since) ||
+  (owner !== null &&
+    owner.matter_id !== null &&
+    matterNow(owner.matter_id) === canonical &&
+    isRequestedAssignment(db, owner, since));
+
 const isDurableMatterCard = (
   db: AgentService["db"],
-  d: Pick<SubmittedRequestForOwner, "state">,
-  assignmentId: string | undefined
-): boolean =>
-  d.state !== "held" &&
-  assignmentId !== undefined &&
-  Boolean(assignmentOf(db, assignmentId)?.matter_id);
+  d: Pick<
+    SubmittedRequestForOwner,
+    "at" | "changed" | "handEditedAt" | "matter" | "revision" | "state"
+  >,
+  assignmentId: string | undefined,
+  matterNow: (id: string) => string = readMergedInto(),
+  deletions = deletionsNow()
+): boolean => {
+  if (d.state === "held" || assignmentId === undefined) {
+    return false;
+  }
+  const owner = assignmentOf(db, assignmentId);
+  const matterId = d.matter ?? owner?.matter_id ?? undefined;
+  if (matterId === undefined || matterId === "") {
+    return false;
+  }
+  // Preserve manual owner edits and active owner revisions.
+  if (hasOwnerSteering(d)) {
+    return true;
+  }
+  const canonical = matterNow(matterId);
+  const stored = readMatterById(canonical, deletions);
+  // Require affirmative closure: unavailable (`null`), missing (`undefined`), active, or merged keeps the card.
+  if (!isClosedMatterNow(stored)) {
+    return true;
+  }
+  // Under requests-only, keep pre-period suspended cards and pre-period closures intact.
+  const since = requestedWorkSince();
+  if (since !== undefined) {
+    return (
+      stored.closed?.at === undefined ||
+      Date.parse(stored.closed.at) < Date.parse(since) ||
+      !isRequestedCard(db, d, owner, canonical, matterNow, since)
+    );
+  }
+  return false;
+};
 
 /** The cards of assignment `s.id`, else of every assignment agent `s.agent_id` holds (`requestAssignmentsOf`): a card folded with its assignment is its new agent's. */
 export function assignmentRequestsOf(
@@ -138,8 +200,15 @@ export async function withdrawOpenRequests(
   const pending = agentQuestionsNow().filter(isWithdrawable);
   const isKeeping = opts?.isKeepingDeliveredMatter ?? s.id === undefined;
   const owners = isKeeping ? requestAssignmentsOf(db, pending) : undefined;
+  const deletions = isKeeping ? deletionsNow() : undefined;
+  const matterNow = deletions ? readMergedInto(deletions) : undefined;
   for (const d of assignmentRequestsOf(db, s, pending)) {
-    if (!(owners && isDurableMatterCard(db, d, owners.get(d.id)))) {
+    if (
+      !(
+        owners &&
+        isDurableMatterCard(db, d, owners.get(d.id), matterNow, deletions)
+      )
+    ) {
       // As the agent that asked it, a folded card's included: the agent service checked it is this assignment's.
       await submitOwnerRequest(AGENT_SERVICE_ID, {
         agent: d.agent,
@@ -151,18 +220,94 @@ export async function withdrawOpenRequests(
 }
 
 /**
+ * Withdraws non-owner-steered open, waiting, or delivery-held agent cards whose Matter is affirmatively closed
+ * (`isClosedMatterNow`), preserving open/closing/merged/missing/unavailable Matters, manual edits, active owner
+ * revisions, and matters deferred for unread owner words. Under `since` (`requestedWorkSince`), withdraws only
+ * in-period requested cards whose closure is at or after `since`.
+ */
+export async function withdrawClosedMatterRequests(
+  db: AgentService["db"],
+  opts: {
+    deferredMatters?: ReadonlySet<string>;
+    since?: string;
+  } = {}
+): Promise<string[]> {
+  const candidates = agentQuestionsNow().filter(
+    (d) =>
+      isWithdrawable(d) &&
+      d.asker === AGENT_SERVICE_ID &&
+      d.matter !== undefined &&
+      !hasOwnerSteering(d)
+  );
+  if (candidates.length === 0) {
+    return [];
+  }
+  const deletions = deletionsNow();
+  const matterNow = readMergedInto(deletions);
+  const { since } = opts;
+  const sinceMs = since === undefined ? undefined : Date.parse(since);
+  const owners =
+    since === undefined ? undefined : requestAssignmentsOf(db, candidates);
+  const stale: { d: SubmittedRequestForOwner; why: string }[] = [];
+  for (const d of candidates) {
+    const canonical = matterNow(d.matter ?? "");
+    if (opts.deferredMatters?.has(canonical) === true) {
+      continue;
+    }
+    const stored = readMatterById(canonical, deletions);
+    // Unavailable log: fail safe and withdraw nothing.
+    if (stored === null) {
+      return [];
+    }
+    // Missing (`undefined`, e.g. stale snapshot), active, or merged matter is not affirmative evidence of closure.
+    if (!isClosedMatterNow(stored)) {
+      continue;
+    }
+    if (since !== undefined && sinceMs !== undefined) {
+      const ownerId = owners?.get(d.id);
+      const owner = ownerId === undefined ? null : assignmentOf(db, ownerId);
+      if (
+        stored.closed?.at === undefined ||
+        Date.parse(stored.closed.at) < sinceMs ||
+        !isRequestedCard(db, d, owner, canonical, matterNow, since)
+      ) {
+        continue;
+      }
+    }
+    stale.push({
+      d,
+      why:
+        stored.closed?.ending === "dropped"
+          ? "its matter was dropped"
+          : "its matter is done",
+    });
+  }
+  for (const { d, why } of stale) {
+    await submitOwnerRequest(AGENT_SERVICE_ID, {
+      agent: d.agent,
+      why,
+      withdraw: d.id,
+    });
+  }
+  return stale.map(({ d }) => d.id);
+}
+
+/**
  * What a crash left after an assignment closed or an agent stopped (`reconcileAgentService`): each of his pending or
  * delivery-held cards whose owning assignment is closed, or whose agent is stopped, withdrawn as the live path would
- * have; delivered Matter cards outlive disposable compute assignments and stay addressable across restarts.
+ * have; delivered Matter cards outlive disposable compute assignments and stay addressable across restarts while their
+ * Matter stays open.
  */
 export const withdrawOrphanedRequests = async (
   db: AgentService["db"]
 ): Promise<string[]> => {
   const pending = agentQuestionsNow().filter(isWithdrawable);
   const owners = requestAssignmentsOf(db, pending);
+  const deletions = pending.length > 0 ? deletionsNow() : undefined;
+  const matterNow = deletions ? readMergedInto(deletions) : undefined;
   const orphans = pending.flatMap((d) => {
     const ownerId = owners.get(d.id);
-    if (isDurableMatterCard(db, d, ownerId)) {
+    if (isDurableMatterCard(db, d, ownerId, matterNow, deletions)) {
       return [];
     }
     const s = assignmentOf(db, ownerId ?? "");
@@ -383,6 +528,13 @@ export async function submitAgentRequest(
       claim,
       checkAgent,
       prefer: matter,
+      resolveReviewFiles: (files) =>
+        resolveReviewFilesForTurn(
+          db,
+          files,
+          { agent: home.agent_id, assignment: home.id },
+          home
+        ),
       seen,
       ...(options?.verifiesOwner ? { verifiesOwner: true as const } : {}),
     }

@@ -19,6 +19,8 @@ struct FileItem: Identifiable {
         case card(String, index: Int)
         /// A kept picture linked by owner request `card` (`GET /files/<id>`), kept only for this page.
         case requestFile(card: String, file: ThreadFile)
+        /// A bound review/proof file of owner request `card` (`GET /files/<card>/review/<index>`), kept only for this page.
+        case reviewFile(card: String, index: Int, sha256: String)
         /// A chat message's file by its token (`GET /chat-files/<token>?form=full`).
         case chat(String)
 
@@ -27,6 +29,7 @@ struct FileItem: Identifiable {
             case .ask(let file): "ask:\(file.id)"
             case .card(let card, let index): "card:\(card)/\(index)"
             case .requestFile(let card, let file): "request-file:\(card)/\(file.id)"
+            case .reviewFile(let card, let index, let sha256): "review:\(card)/\(index)/\(sha256)"
             case .chat(let token): "chat:\(token)"
             }
         }

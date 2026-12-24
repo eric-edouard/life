@@ -34,6 +34,7 @@ import type { Ask } from "./request-submission";
 import { DROP_ICONS, isRedraftOf, Option } from "./request-submission";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import {
+  isDiscardOf,
   isDiscardedOf,
   isDroppedOf,
   isPlainNoOf,
@@ -205,6 +206,7 @@ export function requestSubmissionProblemsOf(
     planProblemOf(ask),
     ...timeAndQuestionProblemsOf(ask, now),
     multiSelectProblemOf(ask),
+    reviewFilesProblemOf(ask),
     ...optionRulesProblemsOf(ask),
     loadProblemOf(ask),
   ].filter((p): p is string => typeof p === "string" && p !== "");
@@ -281,6 +283,34 @@ function multiSelectProblemOf(ask: z.infer<typeof Ask>) {
   );
 }
 
+/** What breaks `reviewFiles` rules: any `optionId` must name one of the card's options. */
+function reviewFilesProblemOf(ask: z.infer<typeof Ask>) {
+  if (ask.reviewFiles === undefined || ask.reviewFiles.length === 0) {
+    return false;
+  }
+  const ids = new Set(ask.options.map((o) => o.id));
+  const bad = ask.reviewFiles.find(
+    (f) => f.optionId !== undefined && !ids.has(f.optionId)
+  );
+  return (
+    bad !== undefined &&
+    `reviewFiles optionId "${bad.optionId}" is not one of the card's options`
+  );
+}
+
+/** Whether `o` is a non-approval option that never requires inspecting bound `reviewFiles`. */
+export const isNonApprovalReviewOption = (o: {
+  closesReply?: true;
+  discards?: true;
+  icon?: string;
+  outgoing?: true;
+  showsComputer?: true;
+}) =>
+  isPlainNoOf(o) ||
+  isDiscardOf(o) ||
+  o.showsComputer === true ||
+  o.icon === "later";
+
 /** What is wrong with the option `onSilence` names; false when nothing is. */
 function silenceProblemOf(
   ask: z.infer<typeof Ask>,
@@ -291,7 +321,16 @@ function silenceProblemOf(
       !silence &&
       "`onSilence` must be an option id") ||
     (silence?.outgoing &&
-      "`onSilence` never takes an `outgoing` option: on silence nothing goes out")
+      "`onSilence` never takes an `outgoing` option: on silence nothing goes out") ||
+    (silence !== undefined &&
+      ask.reviewFiles !== undefined &&
+      ask.reviewFiles.length > 0 &&
+      ask.reviewFiles.some(
+        (f) =>
+          f.optionId === silence.id ||
+          (f.optionId === undefined && !isNonApprovalReviewOption(silence))
+      ) &&
+      "`onSilence` never takes a proof-bound approval option: on silence nothing approves attached `reviewFiles`")
   );
 }
 

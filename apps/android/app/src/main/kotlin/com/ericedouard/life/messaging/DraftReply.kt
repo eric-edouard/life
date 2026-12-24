@@ -179,6 +179,7 @@ fun ChatPageDraft.toRequestForOwner(chatName: String): RequestForOwner = Request
     bubblesByOwner = bubblesByOwner,
     laterUntil = laterUntil,
     wroteSince = wroteSince,
+    reviewFiles = reviewFiles,
 )
 
 /** One draft slot at the foot of a chat page (`ChatPageSends.swift` `Slot`). */
@@ -235,6 +236,7 @@ fun ChatPageDraft.whyNotSend(
     networks: List<ListedNetwork>?,
 ): String? {
     val stored = draft ?: return "Review and send on iPhone or Mac"
+    if (reviewFiles.isNotEmpty()) return "Review and send on iPhone or Mac"
     if (stored.sendBlocked != null) return null
     if (isLifeOutOfReach) return "Your computer is offline"
     if (revision?.state == RequestForOwner.Revision.State.REDOING) return "Life is changing it. Send waits for the new words."

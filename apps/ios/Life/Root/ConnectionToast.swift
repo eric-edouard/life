@@ -104,11 +104,11 @@ extension View {
     /// Posts Life out of reach, and back, as a toast (`ConnectionToast`).
     func connectionToast() -> some View { modifier(ConnectionToast()) }
 
-    /// Posts a cross-screen listening/working toast while "Hey Life" is active and he is away from the thread.
+    /// Posts a cross-screen listening toast while "Hey Life" is active and he is away from the thread.
     func spokenListeningToast() -> some View { modifier(SpokenListeningToast()) }
 }
 
-/// Cross-screen visibility for an active "Hey Life" wake or in-flight ask when he is on Messaging or an overlay page.
+/// Cross-screen visibility for an active "Hey Life" wake when he is on Messaging or an overlay page.
 /// `ToastHost` draws it; tapping Open jumps straight back to the Life thread.
 private struct SpokenListeningToast: ViewModifier {
     private enum Status: Equatable {
@@ -117,10 +117,8 @@ private struct SpokenListeningToast: ViewModifier {
         case heyLife(HeyLifePresentation, id: UUID)
         /// Its end, said once already: the toast it posted goes by itself.
         case heyLifeEndSaid
-        case working(String?)
     }
 
-    @Environment(LifeStore.self) private var life
     @Environment(LifeThread.self) private var thread
     @Environment(ThreadRequests.self) private var cards
     @Environment(Toasts.self) private var toasts
@@ -138,17 +136,6 @@ private struct SpokenListeningToast: ViewModifier {
             ask.level = nil
             ask.words = nil
             return .heyLife(HeyLifePresentation(ask), id: ask.id)
-        }
-        if let id = thread.activityID,
-            let entry = thread.entries.first(where: { $0.id == id })
-        {
-            // The chat in front shows this very ask in its draft's bubble.
-            if let chat = door?.chatInFront, DraftReply(life: life, target: chat).entry?.id == id { return .idle }
-            let step = thread.live[id]?.step
-            let verb = step?.verb ?? entry.progress?.verb
-            let what = step?.what ?? entry.progress?.what
-            let detail = [verb, what].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " ")
-            return .working(detail.isEmpty ? nil : detail)
         }
         return .idle
     }
@@ -182,14 +169,6 @@ private struct SpokenListeningToast: ViewModifier {
             // An end is news: said once, then gone; the thread's bubble keeps it.
             toasts.post(toast, about: .spokenListening, stay: shown.glyph == .ended ? .seconds(8) : .untilWithdrawn)
             if shown.glyph == .ended { thread.heyLifeEndWasToasted(id) }
-        case .working(let detail):
-            let toast = Toast(
-                mark: .wave,
-                title: "Working…",
-                detail: detail,
-                action: Toast.Action(label: "Open") { door?.closeAll(in: .life) },
-                accessibilityID: "toast.spokenWorking")
-            toasts.post(toast, about: .spokenListening, stay: .untilWithdrawn)
         }
     }
 }

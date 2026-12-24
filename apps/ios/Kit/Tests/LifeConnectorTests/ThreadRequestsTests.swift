@@ -1029,7 +1029,7 @@ private func openAsk(
     let (before, after) = (turn(-20), turn(2))
     let timeline = lines([before, after])
     #expect(timeline.lines.map(\.id) == [before.id.uuidString, "ask dec_1", after.id.uuidString])
-    #expect(timeline.lines[1] == .request(ask, day: .day(asked, zone: nil), isDayApart: true))
+    #expect(timeline.lines[1] == .request(ask, day: .day(asked, zone: nil), isDayApart: true, isIndependent: true))
     guard case .turn(_, let day, _, _) = timeline.lines[2] else { return }
     #expect(day == nil && timeline.latest == after.id)
     #expect(timeline.lines[1].turnID == lines([]).lines[0].turnID)

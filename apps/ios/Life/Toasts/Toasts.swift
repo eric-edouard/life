@@ -9,7 +9,7 @@ struct Toast: Equatable {
     nonisolated enum Subject: Hashable, Sendable {
         /// Life out of reach, then back (`ConnectionToast`).
         case connection
-        /// Pendant heard "Hey Life" or is working on an ask while he is away from the Life thread (`SpokenListeningToast`).
+        /// Pendant heard "Hey Life" while he is away from the Life thread (`SpokenListeningToast`).
         case spokenListening
         /// Confirmation that a voice was named during a walk (`VoicesFullScreenContent`).
         case voiceNamed

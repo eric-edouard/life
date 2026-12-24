@@ -287,14 +287,14 @@ export const readRoleRuntimeSeen = (
     )
     .get(key)?.runtime;
 
-/** Reads active roleless workers without per-agent model/options overrides that are not already on `runtime`. */
+/** Reads active roleless workers not already on `runtime`, those with a model of their own included: it was the old AI's. */
 export const readActiveDefaultWorkersNotOnRuntime = (
   db: Database,
   runtime: string
 ): { id: string }[] =>
   db
     .query<{ id: string }, [string]>(
-      "select id from agent where role is null and status = 'active' and ended_at is null and model is null and options is null and runtime != ?"
+      "select id from agent where role is null and status = 'active' and ended_at is null and runtime != ?"
     )
     .all(runtime);
 

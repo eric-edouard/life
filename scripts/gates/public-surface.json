@@ -50,6 +50,7 @@
     "asks/computer-handoff.ts",
     "asks/draft.ts",
     "asks/needs.ts",
+    "asks/review-files.ts",
     "asks/what-waits.ts",
     "asks/sign-in-ready.ts",
     "communication-styles/communication-style-read.ts",

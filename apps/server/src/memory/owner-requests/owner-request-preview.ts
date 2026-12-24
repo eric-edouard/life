@@ -7,6 +7,7 @@ import { optionRoleOf } from "../../wire/answer-icon";
 import type { StoredDraft } from "../asks/draft";
 import { bubblesOf, quotedWordsOf } from "../asks/draft";
 import { needsShownOf } from "../asks/needs";
+import type { StoredReviewFile } from "../asks/review-files";
 import { sourceOf } from "../units/sources";
 import type { HisMail } from "./draft-ask";
 import type { Ask, DONE_SEEN_BY, Option } from "./request-submission";
@@ -248,11 +249,37 @@ const contextBeyondOf = (context: string, shown: string[]) => {
     .join("\n\n");
 };
 
+/** Review files shown beside the question, leading with changed items while keeping unchanged ones within reach. */
+const reviewFileLinesOf = (
+  files: readonly StoredReviewFile[] | undefined,
+  options: readonly z.infer<typeof Option>[]
+) => {
+  if (files === undefined || files.length === 0) {
+    return [];
+  }
+  const ordered = [
+    ...files.filter((f) => f.changed === true),
+    ...files.filter((f) => f.changed !== true),
+  ];
+  const labelByOption = new Map(options.map((o) => [o.id, o.label]));
+  return ordered.map((f) => {
+    const tags = [
+      f.changed === true ? "Updated" : undefined,
+      f.label,
+      f.optionId !== undefined
+        ? `for ${labelByOption.get(f.optionId) ?? f.optionId}`
+        : undefined,
+    ].filter((tag): tag is string => tag !== undefined && tag !== "");
+    return `Review file: ${f.name}${tags.length > 0 ? ` (${tags.join(" · ")})` : ""} — ${f.mime}, ${sizeWords(f.size)}`;
+  });
+};
+
 /** The card as his phone renders it, in text, in its order (pure when `doneSeenBy` is supplied). */
 export function requestShownOf(
   ask: z.infer<typeof Ask>,
   draft: StoredDraft | undefined,
-  doneSeenBy: (typeof DONE_SEEN_BY)[number] = doneSeenByOf(ask)
+  doneSeenBy: (typeof DONE_SEEN_BY)[number] = doneSeenByOf(ask),
+  reviewFiles?: readonly StoredReviewFile[]
 ) {
   const question = ask.question.trim();
   // A draft's reason comes before its chat; else the question under the title (`leadQuestion`), then the context.
@@ -267,6 +294,7 @@ export function requestShownOf(
     `Card: ${ask.title}`,
     ...(lead ? [question] : []),
     ...(context ? [context] : []),
+    ...reviewFileLinesOf(reviewFiles, ask.options),
     ...(draft ? draftLinesOf(draft) : []),
     ...(ask.edits?.length
       ? [`Quick edits: ${ask.edits.map((e) => `[${e}]`).join(" ")}`]

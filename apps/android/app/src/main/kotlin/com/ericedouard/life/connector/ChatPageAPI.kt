@@ -118,6 +118,7 @@ data class ChatPageDraft(
     val isRevisable: Boolean = false,
     val isRecipientGuessed: Boolean = false,
     val isPayment: Boolean = false,
+    val reviewFiles: List<RequestForOwner.ReviewFile> = emptyList(),
 ) {
     /** Whether the owner can ask Life to redo this draft (`revise`): revisable agent draft, not while redoing. */
     val canRevise: Boolean get() = isRevisable && draft != null && revision?.state != RequestForOwner.Revision.State.REDOING
@@ -161,6 +162,7 @@ data class ChatPageDraft(
                 isRevisable = obj["isRevisable"]?.let { tolerant { wireJson.decodeFromJsonElement<Boolean>(it) } } ?: false,
                 isRecipientGuessed = obj["isRecipientGuessed"]?.let { tolerant { wireJson.decodeFromJsonElement<Boolean>(it) } } ?: false,
                 isPayment = obj["isPayment"]?.let { tolerant { wireJson.decodeFromJsonElement<Boolean>(it) } } ?: false,
+                reviewFiles = obj["reviewFiles"]?.let { tolerant { wireJson.decodeFromJsonElement<List<RequestForOwner.ReviewFile>>(it) } }.orEmpty(),
             )
         }
     }

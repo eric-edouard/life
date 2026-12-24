@@ -153,4 +153,20 @@ class CardTapsTest {
         first.join()
         assertEquals(1, call.requests.size)
     }
+
+    @Test fun `a proof-bound notification tap fails closed and opens Life`() {
+        val sha = "d".repeat(64)
+        val proofCard = RequestThreadItem(
+            "dec_1",
+            state = State.NEEDS_YOU,
+            card = card(
+                """[{"id":"approve","label":"Approve"},{"id":"decline","label":"Decline","role":"decline"}]""",
+                more = """"reviewFiles":[{"index":0,"id":"file_$sha","name":"proof.png","mime":"image/png","size":64,"sha256":"$sha","available":true}]""",
+            ),
+        )
+        assertEquals("Not done Open Life to answer it.", said(proofCard, tap("option:approve")))
+        assertTrue(call.requests.isEmpty())
+        assertEquals("Done Done", said(proofCard, tap("option:decline")))
+        assertEquals(1, call.requests.size)
+    }
 }

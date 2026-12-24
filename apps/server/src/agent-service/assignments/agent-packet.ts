@@ -42,6 +42,7 @@ import { forwardedWordsOf, priorAsksOf } from "./forwarded-ask";
 import { MAIN_BRIEF_PROMPT } from "./main-brief-prompt";
 import {
   handStepsTo,
+  hisDraftChangesOf,
   pendingCardsOf,
   waitLinesOf,
   saidLineOf,
@@ -306,9 +307,14 @@ export async function readAgentTurnContext(
     ? renderMatterDocument(storedMatter)
     : "";
   const { cards, earlier, hidden, pending, marks } = readPacketRecords(db, s, {
+    power,
     turn,
   });
   const chat = await chatContextLinesOf(db, s, cards, power);
+  const draftChanges =
+    matter && power === "full"
+      ? hisDraftChangesOf(db, matter.id, s.id, cards)
+      : [];
   return [
     subjectLineOf(matter, steps, intention),
     ...saidLineOf(s, matter?.goal?.text),
@@ -319,6 +325,7 @@ export async function readAgentTurnContext(
     `## Working document\n${workingDocument ? asDataOf("notes", workingDocument) : "(none yet)"}`,
     ...waitLinesOf(a, s),
     ...(power === "full" ? priorAsksOf(agentService, s) : []),
+    ...draftChanges,
     `## Events waiting\n${eventsDataOf(queued)[0] ?? "(none)"}`,
     ...forwardedWordsOf(agentService, s, queued),
     `## Your pending requests for the owner\n${pendingCardsOf(pending) ?? "none"}`,

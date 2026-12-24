@@ -14,6 +14,7 @@ import type {
 } from "../asks/computer-handoff";
 import type { StoredDraft } from "../asks/draft";
 import type { needsShownOf } from "../asks/needs";
+import type { ShownReviewFile } from "../asks/review-files";
 import type { HOW_ASKED, HowAsked } from "../asks/what-waits";
 import type { Party } from "../identity/party";
 import type { AgentHold } from "../matters/held-matters";
@@ -350,6 +351,8 @@ export interface RequestForOwner {
   ref: string;
   /** A request asked after another agent's card held its draft's chat for `CONTEST_WAIT`: that older card's id ("Replaces an older draft"; his Send withdraws it); null: none. Absent on every other kind. */
   replaces?: string | null;
+  /** Private review/proof files (images or PDFs) bound to this request revision for inspection before deciding; absent when none. */
+  reviewFiles?: ShownReviewFile[];
   /** What uses it today, counted from what is stored. */
   ridesOn: {
     /** The ids of those matters (`matters` counts them): `requestsOnMatterOf` finds a matter's checks by them. */

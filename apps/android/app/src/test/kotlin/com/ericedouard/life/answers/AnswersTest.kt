@@ -483,4 +483,32 @@ class AnswersTest {
         )) assertNotNull(answers.tell(told)?.join())
         assertEquals(4, call.requests.size)
     }
+
+    @Test fun proofBoundApprovalsFailClosedInAnswersWhileDeclinesAndNotesGo() = runBlocking {
+        val call = says(done, done, done)
+        val answers = answers(call)
+        val sha = "b".repeat(64)
+        val review = ""","reviewFiles":[{"index":0,"id":"file_$sha","name":"flyer.pdf","mime":"application/pdf","size":256,"sha256":"$sha","available":true}]"""
+
+        val proofDraft = drafted(more = review)
+        assertNull(answers.tap(proofDraft, "send"))
+        assertNull(answers.tap(proofDraft, "wait"))
+
+        val proofChoice = card(
+            options = """[{"id":"opt_a","label":"Terracotta"},{"id":"opt_b","label":"Navy"},{"id":"drop","label":"Drop","plainNo":true}]""",
+            more = """"reviewFiles":[{"index":0,"id":"file_$sha","name":"a.png","mime":"image/png","size":10,"sha256":"$sha","optionId":"opt_a","available":true}]""",
+        )
+        assertNull(answers.tap(proofChoice, "opt_a"))
+        // Option not bound to any review file, plainNo decline, and revision note remain allowed.
+        answers.tap(proofChoice, "opt_b")!!.join()
+        answers.tap(proofChoice, "drop")!!.join()
+        answers.answer(proofChoice.answer("Please revise")!!, proofChoice, DRAWN_DRAFT_FIELDS)!!.join()
+
+        val proofMulti = card(
+            options = """[{"id":"a","label":"A"},{"id":"b","label":"B"},{"id":"none","label":"None","plainNo":true}]""",
+            more = """"multiSelect":true$review""",
+        )
+        assertNull(answers.answer(proofMulti.answer(setOf("a", "b"))!!, proofMulti, DRAWN_DRAFT_FIELDS))
+        assertEquals(3, call.requests.size)
+    }
 }

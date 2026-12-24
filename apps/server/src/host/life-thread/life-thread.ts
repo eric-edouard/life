@@ -102,6 +102,7 @@ import {
   receiptOfStored,
   remindersOfActs,
 } from "../../wire/main-session-wire";
+import { driverOfAssignment } from "../agents/agent-work";
 import { turnedOffSetupOf } from "../integrations/integrations";
 import type {
   HiddenVisibilityNow,
@@ -377,6 +378,7 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
     return until === undefined || Date.parse(until) > now.getTime();
   });
   const spoken = spokenAsksOf(rows);
+  const choices = readAgentChoices();
   return rows.map((e) => {
     const source = e.askKey === null ? undefined : spoken.get(e.askKey);
     const error = threadErrorOf(db, e, now);
@@ -443,6 +445,7 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
         const etaMs = line?.eta
           ? Date.parse(line.eta) - Date.parse(h.handed_at)
           : Number.NaN;
+        const provider = driverOfAssignment(db, h.assignment_id, choices);
         return {
           doing: line?.doing ?? null,
           estimateMs:
@@ -451,6 +454,7 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
               : estimateOf(db, h.kind),
           kind: h.kind,
           matter: h.matter,
+          ...(provider === null ? {} : { provider }),
           running,
           ...(activity !== "running" && activity !== "assigned"
             ? { activity }

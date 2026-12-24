@@ -48,14 +48,15 @@ public struct ThreadTimeline {
         /// `isApart`: a turn stands above it, so it keeps the turns' gap.
         case turn(Turn, day: Mark?, isDayApart: Bool, isApart: Bool)
         /// An agent's question or draft that waits on him, at the time it was asked (`ThreadRequests.threadRows`).
-        case request(RequestThreadItem, day: Mark?, isDayApart: Bool)
+        /// `isIndependent` is true when it arrives on its own rather than directly attached to the preceding answer turn.
+        case request(RequestThreadItem, day: Mark?, isDayApart: Bool, isIndependent: Bool)
         /// Optimistic spoken wake shown in the turn list until the server-originated spoken ask lands.
         case spokenWake(UUID)
 
         public var id: String {
             switch self {
             case .turn(let turn, _, _, _): turn.id.uuidString
-            case .request(let ask, _, _): "ask \(ask.ref)"
+            case .request(let ask, _, _, _): "ask \(ask.ref)"
             case .spokenWake(let id): "wake \(id.uuidString)"
             }
         }
@@ -71,7 +72,7 @@ public struct ThreadTimeline {
             switch self {
             case .turn(let turn, _, _, _): turn.id
             // The scroll knows its rows by UUID: one drawn from the ask's ref, the same at every read.
-            case .request(let ask, _, _):
+            case .request(let ask, _, _, _):
                 SHA256.hash(data: Data(ask.ref.utf8)).withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
             case .spokenWake(let id): id
             }
@@ -96,7 +97,8 @@ public struct ThreadTimeline {
 
     public init(
         entries: [ThreadEntry], lateReplies: (Int) -> [ThreadEntry], calendar: Calendar,
-        requests: [RequestThreadItem] = [], pendingSpokenWakeID: UUID? = nil
+        requests: [RequestThreadItem] = [], pendingSpokenWakeID: UUID? = nil,
+        dismissedIndependent: Set<String> = []
     ) {
         let late = entries.flatMap { origin in
             (origin.entry.map(lateReplies) ?? []).map { Turn(entry: $0, origin: origin) }
@@ -124,7 +126,25 @@ public struct ThreadTimeline {
             turns[index].isUnderItsQuestions =
                 above.entry.entry == asked || (above.isUnderItsQuestions && above.entry.answersQuestionsOf == asked)
         }
-        turns = Self.together(turns, apartAt: requests.compactMap(\.at))
+        let attachedRefs: Set<String> =
+            dismissedIndependent.isEmpty
+            ? []
+            : Set(
+                turns.compactMap { turn -> [String]? in
+                    guard let reply = turn.response, reply.phase == .answered else { return nil }
+                    return reply.refs
+                }.flatMap(\.self))
+        let apartAt = requests.compactMap { ask -> Date? in
+            guard let at = ask.at else { return nil }
+            if dismissedIndependent.contains(ask.ref),
+                !attachedRefs.contains(ask.ref),
+                ask.requestForOwner?.replaces.map(attachedRefs.contains) != true
+            {
+                return nil
+            }
+            return at
+        }
+        turns = Self.together(turns, apartAt: apartAt)
         (latest, holders) = (
             turns.last?.id,
             turns.reduce(into: [:]) { holders, turn in for ring in turn.rings { holders[ring.id] = turn.id } }
@@ -141,15 +161,32 @@ public struct ThreadTimeline {
         var asks = requests.sorted { ($0.at ?? .distantFuture) < ($1.at ?? .distantFuture) }[...]
         func putAsks(before end: Date) {
             while let ask = asks.first, (ask.at ?? .distantFuture) <= end {
-                if ask.requestForOwner?.draft != nil, let index = precedingTurn,
+                var isIndependent = true
+                if let index = precedingTurn,
                     case .turn(var turn, let day, let apart, let gap) = lines[index],
-                    let reply = turn.response, reply.phase == .answered, reply.refs.contains(ask.ref)
+                    let reply = turn.response, reply.phase == .answered
                 {
-                    turn.draftDestinations.insert(ask.ref)
-                    lines[index] = .turn(turn, day: day, isDayApart: apart, isApart: gap)
+                    let replaces = ask.requestForOwner?.replaces
+                    let matchesRef = reply.refs.contains(ask.ref)
+                    let matchesReplaced = replaces.map(reply.refs.contains) == true
+                    if matchesRef || matchesReplaced {
+                        isIndependent = false
+                        if ask.requestForOwner?.draft != nil {
+                            if matchesRef { turn.draftDestinations.insert(ask.ref) }
+                            if let replaces, matchesReplaced { turn.draftDestinations.insert(replaces) }
+                            lines[index] = .turn(turn, day: day, isDayApart: apart, isApart: gap)
+                        }
+                    }
+                }
+                if isIndependent, dismissedIndependent.contains(ask.ref) {
+                    asks.removeFirst()
+                    continue
                 }
                 let isDayApart = !lines.isEmpty
-                lines.append(.request(ask, day: ask.at.flatMap { mark($0, zone: nil) }, isDayApart: isDayApart))
+                lines.append(
+                    .request(
+                        ask, day: ask.at.flatMap { mark($0, zone: nil) }, isDayApart: isDayApart,
+                        isIndependent: isIndependent))
                 asks.removeFirst()
             }
         }

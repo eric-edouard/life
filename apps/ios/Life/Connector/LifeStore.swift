@@ -262,6 +262,7 @@ final class LifeStore {
         unlock = UnlockStore(passwords: macPassword, device: .iPhone)
         pairedOrigin = endpoint?.origin
         pairedClientID = endpoint?.clientID
+        cards.setPairingScope(origin: endpoint?.origin, clientID: endpoint?.clientID)
         if let endpoint { unlock.paired(endpoint.computer) }
         if let endpoint, let kept = cache.load(DesignCatalog.cacheKey(clientID: endpoint.clientID)),
             let value = try? DesignCatalog.parsed(kept.text)
@@ -832,6 +833,7 @@ final class LifeStore {
         pairedClientID = nil
         unlock.paired(nil)
         startOver()
+        cards.setPairingScope(origin: nil, clientID: nil)
     }
 
     /// The app can start for a background event before its protected files are readable.
@@ -839,12 +841,14 @@ final class LifeStore {
         if pairedOrigin == nil, let endpoint = tokens.reload()?.endpoint {
             pairedOrigin = endpoint.origin
             pairedClientID = endpoint.clientID
+            cards.setPairingScope(origin: endpoint.origin, clientID: endpoint.clientID)
             unlock.paired(endpoint.computer)
             messaging.list.restoreCacheIfNeeded(Self.chatListCache(tokens))
             warmFaces()
         }
         thread.restoreIfNeeded()
         cards.restoreQueuedIfNeeded()
+        cards.restoreDismissedAppearancesIfNeeded()
     }
 
     private static func chatListCache(_ tokens: any TokenStore) -> ReadCache? {
@@ -904,6 +908,7 @@ final class LifeStore {
         // Another Life may be this one: nothing of the last one stays.
         unsentActivityTokens = []
         startOver()
+        cards.setPairingScope(origin: credentials.endpoint.origin, clientID: credentials.endpoint.clientID)
         onStep(.reading)
         await refresh()
         // The last pairing's reminders left this phone: these are set now, not at the next contact.

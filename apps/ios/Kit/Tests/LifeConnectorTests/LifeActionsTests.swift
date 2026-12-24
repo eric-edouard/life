@@ -163,6 +163,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readCardFile(_: String, index _: Int, thumb _: Bool, for _: PairingTarget) throws -> URL {
         throw MCPError.failed("unused")
     }
+    func readReviewFile(_: String, index _: Int, thumb _: Bool, for _: PairingTarget) throws -> URL {
+        throw MCPError.failed("unused")
+    }
     let chatFileReads = Mutex(0)
     /// Each chat file asked, as "token form".
     let chatFileAsks = Mutex<[String]>([])

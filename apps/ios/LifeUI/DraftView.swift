@@ -788,13 +788,14 @@ public struct DraftThumbnails {
         case chatFile(token: String)
         case draftFile(card: String, index: Int)
         case requestFile(id: String)
+        case reviewFile(card: String, index: Int, sha256: String)
 
         /// Its key in `Thumbnails`: a chat file's shares its chat bubble's.
         var key: String? {
             switch self {
             case .chatFile(let token): token
             case .draftFile(let card, let index): "\(card)/\(index)"
-            case .requestFile: nil
+            case .requestFile, .reviewFile: nil
             }
         }
     }

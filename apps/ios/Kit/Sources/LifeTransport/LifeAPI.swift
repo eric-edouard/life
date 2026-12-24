@@ -114,6 +114,8 @@ public protocol LifeAPI: Sendable {
     /// The `index`th file of card `card`'s draft (`GET /files/<card>/<index>`), bound to `target`: its caller's, to move
     /// or delete; with `thumb`, a picture of it for a tile (`?form=thumb`: a photo as it is, a video's poster frame).
     func readCardFile(_ card: String, index: Int, thumb: Bool, for target: PairingTarget) async throws -> URL
+    /// The `index`th review/proof file of card `card` (`GET /files/<card>/review/<index>`), bound to `target`.
+    func readReviewFile(_ card: String, index: Int, thumb: Bool, for target: PairingTarget) async throws -> URL
     /// A chat file's bytes in one form (`GET /chat-files/<token>?form=`), from the Life paired now.
     func readChatFile(token: String, form: ChatFileForm) async throws -> Data
     func clearChatFileCache()
@@ -531,6 +533,10 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func readCardFile(_ card: String, index: Int, thumb: Bool, for target: PairingTarget) async throws -> URL {
         try await client.readCardFile(card, index: index, thumb: thumb, for: target)
+    }
+
+    public func readReviewFile(_ card: String, index: Int, thumb: Bool, for target: PairingTarget) async throws -> URL {
+        try await client.readReviewFile(card, index: index, thumb: thumb, for: target)
     }
 
     public func clearChatFileCache() { client.clearChatFileCache() }

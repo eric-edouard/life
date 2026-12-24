@@ -276,11 +276,9 @@ struct RootView: View {
         }
         // A draft for the chat he is looking at lands on it: no banner says so again.
         .onAppear {
-            dictationRun.dictation.liveDestination = { [door, cards, matters, person] in
+            dictationRun.dictation.liveDestination = { [door, cards, matters, person, life] in
                 guard door.hasLifeComposer else { return nil }
-                if let edit = cards.draftEdit(), let top = door.topField,
-                    Self.askRef(of: top, fallbackAskPages: door.askPages, cards: cards, matters: matters) == edit.ref
-                {
+                if let edit = Self.activeDraftEdit(door: door, cards: cards, matters: matters, life: life) {
                     return "composer:draft:\(edit.ref):\(edit.isByHand ? "\(edit.bubble)" : "change")"
                 }
                 return ComposerOwner.current(door: door, cards: cards, matters: matters, people: person)
@@ -714,7 +712,9 @@ struct RootView: View {
     ) -> String? {
         if case .matter(let presentation) = page {
             // The draft its page draws (`MatterFullScreenView`).
-            return matters[presentation.matterId].value?.requestsForOwner.first { $0.draft != nil }?.ref
+            return matters[presentation.matterId].value?.requestsForOwner.first {
+                $0.draft != nil && ($0.reviewFiles ?? []).isEmpty
+            }?.ref
         }
         guard case .ask(let presentation) = page else { return nil }
         return switch presentation.kind {
@@ -725,11 +725,26 @@ struct RootView: View {
         }
     }
 
-    /// The active draft edit only when its Ask or matter page is on top of the selected tab, so a draft edit
-    /// under another page never hijacks Life's own chat field.
+    /// The active draft edit when its Ask or matter page is on top, or when editing a live draft inline on the Life
+    /// thread root; an edit under another page never hijacks Life's chat field.
     private var activeDraftEdit: DraftEdit? {
-        guard let edit = cards.draftEdit(), let top = door.topField,
-            askRef(of: top, fallbackAskPages: door.askPages) == edit.ref
+        Self.activeDraftEdit(door: door, cards: cards, matters: matters, life: life)
+    }
+
+    @MainActor private static func activeDraftEdit(
+        door: OutsideThreadDoor, cards: ThreadRequests, matters: ReadStore<Matter>, life: LifeStore
+    ) -> DraftEdit? {
+        guard let edit = cards.draftEdit() else { return nil }
+        if let top = door.topField {
+            return askRef(of: top, fallbackAskPages: door.askPages, cards: cards, matters: matters) == edit.ref
+                ? edit : nil
+        }
+        guard door.selectedTab == .life,
+            cards.canEditDraftInThread(
+                edit.ref,
+                isDiscarded: { card in
+                    life.isDraftDiscarded(card.ref, cardVersion: card.cardVersion, options: card.options)
+                })
         else { return nil }
         return edit
     }

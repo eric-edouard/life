@@ -840,6 +840,7 @@ public final class LifeThread {
     private(set) var threadRevision: UInt64 = 0
     @ObservationIgnored private var entriesCache: [ThreadEntry]?
     @ObservationIgnored var timelineCache: (Calendar, Set<UUID>, [RequestThreadItem], ThreadTimeline)?
+    @ObservationIgnored private var timelineCacheDismissed: Set<String> = []
     @ObservationIgnored private var lateCache: [Int: [ThreadEntry]]?
     @ObservationIgnored private var answerParts: [UUID: (String, [AnswerPart])] = [:]
     @ObservationIgnored private var shownFilesCache: Set<String>?
@@ -847,23 +848,28 @@ public final class LifeThread {
     private func invalidateTimeline() {
         threadRevision &+= 1
         (entriesCache, timelineCache, lateCache, answerParts) = (nil, nil, nil, [:])
+        timelineCacheDismissed = []
         shownFilesCache = nil
     }
 
     public func timeline(
-        calendar: Calendar, hiding hiddenIDs: Set<UUID> = [], requests: [RequestThreadItem] = []
+        calendar: Calendar, hiding hiddenIDs: Set<UUID> = [], requests: [RequestThreadItem] = [],
+        dismissedIndependent: Set<String> = []
     ) -> ThreadTimeline {
         _ = threadRevision
         if let (heldCalendar, heldHiddenIDs, heldRequests, timeline) = timelineCache,
-            heldCalendar == calendar, heldHiddenIDs == hiddenIDs, heldRequests == requests
+            heldCalendar == calendar, heldHiddenIDs == hiddenIDs, heldRequests == requests,
+            timelineCacheDismissed == dismissedIndependent
         {
             return timeline
         }
         let visibleEntries = hiddenIDs.isEmpty ? entries : entries.filter { !hiddenIDs.contains($0.id) }
         let timeline = ThreadTimeline(
             entries: visibleEntries, lateReplies: lateReplies(to:), calendar: calendar,
-            requests: requests, pendingSpokenWakeID: heyLifeBubble?.id)
+            requests: requests, pendingSpokenWakeID: heyLifeBubble?.id,
+            dismissedIndependent: dismissedIndependent)
         timelineCache = (calendar, hiddenIDs, requests, timeline)
+        timelineCacheDismissed = dismissedIndependent
         return timeline
     }
 

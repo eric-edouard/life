@@ -23,9 +23,14 @@ struct CardList: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<Matter>.self) private var matters
     @Environment(ThreadRequests.self) private var cards
+    @Environment(\.isInThread) private var isInThread
+
+    private var resolvedRows: [CardRow] {
+        CardRow.resolved(rows, latestRef: cards.latestRef(from:))
+    }
 
     var body: some View {
-        if !rows.isEmpty {
+        if !resolvedRows.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 rowViews
                 if more > 0 {
@@ -46,7 +51,7 @@ struct CardList: View {
             }
             .clipped()
             // A matter's row draws once its page is read, as an ask's row once the thread is.
-            .task(id: rows) { await readMatters() }
+            .task(id: resolvedRows) { await readMatters() }
             .onChange(of: life.isOutOfReach) { _, isOutOfReach in
                 if !isOutOfReach { refreshMatters() }
             }
@@ -54,14 +59,14 @@ struct CardList: View {
     }
 
     @ViewBuilder private var rowViews: some View {
-        ForEach(rows, id: \.self) { row in
+        ForEach(resolvedRows, id: \.self) { row in
             switch row {
             case .voices: VoicesRow().appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
             case .people(let refs): PeopleRow(refs: refs).appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
             case .ask(let ref):
                 // A matter page's rows include its own checks, which the thread's read never lists.
                 if let ask = isOnTheirMatter ? cards.askOnAMatter(ref) : cards.ask(ref) {
-                    ItemRow(ask: ask, isOnTheirMatter: isOnTheirMatter)
+                    askRowView(ask)
                         .appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
                 }
             case .matter(let id):
@@ -72,9 +77,34 @@ struct CardList: View {
         }
     }
 
+    @ViewBuilder private func askRowView(_ ask: RequestThreadItem) -> some View {
+        let isDiscarded: Bool =
+            ask.requestForOwner.map {
+                life.isDraftDiscarded($0.ref, cardVersion: $0.cardVersion, options: $0.options)
+            } ?? false
+        if isInThread, !isOnTheirMatter, let card = ask.requestForOwner {
+            switch ThreadRequestPresentation.evaluate(
+                ask: ask,
+                latestRef: cards.latestRef(from: ask.ref),
+                isWithdrawn: cards.isWithdrawn(ask.ref),
+                isQueued: cards.isQueued(ask.ref),
+                isDiscarded: isDiscarded
+            ) {
+            case .inlineDraft(let info):
+                GroupedThreadDraftRow(ask: ask, card: card, info: info)
+            case .inlineAction(let info):
+                GroupedThreadActionRow(ask: ask, card: card, info: info)
+            case .row:
+                ItemRow(ask: ask, isOnTheirMatter: isOnTheirMatter)
+            }
+        } else {
+            ItemRow(ask: ask, isOnTheirMatter: isOnTheirMatter)
+        }
+    }
+
     /// Reads each matter row's page not yet read.
     private func readMatters() async {
-        for case .matter(let id) in rows where matters[id].value == nil {
+        for case .matter(let id) in resolvedRows where matters[id].value == nil {
             await life.refreshMatter(id)
         }
     }
