@@ -22,7 +22,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     private var currentLife: String?
     private var currentClient: String?
     private var currentRequest: RequestForOwner?
-    private static let maxExpandedHeight: CGFloat = 520
+    /// Of the screen's height. iOS shows no more than this above the buttons, and a taller view opens cut at its top;
+    /// under it the card scrolls from its top.
+    private static let maxExpandedShare: CGFloat = 0.42
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -52,10 +54,12 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         currentRequest = ownerRequest
         // A draft-ready notification keeps no card: Send, Edit… and Later, its words its title and body.
         let draftReady = DraftReadyNotification.kept(in: content.userInfo)
-        // With neither kept, the category's own actions stay.
+        // With none of these, the category's own actions stay.
         let actions =
             OwnerRequestNotification.expandedActions(userInfo: content.userInfo)
             ?? ThreadNotification.expandedActions(userInfo: content.userInfo)
+            ?? (content.categoryIdentifier == ThreadNotification.endedCategory
+                ? ThreadNotification.endedActions(openTitle: GlanceCopy.openLife) : nil)
         if let actions {
             extensionContext?.notificationActions = actions
         }
@@ -85,7 +89,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         let width = view.bounds.width > 0 ? view.bounds.width : 340
         lastMeasuredWidth = width
         let measured = card.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
-        preferredContentSize = CGSize(width: width, height: min(measured.height, Self.maxExpandedHeight))
+        // No window yet on the first measure: `measured` comes again once there is one.
+        let screen = view.window?.windowScene?.screen.bounds.height ?? 874
+        preferredContentSize = CGSize(width: width, height: min(measured.height, screen * Self.maxExpandedShare))
     }
 
     /// Opens a chat, web, or internal `life-open:` link (decoded via `URL.lifeRef` and converted to

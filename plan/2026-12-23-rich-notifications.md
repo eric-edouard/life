@@ -49,7 +49,7 @@ PRs: none yet. Done first, on its own: an open notification answers only the car
 
 - **Kept on the notification.** `Service` puts the answer in `userInfo`, as cards already do. The app group's copy (`ThreadNotificationCache`) is read for 10 minutes only, too short; it stays on disk until a later push replaces it, so both removal paths drop it. Over 8,000 bytes it is cut at a paragraph and says "The rest is in Life."; a question block is always kept whole. A visual is kept as its `fallback` words, before measuring: its page alone can be 64 KB.
 - **The holder's id is kept too.** When an ask was answered inside another's reply, the words come from that other entry (`Wire/ThreadNotification.swift:104`), but the notification keeps only its own ask's id. It keeps both from this PR on: deletion needs the holder's now, the question's buttons later.
-- **Drawn** by `Content`, for `life.thread.ended` only: `AnswerPart.parts` with `MarkdownView(isAnswer: true)`, the chat's own text, scrolling past 520 pt as cards do. Its height is measured again when the Markdown is read, a moment after the first frame. Without a kept answer: title and text as today.
+- **Drawn** by `Content`, for `life.thread.ended` only: `AnswerPart.parts` with `MarkdownView(isAnswer: true)`, the chat's own text, scrolling past 0.42 of the screen's height, as cards do (taller, and iOS opens it cut at its top). Its height is measured again when the Markdown is read, a moment after the first frame. Without a kept answer: title and text as today.
 - **Blocks:** `place` as in the chat (`PlaceBlock` moves to `LifeUI`). `phrase` as its two lines, without the voice. `visual` as its `fallback` words. `which_person` as names. `question` as a list to read, until PR 2b. A place's whole tile opens Apple Maps: an extension can't ask which maps apps are there. `items`, `pictures` and `settings` need the app's stores: one line says what is there, and a tap opens it.
 - **The dead Stop:** an answered or failed push takes `life.thread.ended` even when the read failed.
 - **Deleting an exchange removes its notification.**
@@ -73,7 +73,7 @@ Rejected: reading Life from the view (it has no token, and Apple advises against
 ### A question in an answer · 2b
 
 - **Banner:** the question's own words, instead of the answer's first 180 characters.
-- **Buttons:** one question, one pick: its 2 to 4 answers, the recommended one first, then Reply… if there is room (four answers: the view says "In Life: your own words"). The push's read carries no open questions, so a question closed meanwhile still has buttons; the tap is then refused and says so. Several questions or several picks: a list to read, "Answer in Life", and Reply. Reply opens Life, as today (`docs/product.md:100`).
+- **Buttons:** one question, one pick: its 2 to 4 answers, the recommended one first, then Reply… if there is room (four answers: the view says "In Life: your own words"). The push's read carries no open questions, so a question closed meanwhile still has buttons; the tap is then refused and says so. Several questions or several picks: a list to read, "Answer in Life", Reply… and Open Life. Reply opens Life, as today (`docs/product.md`). An ended answer always has those two, set again by the expanded view: iOS opens the keyboard over it when the text reply is only the category's.
 - **Which entry asks.** The one that holds the answer (its id is kept since PR 1): the key and the server's check use it.
 - **Queue first, no read before.** A Reply whose read fails is already queued, but the read takes up to 10 s of background time that the send needs. So a tapped answer reads nothing: the phone checks the pairing stamp, takes the question and the holder's id from the notification, checks those words are one of its answers, and queues the ask at once with `QuestionReply.key(entry: holder, reply: 0)`. A tap only ever uses that first reply: a later reply sent marked would be refused because the first ended.
 - **Already waiting under that key:** the same words are marked, sent now and waited on; other words queue nothing and the notification says it was already answered in Life.
@@ -153,11 +153,11 @@ The service itself, deletion and the locked tap are proven on his iPhone: the ap
 ## Milestones
 
 - [x] Pictures of the answer, the question and "In Life: …": the owner said go, 23 Dec 2026 · R00
-- [ ] The two tries on his iPhone · R01
-- [ ] PR 1: the answer as in the chat, the dead Stop, deletion · R02
-- [ ] PR 2a: the marked ask on the server, released to the Mac · R03
-- [ ] PR 2b: options first, a question's buttons and the locked tap · R04
-- [ ] PR 3: the preview and the main session · R05
+- [ ] The two tries on his iPhone · R01 (open: nothing here was run on a real iPhone, so the locked tap and a long table are unproven)
+- [x] PR 1: the answer as in the chat, the dead Stop, deletion · R02 (lands in one PR with 2b)
+- [x] PR 2a: the marked ask on the server, released to the Mac · R03
+- [x] PR 2b: options first, a question's buttons and the locked tap · R04 (the locked tap waits on R01)
+- [ ] PR 3: the preview and the main session · R05 (open: after 2b's build is on his phone)
 
 Each PR updates `docs/product.md`, `docs/glossary.md` and `SECURITY.md` where it changes what is true. PR 3 bumps a prompt version, which needs the owner's yes and a paid run of its cases.
 

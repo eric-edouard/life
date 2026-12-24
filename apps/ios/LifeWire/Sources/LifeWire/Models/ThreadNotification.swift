@@ -10,7 +10,7 @@ public struct ThreadNotification: Sendable, Equatable {
     public static let endedCategory = "life.thread.ended"
     public static let reply = "life.thread.reply"
     public static let stop = "life.thread.stop"
-    /// Open Life, beside an ended answer's Reply: a lone text Reply opens the keyboard over the expanded answer.
+    /// Open Life, beside an ended answer's Reply (`endedActions`).
     public static let open = "life.thread.open"
     /// A reminder's ring: Done, Later and Reply.
     public static let reminderCategory = "life.reminder"
@@ -86,7 +86,7 @@ public struct ThreadNotification: Sendable, Equatable {
     /// Set when the answer asks one question its buttons can answer (`askTitleKey`).
     public var askTitle: String?
 
-    static let failedTitle = "Life couldn’t do what you asked"
+    static let failedTitle: String = "Life couldn’t do what you asked"
 
     /// The category an answered or failed push shows under, whatever becomes of its read: the receipt it takes the place
     /// of offers Stop, and nothing runs any more. Nil keeps the push's own.
@@ -203,6 +203,15 @@ public struct ThreadNotification: Sendable, Equatable {
             textInputButtonTitle: "Send", textInputPlaceholder: "Reply to Life")
     }
 
+    /// An ended answer's two buttons: its category's, and set again by the expanded view. iOS opens the keyboard over the
+    /// expanded answer when the text reply is only the category's.
+    public static func endedActions(openTitle: String) -> [UNNotificationAction] {
+        [
+            replyAction(titled: "Reply…"),
+            UNNotificationAction(identifier: open, title: openTitle, options: [.foreground]),
+        ]
+    }
+
     /// The expanded answer's buttons when it asks one question (Life's own pick first, then Reply… when there is room);
     /// nil otherwise, and the category's stay.
     public static func expandedActions(userInfo: [AnyHashable: Any]) -> [UNNotificationAction]? {
@@ -267,8 +276,9 @@ public struct ThreadNotification: Sendable, Equatable {
         }
 
         /// Puts where his answer stands in its notification's place: silent, without buttons. One he stopped goes.
-        public func replace(on center: some DeliveredNotifications, as standing: Standing, marking: [String: Any]) async
-        {
+        @MainActor public func replace(
+            on center: some DeliveredNotifications, as standing: Standing, marking: [String: Any]
+        ) async {
             guard let said = said(standing) else {
                 center.removeDeliveredNotifications(withIdentifiers: [notification])
                 return
@@ -278,7 +288,11 @@ public struct ThreadNotification: Sendable, Equatable {
             content.userInfo = userInfo.merging(marking) { $1 }
             content.threadIdentifier = thread
             content.interruptionLevel = .passive
-            try? await center.add(UNNotificationRequest(identifier: notification, content: content, trigger: nil))
+            await withCheckedContinuation { added in
+                center.add(UNNotificationRequest(identifier: notification, content: content, trigger: nil)) { _ in
+                    added.resume()
+                }
+            }
         }
     }
 
@@ -335,7 +349,7 @@ public struct ThreadNotification: Sendable, Equatable {
 
 /// iOS's notification center, as far as replacing a tapped answer's notification needs it.
 public protocol DeliveredNotifications {
-    func add(_ request: UNNotificationRequest) async throws
+    func add(_ request: UNNotificationRequest, withCompletionHandler done: (@Sendable ((any Error)?) -> Void)?)
     func removeDeliveredNotifications(withIdentifiers identifiers: [String])
 }
 

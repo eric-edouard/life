@@ -290,13 +290,14 @@ private let failed = #"{"kind":"error","entry":6,"what":"No AI account."}"#
 @MainActor @Test func aTapOverARowLeftSendingAsksAndSaysItFailed() async throws {
     let life = FakeLife()
     life.asked = { progress in
-        progress(Data(#"{"kind":"status","state":"thinking","entry":6}"#.utf8))
-        throw MCPError.unreachable
+        progress(Data(#"{"kind":"thinking","entry":6}"#.utf8))
+        // Offline once Life has heard: the row waits for the network, with no retry timer to race the tap.
+        throw MCPError.offline
     }
     let thread = LifeThread(api: life)
     thread.ask("Friday", screen: MainSessionScreen(), key: key)
-    try await until { thread.entries.last?.phase == .sending && thread.entries.last?.entry == 6 }
-    try await until { life.askedRequests.withLock { $0.count } == 1 }
+    try await until { thread.live.values.first?.stage == .offline }
+    #expect(thread.entries.last?.phase == .sending && thread.entries.last?.entry == 6)
     life.asked = { _ in failed }
     let said = listening(thread)
     #expect(try await tap("Friday", on: thread))
@@ -326,11 +327,14 @@ private let failed = #"{"kind":"error","entry":6,"what":"No AI account."}"#
 private final class Shelf: DeliveredNotifications, @unchecked Sendable {
     var added: [UNNotificationRequest] = []
     var removed: [String] = []
-    func add(_ request: UNNotificationRequest) { added.append(request) }
+    func add(_ request: UNNotificationRequest, withCompletionHandler done: (@Sendable ((any Error)?) -> Void)?) {
+        added.append(request)
+        done?(nil)
+    }
     func removeDeliveredNotifications(withIdentifiers identifiers: [String]) { removed += identifiers }
 }
 
-@Test func aStoppedTapsNotificationIsRemovedAndAnotherStandingReplacesIt() async throws {
+@MainActor @Test func aStoppedTapsNotificationIsRemovedAndAnotherStandingReplacesIt() async throws {
     let tapped = try #require(
         ThreadNotification.TappedAnswer(ThreadNotification.answerPrefix + "Friday", on: try request(both)))
     let shelf = Shelf()

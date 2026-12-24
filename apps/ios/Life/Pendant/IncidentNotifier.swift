@@ -95,9 +95,6 @@ final class IncidentNotifier: NSObject {
     var actOnThread: ((ThreadNotification.Action, NotificationRoute) async -> Bool)?
 
     private static let threadReply = ThreadNotification.replyAction(titled: "Reply")
-    private static let endedReply = ThreadNotification.replyAction(titled: "Reply…")
-    private static let openLife = UNNotificationAction(
-        identifier: ThreadNotification.open, title: GlanceCopy.openLife, options: [.foreground])
     private static let threadStop = UNNotificationAction(
         identifier: ThreadNotification.stop, title: "Stop", options: [.authenticationRequired])
     /// A reminder's Done and Later answer in the background, on the Watch too.
@@ -111,7 +108,8 @@ final class IncidentNotifier: NSObject {
             threadReply,
         ], intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
     private static let endedThreadCategory = UNNotificationCategory(
-        identifier: ThreadNotification.endedCategory, actions: [endedReply, openLife], intentIdentifiers: [],
+        identifier: ThreadNotification.endedCategory,
+        actions: ThreadNotification.endedActions(openTitle: GlanceCopy.openLife), intentIdentifiers: [],
         options: [.hiddenPreviewsShowTitle])
     private static let threadCategory = UNNotificationCategory(
         identifier: ThreadNotification.category, actions: [threadReply, threadStop], intentIdentifiers: [],

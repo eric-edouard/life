@@ -87,10 +87,19 @@ test("every push notification category is registered in IncidentNotifier and ric
   );
   expect(projectCats).toEqual(expectedRich);
 
-  // A lone text Reply opens the keyboard over the held-open answer (23 Dec 2026 picture: the answer, buttons under it).
-  expect(notifier).toContain(
-    "identifier: ThreadNotification.endedCategory, actions: [endedReply, openLife]"
-  );
+  // The keyboard opens over the expanded answer unless its view sets the two buttons again (seen 24 Dec 2026).
+  const endedActions =
+    "ThreadNotification.endedActions(openTitle: GlanceCopy.openLife)";
+  expect(notifier).toContain(endedActions);
+  expect(
+    readFileSync(
+      join(
+        ROOT,
+        "apps/ios/NotificationContent/NotificationViewController.swift"
+      ),
+      "utf-8"
+    )
+  ).toContain(endedActions);
 });
 
 const PRESS_RECEIPT =
