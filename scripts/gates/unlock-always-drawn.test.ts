@@ -17,8 +17,20 @@ test("Unlock is drawn in every state, locked or not", () => {
   const [body = ""] = key.split("\n}\n");
   expect(body).toContain('title: "Unlock"');
   expect(body).not.toMatch(/\b(?:if|switch|guard)\b/);
-  // On the page only the computer's own power decides, never Unlock's state or the lock.
-  expect(codeOf("ComputerPage.swift")).toMatch(
-    /if state\.power == \.awake \{\s*GlassEffectContainer \{\s*HStack\([^{]*\{\s*UnlockRoundKey\(/
+  const page = codeOf("ComputerPage.swift");
+  // On the page only the computer's own power (plus alert/trouble and accessibility layout) decides, never Unlock's
+  // state or the lock.
+  expect(page).toMatch(
+    /private var showsKeysBeside: Bool \{\s*state\.power == \.awake && !\(isLeftTyped && !isKeyAway\) && !\(trouble != nil && !isKeyAway\)\s*&& !typeSize\.isAccessibilitySize\s*\}/
   );
+  expect(page).toMatch(
+    /if showsKeysBeside \{[\s\S]*?GlassEffectContainer \{\s*VStack\([^{]*\{\s*unlockKey\b/
+  );
+  expect(page).toMatch(
+    /else if state\.power == \.awake, !showsKeysBeside \{\s*GlassEffectContainer \{\s*HStack\([^{]*\{\s*unlockKey\b/
+  );
+  const [, unlockKey = ""] = page.split("private var unlockKey: some View {");
+  const [unlockKeyBody = ""] = unlockKey.split("\n    }\n");
+  expect(unlockKeyBody).toContain("UnlockRoundKey(");
+  expect(unlockKeyBody).not.toMatch(/\b(?:if|switch|guard)\b/);
 });
