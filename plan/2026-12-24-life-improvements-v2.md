@@ -1,0 +1,109 @@
+# Life improvements V2 [REVIEWING]
+
+Created: 2026-12-24
+Updated: 2026-12-24
+Branch: t3/life-improvements-v2
+PRs: none
+
+Goal: keep conversations usable through drafts, dictation and navigation, then make status and answers easier to act on. One thread, one checklist. Check each item only with evidence. Keep private examples and screenshots in the original conversation or local source. Use synthetic reproductions in code.
+
+## Resume here
+
+Revision 2, 24 Dec. Scope captured. Plan review next. No implementation or delivery yet. Start R1. The five groups below contain 26 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
+
+At each checkpoint update this paragraph, the affected checkbox and the log together. Record the last verified revision, open work, next action, pending design decisions and PRs. Mirror milestone status in the coordinator tasks. Before compaction or handoff save the plan with related changes. On resume read this exact file, newer owner instructions, git status and actual PR and device state before repeating an action. Never infer delivery from a checked build.
+
+Append corrections with date, affected IDs, changed decision and reason. Keep the current spec authoritative. Reopen only affected checks. Add new IDs without renumbering. Per item record reproduction, implementation, distinguishing test, review, landing and device evidence separately. Keep personal proof private. Completed means verified for the requested outcome. A group closes when all its items close.
+
+## Milestones
+
+- [x] Scope and text spec · Inventory and first session proposal below.
+- [ ] Restore replying and dictation · Start with the failed WhatsApp reply.
+  - [ ] R1 · Inspect available photo evidence and trace disabled Send through draft deletion, editing and chat switches. Prove a new valid reply enables Send with and without a prior draft. Retain recipient, approval and duplicate-send guards. No live test messages.
+  - [ ] R2 · Remove sliding mic and send interactions. Keep taps, cancellation and accessibility. Test accidental drags and keyboard changes separately from the disabled state.
+  - [ ] R3 · Preserve dictation, interim text and final transcript exactly once from Matter to main. Keep recipient-specific drafts scoped to their chat.
+  - [ ] R4 · Remove excess bottom space while drafting and animate deletion without a jump or lost focus.
+  - [ ] R5 · On opening a send request, reveal the waiting draft using the existing jump pill. Preserve manual scrolling and handle late layout.
+- [ ] Fix navigation and scrolling · Exercise compact and regular width.
+  - [ ] N1 · Reselecting L at root goes straight to latest once. Reuse the bottom action. Preserve switching tabs and back navigation.
+  - [ ] N2 · Restore main top scroll blur against Messaging list and conversation references in both themes.
+  - [ ] N3 · Use available unfolded Duo portrait width, respecting safe areas. Test rotation, keyboard and large text. Treat repeated portrait note as the same case pending clarification.
+  - [ ] N4 · Restore native pendant button feedback and consistent entry, movement and exit including interactive back and Reduce Motion.
+  - [ ] N5 · Keep conversation header fixed. Preserve the visible message through pagination, media loading, keyboard changes and incoming messages. Follow only at bottom.
+  - [ ] N6 · Trace image thread link to its intended existing conversation. Check iMessage interpretation too. Never silently open a blank recipient.
+  - [ ] N7 · Trace split Instagram preview against message IDs and grouping. Fix spacing without collapsing genuinely separate messages.
+- [ ] Control Hey Life and notifications · One signal per event.
+  - [ ] H1 · Stop an accepted voice ask from its bubble. Trace to the exact running turn and distinguish stopping, confirmed stop, failure and completion racing stop. Never imply undo of completed actions.
+  - [ ] H2 · Compare short, distinct Hey Life cues for listening, acceptance and failure. Respect quiet settings and avoid duplicate cues.
+  - [ ] H3 · Suppress foreground system presentation across notifications. Update visible content in place, especially draft ready in the active conversation. Use ToastHost elsewhere. Preserve background delivery.
+  - [ ] H4 · Stack temporary toasts above persistent ones. Swipe up dismisses all temporary items, including a single one. Check mixed stacks, expiry and accessible dismissal.
+- [ ] Design and build richer views · Text first, then proposals, then selected designs only.
+  - [ ] V1 · Session pill and main provider settings per proposal below. Verify actual runtime data before promising fields.
+  - [ ] V2 · Requests for owner show one cover or a three-column gallery of up to 12 with expandable, swipeable images. Keep overflow accessible. Test 0, 1, 2, 12, 13 and failed loads.
+  - [ ] V3 · Render Markdown with short sections, readable lists, links and clear actions. Keep exact outgoing text separate.
+  - [ ] V4 · Replace call separators with cards showing direction, outcome and known duration. Distinguish missed from zero duration.
+  - [ ] V5 · Review image, video, document and HTML viewers together. Support zoom or playback where relevant, loading, failure, safe isolated HTML and return to position.
+  - [ ] V6 · Show a quick contact with circular person or rounded-square organization avatar, small name, bold phone number and glass call button. Call only on tap.
+  - [ ] V7 · Make resolved people tappable even in numbered answers. Check both names in the reported example and an ambiguous namesake.
+  - [ ] V8 · Give each ready draft one clear destination. Avoid duplicate inline and attached links while preserving distinct drafts.
+- [ ] Verify answers and sleep · Trace real evidence and a different case for each.
+  - [ ] A1 · Reconstruct the restaurant decision, retrieval and answer. Surface the latest agreement alongside competing evidence. Offer both contacts if genuinely uncertain. Never hardcode a venue.
+  - [ ] A2 · Trace Health sleep samples through sync and Life's current context. Measure wake-to-availability and total asleep excluding awake intervals and overlapping sources. Check missing, delayed, interrupted and overnight data. Distinguish last recorded sleep from confirmed wake.
+
+## Milestone playbooks
+
+### R · Reply and compose
+
+1. Reproduce in a synthetic paired chat. In ChatComposer trace draftEdit, slot and destination, MessagingStore.canSend, file readiness and page.newest through dismissal and a later refresh. Compare a clean chat. Check available private photo evidence before blaming the gesture.
+2. Follow the first lost state back to its writer. Keep the button and actual submission consistent. Test ordinary reply, edit, translation, attachment, pending removal, rejected removal, target change, missing seen marker, disconnected network and unpaired phone. Preserve the exact text, target and latest-message protections. Use fake transport, assert zero sends for blocked cases and one for the valid explicit tap.
+3. Separate gesture removal from state repair. Check shared AskField, chat composer and dictation keys with tap, long press, drag away and VoiceOver. For Matter transitions preserve one capture owner until finalization. Exercise partial and late callbacks, cancel and navigation back.
+4. Measure draft bubble bounds before and after deletion with keyboard up and down. Exercise request entry from push and thread, a short and a long conversation, delayed draft and an owner already scrolling. Reuse the chat jump control and respect manual reading position.
+
+### N · Navigation and layout
+
+1. Trace CompactTabs and system tab selection into RootView and ThreadView. Route a root reselect once through the existing bottom command. Record target after first and repeated taps with late arrivals and test return from a pushed page.
+2. Compare native top safe area and scroll edge with Messaging. Remove the obstruction at its source. Verify the last and first visible rows, header and composer in both themes. Measure side insets on unfolded portrait versus narrow phone and landscape. Use available width for content and controls.
+3. Compare pendant presentation and interactive dismissal to a working native page. Record push, cancel and pop. Keep scroll anchored by message identity on keyboard and media changes. Verify fixed header during rapid direction changes and history prepend.
+4. Resolve the original link scheme before changing routing. Trace cold and warm opens through the navigation door. Test missing and ambiguous targets safely. Compare source message IDs with rendered rows for preview, repeated URL and two genuine messages.
+
+### H · Voice and interruptions
+
+1. Trace accepted ask identity from voice receipt through thread adoption to T3 cancellation. Reuse its stop capability. Check queued, running, completed, concurrent other ask, duplicate taps, unreachable host and reconnect. Keep the bubble until authoritative outcome. A stop request alone proves nothing.
+2. Inventory notification producers and foreground delegate paths. Apply one presentation decision per event at delivery. Visible destination updates inline, another active page uses the shared toast host, inactive or background retains normal notification behavior. Test tab changes, two rooms, duplicate events, an active draft and an unrelated reminder.
+3. Test a single timed toast, several, persistent only and a mixed stack with expiry during swipe. Preserve actions and persistent order. Audition cues separately from foreground presentation. Verify no cue doubles with a system sound or interrupts recording.
+
+### V · Rich views
+
+1. V1 follows the approved text below. Trace T3 fields first. Present two structural proposals with Settings before app work. Record selections here. Batch the remaining new elements into small design decisions as needed. Reuse existing picked controls for restorations.
+2. Build V6 viewer primitives before wiring V2 gallery. Validate safe local and remote attachment access, inaccessible files, large payloads, paging, close, rotation and return to origin. HTML cannot run privileged code or load private material externally. Keep original attachments reachable.
+3. For V3, V7 and V8 trace structured answer references through Markdown and native rendering. Check nested lists, long names, missing avatars, unresolved identity, multiple contacts and no number. Verify exact destinations and phone action without placing calls. Preserve outgoing draft bytes.
+4. For V5 check actual source duration units and missing metadata before formatting. For V9 deduplicate by draft identity across answer and attachment, including streaming replacement, cancellation and two different rooms. Verify each destination opens the right draft. Test Dynamic Type, Reduce Motion, VoiceOver and both themes throughout.
+
+### A · Answer quality and sleep
+
+1. Audit the original ask privately against the conversation timeline and retrieved evidence. Locate whether retrieval, resolution or rendering lost the decision. Verify the chosen venue and number against evidence, then test a changed plan and two plausible choices. Keep judgment in the model. Ask before any prompt version bump.
+2. Compare Health sample end, phone read, host receipt and first answer that reflects waking. AppleHealthReader.start currently loops hourly. Check other triggers and actual data availability before changing cadence. Distinguish stale evidence from a current sleep interval.
+3. Compare computed asleep time with known intervals across duplicate devices, gaps, naps, travel and midnight. Verify denied access and delayed samples remain honest. Confirm both wake time and duration in a real answer when evidence exists. Preserve permissions, no new data export.
+
+## V1 · Main session pill
+
+Centered Liquid Glass. Provider logo, model name and effort in a subtler text color. No separators. Keep the name legible and expose provider and effort to VoiceOver. During confirmed compaction replace the entire collapsed content with Life’s shared loading treatment and “Compacting…”. Restore on completion or failure. Keep the expanded view open and show compaction there without hiding its controls.
+
+Expand with the existing glass motion. Only a context meter, cache warmth and opposing arrows to change the model. No agent or activity summary. Show used and total tokens on the same basis. Never equate cumulative spend with context. Omit an unavailable measurement.
+
+Reuse the embedded T3 interface first. Match the composer cache badge estimate and displaySnapshot logic for the same provider, model and completed turn. Use reported cache expiry where available and preserve likely warm, likely cold, uncertain and unknown for estimates. Cache reuse and running process readiness are different. Suppress stale estimates on fresh session, switch, ongoing turn or disconnect. Compare identical synthetic snapshots at expiry, after compaction and after reconnect. Do not copy private observations into the repo or require a desktop injection. Verify what embedded T3 exposes before changing any contract.
+
+“Change model” opens the main session selection directly in Settings. Show current choice first, then connected providers, supported models and applicable effort. Explain when changes take effect before applying. Preserve the running turn, show a pending choice separately, recover from failed saves and return to the same scroll position. Avoid a second picker.
+
+Compare a compact expansion with a native sheet. Include idle, compacting, offline, unavailable, long names and large type on both phone sizes. Verify chosen design against live state and the top scroll edge.
+
+## Amendment log
+
+- 24 Dec, revision 1. Captured original scope and five groups. Ordinary independent review selected by default. No council requested.
+- 24 Dec, revision 2. Added durable IDs, recovery steps and milestone playbooks. V1 removes separators and activity, replaces the collapsed pill during compaction and reuses T3 cache estimates. Supersedes the original process readiness interpretation.
+
+## Execution
+
+Keep routine searches and checks local. Batch mechanical work for Helium if eligible, ordinary implementation for Neon, and cross-cutting reasoning and required independent review for Astra. Claude is permitted only for design. Pass only affected files, acceptance checks and brief results. No parallel redesigns or standing worker pool.
+
+Next: independent plan review before implementation. Reproduce the reply failure before changing controls. Check the voice rules before iOS changes, use the mini for device proof and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.
