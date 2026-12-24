@@ -293,7 +293,7 @@ export function extraDesignDecisionChecksOf({
       expect(app("Root/OutsideThread")).toContain(
         ".navigationTransition(.zoom(sourceID:"
       );
-      expect(app("Items/ItemRow")).toContain("zoomFrom: zoomID(row)");
+      expect(app("Items/ItemRow")).toContain("zoom: .from(zoomID(row))");
     },
   };
 }

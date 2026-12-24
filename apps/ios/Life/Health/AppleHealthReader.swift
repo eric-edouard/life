@@ -16,10 +16,10 @@ final class AppleHealthReader {
             return try await self.readMeasurements(kind: kind, from: from)
         },
         syncedThrough: { kind in
-            UserDefaults.standard.object(forKey: Self.cursorKey(for: kind)) as? Date
+            UserDefaults.standard.object(forKey: "apple-health.syncedThrough.\(kind.rawValue)") as? Date
         },
         setSyncedThrough: { kind, date in
-            UserDefaults.standard.set(date, forKey: Self.cursorKey(for: kind))
+            UserDefaults.standard.set(date, forKey: "apple-health.syncedThrough.\(kind.rawValue)")
         },
         report: { _ = report($0) }
     )
@@ -27,10 +27,6 @@ final class AppleHealthReader {
     private static let types: [(AppleHealthMeasurement.Kind, HKSampleType)] = [
         (.sleep, HKCategoryType(.sleepAnalysis)), (.workout, HKWorkoutType.workoutType()),
     ]
-
-    nonisolated private static func cursorKey(for kind: AppleHealthMeasurement.Kind) -> String {
-        "apple-health.syncedThrough.\(kind.rawValue)"
-    }
 
     static var isAvailable: Bool {
         HKHealthStore.isHealthDataAvailable()

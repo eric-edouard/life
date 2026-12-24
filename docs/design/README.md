@@ -73,6 +73,9 @@ Picked scenes and proposals. A pick governs its scope immediately; "In App v4" r
 
 | Design | What it is | Where it stands |
 |---|---|---|
+| [Everyday actions in Life](2026-12-24-conversation-core.html) | Interactive study of everyday actions in Life's conversation: payments, drafts, choices, links, places, file proofs and agent-drawn comparisons. | Open |
+| [One draft, three levels of detail](2026-12-24-one-draft.html) | Interactive study showing one outgoing draft across catch-up, thread, request and chat views with shared inline editing. | Open |
+| [Requests in conversation](2026-12-24-request-interactions.html) | Interactive study of every request kind and presentation state in conversation, with timeline and progressive disclosure. | Open |
 | [Naming voices](2026-12-18-voice-naming/index.html) | The voices to name as one list (Life's guess and why on each row, nothing ticked), a row opening that one voice, and "One by one" walking all of them: listen first, then one big answer, Me first when Life has no guess. | [Picked](philosophy.md#18-dec-2026) |
 | [Life Vault](2026-12-17-vault/index.html) | Try a task with or without a login, choose a source, describe recurring access or authorize a Mac operation once. All values and outcomes are simulated. | Open |
 | [Setup: your web address](2026-12-09-web-address/index.html) | Setup's last step on the Mac: the random hostedbyme.app address already there (Continue, nothing to type), or "Pick my own", where the name itself becomes the field, checked as he types (free, taken with suggestions, retired, not allowed, malformed, relay unreachable), the public and pick-once lines, then the certificate and "Your Life is online". One design, every state. | Open |
