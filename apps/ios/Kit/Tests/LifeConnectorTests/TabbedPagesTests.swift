@@ -68,9 +68,11 @@ enum FakePage: TabbedPage {
     // A Settings page is in front only with nothing over it: no page after it, no sheet.
     #expect(pages.isUncovered(.area(.computer)))
     pages.open(.settings)
-    pages.settingsPath = [.area(.computer)]
+    pages.settingsPath = [SettingsStep(.area(.computer))]
+    #expect(pages.settingsPath.last?.zoomFrom == nil)
     #expect(pages.isUncovered(.area(.computer)))
-    pages.settingsPath.append(.computerSleep)
+    pages.settingsPath.append(SettingsStep(.computerSleep, zoomFrom: "row"))
+    #expect(pages.settingsPath.last?.zoomFrom == "row")
     #expect(!pages.isUncovered(.area(.computer)))
     pages.settingsPath.removeLast()
     pages.open(.forward)
@@ -229,7 +231,7 @@ enum FakePage: TabbedPage {
 @MainActor @Test func modalPathsBelongToTheDoorAndResetOnlyWhenTheirModalCloses() {
     let pages = TabbedPages<FakePage>()
     pages.open(.settings)
-    pages.settingsPath = [.section("made-up-section")]
+    pages.settingsPath = [SettingsStep(.section("made-up-section"))]
     pages.open(.forward)
     pages.forwardPath = [ChatRef(source: "test", key: "made-up-chat")]
     pages.closeModal(from: 1)
@@ -335,46 +337,74 @@ enum FakePage: TabbedPage {
     #expect(!pages.hasLifeComposer)
 }
 
-/// Regression case N1: reselecting Life at root requests a bottom jump, while switching tabs, popping pushed pages,
-/// returning via back navigation, or tapping behind a modal never trigger a bottom jump.
-@MainActor @Test func reselectingLifeAtRootScrollsToLatestWhilePreservingTabSwitchesAndBackNavigation() {
+/// Owner's latest correction superseding N1: tapping Life when already at main thread root does nothing (no scrolling
+/// either way), while preserving normal tab switches, pushed-page pops, back navigation, and modal guards.
+@MainActor @Test func reselectingLifeAtRootDoesNothingWhilePreservingTabSwitchesAndPushedPagePop() {
     let pages = Dropped().pages
 
-    // Already at Life root: reselecting Life asks to scroll to latest.
-    #expect(pages.selectOrReselect(.life) == .scrollToLatest)
+    // Already at Life root: reselecting Life does nothing.
+    #expect(pages.selectOrReselect(.life) == .none)
     #expect(pages.selectedTab == .life)
 
-    // Switching from Life to Messaging and back preserves state without triggering a scroll jump.
+    // Switching from Life to Messaging and back preserves state without triggering any reselect action.
     #expect(pages.selectOrReselect(.messaging) == .none)
     #expect(pages.selectedTab == .messaging)
     #expect(pages.selectOrReselect(.messaging) == .none)
     #expect(pages.selectOrReselect(.life) == .none)
     #expect(pages.selectedTab == .life)
 
-    // With a pushed page on Life, reselecting Life pops to root first; only a subsequent tap at root scrolls.
+    // With a pushed page on Life, reselecting Life pops to root; a subsequent tap at root does nothing.
     pages.open(.matter)
     #expect(pages.lifePath.count == 1)
     #expect(pages.selectOrReselect(.life) == .poppedOverlays)
     #expect(pages.lifePath.isEmpty)
-    #expect(pages.selectOrReselect(.life) == .scrollToLatest)
+    #expect(pages.selectOrReselect(.life) == .none)
 
-    // Returning via system back navigation leaves reselect untouched until tapped at root.
+    // Returning via system back navigation leaves root untouched; tapping Life at root still does nothing.
     pages.open(.ask(UUID()))
     pages.lifePath.removeLast()
     #expect(pages.lifePath.isEmpty)
+    #expect(pages.selectOrReselect(.life) == .none)
 
-    // Behind a modal (e.g. Settings sheet), reselecting Life does nothing.
+    // Behind a modal (e.g. Settings sheet), reselecting Life does nothing; after closing, root tap still does nothing.
     pages.open(.settings)
     #expect(pages.selectOrReselect(.life) == .none)
     pages.closeModal(from: 0)
-    #expect(pages.selectOrReselect(.life) == .scrollToLatest)
+    #expect(pages.selectOrReselect(.life) == .none)
 
-    // Messaging reselect pops pushed chat pages and never asks Life to scroll.
+    // Messaging reselect pops pushed chat pages and does nothing at root.
     pages.open(.chat)
     #expect(pages.selectedTab == .messaging)
     #expect(pages.selectOrReselect(.messaging) == .poppedOverlays)
     #expect(pages.messagingPath.isEmpty)
     #expect(pages.selectOrReselect(.messaging) == .none)
+}
+
+/// Nested Settings source zoom (e.g. Settings -> Privacy -> Data sources) keeps distinct source IDs at each level
+/// while deep links with `zoomFrom: nil` still push cleanly without a source transition.
+@MainActor @Test func nestedZoomSourcesStayDistinctAndDeepLinksPreserveNoSourceFallback() {
+    let pages = Dropped().pages
+    let privacySource = "scope-home/settings.area.privacy"
+    let dataSourcesSource = "scope-privacy/settings.section.privacy.sources"
+
+    pages.open(.file, zoomFrom: privacySource)
+    pages.open(.file, zoomFrom: dataSourcesSource)
+    #expect(pages.lifePath.count == 2)
+    #expect(pages.lifePath[0].zoomFrom == privacySource)
+    #expect(pages.lifePath[1].zoomFrom == dataSourcesSource)
+    #expect(pages.lifePath[0].zoomFrom != pages.lifePath[1].zoomFrom)
+
+    // Deep link pushes with no zoom source (`nil`), preserving fallback transition.
+    pages.open(.file, zoomFrom: nil)
+    #expect(pages.lifePath.last?.zoomFrom == nil)
+
+    // Interactive back unwinds cleanly back to each parent's preserved zoom source.
+    pages.lifePath.removeLast()
+    #expect(pages.lifePath.last?.zoomFrom == dataSourcesSource)
+    pages.lifePath.removeLast()
+    #expect(pages.lifePath.last?.zoomFrom == privacySource)
+    pages.lifePath.removeLast()
+    #expect(pages.lifePath.isEmpty)
 }
 
 /// Regression case N4: pushing a non-composer screen from a toolbar zoom source (e.g. Pendant -> Settings) preserves

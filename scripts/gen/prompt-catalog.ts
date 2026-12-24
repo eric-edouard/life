@@ -74,7 +74,7 @@ export const CATALOG: Record<string, Entry> = {
   "agent-service-brief": {
     frame: "brief",
     input:
-      "Parts on: own Life or a second one (`ownLife`, `otherLife`), `workerSubject` for workers. Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`. Before it, the agent's own brief.",
+      "Parts on: own Life or a second one (`ownLife`, `otherLife`), `workerSubject` for workers. Fills: its `id` and the `recipientRule`. Before it, the agent's own brief.",
     subgroup: "Briefs",
     when: "Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`).",
   },
@@ -188,7 +188,7 @@ export const CATALOG: Record<string, Entry> = {
   "life-voice": {
     frame: "voice",
     subgroup: "Briefs",
-    when: "Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`).",
+    when: "Every agent request uses the current preference or the corresponding default once (`lifeVoice`, `readInForce`).",
   },
   "main-session": {
     frame: "brief",

@@ -92,6 +92,9 @@ struct ChatPage: View {
             .accessibilityIdentifier(AID.chatPage)
             .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
                 ChatComposer(target: presentation.target, review: $review)
+                    // Transparent top breathing room extends iOS 26's native `.soft` scroll edge blur above the
+                    // composer, matching `RootView.bottomBar`.
+                    .padding(.top, Metrics.Spacing.l)
             }
             // Over the composer too, or it would cover the menu's foot.
             .overlay { lifted }

@@ -28,8 +28,14 @@ struct MessagingTab: View {
                 .modifier(PhoneControls(scope: "messaging"))
                 .safeAreaBar(edge: .bottom, spacing: 0) { CompactTabsSlot() }
                 .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
-                    // Each page takes the bar itself, as on Life; a chat page hides them (`hidesTabs`).
-                    OverlayPage(door: door, page: page).safeAreaBar(edge: .bottom, spacing: 0) { CompactTabsSlot() }
+                    // Each page takes the bar itself, as on Life; pages that hide tabs (`ChatPage`, `DraftLandingPage`)
+                    // own their own bottom `safeAreaBar` so an outer zero-height bar never cancels the native `.soft`
+                    // bottom scroll edge blur on compact iPhones.
+                    if page.what.hidesTabs {
+                        OverlayPage(door: door, page: page)
+                    } else {
+                        OverlayPage(door: door, page: page).safeAreaBar(edge: .bottom, spacing: 0) { CompactTabsSlot() }
+                    }
                 }
         }
     }

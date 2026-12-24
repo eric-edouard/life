@@ -72,8 +72,9 @@ struct SettingsHome: View {
                     }
                 }
                 SettingsRowButton(
-                    title: "Preferences", detail: "Personality and replies", id: AID.settingsPreferences
-                ) { door.openSettings(.preferences) }
+                    title: "Preferences", detail: "Personality and replies", id: AID.settingsPreferences,
+                    zooming: { door.openSettings(.preferences, zoomFrom: $0) }
+                )
             }
         }
         .motion(Motion.standard, value: needs)

@@ -217,8 +217,9 @@ private struct AILimitsRow: View {
         let limits = SettingsMap.limits.compactMap { settings.value?.setting($0) }
         let own = limits.count(where: \.isChanged)
         SettingsRowButton(
-            title: "Limits", detail: own == 0 ? "Nothing changed" : "\(own) of \(limits.count) set by you"
-        ) { door.openSettings(.ai(.limits)) }
+            title: "Limits", detail: own == 0 ? "Nothing changed" : "\(own) of \(limits.count) set by you",
+            zooming: { door.openSettings(.ai(.limits), zoomFrom: $0) }
+        )
         .padding(.top, Metrics.Spacing.l)
     }
 }

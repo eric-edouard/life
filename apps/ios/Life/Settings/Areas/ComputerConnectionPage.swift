@@ -77,8 +77,9 @@ struct ComputerConnectionPage: View {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                     if let remote = view?.setting("connector.origin") {
                         SettingsRowButton(
-                            title: "Away from home", detail: remote.now, id: AID.settingsRow(remote.key)
-                        ) { door.openSetting(remote) }
+                            title: "Away from home", detail: remote.now, id: AID.settingsRow(remote.key),
+                            zooming: { door.openSetting(remote, zoomFrom: $0) }
+                        )
                     }
                     if let connector = view?.setting("connector") {
                         SettingsLiveSwitch(
@@ -90,15 +91,17 @@ struct ComputerConnectionPage: View {
                         SettingsRowButton(
                             title: "Connected apps",
                             detail: apps == 0 ? "None" : apps == 1 ? "1 app" : "\(apps) apps",
-                            id: AID.settingsSection("privacy.connectedApps")
-                        ) { door.openSettings(.privacy(.connectedApps)) }
+                            id: AID.settingsSection("privacy.connectedApps"),
+                            zooming: { door.openSettings(.privacy(.connectedApps), zoomFrom: $0) }
+                        )
                     }
-                    SettingsRowButton(title: GlanceCopy.pairAgain) {
-                        door.openSettings(.phone(.pair))
-                    }
-                    SettingsRowButton(title: "Details", detail: "Addresses, checks, forget") {
-                        door.openSettings(.connectionDetails)
-                    }
+                    SettingsRowButton(
+                        title: GlanceCopy.pairAgain, zooming: { door.openSettings(.phone(.pair), zoomFrom: $0) }
+                    )
+                    SettingsRowButton(
+                        title: "Details", detail: "Addresses, checks, forget",
+                        zooming: { door.openSettings(.connectionDetails, zoomFrom: $0) }
+                    )
                 }
             }
         }

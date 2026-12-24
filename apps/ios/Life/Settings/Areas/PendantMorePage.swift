@@ -57,7 +57,7 @@ private struct PendantMoreContent: View {
         PlaceTile(
             title: "Voice recognition",
             words: knowsVoice.map { $0 ? "Knows your voice" : "Not confirmed" } ?? "Unknown",
-            act: { door.openSettings(.voiceRecognition) }
+            zooming: { door.openSettings(.voiceRecognition, zoomFrom: $0) }
         ) { PendantPlacePicture(what: .voice(isKnown: knowsVoice == true)) }
         if let view = settings.value {
             speakerNames(SettingsMap.speakerNames.compactMap(view.setting))
@@ -65,7 +65,8 @@ private struct PendantMoreContent: View {
         }
         if wearsPendant {
             PlaceTile(
-                title: LightGuide.title, words: "What each color says", act: { door.openSettings(.lightGuide) }
+                title: LightGuide.title, words: "What each color says",
+                zooming: { door.openSettings(.lightGuide, zoomFrom: $0) }
             ) { PendantPlacePicture(what: .light) }
             .accessibilityIdentifier("pendant.settings.lightGuide")
         }
@@ -85,7 +86,7 @@ private struct PendantMoreContent: View {
             let names = SpeakerNames(held)
             PlaceTile(
                 title: "Speaker names", words: names?.words ?? "Unknown",
-                act: { door.open(.pendantSheet(.speakerNames)) }
+                zooming: { door.open(.pendantSheet(.speakerNames), zoomFrom: $0) }
             ) {
                 PendantPlacePicture(
                     what: .speakers(isNamed: held.first?.value.isOn == true, isGuessed: names == .suggestions))
@@ -101,7 +102,7 @@ private struct PendantMoreContent: View {
             title: setting.label,
             words: setting.isUnavailable
                 ? "Unknown" : count == 0 ? "None yet" : count == 1 ? "1 word" : "\(count) words",
-            act: { door.openSetting(setting) }
+            zooming: { door.openSetting(setting, zoomFrom: $0) }
         ) { SpelledWord(word: words.last.flatMap { Setting.words($0) }) }
         .accessibilityIdentifier(AID.settingsRow(setting.key))
     }

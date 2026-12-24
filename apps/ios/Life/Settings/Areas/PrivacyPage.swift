@@ -40,8 +40,11 @@ struct PrivacyPage: View {
         SettingsGroupTitle(title: "Data sharing", isFirst: true).padding(.bottom, Metrics.Spacing.m)
         DataSharingMap(
             sources: on.isEmpty ? Array((sources ?? []).prefix(8)) : on, recipients: shared.recipients,
-            openSources: { door.openSettings(.privacy(.sources)) },
-            open: { door.openSettings(.privacy($0.kind == .developer ? .diagnostics : .sharedWith($0.id))) })
+            openSources: { door.openSettings(.privacy(.sources), zoomFrom: $0) },
+            open: { recipient, source in
+                door.openSettings(
+                    .privacy(recipient.kind == .developer ? .diagnostics : .sharedWith(recipient.id)), zoomFrom: source)
+            })
         if !shared.unknown.isEmpty {
             SettingsAside(text: "Unknown right now: \(shared.unknown.formatted(.list(type: .and))).")
         }
@@ -62,9 +65,10 @@ struct PrivacyPage: View {
     }
 
     private func row(_ title: String, _ detail: String, _ part: PrivacyPart) -> some View {
-        SettingsRowButton(title: title, detail: detail, id: AID.settingsSection("privacy.\(part)")) {
-            door.openSettings(.privacy(part))
-        }
+        SettingsRowButton(
+            title: title, detail: detail, id: AID.settingsSection("privacy.\(part)"),
+            zooming: { door.openSettings(.privacy(part), zoomFrom: $0) }
+        )
     }
 }
 

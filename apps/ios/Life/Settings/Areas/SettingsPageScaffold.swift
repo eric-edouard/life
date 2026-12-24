@@ -129,18 +129,24 @@ struct SettingsPageScaffold<Content: View>: View {
                         .accessibilityHint("Puts these words in the field")
                     }
                     if ask.findsSettings {
-                        SettingsRowButton(title: "All settings", detail: "A to Z", id: AID.settingsAll) {
-                            dismissAsk()
-                            door?.openSettings(.all)
-                        }
+                        SettingsRowButton(
+                            title: "All settings", detail: "A to Z", id: AID.settingsAll,
+                            zooming: { source in
+                                dismissAsk()
+                                door?.openSettings(.all, zoomFrom: source)
+                            }
+                        )
                     }
                 case .matches:
                     VStack(spacing: Metrics.Spacing.zero) {
                         ForEach(found) { item in
-                            SettingsRowButton(title: item.title, detail: item.detail, id: item.accessibilityID) {
-                                dismissAsk()
-                                door?.openSettings(item, in: settings?.value)
-                            }
+                            SettingsRowButton(
+                                title: item.title, detail: item.detail, id: item.accessibilityID,
+                                zooming: { source in
+                                    dismissAsk()
+                                    door?.openSettings(item, in: settings?.value, zoomFrom: source)
+                                }
+                            )
                         }
                     }
                 }

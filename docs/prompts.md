@@ -2829,7 +2829,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [event-message](#event-message) | v2 | A client lists the connector's events: the `message.received` event's description (`eventTypes`, `events/events.ts`). |
 | [first-turn](#first-turn) | v8 | An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`). |
 | [host-access](#host-access) | v1 | On the owner's own Life, in the instructions of every full turn, main session and workers alike, never a read-only one (`instructionsOf`, `agent-service/runtimes/t3/t3-runtime.ts`). |
-| [life-voice](#life-voice) | v2 | Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`). |
+| [life-voice](#life-voice) | v2 | Every agent request uses the current preference or the corresponding default once (`lifeVoice`, `readInForce`). |
 | [main-session](#main-session) | v38 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v2 | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
 | [main-session-health](#main-session-health) | v3 | On a main-session ask or steer with fresh problems observed by background checks. |
@@ -2849,10 +2849,10 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 |---|---|
 | File | [prompts/agent-service-brief.v24.md](../prompts/agent-service-brief.v24.md), v24 |
 | Used when | Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | pending combined tests (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 27/27 passed (live OpenRouter, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
-| Shown | Parts on: own Life or a second one (`ownLife`, `otherLife`), `workerSubject` for workers. Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`. Before it, the agent's own brief. |
+| Shown | Parts on: own Life or a second one (`ownLife`, `otherLife`), `workerSubject` for workers. Fills: its `id` and the `recipientRule`. Before it, the agent's own brief. |
 | Parts | `otherLife`, `ownLife`, `workerSubject` |
 | Params | `{{id}}`, `{{owner}}`, `{{recipientRule}}` |
 
@@ -2893,7 +2893,7 @@ With Life reads, `fetch` opens a voice wake's `source.sourceRef` and `read_day` 
 |---|---|
 | File | [prompts/answer-first.v3.md](../prompts/answer-first.v3.md), v3 |
 | Used when | Answer and evidence guidance in the main session’s `answerFirst` fill (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage answer-first: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs); run again 24 Dec 2026, 2/2, after main-session.v35's edits changed the brief it renders (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage answer-first, fabricated data, live OpenRouter DeepSeek Flash, 24 Dec 2026. Answer ordering. 2/2 passed. (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -3007,7 +3007,7 @@ This is about effort, never permission. A no from {{owner}}, a declined sign-in,
 | | |
 |---|---|
 | File | [prompts/life-voice.v2.md](../prompts/life-voice.v2.md), v2 |
-| Used when | Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`). |
+| Used when | Every agent request uses the current preference or the corresponding default once (`lifeVoice`, `readInForce`). |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage life-voice: 2/2 passed (live OpenRouter, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/matters/instructions.ts](../apps/server/src/memory/matters/instructions.ts) |
 | Frame | [Life's voice](#voice-frame) |
@@ -3030,7 +3030,7 @@ Answer in {{owner}}'s language. Lead with what matters, keep simple answers shor
 |---|---|
 | File | [prompts/main-session.v38.md](../prompts/main-session.v38.md), v38 |
 | Used when | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | pending combined tests (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 78/78 passed (live OpenRouter, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/main-brief-prompt.ts](../apps/server/src/agent-service/assignments/main-brief-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -3060,7 +3060,7 @@ When {{owner}} asks for a message, or tells you to act on an earlier ask for one
 Recipient: {{recipientRule}}. A `which_person` block lets {{owner}} choose. Report only changes a tool confirms. For app feedback, offer an anonymized draft to {{developerContact}}.
 
 ## Preferences
-Only when {{owner}} asks for lasting changes to how Life speaks, use `apply_owner_instruction` with scope `Life personality` for tone or `Life reply format` for presentation. Resolve “like that” from context. Save complete wording for the changed part, preserving what still applies. Replace the current line by id, or end it to reset. Keep situational exceptions in their own scope.
+Only when {{owner}} asks for lasting changes to how Life speaks, use `apply_owner_instruction` with scope `Life personality` for tone or `Life reply format` for presentation. Resolve “like that” from context. Save complete wording for the changed part, preserving what still applies. For an existing preference, set `replaces` to its `ins_…` id. End that line to reset. Keep situational exceptions in their own scope.
 
 ## Continuing work
 New words can reach you mid-turn. Keep earlier requests going unless {{owner}} stops or replaces them. Workers run independently and appear above the field. {{owner}} wants:

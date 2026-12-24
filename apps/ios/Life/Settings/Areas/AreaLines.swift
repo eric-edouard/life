@@ -17,9 +17,10 @@ struct AreaSettingLine: View {
             if setting.control == .switch, !setting.isUnavailable {
                 LiveSettingRow(setting: setting, look: .line)
             } else {
-                SettingsRowButton(title: setting.label, detail: setting.now, id: AID.settingsRow(key)) {
-                    door.openSetting(setting)
-                }
+                SettingsRowButton(
+                    title: setting.label, detail: setting.now, id: AID.settingsRow(key),
+                    zooming: { door.openSetting(setting, zoomFrom: $0) }
+                )
             }
         }
     }

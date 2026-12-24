@@ -91,19 +91,22 @@ struct AIUsagePage: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             SettingsRowButton(
                 title: view.setting(SettingsMap.memoryAI)?.label ?? "Memory AI",
-                detail: view.setting(SettingsMap.memoryAI)?.now ?? "Unknown", id: AID.settingsRow(SettingsMap.memoryAI)
-            ) { door.openSettings(.ai(.memory)) }
+                detail: view.setting(SettingsMap.memoryAI)?.now ?? "Unknown", id: AID.settingsRow(SettingsMap.memoryAI),
+                zooming: { door.openSettings(.ai(.memory), zoomFrom: $0) }
+            )
             SettingsRowButton(
                 title: view.setting(SettingsMap.agentAI)?.label ?? "Agent AI", detail: view.agentAIWords,
-                id: AID.settingsRow(SettingsMap.agentAI)
-            ) { door.openSettings(.ai(.agents)) }
+                id: AID.settingsRow(SettingsMap.agentAI),
+                zooming: { door.openSettings(.ai(.agents), zoomFrom: $0) }
+            )
             let limit = view.setting(SettingsMap.spendingLimit)
             SettingsRowButton(
                 title: limit?.label ?? "Spending limit",
                 detail: SpendingLimits.words(
                     spent: spending?.month?.amount, limit: limit.flatMap { $0.isUnavailable ? nil : $0.value }),
-                id: AID.settingsRow(SettingsMap.spendingLimit)
-            ) { door.openSettings(.ai(.spendingLimit)) }
+                id: AID.settingsRow(SettingsMap.spendingLimit),
+                zooming: { door.openSettings(.ai(.spendingLimit), zoomFrom: $0) }
+            )
             NamedPlaceRow(area: .aiUsage)
         }
     }

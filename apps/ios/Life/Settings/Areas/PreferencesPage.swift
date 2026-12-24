@@ -31,10 +31,9 @@ struct PreferencesPage: View {
                         SettingsRowButton(
                             title: pref.title,
                             detail: pref.isCustomized ? "Customized" : "Life default",
-                            id: AID.preferenceRow(pref.key)
-                        ) {
-                            door.openSettings(.preference(pref.key))
-                        }
+                            id: AID.preferenceRow(pref.key),
+                            zooming: { door.openSettings(.preference(pref.key), zoomFrom: $0) }
+                        )
                     }
                 }
 

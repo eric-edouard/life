@@ -27,13 +27,15 @@ struct SettingsMorePage: View {
             if isRead {
                 switch area {
                 case .interruptions:
-                    SettingsRowButton(title: "Messages", detail: "Alerts from each app") {
-                        door.openSettings(.messagingNetworks)
-                    }
+                    SettingsRowButton(
+                        title: "Messages", detail: "Alerts from each app",
+                        zooming: { door.openSettings(.messagingNetworks, zoomFrom: $0) }
+                    )
                 case .automation:
                     SettingsRowButton(
-                        title: "Earlier instructions", detail: "What you changed or ended", id: AID.instructionsHistory
-                    ) { door.openSettings(.history) }
+                        title: "Earlier instructions", detail: "What you changed or ended", id: AID.instructionsHistory,
+                        zooming: { door.openSettings(.history, zoomFrom: $0) }
+                    )
                 case .privacy, .pendant, .phone, .computer, .aiUsage: EmptyView()
                 }
                 NamedPlaceFoot(area: area, drawn: drawn)
@@ -91,17 +93,19 @@ struct SettingGroups: View {
                         LiveSettingRow(setting: setting, look: .line)
                         if setting.key == SettingsMap.unlockFromPhone { UnlockSetupRow() }
                     } else {
-                        SettingsRowButton(title: setting.label, detail: setting.now, id: AID.settingsRow(setting.key)) {
-                            door.openSetting(setting)
-                        }
+                        SettingsRowButton(
+                            title: setting.label, detail: setting.now, id: AID.settingsRow(setting.key),
+                            zooming: { door.openSetting(setting, zoomFrom: $0) }
+                        )
                     }
                 } else if let title = entry.title {
                     SettingsRowButton(
                         title: title, detail: Self.summary(settings),
-                        id: AID.settingsRow(entry.id)
-                    ) {
-                        door.open(.settingDetail(SettingDetail(title: title, keys: entry.keys)))
-                    }
+                        id: AID.settingsRow(entry.id),
+                        zooming: {
+                            door.open(.settingDetail(SettingDetail(title: title, keys: entry.keys)), zoomFrom: $0)
+                        }
+                    )
                 }
             }
         }
@@ -129,9 +133,9 @@ struct DeveloperPage: View {
                 ReadWait(state: settings[""])
             }
             SettingsGroupTitle(title: "This app")
-            SettingsRowButton(title: "Component gallery") { door.open(.gallery) }
+            SettingsRowButton(title: "Component gallery", zooming: { door.open(.gallery, zoomFrom: $0) })
             #if DEBUG
-                SettingsRowButton(title: "Capture dump") { door.openSettings(.captureDump) }
+                SettingsRowButton(title: "Capture dump", zooming: { door.openSettings(.captureDump, zoomFrom: $0) })
             #endif
         }
     }
