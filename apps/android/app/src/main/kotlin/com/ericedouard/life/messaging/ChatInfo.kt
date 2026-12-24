@@ -21,7 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -35,6 +34,7 @@ import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.heading
@@ -50,9 +50,9 @@ internal fun ChatInfo(app: App, model: ChatPageModel, chat: PageChat, close: () 
     val marks = model.marks ?: return
     val isOn = app.thread.outOfReachSince == null
     val pictures = app.chats.pictures
-    val uriHandler = LocalUriHandler.current
+    val openLink = LocalOpenLink.current
     val listNetworks = app.chats.list.newest?.networks.orEmpty()
-    val chatNetworks = listNetworks.filter { it.source in chat.networks }
+    val chatNetworks = chatInfoNetworks(chat, model.loadedAt, listNetworks, app.chats.list.loadedAt)
     val troubleKey = chatNetworks
         .filter { it.state in setOf("signed_out", "connecting", "down") }
         .joinToString(",") { "${it.source}:${it.state}" }
@@ -70,7 +70,7 @@ internal fun ChatInfo(app: App, model: ChatPageModel, chat: PageChat, close: () 
                 BasicText(chat.name, style = heading(brand.ink).copy(textAlign = TextAlign.Center))
                 BasicText(chat.subline, style = small(brand.muted).copy(textAlign = TextAlign.Center))
                 chat.openFor(chat.chats.firstOrNull().orEmpty())?.let { open ->
-                    Pill(open.label, primary = false, Modifier.padding(top = 6.dp)) { uriHandler.openUri(open.url) }
+                    Pill(open.label, primary = false, Modifier.padding(top = 6.dp)) { openLink(open.url) }
                 }
             }
             if (isOn) {

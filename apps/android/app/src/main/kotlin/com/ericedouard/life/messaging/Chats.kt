@@ -370,6 +370,9 @@ class ChatListModel(
     }
     /** The newest page, for the counts and the networks; null until one was read. */
     val newest: ChatList? get() = pages.firstOrNull()
+    /** When the chat list was last read live from Life (null when only hydrated from offline cache). */
+    var loadedAt by mutableStateOf<Instant?>(null)
+        private set
     /** The tab's count: Life's own. None without a network, whatever it says. */
     val unreadChats: Int get() = newest?.takeIf { it.networks.isNotEmpty() }?.unreadChats ?: 0
     var isReadingEarlier by mutableStateOf(false)
@@ -407,6 +410,7 @@ class ChatListModel(
         pages = if (held.isNotEmpty() && pages.size < held.size) read.take(1) else read
         shapeRead = asked
         isStaleFromCache = false
+        loadedAt = Instant.now()
         taps.settle(saved)
         if (asked.sources == null) every = pages
         // Offline launch cache: first page of the default unarchived list only, stripped of message words.
@@ -458,6 +462,7 @@ class ChatListModel(
 
     fun forget() {
         pages = emptyList()
+        loadedAt = null
         isEarlierMissing = false
         isStaleFromCache = false
         every = emptyList()

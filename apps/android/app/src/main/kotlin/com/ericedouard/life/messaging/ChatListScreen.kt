@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -63,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.signInPINRef
+import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.connector.ChatPicture
 import com.ericedouard.life.connector.ChatRow
@@ -70,11 +70,13 @@ import com.ericedouard.life.connector.ListedNetwork
 import com.ericedouard.life.connector.target
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.Face
 import com.ericedouard.life.ui.LocalDesign
+import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.Panel
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
@@ -136,7 +138,7 @@ internal fun ChatListScreen(
         PullToRefreshBox(isPulled, onRefresh = refresh) {
             val newest = list.newest
             val canMark = app.thread.outOfReachSince == null
-            val uriHandler = LocalUriHandler.current
+            val openLink = LocalOpenLink.current
             val gutter = LocalDesign.current[DesignBasic.Gutter].dp
             val troubleKey = newest?.networks
                 ?.filter { it.state in setOf("signed_out", "connecting", "down") }
@@ -183,7 +185,7 @@ internal fun ChatListScreen(
                             ) { row.target?.let { app.pages.open(ChatPage(it, row.name)) } }
                             ChatMarksMenu(
                                 row, isMuted, canMark, receiptNote(app.chats.sent(row.receipts)), isMenuOpen, { isMenuOpen = false },
-                                openLink = { uriHandler.openUri(it) },
+                                openLink = openLink,
                                 mark = mark,
                             )
                         }
@@ -277,7 +279,7 @@ internal fun NetworkNoticeRow(app: App, network: ListedNetwork, isReachable: Boo
                 BasicText(detail, style = small(Brand.current.muted))
             }
             when (action) {
-                is NetworkAction.ShowPin -> Pill("Show PIN", primary = true) { app.openRef(action.ref) }
+                is NetworkAction.ShowPin -> Pill("Show PIN", primary = true) { app.pages.open(CardPage(action.ref)) }
                 is NetworkAction.Reconnect -> Pill("Reconnect", primary = true) {
                     app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(action.source, action.label))))
                 }
