@@ -954,7 +954,11 @@ public final class LifeThread {
             else { continue }
             // Ended on this phone, answered by Life all the same (a lost Stop, a retry refused): its answer shows.
             let hadEnded = ask.phase == .failed || ask.phase == .stopped
-            if hadEnded, record.error != nil { continue }
+            if hadEnded, record.error != nil {
+                // Life settled this ask in error: Try again is a new ask, not a replay of that error.
+                if ask.mayHaveGone != nil { update(ask.id) { $0.mayHaveGone = nil } }
+                continue
+            }
             rowIDs[record.id] = ask.id
             let hadBegun = live[ask.id]?.hasBegun == true
             live[ask.id] = nil
@@ -1553,13 +1557,18 @@ public final class LifeThread {
             return
         }
         let pairing = currentPairing
-        // Life runs a key once: an ask it may have, or an untaken question tap, keeps its key.
+        // Life runs a key once: an ask it may have, or an untaken question tap, keeps its key,
+        // unless Life refused that question reply key as spent (`code == nil`).
+        let isSpentReply =
+            pending[at].isRefused == true && pending[at].code == nil
+            && QuestionReply.parse(pending[at].key) != nil
         let isUntakenTap =
             pending[at].entry == nil && pending[at].isRefused != true
             && QuestionReply.isTap(pending[at].key)
         let key =
-            pending[at].mayHaveGone == true || isUntakenTap
+            !isSpentReply && (pending[at].mayHaveGone == true || isUntakenTap)
             ? pending[at].key : keyAgain(for: pending[at])
+        if key != pending[at].key { pending[at].mayHaveGone = nil }
         (pending[at].entry, pending[at].replyEntry, pending[at].memoryReceipt) = (nil, nil, nil)
         pending[at].isRefused = nil
         askedKey = key
@@ -1826,6 +1835,14 @@ public final class LifeThread {
             feed.finish()
             return
         }
+        if stopped.remove(id) != nil {
+            feed.finish()
+            update(id) { ($0.phase, $0.mayHaveGone) = (.stopped, e.mayHaveGone) }
+            if !pending.contains(where: { $0.id == id && $0.phase == .sending }) { live[id] = nil }
+            endTrace(e.key, .stopped)
+            save()
+            return
+        }
         // His screen when he wrote them: the setup interview's words stay the interview's, whatever screen sends them.
         let sent = changes
         let outcome: Result<MainSessionResult, MCPError>
@@ -1849,8 +1866,9 @@ public final class LifeThread {
         // What this try alone says: nothing left the phone, or Life refused it before running it.
         let isSurelyNotRun =
             switch outcome {
-            case .failure(.offline), .failure(.notPaired), .failure(.refused), .failure(.invalidArguments),
-                .success(.error(_, nil, _, _)):
+            case .failure(.offline), .failure(.notPaired), .failure(.refused), .failure(.invalidArguments):
+                true
+            case .success(.error(_, nil, let code, _)) where code != .agentServiceUnreachable:
                 true
             default: false
             }

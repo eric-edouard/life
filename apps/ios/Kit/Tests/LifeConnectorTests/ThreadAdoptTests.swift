@@ -557,6 +557,134 @@ internal func anAskLifeNeverRanOrEndedIsTriedAgainAsANewOne(_ hasEntry: Bool) as
     #expect(second.askedKeys.withLock { $0 } == life.askedKeys.withLock { $0 })
 }
 
+/// A spent question reply key refused with no code takes a new key on Try again; a coded refusal keeps its key.
+@MainActor @Test(arguments: [nil, "agent_service_off"])
+internal func aSpentQuestionReplyKeyTakesANewKeyOnlyWithoutACode(_ code: String?) async throws {
+    let life: FakeLife = .init()
+    let calls: Mutex<Int> = .init(0)
+    let errorJSON =
+        code.map { #"{"kind":"error","what":"Off.","code":"\#($0)"}"# }
+        ?? #"{"kind":"error","what":"Already used."}"#
+    life.asked = { _ in
+        let call: Int = calls.withLock {
+            $0 += 1; return $0
+        }
+        if call == 1 { throw MCPError.streamDropped }
+        return errorJSON
+    }
+    let thread: LifeThread = .init(api: life)
+    let firstKey = QuestionReply.key(entry: 4, reply: 0)
+    let id: UUID = try #require(thread.ask("Yes", screen: MainSessionScreen(), key: firstKey))
+    try await until { thread.entries.first?.phase == .failed }
+    life.asked = { _ in reply }
+    thread.askAgain(id, screen: MainSessionScreen())
+    try await until { thread.entries.first?.phase == .answered }
+    let keys: [String?] = life.askedKeys.withLock { $0 }
+    let expected = code == nil ? QuestionReply.key(entry: 4, reply: 1) : firstKey
+    #expect(keys.count == 3 && keys.last == expected)
+}
+
+private final class BlockingDirectoryManager: FileManager, @unchecked Sendable {
+    private let release: DispatchSemaphore = .init(value: 0)
+    private let once: Mutex<Bool> = .init(false)
+    let entered: AsyncStream<Void>
+    private let onEnter: AsyncStream<Void>.Continuation
+
+    override init() {
+        (entered, onEnter) = AsyncStream.makeStream()
+        super.init()
+    }
+
+    func resume() { release.signal() }
+
+    override func createDirectory(
+        at url: URL, withIntermediateDirectories createIntermediates: Bool,
+        attributes: [FileAttributeKey: Any]? = nil
+    ) throws {
+        if once.withLock({ seen in
+            defer { seen = true }
+            return !seen
+        }) {
+            onEnter.yield()
+            onEnter.finish()
+            _ = release.wait(timeout: .now() + 5)
+        }
+        try super.createDirectory(at: url, withIntermediateDirectories: createIntermediates, attributes: attributes)
+    }
+}
+
+/// Stopped while waiting for the pre-send save to finish: the ask never leaves, and `mayHaveGone` is restored.
+@MainActor @Test internal func anAskStoppedDuringItsInitialSaveNeverLeaves() async throws {
+    let life: FakeLife = .init()
+    life.asked = { _ in reply }
+    let manager = BlockingDirectoryManager()
+    let cache: ReadCache = .init(
+        directory: FileManager.default.temporaryDirectory.appending(path: "adopt-\(UUID())"),
+        files: { manager })
+    let thread: LifeThread = .init(api: life, cache: cache)
+    let id: UUID = try #require(thread.ask("Hello", screen: MainSessionScreen()))
+    for await _ in manager.entered { break }
+    try await until { thread.live[id] != nil }
+    await thread.stop()
+    manager.resume()
+    await thread.savesWritten()
+    try await until { thread.entries.first?.phase == .stopped }
+    #expect(life.askedRequests.withLock { $0.filter { $0.stop != true }.count } == 0)
+    #expect(thread.entries.first?.mayHaveGone == nil)
+    #expect(thread.live[id] == nil)
+}
+
+/// `agent_service_unreachable` with no entry can follow a broken stream mid-ask, so Life may still have the ask.
+@MainActor @Test(arguments: [MCPError.offline, .notPaired])
+internal func anAgentServiceUnreachableErrorWithNoEntryKeepsMayHaveGone(_ next: MCPError) async throws {
+    let life: FakeLife = .init()
+    let calls: Mutex<Int> = .init(0)
+    life.asked = { _ in
+        let call: Int = calls.withLock {
+            $0 += 1; return $0
+        }
+        if call == 1 { return #"{"kind":"error","what":"Stream broke.","code":"agent_service_unreachable"}"# }
+        throw next
+    }
+    let thread: LifeThread = .init(api: life)
+    let id: UUID = try #require(thread.ask("Hello", screen: MainSessionScreen()))
+    if case .offline = next {
+        try await until { thread.live[id]?.stage == .offline }
+        #expect(thread.entries.first?.phase == .sending && thread.canStop)
+    } else {
+        try await until { thread.entries.first?.phase == .failed }
+        life.asked = { _ in reply }
+        thread.askAgain(id, screen: MainSessionScreen())
+        try await until { thread.entries.first?.phase == .answered }
+        let keys: [String?] = life.askedKeys.withLock { $0 }
+        #expect(keys.count == 3 && Set(keys).count == 1)
+    }
+}
+
+/// When Life's record already shows the ask ended in an error, the first Try again uses a new key instead of replaying it.
+@MainActor @Test internal func anErrorInLifesRecordLetsTryAgainUseANewKey() async throws {
+    let life: FakeLife = .init()
+    let calls: Mutex<Int> = .init(0)
+    life.asked = { _ in
+        let call: Int = calls.withLock {
+            $0 += 1; return $0
+        }
+        throw call == 1 ? MCPError.streamDropped : MCPError.notPaired
+    }
+    let thread: LifeThread = .init(api: life)
+    let id: UUID = try #require(thread.ask("Hello", screen: MainSessionScreen()))
+    try await until { thread.entries.first?.phase == .failed }
+    let firstKey = try #require(thread.entries.first?.key)
+    let json =
+        #"{"id":4,"at":"2026-03-01T10:00:00Z","words":"Hello","askKey":"\#(firstKey)","error":"Life failed.","handed":[],"refs":[],"reactions":[]}"#
+    thread.adopt([try JSONDecoder.wire.decode(ThreadWireEntry.self, from: Data(json.utf8))])
+    life.asked = { _ in reply }
+    thread.askAgain(id, screen: MainSessionScreen())
+    try await until { thread.entries.first?.phase == .answered }
+    let keys: [String?] = life.askedKeys.withLock { $0 }
+    #expect(keys.count == 3 && keys[2] != firstKey)
+}
+
 /// A picture an agent made is a file of its entry while it streams and once settled, and his deletion drops its copy.
 @MainActor @Test func madePictureIsHeldWhileItStreamsAndDroppedOnDeletion() async throws {
     let ref = "life:file:file_" + String(repeating: "a", count: 64) + "#1536x1024"
