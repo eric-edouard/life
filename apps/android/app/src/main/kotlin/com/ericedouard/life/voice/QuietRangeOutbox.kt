@@ -3,7 +3,6 @@ package com.ericedouard.life.voice
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
@@ -46,9 +45,9 @@ interface QuietRangeOutbox {
     suspend fun due(pairingId: String, nowMs: Long, activeSessionId: String): List<QuietRangeEntry> =
         all().filter { it.pairingId == pairingId && it.isDue(nowMs, activeSessionId) }
 
-    /** True while an unfinalized reservation belonging to this live process has not expired yet. */
-    suspend fun hasActiveReservation(pairingId: String, nowMs: Long, activeSessionId: String): Boolean =
-        all().any { it.pairingId == pairingId && !it.finalized && it.sessionId == activeSessionId && nowMs < it.endMs }
+    /** True while any reservation (active or unconfirmed finalized) remains in the outbox for `pairingId`. */
+    suspend fun hasAnyReservation(pairingId: String): Boolean =
+        all().any { it.pairingId == pairingId }
 
     /**
      * Flushes every due entry for `pairingId` in order. Removes an entry once accepted (200 or non-retryable 4xx).
@@ -161,14 +160,11 @@ class FileQuietRangeOutbox(private val file: File) : QuietRangeOutbox {
                 out.flush()
                 out.fd.sync()
             }
-            try {
-                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             true
         }
     } catch (_: Exception) {
+        File(file.parentFile, "${file.name}.tmp").delete()
         false
     }
 

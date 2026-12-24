@@ -569,6 +569,54 @@ class PlaybackStoreTest {
         }
     }
 
+    @Test fun finalizingBetweenFlushDueAndCheckStillDefersAudioUpload() = runBlocking {
+        val dir = createTempDir("quiet-interleave-test")
+        try {
+            val backing = MemoryQuietRangeOutbox()
+            val entry = QuietRangeEntry("q-race", "pair-1", 1000L, 31_000L, finalized = false, sessionId = "s1")
+            backing.save(entry)
+            // Deterministic interleaving: playback finalizes the entry right after flushDue finds nothing due.
+            val racingOutbox = object : QuietRangeOutbox by backing {
+                override suspend fun flushDue(
+                    pairingId: String,
+                    nowMs: Long,
+                    activeSessionId: String,
+                    writer: QuietRangeWriter,
+                ): Boolean {
+                    val ok = backing.flushDue(pairingId, nowMs, activeSessionId, writer)
+                    backing.save(entry.copy(endMs = 6000L, finalized = true))
+                    return ok
+                }
+            }
+            val audioOutbox = Outbox(File(dir, "audio"))
+            val scratch = File(dir, "scratch").apply { mkdirs() }
+            audioOutbox.append(Uploader.SHARED_SOURCE, listOf(1L to byteArrayOf(1, 2, 3, 4)))
+            audioOutbox.close()
+            val uploader = Uploader(
+                pairing = Pairing("http://127.0.0.1:1", "tok"),
+                outbox = audioOutbox,
+                scratch = scratch,
+                http = OkHttpClient(),
+                clock = LimitlessClock(PendantStore(FakePreferences())),
+                presses = Presses(FakePreferences()),
+                quietOutbox = racingOutbox,
+                quietPairingId = "pair-1",
+                sessionId = "s1",
+                nowMs = { 5000L },
+            ) { error("Unexpected reband") }
+
+            try {
+                uploader.upload()
+                fail("Uploader must defer audio when a finalized quiet range remains in the outbox")
+            } catch (e: IOException) {
+                assertEquals("Quiet range still pending; audio upload deferred", e.message)
+            }
+            assertEquals(1L, audioOutbox.count)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun outputLatencyAccountsForHalBufferAndBluetoothRouteFloor() {
         assertEquals(0.0, halOutputBufferSeconds(null, 48_000), 0.0001)
         assertEquals(0.01, halOutputBufferSeconds(480, 48_000), 0.0001)

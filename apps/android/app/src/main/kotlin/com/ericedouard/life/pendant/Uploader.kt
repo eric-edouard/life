@@ -72,8 +72,8 @@ class Uploader(
                 if (!quietOutbox.flushDue(quietPairingId, now, sessionId, writer)) {
                     throw IOException("Quiet range upload deferred")
                 }
-                if (quietOutbox.hasActiveReservation(quietPairingId, now, sessionId)) {
-                    throw IOException("Quiet range still active; audio upload deferred")
+                if (quietOutbox.hasAnyReservation(quietPairingId)) {
+                    throw IOException("Quiet range still pending; audio upload deferred")
                 }
             }
             // Before each file: one he made while a backlog goes doesn't wait for its end.
