@@ -120,6 +120,7 @@ public final class Dictation {
     var opened: DictationRun?
     var sampling: Task<Void, Never>?
     private var writing: Task<Void, Never>?
+    private var lastConsumedLandedID: UUID?
 
     /// `words` uses the selected transcriber; `refused` reads whether the microphone was refused.
     public init(
@@ -130,14 +131,14 @@ public final class Dictation {
         isRefused = refused()
     }
 
-    /// Points the field at its microphone and transcriber, suspending any active run without deleting unlanded recovery
-    /// audio on disk.
+    /// Points the field at its microphone and transcriber, suspending any active run unless `suspending` is false.
     @preconcurrency
     public func configure(
         for target: Target, begin: @escaping Begin, words: @escaping Words,
-        listenAhead: (@Sendable (Data) async -> Void)? = nil
+        listenAhead: (@Sendable (Data) async -> Void)? = nil,
+        suspending: Bool = true
     ) {
-        suspend(clearProblem: true)
+        if suspending { suspend(clearProblem: true) }
         (self.target, self.begin, self.words, self.listenAhead) = (target, begin, words, listenAhead)
     }
 
@@ -248,6 +249,19 @@ public final class Dictation {
         guard phase == .starting || phase == .listening else { return }
         isSending = true
         pause()
+    }
+
+    /// Cancels a pending auto-send (e.g. after navigating Matter -> main) while letting the active dictation finish
+    /// and land its transcript in the field without sending.
+    public func disarmSend() {
+        isSending = false
+    }
+
+    /// Claims `landed` once so shared composers mounted together (root + pushed page) never insert or send twice.
+    public func claimLanded(_ landed: Landed) -> Bool {
+        guard lastConsumedLandedID != landed.id else { return false }
+        lastConsumedLandedID = landed.id
+        return true
     }
 
     /// Explicit user cancel or discard: closes any active microphone, clears the problem, and deletes all pending

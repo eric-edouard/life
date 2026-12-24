@@ -121,6 +121,8 @@ struct AskField: View {
     var reviewsFirst = false
     /// A tap on one of the open draft's quick edits ("Shorter"), shown as chips while he says what to change.
     var pickQuickEdit: (String) -> Void = { _ in /* no draft, no chips */ }
+    /// Shared dictation run for Life's stack; nil on chat pages so each chat keeps its own isolated run.
+    var dictationRun: FieldDictationRun?
 
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
@@ -209,7 +211,8 @@ struct AskField: View {
                     guard draftEdit == nil, !isWorking, life.isPaired else { return }
                     keepThreadWarmWhileComposing()
                 },
-                startsTalking: startsTalking
+                startsTalking: startsTalking,
+                heldRun: dictationRun
             )
             .identified(
                 draftEdit.map { edit in edit.kind == .byWords ? AID.askChange(edit.ref) : AID.askHandEdit(edit.ref) }
@@ -227,7 +230,10 @@ struct AskField: View {
         .task(id: isTakingShares) { await takeShares() }
         .onChange(of: draftEdit?.ref) { _, ref in focusDraftEdit(ref) }
         .onChange(of: owner) { old, new in
-            if old != new, !old.resolvedInto(new) {
+            if old.disarmsPendingSend(into: new) {
+                dictationRun?.dictation.disarmSend()
+            }
+            if !old.continuesComposer(into: new) {
                 dictationResetToken += 1
                 if draftEdit == nil { text = "" }
                 attachments.forEach { life.uploads.remove($0.upload) }

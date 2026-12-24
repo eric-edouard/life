@@ -55,12 +55,15 @@ struct AskComposer<Plus: View>: View {
     var beganComposing: (() -> Void)?
     /// Set once to start listening with no tap, as soon as the app is in front; taken back here.
     var startsTalking: Binding<Bool> = .constant(false)
+    /// Shared dictation owner (e.g. Life's root + pushed Matter pages); nil keeps a private per-field run (chats).
+    var heldRun: FieldDictationRun?
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var run = FieldDictationRun()
+    @State private var ownRun = FieldDictationRun()
+    private var run: FieldDictationRun { heldRun ?? ownRun }
 
     private var offeredSuggestion: String? {
         Composer.offeredPromptSuggestion(promptSuggestion, text: text, canOffer: !isDictationShown)
@@ -78,6 +81,7 @@ struct AskComposer<Plus: View>: View {
     @State private var arrivalTask: Task<Void, Never>?
 
     var body: some View {
+        @Bindable var run = self.run
         let dictation = run.dictation
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             if let problem = dictation.problem {
@@ -238,7 +242,8 @@ struct AskComposer<Plus: View>: View {
         .modifier(
             Dictating(
                 run: run, text: $text, listens: false, focused: focused, resetKey: resetKey,
-                recoveryTarget: recoveryTarget, target: .composer, send: submit)
+                recoveryTarget: recoveryTarget, target: .composer, send: submit,
+                isSharedRun: heldRun != nil)
         )
         .onChange(of: startsTalking.wrappedValue && scenePhase == .active, initial: true) { _, isAsked in
             guard isAsked else { return }
@@ -250,10 +255,10 @@ struct AskComposer<Plus: View>: View {
         ) { _, active in
             if active { beganComposing?() }
         }
-        .onChange(of: dictation.phase != .rest) { _, isActive in
+        .onChange(of: dictation.phase != .rest, initial: true) { _, isActive in
             if isActive {
                 Motion.animate(Motion.keyboard) { isDictationShown = true }
-            } else {
+            } else if isDictationShown {
                 hideDictationAfterFinalWords()
             }
         }

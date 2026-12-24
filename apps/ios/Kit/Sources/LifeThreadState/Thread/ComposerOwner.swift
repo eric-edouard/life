@@ -36,4 +36,21 @@ public enum ComposerOwner: Equatable, Sendable {
         default: false
         }
     }
+
+    /// True when navigating from `self` to `next` keeps the composer's words and active dictation
+    /// (a loading overlay resolving in place, or returning from a Matter to the main Life thread).
+    /// Recipient-specific chats, other overlays and reverse navigation (main -> Matter) never carry across.
+    public func continuesComposer(into next: Self) -> Bool {
+        if self == next || resolvedInto(next) { return true }
+        switch (self, next) {
+        case (.matter, .thread): return true
+        default: return false
+        }
+    }
+
+    /// True when continuity changes destination (Matter -> main), so any pending auto-send must be disarmed
+    /// to prevent sending a Matter-initiated dictation automatically to main.
+    public func disarmsPendingSend(into next: Self) -> Bool {
+        self != next && !resolvedInto(next) && continuesComposer(into: next)
+    }
 }

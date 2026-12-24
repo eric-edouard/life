@@ -64,6 +64,8 @@ struct RootView: View {
     @State private var attachments: [AskAttachment] = []
     /// "Talk to Life" opened the app: the main field starts listening once, and takes it back.
     @State private var startsTalking = false
+    /// One shared dictation owner across Life's thread and pushed Matter/overlay pages (never shared with chats).
+    @State private var dictationRun = FieldDictationRun()
     @FocusState private var isAsking: Bool
     /// The software keyboard is up (the field's, the search's or a composer's): the compact tabs give it the room.
     @State private var isKeyboardUp = false
@@ -164,9 +166,13 @@ struct RootView: View {
             if new > old { dismissKeyboard() }
         }
         // Nor over the other tab: a focused Life field never keeps it up over the chat list.
-        .onChange(of: door.selectedTab) { tab, _ in
+        .onChange(of: door.selectedTab) { old, new in
             dismissKeyboard()
-            if tab == .life { sendQuestionPicks() }
+            if old == .life, new != .life { dictationRun.suspend(clearProblem: false) }
+            if old == .life { sendQuestionPicks() }
+        }
+        .onChange(of: showsDedicatedOnboarding) { _, shown in
+            if shown { dictationRun.suspend(clearProblem: true) }
         }
         // Back after 5 minutes away, the app is on Life again; sooner, on the tab he left; on a link's or push's tab.
         .onChange(of: scenePhase) { _, phase in
@@ -643,7 +649,8 @@ struct RootView: View {
                 pickQuickEdit: { label in
                     cards.setDraftEditWords(label)
                     send(label)
-                }
+                },
+                dictationRun: dictationRun
             )
         }
         .frame(maxWidth: door.topField == nil ? Metrics.cardReadingWidth : .infinity)
