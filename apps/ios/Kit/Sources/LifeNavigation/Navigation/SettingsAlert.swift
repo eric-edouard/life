@@ -12,6 +12,8 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
         case other(why: String?)
     }
 
+    /// A part of the old Unlock may let the computer open without a password: before everything else it can fix.
+    case oldUnlock
     // Life doesn't work now.
     /// The iPhone itself has no internet: nothing is known of the computer.
     case offline
@@ -29,6 +31,8 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
     /// The same thing whatever its reason is today: what "remind me later" holds on to.
     public var id: String {
         switch self {
+        // Its fix ask's ref is `fix:broken/old-unlock` (`unsaid`).
+        case .oldUnlock: "step:old-unlock"
         case .offline: "offline"
         case .outOfReach: "outOfReach"
         case .memoryAIStopped: "memoryAI"
@@ -43,6 +47,7 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
     /// Its name in a list of several.
     public var name: String {
         switch self {
+        case .oldUnlock: "Unlock"
         case .offline: "Internet"
         case .outOfReach: "Connection"
         case .memoryAIStopped: "Memory AI"
@@ -56,7 +61,7 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
     /// The same after the first of a list: a product keeps its capital.
     public var nameInside: String {
         switch self {
-        case .memoryAIStopped, .signedOut, .stepStopped: name
+        case .oldUnlock, .memoryAIStopped, .signedOut, .stepStopped: name
         case .offline, .outOfReach, .accessGone, .backupStopped, .pendantFull: name.lowercased()
         }
     }
@@ -64,7 +69,7 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
     /// Which of his three things it is about.
     public var thing: SettingsArea {
         switch self {
-        case .outOfReach, .memoryAIStopped, .accessGone, .backupStopped, .stepStopped: .computer
+        case .oldUnlock, .outOfReach, .memoryAIStopped, .accessGone, .backupStopped, .stepStopped: .computer
         case .offline, .signedOut: .phone
         case .pendantFull: .pendant
         }
@@ -79,7 +84,7 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
     ) -> [SettingsAlert] {
         // What the computer said before it went away may no longer be so.
         guard !isOutOfReach else { return [isOffline ? .offline : .outOfReach] + (isPendantFull ? [.pendantFull] : []) }
-        var alerts: [SettingsAlert] = []
+        var alerts: [SettingsAlert] = view?.hostUnlock?.isUnsafe == true ? [.oldUnlock] : []
         let on = (integrations?.all ?? []).filter { $0.state != .off }
         if let stop = aiStop(on, view, now) { alerts.append(.memoryAIStopped(stop)) }
         // Life already read something of it: the permission was there and went. Its own step says first that it is back.

@@ -126,8 +126,7 @@
       "paths": [
         "apps/ios/Life/ComputerScreen/**",
         "apps/ios/Kit/Sources/LifeTransport/ComputerScreen*.swift",
-        "apps/ios/Kit/Sources/LifeTransport/MCPClient+ComputerScreen.swift",
-        "apps/ios/Kit/Sources/LifeTransport/HostUnlock.swift"
+        "apps/ios/Kit/Sources/LifeTransport/MCPClient+ComputerScreen.swift"
       ]
     },
     {
@@ -407,7 +406,6 @@
       "summary": "Streams the computer’s screen to the phone, and unlocks the Mac on request.",
       "paths": [
         "apps/server/src/host/http/computer-screen*.ts",
-        "apps/server/src/host/http/unlock-routes.ts",
         "apps/server/src/host/platform/unlock-mac.ts"
       ]
     },
@@ -1277,8 +1275,7 @@
       "kind": "service",
       "summary": "Give the host access to the screen, call sound, calendar and lock screen.",
       "paths": [
-        "apps/mac/Sources/{LifeListen,ListenRules,LifeEventKit,LifeScreen,ScreenRules,LifeUnlock,UnlockRules}/**",
-        "apps/mac/unlock/**"
+        "apps/mac/Sources/{LifeListen,ListenRules,LifeEventKit,LifeScreen,ScreenRules}/**"
       ]
     },
     {

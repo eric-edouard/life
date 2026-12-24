@@ -61,10 +61,8 @@
       "code": [
         "apps/server/src/core/secret.ts",
         "apps/server/src/host/backups/export.ts",
-        "apps/ios/Kit/Sources/MacLink/MacLinkSecret.swift",
-        "apps/ios/Life/Settings/UnlockKey.swift"
-      ],
-      "see": "mac-unlock"
+        "apps/ios/Kit/Sources/MacLink/MacLinkSecret.swift"
+      ]
     },
     {
       "id": "provider",

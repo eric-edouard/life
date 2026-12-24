@@ -923,27 +923,19 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   After Sleep now no tick holds again until his own keyboard or mouse input, so a dark wake stays asleep. Drag-to-Trash leaves the rule and `SleepDisabled`: `bun life settings never-sleep
   revoke` removes both. Windows needs no rule: Life changes only his active plan's lid and sleep values and puts his
   own back when he turns it off or uninstalls Life; a value it can't read holds nothing, so none is ever made up.
-- Unlock from iPhone (`host.unlockFromPhone`, off by default, his yes of 21 Dec 2026) is paused since 23 Dec 2026
-  (`UNLOCK_PAUSED`): Life installs, challenges and grants nothing, and only repairs or removes what a Mac already has.
-  What it is when installed: it adds a root helper
-  (`/Library/PrivilegedHelperTools/app.life.unlock`, verbs `challenge`, `grant`, `repair` only, each a literal sudoers
-  line in `/etc/sudoers.d/life-unlock`) and an authorization plug-in (`/Library/Security/SecurityAgentPlugins/LifeUnlock.bundle`)
-  appended last to the lock screen's right (`system.login.screensaver`), all installed by one admin prompt showing the
-  phone key's short code. Ours goes in only where it loosens nothing: a stock right (Apple's password rule alone, then
-  `k-of-n` 1) or one already in "any one rule allows" mode (`k-of-n` 1, another app's plug-in beside the password rule,
-  every rule and its order kept); a right that needs all of several rules, or has no password rule, is refused
-  (`UnlockRules.rightWithOurs`), and removal restores the right as it was. The plug-in allows only a DER signature by the one trusted key (root-owned
-  `/var/db/LifeUnlock/trusted.pub`) over `"life-unlock/2"`, this Mac's host id and a challenge at most 120 s old,
-  burned before it is checked, and only while the console user is the owner's uid; the password stays the other way in.
-  Security rests on his phone's Face ID key and those root-owned files alone: an agent running as him can burn a
-  challenge or make the helper `repair`, which acts only on the dangerous states (our rule in the right with the plug-in
-  missing or unsigned, which could let an empty password in; or our rule beside others in a right no longer at
-  `k-of-n` 1, which would lock the password out), taking only our rule out, checked by the watcher every tick whatever the switch
-  says. Life.app is writable by him, so an agent that tampers with the bundle or fakes a password prompt gets root on
-  his next password entry (never sleep has the same exposure); the short code on both screens is the check he sees.
-  The helper's `grant` verifies the signature against the trusted key and the current challenge before it touches the
-  lock screen, so only a grant his phone signed presses anything (a bad one burns the challenge); each such unlock may
-  count one failed password attempt. `bun life settings unlock remove` takes every piece out.
+- Unlock from iPhone (`host.unlockFromPhone`) is paused since 23 Dec 2026: Life unlocks nothing and adds nothing to the
+  Mac. Releases 0.15 to 0.18 could install it: a root helper (`/Library/PrivilegedHelperTools/app.life.unlock`), its
+  sudoers lines (`/etc/sudoers.d/life-unlock`), an authorization plug-in
+  (`/Library/Security/SecurityAgentPlugins/LifeUnlock.bundle`), `/var/db/LifeUnlock` and its place in the lock screen's
+  right (`system.login.screensaver`). What is left of it is offered for removal in Computer setup, one admin prompt
+  (`REMOVE_SCRIPT`, `host/platform/unlock-mac.ts`), which needs neither that helper nor anything from Life.app. It never
+  loosens or changes a rule Life didn't write: ours leaves the right; with none left, Apple's password rule alone is
+  written; one rule left stays, without `k-of-n`; two or more stay exactly as found; where others stay and Apple's
+  password is not sure to be enough, it says so. A changed right is read back before any file goes, and put back (read
+  back too) if it reads wrong. While the rule is there the watcher asks the installed helper each minute to take it out
+  when the plug-in is gone or broken. **Our rule without its plug-in or helper, or with a repair that failed, may let
+  an empty password in:** he is notified at once and the alert is first in what needs him, on the phone and the Mac, as
+  is a right that could not be put back. (macOS takes a rule out of the right itself when its definition goes.)
 - See my computer (his "full on, full disk access, full permission" of 22 Dec 2026) lets his iPhone see this Mac's screen
   and use its mouse and keyboard, whole: no app or window is held back, and no Face ID is asked (his choice). Its three routes
   take his phone's app only (the `phone` claim) and only over the Mac link, checked by the socket the link itself
@@ -1073,13 +1065,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   his phone starts the check only while its entry is on screen and the app active, and answers only that card.
 - Asks to unlock his computer (`ask_owner_to_unlock_host`, `host/owner-requests/unlock-host-ask.ts`; his "go ahead,
   build it" and "remote unlock, yes" of 21 Dec 2026): paused with Unlock from iPhone, so every new ask is refused as
-  `unavailable`. What it is otherwise: an agent, the main session or a connected app may ask, on the
-  same doors and turn rules as `request_owner_face_id` (never a stranger-started read-only turn); only his Face ID tap
-  on his phone unlocks. It is an ask, never an act: one fixed card whose Unlock option carries `verifiesOwner` and the
-  internal `unlocksHost` mark (refused on `submit_request_for_owner`), never confirmed inline in Ask Life (no hold, no
-  `face_id` line); his phone answers it only after Unlock from iPhone's own Face ID-signed grant, so the unlock still
-  rests on his phone's Secure Enclave key alone. Asked only while Unlock from iPhone is on and installed and the
-  computer doesn't read unlocked; the result reads the lock screen again (`unlocked` only when it reads unlocked).
+  `unavailable`, and a card asked before answers only with why. It is an ask, never an act.
 - A worker's use of a site he signed into (`read_signed_in_site`, `agent-service/registered-agent-tools/signed-in-site-read.ts`):
   only inside a Life turn on the card's own assignment, open and at full power, while his answer to that card is its
   sign-in. The agent tool server then calls `POST /sign-in/use` on `LOCAL_PORT` (the local key, like the status reads),

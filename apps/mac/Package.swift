@@ -18,7 +18,6 @@ let package = Package(
         .executable(name: "LifeApp", targets: ["LifeApp"]),
         .executable(name: "life-listen", targets: ["LifeListen"]),
         .executable(name: "life-eventkit", targets: ["LifeEventKit"]),
-        .executable(name: "life-unlock", targets: ["LifeUnlock"]),
         .executable(name: "life-screen", targets: ["LifeScreen"]),
     ],
     dependencies: [.package(path: "../ios/LifeWire")],
@@ -63,13 +62,6 @@ let package = Package(
             name: "LifeListen", dependencies: ["ListenRules"], path: "Sources/LifeListen", swiftSettings: kSettings),
         .testTarget(
             name: "ListenRulesTests", dependencies: ["ListenRules"], path: "Tests/ListenRulesTests",
-            swiftSettings: kSettings),
-        // The root helper for unlocking his Mac from his phone (copied root-owned by his admin prompt), and its rules.
-        .target(name: "UnlockRules", path: "Sources/UnlockRules", swiftSettings: kSettings),
-        .executableTarget(
-            name: "LifeUnlock", dependencies: ["UnlockRules"], path: "Sources/LifeUnlock", swiftSettings: kSettings),
-        .testTarget(
-            name: "UnlockRulesTests", dependencies: ["UnlockRules"], path: "Tests/UnlockRulesTests",
             swiftSettings: kSettings),
         // His computer's screen and his hands on it, for his phone: run by Life's server while he watches, and its rules.
         .target(name: "ScreenRules", path: "Sources/ScreenRules", swiftSettings: kSettings),

@@ -28,10 +28,6 @@
       "name": "Screen viewing session",
       "description": "Streams pictures to the phone and applies its input, showing a menu bar sign with Stop until the view ends."
     },
-    "apps/mac/Sources/LifeUnlock/main.swift": {
-      "name": "Root unlock helper",
-      "description": "Issues challenges, checks the phone's signed grant and wakes the locked screen, running as a root-owned helper."
-    },
     "apps/mac/Sources/ScreenRules/PictureFlow.swift": {
       "name": "Picture backlog limit",
       "description": "Limits pictures in flight to the phone to about half a second, so the view never falls behind."
@@ -47,14 +43,6 @@
     "apps/mac/Sources/ScreenRules/ScreenInput.swift": {
       "name": "Remote input format",
       "description": "Parses the phone's input lines into pointer and key actions and tracks held buttons to release them later."
-    },
-    "apps/mac/Sources/UnlockRules/UnlockRules.swift": {
-      "name": "Unlock helper rules",
-      "description": "Sets which commands the root unlock helper accepts and how it edits the lock screen's authorization right."
-    },
-    "apps/mac/unlock/plugin.m": {
-      "name": "Lock screen unlock plugin",
-      "description": "Unlocks the screen after the password rule only for a fresh grant signed by the paired phone, else denies."
     },
     "apps/mac/Sources/LifeScreen/FrontWindow.swift": {
       "name": "Front window reader",

@@ -5,9 +5,6 @@ import Wire
 
 @testable import LifeNavigation
 
-private let old = "1111-11"
-private let mine = "4821-77"
-
 /// A read with the switch at `isOn` (nil: Life couldn't read it), on a Mac or a Windows computer, `left` when the Mac
 /// still has some of Unlock.
 private func read(_ isOn: Bool?, isMac: Bool = true, left: Bool = false) throws -> SettingsView {
@@ -15,7 +12,7 @@ private func read(_ isOn: Bool?, isMac: Bool = true, left: Bool = false) throws 
         #"{"key":"host.unlockFromPhone","label":"Unlock from iPhone","section":"host","value":\#(isOn ?? false),"isChanged":true,"isUnavailable":\#(isOn == nil)}"#
     let step =
         #"{"id":"unlock","label":"Remove Unlock from iPhone","section":"host","status":"needed","canOpen":true}"#
-    let unlock = isMac ? #","hostUnlock":{"hasRule":\#(left),"isInstalled":\#(left),"isLocked":true}"# : ""
+    let unlock = isMac ? #","hostUnlock":{"hasRule":\#(left),"isLocked":true}"# : ""
     return try JSONDecoder.json().decode(
         SettingsView.self,
         from: Data(#"{"sections":[],"settings":[\#(row)],"macSteps":[\#(left ? step : "")]\#(unlock)}"#.utf8))
@@ -39,12 +36,4 @@ private func read(_ isOn: Bool?, isMac: Bool = true, left: Bool = false) throws 
     #expect(
         SettingsMap.place(of: SettingsMap.unlockFromPhone, in: try read(true))
             == SettingsMap.Place(path: [.area(.computer)], setting: SettingsMap.unlockFromPhone))
-}
-
-@Test func aKeyTheComputerDoesNotTrustNeverSigns() {
-    #expect(UnlockKeys.signer([old, mine], trusted: mine) == mine)
-    #expect(UnlockKeys.signer([old, mine], trusted: "9999-99") == nil)
-    #expect(UnlockKeys.signer([old, mine], trusted: nil) == nil)
-    #expect(UnlockKeys.current([old, mine], trusted: mine) == [mine])
-    #expect(UnlockKeys.current([old, mine], trusted: "9999-99") == [old, mine])
 }

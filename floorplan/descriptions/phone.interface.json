@@ -16,14 +16,6 @@
       "name": "Settings area map",
       "description": "Decides which of the seven settings areas and pages shows each setting."
     },
-    "apps/ios/Kit/Sources/LifeNavigation/Navigation/UnlockKeys.swift": {
-      "name": "Unlock key choice",
-      "description": "Decides which of the phone's unlock keys to keep and which one signs."
-    },
-    "apps/ios/Kit/Sources/LifeNavigation/Navigation/UnlockSetUp.swift": {
-      "name": "Unlock setup sequence",
-      "description": "Runs each missing unlock setup step in order and reports the first that fails."
-    },
     "apps/ios/Kit/Sources/LifeNavigation/Navigation/UnlockState.swift": {
       "name": "Unlock state",
       "description": "Works out how far the phone is from unlocking the computer and what a tap does."

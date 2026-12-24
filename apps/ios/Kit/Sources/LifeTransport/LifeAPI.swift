@@ -190,10 +190,6 @@ public protocol LifeAPI: Sendable {
     func reportToDeveloper(_ report: PhoneReport) async throws
     /// A Live Activity push token (hex): push-to-start when `askId` is nil, else one ask's (`PUT /live-activity-token`).
     func setLiveActivityToken(_ hex: String, askId: UUID?) async throws
-    /// A fresh challenge from the locked Mac (`POST /unlock/challenge`).
-    func readUnlockChallenge() async throws -> HostUnlock.Challenge
-    /// His Face ID signature of it, handed to the lock screen (`POST /unlock/grant`).
-    func unlockHost(_ grant: HostUnlock.Grant) async throws -> HostUnlock.Done
     /// His computer's screen until it ends, told frame by frame (`GET /computer-screen`). A cancel ends it here; the
     /// computer hears of it from a batch that says `end`.
     func viewComputerScreen(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws
@@ -591,14 +587,6 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func disconnectOnePassword() async throws -> VaultOnePassword.Status {
         try await client.disconnectOnePassword()
-    }
-
-    public func readUnlockChallenge() async throws -> HostUnlock.Challenge {
-        try await client.unlock("challenge", body: [String: String](), as: HostUnlock.Challenge.self)
-    }
-
-    public func unlockHost(_ grant: HostUnlock.Grant) async throws -> HostUnlock.Done {
-        try await client.unlock("grant", body: grant, as: HostUnlock.Done.self)
     }
 
     @preconcurrency

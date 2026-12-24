@@ -477,15 +477,11 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
 
     /// `read_settings`' `hostUnlock` (`readUnlock`, `host/platform/unlock-mac.ts`).
     public struct HostUnlock: Decodable, Sendable, Equatable {
-        /// Life's rule is in the lock screen's right.
+        /// The old Unlock's rule is in the lock screen's right.
         public let hasRule: Bool
-        /// The rule, the plug-in, the helper and its sudoers rule are all in place.
-        public let isInstalled: Bool
         public let isLocked: Bool
-        /// The short code of the key his phone sent and the Mac has not trusted yet.
-        public let pendingCode: String?
-        /// The short code of the key the Mac trusts.
-        public let trustedCode: String?
+        /// A part of the old Unlock may let an empty password in.
+        public let isUnsafe: Bool?
     }
 
     private enum CodingKeys: String, CodingKey {

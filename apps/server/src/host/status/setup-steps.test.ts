@@ -192,8 +192,8 @@ test("setup-steps-unlock-paused: with half of it in the lock screen and his swit
   writeSettings(SETTINGS, { ...was, host: { unlockFromPhone: true } });
   const read = spyOn(unlockMac, "readUnlock").mockResolvedValue({
     hasRule: true,
-    isInstalled: false,
     isLocked: false,
+    isUnsafe: false,
   });
   try {
     const ids = (await readSetupSteps()).map((s) => s.id);
