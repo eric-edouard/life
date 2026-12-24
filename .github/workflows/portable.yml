@@ -211,7 +211,7 @@ jobs:
       - name: Check the live GNU process table
         if: runner.os == 'Linux'
         run: |
-          bun -e '
+          NODE_ENV=test bun -e '
             import { PS_COMMAND, parseProcessTable } from "./scripts/gates/run-step";
             const ps = Bun.spawnSync([...PS_COMMAND], { env: { ...process.env, LC_ALL: "C" } });
             if (!ps.success || !parseProcessTable(ps.stdout.toString()).some(row => row.pid === process.pid)) {

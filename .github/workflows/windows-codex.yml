@@ -212,7 +212,7 @@ jobs:
       - name: Stage through Life and verify tool refusals on loopback
         shell: bash
         run: |
-          bun -e '
+          LIFE_OWNER_DATA_DIR="$RUNNER_TEMP/codex-probe-data" bun -e '
             import { resolve } from "node:path";
             import { stageAndVerifyCodexBinary } from "./apps/server/src/models/providers/codex/codex-trust";
             import { probeCodexBinary } from "./apps/server/src/models/providers/codex/codex-verify";
@@ -230,7 +230,7 @@ jobs:
         if: "!cancelled() && steps.dependencies.outcome == 'success'"
         shell: bash
         run: |
-          bun -e '
+          LIFE_OWNER_DATA_DIR="$RUNNER_TEMP/codex-probe-data" bun -e '
             import { resolve } from "node:path";
             import { verifyOsPublisherSignature } from "./apps/server/src/models/providers/codex/codex-signature";
             const invalid = resolve(process.env.RUNNER_TEMP, "invalid.exe");
@@ -473,7 +473,7 @@ jobs:
         if: "!cancelled() && steps.local.outcome == 'success'"
         shell: bash
         run: |
-          bun -e '
+          LIFE_OWNER_DATA_DIR="$RUNNER_TEMP/codex-probe-data" bun -e '
             import { mkdir, realpath } from "node:fs/promises";
             import { join, sep } from "node:path";
             import { resolveTrustedCodexBinary } from "./apps/server/src/models/providers/codex/codex-trust";
@@ -503,7 +503,7 @@ jobs:
         timeout-minutes: 5
         shell: bash
         run: |
-          bun -e '
+          LIFE_OWNER_DATA_DIR="$RUNNER_TEMP/codex-probe-data" bun -e '
             import { mkdir, realpath, stat } from "node:fs/promises";
             import { join } from "node:path";
             import { verifyOsPublisherSignature } from "./apps/server/src/models/providers/codex/codex-signature";
@@ -535,7 +535,7 @@ jobs:
         timeout-minutes: 8
         shell: bash
         run: |
-          bun -e '
+          LIFE_OWNER_DATA_DIR="$RUNNER_TEMP/codex-probe-data" bun -e '
             import { mkdir, realpath, symlink, writeFile } from "node:fs/promises";
             import { join } from "node:path";
             import { resolveTrustedCodexBinary, stageAndVerifyCodexBinary } from "./apps/server/src/models/providers/codex/codex-trust";
@@ -687,11 +687,13 @@ jobs:
           Set-NetFirewallProfile -All -Enabled True -DefaultOutboundAction Allow
           New-NetFirewallRule -DisplayName 'Life offline (installed)' -Direction Outbound -Action Block -Program (Join-Path $env:LOCALAPPDATA 'LifeApp\current\life.exe') | Out-Null
       - name: Plant hostile inherited Git defaults (SSH signing + failing hook)
+        env:
+          NODE_ENV: test
         run: bun -e 'import { plantHostileGitConfig } from "./scripts/e2e/clean-env"; plantHostileGitConfig(process.env.USERPROFILE!)'
       - name: Install without --silent; Velopack starts Life; icon and version
         timeout-minutes: 8
         run: |
-          $version = if ($env:RELEASE) { $env:RELEASE.TrimStart('v') } else { bun -e 'import { DEFAULT_VERSION } from "./apps/server/src/host/windows/update"; console.log(DEFAULT_VERSION)' }
+          $version = if ($env:RELEASE) { $env:RELEASE.TrimStart('v') } else { & { $prev = $env:NODE_ENV; try { $env:NODE_ENV = 'test'; bun -e 'import { DEFAULT_VERSION } from "./apps/server/src/host/windows/update"; console.log(DEFAULT_VERSION)' } finally { if ($null -eq $prev) { Remove-Item Env:NODE_ENV -ErrorAction SilentlyContinue } else { $env:NODE_ENV = $prev } } } }
           ./scripts/e2e/windows-install.ps1 -Releases "$env:RUNNER_TEMP/windows-installer" -Version $version.Trim() -Icon apps/server/src/host/windows/tray.ico
       - name: Drive setup in Chromium at two sizes
         timeout-minutes: 15
@@ -839,11 +841,13 @@ jobs:
           Set-NetFirewallProfile -All -Enabled True -DefaultOutboundAction Allow
           New-NetFirewallRule -DisplayName 'Life offline (ask-life)' -Direction Outbound -Action Block -Program (Join-Path $env:LOCALAPPDATA 'LifeApp\current\life.exe') | Out-Null
       - name: Plant hostile inherited Git defaults (SSH signing + failing hook)
+        env:
+          NODE_ENV: test
         run: bun -e 'import { plantHostileGitConfig } from "./scripts/e2e/clean-env"; plantHostileGitConfig(process.env.USERPROFILE!)'
       - name: Install without --silent; Velopack starts Life
         timeout-minutes: 8
         run: |
-          $version = if ($env:RELEASE) { $env:RELEASE.TrimStart('v') } else { bun -e 'import { DEFAULT_VERSION } from "./apps/server/src/host/windows/update"; console.log(DEFAULT_VERSION)' }
+          $version = if ($env:RELEASE) { $env:RELEASE.TrimStart('v') } else { & { $prev = $env:NODE_ENV; try { $env:NODE_ENV = 'test'; bun -e 'import { DEFAULT_VERSION } from "./apps/server/src/host/windows/update"; console.log(DEFAULT_VERSION)' } finally { if ($null -eq $prev) { Remove-Item Env:NODE_ENV -ErrorAction SilentlyContinue } else { $env:NODE_ENV = $prev } } } }
           ./scripts/e2e/windows-install.ps1 -Releases "$env:RUNNER_TEMP/windows-installer" -Version $version.Trim() -Icon apps/server/src/host/windows/tray.ico
       - name: Point Life's own Codex at the loopback model
         run: |
@@ -912,11 +916,13 @@ jobs:
           New-NetFirewallRule -DisplayName 'Life offline (M4)' -Direction Outbound -Action Block -Program (Join-Path $env:LOCALAPPDATA 'LifeApp\current\life.exe') | Out-Null
           auditpol /set /subcategory:"{0CCE9226-69AE-11D9-BED3-505054503030}" /failure:enable | Out-Null
       - name: Plant hostile inherited Git defaults (SSH signing + failing hook)
+        env:
+          NODE_ENV: test
         run: bun -e 'import { plantHostileGitConfig } from "./scripts/e2e/clean-env"; plantHostileGitConfig(process.env.USERPROFILE!)'
       - name: Install without --silent, as the installed tier does
         timeout-minutes: 8
         run: |
-          $version = if ($env:RELEASE) { $env:RELEASE.TrimStart('v') } else { bun -e 'import { DEFAULT_VERSION } from "./apps/server/src/host/windows/update"; console.log(DEFAULT_VERSION)' }
+          $version = if ($env:RELEASE) { $env:RELEASE.TrimStart('v') } else { & { $prev = $env:NODE_ENV; try { $env:NODE_ENV = 'test'; bun -e 'import { DEFAULT_VERSION } from "./apps/server/src/host/windows/update"; console.log(DEFAULT_VERSION)' } finally { if ($null -eq $prev) { Remove-Item Env:NODE_ENV -ErrorAction SilentlyContinue } else { $env:NODE_ENV = $prev } } } }
           ./scripts/e2e/windows-install.ps1 -Releases "$env:RUNNER_TEMP/windows-installer" -Version $version.Trim() -Icon apps/server/src/host/windows/tray.ico
       - name: Check optional Hey Life setup with the installed voice server
         run: bun scripts/packaging/check-windows-wake.ts "$env:LOCALAPPDATA/LifeApp/current/life.exe"

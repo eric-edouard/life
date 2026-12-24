@@ -407,7 +407,13 @@ jobs:
           try {
             Set-NetFirewallProfile -All -Enabled True -DefaultOutboundAction Allow
             New-NetFirewallRule -DisplayName $rule -Direction Outbound -Action Block -Program (Join-Path $env:LOCALAPPDATA 'LifeApp\current\life.exe') | Out-Null
-            bun -e 'import { plantHostileGitConfig } from "./scripts/e2e/clean-env"; plantHostileGitConfig(process.env.USERPROFILE!)'
+            $prevNodeEnv = $env:NODE_ENV
+            try {
+              $env:NODE_ENV = 'test'
+              bun -e 'import { plantHostileGitConfig } from "./scripts/e2e/clean-env"; plantHostileGitConfig(process.env.USERPROFILE!)'
+            } finally {
+              if ($null -eq $prevNodeEnv) { Remove-Item Env:NODE_ENV -ErrorAction SilentlyContinue } else { $env:NODE_ENV = $prevNodeEnv }
+            }
             $setup = @(Get-ChildItem dist/windows/releases -File -Filter '*Setup.exe')
             if ($setup.Count -ne 1) { throw 'Expected one Setup.exe' }
             $install = Start-Process -FilePath $setup[0].FullName -ArgumentList '--silent' -Wait -PassThru
