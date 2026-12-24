@@ -492,12 +492,17 @@ extension Array {
     var applied: [AudioSessionOwner.Use?] = []
     var playbackEnded = 0
     let owner = AudioSessionOwner { applied.append($0) }
+    #expect(!owner.isRecording)
     let playback = try owner.take(.playback) { playbackEnded += 1 }
+    #expect(!owner.isRecording)
     let recording = try owner.take(.recording) {}
+    #expect(owner.isRecording)
     #expect(playbackEnded == 1, "the newer lease ends the player")
     owner.release(playback)
+    #expect(owner.isRecording)
     #expect(applied == [.playback, .recording], "the player's late stop leaves the microphone on")
     owner.release(recording)
+    #expect(!owner.isRecording)
     #expect(applied == [.playback, .recording, nil])
 
     // The app's own let-go of an earlier turn, arriving late, ends nothing; the system taking the session ends the

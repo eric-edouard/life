@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -25,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,7 +52,10 @@ import com.ericedouard.life.R
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.connector.ChatRow
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.ThreadFile
 import com.ericedouard.life.connector.adaptMessageToChatLanguage
+import com.ericedouard.life.files.AttachKey
+import com.ericedouard.life.files.AttachmentTray
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.small
@@ -71,6 +77,14 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     val sendsFromHere = list?.sendsFromHere
     val networks = list?.networks.orEmpty()
     val isLifeOutOfReach = app.thread.outOfReachSince != null
+    val gone by app.discards.gone.collectAsState()
+    val openDrafts = remember(model.drafts, gone) { DraftReply.openDrafts(model.drafts, gone) }
+    val newestMsg = model.messages.lastOrNull()
+    val replyEntry = DraftReply.findEntry(app.thread.entries, sends.draftAskID, pageTarget, newestMsg, sends.endedAsks)
+    val isDrafting = DraftReply.isDrafting(replyEntry)
+    val replyChat = DraftReply.chat(pageTarget, newestMsg, model.hasLater, openDrafts, sends.outgoing.isNotEmpty())
+    val replyFailure = DraftReply.failure(replyEntry)
+    val isCurrentDraftRedrafting = model.drafts.any { it.requestForOwner in sends.redrafting }
 
     // Trigger recomposition whenever we mutate the in-memory `ComposerStore` (slot OR network lock).
     var slotVersion by remember(pageTarget) { mutableIntStateOf(0) }
@@ -101,9 +115,13 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     val toTranslate = if (isEditUnchanged) emptyList() else bubbleIndicesToTranslate(slot.bubbles, chatLanguage, isTranslatedChat, sendsAsTyped)
     val goesTranslated = toTranslate.isNotEmpty()
 
-    // Lock `begunIn` when writing starts; release when empty. Messages arriving on another network never move it.
-    LaunchedEffect(slot.isEmpty) {
-        val synced = app.chats.composers.network(pageTarget).syncedWithSlot(slot.isEmpty, into)
+    val fileSubject = remember(pageTarget) { ChatFiles.subjectFor(pageTarget) }
+    val trayAttachments = app.tray.of(fileSubject)
+    val isComposerEmpty = slot.isEmpty && trayAttachments.isEmpty()
+
+    // Lock `begunIn` when writing or attaching starts; release only when both text slot and tray are empty.
+    LaunchedEffect(isComposerEmpty) {
+        val synced = app.chats.composers.network(pageTarget).syncedWithSlot(isComposerEmpty, into)
         if (synced != app.chats.composers.network(pageTarget)) writeNet(synced)
     }
 
@@ -123,9 +141,14 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     }
 
     // Give-back handler: preserves each returned send's original destination network (never merges across networks).
-    LaunchedEffect(sends, pageTarget) {
+    LaunchedEffect(sends, pageTarget, fileSubject) {
         sends.giveBack = { returned ->
-            giveBackReturnedSends(app.chats.composers, pageTarget, returned) { it }
+            giveBackReturnedSends(
+                app.chats.composers,
+                pageTarget,
+                returned,
+                hasTrayFiles = app.tray.of(fileSubject).isNotEmpty(),
+            ) { it }
             typing.load(app.chats.composers[pageTarget].text)
             slotVersion += 1
         }
@@ -133,9 +156,12 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
 
     val canSend = into != null && MessagingReach.canSend(isLifeOutOfReach, sendsFromHere, networks, into.source)
     val disabledReason = sendDisabledReason(isLifeOutOfReach, sendsFromHere, networks, into?.source)
-    val composedCard = remember(slot, into, model.messages, chat) {
-        if (into == null || slot.attachments.isNotEmpty()) null
-        else slot.ownerComposedMessage(into, isTranslated = false, files = emptyList(), newest = ChatComposerRules.newestIn(into, model.messages, chat))
+    val canAttach = ChatFiles.canAttach(chat, into)
+    val readyFiles = ChatFiles.readyFiles(trayAttachments.map { it.sent }, slot.attachments)
+    val hasFiles = trayAttachments.isNotEmpty() || slot.attachments.isNotEmpty()
+    val composedCard = remember(slot, into, model.messages, chat, readyFiles) {
+        if (into == null || readyFiles == null) null
+        else slot.ownerComposedMessage(into, isTranslated = false, files = readyFiles, newest = ChatComposerRules.newestIn(into, model.messages, chat))
     }
     val isSendReady = canSend && ChatComposerRules.canSendCard(composedCard)
 
@@ -190,6 +216,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
         }
     }
 
+    val capturedTrayIds = trayAttachments.map { it.id }
     fun sendOnce() {
         if (!isSendReady) return
         if (goesTranslated) {
@@ -210,7 +237,15 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
         }
         val targetChat = into ?: return
         // Always pass the captured `slot` matching `composedCard`, never a freshly read `liveSlot`.
-        val card = tryConsumeSendSlot(app.chats.composers, pageTarget, slot, composedCard) ?: return
+        val card = tryConsumeSendSlot(
+            store = app.chats.composers,
+            pageTarget = pageTarget,
+            capturedSlot = slot,
+            card = composedCard,
+            capturedTrayIds = capturedTrayIds,
+            readLiveTrayIds = { app.tray.of(fileSubject).map { it.id } },
+            consumeTray = { app.tray.asked(fileSubject) },
+        ) ?: return
         typing.stop()
         app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat))
         slotVersion += 1
@@ -278,7 +313,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        // Notices over the field: pair again, thread moved, or humanized refusal.
+        // Notices over the field: pair again, thread moved, humanized refusal, or draft-ask failure.
         when {
             sendsFromHere == false -> ComposerNoticeBanner(
                 title = PAIR_AGAIN_TO_SEND,
@@ -286,9 +321,9 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                 isWarning = true,
                 onDismiss = null,
             )
-            sends.movedBy != null && !slot.isEmpty -> ComposerNoticeBanner(
-                title = "${sends.movedBy} wrote while you were typing",
-                subtitle = "Your text is kept.",
+            sends.movedBy != null && (isCurrentDraftRedrafting || !isComposerEmpty) -> ComposerNoticeBanner(
+                title = if (isCurrentDraftRedrafting) "${sends.movedBy} wrote since this draft" else "${sends.movedBy} wrote while you were typing",
+                subtitle = if (isCurrentDraftRedrafting) "Life is redrafting…" else "Your text is kept.",
                 isWarning = false,
                 onDismiss = sends::clearMovedBy,
             )
@@ -301,7 +336,24 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                     onDismiss = sends::clearRefusal,
                 )
             }
-            disabledReason != null && !slot.isEmpty -> BasicText(disabledReason, style = small(brand.muted))
+            replyFailure != null -> {
+                val copy = ChatSends.humanizeRefusal(replyFailure, null)
+                ComposerNoticeBanner(
+                    title = copy.title,
+                    subtitle = copy.subtitle,
+                    isWarning = true,
+                    onDismiss = { sends.endAsk() },
+                )
+            }
+            disabledReason != null && (!slot.isEmpty || hasFiles) -> BasicText(disabledReason, style = small(brand.muted))
+        }
+
+        // Attached files uploading via FileTray (photos, camera, files) and already-uploaded files returned on failure.
+        AttachmentTray(app.tray, fileSubject)
+        if (slot.attachments.isNotEmpty()) {
+            ReturnedFilesRow(slot.attachments) { file ->
+                writeSlot(ChatFiles.removeReturnedFile(slot, file))
+            }
         }
 
         // Reply / edit target bar with cancel.
@@ -375,13 +427,14 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
             }
         }
 
-        // Input row + Send button wearing its network badge (long-press opens picker, never sends).
+        // Input row + attach (+) + Send button wearing its network badge (long-press opens picker, never sends).
         Row(
             Modifier.fillMaxWidth().background(brand.card, RoundedCornerShape(24.dp))
-                .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                .padding(start = if (canAttach) 4.dp else 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (canAttach) AttachKey(app, fileSubject)
             Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
                 if (slot.text.isEmpty()) {
                     BasicText("Message", style = body(brand.muted))
@@ -390,7 +443,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                     value = slot.text,
                     onValueChange = { words ->
                         val next = ChatComposerRules.onTextChanged(slot, words, into, model.messages, chat)
-                        applyComposerInput(app.chats.composers, pageTarget, next, into)
+                        applyComposerInput(app.chats.composers, pageTarget, next, into, hasTrayFiles = trayAttachments.isNotEmpty())
                         slotVersion += 1
                         sends.clearRefusal()
                         typingTracker.sync(into, typingAllowed, typing::stop)
@@ -406,7 +459,35 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                 )
             }
 
-            Box {
+            val showSparkle = isComposerEmpty && openDrafts.isEmpty()
+            if (showSparkle) {
+                val canDraft = replyChat != null && !isDrafting && !isLifeOutOfReach
+                Box(
+                    Modifier
+                        .clip(CircleShape)
+                        .background(if (canDraft) brand.ink else brand.tint)
+                        .combinedClickable(
+                            enabled = canDraft,
+                            onClick = {
+                                val targetChat = replyChat ?: return@combinedClickable
+                                model.drafts.forEach { app.discards.end(it.requestForOwner) }
+                                val entryId = app.thread.ask(DraftReplyAsk.WORDS, from = DraftReplyAsk.screen(targetChat))
+                                sends.asked(entryId)
+                            },
+                        )
+                        .padding(10.dp)
+                        .alpha(if (canDraft) 1f else 0.45f)
+                        .semantics { contentDescription = DraftReplyAsk.WORDS },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_sparkle),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = if (canDraft) brand.page else brand.muted,
+                    )
+                }
+            } else Box {
                 val badge = if (choices.size > 1 && into != null) NetworkName.of(into.source) else null
                 val sendDescription = if (badge != null) "Send on $badge" else "Send"
                 Row(
@@ -515,6 +596,34 @@ private fun TargetBar(label: String, preview: String, onCancel: () -> Unit) {
         }
         IconButton(onClick = onCancel, modifier = Modifier.size(32.dp)) {
             Icon(painterResource(R.drawable.ic_close), contentDescription = "Cancel", modifier = Modifier.size(16.dp), tint = brand.muted)
+        }
+    }
+}
+
+@Composable
+private fun ReturnedFilesRow(files: List<ThreadFile>, onRemove: (ThreadFile) -> Unit) {
+    val brand = Brand.current
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (file in files) {
+            Row(
+                Modifier.background(brand.card, RoundedCornerShape(14.dp))
+                    .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                BasicText(file.name, style = small(brand.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                IconButton(onClick = { onRemove(file) }, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        painterResource(R.drawable.ic_close),
+                        contentDescription = "Remove ${file.name}",
+                        modifier = Modifier.size(14.dp),
+                        tint = brand.muted,
+                    )
+                }
+            }
         }
     }
 }

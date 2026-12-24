@@ -1,4 +1,6 @@
+import AudioPipeline
 import AudioToolbox
+import Intents
 import Wire
 import CaptureTypes
 import LifeNavigation
@@ -587,10 +589,9 @@ enum HeyLifeLocalFeedback {
         (content.title, content.body) =
             ask.phase == .listening
             ? (HeyLifePresentation.heard, HeyLifePresentation.listening) : (shown.title, shown.subline ?? "Hey Life")
-        if isFirst {
+        if HeyLifeCue.shouldAttachWakeSound(for: ask, isFirst: isFirst) {
             content.sound = UNNotificationSound(named: UNNotificationSoundName(HeyLifeCue.Kind.wake.filename))
             content.interruptionLevel = .timeSensitive
-            HeyLifeCue.markPlayed(askID: ask.id, kind: .wake)
         } else {
             content.interruptionLevel = .passive
         }
@@ -614,53 +615,63 @@ enum HeyLifeLocalFeedback {
     }
 }
 
-/// Distinct, quiet eyes-free audio cues for Hey Life transitions (wake heard, sent/on-it, answered).
-/// Deduplicated per `(askID, kind)` so local notifications and state transitions never double-play, and suppressed
-/// when the user is already viewing the main Life thread (light haptic only in-app).
+/// Distinct, quiet eyes-free audio cues for Hey Life transitions (wake heard, sent/on-it, answered, definitive failure).
+/// Delegates routing/deduplication to `HeyLifeCueRouter` so local notifications and state transitions never double-play,
+/// preserves quiet/Focus/notification-sound settings, never interrupts recording, and uses haptics only on the main thread.
 @MainActor
 enum HeyLifeCue {
-    enum Kind: String, Hashable {
-        case wake = "hey-life-wake"
-        case sent = "hey-life-sent"
-        case answered = "hey-life-answered"
+    typealias Kind = HeyLifeCueRouter.Kind
 
-        var filename: String { "\(rawValue).caf" }
-    }
-
-    private struct Key: Hashable {
-        let askID: UUID
-        let kind: Kind
-    }
-
-    private static var played: Set<Key> = []
+    private static var router = HeyLifeCueRouter()
     private static var soundIDs: [Kind: SystemSoundID] = [:]
+    private static var isNotificationSoundAllowed = true
+    /// Live check for quiet ranges or active dictation (`LibraryStore.isQuietOrDictatingNow`).
+    static var isQuietRange: (() -> Bool)?
 
     static func markPlayed(askID: UUID, kind: Kind) {
-        played.insert(Key(askID: askID, kind: kind))
+        router.markPlayed(askID: askID, kind: kind)
+    }
+
+    static func refreshNotificationSoundSetting() async {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        isNotificationSoundAllowed =
+            settings.authorizationStatus != .denied && settings.soundSetting != .disabled
+    }
+
+    static func shouldAttachWakeSound(for ask: HeyLifeState, isFirst: Bool) -> Bool {
+        router.shouldAttachWakeSound(
+            for: ask,
+            isFirst: isFirst,
+            isInForeground: UIApplication.shared.applicationState == .active,
+            context: currentContext(isOnMainThread: false)
+        )
     }
 
     static func follow(_ ask: HeyLifeState?, isOnMainThread: Bool) {
-        guard let ask else { return }
-        let kind: Kind? =
-            switch ask.phase {
-            case .listening where ask.sent == nil && ask.isContinuation != true: .wake
-            case .transcribing where ask.sent != nil: .sent
-            case .answering: .sent
-            case .answered: .answered
-            default: nil
-            }
-        guard let kind else { return }
-        let key = Key(askID: ask.id, kind: kind)
-        guard played.insert(key).inserted else { return }
-        if played.count > 48 { played = [key] }
-        if isOnMainThread {
-            // The answer's tap is the thread's (`LifeThread.answersBegun`).
-            if kind == .wake || kind == .sent {
-                Haptics.play(.light)
-            }
+        switch router.follow(ask, context: currentContext(isOnMainThread: isOnMainThread)) {
+        case .none:
             return
+        case .haptic(.light):
+            Haptics.play(.light)
+        case .haptic(.error):
+            Haptics.play(.error)
+        case .sound(let kind):
+            play(kind)
         }
-        play(kind)
+    }
+
+    private static func currentContext(isOnMainThread: Bool) -> HeyLifeCueRouter.Context {
+        let isFocused =
+            INFocusStatusCenter.default.authorizationStatus == .authorized
+            && INFocusStatusCenter.default.focusStatus.isFocused == true
+        // The session keeps its record category after deactivation. Only a live lease means the mic is open.
+        let isRecording = AudioSessionOwner.shared.isRecording
+        let isQuiet = isFocused || !isNotificationSoundAllowed || (isQuietRange?() == true)
+        return HeyLifeCueRouter.Context(
+            isOnMainThread: isOnMainThread,
+            isQuiet: isQuiet,
+            isRecording: isRecording
+        )
     }
 
     private static func play(_ kind: Kind) {

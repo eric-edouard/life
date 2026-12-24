@@ -75,6 +75,7 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.chatColours
 import com.ericedouard.life.ui.hueOf
 import com.ericedouard.life.ui.small
+import com.ericedouard.life.voice.PlaybackStore
 
 private val SENDER_FACE = 28.dp
 
@@ -85,6 +86,8 @@ internal fun MessageView(
     jump: (String) -> Unit, openVersions: () -> Unit, canHide: Boolean, hide: ((isHidden: Boolean) -> Unit)?,
     media: ChatMedia? = null, chatKey: String = "", open: ChatOpen? = null,
     openFile: (ChatMessage.File, ImageBitmap?) -> Unit = { _, _ -> },
+    playback: PlaybackStore? = null,
+    loadVoiceWords: (suspend (String) -> List<List<Long>>?)? = null,
 ) {
     val message = row.message
     if (message.isLine) return ChatLine(message.call?.line(time) ?: message.text.ifEmpty { wordOf(message.kind) }, isProblem = message.call?.missed == true)
@@ -112,7 +115,7 @@ internal fun MessageView(
             Box(if (message.hidden) Modifier.alpha(0.5f) else Modifier) {
                 var isMenuOpen by remember { mutableStateOf(false) }
                 val press = if (hide == null) Modifier else Modifier.longPress { isMenuOpen = true }
-                MessageBody(row, delivery, time, isFlashed, jump, openVersions, media, chatKey, open, openFile, press)
+                MessageBody(row, delivery, time, isFlashed, jump, openVersions, media, chatKey, open, openFile, playback, loadVoiceWords, press)
                 if (hide != null) DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
                     // Time lives on long-press instead of inside every bubble (A211).
                     BasicText(time, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = small(Brand.current.muted))
@@ -135,7 +138,8 @@ internal fun MessageView(
 @Composable
 private fun MessageBody(
     row: MessageRow, delivery: String?, time: String, isFlashed: Boolean, jump: (String) -> Unit, openVersions: () -> Unit,
-    media: ChatMedia?, chatKey: String, open: ChatOpen?, openFile: (ChatMessage.File, ImageBitmap?) -> Unit, modifier: Modifier,
+    media: ChatMedia?, chatKey: String, open: ChatOpen?, openFile: (ChatMessage.File, ImageBitmap?) -> Unit,
+    playback: PlaybackStore?, loadVoiceWords: (suspend (String) -> List<List<Long>>?)?, modifier: Modifier,
 ) {
     val message = row.message
     val shape = bubbleShape(row)
@@ -146,12 +150,10 @@ private fun MessageBody(
     }
     val captioned = if (media != null) captionedFile(message) else null
     val sticker = message.sticker
-    val hasVoice = message.files.any { it.kind == "voice" }
-    val showBubble = message.text.isNotEmpty() || message.link != null || message.replyTo != null || hasVoice || captioned != null ||
+    val hasInlineVoice = media != null && playback != null && message.files.any { it.kind == "voice" }
+    val showBubble = message.text.isNotEmpty() || message.link != null || message.replyTo != null ||
+        (message.files.any { it.kind == "voice" } && !hasInlineVoice) || captioned != null ||
         (sticker == null && message.files.isEmpty())
-    val hasDocumentCard = sticker == null && captioned == null && message.files.any {
-        it.kind != "gif" && it.kind != "photo" && it.kind != "video" && it.kind != "voice"
-    }
     Column(
         modifier,
         horizontalAlignment = if (message.fromMe) Alignment.End else Alignment.Start,
@@ -166,13 +168,24 @@ private fun MessageBody(
                     "photo", "video" -> if (media != null) {
                         PhotoOrVideoTile(file, media, shape, open, isCaptioned = false, isFlashed) { preview -> openFile(file, preview) }
                     }
-                    "voice" -> {}
+                    "voice" -> if (media != null && playback != null) {
+                        VoiceNoteBubble(
+                            message = message,
+                            file = file,
+                            shape = shape,
+                            media = media,
+                            playback = playback,
+                            loadWords = loadVoiceWords ?: { null },
+                            open = open,
+                            isFlashed = isFlashed,
+                        )
+                    }
                     else -> FileCardBubble(row, file, delivery, time, isFlashed, open, openFile)
                 }
             }
         }
         if (showBubble) {
-            Bubble(row, delivery, time, isFlashed, jump, openVersions, media, open, captioned, openFile, Modifier)
+            Bubble(row, delivery, time, isFlashed, jump, openVersions, media, open, captioned, openFile, hasInlineVoice = hasInlineVoice, modifier = Modifier)
         }
     }
 }
@@ -243,6 +256,7 @@ private fun Modifier.longPress(openMenu: () -> Unit): Modifier {
 private fun Bubble(
     row: MessageRow, delivery: String?, time: String, isFlashed: Boolean, jump: (String) -> Unit, openVersions: () -> Unit,
     media: ChatMedia?, open: ChatOpen?, captioned: ChatMessage.File?, openFile: (ChatMessage.File, ImageBitmap?) -> Unit,
+    hasInlineVoice: Boolean = false,
     modifier: Modifier,
 ) {
     val message = row.message
@@ -268,7 +282,7 @@ private fun Bubble(
             Arrangement.spacedBy(4.dp),
         ) {
             message.replyTo?.takeUnless { isDeleted }?.let { Quote(it, ink, jump) }
-            val words = if (isDeleted) message.words else message.bubbleWords
+            val words = if (isDeleted) message.words else if (hasInlineVoice) message.textWords else message.bubbleWords
             if (words != null) {
                 val style = body(ink).copy(fontSize = 16.sp, lineHeight = 21.sp, fontStyle = if (isDeleted) FontStyle.Italic else FontStyle.Normal)
                 val annotated = if (isDeleted) AnnotatedString(words) else linked(
@@ -309,7 +323,12 @@ private fun TranslationInset(translation: ChatMessage.Translation, ink: Color) {
     }
 }
 
-/** What a bubble shows in words: voice notes stay noted until M2; photos, videos, GIFs, stickers and files draw as media. */
+/** What a bubble shows in words when voice notes are drawn inline by `VoiceNoteBubble` (no placeholder line). */
+internal val ChatMessage.textWords: String?
+    get() = (listOf(text) + listOfNotNull(link?.title, link?.description, link?.url?.takeUnless { it in text }))
+        .filter { it.isNotBlank() }.joinToString("\n").ifEmpty { null }
+
+/** What a bubble shows in words: voice notes stay noted when rendered without `PlaybackStore`; media draws separately. */
 internal val ChatMessage.bubbleWords: String?
     get() {
         val unbuilt = files.filter { it.kind == "voice" }.map { "${wordOf(it.kind)} · not on Android yet" }

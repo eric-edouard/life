@@ -15,8 +15,8 @@ data class ReadTo(val chat: String, val message: String?)
 /** The read receipt one chat's network gets: only `readReceipt` makes one. */
 data class ReadReceipt(val chat: String, val message: String)
 
-/** Whether his read receipts or typing indicator go out (`signals`, his switch for the network), or whether a chat takes them now (`takes`). */
-@Serializable data class Receipts(val readReceipts: Boolean = false, val typing: Boolean = false)
+/** Whether his read receipts, typing indicator, or file attachments are enabled (`signals` for owner switches, `takes` for chat capability). */
+@Serializable data class Receipts(val readReceipts: Boolean = false, val typing: Boolean = false, val file: Boolean = false)
 
 /** The receipt of `chat` on the newest `message` from someone else; null unless his switch and the chat both say yes. */
 fun readReceipt(chat: String, message: String?, signals: Receipts?, takes: Receipts?): ReadReceipt? =

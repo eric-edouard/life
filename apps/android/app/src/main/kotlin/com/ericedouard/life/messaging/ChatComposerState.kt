@@ -84,33 +84,46 @@ data class ComposerNetworkState(
     }
 }
 
-/** Atomically consumes `capturedSlot` from `store[pageTarget]` so two send callbacks in one frame never duplicate a send. */
+/**
+ * Atomically consumes `capturedSlot` and `capturedTrayIds` against live state so:
+ * - two same-frame callbacks cannot duplicate a send (second sees live != captured after `consumeTray()` runs), and
+ * - a newly added upload arriving after capture is never dropped or sent without.
+ */
 fun <A> tryConsumeSendSlot(
     store: ComposerStore<A>,
     pageTarget: ChatPageTarget,
     capturedSlot: ComposerStore.Slot<A>,
     card: OwnerComposedMessage?,
+    capturedTrayIds: List<String> = emptyList(),
+    readLiveTrayIds: () -> List<String> = { emptyList() },
+    consumeTray: () -> Unit = {},
 ): OwnerComposedMessage? {
-    if (card == null || capturedSlot.isEmpty) return null
+    val hasCapturedTray = capturedTrayIds.isNotEmpty()
+    if (card == null || (capturedSlot.isEmpty && !hasCapturedTray)) return null
     val live = store[pageTarget]
-    if (live.isEmpty || live != capturedSlot) return null
+    val liveTrayIds = readLiveTrayIds()
+    if ((live.isEmpty && liveTrayIds.isEmpty()) || live != capturedSlot || liveTrayIds != capturedTrayIds) {
+        return null
+    }
     store[pageTarget] = live.clear()
+    if (hasCapturedTray) consumeTray()
     return card
 }
 
 /**
  * Writes a composer slot and synchronously locks/releases `begunIn` so a failed send returned before Compose effects run
- * can never merge across networks into a newly typed draft.
+ * can never merge across networks into a newly typed draft or tray-only attachment.
  */
 fun <A> applyComposerInput(
     store: ComposerStore<A>,
     pageTarget: ChatPageTarget,
     next: ComposerStore.Slot<A>,
     into: ChatRef?,
+    hasTrayFiles: Boolean = false,
 ) {
     store[pageTarget] = next
     val currentNet = store.network(pageTarget)
-    val synced = currentNet.syncedWithSlot(next.isEmpty, into)
+    val synced = currentNet.syncedWithSlot(next.isEmpty && !hasTrayFiles, into)
     if (synced != currentNet) store.setNetwork(pageTarget, synced)
 }
 
@@ -125,12 +138,14 @@ fun <A> giveBackReturnedSends(
     store: ComposerStore<A>,
     pageTarget: ChatPageTarget,
     returned: List<ReturnedSend>,
+    hasTrayFiles: Boolean = false,
     file: (ThreadFile) -> A,
 ) {
     if (returned.isEmpty()) return
     val currentSlot = store[pageTarget]
+    val isComposerEmpty = currentSlot.isEmpty && !hasTrayFiles
     val currentNet = store.network(pageTarget)
-    val anchorChat: ChatRef? = if (!currentSlot.isEmpty) {
+    val anchorChat: ChatRef? = if (!isComposerEmpty) {
         pageTarget.chatRef ?: currentNet.via ?: currentNet.begunIn
     } else {
         returned.firstNotNullOfOrNull { it.chat } ?: pageTarget.chatRef ?: currentNet.sentInto
@@ -140,7 +155,7 @@ fun <A> giveBackReturnedSends(
     val byOtherChat = LinkedHashMap<ChatRef, MutableList<ReturnedSend>>()
     for (one in returned) {
         val dest = one.chat
-        if (dest == null || (anchorChat == null && currentSlot.isEmpty) || dest == anchorChat) {
+        if (dest == null || (anchorChat == null && isComposerEmpty) || dest == anchorChat) {
             forHere += one
         } else {
             byOtherChat.getOrPut(dest) { mutableListOf() } += one
@@ -148,7 +163,7 @@ fun <A> giveBackReturnedSends(
     }
 
     if (forHere.isNotEmpty()) {
-        val restoredNet = if (currentSlot.isEmpty && anchorChat != null) currentNet.copy(via = anchorChat) else currentNet
+        val restoredNet = if (isComposerEmpty && anchorChat != null) currentNet.copy(via = anchorChat) else currentNet
         store.setNetwork(pageTarget, restoredNet)
         store[pageTarget] = currentSlot.giveBack(forHere, file)
     }

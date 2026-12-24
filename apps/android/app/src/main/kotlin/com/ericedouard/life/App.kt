@@ -529,11 +529,15 @@ class App(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Discard, on a card: the draft goes from every page at once, and Life hears it once its Undo is over. */
-    fun discard(option: RequestForOwner.Option, card: RequestForOwner) {
+    /** Discard, on a card or chat draft: the draft goes from every page at once, and Life hears it once its Undo is over. */
+    fun discard(
+        option: RequestForOwner.Option,
+        card: RequestForOwner,
+        cardNow: () -> RequestForOwner? = { thread.page.cardToAnswer(card.ref) },
+    ) {
         val about = "discard-${card.ref}"
         val isGone = discards.discard(
-            option, card, DRAWN_DRAFT_FIELDS, cardNow = { thread.page.cardToAnswer(card.ref) }, ended = { toasts.withdraw(about) },
+            option, card, DRAWN_DRAFT_FIELDS, cardNow = cardNow, ended = { toasts.withdraw(about) },
             refused = { why -> toasts.post(Toast("Draft not discarded", detail = why, tone = Toast.Tone.Problem)) },
             unsure = { why -> toasts.post(Toast("Life may not have discarded it", detail = why, tone = Toast.Tone.Problem)) },
         )

@@ -23,15 +23,19 @@ import com.ericedouard.life.connector.changeChatMarks
 import com.ericedouard.life.connector.changePersonNotify
 import com.ericedouard.life.connector.pollChatChanges
 import com.ericedouard.life.connector.readChatList
+import com.ericedouard.life.connector.readChatPage
 import com.ericedouard.life.connector.readPictures
 import com.ericedouard.life.connector.sendReadReceipt
 import com.ericedouard.life.connector.sendTyping
 import com.ericedouard.life.connector.target
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -64,12 +68,14 @@ class Chats(
     val archived = ChatListModel(api, isArchived = true) { shape }
     val pictures = ChatPictures(api)
     val media = ChatMedia(api, chatFilesDir)
+    val voiceTranscripts = VoiceNoteTranscriptCache(api)
 
     /** The chats he opened, the last one last: those closed keep their newest page, `PAGES_KEPT` of them. */
     private val pages = LinkedHashMap<ChatTarget, ChatPageModel>()
     private val chatSends = mutableMapOf<ChatTarget, ChatSends>()
     /** Per-chat composer state kept in memory only, dropped on unpair/pairing change. */
     val composers = ComposerStore<ThreadFile>()
+    private var prefetchJob: Job? = null
 
     /** Fire-and-forget typing indicator for a chat; silently dropped if unpaired, typed-code paired, or out of reach. */
     suspend fun setTyping(chat: ChatRef, isTyping: Boolean) {
@@ -311,14 +317,50 @@ class Chats(
                 // The chat he has open first.
                 val arePagesRead = pages.values.toList().map { it.follow(facts.takeUnless { news == null || from == null }) }.all { it }
                 val isRead = (!isListOld || list.refresh()) && arePagesRead
+                if (isListOld && isRead && !isOutOfReach()) startPrefetch(this)
                 if (news != null) cursor = news.cursor.takeIf { isRead }
                 if (news == null || !isRead) pause(RETRY_MILLIS)
             }
         } finally {
+            cancelPrefetch()
             // Nothing says when they stop, from here on.
             typing.clear()
             coroutineContext.cancelChildren()
         }
+    }
+
+    /** Prefetches up to 6 newest chats one at a time without marking them read (`MessagingStore.swift:125–145`). */
+    fun startPrefetch(scope: CoroutineScope) {
+        cancelPrefetch()
+        val api = api() ?: return
+        if (isOutOfReach()) return
+        val targets = selectPrefetchRows(list.rows) { row ->
+            val target = row.target ?: return@selectPrefetchRows false
+            pages[target]?.needsPrefetch(row.last.id) ?: true
+        }.mapNotNull { row -> row.target?.let { it to row.last.id } }
+        if (targets.isEmpty()) return
+        val pairingId = api.pairingId
+        prefetchJob = scope.launch {
+            for ((target, _) in targets) {
+                if (!currentCoroutineContext().isActive || api()?.pairingId != pairingId || isOutOfReach()) return@launch
+                val existing = pages[target]
+                if (existing?.isOpen == true) continue
+                val pageRead = try {
+                    api.readChatPage(target)
+                } catch (_: LifeError) {
+                    if (isOutOfReach()) return@launch
+                    continue
+                }
+                if (!currentCoroutineContext().isActive || api()?.pairingId != pairingId || isOutOfReach()) return@launch
+                val targetPage = pages.getOrPut(target) { ChatPageModel(this@Chats.api, target) { media.dropChat(chatTempKey(it)) } }
+                targetPage.seed(pageRead)
+            }
+        }
+    }
+
+    private fun cancelPrefetch() {
+        prefetchJob?.cancel()
+        prefetchJob = null
     }
 
     private fun CoroutineScope.types(chat: String, names: List<String>) {
@@ -337,10 +379,12 @@ class Chats(
 
     /** Paired again, or no more: nothing of the last Life stays. */
     fun forget() {
+        cancelPrefetch()
         list.forget()
         archived.forget()
         pictures.forget()
         media.forget()
+        voiceTranscripts.forget()
         pages.values.forEach(ChatPageModel::close)
         pages.clear()
         chatSends.values.forEach(ChatSends::stopHolding)
