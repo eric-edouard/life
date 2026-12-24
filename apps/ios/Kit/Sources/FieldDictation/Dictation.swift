@@ -53,16 +53,27 @@ public final class Dictation {
         /// They may be another language's sound-alikes: they fill the field and never send by themselves.
         public let isUnsure: Bool
         public let recoveryID: UUID?
+        /// Destination that armed Send; nil when the field has a single fixed destination.
+        public let sendDestination: String?
         internal let sends: Bool
 
-        internal init(_ written: Written, sends: Bool, recoveryID: UUID?) {
+        internal init(_ written: Written, sends: Bool, sendDestination: String? = nil, recoveryID: UUID?) {
             (words, isUnsure) = (written.text, written.isUnsure)
-            (self.recoveryID, self.sends) = (recoveryID, sends && !written.isUnsure)
+            let armed = sends && !written.isUnsure
+            (self.recoveryID, self.sends, self.sendDestination) = (recoveryID, armed, armed ? sendDestination : nil)
         }
 
-        /// Empty composer dictation must never submit an existing draft.
-        public func shouldSend(to target: Target) -> Bool {
-            sends && (target == .field || !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        /// Empty composer dictation must never submit an existing draft, and a send armed for one destination never
+        /// auto-sends once the live destination has changed.
+        public func shouldSend(to target: Target, currentDestination: String? = nil) -> Bool {
+            guard sends else { return false }
+            guard target == .field || !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return false
+            }
+            if let sendDestination {
+                return currentDestination == sendDestination
+            }
+            return true
         }
     }
 
@@ -112,6 +123,8 @@ public final class Dictation {
     public var recoveryStore: DictationRecoveryStore?
     /// Destination key, so an explicit discard clears only its own ghosts.
     public var recoveryTarget: String?
+    /// Live destination reader for shared composers, checked when arming Send and again when consuming `landed`.
+    public var liveDestination: (@MainActor () -> String?)?
     private let refused: @MainActor () -> Bool
     /// The current run; a task of any other changes nothing.
     var run: Int = 0
@@ -120,6 +133,9 @@ public final class Dictation {
     var opened: DictationRun?
     var sampling: Task<Void, Never>?
     private var writing: Task<Void, Never>?
+    private var sendDestination: String?
+    private var lastConsumedLandedID: UUID?
+    private var disarmedLandedID: UUID?
 
     /// `words` uses the selected transcriber; `refused` reads whether the microphone was refused.
     public init(
@@ -130,14 +146,14 @@ public final class Dictation {
         isRefused = refused()
     }
 
-    /// Points the field at its microphone and transcriber, suspending any active run without deleting unlanded recovery
-    /// audio on disk.
+    /// Points the field at its microphone and transcriber, suspending any active run unless `suspending` is false.
     @preconcurrency
     public func configure(
         for target: Target, begin: @escaping Begin, words: @escaping Words,
-        listenAhead: (@Sendable (Data) async -> Void)? = nil
+        listenAhead: (@Sendable (Data) async -> Void)? = nil,
+        suspending: Bool = true
     ) {
-        suspend(clearProblem: true)
+        if suspending { suspend(clearProblem: true) }
         (self.target, self.begin, self.words, self.listenAhead) = (target, begin, words, listenAhead)
     }
 
@@ -155,7 +171,9 @@ public final class Dictation {
         guard phase == .rest else { return }
         run += 1
         let current = run
-        (problem, levels, runStarted, sampledAt, isRefused, isSending) = (nil, [], .now, .now, refused(), false)
+        (problem, levels, runStarted, sampledAt, isRefused, isSending, sendDestination) = (
+            nil, [], .now, .now, refused(), false, nil
+        )
         guard !isRefused else {
             problem = .refused
             return
@@ -185,7 +203,9 @@ public final class Dictation {
             } catch {
                 guard run == current else { return }
                 isRefused = refused()
-                (problem, phase, isSending) = ((error as? StartFailure).map(Problem.init) ?? .notStarted, .rest, false)
+                (problem, phase, isSending, sendDestination) = (
+                    (error as? StartFailure).map(Problem.init) ?? .notStarted, .rest, false, nil
+                )
             }
         }
     }
@@ -243,11 +263,37 @@ public final class Dictation {
     }
 
     /// Send while a run is under way (the field's Send or VoiceOver Send action): stop, and its words land
-    /// with `sends`.
-    public func send() {
+    /// with `sends`, bound to the live destination at the moment Send was tapped.
+    public func send(destination: String? = nil) {
         guard phase == .starting || phase == .listening else { return }
         isSending = true
+        sendDestination = destination ?? liveDestination?()
         pause()
+    }
+
+    /// Cancels a pending auto-send (e.g. after navigating Matter -> main) while letting the active dictation finish
+    /// and land its transcript in the field without sending. Also disarms any unconsumed `landed` result if
+    /// transcription finished before `disarmSend()` ran.
+    public func disarmSend() {
+        isSending = false
+        sendDestination = nil
+        if let landed, lastConsumedLandedID != landed.id {
+            disarmedLandedID = landed.id
+        }
+    }
+
+    /// Whether `landed` may auto-send to `target` now: rejects empty/unsure results, results disarmed after
+    /// completion, and sends whose original destination no longer matches `liveDestination`.
+    public func shouldSend(_ landed: Landed, to target: Target) -> Bool {
+        guard disarmedLandedID != landed.id else { return false }
+        return landed.shouldSend(to: target, currentDestination: liveDestination?())
+    }
+
+    /// Claims `landed` once so shared composers mounted together (root + pushed page) never insert or send twice.
+    public func claimLanded(_ landed: Landed) -> Bool {
+        guard lastConsumedLandedID != landed.id else { return false }
+        lastConsumedLandedID = landed.id
+        return true
     }
 
     /// Explicit user cancel or discard: closes any active microphone, clears the problem, and deletes all pending
@@ -284,7 +330,7 @@ public final class Dictation {
         if let opened {
             Task { do { _ = try await opened.finish() } catch { /* ignore suspended close */  } }
         }
-        (starting, opened, phase, isSending) = (nil, nil, .rest, false)
+        (starting, opened, phase, isSending, sendDestination) = (nil, nil, .rest, false, nil)
     }
 
     /// Called by the field ONLY after `landed.words` has actually been inserted into the destination draft.
@@ -349,19 +395,23 @@ public final class Dictation {
                     recoveryStore?.delete(id: recoveryID)
                     activeRecoveryID = nil
                 }
-                (phase, isSending) = (.rest, false)
+                (phase, isSending, sendDestination) = (.rest, false, nil)
                 return
             }
             fail(audio.isEmpty ? .notWritten : .notWrittenRetry(audio))
             return
         }
         let recoveryID: UUID? = activeRecoveryID
-        (phase, landed, isSending) = (
-            .rest, Landed(written, sends: isSending, recoveryID: recoveryID), false
+        let armedDestination: String? = sendDestination
+        (phase, landed, isSending, sendDestination) = (
+            .rest,
+            Landed(written, sends: isSending, sendDestination: armedDestination, recoveryID: recoveryID),
+            false,
+            nil
         )
     }
 
     func fail(_ problem: Problem) {
-        (self.problem, phase, isSending) = (problem, .rest, false)
+        (self.problem, phase, isSending, sendDestination) = (problem, .rest, false, nil)
     }
 }

@@ -99,6 +99,41 @@ private typealias Store = ComposerStore<String>
     #expect(ComposerOwner.chat(mira).canSend && ComposerOwner.chat(ben).canSend && ComposerOwner.thread.canSend)
 }
 
+/// R3: Navigating Matter -> main carries words and active dictation forward while disarming any pending auto-send;
+/// reverse navigation (main -> Matter), other overlays and recipient-specific chats never carry across.
+@Test func matterToMainContinuesComposerAndDisarmsSendWhileReverseAndChatsIsolate() {
+    let one = UUID()
+    let two = UUID()
+
+    // Matter -> main continues composer and disarms pending auto-send.
+    #expect(ComposerOwner.matter(one, resolved: true).continuesComposer(into: .thread))
+    #expect(ComposerOwner.matter(one, resolved: false).continuesComposer(into: .thread))
+    #expect(ComposerOwner.matter(one, resolved: true).disarmsPendingSend(into: .thread))
+    #expect(ComposerOwner.matter(one, resolved: false).disarmsPendingSend(into: .thread))
+
+    // Loading -> resolved on same presentation continues without disarming send.
+    #expect(ComposerOwner.matter(one, resolved: false).continuesComposer(into: .matter(one, resolved: true)))
+    #expect(!ComposerOwner.matter(one, resolved: false).disarmsPendingSend(into: .matter(one, resolved: true)))
+    #expect(ComposerOwner.ask(one, ref: nil).continuesComposer(into: .ask(one, ref: "obs_1")))
+    #expect(!ComposerOwner.ask(one, ref: nil).disarmsPendingSend(into: .ask(one, ref: "obs_1")))
+    #expect(ComposerOwner.thread.continuesComposer(into: .thread))
+    #expect(!ComposerOwner.thread.disarmsPendingSend(into: .thread))
+
+    // Reverse navigation (main -> Matter) and Matter -> other Matter reset.
+    #expect(!ComposerOwner.thread.continuesComposer(into: .matter(one, resolved: false)))
+    #expect(!ComposerOwner.thread.continuesComposer(into: .matter(one, resolved: true)))
+    #expect(!ComposerOwner.matter(one, resolved: true).continuesComposer(into: .matter(two, resolved: true)))
+
+    // Other overlays and recipient-specific chats stay isolated.
+    #expect(!ComposerOwner.ask(one, ref: "obs_1").continuesComposer(into: .thread))
+    #expect(!ComposerOwner.profile(one, resolved: true).continuesComposer(into: .thread))
+    #expect(!ComposerOwner.naming("n1").continuesComposer(into: .thread))
+    #expect(!ComposerOwner.chat(mira).continuesComposer(into: .thread))
+    #expect(!ComposerOwner.thread.continuesComposer(into: .chat(mira)))
+    #expect(!ComposerOwner.chat(mira).continuesComposer(into: .chat(ben)))
+    #expect(!ComposerOwner.chat(mira).continuesComposer(into: .matter(one, resolved: true)))
+}
+
 /// Superseded work and a pairing reset cannot restore an old translation or write over newly typed words.
 @Test @MainActor func aTranslationNeverLandsOnNewerWordsOrAnotherPairing() async throws {
     let store = Store()

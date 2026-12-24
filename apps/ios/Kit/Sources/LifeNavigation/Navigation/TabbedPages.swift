@@ -95,6 +95,13 @@ public final class TabbedPages<Page: TabbedPage> {
     /// The top Ask, Matter, or Profile page the field speaks to.
     public var topField: Page? { fieldPages.last?.what }
 
+    /// Whether the visible destination currently shows Life's shared composer: on the Life tab, no modal covering it,
+    /// and either on the root thread or on a pushed page that keeps the field (not a file, artifact, Pendant or
+    /// Settings screen).
+    public var hasLifeComposer: Bool {
+        selectedTab == .life && modals.isEmpty && (lifePath.last?.what.isFieldPage ?? true)
+    }
+
     /// Whether `page` (nil: the tab's root) is the layer on top: its tab is selected, it is the last of its tab's path,
     /// and no modal is shown.
     public func isTopLayer(_ page: UUID?, in tab: AppTab) -> Bool {

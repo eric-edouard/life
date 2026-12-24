@@ -107,7 +107,7 @@ final class DictationCapture {
     /// Crash-safe recovery destination metadata for one composer capture run.
     struct RecoveryContext: Sendable {
         let store: DictationRecoveryStore
-        let target: String
+        let target: @MainActor @Sendable () -> String?
     }
 
     private struct RunRequest {
@@ -133,9 +133,9 @@ final class DictationCapture {
         _ request: RunRequest, ended: @escaping @MainActor () -> Void
     ) async throws -> DictationRun {
         let recoveryEntry: (recording: DictationRecoveryStore.PendingRecording, pcmURL: URL)?
-        if let recovery = request.recovery {
+        if let recovery = request.recovery, let target = recovery.target() {
             do {
-                recoveryEntry = try recovery.store.begin(target: recovery.target, createdAt: .now)
+                recoveryEntry = try recovery.store.begin(target: target, createdAt: .now)
             } catch {
                 recoveryEntry = nil
             }

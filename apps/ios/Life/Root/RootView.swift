@@ -64,6 +64,8 @@ struct RootView: View {
     @State private var attachments: [AskAttachment] = []
     /// "Talk to Life" opened the app: the main field starts listening once, and takes it back.
     @State private var startsTalking = false
+    /// One shared dictation owner across Life's thread and pushed Matter/overlay pages (never shared with chats).
+    @State private var dictationRun = FieldDictationRun()
     @FocusState private var isAsking: Bool
     /// The software keyboard is up (the field's, the search's or a composer's): the compact tabs give it the room.
     @State private var isKeyboardUp = false
@@ -164,9 +166,17 @@ struct RootView: View {
             if new > old { dismissKeyboard() }
         }
         // Nor over the other tab: a focused Life field never keeps it up over the chat list.
-        .onChange(of: door.selectedTab) { tab, _ in
+        .onChange(of: door.selectedTab) { old, _ in
             dismissKeyboard()
-            if tab == .life { sendQuestionPicks() }
+            if old == .life { sendQuestionPicks() }
+        }
+        // Suspend Life's shared microphone whenever the visible destination hides the composer (file, artifact,
+        // Pendant, Settings, modal, other tab, secret field or phrase), while keeping Matter -> main continuous.
+        .onChange(of: isLifeComposerVisible) { _, visible in
+            if !visible { dictationRun.suspend(clearProblem: false) }
+        }
+        .onChange(of: showsDedicatedOnboarding) { _, shown in
+            if shown { dictationRun.suspend(clearProblem: true) }
         }
         // Back after 5 minutes away, the app is on Life again; sooner, on the tab he left; on a link's or push's tab.
         .onChange(of: scenePhase) { _, phase in
@@ -257,6 +267,16 @@ struct RootView: View {
         }
         // A draft for the chat he is looking at lands on it: no banner says so again.
         .onAppear {
+            dictationRun.dictation.liveDestination = { [door, cards, matters, person] in
+                guard door.hasLifeComposer else { return nil }
+                if let edit = cards.draftEdit(), let top = door.topField,
+                    Self.askRef(of: top, fallbackAskPages: door.askPages, cards: cards, matters: matters) == edit.ref
+                {
+                    return "composer:draft:\(edit.ref):\(edit.isByHand ? "\(edit.bubble)" : "change")"
+                }
+                return ComposerOwner.current(door: door, cards: cards, matters: matters, people: person)
+                    .recoveryTargetKey
+            }
             capture.notifier.isChatInFront = { [messaging, door] chat in
                 guard let front = door.chatInFront else { return false }
                 let page = messaging.page(front)
@@ -492,26 +512,20 @@ struct RootView: View {
         ComposerOwner.current(door: door, cards: cards, matters: matters, people: person)
     }
     private var isResolvingOverlay: Bool { !fieldOwner.canSend }
+    private var isLifeComposerVisible: Bool {
+        !showsDedicatedOnboarding && !isTypingSecret && !isPhraseShown && door.hasLifeComposer
+    }
 
     /// The Life tab's bottom bar, on the thread or under `page`: the field, the compact tabs under it. Behind both,
     /// content softens in the scroll's own edge, as on a chat page (owner, 17 and 23 Dec 2026). The floating scroll-to-bottom button lives in
     /// `lifeStack`'s `ZStack(alignment: .bottom)` so it stays inside hit-testable bounds without ever changing
     /// `safeAreaBar`'s measured height (`docs/design/thread-scroll-acceptance.md` #4).
     private func bottomBar(under page: OutsideThread? = nil) -> some View {
-        let hasComposer: Bool =
-            switch page {
-            case .file?, .artifact?, .pendant?, .settings?, .settingsPage?: false
-            default: !isTypingSecret
-            }
+        let hasComposer = !isTypingSecret && (page?.isFieldPage ?? true)
         return VStack(spacing: Metrics.Spacing.zero) {
             if !isTypingSecret { agentWorkPill(under: page) }
             // A file, artifact, Pendant, or Settings screen fills its page: nothing to ask there.
-            if !isTypingSecret {
-                switch page {
-                case .file?, .artifact?, .pendant?, .settings?, .settingsPage?: EmptyView()
-                default: askField
-                }
-            }
+            if hasComposer { askField }
             CompactTabsSlot()
         }
         // Transparent top breathing room extends iOS 26's native `.soft` scroll edge blur higher above the composer.
@@ -565,6 +579,12 @@ struct RootView: View {
     }
 
     private func askRef(of page: OutsideThread, fallbackAskPages: [UUID] = []) -> String? {
+        Self.askRef(of: page, fallbackAskPages: fallbackAskPages, cards: cards, matters: matters)
+    }
+
+    @MainActor private static func askRef(
+        of page: OutsideThread, fallbackAskPages: [UUID] = [], cards: ThreadRequests, matters: ReadStore<Matter>
+    ) -> String? {
         if case .matter(let presentation) = page {
             // The draft its page draws (`MatterFullScreenView`).
             return matters[presentation.matterId].value?.requestsForOwner.first { $0.draft != nil }?.ref
@@ -643,7 +663,8 @@ struct RootView: View {
                 pickQuickEdit: { label in
                     cards.setDraftEditWords(label)
                     send(label)
-                }
+                },
+                dictationRun: dictationRun
             )
         }
         .frame(maxWidth: door.topField == nil ? Metrics.cardReadingWidth : .infinity)

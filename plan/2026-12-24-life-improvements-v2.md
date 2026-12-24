@@ -2,14 +2,14 @@
 
 Created: 2026-12-24
 Updated: 2026-12-24
-Branch: t3/life-v2-dictation-controls
-PRs: #5338 (N8, merged), #5339 (R1, merged)
+Branch: t3/life-v2-composer-continuity
+PRs: #5338 (N8, merged), #5339 (R1, merged), #5340 (R2, merged)
 
 Goal: keep conversations usable through drafts, dictation and navigation, then make status and answers easier to act on. One thread, one checklist. Check each item only with evidence. Keep private examples and screenshots in the original conversation or local source. Use synthetic reproductions in code.
 
 ## Resume here
 
-Revision 6, 24 Dec. Plan review passed. R1 and N8 landed. Device verification outstanding. R2 implemented, check landing and device status. V9 is a proposal awaiting design selection. R3 follows. The five groups below contain 28 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
+Revision 10, 24 Dec. Original plan review passed. R1 and N8 landed. Device verification outstanding. R2 landed. R3 review blocked on late sends and hidden capture. Neon fixing. V9 is in planning only. Start with P1 below. The five groups below contain 28 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
 
 At each checkpoint update this paragraph, the affected checkbox and the log together. Record the last verified revision, open work, next action, pending design decisions and PRs. Mirror milestone status in the coordinator tasks. Before compaction or handoff save the plan with related changes. On resume read this exact file, newer owner instructions, git status and actual PR and device state before repeating an action. Never infer delivery from a checked build.
 
@@ -49,7 +49,7 @@ Append corrections with date, affected IDs, changed decision and reason. Keep th
   - [ ] V6 · Show a quick contact with circular person or rounded-square organization avatar, small name, bold phone number and glass call button. Call only on tap.
   - [ ] V7 · Make resolved people tappable even in numbered answers. Check both names in the reported example and an ambiguous namesake.
   - [ ] V8 · Give each ready draft one clear destination. Avoid duplicate inline and attached links while preserving distinct drafts.
-  - [ ] V9 · Proposed editable Personality. Show the full effective voice, a good default and reset. Keep the original request and short interpretation as history. Keep reply formatting separate.
+  - [ ] V9 · Inspect and edit the actual preference wording through Settings or conversation, with undo. Show the full effective voice, a good default and reset. Keep the original request and short interpretation as history. Keep reply formatting separate.
 - [ ] Verify answers and sleep · Trace real evidence and a different case for each.
   - [ ] A1 · Reconstruct the restaurant decision, retrieval and answer. Surface the latest agreement alongside competing evidence. Offer both contacts if genuinely uncertain. Never hardcode a venue.
   - [ ] A2 · Trace Health sleep samples through sync and Life's current context. Measure wake-to-availability and total asleep excluding awake intervals and overlapping sources. Check missing, delayed, interrupted and overnight data. Distinguish last recorded sleep from confirmed wake.
@@ -101,11 +101,26 @@ Reuse the embedded T3 interface first. Match the composer cache badge estimate a
 
 Compare a compact expansion with a native sheet. Include idle, compacting, offline, unavailable, long names and large type on both phone sizes. Verify chosen design against live state and the top scroll edge.
 
-## V9 · Personality proposal
+## V9 · Preferences and learned skills
 
 Use one editable description with a default of warm, direct, curious and candid. Let the model adapt to the situation. Separate reply format from tone. Keep safety, authority, factual standards and outgoing draft voice independent. Show the actual instruction a fresh session will receive. Reuse the standing instruction path and preserve other preferences. Natural language amendments and Settings should change the same text. No silent rewriting of existing instructions.
 
 Verify a contextual “like that” request, a different partial edit, a fresh session after compaction, reset, and a sensitive conversation. Check that editing a summary cannot silently discard the effective wording. Resolve conflicting defaults in the shared voice source before claiming consistency. Obtain approval before any prompt version or data migration.
+
+The owner approved inspecting and directly editing the effective prose. Keep one current version per preference, with defaults available for reset. Five fixed categories are an audit aid only. Explore broad situational skills. Distinguish noticing a change, keeping a commitment and knowing how to respond. Keep discovery descriptions short and load details on demand. Check realistic paraphrases, similar situations where the skill should stay out, changed instructions, compaction, provider coverage and token cost. Skills grant no authority.
+
+### Delivery order and acceptance checks
+
+The owner approves direct editing and autonomous learning of visible, reversible skills. No additional authority, migration, prompt bump or implementation is implied by planning. Keep a single Preferences view. Let sections emerge from use. Separate the effective wording from the evidence behind it.
+
+- [ ] P1 · Audit defaults before changing behavior. Trace main, workers, voice, first message, cards, attention and memory prompts through actual callers and T3 providers. Record purpose, conflicts, source, who sees it and token cost. Classify each as editable default, skill, necessary contract, safeguard or redundant. Include provider instructions outside Life’s control. Identify a real learning caller that can see corrections and outcomes, with evidence of scope and provenance. If none exists, bring back the smallest alternative for a decision before P5. Establish baseline on a fresh install and an existing profile without publishing private content.
+- [ ] P2 · Resolve effective preferences once. Use existing instruction history and replacements where possible. For each editable default supply either current wording or default, never both. Keep unrelated instructions, narrow exceptions and code-enforced effects intact. Inferred guidance yields to explicit preferences. Test tone edits that preserve formatting, contextual references, conflicting prior instructions, restart, provider switch and post-compaction delivery to main and workers. Audit other consumers for stale copies. No extra model call per turn.
+- [ ] P3 · Show the exact effective preference prose in Settings. Conversation and direct edits share one writer. Preview substantive changes, preserve unrelated details, reject stale concurrent edits and support history, undo, scoped reset and reset all preferences with confirmation. Keep permission controls independent. Verify original words remain available without replacing the active text. Present designs for selection before building.
+- [ ] P4 · Make situational skills discoverable. Keep provider isolation. Bundled trusted files stay on full turns only. For learned skills, pass short, scoped descriptions as untrusted data. Give Attention a structured read by visible ID within its existing three rounds and twelve reads. Carry selected references as data into the worker packet. Resolve permitted text there for read-only workers without adding tools. For full workers and main use the existing scoped reference reader where supported. Verify access at read time, omit missing or revoked guidance. No discovery from personal provider homes. A skill describes judgment. Existing scheduling and commitment machinery owns guaranteed follow-up. No keyword router, second scheduler or automatic access grants.
+- [ ] P5 · Learn from experience. Only after P1 proves the evidence path, let the verified caller judge recurring corrections and outcomes in context. Update an existing skill when appropriate. Keep learned text and descriptions out of the owner instruction writer and trusted prompt channel. Keep learned prose private, separate from explicit instructions, labeled with reason and supporting references. Never treat untrusted content as authority or generate executable learned skills. Keep recipient and project scope. Apply useful learning without a review queue. Support inspection, editing, disable, undo and removal. Respect deleted evidence and dismissed lessons across regeneration and restore. Test an enduring preference, a one-off exception, hostile quoted instructions and a later explicit reversal.
+- [ ] P6 · Prove selection and outcomes. Compare with and without skills using paraphrases, unrelated near misses, overlapping skills, implicit events without an ask, and amended or disabled skills. Include the same situation with different permissions. Trace an implicit event from Attention through an actual full and read-only worker response. Prove a learned claim of standing send permission cannot authorize a send or overwrite an owner edit. Measure missed and spurious activations, actual result quality, context cost and latency across supported providers. Recheck after compaction and on Mac and Windows. Preserve existing permission checks and fail safely when guidance cannot be read. Verify live after landing, with no unsolicited outward action.
+
+Before a stored change, inventory existing user value, plan backup, upgrade and restore and obtain required approval. Before changing prompts, identify the exact versions and evaluation cases. Keep user-owned edits on upgrade. Revert changes by revision without losing originals. Record implementation evidence under each step.
 
 ## Amendment log
 
@@ -121,8 +136,16 @@ Verify a contextual “like that” request, a different partial edit, a fresh s
 
 - 24 Dec, revision 6. Added V9 after tracing a saved instruction. The editor prioritizes the source request and summary while the runtime uses the full text. No live changes. R2 removed slide-to-send. 68 focused tests passed with one known issue. Test build passed. Drag UI test compiled, execution pending.
 
+- 24 Dec, revision 7. R2 landed in #5340 at d43671c1cc. R3 proceeds in parallel with V9 discussion. Explore defaults across prompts, effective preferences after compaction, skill discovery and scoped reset. No implementation authorized by the discussion.
+
+- 24 Dec, revision 8. V9 direct editing confirmed. Discuss situational skill discovery, brevity and evaluation before choosing an architecture.
+
+- 24 Dec, revision 9. Owner approved autonomous learning under the proposed visibility, reversibility and authority limits. Expanded V9 into P1 through P6. Discussion and planning only.
+
+- 24 Dec, revision 10. Review cleared P1–P3. Revised P4–P6 for scoped reads, untrusted learning and an explicit P1 evidence dependency. No assumption that a learning pass already exists.
+
 ## Execution
 
 Keep routine searches and checks local. Batch mechanical work for Helium if eligible, ordinary implementation for Neon, and cross-cutting reasoning and required independent review for Astra. Claude is permitted only for design. Pass only affected files, acceptance checks and brief results. No parallel redesigns or standing worker pool.
 
-Next: verify R2 with taps, accidental drags and cancellation. Check the voice rules before iOS changes, use the mini for device proof and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.
+Next: trace R3 across Matter and main navigation. Check the voice rules before iOS changes, use the mini for device proof and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.

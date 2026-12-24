@@ -18,6 +18,9 @@ struct Dictating: ViewModifier {
     var recoveryTarget: String?
     let target: Dictation.Target
     let send: ((String) -> Void)?
+    /// True when `run` is shared across pushed pages (e.g. Life thread and Matter), so one page appearing or
+    /// disappearing never suspends an in-flight dictation owned by the stack.
+    var isSharedRun = false
 
     @Environment(\.library) private var library
     @Environment(LifeStore.self) private var life: LifeStore?
@@ -50,24 +53,29 @@ struct Dictating: ViewModifier {
             }
             .haptic(.error, trigger: dictation.problem) { _, new in new != nil && new != .unsure }
             .onAppear {
-                configure()
-                restorePendingIfComposer()
+                let isContinuing = isSharedRun && run.dictation.phase != .rest
+                configure(suspending: !isContinuing)
+                if !isContinuing { restorePendingIfComposer() }
                 if listens { run.start(text: text, focused: focused) }
             }
-            .onDisappear { run.suspend(clearProblem: false) }
+            .onDisappear {
+                if !isSharedRun { run.suspend(clearProblem: false) }
+            }
             .onChange(of: resetKey) {
                 run.suspend(clearProblem: true)
-                configure()
+                configure(suspending: false)
                 restorePendingIfComposer()
             }
             .onChange(of: recoveryTarget) {
-                run.suspend(clearProblem: true)
-                configure()
-                restorePendingIfComposer()
+                run.dictation.recoveryStore = recoveryTargetKey != nil ? .shared : nil
+                run.dictation.recoveryTarget = recoveryTargetKey
+                if run.dictation.phase == .rest {
+                    restorePendingIfComposer()
+                }
             }
             .onChange(of: routingKey) {
                 run.suspend(clearProblem: true)
-                configure()
+                configure(suspending: false)
                 restorePendingIfComposer()
             }
             .onChange(of: dictation.phase) { _, now in if now == .rest { run.keepUnsure(text) } }
@@ -75,9 +83,10 @@ struct Dictating: ViewModifier {
             .onChange(of: dictation.landed) { _, landed in
                 if let landed {
                     let asked = thread?.asksSent
-                    run.land(landed, in: $text, target: target, send: send)
-                    // Words sent to Life as they land are felt as the ask they became (`RootView`).
-                    if thread?.asksSent == asked { Haptics.play(.success) }
+                    if run.land(landed, in: $text, target: target, send: send) {
+                        // Words sent to Life as they land are felt as the ask they became (`RootView`).
+                        if thread?.asksSent == asked { Haptics.play(.success) }
+                    }
                 }
             }
     }
@@ -97,10 +106,10 @@ struct Dictating: ViewModifier {
         } catch { /* ignore unreadable recovery file */  }
     }
 
-    private func configure() {
+    private func configure(suspending: Bool = true) {
         #if DEBUG && targetEnvironment(simulator)
             if target == .composer, let replay = E2EComposer.replay {
-                run.dictation.configure(for: target, begin: replay.begin, words: replay.words)
+                run.dictation.configure(for: target, begin: replay.begin, words: replay.words, suspending: suspending)
                 return
             }
         #endif
@@ -114,7 +123,9 @@ struct Dictating: ViewModifier {
             apple: { try await AppleSpeechDictation.live.hear(pcm16kMono: $0) })
         let capture: Dictation.Begin = DictationCapture.run(
             library: library, sync: sync,
-            recovery: recoveryTargetKey.map { .init(store: .shared, target: $0) },
+            recovery: target != .field
+                ? .init(store: .shared, target: { [weak run] in run?.dictation.recoveryTarget })
+                : nil,
             preflight: AppleThenHost.preflight(isPaired: client != nil) {
                 try await AppleSpeechDictation.live.checkAvailability()
             })
@@ -137,6 +148,7 @@ struct Dictating: ViewModifier {
                     ])
                 return written
             },
-            listenAhead: { await heard.listenAhead($0) })
+            listenAhead: { await heard.listenAhead($0) },
+            suspending: suspending)
     }
 }
