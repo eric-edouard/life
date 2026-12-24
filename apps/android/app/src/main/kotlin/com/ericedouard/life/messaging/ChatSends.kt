@@ -6,9 +6,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.answers.ActionFailure
 import com.ericedouard.life.answers.ActionState
+import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.CallError
+import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.connector.ChatMessage
+import com.ericedouard.life.connector.ChatPageDraft
 import java.util.UUID
 
 /** The two typed-send door entries on `Answers` (`askAndSendTyped`, `answerTypedCard`). Never bypass `Answers`. */
@@ -25,6 +29,12 @@ interface ChatSendDoor {
         cardVersion: String,
         isReachable: () -> Boolean,
     ): ChatAnswerEnd
+
+    /** Door entry for Life's drafts answered from a chat page (always routes through `Answers.answerDraftCard`). */
+    suspend fun answerDraft(
+        answer: ChatAnswer,
+        isReachable: () -> Boolean,
+    ): ChatAnswerEnd = ChatAnswerEnd.OutOfReach
 }
 
 /**
@@ -45,6 +55,8 @@ class ChatSends(
     private val door: ChatSendDoor,
     private val newest: (ChatRef) -> MessageRef? = { null },
     private val isReachable: (ChatRef) -> Boolean = { true },
+    private val isDraftReachable: (channel: String?) -> Boolean = { true },
+    private val isLifeReachable: () -> Boolean = { true },
     private val sameSecond: (MessageRef) -> List<String> = { emptyList() },
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
@@ -65,6 +77,14 @@ class ChatSends(
         data class Ended(val failure: ActionFailure) : Phase
     }
 
+    /** A draft card sent from the chat page: stands in for its messages until each lands. */
+    data class ActiveDraftSend(
+        val originalRef: String,
+        val activeRef: String,
+        val draft: ChatPageDraft,
+        val words: List<String>,
+    )
+
     /** Plain-language copy for a send refusal, stripping schema/wire jargon. */
     data class RefusalCopy(val title: String, val subtitle: String? = null)
 
@@ -73,6 +93,24 @@ class ChatSends(
 
     var launched by mutableIntStateOf(0)
         private set
+
+    /** Each draft card sending or sent from the chat page, by its ref, until the page shows every message. */
+    var activeDrafts by mutableStateOf<Map<String, ActiveDraftSend>>(emptyMap())
+        private set
+
+    /** Draft cards stopped by a wrote-since while Life redrafts them. */
+    var redrafting by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    /** Draft cards currently being answered: double taps are fenced per card. */
+    var answeringDrafts by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    /** Owner's change words in flight per card ref until Life answers. */
+    var revising by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+
+    private val stoppedChanges = mutableMapOf<String, String>()
 
     /** The typed card stopped by a wrote-since: its words went back to the composer. */
     var blocked by mutableStateOf<Outgoing?>(null)
@@ -91,8 +129,8 @@ class ChatSends(
 
     private var landedByCard: Map<String, Int> = emptyMap()
 
-    /** True while any send is not yet confirmed `Sent`; pins the chat in memory. */
-    val hasUnfinishedWork: Boolean get() = outgoing.any { it.phase != Phase.Sent }
+    /** True while any send or draft answer is unfinished; pins the chat in memory. */
+    val hasUnfinishedWork: Boolean get() = outgoing.any { it.phase != Phase.Sent } || answeringDrafts.isNotEmpty()
 
     private val isGoing: Boolean get() = outgoing.any { it.phase == Phase.Going }
 
@@ -133,8 +171,113 @@ class ChatSends(
         go(id, after = failure)
     }
 
-    /** Reach lost or leaving the page: returns every held send in order and asks nothing further. */
+    /** Answers one of Life's drafts from the chat page (or card/matter when `shown == null`). Reuses `Answers` through `door`. */
+    suspend fun answerDraft(
+        answer: ChatAnswer,
+        ref: String,
+        shown: ChatPageDraft? = null,
+        channel: String? = null,
+        isHandEdited: Boolean = false,
+    ): ChatAnswerEnd {
+        if (ref in answeringDrafts) {
+            return ChatAnswerEnd.Answered(
+                ref,
+                ActionState.Failed(ActionFailure("Another answer is already running.", isRetryAllowed = false, kind = CallError.UNSENT)),
+            )
+        }
+        answeringDrafts = answeringDrafts + ref
+        try {
+            refusal = null
+            movedBy = null
+            redrafting = redrafting - ref
+            val draft = shown?.draft
+            if (answer is ChatAnswer.Card && shown != null && draft != null && draft.isWordsOnly) {
+                activeDrafts = activeDrafts + (ref to ActiveDraftSend(ref, ref, shown, draft.bubbleWords))
+            }
+            val draftChannel = channel ?: draft?.channel
+            val reach: () -> Boolean = when (answer) {
+                is ChatAnswer.Card -> { { isDraftReachable(draftChannel) } }
+                is ChatAnswer.SendsNothing -> isLifeReachable
+            }
+            val end = door.answerDraft(answer, reach)
+            val ownerEdited = isHandEdited || shown?.isHandEdited == true
+            when (end) {
+                is ChatAnswerEnd.Answered -> {
+                    activeDrafts[ref]?.let { current ->
+                        val updated = current.copy(activeRef = end.ref)
+                        val delivery = DraftDelivery.of(end.state)
+                        // A send that may have gone stays drawn as sent: never cleared, never offers Try again.
+                        activeDrafts = if (delivery == DraftDelivery.Sent || delivery == DraftDelivery.MayHaveGone) {
+                            activeDrafts + (ref to updated)
+                        } else {
+                            activeDrafts - ref
+                        }
+                    }
+                    val failure = (end.state as? ActionState.Failed)?.failure
+                    // Owner's own edited words (`handEditedAt` / `bubblesByOwner`) are never redrafted.
+                    if (failure != null && failure.isWroteSince && !ownerEdited) {
+                        movedBy = failure.wrote?.by
+                        redrafting = redrafting + ref
+                    }
+                    dropShown()
+                }
+                is ChatAnswerEnd.NotAsked -> {
+                    activeDrafts = activeDrafts - ref
+                    refusal = end.reason
+                }
+                ChatAnswerEnd.OutOfReach -> {
+                    activeDrafts = activeDrafts - ref
+                }
+            }
+            return end
+        } finally {
+            answeringDrafts = answeringDrafts - ref
+        }
+    }
+
+    /** Asks Life to revise a draft with the owner's words, naming the exact `cardVersion` seen. Never sends outward. */
+    suspend fun reviseDraft(ref: String, words: String, cardVersion: String?): ChatAnswerEnd {
+        val trimmed = words.trim()
+        if (trimmed.isEmpty()) return ChatAnswerEnd.NotAsked("Say what to change.")
+        if (ref in answeringDrafts) {
+            return ChatAnswerEnd.Answered(
+                ref,
+                ActionState.Failed(ActionFailure("Another answer is already running.", isRetryAllowed = false, kind = CallError.UNSENT)),
+            )
+        }
+        revising = revising + (ref to trimmed)
+        stoppedChanges.remove(ref)
+        try {
+            val end = answerDraft(ChatAnswer.SendsNothing(AnswerRequest.revising(ref, trimmed, cardVersion)), ref)
+            if (end is ChatAnswerEnd.Answered && end.state is ActionState.Failed) refusal = end.state.failure.reason
+            return end
+        } finally {
+            revising = revising - ref
+        }
+    }
+
+    /** Clears redrafting flags for cards no longer redrafting in `shown`; never drops a standing-in sent draft. */
+    fun redrafted(shown: List<ChatPageDraft> = emptyList()) {
+        val still = redrafting.filterTo(mutableSetOf()) { ref -> shown.any { it.requestForOwner == ref && it.isRedrafting } }
+        if (still.isEmpty() && redrafting.isNotEmpty()) movedBy = null
+        redrafting = still
+    }
+
+    /** Looks up a standing-in draft send by its original ref or its active ref. */
+    fun activeDraft(ref: String): ActiveDraftSend? =
+        activeDrafts[ref] ?: activeDrafts.values.firstOrNull { it.activeRef == ref }
+
+    /** Stops waiting for Life's change: the old draft words stand. */
+    fun stopChange(ref: String, cardVersion: String) {
+        stoppedChanges[ref] = cardVersion
+        redrafting = redrafting - ref
+    }
+
+    fun isChangeStopped(ref: String, cardVersion: String): Boolean = stoppedChanges[ref] == cardVersion
+
+    /** Reach lost or leaving the page: returns every held send in order and drops completed draft stand-ins. */
     fun stopHolding() {
+        activeDrafts = activeDrafts.filterKeys { it in answeringDrafts }
         val held = outgoing.filter { it.phase == Phase.Held }
         if (held.isEmpty()) return
         val heldIds = held.mapTo(mutableSetOf()) { it.id }
@@ -144,7 +287,7 @@ class ChatSends(
 
     /** Updates landed counts from the page's messages; a file without words counts only for a files-only send. */
     fun shown(messages: List<ChatMessage>) {
-        if (outgoing.isEmpty()) return
+        if (outgoing.isEmpty() && activeDrafts.isEmpty()) return
         val filesOnly = outgoing.filter { it.card.words == listOf("") }.mapNotNull { it.ref }.toSet()
         val counts = mutableMapOf<String, Int>()
         for (message in messages) {
@@ -165,6 +308,7 @@ class ChatSends(
 
     private fun dropShown() {
         outgoing = outgoing.filterNot { it.phase == Phase.Sent && landed(it.ref) >= it.card.words.size }
+        activeDrafts = activeDrafts.filterValues { landed(it.activeRef) < it.words.size }
     }
 
     private fun isLapsed(one: Outgoing): Boolean {
@@ -285,6 +429,9 @@ class ChatSends(
     companion object {
         /** A typed card lapses 1 h after it was asked (`onSilence: drop`). */
         const val LAPSE_MILLIS = 3_600_000L
+
+        /** Keeps `draft` as a chat stand-in ONLY when sent from the chat page itself. */
+        fun standIn(draft: ChatPageDraft?, isOnChatPage: Boolean): ChatPageDraft? = draft.takeIf { isOnChatPage }
 
         /** Translates raw server/wire refusals into calm, plain words so schema jargon never reaches the screen. */
         fun humanizeRefusal(raw: String, recipient: String?): RefusalCopy {

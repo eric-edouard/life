@@ -93,6 +93,15 @@ class Chats(
                     source = chatRef.source,
                 )
             },
+            isDraftReachable = { channel ->
+                MessagingReach.canSendDraft(
+                    isLifeOutOfReach = isOutOfReach(),
+                    sendsFromHere = list.newest?.sendsFromHere,
+                    networks = list.newest?.networks,
+                    channel = channel,
+                )
+            },
+            isLifeReachable = { !isOutOfReach() },
             sameSecond = { ref -> ChatComposerRules.sameSecondOf(ref, pages[target]?.messages.orEmpty()) },
         )
     }
