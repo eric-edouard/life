@@ -651,13 +651,7 @@ public struct DraftView: View {
                         if entry.file.isVideo, !card.isEmpty {
                             draftFile(entry.index, entry.file)
                         } else {
-                            Label(
-                                "\(entry.file.name) · \(entry.file.size.formatted(.byteCount(style: .file)))",
-                                systemImage: entry.file.glyph
-                            )
-                            .font(.line)
-                            .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
-                            .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.control))
+                            mailFileChip(entry.file)
                         }
                     }
                 }
@@ -667,13 +661,7 @@ public struct DraftView: View {
                         if file.isPhoto || file.isVideo, !card.isEmpty {
                             draftFile(index, file)
                         } else {
-                            Label(
-                                "\(file.name) · \(file.size.formatted(.byteCount(style: .file)))",
-                                systemImage: file.glyph
-                            )
-                            .font(.line)
-                            .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
-                            .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.control))
+                            mailFileChip(file)
                         }
                     }
                 }
@@ -692,6 +680,16 @@ public struct DraftView: View {
     }
 
     // MARK: Parts
+
+    private func mailFileChip(_ file: RequestForOwner.Draft.File) -> some View {
+        Label(
+            "\(file.name) · \(file.size.formatted(.byteCount(style: .file)))",
+            systemImage: file.glyph
+        )
+        .font(.line)
+        .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
+        .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.control))
+    }
 
     private func fileRow(_ name: String, size: Int?, glyph: String) -> some View {
         HStack(spacing: Metrics.Spacing.m) {
