@@ -139,8 +139,7 @@ struct ChatComposer: View {
                             DraftTaps.shared.isDiscarded(old.ref, cardVersion: $0)
                         } ?? false
                     if ChatDraftDeletionFocus.shouldKeepFocus(wasFocused: isFocused, isDiscarded: isDiscarded) {
-                        // TextField identity swaps from draftEdit.ref back to "composer": re-assert focus once mounted.
-                        Task { @MainActor in isFocused = true }
+                        reassertFocus()
                     } else {
                         isFocused = false
                     }
@@ -518,5 +517,10 @@ struct ChatComposer: View {
         code.flatMap { Locale.current.localizedString(forLanguageCode: $0) } ?? "your language"
     }
     private func reportTyping(_ isOn: Bool) { Task { await act(typing: isOn) } }
+
+    /// TextField identity swaps from draftEdit.ref back to "composer": re-assert focus once mounted.
+    private func reassertFocus() {
+        Task { @MainActor in isFocused = true }
+    }
 
 }
