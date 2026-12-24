@@ -2,14 +2,14 @@
 
 Created: 2026-12-24
 Updated: 2026-12-24
-Branch: t3/life-improvements-v2
-PRs: #5338 (N8, merged)
+Branch: t3/life-v2-dictation-controls
+PRs: #5338 (N8, merged), #5339 (R1, merged)
 
 Goal: keep conversations usable through drafts, dictation and navigation, then make status and answers easier to act on. One thread, one checklist. Check each item only with evidence. Keep private examples and screenshots in the original conversation or local source. Use synthetic reproductions in code.
 
 ## Resume here
 
-Revision 4, 24 Dec. Scope captured. Independent plan review passed. R1 assigned to Neon in the shared checkout. Reconcile its completion and diff before editing the same files or assigning again. N8 landed independently. Device verification outstanding. R2 follows R1. The five groups below contain 27 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
+Revision 6, 24 Dec. Plan review passed. R1 and N8 landed. Device verification outstanding. R2 implemented, check landing and device status. V9 is a proposal awaiting design selection. R3 follows. The five groups below contain 28 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
 
 At each checkpoint update this paragraph, the affected checkbox and the log together. Record the last verified revision, open work, next action, pending design decisions and PRs. Mirror milestone status in the coordinator tasks. Before compaction or handoff save the plan with related changes. On resume read this exact file, newer owner instructions, git status and actual PR and device state before repeating an action. Never infer delivery from a checked build.
 
@@ -49,6 +49,7 @@ Append corrections with date, affected IDs, changed decision and reason. Keep th
   - [ ] V6 · Show a quick contact with circular person or rounded-square organization avatar, small name, bold phone number and glass call button. Call only on tap.
   - [ ] V7 · Make resolved people tappable even in numbered answers. Check both names in the reported example and an ambiguous namesake.
   - [ ] V8 · Give each ready draft one clear destination. Avoid duplicate inline and attached links while preserving distinct drafts.
+  - [ ] V9 · Proposed editable Personality. Show the full effective voice, a good default and reset. Keep the original request and short interpretation as history. Keep reply formatting separate.
 - [ ] Verify answers and sleep · Trace real evidence and a different case for each.
   - [ ] A1 · Reconstruct the restaurant decision, retrieval and answer. Surface the latest agreement alongside competing evidence. Offer both contacts if genuinely uncertain. Never hardcode a venue.
   - [ ] A2 · Trace Health sleep samples through sync and Life's current context. Measure wake-to-availability and total asleep excluding awake intervals and overlapping sources. Check missing, delayed, interrupted and overnight data. Distinguish last recorded sleep from confirmed wake.
@@ -100,6 +101,12 @@ Reuse the embedded T3 interface first. Match the composer cache badge estimate a
 
 Compare a compact expansion with a native sheet. Include idle, compacting, offline, unavailable, long names and large type on both phone sizes. Verify chosen design against live state and the top scroll edge.
 
+## V9 · Personality proposal
+
+Use one editable description with a default of warm, direct, curious and candid. Let the model adapt to the situation. Separate reply format from tone. Keep safety, authority, factual standards and outgoing draft voice independent. Show the actual instruction a fresh session will receive. Reuse the standing instruction path and preserve other preferences. Natural language amendments and Settings should change the same text. No silent rewriting of existing instructions.
+
+Verify a contextual “like that” request, a different partial edit, a fresh session after compaction, reset, and a sensitive conversation. Check that editing a summary cannot silently discard the effective wording. Resolve conflicting defaults in the shared voice source before claiming consistency. Obtain approval before any prompt version or data migration.
+
 ## Amendment log
 
 - 24 Dec, revision 1. Captured original scope and five groups. Ordinary independent review selected by default. No council requested.
@@ -110,8 +117,12 @@ Compare a compact expansion with a native sheet. Include idle, compacting, offli
 
 - 24 Dec, revision 4. Added N8 by request. #5338 landed at 8d7749a76a. Verified bottom padding 4 to 8 pt on main, top unchanged, 16 focused checks passed. Apple run 51584075134 dispatched.
 
+- 24 Dec, revision 5. R1 landed at 29a4676b0d in #5339. Matching first-member status now enables person chat replies before list load and after dismissal. Removed speculative composer changes before landing. Independent review clear, focused regression failed before and passed on final patch with fake transport. Apple run 51584949251 dispatched. Original screenshot and device behavior unverified. R2 retains tap and hold dictation, removes movement and release-to-send.
+
+- 24 Dec, revision 6. Added V9 after tracing a saved instruction. The editor prioritizes the source request and summary while the runtime uses the full text. No live changes. R2 removed slide-to-send. 68 focused tests passed with one known issue. Test build passed. Drag UI test compiled, execution pending.
+
 ## Execution
 
 Keep routine searches and checks local. Batch mechanical work for Helium if eligible, ordinary implementation for Neon, and cross-cutting reasoning and required independent review for Astra. Claude is permitted only for design. Pass only affected files, acceptance checks and brief results. No parallel redesigns or standing worker pool.
 
-Next: verify R1 findings against the original evidence and synthetic checks. Reproduce the reply failure before changing controls. Check the voice rules before iOS changes, use the mini for device proof and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.
+Next: verify R2 with taps, accidental drags and cancellation. Check the voice rules before iOS changes, use the mini for device proof and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.

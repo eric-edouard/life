@@ -563,12 +563,6 @@ public enum Metrics {
         public static let fieldMicGlyph: CGFloat = 18
         /// Scale while held.
         public static let holdScale: CGFloat = 1.12
-        /// Scale when dismissed.
-        public static let goneScale: CGFloat = 0.6
-        /// Extra flight distance when sent.
-        public static let sendFlightExtra: CGFloat = 24
-        /// Lift of the hold hint.
-        public static let holdHintLift: CGFloat = 18
     }
 
     /// Pictures block face sizes.
