@@ -20,6 +20,7 @@ struct InlineFaces {
     var boldItalic: UIFont
     var code: UIFont
     var color: UIColor
+    var draftDestinations: Set<String> = []
 }
 
 extension NSMutableAttributedString {
@@ -109,6 +110,8 @@ extension [Inline] {
                 attributes[.foregroundColor] = color
                 attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
                 arrowColor = color
+            case .life(let ref, _) where faces.draftDestinations.contains(ref):
+                break
             case .life:
                 attributes[.link] = run.link?.opening(name: run.text)
                 attributes[.foregroundColor] = UIColor(Palette.ai)

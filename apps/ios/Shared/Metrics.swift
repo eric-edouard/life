@@ -595,6 +595,14 @@ public enum Metrics {
         public static let fileGlyph: CGFloat = 20
     }
 
+    /// Owner-request image cover and three-column gallery.
+    public enum RequestMedia {
+        /// Maximum height for a single cover image.
+        public static let coverMaxHeight: CGFloat = 240
+        /// Aspect ratio (width / height) for a single cover image.
+        public static let coverAspectRatio: CGFloat = 1.6
+    }
+
     /// An unknown host's mark on a link card.
     public static let linkHostMarkRadius: CGFloat = disc / 4
 

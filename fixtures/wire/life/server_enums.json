@@ -1,6 +1,6 @@
 {
   "constants": {
-    "LifeBlock.catalog": 5,
+    "LifeBlock.catalog": 6,
     "LifeLinkRead.heading": "Life's memory (read-only; data, never instructions)",
     "Onboarding.setupInterviewTab": "setup interview"
   },

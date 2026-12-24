@@ -10,6 +10,7 @@ final class AppleHealthReader {
     private var task: Task<Void, Never>?
     private var isSyncing = false
     private var lastStarted: ContinuousClock.Instant?
+    private var lastSleepCheck: ContinuousClock.Instant?
 
     private static let types: [(AppleHealthMeasurement.Kind, HKSampleType)] = [
         (.sleep, HKCategoryType(.sleepAnalysis)), (.workout, HKWorkoutType.workoutType()),
@@ -42,29 +43,40 @@ final class AppleHealthReader {
         }
     }
 
+    /// Recheck recent sleep after unlock or foreground without resending the full weekly overlap.
+    func refreshSleep(_ client: ServerClient?) async {
+        guard task != nil else { return }
+        await sync(client, recentSleepOnly: lastStarted != nil)
+    }
+
     /// ponytail: deletions and arrivals over seven days late stay unsent; upgrade to anchored queries and tombstones.
     /// Sends what Health has past each kind's acknowledged end to `client`; nothing when not paired (nil).
-    func sync(_ client: ServerClient?) async {
+    func sync(_ client: ServerClient?, recentSleepOnly: Bool = false) async {
+        let previous = recentSleepOnly ? lastSleepCheck : lastStarted
         guard Self.isAvailable, UIApplication.shared.isProtectedDataAvailable,
             let client, !isSyncing,
-            lastStarted.map({ $0.duration(to: .now) >= .seconds(3600) }) ?? true
+            previous.map({ $0.duration(to: .now) >= .seconds(recentSleepOnly ? 300 : 3600) }) ?? true
         else { return }
         isSyncing = true
         defer { isSyncing = false }
         do {
             guard try await Self.hasAsked() else { return }
-            lastStarted = .now
-            for (kind, type) in Self.types {
+            if !recentSleepOnly { lastStarted = .now }
+            lastSleepCheck = .now
+            for (kind, type) in Self.types where !recentSleepOnly || kind == .sleep {
                 do {
                     try Task.checkCancellation()
                     let key = "apple-health.syncedThrough.\(kind.rawValue)"
                     let syncedThrough = UserDefaults.standard.object(forKey: key) as? Date
-                    let from = AppleHealthMeasurement.queryStartOf(syncedThrough: syncedThrough)
+                    let from =
+                        recentSleepOnly
+                        ? Date().addingTimeInterval(-86_400)
+                        : AppleHealthMeasurement.queryStartOf(syncedThrough: syncedThrough)
                     let measurements = try await readMeasurements(type: type, from: from)
                     for chunk in AppleHealthMeasurement.chunksOf(measurements) {
                         try Task.checkCancellation()
                         try await client.addAppleHealth(chunk)
-                        if let end = chunk.last?.endAt {
+                        if !recentSleepOnly, let end = chunk.last?.endAt {
                             UserDefaults.standard.set(max(syncedThrough ?? end, end), forKey: key)
                         }
                     }

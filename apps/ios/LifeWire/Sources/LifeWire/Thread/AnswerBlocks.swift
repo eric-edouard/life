@@ -1,12 +1,43 @@
 import Foundation
 
-// Mirror of `apps/server/src/wire/answer-blocks.ts` (catalog 5), the source of truth: change that file first, then this.
+// Mirror of `apps/server/src/wire/answer-blocks.ts` (catalog 6), the source of truth: change that file first, then this.
 
 /// One of Life's components in an answer: a fenced block, ```` ```life:<kind> ````, around its JSON
 /// (`wire/answer-blocks.ts`, the one catalog). The server requests every block before the phone sees it; this reads the
 /// shapes it draws and drops any other: an unknown kind, a kind newer than `catalog`, bad JSON. Nothing in a block acts
 /// but Life's own items.
 public enum LifeBlock: Equatable, Sendable {
+    /// One quick contact to call: person (circle) or organization (rounded square) avatar, name, bold phone number,
+    /// optional Life ref, and a safe `tel:` URL built strictly from the number (never a raw URL from the wire).
+    public struct Contact: Equatable, Sendable, Identifiable {
+        public var id: String { "\(name)|\(number)|\(ref ?? "")" }
+        public let name: String
+        public let number: String
+        public let kind: Party.Kind
+        public let ref: String?
+
+        public init(name: String, number: String, kind: Party.Kind = .person, ref: String? = nil) {
+            self.name = name
+            self.number = number
+            self.kind = kind
+            self.ref = ref
+        }
+
+        /// Dialable `tel:` URL built strictly from ASCII digits and an optional leading `+` (7–15 digits).
+        public var dialURL: URL? { Self.dialURL(for: number) }
+
+        /// Profile URL (`life:<ref>`) when this contact is linked to a resolved person or organization in Life.
+        public var profileURL: URL? { ref.flatMap { URL(string: "life:\($0)") } }
+
+        public static func dialURL(for number: String) -> URL? {
+            let trimmed = number.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.wholeMatch(of: /\+?[0-9\s().-]+/) != nil else { return nil }
+            let hasPlus = trimmed.hasPrefix("+")
+            let digits = trimmed.filter(\.isASCII).filter(\.isNumber)
+            guard digits.count >= 7, digits.count <= 15 else { return nil }
+            return URL(string: "tel:\(hasPlus ? "+" : "")\(digits)")
+        }
+    }
     public struct Phrase: Equatable, Sendable, Identifiable {
         public var id: String { text }
         public let lang, mine, text: String
@@ -148,6 +179,7 @@ public enum LifeBlock: Equatable, Sendable {
             )
         }
     }
+    case contact([Contact])
     case items([String])
     case phrase(Phrase)
     case pictures([String])
@@ -159,7 +191,7 @@ public enum LifeBlock: Equatable, Sendable {
     case whichPerson([Party])
 
     /// The version of Life's blocks this phone draws, sent with every ask.
-    public static let catalog = 5
+    public static let catalog = 6
 
     public init?(kind: String, json: Data) {
         guard let body = try? JSONSerialization.jsonObject(with: json, options: .fragmentsAllowed) else { return nil }
@@ -171,6 +203,9 @@ public enum LifeBlock: Equatable, Sendable {
             (strings(value) ?? []).map { $0.hasPrefix("life:") ? String($0.dropFirst(5)) : $0 }
         }
         switch kind {
+        case "contact":
+            guard let contacts = Self.contacts(o) else { return nil }
+            self = .contact(contacts)
         case "items": self = .items(refs(body))
         case "pictures": self = .pictures(strings(body) ?? [])
         case "settings":
@@ -212,6 +247,47 @@ public enum LifeBlock: Equatable, Sendable {
         }
         if case .items(let refs) = self, refs.isEmpty { return nil }
         if case .pictures(let refs) = self, refs.isEmpty { return nil }
+    }
+
+    /// A `contact` body's contacts (1 to 8): accepts either `{contacts: [...]}` or a single `{name, number, ...}`.
+    private static func contacts(_ body: [String: Any]) -> [Contact]? {
+        let items: [[String: Any]]
+        if let list = body["contacts"] as? [[String: Any]] {
+            items = list
+        } else if body["contacts"] == nil, body["name"] != nil || body["number"] != nil {
+            items = [body]
+        } else {
+            return nil
+        }
+        guard !items.isEmpty, items.count <= 8 else { return nil }
+        let parsed = items.compactMap { item -> Contact? in
+            guard
+                let rawName = (item["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                !rawName.isEmpty, rawName.count <= 120,
+                let rawNumber = (item["number"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                !rawNumber.isEmpty, rawNumber.count <= 40,
+                Contact.dialURL(for: rawNumber) != nil
+            else { return nil }
+            let rawRef = (item["ref"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let bareRef: String? = rawRef.flatMap { r in
+                guard !r.isEmpty else { return nil }
+                return r.hasPrefix("life:") ? String(r.dropFirst(5)) : r
+            }
+            let kind: Party.Kind
+            if let rawKind = item["kind"] as? String {
+                switch rawKind {
+                case "person": kind = .person
+                case "organization": kind = .organization
+                default: return nil
+                }
+            } else if bareRef?.hasPrefix("organization:") == true {
+                kind = .organization
+            } else {
+                kind = .person
+            }
+            return Contact(name: rawName, number: rawNumber, kind: kind, ref: bareRef)
+        }
+        return parsed.count == items.count ? parsed : nil
     }
 
     /// A `question` body's questions; nil when it asks none (it only settles older ones) or one does not read whole.

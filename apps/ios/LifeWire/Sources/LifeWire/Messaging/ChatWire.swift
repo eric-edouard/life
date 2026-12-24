@@ -444,11 +444,15 @@ public struct Sticker: Decodable, Sendable, Equatable {
     public let token: String
 }
 
-/// A call line in a chat: how long (nil while unknown), video or voice, missed.
+/// A call in a chat: how long in seconds (nil while unknown), video or voice, missed/unanswered.
 public struct ChatCall: Decodable, Sendable, Equatable {
     public let seconds: Int?
     public let video: Bool
     public let missed: Bool
+
+    public init(seconds: Int?, video: Bool, missed: Bool) {
+        (self.seconds, self.video, self.missed) = (seconds, video, missed)
+    }
 }
 
 /// One emoji on a message (glossary "chat reaction"): how many put it, whether he did, and who ("You" for him).

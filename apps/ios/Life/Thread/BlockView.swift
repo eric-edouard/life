@@ -11,6 +11,7 @@ struct BlockView: View {
 
     var body: some View {
         switch block {
+        case .contact(let contacts): ContactAnswer(contacts: contacts)
         case .items(let refs): CardList(rows: CardRow.itemsRows(of: refs, ask: cards.ask))
         case .pictures(let refs): PicturesBlock(refs: refs)
         case .phrase(let phrase):

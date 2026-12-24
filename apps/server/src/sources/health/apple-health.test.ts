@@ -40,7 +40,7 @@ test("sleep unions overlapping devices, keeps stages and awake time, and separat
     [
       "2024-02-01T20:00:00.000Z",
       "2024-02-02T03:05:00.000Z",
-      "slept 7 h 5 min (deep 1 h, REM 30 min, core 6 h 5 min), awake 25 min",
+      "slept 6 h 40 min (deep 1 h, REM 30 min, core 5 h 40 min), awake 25 min",
     ],
     ["2024-02-02T05:00:00.000Z", "2024-02-02T05:25:00.000Z", "slept 25 min"],
   ]);
@@ -217,4 +217,21 @@ test("syncAppleHealth avoids creating an empty copy before the first page succee
     }
     rmSync(dir, { force: true, recursive: true });
   }
+});
+
+test("overlapping awake samples exclude only shared sleeping minutes", () => {
+  const hour = sleep("night", "2024-02-01T23:30:00Z", "2024-02-02T00:30:00Z");
+  const awake = sleep(
+    "wake",
+    "2024-02-01T23:55:00Z",
+    "2024-02-02T00:05:00Z",
+    "awake"
+  );
+  const other = { ...awake, id: "other" };
+  expect(nightsOf([hour, awake, other])[0]?.text).toBe(
+    "slept 50 min, awake 10 min"
+  );
+  expect(nightsOf([hour, { ...hour, id: "awake", stage: "awake" }])).toEqual(
+    []
+  );
 });

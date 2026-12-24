@@ -291,19 +291,33 @@ test("calls: a chat whose newest event ends a call still pages and lists, the dr
 
 test("calls: LINE's missed call is missed; Telegram's notices read through its chat-only call reader", () => {
   const line = setUp();
-  line.notice("Missed voice call");
+  line.notice("Missed voice call", T0);
+  line.notice("Voice call (0s)", T0 + 1000);
   line.copy();
-  expect(line.reads.page(ROOM, {}, 1)[0]?.call).toEqual({
-    missed: true,
-    seconds: 0,
-    video: false,
-  });
+  expect(line.reads.page(ROOM, {}, 5).map((m) => m.call)).toEqual([
+    { missed: false, seconds: 0, video: false },
+    { missed: true, seconds: 0, video: false },
+  ]);
   const telegram = setUp("telegram");
-  telegram.notice("Video call ended (2 minutes and 5 seconds)");
+  telegram.notice("Call missed", T0);
+  telegram.notice("Call ended", T0 + 1000);
+  telegram.notice("Video call ended (2 minutes and 5 seconds)", T0 + 2000);
   telegram.copy();
-  expect(telegram.reads.page(ROOM, {}, 1)[0]).toMatchObject({
-    call: { missed: false, seconds: 125, video: true },
-    kind: "call",
+  expect(telegram.reads.page(ROOM, {}, 5).map((m) => [m.kind, m.call])).toEqual(
+    [
+      ["call", { missed: false, seconds: 125, video: true }],
+      ["call", { missed: false, seconds: 0, video: false }],
+      ["call", { missed: true, seconds: 0, video: false }],
+    ]
+  );
+  // Meta start without an end keeps duration unknown (null) rather than missed.
+  const meta = setUp("instagram");
+  meta.notice("Ana started an audio call", T0);
+  meta.copy();
+  expect(meta.reads.page(ROOM, {}, 1)[0]?.call).toEqual({
+    missed: false,
+    seconds: null,
+    video: false,
   });
 });
 

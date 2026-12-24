@@ -30,6 +30,7 @@ export interface MapEntry {
 /** What a bridge's notice says of a call: it started (its end comes later), it ended, or the whole call. */
 export interface CallNotice {
   ends?: true;
+  missed?: true;
   seconds?: number;
   video: boolean;
 }
@@ -66,7 +67,7 @@ function metaCallOf(text: string): CallNotice | undefined {
   if (g.ended) {
     return { ends: true, video };
   }
-  return g.missed ? { seconds: 0, video } : { video };
+  return g.missed ? { missed: true, seconds: 0, video } : { video };
 }
 
 const UNAVAILABLE_KINDS = new Map<string, UnavailableContent["kind"]>([
@@ -151,11 +152,12 @@ export function instagramTitleOf(link: string): string | undefined {
 function lineCallOf(text: string): CallNotice | undefined {
   const g = LINE_CALL.exec(text)?.groups;
   if (!g || (!g.missed && g.s === undefined)) {
-    return;
+    return undefined;
   }
-  const seconds = g.missed
-    ? 0
-    : Number(g.h ?? 0) * 3600 + Number(g.m ?? 0) * 60 + Number(g.s);
+  if (g.missed) {
+    return { missed: true, seconds: 0, video: VIDEO.test(g.kind ?? "") };
+  }
+  const seconds = Number(g.h ?? 0) * 3600 + Number(g.m ?? 0) * 60 + Number(g.s);
   return { seconds, video: VIDEO.test(g.kind ?? "") };
 }
 
@@ -173,7 +175,11 @@ export function telegramCallOf(text: string): CallNotice | undefined {
           sum + Number(n) * (TELEGRAM_UNITS[unit ?? ""] ?? 0),
         0
       );
-  return { seconds, video: g.video === "Video call" };
+  return {
+    ...(isUnanswered ? { missed: true as const } : {}),
+    seconds,
+    video: g.video === "Video call",
+  };
 }
 
 /** The one other person of a 1:1 chat: its one handle; none in a group. */

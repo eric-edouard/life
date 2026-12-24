@@ -410,6 +410,20 @@ struct CatalogView: View {
                             id: 0, question: trainQuestion, state: .settled(how: "You bought the ticket"))
                     ]))
             },
+            Sample("ContactBlock", model: .contact) {
+                ContactAnswer(contacts: [
+                    LifeBlock.Contact(
+                        name: "Café Lune",
+                        number: "+33 1 42 68 50 00",
+                        kind: .organization
+                    ),
+                    LifeBlock.Contact(
+                        name: "Claire Moreau",
+                        number: "+33 6 12 34 56 78",
+                        kind: .person
+                    ),
+                ])
+            },
             Sample("PhraseBlock", route: ("asks", 7), model: .phrase) {
                 PhraseBlock(text: "Où est la gare ?", mine: "Where is the station?", lang: "fr")
             },

@@ -519,7 +519,11 @@ struct RootView: View {
                     },
                     openPhotos: { card, items, initialIndex, zoomFrom in
                         let fileItems = items.map { item in
-                            FileItem(name: item.name, source: .card(card, index: item.index))
+                            FileItem(
+                                name: item.name,
+                                source: .card(card, index: item.index),
+                                preview: Thumbnails.image("\(card)/\(item.index)")
+                            )
                         }
                         door.open(
                             .file(FilePresentation(items: fileItems, initialIndex: initialIndex)),

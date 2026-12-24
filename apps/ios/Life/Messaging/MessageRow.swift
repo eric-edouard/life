@@ -98,7 +98,8 @@ struct MessageRow: View {
     private var isMine: Bool { message.fromMe }
     /// A group's others: the face's gutter on every bubble, the face on a run's first.
     private var hasGutter: Bool { isGroup && !isMine && !isLine }
-    private var isLine: Bool { message.kind == .call || message.kind == .system }
+    private var isLine: Bool { message.kind == .system }
+    private var isCall: Bool { message.kind == .call }
     /// The first message through another network of a merged chat: its mark stands over it, and no bubble joins across.
     private var changesNetwork: Bool { chat.networks.count > 1 && page.isNetworkChange(at: item.index) }
     private var opensRun: Bool { item.place.opensRun || changesNetwork }
@@ -114,7 +115,8 @@ struct MessageRow: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             content
             MessageCaption(
-                status: isNewest && isMine && !isLine ? page.delivery(of: message).flatMap(MessageCaption.status) : nil,
+                status: isNewest && isMine && !isLine && !isCall
+                    ? page.delivery(of: message).flatMap(MessageCaption.status) : nil,
                 openVersions: isEdited ? { door.open(.messageVersions(message.id)) } : nil, isMine: isMine
             )
             .padding(.leading, hasGutter ? Metrics.Chat.headFace + Metrics.Spacing.s : Metrics.Spacing.zero)
@@ -200,9 +202,9 @@ struct MessageRow: View {
 
     @ViewBuilder private var kind: some View {
         if let call = message.call {
-            CallLine(
-                text: call.line(at: message.at, calendar: .autoupdatingCurrent), isMissed: call.missed,
-                isHighlighted: isHighlighted)
+            CallCard(
+                call: call, at: message.at, look: look, isMine: isMine, isFirstOfRun: opensRun,
+                isLastOfRun: closesRun, isHighlighted: isHighlighted)
         } else if message.kind == .system {
             CallLine(text: message.text, isHighlighted: isHighlighted)
         } else if let unavailable = message.unavailable {
@@ -496,7 +498,7 @@ struct MessageRow: View {
 
     /// The reaction bar over it, where its chat takes reactions now and it is a message one reacts to.
     @ViewBuilder private var bar: some View {
-        if canAct, item.look.body == .bubble, !isLine,
+        if canAct, item.look.body == .bubble, !isLine, !isCall,
             let quick = chat.takes(in: message.chat)?.reaction.quick(mostUsed: mostUsed, mine: mine)
         {
             ReactionBar(
@@ -527,7 +529,7 @@ struct MessageRow: View {
     private var isTranslated: Bool { message.translation != nil }
 
     private var canReply: Bool {
-        chat.takes(in: message.chat)?.reply == true && canAct && !isLine && message.deleted == nil
+        chat.takes(in: message.chat)?.reply == true && canAct && !isLine && !isCall && message.deleted == nil
     }
 
     /// Whether an act going to its chat may go now (`canSend`: paired to send, Life in reach, the network `ok`).
