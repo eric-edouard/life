@@ -152,8 +152,12 @@ struct HiddenInLifeWireTests {
         // Fallback `.including(target)` matches even when settings refresh failed after hide.
         let stale = SettingsView.HiddenInLife()
         let fallback = stale.including(.matter(id: "matter_linked", name: "Linked"))
-        #expect(!stale.hidesNotification(route: draftRoute, userInfo: draftPushInfo, cardsByPushId: ["push_linked": linkedCard]))
-        #expect(fallback.hidesNotification(route: draftRoute, userInfo: draftPushInfo, cardsByPushId: ["push_linked": linkedCard]))
+        #expect(
+            !stale.hidesNotification(
+                route: draftRoute, userInfo: draftPushInfo, cardsByPushId: ["push_linked": linkedCard]))
+        #expect(
+            fallback.hidesNotification(
+                route: draftRoute, userInfo: draftPushInfo, cardsByPushId: ["push_linked": linkedCard]))
 
         // Thread notification linked via handed matter or cited ref matches `affectedMatters`.
         let threadInfo: [AnyHashable: Any] = ["kind": "thread.answered", ThreadNotification.entryIdKey: 42]
