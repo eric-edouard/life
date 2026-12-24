@@ -235,18 +235,42 @@ export async function resumedRecordOf(
   }
 ): Promise<string | null> {
   const prevTurns = lastTurns(agentService.db, s.id).filter((t) => t.id < turn);
-  const { cards, hidden, marks } = readPacketRecords(agentService.db, s, {
-    turn,
-  });
+  const { cards, earlier, hidden, marks, pending } = readPacketRecords(
+    agentService.db,
+    s,
+    {
+      turn,
+      resuming: true,
+    }
+  );
   const chat = await chatContextLinesOf(agentService.db, s, cards, power);
+  // A resumed provider may have compacted away a pending decision or the result of an earlier act.
+  const decisions = [
+    ...(pending.length
+      ? [
+          asDataOf(
+            "pending_cards",
+            JSON.stringify(
+              pending.map(({ id, at, question }) => ({
+                id,
+                asked: at,
+                question,
+              }))
+            )
+          ),
+        ]
+      : []),
+    ...earlier,
+  ];
   if (isOwn) {
-    const lines = [...hidden, ...chat, ...marks];
+    const lines = [...hidden, ...decisions, ...chat, ...marks];
     return lines.length > 0 ? lines.join("\n") : null;
   }
   return [
     await readMatterRecord(agentService, s, turn, cards),
     ...(prevTurns.length > 0 ? [] : [firstTurnOf(s).trim()]),
     ...hidden,
+    ...decisions,
     ...chat,
     ...marks,
   ].join("\n");
@@ -293,7 +317,8 @@ export function visibleCardsOf(all: SubmittedRequestForOwner[]) {
 const earlierCardsOf = (
   db: AgentService["db"],
   s: AssignmentRow,
-  all: SubmittedRequestForOwner[]
+  all: SubmittedRequestForOwner[],
+  limit: number
 ): string[] => {
   const matterNow = readMergedInto();
   const owners = requestAssignmentsOf(db, all);
@@ -316,7 +341,7 @@ const earlierCardsOf = (
       );
     })
     .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at))
-    .slice(0, 5)
+    .slice(0, limit)
     .map((d) =>
       JSON.stringify({
         asked: d.at,
@@ -343,7 +368,7 @@ export const hiddenSourcesLinesOf = (): string[] => {
 export const readPacketRecords = (
   db: AgentService["db"],
   s: AssignmentRow,
-  { turn }: { turn?: number } = {}
+  { turn, resuming }: { turn?: number; resuming?: boolean } = {}
 ): {
   cards: SubmittedRequestForOwner[];
   earlier: string[];
@@ -354,7 +379,7 @@ export const readPacketRecords = (
   const cards = visibleCardsOf(agentQuestionsNow());
   return {
     cards,
-    earlier: earlierCardsOf(db, s, cards),
+    earlier: earlierCardsOf(db, s, cards, resuming ? 1 : 5),
     hidden: hiddenSourcesLinesOf(),
     marks: marksLinesOf(db, s, turn, cards),
     pending: pendingOwnerRequestsOf(db, s, cards),

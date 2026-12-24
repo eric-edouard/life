@@ -284,6 +284,8 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   again (`endTurnsCutByRestart`). An agent ends with its last open assignment.
 - An agent is known by its pairing or its turn's revocable key (`trn_`), never by what it says. Nothing branches on an agent's name.
 
+The local phone overview includes active reminder checks and T3 subtasks. The agent service replaces a private disposable `active-helpers.json` snapshot for the connector, cleared at startup. Only show pending or running helpers while their parent turn is open. Their negative display ids never authorize a turn. Keep prompts, results and progress out of the snapshot and keep Live Activities worker-only.
+
 ## Matters' workers and wakes (#2443, the owner's yes of 6 Dec 2026)
 
 - Registered agents are runtime profiles (runtime, model, permissions, brief): no project, no role but the

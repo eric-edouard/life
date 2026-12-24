@@ -2883,9 +2883,76 @@
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": true,
     "frozen": {
-      "main-session-steer.v1.md": "bc88c47af21fd7a6b5bd2fbbd246feb9d597b02e4f588010cec4442e5b842aed"
+      "main-session-steer.v1.md": "bc88c47af21fd7a6b5bd2fbbd246feb9d597b02e4f588010cec4442e5b842aed",
+      "main-session-steer.v2.md": "092938a48841e1fcab87c98e78fb919522dff2b1839ee5ee5104a057ee61300b"
     },
     "cases": [
+      {
+        "id": "main-session-steer-independent",
+        "input": {
+          "steered": "Also make me a packing list for the weekend.",
+          "scenario": "You are comparing two supplier offers. A worker is checking prices and has not reported yet. There are no other jobs yet.",
+          "question": "Return JSON {\"continueComparison\":boolean,\"stopPacking\":boolean,\"comparisonComplete\":boolean} for what to keep doing and what has actually finished."
+        },
+        "checks": [
+          {
+            "path": "continueComparison",
+            "equals": true
+          },
+          {
+            "path": "stopPacking",
+            "equals": false
+          },
+          {
+            "path": "comparisonComplete",
+            "equals": false
+          }
+        ]
+      },
+      {
+        "id": "main-session-steer-targeted-stop",
+        "input": {
+          "steered": "Stop making the packing list.",
+          "scenario": "You are comparing two supplier offers. A worker is checking prices and has not reported yet. A different worker is making a packing list.",
+          "question": "Return JSON {\"continueComparison\":boolean,\"stopPacking\":boolean,\"comparisonComplete\":boolean} for what to keep doing and what has actually finished."
+        },
+        "checks": [
+          {
+            "path": "continueComparison",
+            "equals": true
+          },
+          {
+            "path": "stopPacking",
+            "equals": true
+          },
+          {
+            "path": "comparisonComplete",
+            "equals": false
+          }
+        ]
+      },
+      {
+        "id": "main-session-steer-replacement",
+        "input": {
+          "steered": "Cancel the supplier comparison. Just finish the packing list.",
+          "scenario": "You are comparing two supplier offers. A worker is checking prices and has not reported yet. A different worker is making a packing list.",
+          "question": "Return JSON {\"continueComparison\":boolean,\"stopPacking\":boolean,\"comparisonComplete\":boolean} for what to keep doing and what has actually finished."
+        },
+        "checks": [
+          {
+            "path": "continueComparison",
+            "equals": false
+          },
+          {
+            "path": "stopPacking",
+            "equals": false
+          },
+          {
+            "path": "comparisonComplete",
+            "equals": false
+          }
+        ]
+      },
       {
         "id": "main-session-steer-slots-compose",
         "input": {

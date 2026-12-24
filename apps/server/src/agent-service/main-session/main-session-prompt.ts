@@ -511,7 +511,7 @@ export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
 export const steeredOf = (db: AgentService["db"], ask: Ask, entry: number) => {
   const { text, told } = messageOf(db, ask, entry);
   return {
-    text: `${briefText("main-session-steer.v2")}\nEntry: ${entry}\n${text}`,
+    text: `${briefText("main-session-steer.v3")}\nEntry: ${entry}\n${text}`,
     told,
   };
 };

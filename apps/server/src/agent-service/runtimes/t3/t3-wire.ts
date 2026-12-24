@@ -157,6 +157,8 @@ export const T3ProviderThread = z.object({
 
 /** A task a thread delegated (`OrchestrationV2Subagent`): its child thread, the run that made it, how it stands, what runs it. */
 export const T3Subagent = z.object({
+  id: z.string().optional(),
+  startedAt: z.iso.datetime({ offset: true }).nullish().catch(null),
   childThreadId: z.string().nullable(),
   /** Whether T3 still owes the parent its result: `pending` or `claimed` until a run of the parent took it. */
   completionDelivery: z.object({ state: z.string() }).nullish(),
