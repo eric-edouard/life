@@ -1,10 +1,18 @@
 package com.ericedouard.life.connector
 
+import com.ericedouard.life.answers.Draft
+import com.ericedouard.life.answers.DraftReader
+import com.ericedouard.life.answers.InstantReader
+import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.WireInstant
+import com.ericedouard.life.answers.wireJson
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /** What a chat's page shows: one chat, or one person's 1:1 chats read as one. Exactly one of the two refs. */
@@ -37,16 +45,90 @@ suspend fun LifeAPI.readMessageVersions(message: String): List<MessageVersion> {
  * Life has of it is here. */
 data class ChatPageRead(
     val chat: PageChat, val messages: List<ChatMessage>, val earlier: String?, val later: String?, val isStart: Boolean, val readThrough: ReadThrough,
+    val drafts: List<ChatPageDraft> = emptyList(),
 )
 
-/** One message or more this app cannot read are left out alone. */
+/** One message or draft this app cannot read is left out alone. */
 @Serializable private data class WireChatPage(
     val chat: PageChat, val messages: List<JsonElement>, val earlier: String? = null, val later: String? = null,
-    val isStart: Boolean = false, val readThrough: ReadThrough = ReadThrough(),
+    val isStart: Boolean = false, val readThrough: ReadThrough = ReadThrough(), val drafts: List<JsonElement> = emptyList(),
 ) {
     fun read() = ChatPageRead(
-        chat, messages.mapNotNull { runCatching { LifeAPI.json.decodeFromJsonElement<ChatMessage>(it) }.getOrNull() }, earlier, later, isStart, readThrough,
+        chat,
+        messages.mapNotNull { runCatching { LifeAPI.json.decodeFromJsonElement<ChatMessage>(it) }.getOrNull() },
+        earlier,
+        later,
+        isStart,
+        readThrough,
+        drafts.mapNotNull { runCatching { ChatPageDraft.decode(it) }.getOrNull() },
     )
+}
+
+/** One open draft card shown inside a chat page (`drafts[]`, `ChatWire.swift` `ChatPage.DraftCard`). */
+data class ChatPageDraft(
+    val requestForOwner: String,
+    val cardVersion: String,
+    val at: WireInstant? = null,
+    val title: String? = null,
+    val question: String? = null,
+    val context: String? = null,
+    val deadline: WireInstant? = null,
+    /** Stored draft; null when this build cannot read its shape. */
+    val draft: Draft? = null,
+    val matter: String? = null,
+    val multiSelect: Boolean = false,
+    val notSent: String? = null,
+    val options: List<RequestForOwner.Option> = emptyList(),
+    val remainderOf: String? = null,
+    val typed: Boolean = false,
+    val handEditedAt: String? = null,
+    val bubblesByOwner: List<Int> = emptyList(),
+    val laterUntil: WireInstant? = null,
+    val askAgainAt: WireInstant? = null,
+    val wroteSince: RequestForOwner.WroteSince? = null,
+    val edits: List<String> = emptyList(),
+    val revision: RequestForOwner.Revision? = null,
+    val isRevisable: Boolean = false,
+    val isRecipientGuessed: Boolean = false,
+    val isPayment: Boolean = false,
+) {
+    /** Whether the owner can ask Life to redo this draft (`revise`): revisable agent draft, not while redoing. */
+    val canRevise: Boolean get() = isRevisable && draft != null && revision?.state != RequestForOwner.Revision.State.REDOING
+
+    companion object {
+        internal fun decode(element: JsonElement): ChatPageDraft {
+            val obj = element as? JsonObject ?: throw IllegalArgumentException("Draft card is not an object")
+            val ref = obj["requestForOwner"]?.jsonPrimitive?.content ?: throw IllegalArgumentException("Missing requestForOwner")
+            val version = obj["cardVersion"]?.jsonPrimitive?.content ?: throw IllegalArgumentException("Missing cardVersion")
+            fun <T> tolerant(read: () -> T?): T? = runCatching(read).getOrNull()
+            return ChatPageDraft(
+                requestForOwner = ref,
+                cardVersion = version,
+                at = obj["at"]?.let { tolerant { wireJson.decodeFromJsonElement(InstantReader, it) } },
+                title = obj["title"]?.let { tolerant { wireJson.decodeFromJsonElement<String>(it) } },
+                question = obj["question"]?.let { tolerant { wireJson.decodeFromJsonElement<String>(it) } },
+                context = obj["context"]?.let { tolerant { wireJson.decodeFromJsonElement<String>(it) } },
+                deadline = obj["deadline"]?.let { tolerant { wireJson.decodeFromJsonElement(InstantReader, it) } },
+                draft = obj["draft"]?.let { tolerant { wireJson.decodeFromJsonElement(DraftReader, it) } },
+                matter = obj["matter"]?.let { tolerant { wireJson.decodeFromJsonElement<String>(it) } },
+                multiSelect = obj["multiSelect"]?.let { tolerant { wireJson.decodeFromJsonElement<Boolean>(it) } } ?: false,
+                notSent = obj["notSent"]?.let { tolerant { wireJson.decodeFromJsonElement<String>(it) } },
+                options = obj["options"]?.let { tolerant { wireJson.decodeFromJsonElement<List<RequestForOwner.Option>>(it) } }.orEmpty(),
+                remainderOf = obj["remainderOf"]?.let { tolerant { wireJson.decodeFromJsonElement<String>(it) } },
+                typed = obj["typed"]?.let { tolerant { wireJson.decodeFromJsonElement<Boolean>(it) } } ?: false,
+                handEditedAt = obj["handEditedAt"]?.let { tolerant { wireJson.decodeFromJsonElement<String>(it) } },
+                bubblesByOwner = obj["bubblesByOwner"]?.let { tolerant { wireJson.decodeFromJsonElement<List<Int>>(it) } }.orEmpty(),
+                laterUntil = obj["laterUntil"]?.let { tolerant { wireJson.decodeFromJsonElement(InstantReader, it) } },
+                askAgainAt = obj["askAgainAt"]?.let { tolerant { wireJson.decodeFromJsonElement(InstantReader, it) } },
+                wroteSince = obj["wroteSince"]?.let { tolerant { wireJson.decodeFromJsonElement<RequestForOwner.WroteSince>(it) } },
+                edits = (obj["edits"] as? JsonArray)?.let { tolerant { wireJson.decodeFromJsonElement<List<String>>(it) } }.orEmpty(),
+                revision = obj["revision"]?.let { tolerant { wireJson.decodeFromJsonElement<RequestForOwner.Revision>(it) } },
+                isRevisable = obj["isRevisable"]?.let { tolerant { wireJson.decodeFromJsonElement<Boolean>(it) } } ?: false,
+                isRecipientGuessed = obj["isRecipientGuessed"]?.let { tolerant { wireJson.decodeFromJsonElement<Boolean>(it) } } ?: false,
+                isPayment = obj["isPayment"]?.let { tolerant { wireJson.decodeFromJsonElement<Boolean>(it) } } ?: false,
+            )
+        }
+    }
 }
 
 /** How far a chat was read: `mine` by him, `theirs` of his by the other side, `delivered` to them. A merged page's members carry `mine`. */
@@ -60,6 +142,7 @@ data class ChatPageRead(
     val ref: String? = null, val person: String? = null, val name: String, val isGroup: Boolean = false, val members: Int = 0,
     val merged: List<Member>? = null, val partyKind: String? = null, val picture: ChatPicture? = null, val marks: ChatRow.Marks = ChatRow.Marks(),
     val signals: Receipts? = null, val takes: Receipts? = null, val personNotify: PersonNotify? = null, val open: ChatOpen? = null,
+    val sendVia: List<String>? = null,
 ) {
     @Serializable data class Member(
         val ref: String, val last: ChatRow.Newest, val mine: String? = null, val lastIncoming: ChatRow.Newest? = null,
@@ -89,6 +172,8 @@ fun sourceOf(chat: String): String = chat.removePrefix("chat:").substringBefore(
     val call: Call? = null, val delivery: String? = null, val voice: Voice? = null, val unavailable: Unavailable? = null,
     /** He hid it in Life. */
     val hidden: Boolean = false,
+    /** The card ref that sent this message, when sent through Life. */
+    val sentByCard: String? = null,
 ) {
     val writer: String get() = if (fromMe) "me" else sender?.ref ?: sender?.name.orEmpty()
 
