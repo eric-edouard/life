@@ -7,6 +7,7 @@ import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.connector.MCPClient
 import java.io.File
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.job
@@ -35,6 +36,8 @@ class MessagingNetworksTest {
     @Volatile private var isRefused = false
     @Volatile private var keeps = true
     @Volatile private var reads = true
+    /** Runs as Life gets a pick, before it answers. */
+    @Volatile private var onPick: () -> Unit = {}
 
     @After fun stop() = life.close()
 
@@ -47,6 +50,7 @@ class MessagingNetworksTest {
             if (isPick) {
                 val arguments = params["arguments"]!!.jsonObject
                 sent += arguments
+                onPick()
                 if (keeps) held = arguments["notify"]!!.jsonPrimitive.content
             }
             val text = if (isPick) answer else """{"networkReach":[{"source":"whatsapp","label":"WhatsApp","state":"ready","notify":"$held"}]}""".takeIf { reads }
@@ -69,8 +73,14 @@ class MessagingNetworksTest {
     @Test fun aPickShowsAtOnceAndNamesOnlyItsNetwork() = runBlocking<Unit> {
         val model = model()
         assertEquals(DraftAlerts.On, model.now)
-        model.pick("whatsapp", DraftAlerts.Quiet)
-        assertEquals(DraftAlerts.Quiet, model.now)
+        val release = CountDownLatch(1)
+        onPick = { release.await(5, TimeUnit.SECONDS) }
+        try {
+            model.pick("whatsapp", DraftAlerts.Quiet)
+            assertEquals(DraftAlerts.Quiet, model.now)
+        } finally {
+            release.countDown()
+        }
         settled()
         assertEquals(DraftAlerts.Quiet, model.now)
         assertNull(model.refusal("whatsapp"))
