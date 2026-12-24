@@ -401,7 +401,7 @@ private func everySetupStep() throws -> [(id: String, isSkippable: Bool)] {
 /// The setup steps' shared list as the server defines it (`SETUP_STEPS`), each with its computer step.
 @Test func everySetupStepLandsWhereItIsDone() throws {
     let ids = try everySetupStep().map(\.id)
-    #expect(ids.count == 18)
+    #expect(ids.count == 17)
     let steps = Set(try everyStep())
     for id in ids {
         switch ListedSetupStep.landing(of: id, macStep: nil) {
