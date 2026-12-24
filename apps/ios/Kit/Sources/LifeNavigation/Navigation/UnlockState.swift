@@ -23,7 +23,16 @@ public enum UnlockState: Hashable, Sendable {
         guard hasFaceID else { return .noFaceID }
         guard setting.value.isOn else { return .off }
         guard memory.hasPassword else { return .noPassword(again: memory.again) }
-        return .ready(isUntried: memory.isUntried, isOpen: !host.isLocked)
+        return .ready(isUntried: memory.isUntried, isOpen: host.isLocked == false)
+    }
+
+    public var isReady: Bool {
+        if case .ready = self { true } else { false }
+    }
+
+    /// Ready and the computer not read as open: a tap unlocks now.
+    public var canUnlockNow: Bool {
+        if case .ready(_, isOpen: false) = self { true } else { false }
     }
 
     /// Under the Unlock key.

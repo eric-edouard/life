@@ -12,6 +12,7 @@ import {
   NOT_PUT_BACK,
   type OldUnlockHost,
   readOldUnlockAlert,
+  readUnlock,
   OTHER_RULES_LEFT,
   REMOVE_SCRIPT,
   removeUnlock,
@@ -214,4 +215,14 @@ test("unlock-remove-shell: the script is valid for /bin/sh", async () => {
     stdin: new Blob([REMOVE_SCRIPT]),
   });
   expect(await p.exited).toBe(0);
+});
+
+test("unlock-read-unread: a lock that can't be read is neither locked nor open", async () => {
+  for (const locked of [null, true, false]) {
+    const read = await readUnlock(
+      () => Promise.resolve(locked),
+      () => Promise.resolve(null)
+    );
+    expect(read.isLocked).toBe(locked);
+  }
 });

@@ -31,7 +31,7 @@ public struct UnlockResult: Equatable, Sendable {
         switch answer.outcome {
         case "unlocked": return UnlockResult(.unlocked, clearsLeftTyped: true)
         case "wrong": return UnlockResult(.trouble(.wrong), forgets: true, clearsLeftTyped: isCleared)
-        case "not-cleared": return UnlockResult(.trouble(.leftTyped))
+        case "not-cleared": return UnlockResult(.trouble(.leftTyped), forgets: answer.why == "wrong")
         case "refused": return of(refusal: answer.why, isCleared: isCleared)
         default: return UnlockResult(.trouble(.unsure), clearsLeftTyped: isCleared)
         }

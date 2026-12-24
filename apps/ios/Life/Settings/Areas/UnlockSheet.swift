@@ -1,3 +1,4 @@
+import LifeActions
 import LifeNavigation
 import LifeReadState
 import LifeTransport
@@ -71,13 +72,13 @@ struct UnlockSheet: View {
                 (state.note == "Not tried yet" ? "Not tried yet. " : "")
                     + "Your computer’s password stays on this iPhone, behind Face ID.")
             Button("Change the password") { picked = .change }.buttonStyle(.pill(.quiet))
-            Button("Turn off") { picked = .confirmOff }.buttonStyle(.pill(.quiet))
+            turnOffChoice
             moreInfo
         case .confirmOff:
             UnlockKeyPicture(teeth: UnlockKeyPicture.longest, isKept: true)
             words("Turn off Unlock?", "This iPhone forgets the password. You can type it again any time.")
             HStack(spacing: Metrics.Spacing.s) {
-                Button("Cancel") { picked = .manage }.buttonStyle(.pill(.quiet))
+                Button("Cancel") { picked = nil }.buttonStyle(.pill(.quiet))
                 Button("Turn off", action: turnOff).buttonStyle(.pill(.filled))
             }
             SettingsFailure(text: failure)
@@ -93,13 +94,17 @@ struct UnlockSheet: View {
                 does: "Enter your computer’s password", step: "unlock")
         case .other:
             UnlockSheetLook(state: state, close: close)
+            if state == .noFaceID { turnOffChoice }
         }
     }
 
     private func words(_ title: String, _ lead: String? = nil) -> some View {
         VStack(spacing: Metrics.Spacing.s) {
             Text(title).font(.settingsFigure).foregroundStyle(Palette.fg).accessibilityAddTraits(.isHeader)
-            if let lead { Text(lead).font(.body15).foregroundStyle(Palette.muted) }
+            if let lead {
+                Text(lead).font(.titleLight).foregroundStyle(Palette.muted)
+                    .frame(maxWidth: Metrics.Settings.unlockWords)
+            }
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
@@ -111,8 +116,10 @@ struct UnlockSheet: View {
         words(
             isChange ? "Change the password" : again == nil ? "Give this iPhone the key" : "Type it again",
             isChange ? "The new one replaces the old one here." : lead(again))
-        SignInField(prompt: "Your computer’s password", text: $password, content: .password, isSecret: true)
-        if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag).multilineTextAlignment(.center) }
+        SignInField(
+            prompt: "Your computer’s password", text: $password, content: .password, isSecret: true,
+            font: .onboardingLead, isCentered: true)
+        if let failure { Text(failure).font(.body15).foregroundStyle(Palette.flag).multilineTextAlignment(.center) }
         Button("Save with Face ID", action: save).buttonStyle(.pill(.filled))
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             fact(.phone, "Kept only on this iPhone, behind Face ID.")
@@ -120,6 +127,8 @@ struct UnlockSheet: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         moreInfo
+        // Changing comes from "Unlock is on", which offers it already.
+        if picked != .change { turnOffChoice }
     }
 
     private func lead(_ again: UnlockMemory.Again?) -> String {
@@ -132,8 +141,8 @@ struct UnlockSheet: View {
 
     private func fact(_ mark: Glyph.Mark, _ line: String) -> some View {
         HStack(spacing: Metrics.Spacing.s) {
-            Glyph(mark, size: 16).foregroundStyle(Palette.muted)
-            Text(line).font(.line).foregroundStyle(Palette.fg).fixedSize(horizontal: false, vertical: true)
+            Glyph(mark, size: 20).foregroundStyle(Palette.muted)
+            Text(line).font(.body15).foregroundStyle(Palette.fg).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -144,7 +153,7 @@ struct UnlockSheet: View {
                 isMoreShown.toggle()
             } label: {
                 HStack(spacing: Metrics.Spacing.xs) {
-                    Text("More info").font(.lineStrong)
+                    Text("More info").font(.bodyStrong)
                     Glyph(.fold, size: 14).rotationEffect(.degrees(isMoreShown ? 0 : 180))
                 }
                 .foregroundStyle(Palette.muted)
@@ -154,7 +163,7 @@ struct UnlockSheet: View {
             .buttonStyle(.plain)
             if isMoreShown {
                 Text("One catch: a harmful program already on your computer could see it too.")
-                    .font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                    .font(.body15).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -178,7 +187,7 @@ struct UnlockSheet: View {
                 }
             }
         ) {
-            LaptopPicture(screen: .blank).frame(width: Metrics.Settings.sleepLaptop)
+            LaptopPicture(screen: .desktop).frame(width: Metrics.Settings.finishLaptop)
         }
     }
 
@@ -197,19 +206,28 @@ struct UnlockSheet: View {
         let back = picked
         picked = .saving
         Task {
-            guard await life.unlock.save(typed) else {
-                picked = back
-                return
+            switch await life.unlock.save(typed, turnOn: turnOn) {
+            case .kept: picked = .saved
+            case .cancelled: picked = back
+            case .refused(let why): (failure, picked) = (why, .setup)
+            case .notKept: (failure, picked) = ("This iPhone couldn’t keep it. Try again.", .setup)
             }
-            if let setting = settings.value?.setting(SettingsMap.unlockFromPhone), !setting.value.isOn {
-                if let why = await life.changeSetting(setting, to: .bool(true), confirmed: false).refusal {
-                    failure = why
-                    picked = .setup
-                    return
-                }
-            }
-            picked = .saved
         }
+    }
+
+    /// Why the computer's switch wouldn't go on, nil once it is.
+    private func turnOn() async -> String? {
+        guard let setting = settings.value?.setting(SettingsMap.unlockFromPhone), !setting.value.isOn else {
+            return nil
+        }
+        return await life.changeSetting(setting, to: .bool(true), confirmed: false).refusal
+    }
+
+    private var isOn: Bool { settings.value?.setting(SettingsMap.unlockFromPhone)?.value.isOn == true }
+
+    /// Offered whenever the switch is on, with a password kept here or not.
+    @ViewBuilder private var turnOffChoice: some View {
+        if isOn { Button("Turn off") { picked = .confirmOff }.buttonStyle(.pill(.quiet)) }
     }
 
     private func turnOff() {

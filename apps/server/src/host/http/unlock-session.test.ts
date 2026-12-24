@@ -49,6 +49,17 @@ test("unlock-session-ready: the helper's key, then how its try ended, with one l
   });
 });
 
+test("unlock-session-wrong-and-left: both are passed on", async () => {
+  const { session } = sessionWith(
+    helper(report('"outcome":"not-cleared","why":"wrong","cleared":false'))
+  );
+  await session.start();
+  expect(await session.finish(sealed)).toEqual({
+    outcome: "not-cleared",
+    why: "wrong",
+  });
+});
+
 test("unlock-session-silent: a helper that dies without a word after the sealed bytes is not-cleared", async () => {
   for (const after of [
     "exit 1",

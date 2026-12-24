@@ -68,6 +68,6 @@ extension SettingsAlert {
     /// Its window waits on the computer now, where he left it; behind the lock or not. Nil: none does.
     public func windowWaiting(in view: SettingsView?) -> FinishStage.State? {
         guard case .computerStep(let id) = fix.landing, view?.macStep(id)?.status == .waiting else { return nil }
-        return view?.hostUnlock?.isLocked == true ? .locked : .open
+        return view?.hostUnlock.map { $0.isLocked != false } == true ? .locked : .open
     }
 }

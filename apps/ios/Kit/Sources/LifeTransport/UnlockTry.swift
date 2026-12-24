@@ -1,17 +1,10 @@
 import Foundation
 import LifeWire
+public import MacLink
 
 /// One try at unlocking his computer (plan/2026-12-23-unlock-options.md, "How one unlock goes"): the computer makes a
 /// key, Face ID opens the password, and only bytes sealed to that key go back. Sent once, never again.
 public enum UnlockTry {
-    /// What the Keychain gave after Face ID.
-    public enum Password: Sendable {
-        case read(String)
-        case cancelled
-        /// Kept before and unreadable now: the enrolled face changed.
-        case gone
-    }
-
     public enum End: Sendable, Equatable {
         /// Nil: the password went and no answer came back.
         case answered(UnlockFinishAnswer?)
@@ -25,7 +18,7 @@ public enum UnlockTry {
     /// `password` is asked only once the computer is ready, so no Face ID is asked for nothing; `sending` once the
     /// sealed bytes leave.
     @preconcurrency @MainActor public static func run(
-        api: any LifeAPI, password: () async -> Password, sending: () async -> Void
+        api: any LifeAPI, password: () async -> MacPassword.Kept, sending: () async -> Void
     ) async -> End {
         let start: UnlockStartAnswer
         do { start = try await api.startUnlock() } catch { return .outOfReach }

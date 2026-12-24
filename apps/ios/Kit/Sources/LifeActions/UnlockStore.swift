@@ -1,22 +1,25 @@
 import Foundation
 import LifeNavigation
 import LifeTransport
-import LifeUI
 import LifeWire
 import MacLink
 import Observation
 
 /// Unlocking his computer from this iPhone: what it holds for the computer paired now, the try under way, and how the
 /// last one went. The rules are Kit's (`UnlockResult`, `UnlockMemory`); the password itself is only `MacPassword`'s.
-@Observable
-final class UnlockStore {
-    enum Phase: Equatable {
+@preconcurrency @MainActor @Observable
+public final class UnlockStore {
+    public enum Phase: Equatable, Sendable {
         case idle, looking
         case sending(isSlow: Bool)
         case unlocked
 
         /// Over the round keys.
-        var caption: String? {
+        public var isSending: Bool {
+            if case .sending = self { true } else { false }
+        }
+
+        public var caption: String? {
             switch self {
             case .idle: nil
             case .looking: "Look at your iPhone"
@@ -27,29 +30,55 @@ final class UnlockStore {
         }
     }
 
-    /// Past this a try reads as slow.
-    private static let slow = Duration.seconds(3)
-    private static let memoryPrefix = "unlock.memory."
-
-    private(set) var phase = Phase.idle
-    /// What went wrong, until he takes its one way on or leaves.
-    private(set) var trouble: UnlockTrouble?
-    /// Something only the computer can allow or take away, for the sheet to show.
-    var gate: UnlockResult.Shows?
-    private(set) var memory = UnlockMemory()
-    private(set) var link: String?
-    private let defaults = UserDefaults.standard
-    /// The computer's password, one item shared with "Run once".
-    private let passwords: MacPassword
-
-    init(passwords: MacPassword) {
-        self.passwords = passwords
+    /// What keeping a password came to.
+    public enum Saved: Equatable, Sendable {
+        case kept, cancelled, notKept
+        /// The computer's switch wouldn't go on, and why.
+        case refused(String)
     }
 
-    var hasFaceID: Bool { UnlockKey.hasFaceID }
-    var isBusy: Bool { phase != .idle && phase != .unlocked }
+    /// What only the app can ask of this iPhone: Face ID, the keys of the Unlock this replaced, and a tap back.
+    public struct Device: Sendable {
+        let hasFaceID: @MainActor @Sendable () -> Bool
+        let look: @Sendable (String) async -> Bool
+        let deleteOldKeys: @MainActor @Sendable () -> Void
+        /// True: it opened.
+        let feel: @MainActor @Sendable (Bool) -> Void
 
-    func state(_ view: SettingsView?) -> UnlockState {
+        @preconcurrency public init(
+            hasFaceID: @escaping @MainActor @Sendable () -> Bool, look: @escaping @Sendable (String) async -> Bool,
+            deleteOldKeys: @escaping @MainActor @Sendable () -> Void = { /* none here */  },
+            feel: @escaping @MainActor @Sendable (Bool) -> Void = { _ in /* none here */ }
+        ) {
+            (self.hasFaceID, self.look, self.deleteOldKeys, self.feel) = (hasFaceID, look, deleteOldKeys, feel)
+        }
+    }
+
+    /// Past this a try reads as slow.
+    private static let slow = Duration.seconds(3)
+    /// One `UnlockMemory` per computer's link id.
+    private static let memoryKey = "unlock.memory"
+
+    public private(set) var phase = Phase.idle
+    /// What went wrong, until he takes its one way on or leaves.
+    public private(set) var trouble: UnlockTrouble?
+    /// Something only the computer can allow or take away, for the sheet to show.
+    public var gate: UnlockResult.Shows?
+    public private(set) var memory = UnlockMemory()
+    public private(set) var link: String?
+    private let defaults: UserDefaults
+    /// The computer's password, one item shared with "Run once".
+    private let passwords: MacPassword
+    private let device: Device
+
+    @preconcurrency public init(passwords: MacPassword, device: Device, defaults: UserDefaults = .standard) {
+        (self.passwords, self.device, self.defaults) = (passwords, device, defaults)
+    }
+
+    public var hasFaceID: Bool { device.hasFaceID() }
+    public var isBusy: Bool { phase != .idle && phase != .unlocked }
+
+    public func state(_ view: SettingsView?) -> UnlockState {
         var held = memory
         // "Run once" can have forgotten it.
         if held.hasPassword, let link, !passwords.isKept(for: link) { held.forgot(held.again) }
@@ -58,25 +87,25 @@ final class UnlockStore {
 
     /// The pairing as loaded, and each change of it, never before: a sweep before it is known would delete a good
     /// password. Another computer's, an unpaired one's and the old signing keys all go.
-    func paired(_ link: String?) {
+    public func paired(_ link: String?) {
         passwords.sweep(keeping: link)
-        let kept = defaults.dictionaryRepresentation().keys.compactMap {
-            $0.hasPrefix(Self.memoryPrefix) ? String($0.dropFirst(Self.memoryPrefix.count)) : nil
-        }
-        for stale in UnlockMemory.stale(kept, current: link) {
-            defaults.removeObject(forKey: Self.memoryPrefix + stale)
-        }
-        UnlockKey.deleteOldKeys()
+        // Another computer's, or an unpaired one's, goes with its password.
+        defaults.set(kept.filter { $0.key == link }, forKey: Self.memoryKey)
+        device.deleteOldKeys()
         if self.link != link { (phase, trouble, gate) = (.idle, nil, nil) }
         self.link = link
         memory =
-            link.flatMap { defaults.data(forKey: Self.memoryPrefix + $0) }
-            .flatMap { try? JSONDecoder().decode(UnlockMemory.self, from: $0) } ?? UnlockMemory()
+            link.flatMap { kept[$0] }.flatMap { try? JSONDecoder().decode(UnlockMemory.self, from: $0) }
+            ?? UnlockMemory()
     }
 
     /// The computer refused the password "Run once" sent: it is gone, and Unlock asks for it again.
-    func adminRefused() {
+    public func adminRefused() {
         if memory.hasPassword { keep { $0.forgot(.wrong) } }
+    }
+
+    private var kept: [String: Data] {
+        defaults.dictionary(forKey: Self.memoryKey) as? [String: Data] ?? [:]
     }
 
     private func keep(_ change: (inout UnlockMemory) -> Void) {
@@ -85,44 +114,53 @@ final class UnlockStore {
         change(&memory)
         // Only what Unlock itself forgets: a password "Run once" alone keeps stays.
         if had && !memory.hasPassword { passwords.forget(link) }
-        defaults.set(try? JSONEncoder().encode(memory), forKey: Self.memoryPrefix + link)
+        var all = kept
+        all[link] = try? JSONEncoder().encode(memory)
+        defaults.set(all, forKey: Self.memoryKey)
     }
 
     /// What a read of the computer says: the switch off forgets the password, an open computer ends the red card.
-    func read(_ view: SettingsView?) {
+    public func read(_ view: SettingsView?) {
         guard let view, let host = view.hostUnlock else { return }
         if let setting = view.setting(SettingsMap.unlockFromPhone), !setting.isUnavailable, !setting.value.isOn,
             memory.hasPassword
         {
             keep { $0.forgot(nil) }
         }
-        if !host.isLocked, memory.isLeftTyped { keep { $0.isLeftTyped = false } }
+        // Only a read that says open: one that couldn't tell leaves the red card.
+        guard host.isLocked == false else { return }
+        if memory.isLeftTyped { keep { $0.isLeftTyped = false } }
+        if trouble == .leftTyped { trouble = nil }
     }
 
-    /// Face ID, then the item. False: he cancelled, or it couldn't be kept.
-    func save(_ password: String) async -> Bool {
-        guard let link, await UnlockKey.look("Keep your computer’s password") else { return false }
-        guard self.link == link, passwords.keep(password, for: link) else { return false }
+    /// Face ID, then the computer's switch, then the item: a read that still says off forgets a kept password, so
+    /// nothing is kept until the switch is on. `turnOn` answers why it wouldn't.
+    public func save(_ password: String, turnOn: () async -> String?) async -> Saved {
+        guard let link, await device.look("Keep your computer’s password") else { return .cancelled }
+        if let why = await turnOn() { return .refused(why) }
+        guard self.link == link, passwords.keep(password, for: link) else { return .notKept }
         keep { $0.saved() }
         trouble = nil
-        return true
+        return .kept
     }
 
-    func forget() {
+    /// His "Turn off": the one password this iPhone keeps for this computer goes, whoever kept it.
+    public func forget() {
         keep { $0.forgot(nil) }
+        if let link { passwords.forget(link) }
         trouble = nil
     }
 
     /// What only the key finds before any try.
-    func show(_ found: UnlockTrouble) { trouble = found }
+    public func show(_ found: UnlockTrouble) { trouble = found }
 
-    func dismiss() {
+    public func dismiss() {
         trouble = nil
         if phase == .unlocked { phase = .idle }
     }
 
     /// One try. A card's Unlock answers only on `.unlocked`.
-    func run(api: any LifeAPI, isOutOfReach: Bool, state: UnlockState) async -> HostUnlockOutcome {
+    public func run(api: any LifeAPI, isOutOfReach: Bool, state: UnlockState) async -> HostUnlockOutcome {
         guard case .ready = state, let link, !isBusy else { return .failed(state.summary) }
         if isOutOfReach { return end(.outOfReach) }
         (phase, trouble, gate) = (.looking, nil, nil)
@@ -130,13 +168,7 @@ final class UnlockStore {
         defer { slow?.cancel() }
         let ended = await UnlockTry.run(
             api: api,
-            password: {
-                switch await self.passwords.kept(for: link, reason: "Unlock your computer") {
-                case .read(let password): .read(password)
-                case .cancelled: .cancelled
-                case .gone: .gone
-                }
-            },
+            password: { await self.passwords.kept(for: link, reason: "Unlock your computer") },
             sending: {
                 self.phase = .sending(isSlow: false)
                 slow = Task {
@@ -166,14 +198,14 @@ final class UnlockStore {
         switch result.shows {
         case .unlocked:
             phase = .unlocked
-            Haptics.play(.success)
+            device.feel(true)
             return .unlocked
         case .stillUnlocking:
             phase = .sending(isSlow: true)
             return .failed("Still unlocking…")
         case .trouble(let found):
             trouble = found
-            Haptics.play(.error)
+            device.feel(false)
             return .failed(found.title)
         case .allowTyping, .removeOldUnlock:
             gate = result.shows

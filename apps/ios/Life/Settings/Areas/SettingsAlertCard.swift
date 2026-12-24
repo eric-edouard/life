@@ -1,3 +1,4 @@
+import LifeActions
 import LifeMessaging
 import LifeNavigation
 import LifeReadState
@@ -251,7 +252,11 @@ struct SettingsAlertCard: View {
                 if alert != .leftTyped {
                     door.fix(alert, in: $repairs)
                 } else if case .ready = life.unlock.state(settings.value) {
-                    Task { _ = await life.unlockHostOutcome() }
+                    Task {
+                        _ = await life.unlockHostOutcome()
+                        // Something only the computer can allow or take away: the sheet shows it, from Home too.
+                        if life.unlock.gate != nil { door.open(.computerUnlock) }
+                    }
                 } else {
                     // Trying again needs the key, or something only the computer can allow first.
                     door.open(.computerUnlock)

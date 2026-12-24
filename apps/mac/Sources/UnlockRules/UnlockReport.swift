@@ -19,6 +19,8 @@ public struct UnlockReport: Encodable, Equatable, Sendable {
         case notTyped = "not-typed"
         case fieldChanged = "field-changed"
         case timeLimit = "time-limit"
+        /// With `not-cleared`: macOS also counted a failed try.
+        case wrong
     }
 
     /// How far the try got.

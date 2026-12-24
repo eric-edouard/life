@@ -264,14 +264,15 @@ export async function checkOldUnlock(
 }
 
 /** What Settings reads of this Mac: our rule, locked now, and whether the lock screen may open without a password. */
-export async function readUnlock() {
-  const [right, isLocked] = await Promise.all([
-    readAuthorization(RIGHT),
-    readIsLocked(),
-  ]);
+export async function readUnlock(
+  readLocked = readIsLocked,
+  readRight = readAuthorization
+) {
+  const [right, isLocked] = await Promise.all([readRight(RIGHT), readLocked()]);
   return {
     hasRule: hasOurRuleOf(right),
-    isLocked: isLocked === true,
+    // Null when it can't be read: the phone takes neither locked nor open from that.
+    isLocked,
     isUnsafe: readKept(STATE()).isUnsafe,
   };
 }

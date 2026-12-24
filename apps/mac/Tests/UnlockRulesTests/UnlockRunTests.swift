@@ -59,6 +59,7 @@ private final class FakeLock: LockScreen, @unchecked Sendable {
     func pause(_ seconds: Double) { /* a fake never waits */  }
 }
 
+/// Its lock guards what it holds.
 private final class Said: @unchecked Sendable {
     private let lock = NSLock()
     private var all: [(report: UnlockReport, at: Date)] = []
@@ -67,6 +68,7 @@ private final class Said: @unchecked Sendable {
     var at: Date? { lock.withLock { all.first?.at } }
 }
 
+/// Set by the test on the thread that runs the try.
 private final class Flag: @unchecked Sendable {
     var isSet = false
 }
@@ -182,11 +184,16 @@ private func unlocked(_ lock: FakeLock) throws -> UnlockReport {
 }
 
 @Test func aClearMacOSRefusesSaysThePasswordMayStillBeThere() throws {
-    let lock = FakeLock()
-    lock.opens = false
-    lock.refusesClears = true
-    let report = try unlocked(lock)
-    #expect(report.outcome == .notCleared && report.cleared == false)
+    for isCounted in [false, true] {
+        let lock = FakeLock()
+        lock.opens = false
+        lock.countsFailure = isCounted
+        lock.refusesClears = true
+        let report = try unlocked(lock)
+        #expect(report.outcome == .notCleared && report.cleared == false)
+        // A failed try macOS counted is said too, so the phone forgets the password.
+        #expect(report.why == (isCounted ? .wrong : nil))
+    }
 }
 
 /// The limit as shipped, 30 seconds, against a call that hangs and a field that refuses every clear.

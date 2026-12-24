@@ -249,7 +249,7 @@ final class LifeStore {
         self.setBadge = setBadge
         self.path = path
         let endpoint = tokens.load()?.endpoint
-        unlock = UnlockStore(passwords: macPassword)
+        unlock = UnlockStore(passwords: macPassword, device: .iPhone)
         pairedOrigin = endpoint?.origin
         pairedClientID = endpoint?.clientID
         if let endpoint { unlock.paired(endpoint.computer) }

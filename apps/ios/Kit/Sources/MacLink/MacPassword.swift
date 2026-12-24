@@ -17,13 +17,24 @@ import Security
         case notSent
     }
 
-    /// What a read behind Face ID gave.
-    public enum Kept: Sendable, Equatable {
+    /// What a read behind Face ID gave. It holds his password, so it never writes itself out.
+    public enum Kept: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
         case read(String)
         /// He cancelled, or Face ID failed.
         case cancelled
         /// Kept before and unreadable now, so it is removed: the enrolled face changed.
         case gone
+
+        public var description: String {
+            switch self {
+            case .read: "read(redacted)"
+            case .cancelled: "cancelled"
+            case .gone: "gone"
+            }
+        }
+
+        public var debugDescription: String { description }
+        public var customMirror: Mirror { Mirror(self, children: [:]) }
     }
 
     nonisolated static let service = "life.mac-password"
@@ -31,6 +42,7 @@ import Security
     nonisolated private let items: any SavedLoginItems
     private let hasBiometry: () -> Bool
     private let authenticate: @Sendable (String) async -> Bool
+    private let isLockedOut: @Sendable () -> Bool
     /// Grows at each unpairing or pairing (`sweep`): a password sent before it is never kept after it.
     private var sweeps = 0
 
@@ -39,9 +51,18 @@ import Security
         hasBiometry: @escaping () -> Bool = {
             LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
         },
-        authenticate: @escaping @Sendable (String) async -> Bool = MacPassword.deviceOwner
+        authenticate: @escaping @Sendable (String) async -> Bool = MacPassword.deviceOwner,
+        isLockedOut: @escaping @Sendable () -> Bool = MacPassword.faceIDIsLockedOut
     ) {
-        (self.items, self.hasBiometry, self.authenticate) = (items, hasBiometry, authenticate)
+        (self.items, self.hasBiometry, self.authenticate, self.isLockedOut) =
+            (items, hasBiometry, authenticate, isLockedOut)
+    }
+
+    /// Too many failed looks: Face ID waits for his passcode, and nothing kept behind it is gone.
+    nonisolated public static func faceIDIsLockedOut() -> Bool {
+        var error: NSError?
+        _ = LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+        return error?.code == LAError.biometryLockout.rawValue
     }
 
     /// Face ID, Touch ID or the passcode, on a fresh context.
@@ -85,7 +106,7 @@ import Security
 
     /// The kept password behind Face ID, on a fresh context.
     public func kept(for link: String, reason: String) async -> Kept {
-        await Self.read(items, link: link, reason: reason)
+        await Self.read(items, link: link, reason: reason, isLockedOut: isLockedOut)
     }
 
     public func forget(_ link: String) { _ = items.delete(Self.query(link)) }
@@ -113,16 +134,18 @@ import Security
     }
 
     /// Off the main thread: the read waits on Face ID, on a fresh context each time. One that Face ID re-enrolled left
-    /// unreadable is removed, so he types it again.
-    @concurrent nonisolated private static func read(_ items: any SavedLoginItems, link: String, reason: String) async
-        -> Kept
-    {
+    /// unreadable is removed, so he types it again. iOS says `errSecAuthFailed` for that and for a lockout, which only
+    /// the passcode ends: a locked-out read removes nothing.
+    @concurrent nonisolated private static func read(
+        _ items: any SavedLoginItems, link: String, reason: String, isLockedOut: @Sendable () -> Bool
+    ) async -> Kept {
         let context = LAContext()
         context.localizedReason = reason
         let query = query(link).merging([
             kSecReturnData as String: true, kSecUseAuthenticationContext as String: context,
         ]) { $1 }
         let (status, result) = items.copyMatching(query)
+        if status == errSecAuthFailed, isLockedOut() { return .cancelled }
         if status == errSecItemNotFound || status == errSecAuthFailed { _ = items.delete(Self.query(link)) }
         switch status {
         case errSecSuccess:

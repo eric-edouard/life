@@ -1,3 +1,5 @@
+import LifeActions
+import LifeUI
 import LocalAuthentication
 import MacLink
 
@@ -27,4 +29,10 @@ nonisolated enum UnlockKey {
     }
 
     static func deleteOldKeys() { Keychain.app.delete(oldAccount) }
+}
+
+extension UnlockStore.Device {
+    static let iPhone = UnlockStore.Device(
+        hasFaceID: { UnlockKey.hasFaceID }, look: { await UnlockKey.look($0) },
+        deleteOldKeys: { UnlockKey.deleteOldKeys() }, feel: { Haptics.play($0 ? .success : .error) })
 }

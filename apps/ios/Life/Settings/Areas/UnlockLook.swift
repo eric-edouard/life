@@ -1,3 +1,4 @@
+import LifeActions
 import LifeNavigation
 import LifeReadState
 import LifeUI
@@ -9,22 +10,14 @@ struct UnlockRoundKey: View {
     let state: UnlockState
     var phase = UnlockStore.Phase.idle
     var isDisabled = false
+    /// The key has left the button for the computer's lock.
+    var isKeyAway = false
     let act: () -> Void
 
-    private var isReady: Bool {
-        if case .ready = state { true } else { false }
-    }
-
     /// The cream key: a tap unlocks now.
-    private var isLive: Bool {
-        if case .ready(_, isOpen: false) = state, !isDisabled { true } else { false }
-    }
-
     private var look: RoundKey<AnyView>.Look {
-        switch phase {
-        case .sending: .quiet
-        case .idle, .looking, .unlocked: isLive ? .filled : isReady ? .plain : .quiet
-        }
+        let isLive = state.canUnlockNow && !isDisabled
+        return phase.isSending ? .quiet : isLive ? .filled : state.isReady ? .plain : .quiet
     }
 
     var body: some View {
@@ -36,12 +29,15 @@ struct UnlockRoundKey: View {
         .accessibilityIdentifier(AID.unlockNow)
     }
 
-    @ViewBuilder private var mark: some View {
-        if case .sending = phase {
-            Spinner(size: .small)
-        } else {
-            Glyph(phase == .looking ? .faceID : isReady ? .key : .blankKey)
-        }
+    /// Gone while the key is on its way to the computer's lock.
+    private var mark: some View {
+        let isGone = phase.isSending || (isKeyAway && phase != .unlocked)
+        return Glyph(phase == .looking ? .faceID : state.isReady ? .key : .blankKey)
+            .opacity(isGone ? 0 : 1)
+            .motion(Motion.standard, value: isGone)
+            .anchorPreference(key: UnlockFlightAnchors.self, value: .bounds) {
+                UnlockFlightAnchors.Value(key: $0)
+            }
     }
 }
 
@@ -100,7 +96,7 @@ struct UnlockTroubleBlock: View {
             VStack(spacing: Metrics.Spacing.s) {
                 Text(trouble.title).font(.settingsFigure).foregroundStyle(Palette.fg)
                     .accessibilityAddTraits(.isHeader)
-                Text(trouble.detail).font(.body15).foregroundStyle(Palette.muted)
+                Text(trouble.detail).font(.titleLight).foregroundStyle(Palette.muted)
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
@@ -115,15 +111,38 @@ struct UnlockTroubleBlock: View {
 struct UnlockSheetLook: View {
     let state: UnlockState
     let close: () -> Void
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         SetupStage(
-            title: state == .atComputerOnly ? "Unlock it at the computer" : "Unlock from iPhone",
-            lead: state == .atComputerOnly
-                ? "A Windows computer can’t be unlocked from a phone." : "Life couldn’t read this from your computer.",
-            button: "Done", isMain: false, id: AID.unlockDone, act: close
+            title: title, lead: lead, button: state == .noFaceID ? UnlockTrouble.noFaceID.button : "Done",
+            isMain: state == .noFaceID, id: AID.unlockDone, act: act
         ) {
             LaptopPicture(screen: .locked).frame(width: Metrics.Settings.sleepLaptop)
+        }
+    }
+
+    private var title: String {
+        switch state {
+        case .atComputerOnly: "Unlock it at the computer"
+        case .noFaceID: UnlockTrouble.noFaceID.title
+        default: "Unlock from iPhone"
+        }
+    }
+
+    private var lead: String {
+        switch state {
+        case .atComputerOnly: "A Windows computer can’t be unlocked from a phone."
+        case .noFaceID: UnlockTrouble.noFaceID.detail
+        default: "Life couldn’t read this from your computer."
+        }
+    }
+
+    private func act() {
+        if state == .noFaceID, let url = URL(string: UIApplication.openSettingsURLString) {
+            openURL(url)
+        } else {
+            close()
         }
     }
 }

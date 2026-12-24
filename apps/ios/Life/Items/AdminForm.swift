@@ -71,8 +71,8 @@ struct AdminForm: View {
         // While he types, Run once stays above the keyboard.
         .isEditedDraft(isTyping)
         .onAppear {
-            guard paired == nil else { return }
-            paired = life.pairedLife
+            if paired == nil { paired = life.pairedLife }
+            // Turning Unlock off elsewhere forgets it: the field comes back.
             isKept = life.isMacPasswordKept
         }
         .onChange(of: attempt.isBusy) { isKept = life.isMacPasswordKept }

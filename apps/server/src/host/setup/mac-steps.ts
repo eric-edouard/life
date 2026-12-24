@@ -223,7 +223,7 @@ export async function readMacStepStatuses(
           : "done";
       }
       case "unlock": {
-        // Paused: only what is still on this Mac is offered, for its removal, whatever the switch says.
+        // The step is the old Unlock's removal alone, listed only while something of it is here (below).
         return "needed";
       }
       case "reach": {

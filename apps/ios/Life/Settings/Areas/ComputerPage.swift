@@ -1,3 +1,4 @@
+import LifeActions
 import LifeNavigation
 import LifeReadState
 import LifeTransport
@@ -137,23 +138,38 @@ struct ComputerControls: View {
     let tapUnlock: () -> Void
     var takeWayOn: (UnlockTrouble) -> Void = { _ in /* nothing to take in a picture */ }
     let sleep: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var isStill
+    /// The key has left its button: the keys stay until it is home, so it has somewhere to come back to.
+    @State private var isKeyAway = false
+    @State private var flight = 0.0
+    @State private var teeth = 1.0
+    @State private var refusals = 0
+    @State private var flights = 0
+
+    /// The drawing's times. Reduce Motion takes the movement away, never anything he reads.
+    private static let there = Animation.timingCurve(0.45, 0, 0.25, 1, duration: 0.4)
+    private static let home = Animation.timingCurve(0.4, 0, 0.3, 1, duration: 0.42)
+    /// The keyhole says no before the key comes home.
+    private static let refusal = 0.33
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.xl) {
-            ComputerStill(state: state, isOutOfReach: isOutOfReach)
+            ComputerStill(state: state, isOutOfReach: isOutOfReach, lock: lock, isUnlocking: isUnlocking)
             // The red card and what went wrong stand in the keys' place, reachable or not.
-            if isLeftTyped {
+            if state.power == .awake, let caption = phase.caption {
+                Text(caption).font(.lineStrong).foregroundStyle(phase == .unlocked ? Palette.ok : Palette.muted)
+            }
+            if isLeftTyped && !isKeyAway {
                 SettingsAlertCard(alert: .leftTyped, isOwn: true)
-            } else if let trouble {
+            } else if let trouble, !isKeyAway {
                 UnlockTroubleBlock(trouble: trouble) { takeWayOn(trouble) }
             } else if state.power == .awake {
-                if let caption = phase.caption {
-                    Text(caption).font(.lineStrong).foregroundStyle(phase == .unlocked ? Palette.ok : Palette.muted)
-                }
                 GlassEffectContainer {
                     HStack(alignment: .top, spacing: Metrics.Spacing.xl) {
-                        UnlockRoundKey(state: unlock, phase: phase, isDisabled: isOutOfReach, act: tapUnlock)
-                            .allowsHitTesting(phase == .idle || phase == .unlocked)
+                        UnlockRoundKey(
+                            state: unlock, phase: phase, isDisabled: isOutOfReach, isKeyAway: isKeyAway, act: tapUnlock
+                        )
+                        .allowsHitTesting(phase == .idle || phase == .unlocked)
                         RoundKey(title: "Sleep now", isDisabled: isOutOfReach, action: sleep) { Glyph(.moon) }
                             .accessibilityIdentifier("host.sleepNow")
                     }
@@ -164,6 +180,63 @@ struct ComputerControls: View {
         .motion(Motion.standard, value: state)
         .motion(Motion.standard, value: phase)
         .motion(Motion.standard, value: trouble)
+        .motion(Motion.standard, value: isKeyAway)
+        .overlayPreferenceValue(UnlockFlightAnchors.self) { anchors in
+            GeometryReader { space in
+                if !isStill, let key = anchors.key, let laptop = anchors.laptop {
+                    UnlockFlyingKey(progress: flight, teeth: teeth, key: space[key], laptop: space[laptop])
+                        .opacity(isKeyAway ? 1 : 0)
+                }
+            }
+            .allowsHitTesting(false)
+        }
+        .onChange(of: phase, initial: true) { _, _ in fly() }
+    }
+
+    /// The key follows the try and never leads it: it leaves as the password goes, and comes home only on an answer that
+    /// left the lock shut.
+    private func fly() {
+        switch phase {
+        case .sending:
+            // Behind the red card there is no key to send.
+            guard !isStill, !isKeyAway, !isLeftTyped else { return }
+            flights += 1
+            (isKeyAway, teeth) = (true, 1)
+            withAnimation(Self.there) { flight = 1 }
+        case .idle where isKeyAway && (trouble != nil || isLeftTyped):
+            flights += 1
+            let current = flights
+            let wait = trouble == .wrong ? Self.refusal : 0
+            if trouble == .wrong {
+                refusals += 1
+                withAnimation(.easeOut(duration: 0.26).delay(wait)) { teeth = 0 }
+            }
+            withAnimation(Self.home.delay(wait)) {
+                flight = 0
+            } completion: {
+                if current == flights { isKeyAway = false }
+            }
+        case .idle:
+            flights += 1
+            (isKeyAway, flight) = (false, 0)
+        case .looking, .unlocked: break
+        }
+    }
+
+    private var isUnlocking: Bool {
+        if phase.isSending || phase == .unlocked || isKeyAway || isLeftTyped { return true }
+        return switch trouble {
+        case nil, .faceChanged, .noFaceID: false
+        default: true
+        }
+    }
+
+    private var lock: LockFace {
+        let isOpen = phase == .unlocked || trouble == .alreadyOpen && !isKeyAway
+        return LockFace(
+            isOpen: isOpen, isSlot: phase.isSending, isDimmed: trouble == .outOfReach,
+            isTyped: isLeftTyped && !phase.isSending,
+            refusals: refusals)
     }
 }
 

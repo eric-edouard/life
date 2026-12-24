@@ -1,3 +1,4 @@
+import LifeActions
 import CaptureTypes
 import Incidents
 import LifeNavigation

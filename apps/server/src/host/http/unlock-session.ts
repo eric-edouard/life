@@ -25,6 +25,7 @@ const HELPER_WHYS = [
   "not-typed",
   "field-changed",
   "time-limit",
+  "wrong",
 ] as const;
 
 /** The helper's last line: fixed words only, and the record kept of the try. */
@@ -100,7 +101,8 @@ const DEPS: UnlockDeps = {
 
 /** The helper's stdout, a line at a time; null once it closed. */
 const linesOf = (output: ReadableStream<Uint8Array>) => {
-  const reader = output.pipeThrough(new TextDecoderStream()).getReader();
+  const reader = output.getReader();
+  const decoder = new TextDecoder();
   let rest = "";
   return async (): Promise<string | null> => {
     while (!rest.includes("\n")) {
@@ -108,7 +110,7 @@ const linesOf = (output: ReadableStream<Uint8Array>) => {
       if (done) {
         return null;
       }
-      rest += value;
+      rest += decoder.decode(value, { stream: true });
     }
     const at = rest.indexOf("\n");
     const line = rest.slice(0, at);

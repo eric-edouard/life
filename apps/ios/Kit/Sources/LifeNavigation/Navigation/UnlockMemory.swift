@@ -27,11 +27,6 @@ public struct UnlockMemory: Codable, Equatable, Sendable {
         if result.clearsLeftTyped { isLeftTyped = false }
         if result.shows == .trouble(.leftTyped) { isLeftTyped = true }
         if result.shows == .unlocked { isUntried = false }
-        if result.forgets { forgot(result.shows == .trouble(.wrong) ? .wrong : nil) }
-    }
-
-    /// The kept passwords that are not for the computer paired now: another computer's, or one he unpaired (pure).
-    public static func stale(_ kept: [String], current: String?) -> [String] {
-        kept.filter { $0 != current }
+        if result.forgets { forgot(result.shows == .off ? nil : .wrong) }
     }
 }

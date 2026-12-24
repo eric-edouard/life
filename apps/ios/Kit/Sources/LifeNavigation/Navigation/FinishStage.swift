@@ -86,7 +86,7 @@ public struct FinishStage: Hashable, Sendable {
         // Never sleep's step is granted for good and a paused backup is set: neither says it is on.
         let isDone = status == .done && isOn == true && !isStopped
         let isOpen = status == .waiting
-        let isLocked = view?.hostUnlock?.isLocked == true
+        let isLocked = view?.hostUnlock.map { $0.isLocked != false } == true
         let state: State =
             if isDone {
                 .done

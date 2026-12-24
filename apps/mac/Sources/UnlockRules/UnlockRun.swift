@@ -144,7 +144,10 @@ public final class UnlockRun<Lock: LockScreen>: @unchecked Sendable {
         // Only his own open session is a success: another user, or a list that can't be read, is not.
         let isOpen = lock.screen() == .open
         let isCleared = isOpen || clear(field)
-        report(isOpen ? .unlocked : !isCleared ? .notCleared : isWrong ? .wrong : .unknown, cleared: isCleared)
+        // Both at once when both hold: the phone forgets the password and keeps the red card.
+        report(
+            isOpen ? .unlocked : !isCleared ? .notCleared : isWrong ? .wrong : .unknown,
+            why: !isCleared && isWrong ? .wrong : nil, cleared: isCleared)
     }
 
     private var stopWhy: UnlockReport.Why? {

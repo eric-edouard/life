@@ -314,6 +314,8 @@ public enum Metrics {
         /// A round key's line of what is missing.
         public static let roundKeyNote: CGFloat = 136
         public static let sleepLaptop: CGFloat = 150
+        /// The widest a line of words goes under a sheet's title in Unlock's drawing.
+        public static let unlockWords: CGFloat = 310
         public static let hours: CGFloat = 108
         /// The pendant and the phone on their own pages, and where speech goes at its widest.
         public static let pendantOnPage: CGFloat = 276

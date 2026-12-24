@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import LifeTransport
 import LifeWire
+import MacLink
 import Testing
 import Wire
 
@@ -61,6 +62,8 @@ private func memory(_ change: (inout UnlockMemory) -> Void = { _ in /* As new. *
         (finish("refused", "ended"), .trouble(.unsure), false),
         (finish("refused", "not-typed"), .trouble(.unsure), false),
         (finish("not-cleared"), .trouble(.leftTyped), false),
+        // Counted as failed, and the field couldn’t be cleared.
+        (finish("not-cleared", "wrong"), .trouble(.leftTyped), true),
         (.of(refusal: "not-locked"), .trouble(.alreadyOpen), false),
         (.of(refusal: "no-field"), .trouble(.noField), false),
         (.of(refusal: "other-user"), .trouble(.anotherUser), false),
@@ -83,7 +86,7 @@ private func memory(_ change: (inout UnlockMemory) -> Void = { _ in /* As new. *
     let key = Curve25519.KeyAgreement.PrivateKey()
     let life = FakeLife()
     var asked = 0
-    func run(_ password: UnlockTry.Password) async -> UnlockTry.End {
+    func run(_ password: MacPassword.Kept) async -> UnlockTry.End {
         await UnlockTry.run(
             api: life,
             password: {
@@ -133,8 +136,6 @@ private func memory(_ change: (inout UnlockMemory) -> Void = { _ in /* As new. *
     #expect(held.hasPassword && !held.isUntried)
     held.took(.of(finish: UnlockFinishAnswer(outcome: "wrong")))
     #expect(!held.hasPassword && held.again == .wrong)
-    #expect(UnlockMemory.stale(["old-mac", "this-mac"], current: "this-mac") == ["old-mac"])
-    #expect(UnlockMemory.stale(["old-mac"], current: nil) == ["old-mac"])
 }
 
 @Test func unlocksSwitchIsOnTheComputersPageNeverUnderMore() throws {

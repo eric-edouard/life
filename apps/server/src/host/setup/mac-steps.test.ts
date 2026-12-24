@@ -161,7 +161,9 @@ test.skipIf(!hostPlatform.unlocksFromPhone)(
       });
     try {
       toRemove.mockReturnValue(false);
-      await expect(openStep()).rejects.toThrow(unlockMac.UNLOCK_PAUSED);
+      await expect(openStep()).rejects.toThrow(
+        "There is no old Unlock on this Mac."
+      );
       expect(opened).toEqual([]);
       toRemove.mockReturnValue(true);
       await openStep();

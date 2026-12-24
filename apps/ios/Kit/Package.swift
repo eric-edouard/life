@@ -66,7 +66,10 @@ let package = Package(
             swiftSettings: kSettings),
         .target(
             name: "LifeActions",
-            dependencies: [.product(name: "LifeWire", package: "LifeWire"), "LifeTransport", "LifeReadState"],
+            dependencies: [
+                .product(name: "LifeWire", package: "LifeWire"), "LifeNavigation", "LifeTransport", "LifeReadState",
+                "MacLink",
+            ],
             swiftSettings: kSettings),
         .target(name: "CaptureTypes", dependencies: ["PendantProtocol"], swiftSettings: kSettings),
         .target(name: "BackgroundWork", swiftSettings: kSettings),
