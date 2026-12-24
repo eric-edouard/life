@@ -385,7 +385,7 @@ the cut never re-arms it. One wake makes one ask, however many times its audio a
 ### C5. Approve a Mac admin command
 **Outcome:** a card with an `admin` need runs its command on his Mac after a tap and a biometric. Today Android shows the command and "Run once" is refused.
 **Build** `POST /admin/run` (phone claim, Mac link only). **Look:** section 4 of `plan/2026-12-17-life-vault.md`; `AdminForm.swift`, `MacPassword.swift`.
-**Must hold:** the Mac password sits in the Keystore behind a biometric on every use, is saved only after macOS accepted it, and is deleted on refusal and on unpairing. Only a tap starts an approval, never a view appearing or being rebuilt.
+**Must hold:** the Mac password sits in the Keystore behind a biometric on every use, is saved only after macOS accepted it, and is deleted on refusal and on unpairing. Only a tap starts an approval, never a view appearing or being rebuilt. The card takes no typed words (`takesOwnWords` excludes only sign-ins today). A phone with no biometric uses its passcode and keeps nothing. The password also goes when another computer is paired, biometrics are enrolled again, or he deletes it in Saved logins.
 
 ## The rest
 
