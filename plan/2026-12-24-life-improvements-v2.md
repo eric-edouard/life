@@ -3,13 +3,13 @@
 Created: 2026-12-24
 Updated: 2026-12-24
 Branch: t3/life-improvements-v2
-PRs: none
+PRs: #5338 (N8, merged)
 
 Goal: keep conversations usable through drafts, dictation and navigation, then make status and answers easier to act on. One thread, one checklist. Check each item only with evidence. Keep private examples and screenshots in the original conversation or local source. Use synthetic reproductions in code.
 
 ## Resume here
 
-Revision 3, 24 Dec. Scope captured. Independent plan review passed. R1 assigned to Neon in the shared checkout. Reconcile its completion and diff before editing the same files or assigning again. No delivery yet. R2 follows R1. The five groups below contain 26 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
+Revision 4, 24 Dec. Scope captured. Independent plan review passed. R1 assigned to Neon in the shared checkout. Reconcile its completion and diff before editing the same files or assigning again. N8 landed independently. Device verification outstanding. R2 follows R1. The five groups below contain 27 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
 
 At each checkpoint update this paragraph, the affected checkbox and the log together. Record the last verified revision, open work, next action, pending design decisions and PRs. Mirror milestone status in the coordinator tasks. Before compaction or handoff save the plan with related changes. On resume read this exact file, newer owner instructions, git status and actual PR and device state before repeating an action. Never infer delivery from a checked build.
 
@@ -34,6 +34,7 @@ Append corrections with date, affected IDs, changed decision and reason. Keep th
   - [ ] N5 · Keep conversation header fixed. Preserve the visible message through pagination, media loading, keyboard changes and incoming messages. Follow only at bottom.
   - [ ] N6 · Trace image thread link to its intended existing conversation. Check iMessage interpretation too. Never silently open a blank recipient.
   - [ ] N7 · Trace split Instagram preview against message IDs and grouping. Fix spacing without collapsing genuinely separate messages.
+  - [ ] N8 · Give the first chat more space below the combined grouping and network row. Landed on main. Verify visually on phone.
 - [ ] Control Hey Life and notifications · One signal per event.
   - [ ] H1 · Stop an accepted voice ask from its bubble. Trace to the exact running turn and distinguish stopping, confirmed stop, failure and completion racing stop. Never imply undo of completed actions.
   - [ ] H2 · Compare short, distinct Hey Life cues for listening, acceptance and failure. Respect quiet settings and avoid duplicate cues.
@@ -106,6 +107,8 @@ Compare a compact expansion with a native sheet. Include idle, compacting, offli
 
 - 24 Dec, revision 3. Independent plan review passed 11c2be8ae8. Corrected V references. V1 requires an approved local estimate source. Return Unknown without it and record any parity gap. Include failed attempts, dropped prompts and model switches in parity tests.
 - R1 trace confirms ordinary submission requires a ready destination and seen marker, while editing follows a separate path. Cause unconfirmed. Direct photo library read denied. Next check authorized screenshot access and reproduce without sending.
+
+- 24 Dec, revision 4. Added N8 by request. #5338 landed at 8d7749a76a. Verified bottom padding 4 to 8 pt on main, top unchanged, 16 focused checks passed. Apple run 51584075134 dispatched.
 
 ## Execution
 
