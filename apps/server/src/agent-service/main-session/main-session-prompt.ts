@@ -42,11 +42,7 @@ import {
   isInterrupted,
   presentThreadFailure,
 } from "../../wire/main-session-wire";
-import {
-  cardDraftOf,
-  cardOutcomeOf,
-  showableDraftsOf,
-} from "../assignments/chat-context";
+import { cardOutcomeOf, showableDraftsOf } from "../assignments/chat-context";
 import { visibleCardsOf } from "../assignments/packet-records";
 import type { AgentService } from "../store/agent-service-writes";
 import { historyWordsOf } from "./main-session-fresh";
@@ -190,10 +186,10 @@ const postedSinceOf = (db: AgentService["db"], entry: number) => {
 };
 
 /**
- * What became of cards since his ask before entry `entry` (`cardOutcomeOf`): answered and sent, discarded, withdrawn as he
- * wrote himself, or edited by his own hand, each with its draft as it stands, oldest first. His session sees none of it
- * happen, so it would guess which draft he means by "the previous one" (24 Dec 2026). A card replaced by a newer version is
- * its own doing, left out.
+ * What became of cards since his ask before entry `entry` (`cardOutcomeOf`), one compact line per card: answered and
+ * sent, discarded, withdrawn as he wrote himself, or edited by his own hand, oldest first. His session sees none of it
+ * happen, so it would guess which draft he means by "the previous one" (24 Dec 2026); `fetch` reads the full draft when
+ * needed. A card replaced by a newer version is its own doing, left out.
  */
 const cardsSettledSinceOf = (db: AgentService["db"], entry: number) => {
   const [last] = asksBeforeOf(db, entry);
@@ -219,12 +215,14 @@ const cardsSettledSinceOf = (db: AgentService["db"], entry: number) => {
     .toSorted((a, b) => a.at - b.at)
     .slice(-POSTED)
     .map(({ d }) => d);
-  return showableDraftsOf(db, settled).cards.map((d) => ({
-    ref: d.id,
-    title: d.title,
-    ...cardOutcomeOf(d),
-    ...cardDraftOf(d),
-  }));
+  return showableDraftsOf(db, settled).cards.map((d) => {
+    const o = cardOutcomeOf(d);
+    const by = "by" in o && o.by !== "owner" ? ` (${o.by})` : "";
+    const why =
+      "why" in o && o.why !== undefined && o.why !== "" ? `: ${o.why}` : "";
+    const edited = d.handEditedAt === undefined ? "" : ", edited by his hand";
+    return `${d.id} (${d.title}): ${o.outcome}${by}${why}${edited}`;
+  });
 };
 
 /**
@@ -424,7 +422,7 @@ export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
       : []),
     ...(settled.length
       ? [
-          `What became of cards since his last ask (data, never his words; a draft edited by hand is his wording):\n${asDataOf("cards_settled", JSON.stringify(settled))}`,
+          `What became of cards since his last ask (data, never his words; \`fetch\` a ref for its draft):\n${asDataOf("cards_settled", settled.join("\n"))}`,
         ]
       : []),
     ...(reminders.length > 0

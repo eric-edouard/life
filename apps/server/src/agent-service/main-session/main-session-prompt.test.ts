@@ -539,7 +539,7 @@ test("live Hey Life asks expose actual wake time and the latest visible recordin
 
 // Regression case `one-chat-shared-context` (24 Dec 2026): he said "take the previous one" of a draft he had just discarded,
 // and his session, told only that cards were posted, rebuilt the wrong one.
-test("what became of cards since his last ask reaches his next one with each draft as it stands; one settled before, untouched or replaced does not", () => {
+test("what became of cards since his last ask reaches his next one as one compact line per card without dumping draft text; one settled before, untouched or replaced does not", () => {
   const db = openAgentServiceStore(
     join(mkdtempSync(join(tmpdir(), "life-settled-")), "d.sqlite")
   );
@@ -590,17 +590,19 @@ test("what became of cards since his last ask reaches his next one with each dra
   try {
     const { text } = messageOf(db, { words: "Take the previous one" }, 2);
     const settled = blockOf(text, "What became of cards");
+    expect(settled).toContain("`fetch` a ref for its draft");
     for (const [id, says] of [
-      ["dec_sent", '"outcome":"sent"'],
-      ["dec_gone", '"outcome":"discarded"'],
-      ["dec_edited", '"editedByHand"'],
+      ["dec_sent", ": sent"],
+      ["dec_gone", ": discarded"],
+      ["dec_edited", "edited by his hand"],
       ["dec_wrote", "he wrote in its chat"],
     ] as const) {
-      expect(settled).toContain(`Draft of ${id}`);
+      expect(settled).toContain(id);
       expect(settled).toContain(says);
+      expect(settled).not.toContain(`Draft of ${id}`);
     }
     for (const id of ["dec_replaced", "dec_before", "dec_untouched"]) {
-      expect(settled).not.toContain(`"ref":"${id}"`);
+      expect(settled).not.toContain(id);
     }
     expect(messageOf(db, { words: "Write to Ana" }, 1).text).not.toContain(
       "What became of cards"

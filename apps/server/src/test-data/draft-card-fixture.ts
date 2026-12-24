@@ -1,3 +1,4 @@
+import "./only-in-tests";
 import { OWNER_REQUESTS_VERSION } from "../memory/owner-requests/submitted-request-events";
 import type { SubmittedRequestForOwner } from "../memory/owner-requests/submitted-request-events";
 

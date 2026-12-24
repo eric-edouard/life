@@ -3,6 +3,7 @@ import type { Database } from "bun:sqlite";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import {
   agentOf,
+  assignmentOf,
   filtersOf,
   openAssignments,
 } from "../../agent-service-reads/agent-service-read";
@@ -23,6 +24,11 @@ import {
   readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
+import {
+  readScopeOfMatter,
+  scopeRefusalOf,
+} from "../../memory/matters/matter-scope";
+import { isMatterAuthorizedForUnattendedWork } from "../../memory/matters/matter-subject";
 import { chatKeyOf } from "../../memory/owner-requests/draft-contest";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
@@ -34,6 +40,7 @@ import type { People } from "../../memory/people/read-people";
 import { meant, readPeople } from "../../memory/people/read-people";
 import { isReplyMatterKeyOf } from "../../memory/replies/reply-matter";
 import { enabledSources } from "../../memory/units/sources";
+import { titleOfMatter } from "../../records/matter-event";
 
 // What else of Life's is on an assignment's chat: other agents' work, the cards drafted into it and what the owner said
 // making them. An agent that lacks it asks someone for what the owner already told Life, or contradicts his last draft
@@ -89,19 +96,26 @@ export const cardDraftOf = (d: SubmittedRequestForOwner) =>
           : { editedByHand: d.handEditedAt }),
       };
 
-/** The chats and people an assignment is about: its reply matter's, and those its current wait names. */
-const subjectOf = (db: Database, s: AssignmentRow, people: People) => {
+/** The chats and people an assignment is about: its reply matter's, its watch's, and those its current wait names. */
+const subjectOf = (
+  db: Database,
+  s: AssignmentRow,
+  people: People,
+  merged: (id: string) => string
+) => {
   const matter =
-    s.matter_id === null
-      ? undefined
-      : readMatterById(readMergedInto()(s.matter_id));
+    s.matter_id === null ? undefined : readMatterById(merged(s.matter_id));
   const isReply = isReplyMatterKeyOf(matter?.matterKey);
   const waits = hasCurrentWait(db, s) ? filtersOf(s) : [];
   return {
     chats: [
       ...(isReply ? [matter?.matterKey?.slice("reply:".length) ?? ""] : []),
+      ...(matter?.watch?.triggers.flatMap((t) =>
+        t.chat !== undefined && t.chat !== "" ? [t.chat] : []
+      ) ?? []),
       ...waits.flatMap((f) => f.chat ?? []),
     ],
+    matter: matter ?? undefined,
     // Whom it waits on, apart from whom its reply matter names: two waits on a chat's many people are not one subject.
     named: isReply ? (matter?.people ?? []).map((p) => people.refOf(p)) : [],
     waited: waits.flatMap((f) => {
@@ -175,16 +189,40 @@ export const chatContextLinesOf = async (
   power: AgentPower = "reads"
 ): Promise<string[]> => {
   const people = await readPeople();
-  const own = subjectOf(db, s, people);
+  const merged = readMergedInto();
+  const runtime = agentOf(db, s.agent_id)?.runtime ?? "";
+  const isVisibleAssignment = (
+    x: Pick<AssignmentRow, "matter_id" | "opened_by">
+  ): boolean => {
+    if (x.matter_id === null) {
+      return true;
+    }
+    if (scopeRefusalOf(readScopeOfMatter(x.matter_id), runtime) !== undefined) {
+      return false;
+    }
+    const m = readMatterById(merged(x.matter_id));
+    if (m === null) {
+      return false;
+    }
+    if (m !== undefined && isSourceHidden(m.primary.channel)) {
+      return false;
+    }
+    if (power === "full" && x.opened_by !== "owner") {
+      return m !== undefined && isMatterAuthorizedForUnattendedWork(m, people);
+    }
+    return true;
+  };
+  const own = subjectOf(db, s, people, merged);
   const owners = requestAssignmentsOf(db, [...cards]);
   const others = openAssignments(db)
     .filter(
       (x) =>
         x.id !== s.id &&
         x.reminder_id === null &&
-        agentOf(db, x.agent_id)?.role === null
+        agentOf(db, x.agent_id)?.role === null &&
+        isVisibleAssignment(x)
     )
-    .map((x) => ({ s: x, subject: subjectOf(db, x, people) }))
+    .map((x) => ({ s: x, subject: subjectOf(db, x, people, merged) }))
     .filter((x) => isSameSubject(own, x.subject));
   const chats = [
     ...own.chats,
@@ -196,12 +234,30 @@ export const chatContextLinesOf = async (
   const onChat = showableDraftsOf(
     db,
     cards
-      .filter(
-        ({ draft, id }) =>
-          draft?.chat !== undefined &&
-          owners.get(id) !== s.id &&
-          chats.some((c) => isSameChat(c, draft.chat ?? ""))
-      )
+      .filter(({ draft, id, matter }) => {
+        if (draft?.chat === undefined) {
+          return false;
+        }
+        const ownerId = owners.get(id);
+        if (ownerId === s.id) {
+          return false;
+        }
+        const ownerAsg =
+          ownerId === undefined ? null : assignmentOf(db, ownerId);
+        if (ownerAsg !== null && !isVisibleAssignment(ownerAsg)) {
+          return false;
+        }
+        if (
+          matter !== undefined &&
+          !isVisibleAssignment({
+            matter_id: matter,
+            opened_by: ownerAsg?.opened_by ?? "agent_service",
+          })
+        ) {
+          return false;
+        }
+        return chats.some((c) => isSameChat(c, draft.chat ?? ""));
+      })
       .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at))
       // The replaced versions between two shown cards still lead to his words on them.
       .slice(0, CARDS * 3)
@@ -219,6 +275,12 @@ export const chatContextLinesOf = async (
   }
   const gone = deletionsNow().refs;
   const work = others.map((x) => ({
+    ...(x.subject.matter === undefined
+      ? {}
+      : {
+          matterId: x.subject.matter.id,
+          title: titleOfMatter(x.subject.matter),
+        }),
     opened: x.s.opened_at,
     ownerAsked: handedWordsOfAssignment(db, x.s.id)
       .filter((e) => !isGoneOf(gone, e))

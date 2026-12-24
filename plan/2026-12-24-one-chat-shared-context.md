@@ -30,16 +30,21 @@ about them. The main session sees what became of its cards. A chat read never lo
 ## Changes
 
 1. `assignments/chat-context.ts`: one block, "This chat elsewhere in Life", for an assignment's chats (its reply
-   matter's key, the chats its wait names, the chats its cards went to). It holds the other open assignments on that chat,
-   or on a person either waits on, with what the owner asked; the 5 newest cards others drafted into it, open or settled,
-   with their text and true state; and the owner's words in every entry of the turns that made them, steered ones
-   included. In a fresh packet and on a resumed wake.
+   matter's key, its watch's chats, the chats its wait names, the chats its cards went to). It holds the other open
+   assignments on that chat (with `matterId`, `title` when on a visible matter, and what the owner asked), or on a
+   person either waits on; the 5 newest cards others drafted into it, open or settled, with their text and true state;
+   and the owner's words in every entry of the turns that made them, steered ones included. In a fresh packet and on a
+   resumed wake.
    - A turn at `reads` gets one line: other work or an open card is on this chat. No words, asks or drafts. The power is the
      turn's own credential, `reads` when unknown.
+   - Scope and stranger isolation (coordinated with the worker session-reuse work): sibling assignments and their cards
+     must pass `scopeRefusalOf(readScopeOfMatter(matterId), runtime) === undefined`; hidden-source matters and cards
+     are excluded; on `full` turns, unauthorized stranger-originated sibling matters and their cards
+     (`!isMatterAuthorizedForUnattendedWork`) are excluded.
    - A card is left out whole when it, or any entry behind it, was deleted, or its source is hidden.
 2. `cardOutcomeOf` tells open, sending, sent, may have gone and not sent apart; it read all of those as lapsed or answered.
-3. `main-session/main-session-prompt.ts`: cards settled or hand-edited since the last ask, with that outcome and the draft
-   as it stands. Cards replaced by a newer one are left out.
+3. `main-session/main-session-prompt.ts`: cards settled or hand-edited since the last ask, as one compact line per card
+   (ref, title, outcome, hand-edited flag; `fetch` reads the draft when needed). Cards replaced by a newer one are left out.
 4. `memory/lookups/words.ts`: for a budgeted caller the page shrinks to the newest messages that fit, the whole rendered
    text and the data tag counted, and `before` names the real edge. One message over the budget is clipped, with a note.
 5. `communication-style-read.ts`: an opening or sign-off in a style belongs to a message that starts an exchange. Replayed:
