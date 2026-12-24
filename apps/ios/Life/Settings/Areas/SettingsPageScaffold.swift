@@ -18,6 +18,7 @@ struct SettingsPageScaffold<Content: View>: View {
     @ViewBuilder let content: Content
 
     @State private var askWords = ""
+    @State private var resultsDismissed = false
     @FocusState private var isAsking: Bool
     /// Another field on this page has the software keyboard: the composer gives it the room.
     @State private var isTypingElsewhere = false
@@ -30,7 +31,8 @@ struct SettingsPageScaffold<Content: View>: View {
         let found =
             ask?.findsSettings == true && !typed.isEmpty ? SettingsFind.matches(typed, in: settings?.value) : []
         let panel: SettingsAskPanel =
-            ask == nil ? .hidden : .current(isFocused: isAsking, text: typed, hasMatches: !found.isEmpty)
+            ask == nil || resultsDismissed
+            ? .hidden : .current(isFocused: isAsking, text: typed, hasMatches: !found.isEmpty)
 
         ZStack {
             ScrollView {
@@ -56,6 +58,7 @@ struct SettingsPageScaffold<Content: View>: View {
             }
             .scrollEdgeEffectStyle(.soft, for: .vertical)
             .background(Palette.bg)
+            .accessibilityHidden(panel != .hidden)
 
             if let ask, panel != .hidden {
                 askResults(ask: ask, panel: panel, found: found)
@@ -65,6 +68,20 @@ struct SettingsPageScaffold<Content: View>: View {
         .motion(Motion.standard, value: panel)
         .navigationTitle(bar ?? "")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if panel != .hidden {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        resultsDismissed = true
+                        isAsking = false
+                    } label: {
+                        Glyph(.close, size: Metrics.Spacing.l)
+                    }
+                    .accessibilityLabel("Close suggestions")
+                }
+            }
+        }
+        .onChange(of: askWords) { resultsDismissed = false }
         .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
             if let ask, !isTypingElsewhere {
                 SettingsAskComposer(ask: ask, words: $askWords, isFocused: $isAsking) { words, input in
@@ -81,7 +98,10 @@ struct SettingsPageScaffold<Content: View>: View {
             setTypingElsewhere(false)
         }
         .onChange(of: isAsking) { _, active in
-            if active { setTypingElsewhere(false) }
+            if active {
+                resultsDismissed = false
+                setTypingElsewhere(false)
+            }
         }
     }
 
@@ -130,7 +150,8 @@ struct SettingsPageScaffold<Content: View>: View {
             .padding(.vertical, Metrics.Spacing.l)
             .readingWidth()
         }
-        .defaultScrollAnchor(.bottom)
+        .defaultScrollAnchor(panel == .matches ? .top : .bottom)
+        .id(panel == .matches)
         .scrollDismissesKeyboard(.interactively)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .background(Palette.bg)
