@@ -344,7 +344,7 @@ and Ask Life with made-up data. It never touches Google: that build carries the 
 Life CI runs the [Windows install & Codex proof](../.github/workflows/windows-codex.yml) on promotion, on full
 dispatches and on scoped branch dispatches that touch Windows paths (`hosted-plan.ts`), or alone with
 `group: windows`. Its installed tier builds one installer on a Windows runner with the Mac-staged T3 (cached by its
-pin), installs it without `--silent`, checks that Velopack starts Life and that `life.exe` carries Life's icon and
+pin, and staged from main when the pin's files change, `windows-t3-stage.yml`), installs it without `--silent`, checks that Velopack starts Life and that `life.exe` carries Life's icon and
 version, then drives setup in Chromium (`scripts/e2e/windows-setup.ts`); screenshots and logs are its `windows-installed`
 artifact. Its pairing job installs the same build with `life.exe` blocked from the internet by a firewall rule and
 pairs a loopback phone (`scripts/e2e/pair-fixture.ts`, the phone's `life/pair/1`, sign-in and `/mcp` at the gateway's

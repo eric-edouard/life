@@ -131,6 +131,7 @@ stateDiagram-v2
   Escalated --> Idle: the owner runs tools/promote.sh resume promotion
 ```
 
+Main stages the Windows T3 when its inputs change (`windows-t3-stage.yml`), so a promotion finds it built.
 A healthy batch costs no model call except the verifier approval. A runner fault or a failed dispatch retries the same
 snapshot without a model, twice at most, then mails. A failed batch stops tracking main: its recheck takes its own
 snapshot plus only its fixes, picked from main, so main's newer breakage waits for the next batch. A regression case
