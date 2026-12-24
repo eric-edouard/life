@@ -90,10 +90,11 @@ fun <A> tryConsumeSendSlot(
     pageTarget: ChatPageTarget,
     capturedSlot: ComposerStore.Slot<A>,
     card: OwnerComposedMessage?,
+    hasTrayFiles: Boolean = false,
 ): OwnerComposedMessage? {
-    if (card == null || capturedSlot.isEmpty) return null
+    if (card == null || (capturedSlot.isEmpty && !hasTrayFiles)) return null
     val live = store[pageTarget]
-    if (live.isEmpty || live != capturedSlot) return null
+    if ((live.isEmpty && !hasTrayFiles) || live != capturedSlot) return null
     store[pageTarget] = live.clear()
     return card
 }

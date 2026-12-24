@@ -3,6 +3,7 @@ package com.ericedouard.life.messaging
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -47,6 +49,9 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.connector.ChatRow
+import com.ericedouard.life.connector.ThreadFile
+import com.ericedouard.life.files.AttachKey
+import com.ericedouard.life.files.AttachmentTray
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.small
@@ -117,9 +122,14 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
 
     val canSend = into != null && MessagingReach.canSend(isLifeOutOfReach, sendsFromHere, networks, into.source)
     val disabledReason = sendDisabledReason(isLifeOutOfReach, sendsFromHere, networks, into?.source)
-    val composedCard = remember(slot, into, model.messages, chat) {
-        if (into == null || slot.attachments.isNotEmpty()) null
-        else slot.ownerComposedMessage(into, isTranslated = false, files = emptyList(), newest = ChatComposerRules.newestIn(into, model.messages, chat))
+    val fileSubject = remember(pageTarget) { ChatFiles.subjectFor(pageTarget) }
+    val trayAttachments = app.tray.of(fileSubject)
+    val canAttach = ChatFiles.canAttach(chat, into)
+    val readyFiles = ChatFiles.readyFiles(trayAttachments.map { it.sent }, slot.attachments)
+    val hasFiles = trayAttachments.isNotEmpty() || slot.attachments.isNotEmpty()
+    val composedCard = remember(slot, into, model.messages, chat, readyFiles) {
+        if (into == null || readyFiles == null) null
+        else slot.ownerComposedMessage(into, isTranslated = false, files = readyFiles, newest = ChatComposerRules.newestIn(into, model.messages, chat))
     }
     val isSendReady = canSend && ChatComposerRules.canSendCard(composedCard)
 
@@ -148,7 +158,8 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     fun sendOnce() {
         if (!isSendReady) return
         val targetChat = into ?: return
-        val card = tryConsumeSendSlot(app.chats.composers, pageTarget, slot, composedCard) ?: return
+        val card = tryConsumeSendSlot(app.chats.composers, pageTarget, slot, composedCard, hasTrayFiles = trayAttachments.isNotEmpty()) ?: return
+        app.tray.asked(fileSubject)
         typing.stop()
         app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat))
         slotVersion += 1
@@ -183,7 +194,15 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                     onDismiss = sends::clearRefusal,
                 )
             }
-            disabledReason != null && !slot.isEmpty -> BasicText(disabledReason, style = small(brand.muted))
+            disabledReason != null && (!slot.isEmpty || hasFiles) -> BasicText(disabledReason, style = small(brand.muted))
+        }
+
+        // Attached files uploading via FileTray (photos, camera, files) and already-uploaded files returned on failure.
+        AttachmentTray(app.tray, fileSubject)
+        if (slot.attachments.isNotEmpty()) {
+            ReturnedFilesRow(slot.attachments) { file ->
+                writeSlot(ChatFiles.removeReturnedFile(slot, file))
+            }
         }
 
         // Reply / edit target bar with cancel.
@@ -224,13 +243,14 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
             }
         }
 
-        // Input row + Send button wearing its network badge (long-press opens picker, never sends).
+        // Input row + attach (+) + Send button wearing its network badge (long-press opens picker, never sends).
         Row(
             Modifier.fillMaxWidth().background(brand.card, RoundedCornerShape(24.dp))
-                .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                .padding(start = if (canAttach) 4.dp else 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (canAttach) AttachKey(app, fileSubject)
             Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
                 if (slot.text.isEmpty()) {
                     BasicText("Message", style = body(brand.muted))
@@ -353,6 +373,34 @@ private fun TargetBar(label: String, preview: String, onCancel: () -> Unit) {
         }
         IconButton(onClick = onCancel, modifier = Modifier.size(32.dp)) {
             Icon(painterResource(R.drawable.ic_close), contentDescription = "Cancel", modifier = Modifier.size(16.dp), tint = brand.muted)
+        }
+    }
+}
+
+@Composable
+private fun ReturnedFilesRow(files: List<ThreadFile>, onRemove: (ThreadFile) -> Unit) {
+    val brand = Brand.current
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (file in files) {
+            Row(
+                Modifier.background(brand.card, RoundedCornerShape(14.dp))
+                    .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                BasicText(file.name, style = small(brand.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                IconButton(onClick = { onRemove(file) }, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        painterResource(R.drawable.ic_close),
+                        contentDescription = "Remove ${file.name}",
+                        modifier = Modifier.size(14.dp),
+                        tint = brand.muted,
+                    )
+                }
+            }
         }
     }
 }
