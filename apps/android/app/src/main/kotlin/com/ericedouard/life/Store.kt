@@ -17,6 +17,7 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.answerRequestForOwner
+import com.ericedouard.life.connector.submitTypedMessage
 import com.ericedouard.life.connector.hostUpdate
 import com.ericedouard.life.connector.readLifeConversation
 import com.ericedouard.life.files.PhoneFiles
@@ -187,6 +188,7 @@ class Store(private val context: Context) {
             scope = scope,
             check = ownerPrompt,
             unlock = { HostUnlock.Outcome.Cancelled },
+            submitTyped = { card, pairingId -> LifeAPI(client, pairingId).submitTypedMessage(card) },
         )
     }
 

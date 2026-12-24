@@ -2,6 +2,8 @@ package com.ericedouard.life.answers
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.time.Instant
 
 /** The call an answer makes (`answer_request_for_owner`), to pairing `pairingId` and no other, under the tap's key: Life's
@@ -43,6 +45,9 @@ class LifeActions(
                 if (dropped != CallError.StreamDropped) dropped = error
                 continue
             }
+            explicitRefusal(text)?.let { reason ->
+                return emit(failed(CallError.Refused(reason), wasCut = dropped == CallError.StreamDropped))
+            }
             val result = runCatching { wireJson.decodeFromString<AnswerResult>(text) }.getOrNull()
             return emit(if (result == null) ActionEvent.Failed(unreadable) else ending(result))
         }
@@ -72,6 +77,13 @@ class LifeActions(
             ActionEvent.Failed(ActionFailure.of(error, step).let { it.copy(mayHaveHappened = it.mayHaveHappened || (wasCut && !it.isSameTap)) })
         private fun unsure(reason: String) = ActionFailure(reason, isRetryAllowed = false, mayHaveHappened = true, kind = ActionFailure.LIFES_WORD)
         private val unreadable = unsure("Life answered, but this app couldn’t read it.")
+
+        /** Life can return HTTP 200 with `{"refused":"..."}` — decode it as a refusal, never as an unreadable uncertain send. */
+        private fun explicitRefusal(text: String): String? = runCatching {
+            val obj = wireJson.parseToJsonElement(text) as? JsonObject ?: return null
+            val value = obj["refused"] as? JsonPrimitive ?: return null
+            value.takeIf { it.isString }?.content?.wordsOrNull()
+        }.getOrNull()
 
         /** How Life's answer ends his. Only `sent` is a send that went; a state this app does not know may have gone. */
         fun ending(result: AnswerResult): ActionEvent {

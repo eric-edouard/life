@@ -87,17 +87,31 @@ class AnswerTaps(private val records: AnswerRecords, private val make: () -> Str
     @Serializable private data class Tap(val pairingId: String, val ref: String, val answer: String, val key: String, val mayBeLost: Boolean = false)
 
     private var held: List<Tap> = records.read(NAME)?.let { runCatching { wireJson.decodeFromString<List<Tap>>(it) }.getOrNull() }.orEmpty()
-        set(value) {
-            if (value == field) return
-            field = value
-            records.write(NAME, wireJson.encodeToString(value))
-        }
+
+    private fun save(next: List<Tap>): Boolean {
+        if (next == held) return true
+        if (!records.write(NAME, wireJson.encodeToString(next))) return false
+        held = next
+        return true
+    }
 
     fun key(request: AnswerRequest, pairingId: String): String {
         val answer = digest(request)
         held.firstOrNull { it.pairingId == pairingId && it.ref == request.ref && it.answer == answer }?.let { return it.key }
         val tap = Tap(pairingId, request.ref, answer, make())
-        held = held.filterNot { it.ref == request.ref } + tap
+        val next = held.filterNot { it.ref == request.ref } + tap
+        held = next
+        records.write(NAME, wireJson.encodeToString(next))
+        return tap.key
+    }
+
+    /** Returns an existing tap key or creates and durably persists a new one; null if persistence failed. */
+    fun durableKey(request: AnswerRequest, pairingId: String): String? {
+        val answer = digest(request)
+        held.firstOrNull { it.pairingId == pairingId && it.ref == request.ref && it.answer == answer }?.let { return it.key }
+        val tap = Tap(pairingId, request.ref, answer, make())
+        val next = held.filterNot { it.ref == request.ref } + tap
+        if (!save(next)) return null
         return tap.key
     }
 
@@ -108,19 +122,19 @@ class AnswerTaps(private val records: AnswerRecords, private val make: () -> Str
             if (failure.mayBeLost) markMayBeLost(request)
             return
         }
-        held = held.filterNot { it.ref == request.ref }
+        save(held.filterNot { it.ref == request.ref })
     }
 
     fun markMayBeLost(request: AnswerRequest) {
         val answer = digest(request)
-        held = held.map { if (it.ref == request.ref && it.answer == answer) it.copy(mayBeLost = true) else it }
+        save(held.map { if (it.ref == request.ref && it.answer == answer) it.copy(mayBeLost = true) else it })
     }
 
     fun isMayBeLost(request: AnswerRequest, pairingId: String?): Boolean =
         pairingId != null && held.any { it.pairingId == pairingId && it.ref == request.ref && it.answer == digest(request) && it.mayBeLost }
 
     /** Another Life, or none: only the taps of `pairingId` stay. */
-    fun startOver(pairingId: String?) { held = held.filter { it.pairingId == pairingId } }
+    fun startOver(pairingId: String?) { save(held.filter { it.pairingId == pairingId }) }
 
     private fun digest(request: AnswerRequest): String = sha256(request.arguments.toString())
 

@@ -1,5 +1,7 @@
 package com.ericedouard.life.answers
 
+import com.ericedouard.life.messaging.OwnerComposedMessage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
@@ -31,6 +33,7 @@ class Answers(
     now: () -> Instant = Instant::now,
     pause: suspend () -> Unit = { delay(2_000) },
     beat: suspend () -> Unit = { delay(1_000) },
+    private val submitTyped: TypedSubmitCall? = null,
 ) {
     private val runs = ActionRuns<String>(pairing(), now, beat = beat)
     private val taps = AnswerTaps(records)
@@ -212,26 +215,99 @@ class Answers(
         }
     }
 
+    /**
+     * Door entry 1 for typed chat sends: checks reach before asking, submits the owner's own words with NO key
+     * (`submit_request_for_owner` `typed`), reports `(ref, cardVersion)` via `asked`, checks reach and captured pairing
+     * again before answering, then answers `send` under the captured pairing. Never queues.
+     */
+    suspend fun askAndSendTyped(
+        card: OwnerComposedMessage,
+        isReachable: () -> Boolean,
+        sameSecond: () -> List<String> = { emptyList() },
+        asked: (ref: String, cardVersion: String) -> Unit = { _, _ -> },
+    ): ChatAnswerEnd {
+        follow()
+        val target = pairing()
+        val submit = submitTyped
+        if (submit == null || target == null || outOfReach.value || !isReachable()) return ChatAnswerEnd.OutOfReach
+        if (card.requiresSeenUpTo && card.seenUpTo == null) {
+            return ChatAnswerEnd.NotAsked("Message has no seenUpTo cursor.")
+        }
+        val extra = card.sameSecond ?: sameSecond().takeIf { it.isNotEmpty() }
+        val prepared = if (card.seenUpTo != null && extra != null) card.copy(sameSecond = extra) else card
+        val submission = try {
+            submit.submit(prepared, target)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return if (isReachable()) ChatAnswerEnd.NotAsked(CallError.of(e).reason) else ChatAnswerEnd.OutOfReach
+        }
+        follow()
+        if (pairing() != target) return ChatAnswerEnd.Answered(submission.ref, ActionState.Failed(ActionFailure.of(CallError.NotPaired)))
+        asked(submission.ref, submission.cardVersion)
+        if (outOfReach.value || !isReachable()) return ChatAnswerEnd.OutOfReach
+        val request = AnswerRequest(submission.ref, listOf(OwnerComposedMessage.SEND), cardVersion = submission.cardVersion)
+        val state = sendAndWait(request, target, DeliveryMode.SEND_NOW, isSend = true)
+        return ChatAnswerEnd.Answered(submission.ref, state)
+    }
+
+    /**
+     * Door entry 2 for typed chat sends: answers an already-asked typed card by `(ref, cardVersion)` under the
+     * captured pairing and caller's reach check ("wrote since" retry and stopped-run remainder). Never queues.
+     */
+    suspend fun answerTypedCard(
+        ref: String,
+        cardVersion: String,
+        options: List<String> = listOf(OwnerComposedMessage.SEND),
+        isReachable: () -> Boolean,
+    ): ChatAnswerEnd {
+        follow()
+        val target = pairing()
+        if (target == null || outOfReach.value || !isReachable()) return ChatAnswerEnd.OutOfReach
+        val request = AnswerRequest(ref, options, cardVersion = cardVersion)
+        val state = sendAndWait(request, target, DeliveryMode.SEND_NOW, isSend = true)
+        return ChatAnswerEnd.Answered(ref, state)
+    }
+
     private suspend fun send(request: AnswerRequest, target: String?, delivery: DeliveryMode, isSend: Boolean) {
+        sendAndWait(request, target, delivery, isSend)
+    }
+
+    private suspend fun sendAndWait(request: AnswerRequest, target: String?, delivery: DeliveryMode, isSend: Boolean): ActionState {
         follow()
         val isRunning = runs[request.ref]?.isRunning == true
         val route = AnswerRoute.of(
             request, target, runs.pairing, isRunning, runs.runningAnswer(request.ref), delivery, outOfReach.value,
         )
-        when (route) {
-            AnswerRoute.Refused -> fail(request, ActionFailure.of(CallError.NotPaired))
-            // The pairing it was for is gone, or one runs on the card: the card stays as it is.
-            AnswerRoute.NotPaired, AnswerRoute.SameAnswerRunning, AnswerRoute.AnotherAnswerRunning -> {}
-            is AnswerRoute.Queued -> queue.add(request, taps.key(request, route.pairingId), route.pairingId)
+        return when (route) {
+            AnswerRoute.Refused -> ActionFailure.of(CallError.NotPaired).let { failure ->
+                fail(request, failure)
+                ActionState.Failed(failure)
+            }
+            // The pairing it was for is gone: never touch the new pairing's runs.
+            AnswerRoute.NotPaired -> ActionState.Failed(ActionFailure.of(CallError.NotPaired))
+            AnswerRoute.SameAnswerRunning, AnswerRoute.AnotherAnswerRunning -> runs[request.ref] ?: ActionState.Idle
+            is AnswerRoute.Queued -> {
+                queue.add(request, taps.key(request, route.pairingId), route.pairingId)
+                runs[request.ref] ?: ActionState.Idle
+            }
             is AnswerRoute.SendNow -> {
                 // The newest answer stands: one kept for later never follows it.
                 queue.cancel(request.ref)
-                val state = run(request, taps.key(request, route.pairingId), route.pairingId)
+                val key = taps.durableKey(request, route.pairingId)
+                if (key == null) {
+                    val failure = ActionFailure("Could not save this answer on your phone. Nothing was sent.", isRetryAllowed = true, kind = CallError.UNSENT)
+                    fail(request, failure)
+                    return ActionState.Failed(failure)
+                }
+                val state = run(request, key, route.pairingId)
+                if (runs.pairing != route.pairingId) return state
                 if (isSend && DraftDelivery.of(state) == DraftDelivery.MayHaveGone) {
                     val failure = (state as? ActionState.Failed)?.failure
                     unsure.value += request.ref to UnsureSend(request.cardVersion, isLifesWord = failure?.kind == ActionFailure.LIFES_WORD)
                 }
                 ended.tryEmit(request.ref)
+                state
             }
         }
     }
