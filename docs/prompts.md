@@ -2994,7 +2994,7 @@ Still open from it: work handed on whose result is owed, and cards waiting on {{
 |---|---|
 | File | [prompts/main-session-health.v3.md](../prompts/main-session-health.v3.md), v3 |
 | Used when | On a main-session ask or steer with fresh problems observed by background checks. |
-| Re-checked | not recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live claude/haiku, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/main-session/main-session-prompt.ts](../apps/server/src/agent-service/main-session/main-session-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Only confirmed issues, with versions and confirmation location, provider families or messaging reach. |
@@ -3005,7 +3005,7 @@ Still open from it: work handed on whose result is owed, and cards waiting on {{
 
 ````md
 These recent Life checks apply only to this ask. Use them when relevant and give a brief heads-up at a useful moment. Avoid repeating a reminder or interrupting urgent work. Older checks in the conversation may have expired.
-For an update, name the newer version and where to confirm. For phone confirmation, link to [Updates](life://open?screen=settings/computer/updates). For computer confirmation, use Life’s Windows tray menu or Check for Updates in the Mac menu, or link to [Updates](life://open?screen=settings/computer/updates). Leave installation and approval to Life’s updater. A request or offer proves no install.
+For an update, name the newer version and where to confirm, and link to [Updates](life://open?screen=settings/computer/updates). For computer confirmation, also name Life’s Windows tray menu or Check for Updates in the Mac menu. Leave installation and approval to Life’s updater. A request or offer proves no install.
 Sign-in belongs in AI accounts in Life’s computer menu. A signed-out network may need a permission or sign-in in Settings. A down network may still support reads when marked. Never request credentials in chat.
 ````
 

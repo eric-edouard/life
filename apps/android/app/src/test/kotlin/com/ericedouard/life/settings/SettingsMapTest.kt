@@ -98,6 +98,7 @@ class SettingsMapTest {
         assertEquals(Place(listOf(computer), "backup"), SettingsMap.place("backup", view))
         assertEquals(Place(listOf(computer, Updates)), SettingsMap.place("updateChecks", view))
         assertEquals(SettingsOpening(listOf(computer, Updates)), SettingsMap.openingOfFound("updateChecks", view))
+        assertEquals(SettingsOpening(listOf(computer, Updates)), SettingsMap.openingOfLink("computer/updates", view))
         assertEquals(Place(listOf(computer)), SettingsMap.place("host.screenOnPhone", view))
         assertEquals(
             Place(listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.Sources)), "screen.excludedApps"),

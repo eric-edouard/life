@@ -1,5 +1,5 @@
 {
-  "codeSha256": "0a422facf9d12038c2e9c7038aa43ce56036a86781e4b594cf0d6cd8d3b1f197",
+  "codeSha256": "199f58e7a6f3e73688f1656a8ccbdb7983a29e09246ffdeb1e6307b76dc05aaa",
   "engine": "claude",
   "file": "main-session-health.v3.md",
   "mode": "live",
@@ -8,27 +8,27 @@
     {
       "id": "main-session-health-whatsapp",
       "inputSha256": "b47b8b6eb9f53532a5ee710d639d760e02e265d7d0b64d07c98d794ba16da468",
-      "outputSha256": "d668a11717d713dd13049c8ab0804ca8aa2f348e095c2deca9ac39350b9141b8",
+      "outputSha256": "4fd2acd0c51f0d994bbe8d9484fc1bd76a255f41bb2c313c2541592a6a144f47",
       "passed": true,
-      "systemSha256": "e68259f2ff9c0590176314096a2088c1c3e710ea8cbf7acf57607b20cf9c2ba7"
+      "systemSha256": "ac6187773227c94ca24614a239e02e7a50effdf7c626a3a1e8d9b4af1007445d"
     },
     {
       "id": "main-session-health-computer",
       "inputSha256": "37b7c84091e0607c42973d09b959d4a79d87ed3114bc41f06dc79b2dffdbec6f",
-      "outputSha256": "3bdb94f4baa3f3d6c249ae1f3e0225920852f384b08aa951c6330b4e5dc56962",
+      "outputSha256": "7875d2fa43aa0c84fbfe20e170b86e7ba7ad451e9c192439142a507db9e3ead2",
       "passed": true,
-      "systemSha256": "66eed3e97a3cc20ac88caa62024f6c946d809895b8e97fd97530b4177f306046"
+      "systemSha256": "1c2c2783954c73f72d95f2c804efa06c1532473a6872a8f48c26128930f5bcee"
     },
     {
       "id": "main-session-health-phone",
       "inputSha256": "37b7c84091e0607c42973d09b959d4a79d87ed3114bc41f06dc79b2dffdbec6f",
-      "outputSha256": "645f910f7f70c7fb55aac5f3bd3783e72f1bd6e175f98296a353e1ddb7831728",
+      "outputSha256": "f4b0830c41869776c365414f06d68ce86061b39d9bdd5bafb8e633cc3b53e44c",
       "passed": true,
-      "systemSha256": "c4f492685c175c73646d1fa2f14877c05956facc0f734671ed7f0a7cac126421"
+      "systemSha256": "6f80e4c380f896c9ce2f72894e5e64f19ed81ea125d5cdaa590a5a475c1df028"
     }
   ],
   "outputs": "prompts/rechecks/main-session-health.calls.json",
-  "outputsSha256": "46051fa2efdd2f36c2dcba0f9cc6dbbef29a7f3f3aea012dd91321b12240a104",
-  "promptSha256": "3baa5035fe92dbcaf94bcf1b73186614bac5f6eba2e01d5ab79d21155fc1b7d2",
+  "outputsSha256": "549778dea8350fdaf7557c716b6bde6f5f328830d63d6c091c0e0765c0e3d642",
+  "promptSha256": "7c3dd6dbe8f0b84366dc9c5b1de9703237105fada297f87f0bb7d4e8c244e3bc",
   "realCalls": 3
 }
