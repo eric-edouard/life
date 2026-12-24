@@ -425,6 +425,8 @@ const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
     "v0.14.0 MainSessionAskFields was .strict() and rejected closed; sent only with wakeStart on a Hey Life request that ended because he turned to something else (omitted otherwise); normal asks are unaffected.",
   "ask_life.fromNotification":
     "v0.14.0 MainSessionAskFields was .strict() and rejects fromNotification; sent only with a tap on a question's answer in a notification: an older host refuses that tap and the phone keeps it to send from the app; normal asks are unaffected.",
+  "ask_life.input":
+    "v0.14.0 MainSessionAskFields was .strict() and rejects input (#5337); sent on typed or dictated Ask Life composer messages (omitted when nil, tapped, or Hey Life wake).",
   "ask_life.opened":
     "v0.14.0 and v0.17.0 MainSessionAskFields was .strict() and rejects opened (#4751); sent alone, once when he opens the app on the thread: the phone ignores the refusal and never repeats it, so Life's first message doesn't appear there; normal asks are unaffected.",
   "ask_life.reminder":
