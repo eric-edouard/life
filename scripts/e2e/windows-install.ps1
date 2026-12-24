@@ -104,7 +104,13 @@ try {
 
     # Verify embedded T3 resolves `CLAUDE_CODE_GIT_BASH_PATH` from the space-containing install dir with no system Git.
     $t3Dir = Join-Path $spaceDir 't3'
-    $t3Check = bun -e "import { embeddedT3FilesOf, t3LaunchOf } from './apps/server/src/agent-service/runtimes/t3/t3-server'; const launch = t3LaunchOf({ base: 'C:\\\\Life data\\\\t3', files: embeddedT3FilesOf(process.argv[1], true), now: 0, port: 46204, secrets: { bootstrapSecret: 'b'.repeat(64), readinessSecret: 'r'.repeat(64) } }, true); console.log(launch.env.CLAUDE_CODE_GIT_BASH_PATH ?? '');" $t3Dir
+    $prevNodeEnv = $env:NODE_ENV
+    try {
+      $env:NODE_ENV = 'test'
+      $t3Check = bun -e "import { embeddedT3FilesOf, t3LaunchOf } from './apps/server/src/agent-service/runtimes/t3/t3-server'; const launch = t3LaunchOf({ base: 'C:\\\\Life data\\\\t3', files: embeddedT3FilesOf(process.argv[1], true), now: 0, port: 46204, secrets: { bootstrapSecret: 'b'.repeat(64), readinessSecret: 'r'.repeat(64) } }, true); console.log(launch.env.CLAUDE_CODE_GIT_BASH_PATH ?? '');" $t3Dir
+    } finally {
+      if ($null -eq $prevNodeEnv) { Remove-Item Env:NODE_ENV -ErrorAction SilentlyContinue } else { $env:NODE_ENV = $prevNodeEnv }
+    }
     if ($LASTEXITCODE -ne 0) { throw "Embedded T3 Git Bash resolution check failed (exit $LASTEXITCODE)" }
     $resolvedT3Bash = ($t3Check | Out-String).Trim()
     if ($resolvedT3Bash -ne $bundledBash) {
