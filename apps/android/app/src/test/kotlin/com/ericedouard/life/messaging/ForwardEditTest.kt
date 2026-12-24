@@ -3,6 +3,7 @@ package com.ericedouard.life.messaging
 import com.ericedouard.life.answers.ActionFailure
 import com.ericedouard.life.answers.ActionProof
 import com.ericedouard.life.answers.ActionState
+import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.connector.ChatMessage
 import com.ericedouard.life.connector.ChatRow
@@ -361,5 +362,81 @@ class ForwardEditTest {
             assertEquals(ChatAnswerEnd.OutOfReach, chats.forward(textOnly, into = wa, seen = emptyList()))
             assertFalse(called)
         }
+    }
+
+    /** Astra blocker 1: synchronous double-tap fence prevents two same-frame forward callbacks. */
+    @Test fun forwardSendStateBlocksSameFrameDoubleTap() {
+        val newest = listOf(message(id = "msg:whatsapp|whatsapp:${wa.key}/20", text = "Latest"))
+        val initial = ForwardSendState(newest = newest)
+
+        val first = initial.tryBeginSend(isReachable = true)
+        assertNotNull(first)
+        val (inFlight, seen) = first!!
+        assertTrue(inFlight.isSending)
+        assertEquals(newest, seen)
+
+        // Second callback in the same frame sees `isSending == true` and refuses.
+        assertFalse(inFlight.canSend(isReachable = true))
+        assertNull(inFlight.tryBeginSend(isReachable = true))
+    }
+
+    /** Astra blocker 2: `MayHaveGone` permanently disables Send and shows check-in-app copy; failed refresh clears stale cursor. */
+    @Test fun forwardSendStateLocksMayHaveGoneAndClearsStaleCursorOnFailedRefresh() {
+        val newest = listOf(message(id = "msg:whatsapp|whatsapp:${wa.key}/20", text = "Latest"))
+        val started = ForwardSendState(newest = newest).tryBeginSend(isReachable = true)!!.first
+
+        // Uncertain outcome: terminal lock, exact copy, no dismiss, no re-read.
+        val unsureEnd = ChatAnswerEnd.Answered("dec_9", ActionState.Failed(ActionFailure.of(CallError.TimedOut)))
+        val unsureOutcome = started.afterSend(unsureEnd, appName = "WhatsApp")
+        assertTrue(unsureOutcome.state.isUnsure)
+        assertFalse(unsureOutcome.state.isSending)
+        assertFalse(unsureOutcome.shouldDismiss)
+        assertFalse(unsureOutcome.shouldReread)
+        assertEquals("May have gone. Check WhatsApp.", unsureOutcome.state.refusal)
+        assertFalse(unsureOutcome.state.canSend(isReachable = true))
+        assertNull(unsureOutcome.state.tryBeginSend(isReachable = true))
+
+        // Refusal clears stale `newest` and triggers refresh; failed refresh keeps Send disabled.
+        val refusedEnd = ChatAnswerEnd.Answered("dec_10", ActionState.Failed(ActionFailure("Chat moved", isRetryAllowed = true)))
+        val refusedOutcome = started.afterSend(refusedEnd, appName = "WhatsApp")
+        assertTrue(refusedOutcome.shouldReread)
+        assertNull(refusedOutcome.state.newest)
+        assertEquals("Chat moved", refusedOutcome.state.refusal)
+        assertFalse(refusedOutcome.state.canSend(isReachable = true))
+
+        val afterFailedRefresh = refusedOutcome.state.afterRefresh(Result.failure(RuntimeException("Offline")))
+        assertNull(afterFailedRefresh.newest)
+        assertFalse(afterFailedRefresh.canSend(isReachable = true))
+        assertEquals("Chat moved", afterFailedRefresh.refusal)
+
+        // Fresh read succeeding re-enables Send with the new cursor.
+        val fresh = listOf(message(id = "msg:whatsapp|whatsapp:${wa.key}/21", text = "Newer"))
+        val afterFresh = afterFailedRefresh.afterRefresh(Result.success(fresh))
+        assertEquals(fresh, afterFresh.newest)
+        assertTrue(afterFresh.canSend(isReachable = true))
+    }
+
+    /** Astra blocker 3: refused edit returned via `giveBack` stays isolated from `beforeEdit` so Cancel restores prior draft cleanly. */
+    @Test fun refusedEditDoesNotCorruptOrMergeIntoBeforeEdit() {
+        val priorReply = ComposerStore.Slot<ThreadFile>(
+            bubbles = listOf(ComposerBubble("See you at 8")),
+            target = ComposerTarget.Reply(waMsg),
+        )
+        val refusedEdit = ReturnedSend(
+            bubbles = listOf(ComposerBubble("Dinner on Saturday?")),
+            target = ComposerTarget.EditMessage(tgMsg, tg),
+            chat = tg,
+        )
+
+        val restored = priorReply.giveBack(listOf(refusedEdit)) { it }
+        assertEquals("Dinner on Saturday?", restored.text)
+        assertEquals(ComposerTarget.EditMessage(tgMsg, tg), restored.target)
+        assertEquals(1, restored.bubbles.size)
+
+        // Cancelling the refused edit restores the ORIGINAL draft & reply target untouched.
+        val afterCancel = restored.clear()
+        assertEquals(priorReply, afterCancel)
+        assertEquals("See you at 8", afterCancel.text)
+        assertEquals(ComposerTarget.Reply(waMsg), afterCancel.target)
     }
 }

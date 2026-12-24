@@ -42,6 +42,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.answers.ChatAnswerEnd
+import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.connector.ChatMessage
 import com.ericedouard.life.connector.ChatRow
@@ -98,6 +100,56 @@ fun buildForwardCard(
     val base = OwnerComposedMessage.forward(msgRef, digest = digest, into = into, seenUpTo = seenUpTo)
     val others = if (seen.size > 1) seen.drop(1).map { it.id } else null
     return base.copy(sameSecond = others)
+}
+
+internal data class ForwardSendOutcome(
+    val state: ForwardSendState,
+    val shouldDismiss: Boolean = false,
+    val shouldReread: Boolean = false,
+)
+
+/** Pure send-safety state machine for `ForwardSheet`: double-tap fence, terminal `MayHaveGone`, and stale-cursor clearing. */
+internal data class ForwardSendState(
+    val newest: List<ChatMessage>? = null,
+    val refusal: String? = null,
+    val isSending: Boolean = false,
+    val isUnsure: Boolean = false,
+) {
+    val lastLine: String? get() = forwardLastLine(newest)
+
+    fun canSend(isReachable: Boolean): Boolean = isReachable && !isSending && !isUnsure && newest != null
+
+    /** Synchronously claims the send slot before launching any coroutine (prevents same-frame double-tap). */
+    fun tryBeginSend(isReachable: Boolean): Pair<ForwardSendState, List<ChatMessage>>? {
+        val seen = newest ?: return null
+        if (!canSend(isReachable)) return null
+        return copy(isSending = true, refusal = null) to seen
+    }
+
+    /** Handles `Chats.forward`'s result. `MayHaveGone` locks Send permanently; refusals clear `newest` until refreshed. */
+    fun afterSend(end: ChatAnswerEnd, appName: String): ForwardSendOutcome {
+        if (end is ChatAnswerEnd.Answered && DraftDelivery.of(end.state) == DraftDelivery.MayHaveGone) {
+            return ForwardSendOutcome(
+                state = copy(isSending = false, isUnsure = true, refusal = "May have gone. Check $appName."),
+            )
+        }
+        val why = end.whyNotSent ?: return ForwardSendOutcome(state = copy(isSending = false), shouldDismiss = true)
+        return ForwardSendOutcome(
+            state = copy(isSending = false, refusal = why, newest = null),
+            shouldReread = true,
+        )
+    }
+
+    /** Applies `newestSecond`'s result; failures or stale pairings clear `newest` so Send stays disabled. */
+    fun afterRefresh(result: Result<List<ChatMessage>>?): ForwardSendState = when {
+        result == null -> copy(newest = null)
+        result.isSuccess -> copy(newest = result.getOrThrow())
+        else -> {
+            val err = result.exceptionOrNull()
+            val why = (err as? LifeError)?.reason ?: err?.message ?: "Couldn’t read this chat."
+            copy(newest = null, refusal = refusal ?: why)
+        }
+    }
 }
 
 /**
@@ -165,56 +217,44 @@ internal fun ForwardSheet(
             }
         } else {
             val (row, into) = current
-            var newest by remember(into) { mutableStateOf<List<ChatMessage>?>(null) }
-            var refusal by remember(into) { mutableStateOf<String?>(null) }
-            var isSending by remember(into) { mutableStateOf(false) }
+            var sendState by remember(into) { mutableStateOf(ForwardSendState()) }
 
             suspend fun readNewest() {
-                when (val result = app.chats.newestSecond(into)) {
-                    null -> {}
-                    else -> result
-                        .onSuccess { newest = it }
-                        .onFailure { refusal = (it as? LifeError)?.reason ?: it.message ?: "Couldn’t read this chat." }
-                }
+                val result = app.chats.newestSecond(into)
+                sendState = sendState.afterRefresh(result)
             }
 
             LaunchedEffect(into, app.thread.outOfReachSince != null) {
-                if (newest == null) readNewest()
+                if (sendState.newest == null && !sendState.isUnsure) readNewest()
             }
 
-            val lastLine = remember(newest) { forwardLastLine(newest) }
             val canSend = MessagingReach.canSend(
                 isLifeOutOfReach = app.thread.outOfReachSince != null,
                 sendsFromHere = app.chats.list.newest?.sendsFromHere,
                 networks = app.chats.list.newest?.networks.orEmpty(),
                 source = into.source,
             )
+            val appName = NetworkName.of(into.source)
             ForwardPreviewContent(
                 chatName = row.name,
                 network = into.source,
-                lastLine = lastLine,
+                lastLine = sendState.lastLine,
                 words = message.text.ifEmpty { null },
                 files = message.files.map { it.name ?: wordOf(it.kind) },
-                refusal = refusal,
-                isSending = isSending,
-                canSend = canSend,
+                refusal = sendState.refusal,
+                isSending = sendState.isSending,
+                canSend = sendState.canSend(canSend),
                 onBack = { picked = null },
                 onSend = {
-                    val seen = newest ?: return@ForwardPreviewContent
-                    isSending = true
-                    refusal = null
+                    val (started, seen) = sendState.tryBeginSend(canSend) ?: return@ForwardPreviewContent
+                    sendState = started
                     scope.launch {
-                        try {
-                            val end = app.chats.forward(message, into, seen)
-                            val why = end.whyNotSent
-                            if (why != null) {
-                                refusal = why
-                                readNewest()
-                            } else {
-                                onDismiss()
-                            }
-                        } finally {
-                            isSending = false
+                        val end = app.chats.forward(message, into, seen)
+                        val outcome = sendState.afterSend(end, appName)
+                        sendState = outcome.state
+                        when {
+                            outcome.shouldDismiss -> onDismiss()
+                            outcome.shouldReread -> readNewest()
                         }
                     }
                 },
