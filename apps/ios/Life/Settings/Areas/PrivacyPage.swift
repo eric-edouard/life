@@ -94,7 +94,7 @@ struct PrivacyMoreRows: View {
             SettingsRowButton(
                 title: "Read receipts and typing", detail: receipts, id: AID.settingsSection("privacy.receipts")
             ) { door.openSettings(.privacy(.receipts)) }
-            let logins = life.savedLogins.list().count
+            let logins = life.savedLogins.list().count + (life.macPassword.isKeptAny ? 1 : 0)
             SettingsRowButton(
                 title: "Saved logins", detail: logins == 0 ? "None" : logins == 1 ? "1 login" : "\(logins) logins",
                 id: AID.vault
