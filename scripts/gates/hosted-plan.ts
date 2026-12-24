@@ -556,10 +556,12 @@ const writePlanOutput = async (
     return;
   }
   const macPackaged = isMacPackagedPlanned(planInput);
-  const macPackagedConcurrency = macConcurrencyGroupOf({
+  const slot = macConcurrencyGroupOf({
     ref: planInput.ref,
     runner: "macos-15",
   });
+  // A promotion's packaged job takes the next free Mac: in the Swift checks' slot, one starved job starved both.
+  const macPackagedConcurrency = slot === MAC_PROMOTE_SLOT_GROUP ? "" : slot;
   await appendFile(
     outputPath,
     `matrix=${JSON.stringify(matrix)}\nhas_jobs=${matrix.length > 0 ? "true" : "false"}\nwindows=${isWindowsCheckPlanned(planInput)}\nmac_packaged=${macPackaged}\nmac_packaged_concurrency=${macPackagedConcurrency}\n`

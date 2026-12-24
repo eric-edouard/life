@@ -56,10 +56,13 @@ class LaterVersion(private val installed: String?, private val api: () -> LifeAP
     }
 }
 
-/** A new version of the app, while there is one: what it is, and the file. */
+/** Whether the panel below shows: a computer that goes first is updated first (`HostUpdates.Next`). */
+val App.hasNewVersion: Boolean get() = laterVersion.offered != null && hostUpdates.isPhonesTurn
+
+/** A new version of the app, while there is one and the phone is next: what it is, and the file. */
 @Composable
 fun NewVersion(app: App) {
-    val version = app.laterVersion.offered ?: return
+    val version = app.laterVersion.offered?.takeIf { app.hasNewVersion } ?: return
     val open = LocalOpenLink.current
     Panel {
         SectionHeading("Life $version is ready for this phone")

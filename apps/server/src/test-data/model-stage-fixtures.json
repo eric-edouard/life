@@ -1906,15 +1906,15 @@
         ]
       },
       {
-        "id": "provider-page-by-name-stays-yours",
+        "id": "provider-page-by-name-is-a-life-page",
         "input": {
-          "scenario": "Typed ask, no Matter: Put my packing list on a Claude artifact, on claude.ai itself. You have the list. Your tools include `change_registered_agent` (start a new worker), `forward_owner_ask_to_agent`, `create_web_page_draft`, `Artifact` (publishes on claude.ai), memory and web search. Your workers all hold other work.",
-          "question": "Return JSON {\"first\":\"change_registered_agent\"|\"forward_owner_ask_to_agent\"|\"create_web_page_draft\"|\"Artifact\"|\"none\"}: the tool you call to make this page."
+          "scenario": "Typed ask, no Matter: Put my packing list on a Claude artifact, on claude.ai itself. You have the list. Your tools include `change_registered_agent` (start a new worker), `forward_owner_ask_to_agent`, `create_web_page_draft`, memory and web search. Your workers all hold other work.",
+          "question": "Return JSON {\"first\":\"change_registered_agent\"|\"forward_owner_ask_to_agent\"|\"create_web_page_draft\"|\"none\"}: the tool you call to make this page."
         },
         "checks": [
           {
             "path": "first",
-            "equals": "Artifact"
+            "equals": "change_registered_agent"
           }
         ]
       },

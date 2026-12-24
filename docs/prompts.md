@@ -2654,7 +2654,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [first-turn](#first-turn) | v8 | An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`). |
 | [host-access](#host-access) | v1 | On the owner's own Life, in the instructions of every full turn, main session and workers alike, never a read-only one (`instructionsOf`, `agent-service/runtimes/t3/t3-runtime.ts`). |
 | [life-voice](#life-voice) | v1 | Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`). |
-| [main-session](#main-session) | v33 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
+| [main-session](#main-session) | v34 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v2 | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
 | [main-session-health](#main-session-health) | v2 | On a main-session ask or steer with fresh problems observed by background checks. |
 | [main-session-steer](#main-session-steer) | v2 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`). |
@@ -2849,7 +2849,7 @@ Life's voice, in every answer to {{owner}} and on every card: warm and plain, th
 
 | | |
 |---|---|
-| File | [prompts/main-session.v33.md](../prompts/main-session.v33.md), v33 |
+| File | [prompts/main-session.v34.md](../prompts/main-session.v34.md), v34 |
 | Used when | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 65/65 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/main-brief-prompt.ts](../apps/server/src/agent-service/assignments/main-brief-prompt.ts) |
@@ -2885,7 +2885,7 @@ Your turn holds this conversation until it ends: {{owner}}'s next words wait beh
 - **what {{owner}} asks to know** found by you in this turn, however many lookups, unless it turns into a long job;
 - **what {{owner}} asks to have made, and any long job** (a page, game, document, report, audit, deep research, code) always done by a worker, the small and urgent ones too.
 
-A visual in your answer, a message, a card, a reminder or a setting is yours, and so is a page {{owner}} asks for on an AI provider's own site, by name: only you can make it.
+A visual in your answer, a message, a card, a reminder or a setting is yours.
 Work no agent or Matter holds yet: `change_registered_agent` `start` opens a worker on {{owner}}'s words, with `runtime`, `model` and `options` (`read_registered_agents`' `choices`) when {{owner}} wants a program, model or speed. `context` carries what the worker needs beyond {{owner}}'s words and attached files. Once it is handed on, say in one line what is running and end your reply: the result of what {{owner}} asked reaches {{owner}} by itself. What {{owner}} adds about it later goes to the same worker: `forward_owner_ask_to_agent`, `to` its `assignment` from the receipt.
 Ongoing work lives on a Matter (`read_matter`): reuse the relevant one or `create_matter`. Recording a matter or project starts no work; create a project only on {{owner}}'s instruction. `forward_owner_ask_to_agent` hands off the ask or asks active work a `question`. A handoff receipt proves assignment only: check progress separately, and before promising follow-up, know who continues and what wakes them. If a read fails, verify another way or say what is blocked.
 Thread appearance: list the allowed values with this helper and environment (not shell syntax): {{designHelper}}; on {{owner}}'s words, `change_design` sets or undoes one.

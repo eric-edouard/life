@@ -1,8 +1,8 @@
 diff --git a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
-index bb2ad0f..87d3593 100644
+index bb2ad0f..fc1d8d0 100644
 --- a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
-@@ -450,6 +450,21 @@ const makeMcpSession = (
+@@ -450,6 +450,30 @@ const makeMcpSession = (
  });
  
  describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () => {
@@ -21,14 +21,41 @@ index bb2ad0f..87d3593 100644
 +    assert.equal(optionsOf(false).strictMcpConfig, undefined);
 +  });
 +
++  it("keeps the host's listed tools off the threads it names, and no others", () => {
++    const byPrefix = { "life-main-": ["Artifact", "Workflow"] };
++    assert.deepEqual(ClaudeAdapter.claudeThreadToolsOff(byPrefix, "life-main-1"), {
++      disallowedTools: ["Artifact", "Workflow"],
++    });
++    assert.deepEqual(ClaudeAdapter.claudeThreadToolsOff(byPrefix, "life-reads-1"), {});
++    assert.deepEqual(ClaudeAdapter.claudeThreadToolsOff({}, "life-main-1"), {});
++  });
++
    it.each([
      {
        name: "an interrupted reply",
 diff --git a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
-index 2d436ef..498929e 100644
+index 2d436ef..61d30ac 100644
 --- a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
-@@ -2812,6 +2812,8 @@ export function makeClaudeQueryOptions(input: {
+@@ -2798,6 +2798,17 @@ export const toolHookCallback =
+       child.stdin?.end(JSON.stringify(hookInput));
+     });
+ 
++/** The query option that keeps the host's `claudeDisallowedToolsOnThreads` off thread `threadId`. */
++export function claudeThreadToolsOff(
++  byPrefix: Readonly<Record<string, ReadonlyArray<string>>>,
++  threadId: string,
++): { readonly disallowedTools?: ReadonlyArray<string> } {
++  const tools = Object.entries(byPrefix).flatMap(([prefix, names]) =>
++    threadId.startsWith(prefix) ? names : [],
++  );
++  return tools.length === 0 ? {} : { disallowedTools: tools };
++}
++
+ export function makeClaudeQueryOptions(input: {
+   readonly modelSelection: ModelSelection;
+   readonly modelCatalog?: ClaudeModelCatalog;
+@@ -2812,6 +2823,8 @@ export function makeClaudeQueryOptions(input: {
    readonly settings?: ClaudeSettings;
    readonly promptSuggestions?: boolean;
    readonly sdkSettings?: string | ClaudeSdkSettings;
@@ -37,7 +64,7 @@ index 2d436ef..498929e 100644
    readonly environment?: NodeJS.ProcessEnv;
    readonly mcpServers?: ClaudeQueryOptions["mcpServers"];
    readonly agentFeedback?: AgentFeedbackMode;
-@@ -2991,6 +2993,9 @@ export function makeClaudeQueryOptions(input: {
+@@ -2991,6 +3004,9 @@ export function makeClaudeQueryOptions(input: {
        : {}),
      ...(environment === undefined ? {} : { env: environment }),
      ...(input.mcpServers === undefined ? {} : { mcpServers: input.mcpServers }),
@@ -47,7 +74,7 @@ index 2d436ef..498929e 100644
      systemPrompt: {
        type: "preset" as const,
        preset: "claude_code" as const,
-@@ -6700,6 +6705,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+@@ -6700,6 +6716,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
          adapterOptions.environment.CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL,
        );
        if (Option.isSome(fromEnvironment)) return fromEnvironment.value;
@@ -55,7 +82,7 @@ index 2d436ef..498929e 100644
        const resolved = yield* Effect.tryPromise({
          try: () =>
            resolveSettings({
-@@ -6718,9 +6724,13 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+@@ -6718,9 +6735,13 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
      },
    );
  
@@ -69,7 +96,7 @@ index 2d436ef..498929e 100644
      const localDirectory =
        cwd === null
          ? null
-@@ -6877,10 +6887,15 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+@@ -6877,10 +6898,15 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
    });
  
    const userInvocableSkills = (cwd: string | null) =>
@@ -89,19 +116,21 @@ index 2d436ef..498929e 100644
      ).pipe(
        Effect.map(
          (skills) =>
-@@ -6925,6 +6940,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+@@ -6925,6 +6951,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
      openSession: Effect.fn("ClaudeAdapter.openSession")(
        function* (input: ProviderAdapter.ProviderAdapterOpenSessionInput) {
          const sessionToolHooks = input.toolHooks;
 +        personalConfigOff = input.personalConfig === false;
++        const toolsOffOnThreads = input.claudeDisallowedToolsOnThreads ?? {};
          const promptSuggestionsEnabled = input.promptSuggestions ?? Effect.succeed(false);
          const backgroundCompactionEnabled = input.backgroundCompaction ?? Effect.succeed(false);
          const sessionScope = yield* Effect.scope;
-@@ -15644,6 +15660,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+@@ -15644,6 +15672,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
              promptSuggestions:
                !isDelegatedAppThread(turnInput.appThread) && (yield* promptSuggestionsEnabled),
              ...(sdkSettings === undefined ? {} : { sdkSettings }),
 +            personalConfigOff,
++            ...claudeThreadToolsOff(toolsOffOnThreads, turnInput.threadId),
              environment: claudeQueryEnvironment(
                adapterOptions.environment,
                turnInput.appThread,
@@ -438,10 +467,10 @@ index 8ed6586..639eb73 100644
                    lateBackgroundCompaction: supportsCompactionThreshold,
                    threadId: threadInput.targetThreadId,
 diff --git a/apps/server/src/orchestration-v2/ProviderSessionManager.ts b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
-index 6513633..61f65d7 100644
+index 6513633..3bc4eb2 100644
 --- a/apps/server/src/orchestration-v2/ProviderSessionManager.ts
 +++ b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
-@@ -589,6 +589,18 @@ export const layerWithOptions = (
+@@ -589,6 +589,20 @@ export const layerWithOptions = (
        const toolHooks = Option.isNone(serverSettings)
          ? Effect.succeed([])
          : serverSettings.value.getSettings.pipe(Effect.map((settings) => settings.toolHooks));
@@ -449,18 +478,20 @@ index 6513633..61f65d7 100644
 +      const hostSettings = Option.isNone(serverSettings)
 +        ? Effect.succeed({
 +            personalConfig: true,
++            claudeDisallowedToolsOnThreads: {} as Readonly<Record<string, ReadonlyArray<string>>>,
 +            hostedWebSearchOffThreads: [] as ReadonlyArray<string>,
 +          })
 +        : serverSettings.value.getSettings.pipe(
 +            Effect.map((settings) => ({
 +              personalConfig: settings.personalConfig,
++              claudeDisallowedToolsOnThreads: settings.claudeDisallowedToolsOnThreads,
 +              hostedWebSearchOffThreads: settings.hostedWebSearchOffThreads,
 +            })),
 +          );
        // Read per turn, so the feedback instruction follows the setting without a restart.
        const agentFeedbackMode = Option.isNone(serverSettings)
          ? Effect.succeed("off" as const)
-@@ -3797,6 +3809,16 @@ export const layerWithOptions = (
+@@ -3797,6 +3811,16 @@ export const layerWithOptions = (
                      promptSuggestions: promptSuggestionsEnabled,
                      backgroundCompaction: backgroundCompactionEnabled,
                      toolHooks: sessionToolHooks,
@@ -643,10 +674,10 @@ index 1ae449d..1cf969f 100644
    supportsConversationRollback: Schema.optional(Schema.Boolean),
    supportsTextGeneration: Schema.optional(Schema.Boolean),
 diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
-index 1e7fecf..ad05546 100644
+index 1e7fecf..21360fa 100644
 --- a/packages/contracts/src/settings.ts
 +++ b/packages/contracts/src/settings.ts
-@@ -1761,6 +1761,20 @@ export const ServerSettings = Schema.Struct({
+@@ -1761,6 +1761,28 @@ export const ServerSettings = Schema.Struct({
    mcpServers: McpServers.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
    /** Commands run around every tool call of every provider session (see ToolHook); edit in settings.json. */
    toolHooks: Schema.Array(ToolHook).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
@@ -658,6 +689,14 @@ index 1e7fecf..ad05546 100644
 +   */
 +  personalConfig: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
 +  /**
++   * Claude tool names by thread id prefix: a thread whose id has one starts its provider session
++   * without them (`disallowedTools`), for tools the host's threads have no use for. Edit in
++   * settings.json.
++   */
++  claudeDisallowedToolsOnThreads: Schema.Record(Schema.String, Schema.Array(Schema.String)).pipe(
++    Schema.withDecodingDefault(Effect.succeed({})),
++  ),
++  /**
 +   * Thread id prefixes whose provider sessions run with the provider's hosted web search off
 +   * (Codex's `web_search`), for threads the host holds to its own tools. Edit in settings.json.
 +   */
@@ -668,15 +707,17 @@ index 1e7fecf..ad05546 100644
      Schema.withDecodingDefault(Effect.succeed([])),
    ),
 diff --git a/packages/provider-core/src/server/ProviderAdapter.ts b/packages/provider-core/src/server/ProviderAdapter.ts
-index dc765c1..1a2cd26 100644
+index dc765c1..68bfcde 100644
 --- a/packages/provider-core/src/server/ProviderAdapter.ts
 +++ b/packages/provider-core/src/server/ProviderAdapter.ts
-@@ -600,6 +600,10 @@ export interface ProviderAdapterOpenSessionInput {
+@@ -600,6 +600,12 @@ export interface ProviderAdapterOpenSessionInput {
    readonly backgroundCompaction?: Effect.Effect<boolean>;
    /** The settings' tool hooks, run around every tool call in every mode (see ToolHook). */
    readonly toolHooks?: ReadonlyArray<ToolHook>;
 +  /** The settings' `personalConfig`: false keeps the user's own provider setup out. */
 +  readonly personalConfig?: boolean;
++  /** The settings' `claudeDisallowedToolsOnThreads`: Claude tools kept off threads by id prefix. */
++  readonly claudeDisallowedToolsOnThreads?: Readonly<Record<string, ReadonlyArray<string>>>;
 +  /** The settings' `hostedWebSearchOffThreads`: threads by id prefix with hosted web search off. */
 +  readonly hostedWebSearchOffThreads?: ReadonlyArray<string>;
    readonly resumeFromSession?: OrchestrationV2ProviderSession;

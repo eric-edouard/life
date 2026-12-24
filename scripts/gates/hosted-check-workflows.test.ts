@@ -252,7 +252,7 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     ).text();
     const hashed = /hashFiles\((?<files>[^)]*)\)/u.exec(stage)?.groups?.files;
     const keyed = [...(hashed ?? "").matchAll(/'(?<file>[^']+)'/gu)].map(
-      (m) => m.groups?.file
+      (m) => m.groups?.file ?? ""
     );
     const { on } = z
       .object({

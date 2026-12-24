@@ -77,9 +77,11 @@ persisted step at a time, at most one batch every 30 minutes while main has unve
    An approver that never answers is relaunched once, then escalates; a launch that failed outright retries next step.
 4. Dispatches all four groups of `.github/workflows/portable.yml` on a temporary `promote/v<version>` branch, its run
    titled `Promote v<version> · <n> changes`, and verifies the
-   run's workflow, event, branch, commit, repository and every job. A runner fault reruns the missing jobs once.
+   run's workflow, event, branch, commit, repository and every job. Jobs that never started
+   (no runner, no steps) are rerun alone on the same run, keeping every passed job, up to six times; the seventh such
+   fault mails and starts no new run.
 5. Runs `bun scripts/gates/check.ts --promotion` on C in a separate checkout without GitHub or Git credentials: every
-   full step except those the hosted groups proved on C. Private and live steps always run.
+   full step except those the hosted groups proved on C, its preflight included. Private and live steps always run.
 6. Fast-forwards production from P to C through `scripts/doors/publication.py promote`, under production's lock. C
    must descend from P and its first-parent line must reach main: a main snapshot, or a repaired batch's picks on one. The
    publisher and the pre-push hook both re-read the hosted run from GitHub (`scripts/doors/promotion-run.ts verify`),
@@ -103,7 +105,7 @@ hosted proof. A second interruption escalates without autofix or a repair coordi
 step or a failing sibling still starts ordinary repair. The preflight timeout stays at two minutes.
 
 A healthy batch makes no model call except that approval. An infrastructure failure (a dispatch that fails, a run that
-never appears, a runner fault after its rerun) retries the same snapshot, twice at most, without a model, then mails.
+never appears, a job that started and then hung or was cancelled) retries the same snapshot, twice at most, without a model, then mails.
 
 A failed check starts a **repair** (`scripts/doors/promotion-repair.ts`) and leaves production alone. The first job
 that fails for the code starts it, while the rest of the hosted run still runs; a runner fault still waits for the run. The batch stays
@@ -509,8 +511,8 @@ Life's own panel still says "Your pairing stays": that is not true for this one 
 2. Make a new key and put it in 1Password and in both environments (steps 1 to 3 above).
 3. Write its fingerprint in `signer.sha256` (step 4) and bring that to `production`.
 4. Prove it with a tester's build.
-5. Tell people that Life's panel is wrong this time, and what to do: open Life near your recorder and wait until everything is sent, uninstall it, install the new file, pair again.
-6. Set `LIFE_ANDROID_RELEASE` to `enabled` again.
+5. Set `LIFE_ANDROID_RELEASE` to `enabled` again: the next release carries the new file.
+6. Once that release is out, tell people that Life's panel is wrong this time, and what to do: open Life near your recorder and wait until everything is sent, uninstall it, install the new file, pair again.
 
 **Google Play later, without anyone reinstalling.** Play signs what it delivers. By default it makes a new key, which phones holding today's file would refuse. Before the
 first release to open testing or production, choose **Change key** and give Play a copy of this key (Google takes RSA of 2048 bits or more, encrypted by its own tool;
