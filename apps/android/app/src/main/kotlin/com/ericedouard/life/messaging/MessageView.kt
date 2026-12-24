@@ -134,6 +134,9 @@ private fun MessageBody(
     val hasVoice = message.files.any { it.kind == "voice" }
     val showBubble = message.text.isNotEmpty() || message.link != null || message.replyTo != null || hasVoice || captioned != null ||
         (sticker == null && message.files.isEmpty())
+    val hasDocumentCard = sticker == null && captioned == null && message.files.any {
+        it.kind != "gif" && it.kind != "photo" && it.kind != "video" && it.kind != "voice"
+    }
     Column(
         modifier,
         horizontalAlignment = if (message.fromMe) Alignment.End else Alignment.Start,
@@ -155,6 +158,12 @@ private fun MessageBody(
         }
         if (showBubble) {
             Bubble(row, delivery, time, isFlashed, jump, openVersions, media, open, captioned, openFile, Modifier)
+        } else if (!hasDocumentCard) {
+            val brand = Brand.current
+            Row(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                BasicText(time, style = small(brand.muted).copy(fontSize = 12.sp, lineHeight = 16.sp))
+                if (delivery != null) Ticks(delivery, brand.muted, brand.ink)
+            }
         }
     }
 }

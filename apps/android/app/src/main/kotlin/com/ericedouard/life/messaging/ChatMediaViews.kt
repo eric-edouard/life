@@ -40,6 +40,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -73,11 +76,11 @@ import kotlinx.coroutines.withContext
 
 private val STICKER_SIZE = 160.dp
 
-/** Whether animated stickers and looping GIFs should move right now: app resumed and system animations enabled. */
+/** Whether animated stickers and looping GIFs should move right now: starts paused, runs only when resumed with animations enabled. */
 @Composable
 private fun rememberPlaysAnimated(): Boolean {
     val owner = LocalLifecycleOwner.current
-    var plays by remember { mutableStateOf(ValueAnimator.areAnimatorsEnabled()) }
+    var plays by remember { mutableStateOf(false) }
     LaunchedEffect(owner) {
         owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             plays = ValueAnimator.areAnimatorsEnabled()
@@ -89,6 +92,19 @@ private fun rememberPlaysAnimated(): Boolean {
         }
     }
     return plays
+}
+
+private fun Modifier.trackInSight(onChanged: (Boolean) -> Unit): Modifier = onGloballyPositioned { coords ->
+    if (!coords.isAttached) {
+        onChanged(false)
+        return@onGloballyPositioned
+    }
+    val bounds = coords.boundsInRoot()
+    val root = coords.findRootCoordinates().size
+    val inSight = bounds.width > 0f && bounds.height > 0f &&
+        bounds.bottom > 0f && bounds.top < root.height &&
+        bounds.right > 0f && bounds.left < root.width
+    onChanged(inSight)
 }
 
 /** A photo or video tile at its true `ChatTile` size before, while, and after its thumb loads. */
@@ -183,6 +199,7 @@ internal fun GifTile(
         )
     }
     val plays = rememberPlaysAnimated()
+    var inSight by remember(chatKey, token) { mutableStateOf(false) }
     LaunchedEffect(chatKey, token, file.present) {
         if (!file.present || token == null || failedWords != null) return@LaunchedEffect
         val fetched = media.loopFile(chatKey, token, ChatFileForm.PLAYABLE, "mp4")
@@ -194,13 +211,14 @@ internal fun GifTile(
             .size(tile.width.dp, tile.height.dp)
             .clip(shape)
             .background(Brand.current.tint)
+            .trackInSight { inSight = it }
             .semantics { contentDescription = "GIF" },
         contentAlignment = Alignment.Center,
     ) {
         when {
             !file.present -> MediaFailed(isVideo = true, "Not on your computer", open, Modifier.padding(8.dp))
             failedWords != null -> MediaFailed(isVideo = true, failedWords!!, open, Modifier.padding(8.dp))
-            loop != null -> LoopingVideo(loop!!, plays, fills = true, open = open, onError = { failedWords = "Couldn’t play this video" })
+            loop != null -> LoopingVideo(loop!!, plays && inSight, fills = true, open = open, onError = { failedWords = "Couldn’t play this video" })
         }
         if (isFlashed) Box(Modifier.fillMaxSize().background(Brand.current.ai.copy(alpha = 0.25f)))
     }
@@ -217,6 +235,7 @@ internal fun StickerTile(
     val alt = sticker.alt?.ifBlank { null } ?: "🙂"
     val plays = rememberPlaysAnimated()
     val token = sticker.token
+    var inSight by remember(chatKey, token, sticker.format) { mutableStateOf(false) }
     var shown by remember(chatKey, token, sticker.format) { mutableStateOf<StickerShown?>(null) }
     LaunchedEffect(chatKey, token, sticker.format) {
         if (token == null) {
@@ -241,12 +260,13 @@ internal fun StickerTile(
         Modifier
             .size(STICKER_SIZE)
             .clip(RoundedCornerShape(Brand.control))
+            .trackInSight { inSight = it }
             .clearAndSetSemantics { contentDescription = "Sticker $alt" },
         contentAlignment = Alignment.Center,
     ) {
         when (val state = shown) {
-            is StickerShown.Image -> StickerDrawableView(state.drawable, plays)
-            is StickerShown.Video -> LoopingVideo(state.file, plays, fills = false, open = null) { shown = StickerShown.Alt }
+            is StickerShown.Image -> StickerDrawableView(state.drawable, plays && inSight)
+            is StickerShown.Video -> LoopingVideo(state.file, plays && inSight, fills = false, open = null) { shown = StickerShown.Alt }
             StickerShown.Alt -> BasicText(alt, style = TextStyle(fontSize = 104.sp, textAlign = TextAlign.Center))
             null -> {}
         }
@@ -306,7 +326,7 @@ private fun LoopingVideo(
         return
     }
     val controller = remember(file.path, fills) { VideoLoopController(file, fills) { failed = true; onError() } }
-    DisposableEffect(controller) { onDispose(controller::release) }
+    DisposableEffect(controller) { onDispose(controller::dispose) }
     LaunchedEffect(controller, plays) { controller.setPlaying(plays) }
     AndroidView(
         factory = { context ->
@@ -333,20 +353,20 @@ private class VideoLoopController(
     private var videoH = 0
     private var prepared = false
     private var wantsPlay = false
-    private var released = false
+    private var disposed = false
 
     fun listener(textureView: TextureView) = object : TextureView.SurfaceTextureListener {
         override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) = attach(textureView, st)
         override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) = applyTransform(textureView)
         override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-            release()
+            detachSurface()
             return true
         }
         override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
     }
 
     fun attach(textureView: TextureView, st: SurfaceTexture) {
-        if (released || player != null) return
+        if (disposed || player != null) return
         view = textureView
         val s = Surface(st)
         surface = s
@@ -357,26 +377,27 @@ private class VideoLoopController(
             mp.setDataSource(file.path)
             mp.isLooping = true
             mp.setVolume(0f, 0f)
-            mp.setOnVideoSizeChangedListener { _, w, h ->
+            mp.setOnVideoSizeChangedListener { ready, w, h ->
+                if (disposed || player !== ready) return@setOnVideoSizeChangedListener
                 videoW = w
                 videoH = h
                 view?.let(::applyTransform)
             }
             mp.setOnPreparedListener { ready ->
-                if (released) return@setOnPreparedListener
+                if (disposed || player !== ready) return@setOnPreparedListener
                 prepared = true
                 videoW = ready.videoWidth
                 videoH = ready.videoHeight
                 view?.let(::applyTransform)
                 if (wantsPlay) ready.start() else ready.seekTo(0)
             }
-            mp.setOnErrorListener { _, _, _ ->
-                if (!released) onError()
+            mp.setOnErrorListener { failedPlayer, _, _ ->
+                if (!disposed && player === failedPlayer) onError()
                 true
             }
             mp.prepareAsync()
         } catch (_: Exception) {
-            release()
+            detachSurface()
             onError()
         }
     }
@@ -384,7 +405,7 @@ private class VideoLoopController(
     fun setPlaying(play: Boolean) {
         wantsPlay = play
         val mp = player ?: return
-        if (!prepared || released) return
+        if (!prepared || disposed) return
         try {
             if (play && !mp.isPlaying) mp.start()
             else if (!play && mp.isPlaying) mp.pause()
@@ -407,9 +428,8 @@ private class VideoLoopController(
         textureView.setTransform(Matrix().apply { setScale(scaleX, scaleY, vw / 2f, vh / 2f) })
     }
 
-    fun release() {
-        if (released) return
-        released = true
+    /** Temporary teardown when Android destroys the TextureView surface; a later `attach` recreates the player. */
+    fun detachSurface() {
         prepared = false
         try {
             player?.release()
@@ -419,6 +439,13 @@ private class VideoLoopController(
         surface?.release()
         surface = null
         view = null
+    }
+
+    /** Permanent disposal when the composable leaves the tree. */
+    fun dispose() {
+        if (disposed) return
+        disposed = true
+        detachSurface()
     }
 }
 

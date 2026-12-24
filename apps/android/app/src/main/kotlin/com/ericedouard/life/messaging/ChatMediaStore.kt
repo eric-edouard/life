@@ -151,10 +151,11 @@ class ChatMedia(
         }
     }
 
-    /** Deletes temporary files owned by one closed chat page. */
+    /** Deletes temporary files owned by one closed chat page and lets failed thumbnails retry on reopen. */
     fun dropChat(chatKey: String) {
         val prefix = "$chatKey|"
         unreadLoops.removeAll { it.startsWith(prefix) }
+        failedThumbs.clear()
         cacheDir?.let { File(it, sha256Hex(chatKey)).deleteRecursively() }
     }
 
