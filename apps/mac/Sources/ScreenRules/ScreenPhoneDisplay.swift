@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Portrait virtual display sizing rules for "Phone screen" on Mac: clamped to safe HiDPI bounds with even dimensions.
 public enum ScreenPhoneDisplay {
@@ -131,21 +132,39 @@ public struct ScreenDisplaySwitch: Sendable {
     }
 }
 
-/// Races an async lookup against an independent deadline so a slow system call cannot exceed `seconds`.
+/// Races an async lookup against an independent deadline so even a cancellation-insensitive system call cannot block
+/// recovery past `seconds`.
 public enum ScreenDeadline {
     @preconcurrency
     public static func run<T: Sendable>(
         seconds: Double,
         operation: @escaping @Sendable () async throws -> T?
     ) async throws -> T? {
-        try await withThrowingTaskGroup(of: T?.self) { group in
-            group.addTask { try await operation() }
-            group.addTask {
-                try await Task.sleep(for: .seconds(seconds))
-                return nil
+        try await withCheckedThrowingContinuation { continuation in
+            let state = OSAllocatedUnfairLock<CheckedContinuation<T?, any Error>?>(initialState: continuation)
+            let finish: @Sendable (Result<T?, any Error>) -> Void = { result in
+                let pending = state.withLock { current -> CheckedContinuation<T?, any Error>? in
+                    defer { current = nil }
+                    return current
+                }
+                pending?.resume(with: result)
             }
-            defer { group.cancelAll() }
-            return try await group.next() ?? nil
+            let work = Task {
+                do {
+                    finish(.success(try await operation()))
+                } catch {
+                    finish(.failure(error))
+                }
+            }
+            let timer = Task {
+                try? await Task.sleep(for: .seconds(seconds))
+                work.cancel()
+                finish(.success(nil))
+            }
+            Task {
+                _ = await work.result
+                timer.cancel()
+            }
         }
     }
 }

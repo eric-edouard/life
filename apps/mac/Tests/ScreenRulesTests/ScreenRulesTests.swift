@@ -380,11 +380,17 @@ struct ScreenPhoneDisplayTests {
         let fast = try await ScreenDeadline.run(seconds: 1.0) { "ready" }
         #expect(fast == "ready")
 
-        // Slow operation exceeding deadline returns nil at the deadline instead of waiting.
+        // Cancellation-insensitive lookup (2 s DispatchQueue wait) does NOT block return past the 0.05 s deadline.
+        let started = ProcessInfo.processInfo.systemUptime
         let slow: String? = try await ScreenDeadline.run(seconds: 0.05) {
-            try await Task.sleep(for: .seconds(5))
-            return "too-late"
+            await withCheckedContinuation { cont in
+                DispatchQueue.global().asyncAfter(deadline: .now() + 2.0) {
+                    cont.resume(returning: "too-late")
+                }
+            }
         }
+        let elapsed = ProcessInfo.processInfo.systemUptime - started
         #expect(slow == nil)
+        #expect(elapsed < 0.5)
     }
 }
