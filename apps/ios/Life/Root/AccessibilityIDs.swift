@@ -139,6 +139,7 @@ enum AID {
     static func draftChange(_ ref: String) -> String { "draft.change.\(ref)" }
     static func draftEdit(_ ref: String) -> String { "draft.edit.\(ref)" }
     static func draftExpand(_ ref: String) -> String { "draft.expand.\(ref)" }
+    static func askExpand(_ ref: String) -> String { "ask.expand.\(ref)" }
     static func draftChat(_ ref: String) -> String { "draft.chat.\(ref)" }
     static func fromLife(_ ref: String) -> String { "thread.fromLife.\(ref)" }
     static func matterHold(_ id: String) -> String { "matter.hold.\(id)" }

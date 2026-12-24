@@ -82,17 +82,21 @@ struct CardList: View {
             ask.requestForOwner.map {
                 life.isDraftDiscarded($0.ref, cardVersion: $0.cardVersion, options: $0.options)
             } ?? false
-        if isInThread, !isOnTheirMatter,
-            case .inlineDraft(let info) = ThreadRequestPresentation.evaluate(
+        if isInThread, !isOnTheirMatter, let card = ask.requestForOwner {
+            switch ThreadRequestPresentation.evaluate(
                 ask: ask,
                 latestRef: cards.latestRef(from: ask.ref),
                 isWithdrawn: cards.isWithdrawn(ask.ref),
                 isQueued: cards.isQueued(ask.ref),
                 isDiscarded: isDiscarded
-            ),
-            let card = ask.requestForOwner
-        {
-            GroupedThreadDraftRow(ask: ask, card: card, info: info)
+            ) {
+            case .inlineDraft(let info):
+                GroupedThreadDraftRow(ask: ask, card: card, info: info)
+            case .inlineAction(let info):
+                GroupedThreadActionRow(ask: ask, card: card, info: info)
+            case .row:
+                ItemRow(ask: ask, isOnTheirMatter: isOnTheirMatter)
+            }
         } else {
             ItemRow(ask: ask, isOnTheirMatter: isOnTheirMatter)
         }

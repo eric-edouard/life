@@ -48,6 +48,18 @@ struct ThreadRequestView: View {
                 } else {
                     ItemRow(ask: liveAsk)
                 }
+            case .inlineAction(let info):
+                if let card = liveAsk.requestForOwner {
+                    ThreadActionRequestBody(
+                        ask: liveAsk,
+                        card: card,
+                        info: info,
+                        requiresExpandGate: info.needsExpansionBeforeApproval,
+                        requestButtonID: AID.askRow(liveAsk.ref)
+                    )
+                } else {
+                    ItemRow(ask: liveAsk)
+                }
             case .row:
                 if isIndependent, let reason = ThreadRequestPresentation.standaloneReason(for: liveAsk) {
                     MarkdownView(text: reason, isAnswer: true)

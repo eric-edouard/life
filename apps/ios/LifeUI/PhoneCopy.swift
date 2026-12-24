@@ -54,6 +54,8 @@ nonisolated public enum PhoneCopy {
     public static let viewRequest: String = "View request"
     /// Expands a clipped long draft in place before showing send controls.
     public static let showFullDraft: String = "Show full draft"
+    /// Expands a clipped long non-draft request in place before showing action controls.
+    public static let showDetails: String = "Show details"
     /// A draft that replaced an older one.
     public static let replacesOlderDraft: String = "Replaces an older draft"
     /// A send its network didn't confirm: inspect only, never a second Send.

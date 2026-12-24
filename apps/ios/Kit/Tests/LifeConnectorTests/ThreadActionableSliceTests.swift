@@ -273,3 +273,361 @@ private func parsedItem(_ json: String) throws -> RequestThreadItem {
     cards.keepAnswered(shown, by: AnswerRequest(ref: "dec_1", options: ["send"]), at: sliceNow, pairing: cards.pairing)
     #expect(!cards.canEditDraftInThread("dec_1", isDiscarded: { _ in false }))
 }
+
+private func nonDraftItemJSON(
+    ref: String,
+    cardVersion: String = "v1",
+    group: String = "agent question",
+    state: String = "needs_you",
+    isOpen: Bool = true,
+    title: String = "Pick transport",
+    question: String = "Train or flight?",
+    context: String? = "Train saves 35 EUR and arrives before lunch.",
+    optionsJSON: String = #"[{"id":"train","label":"Train"},{"id":"flight","label":"Flight"}]"#,
+    needsJSON: String = "[]",
+    extraRequestFields: String = ""
+) -> String {
+    if !isOpen {
+        return
+            #"{"kind":"ask","ref":\#(jsonString(ref)),"at":"2026-12-24T10:00:00.000Z","state":\#(jsonString(state)),"isOpen":false,"requestForOwner":{"title":\#(jsonString(title))}}"#
+    }
+    let contextPart = context.map { #","context":\#(jsonString($0))"# } ?? ""
+    let body =
+        #"{"ref":\#(jsonString(ref)),"cardVersion":\#(jsonString(cardVersion)),"isWaitingOnOwner":true,"group":\#(jsonString(group)),"#
+        + #""title":\#(jsonString(title)),"question":\#(jsonString(question)),"asker":"agent","options":\#(optionsJSON),"#
+        + #""clips":[],"likelyPeople":[],"links":[],"needs":\#(needsJSON)"#
+        + contextPart + extraRequestFields + "}"
+    return
+        #"{"kind":"ask","ref":\#(jsonString(ref)),"at":"2026-12-24T10:00:00.000Z","state":\#(jsonString(state)),"isOpen":true,"requestForOwner":\#(body)}"#
+}
+
+@Test func simpleChoicesMultiSelectNoteAndVisualAreInlineActionable() throws {
+    let simple = try parsedItem(nonDraftItemJSON(ref: "dec_choice"))
+    guard case .inlineAction(let info) = ThreadRequestPresentation.evaluate(ask: simple, latestRef: "dec_choice") else {
+        Issue.record("expected simple choice to be inline actionable")
+        return
+    }
+    #expect(info.ref == "dec_choice")
+    #expect(info.cardVersion == "v1")
+    #expect(info.kind == .choice)
+    #expect(!info.isMultiSelect)
+    #expect(!info.takesNote)
+    #expect(!info.needsExpansionBeforeApproval)
+
+    let multi = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_multi",
+            optionsJSON:
+                #"[{"id":"tue","label":"Tue"},{"id":"wed","label":"Wed"},{"id":"none","label":"None","plainNo":true}]"#,
+            extraRequestFields: #","multiSelect":true"#
+        ))
+    guard case .inlineAction(let multiInfo) = ThreadRequestPresentation.evaluate(ask: multi, latestRef: "dec_multi")
+    else {
+        Issue.record("expected multi-select choice to be inline actionable")
+        return
+    }
+    #expect(multiInfo.isMultiSelect)
+    #expect(multiInfo.kind == .choice)
+
+    let withNote = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_note",
+            optionsJSON: #"[{"id":"ok","label":"Sounds good"},{"id":"custom","label":"Other","takes":"note"}]"#
+        ))
+    guard case .inlineAction(let noteInfo) = ThreadRequestPresentation.evaluate(ask: withNote, latestRef: "dec_note")
+    else {
+        Issue.record("expected note-taking choice to be inline actionable")
+        return
+    }
+    #expect(noteInfo.takesNote)
+
+    let withVisual = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_visual",
+            extraRequestFields:
+                #","visual":{"html":"<div>Train vs Flight</div>","fallback":"Train saves 35 EUR"}"#
+        ))
+    guard
+        case .inlineAction(let visualInfo) = ThreadRequestPresentation.evaluate(
+            ask: withVisual, latestRef: "dec_visual")
+    else {
+        Issue.record("expected visual comparison choice to be inline actionable")
+        return
+    }
+    #expect(visualInfo.hasVisual)
+    #expect(visualInfo.context == nil)
+
+    // Long prose collapses before exposing action controls so clipped details never authorize an answer.
+    let longContext = String(repeating: "Detailed itinerary note for Friday departure and return schedule. ", count: 8)
+    let longChoice = try parsedItem(nonDraftItemJSON(ref: "dec_long_choice", context: longContext))
+    guard
+        case .inlineAction(let longInfo) = ThreadRequestPresentation.evaluate(
+            ask: longChoice, latestRef: "dec_long_choice")
+    else {
+        Issue.record("expected long choice to be expandable inline action")
+        return
+    }
+    #expect(longInfo.needsExpansionBeforeApproval)
+}
+
+@Test func paymentCopyBankHandoffAndQRChecksStayIntactInline() throws {
+    let thaiNeeds =
+        #"[{"kind":"account","line":"Kasikornbank 012-3-45678-9, Studio North","bank":"Kasikornbank","number":"012-3-45678-9","holder":"Studio North","scheme":"th_account"},"#
+        + #"{"kind":"amount","line":"4,500 THB","value":4500,"currency":"THB"},"#
+        + #"{"kind":"text","line":"Reference: INV-2041","label":"Reference","text":"INV-2041","copy":true}]"#
+    let options =
+        #"[{"id":"paid","label":"I’ve paid","looks":true},{"id":"later","label":"Later","role":"later","askAgainAt":"2026-12-25T09:00:00Z"},{"id":"drop","label":"Drop","icon":"drop"}]"#
+    let thaiPayment = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_pay_th", group: "your move", title: "Pay Studio North", question: "Pay the deposit?",
+            optionsJSON: options, needsJSON: thaiNeeds, extraRequestFields: #","doneSeenBy":"payment""#
+        ))
+    guard
+        case .inlineAction(let thInfo) = ThreadRequestPresentation.evaluate(
+            ask: thaiPayment, latestRef: "dec_pay_th")
+    else {
+        Issue.record("expected Thai payment to be inline actionable")
+        return
+    }
+    #expect(thInfo.kind == .payment)
+    #expect(thInfo.hasBankApp)
+    #expect(thInfo.hasOverflowActions)
+    let thCard = try #require(thaiPayment.requestForOwner)
+    #expect(thCard.bankApp == .kplus)
+    #expect(thCard.needsFoot == "I watch your bank and close this when the transfer shows.")
+    let thRows = thCard.shownNeedRows
+    #expect(thRows.first { $0.glyph == .person }?.action == nil)
+    #expect(thRows.first { $0.glyph == .card }?.action == .copy("0123456789", label: "Copy the account number"))
+    #expect(thRows.first { $0.glyph == .amount }?.action == .copy("4500", label: "Copy the amount"))
+    #expect(thRows.first { $0.glyph == .note }?.action == .copy("INV-2041", label: "Copy Reference"))
+
+    // IBAN routes to Revolut; unsupported schemes omit bank shortcut; QR mismatch warning stays preserved.
+    let ibanQRNeeds =
+        #"[{"kind":"account","line":"Revolut DE00 1234, Studio North","bank":"Revolut","number":"DE00 1234","holder":"Studio North","scheme":"iban"},"#
+        + #"{"kind":"amount","line":"85 EUR","value":85,"currency":"EUR"},"#
+        + #"{"kind":"qr","line":"QR code","source":"Their email","payload":"000201","asks":"95 EUR","asksOther":true}]"#
+    let ibanPayment = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_pay_eu", title: "Pay deposit", optionsJSON: options, needsJSON: ibanQRNeeds,
+            extraRequestFields: #","doneSeenBy":"tap""#
+        ))
+    guard
+        case .inlineAction(let euInfo) = ThreadRequestPresentation.evaluate(
+            ask: ibanPayment, latestRef: "dec_pay_eu")
+    else {
+        Issue.record("expected IBAN QR payment to be inline actionable")
+        return
+    }
+    #expect(euInfo.kind == .payment)
+    #expect(euInfo.hasBankApp)
+    #expect(euInfo.hasPayCode)
+    #expect(ibanPayment.requestForOwner?.bankApp == .revolut)
+    #expect(ibanPayment.requestForOwner?.payCode?.invoiceAmount == "85 EUR")
+    #expect(ibanPayment.requestForOwner?.payCode?.amount == "95 EUR")
+
+    let unsupportedScheme = thaiNeeds.replacingOccurrences(of: "th_account", with: "other")
+    let otherPayment = try parsedItem(
+        nonDraftItemJSON(ref: "dec_pay_other", optionsJSON: options, needsJSON: unsupportedScheme))
+    guard
+        case .inlineAction(let otherInfo) = ThreadRequestPresentation.evaluate(
+            ask: otherPayment, latestRef: "dec_pay_other")
+    else {
+        Issue.record("expected payment without supported bank app to stay inline actionable without shortcut")
+        return
+    }
+    #expect(!otherInfo.hasBankApp)
+    #expect(otherPayment.requestForOwner?.bankApp == nil)
+}
+
+@Test func linkPlaceEventAndCallNeedsReuseExistingComponentsInline() throws {
+    let placeNeeds =
+        #"[{"kind":"place","line":"Studio North","name":"Studio North","address":"12 Market Lane","googleMapsUrl":"https://maps.example.test/g","appleMapsUrl":"https://maps.apple.com/?q=Studio","boltUrl":"http://insecure.example.test/r"}]"#
+    let placeAsk = try parsedItem(nonDraftItemJSON(ref: "dec_place", needsJSON: placeNeeds))
+    guard case .inlineAction(let placeInfo) = ThreadRequestPresentation.evaluate(ask: placeAsk, latestRef: "dec_place")
+    else {
+        Issue.record("expected place request to be inline actionable")
+        return
+    }
+    #expect(placeInfo.kind == .place)
+    let placeCard = try #require(placeAsk.requestForOwner)
+    guard case .place(let placeNeed)? = placeCard.needParts.first else {
+        Issue.record("expected NeedPart.place for RequestCard reuse")
+        return
+    }
+    #expect(placeNeed.placeBlock == LifeBlock.Place(address: "12 Market Lane", name: "Studio North"))
+    #expect(placeNeed.httpsGoogleMapsURL == URL(string: "https://maps.example.test/g"))
+    #expect(placeNeed.httpsAppleMapsURL == URL(string: "https://maps.apple.com/?q=Studio"))
+    #expect(placeNeed.httpsBoltURL == nil)
+    #expect(
+        MapsApp.apple.url(for: LifeBlock.Place(address: "", name: "Studio North"))?.absoluteString
+            == "https://maps.apple.com/?q=Studio%20North")
+
+    let linkAsk = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_link",
+            needsJSON: #"[{"kind":"link","line":"Winter menu","vendor":"Studio","url":"https://studio.example/menu"}]"#
+        ))
+    guard case .inlineAction(let linkInfo) = ThreadRequestPresentation.evaluate(ask: linkAsk, latestRef: "dec_link")
+    else {
+        Issue.record("expected link request to be inline actionable")
+        return
+    }
+    #expect(linkInfo.kind == .link)
+
+    let eventAsk = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_event",
+            optionsJSON: #"[{"id":"add","label":"Add to calendar","adds":true},{"id":"no","label":"No"}]"#,
+            needsJSON: #"[{"kind":"event","line":"Dinner · 19:00","place":"Studio North","reminders":[30]}]"#
+        ))
+    guard case .inlineAction(let eventInfo) = ThreadRequestPresentation.evaluate(ask: eventAsk, latestRef: "dec_event")
+    else {
+        Issue.record("expected event request to be inline actionable")
+        return
+    }
+    #expect(eventInfo.kind == .event)
+
+    let callAsk = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_call",
+            optionsJSON: #"[{"id":"called","label":"I called"}]"#,
+            needsJSON:
+                #"[{"kind":"call","line":"Call Kit, +33 1 99 00 12 34","name":"Kit","number":"+33199001234","source":"Mail"}]"#
+        ))
+    guard case .inlineAction(let callInfo) = ThreadRequestPresentation.evaluate(ask: callAsk, latestRef: "dec_call")
+    else {
+        Issue.record("expected call request to be inline actionable")
+        return
+    }
+    #expect(callInfo.kind == .call)
+}
+
+@Test func reviewFilesPrivilegedOutgoingMatterClosingAndCheckGatedRequestsStayInDetail() throws {
+    // Bound reviewFiles gate applies to BOTH drafts and non-drafts so proof inspection stays on detail.
+    let liveDraft = try parsedItem(draftItemJSON(ref: "dec_draft_proof"))
+    #expect(
+        ThreadRequestPresentation.evaluate(ask: liveDraft, latestRef: "dec_draft_proof", hasReviewFiles: true) == .row)
+
+    let simpleChoice = try parsedItem(nonDraftItemJSON(ref: "dec_choice_proof"))
+    #expect(
+        ThreadRequestPresentation.evaluate(ask: simpleChoice, latestRef: "dec_choice_proof", hasReviewFiles: true)
+            == .row)
+
+    // Stale revision, withdrawn, queued, closed, or context pictures stay gated via detail.
+    #expect(ThreadRequestPresentation.evaluate(ask: simpleChoice, latestRef: "dec_newer") == .row)
+    #expect(
+        ThreadRequestPresentation.evaluate(ask: simpleChoice, latestRef: "dec_choice_proof", isWithdrawn: true) == .row)
+    #expect(
+        ThreadRequestPresentation.evaluate(ask: simpleChoice, latestRef: "dec_choice_proof", isQueued: true) == .row)
+
+    let withContextPic = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_pic",
+            extraRequestFields:
+                #","lifeLinks":[{"ref":"file:file_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","kind":"file"}]"#
+        ))
+    #expect(ThreadRequestPresentation.evaluate(ask: withContextPic, latestRef: "dec_pic") == .row)
+
+    // Non-draft outgoing option (order/purchase/booking/delete), Face ID, host unlock, sign-in, admin, computer handoff.
+    let outgoing = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_order",
+            optionsJSON: #"[{"id":"order","label":"Order","outgoing":true},{"id":"no","label":"No"}]"#
+        ))
+    #expect(ThreadRequestPresentation.evaluate(ask: outgoing, latestRef: "dec_order") == .row)
+
+    let verifiesOwner = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_biometric",
+            optionsJSON: #"[{"id":"ok","label":"Confirm","verifiesOwner":true}]"#
+        ))
+    #expect(ThreadRequestPresentation.evaluate(ask: verifiesOwner, latestRef: "dec_biometric") == .row)
+
+    let unlocksHost = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_unlock",
+            optionsJSON: #"[{"id":"ok","label":"Unlock","unlocksHost":true}]"#
+        ))
+    #expect(ThreadRequestPresentation.evaluate(ask: unlocksHost, latestRef: "dec_unlock") == .row)
+
+    let signIn = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_signin",
+            optionsJSON: #"[{"id":"in","label":"Sign in","signsIn":true}]"#,
+            needsJSON: #"[{"kind":"signin","line":"Sign in to bank.example","url":"https://bank.example/login"}]"#
+        ))
+    #expect(ThreadRequestPresentation.evaluate(ask: signIn, latestRef: "dec_signin") == .row)
+
+    let admin = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_admin",
+            optionsJSON: #"[{"id":"run","label":"Run once","runsAdmin":true}]"#,
+            needsJSON: #"[{"kind":"admin","line":"Run command","commandLine":"/bin/ls"}]"#
+        ))
+    #expect(ThreadRequestPresentation.evaluate(ask: admin, latestRef: "dec_admin") == .row)
+
+    let access = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_access",
+            optionsJSON: #"[{"id":"show","label":"Show on computer","role":"show-on-computer"}]"#,
+            needsJSON: #"[{"kind":"access","line":"Allow Photos"}]"#
+        ))
+    #expect(ThreadRequestPresentation.evaluate(ask: access, latestRef: "dec_access") == .row)
+
+    let unknownNeed = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_unknown_need",
+            needsJSON: #"[{"kind":"future_wallet","line":"Verify wallet"}]"#
+        ))
+    #expect(ThreadRequestPresentation.evaluate(ask: unknownNeed, latestRef: "dec_unknown_need") == .row)
+
+    // Matter-ending options (`ends: "matter"` or `closes.matterOutcome == "closes_matter"`) stay on detail.
+    let endsMatter = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_end_matter",
+            optionsJSON: #"[{"id":"done","label":"Done","ends":"matter"}]"#
+        ))
+    #expect(ThreadRequestPresentation.evaluate(ask: endsMatter, latestRef: "dec_end_matter") == .row)
+
+    let closesMatter = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_closes_matter",
+            optionsJSON:
+                #"[{"id":"drop","label":"Drop","icon":"drop","closes":{"action":"drop","matterOutcome":"closes_matter","remainingSteps":0,"steps":[],"todoItems":[]}}]"#
+        ))
+    #expect(ThreadRequestPresentation.evaluate(ask: closesMatter, latestRef: "dec_closes_matter") == .row)
+
+    // Person/voice/fix/unknown groups, plan cards, and non-note `takes` stay on detail.
+    for group in [
+        "voice", "name", "guessed person", "same person", "contacts card", "at organization", "fix", "future",
+    ] {
+        let item = try parsedItem(nonDraftItemJSON(ref: "dec_g_\(group)", group: group))
+        #expect(ThreadRequestPresentation.evaluate(ask: item, latestRef: item.ref) == .row, "group \(group)")
+    }
+
+    let planCard = try parsedItem(
+        nonDraftItemJSON(ref: "dec_plan", extraRequestFields: #","isPlan":true"#))
+    #expect(ThreadRequestPresentation.evaluate(ask: planCard, latestRef: "dec_plan") == .row)
+
+    let takesPerson = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_person_opt",
+            optionsJSON: #"[{"id":"who","label":"Pick","takes":"person"}]"#
+        ))
+    #expect(ThreadRequestPresentation.evaluate(ask: takesPerson, latestRef: "dec_person_opt") == .row)
+
+    let takesUnknown = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_unknown_takes",
+            optionsJSON: #"[{"id":"file","label":"Attach","takes":"file"}]"#
+        ))
+    #expect(ThreadRequestPresentation.evaluate(ask: takesUnknown, latestRef: "dec_unknown_takes") == .row)
+
+    let multiWithNote = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_multi_note",
+            optionsJSON: #"[{"id":"a","label":"A","takes":"note"},{"id":"b","label":"B"}]"#,
+            extraRequestFields: #","multiSelect":true"#
+        ))
+    #expect(ThreadRequestPresentation.evaluate(ask: multiWithNote, latestRef: "dec_multi_note") == .row)
+}
