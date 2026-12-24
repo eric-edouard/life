@@ -175,6 +175,19 @@ export const isSameChat = (
   );
 };
 
+/** Whether two drafts address the same destination (chat or mail recipient) for preserving `sinceOf` across revisions. */
+export const isSameDraftTarget = (
+  a: Pick<SubmittedRequestForOwner, "draft">,
+  b: Pick<SubmittedRequestForOwner, "draft">
+) =>
+  a.draft !== undefined &&
+  b.draft !== undefined &&
+  (isSameChat(a, b) ||
+    (a.draft.chat === undefined &&
+      b.draft.chat === undefined &&
+      a.draft.channel === b.draft.channel &&
+      a.draft.to === b.draft.to));
+
 /**
  * Card `d`, open by its own lines, as its contest leaves it: withdrawn when the holder's card `merger` merges it; else
  * open once the held card `held` settled (a send his answer started, `isSending`, is not settled); else waiting while
@@ -472,8 +485,13 @@ export function contestOfAskIn(
     merging.push(revised.id);
   }
   return {
-    // A draft revision keeps its card's place ("someone wrote since" still counts from it); a non-draft work revision stamps now.
-    at: revised?.revision !== undefined ? revised.at : now.toISOString(),
+    // A draft revision (including a proof-bound work revision) keeps its card's place ("someone wrote since" still counts from it); a non-draft work revision stamps now.
+    at:
+      revised !== undefined &&
+      (revised.revision !== undefined ||
+        (revised.draft !== undefined && draft !== undefined))
+        ? revised.at
+        : now.toISOString(),
     claims: merged?.held.id ?? revised?.id,
     contests: heldChatOf(
       all,

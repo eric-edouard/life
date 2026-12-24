@@ -24,7 +24,7 @@ import {
   askFilePathOf,
   sweepAskFiles,
 } from "../../agent-service-reads/ask-files";
-import { clock, DAY } from "../../core/clock";
+import { clock, DAY, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
 import * as platform from "../../core/platform";
@@ -35,6 +35,7 @@ import { admittedPort } from "../../host/http/auth";
 import { submitRequestAtConnector } from "../../host/http/tools/submit-request-for-owner";
 import { readVisibleCards } from "../../host/messaging/chat-draft-visibility";
 import { answerWithResult } from "../../host/owner-requests/answer-result";
+import { cursorAt } from "../../memory/asks/draft";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import {
@@ -42,8 +43,10 @@ import {
   agentQuestionVersionOf,
 } from "../../memory/needs-owner/submitted-request-summary";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
-import { sendOnAnswer } from "../../memory/owner-requests/owner-request-send";
-import { resolveReviewFilesForTurn } from "./owner-request-review-files";
+import {
+  sendOnAnswer,
+  sinceOf,
+} from "../../memory/owner-requests/owner-request-send";
 import { STALE_OWNER_REQUEST } from "../../memory/owner-requests/owner-request-version";
 import {
   Answered,
@@ -69,6 +72,7 @@ import {
   withMatters,
 } from "../test-support/test-agent-service";
 import { submitAgentRequest } from "./owner-request-asks";
+import { resolveReviewFilesForTurn } from "./owner-request-review-files";
 
 // Synthetic end-to-end coverage for "Inspect the work before deciding" (plan/2026-12-24-conversation-requests.md):
 // - Amended two-sided design (keep_picture + direct path + revision + worker finish + storage cleanup)
@@ -225,12 +229,36 @@ test("amended two-sided design: keep_picture + direct attachment, atomic revisio
     const backV1Path = writeAsset("back-v1.png", backV1Bytes);
     const backV2Path = writeAsset("back-v2.png", backV2Bytes);
 
-    // 1. Worker keeps front via keep_picture, attaches front by kept id and back v1 by local path,
-    //    and links life:file:<frontId> in context (used to fail archive-only findFile!).
+    // 1. Worker keeps front via keep_picture, attaches front by kept id and back v1 by local path.
+    //    Linking life:file:<frontId> in context is refused because GET /files/:id 404s review-only files.
     const frontId = await keepPictureByWorker(workerId, frontPath);
+    await expect(
+      submitAgentRequest(t.agentService, assignment, {
+        ask: "Approve the two-sided flyer",
+        context: `Prepared both sides: [Front](life:file:${frontId}) and back v1.`,
+        deadline: ahead(DAY),
+        onSilence: null,
+        options: [
+          { id: "approve", label: "Approve print" },
+          { icon: "drop", id: "decline", label: "Not yet" },
+        ],
+        push: "none",
+        question: "Send this two-sided flyer to print?",
+        recommended: "approve",
+        reviewFiles: [
+          {
+            changed: false,
+            file: frontId,
+            label: "Front side",
+            name: "front-v1.png",
+          },
+        ],
+        title: "Two-sided flyer proof",
+      })
+    ).rejects.toThrow("opens nothing");
     const v1 = await submitAgentRequest(t.agentService, assignment, {
       ask: "Approve the two-sided flyer",
-      context: `Prepared both sides: [Front](life:file:${frontId}) and back v1.`,
+      context: "Prepared both sides (front-v1.png and back-v1.png) for review.",
       deadline: ahead(DAY),
       onSilence: null,
       options: [
@@ -972,7 +1000,9 @@ test("proof-bound drafts stay off chat inline surface, revise atomically on chan
   });
   const held = {
     assignment: assignment.id,
-    resolveReviewFiles: (files: Parameters<typeof resolveReviewFilesForTurn>[1]) =>
+    resolveReviewFiles: (
+      files: Parameters<typeof resolveReviewFilesForTurn>[1]
+    ) =>
       resolveReviewFilesForTurn(
         t.agentService.db,
         files,
@@ -1001,7 +1031,9 @@ test("proof-bound drafts stay off chat inline surface, revise atomically on chan
       push: "none",
       question: "Send print approval?",
       recommended: "send",
-      reviewFiles: [{ label: "Proof v1", name: "proof-v1.png", path: proofV1Path }],
+      reviewFiles: [
+        { label: "Proof v1", name: "proof-v1.png", path: proofV1Path },
+      ],
       title: "Print approval v1",
     },
     clock(),
@@ -1011,7 +1043,9 @@ test("proof-bound drafts stay off chat inline surface, revise atomically on chan
   recordDelivered(v1.id, { verdict: "deliver" });
 
   // Proof-bound draft must never appear on ChatPage's inline draft surface.
-  expect(readVisibleCards(agentQuestionsNow(), clock(), new Set()).cards.size).toBe(0);
+  expect(
+    readVisibleCards(agentQuestionsNow(), clock(), new Set()).cards.size
+  ).toBe(0);
 
   // Proof changes -> worker supersedes v1 atomically via `revises`, withdrawing v1.
   const v1Version = agentQuestionVersionOf(
@@ -1039,7 +1073,12 @@ test("proof-bound drafts stay off chat inline surface, revise atomically on chan
       question: "Send revised print approval?",
       recommended: "send",
       reviewFiles: [
-        { changed: true, label: "Proof v2", name: "proof-v2.png", path: proofV2Path },
+        {
+          changed: true,
+          label: "Proof v2",
+          name: "proof-v2.png",
+          path: proofV2Path,
+        },
       ],
       revises: v1.id,
       title: "Print approval v2",
@@ -1078,7 +1117,11 @@ test("proof-bound drafts stay off chat inline surface, revise atomically on chan
   rmSync(askFilePathOf(v2FileId), { force: true });
   let delivered = false;
   const sendOutcome = await sendOnAnswer(
-    { ...v2Stored, answer: directAnswer, draft: must(v2Stored.draft, "v2 draft") },
+    {
+      ...v2Stored,
+      answer: directAnswer,
+      draft: must(v2Stored.draft, "v2 draft"),
+    },
     {
       deliver: async () => {
         delivered = true;
@@ -1091,4 +1134,183 @@ test("proof-bound drafts stay off chat inline surface, revise atomically on chan
     "required proof"
   );
   expect(delivered).toBe(false);
+});
+
+test("onSilence refuses proof-bound approval options while allowing decline, later, null, or unbound options", async () => {
+  const { assignment } = setupOpenWorker("silence guard worker");
+  const proofPath = writeAsset("silence-proof.png", makePng("silence-proof"));
+
+  // Card-wide proof: approving option cannot be selected on silence.
+  await expect(
+    submitAgentRequest(t.agentService, assignment, {
+      ask: "Approve proof",
+      context: "Attached proof for inspection.",
+      deadline: ahead(DAY),
+      onSilence: "approve",
+      options: [
+        { id: "approve", label: "Approve" },
+        { icon: "drop", id: "decline", label: "Decline" },
+      ],
+      push: "none",
+      question: "Approve this proof?",
+      recommended: "approve",
+      reviewFiles: [{ name: "silence-proof.png", path: proofPath }],
+      title: "Silence approval blocked",
+    })
+  ).rejects.toThrow("proof-bound approval");
+
+  // Card-wide proof: drop/decline option is allowed on silence.
+  const declinedOnSilence = await submitAgentRequest(
+    t.agentService,
+    assignment,
+    {
+      ask: "Approve proof",
+      context: "Attached proof for inspection.",
+      deadline: ahead(DAY),
+      onSilence: "decline",
+      options: [
+        { id: "approve", label: "Approve" },
+        { icon: "drop", id: "decline", label: "Decline" },
+      ],
+      push: "none",
+      question: "Approve this proof?",
+      recommended: "approve",
+      reviewFiles: [{ name: "silence-proof.png", path: proofPath }],
+      title: "Silence decline allowed",
+    }
+  );
+  expect(readAll().get(declinedOnSilence.id)?.onSilence).toBe("decline");
+
+  // Per-option proof: bound option refused on silence, unbound option allowed.
+  await expect(
+    submitAgentRequest(t.agentService, assignment, {
+      ask: "Pick a variant",
+      context: "Option A carries proof.",
+      deadline: ahead(DAY),
+      onSilence: "opt_a",
+      options: [
+        { id: "opt_a", label: "Option A" },
+        { id: "opt_b", label: "Option B" },
+      ],
+      push: "none",
+      question: "Which option?",
+      recommended: "opt_a",
+      reviewFiles: [
+        { name: "silence-proof.png", optionId: "opt_a", path: proofPath },
+      ],
+      title: "Per-option silence blocked",
+    })
+  ).rejects.toThrow("proof-bound approval");
+
+  const unboundSilence = await submitAgentRequest(t.agentService, assignment, {
+    ask: "Pick a variant",
+    context: "Only Option A carries proof.",
+    deadline: ahead(DAY),
+    onSilence: "opt_b",
+    options: [
+      { id: "opt_a", label: "Option A" },
+      { id: "opt_b", label: "Option B" },
+    ],
+    push: "none",
+    question: "Which option?",
+    recommended: "opt_a",
+    reviewFiles: [
+      { name: "silence-proof.png", optionId: "opt_a", path: proofPath },
+    ],
+    title: "Per-option unbound silence allowed",
+  });
+  expect(readAll().get(unboundSilence.id)?.onSilence).toBe("opt_b");
+});
+
+test("revising a proof-bound draft without d.revision preserves original sinceOf unread-message guard", async () => {
+  const { assignment, workerId } = setupOpenWorker("proof cursor worker");
+  const proofV1Path = writeAsset("cursor-v1.png", makePng("cursor-v1"));
+  const proofV2Path = writeAsset("cursor-v2.png", makePng("cursor-v2"));
+  const t0 = clock();
+  const t1 = new Date(t0.getTime() + 5 * MIN);
+  const resolveFakeChat = async (
+    asked: { to: string; text?: string },
+    at: Date,
+    _sources: unknown,
+    onSeen?: (since: ReturnType<typeof cursorAt>) => void
+  ) => {
+    onSeen?.({ ...cursorAt(at), sameSecond: [`msg-at-${at.getTime()}`] });
+    return {
+      channel: "whatsapp",
+      chat: "chat-proof-cursor",
+      text: asked.text ?? "Approved.",
+      to: asked.to,
+    };
+  };
+  const held = {
+    assignment: assignment.id,
+    resolveReviewFiles: (
+      files: Parameters<typeof resolveReviewFilesForTurn>[1]
+    ) =>
+      resolveReviewFilesForTurn(
+        t.agentService.db,
+        files,
+        { agent: workerId, assignment: assignment.id },
+        assignment
+      ),
+  };
+
+  const v1 = await submitOwnerRequest(
+    "agent_service",
+    {
+      agent: workerId,
+      ask: "Approve proof v1",
+      context: "Proof v1 ready.",
+      deadline: ahead(DAY),
+      draft: { channel: "whatsapp", text: "Approved v1.", to: "Print Shop" },
+      onSilence: null,
+      options: [
+        { id: "send", label: "Send", outgoing: true },
+        { icon: "drop", id: "drop", label: "Drop" },
+      ],
+      push: "none",
+      question: "Send v1?",
+      recommended: "send",
+      reviewFiles: [{ name: "cursor-v1.png", path: proofV1Path }],
+      title: "Proof cursor v1",
+    },
+    t0,
+    resolveFakeChat,
+    held
+  );
+  recordDelivered(v1.id, { verdict: "deliver" });
+  const v1Stored = must(readAll().get(v1.id), "v1 cursor card");
+  const v1Since = sinceOf(v1Stored);
+
+  // Worker revises proof 5 minutes later WITHOUT owner-requested d.revision.
+  const v2 = await submitOwnerRequest(
+    "agent_service",
+    {
+      agent: workerId,
+      ask: "Approve proof v2",
+      changed: ["condition"],
+      context: "Proof v2 updated.",
+      deadline: ahead(DAY),
+      draft: { channel: "whatsapp", text: "Approved v2.", to: "Print Shop" },
+      onSilence: null,
+      options: [
+        { id: "send", label: "Send", outgoing: true },
+        { icon: "drop", id: "drop", label: "Drop" },
+      ],
+      push: "none",
+      question: "Send v2?",
+      recommended: "send",
+      reviewFiles: [
+        { changed: true, name: "cursor-v2.png", path: proofV2Path },
+      ],
+      revises: v1.id,
+      title: "Proof cursor v2",
+    },
+    t1,
+    resolveFakeChat,
+    held
+  );
+  const v2Stored = must(readAll().get(v2.id), "v2 cursor card");
+  expect(v2Stored.at).toBe(t0.toISOString());
+  expect(sinceOf(v2Stored)).toEqual(v1Since);
 });

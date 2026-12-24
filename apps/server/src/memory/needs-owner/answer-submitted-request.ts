@@ -27,6 +27,7 @@ import {
 import { sendDraft } from "../owner-requests/draft-send";
 import type { Freshen, OnStep } from "../owner-requests/draft-send-parts";
 import type { AddEventByHisWord } from "../owner-requests/owner-request-add";
+import { isNonApprovalReviewOption } from "../owner-requests/owner-request-problems";
 import { sendOnAnswer } from "../owner-requests/owner-request-send";
 import type { RequestVersionClosure } from "../owner-requests/owner-request-version";
 import {
@@ -57,7 +58,6 @@ import {
   actDueOf,
   actOf,
   actOfOption,
-  isDiscardOf,
   isPlainNoOf,
   isRevisingOf,
   readAll,
@@ -163,17 +163,12 @@ function requiredReviewFilesFor(
   if (picked.length === 0) {
     return [];
   }
-  const isNonApproval = (o: SubmittedRequestForOwner["options"][number]) =>
-    isPlainNoOf(o) ||
-    isDiscardOf(o) ||
-    o.showsComputer === true ||
-    o.icon === "later";
-  if (picked.every(isNonApproval)) {
+  const approving = new Set(
+    picked.filter((o) => !isNonApprovalReviewOption(o)).map((o) => o.id)
+  );
+  if (approving.size === 0) {
     return [];
   }
-  const approving = new Set(
-    picked.filter((o) => !isNonApproval(o)).map((o) => o.id)
-  );
   return d.reviewFiles.filter(
     (f) => f.optionId === undefined || approving.has(f.optionId)
   );
@@ -244,6 +239,10 @@ function answerProblemOf(
       d.draft?.replacesMessage !== undefined &&
       via !== "connector" &&
       "An edit needs his approval in Life on his phone.") ||
+    (acts.includes("send") &&
+      (d.reviewFiles?.length ?? 0) > 0 &&
+      via !== "connector" &&
+      "A proof-bound draft needs his approval on the card after inspecting its review files.") ||
     actProblemOf(acts, via, { canAdd, canEnd, canLook, canRun }) ||
     (wordless && `${wordless.id} takes his words: give them as \`note\`.`)
   );

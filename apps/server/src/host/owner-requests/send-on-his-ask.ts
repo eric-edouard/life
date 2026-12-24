@@ -48,6 +48,11 @@ export function sendNowProblemOf(
     return {
       why: "Every edit needs approval on the card in Life on his phone.",
     };
+  if (d.reviewFiles !== undefined && d.reviewFiles.length > 0) {
+    return {
+      why: "Every proof-bound request needs approval on the card after inspecting its review files.",
+    };
+  }
   const outgoing = d.options.filter((o) => o.outgoing);
   const [only] = outgoing;
   if (

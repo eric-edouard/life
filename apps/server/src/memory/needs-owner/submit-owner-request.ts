@@ -32,6 +32,7 @@ import {
   hisOpenCardsOf,
   isSameAsker,
   isSameChat,
+  isSameDraftTarget,
   mergeWithdrawalsOf,
   revisionDeliveryOf,
   waitingOnOf,
@@ -52,6 +53,7 @@ import {
   requestSubmissionProblemsOf,
   timeAndQuestionProblemsOf,
 } from "../owner-requests/owner-request-problems";
+import { sinceOf } from "../owner-requests/owner-request-send";
 import { draftVersionOf } from "../owner-requests/owner-request-version";
 import { inOwnerRequestsTurn } from "../owner-requests/owner-requests-lock";
 import {
@@ -488,15 +490,10 @@ async function submitRequestForOwner(
     }
     reviewFiles = await resolveReviewFiles(requestedReviewFiles);
   }
-  const allowedFileIds =
-    reviewFiles !== undefined && reviewFiles.length > 0
-      ? new Set(reviewFiles.map((f) => f.id))
-      : undefined;
   // A step no open matter holds would never be listed: refused, so no question goes unseen. A matter's own id rides on
   // its newest step: a step outlives a re-group, a matter id doesn't.
   const reads = readsOnce();
   const contextProblem = await readRequestRefsProblem(ask, reads, {
-    allowedFileIds,
     typed,
   });
   if (contextProblem !== undefined) {
@@ -613,6 +610,10 @@ async function submitRequestForOwner(
       : undefined;
     const { at, claims, contests, merged, replacing, revised } =
       hisAsk ?? askContestOf(ask, asker, draft, typed, now, cardsNow);
+    const effectiveSince =
+      !hisAsk && revised && isSameDraftTarget(revised, { draft })
+        ? sinceOf(revised)
+        : since;
     refuseChangedSince(seen, [
       ...(hisAsk?.others ?? []),
       ...(merged ? [merged.held.id] : []),
@@ -637,7 +638,7 @@ async function submitRequestForOwner(
           ...(subject ? { subject } : {}),
           ...(typed ? { origin: "typed" as const } : {}),
           ...(seenUpTo ? { seenUpTo } : {}),
-          ...(since ? { since } : {}),
+          ...(effectiveSince ? { since: effectiveSince } : {}),
           asker,
           at,
           // In UTC, so deadlines sort as strings (`requestsForOwnerOf`).
