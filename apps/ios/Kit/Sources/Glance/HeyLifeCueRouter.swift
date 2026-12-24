@@ -133,8 +133,8 @@ public struct HeyLifeCueRouter: Equatable, Sendable {
     private static func normalize(_ text: String) -> String {
         text
             .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "\u{2019}", with: "'")
-            .replacingOccurrences(of: "\u{2018}", with: "'")
+            .replacingOccurrences(of: "'", with: "\u{2019}")
+            .replacingOccurrences(of: "\u{2018}", with: "\u{2019}")
             .replacingOccurrences(of: "\u{201C}", with: "\"")
             .replacingOccurrences(of: "\u{201D}", with: "\"")
             .lowercased()
@@ -149,15 +149,15 @@ public struct HeyLifeCueRouter: Equatable, Sendable {
     private static let nonFailureEntryLines: Set<String> = [
         "stopped",
         "you stopped this.",
-        "that didn't sound like you, so life didn't act on it.",
-        "life only acts on your voice and couldn't tell this was you.",
-        "life couldn't verify your voice. say \"hey life\" and repeat the request.",
-        "life hasn't recognized your voice yet, so it can't act on \"hey life\". teach it in life's setup on your computer, or in settings › pendant › voice and alerts › voice recognition on iphone.",
+        "that didn’t sound like you, so life didn’t act on it.",
+        "life only acts on your voice and couldn’t tell this was you.",
+        "life couldn’t verify your voice. say \"hey life\" and repeat the request.",
+        "life hasn’t recognized your voice yet, so it can’t act on \"hey life\". teach it in life’s setup on your computer, or in settings › pendant › voice and alerts › voice recognition on iphone.",
         "life heard someone else right before you pressed the button: say it again if you meant that for life.",
-        "life wasn't sure you were talking to it: say it again.",
-        "life didn't catch a request. say it again.",
+        "life wasn’t sure you were talking to it: say it again.",
+        "life didn’t catch a request. say it again.",
         "this was from earlier: say it again if you still want it.",
-        "life couldn't separate what you said before the press from speech right after it: say it again if you meant that for life.",
+        "life couldn’t separate what you said before the press from speech right after it: say it again if you meant that for life.",
     ]
 
     private mutating func pruneIfNeeded(keeping askID: UUID) {
