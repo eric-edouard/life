@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import { join } from "node:path";
 
 import { MIN, realTime } from "../../core/clock";
@@ -13,6 +14,8 @@ import {
 import { readHostUpdateStatus } from "../../host/updates/host-update-status";
 import { appHere, enabledSources } from "../../memory/units/sources";
 import { signedOutProvidersAt } from "../runtimes/t3/t3-catalog";
+import { writing } from "../store/agent-service-writes";
+import { insertHostUpdateNoticeEntry } from "../store/thread-writes";
 
 function readUpdate(dir: string, now: number) {
   const snapshot = readHostUpdateStatus(dir, now);
@@ -122,4 +125,26 @@ export function mainSessionHealthAt(now: number) {
     ...(signIn.length ? { signIn } : {}),
     ...(networks.length ? { networks } : {}),
   };
+}
+
+/** Posts one main-thread line per newer computer version with a direct Updates link; no extra push (host-update-push owns that). */
+export function announceHostUpdateInThread(
+  db: Database,
+  now = realTime()
+): boolean {
+  const update = mainSessionHealthAt(now)?.update;
+  if (!update) {
+    return false;
+  }
+  const device = update.platform === "windows" ? "PC" : "Mac";
+  const action =
+    update.confirmOn === "phone" ? "to install it" : "to see how to install it";
+  const answer = `Life ${update.target} is ready for your ${device}. [Open Updates](life://open?screen=settings/computer/updates) ${action}.`;
+  return writing(db, () =>
+    insertHostUpdateNoticeEntry(db, {
+      answer,
+      at: new Date(now).toISOString(),
+      key: `host_update:${update.target}`,
+    })
+  );
 }
