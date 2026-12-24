@@ -414,7 +414,7 @@ class ChatSendsTest {
         val failure = (ended.phase as ChatSends.Phase.Ended).failure
         assertFalse("MayHaveGone send must never be retryable", failure.canTryAgain)
         assertTrue(failure.mayHaveHappened)
-        assertEquals(listOf("Two"), returned.flatMap { it.bubbles.map(ComposerBubble::text) })
+        assertEquals(listOf("Two"), returned.single().single().bubbles.map { it.words })
 
         // Even past the 1-hour lapse, tryAgain must never submit a fresh card.
         now += ChatSends.LAPSE_MILLIS + 1_000L
@@ -423,12 +423,7 @@ class ChatSendsTest {
     }
 
     @Test fun remainderRetryReplacesOutgoingWithUnsentSuffixForRestoreLandingAndSecondFailure() = runBlocking {
-        val three = OwnerComposedMessage.create(
-            chat = ben,
-            bubbles = listOf(ComposerBubble.Outgoing("One", null), ComposerBubble.Outgoing("Two", null), ComposerBubble.Outgoing("Three", null)),
-            composed = listOf(ComposerBubble("One"), ComposerBubble("Two"), ComposerBubble("Three")),
-            seenUpTo = seen,
-        )
+        val three = card("One", "Two", "Three")
         // 1. Offline retry restores ONLY the unsent suffix ("Two", "Three"), never the already-sent "One".
         run {
             val door = FakeDoor()
@@ -447,7 +442,7 @@ class ChatSendsTest {
             while (door.calls.size < 2) yield()
             door.endNext(ChatAnswerEnd.OutOfReach)
             retry.await()
-            assertEquals(listOf("Two", "Three"), returned.single().bubbles.map(ComposerBubble::text))
+            assertEquals(listOf("Two", "Three"), returned.single().single().bubbles.map { it.words })
         }
 
         // 2. Successful remainder retry lands when 2 messages (not 3) arrive with dec_rem.
