@@ -38,7 +38,7 @@ class MatterPictures : Pictures() {
     }
 
     /** From the page of someone it is about. */
-    private fun openIt() {
+    private fun Walk.openIt() {
         tapIcon("Inês Carvalho")
         tap("Theo’s birthday party")
     }
