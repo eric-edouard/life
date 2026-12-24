@@ -9,7 +9,7 @@ Goal: keep conversations usable through drafts, dictation and navigation, then m
 
 ## Resume here
 
-Revision 7, 24 Dec. Plan review passed. R1 and N8 landed. Device verification outstanding. R2 landed. R3 active with Neon. Reconcile its diff before reassigning. V9 remains discussion only. The five groups below contain 28 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
+Revision 8, 24 Dec. Plan review passed. R1 and N8 landed. Device verification outstanding. R2 landed. R3 active with Neon. Reconcile its diff before reassigning. V9 direct editing approved in principle. Architecture under discussion. The five groups below contain 28 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
 
 At each checkpoint update this paragraph, the affected checkbox and the log together. Record the last verified revision, open work, next action, pending design decisions and PRs. Mirror milestone status in the coordinator tasks. Before compaction or handoff save the plan with related changes. On resume read this exact file, newer owner instructions, git status and actual PR and device state before repeating an action. Never infer delivery from a checked build.
 
@@ -49,7 +49,7 @@ Append corrections with date, affected IDs, changed decision and reason. Keep th
   - [ ] V6 · Show a quick contact with circular person or rounded-square organization avatar, small name, bold phone number and glass call button. Call only on tap.
   - [ ] V7 · Make resolved people tappable even in numbered answers. Check both names in the reported example and an ambiguous namesake.
   - [ ] V8 · Give each ready draft one clear destination. Avoid duplicate inline and attached links while preserving distinct drafts.
-  - [ ] V9 · Proposed editable Personality. Show the full effective voice, a good default and reset. Keep the original request and short interpretation as history. Keep reply formatting separate.
+  - [ ] V9 · Inspect and edit the actual preference wording through Settings or conversation, with undo. Show the full effective voice, a good default and reset. Keep the original request and short interpretation as history. Keep reply formatting separate.
 - [ ] Verify answers and sleep · Trace real evidence and a different case for each.
   - [ ] A1 · Reconstruct the restaurant decision, retrieval and answer. Surface the latest agreement alongside competing evidence. Offer both contacts if genuinely uncertain. Never hardcode a venue.
   - [ ] A2 · Trace Health sleep samples through sync and Life's current context. Measure wake-to-availability and total asleep excluding awake intervals and overlapping sources. Check missing, delayed, interrupted and overnight data. Distinguish last recorded sleep from confirmed wake.
@@ -107,6 +107,8 @@ Use one editable description with a default of warm, direct, curious and candid.
 
 Verify a contextual “like that” request, a different partial edit, a fresh session after compaction, reset, and a sensitive conversation. Check that editing a summary cannot silently discard the effective wording. Resolve conflicting defaults in the shared voice source before claiming consistency. Obtain approval before any prompt version or data migration.
 
+The owner approved inspecting and directly editing the effective prose. Keep one current version per preference, with defaults available for reset. Five fixed categories are an audit aid only. Explore broad situational skills. Distinguish noticing a change, keeping a commitment and knowing how to respond. Keep discovery descriptions short and load details on demand. Check realistic paraphrases, similar situations where the skill should stay out, changed instructions, compaction, provider coverage and token cost. Skills grant no authority.
+
 ## Amendment log
 
 - 24 Dec, revision 1. Captured original scope and five groups. Ordinary independent review selected by default. No council requested.
@@ -122,6 +124,8 @@ Verify a contextual “like that” request, a different partial edit, a fresh s
 - 24 Dec, revision 6. Added V9 after tracing a saved instruction. The editor prioritizes the source request and summary while the runtime uses the full text. No live changes. R2 removed slide-to-send. 68 focused tests passed with one known issue. Test build passed. Drag UI test compiled, execution pending.
 
 - 24 Dec, revision 7. R2 landed in #5340 at d43671c1cc. R3 proceeds in parallel with V9 discussion. Explore defaults across prompts, effective preferences after compaction, skill discovery and scoped reset. No implementation authorized by the discussion.
+
+- 24 Dec, revision 8. V9 direct editing confirmed. Discuss situational skill discovery, brevity and evaluation before choosing an architecture.
 
 ## Execution
 
