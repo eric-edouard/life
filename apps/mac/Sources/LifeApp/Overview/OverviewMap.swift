@@ -43,12 +43,15 @@ struct OverviewMap: View {
                     line(node, index: index, layout: layout)
                 }
                 arriving(layout)
-                hub.position(layout.centre)
-                if let notice {
-                    words(of: notice).fixedSize()
-                        .position(x: layout.centre.x, y: layout.centre.y + OverviewLayout.hub / 2 + 116)
-                        .transition(.opacity)
+                // While there is no map, the mark and its words sit in the middle of the window; then the mark
+                // glides to the middle of the map.
+                VStack(spacing: Brand.Spacing.xl) {
+                    hub
+                    if let notice {
+                        words(of: notice).fixedSize().transition(.opacity)
+                    }
                 }
+                .position(layout.centre)
                 ForEach(state.sources) { node in
                     row(node, isSource: true)
                         .position(x: OverviewLayout.column / 2, y: layout.left[node.id] ?? 0)

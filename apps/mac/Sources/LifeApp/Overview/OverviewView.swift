@@ -15,7 +15,7 @@ struct OverviewView: View {
     var body: some View {
         ZStack {
             VStack(alignment: .leading, spacing: Brand.Spacing.l) {
-                header.opacity(isOpen ? 1 : 0).accessibilityHidden(!isOpen).disabled(!isOpen)
+                if isOpen { header.transition(.opacity) }
                 if isOpen, model.showsActivity {
                     ActivityView(
                         lines: model.lines, isLoading: model.isReadingActivity, hasFailed: model.hasActivityFailed,
@@ -27,7 +27,10 @@ struct OverviewView: View {
                     map.transition(.opacity)
                 }
             }
-            .padding(.horizontal, 36).padding(.top, 44).padding(.bottom, Brand.Spacing.xl)
+            // With no map yet, it has the whole window, title bar too: the mark and its words sit in the very middle.
+            .padding(.horizontal, isOpen ? 36 : 0).padding(.top, isOpen ? 44 : 0)
+            .padding(.bottom, isOpen ? Brand.Spacing.xl : 0)
+            .ignoresSafeArea(edges: isOpen ? [] : .all)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Brand.bg).foregroundStyle(Brand.fg)
