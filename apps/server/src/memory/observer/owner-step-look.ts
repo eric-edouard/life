@@ -35,7 +35,7 @@ import {
   appendMatterEvents,
   projectMatterDrafts,
 } from "../matters/matter-writer";
-import { readMatterBookAndRecords } from "../matters/matters";
+import { ownerStepsAgain, readMatterBookAndRecords } from "../matters/matters";
 import { oneCallOf } from "../matters/rule-matches";
 import { readPeople } from "../people/read-people";
 import { begin, chunks, readsOf } from "../runs/run";
@@ -48,7 +48,7 @@ import { defaultObserverReaders, runRead } from "./matter-observer-readers";
 import type { ObserverReadResult } from "./matter-reread";
 import { citeUnitRefs, ReadRequest, rereadCitedRefs } from "./matter-reread";
 
-// The night's look at his owner steps (`ownerStepsOf`): the model judges each one new or changed since its last look, and
+// The night's look at his owner steps (`ownerStepsOf`, plus told `to_do`s about him): the model judges each one new or changed since its last look, and
 // a matter opens only for what would hurt to miss. The model names steps and matters; code cites, checks and writes.
 
 export const OWNER_STEP_PROMPT = "memory-owner-step-look.v1";
@@ -100,10 +100,11 @@ export type OwnerStepAsk = (input: unknown, round: number) => Promise<unknown>;
 type World = Awaited<ReturnType<typeof readWorld>>;
 const readWorld = async (now: Date) => {
   const people = await readPeople();
-  const { ownerSteps, records } = await readMatterBookAndRecords(
-    people,
-    dayNow(now)
-  );
+  const today = dayNow(now);
+  const { book, records } = await readMatterBookAndRecords(people, today);
+  const ownerSteps = ownerStepsAgain(records, book, today, {
+    includeToldTodos: true,
+  });
   const standing = standingInstructionsFor({ step: "observer" }, now);
   const observations = new Map(records.observations.map((o) => [o.id, o]));
   return {

@@ -11670,6 +11670,49 @@
             "equals": "noticed"
           }
         ]
+      },
+      {
+        "id": "owner-step-told-todo-opens",
+        "input": {
+          "instructions": "",
+          "matters": [],
+          "now": "2026-06-10T03:00:00.000Z",
+          "reads": [],
+          "readsRemaining": 0,
+          "roundsRemaining": 0,
+          "steps": [
+            {
+              "id": "s1",
+              "due": ["2026-06-24"],
+              "notes": [],
+              "words": ["The shop tax of 450 euros is due on 24 June"],
+              "kind": "to_do",
+              "people": ["Pat"],
+              "saidBy": "Pat",
+              "source": {
+                "at": "2026-06-08T09:15:00.000Z",
+                "channel": "whatsapp",
+                "quote": "The shop tax of 450 euros is due on 24 June",
+                "ref": "msg:whatsapp|case-told-1"
+              },
+              "unit": "unit_aaaaaaaaaa02"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "verdicts.0.verdict",
+            "equals": "follow"
+          },
+          {
+            "path": "verdicts.0.why",
+            "oneOf": ["money", "legal"]
+          },
+          {
+            "path": "verdicts.0.steps",
+            "equals": ["s1"]
+          }
+        ]
       }
     ]
   },

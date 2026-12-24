@@ -19,6 +19,7 @@ import { LedgerEntry } from "../../records/ledger-entry";
 import type { MatterNow } from "../../records/matter-event";
 import { MatterFollowedFor } from "../../records/matter-event";
 import { Observation } from "../../records/observation";
+import { Supersession } from "../../records/supersession";
 import { Unit } from "../../records/unit";
 import { ARCHIVE } from "../../sources/archive/archived";
 import { readAppleNotes } from "../../sources/notes/notes";
@@ -193,8 +194,11 @@ const Payload = z.object({
   steps: z.array(
     z.object({
       id: z.string(),
+      kind: z.string().optional(),
       notes: z.array(z.string()),
+      people: z.array(z.string()).optional(),
       ref: z.string().optional(),
+      saidBy: z.string().optional(),
       source: z
         .object({
           changed: z.boolean().optional(),
@@ -1111,5 +1115,116 @@ test("owner-step-look-second-try: a number only Life's own words state goes back
   expect(second.calls[0]?.refused).toEqual([
     { numbers: ["4821"], reason: "number_not_in_source", step: "s1" },
   ]);
+  expect(await lone()).toEqual([]);
+});
+
+test("told-step-judged: a told to_do about him reaches the look (cost-bounded to due today/later or recorded in 7 days), opens a matter holding it, is not re-asked, and stays out of default ownerStepsOf", async () => {
+  const manager = "person:manager";
+  const told = (
+    n: number,
+    text: string,
+    at: string,
+    over: Partial<Observation> = {}
+  ) => {
+    const ref = `msg:whatsapp|m${n}`;
+    lines.set(ref, { at, text });
+    const of = unit({
+      date: at.slice(0, 10),
+      end: at,
+      id: `unit_${idOf(n)}`,
+      key: `chat-${n}`,
+      source: "whatsapp",
+      start: at,
+    });
+    return observe(
+      n,
+      text,
+      of,
+      { at, ref },
+      {
+        about: OWNER,
+        speaker: manager,
+        subjects: [OWNER, manager],
+        type: "to_do",
+        ...over,
+      }
+    );
+  };
+  const dated = told(
+    1,
+    "The shop tax is due on the 24th",
+    "2031-07-01T09:00:00.000Z",
+    {
+      when: "2031-08-24",
+    }
+  );
+  told(2, "Send the signed form", "2031-08-03T10:00:00.000Z", {
+    when: "2031-08-05",
+  });
+  // Past its date and older than 7 days: skipped by cost bound.
+  told(3, "Pay the old bill", "2031-08-01T09:00:00.000Z", {
+    when: "2031-08-05",
+  });
+  // Conditional or not about him: skipped by the usual rules.
+  told(4, "If you open early, lock the gate", "2031-08-09T09:00:00.000Z", {
+    modality: "conditional",
+    when: "2031-08-24",
+  });
+  told(5, "Pat needs to file the report", "2031-08-09T09:00:00.000Z", {
+    about: manager,
+    when: "2031-08-24",
+  });
+  // Retired told to_do: skipped.
+  const retiredId = told(6, "Renew the sticker", "2031-08-09T09:00:00.000Z", {
+    when: "2031-08-24",
+  });
+  appendJsonl(SUPERSESSIONS, Supersession, [
+    {
+      at: "2031-08-09T10:00:00.000Z",
+      by: dated,
+      madeBy,
+      observation: retiredId,
+      schemaVersion: 1,
+      validTo: "2031-08-09",
+      why: "Replaced by a newer reading",
+    },
+  ]);
+
+  // Default ownerStepsOf (other readers) leaves all of them out.
+  expect(await lone()).toEqual([]);
+
+  const title = "Pay the shop tax";
+  const first = model({
+    "The shop tax is due on the 24th": follow("money", title),
+    "Send the signed form": noticed,
+  });
+  const res = await look(first.ask);
+  expect(res.calls).toBe(1);
+  expect(res.unresolved).toEqual([]);
+  const sent = first.calls[0]?.steps ?? [];
+  expect(
+    sent.map((s) => s.words[0] ?? "").toSorted((a, b) => a.localeCompare(b))
+  ).toEqual(["Send the signed form", "The shop tax is due on the 24th"]);
+  const datedShown = sent.find(
+    (s) => s.words[0] === "The shop tax is due on the 24th"
+  );
+  expect(datedShown).toMatchObject({
+    kind: "to_do",
+    people: ["manager"],
+    saidBy: "manager",
+  });
+
+  // Follow opens a matter holding the told step, owned by the owner.
+  const [opened] = readOpenMatters();
+  expect(opened?.title).toBe(title);
+  expect(
+    opened?.steps.some((s) => s.refs[0]?.ref === dated && s.owes === "owner")
+  ).toBe(true);
+  expect(opened?.people).toEqual([manager]);
+
+  // Next look asks nothing: dated left (now held) and recent stays marked.
+  const second = model({});
+  expect(await look(second.ask)).toMatchObject({ calls: 0, left: 0 });
+  expect(second.calls).toHaveLength(0);
   expect(await lone()).toEqual([]);
 });
