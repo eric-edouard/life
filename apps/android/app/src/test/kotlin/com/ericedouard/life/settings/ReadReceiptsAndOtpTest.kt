@@ -43,22 +43,61 @@ class ReadReceiptsAndOtpTest {
     /** B157 — Ported from `ReceiptSignTests.swift:onlyWhatANetworkTakesIsSeen`. */
     @Test fun onlyWhatANetworkTakesIsSeen() {
         val both = SeenSignals(reach(takesRead = true, takesTyping = true)) { true }
-        assertTrue(both.read && both.typing)
+        assertEquals(true, both.read)
+        assertEquals(true, both.typing)
 
         val one = SeenSignals(reach(takesRead = false, takesTyping = true)) { true }
-        assertTrue(one.typing)
-        assertFalse(one.read)
+        assertEquals(true, one.typing)
+        assertEquals(false, one.read)
         assertEquals(
             "In iMessage, people don’t see that you read, and see that you type.",
             one.spoken("iMessage"),
         )
 
         val off = SeenSignals(reach(takesRead = true, takesTyping = true)) { false }
-        assertFalse(off.read)
-        assertFalse(off.typing)
+        assertEquals(false, off.read)
+        assertEquals(false, off.typing)
         assertEquals(
             "In iMessage, people don’t see that you read, and don’t see that you type.",
             off.spoken("iMessage"),
+        )
+    }
+
+    /** B157 — Unknown state after a lost save + failed refresh never claims privacy ("don't see" / off). */
+    @Test fun unknownPrivacyStateNeverAppearsOff() {
+        val unknown = SeenSignals(reach("whatsapp", label = "WhatsApp", takesRead = true, takesTyping = true)) { null }
+        assertNull(unknown.read)
+        assertNull(unknown.typing)
+        assertEquals(
+            "In WhatsApp, people may or may not see that you read, and may or may not see that you type.",
+            unknown.spoken("WhatsApp"),
+        )
+
+        val readUnknownTypingOff = SeenSignals(reach("whatsapp", label = "WhatsApp", takesRead = true, takesTyping = false)) { null }
+        assertNull(readUnknownTypingOff.read)
+        assertEquals(false, readUnknownTypingOff.typing)
+        assertEquals(
+            "In WhatsApp, people may or may not see that you read, and don’t see that you type.",
+            readUnknownTypingOff.spoken("WhatsApp"),
+        )
+    }
+
+    /** B157 — Per-(network, signal) refusals stay isolated and surface in `MissedRefusals` when viewing another app. */
+    @Test fun signalRefusalsAreIsolatedPerNetworkAndSignal() {
+        val model = NetworksModel(api = { null }, scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))
+        model.setSignalRefusal("whatsapp", ChatSignal.ReadReceipts, "Not saved.")
+        assertEquals("Not saved.", model.signalRefusal("whatsapp", ChatSignal.ReadReceipts))
+        assertNull(model.signalRefusal("whatsapp", ChatSignal.Typing))
+        assertNull(model.signalRefusal("telegram", ChatSignal.ReadReceipts))
+
+        val networks = listOf(
+            reach("whatsapp", label = "WhatsApp", takesRead = true, takesTyping = true),
+            reach("telegram", label = "Telegram", takesRead = true, takesTyping = true),
+        )
+        assertEquals(emptyList<String>(), MissedRefusals.lines(networks, shown = "whatsapp", refusal = model::signalRefusal))
+        assertEquals(
+            listOf("WhatsApp read receipts. Not saved."),
+            MissedRefusals.lines(networks, shown = "telegram", refusal = model::signalRefusal),
         )
     }
 
@@ -104,6 +143,7 @@ class ReadReceiptsAndOtpTest {
         assertEquals(SignInStep.Field.Kind.Phone, SignInStep.Field("phone", "Phone").kind)
         assertEquals(SignInStep.Field.Kind.Phone, SignInStep.Field("phoneNumber", "Phone number").kind)
         assertEquals(SignInStep.Field.Kind.Code, SignInStep.Field("otp", "Code", type = "2fa_code").kind)
+        assertEquals(SignInStep.Field.Kind.Code, SignInStep.Field("phone_code", "Code", type = "2fa_code").kind)
         assertEquals(SignInStep.Field.Kind.Code, SignInStep.Field("2fa_code", "Code").kind)
         assertEquals(SignInStep.Field.Kind.Text, SignInStep.Field("username", "Handle").kind)
     }

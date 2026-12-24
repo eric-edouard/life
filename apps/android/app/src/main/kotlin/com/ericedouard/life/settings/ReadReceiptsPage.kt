@@ -74,16 +74,26 @@ sealed interface ReceiptSign {
     }
 }
 
-/** What people on one network actually see: nothing the network can't show from Life, whatever its switch says. */
-data class SeenSignals(val read: Boolean, val typing: Boolean) {
-    constructor(reach: NetworkReach, isOn: (ChatSignal) -> Boolean) : this(
-        read = reach.takes.readReceipts && isOn(ChatSignal.ReadReceipts),
-        typing = reach.takes.typing && isOn(ChatSignal.Typing),
+/** What people on one network actually see; `null` preserves unknown state (never claims privacy/"off"). */
+data class SeenSignals(val read: Boolean?, val typing: Boolean?) {
+    constructor(reach: NetworkReach, isOn: (ChatSignal) -> Boolean?) : this(
+        read = if (!reach.takes.readReceipts) false else isOn(ChatSignal.ReadReceipts),
+        typing = if (!reach.takes.typing) false else isOn(ChatSignal.Typing),
     )
 
-    fun spoken(networkLabel: String): String =
-        "In $networkLabel, people ${if (read) "see" else "don’t see"} that you read, and " +
-            "${if (typing) "see" else "don’t see"} that you type."
+    fun spoken(networkLabel: String): String {
+        val readWords = when (read) {
+            true -> "see that you read"
+            false -> "don’t see that you read"
+            null -> "may or may not see that you read"
+        }
+        val typingWords = when (typing) {
+            true -> "see that you type"
+            false -> "don’t see that you type"
+            null -> "may or may not see that you type"
+        }
+        return "In $networkLabel, people $readWords, and $typingWords."
+    }
 }
 
 /** Refused switches that have no row in front of the owner: another app's, or one the shown app can't take now. */
@@ -112,7 +122,7 @@ internal fun ReadReceiptsContent(app: App) {
     SettingsFrame(
         app,
         title = "Read receipts and typing",
-        subtitle = "What can people see?",
+        question = "What can people see?",
         ask = SettingsAsk.of(SettingsArea.Privacy),
     ) { view ->
         val networks = networksModel.reaches
@@ -129,9 +139,9 @@ internal fun ReadReceiptsContent(app: App) {
         val network = networks.firstOrNull { it.source == picked } ?: networks.first()
         val settingsModel = app.store.settingsModel
 
-        fun isOn(signal: ChatSignal, reach: NetworkReach): Boolean {
-            val setting = view.setting(signal.settingKey) ?: return false
-            val shown = settingsModel.shown(setting)?.takeIf(setting::isKnown) ?: return false
+        fun isOn(signal: ChatSignal, reach: NetworkReach): Boolean? {
+            val setting = view.setting(signal.settingKey) ?: return null
+            val shown = settingsModel.shown(setting)?.takeIf(setting::isKnown) ?: return null
             return shown.parts[reach.source]?.isOn == true
         }
 
@@ -160,16 +170,20 @@ internal fun ReadReceiptsContent(app: App) {
                         title = signal.switchTitle,
                         isOn = shown.parts[network.source]?.isOn == true,
                     ) { next ->
-                        if (!isOffline) settingsModel.changePart(setting) { it.with(network.source, JsonPrimitive(next)) }
+                        if (!isOffline) {
+                            networksModel.setSignalRefusal(network.source, signal, null)
+                            settingsModel.changePart(
+                                setting,
+                                kept = { networksModel.setSignalRefusal(network.source, signal, null) },
+                                lost = { why -> networksModel.setSignalRefusal(network.source, signal, why) },
+                            ) { it.with(network.source, JsonPrimitive(next)) }
+                        }
                     }
-                    settingsModel.refusal(setting.key)?.let { Said(it, isProblem = true) }
-                    Standing(app, view, setting)
+                    networksModel.signalRefusal(network.source, signal)?.let { Said(it, isProblem = true) }
                 }
             }
         }
-        val missed = MissedRefusals.lines(networks, shown = network.source) { source, signal ->
-            if (source == network.source && !signal.isTakenBy(network)) settingsModel.refusal(signal.settingKey) else null
-        }
+        val missed = MissedRefusals.lines(networks, shown = network.source, refusal = networksModel::signalRefusal)
         missed.forEach { Said(it, isProblem = true) }
         if (network.takes.readReceipts) {
             Said("Off, opening a chat in Life tells nobody.")
@@ -181,7 +195,7 @@ internal fun ReadReceiptsContent(app: App) {
 private fun TheirPhonePreview(source: String, seen: SeenSignals, modifier: Modifier = Modifier) {
     val brand = Brand.current
     val colours = chatColours(source)
-    val sign = ReceiptSign.of(source, isRead = seen.read)
+    val sign = seen.read?.let { ReceiptSign.of(source, isRead = it) }
     Column(
         modifier
             .fillMaxWidth()
@@ -209,6 +223,7 @@ private fun TheirPhonePreview(source: String, seen: SeenSignals, modifier: Modif
             }
             Box(Modifier.heightIn(min = 18.dp).padding(end = 4.dp), contentAlignment = Alignment.CenterEnd) {
                 when (sign) {
+                    null -> BasicText(Setting.CANT_TELL, style = small(brand.muted))
                     ReceiptSign.Nothing -> {}
                     is ReceiptSign.Ticks -> Row(horizontalArrangement = Arrangement.spacedBy((-4).dp)) {
                         repeat(sign.count) {
@@ -225,7 +240,7 @@ private fun TheirPhonePreview(source: String, seen: SeenSignals, modifier: Modif
             }
         }
         Box(Modifier.heightIn(min = 28.dp), contentAlignment = Alignment.CenterStart) {
-            if (seen.typing) {
+            if (seen.typing == true) {
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(16.dp))
