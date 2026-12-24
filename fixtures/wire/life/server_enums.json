@@ -172,6 +172,7 @@
     "RequestForOwner.Need.Kind": [
       "access",
       "account",
+      "admin",
       "amount",
       "app",
       "call",

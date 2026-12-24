@@ -1,0 +1,115 @@
+Thu Dec 24 04:34:26 CET 2026
+209 GiB free
+249f6514507da37a4208b79156e045a644a03f0ca510e04367186738e0600b97  host.sh
+0b26d98621e3ccfb68830a312da78e38855d72b2bdccd5e6d50eacaacd5e9074  guest.sh
+0f4a7b9aa3afb9d8ab6b3a8a96e2f7dc81ea7707646edda55efdb78e3370cac7  probe.swift
+5dcdfa3e10d36e112f9255db3d6b18b8cdc329372f47112fa032e28d1bfd64ee  remove-old-install.sh
+127bde47f68cd0ac37e1c29689fb24085ec457444b4fdf5c42f85994c50b78f5  removal-cases.sh
+probe.swift:345:11: warning: 'SecKeychainOpen' was deprecated in macOS 10.10: SecKeychain is deprecated [#DeprecatedDeclaration]
+343 |     var keychain: SecKeychain?
+344 |     var status = SecKeychainStatus(0)
+345 |     guard SecKeychainOpen(NSHomeDirectory() + "/Library/Keychains/login.keychain-db", &keychain) == errSecSuccess,
+    |           `- warning: 'SecKeychainOpen' was deprecated in macOS 10.10: SecKeychain is deprecated [#DeprecatedDeclaration]
+346 |         SecKeychainGetStatus(keychain, &status) == errSecSuccess
+347 |     else { return "unknown" }
+
+probe.swift:346:9: warning: 'SecKeychainGetStatus' was deprecated in macOS 10.10: SecKeychain is deprecated [#DeprecatedDeclaration]
+344 |     var status = SecKeychainStatus(0)
+345 |     guard SecKeychainOpen(NSHomeDirectory() + "/Library/Keychains/login.keychain-db", &keychain) == errSecSuccess,
+346 |         SecKeychainGetStatus(keychain, &status) == errSecSuccess
+    |         `- warning: 'SecKeychainGetStatus' was deprecated in macOS 10.10: SecKeychain is deprecated [#DeprecatedDeclaration]
+347 |     else { return "unknown" }
+348 |     return status & SecKeychainStatus(kSecUnlockStateStatus) != 0 ? "open" : "LOCKED"
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+ProductName:		macOS
+ProductVersion:		27.3
+BuildVersion:		26C62
+System Integrity Protection status: disabled.
+console user admin, running as admin in Aqua
+/Users/admin/proof/probe.swift:345:11: warning: 'SecKeychainOpen' was deprecated in macOS 10.10: SecKeychain is deprecated [#DeprecatedDeclaration]
+343 |     var keychain: SecKeychain?
+344 |     var status = SecKeychainStatus(0)
+345 |     guard SecKeychainOpen(NSHomeDirectory() + "/Library/Keychains/login.keychain-db", &keychain) == errSecSuccess,
+    |           `- warning: 'SecKeychainOpen' was deprecated in macOS 10.10: SecKeychain is deprecated [#DeprecatedDeclaration]
+346 |         SecKeychainGetStatus(keychain, &status) == errSecSuccess
+347 |     else { return "unknown" }
+
+/Users/admin/proof/probe.swift:346:9: warning: 'SecKeychainGetStatus' was deprecated in macOS 10.10: SecKeychain is deprecated [#DeprecatedDeclaration]
+344 |     var status = SecKeychainStatus(0)
+345 |     guard SecKeychainOpen(NSHomeDirectory() + "/Library/Keychains/login.keychain-db", &keychain) == errSecSuccess,
+346 |         SecKeychainGetStatus(keychain, &status) == errSecSuccess
+    |         `- warning: 'SecKeychainGetStatus' was deprecated in macOS 10.10: SecKeychain is deprecated [#DeprecatedDeclaration]
+347 |     else { return "unknown" }
+348 |     return status & SecKeychainStatus(kSecUnlockStateStatus) != 0 ? "open" : "LOCKED"
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+Could not find service "com.apple.tccd" in domain for system
+locked=false screen=open trusted=true focusIn=/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder role=AXList subrole=AXCollectionList length=-1 ident=IconView secure=0 reset=false help=false shown=false disabled=false elements=1 caps=false asleep=false layout=com.apple.keylayout.US
+gate: password
+gate: keychain
+security: SecKeychainUnlock login.keychain-db: The user name or passphrase you entered is not correct.
+gate: ask for the password at once
+2026-12-24 03:35:33.676 sysadminctl[880:6886] ### MKBDeviceSetGracePeriod error -3
+2026-12-24 03:35:33.683 sysadminctl[881:6891] screenLock is off
+gate: lock
+locked=true screen=locked trusted=true focusIn=/System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow role=AXTextField subrole=AXSecureTextField length=0 ident=UserPasswordTextField secure=1 reset=false help=true shown=true disabled=false elements=14 caps=false asleep=false layout=com.apple.keylayout.US
+gate: Return, then the password, at the keyboard
+PASS prepare | locked, a password field, an empty Return counted 0, opened by typing the password | failures 0>0 | keychain open
+206 GiB free with the VM up
+PASS field | role=AXTextField subrole=AXSecureTextField length=0 ident=UserPasswordTextField secure=1 | failures 0>0 | keychain LOCKED
+PASS faceid-wait | outcome=unlocked revealedBy=activity submit=true seconds=0.4 cleared=true typed=20 left=0 | failures 0>0 | keychain open
+PASS faceid-asleep | outcome=unlocked revealedBy=activity submit=true seconds=0.3 cleared=true typed=20 left=0 | failures 0>0 | keychain open
+PASS emptied-before-return | outcome=refused why=not-typed screen=locked cleared=true typed=0 left=0 | failures 0>0 | keychain LOCKED
+PASS empty-return | after an empty Return reset=true | failures 0>0 | keychain LOCKED
+PASS accessibility-only | outcome=unlocked revealedBy=activity submit=true seconds=0.4 cleared=true typed=20 left=0 grants: Accessibility=2  | failures 0>0 | keychain open
+PASS post-denied | outcome=refused why=no-post-access screen=locked grants: Accessibility=2 PostEvent=0  | failures 0>0 | keychain LOCKED
+PASS plain | outcome=unlocked revealedBy=activity submit=true seconds=0.7 cleared=true typed=20 left=0 | failures 0>0 | keychain open
+PASS field-hidden | outcome=unlocked revealedBy=shift submit=true seconds=0.6 cleared=true typed=20 left=0 | failures 0>0 | keychain open
+PASS question-mark | outcome=unlocked revealedBy=activity submit=true seconds=1.0 cleared=true typed=20 left=0 | failures 0>0 | keychain open
+PASS help-open | outcome=unlocked revealedBy=activity submit=true seconds=0.7 cleared=true typed=20 left=0 | failures 0>0 | keychain open
+PASS other-focus | outcome=refused why=no-field screen=locked | failures 0>0 | keychain LOCKED
+PASS wrong | outcome=wrong revealedBy=activity submit=true seconds=0.4 cleared=true typed=16 left=0 | failures 0>1 | keychain LOCKED
+PASS half-typed | outcome=unlocked revealedBy=activity submit=true seconds=0.4 cleared=true typed=20 left=0 | failures 0>0 | keychain open
+PASS ended-midway | outcome=refused why=ended screen=locked cleared=true typed=20 left=0 | failures 0>0 | keychain LOCKED
+PASS by-hand-filled | outcome=refused why=not-locked screen=open cleared=false typed=20 left=0 | failures 0>0 | keychain open
+PASS stuck | outcome=refused why=time-limit screen=locked cleared=true typed=20 left=0 after 32 s | failures 0>0 | keychain LOCKED
+PASS stdin-closed | outcome=refused why=ended screen=locked | failures 0>0 | keychain LOCKED
+log: Ignoring some flags 0x310000 because they are process/subsystem only
+PASS log | outcome=wrong revealedBy=activity submit=true seconds=0.4 cleared=true typed=12 left=0; outcome=unlocked revealedBy=activity submit=true seconds=0.4 cleared=true typed=20 left=0; 3240 loginwindow lines, 0 with the password, 0 with a value set, 0 files | failures 0>0 | keychain open
+PASS display-asleep | outcome=unlocked revealedBy=activity submit=true seconds=0.4 cleared=true typed=20 left=0 | failures 0>0 | keychain open
+PASS azerty | outcome=unlocked revealedBy=activity submit=true seconds=0.3 cleared=true typed=20 left=0 | failures 0>0 | keychain open
+PASS caps-lock | outcome=unlocked revealedBy=activity submit=true seconds=0.4 cleared=true typed=20 left=0 | failures 0>0 | keychain open
+PASS by-hand-halfway | outcome=refused why=not-locked screen=open | failures 0>0 | keychain LOCKED
+PASS not-locked | outcome=refused why=not-locked screen=open | failures 0>0 | keychain open
+PASS accents | outcome=unlocked revealedBy=activity submit=true seconds=0.4 cleared=true typed=40 left=0 | failures 0>0 | keychain open
+PASS long | outcome=unlocked revealedBy=activity submit=true seconds=0.9 cleared=true typed=130 left=0 | failures 0>0 | keychain open
+PASS ours-beside-apple | 0 ["use-login-window-ui"] none 0
+PASS run-again | 0 ["use-login-window-ui"] none 0
+PASS ours-beside-another-app | 0 ["use-login-window-ui","proof.other"] 1 0
+PASS the-owners-order | 0 ["proof.other","use-login-window-ui"] 1 0
+PASS plug-in-gone | 0 ["use-login-window-ui"] none 0
+PASS helper-gone | 0 ["use-login-window-ui"] none 0
+PASS every-file-gone | 0 ["use-login-window-ui"] none 0
+PASS definition-gone | 0 ["use-login-window-ui"] none 0
+PASS files-without-our-rule | 0 ["use-login-window-ui","proof.other"] 1 0
+PASS read-back-wrong | 1 ["use-login-window-ui","proof.other","app.life.unlock"] 1 4
+right put back: ["use-login-window-ui"]
+PASS no-k | 0 ["proof.other","use-login-window-ui"] 1 0
+PASS opens | empty refused, the password opened it | failures 0>0 | keychain open | after no-k
+right put back: ["use-login-window-ui"]
+PASS k-two | 0 ["proof.other","use-login-window-ui"] 1 0
+PASS opens | empty refused, the password opened it | failures 0>0 | keychain open | after k-two
+right put back: ["use-login-window-ui"]
+PASS apple-gone | 0 ["use-login-window-ui","proof.other"] 1 0
+PASS opens | empty refused, the password opened it | failures 0>0 | keychain open | after apple-gone
+right put back: ["use-login-window-ui"]
+PASS only-ours | 0 ["use-login-window-ui"] none 0
+PASS opens | empty refused, the password opened it | failures 0>0 | keychain open | after only-ours
+right put back: ["use-login-window-ui"]
+SKIP waiting | no wait after six: locked=true screen=locked trusted=true focusIn=/System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow role=AXTextField subrole=AXSecureTextField length=7 ident=UserPasswordTextField secure=1 reset=true help=true shown=true disabled=false elements=13 caps=false asleep=false layout=com.apple.keylayout.US | failures 0>6 | keychain LOCKED
+PASS other-user | outcome=refused why=other-user screen=otherUser | failures 0>0 | keychain open
+== ax SHIPS
+205 GiB free at the end
+image kept: host.sh down deletes it
+Thu Dec 24 04:46:19 CET 2026

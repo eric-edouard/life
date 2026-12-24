@@ -2,7 +2,7 @@ import type { z } from "zod";
 
 import { MIN } from "../../core/clock";
 import { isNewMessageDraft, isSendable } from "../asks/draft";
-import { eventOf } from "../asks/needs";
+import { adminNeedOf, eventOf } from "../asks/needs";
 import { chatKeyOf, isPending } from "./draft-contest";
 import type { CardStep } from "./draft-send-parts";
 import { sendLimitMs, sendStepsOf } from "./draft-send-parts";
@@ -129,6 +129,7 @@ const FIELD_OF = {
   delivered: "delivered",
   kept: "kept",
   "parts-deleted": "partsDeleted",
+  ran: "ran",
   rated: "rated",
   "revision-asked": "revision",
   // His standing answer's: a voided answer clears it (`voidedBy`), so the next answer's is kept.
@@ -539,7 +540,7 @@ export const askerStateOf = (
 ): SubmittedRequestState => (isPastDeadlineOf(d, now) ? "lapsed" : d.state);
 
 /** Every act an answer can do, in the order a refusal names them. The one list: a `Record<Act, …>` missing one of them does not compile. */
-export const OWNER_ANSWER_ACTS = ["send", "add", "end", "look"] as const;
+export const OWNER_ANSWER_ACTS = ["send", "add", "end", "look", "run"] as const;
 export type Act = (typeof OWNER_ANSWER_ACTS)[number];
 
 const isStepClosingReplyOf = (
@@ -552,7 +553,7 @@ const isStepClosingReplyOf = (
   d.subject !== d.matter &&
   isDraftNoReplyOptionOf(d, o);
 
-/** What an option does when he picks it alone with no words: Life's read-time draft options (`discards` -> none; `closesReply` -> `end` only on an open step subject, never `send`), else `send` (`outgoing`), `look` (`looks`), `end` (`ends`), `add`, or nothing. */
+/** What an option does when he picks it alone with no words: Life's read-time draft options (`discards` -> none; `closesReply` -> `end` only on an open step subject, never `send`), else `send` (`outgoing`), `look` (`looks`), `end` (`ends`), `add`, `run` (`runsAdmin`), or nothing. */
 export const actOfOption = (
   d: Pick<
     SubmittedRequestForOwner,
@@ -568,6 +569,9 @@ export const actOfOption = (
   }
   if (o.adds && eventOf(d.needs)) {
     return "add";
+  }
+  if (o.runsAdmin && adminNeedOf(d.needs)) {
+    return "run";
   }
   if (o.outgoing && isSendable(d.draft)) {
     return "send";
@@ -610,6 +614,8 @@ export const actDueOf = (d: Omit<SubmittedRequestForOwner, "state">) =>
 
 /** The most an end may take: a tick per to-do item, a minute each (`TICK_LIMIT_MS`, host). ponytail: fixed; a matter of more than 29 open to-do items may read as never ended while it still ticks. */
 const END_LIMIT_MS = 30 * MIN;
+/** How long an admin command runs before its card reads "No result yet". */
+const RUN_LIMIT_MS = 10 * MIN;
 /** The most a look may take: one read of his accounts (host's payments read gives up at 20 s). */
 const LOOK_LIMIT_MS = 30_000;
 
@@ -623,7 +629,7 @@ interface ActRule {
     line: Pick<Ended, "at" | "id" | "schemaVersion">
   ) => Omit<SubmittedRequestForOwner, "state">;
   /** The field its outcome line is folded into. */
-  outcome: "added" | "doneSeen" | "end" | "send";
+  outcome: "added" | "doneSeen" | "end" | "ran" | "send";
   /** The steps it reports, in order, after the answer is recorded. */
   steps: (d: Pick<SubmittedRequestForOwner, "draft">) => readonly CardStep[];
 }
@@ -662,6 +668,17 @@ export const ACT_RULES: Record<Act, ActRule> = {
     outcome: "doneSeen",
     steps: () => ["looking", "done_seen"],
   },
+  // Life can't stop a root process: past the limit the card only reads that there is no result yet, nothing is stored,
+  // and the real `ran` line replaces that reading whenever it comes.
+  run: {
+    limitMs: () => RUN_LIMIT_MS,
+    neverEnded: (d, { at, id, schemaVersion }) => ({
+      ...d,
+      ran: { at, id, kind: "ran", result: "unknown", schemaVersion },
+    }),
+    outcome: "ran",
+    steps: () => [],
+  },
   send: {
     limitMs: ({ draft }) => sendLimitMs(draft),
     neverEnded: (d, { at }) => ({ ...d, send: sendNeverEndedOf(d.id, at) }),
@@ -672,7 +689,10 @@ export const ACT_RULES: Record<Act, ActRule> = {
 
 /** The outcome of his answer's act, as stored. */
 export const actOutcomeOf = (
-  d: Pick<SubmittedRequestForOwner, "added" | "doneSeen" | "end" | "send">,
+  d: Pick<
+    SubmittedRequestForOwner,
+    "added" | "doneSeen" | "end" | "ran" | "send"
+  >,
   act: Act
 ) => d[ACT_RULES[act].outcome];
 

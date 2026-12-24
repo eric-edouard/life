@@ -34,6 +34,7 @@
     "check:swiftlint": "bun scripts/gates/swift-lint.ts",
     "check:swiftlint-analyze": "tools/heavy.sh bun scripts/gates/swift-analyze.ts",
     "design": "bun run --cwd apps/design dev",
+    "e2e:admin": "bun scripts/e2e/admin.ts",
     "e2e:demo": "bun scripts/e2e/e2e-demo.ts",
     "e2e:phone": "bun scripts/e2e/e2e-phone.ts",
     "e2e:sign-in": "bun scripts/e2e/site-sign-in.ts",

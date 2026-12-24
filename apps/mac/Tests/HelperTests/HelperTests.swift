@@ -142,8 +142,7 @@ internal struct HelperTests {
         let pids: [pid_t] = text.split(whereSeparator: \.isWhitespace).compactMap { pid_t($0) }
         #expect(pids.count == 2)
         for pid in pids {
-            let alive: Bool = kill(pid, 0) == 0
-            #expect(!alive)
+            #expect(await isGone(pid))
         }
     }
 
@@ -176,7 +175,7 @@ internal struct HelperTests {
         let childPid: pid_t? = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines))
         #expect(childPid != nil)
         if let childPid {
-            #expect(kill(childPid, 0) != 0)
+            #expect(await isGone(childPid))
         }
     }
 
@@ -229,9 +228,18 @@ internal struct HelperTests {
         let pids: [pid_t] = text.split(whereSeparator: \.isWhitespace).compactMap { pid_t($0) }
         #expect(pids.count == 2)
         for pid in pids {
-            let alive: Bool = kill(pid, 0) == 0
-            #expect(!alive)
+            #expect(await isGone(pid))
         }
+    }
+
+    /// A killed descendant is a zombie until launchd reaps it, and `kill(pid, 0)` still finds a zombie.
+    private func isGone(_ pid: pid_t) async -> Bool {
+        let deadline: ContinuousClock.Instant = .now + .seconds(5)
+        while kill(pid, 0) == 0 {
+            if ContinuousClock.now > deadline { return false }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return true
     }
 
     private func startUntilReady(

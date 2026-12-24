@@ -133,8 +133,8 @@ class ThreadPictures : Pictures() {
         seeIcon("Send")
     }
 
-    /** 200,000 letters, near the most Android lets an app share as text. */
-    @Test fun sharedLong() = picture("thread-shared-long", "Life", "A very long text shared: the field scrolls, and he can still send or change it.", shared = "Boiler notes. ".repeat(14_286)) {
+    /** 70,000 letters: stays under Android's oneway Binder limit (~512 KB with Intent overhead) while scrolling deeply. */
+    @Test fun sharedLong() = picture("thread-shared-long", "Life", "A very long text shared: the field scrolls, and he can still send or change it.", shared = "Boiler notes. ".repeat(5_000)) {
         seeIcon("Send")
     }
 

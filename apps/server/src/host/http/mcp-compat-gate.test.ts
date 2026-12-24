@@ -480,8 +480,8 @@ const V0_17_0_SETTINGS = z.object({
   hostPower: z.object({ isHeld: z.boolean(), state: z.string() }).nullish(),
   hostUnlock: z
     .object({
+      // Not `isInstalled`: the old install is gone from Life, and apps update with the host.
       hasRule: z.boolean(),
-      isInstalled: z.boolean(),
       isLocked: z.boolean(),
     })
     .nullish(),

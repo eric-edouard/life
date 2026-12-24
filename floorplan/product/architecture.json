@@ -865,18 +865,13 @@
       "id": "remote.unlock",
       "label": "Mac unlock",
       "kind": "feature",
-      "summary": "Unlocks the Mac from the iPhone with Face ID. It is off by default.",
+      "summary": "Unlocking the Mac from the iPhone is paused. Life only removes the old version.",
       "parent": "remote",
-      "details": "The key stays in the iPhone’s Secure Enclave. An agent that a locked Mac stops can ask the owner to unlock it.",
+      "details": "Older releases put a lock screen plug-in on the Mac. One row in Computer setup takes it off.",
       "paths": [
-        "apps/mac/unlock/**",
-        "apps/mac/Sources/{LifeUnlock,UnlockRules}/**",
-        "apps/server/src/host/http/unlock-routes.ts",
         "apps/server/src/host/platform/unlock-mac.ts",
-        "apps/ios/Kit/Sources/LifeNavigation/Navigation/Unlock*.swift",
-        "apps/ios/Kit/Sources/LifeTransport/HostUnlock.swift",
-        "apps/ios/Life/Settings/Areas/Unlock*.swift",
-        "apps/ios/Life/Settings/UnlockKey.swift"
+        "apps/ios/Kit/Sources/LifeNavigation/Navigation/UnlockState.swift",
+        "apps/ios/Life/Settings/Areas/Unlock*.swift"
       ]
     },
     {
@@ -1395,7 +1390,7 @@
       "from": "remote.connection",
       "to": "remote.unlock",
       "kind": "data",
-      "label": "signed unlock request"
+      "label": "unlock request"
     },
     {
       "from": "remote.awake",

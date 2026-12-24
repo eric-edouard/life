@@ -28,6 +28,7 @@ import {
 import { hostPlatform } from "../platform/host-platform";
 import { watchBrokenSetup } from "../status/look-for-broken-setup";
 import { syncEmbedderModel } from "../watcher/watch-jobs";
+import { adminRoutes } from "./admin-routes";
 import { artifactRoutes } from "./artifact-routes";
 import { askFileRoutes } from "./ask-files-routes";
 import type { Admitted } from "./auth";
@@ -54,7 +55,6 @@ import { notificationsTestRoute } from "./prove-notifications-route";
 import { signInRoutes } from "./sign-in-routes";
 import { createStatusReads } from "./status-reads";
 import { warmChatFold } from "./tools/messaging-tools";
-import { unlockRoutes } from "./unlock-routes";
 import { vaultConnectRoute } from "./vault-connect-route";
 import { vaultRoutes } from "./vault-routes";
 import { forwardToVoice } from "./voice-forward";
@@ -448,7 +448,7 @@ export function publicPortRoutes(
     .route("/", chatFileRoutes())
     .route("/", webAddressRoutes())
     .route("/", signInRoutes())
-    .route("/", unlockRoutes())
+    .route("/", adminRoutes())
     .route("/", computerScreenRoutes())
     .route("/", vaultRoutes())
     .route("/", vaultConnectRoute())

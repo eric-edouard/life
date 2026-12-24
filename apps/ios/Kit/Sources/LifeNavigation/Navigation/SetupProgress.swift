@@ -111,6 +111,7 @@ extension SettingsAlert {
         case .backupStopped: "backup"
         case .signedOut: "messaging"
         case .stepStopped(let id, _, _): id
+        case .oldUnlock: "unlock"
         case .offline, .outOfReach, .pendantFull: nil
         }
     }

@@ -10,6 +10,8 @@ import {
   turnModelOf,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
+import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
+import type { AgentPower } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -20,9 +22,8 @@ import {
 } from "../../memory/matters/matter-scope";
 import type { TurnOutcome } from "../../records/registered-agent";
 import type { PrePromptRefusal } from "../../wire/main-session-wire";
-import { readAssignmentPower } from "../assignments/assignment-power";
 import { clearEndedAssignmentWork } from "../assignments/assignment-writes";
-import type { AgentPower, Run, RunEnd } from "../runtimes/contract";
+import type { Run, RunEnd } from "../runtimes/contract";
 import { PrePromptCancelled, SessionLive } from "../runtimes/contract";
 import { runtimeFor } from "../runtimes/runtime-for";
 import {

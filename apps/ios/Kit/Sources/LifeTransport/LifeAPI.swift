@@ -154,6 +154,8 @@ public protocol LifeAPI: Sendable {
         -> WebAddressProof.Answer
     /// His card's sign-in form (`POST /sign-in`): what the site showed.
     func signIn(_ form: SiteSignIn.Form, for target: PairingTarget) async throws -> SiteSignIn.Answer
+    /// His "Run once" on an admin command card (`POST /admin/run`).
+    func runAsAdmin(_ form: AdminRun.Form, for target: PairingTarget) async throws -> AdminRun.Answer
     /// The one-use code a sign-in waits on (`POST /sign-in/code`): what the site showed.
     func enterSignInCode(_ code: SiteSignIn.Code, for target: PairingTarget) async throws -> SiteSignIn.Answer
     /// Saved logins matching an open sign-in card (`POST /sign-in/matches`).
@@ -188,10 +190,6 @@ public protocol LifeAPI: Sendable {
     func reportToDeveloper(_ report: PhoneReport) async throws
     /// A Live Activity push token (hex): push-to-start when `askId` is nil, else one ask's (`PUT /live-activity-token`).
     func setLiveActivityToken(_ hex: String, askId: UUID?) async throws
-    /// A fresh challenge from the locked Mac (`POST /unlock/challenge`).
-    func readUnlockChallenge() async throws -> HostUnlock.Challenge
-    /// His Face ID signature of it, handed to the lock screen (`POST /unlock/grant`).
-    func unlockHost(_ grant: HostUnlock.Grant) async throws -> HostUnlock.Done
     /// His computer's screen until it ends, told frame by frame (`GET /computer-screen`). A cancel ends it here; the
     /// computer hears of it from a batch that says `end`.
     func viewComputerScreen(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws
@@ -559,6 +557,10 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.signIn(form, path: "sign-in", for: target)
     }
 
+    public func runAsAdmin(_ form: AdminRun.Form, for target: PairingTarget) async throws -> AdminRun.Answer {
+        try await client.runAsAdmin(form, for: target)
+    }
+
     public func enterSignInCode(_ code: SiteSignIn.Code, for target: PairingTarget) async throws -> SiteSignIn.Answer {
         try await client.signIn(code, path: "sign-in/code", for: target)
     }
@@ -585,14 +587,6 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func disconnectOnePassword() async throws -> VaultOnePassword.Status {
         try await client.disconnectOnePassword()
-    }
-
-    public func readUnlockChallenge() async throws -> HostUnlock.Challenge {
-        try await client.unlock("challenge", body: [String: String](), as: HostUnlock.Challenge.self)
-    }
-
-    public func unlockHost(_ grant: HostUnlock.Grant) async throws -> HostUnlock.Done {
-        try await client.unlock("grant", body: grant, as: HostUnlock.Done.self)
     }
 
     @preconcurrency

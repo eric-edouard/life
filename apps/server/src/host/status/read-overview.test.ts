@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { forgetCached } from "../../core/cached";
+import { writeJson } from "../../core/files";
 import * as logs from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import {
@@ -305,6 +306,25 @@ test("two broken nodes: counted, both red, the first one named", async () => {
     healthOf(o, "agents"),
     healthOf(o, "backup"),
   ]).toEqual(["2 things need you", "agents", "broken", "broken"]);
+});
+
+test("unlock-alert-computer: the old Unlock's alert breaks the computer's node and opens its removal", async () => {
+  const state = join(LIFE_STATE_DIR, "watch", "old-unlock.json");
+  try {
+    writeJson(state, { isNotPutBack: false, isTold: true, isUnsafe: true });
+    const o = await read();
+    expect([o.needsHim, o.computer.health, o.computer.status]).toEqual([
+      "computer",
+      "broken",
+      "Your computer could open without a password",
+    ]);
+    expect(o.computer.action).toEqual({
+      does: { kind: "page", page: "unlock" },
+      words: "Remove",
+    });
+  } finally {
+    rmSync(state, { force: true });
+  }
 });
 
 test("one health check the voice server missed is not a stop while Life still reads from it", async () => {

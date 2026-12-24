@@ -1,6 +1,7 @@
 package com.ericedouard.life.pictures
 
 import android.Manifest
+import android.content.Intent
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -31,6 +32,7 @@ import com.ericedouard.life.pendant.PendantStatus
 import com.ericedouard.life.pendant.PendantWidget
 import com.ericedouard.life.pendant.RecordingState
 import com.ericedouard.life.pendant.ReplacePendantPage
+import com.ericedouard.life.pendant.SyncService
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
@@ -218,9 +220,11 @@ class PendantPagePictures : Pictures() {
     ) =
         picture(name, "Pendant", shows, *looks, life = { MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread, "read_settings" to syncOn)) }, link = link) {
             see("Pendant")
-            // The sync service runs here too, and says once that it finds no Omi or no Bluetooth: what is made up comes after.
+            // The sync service runs here too, and may crash the emulator's Bluetooth on a fake MAC: stop it before writing made-up state.
             runBlocking {
                 withTimeoutOrNull(SERVICE_MILLIS) { store.pendant.status.first { it.link == PendantLink.BluetoothOff || it.apartSince != null } }
+                instrumentation.targetContext.stopService(Intent(instrumentation.targetContext, SyncService::class.java))
+                withTimeoutOrNull(SERVICE_MILLIS) { store.pendant.status.first { !it.syncing } }
             }
             store.pendant.lastRecordAt = System.currentTimeMillis() - 2 * MINUTE
             store.pendant.change { status(System.currentTimeMillis()) }

@@ -363,7 +363,7 @@ function shownNames(
     people
   ).map((l) => {
     const name = named.get(l.ref)?.[0];
-    return name?.byLife && !answered.has(l.ref)
+    return name?.byLife === true && !answered.has(l.ref)
       ? { ...l, speaker: lifeNameWords(name, people.nameOf) }
       : l;
   });

@@ -6,6 +6,7 @@ public enum SendTap {
     public static func isOutwardAction(_ option: RequestForOwner.Option, on requestForOwner: RequestForOwner) -> Bool {
         option.outgoing == true
             || option.signsIn == true
+            || option.runsAdmin == true
             || option.verifiesOwner == true
             || option.showsComputer == true
             || option.adds == true
@@ -21,6 +22,7 @@ public enum SendTap {
     {
         if option.outgoing == true { return "Sending needs your computer." }
         if option.signsIn == true { return "Signing in needs your computer." }
+        if option.runsAdmin == true { return "Running it needs your computer." }
         if option.showsComputer == true { return "Seeing it needs your computer." }
         if option.unlocksHost == true { return "Unlocking needs your computer." }
         if option.verifiesOwner == true { return "Confirming needs your computer." }

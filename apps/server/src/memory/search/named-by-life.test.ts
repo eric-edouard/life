@@ -170,9 +170,8 @@ test("hidden voice and a day with no door show no name", async () => {
   }
   expect(readIndex((db) => lifeNamesOfTurns(db, [ref(0)]).size)).toBe(1);
   // A unit's and an episode's line, named.
-  const unit = readIndex(
-    (db) => namedByLife(db, "person:test-ana").units[0]
-  ) as string;
+  const unit =
+    readIndex((db) => namedByLife(db, "person:test-ana").units[0]) ?? "";
   const named = new Map([
     [unit, [{ byLife: true, person: "person:test-ana" }]],
   ]);
@@ -184,12 +183,23 @@ test("hidden voice and a day with no door show no name", async () => {
     topics: "",
   } as const;
   expect(unitLine(row, named)).toContain("(with test-ana (named by Life))");
-  const episode = {
+  const episode: Episode = {
+    copies: [],
     day: "2026-10-10",
+    end: null,
     id: unit,
+    importance: 1,
+    madeBy: { engine: "codex", model: "test", prompt: "test", run: "episode" },
+    people: [],
+    place: null,
+    schemaVersion: 1,
+    start: null,
+    title: "Talk",
     units: [unit],
-  } as unknown as Episode;
-  expect(episodeLine({ ...episode, people: [], what: "" }, named)).toContain(
+    what: "",
+    within: null,
+  };
+  expect(episodeLine(episode, named)).toContain(
     "(with test-ana (named by Life))"
   );
   // Idle: nothing moved, nothing written again.

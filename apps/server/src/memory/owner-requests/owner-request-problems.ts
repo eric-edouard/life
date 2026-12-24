@@ -7,8 +7,15 @@ import { isScreenOnPhone } from "../../core/settings";
 import type { MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
 import { isLifeActIcon } from "../../wire/answer-icon";
+import { adminCommandProblemOf } from "../asks/admin-command";
 import type { StoredDraft } from "../asks/draft";
-import { accessOf, eventOf, NEED_KINDS, payeeNamesOf } from "../asks/needs";
+import {
+  adminNeedOf,
+  accessOf,
+  eventOf,
+  NEED_KINDS,
+  payeeNamesOf,
+} from "../asks/needs";
 import { isBankTextNeed } from "../asks/payment-text";
 import { canSignInNow } from "../asks/sign-in-ready";
 import {
@@ -167,12 +174,13 @@ function optionRulesProblemsOf(part: OptionsPart): string[] {
       (o) =>
         o.icon !== undefined &&
         (o.outgoing ??
+          o.runsAdmin ??
           o.adds ??
           o.looks ??
           o.showsComputer ??
           o.verifiesOwner) === true
     ) &&
-      'an `outgoing`, `adds`, `looks`, `showsComputer` or `verifiesOwner` option has no `icon`: Life draws its own (fetch("ask/options"))',
+      'an `outgoing`, `adds`, `looks`, `runsAdmin`, `showsComputer` or `verifiesOwner` option has no `icon`: Life draws its own (fetch("ask/options"))',
   ].filter((p): p is string => typeof p === "string" && p !== "");
 }
 
@@ -189,6 +197,8 @@ export function requestSubmissionProblemsOf(
     optionNeedProblemOf(ask, silence, "adds", "event", "is added"),
     eventProblemOf(ask),
     signInReadyProblemOf(ask),
+    optionNeedProblemOf(ask, silence, "runsAdmin", "admin", "runs"),
+    adminProblemOf(ask),
     optionNeedProblemOf(ask, silence, "signsIn", "signin", "signs in"),
     verifiesOwnerProblemOf(ask, silence),
     showsComputerProblemOf(ask, silence),
@@ -301,13 +311,14 @@ function eventProblemOf(ask: z.infer<typeof Ask>) {
   );
 }
 
-/** How many action marks an option carries (`adds`, `ends`, `looks`, `outgoing`, `showsComputer`, `signsIn`, `takes`, `verifiesOwner`). */
+/** How many action marks an option carries (`adds`, `ends`, `looks`, `outgoing`, `runsAdmin`, `showsComputer`, `signsIn`, `takes`, `verifiesOwner`). */
 const markCountOf = (o: z.infer<typeof Option>) =>
   [
     o.adds,
     o.ends,
     o.looks,
     o.outgoing,
+    o.runsAdmin,
     o.showsComputer,
     o.signsIn,
     o.takes,
@@ -360,12 +371,18 @@ function showsComputerProblemOf(
   ].find((problem) => typeof problem === "string");
 }
 
-/** Shared rule for a 1:1 option mark (`adds`/`signsIn`) paired with one need (`event`/`signin`). */
+/** Why an `admin` need's command may not be asked (`adminCommandProblemOf`); false when it may, or there is none. */
+const adminProblemOf = (ask: z.infer<typeof Ask>) => {
+  const need = adminNeedOf(ask.needs);
+  return need !== undefined && adminCommandProblemOf(need.command);
+};
+
+/** Shared rule for a 1:1 option mark (`adds`/`runsAdmin`/`signsIn`) paired with one need (`event`/`admin`/`signin`). */
 function optionNeedProblemOf(
   ask: z.infer<typeof Ask>,
   silence: z.infer<typeof Option> | undefined,
-  mark: "adds" | "signsIn",
-  need: "event" | "signin",
+  mark: "adds" | "runsAdmin" | "signsIn",
+  need: "admin" | "event" | "signin",
   onSilenceNothing: string
 ) {
   const a = mark === "adds" ? "an" : "a";
@@ -406,6 +423,9 @@ function lookProblemOf(
     (ask.options.some((o) => o.takes) &&
       ask.needs?.some((n) => n.kind === "signin") === true &&
       'a `signin` card takes no `note`: he never types a password in words (fetch("ask/signin"))') ||
+    (ask.options.some((o) => o.takes) &&
+      adminNeedOf(ask.needs) !== undefined &&
+      'an `admin` card takes no `note`: he never types a password in words (fetch("ask/admin"))') ||
     (looks.length > 0 &&
       ask.doneSeenBy !== "payment" &&
       ask.doneSeenBy !== "access" &&

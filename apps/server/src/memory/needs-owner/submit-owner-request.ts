@@ -7,9 +7,11 @@ import { LIFE_ASKER, OWNER_ASKER } from "../../core/life-names";
 import { log } from "../../core/log";
 import { notDone } from "../../core/refused";
 import { isOnlyWhatHeAsks } from "../../core/settings";
+import { readAdminUses } from "../asks/admin-command";
+import type { AdminUse } from "../asks/admin-command";
 import type { Cursor, StoredDraft } from "../asks/draft";
 import { isNewMessageDraft } from "../asks/draft";
-import { signInNeedOf } from "../asks/needs";
+import { adminNeedOf, signInNeedOf } from "../asks/needs";
 import {
   BLANK_CONTEXT,
   readRequestRefsProblem,
@@ -60,6 +62,8 @@ import {
 } from "../owner-requests/request-submission";
 import type { SignInTask } from "../owner-requests/sign-in-refusals";
 import {
+  adminRefusalFor,
+  adminRefusalWordsOf,
   signInRefusalFor,
   signInRefusalsOf,
   signInRefusalWordsOf,
@@ -374,6 +378,44 @@ const warnIfRecentOwnerMail = (
 export const SIGN_IN_IS_A_WORKERS =
   "a `signin` card is a worker's, asked on its own assignment: once he signs in, only that worker is woken and can read the site (`read_signed_in_site`). Hand the task to a registered agent (the main session: `forward_owner_ask_to_agent`) and let it ask the card";
 
+/** Why an `admin` card asked outside a worker's assignment is refused. */
+export const ADMIN_IS_A_WORKERS =
+  "an `admin` card is a worker's, asked on its own assignment: only that worker is woken with how the command ended. Hand the task to a registered agent (the main session: `forward_owner_ask_to_agent`) and let it ask the card";
+
+/** Refuses an `admin` card his no on this task already answered, then any not asked on a worker's own assignment. */
+const refuseDeclinedAdmin = (
+  needs: z.infer<typeof Ask>["needs"],
+  cards: Parameters<typeof adminRefusalFor>[0],
+  task: SignInTask
+): void => {
+  const need = adminNeedOf(needs);
+  if (need === undefined) {
+    return;
+  }
+  const declined = adminRefusalFor(cards, task, need.command);
+  if (declined !== undefined) {
+    throw notDone(adminRefusalWordsOf(declined.id));
+  }
+  if (task.assignment === undefined) {
+    throw notDone(ADMIN_IS_A_WORKERS);
+  }
+};
+
+/** `needs` with what an `admin` command uses, read now and Life's own (whatever the asker gave). */
+const withAdminUses = async (needs: z.infer<typeof Ask>["needs"]) => {
+  const need = adminNeedOf(needs);
+  if (need === undefined) {
+    return needs;
+  }
+  let uses: AdminUse[];
+  try {
+    uses = await readAdminUses(need.command);
+  } catch (error: unknown) {
+    throw notDone(error instanceof Error ? error.message : String(error));
+  }
+  return needs?.map((n) => (n === need ? { ...need, uses } : n));
+};
+
 /** Refuses a `signin` card his decline on this task already answered (`signInRefusalFor`), with any account or page of that site, whoever asks: a worker, a paired agent or the main session; then any `signin` card not asked on a worker's own assignment (`SIGN_IN_IS_A_WORKERS`). */
 const refuseDeclinedSignIn = (
   needs: z.infer<typeof Ask>["needs"],
@@ -494,10 +536,10 @@ async function submitRequestForOwner(
   const readCards = () =>
     typed ? [] : agentQuestionsNow(now, { includeOwnerComposedMessages: true });
   const cards = readCards();
-  refuseDeclinedSignIn(ask.needs, cards, {
-    assignment,
-    matter: matter?.id,
-  });
+  const task = { assignment, matter: matter?.id };
+  refuseDeclinedSignIn(ask.needs, cards, task);
+  refuseDeclinedAdmin(ask.needs, cards, task);
+  const needs = await withAdminUses(ask.needs);
   const { instructions = [], sourceVersions } = await checkAgent(draft);
   warnIfRecentOwnerMail(asker, ask, now, typed, acknowledgeRecentMail);
   const shown = { shown: requestShownOf(ask, draft) };
@@ -555,6 +597,7 @@ async function submitRequestForOwner(
         ...mergeWithdrawalsOf(merged, id, now, replacing, hisAsk?.yielding),
         {
           ...given,
+          ...(needs ? { needs } : {}),
           ...stamps,
           sourceVersions,
           ...(matter ? { matter: matter.id } : {}),

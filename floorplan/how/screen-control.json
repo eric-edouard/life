@@ -67,8 +67,7 @@
       "code": [
         "apps/ios/Life/ComputerScreen/ComputerScreenNotice.swift",
         "apps/server/src/host/http/computer-screen.ts"
-      ],
-      "see": "mac-unlock"
+      ]
     },
     {
       "id": "sign",

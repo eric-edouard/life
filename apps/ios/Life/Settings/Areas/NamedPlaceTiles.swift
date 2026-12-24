@@ -261,7 +261,7 @@ struct PeopleAndServicesTiles: View {
     var body: some View {
         let networks = networksOn
         let reports = reportsOn
-        let logins = life.savedLogins.list().count
+        let logins = life.savedLogins.list().count + (life.macPassword.isKeptAny ? 1 : 0)
         PlaceTileGrid {
             PlaceTile(
                 title: "Read receipts and typing", words: Self.receipts(networks),

@@ -15,6 +15,8 @@ struct AskHeader: View {
     let line: String?
     /// A step he ended (`RequestThreadItem.ended`): drawn as its own settled block in place of `line`.
     var ended: RequestThreadItem.Ended?
+    /// How his admin command went wrong, in the same block as a done step.
+    var trouble: AnswerOutcome?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
@@ -73,6 +75,9 @@ struct AskHeader: View {
                     mark: ended.isDropped ? .close : .tick
                 )
                 .padding(.top, Metrics.Spacing.s)
+            } else if let title = trouble?.title {
+                NoticeBlock(title: title, message: trouble?.detail)
+                    .padding(.top, Metrics.Spacing.s)
             } else if let line {
                 HStack(spacing: Metrics.Spacing.xs) {
                     if state == .settled {

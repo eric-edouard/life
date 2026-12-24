@@ -5,6 +5,7 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import {
   answeredAlready,
   cardMoved,
@@ -12,7 +13,7 @@ import {
   notDone,
 } from "../../core/refused";
 import { isNewMessageDraft } from "../asks/draft";
-import { signInNeedOf } from "../asks/needs";
+import { adminNeedOf, signInNeedOf } from "../asks/needs";
 import {
   isPending,
   isReplacedBySendOf,
@@ -41,6 +42,7 @@ import {
   isOwnerComposedMessage,
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
+  Ran,
   SendFailed,
   withdrawnOf,
 } from "../owner-requests/submitted-request-events";
@@ -76,7 +78,12 @@ export type EndByHisWord = (
 function actProblemOf(
   acts: (Act | undefined)[],
   via: Answered["via"],
-  can: { canAdd: boolean; canEnd: boolean; canLook: boolean }
+  can: {
+    canAdd: boolean;
+    canEnd: boolean;
+    canLook: boolean;
+    canRun: boolean;
+  }
 ) {
   const own =
     "only on his own answer, through `answer_request_for_owner` in his app.";
@@ -84,6 +91,7 @@ function actProblemOf(
     add: !can.canAdd && `an event is added ${own}`,
     end: !can.canEnd && `a step is closed ${own}`,
     look: !can.canLook && `Life looks for a step done ${own}`,
+    run: !can.canRun && `an admin command runs ${own}`,
     send: via !== "connector" && via !== "ask" && `a draft is sent ${own}`,
   };
   const refused = OWNER_ANSWER_ACTS.find(
@@ -99,7 +107,8 @@ const pickProblemOf = (
   picked: SubmittedRequestForOwner["options"],
   note: string | undefined,
   isSignedIn: boolean,
-  isOwnerVerified = false
+  isOwnerVerified = false,
+  isAdminApproved = false
 ): string | false => {
   const unknown = options.filter((o) => !d.options.some((x) => x.id === o));
   if (unknown.length > 0) {
@@ -107,6 +116,9 @@ const pickProblemOf = (
   }
   if (picked.some((o) => o.showsComputer)) {
     return "it only opens your computer's screen, in the newest Life app: the card waits for your answer.";
+  }
+  if (picked.some((o) => o.runsAdmin) !== isAdminApproved) {
+    return "Approve this in the newest Life app on your iPhone.";
   }
   if (picked.some((o) => o.signsIn) !== isSignedIn) {
     return "its sign-in goes through his card's own sign-in form only.";
@@ -118,6 +130,9 @@ const pickProblemOf = (
     if (note !== undefined) {
       return "a Face ID confirmation takes no words.";
     }
+  }
+  if (note !== undefined && adminNeedOf(d.needs) !== undefined) {
+    return "an admin card takes no words: pick one of its options.";
   }
   return (
     note !== undefined &&
@@ -135,6 +150,8 @@ function answerProblemOf(
     canAdd,
     canEnd,
     canLook,
+    canRun = false,
+    isAdminApproved = false,
     isOwnerVerified = false,
     isSignedIn = false,
     now,
@@ -143,6 +160,9 @@ function answerProblemOf(
     canAdd: boolean;
     canEnd: boolean;
     canLook: boolean;
+    /** His phone's `POST /admin/run`, the password already accepted by macOS: its `runsAdmin` option is his answer. */
+    isAdminApproved?: boolean;
+    canRun?: boolean;
     /** His paired phone app checked him: Face ID, a fingerprint or the phone's lock (`isHisPhone` and `ownerVerified: true`). */
     isOwnerVerified?: boolean;
     /** His card's own sign-in form signed in on the site (`signInByHisWord`): its `signsIn` option is his answer. */
@@ -160,7 +180,8 @@ function answerProblemOf(
     picked,
     note,
     isSignedIn,
-    isOwnerVerified
+    isOwnerVerified,
+    isAdminApproved
   );
   return (
     (early !== false && early) ||
@@ -181,7 +202,7 @@ function answerProblemOf(
       d.draft?.replacesMessage !== undefined &&
       via !== "connector" &&
       "An edit needs his approval in Life on his phone.") ||
-    actProblemOf(acts, via, { canAdd, canEnd, canLook }) ||
+    actProblemOf(acts, via, { canAdd, canEnd, canLook, canRun }) ||
     (wordless && `${wordless.id} takes his words: give them as \`note\`.`)
   );
 }
@@ -227,6 +248,35 @@ async function lookOnAnswer(
   const line = recordDoneSeen(d.id, outcome);
   onStep?.("done_seen", doneSeenShownOf(line, d.needs) ?? undefined);
   return line;
+}
+
+/** Runs an admin card's command once his answer stands: its outcome, or that nothing ran and why. */
+export type RunAdminOnAnswer = (
+  d: Omit<SubmittedRequestForOwner, "state">
+) => Promise<
+  Pick<Ran, "error" | "exitCode" | "lastLine" | "output" | "result">
+>;
+
+/** Waits for an admin command's end and appends its one `ran` line, however late. */
+async function settleRunOnAnswer(
+  d: Omit<SubmittedRequestForOwner, "state">,
+  run: RunAdminOnAnswer
+) {
+  const outcome = await run(d).then(
+    (r) => r,
+    (e: unknown) => ({
+      error: e instanceof Error ? e.message : String(e),
+      result: "nothing" as const,
+    })
+  );
+  const line: Ran = {
+    at: clock().toISOString(),
+    id: d.id,
+    kind: "ran",
+    schemaVersion: OWNER_REQUESTS_VERSION,
+    ...outcome,
+  };
+  appendJsonl(OWNER_REQUESTS, Ran, [line]);
 }
 
 /** Runs the act of his answer that writes outside Life (`end` closes the step or matter, `add` writes the calendar event) and appends its outcome line, `ended` or `added`, with the error when it failed. Never retried. */
@@ -380,11 +430,13 @@ export async function answerSubmittedRequest(
     end,
     freshen,
     heldNow,
+    isAdminApproved,
     isOwnerVerified,
     look,
     now = clock(),
     onStep,
     isSignedIn,
+    run,
     version,
     via = "session",
   }: {
@@ -394,6 +446,10 @@ export async function answerSubmittedRequest(
     end?: EndByHisWord;
     freshen?: Freshen;
     heldNow?: HeldNow;
+    /** Only from his phone's `POST /admin/run`, once macOS accepted the password, with `run`. */
+    isAdminApproved?: true;
+    /** Runs an admin card's command: started once his answer is written, never awaited by the answer. */
+    run?: RunAdminOnAnswer;
     /** Only from his paired phone app after Face ID, a fingerprint or the phone's lock passed (`isHisPhone` and `ownerVerified: true`). */
     isOwnerVerified?: true;
     look?: LookForDone;
@@ -438,6 +494,8 @@ export async function answerSubmittedRequest(
       canAdd: Boolean(add),
       canEnd: Boolean(end),
       canLook: Boolean(look),
+      canRun: Boolean(run),
+      isAdminApproved: isAdminApproved === true,
       isOwnerVerified: isOwnerVerified === true,
       isSignedIn: isSignedIn === true,
       now,
@@ -502,7 +560,7 @@ export async function answerSubmittedRequest(
     ...(await actOnAnswer(
       { ...stored, answer: line },
       d.doneSeen,
-      { add, deliver, end, freshen, heldNow, look, onStep },
+      { add, deliver, end, freshen, heldNow, look, onStep, run },
       now
     )),
   ];
@@ -520,6 +578,7 @@ async function actOnAnswer(
     heldNow,
     look,
     onStep,
+    run,
   }: {
     add?: AddEventByHisWord;
     deliver: typeof sendDraft;
@@ -528,6 +587,7 @@ async function actOnAnswer(
     heldNow?: HeldNow;
     look?: LookForDone;
     onStep?: OnStep;
+    run?: RunAdminOnAnswer;
   },
   now: Date
 ) {
@@ -556,6 +616,16 @@ async function actOnAnswer(
             ),
           ]
         : [],
+    // The command outlives the call that answered it (`POST /admin/run` answers "started"): its outcome line, `ran`, is
+    // written when it ends, and a failure to write it is logged, never with its words.
+    run: () => {
+      if (run) {
+        void settleRunOnAnswer(stored, run).catch((e: unknown) =>
+          log("run.error", { ...errorOf(e), step: "admin.ran", id: stored.id })
+        );
+      }
+      return Promise.resolve([]);
+    },
     send: async () =>
       await sendDraftOnAnswer(
         stored,

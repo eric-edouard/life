@@ -76,6 +76,9 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         /// A sign-in card's one option: his card's own sign-in form answers it once the site shows him signed in
         /// (`signsIn`, "Sign in"), never his tap alone (`POST /sign-in`).
         public let signsIn: Bool?
+        /// An admin command card's one option, "Run once": the card's own form approves it with his computer's password
+        /// (`POST /admin/run`), never his tap alone.
+        public let runsAdmin: Bool?
         /// Internal to `request_owner_face_id`'s card: his iPhone app runs Face ID (passcode fallback) before
         /// answering with `ownerVerified: true`; never a notification one-tap.
         public let verifiesOwner: Bool?
@@ -776,8 +779,8 @@ extension RequestForOwner {
 
     /// His own words: with the option he picked that takes them (`option`), else a request's note (no option).
     public func answer(words: String, option: String? = nil) -> AnswerRequest? {
-        // A sign-in card takes no words of his, anywhere: a password typed as words would be an ordinary answer.
-        guard !isSignIn else { return nil }
+        // These cards take no words of his, anywhere: a password typed as words would be an ordinary answer.
+        guard !takesNoWords else { return nil }
         let picked = options.first { $0.takes == .note && (group == .agentQuestion ? $0.id == option : true) }
         if let picked { return AnswerRequest(ref: ref, options: [picked.id], note: words, cardVersion: cardVersion) }
         return group == .agentQuestion
@@ -786,7 +789,15 @@ extension RequestForOwner {
 
     /// Whether "Something else" is offered: an agent reads a request's own words; Life's own requests take only their
     /// options.
-    public var takesOwnWords: Bool { group == .agentQuestion && !isSignIn }
+    public var takesOwnWords: Bool { group == .agentQuestion && !takesNoWords }
+
+    /// A card that asks for a password in its own form: a sign-in or an admin command.
+    public var takesNoWords: Bool { isSignIn || isAdminRun }
+
+    /// An admin command card (an `admin` need, or its `runsAdmin` option).
+    public var isAdminRun: Bool {
+        needs?.contains { $0.kind == .admin } == true || options.contains { $0.runsAdmin == true }
+    }
 
     /// A sign-in card (a `signin` need, or its `signsIn` option): its form signs in, and it takes no words of his.
     public var isSignIn: Bool {

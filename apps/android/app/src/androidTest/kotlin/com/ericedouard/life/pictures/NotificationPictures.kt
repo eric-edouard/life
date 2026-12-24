@@ -1,5 +1,6 @@
 package com.ericedouard.life.pictures
 
+import android.app.NotificationManager
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ericedouard.life.Store
 import com.ericedouard.life.connector.LifeAPI
@@ -23,7 +24,7 @@ class NotificationPictures : Pictures() {
     /** The button's whole way: Android's shade, the app, the made-up Life, and the shade again. */
     @Test fun later() = shade("notification-later", "Later was tapped: when the card comes back, in its notification’s place.", "dec_made_up_boiler") {
         tap("Later")
-        see("Back tomorrow")
+        see("Back Fri 18 Dec")
     }
 
     /** The banner itself, over the app: it cuts the message to one line, so it offers no answer. */
@@ -80,7 +81,10 @@ class NotificationPictures : Pictures() {
         )))
     }
 
-    @After fun closeShade() = shell("cmd statusbar collapse")
+    @After fun closeShade() {
+        shell("cmd statusbar collapse")
+        InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(NotificationManager::class.java).cancelAll()
+    }
 
     private fun shell(command: String) = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).close()
 }

@@ -67,6 +67,8 @@ export interface OwnerAnswerOption {
   runs?: true;
   /** Opens his computer's screen on his phone and answers nothing. */
   showsComputer?: true;
+  /** An admin card's "Run once": his iPhone answers it with Face ID (`POST /admin/run`), never a tap of his. */
+  runsAdmin?: true;
   /** A sign-in card's one option his phone's sign-in form answers (`signInByHisWord`), never a tap of his. */
   signsIn?: true;
   takes: "note" | "person" | "person or name" | null;

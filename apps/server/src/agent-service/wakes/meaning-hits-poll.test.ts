@@ -110,7 +110,7 @@ const readers: ObserverReaders = {
 
 const openMatterWorker = (t: ReturnType<typeof setup>) => {
   seq += 1;
-  const id = `matter_${(seq + 0xabc000).toString(16).padStart(12, "0")}`;
+  const id = `matter_${seq.toString(16).padStart(12, "0")}`;
   const at = clock().toISOString();
   appendMatterEvent(
     {

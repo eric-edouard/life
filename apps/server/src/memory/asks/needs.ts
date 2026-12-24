@@ -1,3 +1,5 @@
+import { hostname } from "node:os";
+
 import { z } from "zod";
 
 import type { PayWith } from "../../core/settings";
@@ -8,6 +10,7 @@ import { ACCESS_CHECKS } from "../../wire/integration";
 import { nameKey } from "../identity/unit-names";
 import type { AccessStatuses } from "./access";
 import { accessLineOf, accessStepsOf } from "./access";
+import { AdminUse, commandLineOf } from "./admin-command";
 import { oneLine } from "./draft";
 import { promptPayBahtOf } from "./promptpay";
 
@@ -56,6 +59,17 @@ const Account = z
     scheme: z
       .enum(["th_account", "promptpay", "iban", "swift", "other"])
       .optional(),
+  })
+  .strict();
+/** One command he approves with Face ID, run by Life as administrator (`runsAdmin`); `uses` is Life's, set when asked. */
+const Admin = z
+  .object({
+    /** What it affects, in the asker's words, shown to him as theirs. */
+    affects: oneLine(200),
+    /** The program by its full path, then its arguments: never a shell line. */
+    command: z.array(z.string().max(1000)).min(1).max(64),
+    kind: z.literal("admin"),
+    uses: z.array(AdminUse).optional(),
   })
   .strict();
 const Amount = z
@@ -153,6 +167,7 @@ const Qr = z
 export const RequestNeed = z.discriminatedUnion("kind", [
   Access,
   Account,
+  Admin,
   Amount,
   App,
   Call,
@@ -216,6 +231,18 @@ const KINDS: {
       `${[n.bank, n.number].filter(Boolean).join(" ")}${n.holder ? `, ${n.holder}` : ""}${n.bic ? ` (BIC ${n.bic})` : ""}`,
     page: briefText("ask-account-page.v2", [], { owner: "{{owner}}" }),
   },
+  admin: {
+    about: "a sudo command",
+    line: (n: Of<"admin">): string =>
+      [
+        `As administrator: ${commandLineOf(n.command)}`,
+        ...(n.uses ?? []).map(
+          (u) => `Also uses ${u.path}. Other programs can change it.`
+        ),
+        `The agent says it affects: ${n.affects}`,
+      ].join("\n"),
+    page: briefText("ask-admin-page.v1", [], { owner: "{{owner}}" }),
+  },
   amount: {
     about: "what to pay (value, currency)",
     line: (n) => amountWordsOf(n.value, n.currency),
@@ -227,12 +254,12 @@ const KINDS: {
     page: '`{kind: "app", name, url?}`: a step he does in another app (a bank app, a booking app). `name` as the app is called; `url` an `https` link into it (a universal link or its store page), opened by his own tap (his phone shows its host), never a custom scheme. Never guess a link. Example: `{"kind":"app","name":"Grab","url":"https://grab.example.com/open"}`.',
   },
   call: {
-    about: "a call he makes (name, number)",
+    about: "a call (name, number)",
     line: (n) => `Call ${n.name}, ${numberWordsOf(n.number)}`,
     page: '`{kind: "call", name, number, source, role?, ref?}`: a phone call only he can make, when writing or acting for him can\'t settle it. `number` as found, never guessed, in full international form: `+`, its country code, then digits only (a local, short, emergency or service number is refused). `source` where it was found, in a few words he knows, and `ref` the message, file or observation holding it, when there is one. `name` who answers; `role` what they are. His phone shows them beside one button that calls; the tap tells Life nothing, so give an option "I called", with `ends: "step"` only when the card\'s `subject` is an open step (refused elsewhere; `fetch("ask/options")`), and say in `context` why now and what to settle on the call. Example: `{"kind":"call","name":"Kit Rowan","role":"Notary","number":"+33199001234","source":"Kit\'s mail of 20 Nov"}`.',
   },
   event: {
-    about: "a calendar event (title, times)",
+    about: "an event (title, times)",
     line: eventLine,
     page: '`{kind: "event", title, start, end, reminders, place?}`: a busy event he may add to his calendar. Never substitute it for a reminder without his choice. `start` and `end` RFC 3339 with an offset, `end` after `start`, ahead; `reminders` 1 to 3 popup times in minutes before the start (`[0]` at the start, `[30, 1440]` earlier); `place` where, as written somewhere. With one option marked `adds: true` ("Add to calendar"), his pick of it alone makes Life write this one event, with those reminders, into his calendar, once: never guests, never a mail; an event he deletes is never written again; the answer carries `added` (the event\'s id, or the error). The card is the ask: an agent\'s event is never one Life is sure of, so Life never adds it unasked (what Life itself reads as agreed reaches his calendar as an appointment). Give no `adds` option without this need, nor this need without it. Example: `{"kind":"event","title":"Dive course, day 1","start":"2026-12-01T08:00:00+07:00","end":"2026-12-01T12:00:00+07:00","reminders":[60,1440],"place":"Blue Reef Diving, Chalong"}`.',
   },
@@ -253,7 +280,7 @@ const KINDS: {
     page: briefText("ask-sign-in-page.v2", [], { owner: "{{owner}}" }),
   },
   qr: {
-    about: "a payee's QR code (source)",
+    about: "a payee's QR (source)",
     line: (n) => `QR code from ${n.source}${n.payload ? `: ${n.payload}` : ""}`,
     page: briefText("ask-qr-page.v3", [], { owner: "{{owner}}" }),
   },
@@ -289,11 +316,17 @@ const payWithNeedOf = (needs: readonly RequestNeed[], payWith: PayWith) => {
 export const needsShownOf = (
   needs: readonly RequestNeed[] = [],
   access: AccessStatuses = { statuses: {} },
-  payWith: PayWith = []
+  payWith: PayWith = [],
+  computer = hostname().replace(/\.local$/u, "")
 ) =>
   [...needs, ...payWithNeedOf(needs, payWith)].map((n) => {
     if (n.kind === "qr") {
       return { ...n, line: needLineOf(n), ...qrAsksOf(n, amountOf(needs)) };
+    }
+    // The command as Life writes it, quoted, and the computer it runs on: his app draws both as sent.
+    if (n.kind === "admin") {
+      const commandLine = commandLineOf(n.command);
+      return { ...n, commandLine, computer, line: needLineOf(n) };
     }
     if (n.kind !== "access") {
       return { ...n, line: needLineOf(n) };
@@ -434,13 +467,19 @@ export const needRefsOf = (needs: readonly RequestNeed[] = []) =>
     (n.kind === "qr" || n.kind === "call") && n.ref ? [n.ref] : []
   );
 
-/** The event a card's `adds` option writes: its one `event` need. */
+/** The card's one `admin` need, if it has one. */
+export const adminNeedOf = (
+  needs: readonly RequestNeed[] = []
+): Of<"admin"> | undefined =>
+  needs.find((n: RequestNeed): n is Of<"admin"> => n.kind === "admin");
+
 /** The card's one `signin` need, if it has one. */
 export const signInNeedOf = (
   needs: readonly RequestNeed[] = []
 ): Of<"signin"> | undefined =>
   needs.find((n: RequestNeed): n is Of<"signin"> => n.kind === "signin");
 
+/** The event a card's `adds` option writes: its one `event` need. */
 export const eventOf = (needs: readonly RequestNeed[] = []) =>
   needs.find((n): n is Of<"event"> => n.kind === "event");
 

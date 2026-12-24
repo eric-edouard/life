@@ -2,11 +2,11 @@ import type {
   AssignmentRow,
   TurnRow,
 } from "../../agent-service-reads/agent-service-read";
+import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
 import { notDone } from "../../core/refused";
 import { callSignedInSite } from "../../host/site-sign-in/signed-in-site-call";
 import { isSignedInBy } from "../../memory/owner-requests/sign-in-refusals";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
-import { readAssignmentPower } from "../assignments/assignment-power";
 import { assignmentRequestsOf } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
 

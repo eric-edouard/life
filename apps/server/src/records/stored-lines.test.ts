@@ -72,7 +72,7 @@ describe("stored schema coverage", () => {
       "WaitFilter", // Part of AgentWait
       "WritableCorrection", // Writer validation
     ]);
-    // The separate persistence inventory checks these six outside records/.
+    // The separate persistence inventory checks these seven outside records/.
     const byName = new Map(schemas);
     expect(
       ROWS.filter((r) => byName.get(r.name) !== r.schema)
@@ -81,6 +81,7 @@ describe("stored schema coverage", () => {
     ).toStrictEqual([
       "DesignRevision",
       "Intent",
+      "MeaningHit",
       "OwnerInstruction",
       "OwnerRequestLine",
       "StyleWant",

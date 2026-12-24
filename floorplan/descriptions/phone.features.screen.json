@@ -8,10 +8,6 @@
       "name": "Screen viewing session state",
       "description": "Tracks one screen viewing from open to end and sends touch and key input one batch at a time."
     },
-    "apps/ios/Kit/Sources/LifeTransport/HostUnlock.swift": {
-      "name": "Computer unlock calls",
-      "description": "Registers the phone's key and sends a signed challenge to unlock the computer."
-    },
     "apps/ios/Kit/Sources/LifeTransport/MCPClient+ComputerScreen.swift": {
       "name": "Screen stream connection",
       "description": "Streams the computer's screen and sends input over the encrypted link."

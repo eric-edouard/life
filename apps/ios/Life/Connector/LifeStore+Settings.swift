@@ -1,6 +1,6 @@
+import Foundation
 import LifeNavigation
 import LifeReadState
-import LocalAuthentication
 import LifeTransport
 import LifeUI
 import LifeWire
@@ -187,71 +187,10 @@ extension LifeStore {
         }
     }
 
-    /// Where the computer stands with this iPhone's keys, read now; the ones it has left behind go. False when it didn't
-    /// answer, and then nothing goes.
-    func rereadUnlock() async -> Bool {
-        guard await rereadSettings() else { return false }
-        UnlockKey.dropSuperseded(trusted: settings.value?.hostUnlock?.trustedCode)
-        return true
-    }
-
-    /// How his unlock ended: unlocked, cancelled at Face ID (nothing to say), or failed with why. A card's Unlock
-    /// (`answerTapped`) answers only on `.unlocked`.
+    /// How his unlock ended. Paused, so it fails with why: a card's Unlock (`answerTapped`) answers only on `.unlocked`.
     func unlockHostOutcome() async -> HostUnlockOutcome {
-        let outcome = await tryUnlockingHost()
-        switch outcome {
-        case .unlocked: Haptics.play(.success)
-        case .failed: Haptics.play(.error)
-        case .cancelled: break
-        }
-        return outcome
-    }
-
-    /// The code of this iPhone's key that the computer trusts, from the last read.
-    private var trustedUnlockKey: String? {
-        UnlockKeys.signer(UnlockKey.codes, trusted: settings.value?.hostUnlock?.trustedCode)
-    }
-
-    private func tryUnlockingHost() async -> HostUnlockOutcome {
-        if let why = whyOutOfReach { return .failed(why) }
-        do {
-            // An old read may name a key the computer has since replaced.
-            if UnlockKey.codes.count != 1 || trustedUnlockKey == nil, !(await rereadUnlock()) {
-                return .failed("Your computer didn’t answer. Try again.")
-            }
-            if case .paused = UnlockState.of(settings.value) {
-                return .failed("Unlock is paused. Life is making it safer.")
-            }
-            guard let trusted = trustedUnlockKey else {
-                return .failed("Your computer doesn’t trust this iPhone’s key.")
-            }
-            let challenge = try await api.readUnlockChallenge()
-            guard let message = HostUnlock.messageOf(challenge) else {
-                return .failed("Your computer sent a challenge Life can’t read.")
-            }
-            let signature: Data
-            do {
-                signature = try await Self.signUnlockChallenge(message, code: trusted)
-            } catch let error as LAError where error.code == .userCancel || error.code == .appCancel {
-                return .cancelled
-            } catch {
-                // Never drops the key: a missed face, a lockout or a call coming in look the same here.
-                return .failed("Face ID didn’t work. Try again.")
-            }
-            let done = try await api.unlockHost(.init(signature: HostUnlock.hexOf(signature)))
-            await refreshSettings()
-            return done.unlocked ? .unlocked : .failed("Your computer stayed locked.")
-        } catch let error as LAError where error.code == .userCancel || error.code == .appCancel {
-            return .cancelled
-        } catch {
-            return .failed(MCPError.of(error).reason)
-        }
-    }
-
-    /// Runs Face ID + Secure Enclave signing off the main actor without `Task.detached`.
-    @concurrent nonisolated private static func signUnlockChallenge(_ message: Data, code: String) async throws -> Data
-    {
-        try UnlockKey.sign(message, code: code)
+        Haptics.play(.error)
+        return .failed("Unlock is paused. Life is making it safer.")
     }
 
     /// His tap on "Get a pairing code": mints a fresh 5-minute one-use code for another app.

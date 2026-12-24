@@ -15,13 +15,19 @@ struct SavedLoginsPage: View {
     @State private var method = InlineFaceID.Method.passcode
     @State private var status: VaultOnePassword.Status?
     @State private var isReading = true
+    /// The paired computer's password is kept here: its one row, to delete it.
+    @State private var isPasswordKept = false
 
     var body: some View {
         let count = shown?.count ?? life.savedLogins.list().count
         SettingsPageScaffold(title: "Saved logins", question: "Which sign-ins can Life use?", ask: .privacy) {
-            if count == 0 {
+            if isPasswordKept { passwordRow }
+            // "None yet" would deny the password shown right above it.
+            if count == 0, !isPasswordKept {
                 Text("None yet. When a card asks you to sign in, tap Save login there.")
                     .font(.titleLight).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            } else if count == 0 {
+                EmptyView()
             } else if let shown {
                 ForEach(shown, content: row)
             } else {
@@ -43,6 +49,7 @@ struct SavedLoginsPage: View {
         .task { method = await LifeStore.ownerCheckMethod() }
         // Read again once its sheet is gone: he may have connected it there.
         .task(id: door.isSettingsUncovered) { if door.isSettingsUncovered { await read() } }
+        .onAppear { isPasswordKept = life.isMacPasswordKept }
         .onDisappear { shown = nil }
     }
 
@@ -66,6 +73,39 @@ struct SavedLoginsPage: View {
         isReading = false
     }
 
+    private var passwordRow: some View {
+        HStack(spacing: Metrics.Spacing.m) {
+            Glyph(.lock, size: 20).foregroundStyle(Palette.fg).frame(width: Metrics.Settings.rowTile)
+                .accessibilityHidden(true)
+            SettingsRowWords(title: "Computer password", detail: "Kept on this phone for Run once", isFlagged: false)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            deleteKey("Delete the computer password", action: confirmDeletePassword)
+        }
+        .frame(minHeight: Metrics.Settings.row)
+    }
+
+    private func deleteKey(_ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Glyph(.close, size: Metrics.Spacing.l).foregroundStyle(Palette.muted)
+                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private func confirmDeletePassword() {
+        door.open(
+            .confirm(
+                .init(
+                    title: "Delete the computer password?",
+                    message: "You type it again the next time you run something.",
+                    action: "Delete", isDestructive: true
+                ) {
+                    if let link = life.pairedComputer { life.macPassword.forget(link) }
+                    isPasswordKept = life.isMacPasswordKept
+                }))
+    }
+
     private func row(_ login: SavedLogin) -> some View {
         HStack(spacing: Metrics.Spacing.m) {
             ProductTile(product: KnownProduct(host: login.origin.host), name: login.origin.text)
@@ -73,14 +113,7 @@ struct SavedLoginsPage: View {
             SettingsRowWords(title: login.origin.text, detail: login.account, isFlagged: false)
                 .privacySensitive()
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button {
-                confirmDelete(login)
-            } label: {
-                Glyph(.close, size: Metrics.Spacing.l).foregroundStyle(Palette.muted)
-                    .frame(width: Metrics.tapTarget, height: Metrics.tapTarget).contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Delete the login for \(login.origin.text)")
+            deleteKey("Delete the login for \(login.origin.text)") { confirmDelete(login) }
         }
         .frame(minHeight: Metrics.Settings.row)
     }

@@ -42,11 +42,13 @@ const COVERED = [
     "Rated",
     "AnswerWithdrawn",
     "PartsDeleted",
+    "Ran",
     "Delivered",
     "SendStarted",
     "SendFailed",
   ].map((name) => `${OWNER_REQUESTS}#${name}`),
   `${ROOT}memory/matters/instructions.ts#OwnerInstruction`,
+  `${ROOT}memory/observer/meaning-waits.ts#MeaningHit`,
   `${ROOT}memory/units/told-life.ts#ToldLife`,
 ];
 

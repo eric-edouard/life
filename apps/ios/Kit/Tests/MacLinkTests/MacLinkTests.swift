@@ -14,6 +14,8 @@ struct FakeItemsState: @unchecked Sendable {
     var reads: [[String: Any]] = []
     var rows: [[String: Any]] = []
     var password: String?
+    /// What a data read answers when there is no password: cancelled, else what a re-enrolled Face ID leaves.
+    var readFailure = errSecUserCanceled
 }
 
 /// A Keychain in memory: records each call's dictionary, answers listing from what it holds.
@@ -33,6 +35,11 @@ final class FakeSavedLoginItems: SavedLoginItems, Sendable {
         set { state.withLock { $0.password = newValue } }
     }
 
+    var readFailure: OSStatus {
+        get { state.withLock { $0.readFailure } }
+        set { state.withLock { $0.readFailure = newValue } }
+    }
+
     func add(_ item: [String: Any]) -> OSStatus { state.withLock { $0.added.append(item) }; return errSecSuccess }
     func update(_ query: [String: Any], with changes: [String: Any]) -> OSStatus {
         state.withLock { $0.updated.append((query, changes)) }
@@ -45,7 +52,7 @@ final class FakeSavedLoginItems: SavedLoginItems, Sendable {
         state.withLock {
             if query[kSecReturnData as String] as? Bool == true {
                 $0.reads.append(query)
-                return $0.password.map { (errSecSuccess, Data($0.utf8) as NSData) } ?? (errSecUserCanceled, nil)
+                return $0.password.map { (errSecSuccess, Data($0.utf8) as NSData) } ?? ($0.readFailure, nil)
             }
             return $0.rows.isEmpty ? (errSecItemNotFound, nil) : (errSecSuccess, $0.rows as NSArray)
         }

@@ -305,6 +305,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func signInWithOnePassword(_: SiteSignIn.OnePasswordSignIn, for _: PairingTarget) -> SiteSignIn.Answer {
         SiteSignIn.Answer(outcome: .signedIn, why: "signed in")
     }
+    func runAsAdmin(_: AdminRun.Form, for _: PairingTarget) -> AdminRun.Answer { .init(outcome: .accepted) }
     func readOnePasswordStatus() -> VaultOnePassword.Status { Self.noOnePassword }
     func connectOnePassword(_: VaultOnePassword.Connect) -> VaultOnePassword.Status { Self.noOnePassword }
     func disconnectOnePassword() -> VaultOnePassword.Status { Self.noOnePassword }
@@ -320,10 +321,6 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func setLiveActivityToken(_: String, askId _: UUID?) {
         // Test double: live activity registration is verified separately.
     }
-    func readUnlockChallenge() -> HostUnlock.Challenge {
-        HostUnlock.Challenge(host: String(repeating: "ab", count: 16), nonce: String(repeating: "cd", count: 32))
-    }
-    func unlockHost(_: HostUnlock.Grant) -> HostUnlock.Done { HostUnlock.Done(unlocked: true) }
     /// A view of his computer: what `ComputerScreenViewTests` says of it.
     let computer = FakeComputer()
     func viewComputerScreen(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws {

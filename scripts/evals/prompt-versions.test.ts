@@ -509,6 +509,7 @@ describe("receiptCodeDigest consumer isolation", (): void => {
     ).toStrictEqual([
       "ask-access-page",
       "ask-account-page",
+      "ask-admin-page",
       "ask-qr-page",
       "ask-sign-in-page",
       "owner-request-rules",

@@ -8,6 +8,7 @@ import type {
   TurnRow,
 } from "../../agent-service-reads/agent-service-read";
 import { turnOf } from "../../agent-service-reads/agent-service-read";
+import { messageRefOfEvent } from "../../agent-service-reads/assignment-power";
 import type { Reminder } from "../../agent-service-reads/reminder-reads";
 import {
   discreetCursorOf,
@@ -42,7 +43,6 @@ import { requestInstructionsOf } from "../../memory/owner-requests/owner-request
 import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import { withWakingSenders } from "../../memory/people/read-waking-sender";
-import { messageRefOfEvent } from "../assignments/assignment-power";
 import {
   holdEvents,
   lookAgainAt,

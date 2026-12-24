@@ -133,8 +133,8 @@
       "description": "Shows sources grouped by needing Full Disk Access or a sign-in, with help adding the app to it."
     },
     "apps/mac/Sources/LifeApp/SetupSteps/UnlockStep.swift": {
-      "name": "iPhone unlock page",
-      "description": "Shows the page where the administrator password turns unlock from iPhone on or off."
+      "name": "Old Unlock removal page",
+      "description": "Shows the page where the administrator password removes the old Unlock from iPhone."
     },
     "apps/mac/Sources/LifeApp/SetupSteps/VoiceStep.swift": {
       "name": "Voice teaching step",

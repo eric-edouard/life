@@ -266,9 +266,8 @@
   },
   "hostUnlock": {
     "hasRule": true,
-    "isInstalled": true,
     "isLocked": false,
-    "trustedCode": "4821-77"
+    "isUnsafe": false
   },
   "sections": [
     {
@@ -1537,7 +1536,7 @@
       },
       "default": false,
       "info": {
-        "default": "Off, keeping transcripts clean until you confirm a voice.",
+        "default": "Off, so only names you confirmed or Life is sure of appear.",
         "effect": "Turn on to spot and correct Life's guesses easily, or keep off to show only confirmed speakers.",
         "title": "Show voice guesses",
         "what": "Displays unconfirmed speaker guesses as \"probably Name\" in your transcripts."
