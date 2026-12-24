@@ -16,30 +16,32 @@ struct UnlockRoundKey: View {
     let act: () -> Void
 
     /// The cream key: a tap unlocks now.
-    private var look: RoundKey<AnyView>.Look {
+    private var look: RoundKey<UnlockRoundKeyMark>.Look {
         let isLive = state.canUnlockNow && !isDisabled
         return phase.isSending ? .quiet : isLive ? .filled : state.isReady ? .plain : .quiet
     }
 
     var body: some View {
         RoundKey(
-            title: state.keyTitle, note: phase == .idle ? state.note : nil, look: look, isDisabled: isDisabled,
+            title: "Unlock", note: phase == .idle ? state.note : nil, look: look, isDisabled: isDisabled,
             action: act
         ) {
-            AnyView(mark)
+            UnlockRoundKeyMark(state: state, phase: phase, isKeyAway: isKeyAway)
         }
         .accessibilityIdentifier(AID.unlockNow)
-        .contextMenu {
-            if state.isReady, let manage {
-                Button("Change or turn off", action: manage)
-            }
-        }
+        .modifier(UnlockManageMenu(isReady: state.isReady, manage: manage))
     }
+}
 
-    /// Gone while the key is on its way to the computer's lock.
-    private var mark: some View {
+/// Gone while the key is on its way to the computer's lock.
+private struct UnlockRoundKeyMark: View {
+    let state: UnlockState
+    let phase: UnlockStore.Phase
+    let isKeyAway: Bool
+
+    var body: some View {
         let isGone = phase.isSending || (isKeyAway && phase != .unlocked)
-        return Group {
+        Group {
             if phase == .looking && PhoneBiometry.current.sensor == .touch {
                 Image(systemName: "touchid")
             } else {
@@ -53,6 +55,19 @@ struct UnlockRoundKey: View {
         .motion(Motion.standard, value: isGone)
         .anchorPreference(key: UnlockFlightAnchors.self, value: .bounds) {
             UnlockFlightAnchors.Value(key: $0)
+        }
+    }
+}
+
+private struct UnlockManageMenu: ViewModifier {
+    let isReady: Bool
+    let manage: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        content.contextMenu {
+            if isReady, let manage {
+                Button("Change or turn off", action: manage)
+            }
         }
     }
 }

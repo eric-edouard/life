@@ -46,8 +46,8 @@ public enum UnlockState: Hashable, Sendable {
     /// Label under the Unlock key.
     public var keyTitle: String {
         switch self {
-        case .ready(_, isOpen: true): "Your Mac is unlocked"
-        case .ready(_, isOpen: false): "Unlock your Mac"
+        case .ready(_, isOpen: true): "Your computer is unlocked"
+        case .ready(_, isOpen: false): "Unlock your computer"
         default: "Unlock"
         }
     }
@@ -68,7 +68,7 @@ public enum UnlockState: Hashable, Sendable {
     public var summary: String {
         switch self {
         case .off, .noPassword(again: nil): "Not set up"
-        case .ready(_, isOpen: true): "Your Mac is unlocked"
+        case .ready(_, isOpen: true): "Your computer is unlocked"
         case .ready(_, isOpen: false): "With \(PhoneBiometry.current.name)"
         default: note ?? ""
         }
