@@ -21,7 +21,7 @@ struct HiddenInLifePage: View {
                 detail: "Turns off when you leave Life. Alerts stay off.",
                 isOn: life.showsHiddenInLife
             ) { show in
-                Task { await life.setShowsHiddenInLife(show) }
+                setShowsHiddenInLife(show)
             }
             if let view = settingsRead.value {
                 let hidden = view.hiddenInLife ?? .init()
@@ -88,6 +88,10 @@ struct HiddenInLifePage: View {
             )
         }
         .task { await life.refreshSettings() }
+    }
+
+    private func setShowsHiddenInLife(_ show: Bool) {
+        Task { await life.setShowsHiddenInLife(show) }
     }
 
     private func hiddenRow(

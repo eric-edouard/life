@@ -138,7 +138,7 @@ public struct AgentModelSummary: Equatable, Sendable {
             let parts = [
                 provider?.isEmpty == false ? provider : nil,
                 model,
-                effort?.isEmpty == false ? "\(effort!.lowercased()) effort" : nil,
+                effort.flatMap { $0.isEmpty ? nil : "\($0.lowercased()) effort" },
             ].compactMap(\.self)
             return parts.joined(separator: ", ")
         }()
