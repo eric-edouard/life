@@ -374,7 +374,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   is saved for that address and account) for 8 seconds; Save keeps it in this phone's Keychain, behind Face ID (on
   Android, sealed by a Keystore key behind the same check as above, which Save asks too), never synced or restored to another device, then "Login saved". With no passcode or no account the toast has no button.
   Settings → Privacy → People and services → Saved logins shows how many there are, and after Face ID each one's site and account, never its password; its ✕ deletes one.
-  On Android, Settings → Privacy → Saved logins lists each one's site and account, never its password; Delete deletes one
+  On Android, Settings → Privacy → Saved logins lists each one's site and account after the same check, never its password; Delete deletes one
   (Vault 3b, his word of 19 Dec 2026). They go when he removes the phone's screen lock: Android then says so there and on a card's tap.
 - A Face ID check card ("Confirm it's you", asked by `request_owner_face_id` only when he asked for it) draws no new
   visible element: its options (`It's me`, `Not me`) render like any card. `It's me` (`verifiesOwner`) is never a

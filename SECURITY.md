@@ -663,7 +663,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   connect that app, or remove its sign-in. Only the chat list's first page is cached on the phone's disk (his yes of 10 Dec 2026; the website
   logins he saves sit on the phone alone instead, never synced or restored to another device: on an iPhone in its Keychain, behind
   Face ID or the passcode; on Android in Life's own private storage, encrypted with a key the phone's Keystore gives only after his
-  fingerprint, face or screen lock, and lost if he removes the screen lock; the site and account of each are listed without that check on both, each leaving the phone only into `POST /sign-in` like a typed login, on his tap: his word of 19 Dec 2026):
+  fingerprint, face or screen lock, and lost if he removes the screen lock; the site and account of each are listed without that check on a sign-in card only (Settings asks it first, on both phones), each leaving the phone only into `POST /sign-in` like a typed login, on his tap: his word of 19 Dec 2026):
   encrypted with a pairing-specific key derived from this install's Keychain secret, protected with
   NSFileProtectionComplete and excluded from backups; edits, marks, rereads, local hides and pairing changes clear it. Chats' own pictures
   (a group's photo) are kept on the phone as people's pictures are (his ruling of 23 Dec 2026): out of backups, readable
