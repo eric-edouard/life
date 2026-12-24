@@ -401,7 +401,6 @@ export const TICK_PHASES: readonly TickPhase[] = [
   {
     after: [],
     isPoll: true,
-    isAutomatic: true,
     name: "over_matters",
     run: endAgentsOnOverMatters,
   },

@@ -44,7 +44,7 @@ import { clip } from "../../memory/units/units";
 import { pendingOwnerRequestsOf } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
 import { recordShownStepInputs } from "../store/turn-writes";
-import { cardOutcomeOf, chatContextLinesOf } from "./chat-context";
+import { cardDraftOf, cardOutcomeOf, chatContextLinesOf } from "./chat-context";
 import { firstTurnOf } from "./first-turns";
 import { priorAsksOf } from "./forwarded-ask";
 
@@ -163,7 +163,7 @@ async function readMatterRecord(
           `(and ${fresh.length - shown.length} older, listed next time: \`read_matter\`)`,
         ]
       : []),
-    ...(m ? hisDraftChangesOf(db, m.id, s.id, cards) : []),
+    ...(m && power === "full" ? hisDraftChangesOf(db, m.id, s.id, cards) : []),
     ...(workingDoc ? [workingDoc] : []),
   ].join("\n");
 }
@@ -248,20 +248,41 @@ export function waitLinesOf(a: AgentRow, s: AssignmentRow, resuming = false) {
   ];
 }
 
-/** Attach the same active Later the phone sees once per packet, including on resume. */
-export function readPendingTiming(pending: SubmittedRequestForOwner[]) {
+/** Attach the same active Later the phone sees, plus current draft/steering state, once per packet including on resume. */
+export function readPendingTiming(
+  pending: SubmittedRequestForOwner[],
+  isFullPower = false
+) {
   const now = clock();
   const laterUntil = pending.some((d) => d.state === "open")
     ? readLaterUntil(now)
     : undefined;
-  return pending.map((d) => ({
-    id: d.id,
-    asked: d.at,
-    question: d.question,
-    deadline: d.deadline,
-    laterUntil: d.state === "open" ? laterUntil?.(d.id, d.deadline) : undefined,
-    ...(d.notSent || askerStateOf(d, now) === "lapsed" ? cardOutcomeOf(d) : {}),
-  }));
+  return pending.map((d) => {
+    const isHandEdited =
+      d.handEditedAt !== undefined || d.changed?.includes("edit:hand") === true;
+    return {
+      id: d.id,
+      asked: d.at,
+      question: d.question,
+      deadline: d.deadline,
+      ...(d.state === "waiting" ? { state: d.state } : {}),
+      laterUntil:
+        d.state === "open" ? laterUntil?.(d.id, d.deadline) : undefined,
+      ...(isFullPower
+        ? cardDraftOf(d)
+        : isHandEdited
+          ? d.handEditedAt === undefined
+            ? {}
+            : { editedByHand: d.handEditedAt }
+          : cardDraftOf(d)),
+      ...(isFullPower && d.revision !== undefined
+        ? { revision: { at: d.revision.at, words: d.revision.words } }
+        : {}),
+      ...(d.notSent || askerStateOf(d, now) === "lapsed"
+        ? cardOutcomeOf(d)
+        : {}),
+    };
+  });
 }
 
 export const pendingCardsOf = (
@@ -295,6 +316,7 @@ export async function resumedRecordOf(
     agentService.db,
     s,
     {
+      power,
       turn,
       resuming: true,
     }
@@ -415,7 +437,11 @@ export const hiddenSourcesLinesOf = (): string[] => {
 export const readPacketRecords = (
   db: AgentService["db"],
   s: AssignmentRow,
-  { turn, resuming = false }: { turn?: number; resuming?: boolean } = {}
+  {
+    power,
+    turn,
+    resuming = false,
+  }: { power?: AgentPower; turn?: number; resuming?: boolean } = {}
 ): {
   cards: SubmittedRequestForOwner[];
   earlier: string[];
@@ -429,6 +455,9 @@ export const readPacketRecords = (
     earlier: earlierCardsOf(db, s, cards, resuming ? 1 : 5),
     hidden: hiddenSourcesLinesOf(),
     marks: marksLinesOf(db, s, turn, cards),
-    pending: readPendingTiming(pendingOwnerRequestsOf(db, s, cards)),
+    pending: readPendingTiming(
+      pendingOwnerRequestsOf(db, s, cards),
+      power === "full"
+    ),
   };
 };

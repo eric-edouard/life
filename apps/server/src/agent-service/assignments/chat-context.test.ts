@@ -239,6 +239,50 @@ test("pending decisions distinguish an active Later from a lapse that still allo
   expect(readPendingCards([paused])).not.toContain("laterUntil");
 });
 
+test("pending decisions carry current draft, hand-edit and revision steering on full power while redacting owner words on reads and default/unknown power", () => {
+  setSystemTime(new Date(at(30)));
+  const steered = card("dec_steer", 7, {
+    draft: { channel: "line", chat: CHAT, text: "Guest count is 4", to: "Ana" },
+    revision: {
+      at: at(12),
+      id: "dec_steer",
+      kind: "revision-asked",
+      schemaVersion: OWNER_REQUESTS_VERSION,
+      words: "Add a high chair too",
+    },
+  });
+  const edited = card("dec_hand", 8, {
+    draft: { channel: "line", chat: CHAT, text: "My own wording", to: "Ana" },
+    handEditedAt: at(14),
+    state: "waiting",
+  });
+  const legacyEdited = card("dec_legacy", 9, {
+    changed: ["edit:hand"],
+    draft: { channel: "line", chat: CHAT, text: "Legacy hand edit", to: "Ana" },
+  });
+  const full =
+    pendingCardsOf(readPendingTiming([steered, edited, legacyEdited], true)) ??
+    "";
+  expect(full).toContain("Guest count is 4");
+  expect(full).toContain("Add a high chair too");
+  expect(full).toContain("My own wording");
+  expect(full).toContain("Legacy hand edit");
+  expect(full).toContain(`"editedByHand":"${at(14)}"`);
+  expect(full).toContain('"state":"waiting"');
+
+  for (const redacted of [
+    pendingCardsOf(readPendingTiming([steered, edited, legacyEdited], false)) ??
+      "",
+    pendingCardsOf(readPendingTiming([steered, edited, legacyEdited])) ?? "",
+  ]) {
+    expect(redacted).toContain("Guest count is 4");
+    expect(redacted).not.toContain("Add a high chair too");
+    expect(redacted).not.toContain("My own wording");
+    expect(redacted).not.toContain("Legacy hand edit");
+    expect(redacted).toContain(`"editedByHand":"${at(14)}"`);
+  }
+});
+
 test("each state of a card is told apart, never a send that failed as an answer", () => {
   setSystemTime(new Date(at(30)));
   const line = { id: "dec_a", schemaVersion: OWNER_REQUESTS_VERSION } as const;
