@@ -1,8 +1,8 @@
 import { afterAll, beforeEach, expect, it } from "bun:test";
 
 import { setSettings } from "../../core/settings";
+import type { RunningMatter } from "../../memory/needs-owner/matter-list";
 import type { RunEnd } from "../runtimes/contract";
-import type { RunningMatter } from "../store/agent-service-writes";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import { advance, flush, setup } from "../test-support/test-agent-service";
 import { askLife } from "./main-session";
@@ -15,7 +15,7 @@ const row = (id: string, over: Partial<RunningMatter> = {}): RunningMatter => ({
   lastStep: { day: "2026-10-12", text: "The shop called back" },
   name: `Matter ${id}`,
   needsYou: false,
-  nextStep: { by: "life", kind: "do", text: "Send the quote" },
+  nextStep: { text: "Send the quote" },
   status: "moving",
   ...over,
 });

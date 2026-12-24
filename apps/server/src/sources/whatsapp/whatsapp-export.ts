@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
-import { clock } from "../../core/clock";
+import { clock, MIN } from "../../core/clock";
 import { readBytes, readLinesAt } from "../../core/file-lines";
 import { WINDOWS } from "../../core/platform";
 import { ShapeReport, shapeOf } from "../../core/shape-report";
@@ -19,7 +19,7 @@ import type {
   WhatsappExportMessage,
 } from "../archive/archive-store";
 import { withWhatsappArchive } from "../archive/archive-store";
-import { ARCHIVE, archiveDb } from "../archive/archived";
+import { ARCHIVE, archiveDb, shownChatNameOf } from "../archive/archived";
 import { isInstagramExport, SAME_WITHIN } from "../instagram/instagram-export";
 import type { ExportContext, ExportDoor } from "../shared/contract";
 import { stripDirectionMarks } from "../shared/normalize";
@@ -388,21 +388,68 @@ export const whatsappExportDoor = {
 export interface WhatsappImport {
   added: number;
   failed: ShapeReport[];
+  /** Lines left out: from when Life's own copy of that chat begins. */
+  left: number;
 }
 
 /** A committed batch holds at most this many messages or text bytes (one larger message stays intact). */
 export const EXPORT_BATCH_MESSAGES = 256;
 export const EXPORT_BATCH_BYTES = 1_048_576;
 
+/** Words long enough that the same ones, from the same side at the same minute, are the same chat. */
+const TELLING_CHARS = 16;
+
+/**
+ * From when the archive's own copy covers this export's chat: the earliest copied message of every copied chat of its
+ * name (a bridge's tag on it aside) or holding one of its telling lines. None for a chat the archive doesn't hold, imported whole.
+ */
+const cutOf = (
+  db: WhatsappArchive,
+  path: string,
+  o: ExportOptions
+): number | undefined => {
+  const chats = db.nativeChats();
+  const held = new Set<string | null>();
+  let name: string | undefined;
+  scanExport(scanFile(path), o, (m, chatName) => {
+    name ??= shownChatNameOf(chatName)?.toLowerCase();
+    if (m.text.length >= TELLING_CHARS) {
+      for (const chat of db.nativeChatsSaying(
+        { at: m.at, fromMe: m.fromMe ? 1 : 0, text: m.text },
+        // An Android export gives no seconds.
+        MIN
+      )) {
+        held.add(chat);
+      }
+    }
+  });
+  for (const c of chats) {
+    if (
+      name !== undefined &&
+      shownChatNameOf(c.chatName)?.toLowerCase() === name
+    ) {
+      held.add(c.chat);
+    }
+  }
+  const firsts = chats
+    .filter((c) => held.has(c.chat))
+    .map((c) => Date.parse(c.first));
+  return firsts.length > 0
+    ? firsts.reduce((a, b) => Math.min(a, b))
+    : undefined;
+};
+
 const appendExportCopy = (
   db: WhatsappArchive,
   copy: { id: string; path: string },
-  o: ExportOptions & { cut?: string; seenAt: string }
-): number => {
+  o: ExportOptions & { seenAt: string }
+): { added: number; left: number } => {
   const chat = `export:${copy.id}`;
   let rows: WhatsappExportMessage[] = [];
   let bytes = 0;
   let added = 0;
+  let left = 0;
+  const cut = o.windows === true ? undefined : cutOf(db, copy.path, o);
   const flush = (): void => {
     if (rows.length === 0) {
       return;
@@ -413,13 +460,16 @@ const appendExportCopy = (
   };
   scanExport(scanFile(copy.path), o, (m, chatName, n) => {
     const ms = Date.parse(m.at);
+    if (cut !== undefined && ms >= cut) {
+      left += 1;
+      return;
+    }
     if (
-      (o.cut !== undefined && o.cut !== "" && ms >= Date.parse(o.cut)) ||
-      (o.windows !== true &&
-        db.hasExportSaying(
-          { ...m, chat, chatName, fromMe: m.fromMe ? 1 : 0 },
-          SAME_WITHIN
-        ))
+      o.windows !== true &&
+      db.hasExportSaying(
+        { ...m, chat, chatName, fromMe: m.fromMe ? 1 : 0 },
+        SAME_WITHIN
+      )
     ) {
       return;
     }
@@ -443,7 +493,7 @@ const appendExportCopy = (
     bytes += size;
   });
   flush();
-  return added;
+  return { added, left };
 };
 const freshCopiesOf = (
   tried: Set<string>,
@@ -472,8 +522,8 @@ const freshCopiesOf = (
 /**
  * Reads each copy in `imports/whatsapp/` not in `tried` and writes its
  * messages as export rows. Windows live sync can have gaps and exports have no stable cross-file message key,
- * so only exact file/row retries are suppressed there. On Mac (`export:<hex>/<ms>/<n>`, chat `export:<hex>`): only those before the archive's earliest
- * copied message (`ponytail:` one cut for the whole archive, no per-message match; no copied message yet, all of them),
+ * so only exact file/row retries are suppressed there. On Mac (`export:<hex>/<ms>/<n>`, chat `export:<hex>`): only those before the archive's own copy
+ * of that chat begins (`cutOf`; a chat it doesn't hold, all of them),
  * and none another export already holds (the same side, sender and words within `SAME_WITHIN`: a later export of the
  * same chat adds only what is new). Each copy's wall times are read in the zone of when it was copied (`atWallOf`).
  * Insert only, bounded committed batches; row ids make partial retries idempotent. Only completion or a recorded shape refusal enters `tried`;
@@ -493,22 +543,24 @@ export const importWhatsappExports = (
   const windows = o.windows ?? WINDOWS;
   const fresh = freshCopiesOf(tried, o.copies ?? whatsappCopiesDir(), slice);
   if (fresh.length === 0) {
-    return { added: 0, failed: [] };
+    return { added: 0, failed: [], left: 0 };
   }
   const seenAt = clock().toISOString();
   return withWhatsappArchive(o.archive ?? ARCHIVE, (db) => {
     const failed: ShapeReport[] = [];
     let added = 0;
+    let left = 0;
     for (const copy of fresh) {
       try {
-        added += appendExportCopy(db, copy, {
+        const done = appendExportCopy(db, copy, {
           atWall: o.atWallOf(statSync(copy.path).mtime.toISOString()),
           name: copy.name,
           ownerNames: o.ownerNames,
           windows,
-          cut: windows ? undefined : db.nativeSpan().first,
           seenAt,
         });
+        added += done.added;
+        left += done.left;
       } catch (error) {
         if (!(error instanceof ShapeReport)) {
           throw error;
@@ -517,6 +569,6 @@ export const importWhatsappExports = (
       }
       tried.add(copy.id);
     }
-    return { added, failed };
+    return { added, failed, left };
   });
 };

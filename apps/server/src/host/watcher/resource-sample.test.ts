@@ -205,3 +205,56 @@ test("the last hour of samples is read back from the end of the log, across midn
     time: "2026-11-21T00:10:00.000Z",
   });
 });
+
+test("on Windows each process counts under the same groups, by its command line", () => {
+  const app = "C:\\Users\\Sam Doe\\AppData\\Local\\LifeApp\\current";
+  const life = `"${app}\\life.exe"`;
+  const bare = (cmd: string, pid: number, ppid: number) => ({
+    cmd,
+    cpu: 1,
+    pid,
+    ppid,
+    privateKb: 2048,
+    rssKb: 1024,
+  });
+  const windows = [
+    bare(life, 100, 4),
+    bare("powershell.exe", 101, 100),
+    bare(`${life} watch`, 102, 100),
+    bare(`${life} voice run server`, 103, 100),
+    bare(`${life} "${app}\\resources\\voice-server\\index.js"`, 104, 103),
+    bare(`${life} voice run identity`, 105, 100),
+    bare(
+      `C:\\Life\\venv-1\\Scripts\\python.exe "${app}\\resources\\identity\\app.py"`,
+      106,
+      105
+    ),
+    bare("C:\\py\\python.exe -m synapse.app.homeserver -c h.yaml", 107, 108),
+    bare(`${life} bridge run`, 108, 100),
+    bare(
+      `"C:\\Users\\Sam Doe\\bridges\\whatsapp\\bridge.exe" -c config.yaml`,
+      109,
+      108
+    ),
+    bare(`${life} agent-service`, 110, 100),
+    bare(`"${app}\\resources\\t3\\bin\\node.exe" bin.mjs`, 111, 110),
+    bare(`${life} watch`, 112, 111),
+    bare(`${life} nope`, 113, 100),
+  ];
+  expect(
+    Object.fromEntries(
+      Object.entries(resourceGroupsOf(windows)).map(([g, [, rss]]) => [g, rss])
+    )
+  ).toEqual({
+    agents: 2,
+    "bridge.whatsapp": 1,
+    homeserver: 1,
+    "life.agent-service": 1,
+    "life.app": 2,
+    "life.bridge": 1,
+    "life.other": 3,
+    "life.watch": 1,
+    "voice.identity": 1,
+    "voice.server": 1,
+  });
+});

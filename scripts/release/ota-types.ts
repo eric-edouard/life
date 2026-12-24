@@ -62,7 +62,13 @@ export interface PageBuild {
   tookMs?: number;
 }
 
-export type MakingStep = "download" | "github" | "mac" | "publish" | "sign";
+export type MakingStep =
+  | "download"
+  | "github"
+  | "mac"
+  | "publish"
+  | "remote"
+  | "sign";
 
 /** The build being made, as its own job last wrote it. */
 export interface PageMaking {

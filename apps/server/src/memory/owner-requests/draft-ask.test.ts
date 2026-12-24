@@ -323,7 +323,12 @@ test("a mention is the name of the one it notifies: someone Life knows who wrote
     was +
       person("test-kit", "Kit Moreau", kit, "    aliases: [Skipper]\n") +
       person("test-nora", "Nora Lind", nora) +
-      person("test-kit-two", "Kit Varga", otherKit, "    aliases: [Skipper]\n") +
+      person(
+        "test-kit-two",
+        "Kit Varga",
+        otherKit,
+        "    aliases: [Skipper]\n"
+      ) +
       person("test-marie", "Marie maman de Paul", marie) +
       person("test-flower", '"🌸"', flower)
   );

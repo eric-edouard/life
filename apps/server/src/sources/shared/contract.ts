@@ -145,7 +145,7 @@ export interface ExportDoor {
   drainPending?: (ctx: {
     atWallOf: (copiedAt: string) => (day: string, hm: string) => string;
     ownerNames: string[];
-  }) => { added: number; failed: ShapeReport[] };
+  }) => { added: number; failed: ShapeReport[]; left: number };
   /** What importing it would bring, counted, nothing kept; `isUnreadable` when Life can't read its shape. None for an imported source: memory counts what its judging would read (`dryRun`). */
   dry?: (
     path: string,

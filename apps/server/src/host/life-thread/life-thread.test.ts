@@ -37,7 +37,9 @@ import { agentQuestionsNow } from "../../memory/owner-requests/submitted-request
 import { shownCardOf } from "../../memory/refs/refs";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
+import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
+import { AGENT_PAGE_CHARS, agentPageOf } from "./agent-page";
 import {
   deletionThreadReads,
   itemStateOf,
@@ -1048,4 +1050,96 @@ describe("said aloud", () => {
       deletionThreadReads.holding(copyMatchOf([], ["matter_000000000001"]))
     ).toEqual([]);
   });
+});
+
+// Regression case agent-page-was-940k (#3522): an agent's first page of a busy 3 days came back whole, about 940,000
+// characters.
+it("agent-page-was-940k: an agent's page is bounded, and what it left out is one page back or counted", async () => {
+  const answer = "A made-up line about the garden fence. ".repeat(60);
+  const start = Date.now() - 3 * 3_600_000;
+  for (let i = 0; i < 200; i += 1) {
+    const at = new Date(start + i * 1000).toISOString();
+    db.run(
+      "insert into thread_entry (asked_at, words, answer, refs, answered_at) values (?, ?, ?, '[]', ?)",
+      [at, `Ask number ${i}`, answer, at]
+    );
+  }
+  const checks = Array.from({ length: 150 }, (_, i) =>
+    Object.assign(check(`name:p${i}`, "name", null), {
+      context: "Why Life asks this made-up thing. ".repeat(40),
+    })
+  );
+  spyOn(
+    await import("../open-requests/open-requests"),
+    "readOpenRequests"
+  ).mockResolvedValue(checks);
+
+  const whole = await readLifeConversation();
+  if (!("deleted" in whole)) {
+    throw new Error("no page");
+  }
+  expect(JSON.stringify(whole).length).toBeGreaterThan(700_000);
+
+  const page = agentPageOf(whole);
+  if (!("deleted" in page)) {
+    throw new Error("no page");
+  }
+  expect(JSON.stringify(page).length).toBeLessThan(AGENT_PAGE_CHARS * 1.1);
+  const entriesOn = (p: typeof whole) =>
+    p.items.flatMap((i) => (i.kind === "entry" ? [i.id] : []));
+  const shown = entriesOn(page);
+  expect(shown.at(-1)).toBe(200);
+  expect(page.openRequestsLeftOut).toBe(
+    150 - page.items.filter((i) => i.kind === "ask").length
+  );
+  const older = await readLifeConversation({
+    before: z.string().parse(page.earlier),
+  });
+  if (!("deleted" in older)) {
+    throw new Error("no page");
+  }
+  // Nothing falls between the pages.
+  expect(entriesOn(older).at(-1)).toBe(Math.min(...shown) - 1);
+
+  // Through the tool: the bound is an agent's and any other app's, never his phone's.
+  const lengthFor = async (claims: Record<string, unknown>) =>
+    JSON.stringify(
+      (
+        await rpc(await token(claims), "tools/call", {
+          arguments: {},
+          name: "read_life_conversation",
+        })
+      ).json
+    ).length;
+  expect(await lengthFor({ agent: undefined, phone: true })).toBeGreaterThan(
+    700_000
+  );
+  expect(await lengthFor({ agent: undefined })).toBeLessThan(
+    AGENT_PAGE_CHARS * 1.5
+  );
+  expect(await lengthFor({})).toBeLessThan(AGENT_PAGE_CHARS * 1.5);
+});
+
+it("agent-page-skips-no-entry: a cut among older cards stays above the oldest entry here while more entries wait", () => {
+  const at = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, n)).toISOString();
+  const cards = Array.from({ length: 40 }, (_, i) => ({
+    at: at(i),
+    context: "A made-up closed card. ".repeat(200),
+    kind: "ask",
+    ref: `dec_${i}`,
+  }));
+  const entries = Array.from({ length: 200 }, (_, i) => ({
+    at: at(1000 + i),
+    id: 101 + i,
+    kind: "entry",
+  }));
+  const page = agentPageOf({
+    earlier: null,
+    items: [...cards, ...entries],
+    nextEntries: { before: at(1000), beforeId: 101 },
+  });
+  // Entries 1 to 100 lie just before it, so the next page finds them.
+  expect(page.earlier).toBe(at(1000));
+  expect(page.nextEntries).toBeUndefined();
+  expect(page.items).toHaveLength(200);
 });

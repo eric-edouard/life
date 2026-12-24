@@ -381,12 +381,13 @@ function readSourceExports(
     return;
   }
   try {
-    const { added, failed } = drain({
+    const { added, failed, left } = drain({
       atWallOf: wallClockAt,
       ownerNames,
     });
-    if (added > 0) {
+    if (added > 0 || left > 0) {
       log("run.end", {
+        leftToLiveCopy: left,
         messages: added,
         step: `archive.${source.name}-export`,
       });

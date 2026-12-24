@@ -646,11 +646,14 @@ const draftsProblemOf = (
  */
 export function requestInstructionsAt(
   c: {
+    /** Where a record that is no card and no matter comes from. */
+    channels?: readonly string[];
     draft?: Partial<Pick<StoredDraft, "channel" | "chat" | "to">> | null;
     matter?: string | null;
     /** Who its draft goes to as Life resolved its chat (`draftPersonOf`): a stored draft's `to` is the chat's name. */
     people?: readonly string[];
     project?: string | null;
+    projects?: readonly string[];
   },
   instructionsAt = readInstructionsAt()
 ) {
@@ -660,6 +663,7 @@ export function requestInstructionsAt(
     ...of,
     channels: [
       ...(of.channels ?? []),
+      ...(c.channels ?? []),
       ...[c.draft?.channel, c.draft?.chat, c.draft?.to].filter(
         (x): x is string => Boolean(x)
       ),
@@ -669,7 +673,11 @@ export function requestInstructionsAt(
       ...(c.draft?.to?.startsWith("person:") ? [c.draft.to] : []),
       ...(c.people ?? []),
     ],
-    projects: [...(of.projects ?? []), ...(c.project ? [c.project] : [])],
+    projects: [
+      ...(of.projects ?? []),
+      ...(c.projects ?? []),
+      ...(c.project ? [c.project] : []),
+    ],
   };
   return (now: Date) => instructionsOn(instructionsAt(now), subject);
 }

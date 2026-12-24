@@ -33,7 +33,8 @@ import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.title
-import com.ericedouard.life.update.NewVersion
+import com.ericedouard.life.update.HostUpdates
+import com.ericedouard.life.update.UpdateRow
 import kotlinx.coroutines.awaitCancellation
 
 /** Settings' first page: what needs him, one card in place of the title, or whether all is well; then the areas. */
@@ -66,22 +67,21 @@ data object PairPage : Page {
 @Composable
 private fun Home(app: App) {
     val model = app.store.settingsModel
-    // Until both ended since the page came to the front: what was read before then may be old.
+    // Until all three ended since the page came to the front: what was read before then may be old.
     var isReading by remember { mutableStateOf(true) }
     WhileInFront {
         try {
-            model.refresh()
-            model.refreshIntegrations()
+            readHome(model, app.hostUpdates)
             isReading = false
             awaitCancellation()
         } finally {
             isReading = true
         }
     }
+    WhileInFront { app.hostUpdates.follow() }
     val pendant = pendantInShort(app)
     PageFrame(app, "Settings", field = if (isAskBeside(app)) null else { { AskForChange(app, SettingsAsk.home) } }) { padding ->
         SettingsColumn(padding) {
-            if (app.laterVersion.offered != null) Box(Modifier.inset) { NewVersion(app) }
             val view = model.view
             val facts = settingsFacts(app)
             val needs = needsNow(app, facts)
@@ -91,10 +91,13 @@ private fun Home(app: App) {
             if (needs.alerts.isNotEmpty() || needs.setup != null) {
                 NeedsHim(app, facts, needs)
             } else if (broken.isEmpty()) {
-                val (calm, line) = facts.calm(needs, isReading)
-                BasicText(calm, Modifier.inset.padding(vertical = 8.dp).semantics { heading() }, style = title(Brand.current.ink))
-                line?.let { Said(it, isLarge = true) }
+                facts.homeTitle(needs, isReading, app.hostUpdates)?.let { (calm, line) ->
+                    BasicText(calm, Modifier.inset.padding(vertical = 8.dp).semantics { heading() }, style = title(Brand.current.ink))
+                    line?.let { Said(it, isLarge = true) }
+                }
             }
+            // Under what needs him, which leads: an update stopped nothing that worked, so it is no `SettingsAlert`.
+            Box(Modifier.inset) { UpdateRow(app) }
             // The rest of what is broken, each opening its fix, and setup left to finish: the thread's one line leads here.
             Column(Modifier.inset, Arrangement.spacedBy(8.dp)) {
                 broken.forEach { CardRow(it, app.store.answers) { app.pages.open(CardPage(it.ref)) } }
@@ -114,6 +117,21 @@ private fun Home(app: App) {
         }
     }
 }
+
+/** Every read the first page's title rests on, the update's too: without it "All good" shows before a failed one is heard. */
+internal suspend fun readHome(model: SettingsModel, updates: HostUpdates) {
+    model.refresh()
+    model.refreshIntegrations()
+    updates.refresh()
+}
+
+/**
+ * The title when no card and nothing broken leads; null under a failed update, whose row says it. An update's read that got
+ * no answer leaves "All good" unsaid. A phone paired by typed code is answered 403 ("phone only"): that is an answer, not
+ * a silence, so its title stands on the other reads.
+ */
+internal fun SettingsFacts.homeTitle(needs: SettingsNeeds, isReading: Boolean, updates: HostUpdates): Pair<String, String?>? =
+    if (updates.hasFailed) null else copy(hasFailedRead = hasFailedRead || updates.silentFor != null).calm(needs, isReading)
 
 /** Whether a page of Settings shows at the home's side, on a wide window: each has its own "Ask for any change". */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)

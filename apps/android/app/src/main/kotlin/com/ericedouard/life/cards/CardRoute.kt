@@ -74,6 +74,7 @@ data class CardPage(val ref: String) : Page {
                 RequestCard(
                     ask, app.store.answers, cardNow = { app.thread.page.cardToAnswer(ref) }, check = { app.check(ref) },
                     discard = { option -> ask.card?.let { app.discard(option, it) } },
+                    signIns = app.store.signIns, refresh = app::refresh,
                 )
             }
         }
