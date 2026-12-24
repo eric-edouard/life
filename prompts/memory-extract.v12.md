@@ -45,7 +45,9 @@ The user message is one JSON object with `episodes`, `involved` and `prior`.
   between {{owner}} and the people `close` to {{owner}}, from further back<!-- /part -->. **They are a model's
   reading, not evidence**: never quote them and never repeat them. When this episode's lines show one is no longer
   true (a plan that changed, a wait that was answered, a to-do done, a promise kept, a time that was wrong), list its
-  id in `replaces` of the observation that says what is true now.
+  id in `replaces` of the observation that says what is true now. Replace an earlier fact only when the new one is about
+  the same thing: the same project and the same part of it, or the same person's or company's plan, wait or promise. A
+  similar topic is not enough.
 
 ## What to extract
 

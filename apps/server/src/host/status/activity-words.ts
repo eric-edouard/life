@@ -191,7 +191,7 @@ const jobOf = (step: unknown) =>
   knownJobOf(textOf(step)) ??
   (textOf(step).split(".").at(-1) ?? "").replaceAll("-", " ");
 
-/** What the AI was asked to do, by its prompt's name ("memory-extract.v11"). */
+/** What the AI was asked to do, by its prompt's name ("memory-extract.v12"). */
 const modelRunOf: Word = (line) => {
   const job = knownJobOf(
     textOf(line.prompt)

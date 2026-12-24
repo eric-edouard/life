@@ -293,6 +293,57 @@ test("earlier facts for an episode: its people's from two weeks before, Jean's o
   ).not.toContain("bond");
 });
 
+test("a fact retired by a unit this group re-reads whole is offered again even past the recent window, owner-only limit, and cap; another unit's old retired fact stays out", () => {
+  const o = (id: string, over: Partial<Observation>): Observation => ({
+    area: null,
+    at: `${over.date}T10:00:00.000Z`,
+    confidence: 0.9,
+    date: "2026-10-14",
+    id,
+    importance: 2,
+    madeBy: { ...madeBy, unitHash: "h" },
+    quote: "example quote",
+    schemaVersion: 1,
+    source: { channel: "imessage", ref: `ref-${id}` },
+    speaker: "person:me",
+    subjects: ["person:me"],
+    text: `fact ${id}`,
+    type: "choice",
+    tz: "UTC",
+    unit: U4,
+    validFrom: null,
+    validTo: null,
+    when: null,
+    ...over,
+  });
+  const group = {
+    episode: episode({ units: [U1] }),
+    units: [built(U1, { date: "2026-10-15" })],
+  };
+  const shown = [
+    { by: U1, o: o("old-retired-here", { date: "2026-07-01" }) },
+    { by: U1, o: o("owner-2d-retired-here", { date: "2026-10-13" }) },
+    { by: U3, o: o("old-retired-elsewhere", { date: "2026-07-01" }) },
+    { by: U1, o: o("same-unit-reread", { date: "2026-10-13", unit: U1 }) },
+    ...Array.from({ length: 3 }, (_, k) => ({
+      o: o(`recent-${k}`, {
+        date: "2026-10-14",
+        subjects: ["person:bastien"],
+      }),
+    })),
+  ];
+  expect(
+    priorFor(group, shown, new Set([U1, U3]), "now", new Set(), 2).map(
+      (x) => x.id
+    )
+  ).toEqual([
+    "recent-0",
+    "recent-1",
+    "owner-2d-retired-here",
+    "old-retired-here",
+  ]);
+});
+
 test("earlier facts also hold the episode's own units at any age, in their own slot; another episode's older facts stay out", () => {
   const o = (id: string, over: Partial<Observation>) =>
     ({
@@ -383,7 +434,7 @@ const read = (b: Built, over: Partial<Extracted> = {}): Extracted => ({
   at: "2026-10-15T20:00:00.000Z",
   lines: b.messages.length,
   observations: 1,
-  prompt: "memory-extract.v11",
+  prompt: "memory-extract.v12",
   run: "r1",
   schemaVersion: 1,
   unit: b.unit.id,
@@ -451,9 +502,9 @@ test("a day that loses one line is read whole on its next reading, which alone r
     const verdicts = ledger([verdict(left.unit, { importance: 3 })]);
     const standing = standingReadings(chain);
     expect(
-      toExtract([left], verdicts, standing, "memory-extract.v11").pending
+      toExtract([left], verdicts, standing, "memory-extract.v12").pending
     ).toHaveLength(1);
-    expect(continuedFrom(left, standing, none, "memory-extract.v11")).toBe(0);
+    expect(continuedFrom(left, standing, none, "memory-extract.v12")).toBe(0);
     const reread = standingReadings([...chain, read(left, { run: "r3" })]);
     expect(isCurrent({ live, standing: reread }, informed)).toBe(false);
   }

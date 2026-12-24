@@ -60,7 +60,7 @@ import { recordReading } from "./record-reading";
 // entity against the candidate list, then appends them to memory/observations/<yyyy-mm>.jsonl, and the earlier facts
 // the episode's lines show are no longer true to memory/supersessions.jsonl. Nothing is sent.
 
-const EXTRACT_PROMPT = "memory-extract.v11";
+const EXTRACT_PROMPT = "memory-extract.v12";
 /** Characters of unit text per call: whole episodes, as many as fit. */
 const BUDGET = 40_000;
 /** Earlier facts shown with an episode: about its people, from the 14 days before it, newest 40 (and the slots of `priorFor`). */
@@ -320,12 +320,22 @@ export function priorFor(
     o.type === "about_a_person" &&
     o.date >= daysBefore(day, BOND_DAYS) &&
     o.subjects.some((e) => people.has(e) && close.has(e));
+  const ownReread = new Set(
+    group.units.map((b) => b.unit.id).filter((id) => reread.has(id))
+  );
+  const retiredHere = new Set(
+    shown.flatMap(({ by, o }) =>
+      by !== undefined && ownReread.has(by) ? [o.id] : []
+    )
+  );
   const slots: [(o: Observation) => boolean, number][] = [
     // A continued unit's own facts all stay (what it was read for before), never cut or crowded out.
     [(o) => continued.has(o.unit), Number.POSITIVE_INFINITY],
     [about, max],
     [ofEpisode, EPISODE_MAX],
     [lasting, BOND_MAX],
+    // Facts retired by a unit this group re-reads whole: offer them again even when older than the recent slots.
+    [(o) => retiredHere.has(o.id), Number.POSITIVE_INFINITY],
   ];
   const candidates = shown
     .filter(

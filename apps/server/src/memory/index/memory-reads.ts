@@ -585,6 +585,15 @@ export function readObservationsForExtract<S extends Observation>(
       collect(
         readObservationRows(db, `unit ${IN}`, JSON.stringify(query.unitIds))
       );
+      if (query.unitIds.length > 0) {
+        collect(
+          readObservationRows(
+            db,
+            `id in (select s.obs_id from supersession_lines s join observation_lines o on o.id = s.by_id where o.unit ${IN})`,
+            JSON.stringify(query.unitIds)
+          )
+        );
+      }
       if (query.priorSubjects.length > 0) {
         collect(
           readObservationRows(

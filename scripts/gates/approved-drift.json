@@ -3716,5 +3716,17 @@
     "before": ["3"],
     "key": "const:STORE_VERSION",
     "ruling": "Owner ruling 22 Dec 2026 (plan/2026-12-22-continuous-updates-and-migrations.md), .claude/rules/memory.md category B: a derived store bumps its version and is rebuilt. #5252 bumped the voice store 3 to 4 to replay the feed with its new columns; 29 is the agent service store's own constant of the same name, stepped by #5247."
+  },
+  {
+    "after": ["\"memory-extract.v12\""],
+    "before": ["\"memory-extract.v11\""],
+    "key": "const:EXTRACT_PROMPT",
+    "ruling": "Owner approved memory-extract.v12 on 24 Dec 2026: replace an earlier fact only when the new one is about the same thing (same project and same part of it, or same person's or company's plan, wait or promise); a similar topic is not enough."
+  },
+  {
+    "after": null,
+    "before": ["sha256:a714207fe7b5bd84"],
+    "key": "prompt:prompts/memory-extract.v11.md",
+    "ruling": "Owner approved memory-extract.v12 on 24 Dec 2026: replace an earlier fact only when the new one is about the same thing (same project and same part of it, or same person's or company's plan, wait or promise); a similar topic is not enough. Old v11 file removed once nothing names it."
   }
 ]

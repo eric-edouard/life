@@ -153,7 +153,26 @@ export function casePasses(fixture: StageCase, output: unknown): boolean {
         );
       }
       let value = output;
-      for (const key of check.path.split(".")) {
+      const parts = check.path.split(".");
+      for (const [i, key] of parts.entries()) {
+        // `*`: flatten the next field across array items into a comma-joined string (for `includes`/`excludes`).
+        if (Array.isArray(value) && key === "*") {
+          const field = parts[i + 1] ?? "";
+          value = value
+            .flatMap((item: unknown): unknown[] => {
+              if (
+                typeof item === "object" &&
+                item !== null &&
+                Object.hasOwn(item, field)
+              ) {
+                const entry: unknown = new Map(Object.entries(item)).get(field);
+                return Array.isArray(entry) ? entry : [entry];
+              }
+              return [];
+            })
+            .join(",");
+          break;
+        }
         // `reply.question`: what a reply's last block of that kind holds, only if Life can read it as his phone gets it.
         if (typeof value === "string") {
           value = blockBodyIn(value, key);

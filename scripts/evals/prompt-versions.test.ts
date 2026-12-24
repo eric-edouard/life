@@ -805,6 +805,23 @@ for (const [stage, fixture] of Object.entries(STAGES).filter(
         }
         let into = result;
         const parts = check.path.split(".");
+        const star = parts.indexOf("*");
+        if (star > 0) {
+          const [arrKey = "", field = ""] = [parts[star - 1], parts[star + 1]];
+          const existing = result[arrKey];
+          const firstItem: unknown = Array.isArray(existing)
+            ? existing[0]
+            : undefined;
+          const first: Record<string, unknown> =
+            typeof firstItem === "object" && firstItem !== null
+              ? Object.fromEntries(Object.entries(firstItem))
+              : {};
+          result[arrKey] = [first];
+          first[field] = Object.hasOwn(check, "includes")
+            ? [first[field], check.includes].flat().filter(Boolean)
+            : (first[field] ?? []);
+          continue;
+        }
         const key = parts.pop();
         if (!key) {
           throw new Error("empty check path");
