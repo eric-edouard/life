@@ -59,6 +59,10 @@ class MacLink(
     private val relay: (String) -> RelayMode = { RelayMode.customFromUrls(listOf(it)) },
     /** Where a computer is without its relay: tests only. */
     private val direct: (mac: String) -> List<String> = { emptyList() },
+    /** How long one bind waits before it is given up: tests only. */
+    private val bindMillis: Long = DIAL_MILLIS,
+    /** Runs the native bind: tests only. */
+    private val bindEndpoint: suspend (EndpointBuilder) -> Endpoint = { it.bind() },
 ) {
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val clients = ConcurrentHashMap<MacLinkAddress, OkHttpClient>()
@@ -190,7 +194,22 @@ class MacLink(
         endpoint?.let { held -> if (boundRelay == relay && !held.isCancelled) return held }
         drop()
         boundRelay = relay
-        return scope.async { bind(relay) }.also { endpoint = it }
+        return scope.async {
+            val me = coroutineContext[Job]
+            try {
+                bind(relay)
+            } catch (e: Throwable) {
+                // `isCancelled` stays false on a failed `Deferred`: clear it before waiters wake and retry.
+                synchronized(this@MacLink) {
+                    if (endpoint === me) {
+                        dials.clear()
+                        boundRelay = null
+                        endpoint = null
+                    }
+                }
+                throw e
+            }
+        }.also { endpoint = it }
     }
 
     private suspend fun bind(url: String): Endpoint {
@@ -203,7 +222,7 @@ class MacLink(
         builder.secretKey(key)
         // One that never ends would be held, and every later request would wait on it.
         val started = now()
-        return scope.inTime(DIAL_MILLIS, late = { bound: Endpoint -> bound.shutdown() }) { builder.bind() }?.also { log("bound in ${now() - started} ms") }
+        return scope.inTime(bindMillis, late = { bound: Endpoint -> bound.shutdown() }) { bindEndpoint(builder) }?.also { log("bound in ${now() - started} ms") }
             ?: throw MacLinkUnreachable().also { log("not bound in ${now() - started} ms") }
     }
 
