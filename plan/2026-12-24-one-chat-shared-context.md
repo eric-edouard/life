@@ -1,9 +1,9 @@
-# Everyone drafting in one chat sees the same facts [IMPLEMENTING]
+# Everyone drafting in one chat sees the same facts [DONE]
 
 Created: 2026-12-24
 Updated: 2026-12-24
 Branch: t3/ask-live-conversation-fix
-PRs:
+PRs: #5321
 
 ## Goal
 
@@ -88,4 +88,4 @@ person waits, the budget path). All five are folded in above.
 - [x] Plan reviewed · D01
 - [x] Built with regression cases · D02
 - [x] Replayed · D03
-- [ ] Reviewed and landed · D04
+- [x] Reviewed and landed · D04
