@@ -220,6 +220,7 @@ kept plan again at every start, restart, app update, time or zone change, and gr
 **One ring here too:** the sync service also tells rings it reads in the thread (`Told.ringsOf`). A ring this phone sounded is marked told under the same id, revision and ring number, before it sounds.
 **Restart before the first unlock:** the app can't read its plan then. Rings due sound at the unlock, and the app says so. Keeping a reminder's words outside the locked storage is a privacy decision: ask.
 **Proof:** suite `ReminderRingTests` (55 cases). On a phone: locked overnight; restarted once and unlocked; the permission taken back and given again; computer off.
+**Also (#5247):** a reminder row may carry `skipped`, why it did not ring. Show the reason with "Not done?" (Undo), as `docs/design/2026-12-23-reminders`, story `already`, step c.
 
 ### T4. One sealed page for visuals and previews
 **Outcome:** Life's visuals, briefings and private previews draw inside the thread with no way out. Rows A086 A094 A099 A177.
@@ -277,6 +278,7 @@ A new version from Life while editing never replaces the words being typed.
 **Outcome:** a card's notification shows the draft, mail, code or payment whole, with its answers; an ask can be stopped or replied to; the owner's wording is used. Rows C107 C109 C113 to C116 C123 C165 C167 B96 A252. Suite `DraftLandingTests` belongs here.
 **Must hold:** Send appears only when every field that goes out is shown whole: the phone cuts long text, so past the limit it says to open the card. Nothing acts while the phone is locked. A reply typed there has a written key.
 **Android's part:** three buttons at most.
+**Also (#5207):** a `told_now` entry can push (`thread.answered`): Android handles it.
 
 ### P3. The live notification
 **Outcome:** one ongoing notification follows the newest ask from listening to answered, and agents at work. Rows C124 to C131 A037.
