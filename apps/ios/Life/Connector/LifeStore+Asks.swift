@@ -62,13 +62,13 @@ extension LifeStore {
     /// A file opened full page, on the phone: his ask's as `fileOnPhone(_:)` keeps it; a card's or a chat's read from Life
     /// once into its page's own files (`PageTempFiles`, deleted when the page closes), so nothing of a card or a chat outlives its page. Nil
     /// when Life has no file to give or the pairing changed mid-download.
-    func fileOnPhone(_ presentation: FilePresentation, pageID: UUID) async -> URL? {
-        switch presentation.source {
+    func fileOnPhone(_ item: FileItem, pageID: UUID) async -> URL? {
+        switch item.source {
         case .ask(let file): return await fileOnPhone(file)
         case .card(let card, let index):
             guard let life = pairedLife else { return nil }
             return try? await PageTempFiles.shared.file(
-                "\(card)/\(index)", named: presentation.name, page: pageID,
+                "\(card)/\(index)", named: item.name, page: pageID,
                 download: {
                     let file = try await api.readCardFile(card, index: index, thumb: false, for: life.target)
                     guard life.generation == parties.generation.current else {
@@ -79,7 +79,7 @@ extension LifeStore {
                 })
         case .chat(let token):
             let generation = parties.generation.current
-            return try? await PageTempFiles.shared.file(token, named: presentation.name, page: pageID) {
+            return try? await PageTempFiles.shared.file(token, named: item.name, page: pageID) {
                 let data = try await messaging.readChatFile(token: token, form: .full)
                 guard generation == parties.generation.current else { throw CancellationError() }
                 return data
