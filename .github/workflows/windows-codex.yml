@@ -94,7 +94,7 @@ jobs:
         run: |
           src="$RUNNER_TEMP/synapse"; venv="$RUNNER_TEMP/venv"
           bun scripts/packaging/windows-synapse.ts "$src"
-          version=$(bun -e 'import { SYNAPSE_VERSION } from "./apps/server/src/core/pinned"; console.log(SYNAPSE_VERSION)')
+          version=$(NODE_ENV=test bun -e 'import { SYNAPSE_VERSION } from "./apps/server/src/core/pinned"; console.log(SYNAPSE_VERSION)')
           python3 -m venv "$venv"
           # The same version's Linux build, for what it needs and its compiled part, which these tests don't touch.
           "$venv/bin/pip" install --quiet --only-binary :all: "matrix-synapse[test]==$version"
