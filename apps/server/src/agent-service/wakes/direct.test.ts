@@ -27,9 +27,10 @@ import { queue } from "../store/agent-service-writes";
 import { advance, on, setup } from "../test-support/test-agent-service";
 import { assignmentWakeOf, DEFAULT_SETTLE_MS, nextWakeOf } from "./wake-rule";
 
-// His decisions of 7 Dec 2026: the settle is 60 s by default, and "answer this person's messages directly" is one
-// instruction (`direct`) that wakes the agent at once on each of their messages, offers their matters and delivers
-// their cards at once; "slow down" or "stop" replaces it. Sends stay a card's draft he answers. Made-up people only.
+// His decisions of 7 Dec 2026 (refined 24 Dec 2026): the settle is 60 s by default, and "start work on this person's
+// messages immediately" is one instruction (`direct`) that wakes the agent at once on each of their messages and offers
+// their matters while letting Life judge when to notify (unless an explicit `interrupt` holds); "slow down" or "stop"
+// replaces it. Sends stay a card's draft he answers. Made-up people only.
 
 afterEach(() => {
   setSystemTime();
@@ -40,7 +41,7 @@ afterEach(() => {
 
 const at = "2026-12-07T10:00:00.000Z";
 const line = (
-  effect: "direct" | "no-direct" | "private" | "quiet",
+  effect: "direct" | "interrupt" | "no-direct" | "private" | "quiet",
   scope: string,
   when = at
 ) => ({ at: when, effect: { about: scope, kind: effect } });
@@ -49,10 +50,10 @@ it("settle-default-60: the default settle is 60 seconds", () => {
   expect(DEFAULT_SETTLE_MS).toBe(60_000);
 });
 
-it("direct-matter-interrupts: direct reads as offer, high impact and interrupt; a later narrower no-direct or private wins", () => {
+it("direct-matter-interrupts: direct reads as offer and high impact without implicit interrupt; explicit interrupt still overrides quiet", () => {
   const onKit = [line("direct", "person:test-kit")];
   expect(isDirectOn(onKit)).toBe(true);
-  expect(effectOf(onKit, "interrupt", "quiet")).toBe(true);
+  expect(effectOf(onKit, "interrupt", "quiet")).toBeUndefined();
   const m = {
     delivery: "private",
     id: "matter_000000000001",
@@ -76,7 +77,7 @@ it("direct-matter-interrupts: direct reads as offer, high impact and interrupt; 
     delivery: "private",
     impact: "low",
   });
-  // His later "keep the visa private" still beats direct's offer; his quiet beats its interrupt.
+  // His later "keep the visa private" still beats direct's offer; his quiet still holds.
   const kept = [
     ...onKit,
     line("private", "matter:matter_000000000001", "2026-12-07T11:00:00.000Z"),
@@ -87,6 +88,20 @@ it("direct-matter-interrupts: direct reads as offer, high impact and interrupt; 
     impact: "high",
   });
   expect(effectOf(kept, "interrupt", "quiet")).toBe(false);
+  // A later narrower `direct` never overrides `quiet` on `all`; an explicit `interrupt` still does.
+  const quietAll = line("quiet", "all", "2026-12-07T09:00:00.000Z");
+  expect(effectOf([quietAll, ...onKit], "interrupt", "quiet")).toBe(false);
+  expect(
+    effectOf(
+      [
+        quietAll,
+        ...onKit,
+        line("interrupt", "person:test-kit", "2026-12-07T11:00:00.000Z"),
+      ],
+      "interrupt",
+      "quiet"
+    )
+  ).toBe(true);
 });
 
 it("direct-wakes-at-once: a direct person's message wakes its agent at once; others settle; stop puts the settle back", async () => {

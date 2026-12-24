@@ -317,17 +317,22 @@ export const isStandingAskEvent = (
  */
 export const readStandingAskOf = (
   db: Database,
-  s: Pick<AssignmentRow, "id" | "matter_id">
+  s: Pick<AssignmentRow, "id" | "matter_id">,
+  through?: string
 ): "ended" | "inForce" | undefined => {
   const requested = requestedWorkSince();
   const matterNow = readMergedInto();
   let isEnded = false;
   const rows = db
-    .query<Pick<EventRow, "name" | "payload">, [string, string]>(
-      "select name, payload from event where assignment_id = ? and name = ? order by rowid desc"
+    .query<
+      Pick<EventRow, "name" | "payload" | "received_at">,
+      [string, string]
+    >(
+      "select name, payload, received_at from event where assignment_id = ? and name = ? order by rowid desc"
     )
     .all(s.id, MATTER_WOKE_EVENT);
   for (const e of rows) {
+    if (through !== undefined && e.received_at > through) continue;
     if (isStandingAskEvent(s, e)) {
       return "inForce";
     }

@@ -53,7 +53,7 @@ import type { AgentService } from "../store/agent-service-writes";
 import { markTurnHeard } from "../store/agent-service-writes";
 import { lastToldAtOf } from "../store/forwarded-ask-reads";
 import { owedNow } from "../store/handed-results";
-import { answeredAskProblemOf } from "./answered-ask";
+import { answeredAskProblemOf, isStandingAskCard } from "./answered-ask";
 import { readOwnerRequestHome } from "./owner-request-home";
 import { resolveReviewFilesForTurn } from "./owner-request-review-files";
 import { recordSpendingStopRequest, spendingStopTurnOf } from "./spending-stop";
@@ -352,6 +352,7 @@ const quietNoteOf = async (
     d.push === "none" ||
     d.delivered?.verdict === "deliver" ||
     FOLLOW_UP_CAUSES.has(cause ?? "") ||
+    isStandingAskCard(db, d) ||
     effectOf(
       requestInstructionsOf(withDraftPerson(await readPeople(), d)),
       "interrupt",

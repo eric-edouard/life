@@ -399,7 +399,7 @@ it("a later narrower line overrides a broader one for its scope, and History kee
   ).toStrictEqual((await read({ history: true })).history?.slice(1, 2));
   expect(instructionsNow().map((i) => i.scope)).toEqual(["all"]);
   expect((await cli("add", "--scope", "all")).code).toBe(2);
-  // His later `direct` on Test Ana reads as a grant there (`effectOf`): his `quiet` on all is overridden for her.
+  // His later `direct` on Test Ana does not mean `interrupt`, so his `quiet` on all stays un-overridden for her.
   const direct = await cli(
     "add",
     "--scope",
@@ -412,9 +412,7 @@ it("a later narrower line overrides a broader one for its scope, and History kee
     "Answer Test Ana directly"
   );
   const quiet = (await read()).groups[0]?.lines[0];
-  expect(quiet?.overriddenFor).toEqual([
-    { name: "Test Ana", scope: "person:test-ana" },
-  ]);
+  expect(quiet?.overriddenFor).toBeUndefined();
   await cli("end", Added.parse(direct.json).line.id, "--said", "Stop that");
   // A rule added on her page, his words alone, reads by her name there and nowhere by her id.
   const words = await cli(
