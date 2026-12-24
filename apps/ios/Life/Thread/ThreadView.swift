@@ -483,13 +483,12 @@ struct ThreadView: View {
             }
             .scrollTargetLayout()
             .coordinateSpace(name: Self.stack)
-            .frame(maxWidth: Metrics.cardReadingWidth, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.width
             } action: {
                 columnWidth = $0
             }
-            .frame(maxWidth: .infinity, alignment: .center)
             .padding(.vertical, catalog.number("thread.gutter"))
             .coordinateSpace(.named(Self.space))
             .background {

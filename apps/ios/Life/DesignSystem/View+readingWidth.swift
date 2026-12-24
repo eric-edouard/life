@@ -2,9 +2,9 @@ import LifeUI
 import SwiftUI
 
 extension View {
-    /// A screen's content at a readable width, centred, whatever width it is given (a folded phone, an unfolded Duo, a split's
-    /// column): it fills a narrow container and stops growing in a wide one.
-    func readingWidth(_ width: CGFloat = 540) -> some View {
-        frame(maxWidth: width).frame(maxWidth: .infinity)
+    /// Fills the available width inside the screen's own safe-area and gutter margins (folded phone, unfolded Duo
+    /// portrait, and landscape).
+    func readingWidth() -> some View {
+        frame(maxWidth: .infinity)
     }
 }

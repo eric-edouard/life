@@ -15,7 +15,7 @@ extension EnvironmentValues {
 /// system's top bar and the persistent `AskField` (the system's soft scroll edge).
 ///
 /// Supports the shared iPhone Duo card contract (SHARED-RULES §9) with one stable view tree (`PagePanesLayout`):
-/// - Folded and open portrait: one column, capped around 560 pt wide and centred.
+/// - Folded and open portrait: one column filling the available width inside safe-area and readable margins.
 /// - Open landscape (when an `actions` pane is provided): left pane = question, context and proof; right pane =
 ///   outgoing words or decision with destination and all answers together.
 /// - Because the view tree never swaps branches across rotation, child `@State` (including `SignInForm` and
@@ -140,7 +140,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
                 isSplit: isSplit,
                 columnSpacing: Metrics.Spacing.xl,
                 stackSpacing: Metrics.Spacing.l,
-                readingWidth: Metrics.cardReadingWidth,
+                fallbackWidth: max(0, containerSize.width),
                 splitHeight: max(0, containerSize.height)
             ) {
                 paneScroll(
@@ -491,26 +491,26 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
     }
 }
 
-/// Single-tree layout that stacks context and actions centred at `readingWidth` in portrait/folded layouts and places
-/// them side by side in Duo open landscape without rebuilding child view identity (SHARED-RULES §9).
+/// Single-tree layout that stacks context and actions across the full available width in portrait/folded layouts and
+/// places them side by side in Duo open landscape without rebuilding child view identity (SHARED-RULES §9).
 private struct PagePanesLayout: Layout {
     let isSplit: Bool
     let columnSpacing: CGFloat
     let stackSpacing: CGFloat
-    let readingWidth: CGFloat
+    let fallbackWidth: CGFloat
     let splitHeight: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = max(0, proposal.width ?? readingWidth)
+        let width = CGFloat(
+            DuoCardLayout.singleColumnWidth(availableWidth: Double(proposal.width ?? fallbackWidth)))
         if isSplit, subviews.count >= 2 {
             let height = max(0, proposal.height ?? splitHeight)
             return CGSize(width: width, height: height)
         }
-        let columnWidth = min(width, readingWidth)
         var totalHeight: CGFloat = 0
         for (index, subview) in subviews.enumerated() {
             if index > 0 { totalHeight += stackSpacing }
-            totalHeight += subview.sizeThatFits(ProposedViewSize(width: columnWidth, height: nil)).height
+            totalHeight += subview.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
         }
         return CGSize(width: width, height: totalHeight)
     }
@@ -525,13 +525,12 @@ private struct PagePanesLayout: Layout {
                 proposal: paneProposal)
             return
         }
-        let columnWidth = min(bounds.width, readingWidth)
-        let originX = bounds.minX + (bounds.width - columnWidth) / 2
+        let columnWidth = CGFloat(DuoCardLayout.singleColumnWidth(availableWidth: Double(bounds.width)))
         var cursorY = bounds.minY
         for subview in subviews {
             let measured = subview.sizeThatFits(ProposedViewSize(width: columnWidth, height: nil))
             subview.place(
-                at: CGPoint(x: originX, y: cursorY), anchor: .topLeading,
+                at: CGPoint(x: bounds.minX, y: cursorY), anchor: .topLeading,
                 proposal: ProposedViewSize(width: columnWidth, height: measured.height))
             cursorY += measured.height + stackSpacing
         }

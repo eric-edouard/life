@@ -2,14 +2,14 @@
 
 Created: 2026-12-24
 Updated: 2026-12-24
-Branch: t3/life-v2-thread-navigation
-PRs: #5338 (N8, merged), #5339 (R1, merged), #5340 (R2, merged), #5342 (R3, merged), #5352 (R4/R5, merged)
+Branch: t3/life-v2-duo-controls
+PRs: #5338 (N8, merged), #5339 (R1, merged), #5340 (R2, merged), #5342 (R3, merged), #5352 (R4/R5, merged), #5366 (N1/N2, merged)
 
 Goal: keep conversations usable through drafts, dictation and navigation, then make status and answers easier to act on. One thread, one checklist. Check each item only with evidence. Keep private examples and screenshots in the original conversation or local source. Use synthetic reproductions in code.
 
 ## Resume here
 
-Revision 18, 24 Dec. V10 visibility-only scope approved for implementation. Coordinate with H2–H4 before notification work. N8 and R1–R5 landed on main and await device verification. N1 and N2 next. V9 is in planning only with P1 static audit below. A selected for P3. Rehearse M1–M3 before any personal cutover. Verify provider behavior and decide the learning path before P5. The five groups below contain 29 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
+Revision 20, 24 Dec. Use one local simulator for UI and profiling under the execution rules below. V10 visibility-only scope approved for implementation. Coordinate with H2–H4 before notification work. N1, N2, N8 and R1–R5 landed on main and await device verification. N3 and N4 next. V9 is in planning only with P1 static audit below. A selected for P3. Rehearse M1–M3 before any personal cutover. Verify provider behavior and decide the learning path before P5. The five groups below contain 29 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
 
 At each checkpoint update this paragraph, the affected checkbox and the log together. Record the last verified revision, open work, next action, pending design decisions and PRs. Mirror milestone status in the coordinator tasks. Before compaction or handoff save the plan with related changes. On resume read this exact file, newer owner instructions, git status and actual PR and device state before repeating an action. Never infer delivery from a checked build.
 
@@ -27,8 +27,8 @@ Append corrections with date, affected IDs, changed decision and reason. Keep th
     - [ ] Animate deletion without a jump or lost focus.
   - [ ] R5 · On opening a send request, reveal the waiting draft using the existing jump pill. Preserve manual scrolling and handle late layout. Both direct request opening and chat arrival merged in #5352. Check on device.
 - [ ] Fix navigation and scrolling · Exercise compact and regular width.
-  - [ ] N1 · Reselecting L at root goes straight to latest once. Reuse the bottom action. Preserve switching tabs and back navigation.
-  - [ ] N2 · Restore main top scroll blur against Messaging list and conversation references in both themes.
+  - [ ] N1 · Reselecting L at root goes straight to latest once. Reuse the bottom action. Preserve switching tabs and back navigation. Merged in #5366, verify rapid taps and system rail.
+  - [ ] N2 · Restore main top scroll blur against Messaging list and conversation references in both themes. Native bar restored in #5366, pending visual proof.
   - [ ] N3 · Use available unfolded Duo portrait width, respecting safe areas. Test rotation, keyboard and large text. Treat repeated portrait note as the same case pending clarification.
   - [ ] N4 · Restore native pendant button feedback and consistent entry, movement and exit including interactive back and Reduce Motion.
   - [ ] N5 · Keep conversation header fixed. Preserve the visible message through pagination, media loading, keyboard changes and incoming messages. Follow only at bottom.
@@ -203,8 +203,15 @@ Proposed P5 decision. Reuse the nightly pipeline for one bounded, tool-free pass
 
 - 24 Dec, revision 18. V10 approved for reversible hiding only. Keep direct questions available and skip AI exclusion. Existing message hiding and notification controls do not implement person-wide visibility.
 
+- 24 Dec, revision 19. #5366 landed at ccd19606c4 after independent review on 93cd6362. 77 focused Swift tests and Debug simulator build before rebase, 62 design checks passed after updating draft landing assertion. Check native controls, Setup line, blur, rapid taps and back behavior on device.
+
+- 24 Dec, revision 20. Owner authorized one simulator directly on this Mac for investigation, profiling and visual verification. Use the local installed instance as much as possible and a separate mock for outbound actions.
+
 ## Execution
+
+Use one shared local simulator through the Device panel. Use the installed local Life instance for real reads, navigation, profiling and ordinary Ask Life session interactions. Avoid incidental outward effects such as live typing and receipts during chat tests. Any check that exercises sending or another outward action uses an isolated mock host with synthetic data and fake transports. Verify the destination before testing and never give the mock live credentials. Keep private captures out of the repo and PRs. Record app revision, device, data source, result and gaps. Separate simulator evidence from actual phone delivery. Prioritize unverified R1–R5, N1–N4 and N8 as their layouts become available.
+
 
 Keep routine searches and checks local. Batch mechanical work for Helium if eligible, ordinary implementation for Neon, and cross-cutting reasoning and required independent review for Astra. Claude is permitted only for design. Pass only affected files, acceptance checks and brief results. No parallel redesigns or standing worker pool.
 
-Next: trace root tab reselection and main thread top edge against Messaging. Check the voice rules before iOS changes, use the mini for device proof and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.
+Next: trace Duo portrait width caps and Pendant button and navigation transitions. Check the voice rules before iOS changes, use the local simulator for device checks and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.

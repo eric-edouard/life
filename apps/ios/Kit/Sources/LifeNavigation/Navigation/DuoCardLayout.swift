@@ -1,7 +1,7 @@
 import Foundation
 
 /// Pure geometry and reading-anchor rules for the iPhone Duo card contract (SHARED-RULES §9):
-/// - Folded and open portrait: one column capped around 560 pt wide.
+/// - Folded and open portrait: one column filling the available width inside safe-area and gutter margins.
 /// - Open landscape (wide and tall enough not to be a folded phone held sideways): two panes side by side — left pane
 ///   for question, context and proof; right pane for outgoing words or decision and all answers together.
 /// - Rotation between single-column and split layout maps the active scroll position so the owner keeps their place.
@@ -24,6 +24,12 @@ public enum DuoCardLayout {
     /// True only when the container is wide and tall enough for side-by-side panes (iPhone Duo open landscape).
     public static func isSplit(width: Double, height: Double, minWidth: Double, minHeight: Double) -> Bool {
         width >= minWidth && height >= minHeight && width > height
+    }
+
+    /// Full available width inside the page's safe-area and gutter margins for single-column layouts (compact phone
+    /// and unfolded iPhone Duo portrait).
+    public static func singleColumnWidth(availableWidth: Double) -> Double {
+        max(0, availableWidth)
     }
 
     /// Maps a single-column scroll offset into split-pane offsets when rotating from portrait/folded into open landscape.
