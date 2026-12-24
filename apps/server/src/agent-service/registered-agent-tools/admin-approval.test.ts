@@ -309,7 +309,20 @@ describe.skipIf(WINDOWS)("his approval of an admin command", () => {
     expectNoPassword();
   });
 
-  test("a changed file, a passed deadline, lowered power, a computer that can't, or an old card run nothing", async () => {
+  test("two devices approving one card at once run it once", async () => {
+    const w = worker();
+    const id = await ask(w);
+    link.mockReturnValue(true);
+    const app = phone();
+    const both = await Promise.all([app.run(id), app.run(id)]);
+    expect(both.map((r) => r.status).toSorted()).toEqual([OK, CONFLICT]);
+    await ended(id);
+    expect(app.sudo.calls().filter((c) => !c.args.includes("-v"))).toHaveLength(
+      1
+    );
+  });
+
+  test("a changed file, a closed task, a passed deadline, lowered power, a computer that can't, or an old card run nothing", async () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "life-admin-")));
     const file = join(dir, "setup.pkg");
     writeFileSync(file, "made up");
@@ -338,6 +351,13 @@ describe.skipIf(WINDOWS)("his approval of an admin command", () => {
     openedBy(w.agentService, "agent_service");
     await refused("may no longer act");
     openedBy(w.agentService, "owner");
+    const closeAt = (at: string | null) =>
+      writing(w.agentService.db, () => {
+        w.agentService.db.run("update assignment set closed_at = ?", [at]);
+      });
+    closeAt(new Date().toISOString());
+    await refused("may no longer act");
+    closeAt(null);
     setSystemTime(new Date(Date.now() + 2 * DAY));
     await refused("deadline passed");
     expect(app.sudo.calls()).toHaveLength(0);
