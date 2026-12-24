@@ -9,6 +9,7 @@ import {
   intentionOf,
   queuedEvents,
 } from "../../agent-service-reads/agent-service-read";
+import type { AgentPower } from "../../core/agent-role";
 import { asDataOf } from "../../core/data-tag";
 import { DEVELOPER_CONTACT } from "../../core/life-names";
 import {
@@ -37,6 +38,7 @@ import { briefText } from "../../models/prompt-parts";
 import { BLOCKS } from "../../wire/answer-blocks";
 import type { AgentService } from "../store/agent-service-writes";
 import { eventsDataOf } from "../wakes/wake-rule";
+import { chatContextLinesOf } from "./chat-context";
 import { firstTurnOf } from "./first-turns";
 import { forwardedWordsOf } from "./forwarded-ask";
 import { MAIN_BRIEF_PROMPT } from "./main-brief-prompt";
@@ -276,7 +278,8 @@ export async function readAgentTurnContext(
   isOwn: boolean,
   turn?: number,
   selectedEvents?: readonly Pick<EventRow, "name" | "payload">[],
-  hasPinnedRules = turn !== undefined
+  hasPinnedRules = turn !== undefined,
+  power?: AgentPower
 ) {
   const { db } = agentService;
   const a = agentOf(db, s.agent_id);
@@ -311,9 +314,10 @@ export async function readAgentTurnContext(
   const workingDocument = storedMatter
     ? renderMatterDocument(storedMatter)
     : "";
-  const { earlier, hidden, pending, marks } = readPacketRecords(db, s, {
+  const { cards, earlier, hidden, pending, marks } = readPacketRecords(db, s, {
     turn,
   });
+  const chat = await chatContextLinesOf(db, s, cards, power);
   return [
     subjectLineOf(matter, steps, intention),
     ...saidLineOf(s, matter?.goal?.text),
@@ -337,6 +341,7 @@ export async function readAgentTurnContext(
     `## Your pending requests for the owner\n${pending.length ? asDataOf("pending_cards", JSON.stringify(pending.map(({ id, at, question }) => ({ id, asked: at, question })))) : "none"}`,
     ...hidden,
     ...earlier,
+    ...chat,
     ...marks,
   ].join("\n\n");
 }

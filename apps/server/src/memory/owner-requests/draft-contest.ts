@@ -102,7 +102,12 @@ function canonicalOf(s: Descriptor | undefined, chat: string) {
  * `ownIdsOf` and one send per chat, never `draft.chat` raw.
  */
 export const chatKeyOf = (
-  d: Pick<SubmittedRequestForOwner, "draft">,
+  d: {
+    draft?: Pick<
+      NonNullable<SubmittedRequestForOwner["draft"]>,
+      "channel" | "chat"
+    >;
+  },
   sources: Descriptor[] = enabledSources()
 ) =>
   d.draft?.chat &&

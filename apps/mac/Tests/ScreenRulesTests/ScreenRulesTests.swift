@@ -136,7 +136,7 @@ struct PictureFlowTests {
                 onItsWay -= ack.bytes
                 flow.acknowledged(ack.seq, at: ack.at)
             }
-            guard flow.hasRoom() else { continue }
+            guard flow.hasRoom(at: now) else { continue }
             seq += 1
             // The encoder gives a second's bits over a second's pictures, the first one whole and large.
             let bytes = seq == 1 ? 120_000 : flow.bitsPerSecond / 8 / 30
@@ -165,14 +165,116 @@ struct PictureFlowTests {
     @Test func aPhoneThatStopsAnsweringStopsThePictures() {
         var flow = PictureFlow()
         var sent = 0
-        for seq in 1...1000 where flow.hasRoom() {
+        for seq in 1...1000 where flow.hasRoom(at: Double(seq) / 30) {
             flow.sent(UInt32(seq), bytes: 16_000, at: Double(seq) / 30)
             sent += 1
         }
         #expect(sent < 20)
         flow.acknowledged(UInt32(sent), at: 40)
-        let hasRoom = flow.hasRoom()
+        let hasRoom = flow.hasRoom(at: 40)
         #expect(hasRoom)
+    }
+
+    /// A moving screen, or a still one (`isMoving` false, a small change a second), over a link whose rate is
+    /// `bits(second)`, the phone answering as the app does: at most each 120 ms, one answer on its way at a time.
+    private func watched(
+        isDirect: Bool, isMoving: Bool = true, delay: Double = 0.02, seconds: Double = 40, bits: (Double) -> Double
+    ) -> (flow: PictureFlow, ages: [(at: Double, age: Double)]) {
+        var flow = PictureFlow()
+        flow.isDirect = isDirect
+        var seq: UInt32 = 0
+        var (linkFreeAt, nextPicture, free) = (0.0, 0.0, 0.0)
+        var arriving: [(at: Double, seq: UInt32)] = []
+        var answers: [(at: Double, seq: UInt32)] = []
+        var (drawn, answered, answerAt) = (UInt32(0), UInt32(0), Double.infinity)
+        var ages: [(at: Double, age: Double)] = []
+        for tick in 0..<Int(seconds * 1000) {
+            let now = Double(tick) / 1000
+            while let first = arriving.first, first.at <= now {
+                arriving.removeFirst()
+                drawn = first.seq
+                answerAt = min(answerAt, now + 0.12)
+            }
+            while let first = answers.first, first.at <= now {
+                answers.removeFirst()
+                flow.acknowledged(first.seq, at: now)
+            }
+            if now >= answerAt, now >= free, drawn != answered {
+                answers.append((now + delay, drawn))
+                (answered, free, answerAt) = (drawn, now + 2 * delay, .infinity)
+            }
+            guard now >= nextPicture, flow.hasRoom(at: now) else { continue }
+            nextPicture = now + (isMoving ? 1 / Double(flow.picturesASecond) - 0.0005 : 1)
+            seq += 1
+            // The hardware gives about seven tenths of what it is allowed; a still screen's beat is next to nothing.
+            let bytes = seq == 1 ? 80_000 : isMoving ? flow.bitsPerSecond / 8 * 7 / 10 / flow.picturesASecond : 3000
+            flow.sent(seq, bytes: bytes, at: now)
+            linkFreeAt = max(linkFreeAt, now) + Double(bytes) * 8 / bits(now)
+            arriving.append((linkFreeAt + delay, seq))
+            ages.append((now, linkFreeAt + delay - now))
+        }
+        return (flow, ages)
+    }
+
+    private func oldest(_ ages: [(at: Double, age: Double)], from: Double) -> Double {
+        ages.filter { $0.at > from }.map(\.age).max() ?? 0
+    }
+
+    @Test func aGoodDirectLinkTakesAFinerAndSmootherPicture() {
+        let (flow, ages) = watched(isDirect: true) { _ in 40_000_000 }
+        #expect(flow.bitsPerSecond == 12_000_000)
+        #expect(flow.longestSide == 2560)
+        #expect(flow.picturesASecond == 60)
+        #expect(oldest(ages, from: 5) < 0.5)
+    }
+
+    @Test func throughARelayAViewStaysAsItWas() {
+        let flow = watched(isDirect: false) { _ in 40_000_000 }.flow
+        #expect(flow.bitsPerSecond <= 4_000_000)
+        #expect(flow.longestSide == 1920)
+        #expect(flow.picturesASecond == 30)
+    }
+
+    @Test func aDirectRateJustOverTheRelaysComesDownWithTheRelay() {
+        var flow = PictureFlow()
+        flow.isDirect = true
+        var seq: UInt32 = 0
+        // Grown until it first passes the relay's ceiling: less than a tenth over it.
+        while flow.bitsPerSecond <= 4_000_000 {
+            let now = Double(seq) / 10
+            seq += 1
+            flow.sent(seq, bytes: flow.bitsPerSecond / 80, at: now)
+            flow.acknowledged(seq, at: now + 0.05)
+        }
+        let set = flow.bitsPerSecond
+        #expect(set < 4_400_000)
+        flow.isDirect = false
+        #expect(flow.bitsPerSecond == 4_000_000)
+        #expect(PictureFlow.isWorthSetting(flow.bitsPerSecond, over: set))
+        #expect(!PictureFlow.isWorthSetting(set, over: flow.bitsPerSecond))
+    }
+
+    @Test func aStillScreenAsksNoMoreOfTheLink() {
+        let flow = watched(isDirect: true, isMoving: false) { _ in 40_000_000 }.flow
+        #expect(flow.bitsPerSecond == 2_000_000)
+        #expect(flow.picturesASecond == 30)
+    }
+
+    @Test(arguments: [(500_000.0, 0.08), (1_000_000, 0.12), (4_000_000, 0.06)])
+    func aSlowDirectLinkStaysUnderASecondOld(link: (bits: Double, delay: Double)) {
+        let (flow, ages) = watched(isDirect: true, delay: link.delay) { _ in link.bits }
+        #expect(oldest(ages, from: 10) < 1)
+        #expect(flow.bitsPerSecond < 2 * Int(link.bits))
+        // Fewer pixels where the link can't feed the finer picture.
+        if link.bits < 1_000_000 { #expect(flow.longestSide == 1920) }
+    }
+
+    @Test func aLinkThatTurnsSlowIsSoonCaughtUpWith() {
+        let (flow, ages) = watched(isDirect: true) { $0 < 20 ? 40_000_000 : 1_000_000 }
+        // What was on its way when it turned arrives late, once.
+        #expect(oldest(ages, from: 20) < 4)
+        #expect(oldest(ages, from: 26) < 1)
+        #expect(flow.picturesASecond == 30)
     }
 }
 

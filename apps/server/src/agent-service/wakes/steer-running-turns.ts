@@ -194,10 +194,11 @@ async function steerTurn(
 ) {
   const { db } = agentService;
   const a = agentOf(db, t.agent_id);
+  const targetSession = turnOf(db, t.id)?.session ?? a?.session ?? null;
   const runtime = a && runtimeFor(agentService, a.runtime);
   const active = activeTurnOf(db, t.id);
   if (
-    !(a?.session && a.status === "active" && runtime && active) ||
+    !(targetSession && a?.status === "active" && runtime && active) ||
     // A reminder's turn judges what it was handed; what comes meanwhile has its own.
     a.role !== null ||
     !isSteerableTurn(db, t.id)
@@ -250,7 +251,7 @@ async function steerTurn(
       : []),
     ...(siblings.length > 0 ? [siblingLinesOf(siblings)] : []),
   ].join("\n\n");
-  if (!(await runtime.steer(a.session, text).catch(() => false))) {
+  if (!(await runtime.steer(targetSession, text).catch(() => false))) {
     return;
   }
   for (const key of facts) {

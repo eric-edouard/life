@@ -182,11 +182,12 @@ model's list price, read from T3's task row (its instance or driver; an unknown 
 spending stop (`t3-runtime.ts`); its priced total is stored on the turn (`turn.delegated_usd`) and counts like the turn's own in the day's spending and the assignment's spending stop (the month's hard limit reads billed dollars only, for a root as for a child). Other work starts only through Life. A provider's own
 subagents run under the same hooks (T3 marks their calls), and never reach the agent tool server. A `reads` turn's agent tool
 server lists the reader's tools alone (`reader` role: a card, its own assignment's wait, notes, turn context and finish,
-and what he forwarded to or asked of that assignment, never another's),
+and what he forwarded to or asked of that assignment, never another's; that other work or a card is on its chat, one fixed line with no words of either,
+while a full turn reads there what he asked of that work, the drafts and what he said making them, `chatContextLinesOf`),
 so Life's own tools stay that narrow even if a runtime's flag fails, and it reads the connector beside it at `/reads/<agent>`.
-A `reads` turn always starts a fresh session, and a full turn never resumes a session such a turn
-started, even once its work is full (`isReadsSession`; its nudge after a restart stays `reads` too), so
-a stranger's words never reach a session with his access, nor that session's context a read-only one. Life's
+A `reads` turn runs in its assignment's own `life-reads-` session (`is_reads = 1`, resumed only by `reads` turns of that same assignment, never by a full turn or another assignment; the owner's yes of 24 Dec 2026), and a full turn never resumes a session such a turn
+started, even once its work is full (`isReadsSession`; its nudge after a restart stays `reads` too, and runtime switch-back never reopens it), so
+a stranger's words never reach a session with his access, nor that session's context a read-only one. Residual risk: reusing an assignment's `life-reads-` thread across wakes keeps untrusted text from an earlier wake in that read-only thread's context, still bounded by `readsRefusalOf`, the `reader` role, `hostedWebSearchOffThreads`, and `isSessionClearOfDeletions`. Life's
 own Keychain secrets are not handed to it. Its one gate is his rule: anything outward in his name waits for his yes on
 the exact thing. One exception: mail and messages go without that yes where his own instructions say so (his words of
 24 Dec 2026: "If the users don't want through a request card, they don't want to"). That rule is instruction alone: no code stops a send (his words of 24 Dec 2026: "We shouldn't have like

@@ -10,6 +10,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
 import { toldOnMatterOf } from "../../agent-service-reads/thread-reads";
+import type { AgentPower } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { deletionsNow } from "../../memory/corrections/corrections";
@@ -31,8 +32,6 @@ import { isPending } from "../../memory/owner-requests/draft-contest";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   askerStateOf,
-  isDiscardedOf,
-  isDroppedOf,
   isHiddenByDeletion,
   STEP_DELETED,
 } from "../../memory/owner-requests/submitted-request-state";
@@ -42,6 +41,7 @@ import { clip } from "../../memory/units/units";
 import { pendingOwnerRequestsOf } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
 import { recordShownStepInputs } from "../store/turn-writes";
+import { cardOutcomeOf, chatContextLinesOf } from "./chat-context";
 import { firstTurnOf } from "./first-turns";
 
 // What a packet holds beside its own matter: the instruction an older assignment is anchored on and the resumed wake record (`resumedRecordOf`, with the steps it shows handed to its turn, `handStepsTo`).
@@ -214,61 +214,43 @@ export function marksLinesOf(
   return lines.length > 0 ? [asDataOf("marks", lines.join("\n"))] : [];
 }
 
-/** What a resumed session opens with: a matter's record (plus its first-turn line if first), or `NOTES.md` on an own wake after a runtime switch / session change; then his marks on its cards since its last turn (`marksLinesOf`); null when none of these. */
+/** What a resumed session opens with: a matter's record (plus its first-turn line if first), or `NOTES.md` on an own wake after a runtime switch / session change; then his marks on its cards since its last turn (`marksLinesOf`) and what else of Life's is on its chat (`chatContextLinesOf`); null when none of these. */
 export async function resumedRecordOf(
   agentService: AgentService,
   {
     isOwn,
+    power,
     s,
     turn,
   }: {
     a?: AgentRow;
     isOwn: boolean;
     move?: string | null;
+    power?: AgentPower;
     s: AssignmentRow;
     session: string;
     turn: number;
   }
 ): Promise<string | null> {
   const prevTurns = lastTurns(agentService.db, s.id).filter((t) => t.id < turn);
-  const marks = marksLinesOf(agentService.db, s, turn);
+  const cards = visibleCardsOf(agentQuestionsNow());
+  const marks = marksLinesOf(agentService.db, s, turn, cards);
   const hidden = hiddenSourcesLinesOf();
+  const chat = await chatContextLinesOf(agentService.db, s, cards, power);
   if (isOwn) {
-    return marks.length + hidden.length > 0
-      ? [...hidden, ...marks].join("\n")
-      : null;
+    const lines = [...hidden, ...chat, ...marks];
+    return lines.length > 0 ? lines.join("\n") : null;
   }
   return [
     await readMatterRecord(agentService, s, turn),
     ...(prevTurns.length > 0 ? [] : [firstTurnOf(s).trim()]),
     ...hidden,
+    ...chat,
     ...marks,
   ].join("\n");
 }
 
-/** What became of card `d`, when and by whom, as its asker reads it now: a fact, never an answer it did not get. */
-const cardOutcomeOf = (d: SubmittedRequestForOwner) => {
-  if (d.answer !== undefined) {
-    const outcome =
-      (isDroppedOf(d) && "dropped") ||
-      (isDiscardedOf(d) && "discarded") ||
-      "answered";
-    return { at: d.answer.at, by: "owner", options: d.answer.options, outcome };
-  }
-  const w = d.withdrawn;
-  if (w !== undefined) {
-    // A withdrawal by its asker and one by Life (a Stop, a finish, a merge, a deletion) are stored alike: its `why` tells.
-    const by =
-      (w.byOwner === true && "owner") ||
-      (w.answeredInChatAt !== undefined && "Life: he wrote in its chat") ||
-      (w.replacedBy !== undefined && `Life: replaced by ${w.replacedBy}`) ||
-      "its asker or Life";
-    return { at: w.at, by, outcome: "withdrawn", why: w.why };
-  }
-  return { outcome: "lapsed unanswered, still his to answer" };
-};
-
-function visibleCardsOf(all: SubmittedRequestForOwner[]) {
+export function visibleCardsOf(all: SubmittedRequestForOwner[]) {
   const deleted = deletionsNow();
   // What a card rests on, as a deletion's cascade reads it (`dependentsOf`): its step and the refs its links name.
   const restsOn = (d: SubmittedRequestForOwner) => [
@@ -361,6 +343,7 @@ export const readPacketRecords = (
   s: AssignmentRow,
   { turn }: { turn?: number } = {}
 ): {
+  cards: SubmittedRequestForOwner[];
   earlier: string[];
   hidden: string[];
   marks: string[];
@@ -368,6 +351,7 @@ export const readPacketRecords = (
 } => {
   const cards = visibleCardsOf(agentQuestionsNow());
   return {
+    cards,
     earlier: earlierCardsOf(db, s, cards),
     hidden: hiddenSourcesLinesOf(),
     marks: marksLinesOf(db, s, turn, cards),

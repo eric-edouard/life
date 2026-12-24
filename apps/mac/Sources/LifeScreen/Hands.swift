@@ -14,7 +14,8 @@ import ScreenRules
             mouse(button == .left ? .leftMouseDragged : .rightMouseDragged, place, button)
         case .button(let button, let isDown, let place, let clicks, let modifiers):
             mouse(type(of: button, isDown: isDown), place, button, clicks: clicks, modifiers)
-            if !isDown, !modifiers.isEmpty { leaveNoModifierDown() }
+            // Every release, whatever it carries: a drag begun with a modifier ends on a release that names none.
+            if !isDown { leaveNoModifierDown() }
         case .scrolled(let dx, let dy):
             let event = CGEvent(
                 scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2, wheel1: Int32(dy), wheel2: Int32(dx),
@@ -27,7 +28,7 @@ import ScreenRules
     }
 
     /// `life-screen release`: after one was killed, any button or modifier the computer still counts as down.
-    static func letGoOfButtonsLeftDown() {
+    static func letGoOfWhatIsLeftDown() {
         let place = CGEvent(source: nil)?.location ?? .zero
         for button in ScreenButton.allCases
         where CGEventSource.buttonState(.combinedSessionState, button: button.cg) {
@@ -115,6 +116,11 @@ import ScreenRules
         switch code {
         case kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow: [.maskSecondaryFn, .maskNumericPad]
         case kVK_Home, kVK_End, kVK_PageUp, kVK_PageDown: .maskSecondaryFn
+        case kVK_ANSI_Keypad0, kVK_ANSI_Keypad1, kVK_ANSI_Keypad2, kVK_ANSI_Keypad3, kVK_ANSI_Keypad4, kVK_ANSI_Keypad5,
+            kVK_ANSI_Keypad6, kVK_ANSI_Keypad7, kVK_ANSI_Keypad8, kVK_ANSI_Keypad9, kVK_ANSI_KeypadDecimal,
+            kVK_ANSI_KeypadMultiply, kVK_ANSI_KeypadPlus, kVK_ANSI_KeypadClear, kVK_ANSI_KeypadDivide,
+            kVK_ANSI_KeypadEnter, kVK_ANSI_KeypadMinus, kVK_ANSI_KeypadEquals:
+            .maskNumericPad
         default: []
         }
     }

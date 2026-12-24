@@ -26,7 +26,10 @@ import { readMainBrief } from "./assignments/agent-packet";
 import { standUp } from "./assignments/role-agents";
 import { postLiveActivities } from "./main-session/live-activities";
 import { applyThreadDeletions } from "./main-session/main-questions";
-import { refreshMainSessionHealth } from "./main-session/main-session-health";
+import {
+  announceHostUpdateInThread,
+  refreshMainSessionHealth,
+} from "./main-session/main-session-health";
 import { ringDueReminders } from "./main-session/reminders";
 import { receiveSpokenAndForwardedOwnerAsks } from "./main-session/spoken-and-told-ask-intake";
 import { tellNow } from "./main-session/tell-now";
@@ -367,6 +370,7 @@ export const TICK_PHASES: readonly TickPhase[] = [
     name: "runtime_blocks",
     run: (service) => {
       refreshMainSessionHealth();
+      announceHostUpdateInThread(service.db);
       return writeRuntimeBlocks(service);
     },
   },

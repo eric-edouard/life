@@ -132,8 +132,9 @@ import ScreenRules
     }
 
     private func sendIfOwed() {
-        guard turn.isReady, !isFinished, let newest, flow.hasRoom() else { return }
-        encoder.encode(newest, isWhole: turn.start(), bitsPerSecond: flow.bitsPerSecond)
+        guard turn.isReady, !isFinished, let newest, flow.hasRoom(at: now) else { return }
+        encoder.encode(
+            newest, isWhole: turn.start(), bitsPerSecond: flow.bitsPerSecond, picturesASecond: flow.picturesASecond)
     }
 
     private func send(_ picture: Encoder.Picture) {
@@ -168,7 +169,9 @@ import ScreenRules
     private func take(_ line: ScreenLine) {
         guard !isFinished else { return }
         heardAt = now
+        if let isDirect = line.isDirect { flow.isDirect = isDirect }
         if let ack = line.ack { flow.acknowledged(ack, at: now) }
+        capture.pace(longestSide: flow.longestSide, picturesASecond: flow.picturesASecond)
         if line.refresh == true {
             turn.wantWhole()
             turn.owe()
