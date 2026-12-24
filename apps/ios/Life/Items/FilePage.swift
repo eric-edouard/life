@@ -226,6 +226,15 @@ private struct FileItemPage: View {
         }
     }
 
+    private static func isVideoPlayable(at url: URL) async -> Bool {
+        let asset = AVURLAsset(url: url)
+        do {
+            return try await asset.load(.isPlayable)
+        } catch {
+            return false
+        }
+    }
+
     private func load() async {
         phase = .loading
         guard let pageID else {
@@ -249,7 +258,7 @@ private struct FileItemPage: View {
                 phase = .ready(.document(file))
             }
         case .video:
-            let isPlayable = await FilePage.isVideoPlayable(at: file)
+            let isPlayable = await Self.isVideoPlayable(at: file)
             guard !Task.isCancelled else { return }
             if isPlayable {
                 phase = .ready(.video(file))
@@ -296,15 +305,6 @@ extension FilePage {
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
         return UIImage(cgImage: image)
-    }
-
-    private static func isVideoPlayable(at url: URL) async -> Bool {
-        let asset = AVURLAsset(url: url)
-        do {
-            return try await asset.load(.isPlayable)
-        } catch {
-            return false
-        }
     }
 }
 
