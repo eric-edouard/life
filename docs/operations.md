@@ -3,6 +3,45 @@
 Reference: how Life runs on a Mac, what it schedules, what a backup holds and how Life is measured. The rules an agent
 must not break are in `AGENTS.md`; this page has the details.
 
+## The build Mac
+
+A second Mac compiles and tests so the owner's Mac does not. Reached only through the `life-build` SSH alias in his
+private config.
+
+```bash
+tools/mini.sh status                        # both slots, who waits, and GitHub's macOS jobs
+tools/mini.sh run swift test --package-path apps/ios/Kit --filter OpenQuestionTests
+tools/mini.sh run --first --limit 90 <cmd>  # jump the queue; the default limit is 45 minutes once running
+```
+
+`run` sends the worktree (uncommitted and untracked files, never ignored ones), checks it out in the free slot, installs
+dependencies and runs the command from the same subfolder. Each slot keeps its `.build` and `node_modules` warm.
+Generated projects are not there: run `xcodegen` in the command when you need one.
+
+**Builds and simulators work there** (24 Dec 2026): the iPhone app archives, and simulators boot headless. In a `run`
+command, `bun run ios:project` first, then `xcodebuild` with a simulator by its id (`xcrun simctl list devices`); drive it
+with `xcrun simctl`. Delete a simulator you created and shut down one you booted.
+
+**Not there yet:** interactive simulators in T3's Device panel, and `e2e:phone` or `e2e:demo` (untried). For those, say
+it is unverified, or ask the owner to allow his Mac. Simulator and `xcodebuild` steps elsewhere in the docs run on the
+build Mac, and on his Mac only on his ask.
+
+Set up: XcodeGen runs from its unpacked release folder (a wrapper on the `PATH`, never a symlink, or generated projects
+silently lack their platform settings).
+
+It holds public source and build output only: no secret, owner data, certificate or GitHub sign-in. Never copy one there,
+and never register it as a GitHub runner: this repo is public.
+
+| It says | Do |
+| --- | --- |
+| Unreachable (exit 75) | Use a hosted runner or carry on. Never build on the owner's Mac instead. |
+| `waiting, N in line` | Leave it, or cancel and dispatch a runner if `status` shows they are free. |
+| Exit 124 | The time limit; raise `--limit`. |
+| Disk nearly full | Delete `~/slots/*` there. Nothing on it is the only copy. |
+| Wrong Xcode | Its version must match the owner's Mac. Update both together. |
+
+Never shut it down: nobody may be there to press the button.
+
 ## Where things live
 
 Four folders, defined in `apps/server/src/core/paths.ts` and `apps/server/src/core/platform.ts`:
@@ -134,7 +173,7 @@ his Codex login alone (none of his skills, servers or instructions: `writeCodexH
 as a real install does. The demo's services
 get only the variables a CLI needs and the demo's own, none of his keys.
 
-Run it after a change to the app's flows, the agent service or his open requests, through `HEAVY_LANE=sim tools/heavy.sh`, which runs
+Run it after a change to the app's flows, the agent service or his open requests, on his Mac only when he asks ([the build Mac](#the-build-mac)), through `HEAVY_LANE=sim tools/heavy.sh`, which runs
 one simulator job at a time. Never wait for a low load average first: a booted simulator inflates it. It takes about
 5 to 10 minutes (most of it the build and the agent's two turns) and two real Codex turns on his Codex subscription
 (`LIFE_DEMO_INSTANCE` and `LIFE_DEMO_MODEL` default to T3's `codex` instance). Its time and cost keep it outside `bun run check`.
@@ -498,7 +537,7 @@ first.
   asks the naming again for the parts holding a voice he answered (a person, not relevant or "A stranger"), those voices shown as unnamed (`hidden` in `namingOf`:
   no name on its lines, not counted among the people who could be there; its likeness is the voice server's, which already judges it without the span's own exemplars; an answered voice has left the naming queue, so it is its own voice group and its sound signal is its own likeness), into the trial folder, which
   must be outside his data, then scores that folder; without `--run` it prints the parts, calls and voices it would
-  ask. `--trial <folder>` alone scores a folder again, `--days odd|even` one half of it: a wording is chosen on one half and read on the other. His own answered voices are hidden too and scored apart (named someone else at sure is the worst miss), and sure is also given without the person most often right. Known leak: about 3.5% of the voice server's exemplars carry an older conversation id and can remain in a voice's likeness. Through the REST contract it also cannot hide that other conversations of his answers name the same people (who
+  ask. `--trial <folder>` alone scores a folder again, `--days odd|even` one half of it: a wording is chosen on one half and read on the other. `--by-sound` hides everyone the sound named instead, but him, with all the sound says of them (`hideBySound`), and checks the guesses against that: far more people, no answer of his needed. It asks at most `--most` parts a person (15), and `--unlisted` also takes those people off the list offered, so any person named there is wrong; they still show in messages, calls and briefs, so it is kinder to the naming than a real stranger. Briefs also count turns the sound named, as live. Pass `--by-sound` again when scoring its folder. A sound match can be wrong itself: read each miss before calling it the naming's. His own answered voices are hidden too and scored apart (named someone else at sure is the worst miss), and sure is also given without the person most often right. Known leak: about 3.5% of the voice server's exemplars carry an older conversation id and can remain in a voice's likeness. Through the REST contract it also cannot hide that other conversations of his answers name the same people (who
   was heard in person before, the briefs), and a stored line's voice rows are today's. It prints counts only: wrong per
   100 at sure and at likely, by voice (each counted once, by its newest guess) and by guess; voices with no
   likeness apart; `me` guesses; the talking words named right; guesses on voices he answered not relevant; how many voices he answered "A stranger" were guessed a person or him, at sure and at likely; the doubted

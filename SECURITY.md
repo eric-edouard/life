@@ -326,6 +326,8 @@ typed words or a tap, and only after his "Are you sure?"; his keys and sign-ins 
 Mac only, never through Ask Life or a phone field (exceptions: a card's site sign-in from his phone's own sign-in form, and the logins he saves from it on his phone, below; signing in to an AI account or Google from his phone, below). The voice server (`apps/voice-server`), its own process, keeps its own in
 [docs/voice/SECURITY.md](docs/voice/SECURITY.md).
 
+- A developer's `tools/mini.sh run` sends that worktree's source (tracked and untracked files, never ignored ones) over SSH
+  to the owner's own second Mac, the build Mac, to compile and test it there. Off: no `life-build` SSH alias.
 - On Mac one WhatsApp linked device receives messages and sends approved drafts. Disconnect it from Linked Devices on the phone. The optional Desktop import reads local history only after a request and checks the account before copying. Opening the Mac App Store sends Apple the public WhatsApp app ID, with no chat or account details.
 - On Windows WhatsApp uses the same bridge. Nothing is copied into saved chats until a sent message, or the owner's Yes about
   the number shown, proves the account. A No signs that account out of the bridge.

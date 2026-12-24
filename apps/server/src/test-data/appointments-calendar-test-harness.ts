@@ -31,6 +31,8 @@ export let events: Map<
     to?: string;
     busy?: boolean;
     recurringEventId?: string;
+    /** Fields he changed that Life never writes, as Google returns them. */
+    changed?: Record<string, unknown>;
     props: Record<string, string>;
     summary?: string;
   }
@@ -42,13 +44,37 @@ export const noReads = {
   message: () => null,
   people: () => Promise.resolve({} as People),
 };
-function fakeEvent(id: string) {
+/** The fields Life wrote, as Google gives them back. */
+const asGoogleKeeps = (e: {
+  busy?: boolean;
+  description?: string;
+  location?: string | null;
+  reminders?: string[];
+  summary?: string;
+}) => ({
+  description: e.description,
+  location: e.location ?? undefined,
+  // As gog gives them: a false `useDefault` is left out.
+  reminders: {
+    overrides: e.reminders?.map((r) => ({
+      method: "popup",
+      minutes: Number.parseInt(r.split(":")[1] ?? "", 10),
+    })),
+  },
+  summary: e.summary,
+  transparency: e.busy === true ? undefined : "transparent",
+});
+function fakeEvent(
+  id: string
+): (sourceCalendar.CalendarEvent & { recurringEventId?: string }) | null {
   const e = events.get(id);
   return e
     ? {
         end: e.allDay ? { date: e.to } : { dateTime: e.to },
         extendedProperties: { private: e.props },
         id,
+        ...asGoogleKeeps(e),
+        ...e.changed,
         ...(e.recurringEventId === undefined
           ? {}
           : { recurringEventId: e.recurringEventId }),
@@ -108,7 +134,8 @@ export const agreed = (
   messages: string[],
   at = ARRIVAL_AT,
   zone: string | null = null,
-  end = start.replace("10:00", "11:00")
+  end = start.replace("10:00", "11:00"),
+  unit = "unit_0000000000aa"
 ) =>
   storeReply(
     {
@@ -136,7 +163,7 @@ export const agreed = (
       },
       schemaVersion: 1,
       starts: [0],
-      unit: "unit_0000000000aa",
+      unit,
     },
     at
   );

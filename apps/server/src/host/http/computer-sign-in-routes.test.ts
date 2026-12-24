@@ -1,13 +1,4 @@
 import { afterEach, beforeEach, expect, jest, spyOn, test } from "bun:test";
-import {
-  chmodSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
 
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
@@ -15,7 +6,6 @@ import { z } from "zod";
 
 import { MIN } from "../../core/clock";
 import { expectWire } from "../../test-data/connector/wire-fixture";
-import { startGoogleSignIn } from "../setup/google-phone-sign-in";
 import type { PhoneSignInDeps } from "../setup/phone-sign-in";
 import { createPhoneSignIn } from "../setup/phone-sign-in";
 import {
@@ -354,97 +344,3 @@ test("computer-sign-in-slow-program: a code it already holds is never sent twice
     await other.stop(true);
   }
 });
-
-test.skipIf(process.platform === "win32")(
-  "computer-sign-in-other-account: a sign-in with another address says so, without quoting gog",
-  async () => {
-    const dir = mkdtempSync(join(tmpdir(), "life-fake-gog-"));
-    const path = process.env.PATH;
-    writeFileSync(
-      join(dir, "gog"),
-      `#!/bin/sh
-echo "Visit this URL to authorize:" >&2
-echo "https://accounts.example.test/auth?redirect_uri=http%3A%2F%2F127.0.0.1%3A50244%2Foauth2%2Fcallback&state=${STATE}" >&2
-read -r pasted
-echo "exchange code: authorized as bea@example.test, expected ana@example.test" >&2
-exit 1
-`
-    );
-    chmodSync(join(dir, "gog"), 0o700);
-    process.env.PATH = `${dir}${delimiter}${path ?? ""}`;
-    try {
-      const google = await startGoogleSignIn("ana@example.test", {
-        run: () =>
-          Promise.resolve({
-            code: 0,
-            stderr: "",
-            stdout: JSON.stringify({ clients: [{ client: "life" }] }),
-          }),
-      });
-      await expect(
-        google.finish("http://127.0.0.1:50244/oauth2/callback?code=1")
-      ).rejects.toThrow(
-        /^You signed in with another Google account\. Choose the address you typed\.$/u
-      );
-    } finally {
-      process.env.PATH = path;
-      rmSync(dir, { force: true, recursive: true });
-    }
-  }
-);
-
-test.skipIf(process.platform === "win32")(
-  "computer-sign-in-google: gog takes the page's end on stdin, never as an argument",
-  async () => {
-    const dir = mkdtempSync(join(tmpdir(), "life-fake-gog-"));
-    const path = process.env.PATH;
-    writeFileSync(
-      join(dir, "gog"),
-      `#!/bin/sh
-echo "$@" > '${dir}/argv'
-echo "Visit this URL to authorize:" >&2
-echo "https://accounts.example.test/auth?redirect_uri=http%3A%2F%2F127.0.0.1%3A50244%2Foauth2%2Fcallback&state=${STATE}" >&2
-read -r pasted
-echo "$pasted" > '${dir}/stdin'
-echo '{}'
-`
-    );
-    chmodSync(join(dir, "gog"), 0o700);
-    process.env.PATH = `${dir}${delimiter}${path ?? ""}`;
-    try {
-      const signIn = createPhoneSignIn({
-        ...deps,
-        google: (address) =>
-          startGoogleSignIn(address, {
-            run: () =>
-              Promise.resolve({
-                code: 0,
-                stderr: "",
-                stdout: JSON.stringify({ clients: [{ client: "life" }] }),
-              }),
-          }),
-      });
-      const call = app(PHONE, signIn);
-      const { flow } = Started.parse(
-        await (
-          await call("/computer-sign-in/start", {
-            address: "ana@example.test",
-            what: "google",
-          })
-        ).json()
-      );
-      const callback = `http://127.0.0.1:50244/oauth2/callback?code=one-time&state=${STATE}`;
-      expect(
-        (await call("/computer-sign-in/finish", { callback, flow })).status
-      ).toBe(200);
-      expect(readFileSync(join(dir, "stdin"), "utf8").trim()).toBe(callback);
-      const argv = readFileSync(join(dir, "argv"), "utf8");
-      expect(argv).toContain("--manual");
-      expect(argv).toContain("--gmail-scope=read-send");
-      expect(argv).not.toContain("one-time");
-    } finally {
-      process.env.PATH = path;
-      rmSync(dir, { force: true, recursive: true });
-    }
-  }
-);

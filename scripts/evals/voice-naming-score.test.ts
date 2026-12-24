@@ -11,10 +11,12 @@ import { join } from "node:path";
 
 import type { Guessed } from "./voice-naming-score";
 import {
+  hideBySound,
   isOnDays,
   prepareTrial,
   reportOf,
   scoreOf,
+  spread,
 } from "./voice-naming-score";
 
 // Made-up voices: each line is one guess on one voice with what the voice server says of it now.
@@ -226,4 +228,53 @@ test("a trial is read by halves: a line is on an odd or an even day by its first
   expect(isOnDays(key, "odd")).toBe(true);
   expect(isOnDays(key, "even")).toBe(false);
   expect(isOnDays(key)).toBe(true);
+});
+
+test("a trial checked by the sound hides everyone the sound named but him, and what the sound says of them; his own answers stay", () => {
+  const row = (speakerLabel: string, personId: string | null, more = {}) => ({
+    basis: null,
+    jobId: "j",
+    likeness: [{ personId: "p1", score: 0.9 }],
+    mixed: false,
+    personId,
+    speakerLabel,
+    status: personId === null ? null : "person",
+    ...more,
+  });
+  const { hidden, rows } = hideBySound(new Set(["p-me"]))([
+    row("a", "p1", { basis: "recognized" }),
+    row("b", "p2"),
+    row("c", "p-me"),
+    row("d", "p1", { basis: "owner" }),
+    row("e", "p1", { mixed: true }),
+    row("f", null),
+  ]);
+  expect([...hidden]).toEqual(["j a", "j b"]);
+  expect(rows.map((r) => [r.personId, r.likeness.length])).toEqual([
+    [null, 0],
+    [null, 0],
+    ["p-me", 1],
+    ["p1", 1],
+    ["p1", 1],
+    [null, 1],
+  ]);
+});
+
+test("a trial takes the newest few parts of each person, so one frequent person never fills it", () => {
+  const item = (day: number, ...labels: string[]) => ({
+    at: `2026-10-0${day}T10:00:00.000Z`,
+    labels,
+  });
+  const items = [
+    item(1, "bob"),
+    item(2, "ana"),
+    item(3, "ana"),
+    item(4, "ana"),
+    item(5),
+  ];
+  expect(spread(items, 2)).toEqual([
+    item(4, "ana"),
+    item(3, "ana"),
+    item(1, "bob"),
+  ]);
 });

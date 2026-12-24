@@ -9,6 +9,7 @@ import { readConversationSummaryWork } from "../memory/people/conversation-summa
 import type { NamingInput } from "../memory/people/naming-evidence";
 import { readPeople } from "../memory/people/read-people";
 import type { People } from "../memory/people/read-people";
+import type { Hiding } from "../memory/people/voice-naming";
 import {
   readVoiceNamingWork,
   voiceNaming,
@@ -207,14 +208,14 @@ export async function createVoiceNamingHarness() {
   const namingWorkOf = (
     found: Parameters<typeof readVoiceNamingWork>[0],
     s: Scene,
-    o: { again?: boolean; chats?: SourceEvent[]; hiding?: boolean } = {}
+    o: { again?: boolean; chats?: SourceEvent[]; hiding?: Hiding } = {}
   ) =>
     readVoiceNamingWork(found, people, { shownClipsOf, ...o }, s.where, s.open);
 
   const workOf = async (
     s: Scene,
     chats?: SourceEvent[],
-    o?: { again?: boolean; hiding?: boolean }
+    o?: { again?: boolean; hiding?: Hiding }
   ) => {
     const found = await readConversationSummaryWork(
       VOICE_NAMING_NOW,

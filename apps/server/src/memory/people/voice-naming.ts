@@ -367,9 +367,15 @@ export function namingOf(
   };
 }
 
+/** How the score's hidden run shows a conversation: the voices (`voiceKey`) shown as unnamed, and what is left said of them all. */
+export type Hiding = (rows: VoiceRow[]) => {
+  hidden: Set<string>;
+  rows: VoiceRow[];
+};
+
 /** The voices (`voiceKey`) he answered whole, a person, not relevant or "A stranger", and not mixed: what the score's hidden run hides. */
-const hiddenOf = (rows: VoiceRow[]) =>
-  new Set(
+export const hideAnswered: Hiding = (rows) => ({
+  hidden: new Set(
     rows.flatMap((v) => {
       const kind = ownAnswerOf(v)?.kind;
       return !v.mixed &&
@@ -377,7 +383,9 @@ const hiddenOf = (rows: VoiceRow[]) =>
         ? [voiceKey(v.jobId, v.speakerLabel)]
         : [];
     })
-  );
+  ),
+  rows,
+});
 
 /** What a run would do: the parts with a voice to name, and the calls due (those with no stored reply under their keys now). */
 export type VoiceNamingWork = Awaited<ReturnType<typeof readVoiceNamingWork>>;
@@ -421,14 +429,14 @@ function namingsOf(
     again,
     hiding,
     shownClipsOf,
-  }: { again?: boolean; hiding?: boolean; shownClipsOf: ShownClipsOf }
+  }: { again?: boolean; hiding?: Hiding; shownClipsOf: ShownClipsOf }
 ) {
-  const hidden = hiding ? hiddenOf(voices) : undefined;
+  const { hidden, rows } = hiding?.(voices) ?? { rows: voices };
   const namings = due.flatMap((part) => {
     const n = namingOf(
       part,
       [parts[0]?.at ?? part.at, parts.at(-1)?.until ?? part.until],
-      voices,
+      rows,
       c,
       { hidden, shownClipsOf }
     );
@@ -455,7 +463,7 @@ function namingsOf(
 /**
  * The calls due for the parts of the conversations the summaries examine (`readConversationSummaryWork`) that are worth a
  * naming read (`isWorthNaming`): one read of the voice server's voices per conversation. With `again` a part is due
- * even when a reply is stored. With `hiding` (the score's hidden run) his answered voices are shown as unnamed.
+ * even when a reply is stored. With `hiding` (the score's hidden run) the voices it names are shown as unnamed.
  */
 export async function readVoiceNamingWork(
   found: Pick<ConversationSummaryWork, "parts">,
@@ -469,7 +477,7 @@ export async function readVoiceNamingWork(
   }: {
     again?: boolean;
     chats?: SourceEvent[];
-    hiding?: boolean;
+    hiding?: Hiding;
     shownClipsForQueue?: ShownClipsForQueueOf;
     shownClipsOf: ShownClipsOf;
   },

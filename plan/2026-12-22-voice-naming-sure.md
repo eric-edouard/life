@@ -84,6 +84,34 @@ same replies in the trial only, to compare. Wording is chosen on odd days; the g
 fails, A and D land, B lands only if `sure` and `likely` are no worse than now, and the owner is shown which kinds went
 wrong. What the trial can't copy: an answered voice has left the naming queue, so it has no group, heard name or quotes.
 
+**Checked against the sound (23 Dec 2026).** His answers cover too few people for 2 and 4. The sound has recognised over 20
+other people, and gave none of the voices he answered to a wrong other person. So `--by-sound` hides who it named, with
+its likeness, asks the naming without them (briefs still
+count turns the sound named), and reads 1 and 2 against it. With `--unlisted` the hidden
+people are not offered either: a rough stand-in for strangers in 4. Condition 3 still rests on his own answers. The
+numbers stay as set. What it can't show: voices the sound recognises may be easier to name than those it doesn't.
+
+**Result against the sound (24 Dec 2026, v5, since 1 Nov).** By voice, wrong `sure` out of all `sure`:
+
+| Trial | even days | odd days | all |
+| --- | --- | --- | --- |
+| everyone offered (77 calls) | 1 of 96 | 2 of 117 | 3 of 213 |
+| without the most frequent person | 0 of 56 (10 people) | 2 of 90 (12) | 2 of 152 (15) |
+| hidden person not offered: any person at `sure` (37 calls, fewer parts a person) | 1 of 236 voices | 2 of 205 | 3 of 441 |
+
+The gate is read on even days: 1 and 2 hold there. On odd days 2 misses (2 of 90 is under 98 in 100). The most frequent
+person is picked for each column, so the halves don't add up to the total. Both halves were seen before (odd days tuned the wording, even days
+were read once for v5), so neither is fresh; the sound's labels on them are. Read by hand, one `sure` miss is the right
+person saved twice (in both trials, so one of the 3 below is not a naming error); the others can't be settled from the words and stay counted. 3 holds (his own answers).
+
+4 does not hold as written, and its stand-in is weak: the person taken off the list still shows in the messages, calls
+and other people's briefs, which a real stranger would not. Those clues push the model to say "stranger", so the 3 is
+likely an undercount. On voices he answered "a stranger" or "not relevant", 0 of 29 were a person at `sure`, too few for
+the 50 asked. Whether to take C up anyway is the owner's call; C waits for it.
+
+What else the trial leaks: briefs count days heard and "often recorded the same days" from turns the sound named, the
+hidden ones included, as the live naming does.
+
 ## What the test runs showed (22 Dec 2026)
 
 First run, odd days, A, B and D in place, 50 calls, none failed. By voice:
@@ -135,5 +163,6 @@ Glossary ("voice naming", "voice guess"), `memory.md`, `docs/architecture.md`, `
 - [x] Plan reviewed: A and B clear, C refused as drawn · N1
 - [x] Brief and confidence built · N2
 - [x] Gate read: not passed, too few people and strangers · N3
-- [ ] Once enough answers exist: gate read again on new days, C designed again, reviewed, built · N4
+- [x] Gate read again against the sound: 1 to 3 hold on even days, 4 is the owner's call
+- [ ] C designed again, reviewed, built · N4
 - [ ] Reviewed, landed, checked live · N5

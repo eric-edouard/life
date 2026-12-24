@@ -21,10 +21,10 @@ my $found;
 eval { scan($command); 1 } or exit 0;
 exit 0 unless $found;
 (my $heavy = $0) =~ s/heavy-guard\.pl$/heavy.sh/;
-my $say = "`$found` skips the queue of this shared Mac. Run it hosted (`gh workflow run portable.yml --ref <branch> "
-  . "-f group=<static|voice|application|linux|apple>`), or queue it here: `$heavy <command>`.";
-$say =~ s/(["\\])/\\$1/g;
-$say =~ s/[\x00-\x1f]/ /g;
+(my $mini = $heavy) =~ s/heavy\.sh$/mini.sh/;
+my $say = "`$found` skips the queue of this shared Mac. Run it on the build Mac (`$mini run <command>`, 2 jobs and "
+  . "a queue) or hosted (`gh workflow run portable.yml --ref <branch> -f group=<static|voice|application|linux|apple>`). "
+  . "Here only single test files, private or live checks, or what the owner asked for: `$heavy <command>`.";
 print qq({"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"$say"}}\n);
 exit 0;
 
