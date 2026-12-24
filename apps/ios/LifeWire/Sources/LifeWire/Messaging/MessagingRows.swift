@@ -57,21 +57,20 @@ extension ChatRow {
     ///   resolved person (under temporary reveal), where Show targets `.person` so unhiding actually works.
     /// - Merged person row (`ref == nil`): reads and toggles `.person(person)`.
     public func hiddenInLifeAction(
-        marks: ChatMarks, hidden: SettingsView.HiddenInLife
+        marks: ChatMarks, hidden: SettingsView.HiddenInLife?
     ) -> ChatRowHiddenAction? {
         if let ref {
-            let isChatHidden = marks.hiddenInLife || hidden.chatRefs.contains(ref.description)
-            if isChatHidden {
+            if SettingsView.HiddenInLife.isChatHidden(hidden, ref: ref, loadedMark: marks.hiddenInLife) {
                 return ChatRowHiddenAction(target: .chat(ref: ref, name: name), isHidden: true)
             }
-            if let person, person != "person:me", hidden.personRefs.contains(person) {
+            if let person, person != "person:me", hidden?.personRefs.contains(person) == true {
                 return ChatRowHiddenAction(target: .person(ref: person, name: name), isHidden: true)
             }
             return ChatRowHiddenAction(target: .chat(ref: ref, name: name), isHidden: false)
         }
         if let person, !person.isEmpty, person != "person:me" {
             return ChatRowHiddenAction(
-                target: .person(ref: person, name: name), isHidden: hidden.personRefs.contains(person))
+                target: .person(ref: person, name: name), isHidden: hidden?.personRefs.contains(person) == true)
         }
         return nil
     }

@@ -161,7 +161,7 @@ struct ChatRowCell: View {
 
     /// Aligned Hide/Show target and state for this row (read state always matches the toggled scope).
     private var hideAction: ChatRowHiddenAction? {
-        row.hiddenInLifeAction(marks: marks, hidden: settingsRead.value?.hiddenInLife ?? .init())
+        row.hiddenInLifeAction(marks: marks, hidden: settingsRead.value?.hiddenInLife)
     }
 
     private func toggleHidden(_ action: ChatRowHiddenAction) {

@@ -228,6 +228,13 @@ struct HiddenInLifeWireTests {
             chatMarkedRow.hiddenInLifeAction(marks: chatMarkedRow.marks, hidden: chatHidden)
                 == ChatRowHiddenAction(target: .chat(ref: chatRef, name: "Birch"), isHidden: true))
 
+        // A filtered list can retain the old mark after Show. Use it only until settings arrive.
+        #expect(chatMarkedRow.hiddenInLifeAction(marks: chatMarkedRow.marks, hidden: nil)?.isHidden == true)
+        #expect(chatMarkedRow.hiddenInLifeAction(marks: chatMarkedRow.marks, hidden: emptyHidden)?.isHidden == false)
+        #expect(
+            chatMarkedRow.hiddenInLifeAction(marks: chatMarkedRow.marks, hidden: personHidden)
+                == ChatRowHiddenAction(target: .person(ref: "person:birch", name: "Birch"), isHidden: true))
+
         // Single-chat row hidden ONLY by person shows "Show in Life" targeting the person (never re-hiding).
         #expect(
             singleRow.hiddenInLifeAction(marks: singleRow.marks, hidden: personHidden)
