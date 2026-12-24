@@ -166,7 +166,7 @@ Each PR is something he can use.
 1. **Timed reminders.** (landed 23 Dec, #4952) The record; set, change, stop and list in the chat; rung by code; the entry in the thread; Done and Later. Replaces "remind me" going to a to-do app.
 2. **The iPhone rings by itself**, computer off. As a notification: landed 23 Dec, #5138, still to be tried on a real iPhone. As a real alarm: landed 23 Dec, #5195, still to be tried on a real iPhone. Before the judged ones: it is what keeps the promise.
 3. **Judged wakes.** Places, people, messages, payments, speech, "already done?", on the agents' existing waits. "Tell now" is one more outcome of the half-hourly pass that already prepares the first message, not a new pass.
-   Seams checked in code, 23 Dec. Three PRs: **A** "tell now" (landed 24 Dec, #5207); **B** judged reminders (#5224) (one nullable `assignment.reminder_id`, one `settle_reminder` tool with no free text, always read-only); **C** "already done?" (#5247) (a look 10 minutes before; any failure rings on time).
+   Seams checked in code, 23 Dec. Three PRs: **A** "tell now" (landed 24 Dec, #5207); **B** judged reminders (landed 24 Dec, #5247) (one nullable `assignment.reminder_id`, one `settle_reminder` tool with no free text, always read-only); **C** "already done?" (landed 24 Dec with B, #5247) (a look 10 minutes before; any failure rings on time).
 4. **Meaning waits**, through the observer: one field on the same wait, so his agents get it too.
 5. **Android alarms**, ordinary and through silent mode: the Android thread (f280addf) owns these, once the owner resumes Android. Until then Android rings by push, so that path stays.
 
