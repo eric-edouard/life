@@ -180,6 +180,8 @@ export interface HostPlatform {
   };
   /** `life-screen`, the computer's screen on his phone; undefined where this install has none. */
   screenHelper: () => string | undefined;
+  /** `life-unlock`, one try at the lock screen for his phone; undefined where this install has none. */
+  unlockHelper: () => string | undefined;
   sectionTitle: (id: string, title: string) => string;
   /** The terminal shows what he types again (`true`) or hides it (a pasted secret). */
   setTerminalEcho: (isOn: boolean) => void;

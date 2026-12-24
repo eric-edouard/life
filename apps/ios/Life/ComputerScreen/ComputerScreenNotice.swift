@@ -48,7 +48,7 @@ struct ComputerScreenNotice: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// Nothing unlocks it from here (`UnlockState`).
+    /// Unlocking is the computer page's key, not this screen's.
     private var lockedLine: String? {
         phase == .ended(.locked) ? "Unlock it at the computer to see its screen." : nil
     }

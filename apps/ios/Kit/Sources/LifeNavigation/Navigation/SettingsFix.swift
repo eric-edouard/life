@@ -48,6 +48,8 @@ extension SettingsAlert {
     /// The one table: what its button says, and where that lands.
     public var fix: SettingsFix {
         switch self {
+        // Its card tries again itself; a row of it opens the computer's page.
+        case .leftTyped: SettingsFix("Try again", .page(.area(.computer)))
         case .oldUnlock: SettingsFix("Remove it", .computerStep("unlock"))
         case .offline, .outOfReach: SettingsFix("Try again", .reach)
         case .memoryAIStopped(.usedUp): SettingsFix("Use another AI", .page(.ai(.memory)))
@@ -66,6 +68,6 @@ extension SettingsAlert {
     /// Its window waits on the computer now, where he left it; behind the lock or not. Nil: none does.
     public func windowWaiting(in view: SettingsView?) -> FinishStage.State? {
         guard case .computerStep(let id) = fix.landing, view?.macStep(id)?.status == .waiting else { return nil }
-        return view?.hostUnlock?.isLocked == true ? .locked : .open
+        return view?.hostUnlock.map { $0.isLocked != false } == true ? .locked : .open
     }
 }

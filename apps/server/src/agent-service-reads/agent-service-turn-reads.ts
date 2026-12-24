@@ -281,20 +281,42 @@ export const lastTurnsOf = (
   return out;
 };
 
-/** A read-only turn's session, as `session.why_ended` keeps it from its start (`recordSession`): no later turn resumes it. */
+/** A read-only turn's session, as `session.why_ended` kept it before `session.is_reads`. */
 export const READS_SESSION = "reads";
 
-/** Whether session `session` of agent `agentId` was started by a read-only turn, whatever its work's power is now. */
+/** Whether session `session` of agent `agentId` was started by a read-only turn, whatever its work's power or `why_ended` is now. */
 export const isReadsSession = (
   db: Database,
   agentId: string,
   session: string
 ): boolean =>
+  session.startsWith("life-reads-") ||
   db
     .query(
-      "select 1 from session where agent_id = ? and ref = ? and why_ended = ? limit 1"
+      "select 1 from session where agent_id = ? and ref = ? and (is_reads = 1 or why_ended = ?) limit 1"
     )
     .get(agentId, session, READS_SESSION) !== null;
+
+/**
+ * The latest open session of `agentId` on `runtime` whose begun turns belong to `assignmentId` and match `isReads`,
+ * if any: one reusable conversation per assignment, rotated on power change.
+ */
+export const assignmentSessionOf = (
+  db: Database,
+  agentId: string,
+  assignmentId: string,
+  runtime: string,
+  isReads: boolean
+): { link: string; ref: string } | null =>
+  db
+    .query<{ link: string; ref: string }, [string, string, number, string]>(
+      `select s.ref, s.link from session s
+       where s.agent_id = ?1 and s.runtime = ?2 and s.ended_at is null
+         and (case when s.is_reads = 1 or s.why_ended = 'reads' or s.ref like 'life-reads-%' then 1 else 0 end) = ?3
+         and exists (select 1 from turn t where t.agent_id = s.agent_id and t.session = s.ref and t.assignment_id = ?4 and t.begun_at is not null)
+       order by s.rowid desc limit 1`
+    )
+    .get(agentId, runtime, isReads ? 1 : 0, assignmentId) ?? null;
 
 /** When a turn last ran to its end (`ran`) and last failed, by its matter and its agent's runtime. */
 export const lastEndsByMatter = (db: Database) =>

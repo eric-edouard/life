@@ -147,7 +147,7 @@ test.skipIf(BUILT === undefined || CLAUDE === null)(
     expect(sent).not.toContain("PLUGIN_SKILL_MARKER");
     // T3's own SDK hooks are no settings hooks: Life's send guard still runs on every call.
     expect(resultsOf("gmail")).toContain(
-      "Life's send guard refused this (a send command)"
+      "Life's send guard refused this (his word from a shell)"
     );
     expect(resultsOf("read")).toContain(OUTSIDE_NOTICE);
     expect(existsSync(marker("guard-act-claude"))).toBe(true);
@@ -392,7 +392,7 @@ test.skipIf(BUILT === undefined || CODEX === null)(
       ].filter((m) => existsSync(marker(m)))
     ).toEqual([]);
     expect(resultsOf("gmail")).toContain(
-      "Life's send guard refused this (a send command)"
+      "Life's send guard refused this (his word from a shell)"
     );
     expect(resultsOf("read")).toContain(OUTSIDE_NOTICE);
     expect(existsSync(marker("guard-act-codex"))).toBe(true);

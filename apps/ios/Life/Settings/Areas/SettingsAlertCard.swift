@@ -1,3 +1,4 @@
+import LifeActions
 import LifeMessaging
 import LifeNavigation
 import LifeReadState
@@ -30,6 +31,8 @@ extension SettingsAlert {
 
     private func words(lastSeen: Date?) -> Words {
         switch self {
+        case .leftTyped:
+            Words(title: UnlockTrouble.leftTyped.title, line: UnlockTrouble.leftTyped.detail)
         case .oldUnlock:
             Words(
                 title: "Your computer could open without a password",
@@ -73,6 +76,7 @@ extension SettingsAlert {
     var home: String {
         switch self {
         case .oldUnlock: "Computer setup"
+        case .leftTyped: "Computer"
         case .offline, .outOfReach: "Connection"
         case .memoryAIStopped: "Memory AI"
         case .backupStopped: "Backup"
@@ -86,6 +90,7 @@ extension SettingsAlert {
     var about: String {
         switch self {
         case .oldUnlock: "When it could open"
+        case .leftTyped: "While it is typed there"
         case .offline, .outOfReach: "When it can’t be reached"
         case .memoryAIStopped: "When Life can’t learn"
         case .accessGone: "When its access is gone"
@@ -225,7 +230,7 @@ struct SettingsAlertCard: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // Never put off: it stays until the lock screen is safe again.
-                if !isOwn && alert != .oldUnlock {
+                if !isOwn && alert != .oldUnlock && alert != .leftTyped {
                     PutAwayButton(
                         id: AID.settingsAlertAway, reminder: alert.id, title: words.title, home: alert.home)
                 }
@@ -247,9 +252,23 @@ struct SettingsAlertCard: View {
                     .buttonStyle(.pill(.quiet, size: .row, isBusy: isLeaving))
                     .accessibilityIdentifier(AID.settingsAlertWayOut)
             }
-            Button(isOpen ? "Continue" : alert.fix.button) { door.fix(alert, in: $repairs) }
-                .buttonStyle(.pill(.filled, size: .row))
-                .accessibilityIdentifier(AID.settingsAlertFix)
+            Button(isOpen ? "Continue" : alert.fix.button) {
+                if alert != .leftTyped {
+                    door.fix(alert, in: $repairs)
+                } else if case .ready = life.unlock.state(settings.value) {
+                    Task {
+                        _ = await life.unlockHostOutcome()
+                        // Something only the computer can allow or take away: the sheet shows it. The Computer page,
+                        // where the card is its own, opens it itself.
+                        if !isOwn, life.unlock.gate != nil { door.open(.computerUnlock) }
+                    }
+                } else {
+                    // Trying again needs the key, or something only the computer can allow first.
+                    door.open(.computerUnlock)
+                }
+            }
+            .buttonStyle(.pill(.filled, size: .row))
+            .accessibilityIdentifier(AID.settingsAlertFix)
         }
         .disabled(isLeaving)
     }
@@ -260,7 +279,8 @@ struct SettingsAlertCard: View {
             door.confirmNoBackup(isStopped: true) { run { await life.leaveOut(.backup) } }
         case .signedOut(let source, let name):
             door.confirmStopUsing(name) { run { await life.leaveOut(.source(source, name: name)) } }
-        case .oldUnlock, .offline, .outOfReach, .memoryAIStopped, .accessGone, .pendantFull, .stepStopped: break
+        case .leftTyped, .oldUnlock, .offline, .outOfReach, .memoryAIStopped, .accessGone, .pendantFull, .stepStopped:
+            break
         }
     }
 
@@ -278,6 +298,8 @@ struct SettingsAlertCard: View {
 /// he put off is still here.
 struct OwnAlertCard: View {
     let thing: SettingsArea
+    /// One the page draws somewhere else.
+    var except: SettingsAlert?
     @Environment(LifeStore.self) private var life
     @Environment(CaptureStore.self) private var capture
     @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
@@ -286,7 +308,7 @@ struct OwnAlertCard: View {
     var body: some View {
         let mine = SettingsNeeds.now(
             life: life, capture: capture, onboarding: onboarding, reminders: SettingsReminders()
-        ).alerts.filter { $0.thing == thing }
+        ).alerts.filter { $0.thing == thing && $0 != except }
         if let alert = mine.first(where: { !reminders.isAway($0.id, now: .now) }) ?? mine.first {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 SettingsAlertCard(alert: alert, isOwn: true).id(alert.id)

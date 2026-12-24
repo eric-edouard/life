@@ -293,15 +293,6 @@ export function ownMailAccountsNow(now = clock().getTime()): OwnMailAccount[] {
   return mailAccountsCache.accounts;
 }
 
-/** His own mail addresses across every mail source (`Descriptor.ownAccounts`), lower-cased. */
-export const ownMailAddressesNow = (): string[] => [
-  ...new Set(
-    SOURCES.flatMap((s) => s.ownAccounts?.().allOwnAddresses ?? []).map((a) =>
-      a.toLowerCase()
-    )
-  ),
-];
-
 /** The parts of a read id (`idPartsOf`, `sources/shared/normalize.ts`), by its source's rule (`Descriptor.idParts`). */
 export const idPartsOfSource = (source: string, id: string) =>
   idPartsOf(

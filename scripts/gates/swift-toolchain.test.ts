@@ -124,6 +124,7 @@ const ESCAPES: Record<string, number> = {
   "apps/ios/NotificationService/NotificationService.swift": 1,
   "apps/ios/Shared/AppGroup.swift": 1,
   "apps/ios/Watch/App/PhoneLink.swift": 2,
+  "apps/mac/Sources/UnlockRules/UnlockRun.swift": 1,
 };
 
 /** The escapes of one file with no reason: no `//` on its line, nor in the comment right above it (lines holding an
@@ -250,7 +251,13 @@ const APPLE_SOURCES = "apps/ios/Kit/Sources/";
 const APPLE_DEPENDENCIES: Record<string, string[]> = {
   BackgroundWork: [],
   CaptureTypes: ["PendantProtocol"],
-  LifeActions: ["LifeReadState", "LifeTransport", "LifeWire"],
+  LifeActions: [
+    "LifeNavigation",
+    "LifeReadState",
+    "LifeTransport",
+    "LifeWire",
+    "MacLink",
+  ],
   LifeCache: ["LifeTransport", "LifeWire"],
   LifeMessaging: [
     "BackgroundWork",

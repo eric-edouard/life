@@ -1,5 +1,6 @@
+import { isUnlockOn } from "../../core/settings";
 import { hostPlatform } from "../platform/host-platform";
-import { readIsLocked, UNLOCK_PAUSED } from "../platform/unlock-mac";
+import { readIsLocked } from "../platform/unlock-mac";
 import {
   FACE_ID_DEADLINE_MS,
   type FaceIdCaller,
@@ -9,10 +10,10 @@ import {
   type VerifiedCard,
 } from "./face-id-check";
 
-// `ask_owner_to_unlock_host` (his yes of 21 Dec 2026, "go ahead, build it"; plan/2026-12-21-your-host-and-your-data.md,
-// Part 4, PR3): an agent asks him to unlock his computer. It is an ask, not an act: one fixed Face ID card whose
-// `unlocksHost` option his phone answers only after its own Face ID-signed unlock (`LifeStore.unlockHost`). Asked through
-// `requestOwnerFaceId` with its own card; never held inline (Ask Life's inline confirm unlocks nothing).
+// `ask_owner_to_unlock_host` (his yes of 21 Dec 2026, "go ahead, build it";
+// plan/2026-12-23-unlock-options.md, section 4): an agent asks him to unlock his computer. It is an ask, not an act: one fixed Face ID card whose
+// `unlocksHost` option his phone answers only after its own unlock behind Face ID succeeded (`POST /unlock/start`, then
+// `/finish`). Asked through `requestOwnerFaceId` with its own card; never held inline (Ask Life's inline confirm unlocks nothing).
 
 export type UnlockAskResult =
   | Exclude<FaceIdResult, { status: "verified" }>
@@ -52,29 +53,37 @@ export const UNLOCK_ASK: VerifiedCard = {
 /** What `ask_owner_to_unlock_host` reads of the host: injectable for tests. */
 export interface UnlockHost {
   isMacHost?: boolean;
+  /** His switch in Settings. */
+  isOn?: () => boolean;
   /** Null: the lock screen couldn't be read. */
   readIsLocked?: () => Promise<boolean | null>;
 }
 
-/** Why no unlock can be asked now: not macOS, or paused. */
+/** Why no unlock can be asked now: not macOS, or he hasn't turned it on. */
 const unavailableWhyOf = ({
   isMacHost = hostPlatform.unlocksFromPhone,
-}: UnlockHost): string =>
-  isMacHost
-    ? UNLOCK_PAUSED
-    : "Unlock from iPhone is macOS only: this host can't be unlocked from the owner's phone.";
+  isOn = isUnlockOn,
+}: UnlockHost): string | undefined => {
+  if (!isMacHost) {
+    return "Unlock from iPhone is macOS only: this host can't be unlocked from the owner's phone.";
+  }
+  return isOn()
+    ? undefined
+    : "Unlock from iPhone is off. He turns it on in Life on his phone.";
+};
 
 /**
- * Runs `ask_owner_to_unlock_host`: no new ask while unlock is paused; with `ref`, one asked before is still waited for.
- * His verified answer reads `unlocked` or `still_locked` from the lock screen now.
+ * Runs `ask_owner_to_unlock_host`: no new ask unless it can be answered; with `ref`, one asked before is still waited
+ * for. His verified answer reads `unlocked` or `still_locked` from the lock screen now.
  */
 export async function askOwnerToUnlockHost(
   args: { ref?: string; why?: string },
   caller: FaceIdCaller,
   opts: FaceIdWaitOptions & UnlockHost = {}
 ): Promise<UnlockAskResult> {
-  if (args.ref === undefined) {
-    return { status: "unavailable", why: unavailableWhyOf(opts) };
+  const why = args.ref === undefined ? unavailableWhyOf(opts) : undefined;
+  if (why !== undefined) {
+    return { status: "unavailable", why };
   }
   const outcome = await requestOwnerFaceId(args, caller, opts, UNLOCK_ASK);
   if (outcome.status !== "verified") {

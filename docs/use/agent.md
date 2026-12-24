@@ -6,7 +6,7 @@ question; it just never hands work to anyone.
 Your agents run on this Mac, started by Life's agent service (setup's AI step turns it on). When you say "hey Life, book a
 table for Friday" near your phone (with [voice](voice.md) on), Life takes your words as if you had typed them in Ask Life:
 your phone says "Life heard you", your words show in the thread, and the answer follows there, or a line saying what
-Life couldn't do and why. Longer work goes on to an agent. Anything it would send in your name comes to you first as a
+Life couldn't do and why. Longer work goes on to an agent. Unless you told Life to send without asking, anything it would send in your name comes to you first as a
 card. If you want an extra check before agents answer personal requests, tell Life (for example, "whenever I ask
 something personal, request my Face ID first") and it will ask for Face ID on your iPhone first.
 

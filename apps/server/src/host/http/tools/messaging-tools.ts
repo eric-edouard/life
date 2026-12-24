@@ -432,7 +432,7 @@ export function messagingToolsOf(
   ];
 }
 
-const liveFold = chatFoldReader();
+export const liveFold = chatFoldReader();
 const liveList = chatListReader(liveFold);
 export const MESSAGING_TOOLS = messagingToolsOf(
   undefined,

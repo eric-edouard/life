@@ -106,7 +106,7 @@ export { storedAnswerOf } from "./stored-ask-answers";
 
 // Ask Life wakes only on the owner's words. Each ask gets a thread entry. New asks steer an opening or running turn.
 // One native session carries the conversation across asks, its runtime compacting it when it must. A missing session, or one
-// whose brief or history no longer stands (`freshenSession`), starts fresh with the current brief and the conversation as data. The send guard keeps outgoing drafts behind his tap.
+// whose brief or history no longer stands (`freshenSession`), starts fresh with the current brief and the conversation as data.
 
 /** How many asks are kept by his app's key: a retry of one replays its lines and ends as it does, never asks twice. */
 const ASKS_KEPT = 20;

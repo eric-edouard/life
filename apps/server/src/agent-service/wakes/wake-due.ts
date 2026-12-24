@@ -18,7 +18,10 @@ import {
   runSelectionOf,
   SPENDING_STOP,
 } from "../../agent-service-reads/agent-service-read";
-import { isReadsSession } from "../../agent-service-reads/agent-service-turn-reads";
+import {
+  assignmentSessionOf,
+  isReadsSession,
+} from "../../agent-service-reads/agent-service-turn-reads";
 import {
   messageRefOfEvent,
   readAssignmentPower,
@@ -63,10 +66,11 @@ import { isUnaskedReplyOf } from "../assignments/reply-assignment";
 import { sessionAgentFor } from "../assignments/session-agent";
 import { movedLinesOf } from "../moves/moved-lines";
 import { spendingGateOf } from "../owner-requests/spending-stop";
-import { PrePromptCancelled } from "../runtimes/contract";
+import { PrePromptCancelled, SessionLive } from "../runtimes/contract";
 import { blockOf, runtimeFor } from "../runtimes/runtime-for";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
+import { bindResumedSession } from "../store/agent-service-writes";
 import { unreadLinesOf } from "./agent-service-polls";
 import type { WakeCause } from "./wake-rule";
 import { assignmentWakeOf, eventsDataOf, STARTS_PER_TICK } from "./wake-rule";
@@ -194,16 +198,6 @@ async function isRefusedOnItsMatter(
  */
 async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
   const { db } = agentService;
-  const runtime = runtimeFor(agentService, a.runtime);
-  // null: the runtime can't say; the send then tells.
-  const state =
-    a.session && runtime
-      ? await runtime.state(a.session).catch(() => null)
-      : "gone";
-  if (state === "running") {
-    // A due wake on a busy T3 session waits until its active turn finishes.
-    return false;
-  }
   // Read again right before claiming: since the tick listed it, the agent may have finished, set a later wait or been
   // woken (a runtime's start can take 30 s); its session takes one turn at a time.
   const found = dueOf(db, a.id, s.id);
@@ -272,44 +266,54 @@ async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
       selectedEvents: due.selectedEvents,
     },
     dispatch: async ({ events, signal, turn }) =>
-      await dispatchWake(
-        agentService,
-        {
-          a: due.a,
-          cause: due.cause,
-          events,
-          move: due.move,
-          s: due.s,
-          said: due.cause === SPENDING_STOP ? stop?.line : undefined,
-          signal,
-          turn,
-        },
-        state
-      ),
+      await dispatchWake(agentService, {
+        a: due.a,
+        cause: due.cause,
+        events,
+        move: due.move,
+        s: due.s,
+        said: due.cause === SPENDING_STOP ? stop?.line : undefined,
+        signal,
+        turn,
+      }),
     move: due.move,
   });
   return result.kind === "started" || result.kind === "settled";
 }
 
 /**
- * The session turn `turn` resumes, or null when it starts a fresh one: a `reads` turn always does, and a full one never
- * resumes a session a `reads` turn started, even once its work is full (`isReadsSession`), nor one that may hold words he
- * deleted (`isSessionClearOfDeletions`): the fresh one is told its work from the store.
+ * The open session of assignment `s` that turn `turn` may resume, or null when it starts a fresh one: judged reminders
+ * always start fresh (`readReminderPacket`), a full turn never resumes a `reads` session and a `reads` turn never
+ * resumes a full one (power flips rotate to a fresh session), and a session holding words he deleted is never resumed.
  */
 const resumedSessionOf = (
   db: AgentService["db"],
-  { session, s }: { s: AssignmentRow; session: string | null },
-  turn: number,
-  state: "running" | "idle" | "gone" | null
-): string | null => {
+  {
+    a,
+    s,
+  }: {
+    a: Pick<AgentRow, "id" | "runtime">;
+    s: AssignmentRow;
+  },
+  turn: number
+): { link: string; ref: string } | null => {
+  if (s.reminder_id !== null) {
+    return null;
+  }
   const power = activeTurnCredentialOf(db, turn)?.power ?? "reads";
-  return session &&
-    state !== "gone" &&
-    power === "full" &&
-    canResumeWork(db, s, session, turn) &&
-    !isReadsSession(db, s.agent_id, session) &&
-    isSessionClearOfDeletions(db, s.agent_id, session)
-    ? session
+  const isReads = power === "reads";
+  const candidate = assignmentSessionOf(
+    db,
+    s.agent_id,
+    s.id,
+    a.runtime,
+    isReads
+  );
+  return candidate &&
+    canResumeWork(db, s, candidate.ref, turn) &&
+    isReadsSession(db, s.agent_id, candidate.ref) === isReads &&
+    isSessionClearOfDeletions(db, s.agent_id, candidate.ref)
+    ? candidate
     : null;
 };
 
@@ -335,8 +339,7 @@ async function dispatchWake(
     said?: string;
     signal: AbortSignal;
     turn: number;
-  },
-  state: "running" | "idle" | "gone" | null
+  }
 ) {
   if (signal.aborted) {
     throw new PrePromptCancelled("cancelled");
@@ -355,8 +358,18 @@ async function dispatchWake(
     cause === "deadline"
       ? lastSweptEnd(db, s.id, turn)
       : undefined;
-  const session = resumedSessionOf(db, { s, session: a.session }, turn, state);
-  const isFresh = session === null;
+  const candidate = resumedSessionOf(db, { a, s }, turn);
+  let resumed: { link: string; ref: string } | null = null;
+  if (candidate !== null) {
+    const candidateState = await runtime.state(candidate.ref).catch(() => null);
+    if (candidateState === "running") {
+      throw new SessionLive("session running");
+    }
+    if (candidateState !== "gone") {
+      resumed = candidate;
+    }
+  }
+  const session = resumed?.ref ?? null;
   const power = activeTurnCredentialOf(db, turn)?.power;
   const moved = [
     ...(requestedWorkSince() === undefined
@@ -364,17 +377,18 @@ async function dispatchWake(
       : []),
     ...(said ? [said] : []),
   ];
-  const record = isFresh
-    ? null
-    : await resumedRecordOf(agentService, {
-        a,
-        isOwn,
-        move,
-        power,
-        s,
-        session,
-        turn,
-      });
+  const record =
+    resumed === null
+      ? null
+      : await resumedRecordOf(agentService, {
+          a,
+          isOwn,
+          move,
+          power,
+          s,
+          session: resumed.ref,
+          turn,
+        });
   if (signal.aborted) {
     throw new PrePromptCancelled("cancelled");
   }
@@ -384,7 +398,7 @@ async function dispatchWake(
     session,
     turnId: turn,
   });
-  if (isFresh) {
+  if (resumed === null) {
     const packet = [
       s.reminder_id === null
         ? await readAgentTurnContext(
@@ -422,7 +436,11 @@ async function dispatchWake(
     ],
     unreadLinesOf(db, s)
   );
-  return { run: await runtime.send(agent, session, msg) };
+  bindResumedSession(agentService, a, turn, resumed);
+  return {
+    run: await runtime.send(agent, resumed.ref, msg),
+    session: resumed,
+  };
 }
 
 /** How long a blocked AI may hold a reminder's turn before he is told (`tellUnchecked`): a short outage passes unsaid. */

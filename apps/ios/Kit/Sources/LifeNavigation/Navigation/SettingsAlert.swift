@@ -12,6 +12,8 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
         case other(why: String?)
     }
 
+    /// His password may still be typed on the computer's lock screen: first of all, and it can't be put away.
+    case leftTyped
     /// A part of the old Unlock may let the computer open without a password: before everything else it can fix.
     case oldUnlock
     // Life doesn't work now.
@@ -31,6 +33,7 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
     /// The same thing whatever its reason is today: what "remind me later" holds on to.
     public var id: String {
         switch self {
+        case .leftTyped: "leftTyped"
         // Its fix ask's ref is `fix:broken/old-unlock` (`unsaid`).
         case .oldUnlock: "step:old-unlock"
         case .offline: "offline"
@@ -47,7 +50,7 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
     /// Its name in a list of several.
     public var name: String {
         switch self {
-        case .oldUnlock: "Unlock"
+        case .leftTyped, .oldUnlock: "Unlock"
         case .offline: "Internet"
         case .outOfReach: "Connection"
         case .memoryAIStopped: "Memory AI"
@@ -61,7 +64,7 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
     /// The same after the first of a list: a product keeps its capital.
     public var nameInside: String {
         switch self {
-        case .oldUnlock, .memoryAIStopped, .signedOut, .stepStopped: name
+        case .leftTyped, .oldUnlock, .memoryAIStopped, .signedOut, .stepStopped: name
         case .offline, .outOfReach, .accessGone, .backupStopped, .pendantFull: name.lowercased()
         }
     }
@@ -69,7 +72,7 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
     /// Which of his three things it is about.
     public var thing: SettingsArea {
         switch self {
-        case .oldUnlock, .outOfReach, .memoryAIStopped, .accessGone, .backupStopped, .stepStopped: .computer
+        case .leftTyped, .oldUnlock, .outOfReach, .memoryAIStopped, .accessGone, .backupStopped, .stepStopped: .computer
         case .offline, .signedOut: .phone
         case .pendantFull: .pendant
         }
@@ -78,13 +81,17 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
     /// Everything that needs him, most serious first. What Life hasn't said is left out, never guessed broken, and what
     /// he turned off is settled.
     /// - Parameter isPendantFull: what the phone itself hears from a pendant connected now.
+    /// - Parameter isLeftTyped: what this phone holds of its last try (`UnlockMemory`): in reach or not, it stays.
     public static func inOrder(
         isOutOfReach: Bool, isOffline: Bool = false, view: SettingsView?, integrations: IntegrationList?,
-        isPendantFull: Bool = false, now: Date
+        isPendantFull: Bool = false, isLeftTyped: Bool = false, now: Date
     ) -> [SettingsAlert] {
+        let typed: [SettingsAlert] = isLeftTyped ? [.leftTyped] : []
         // What the computer said before it went away may no longer be so.
-        guard !isOutOfReach else { return [isOffline ? .offline : .outOfReach] + (isPendantFull ? [.pendantFull] : []) }
-        var alerts: [SettingsAlert] = view?.hostUnlock?.isUnsafe == true ? [.oldUnlock] : []
+        guard !isOutOfReach else {
+            return typed + [isOffline ? .offline : .outOfReach] + (isPendantFull ? [.pendantFull] : [])
+        }
+        var alerts: [SettingsAlert] = typed + (view?.hostUnlock?.isUnsafe == true ? [.oldUnlock] : [])
         let on = (integrations?.all ?? []).filter { $0.state != .off }
         if let stop = aiStop(on, view, now) { alerts.append(.memoryAIStopped(stop)) }
         // Life already read something of it: the permission was there and went. Its own step says first that it is back.

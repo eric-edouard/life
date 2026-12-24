@@ -28,7 +28,6 @@
     "matters/running-matters-call.ts",
     "messaging/chat-changes.ts",
     "messaging/chat-marks.ts",
-    "outputs/report.ts",
     "owner-requests/face-id-check.ts",
     "owner-requests/owner-request-push.ts",
     "owner-requests/owner-state.ts",

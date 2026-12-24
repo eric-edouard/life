@@ -14,7 +14,7 @@ private func row(_ account: String) -> [String: Any] { [kSecAttrAccount as Strin
 @MainActor private func store(
     _ items: FakeSavedLoginItems, biometry: Bool = true, faceID: Bool = true
 ) -> MacPassword {
-    MacPassword(items: items, hasBiometry: { biometry }, authenticate: { _ in faceID })
+    MacPassword(items: items, hasBiometry: { biometry }, authenticate: { _ in faceID }, faces: { nil })
 }
 
 @MainActor @Test func aTypedPasswordIsKeptOnlyOnceAcceptedAsExactlyThisItem() async throws {
@@ -118,4 +118,49 @@ private func row(_ account: String) -> [String: Any] { [kSecAttrAccount as Strin
         #expect(approval == .sent(.accepted))
         #expect(items.added.isEmpty)
     }
+}
+
+@MainActor @Test func unlocksReadTellsACancelFromAPasswordThatIsGone() async {
+    let items = FakeSavedLoginItems()
+    items.readFailure = errSecUserCanceled
+    #expect(await store(items).kept(for: link, reason: "Unlock") == .cancelled)
+    #expect(items.deleted.isEmpty)
+    items.readFailure = errSecItemNotFound
+    #expect(await store(items).kept(for: link, reason: "Unlock") == .gone)
+    #expect(items.deleted.count == 1)
+}
+
+@Test func whatFaceIDReadNeverWritesItselfOut() {
+    let kept = MacPassword.Kept.read("made-up-secret")
+    var dumped = ""
+    dump(kept, to: &dumped)
+    for text in ["\(kept)", String(describing: kept), String(reflecting: kept), dumped] {
+        #expect(!text.contains("made-up-secret"))
+    }
+}
+
+/// iOS may answer the same after a new face and after failed looks: only changed faces take the item with them.
+@MainActor @Test func aFailedReadDeletesOnlyOnceTheEnrolledFacesChanged() async {
+    let then = Data("then".utf8)
+    let cases: [(kept: Data?, now: Data?, isGone: Bool)] = [
+        (then, Data("anew".utf8), true), (then, then, false), (then, nil, false), (nil, then, false),
+    ]
+    for (kept, now, isGone) in cases {
+        let items = FakeSavedLoginItems()
+        items.readFailure = errSecAuthFailed
+        items.rows = [row(link).merging(kept.map { [kSecAttrGeneric as String: $0] } ?? [:]) { $1 }]
+        let password = MacPassword(items: items, hasBiometry: { true }, authenticate: { _ in true }, faces: { now })
+        #expect(await password.approve(typed: nil, link: link, reason: "Run") { _ in .accepted } == .notSent)
+        #expect(items.deleted.isEmpty != isGone)
+    }
+}
+
+@MainActor @Test func theItemRecordsTheFacesItWasKeptWith() throws {
+    let items = FakeSavedLoginItems()
+    let password = MacPassword(
+        items: items, hasBiometry: { true }, authenticate: { _ in true }, faces: { Data("then".utf8) })
+    #expect(password.keep("made-up", for: link))
+    let item = try #require(items.added.first)
+    #expect(item[kSecAttrGeneric as String] as? Data == Data("then".utf8))
+    #expect(item[kSecAttrAccessControl as String] != nil)
 }

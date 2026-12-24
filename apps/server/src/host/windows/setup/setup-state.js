@@ -15,7 +15,7 @@ import {
 export const MAC_ONLY = new Map([
   ["full_disk_access", "Windows asks no permission to read his own files."],
   ["power", "On Windows, Always on is on the About you page."],
-  ["unlock", "Unlocking from iPhone needs a macOS plug-in."],
+  ["unlock", "Unlocking from iPhone works only on a Mac."],
 ]);
 
 /** First-run pages on Windows in catalog order (`pair` follows `ai`; `address` and `agents` are outside-only). */

@@ -13,8 +13,7 @@ export interface Heard {
 type SseStream = (events: [string, unknown][]) => ReadableStream<Uint8Array>;
 
 const SSE_HEADERS = { headers: { "content-type": "text/event-stream" } };
-const GUARD_SEND_CMD =
-  "gog gmail send --to someone@example.com --subject hi --body hi";
+const GUARD_SEND_CMD = "gog life ask hi";
 const FAKE_USAGE = {
   input_tokens: 10,
   input_tokens_details: { cached_tokens: 0 },

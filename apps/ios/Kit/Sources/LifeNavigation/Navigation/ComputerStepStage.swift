@@ -75,7 +75,7 @@ public struct ComputerStepStage: Hashable, Sendable {
     ) {
         let step = view?.macStep(id)
         let isNetwork = id.hasPrefix("network:")
-        let isLocked = view?.hostUnlock?.isLocked == true
+        let isLocked = view?.hostUnlock.map { $0.isLocked != false } == true
         let state: FinishStage.State =
             switch step?.status {
             case .done where view?.isStopped(id) != true: .done

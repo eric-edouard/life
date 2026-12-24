@@ -14,7 +14,7 @@
     },
     "apps/server/src/agent-service/runtimes/send-guard-env.ts": {
       "name": "Send guard setup",
-      "description": "Installs the send guard as the agent server's tool hook and passes it the owner's addresses."
+      "description": "Installs the send guard as the agent server's tool hook and passes it the owner's name."
     },
     "apps/server/src/agent-service/runtimes/send-guard-hook.ts": {
       "name": "Send guard hook",
@@ -22,7 +22,7 @@
     },
     "apps/server/src/agent-service/runtimes/send-guard.ts": {
       "name": "Send guard rules",
-      "description": "Decides which tool calls would send something in the owner's name and must be refused."
+      "description": "Decides which tool calls would write to Life as the owner and must be refused."
     },
     "apps/server/src/memory/matters/matter-scope.ts": {
       "name": "Matter agent limits",

@@ -152,6 +152,12 @@ const TABLE: [string, Right, Right | undefined, boolean][] = [
     { rules: [CARD] },
     true,
   ],
+  [
+    "ours twice",
+    { rules: [OURS, CARD, OURS, APPLE] },
+    { rules: [CARD, APPLE] },
+    true,
+  ],
   ["smartcard alone", { rules: [CARD] }, undefined, true],
   [
     "Apple, a manager's and ours",

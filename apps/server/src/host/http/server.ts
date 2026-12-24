@@ -55,6 +55,7 @@ import { notificationsTestRoute } from "./prove-notifications-route";
 import { signInRoutes } from "./sign-in-routes";
 import { createStatusReads } from "./status-reads";
 import { warmChatFold } from "./tools/messaging-tools";
+import { unlockRoutes } from "./unlock-routes";
 import { vaultConnectRoute } from "./vault-connect-route";
 import { vaultRoutes } from "./vault-routes";
 import { forwardToVoice } from "./voice-forward";
@@ -450,6 +451,7 @@ export function publicPortRoutes(
     .route("/", signInRoutes())
     .route("/", adminRoutes())
     .route("/", computerScreenRoutes())
+    .route("/", unlockRoutes())
     .route("/", vaultRoutes())
     .route("/", vaultConnectRoute())
     .route("/", phoneReportingRoute())

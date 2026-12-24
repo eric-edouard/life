@@ -194,7 +194,7 @@ for (const provider of ["codex", "claude"] as const) {
               CODEX_HOME: codexHome,
               [AGENT_ACTS_ENV]: join(dir, `acts-${provider}.jsonl`),
               [ROOT_SESSIONS_ENV]: join(dir, `roots-${provider}.json`),
-              [SEND_FACTS_ENV]: JSON.stringify({ ownAddresses: [] }),
+              [SEND_FACTS_ENV]: JSON.stringify({}),
             },
             files: embeddedT3FilesOf(BUILT ?? ""),
             port,

@@ -18,10 +18,7 @@ import {
   storeVersionOf,
 } from "../../agent-service-reads/agent-service-shape";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
-import {
-  HANDED_KINDS,
-  READS_SESSION,
-} from "../../agent-service-reads/agent-service-turn-reads";
+import { HANDED_KINDS } from "../../agent-service-reads/agent-service-turn-reads";
 import type { HandedRecord } from "../../agent-service-reads/handed-work-reads";
 import { handedRecordName } from "../../agent-service-reads/handed-work-reads";
 import {
@@ -46,6 +43,7 @@ import type {
   EventFilter,
   QuietLine,
 } from "../../records/registered-agent";
+import type { LatestMessages } from "../../wire/latest-messages-wire";
 import type { Runtime } from "../runtimes/contract";
 
 // The agent service's writes to its store (schema: `agent-service-reads/agent-service-schema.ts`), and its one opener: only the store writes it.
@@ -71,6 +69,10 @@ export interface AgentService {
   runningMatters?: () => Promise<{ matters: RunningMatter[] }>;
   /** His situation the main session is told of; none given: the gateway's (`callOwnerSituation`). */
   ownerSituation?: () => Promise<{ built: string; text: string }>;
+  /** His latest chat messages the main session is told of; none given: the gateway's (`callLatestMessages`). */
+  latestMessages?: (
+    known?: Readonly<Record<string, string>>
+  ) => Promise<LatestMessages>;
   /** Runtimes by instance id that answer before `instances` (a test's fakes). */
   runtimes: Record<string, Runtime>;
   sources?: ListenedSource[];
@@ -564,13 +566,14 @@ export const postReportLine = (
   );
 
 /**
- * Records the fresh session turn `turn` of `a` started (`started`): the one before it ended as `fresh`, the agent and the
- * turn pointed at it. One of a read-only turn (`isReads`) is ended as it starts (`why_ended` `'reads'`): its turn runs in
- * it, nothing resumes it after (`isReadsSession`). A write that fails is logged (its run goes on, watched) and returns false.
+ * Records the fresh session turn `turn` of `a` started (`started`): ends only the prior open session of the same
+ * assignment for worker agents (or all open sessions for standing roles like `main`), marks `is_reads` immutably,
+ * and points the agent and turn at the new session. A write that fails is logged (its run goes on, watched) and
+ * returns false.
  */
 export function recordSession(
   { db }: AgentService,
-  a: Pick<AgentRow, "id" | "runtime">,
+  a: Pick<AgentRow, "id" | "role" | "runtime">,
   turn: number,
   started: { link: string; ref: string; rulesDigest?: string },
   isReads = false
@@ -578,12 +581,29 @@ export function recordSession(
   const at = clock().toISOString();
   try {
     writing(db, () => {
+      const assignmentId =
+        a.role === null
+          ? (db
+              .query<{ assignment_id: string }, [number]>(
+                "select assignment_id from turn where id = ?"
+              )
+              .get(turn)?.assignment_id ?? null)
+          : null;
+      if (assignmentId !== null) {
+        db.run(
+          `update session set ended_at = ?, why_ended = 'fresh'
+           where agent_id = ? and ended_at is null
+             and ref in (select distinct session from turn where agent_id = ? and assignment_id = ? and session is not null)`,
+          [at, a.id, a.id, assignmentId]
+        );
+      } else {
+        db.run(
+          "update session set ended_at = ?, why_ended = 'fresh' where agent_id = ? and ended_at is null",
+          [at, a.id]
+        );
+      }
       db.run(
-        "update session set ended_at = ?, why_ended = 'fresh' where agent_id = ? and ended_at is null",
-        [at, a.id]
-      );
-      db.run(
-        "insert into session (agent_id, runtime, ref, link, started_at, rules_digest) values (?, ?, ?, ?, ?, ?)",
+        "insert into session (agent_id, runtime, ref, link, started_at, rules_digest, is_reads) values (?, ?, ?, ?, ?, ?, ?)",
         [
           a.id,
           a.runtime,
@@ -591,14 +611,9 @@ export function recordSession(
           started.link,
           at,
           started.rulesDigest ?? null,
+          isReads ? 1 : 0,
         ]
       );
-      if (isReads) {
-        db.run(
-          "update session set ended_at = ?, why_ended = ? where agent_id = ? and ref = ?",
-          [at, READS_SESSION, a.id, started.ref]
-        );
-      }
       db.run("update agent set session = ?, link = ? where id = ?", [
         started.ref,
         started.link,
@@ -613,6 +628,37 @@ export function recordSession(
       ...errorOf(error),
       ok: false,
       what: "session",
+    });
+    return false;
+  }
+}
+
+/**
+ * Binds a resumed session to the agent's active pointer and the running turn row so steering, reminders,
+ * cancellation and deletion checks target the resumed conversation.
+ */
+export function bindResumedSession(
+  { db }: AgentService,
+  a: Pick<AgentRow, "id">,
+  turn: number,
+  resumed: { link: string; ref: string }
+) {
+  try {
+    writing(db, () => {
+      db.run("update agent set session = ?, link = ? where id = ?", [
+        resumed.ref,
+        resumed.link,
+        a.id,
+      ]);
+      db.run("update turn set session = ? where id = ?", [resumed.ref, turn]);
+    });
+    return true;
+  } catch (error) {
+    log("agent-service.runtime", {
+      agent: a.id,
+      ...errorOf(error),
+      ok: false,
+      what: "session_resume",
     });
     return false;
   }

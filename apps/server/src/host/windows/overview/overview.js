@@ -121,7 +121,21 @@ let panelSeen = "";
 let topSeen = "";
 let noticeSeen = "";
 
+/** The first map opens out of the notice: the mark glides from the middle of the window to its place. */
 function draw() {
+  const opens = !notice.hidden && noticeNow() === undefined;
+  if (
+    opens &&
+    document.startViewTransition &&
+    !matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    document.startViewTransition(drawNow);
+    return;
+  }
+  drawNow();
+}
+
+function drawNow() {
   const said = noticeNow();
   const isActivity = activity.el.hidden === false;
   notice.hidden = said === undefined;

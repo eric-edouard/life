@@ -95,7 +95,7 @@ private struct WaitingMark: View {
     private var mark: Glyph.Mark {
         switch alert {
         case .offline: .offline
-        case .oldUnlock, .outOfReach, .stepStopped, .signedOut: .computer
+        case .leftTyped, .oldUnlock, .outOfReach, .stepStopped, .signedOut: .computer
         case .memoryAIStopped: .sparkle
         case .accessGone: .lock
         case .backupStopped: .archive

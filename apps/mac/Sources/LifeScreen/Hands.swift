@@ -14,22 +14,26 @@ import ScreenRules
             mouse(button == .left ? .leftMouseDragged : .rightMouseDragged, place, button)
         case .button(let button, let isDown, let place, let clicks, let modifiers):
             mouse(type(of: button, isDown: isDown), place, button, clicks: clicks, modifiers)
+            if !isDown, !modifiers.isEmpty { leaveNoModifierDown() }
         case .scrolled(let dx, let dy):
-            CGEvent(
+            let event = CGEvent(
                 scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2, wheel1: Int32(dy), wheel2: Int32(dx),
-                wheel3: 0)?.post(tap: .cghidEventTap)
+                wheel3: 0)
+            event?.flags = []
+            event?.post(tap: .cghidEventTap)
         case .typed(let text): type(text)
         case .pressed(let key, let modifiers): press(key, modifiers)
         }
     }
 
-    /// `life-screen release`: after one was killed, any button the computer still counts as down.
+    /// `life-screen release`: after one was killed, any button or modifier the computer still counts as down.
     static func letGoOfButtonsLeftDown() {
         let place = CGEvent(source: nil)?.location ?? .zero
         for button in ScreenButton.allCases
         where CGEventSource.buttonState(.combinedSessionState, button: button.cg) {
             mouse(type(of: button, isDown: false), place, button, clicks: 1)
         }
+        leaveNoModifierDown()
     }
 
     private static func type(of button: ScreenButton, isDown: Bool) -> CGEventType {
@@ -86,9 +90,32 @@ import ScreenRules
         }
         for isDown in [true, false] {
             let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: isDown)
-            // An arrow's own flags stay.
-            event?.flags.formUnion(flags(modifiers))
+            event?.flags = capsLock(of: event).union(own(code)).union(flags(modifiers))
             event?.post(tap: .cghidEventTap)
+        }
+        leaveNoModifierDown()
+    }
+
+    /// An event's flags stay down in the computer's state, under its next key, until a modifier change says otherwise;
+    /// that state also updates late, so what was down before can't be read from it. A modifier held at the computer
+    /// leaves the state too, as with every move and click of the phone; its own keyboard still types with it.
+    private static func leaveNoModifierDown() {
+        let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_Shift), keyDown: false)
+        event?.flags = capsLock(of: event)
+        event?.post(tap: .cghidEventTap)
+    }
+
+    /// All a new event keeps of the computer's state.
+    private static func capsLock(of event: CGEvent?) -> CGEventFlags {
+        event?.flags.intersection([.maskAlphaShift, .maskNonCoalesced]) ?? []
+    }
+
+    /// The flags a key has by itself, as the computer's own keyboard sends it.
+    private static func own(_ code: Int) -> CGEventFlags {
+        switch code {
+        case kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow: [.maskSecondaryFn, .maskNumericPad]
+        case kVK_Home, kVK_End, kVK_PageUp, kVK_PageDown: .maskSecondaryFn
+        default: []
         }
     }
 
