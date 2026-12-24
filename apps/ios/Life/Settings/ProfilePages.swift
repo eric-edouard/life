@@ -486,15 +486,14 @@ private struct LanguagePickerPage: View {
 
     /// Any valid BCP-47 code typed in the search field that isn't already added or listed verbatim above.
     private var customCode: (code: String, title: String, detail: String?)? {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard LanguageNames.isValidCode(trimmed) else { return nil }
-        let lower = trimmed.lowercased()
+        guard let normalized = LanguageNames.normalizedCode(query) else { return nil }
+        let lower = normalized.lowercased()
         guard !existing.contains(where: { $0.lowercased() == lower }),
             !options.contains(where: { $0.code.lowercased() == lower })
         else { return nil }
-        let names = LanguageNames.of(trimmed)
-        let detail = names.native.lowercased() == lower ? nil : trimmed
-        return (code: trimmed, title: "Add \(names.native)", detail: detail)
+        let names = LanguageNames.of(normalized)
+        let detail = names.native.lowercased() == lower ? nil : normalized
+        return (code: normalized, title: "Add \(names.native)", detail: detail)
     }
 
     var body: some View {
@@ -523,15 +522,17 @@ private enum LanguageNames {
         "uk", "ar", "he", "hi", "th", "vi", "id", "ms", "zh", "ja", "ko",
     ]
 
-    /// Accepts standard BCP-47 language tags such as `sw`, `pt-BR`, `zh-Hant`.
-    static func isValidCode(_ raw: String) -> Bool {
-        let parts = raw.split(separator: "-", omittingEmptySubsequences: false)
+    /// Accepts standard BCP-47 language tags (`sw`, `pt-BR`, `zh-Hant`) and lowercases the primary subtag.
+    static func normalizedCode(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = trimmed.split(separator: "-", omittingEmptySubsequences: false)
         guard let primary = parts.first, (2...3).contains(primary.count),
-            primary.allSatisfy({ $0.isASCII && $0.isLetter })
-        else { return false }
-        return parts.dropFirst().allSatisfy { subtag in
-            (2...8).contains(subtag.count) && subtag.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
-        }
+            primary.allSatisfy({ $0.isASCII && $0.isLetter }),
+            parts.dropFirst().allSatisfy({ subtag in
+                (2...8).contains(subtag.count) && subtag.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+            })
+        else { return nil }
+        return ([primary.lowercased()] + parts.dropFirst().map(String.init)).joined(separator: "-")
     }
 
     static func of(_ code: String) -> (native: String, localized: String?) {
