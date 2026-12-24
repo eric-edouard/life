@@ -23,6 +23,7 @@ A stack is at most two PRs. A third means the order was cut wrongly: stop and te
 5. After each landing: update the row marks, the state table, and `apps/android/AGENTS.md` with the lines builders left.
 6. Once a day: `git log <last commit read>..origin/main -- apps/ios fixtures/wire` and give each new behaviour a row and an order.
 7. After each wave: one main build, one pictures run, and one mail to the owner with what to look at.
+8. After each milestone (Foundation, Messaging, Cards/Thread, Settings, Outside/Push, Voice, Computer, Other): run an independent `intent-verifier` pass (`model-router --task intent`, Helium, fresh context) against `origin/main` and its inventory rows to verify real parity (owner, 24 December).
 
 If the same kind of finding comes back twice, add it to the traps here.
 

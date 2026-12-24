@@ -17,8 +17,8 @@ Only the coordinator edits this table.
 | --- | --- | --- | --- | --- |
 | F1 | One green main, true rows, short notes | | | done |
 | F2 | A day on a real phone | F1 | device | todo |
-| F3 | Drafts: two honest endings | #5131 | strict | todo |
-| M1 | Photos, videos, GIFs and stickers in a chat | F1 | | todo |
+| F3 | Drafts: two honest endings | #5131 | strict | done (#5346) |
+| M1 | Photos, videos, GIFs and stickers in a chat | F1 | | done (#5350) |
 | M2 | Voice notes and documents in a chat | M1 | | todo |
 | M3 | Sending in a chat: wire, composer and the door | F1 #5124 #5131 | strict | todo |
 | M3b | Sending in a chat: the queue | M3 | strict | todo |
@@ -35,7 +35,10 @@ Only the coordinator edits this table.
 | T3 | Reminders that ring by themselves | F1 #5056 | strict, device | todo |
 | T4 | One sealed page for visuals and previews | F1 #5119 | strict | todo |
 | T5 | Editing a draft by hand | F3 M3c | strict | todo |
-| T6 | Playing recordings, and voices to name | F1 | strict | todo |
+| T6a | Shared playback, quiet ranges and speed | F1 | strict | in progress |
+| T6b | Cited recordings and read-along player | T6a | strict | todo |
+| T6c | Voices to name | T6b | strict | todo |
+| T6d | Owner voice confirmation and clips sheet | T6b | strict | todo |
 | T7 | People pages, instructions, agents at work | #5043 #5045 #5093 | | todo |
 | T8 | Loose ends of links, field and offline reading | T7 M8 | | todo |
 | S2 | Settings: what its pages still lack | #5097 | | todo |
@@ -243,7 +246,12 @@ A new version from Life while editing never replaces the words being typed.
 
 ### T6. Playing recordings, and voices to name
 **Outcome:** a cited recording plays with its words; voices to name are walked one by one. Rows A083 A147 to A153 A182 C36 C59 C66.
-**Look:** `K/AudioPipeline/{Playback,PlaybackQuiet}.swift`, `Life/Pendant/OwnerVoiceConfirmControl.swift`; `voice/`. Voices moved when the Inbox left (#5013): find where they live now.
+**Cut into four PRs (32 rules on `origin/main`):**
+- **T6a:** `PlaybackStore` + `PlaybackQuiet` + `SpeechDeadline` + `POST /quiet-ranges` + `SpeedPill` (A149, A153, C59). Unblocks M2.
+- **T6b:** `ReadAlong` + `ClipAudio` + `RecordingPlayer` + `ConversationPlayer` + evidence hook (A083, A148, A182).
+- **T6c:** Voices to name: `VoicesList` + `VoicesScreen` + `CardWalk` + `namedVoices` + Undo (A147, A150–A152).
+- **T6d:** Owner voice confirmation & clips sheet: `OwnerVoiceCandidateBatcher` + `OwnerVoiceConfirmControl` + `OwnerVoiceClipsSheet` (C36, C66).
+**Look:** `K/AudioPipeline/{Playback,PlaybackQuiet}.swift`, `Life/Playback/PlaybackStore.swift`, `Life/Pendant/OwnerVoiceConfirmControl.swift`; `voice/`. Voices moved when the Inbox left (#5013): find where they live now.
 **Must hold:** one player for the app, M2 included. Naming a voice is stored in the owner's name: Undo within its time, and no answer without a tap. The quiet range is written before the sound starts.
 
 ### T7. People pages, instructions, agents at work

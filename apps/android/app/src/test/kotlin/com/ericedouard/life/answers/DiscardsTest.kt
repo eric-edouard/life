@@ -342,7 +342,7 @@ class DiscardsTest {
 
     /** Timeout (unsure) followed by a second tap failing before leaving (same tap key) must stay unsure, never a false refusal; a definitive refusal clears it. */
     @Test fun aSecondUnsentAttemptAfterTimeoutStaysUnsureUntilLifeSettlesIt() {
-        val replies = buildList<suspend () -> String> {
+        val replies = buildList<suspend ((String) -> Unit) -> String> {
             add { throw CallError.TimedOut }
             repeat(LifeActions.TRIES) { add { throw CallError.Unreachable } }
             add { throw CallError.Refused("Already handled") }
@@ -382,7 +382,7 @@ class DiscardsTest {
         assertTrue(refusals.isEmpty())
 
         // Restart: new Answers + Discards sharing persisted records.
-        val retryReplies = buildList<suspend () -> String> {
+        val retryReplies = buildList<suspend ((String) -> Unit) -> String> {
             repeat(LifeActions.TRIES) { add { throw CallError.Unreachable } }
             add { throw CallError.Refused("Already handled") }
         }
@@ -406,7 +406,7 @@ class DiscardsTest {
     /** A queued offline discard that times out during flush persists its uncertainty so a later unsent tap stays unsure. */
     @Test fun aQueuedDiscardTimeoutDuringFlushKeepsLaterUnsentRetryUnsure() {
         val records = MemoryRecords()
-        val replies = buildList<suspend () -> String> {
+        val replies = buildList<suspend ((String) -> Unit) -> String> {
             add { throw CallError.TimedOut }
             repeat(LifeActions.TRIES) { add { throw CallError.Unreachable } }
         }
