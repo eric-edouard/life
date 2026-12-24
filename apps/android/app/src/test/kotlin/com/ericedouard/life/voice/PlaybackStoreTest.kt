@@ -1,0 +1,701 @@
+package com.ericedouard.life.voice
+
+import com.ericedouard.life.Pairing
+import com.ericedouard.life.connector.LifeError
+import com.sun.net.httpserver.HttpServer
+import java.io.File
+import java.net.InetSocketAddress
+import java.util.Collections
+import java.util.UUID
+import java.util.concurrent.Executors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.OkHttpClient
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+/** Covers T6a rules 1–14: PlaybackStore, quiet-before-start, route changes, speed, completion, QuietRangesAPI, and SpeedPill. */
+class PlaybackStoreTest {
+    private class FakeClock(startMs: Long = 1_790_000_000_000L) {
+        private val lock = Any()
+        private var currentMs = startMs
+        private val sleepers = linkedMapOf<Long, Pair<Long, CompletableDeferred<Unit>>>()
+        private var nextId = 1L
+
+        val nowMs: () -> Long = { synchronized(lock) { currentMs } }
+
+        val sleepMs: suspend (Long) -> Unit = { durationMs ->
+            val deferred = CompletableDeferred<Unit>()
+            val id = synchronized(lock) {
+                if (durationMs <= 0L) null else {
+                    val key = nextId++
+                    sleepers[key] = (currentMs + durationMs) to deferred
+                    key
+                }
+            }
+            if (id != null) {
+                try {
+                    deferred.await()
+                } catch (e: CancellationException) {
+                    synchronized(lock) { sleepers.remove(id) }
+                    throw e
+                }
+            }
+        }
+
+        fun advanceBy(durationMs: Long) {
+            val ready = synchronized(lock) {
+                currentMs += durationMs
+                val due = sleepers.entries.filter { it.value.first <= currentMs }
+                due.forEach { sleepers.remove(it.key) }
+                due.map { it.value.second }
+            }
+            ready.forEach { it.complete(Unit) }
+        }
+    }
+
+    private class FakeBackend(private val events: MutableList<String>) : AudioBackend {
+        override var positionSeconds: Double = 0.0
+        override var durationSeconds: Double? = 60.0
+        override var isPlaying: Boolean = false
+        override var outputLatencySeconds: Double = 0.0
+        var lastRate: Float = 1f
+        var startReturns: Boolean = true
+        var loadReturns: Boolean = true
+        private var completion: (() -> Unit)? = null
+        private var focusLost: (() -> Unit)? = null
+
+        override fun loadBytes(bytes: ByteArray, rate: Float, onCompleted: () -> Unit): Boolean {
+            events += "load"
+            if (!loadReturns) return false
+            lastRate = rate
+            completion = onCompleted
+            return true
+        }
+
+        override fun loadFile(file: File, startSeconds: Double, lengthSeconds: Double?, rate: Float, onCompleted: () -> Unit): Boolean {
+            events += "loadFile"
+            if (!loadReturns) return false
+            lastRate = rate
+            positionSeconds = startSeconds
+            completion = onCompleted
+            return true
+        }
+
+        override fun start(): Boolean {
+            events += "start"
+            if (!startReturns) return false
+            isPlaying = true
+            return true
+        }
+
+        override fun pause() {
+            events += "pause"
+            isPlaying = false
+        }
+
+        override fun seekTo(seconds: Double) {
+            events += "seek:$seconds"
+            positionSeconds = seconds
+        }
+
+        override fun setRate(rate: Float) {
+            events += "rate:$rate"
+            lastRate = rate
+        }
+
+        override fun setFocusLost(onLost: () -> Unit) {
+            focusLost = onLost
+        }
+
+        override fun release() {
+            events += "release"
+            isPlaying = false
+            completion = null
+        }
+
+        fun completeNaturally() {
+            completion?.invoke()
+        }
+
+        fun loseFocus() {
+            focusLost?.invoke()
+        }
+    }
+
+    private class FakeRoutes(initial: List<OutputPort>) : AudioRouteMonitor {
+        var current: List<OutputPort> = initial
+        private var watcher: (() -> Unit)? = null
+
+        override fun outputs(): List<OutputPort> = current
+
+        override fun watch(onChanged: () -> Unit): () -> Unit {
+            watcher = onChanged
+            return { watcher = null }
+        }
+
+        fun switchTo(next: List<OutputPort>) {
+            current = next
+            watcher?.invoke()
+        }
+    }
+
+    private class MemorySpeeds(override var speed: Float = 1f) : SpeedPreference
+
+    private data class SavedQuiet(val id: String, val span: QuietSpan, val pairingId: String)
+
+    private val speaker = listOf(OutputPort(OutputPort.Kind.SPEAKER, name = "Speaker"))
+    private val headphones = listOf(OutputPort(OutputPort.Kind.HEADPHONES, name = "Headphones"))
+
+    @Test fun quietRangeSavedBeforeStartAndAbortsOnFailure() = runBlocking {
+        val events = mutableListOf<String>()
+        val saves = mutableListOf<SavedQuiet>()
+        val clock = FakeClock()
+        val backend = FakeBackend(events)
+        val routes = FakeRoutes(speaker)
+        var shouldFail = false
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val store = PlaybackStore(
+            backend = backend,
+            routes = routes,
+            quietWriter = { id, span, pairing ->
+                events += "quiet"
+                saves += SavedQuiet(id, span, pairing)
+                !shouldFail
+            },
+            pairingId = { "pair-1" },
+            scope = scope,
+            nowMs = clock.nowMs,
+            sleepMs = clock.sleepMs,
+        )
+        try {
+            assertTrue(store.playBytes("clip-1", byteArrayOf(1, 2, 3)))
+            val quietIdx = events.indexOf("quiet")
+            val startIdx = events.indexOf("start")
+            assertTrue("quiet must be written before start: $events", quietIdx in 0 until startIdx)
+            assertTrue(store.isHeardByPendant)
+            assertEquals("pair-1", saves.single().pairingId)
+            assertEquals(QuietSpan(clock.nowMs() - 2_000L, clock.nowMs() + 30_000L), saves.single().span)
+
+            store.stop()
+            repeat(5) { yield() }
+            events.clear()
+            shouldFail = true
+            assertFalse("save failure must abort playback", store.playBytes("clip-2", byteArrayOf(4, 5, 6)))
+            assertFalse("start must never be called when quiet save fails: $events", "start" in events)
+            assertFalse(store.isPlaying)
+            assertNull(store.playingID)
+            assertFalse(store.isHeardByPendant)
+        } finally {
+            store.close()
+            scope.cancel()
+        }
+    }
+
+    @Test fun pairingChangeDuringQuietSaveAbortsWithoutStarting() = runBlocking {
+        val events = mutableListOf<String>()
+        val clock = FakeClock()
+        val backend = FakeBackend(events)
+        val gate = CompletableDeferred<Boolean>()
+        var currentPairing: String? = "pair-old"
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val store = PlaybackStore(
+            backend = backend,
+            routes = FakeRoutes(speaker),
+            quietWriter = { _, _, _ ->
+                events += "quiet"
+                gate.await()
+            },
+            pairingId = { currentPairing },
+            scope = scope,
+            nowMs = clock.nowMs,
+            sleepMs = clock.sleepMs,
+        )
+        try {
+            val attempt = async { store.playBytes("clip-1", byteArrayOf(1)) }
+            repeat(5) { yield() }
+            currentPairing = "pair-new"
+            gate.complete(true)
+            assertFalse(attempt.await())
+            assertFalse("start must never be called after pairing changed: $events", "start" in events)
+            assertFalse(store.isPlaying)
+            assertFalse(store.isHeardByPendant)
+        } finally {
+            store.close()
+            scope.cancel()
+        }
+    }
+
+    @Test fun unpairedPlaybackPlaysWithoutArmingDeadline() = runBlocking {
+        val events = mutableListOf<String>()
+        val clock = FakeClock()
+        val backend = FakeBackend(events)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val store = PlaybackStore(
+            backend = backend,
+            routes = FakeRoutes(speaker),
+            quietWriter = { _, _, _ -> fail("must not write quiet range when unpaired"); false },
+            pairingId = { null },
+            scope = scope,
+            nowMs = clock.nowMs,
+            sleepMs = clock.sleepMs,
+        )
+        try {
+            assertTrue(store.playBytes("clip-1", byteArrayOf(1)))
+            assertTrue(store.isPlaying)
+            assertFalse(store.isHeardByPendant)
+            clock.advanceBy(60_000L)
+            repeat(5) { yield() }
+            assertTrue("unpaired playback must not stop at 28s", store.isPlaying)
+        } finally {
+            store.close()
+            scope.cancel()
+        }
+    }
+
+    @Test fun playingNewStopsPreviousAndFiresNoOnEndedForOld() = runBlocking {
+        val events = mutableListOf<String>()
+        val backend = FakeBackend(events)
+        val clock = FakeClock()
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val store = PlaybackStore(
+            backend = backend,
+            routes = FakeRoutes(headphones),
+            quietWriter = { _, _, _ -> true },
+            pairingId = { "pair-1" },
+            scope = scope,
+            nowMs = clock.nowMs,
+            sleepMs = clock.sleepMs,
+        )
+        try {
+            var oldEnded = 0
+            var newEnded = 0
+            assertTrue(store.playBytes("clip-1", byteArrayOf(1)) { oldEnded++ })
+            assertTrue(store.playBytes("clip-2", byteArrayOf(2)) { newEnded++ })
+            assertEquals("clip-2", store.playingID)
+            assertEquals(0, oldEnded)
+            backend.completeNaturally()
+            assertEquals(0, oldEnded)
+            assertEquals(1, newEnded)
+        } finally {
+            store.close()
+            scope.cancel()
+        }
+    }
+
+    @Test fun pauseHoldsPositionResumeRewritesQuietWhenOutLoudAndStopClosesQuiet() = runBlocking {
+        val events = mutableListOf<String>()
+        val saves = mutableListOf<SavedQuiet>()
+        val clock = FakeClock()
+        val backend = FakeBackend(events)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val store = PlaybackStore(
+            backend = backend,
+            routes = FakeRoutes(speaker),
+            quietWriter = { id, span, pairing ->
+                events += "quiet"
+                saves += SavedQuiet(id, span, pairing)
+                true
+            },
+            pairingId = { "pair-1" },
+            scope = scope,
+            nowMs = clock.nowMs,
+            sleepMs = clock.sleepMs,
+        )
+        try {
+            assertTrue(store.playBytes("clip-1", byteArrayOf(1)))
+            val t0 = clock.nowMs()
+            store.seek(12.5)
+            clock.advanceBy(5_000L)
+            store.pause()
+            repeat(5) { yield() }
+            assertFalse(store.isPlaying)
+            assertEquals("clip-1", store.playingID)
+            assertEquals(12.5, store.position, 0.001)
+            assertFalse(store.isHeardByPendant)
+            // Closed padded at t0 + 5s + 2s.
+            assertEquals(QuietSpan(t0 - 2_000L, t0 + 7_000L), saves.last().span)
+
+            events.clear()
+            assertTrue(store.resume())
+            val quietIdx = events.indexOf("quiet")
+            val startIdx = events.indexOf("start")
+            assertTrue("resume out loud must save quiet before start: $events", quietIdx in 0 until startIdx)
+            assertTrue(store.isPlaying)
+            assertTrue(store.isHeardByPendant)
+
+            val tResume = clock.nowMs()
+            clock.advanceBy(3_000L)
+            store.stop()
+            repeat(5) { yield() }
+            assertFalse(store.isPlaying)
+            assertNull(store.playingID)
+            assertEquals(QuietSpan(tResume - 2_000L, tResume + 5_000L), saves.last().span)
+        } finally {
+            store.close()
+            scope.cancel()
+        }
+    }
+
+    @Test fun routeChangeOpensAndClosesQuietSpan() = runBlocking {
+        val events = mutableListOf<String>()
+        val saves = mutableListOf<SavedQuiet>()
+        val clock = FakeClock()
+        val backend = FakeBackend(events)
+        val routes = FakeRoutes(headphones)
+        var failQuiet = false
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val store = PlaybackStore(
+            backend = backend,
+            routes = routes,
+            quietWriter = { id, span, pairing ->
+                events += "quiet"
+                saves += SavedQuiet(id, span, pairing)
+                !failQuiet
+            },
+            pairingId = { "pair-1" },
+            scope = scope,
+            nowMs = clock.nowMs,
+            sleepMs = clock.sleepMs,
+        )
+        try {
+            assertTrue(store.playBytes("clip-1", byteArrayOf(1)))
+            assertTrue("headphones should not write quiet range", saves.isEmpty())
+
+            // Headphones -> speaker pauses until quiet range is saved, then resumes.
+            events.clear()
+            val tSpeaker = clock.nowMs()
+            routes.switchTo(speaker)
+            repeat(5) { yield() }
+            assertTrue(store.isPlaying)
+            assertTrue(store.isHeardByPendant)
+            assertEquals(listOf("pause", "quiet", "start"), events)
+            assertEquals(QuietSpan(tSpeaker - 2_000L, tSpeaker + 30_000L), saves.last().span)
+
+            // Speaker -> headphones closes padded span.
+            clock.advanceBy(4_000L)
+            routes.switchTo(headphones)
+            repeat(5) { yield() }
+            assertFalse(store.isHeardByPendant)
+            assertEquals(QuietSpan(tSpeaker - 2_000L, tSpeaker + 6_000L), saves.last().span)
+
+            // Headphones -> speaker when save fails must stop playback.
+            failQuiet = true
+            routes.switchTo(speaker)
+            repeat(5) { yield() }
+            assertFalse(store.isPlaying)
+            assertNull(store.playingID)
+        } finally {
+            store.close()
+            scope.cancel()
+        }
+    }
+
+    @Test fun routeSwitchBackToHeadphonesDuringSaveDoesNotLeaveRefreshRunning() = runBlocking {
+        val events = mutableListOf<String>()
+        val saves = mutableListOf<SavedQuiet>()
+        val gate = CompletableDeferred<Boolean>()
+        val clock = FakeClock()
+        val backend = FakeBackend(events)
+        val routes = FakeRoutes(headphones)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val store = PlaybackStore(
+            backend = backend,
+            routes = routes,
+            quietWriter = { id, span, pairing ->
+                saves += SavedQuiet(id, span, pairing)
+                if (saves.size == 1) gate.await() else true
+            },
+            pairingId = { "pair-1" },
+            scope = scope,
+            nowMs = clock.nowMs,
+            sleepMs = clock.sleepMs,
+        )
+        try {
+            assertTrue(store.playBytes("clip-1", byteArrayOf(1)))
+            routes.switchTo(speaker)
+            repeat(5) { yield() }
+            routes.switchTo(headphones)
+            repeat(5) { yield() }
+            gate.complete(true)
+            repeat(5) { yield() }
+            assertTrue(store.isPlaying)
+            assertFalse(store.isHeardByPendant)
+            val countAfter = saves.size
+            clock.advanceBy(30_000L)
+            repeat(5) { yield() }
+            assertTrue("deadline from cancelled speaker save must not stop headphones playback", store.isPlaying)
+            assertEquals("no quiet refresh should run once back on headphones", countAfter, saves.size)
+        } finally {
+            store.close()
+            scope.cancel()
+        }
+    }
+
+    @Test fun quietRenewalExtendsEvery15SecondsKeepingOriginalStart() = runBlocking {
+        val saves = mutableListOf<SavedQuiet>()
+        val clock = FakeClock()
+        val backend = FakeBackend(mutableListOf())
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val store = PlaybackStore(
+            backend = backend,
+            routes = FakeRoutes(speaker),
+            quietWriter = { id, span, pairing ->
+                saves += SavedQuiet(id, span, pairing)
+                true
+            },
+            pairingId = { "pair-1" },
+            scope = scope,
+            nowMs = clock.nowMs,
+            sleepMs = clock.sleepMs,
+        )
+        try {
+            val t0 = clock.nowMs()
+            assertTrue(store.playBytes("clip-1", byteArrayOf(1)))
+            assertEquals(1, saves.size)
+            assertEquals(QuietSpan(t0 - 2_000L, t0 + 30_000L), saves[0].span)
+
+            clock.advanceBy(15_000L)
+            repeat(10) { yield() }
+            assertEquals(2, saves.size)
+            assertEquals(QuietSpan(t0 - 2_000L, t0 + 45_000L), saves[1].span)
+            assertNotEquals(saves[0].id, saves[1].id)
+
+            clock.advanceBy(15_000L)
+            repeat(10) { yield() }
+            assertEquals(3, saves.size)
+            assertEquals(QuietSpan(t0 - 2_000L, t0 + 60_000L), saves[2].span)
+        } finally {
+            store.close()
+            scope.cancel()
+        }
+    }
+
+    @Test fun speedHoldsAcrossPauseResumeSeekAndResetsOnStopOrNewRecording() = runBlocking {
+        val backend = FakeBackend(mutableListOf())
+        val clock = FakeClock()
+        val speeds = MemorySpeeds()
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val store = PlaybackStore(
+            backend = backend,
+            routes = FakeRoutes(headphones),
+            quietWriter = { _, _, _ -> true },
+            pairingId = { "pair-1" },
+            scope = scope,
+            speeds = speeds,
+            nowMs = clock.nowMs,
+            sleepMs = clock.sleepMs,
+        )
+        try {
+            assertTrue(store.playBytes("clip-1", byteArrayOf(1)))
+            assertEquals(1f, store.rate, 0.001f)
+            store.setRate(1.5f)
+            assertEquals(1.5f, store.rate, 0.001f)
+            assertEquals(1.5f, speeds.speed, 0.001f)
+
+            store.pause()
+            assertEquals(1.5f, store.rate, 0.001f)
+            assertTrue(store.resume())
+            assertEquals(1.5f, store.rate, 0.001f)
+            store.seek(10.0)
+            assertEquals(1.5f, store.rate, 0.001f)
+
+            // Same recording keeps current rate.
+            assertTrue(store.playBytes("clip-1", byteArrayOf(1)))
+            assertEquals(1.5f, store.rate, 0.001f)
+
+            // Different recording without applyPreferredSpeed resets to 1x; preference stays persisted.
+            assertTrue(store.playBytes("clip-2", byteArrayOf(2)))
+            assertEquals(1f, store.rate, 0.001f)
+            assertEquals(1.5f, speeds.speed, 0.001f)
+
+            // Different recording with applyPreferredSpeed picks up remembered speed.
+            assertTrue(store.playBytes("clip-3", byteArrayOf(3), applyPreferredSpeed = true))
+            assertEquals(1.5f, store.rate, 0.001f)
+
+            store.stop()
+            assertEquals(1f, store.rate, 0.001f)
+            assertEquals(1.5f, speeds.speed, 0.001f)
+        } finally {
+            store.close()
+            scope.cancel()
+        }
+    }
+
+    @Test fun seekNeverRegressesPositionAndHeardPositionSubtractsLatency() = runBlocking {
+        val backend = FakeBackend(mutableListOf())
+        backend.outputLatencySeconds = 0.25
+        val clock = FakeClock()
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val store = PlaybackStore(
+            backend = backend,
+            routes = FakeRoutes(headphones),
+            quietWriter = { _, _, _ -> true },
+            pairingId = { "pair-1" },
+            scope = scope,
+            nowMs = clock.nowMs,
+            sleepMs = clock.sleepMs,
+        )
+        try {
+            assertTrue(store.playBytes("clip-1", byteArrayOf(1)))
+            store.seek(10.0)
+            // Backend briefly reports stale pre-seek time.
+            backend.positionSeconds = 2.0
+            clock.advanceBy(33L)
+            repeat(5) { yield() }
+            assertEquals(10.0, store.position, 0.001)
+            assertEquals("heardPosition must clamp at seekStart", 10.0, store.heardPosition, 0.001)
+
+            backend.positionSeconds = 11.0
+            clock.advanceBy(33L)
+            repeat(5) { yield() }
+            assertEquals(11.0, store.position, 0.001)
+            assertEquals(10.75, store.heardPosition, 0.001)
+        } finally {
+            store.close()
+            scope.cancel()
+        }
+    }
+
+    @Test fun onEndedOnlyOnNaturalCompletionNotStopOrFocusLoss() = runBlocking {
+        val backend = FakeBackend(mutableListOf())
+        val clock = FakeClock()
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val store = PlaybackStore(
+            backend = backend,
+            routes = FakeRoutes(headphones),
+            quietWriter = { _, _, _ -> true },
+            pairingId = { "pair-1" },
+            scope = scope,
+            nowMs = clock.nowMs,
+            sleepMs = clock.sleepMs,
+        )
+        try {
+            var ended = 0
+            assertTrue(store.playBytes("clip-1", byteArrayOf(1)) { ended++ })
+            store.stop()
+            assertEquals(0, ended)
+
+            assertTrue(store.playBytes("clip-2", byteArrayOf(2)) { ended++ })
+            backend.loseFocus()
+            assertEquals(0, ended)
+            assertFalse(store.isPlaying)
+
+            assertTrue(store.playBytes("clip-3", byteArrayOf(3)) { ended++ })
+            backend.completeNaturally()
+            assertEquals(1, ended)
+            assertFalse(store.isPlaying)
+        } finally {
+            store.close()
+            scope.cancel()
+        }
+    }
+
+    @Test fun forgetOnPairingChangeDropsQuietWithoutSending() = runBlocking {
+        val saves = mutableListOf<SavedQuiet>()
+        val clock = FakeClock()
+        val backend = FakeBackend(mutableListOf())
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val store = PlaybackStore(
+            backend = backend,
+            routes = FakeRoutes(speaker),
+            quietWriter = { id, span, pairing ->
+                saves += SavedQuiet(id, span, pairing)
+                true
+            },
+            pairingId = { "pair-1" },
+            scope = scope,
+            nowMs = clock.nowMs,
+            sleepMs = clock.sleepMs,
+        )
+        try {
+            assertTrue(store.playBytes("clip-1", byteArrayOf(1)))
+            assertEquals(1, saves.size)
+            store.forget()
+            repeat(5) { yield() }
+            assertFalse(store.isPlaying)
+            assertNull(store.playingID)
+            assertFalse(store.isHeardByPendant)
+            assertEquals("forget must not send a closing span", 1, saves.size)
+        } finally {
+            store.close()
+            scope.cancel()
+        }
+    }
+
+    @Test fun quietRangesApiPostsExactSchemaAndSurfacesErrors() = runBlocking {
+        val seen = Collections.synchronizedList(mutableListOf<Triple<String, String?, String>>())
+        var status = 200
+        val threads = Executors.newCachedThreadPool()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/voice/quiet-ranges") { ex ->
+                val body = ex.requestBody.readBytes().decodeToString()
+                seen += Triple("${ex.requestMethod} ${ex.requestURI.path}", ex.requestHeaders.getFirst("authorization"), body)
+                val reply = "{}".toByteArray()
+                ex.sendResponseHeaders(status, reply.size.toLong())
+                ex.responseBody.use { it.write(reply) }
+            }
+            executor = threads
+            start()
+        }
+        try {
+            val api = QuietRangesAPI(Pairing("http://127.0.0.1:${server.address.port}/voice/", "tok_0123456789abcdef"), OkHttpClient())
+            val id = UUID.randomUUID().toString()
+            val span = QuietSpan(1_790_000_000_000L, 1_790_000_030_000L)
+            assertTrue(api.put(id, span))
+            val (req, auth, raw) = seen.single()
+            assertEquals("POST /voice/quiet-ranges", req)
+            assertEquals("Bearer tok_0123456789abcdef", auth)
+            val json = Json.parseToJsonElement(raw).jsonObject
+            assertEquals(id, json["id"]!!.jsonPrimitive.content)
+            assertEquals("2026-09-21T14:13:20Z", json["startedAt"]!!.jsonPrimitive.content)
+            assertEquals("2026-09-21T14:13:50Z", json["endedAt"]!!.jsonPrimitive.content)
+            assertEquals("playback", json["source"]!!.jsonPrimitive.content)
+
+            // Empty/inverted span sends nothing.
+            assertFalse(api.put(id, QuietSpan(100L, 100L)))
+            assertEquals(1, seen.size)
+
+            status = 401
+            try {
+                api.put(id, span)
+                fail("expected UnknownPhone")
+            } catch (_: LifeError.UnknownPhone) {
+            }
+
+            status = 502
+            try {
+                api.put(id, span)
+                fail("expected Failed")
+            } catch (_: LifeError.Failed) {
+            }
+        } finally {
+            server.stop(0)
+            threads.shutdown()
+        }
+    }
+
+    @Test fun speedPillCyclesAndFormats() {
+        assertEquals(1.5f, SpeedPill.next(1f), 0.001f)
+        assertEquals(2f, SpeedPill.next(1.5f), 0.001f)
+        assertEquals(1f, SpeedPill.next(2f), 0.001f)
+        assertEquals(1f, SpeedPill.normalized(3f), 0.001f)
+        assertEquals("1", SpeedPill.label(1f))
+        assertEquals("1.5", SpeedPill.label(1.5f))
+        assertEquals("2", SpeedPill.label(2f))
+    }
+}

@@ -33,7 +33,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -47,7 +46,6 @@ import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
-import com.ericedouard.life.voice.ClipPlayer
 import com.ericedouard.life.voice.OwnerVoiceStatus
 import com.ericedouard.life.voice.VoiceClip
 import kotlinx.coroutines.launch
@@ -310,23 +308,24 @@ internal fun VoiceRecognitionRows(app: App, view: SettingsView) {
 /** Each clip to hear, then say whether it is him. What plays ends with the page. */
 @Composable
 private fun Clips(app: App, clips: List<VoiceClip>) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val player = remember { ClipPlayer(context) }
-    DisposableEffect(player) { onDispose(player::stop) }
+    val player = app.store.playback
+    DisposableEffect(player, clips) {
+        onDispose { if (clips.any { it.id == player.playingID }) player.stop() }
+    }
     var loading by remember { mutableStateOf<String?>(null) }
     var problem by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     fun listen(clip: VoiceClip) {
         problem = null
-        if (player.playing == clip.id) return player.stop()
+        if (player.playingID == clip.id && player.isPlaying) return player.stop()
         val server = app.store.ownerVoice() ?: return
         loading = clip.id
         scope.launch {
             val why = try {
                 val sound = server.sound(clip)
                 // He tapped another meanwhile.
-                if (loading != clip.id || player.play(clip.id, sound)) null else "This phone can’t play it now."
+                if (loading != clip.id || player.playBytes(clip.id, sound)) null else "This phone can’t play it now."
             } catch (e: LifeError) {
                 e.reason
             }
@@ -337,10 +336,10 @@ private fun Clips(app: App, clips: List<VoiceClip>) {
     }
     for (clip in clips) {
         ClipRow(
-            clip, isPlaying = player.playing == clip.id, isLoading = loading == clip.id, isConfirming = app.voice.confirming == clip.id,
+            clip, isPlaying = player.playingID == clip.id && player.isPlaying, isLoading = loading == clip.id, isConfirming = app.voice.confirming == clip.id,
             listen = { listen(clip) },
         ) { isHim ->
-            if (player.playing == clip.id) player.stop()
+            if (player.playingID == clip.id) player.stop()
             if (loading == clip.id) loading = null
             app.voice.answer(clip, isHim)
         }

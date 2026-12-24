@@ -64,7 +64,12 @@ import com.ericedouard.life.thread.Reply
 import com.ericedouard.life.thread.SystemThreadNotices
 import com.ericedouard.life.thread.ToldStore
 import com.ericedouard.life.update.HostUpdates
+import com.ericedouard.life.voice.AndroidAudioRouteMonitor
+import com.ericedouard.life.voice.MediaPlayerBackend
 import com.ericedouard.life.voice.OwnerVoiceAPI
+import com.ericedouard.life.voice.PlaybackStore
+import com.ericedouard.life.voice.PrefsSpeedPreference
+import com.ericedouard.life.voice.QuietRangesAPI
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -140,6 +145,7 @@ class Store(private val context: Context) {
         reads.dropOthers()
         files.dropOthers()
         settings.forgetReminders()
+        playback.forget()
     }
 
     /** Life's connector under the pairing held now; null when not paired. */
@@ -151,6 +157,21 @@ class Store(private val context: Context) {
 
     /** What his computer knows of his voice, under the pairing held now; null when not paired with its voice server. */
     fun ownerVoice(): OwnerVoiceAPI? = pairing.pairing?.let { OwnerVoiceAPI(it, macLink.client(it.macLink)) }
+
+    /** The app's one shared audio player, keeping out-loud playback out of the Pendant's transcription (`POST /quiet-ranges`). */
+    val playback by lazy {
+        PlaybackStore(
+            backend = MediaPlayerBackend(context),
+            routes = AndroidAudioRouteMonitor(context),
+            quietWriter = { id, span, expectedPairing ->
+                val active = pairing.pairing?.takeIf { pairing.load()?.pairingId == expectedPairing } ?: return@PlaybackStore false
+                QuietRangesAPI(active, macLink.client(active.macLink)).put(id, span)
+            },
+            pairingId = { pairing.load()?.pairingId },
+            scope = scope,
+            speeds = PrefsSpeedPreference(prefs),
+        )
+    }
 
     val pushToken by lazy {
         val manager = context.getSystemService(NotificationManager::class.java)
