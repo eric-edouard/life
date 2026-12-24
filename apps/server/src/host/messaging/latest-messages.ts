@@ -10,6 +10,7 @@ import {
   isSourceHidden,
 } from "../../memory/corrections/hidden-sources";
 import { localTime } from "../../memory/time/zone-store";
+import { messageWordsOf } from "../../memory/units/read-files";
 import type { ChatMessage } from "../../wire/chat-message";
 import { voiceNoteOf } from "../../wire/chat-message";
 import type {
@@ -120,10 +121,12 @@ const messageLineOf = (
   if (m.deleted !== null) {
     return { ...base, deleted: true, text: "" };
   }
+  // Apple keeps an attachment as an invisible character in the text: no words.
+  const words = messageWordsOf(m.text);
   return {
     ...base,
-    text: m.text.trim()
-      ? clipAfterRedact(m.text)
+    text: words
+      ? clipAfterRedact(words)
       : nonTextWordOf(m, entry, fold, getFileTexts),
   };
 };

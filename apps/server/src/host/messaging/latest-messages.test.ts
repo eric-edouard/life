@@ -592,7 +592,8 @@ test("group sender named 'me' lacks fromMe; sender-deleted drops words; edited n
       {
         chat: "voices",
         messages: [
-          msg("v-ok", "", 4, {
+          // Apple's text for an attachment: U+FFFC alone.
+          msg("v-ok", "\uFFFC", 4, {
             files: [voiceFile("file:v1")],
             kind: "voice",
           }),
