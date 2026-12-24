@@ -116,9 +116,14 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     }
 
     // Give-back handler: preserves each returned send's original destination network (never merges across networks).
-    LaunchedEffect(sends, pageTarget) {
+    LaunchedEffect(sends, pageTarget, fileSubject) {
         sends.giveBack = { returned ->
-            giveBackReturnedSends(app.chats.composers, pageTarget, returned) { it }
+            giveBackReturnedSends(
+                app.chats.composers,
+                pageTarget,
+                returned,
+                hasTrayFiles = app.tray.of(fileSubject).isNotEmpty(),
+            ) { it }
             typing.load(app.chats.composers[pageTarget].text)
             slotVersion += 1
         }

@@ -138,12 +138,14 @@ fun <A> giveBackReturnedSends(
     store: ComposerStore<A>,
     pageTarget: ChatPageTarget,
     returned: List<ReturnedSend>,
+    hasTrayFiles: Boolean = false,
     file: (ThreadFile) -> A,
 ) {
     if (returned.isEmpty()) return
     val currentSlot = store[pageTarget]
+    val isComposerEmpty = currentSlot.isEmpty && !hasTrayFiles
     val currentNet = store.network(pageTarget)
-    val anchorChat: ChatRef? = if (!currentSlot.isEmpty) {
+    val anchorChat: ChatRef? = if (!isComposerEmpty) {
         pageTarget.chatRef ?: currentNet.via ?: currentNet.begunIn
     } else {
         returned.firstNotNullOfOrNull { it.chat } ?: pageTarget.chatRef ?: currentNet.sentInto
@@ -153,7 +155,7 @@ fun <A> giveBackReturnedSends(
     val byOtherChat = LinkedHashMap<ChatRef, MutableList<ReturnedSend>>()
     for (one in returned) {
         val dest = one.chat
-        if (dest == null || (anchorChat == null && currentSlot.isEmpty) || dest == anchorChat) {
+        if (dest == null || (anchorChat == null && isComposerEmpty) || dest == anchorChat) {
             forHere += one
         } else {
             byOtherChat.getOrPut(dest) { mutableListOf() } += one
@@ -161,7 +163,7 @@ fun <A> giveBackReturnedSends(
     }
 
     if (forHere.isNotEmpty()) {
-        val restoredNet = if (currentSlot.isEmpty && anchorChat != null) currentNet.copy(via = anchorChat) else currentNet
+        val restoredNet = if (isComposerEmpty && anchorChat != null) currentNet.copy(via = anchorChat) else currentNet
         store.setNetwork(pageTarget, restoredNet)
         store[pageTarget] = currentSlot.giveBack(forHere, file)
     }

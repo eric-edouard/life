@@ -166,6 +166,31 @@ class ChatFilesAndPrefetchTest {
         assertEquals(listOf(file2), after.attachments)
     }
 
+    @Test fun giveBackAcrossNetworksPreservesTrayOnlyAttachmentDestination() {
+        val store = ComposerStore<ThreadFile>()
+        val target = ChatPageTarget.Person("person:merged")
+        val tg = ChatRef("telegram", "999111")
+        // Tray-only WhatsApp attachment locks begunIn = wa while slot text is empty.
+        applyComposerInput(store, target, ComposerStore.Slot(), into = wa, hasTrayFiles = true)
+        assertEquals(wa, store.network(target).begunIn)
+        assertNull(store.network(target).via)
+
+        // A failed Telegram send returns while the WhatsApp tray attachment is still present.
+        giveBackReturnedSends(
+            store = store,
+            pageTarget = target,
+            returned = listOf(ReturnedSend(bubbles = listOf(ComposerBubble("Failed TG")), chat = tg)),
+            hasTrayFiles = true,
+        ) { it }
+
+        // The WhatsApp attachment destination is never overridden by Telegram; Telegram stays on Telegram.
+        assertEquals(wa, store.network(target).begunIn)
+        assertNull("via must not be overridden with Telegram", store.network(target).via)
+        assertTrue(store[target].isEmpty)
+        assertEquals("Failed TG", store[ChatPageTarget.Chat(tg)].text)
+        assertEquals(tg, store.network(ChatPageTarget.Chat(tg)).via)
+    }
+
     // --- Part D: Prefetch up to 6 newest chats without marking read (A237) ---
 
     @Test fun selectPrefetchRowsCapsAtSixAndSkipsUnneeded() {
