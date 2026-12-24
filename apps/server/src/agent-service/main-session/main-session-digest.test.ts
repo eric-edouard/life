@@ -4,12 +4,17 @@ import { z } from "zod";
 
 import { setSettings } from "../../core/settings";
 import type { LatestMessages } from "../../host/matters/running-matters-call";
-import type { RunningMatter } from "../../memory/needs-owner/matter-list";
+import { RunningMatter } from "../../memory/needs-owner/matter-list";
+import { openAssignment, register } from "../assignments/assignment-writes";
 import type { RunEnd } from "../runtimes/contract";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import { advance, flush, setup } from "../test-support/test-agent-service";
 import { askLife } from "./main-session";
-import { digestLineOf, mainSessionDigest } from "./main-session-digest";
+import {
+  digestLineOf,
+  digestOf,
+  mainSessionDigest,
+} from "./main-session-digest";
 
 // What the main session is told of his situation and the running matters, and when it counts as told. Made-up matters.
 
@@ -21,6 +26,34 @@ const row = (id: string, over: Partial<RunningMatter> = {}): RunningMatter => ({
   nextStep: { text: "Send the quote" },
   status: "moving",
   ...over,
+});
+
+it("distinguishes two goals in one chat and updates only the changed responsibility", () => {
+  const name = "Sam";
+  const repair = RunningMatter.parse(
+    row("repair", { name, agent: "worker1", goal: { text: "Restore service" } })
+  );
+  const permit = RunningMatter.parse(
+    row("permit", {
+      name,
+      agent: "worker2",
+      goal: { text: "Renew the permit" },
+    })
+  );
+  const first = digestOf([repair, permit]);
+  expect(first.text).toContain("Restore service");
+  expect(first.text).toContain("Renew the permit");
+  expect(first.text).toContain("worker2");
+  const changed = digestOf(
+    [repair, { ...permit, agent: "worker3" }],
+    first.holds
+  );
+  expect(changed.text).toContain("worker3");
+  expect(changed.text).not.toContain("Restore service");
+  expect(digestOf([repair, permit], first.holds).text).toBe("");
+  expect(
+    JSON.parse(digestLineOf({ ...repair, goal: { text: name } }))
+  ).not.toHaveProperty("goal");
 });
 
 let t: TestAgentService;
@@ -88,6 +121,35 @@ it("tells a fresh session every matter once, then only what changed and what lef
   expect(delta).toContain('{"noLongerRunning":["c"]}');
   expect(delta).not.toContain('"id":"a"');
   expect(await told("s1", [a, moved])).toBe("");
+});
+
+it("supplies the open assignment agent id from the store and updates only when it changes", async () => {
+  const repair = row("repair", {
+    goal: { text: "Restore service" },
+    name: "Sam",
+  });
+  const permit = row("permit", {
+    goal: { text: "Renew the permit" },
+    name: "Sam",
+  });
+  const worker1 = register(t.agentService, { brief: "W1", runtime: "claude" });
+  const worker2 = register(t.agentService, { brief: "W2", runtime: "claude" });
+  openAssignment(t.agentService, worker1, {
+    matter: repair.id,
+    openedBy: "owner",
+  });
+  const first = await told(null, [repair, permit]);
+  expect(first).toContain(`"agent":"${worker1}"`);
+  expect(first).toContain("Restore service");
+  expect(first).toContain("Renew the permit");
+  expect(await told("s1", [repair, permit])).toBe("");
+  openAssignment(t.agentService, worker2, {
+    matter: permit.id,
+    openedBy: "owner",
+  });
+  const delta = await told("s1", [repair, permit]);
+  expect(delta).toContain(`"agent":"${worker2}"`);
+  expect(delta).not.toContain("Restore service");
 });
 
 it.each([

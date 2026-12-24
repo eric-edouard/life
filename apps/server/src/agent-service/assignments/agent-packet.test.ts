@@ -490,7 +490,7 @@ describe("content as data", () => {
       ).toStrictEqual([]);
       expect(
         placementProblemsOf(woken, {
-          his: [markOf("redraft")],
+          his: [markOf("redraft"), markOf("said")],
           recorded: ["goal", "obs_m2", "notes", "event2"].map(markOf),
         })
       ).toStrictEqual([]);

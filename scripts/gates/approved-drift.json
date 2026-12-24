@@ -1787,9 +1787,9 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:025696f3f2703045"],
+    "after": ["sha256:19b5efd8513da9ba"],
     "before": ["sha256:eedde19733cc509b"],
-    "key": "prompt:prompts/main-session.v37.md",
+    "key": "prompt:prompts/main-session.v38.md",
     "ruling": "Owner approved editable voice defaults and shared delivery on 24 Dec 2026."
   },
   {
@@ -3695,9 +3695,9 @@
     "ruling": "No owner ruling on this constant. The owner, 23 Dec 2026, asked to investigate Life's CPU and memory use and its telemetry; #5217 found the sample's momentary `pcpu` overstated the watcher, so it reads `ps`'s CPU time (`m:ss.ss`) and takes what was spent since the last sample."
   },
   {
-    "after": ["sha256:f476a8c2380710fa"],
+    "after": ["sha256:e083326374c41970"],
     "before": ["sha256:a9d2940c4aec06c0"],
-    "key": "prompt:prompts/agent-service-brief.v23.md",
+    "key": "prompt:prompts/agent-service-brief.v24.md",
     "ruling": "Owner approved editable voice defaults and shared delivery on 24 Dec 2026."
   },
   {

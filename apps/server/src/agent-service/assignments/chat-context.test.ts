@@ -26,6 +26,7 @@ import { openAgentServiceStore } from "../store/agent-service-writes";
 import { blankThreadEntries } from "../store/thread-writes";
 import { seeding } from "../test-support/test-agent-service";
 import { cardOutcomeOf, chatContextLinesOf } from "./chat-context";
+import { pendingCardsOf } from "./packet-records";
 
 // What else of Life's is on an assignment's chat. Made-up people, chats and cards.
 
@@ -248,6 +249,11 @@ test("each state of a card is told apart, never a send that failed as an answer"
   expect(outcomeOf({ notSent: { ...failed, error: "offline" } })).toBe(
     "open again, his Send failed"
   );
+  const reopened = card("dec_a", 8, {
+    notSent: { ...failed, error: "offline" },
+  });
+  expect(pendingCardsOf([reopened])).toContain("open again, his Send failed");
+  expect(pendingCardsOf([reopened])).toContain("offline");
   expect(outcomeOf({ deadline: at(20) })).toContain("lapsed");
 });
 

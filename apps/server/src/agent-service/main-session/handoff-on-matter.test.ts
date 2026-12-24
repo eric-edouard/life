@@ -14,11 +14,13 @@ import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import { LEDGER, MATTER_LOG } from "../../memory/store/memory-paths";
 import { seedMatterEvents } from "../../test-data/test-matters";
+import { readAgentTurnContext } from "../assignments/agent-packet";
 import {
   openAssignment,
   register,
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
+import { resumedRecordOf } from "../assignments/packet-records";
 import { applyAgentChanges } from "../moves/agent-changes";
 import {
   recordToldWork,
@@ -37,11 +39,14 @@ import {
   flush,
   on,
   setup,
+  seeding,
 } from "../test-support/test-agent-service";
 import { routeMatterWakes } from "../wakes/arrival-route";
 import { wakeDue } from "../wakes/wake-due";
 import { assignmentWakeOf } from "../wakes/wake-rule";
-import { askLife } from "./main-session";
+import { askLife, stopMainSession } from "./main-session";
+import { assignmentRecordOf } from "./main-session-handed-work";
+import { STOPPED } from "./main-turn-end";
 import { receiveSpokenAndForwardedOwnerAsks } from "./spoken-and-told-ask-intake";
 
 // His handoff on an existing matter (`forward_owner_ask_to_agent` `matter`), under requests-only: a made-up leaking tap
@@ -214,6 +219,110 @@ test("a recap gives no authority. A later request hands the grouped goal to the 
   }
 });
 
+test.each([BIKE, undefined])(
+  "a consumed handoff and explicit wait survive losing the session without replaying the ask (matter %s)",
+  async (matter) => {
+    const { t, worker } = opened();
+    const { db } = t.agentService;
+    await asked(
+      t,
+      BIKE_ASK,
+      handOn(t, {
+        agent: worker,
+        matter,
+        said: BIKE_ASK,
+        context: "Private setup detail",
+      })
+    );
+    await tick(t);
+    const id = runningOn(t, worker);
+    const until = ahead(600 * MIN);
+    const reason = "Check Sunday availability after the shop opens";
+    const report =
+      matter !== undefined
+        ? await call(t, worker, "report_work_result", {
+            text: "One available shop.",
+          })
+        : undefined;
+    expect(report?.includes("in the conversation")).toBe(
+      matter === undefined ? undefined : true
+    );
+    await call(t, worker, "set_assignment_wake_conditions", {
+      events: [],
+      reason,
+      until,
+    });
+    await endTurn(t, worker);
+    const s = assignmentOf(db, id);
+    if (!s) throw new Error("missing assignment");
+    expect(assignmentRecordOf(t.agentService, id)).toMatchObject({
+      waits: [{ reason, until }],
+    });
+    const resume = (power: "full" | "reads") =>
+      resumedRecordOf(t.agentService, {
+        isOwn: matter === undefined,
+        s,
+        power,
+        session: "compacted",
+        turn: 999,
+      });
+    for (const packet of [
+      await resume("full"),
+      await readAgentTurnContext(
+        t.agentService,
+        s,
+        true,
+        undefined,
+        [],
+        true,
+        "full"
+      ),
+    ]) {
+      expect(packet).toContain(BIKE_ASK);
+      expect(packet).toContain(`"reported":${Boolean(matter)}`);
+      expect(packet).toContain(reason);
+      expect(packet).toContain(until);
+      expect(packet).not.toContain("Private setup detail");
+      expect(packet).not.toContain("read_forwarded_owner_ask");
+    }
+    expect(await resume("reads")).not.toContain(BIKE_ASK);
+    seeding(db).run("update thread_entry set deleted_at = ? where words = ?", [
+      ahead(0),
+      BIKE_ASK,
+    ]);
+    expect(await resume("full")).not.toContain(BIKE_ASK);
+  }
+);
+
+test("stopping a later Ask Life turn leaves an independent handoff running", async () => {
+  const { t, worker } = opened();
+  await asked(
+    t,
+    BIKE_ASK,
+    handOn(t, { agent: worker, matter: BIKE, said: BIKE_ASK })
+  );
+  await tick(t);
+  const original = runningOn(t, worker);
+  expect(original).not.toBe("");
+  const end = askLife(
+    t.agentService,
+    { key: "train", words: "Find the next train" },
+    () => undefined
+  );
+  await flush();
+  await stopMainSession(t.agentService, "train");
+  expect(await end).toMatchObject({ what: STOPPED });
+  expect(runningOn(t, worker)).toBe(original);
+  expect(
+    await call(t, worker, "report_work_result", { text: "Sunday at noon." })
+  ).toContain("in the conversation");
+  const entries = threadEntriesAskedIn(t.agentService.db, "", "9999");
+  const first = entries.find((e) => e.words === BIKE_ASK);
+  expect(
+    entries.filter((e) => e.follows === first?.id).map((e) => e.answer)
+  ).toEqual(["Sunday at noon."]);
+});
+
 test("a later inline answer leaves the first worker running and the first ask gets its result once", async () => {
   const { t, worker } = opened();
   const { db } = t.agentService;
@@ -226,7 +335,12 @@ test("a later inline answer leaves the first worker running and the first ask ge
   const original = runningOn(t, worker);
   expect(original).not.toBe("");
   expect(undeliveredWork(db)).toHaveLength(1);
-  await asked(t, "What time is the train?", async () => "", "At noon.");
+  await asked(
+    t,
+    "What time is the train?",
+    () => Promise.resolve(""),
+    "At noon."
+  );
   expect(runningOn(t, worker)).toBe(original);
   expect(undeliveredWork(db)).toHaveLength(1);
   const report = () =>
