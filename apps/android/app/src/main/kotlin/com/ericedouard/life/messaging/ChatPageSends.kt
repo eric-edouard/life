@@ -222,7 +222,7 @@ internal fun ChatPageSends(
                                     isBusy = isBusy,
                                     isLifeOutOfReach = isLifeOutOfReach,
                                     appName = appName,
-                                    openUrl = appLink?.url,
+                                    openUrl = appLink?.openableUrl,
                                     movedBy = sends.movedBy,
                                     onStop = {
                                         if (draft.revision?.state == RequestForOwner.Revision.State.REDOING) {

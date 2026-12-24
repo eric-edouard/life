@@ -511,12 +511,13 @@ internal fun CouldntShow(icon: Int, words: String, ink: Color, open: ChatOpen?) 
 
 @Composable
 private fun OpenInAppLink(open: ChatOpen, colour: Color) {
+    val safeUrl = open.openableUrl ?: return
     val openLink = LocalOpenLink.current
     BasicText(
         open.label,
         Modifier
             .clip(RoundedCornerShape(Brand.control))
-            .clickable(role = Role.Button) { openLink(open.url) }
+            .clickable(role = Role.Button) { openLink(safeUrl) }
             .padding(horizontal = 6.dp, vertical = 2.dp),
         style = small(colour).copy(fontWeight = FontWeight.SemiBold),
     )

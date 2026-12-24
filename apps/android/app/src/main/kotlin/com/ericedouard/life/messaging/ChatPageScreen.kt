@@ -317,8 +317,8 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                                         name = file.name?.ifBlank { null } ?: wordOf(file.kind),
                                         mime = file.mime,
                                         preview = preview,
-                                        openLabel = appLink?.label,
-                                        openUrl = appLink?.url,
+                                        openLabel = appLink?.label?.takeIf { appLink.openableUrl != null },
+                                        openUrl = appLink?.openableUrl,
                                     ),
                                 )
                             },

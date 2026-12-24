@@ -9,6 +9,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import com.ericedouard.life.ReadCache
 import com.ericedouard.life.answers.ChatAnswerEnd
+import com.ericedouard.life.answers.DraftDelivery
+import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.connector.ChatFileForm
 import com.ericedouard.life.connector.ChatList
 import com.ericedouard.life.connector.ChatMessage
@@ -101,6 +103,7 @@ class Chats(
     cache: ReadCache? = null,
     private val sendDoor: ChatSendDoor = NoSendDoor,
     unsureUnsendsFile: File? = null,
+    unsureForwardsFile: File? = null,
     private val keptByPerson: () -> Boolean,
 ) {
     /** Only these networks; null: all. Kept until he changes it, or the app closes. */
@@ -126,8 +129,11 @@ class Chats(
 
     /** Messages whose unsend returned `unsure`: persisted per pairing so restart never re-offers them. */
     private val unsureUnsendsStore = UnsureUnsendsStore(unsureUnsendsFile)
+    /** Forward `(messageId, targetChat)` keys that returned `MayHaveGone`: persisted per pairing so reopening never re-offers Send. */
+    private val unsureForwardsStore = UnsureUnsendsStore(unsureForwardsFile)
     private var unsurePairingId: String? = null
     val unsureUnsends = mutableStateMapOf<String, String>()
+    val unsureForwards = mutableStateMapOf<String, String>()
     /** Message ids with an unsend confirmation currently in flight (blocks concurrent double confirmation). */
     private val inFlightUnsends = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
@@ -135,12 +141,22 @@ class Chats(
         if (pairingId == unsurePairingId) return
         unsurePairingId = pairingId
         unsureUnsends.clear()
-        if (pairingId != null) unsureUnsends.putAll(unsureUnsendsStore.load(pairingId))
+        unsureForwards.clear()
+        if (pairingId != null) {
+            unsureUnsends.putAll(unsureUnsendsStore.load(pairingId))
+            unsureForwards.putAll(unsureForwardsStore.load(pairingId))
+        }
     }
 
-    /** Restores persisted uncertain unsends for the current pairing (called lazily and at startup). */
+    /** Restores persisted uncertain unsends and forwards for the current pairing (called lazily and at startup). */
     fun hydrateUnsureUnsends() {
         syncUnsurePairing(api()?.pairingId)
+    }
+
+    /** Persisted `MayHaveGone` reason for forwarding `messageId` into `into`; null if none. */
+    fun unsureForwardReason(messageId: String, into: ChatRef): String? {
+        syncUnsurePairing(api()?.pairingId)
+        return unsureForwards[forwardKey(messageId, into)]
     }
 
     init {
@@ -244,6 +260,9 @@ class Chats(
     /** Forwards `message` into `into` using the exact digest of its text and full file bytes, seen up to `seen`. */
     suspend fun forward(message: ChatMessage, into: ChatRef, seen: List<ChatMessage>): ChatAnswerEnd {
         val startApi = api() ?: return ChatAnswerEnd.OutOfReach
+        syncUnsurePairing(startApi.pairingId)
+        val key = forwardKey(message.id, into)
+        unsureForwards[key]?.let { reason -> return ChatAnswerEnd.NotAsked(reason) }
         val canGo: () -> Boolean = {
             MessagingReach.canSend(
                 isLifeOutOfReach = isOutOfReach(),
@@ -265,7 +284,13 @@ class Chats(
         }
         if (api()?.pairingId != startApi.pairingId) return ChatAnswerEnd.OutOfReach
         val card = buildForwardCard(message, into, seen, bytes)
-        return sendDoor.askAndSend(card = card, isReachable = canGo)
+        val end = sendDoor.askAndSend(card = card, isReachable = canGo)
+        if (api()?.pairingId == startApi.pairingId && end is ChatAnswerEnd.Answered && DraftDelivery.of(end.state) == DraftDelivery.MayHaveGone) {
+            val reason = "May have gone. Check ${NetworkName.of(into.source)}."
+            unsureForwards[key] = reason
+            unsureForwardsStore.save(startApi.pairingId, unsureForwards.toMap())
+        }
+        return end
     }
 
     fun page(target: ChatTarget): ChatPageModel {
@@ -578,8 +603,10 @@ class Chats(
         refused.clear()
         receiptsGone.clear()
         unsureUnsends.clear()
+        unsureForwards.clear()
         inFlightUnsends.clear()
         unsureUnsendsStore.clear()
+        unsureForwardsStore.clear()
         unsurePairingId = null
         sources = null
         pickedByPerson = null
@@ -594,6 +621,9 @@ class Chats(
         private const val PAGES_KEPT = 8
     }
 }
+
+/** Key identifying one forwarded message into one target chat (A230). */
+internal fun forwardKey(messageId: String, targetChat: ChatRef): String = "$messageId|${targetChat.description}"
 
 private object NoSendDoor : ChatSendDoor {
     override suspend fun askAndSend(
