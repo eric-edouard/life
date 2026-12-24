@@ -98,7 +98,7 @@ struct RootView: View {
                 OnboardingFlowView()
                     .transition(.opacity)
             } else {
-                TabView(selection: Bindable(door).selectedTab) {
+                TabView(selection: tabSelection) {
                     // Life's own L and bubble (`Glyph.bubble`), never a house. The L is one filled shape, quieter in the
                     // bar's secondary tint when not chosen; the bubble is outlined until chosen, so the choice never
                     // rests on the lens alone.
@@ -373,6 +373,18 @@ struct RootView: View {
         .tint(Palette.fg)
     }
 
+    /// Routes system `TabView` taps (e.g. Duo vertical rail) through the same root-reselect behavior as `CompactTabs`.
+    private var tabSelection: Binding<AppTab> {
+        Binding(
+            get: { door.selectedTab },
+            set: { tab in
+                if door.selectOrReselect(tab) == .scrollToLatest {
+                    thread.scrollToLatestIfNeeded()
+                }
+            }
+        )
+    }
+
     /// The Life tab: the thread at the root of its `NavigationStack`, Asks, Matters, Profiles and files pushed on it.
     private var lifeTab: some View {
         lifeEnvironment(lifeStack)
@@ -381,8 +393,6 @@ struct RootView: View {
     private var lifeStack: some View {
         PageRouter(path: Bindable(door).lifePath) {
             ZStack(alignment: .bottom) {
-                Palette.bg.ignoresSafeArea()
-                OnboardingAmbientGlow()
                 ThreadView(thread: thread, isInterviewShown: $isInterviewShown)
                     .id(parties.generation.current)
                     .toastsUnderHeader()
@@ -390,15 +400,20 @@ struct RootView: View {
                     .environment(\.isInThread, true)
                 scrollToBottomButton
             }
+            .background {
+                Palette.bg.ignoresSafeArea()
+                OnboardingAmbientGlow()
+            }
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) { topControls }
             .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(isPhraseShown ? .hidden : .visible, for: .navigationBar)
+            .modifier(PhoneControls(scope: Self.lifeScope))
             .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                 // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
                 OverlayPage(door: door, page: page)
                     .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page.what) }
             }
-            .toolbar(hasControlsInSystemBar ? .visible : .hidden, for: .navigationBar)
-            .modifier(PhoneControls(scope: Self.lifeScope, isRailOnly: true))
         }
     }
 
@@ -430,13 +445,9 @@ struct RootView: View {
 
     @ViewBuilder private var topControls: some View {
         if !isPhraseShown {
-            if hasControlsInSystemBar {
-                SetupLineView()
-                    .padding(.horizontal, Metrics.Spacing.l)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                buttons
-            }
+            SetupLineView()
+                .padding(.horizontal, Metrics.Spacing.l)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -542,7 +553,7 @@ struct RootView: View {
             if isShown {
                 Button {
                     Haptics.play(.selection)
-                    thread.scroll.go(.bottom)
+                    thread.scrollToLatestIfNeeded()
                 } label: {
                     Glyph(.arrowDown, size: 18)
                         .foregroundStyle(Palette.fg)
@@ -1068,34 +1079,7 @@ struct RootView: View {
     /// Hidden where Life's compact tabs stand in for it (read on each tab's content, not on the tab view).
     private var systemTabBar: Visibility { isTabBarAtBottom ? .hidden : .automatic }
 
-    /// The system's vertical bar on the side (the Duo open on its side, or folded and held sideways) holds the controls.
-    private var hasControlsInSystemBar: Bool { sideBar != nil }
-
     private static let lifeScope = "life"
-
-    /// The thread's top bar where no vertical bar holds them (`PhoneControls`): Settings at the left and the Pendant at
-    /// the right, as on every tab, each its own glass circle (with no pendant, one: Settings). The component gallery lives in Settings → Computer → Connection and setup → Developer, never here.
-    /// Never in a `GlassEffectContainer`: the system finds no zoom source in one, and the page grows from the screen's middle.
-    private var buttons: some View {
-        HStack(spacing: Metrics.Spacing.m) {
-            SettingsButton(scope: Self.lifeScope)
-                .buttonStyle(FloatingDisc())
-                .pageZoomSource(SettingsButton.zoomID(Self.lifeScope))
-            SetupLineView()
-            Spacer(minLength: 0)
-            if !hasOnlyPhone {
-                PendantButton(scope: Self.lifeScope)
-                    .buttonStyle(FloatingDisc())
-                    .pageZoomSource(PendantButton.zoomID(Self.lifeScope))
-            }
-        }
-        .padding(.horizontal, Metrics.Spacing.l)
-        // None above: the discs stand where the system's bar puts them on the other tabs.
-        .padding(.bottom, Metrics.Spacing.xs)
-    }
-
-    /// He has no pendant: Settings alone, never a Pendant screen with nothing on it.
-    private var hasOnlyPhone: Bool { onboarding.hasOnlyPhone(hasKnownPendant: capture.hasKnownPendant) }
 
     private func observeHardwareKeyboard() async {
         isFocusedWithoutKeyboard = false
@@ -1242,16 +1226,6 @@ private struct OpeningNote: ViewModifier {
     let screen: PhoneChange.Value
 
     func body(content: Content) -> some View { content.onAppear { thread?.note(.opened, screen) } }
-}
-
-/// A floating top button's round 44 pt glass, on its label so the whole circle takes the tap: the Pendant's mark is a
-/// hollow ring, which takes no tap in its middle.
-private struct FloatingDisc: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget).contentShape(.circle)
-            .glassEffect(.bar.interactive(), in: .circle)
-    }
 }
 
 /// What Messaging's loops follow: whether the app is in front, and its tab.

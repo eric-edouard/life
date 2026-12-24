@@ -499,9 +499,8 @@ const checks: Record<string, () => void> = {
   "messaging-tab": () => {
     // Two tabs once paired: Life's thread with its field and pendant, and Messaging's own stack.
     const rootView = app("Root/RootView");
-    expect(rootView).toContain(
-      "TabView(selection: Bindable(door).selectedTab)"
-    );
+    expect(rootView).toContain("TabView(selection: tabSelection)");
+    expect(rootView).toContain("door.selectOrReselect(tab)");
     expect(rootView).not.toContain("tabBarMinimizeBehavior");
     expect(rootView).toMatch(TABS_ONCE_SET_UP);
     expect(app("Messaging/MessagingTab")).toContain(

@@ -263,6 +263,14 @@ extension OutsideThread: TabbedPage {
         animate(animated) { pages.closeOverlays() }
     }
 
+    /// Selects `tab`, pops its pushed pages if already selected, or reports `.scrollToLatest` at Life's root.
+    @discardableResult
+    func selectOrReselect(_ tab: AppTab, animated: Bool = true) -> TabReselectAction {
+        var action: TabReselectAction = .none
+        animate(animated) { action = pages.selectOrReselect(tab) }
+        return action
+    }
+
     /// Back to `tab`: closes every modal and `tab`'s pages, then selects it.
     func closeAll(in tab: AppTab, animated: Bool = true) {
         animate(animated) { pages.closeAll(in: tab) }
