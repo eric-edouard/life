@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { appendJsonl } from "../../core/jsonl";
 import * as logs from "../../core/log";
 import { isObject, setSettings, settings } from "../../core/settings";
+import { stamp } from "../../models/llm";
 import { Correction } from "../../records/correction";
 import type { MatterSeed } from "../../test-data/test-matters";
 import {
@@ -140,22 +141,32 @@ describe("runMatterArrival (appointment shell)", () => {
     const seenPath = join(dir, "matter-seen.json");
     const before = settings().appointmentsCalendar;
     let asked = 0;
-    const step = {
+    const step: runs.Step = {
       ask: () => {
         asked += 1;
         return Promise.resolve({ agreed: false });
       },
-      attempt: (work: () => Promise<unknown>) => work().catch(() => undefined),
+      attempt: (work) => work().catch(() => undefined),
       dir,
-      end: (done: unknown) => done,
+      end: (counts) => ({
+        calls: 0,
+        failed: 0,
+        model: "codex/test",
+        ms: 0,
+        run: "r1",
+        ...counts,
+      }),
+      error: () => undefined,
       keeps: () => false,
       llm: { engine: "codex", model: "test" },
-      madeBy: () => ({}),
+      madeBy: (prompt) =>
+        stamp({ engine: "codex", model: "test" }, prompt, "r1"),
+      now: GATHERED,
       run: "r1",
+      stats: { calls: 0, failed: 0 },
+      today: "2026-12-02",
     };
-    const begin = spyOn(runs, "begin").mockResolvedValue(
-      step as unknown as Awaited<ReturnType<typeof runs.begin>>
-    );
+    const begin = spyOn(runs, "begin").mockResolvedValue(step);
     const run = (at: Date) =>
       runMatterArrival(
         { at, built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
@@ -165,7 +176,7 @@ describe("runMatterArrival (appointment shell)", () => {
           mayStart: anytime,
           now: new Date("2026-12-02T10:20:00.000Z"),
           observerAsk: () => Promise.resolve({ actions: [] }),
-          online: async () => true,
+          online: anytime,
           seenPath,
           where: join(dir, "replies"),
         }
