@@ -257,7 +257,7 @@ export function withGuessesShown<
       : voiceGuessesNow(people, where);
   return lines.map((l) => ({
     ...l,
-    speaker: l.noOne ? l.speaker : shownSpeaker(l, guesses, people),
+    speaker: l.noOne === true ? l.speaker : shownSpeaker(l, guesses, people),
   }));
 }
 

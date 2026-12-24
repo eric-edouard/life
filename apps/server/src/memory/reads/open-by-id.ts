@@ -137,7 +137,9 @@ const heardAs = ({
   speaker,
 }: Extract<Hit, { kind: "observation" }>["observation"]) => {
   const name =
-    ref && speaker?.startsWith("unknown:")
+    typeof ref === "string" &&
+    ref !== "" &&
+    speaker?.startsWith("unknown:") === true
       ? readIndex((db) => lifeNamesOfTurns(db, [ref]).get(ref)?.[0])
       : undefined;
   return name ? ` heard as ${lifeNameWords(name)}` : "";
