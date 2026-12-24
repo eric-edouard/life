@@ -132,7 +132,10 @@ public struct OwnerRequestNotification: Sendable, Equatable {
                     ? signInCategory
                     : mainButton(requestForOwner)?.id == send ? sendCategory : Self.category
         let thread = requestForOwner.matter?.id ?? "life-requests-for-owner"
-        if let draft = requestForOwner.draft, case let words = DraftReadyNotification.words(of: draft), !words.isEmpty {
+        if let draft = requestForOwner.draft,
+            (requestForOwner.reviewFiles ?? []).isEmpty,
+            case let words = DraftReadyNotification.words(of: draft), !words.isEmpty
+        {
             return Self(
                 title: DraftReadyNotification.title(to: draft.to),
                 subtitle: draft.channel.map(NetworkName.name) ?? "",

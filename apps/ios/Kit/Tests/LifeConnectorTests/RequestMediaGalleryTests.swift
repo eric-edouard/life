@@ -200,4 +200,9 @@ private func makeLifeLink(_ ref: String, kind: String = "file") throws -> Reques
     // Live failed load of card-wide front blocks opt_b too, while Drop stays available.
     #expect(card.unavailableProofReason(forOption: "opt_b", failedFileIDs: ["file_\(sha1)"]) != nil)
     #expect(card.unavailableProofReason(forOption: "drop", failedFileIDs: ["file_\(sha1)"]) == nil)
+    // Multi-select donePicks helper fails closed if any picked option has unavailable/failed proof.
+    #expect(card.unavailableProofReason(forOptions: ["opt_b", "opt_a"]) != nil)
+    #expect(card.unavailableProofReason(forOptions: ["opt_b"]) == nil)
+    #expect(card.unavailableProofReason(forOptions: ["opt_b"], failedFileIDs: ["file_\(sha1)"]) != nil)
+    #expect(card.unavailableProofReason(forOptions: ["drop"], failedFileIDs: ["file_\(sha1)"]) == nil)
 }

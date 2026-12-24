@@ -29,6 +29,7 @@ import com.ericedouard.life.answers.mayHaveGone
 import com.ericedouard.life.answers.optionsInOrder
 import com.ericedouard.life.answers.overflowMenuOptions
 import com.ericedouard.life.answers.picked
+import com.ericedouard.life.answers.requiresProofReview
 import com.ericedouard.life.answers.sendOutcome
 import com.ericedouard.life.answers.showsInMainRow
 import com.ericedouard.life.blocks.LifeBlock
@@ -67,7 +68,8 @@ fun cardLoadPhase(
 fun RequestForOwner.multiSelectRows(isOutOfReach: Boolean): List<Option> =
     if (!multiSelect) emptyList() else optionsInOrder.filter { option ->
         !option.plainNo && option.takes == null && !option.signsIn && !option.unlocksHost &&
-            !option.showsComputer && !option.adds && !(isOutOfReach && SendTap.isOutwardAction(option, this))
+            !option.showsComputer && !option.adds && !requiresProofReview(option) &&
+            !(isOutOfReach && SendTap.isOutwardAction(option, this))
     }
 
 /** Initial ticked ids on a multi-select card: `recommended` only when it is a tickable row. */
@@ -151,6 +153,7 @@ fun ThreadPage?.cardToAnswer(ref: String): RequestForOwner? = this?.card(ref)?.t
 private fun RequestForOwner.isOneTapHere(option: Option): Boolean =
     (option.takes == null || option.takes == Option.Takes.PERSON_OR_NAME) &&
         !option.signsIn && !option.unlocksHost && !option.showsComputer && !option.adds &&
+        !requiresProofReview(option) &&
         !createsOrganizationBySheet(option) && (!multiSelect || option.plainNo) && (!option.outgoing || canSend(DRAWN_DRAFT_FIELDS))
 
 val RequestForOwner.oneTapOptions: List<Option> get() = optionsInOrder.filter(::isOneTapHere)

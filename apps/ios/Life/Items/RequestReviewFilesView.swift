@@ -133,10 +133,20 @@ struct RequestReviewFilesView: View {
     }
 
     @ViewBuilder private func reviewMetaLine(item: RequestMediaItem) -> some View {
+        let optionText: String? = item.optionId.flatMap { id -> String? in
+            let label = (optionLabels[id] ?? id).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !label.isEmpty else { return nil }
+            if let itemLabel = item.label?.trimmingCharacters(in: .whitespacesAndNewlines),
+                itemLabel.caseInsensitiveCompare(label) == .orderedSame
+            {
+                return nil
+            }
+            return "“\(label)”"
+        }
         let parts = [
             item.isChanged ? "Updated" : nil,
             item.label,
-            item.optionId.map { "For \(optionLabels[$0] ?? $0)" },
+            optionText,
             !item.isAvailable ? "Unavailable" : nil,
         ].compactMap { value -> String? in
             guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {

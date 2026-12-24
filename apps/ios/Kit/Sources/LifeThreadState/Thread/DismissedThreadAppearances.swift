@@ -45,9 +45,10 @@ public struct DismissedThreadAppearances: Codable, Equatable, Sendable {
     }
 
     /// Deterministic SHA-256 digest of the actionable version and decision evidence of an open request.
-    /// Includes `cardVersion`, title/question/options, `context`, `said`, `since`, `needs`, `payCode`, `plan`,
-    /// `deadline`, `onSilence`, revision/edit markers and nested `confirm` versions.
-    /// Excludes wall clock, time zones, `at`, `pushId`, `ridesOn`, `edits`, `recommended`, `draft.recent`,
+    /// Includes `cardVersion`, title/question/options, `context`, `said`, `since`, `needs` (including place details),
+    /// `activeVisual`, `bankApp`/`doneSeenBy`/`doneSeen`, `payCode`, context pictures/review files/draft files,
+    /// `computerHandoff`/`desktopSurface`, `plan`, `deadline`, `onSilence`, revision/edit markers and nested `confirm`
+    /// versions. Excludes wall clock, time zones, `at`, `pushId`, `ridesOn`, `edits`, `recommended`, `draft.recent`,
     /// translations, icons and other incidental refresh metadata.
     public static func signature(for ask: RequestThreadItem) -> String? {
         guard let card = ask.requestForOwner else { return nil }
@@ -114,6 +115,19 @@ public struct DismissedThreadAppearances: Codable, Equatable, Sendable {
             feed("opt[\(i)].role", option.role?.rawValue)
             feed("opt[\(i)].takes", option.takes?.rawValue)
             feed("opt[\(i)].plainNo", option.plainNo.map { $0 ? "1" : "0" })
+            feed("opt[\(i)].showsComputer", option.showsComputer.map { $0 ? "1" : "0" })
+        }
+
+        if let visual = card.activeVisual {
+            feed("visual.title", visual.title)
+            feed("visual.fallback", visual.fallback)
+            feed("visual.html", visual.html)
+            feed("visual.refs.count", String(visual.refs.count))
+            for (i, ref) in visual.refs.enumerated() {
+                feed("visual.ref[\(i)]", ref)
+            }
+        } else {
+            feed("visual", nil)
         }
 
         let needs = card.needs ?? []
@@ -137,6 +151,13 @@ public struct DismissedThreadAppearances: Codable, Equatable, Sendable {
                     feed("need[\(i)].row[\(j)].action", nil)
                 }
             }
+            if let place = need.placeBlock {
+                feed("need[\(i)].place.name", place.name)
+                feed("need[\(i)].place.address", place.address)
+            }
+            feed("need[\(i)].place.googleMaps", need.httpsGoogleMapsURL?.absoluteString)
+            feed("need[\(i)].place.appleMaps", need.httpsAppleMapsURL?.absoluteString)
+            feed("need[\(i)].place.bolt", need.httpsBoltURL?.absoluteString)
             if let call = need.call {
                 feed("need[\(i)].call.name", call.name)
                 feed("need[\(i)].call.number", call.number)
@@ -168,6 +189,15 @@ public struct DismissedThreadAppearances: Codable, Equatable, Sendable {
             }
         }
 
+        feed("bankApp", card.bankApp?.rawValue)
+        feed("doneSeenBy", card.doneSeenBy?.rawValue)
+        if let doneSeen = card.doneSeen {
+            feed("doneSeen.state", doneSeen.state.rawValue)
+            feed("doneSeen.line", doneSeen.line)
+        } else {
+            feed("doneSeen", nil)
+        }
+
         if let payCode = card.payCode {
             feed("payCode.payload", payCode.payload)
             feed("payCode.source", payCode.source)
@@ -177,6 +207,48 @@ public struct DismissedThreadAppearances: Codable, Equatable, Sendable {
             feed("payCode.payee", payCode.payee)
         } else {
             feed("payCode", nil)
+        }
+
+        let contextPictures = RequestMediaGallery.contextPictures(card: card.ref, lifeLinks: card.lifeLinks).items
+        feed("pictures.count", String(contextPictures.count))
+        for (i, item) in contextPictures.enumerated() {
+            feed("picture[\(i)].id", item.source.stableID)
+        }
+
+        let reviewFiles = card.reviewFiles ?? []
+        feed("reviewFiles.count", String(reviewFiles.count))
+        for (i, file) in reviewFiles.enumerated() {
+            feed("reviewFile[\(i)].id", file.id)
+            feed("reviewFile[\(i)].sha256", file.sha256)
+            feed("reviewFile[\(i)].name", file.name)
+            feed("reviewFile[\(i)].mime", file.mime)
+            feed("reviewFile[\(i)].size", String(file.size))
+            feed("reviewFile[\(i)].label", file.label)
+            feed("reviewFile[\(i)].optionId", file.optionId)
+            feed("reviewFile[\(i)].changed", file.isChanged ? "1" : "0")
+            feed("reviewFile[\(i)].available", file.isAvailable ? "1" : "0")
+        }
+
+        let draftFiles = card.draft?.files ?? []
+        feed("draftFiles.count", String(draftFiles.count))
+        for (i, file) in draftFiles.enumerated() {
+            feed("draftFile[\(i)].name", file.name)
+            feed("draftFile[\(i)].size", String(file.size))
+            feed("draftFile[\(i)].mime", file.mime)
+        }
+
+        feed("desktopSurface", card.desktopSurface?.rawValue)
+        if let handoff = card.computerHandoff {
+            feed("handoff.id", handoff.id)
+            feed("handoff.title", handoff.title)
+            feed("handoff.state", handoff.state.rawValue)
+            feed("handoff.requestedAt", String(Int64((handoff.requestedAt.timeIntervalSince1970 * 1000).rounded())))
+            feed(
+                "handoff.acknowledgedAt",
+                handoff.acknowledgedAt.map { String(Int64(($0.timeIntervalSince1970 * 1000).rounded())) })
+            feed("handoff.nextStep", handoff.nextStep)
+        } else {
+            feed("handoff", nil)
         }
 
         let planSteps = card.planSteps

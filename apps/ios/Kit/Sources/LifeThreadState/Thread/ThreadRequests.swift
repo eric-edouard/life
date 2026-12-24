@@ -291,8 +291,8 @@ public final class ThreadRequests {
     private let lease = MatterHoldLease()
     /// Each matter's take for his open hand edits: by the first naming it, released when the last ends.
     @ObservationIgnored private var matterTakes: [String: MatterHoldLease.Take] = [:]
-    /// Sessions awaiting hand-back cannot reacquire a hold during submission.
-    @ObservationIgnored private var committingDraftSessions: Set<UUID> = []
+    /// Sessions awaiting hand-back cannot reacquire a hold or be dismissed during submission.
+    private var committingDraftSessions: [UUID: String] = [:]
     private var pushedCards = PushedCards()
     /// Keep answered rows settled in place even after Life drops its own requests from the read.
     private var answeredAsks: [String: RequestThreadItem] = [:]
@@ -476,11 +476,52 @@ public final class ThreadRequests {
         return true
     }
 
+    /// Whether a draft edit for `ref` is waiting for matter hand-back before committing (`waitForHandBackAndCommit`).
+    public func isCommittingDraftEdit(_ ref: String) -> Bool {
+        committingDraftSessions.values.contains(ref)
+    }
+
+    /// Whether `ask` has no in-flight save, hand-back commit, queued flush, draft send, or redraft blocking quiet
+    /// thread dismissal.
+    public func canDismissIndependentAppearance(
+        _ ask: RequestThreadItem,
+        isActionRunning: Bool = false,
+        isAnsweringDraft: Bool = false,
+        isRedrafting: Bool? = nil
+    ) -> Bool {
+        let liveRef = latestRef(from: ask.ref)
+        let live = self.ask(liveRef) ?? ask
+        let card = live.requestForOwner
+        let redrafting = isRedrafting ?? (card.map { $0.wroteSince != nil || $0.isRedoing } ?? false)
+        guard !isActionRunning, !isAnsweringDraft, !redrafting else { return false }
+        let refs = live.ref == ask.ref ? [live.ref] : [live.ref, ask.ref]
+        return !refs.contains { ref in
+            isSavingQueued(ref)
+                || isCommittingDraftEdit(ref)
+                || isSavingEdit(of: ref, cardVersion: card?.cardVersion)
+                || savedEdits[ref]?.isTaken == false
+                || sentChange(ref) != nil
+        }
+    }
+
     /// Quietly hides an independent `From Life` appearance for its current version and decision evidence without
     /// modifying the underlying request, authorization, badge or notifications. Preserves any in-progress thread draft
-    /// edit while releasing the composer.
+    /// edit while releasing the composer; refuses while a save, hand-back commit, send, or redraft is in flight.
     @discardableResult
-    public func dismissIndependentAppearance(_ ask: RequestThreadItem) -> Bool {
+    public func dismissIndependentAppearance(
+        _ ask: RequestThreadItem,
+        isActionRunning: Bool = false,
+        isAnsweringDraft: Bool = false,
+        isRedrafting: Bool? = nil
+    ) -> Bool {
+        guard
+            canDismissIndependentAppearance(
+                ask,
+                isActionRunning: isActionRunning,
+                isAnsweringDraft: isAnsweringDraft,
+                isRedrafting: isRedrafting
+            )
+        else { return false }
         let liveRef = latestRef(from: ask.ref)
         let live = self.ask(liveRef) ?? ask
         guard dismissedAppearances.dismiss(live) else { return false }
@@ -882,7 +923,7 @@ public final class ThreadRequests {
             guard let self else { return false }
             return startPairing == pairing && matterTakes[matter]?.token == token && isHolding(matter)
                 && !draftEdits.values.contains {
-                    $0.edit.matter == matter && self.committingDraftSessions.contains($0.session)
+                    $0.edit.matter == matter && self.committingDraftSessions[$0.session] != nil
                 }
         }
     }
@@ -959,9 +1000,9 @@ public final class ThreadRequests {
         _ submission: DraftEditSubmission, isCardBusy: @MainActor () -> Bool = { false }
     ) async -> AnswerRequest? {
         let (startPairing, ref) = (pairing, submission.edit.ref)
-        committingDraftSessions.insert(submission.session)
+        committingDraftSessions[submission.session] = ref
         if submission.edit.isByHand { await waitForMatterHandBack(submission.edit.matter) }
-        committingDraftSessions.remove(submission.session)
+        committingDraftSessions.removeValue(forKey: submission.session)
         guard startPairing == pairing else { return nil }
         if let request = commitDraftEdit(
             ref, text: nil, isCardBusy: isCardBusy(), expected: submission)

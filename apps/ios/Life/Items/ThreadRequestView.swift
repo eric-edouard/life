@@ -14,11 +14,39 @@ struct ThreadRequestView: View {
     let isIndependent: Bool
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
+    @Environment(MessagingStore.self) private var messaging: MessagingStore?
     @Environment(Toasts.self) private var toasts: Toasts?
 
     private var liveRef: String { cards.latestRef(from: ask.ref) }
     private var liveAsk: RequestThreadItem { cards.ask(liveRef) ?? ask }
     private var isActionRunning: Bool { life.state(of: .answer(ref: liveAsk.ref)).isRunning }
+
+    private var draftSends: ChatSends? {
+        liveAsk.requestForOwner?.chatPage.flatMap { messaging?.sends($0) }
+    }
+
+    private var isAnsweringDraft: Bool {
+        draftSends?.answeringDrafts.contains(liveAsk.ref) == true
+            || (ask.ref != liveAsk.ref && draftSends?.answeringDrafts.contains(ask.ref) == true)
+    }
+
+    private var isRedrafting: Bool {
+        guard let card = liveAsk.requestForOwner else { return false }
+        guard draftSends?.isChangeStopped(of: card.ref, cardVersion: card.cardVersion) != true else { return false }
+        let sentChange = draftSends?.revising[card.ref] ?? cards.sentChange(card.ref)
+        return card.wroteSince != nil
+            || card.change(sent: sentChange)?.state == .redoing
+            || draftSends?.redrafting.contains(card.ref) == true
+    }
+
+    private var canDismiss: Bool {
+        cards.canDismissIndependentAppearance(
+            liveAsk,
+            isActionRunning: isActionRunning,
+            isAnsweringDraft: isAnsweringDraft,
+            isRedrafting: isRedrafting
+        )
+    }
 
     private var presentation: ThreadRequestPresentation {
         let isDiscarded: Bool =
@@ -40,7 +68,7 @@ struct ThreadRequestView: View {
                 FromLifeSeparator(
                     ref: liveAsk.ref,
                     at: liveAsk.at,
-                    onDismiss: isActionRunning ? nil : { dismissAppearance() }
+                    onDismiss: canDismiss ? { dismissAppearance() } : nil
                 )
             }
             switch presentation {
@@ -84,7 +112,12 @@ struct ThreadRequestView: View {
         let startPairing = cards.pairing
         var didDismiss = false
         Motion.animate(Motion.standard) {
-            didDismiss = cards.dismissIndependentAppearance(liveAsk)
+            didDismiss = cards.dismissIndependentAppearance(
+                liveAsk,
+                isActionRunning: isActionRunning,
+                isAnsweringDraft: isAnsweringDraft,
+                isRedrafting: isRedrafting
+            )
         }
         guard didDismiss else { return }
         let subject = Toast.Subject.notice("dismiss-thread-ask-\(ref)")

@@ -701,6 +701,18 @@ extension RequestForOwner {
         return "Proof unavailable: \(broken.name). Retry loading it or ask for a revised file."
     }
 
+    /// First unavailable proof reason across `optionIds` (e.g. multi-select picks submitted together); nil when all are allowed.
+    public func unavailableProofReason<S: Sequence<String>>(
+        forOptions optionIds: S, failedFileIDs: Set<String> = []
+    ) -> String? {
+        for optionId in optionIds {
+            if let reason = unavailableProofReason(forOption: optionId, failedFileIDs: failedFileIDs) {
+                return reason
+            }
+        }
+        return nil
+    }
+
     /// The matter whose conversation his words on it go to: an agent's card on a matter (its worker hears them); nil on
     /// Life's own question, which Ask Life answers.
     public var conversationMatter: String? { isLifesOwn ? nil : matterID }

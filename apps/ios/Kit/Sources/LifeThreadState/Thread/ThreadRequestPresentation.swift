@@ -73,27 +73,28 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
     /// drafts, or via the shared `RequestCard` + `AskActionsSection` for everyday non-draft choices, payments, links,
     /// places, events and calls).
     /// Enforces one live revision (`latestRef == ask.ref`, `replacedBy == nil`, not withdrawn, not queued, not
-    /// discarded), keeps any request with bound review files (`hasReviewFiles`) or context pictures gated via
-    /// `CardFullScreenView`, and defers privileged, private, matter-closing, outgoing non-draft, or check-gated
-    /// requests to detail.
+    /// discarded), keeps any request with bound review files (`card.reviewFiles`) or context pictures gated via
+    /// `CardFullScreenView`, and defers `sendBlocked`, plans, step/matter-ending options, `adds`/`looks`, hidden extra
+    /// options, privileged, private, outgoing non-draft, or check-gated requests to detail.
     public static func evaluate(
         ask: RequestThreadItem,
         latestRef: String,
         isWithdrawn: Bool = false,
         isQueued: Bool = false,
-        isDiscarded: Bool = false,
-        hasReviewFiles: Bool = false
+        isDiscarded: Bool = false
     ) -> Self {
         guard ask.isAnswerable,
             !isWithdrawn,
             !isQueued,
             !isDiscarded,
-            !hasReviewFiles,
             latestRef == ask.ref,
             let card = ask.requestForOwner,
             (card.reviewFiles ?? []).isEmpty,
             card.replacedBy == nil,
             !card.isBrokenSetup,
+            card.isPlan != true,
+            card.planSteps.isEmpty,
+            !card.options.contains(where: { $0.ends != nil || $0.adds == true || $0.looks == true }),
             RequestMediaGallery.contextPictures(card: card.ref, lifeLinks: card.lifeLinks).isEmpty
         else { return .row }
 
@@ -104,11 +105,11 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
     }
 
     private static func evaluateDraft(card: RequestForOwner, draft: RequestForOwner.Draft) -> Self {
-        // Every send check and surface that lives outside `DraftCard` keeps the full request screen authoritative.
-        guard !card.isRecipientGuessed,
+        // Every send check and surface that lives outside `DraftCard` (`.matter` context) keeps the full request screen authoritative.
+        guard draft.sendBlocked == nil,
+            !card.isRecipientGuessed,
             card.networkIdentity?.isPartyGuessed != true,
             card.activeVisual == nil,
-            !card.hasMatterEndingOption,
             !card.options.contains(where: { $0.closes?.matterOutcome == .closesMatter }),
             card.needParts.isEmpty,
             card.clips.isEmpty,
@@ -117,6 +118,23 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
             !card.isMultiSelect,
             !card.options.contains(where: { $0.verifiesOwner == true || $0.unlocksHost == true || $0.takes != nil })
         else { return .row }
+
+        // Inline drafts render via `DraftCard(context: .matter)`, which shows only Send, Discard, and Later.
+        // Any extra option (`no-reply`, `drop`, `plainNo`, custom choices, or duplicate outgoing/discard) stays on detail.
+        let draftAnswers = DraftAnswers(
+            options: card.options, askAgainAt: card.askAgainAt, isDebt: card.isPayment)
+        let shownDraftOptionIDs = Set([draftAnswers.send?.id, draftAnswers.discard?.id].compactMap(\.self))
+        let hasHiddenDraftOption =
+            draftAnswers.send == nil
+            || draftAnswers.closes != nil
+            || !draftAnswers.others.isEmpty
+            || !draftAnswers.menu.isEmpty
+            || card.options.contains { option in
+                !option.isPutOff
+                    && !(option.role == .notYet && (option.askAgainAt ?? card.askAgainAt) == nil)
+                    && !shownDraftOptionIDs.contains(option.id)
+            }
+        guard !hasHiddenDraftOption else { return .row }
 
         let recipientName = (card.head?.name ?? draft.to).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !recipientName.isEmpty else { return .row }
@@ -164,8 +182,6 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
             card.networkIdentity?.isPartyGuessed != true,
             card.clips.isEmpty,
             card.computerHandoff == nil,
-            card.isPlan != true,
-            !card.hasMatterEndingOption,
             !card.options.contains(where: { $0.closes?.matterOutcome == .closesMatter })
         else { return .row }
 
@@ -189,6 +205,13 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
 
         let visibleMainOptions = card.options.filter { $0.takes != .person && card.showsInMainRow($0) }
         let overflowOptions = card.overflowMenuOptions
+        let shownOptionIDs = Set(visibleMainOptions.map(\.id) + overflowOptions.map(\.id))
+        let hasHiddenOption = card.options.contains { option in
+            !option.isPutOff
+                && !(option.role == .notYet && (option.askAgainAt ?? card.askAgainAt) == nil)
+                && !shownOptionIDs.contains(option.id)
+        }
+        guard !hasHiddenOption else { return .row }
         if card.isMultiSelect {
             guard visibleMainOptions.contains(where: { $0.plainNo != true }) else { return .row }
         } else {

@@ -232,6 +232,53 @@ private func parsedItem(_ json: String) throws -> RequestThreadItem {
     let withReviewFiles = try parsedItem(draftItemJSON(ref: "dec_proof", extraRequestFields: reviewField))
     #expect(ThreadRequestPresentation.evaluate(ask: withReviewFiles, latestRef: "dec_proof") == .row)
 
+    // Draft with sendBlocked, plan steps, ends:step, or extra options hidden in `.matter` context defers to detail.
+    let sendBlocked = try parsedItem(
+        draftItemJSON(ref: "dec_blocked").replacingOccurrences(
+            of: #""to":"Dinner group""#, with: #""to":"Dinner group","sendBlocked":"LINE isn't on this Mac""#))
+    #expect(ThreadRequestPresentation.evaluate(ask: sendBlocked, latestRef: "dec_blocked") == .row)
+
+    let draftWithPlan = try parsedItem(
+        draftItemJSON(
+            ref: "dec_draft_plan",
+            extraRequestFields: #","plan":[{"text":"Send reply","by":"agent"}]"#))
+    #expect(ThreadRequestPresentation.evaluate(ask: draftWithPlan, latestRef: "dec_draft_plan") == .row)
+
+    let draftEndsStep = try parsedItem(
+        draftItemJSON(ref: "dec_draft_step").replacingOccurrences(
+            of: #""role":"discard""#, with: #""role":"discard","ends":"step""#))
+    #expect(ThreadRequestPresentation.evaluate(ask: draftEndsStep, latestRef: "dec_draft_step") == .row)
+
+    let draftWithNoReply = try parsedItem(
+        draftItemJSON(ref: "dec_draft_noreply").replacingOccurrences(
+            of: #""role":"discard"}]"#,
+            with: #""role":"discard"},{"id":"nr","label":"No reply needed","role":"no-reply"}]"#))
+    #expect(ThreadRequestPresentation.evaluate(ask: draftWithNoReply, latestRef: "dec_draft_noreply") == .row)
+
+    let draftWithExtraChoice = try parsedItem(
+        draftItemJSON(ref: "dec_draft_extra").replacingOccurrences(
+            of: #""role":"discard"}]"#,
+            with: #""role":"discard"},{"id":"wait","label":"Wait"}]"#))
+    #expect(ThreadRequestPresentation.evaluate(ask: draftWithExtraChoice, latestRef: "dec_draft_extra") == .row)
+
+    let draftWithDrop = try parsedItem(
+        draftItemJSON(ref: "dec_draft_drop").replacingOccurrences(
+            of: #""role":"discard"}]"#,
+            with: #""role":"discard"},{"id":"drop","label":"Drop","icon":"drop"}]"#))
+    #expect(ThreadRequestPresentation.evaluate(ask: draftWithDrop, latestRef: "dec_draft_drop") == .row)
+
+    let draftWithLater = try parsedItem(
+        draftItemJSON(ref: "dec_draft_later").replacingOccurrences(
+            of: #""role":"discard"}]"#,
+            with:
+                #""role":"discard"},{"id":"later","label":"Later","role":"later","askAgainAt":"2026-12-25T09:00:00Z"}]"#
+        ))
+    if case .inlineDraft = ThreadRequestPresentation.evaluate(ask: draftWithLater, latestRef: "dec_draft_later") {
+        // Send + Discard + Later is completely represented by `DraftCard(context: .matter)`.
+    } else {
+        Issue.record("expected draft with Send, Discard, and Later to stay inline actionable")
+    }
+
     // Notification quick actions never expose proof-bound approvals/sends while preserving decline/drop.
     let proofCard = try #require(withReviewFiles.requestForOwner)
     #expect(proofCard.requiresProofReview(forOption: "send"))
@@ -376,7 +423,7 @@ private func nonDraftItemJSON(
         + #"{"kind":"amount","line":"4,500 THB","value":4500,"currency":"THB"},"#
         + #"{"kind":"text","line":"Reference: INV-2041","label":"Reference","text":"INV-2041","copy":true}]"#
     let options =
-        #"[{"id":"paid","label":"I’ve paid","looks":true},{"id":"later","label":"Later","role":"later","askAgainAt":"2026-12-25T09:00:00Z"},{"id":"drop","label":"Drop","icon":"drop"}]"#
+        #"[{"id":"paid","label":"Paid"},{"id":"later","label":"Later","role":"later","askAgainAt":"2026-12-25T09:00:00Z"},{"id":"drop","label":"Drop","icon":"drop"}]"#
     let thaiPayment = try parsedItem(
         nonDraftItemJSON(
             ref: "dec_pay_th", group: "your move", title: "Pay Studio North", question: "Pay the deposit?",
@@ -477,7 +524,7 @@ private func nonDraftItemJSON(
     let eventAsk = try parsedItem(
         nonDraftItemJSON(
             ref: "dec_event",
-            optionsJSON: #"[{"id":"add","label":"Add to calendar","adds":true},{"id":"no","label":"No"}]"#,
+            optionsJSON: #"[{"id":"ok","label":"Sounds good"},{"id":"no","label":"No"}]"#,
             needsJSON: #"[{"kind":"event","line":"Dinner · 19:00","place":"Studio North","reminders":[30]}]"#
         ))
     guard case .inlineAction(let eventInfo) = ThreadRequestPresentation.evaluate(ask: eventAsk, latestRef: "dec_event")
@@ -503,22 +550,23 @@ private func nonDraftItemJSON(
 }
 
 @Test func reviewFilesPrivilegedOutgoingMatterClosingAndCheckGatedRequestsStayInDetail() throws {
-    // Bound reviewFiles gate applies to BOTH drafts and non-drafts so proof inspection stays on detail.
-    let liveDraft = try parsedItem(draftItemJSON(ref: "dec_draft_proof"))
-    #expect(
-        ThreadRequestPresentation.evaluate(ask: liveDraft, latestRef: "dec_draft_proof", hasReviewFiles: true) == .row)
+    // Bound card.reviewFiles gate applies to BOTH drafts and non-drafts so proof inspection stays on detail.
+    let sha = String(repeating: "c", count: 64)
+    let reviewField =
+        #","reviewFiles":[{"index":0,"id":"file_\#(sha)","name":"proof.pdf","mime":"application/pdf","size":256,"sha256":"\#(sha)","available":true}]"#
+    let draftWithProof = try parsedItem(draftItemJSON(ref: "dec_draft_proof", extraRequestFields: reviewField))
+    #expect(ThreadRequestPresentation.evaluate(ask: draftWithProof, latestRef: "dec_draft_proof") == .row)
 
-    let simpleChoice = try parsedItem(nonDraftItemJSON(ref: "dec_choice_proof"))
-    #expect(
-        ThreadRequestPresentation.evaluate(ask: simpleChoice, latestRef: "dec_choice_proof", hasReviewFiles: true)
-            == .row)
+    let choiceWithProof = try parsedItem(nonDraftItemJSON(ref: "dec_choice_proof", extraRequestFields: reviewField))
+    #expect(ThreadRequestPresentation.evaluate(ask: choiceWithProof, latestRef: "dec_choice_proof") == .row)
 
     // Stale revision, withdrawn, queued, closed, or context pictures stay gated via detail.
+    let simpleChoice = try parsedItem(nonDraftItemJSON(ref: "dec_simple_gate"))
     #expect(ThreadRequestPresentation.evaluate(ask: simpleChoice, latestRef: "dec_newer") == .row)
     #expect(
-        ThreadRequestPresentation.evaluate(ask: simpleChoice, latestRef: "dec_choice_proof", isWithdrawn: true) == .row)
+        ThreadRequestPresentation.evaluate(ask: simpleChoice, latestRef: "dec_simple_gate", isWithdrawn: true) == .row)
     #expect(
-        ThreadRequestPresentation.evaluate(ask: simpleChoice, latestRef: "dec_choice_proof", isQueued: true) == .row)
+        ThreadRequestPresentation.evaluate(ask: simpleChoice, latestRef: "dec_simple_gate", isQueued: true) == .row)
 
     let withContextPic = try parsedItem(
         nonDraftItemJSON(
@@ -581,7 +629,31 @@ private func nonDraftItemJSON(
         ))
     #expect(ThreadRequestPresentation.evaluate(ask: unknownNeed, latestRef: "dec_unknown_need") == .row)
 
-    // Matter-ending options (`ends: "matter"` or `closes.matterOutcome == "closes_matter"`) stay on detail.
+    // Step/matter-ending options (`ends: "step"`, `ends: "matter"`, or `closes.matterOutcome == "closes_matter"`)
+    // and `adds` / `looks` actions stay on detail.
+    let endsStep = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_end_step",
+            optionsJSON: #"[{"id":"done","label":"Done","ends":"step"}]"#
+        ))
+    #expect(ThreadRequestPresentation.evaluate(ask: endsStep, latestRef: "dec_end_step") == .row)
+
+    let addsEvent = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_adds_event",
+            optionsJSON: #"[{"id":"add","label":"Add to calendar","adds":true},{"id":"no","label":"No"}]"#,
+            needsJSON: #"[{"kind":"event","line":"Dinner · 19:00"}]"#
+        ))
+    #expect(ThreadRequestPresentation.evaluate(ask: addsEvent, latestRef: "dec_adds_event") == .row)
+
+    let looksPayment = try parsedItem(
+        nonDraftItemJSON(
+            ref: "dec_looks_pay",
+            optionsJSON: #"[{"id":"paid","label":"I’ve paid","looks":true}]"#,
+            extraRequestFields: #","doneSeenBy":"payment""#
+        ))
+    #expect(ThreadRequestPresentation.evaluate(ask: looksPayment, latestRef: "dec_looks_pay") == .row)
+
     let endsMatter = try parsedItem(
         nonDraftItemJSON(
             ref: "dec_end_matter",
@@ -608,6 +680,10 @@ private func nonDraftItemJSON(
     let planCard = try parsedItem(
         nonDraftItemJSON(ref: "dec_plan", extraRequestFields: #","isPlan":true"#))
     #expect(ThreadRequestPresentation.evaluate(ask: planCard, latestRef: "dec_plan") == .row)
+
+    let planStepsOnly = try parsedItem(
+        nonDraftItemJSON(ref: "dec_plan_steps", extraRequestFields: #","plan":[{"text":"Book train","by":"agent"}]"#))
+    #expect(ThreadRequestPresentation.evaluate(ask: planStepsOnly, latestRef: "dec_plan_steps") == .row)
 
     let takesPerson = try parsedItem(
         nonDraftItemJSON(

@@ -259,7 +259,11 @@ struct DraftCard: View {
             // The matter page draws no head: only Send says who it goes to.
             isMessageEdit: draft.replacesMessage != nil, namesRecipient: card.isGuessed || context == .matter,
             notice: taps.refusal(of: card.ref, cardVersion: card.cardVersion) ?? (isNotChanged ? "Not changed" : nil),
-            whyNotSend: whyNotSend(draft), now: life.now(),
+            whyNotSend: whyNotSend(draft),
+            whyNotOption: { option in
+                card.request?.unavailableProofReason(forOption: option.id, failedFileIDs: failedReviewFileIDs)
+            },
+            now: life.now(),
             pick: { pick($0) }, later: { later() }, edit: card.canHandEdit ? { beginEdit(0) } : nil,
             change: card.canRevise ? { beginChange() } : nil,
             canEdit: editing == nil && !life.isOutOfReach,
@@ -278,8 +282,10 @@ struct DraftCard: View {
     private var isSavingEdit: Bool { cards.isSavingEdit(of: card.ref, cardVersion: card.cardVersion) }
 
     /// Send waits on intact bound proof files and the draft's own network (`canSendDraft`); mail only on Life. Off, it says why.
+    /// On `.card`, `RequestReviewFilesView` already shows the single proof error beside Retry, while `whyNotOption` disables
+    /// Send and `moreMenu` options and preserves their accessible reason.
     private func whyNotSend(_ draft: RequestForOwner.Draft) -> String? {
-        if let sendID = answers.send?.id,
+        if context != .card, let sendID = answers.send?.id,
             let proofWhy = card.request?.unavailableProofReason(
                 forOption: sendID, failedFileIDs: failedReviewFileIDs)
         {
@@ -292,6 +298,8 @@ struct DraftCard: View {
     // MARK: His taps
 
     private func pick(_ option: RequestForOwner.Option) {
+        guard card.request?.unavailableProofReason(forOption: option.id, failedFileIDs: failedReviewFileIDs) == nil
+        else { return }
         if option.isDiscard {
             life.discardDraft(card.ref, cardVersion: card.cardVersion, option: option.id, in: card.chatTarget)
             cards.setAsideDraftEdit(card.ref)

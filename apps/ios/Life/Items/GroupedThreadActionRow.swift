@@ -37,7 +37,19 @@ struct GroupedThreadActionRow: View {
         return .mark(.bubble)
     }
 
+    private var hasOnceOnlyOption: Bool {
+        card.options.contains { $0.adds == true || $0.outgoing == true }
+    }
+
     var body: some View {
+        if hasOnceOnlyOption {
+            ItemRow(ask: ask)
+        } else {
+            expandableRow
+        }
+    }
+
+    private var expandableRow: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             Button {
                 Motion.animate(Motion.standard) { isExpanded.toggle() }

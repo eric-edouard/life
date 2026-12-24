@@ -452,3 +452,261 @@ private func tempCache() -> (cache: ReadCache, directory: URL) {
     #expect(!cleanupCards.isIndependentAppearanceDismissed(laterDrop))
     #expect(cleanupCards.dismissedAppearances.entries.count == 1)
 }
+
+@MainActor @Test func resurfacesOnVisualPlaceBankSchemePicturesAndHandoffWithUnchangedCardVersion() throws {
+    let cards = ThreadRequests(cache: nil)
+
+    // 1. Visual changes resurface with identical cardVersion.
+    let baseVisual = try #require(
+        try parseRead(
+            items: [
+                requestItemJSON(
+                    ref: "dec_vis", cardVersion: "v1",
+                    extraRequestFields: #","visual":{"html":"<div>A</div>","fallback":"Option A","title":"Compare"}"#)
+            ]).ask("dec_vis"))
+    #expect(cards.dismissIndependentAppearance(baseVisual))
+    let changedVisualHTML = try #require(
+        try parseRead(
+            items: [
+                requestItemJSON(
+                    ref: "dec_vis", cardVersion: "v1",
+                    extraRequestFields: #","visual":{"html":"<div>B</div>","fallback":"Option A","title":"Compare"}"#)
+            ]).ask("dec_vis"))
+    #expect(!cards.isIndependentAppearanceDismissed(changedVisualHTML))
+    let changedVisualRefs = try #require(
+        try parseRead(
+            items: [
+                requestItemJSON(
+                    ref: "dec_vis", cardVersion: "v1",
+                    extraRequestFields:
+                        #","visual":{"html":"<div>A</div>","fallback":"Option A","title":"Compare","refs":["life:obs_1"]}"#
+                )
+            ]).ask("dec_vis"))
+    #expect(!cards.isIndependentAppearanceDismissed(changedVisualRefs))
+
+    // 2. Place name/address changes resurface even when `line` and `cardVersion` stay identical.
+    let basePlace = try #require(
+        try parseRead(
+            items: [
+                requestItemJSON(
+                    ref: "dec_place", cardVersion: "v1",
+                    needsJSON:
+                        #"[{"kind":"place","line":"Dinner spot","name":"Cafe One","address":"10 River Rd","googleMapsUrl":"https://maps.example.test/1"}]"#
+                )
+            ]).ask("dec_place"))
+    #expect(cards.dismissIndependentAppearance(basePlace))
+    let changedPlaceAddress = try #require(
+        try parseRead(
+            items: [
+                requestItemJSON(
+                    ref: "dec_place", cardVersion: "v1",
+                    needsJSON:
+                        #"[{"kind":"place","line":"Dinner spot","name":"Cafe One","address":"99 Oak Ave","googleMapsUrl":"https://maps.example.test/1"}]"#
+                )
+            ]).ask("dec_place"))
+    #expect(!cards.isIndependentAppearanceDismissed(changedPlaceAddress))
+    let changedPlaceName = try #require(
+        try parseRead(
+            items: [
+                requestItemJSON(
+                    ref: "dec_place", cardVersion: "v1",
+                    needsJSON:
+                        #"[{"kind":"place","line":"Dinner spot","name":"Bistro Two","address":"10 River Rd","googleMapsUrl":"https://maps.example.test/1"}]"#
+                )
+            ]).ask("dec_place"))
+    #expect(!cards.isIndependentAppearanceDismissed(changedPlaceName))
+
+    // 3. Bank/scheme (`bankApp`) and payment verification (`doneSeen`) changes resurface with identical cardVersion.
+    let baseBank = try #require(
+        try parseRead(
+            items: [
+                requestItemJSON(
+                    ref: "dec_bank", cardVersion: "v1",
+                    needsJSON:
+                        #"[{"kind":"account","line":"Account 123","number":"123","holder":"Studio","scheme":"th_account"}]"#,
+                    extraRequestFields: #","doneSeenBy":"payment""#)
+            ]).ask("dec_bank"))
+    #expect(cards.dismissIndependentAppearance(baseBank))
+    let changedScheme = try #require(
+        try parseRead(
+            items: [
+                requestItemJSON(
+                    ref: "dec_bank", cardVersion: "v1",
+                    needsJSON:
+                        #"[{"kind":"account","line":"Account 123","number":"123","holder":"Studio","scheme":"iban"}]"#,
+                    extraRequestFields: #","doneSeenBy":"payment""#)
+            ]).ask("dec_bank"))
+    #expect(!cards.isIndependentAppearanceDismissed(changedScheme))
+    let changedDoneSeen = try #require(
+        try parseRead(
+            items: [
+                requestItemJSON(
+                    ref: "dec_bank", cardVersion: "v1",
+                    needsJSON:
+                        #"[{"kind":"account","line":"Account 123","number":"123","holder":"Studio","scheme":"th_account"}]"#,
+                    extraRequestFields:
+                        #","doneSeenBy":"payment","doneSeen":{"state":"maybe","line":"Found matching transfer"}"#)
+            ]).ask("dec_bank"))
+    #expect(!cards.isIndependentAppearanceDismissed(changedDoneSeen))
+
+    // 4. Context pictures (`lifeLinks`) and bound `reviewFiles` changes resurface with identical cardVersion.
+    let picA = "file_" + String(repeating: "a", count: 64)
+    let picB = "file_" + String(repeating: "b", count: 64)
+    let basePics = try #require(
+        try parseRead(
+            items: [
+                requestItemJSON(
+                    ref: "dec_pic", cardVersion: "v1",
+                    extraRequestFields: #","lifeLinks":[{"ref":"life:file:\#(picA)","kind":"file"}]"#)
+            ]).ask("dec_pic"))
+    #expect(cards.dismissIndependentAppearance(basePics))
+    let changedPics = try #require(
+        try parseRead(
+            items: [
+                requestItemJSON(
+                    ref: "dec_pic", cardVersion: "v1",
+                    extraRequestFields: #","lifeLinks":[{"ref":"life:file:\#(picB)","kind":"file"}]"#)
+            ]).ask("dec_pic"))
+    #expect(!cards.isIndependentAppearanceDismissed(changedPics))
+
+    let sha = String(repeating: "c", count: 64)
+    let reviewAvail = try #require(
+        try parseRead(
+            items: [
+                requestItemJSON(
+                    ref: "dec_rev_file", cardVersion: "v1",
+                    extraRequestFields:
+                        #","reviewFiles":[{"index":0,"id":"file_\#(sha)","name":"proof.png","mime":"image/png","size":64,"sha256":"\#(sha)","available":true}]"#
+                )
+            ]).ask("dec_rev_file"))
+    #expect(cards.dismissIndependentAppearance(reviewAvail))
+    let reviewUnavailable = try #require(
+        try parseRead(
+            items: [
+                requestItemJSON(
+                    ref: "dec_rev_file", cardVersion: "v1",
+                    extraRequestFields:
+                        #","reviewFiles":[{"index":0,"id":"file_\#(sha)","name":"proof.png","mime":"image/png","size":64,"sha256":"\#(sha)","available":false}]"#
+                )
+            ]).ask("dec_rev_file"))
+    #expect(!cards.isIndependentAppearanceDismissed(reviewUnavailable))
+
+    // 5. Desktop handoff changes resurface with identical cardVersion.
+    let baseHandoff = try #require(
+        try parseRead(
+            items: [
+                requestItemJSON(
+                    ref: "dec_ho", cardVersion: "v1",
+                    extraRequestFields:
+                        #","desktopSurface":"menu-bar","computerHandoff":{"id":"h1","title":"Check settings","state":"pending","requestedAt":"2026-12-24T10:00:00Z"}"#
+                )
+            ]).ask("dec_ho"))
+    #expect(cards.dismissIndependentAppearance(baseHandoff))
+    let shownHandoff = try #require(
+        try parseRead(
+            items: [
+                requestItemJSON(
+                    ref: "dec_ho", cardVersion: "v1",
+                    extraRequestFields:
+                        #","desktopSurface":"menu-bar","computerHandoff":{"id":"h1","title":"Check settings","state":"shown","requestedAt":"2026-12-24T10:00:00Z","acknowledgedAt":"2026-12-24T10:01:00Z","nextStep":"Click Allow"}"#
+                )
+            ]).ask("dec_ho"))
+    #expect(!cards.isIndependentAppearanceDismissed(shownHandoff))
+}
+
+@MainActor @Test func dismissBlockedWhileSavingHandBackCommittingAnsweringOrRedrafting() async throws {
+    let cards = ThreadRequests(cache: nil)
+    let read = try parseRead(items: [requestItemJSON(ref: "dec_busy", cardVersion: "v1")])
+    cards.read.apply(.succeeded(read, dismissBaseNow))
+    let ask = try #require(cards.ask("dec_busy"))
+
+    // 1. External action running, answeringDrafts, or redrafting blocks dismissal.
+    #expect(!cards.canDismissIndependentAppearance(ask, isActionRunning: true))
+    #expect(!cards.dismissIndependentAppearance(ask, isActionRunning: true))
+    #expect(!cards.canDismissIndependentAppearance(ask, isAnsweringDraft: true))
+    #expect(!cards.dismissIndependentAppearance(ask, isAnsweringDraft: true))
+    #expect(!cards.canDismissIndependentAppearance(ask, isRedrafting: true))
+    #expect(!cards.dismissIndependentAppearance(ask, isRedrafting: true))
+
+    // Wire `wroteSince` or `revision.state == .redoing` blocks default dismissal; explicit stop (`isRedrafting: false`) allows it.
+    let wroteSinceAsk = try #require(
+        try parseRead(
+            items: [
+                requestItemJSON(
+                    ref: "dec_redraft", cardVersion: "v1",
+                    extraRequestFields: #","wroteSince":{"at":"2026-12-24T10:05:00Z"}"#)
+            ]).ask("dec_redraft"))
+    #expect(!cards.canDismissIndependentAppearance(wroteSinceAsk))
+    #expect(!cards.dismissIndependentAppearance(wroteSinceAsk))
+    #expect(cards.canDismissIndependentAppearance(wroteSinceAsk, isRedrafting: false))
+
+    // 2. Dismiss during `waitForHandBackAndCommit` is blocked and never aborts the pending commit.
+    var releaseHandBack: CheckedContinuation<Bool, Never>?
+    var handBackStarted = false
+    cards.holdMatter = { _, isHis in
+        if !isHis, !handBackStarted {
+            handBackStarted = true
+            return await withCheckedContinuation { releaseHandBack = $0 }
+        }
+        return true
+    }
+    let edit = DraftEdit(
+        ref: "dec_busy", title: "Dinner group", matter: "m_busy",
+        kind: .byHand(original: ["I can bring the tart at seven."]), cardVersion: "v1")
+    cards.beginDraftEdit(edit)
+    try await Task.sleep(for: .milliseconds(15))
+    cards.cancelDraftEdit()
+    for _ in 0..<50 where !handBackStarted { try await Task.sleep(for: .milliseconds(10)) }
+
+    cards.beginDraftEdit(edit)
+    cards.setDraftEditWords("I can bring the tart at eight.")
+    let submission = try #require(cards.captureDraftEditSubmission())
+    let commitTask = Task { @MainActor in
+        await cards.waitForHandBackAndCommit(submission)
+    }
+    for _ in 0..<50 where !cards.isCommittingDraftEdit("dec_busy") {
+        try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(cards.isCommittingDraftEdit("dec_busy"))
+    #expect(!cards.canDismissIndependentAppearance(ask))
+    #expect(!cards.dismissIndependentAppearance(ask))
+    #expect(cards.draftEdit()?.ref == "dec_busy")
+
+    // Releasing hand-back commits into `savedEdits`; dismiss stays blocked while saving until the new version lands.
+    releaseHandBack?.resume(returning: true)
+    let request = await commitTask.value
+    #expect(request != nil)
+    #expect(!cards.isCommittingDraftEdit("dec_busy"))
+    #expect(cards.isSavingEdit(of: "dec_busy", cardVersion: "v1"))
+    #expect(!cards.canDismissIndependentAppearance(ask))
+    #expect(!cards.dismissIndependentAppearance(ask))
+
+    cards.changeSettled("dec_busy", isTaken: true, made: "v2")
+    #expect(!cards.canDismissIndependentAppearance(ask))
+    let updatedAsk = try #require(
+        try parseRead(items: [requestItemJSON(ref: "dec_busy", cardVersion: "v2")]).ask("dec_busy"))
+    cards.read.apply(
+        .succeeded(try parseRead(items: [requestItemJSON(ref: "dec_busy", cardVersion: "v2")]), dismissBaseNow))
+    cards.draftShown("dec_busy", words: ["I can bring the tart at eight."], cardVersion: "v2", isInLifesField: true)
+    #expect(cards.canDismissIndependentAppearance(updatedAsk))
+    #expect(cards.dismissIndependentAppearance(updatedAsk))
+}
+
+@MainActor @Test func onceOnlyCalendarAddsRoutesToDetailAcrossDismissAndUndo() throws {
+    let cards = ThreadRequests(cache: nil)
+    let eventAddsJSON = requestItemJSON(
+        ref: "dec_cal_add", cardVersion: "v1", title: "Add dinner", question: "Add to calendar?",
+        needsJSON: #"[{"kind":"event","line":"Dinner · 19:00"}]"#, draftText: nil
+    ).replacingOccurrences(
+        of: #"[{"id":"send","label":"Send","outgoing":true},{"id":"discard","label":"Discard","role":"discard"}]"#,
+        with: #"[{"id":"add","label":"Add to calendar","adds":true},{"id":"no","label":"No"}]"#)
+    cards.read.apply(.succeeded(try parseRead(items: [eventAddsJSON]), dismissBaseNow))
+    let ask = try #require(cards.ask("dec_cal_add"))
+
+    // Once-only calendar adds routes to `.row` (detail), never inline, including after dismiss + Undo.
+    #expect(ThreadRequestPresentation.evaluate(ask: ask, latestRef: ask.ref) == .row)
+    let pairing = cards.pairing
+    #expect(cards.dismissIndependentAppearance(ask))
+    #expect(cards.undoDismissIndependentAppearance(ask.ref, pairing: pairing))
+    #expect(ThreadRequestPresentation.evaluate(ask: ask, latestRef: ask.ref) == .row)
+}

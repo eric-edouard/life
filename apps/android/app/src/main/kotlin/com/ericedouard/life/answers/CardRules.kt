@@ -25,10 +25,26 @@ val RequestForOwner.isRecipientGuessed: Boolean get() = confirm.isNotEmpty()
 /** While its draft is redone, Send waits (Life refuses it too). */
 val RequestForOwner.isRedoing: Boolean get() = revision?.state == RequestForOwner.Revision.State.REDOING
 
+/** Whether picking `option` approves or acts on bound review files that must be inspected before deciding
+ * (never blocks declines, drops, discards, put-offs, or unrelated file-free choices). */
+fun RequestForOwner.requiresProofReview(option: Option): Boolean {
+    if (reviewFiles.isEmpty()) return false
+    if (option.isPutOff || option.isDiscard || option.plainNo || option.role == Role.NO_REPLY ||
+        option.role == Role.DECLINE || option.showsComputer
+    ) return false
+    return reviewFiles.any { it.optionId == null || it.optionId == option.id }
+}
+
+/** Whether `request` approves or acts on bound review files that Android cannot render yet (fail closed). */
+fun RequestForOwner.requiresProofReview(request: AnswerRequest): Boolean =
+    picked(request).any(::requiresProofReview)
+
 /** Whether an outgoing answer may go from a screen that draws the draft's fields `drawn`: he saw all it sends, Life
  * knows who it goes to, and no newer draft is on its way. */
 fun RequestForOwner.canSend(drawn: Set<String>): Boolean =
-    !isRecipientGuessed && !isRedoing && wroteSince == null && draft?.isShownWhole(drawn) != false
+    !isRecipientGuessed && !isRedoing && wroteSince == null &&
+        options.none { it.outgoing && requiresProofReview(it) } &&
+        draft?.isShownWhole(drawn) != false
 
 /** Why its Send is off on a screen that draws the draft's fields `drawn`; null when it may go. */
 fun RequestForOwner.whyNotSend(drawn: Set<String>): String? = when {

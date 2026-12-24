@@ -242,6 +242,11 @@ struct ThreadActionRequestBody: View {
     private func answer(_ id: String) {
         if id == AnswerPills.later { later(); return }
         guard let option = card.options.first(where: { $0.id == id }) else { return }
+        // Route once-only actions (e.g. calendar adds or outgoing) to detail so collapse/dismiss+Undo never resets re-tap guards.
+        if option.adds == true || option.outgoing == true {
+            door?.open(.ask(.ref(ask.ref)), zoom: .from(zoomID(row)))
+            return
+        }
         let isLater = option.role == .later || option.role == .putOff
         let note: String? = option.takes == .note ? words : (card.isHandOver(option) ? card.goal : nil)
         tap(
@@ -254,6 +259,12 @@ struct ThreadActionRequestBody: View {
     }
 
     private func answerPicks(_ ids: [String]) {
+        if ids.contains(where: { id in
+            card.options.first(where: { $0.id == id }).map { $0.adds == true || $0.outgoing == true } == true
+        }) {
+            door?.open(.ask(.ref(ask.ref)), zoom: .from(zoomID(row)))
+            return
+        }
         tap(
             AnswerRequest(ref: ask.ref, options: ids, cardVersion: card.cardVersion),
             showing: AppPillID.donePicks

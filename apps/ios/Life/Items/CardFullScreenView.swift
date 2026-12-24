@@ -315,12 +315,13 @@ struct CardFullScreenView: View {
         let isAnswered = tapped != nil && tapped != AnswerPills.later && !ask.isAnswerable
         return look.overflowAnswers.map { option in
             let isOutwardBlocked = life.isOutOfReach && SendTap.isOutwardAction(option, on: card)
+            let proofWhy = card.unavailableProofReason(forOption: option.id, failedFileIDs: failedReviewFileIDs)
             return CardMoreMenu.Item(
                 id: option.id,
                 label: look.label(option),
-                effect: card.effect(for: option, now: life.now()),
+                effect: proofWhy ?? card.effect(for: option, now: life.now()),
                 role: card.isDrop(option) ? .destructive : nil,
-                isDisabled: action.isRunning || isAnswered || isOutwardBlocked,
+                isDisabled: action.isRunning || isAnswered || isOutwardBlocked || proofWhy != nil,
                 accessibilityID: AID.askAnswer(ask.ref, option.id)
             ) {
                 answer(option.id, ask: ask)
