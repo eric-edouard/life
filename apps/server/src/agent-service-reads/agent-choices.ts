@@ -169,6 +169,31 @@ export const builtInProgramNameOf = (
   return undefined;
 };
 
+/** T3's own name for an account, else its id in words: `claude_2` is "Claude, second account". */
+export const accountNameOf = ({
+  displayName,
+  instanceId,
+}: {
+  displayName?: string | undefined;
+  instanceId: string;
+}): string => {
+  if (displayName) {
+    return displayName;
+  }
+  const [, program = instanceId, nth] =
+    /^(codex|claude|claudeAgent|pi)_([23])$/u.exec(instanceId) ?? [];
+  const name = builtInProgramNameOf(
+    program === "claude" ? "claudeAgent" : program
+  );
+  if (name === undefined) {
+    return instanceId;
+  }
+  if (nth === undefined) {
+    return name;
+  }
+  return `${name}, ${nth === "2" ? "second" : "third"} account`;
+};
+
 /** Resolve secondary accounts by their T3 driver. Never derive a provider from a custom account label. */
 export function providerFamilyOf(
   instanceId: string,

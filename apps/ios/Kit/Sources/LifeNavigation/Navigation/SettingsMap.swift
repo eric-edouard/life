@@ -56,6 +56,8 @@ public enum SettingsMap {
         public var id: String { title }
         public let title: String
         public let entries: [Entry]
+
+        public init(title: String, entries: [Entry]) { (self.title, self.entries) = (title, entries) }
     }
 
     static let interruptionLevel = "preferences.minInterruptImpact"

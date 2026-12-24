@@ -198,8 +198,7 @@ import XCTest
     }
 }
 
-/// SE1: Settings opens a section from Life's read, and a switch's flip is one `change_setting`; General's defaults
-/// write his instruction.
+/// SE1: Settings opens a section from Life's read, and a switch's flip is one `change_setting`.
 @MainActor final class SE1SettingsChangeOneSettingTests: FlowTest {
     func testSettingsChangeOneSetting() {
         launch("SE1", open: "life://open?screen=settings")
@@ -209,17 +208,6 @@ import XCTest
         appears(autoAdd, "Auto-add's switch")
         autoAdd.tap()
         poll("one change_setting") { self.calls().filter { $0["tool"] as? String == "change_setting" }.count == 1 }
-        // His defaults on Everything sit with what they are about: a pick is one apply_owner_instruction.
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        tap(AID.settingsArea("interruptions"))
-        tap(AID.settingsMore("interruptions"))
-        let alerts = element(AID.settingsRow("instruction.loudness")).buttons["Interrupt me"]
-        appears(alerts, "Card alerts' Interrupt me")
-        alerts.tap()
-        poll("one apply_owner_instruction") {
-            self.calls().filter { $0["tool"] as? String == "apply_owner_instruction" }.count == 1
-        }
     }
 }
 

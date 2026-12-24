@@ -143,10 +143,14 @@ private struct PhonePermissionsLook: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             Text(all.lead).font(.titleLight).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                ForEach(all.lines) { PhonePermissionRow(line: $0, state: asks($0.permission), ask: ask) }
+                ForEach(all.lines) {
+                    PhonePermissionRow(line: $0, state: asks($0.permission), ask: ask, openSettings: openSettings)
+                }
             }
-            Button(all.needsSettings ? "Allow in phone settings" : "Open phone settings", action: openSettings)
-                .buttonStyle(.pill(all.needsSettings ? .filled : .quiet))
+            // A missing row carries its own way out.
+            if !all.needsSettings {
+                Button("Open phone settings", action: openSettings).buttonStyle(.pill(.quiet))
+            }
         }
         .motion(Motion.standard, value: all)
     }
@@ -156,6 +160,7 @@ private struct PhonePermissionRow: View {
     let line: PhonePermissions.Line
     let state: RowState
     let ask: (PhonePermission) -> Void
+    let openSettings: () -> Void
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
@@ -177,6 +182,10 @@ private struct PhonePermissionRow: View {
                         .buttonStyle(.pill(.quiet, size: .compact, isBusy: state == .saving)).fixedSize()
                         .disabled(state == .saving)
                         .accessibilityLabel("Allow \(line.permission.name)")
+                } else if line.isMissing {
+                    Button("Settings", action: openSettings)
+                        .buttonStyle(.pill(.quiet, size: .compact)).fixedSize()
+                        .accessibilityLabel("Allow \(line.permission.name) in phone settings")
                 } else if line.status == .allowed {
                     Glyph(.tick).foregroundStyle(Palette.ok)
                 }

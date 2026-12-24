@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import {
   type AccountPlanUsage,
+  accountNameOf,
   modelLabelerOf,
   type UsageWindow,
 } from "../../../agent-service-reads/agent-choices";
@@ -328,7 +329,7 @@ function providerRowOf(
     canUpdate: canUpdateProvider(p),
     enabled: p.enabled,
     instanceId: p.instanceId,
-    label: p.displayName ?? p.instanceId,
+    label: accountNameOf(p),
     ready: p.status === "ready",
     signedIn,
   };

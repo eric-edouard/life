@@ -15,6 +15,8 @@ struct Toast: Equatable {
         case voiceNamed
         /// Signed in on a card with a typed password: Save or Update the login on this phone (`LifeStore+SignIn`).
         case loginSaveOffer
+        /// A first screen card of Settings put off, with Undo (`PutAwayButton`).
+        case settingsReminder
         /// A passing notice any screen posts, keyed by its words.
         case notice(String)
         /// The component gallery's.
@@ -65,6 +67,11 @@ struct Toast: Equatable {
     private(set) var arrival: Arrival?
     /// Where the header of the page in front ends, from the top of the screen (`toastsUnderHeader`); nil: not said yet.
     private(set) var headerFoot: CGFloat?
+
+    /// Cards on screen that say Life is out of reach themselves: no toast says it over them (`saysOutOfReach`).
+    private(set) var outOfReachCards = 0
+
+    func outOfReachCard(isShown: Bool) { outOfReachCards += isShown ? 1 : -1 }
 
     /// Another page or another header: the toasts glide under it.
     func settle(under foot: CGFloat) {

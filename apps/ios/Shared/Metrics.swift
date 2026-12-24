@@ -391,7 +391,6 @@ public enum Metrics {
         public static let wordWave = CGSize(width: 116, height: 40)
         /// Signing in to a messaging app: its tile, Life's disc and the line between them; a network's tile in the list
         /// and in "Add another"; the chain on Diagnostics; a missing permission's dashes; the text sample.
-        public static let signInTile: CGFloat = 68
         public static let signInDisc: CGFloat = 72
         public static let signInLink: CGFloat = 64
         public static let signInLinkHeight: CGFloat = 6

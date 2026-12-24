@@ -185,7 +185,7 @@ public struct OnePasswordStage: Hashable, Sendable {
         case .noTool, .toolTooOld:
             [
                 FinishLine(
-                    state == .noTool ? "Install “op” 2.18 or later" : "Update “op” to 2.18 or later", .now,
+                    "\(state == .noTool ? "Install" : "Update") 1Password’s command line tool", .now,
                     note: "On your computer"),
                 FinishLine("Come back here", .next),
             ]

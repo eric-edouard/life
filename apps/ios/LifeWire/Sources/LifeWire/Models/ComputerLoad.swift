@@ -23,7 +23,7 @@ public struct ComputerLoad: Decodable, Sendable, Equatable, ParsedRead, NamesPar
 
         public var name: String {
             switch self {
-            case .cpu: "CPU"
+            case .cpu: "Processor"
             case .memory: "Memory"
             case .disk: "Disk"
             }

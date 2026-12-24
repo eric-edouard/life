@@ -8,7 +8,6 @@ import SwiftUI
 struct SettingsSectionPage: View {
     let id: String
     @Environment(ReadStore<SettingsView>.self) private var settings
-    @Environment(ReadStore<InstructionsView>.self) private var instructions
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
@@ -17,9 +16,6 @@ struct SettingsSectionPage: View {
             if let view {
                 if let words = view.macStepWords, !view.macSteps(in: id).isEmpty {
                     MacStepRows(steps: view.macSteps(in: id), words: words)
-                }
-                ForEach(instructions.value?.defaults?.filter { $0.section == id } ?? []) { row in
-                    LiveSettingRow(setting: row.setting, instruction: row.pick)
                 }
                 ForEach(view.settings(in: id).filter { isVisibleSetting($0, view: view) }) { setting in
                     LiveSettingRow(setting: setting) { door.openSettings(.value(setting.key)) }

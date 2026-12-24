@@ -39,7 +39,7 @@ struct AgentsPage: View {
             AgentLine(
                 $0, choices: read.choices, overview: settings.value?.aiOverview, work: agentWork.value, now: now)
         }
-        return lines.filter(\.isActive) + lines.filter { !$0.isActive }
+        return lines.filter(\.isWorking) + lines.filter { !$0.isWorking && $0.isActive } + lines.filter { !$0.isActive }
     }
 }
 
@@ -50,12 +50,18 @@ struct AgentLine: Identifiable {
     /// The AI account it runs on, and what that is when the app knows it.
     let runsOn: String
     let product: KnownProduct?
+    /// Not stopped.
     let isActive: Bool
+    /// A turn of its own runs now.
+    let isWorking: Bool
     let doing: String
 
-    init(id: String, name: String, runsOn: String, product: KnownProduct?, isActive: Bool, doing: String) {
+    init(
+        id: String, name: String, runsOn: String, product: KnownProduct?, isActive: Bool, isWorking: Bool,
+        doing: String
+    ) {
         (self.id, self.name, self.runsOn, self.product) = (id, name, runsOn, product)
-        (self.isActive, self.doing) = (isActive, doing)
+        (self.isActive, self.isWorking, self.doing) = (isActive, isWorking, doing)
     }
 
     init(
@@ -64,7 +70,8 @@ struct AgentLine: Identifiable {
         self.init(
             id: agent.id, name: agent.name ?? agent.title, runsOn: choices.label(of: agent.runtime),
             product: KnownProduct(runtime: agent.runtime, choices: choices, overview: overview),
-            isActive: !agent.isStopped, doing: Self.doing(agent, work: work, now: now))
+            isActive: !agent.isStopped, isWorking: !agent.isStopped && agent.status == .running,
+            doing: Self.doing(agent, work: work, now: now))
     }
 
     /// Stopped, what it waits for, or the step it said it is on. Its work names only its matter, so a step shows when
@@ -82,7 +89,7 @@ struct AgentLine: Identifiable {
     /// "2 are at work." Nil with none: the empty page says it.
     static func atWork(_ lines: [AgentLine]) -> String? {
         guard !lines.isEmpty else { return nil }
-        let count = lines.count(where: \.isActive)
+        let count = lines.count(where: \.isWorking)
         return count == 0 ? "Nobody is at work." : count == 1 ? "One is at work." : "\(count) are at work."
     }
 }
@@ -97,9 +104,9 @@ struct AgentDisc: View {
         ProductTile(product: line.product, name: line.runsOn, size: inner, isRound: true)
             .frame(width: size, height: size)
             .overlay {
-                Circle().strokeBorder(line.isActive ? Palette.ai : Palette.line, lineWidth: Metrics.Spacing.xs)
+                Circle().strokeBorder(line.isWorking ? Palette.ai : Palette.line, lineWidth: Metrics.Spacing.xs)
             }
-            .motion(Motion.standard, value: line.isActive)
+            .motion(Motion.standard, value: line.isWorking)
             .accessibilityHidden(true)
     }
 }
@@ -170,12 +177,14 @@ private struct AgentRows: View {
         var lines: [AgentLine] = [
             .init(
                 id: "a", name: "Travel", runsOn: "Claude", product: .claude, isActive: true,
-                doing: "Comparing trains for Friday"),
+                isWorking: true, doing: "Comparing trains for Friday"),
             .init(
                 id: "c", name: "Kitchen renovation quotes and appointments", runsOn: "Other", product: nil,
-                isActive: true, doing: "Waiting for two quotes, then comparing what each one includes and leaves out"),
+                isActive: true, isWorking: false,
+                doing: "Waiting for two quotes, then comparing what each one includes and leaves out"),
             .init(
-                id: "b", name: "Paperwork", runsOn: "ChatGPT", product: .chatgpt, isActive: false, doing: "Stopped"),
+                id: "b", name: "Paperwork", runsOn: "ChatGPT", product: .chatgpt, isActive: false, isWorking: false,
+                doing: "Stopped"),
         ]
 
         var body: some View {

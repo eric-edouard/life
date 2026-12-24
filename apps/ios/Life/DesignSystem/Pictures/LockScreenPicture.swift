@@ -17,7 +17,8 @@ struct LockScreenPicture: View {
     var earlier = 0
 
     var body: some View {
-        PhoneTopPicture {
+        // Only as tall as its notifications, so what follows the picture shows.
+        PhoneTopPicture(height: Metrics.Settings.lockFrame) {
             VStack(spacing: Metrics.Spacing.xs) { shown }.padding(.horizontal, Metrics.Spacing.row)
         }
         .motion(Motion.morph, value: notices)

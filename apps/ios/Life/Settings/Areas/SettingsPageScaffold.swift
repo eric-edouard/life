@@ -46,6 +46,7 @@ struct SettingsPageScaffold<Content: View>: View {
         } action: { _, isAway in
             isTitleAway = isAway
         }
+        .fadesUnderBar(Palette.bg)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .background(Palette.bg)
         .navigationTitle(bar ?? title)
@@ -59,7 +60,18 @@ struct SettingsPageScaffold<Content: View>: View {
             }
         }
         .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
-            if let ask, !isTypingHere { AskForChangePill(ask: ask) }
+            if let ask, !isTypingHere {
+                AskForChangePill(ask: ask).background {
+                    LinearGradient(
+                        stops: [
+                            .init(color: Palette.bg.opacity(0), location: 0), .init(color: Palette.bg, location: 0.45),
+                        ], startPoint: .top, endPoint: .bottom
+                    )
+                    .padding(.top, -Metrics.Spacing.l)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                }
+            }
         }
         // Read as the keyboard comes, so closing the pill's own sheet, its keyboard still up, never hides the pill.
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { notice in
