@@ -206,7 +206,7 @@ class ChatDraftsTest {
                     listOf(ComposerBubble.Outgoing("Also", null)),
                     listOf(ComposerBubble("Also")),
                     emptyList(),
-                    MessageRef("whatsapp", "whatsapp:${ben.key}/3"),
+                    seenUpTo = MessageRef("whatsapp", "whatsapp:${ben.key}/3"),
                 ),
             )
         }

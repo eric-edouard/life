@@ -15,6 +15,7 @@ import com.ericedouard.life.answers.cardWords
 import com.ericedouard.life.answers.deadlineLine
 import com.ericedouard.life.answers.effect
 import com.ericedouard.life.answers.isAboutWho
+import com.ericedouard.life.answers.isPayment
 import com.ericedouard.life.answers.isSignIn
 import com.ericedouard.life.answers.needsFoot
 import com.ericedouard.life.answers.takesOwnWords

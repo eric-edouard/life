@@ -41,7 +41,7 @@ class SettingsDepthTest {
     @Test fun privacySummaryCountsRecipientsOrStaysHonestWhenUnread() {
         val view = wireSettings()
         assertNull(view.privacySummary(agents = null, isPushed = false) { it.value })
-        val agents = RegisteredAgents(agents = emptyList(), agentService = RegisteredAgents.Service.On)
+        val agents = RegisteredAgents(agents = emptyList(), agentService = RegisteredAgents.Service.Ok)
         val summary = view.privacySummary(agents, isPushed = false) { it.value }
         assertTrue(summary == "Partly unknown" || summary!!.contains("service"))
     }
