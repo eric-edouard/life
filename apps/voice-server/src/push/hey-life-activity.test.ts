@@ -45,6 +45,9 @@ const ASK = activityIdOf(WAKE.start);
 
 const env = testDb();
 afterAll(env.drop);
+afterAll(() => {
+  setSystemTime();
+});
 
 let sent: { push: RelayPush; token: string }[] = [];
 let answer = { body: "", status: 200 };
@@ -88,6 +91,8 @@ const pushed = () =>
   );
 
 beforeEach(() => {
+  // The store drops an ask a day past its wake, by the real clock: hold that clock by the made-up wake.
+  setSystemTime(new Date(AFTER_WINDOW));
   env.reset();
   sent = [];
   answer = { body: "", status: 200 };
