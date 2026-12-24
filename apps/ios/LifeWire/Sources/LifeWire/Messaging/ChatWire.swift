@@ -358,6 +358,7 @@ public struct ChatPageChat: Decodable, Sendable, Equatable {
     public let person: String?
     public let name: String
     public let isGroup: Bool
+    public let memberNames: [String]?
     public let members: Int
     /// What its face shows a 1:1's party as; nil: a group or no one known.
     public let partyKind: Party.Kind?

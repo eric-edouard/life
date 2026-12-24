@@ -284,6 +284,17 @@ const checks: Record<string, () => void> = {
       );
       expect(app(screen)).not.toContain("scrollEdgeEffectHidden");
     }
+    for (const screen of [
+      "Settings/SettingsScroll",
+      "Settings/Areas/SettingsPageScaffold",
+    ]) {
+      const page = app(screen);
+      expect(page).toContain(".scrollEdgeEffectStyle(.soft, for: .vertical)");
+      expect(page).toContain(".navigationBarTitleDisplayMode(.inline)");
+      expect(page).not.toMatch(
+        /fadesUnderBar|LinearGradient|scrollEdgeEffectHidden|isTitleAway/
+      );
+    }
     const rootView = app("Root/RootView");
     const bar = rootView.slice(
       rootView.indexOf("private func bottomBar"),

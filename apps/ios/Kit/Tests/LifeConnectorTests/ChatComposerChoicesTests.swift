@@ -53,3 +53,9 @@ private func benPage(_ swaps: [String: String] = [:]) throws -> ChatPageChat {
     #expect(ben.sendVia?.into == page.sendsThrough(begun: nil))
     #expect(rows.filter { $0.merged == nil }.allSatisfy { $0.sendVia == nil })
 }
+
+@Test func groupHeaderNeverBorrowsOneOrSeveralParticipantPhotos() {
+    #expect(ChatPicture.one("group").headerPicture == .one("group"))
+    #expect(ChatPicture.stack(["a"], more: 2).headerPicture == nil)
+    #expect(ChatPicture.stack(["a", "b"], more: 0).headerPicture == nil)
+}

@@ -1,5 +1,7 @@
 import LifeNavigation
+import LifeThreadState
 import LifeUI
+import LifeWire
 import SwiftUI
 
 /// What "Ask for any change" is asked about.
@@ -35,7 +37,7 @@ struct SettingsAsk {
 }
 
 extension SettingsArea {
-    /// What the pill asks about on this area's pages one level down.
+    /// What the composer asks about on this area's pages one level down.
     var ask: SettingsAsk {
         switch self {
         case .pendant: .pendant
@@ -49,24 +51,36 @@ extension SettingsArea {
     }
 }
 
-/// The one way to change anything in words, floating at the foot of every Settings page.
-struct AskForChangePill: View {
+/// The real shared `AskComposer` in place at the foot of Settings pages.
+struct SettingsAskComposer: View {
     let ask: SettingsAsk
-    @Environment(OutsideThreadDoor.self) private var door
-    @State private var scope = UUID()
+    @Binding var words: String
+    var isFocused: FocusState<Bool>.Binding
+    let send: (String, MainSessionRequest.Input) -> Void
 
     var body: some View {
-        Button {
-            door.open(.settingsAsk(ask), zoomFrom: zoomID(scope))
-        } label: {
-            Text(SettingsAsk.home.prompt).font(.titleLight).foregroundStyle(Palette.muted)
-                .frame(maxWidth: .infinity, minHeight: Metrics.Settings.askPill, alignment: .leading)
-                .padding(.horizontal, Metrics.gutter)
-                .contentShape(.capsule)
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.control.interactive(), in: .capsule)
-        .pageZoomSource(zoomID(scope))
+        AskComposer(
+            prompt: ask.prompt,
+            text: $words,
+            focused: isFocused,
+            keys: Composer.keys(
+                isWorking: false,
+                isEditingDraft: false,
+                text: words,
+                filesUp: [],
+                takesFiles: false,
+                canSend: true
+            ),
+            send: send,
+            stop: {},
+            plus: Optional<EmptyView>.none,
+            resetKey: ask.screen,
+            recoveryTarget: "composer:settings:\(ask.screen)"
+        )
+        .font(.ownerMessage).foregroundStyle(Palette.fg)
+        .padding(.leading, Metrics.Spacing.l)
+        .padding(.trailing, Metrics.Spacing.s)
+        .barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
         .accessibilityIdentifier(AID.settingsAsk)
         .readingWidth()
         .padding(.horizontal, Metrics.Spacing.l)

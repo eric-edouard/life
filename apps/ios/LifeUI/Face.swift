@@ -12,13 +12,15 @@ public struct Face: View {
     /// Their picture's id, when Life gave one.
     public var pictureID: String?
     public var size: CGFloat = 36
+    public var isGroup = false
     public init(party: Party, size: CGFloat = 36) {
         (name, kind, pictureID, self.size) = (party.name, party.kind, party.picture?.id, size)
     }
     /// Someone Life knows only by a name (a guessed recipient, a mail's addressee): their initial, the same look.
     /// A chat's or a member's face as Messaging names it, with its picture's id when there is one. The caller says what
     /// they are, or nil when Life doesn't know.
-    public init(name: String, kind: Party.Kind?, pictureID: String? = nil, size: CGFloat = 36) {
+    public init(name: String, kind: Party.Kind?, pictureID: String? = nil, size: CGFloat = 36, isGroup: Bool = false) {
+        self.isGroup = isGroup
         (self.name, self.kind, self.pictureID, self.size) = (name, kind, pictureID, size)
     }
 
@@ -65,7 +67,9 @@ public struct Face: View {
                 let hue = Self.hue(of: name)
                 let initials = SaidWords.initials(name)
                 Group {
-                    if initials.isEmpty {
+                    if isGroup {
+                        Glyph(.users, size: size * 0.6)
+                    } else if initials.isEmpty {
                         LifeIcon("person", size: size * 0.5)
                     } else {
                         Text(initials.prefix(1)).font(.system(size: size * 0.42, weight: .semibold))

@@ -72,14 +72,13 @@ struct MainSessionPillHost: ViewModifier {
                         )
                         .padding(.top, topOffset)
                     }
-                    .ignoresSafeArea(.container, edges: .top)
                 }
             }
     }
 
     private var collapsedMaxWidth: CGFloat {
-        if anchor.width > 80 { return anchor.width }
-        return max(140, containerFrame.width - 136)
+        let room = max(140, containerFrame.width - 136)
+        return anchor.width > 80 ? min(anchor.width, room) : room
     }
 
     private var expandedWidth: CGFloat {
@@ -89,11 +88,11 @@ struct MainSessionPillHost: ViewModifier {
 
     private var topOffset: CGFloat {
         guard anchor.height > 0, containerFrame.height > 0 else {
-            return Metrics.Spacing.s
+            return Metrics.Spacing.xs
         }
         let collapsedHeight: CGFloat = Metrics.tapTarget - Metrics.Spacing.s
         let localCenterY = anchor.midY - containerFrame.minY
-        return max(localCenterY - collapsedHeight / 2, Metrics.Spacing.s)
+        return max(localCenterY - collapsedHeight / 2, Metrics.Spacing.xs)
     }
 }
 
@@ -165,10 +164,10 @@ struct MainSessionPill: View {
             }
             .padding(.top, isExpanded ? Metrics.Spacing.s : Metrics.Spacing.zero)
             .frame(width: isExpanded ? expandedWidth : nil)
-            .frame(maxWidth: isExpanded ? expandedWidth : collapsedMaxWidth)
             .glassEffect(.bar.interactive(), in: shape)
             .clipShape(shape)
         }
+        .frame(maxWidth: isExpanded ? expandedWidth : collapsedMaxWidth)
         .motion(Motion.toast, value: isExpanded)
         .motion(Motion.standard, value: model.isCompacting)
     }
@@ -192,12 +191,12 @@ struct MainSessionPill: View {
                     .font(.lineStrong)
                     .foregroundStyle(Palette.fg)
                     .lineLimit(1)
-                    .layoutPriority(1)
                 if let effort = model.effort {
                     Text(effort)
                         .font(.line)
                         .foregroundStyle(Palette.muted)
                         .lineLimit(1)
+                        .layoutPriority(1)
                 }
             }
         }

@@ -1,6 +1,7 @@
 import LifeActions
 import LifeNavigation
 import LifeReadState
+import LifeThreadState
 import LifeTransport
 import LifeUI
 import LifeWire
@@ -36,6 +37,7 @@ struct ComputerPage: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(LifeThread.self) private var thread
     @Environment(OutsideThreadDoor.self) private var door
     /// Sleep went from this page and nothing has answered since.
     @State private var isAsleep = false
@@ -63,7 +65,9 @@ struct ComputerPage: View {
                 ) {
                     door.open(.computerSleepNow { isAsleep = true })
                 }
-                if state.power != .asleep { ComputerLoadParts(load: life.computerLoadStore[""].value) }
+                if state.power != .asleep {
+                    ComputerLoadParts(load: life.computerLoadStore[""].value, ask: askAboutLoad)
+                }
             }
         } choices: {
             ComputerRows()
@@ -102,6 +106,13 @@ struct ComputerPage: View {
         case .done: break
         case .seeWhatToCheck: door.open(.reachComputer)
         }
+    }
+
+    private func askAboutLoad(_ prompt: String) {
+        let screen = MainSessionScreen(open: SettingsAsk.computer.screen, tab: "settings")
+        guard thread.ask(prompt, screen: screen) != nil else { return }
+        thread.scroll.go(.bottom)
+        door.closeAll(in: .life)
     }
 
     /// The load is a sample a minute: read as often while this page is in front.

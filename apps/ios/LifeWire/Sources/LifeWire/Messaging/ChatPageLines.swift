@@ -82,3 +82,11 @@ public func unbroken(_ words: String) -> String {
 private func style(_ calendar: Calendar, _ locale: Locale) -> Date.FormatStyle {
     Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
 }
+
+extension ChatPicture {
+    /// A stack contains participants, even when only one person has a photo.
+    public var headerPicture: ChatPicture? {
+        if case .one = self { return self }
+        return nil
+    }
+}

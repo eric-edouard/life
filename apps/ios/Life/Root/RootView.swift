@@ -491,7 +491,7 @@ struct RootView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
-            .modifier(PhoneControls(scope: Self.lifeScope))
+            .modifier(PhoneControls(scope: Self.lifeScope, isRailOnly: isSessionPillExpanded))
             .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                 // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
                 OverlayPage(door: door, page: page)

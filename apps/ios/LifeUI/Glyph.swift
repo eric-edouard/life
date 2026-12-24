@@ -5,7 +5,7 @@ public struct Glyph: View {
         case bookmark, search, mic, plus, photo, clip, send, close, fold, offline, mac, computer, open, tick, bubble,
             calendar,
             pin, doc,
-            person, undo, back, arrowDown,
+            person, users, undo, back, arrowDown,
             stop, clock, card, wave, life, bank, speak, full, paintbrush, bell, heart, camera, moon, pulse, play,
             shield, copy, mail,
             settings, pinned, muted, pause, alert, archive, unarchive, reply, forward, share, trash, info, minus,
@@ -76,6 +76,11 @@ public struct Glyph: View {
                     1.8
                 )
             case .doc: ("M7 3h7l5 5v13H7zM14 3v5h5", 1.8)
+            case .users:
+                (
+                    "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
+                    1.8
+                )
             case .person: ("M15.5 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0ZM5 20a7 7 0 0 1 14 0", 1.8)
             case .clock: ("M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3 2", 1.8)
             case .undo: ("M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11", 2)
