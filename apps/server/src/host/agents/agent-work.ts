@@ -84,10 +84,14 @@ export const clippedLineOf = (s: string, max: number) => {
 };
 
 /** What turn `t` of `a` ran on, in T3's words (`AgentWork.runsOn`). */
-function runsOnOf(a: AgentRow, t: TurnRow, choices: AgentChoices | undefined) {
+function runsOnOf(
+  a: AgentRow,
+  t: TurnRow | null,
+  choices: AgentChoices | undefined
+) {
   // The turn's own snapshot (`<instance>:<model>`, `default` the instance's own) beats the agent's selection now.
   const [ranOn, ranModel] =
-    t.model?.includes(":") === true
+    t?.model?.includes(":") === true
       ? [
           t.model.slice(0, t.model.indexOf(":")),
           t.model.slice(t.model.indexOf(":") + 1),
@@ -106,6 +110,17 @@ function runsOnOf(a: AgentRow, t: TurnRow, choices: AgentChoices | undefined) {
     label: instance?.label ?? instanceId,
     model: instance?.models.find((m) => m.id === model)?.name ?? model,
   };
+}
+
+/** The provider kind that assignment `id`'s agent runs on, for its mark; null when unknown. */
+export function driverOfAssignment(
+  db: Database,
+  id: string,
+  choices: AgentChoices | undefined
+) {
+  const s = assignmentOf(db, id);
+  const a = s && agentOf(db, s.agent_id);
+  return a ? runsOnOf(a, latestTurnOfAgent(db, a.id), choices).driver : null;
 }
 
 /** Turn `t` of worker `a`, as the overview shows it. */

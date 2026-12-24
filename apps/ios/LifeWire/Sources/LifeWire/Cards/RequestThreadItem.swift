@@ -238,6 +238,8 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         public let doing: String?
         /// The matter its work is on, else nil: the page its row opens.
         public let matter: String?
+        /// T3's kind of the provider its agent runs on, for its mark; nil when unknown.
+        public let provider: String?
         /// Current Matter status when known (`open`, `waiting_on_someone`, `closed`, etc.).
         public var matterStatus: String?
         public var activity: String?
