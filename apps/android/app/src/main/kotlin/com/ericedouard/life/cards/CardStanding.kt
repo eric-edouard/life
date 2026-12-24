@@ -25,9 +25,60 @@ import com.ericedouard.life.answers.isSend
 import com.ericedouard.life.answers.isSentInPart
 import com.ericedouard.life.answers.mayHaveGone
 import com.ericedouard.life.answers.optionsInOrder
+import com.ericedouard.life.answers.overflowMenuOptions
 import com.ericedouard.life.answers.picked
 import com.ericedouard.life.answers.sendOutcome
+import com.ericedouard.life.answers.showsInMainRow
 import com.ericedouard.life.connector.ThreadPage
+
+/** Distinct full-page states for a card opened by ref (A110): never conflate handled, not found, and out of reach. */
+sealed interface CardLoadPhase {
+    data object Loading : CardLoadPhase
+    data class Ask(val ref: String) : CardLoadPhase
+    data object AlreadyHandled : CardLoadPhase
+    data object NotFound : CardLoadPhase
+    data object OutOfReach : CardLoadPhase
+    data class Failed(val reason: String) : CardLoadPhase
+}
+
+/** Resolves a card page's phase, separating handled/not-found/out-of-reach cleanly. */
+fun cardLoadPhase(
+    ask: RequestThreadItem?,
+    isOutOfReach: Boolean,
+    isDiscarded: Boolean,
+    hasLoadedThread: Boolean,
+    failureReason: String? = null,
+): CardLoadPhase = when {
+    ask != null && isDiscarded -> CardLoadPhase.AlreadyHandled
+    ask != null && !ask.isAnswerable -> CardLoadPhase.Ask(ask.ref)
+    ask != null -> CardLoadPhase.Ask(ask.ref)
+    isOutOfReach -> CardLoadPhase.OutOfReach
+    failureReason != null -> CardLoadPhase.Failed(failureReason)
+    !hasLoadedThread -> CardLoadPhase.Loading
+    else -> CardLoadPhase.NotFound
+}
+
+/** Tickable options on a multi-select card (never `plainNo`, which stays a single tap). */
+fun RequestForOwner.multiSelectRows(isOutOfReach: Boolean): List<Option> =
+    if (!multiSelect) emptyList() else optionsInOrder.filter { option ->
+        !option.plainNo && option.takes == null && !option.signsIn && !option.unlocksHost &&
+            !option.showsComputer && !option.adds && !(isOutOfReach && SendTap.isOutwardAction(option, this))
+    }
+
+/** Initial ticked ids on a multi-select card: `recommended` only when it is a tickable row. */
+fun RequestForOwner.initialTicks(rows: List<Option>): Set<String> =
+    recommended?.takeIf { pick -> rows.any { it.id == pick } }?.let(::setOf).orEmpty()
+
+/** Binary non-multiSelect answers share one equal-width row (A118). */
+fun isYesNoRow(options: List<Option>, isMultiSelect: Boolean): Boolean =
+    !isMultiSelect && options.size == 2
+
+/** Spinner copy inside the tapped button while `state.isRunning` (A116). */
+fun runningLabel(isSend: Boolean): String = if (isSend) "Sending…" else "Confirming…"
+
+/** Main-row options excluding overflow (`•••`) menu items (`CardRules.kt` decides strictly by role & marks). */
+fun RequestForOwner.mainRowOptions(offered: List<Option>): List<Option> =
+    offered.filter { showsInMainRow(it) && it !in overflowMenuOptions }
 
 /** What a card says under its words, and whether it is a problem. */
 data class CardLine(val words: String, val isProblem: Boolean = false)

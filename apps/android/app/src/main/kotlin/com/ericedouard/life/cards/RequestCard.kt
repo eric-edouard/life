@@ -2,19 +2,31 @@ package com.ericedouard.life.cards
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,9 +43,16 @@ import com.ericedouard.life.answers.SendTap
 import com.ericedouard.life.answers.answer
 import com.ericedouard.life.answers.canSend
 import com.ericedouard.life.answers.change
+import com.ericedouard.life.answers.deadlineLine
+import com.ericedouard.life.answers.effect
+import com.ericedouard.life.answers.isAboutWho
 import com.ericedouard.life.answers.isHandOver
 import com.ericedouard.life.answers.isPayment
 import com.ericedouard.life.answers.isSentInPart
+import com.ericedouard.life.answers.needsFoot
+import com.ericedouard.life.answers.overflowMenuOptions
+import com.ericedouard.life.answers.ownWordsTitle
+import com.ericedouard.life.answers.takesOwnWords
 import com.ericedouard.life.answers.whyNotSend
 import com.ericedouard.life.signin.SignInPart
 import com.ericedouard.life.signin.SiteSignIns
@@ -56,7 +75,7 @@ import java.time.ZoneId
 @Composable
 fun RequestCard(
     ask: RequestThreadItem, answers: Answers, cardNow: () -> RequestForOwner?, check: () -> Unit, discard: (Option) -> Unit,
-    signIns: SiteSignIns, refresh: () -> Unit,
+    signIns: SiteSignIns, refresh: () -> Unit, onSkip: (() -> Unit)? = null,
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -70,16 +89,22 @@ fun RequestCard(
     val given = answers.answerGiven(ask.ref)
     val clock = hisClock()
     val openLink = LocalOpenLink.current
+    val now = Instant.now()
+    var tappedId by remember(ask.ref) { mutableStateOf<String?>(null) }
+    var ownWords by remember(ask.ref) { mutableStateOf("") }
+    var moreOpen by remember(ask.ref) { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().background(brand.card, RoundedCornerShape(Brand.block)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         BasicText(ask.title ?: ask.question ?: ask.ref, style = heading(brand.ink))
         ask.question?.takeIf { it != ask.title }?.let { BasicText(it, style = body(brand.ink)) }
+        card?.deadlineLine(clock)?.let { Line(CardLine(it)) }
         ask.context?.let { MarkdownWords(it) }
         // Handing over hands the agent this goal: he sees it before he does.
         card?.goal?.takeIf { card.options.any(card::isHandOver) }?.let { BasicText(it, style = body(brand.ink)) }
         ask.draft?.let { DraftBlock(it, card ?: ask.asked, clock, deliveryOf(ask, state, given, unsure)) }
+        card?.needsFoot?.let { Line(CardLine(it)) }
         if (!ask.isAnswerable || card == null) {
             // Life may ask it again: that is another sign-in.
             LaunchedEffect(flows[ask.ref]) { signIns.left(ask.ref) }
@@ -109,36 +134,144 @@ fun RequestCard(
         val oneTap = card.oneTapOptions
         val signIn = card.signInHere
         val draft = card.draft?.let { DraftAnswers(card.options, card.askAgainAt, card.isPayment) }
-        val options = card.offered(state, given, unsure, isOutOfReach).let { offered -> draft?.inOrder?.filter { it in offered } ?: offered }
+        val offered = card.offered(state, given, unsure, isOutOfReach).let { all -> draft?.inOrder?.filter { it in all } ?: all }
+        val mainOptions = if (draft != null) offered else card.mainRowOptions(offered)
+        val overflow = if (draft != null) emptyList() else card.overflowMenuOptions.filter { it in offered }
         if (card.options.any { it.outgoing } && !card.canSend(DRAWN_DRAFT_FIELDS)) {
             card.whyNotSend(DRAWN_DRAFT_FIELDS)?.let { Line(CardLine(it)) }
-        } else if (card.options.size > oneTap.size + if (signIn == null) 0 else 1) {
+        } else if (!card.multiSelect && card.options.size > oneTap.size + if (signIn == null) 0 else 1) {
             Line(CardLine("More answers on your iPhone or Mac"))
         }
         if (isOutOfReach) (oneTap + listOfNotNull(signIn?.first)).firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
-        val recommended = card.primaryOption?.takeIf { it in options }
         val tap = { option: Option ->
+            tappedId = option.id
             if (option.id == draft?.discard?.id && !option.verifiesOwner) discard(option) else card.answer(option)?.let {
                 val approval = if (option.outgoing) it.copy(approvedEdit = card.draft?.replacesMessage) else it
                 answers.answer(approval, card, DRAWN_DRAFT_FIELDS, cardNow)
             }
             Unit
         }
-        fun label(option: Option) = card.buttonLabel(option, state, given)
+        fun label(option: Option): String =
+            if (state?.isRunning == true && tappedId == option.id) runningLabel(option.outgoing)
+            else card.buttonLabel(option, state, given)
         signIn?.let { (option, need) ->
-            SignInPart(card, option, need, flows[ask.ref], signIns, isOutOfReach, isPick = recommended == null, refresh)
+            SignInPart(card, option, need, flows[ask.ref], signIns, isOutOfReach, isPick = card.primaryOption == null, refresh)
         }
-        recommended?.let { Pill(label(it), primary = true, Modifier.fillMaxWidth()) { tap(it) } }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            options.filter { it != recommended }.forEach {
-                // As wide as its words: what doesn't fit beside the others goes under them, on one line.
-                Pill(label(it), primary = false) { tap(it) }
+        if (card.multiSelect) {
+            val rows = card.multiSelectRows(isOutOfReach)
+            var ticked by remember(ask.ref, card.cardVersion) { mutableStateOf(card.initialTicks(rows)) }
+            val plainNos = offered.filter { it.plainNo }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                rows.forEach { option ->
+                    val isOn = option.id in ticked
+                    val effect = card.effect(option, now, clock)
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .background(if (isOn) brand.ink.copy(alpha = 0.08f) else brand.page, RoundedCornerShape(12.dp))
+                            .clickable(enabled = state?.isRunning != true) {
+                                ticked = if (isOn) ticked - option.id else ticked + option.id
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                            BasicText(option.label, style = body(brand.ink))
+                            BasicText(if (isOn) "✓" else "", style = body(brand.ok))
+                        }
+                        effect?.let { BasicText(it, style = small(brand.muted)) }
+                    }
+                }
             }
-            // Life names when it comes back, or there is no Later.
-            draft?.laterEffect(Instant.now(), clock)?.takeIf { !card.isSentInPart(state, given) }?.let { back ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Pill("Later", primary = false) { answers.tell(AnswerRequest.later(ask.ref)) }
-                    BasicText(back, Modifier.weight(1f, fill = false), style = small(brand.muted))
+            val doneEnabled = ticked.isNotEmpty() && state?.isRunning != true
+            Pill("Done", primary = true, Modifier.fillMaxWidth().alpha(if (doneEnabled) 1f else 0.4f)) {
+                if (doneEnabled) card.answer(ticked)?.let { answers.answer(it, card, DRAWN_DRAFT_FIELDS, cardNow) }
+            }
+            if (plainNos.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    plainNos.forEach { option -> OptionWithEffect(card, option, label(option), state?.isRunning == true && tappedId == option.id, now, clock) { tap(option) } }
+                }
+            }
+        } else {
+            val recommended = card.primaryOption?.takeIf { it in mainOptions }
+            val others = mainOptions.filter { it != recommended }
+            if (isYesNoRow(mainOptions, card.multiSelect)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    mainOptions.forEach { option ->
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            OptionButton(label(option), isPrimary = option == recommended, isBusy = state?.isRunning == true && tappedId == option.id, Modifier.fillMaxWidth()) { tap(option) }
+                            card.effect(option, now, clock)?.let { BasicText(it, style = small(brand.muted)) }
+                        }
+                    }
+                }
+            } else {
+                recommended?.let { option ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        OptionButton(label(option), isPrimary = true, isBusy = state?.isRunning == true && tappedId == option.id, Modifier.fillMaxWidth()) { tap(option) }
+                        card.effect(option, now, clock)?.let { BasicText(it, style = small(brand.muted)) }
+                    }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    others.forEach { option ->
+                        OptionWithEffect(card, option, label(option), state?.isRunning == true && tappedId == option.id, now, clock) { tap(option) }
+                    }
+                }
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (card.isAboutWho) {
+                onSkip?.let { skip -> Pill("Skip", primary = false, onClick = skip) }
+            } else {
+                // Life names when it comes back, or there is no Later.
+                (draft?.laterEffect(now, clock) ?: card.laterEffect(now, clock))
+                    ?.takeIf { !card.isSentInPart(state, given) }?.let { back ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Pill("Later", primary = false) { answers.tell(AnswerRequest.later(ask.ref)) }
+                            BasicText(back, Modifier.weight(1f, fill = false), style = small(brand.muted))
+                        }
+                    }
+            }
+            if (overflow.isNotEmpty()) {
+                Box {
+                    Pill("More", primary = false) { moreOpen = true }
+                    DropdownMenu(moreOpen, { moreOpen = false }) {
+                        overflow.forEach { option ->
+                            val effect = card.effect(option, now, clock)
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(option.label)
+                                        effect?.let { BasicText(it, style = small(brand.muted)) }
+                                    }
+                                },
+                                onClick = {
+                                    moreOpen = false
+                                    tap(option)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // Own words: never offered on a sign-in card (`card.takesOwnWords` enforces `!isSignIn`).
+        if (card.takesOwnWords) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = ownWords,
+                    onValueChange = { ownWords = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text(card.ownWordsTitle) },
+                    singleLine = false,
+                    maxLines = 4,
+                )
+                Pill("Send", primary = true) {
+                    val words = ownWords.trim()
+                    if (words.isNotEmpty()) {
+                        card.answer(words)?.let {
+                            answers.answer(it, card, DRAWN_DRAFT_FIELDS, cardNow)
+                            ownWords = ""
+                        }
+                    }
                 }
             }
         }
@@ -152,6 +285,28 @@ fun RequestCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun OptionWithEffect(
+    card: RequestForOwner, option: Option, label: String, isBusy: Boolean, now: Instant, clock: HisClock, onClick: () -> Unit,
+) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    OptionButton(label, isPrimary = false, isBusy = isBusy, onClick = onClick)
+    card.effect(option, now, clock)?.let { BasicText(it, style = small(Brand.current.muted)) }
+}
+
+@Composable
+private fun OptionButton(
+    label: String, isPrimary: Boolean, isBusy: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit,
+) {
+    if (!isBusy) {
+        Pill(label, primary = isPrimary, modifier = modifier, onClick = onClick)
+    } else {
+        Row(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Brand.current.muted)
+            BasicText(label, style = small(Brand.current.ink))
         }
     }
 }

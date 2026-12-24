@@ -11,6 +11,9 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -34,6 +37,7 @@ import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.thread.AskField
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
@@ -41,41 +45,61 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 
-/** One card, whole, with its answers; asked about in its own field. A card the thread no longer holds is read in Life's words. */
+/** One card, whole, with its answers; follows any replacing card (`replacedBy`), asked about in its own field. */
 data class CardPage(val ref: String) : Page {
     @Composable override fun Content(app: App) {
-        val ask = app.thread.page?.card(ref)
+        val page = app.thread.page
+        val activeRef = page?.let { RequestThreadItem.latestRef(ref, it::card) } ?: ref
+        val ask = page?.card(activeRef)
+        val gone by app.discards.gone.collectAsStateWithLifecycle()
+        val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
+        val isDiscarded = ask?.isDiscarded(gone) == true
+        val phase = cardLoadPhase(ask, isOutOfReach, isDiscarded, hasLoadedThread = page != null)
+        // Auto-retry when Life comes back after an out-of-reach card load.
+        var wasOutOfReach by remember { mutableStateOf(isOutOfReach) }
+        LaunchedEffect(isOutOfReach, phase) {
+            if (wasOutOfReach && !isOutOfReach && ask == null) app.refresh()
+            wasOutOfReach = isOutOfReach
+        }
         PageFrame(app, "From Life", field = { AskField(
-            app, AskedFrom(open = ref, title = ask?.title?.take(500)),
+            app, AskedFrom(open = activeRef, title = ask?.title?.take(500)),
             prompt = if (ask?.card?.draft != null) "Ask Life to change this draft…" else "Ask Life about this…",
         )
     }) { padding ->
             ScrollingColumn(padding) {
-                if (ask == null) {
-                    Evidence(app, ref)
-                    return@ScrollingColumn
-                }
-                val gone by app.discards.gone.collectAsStateWithLifecycle()
-                if (ask.isDiscarded(gone)) {
-                    QuietNote("Draft discarded")
-                    return@ScrollingColumn
-                }
-                val haptics = LocalHapticFeedback.current
-                LaunchedEffect(ref) {
-                    // As his answer moves on, never for where it already stood when he opened the card.
-                    app.store.answers.states.map { it[ref]?.let { state -> state.isRunning to (state is ActionState.Failed) } }
-                        .distinctUntilChanged().drop(1).collect { stands ->
-                            val (isRunning, hasFailed) = stands ?: return@collect
-                            if (isRunning) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                            else if (hasFailed) haptics.performHapticFeedback(HapticFeedbackType.Reject)
+                when (phase) {
+                    CardLoadPhase.Loading -> QuietNote("Reading…")
+                    CardLoadPhase.AlreadyHandled -> QuietNote(if (isDiscarded) "Draft discarded" else "Already handled")
+                    CardLoadPhase.OutOfReach -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        QuietNote("Your computer isn’t answering right now.")
+                        Pill("Try again", primary = false) { app.refresh() }
+                    }
+                    is CardLoadPhase.Failed -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        QuietNote(phase.reason)
+                        Pill("Try again", primary = false) { app.refresh() }
+                    }
+                    CardLoadPhase.NotFound -> Evidence(app, activeRef)
+                    is CardLoadPhase.Ask -> {
+                        val shown = ask ?: return@ScrollingColumn
+                        val haptics = LocalHapticFeedback.current
+                        LaunchedEffect(activeRef) {
+                            // As his answer moves on, never for where it already stood when he opened the card.
+                            app.store.answers.states.map { it[activeRef]?.let { state -> state.isRunning to (state is ActionState.Failed) } }
+                                .distinctUntilChanged().drop(1).collect { stands ->
+                                    val (isRunning, hasFailed) = stands ?: return@collect
+                                    if (isRunning) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    else if (hasFailed) haptics.performHapticFeedback(HapticFeedbackType.Reject)
+                                }
                         }
+                        shown.card?.networkIdentity?.let { NetworkIdentityRow(app, it) }
+                        RequestCard(
+                            shown, app.store.answers, cardNow = { app.thread.page.cardToAnswer(activeRef) },
+                            check = { app.check(activeRef) },
+                            discard = { option -> shown.card?.let { app.discard(option, it) } },
+                            signIns = app.store.signIns, refresh = app::refresh,
+                        )
+                    }
                 }
-                ask.card?.networkIdentity?.let { NetworkIdentityRow(app, it) }
-                RequestCard(
-                    ask, app.store.answers, cardNow = { app.thread.page.cardToAnswer(ref) }, check = { app.check(ref) },
-                    discard = { option -> ask.card?.let { app.discard(option, it) } },
-                    signIns = app.store.signIns, refresh = app::refresh,
-                )
             }
         }
     }
