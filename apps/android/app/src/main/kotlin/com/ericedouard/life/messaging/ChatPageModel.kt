@@ -312,16 +312,23 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
     /** The newest page over what is held: its own range is as it says, what is older stays. With nothing in common it
      * takes the place of all, so there is never a hole. */
     private fun fold(page: ChatPageRead) {
+        val prevById = held.associateBy { it.id }
         val fresh = page.messages.map { it.id }.toSet()
         val start = if (page.earlier == null) Instant.MIN else page.messages.minOfOrNull { it.at } ?: Instant.MAX
         // Several can share the range's first second, some of them on the page before it.
         val kept = if (held.none { it.id in fresh }) emptyList()
         else pages.map { old -> old.copy(messages = old.messages.filter { it.id !in fresh && it.at <= start }) }
-        if (kept.all { it.messages.isEmpty() }) return replace(page)
-        pages = kept.dropLast(1) + kept.last().run { copy(messages = messages + page.messages.reversed()) }
+        if (kept.all { it.messages.isEmpty() }) {
+            replace(page)
+        } else {
+            pages = kept.dropLast(1) + kept.last().run { copy(messages = messages + page.messages.reversed()) }
+        }
+        detectOutOfSightReaction(prevById, page.messages)
+    }
+
+    internal fun detectOutOfSightReaction(prevById: Map<String, ChatMessage>, refreshed: List<ChatMessage>) {
         // Detect reactions from someone else that landed on the owner's messages out of sight.
-        val prevById = held.associateBy { it.id }
-        for (message in page.messages) {
+        for (message in refreshed) {
             if (!message.fromMe) continue
             val before = prevById[message.id] ?: continue
             val key = newReactionKey(before, message) ?: continue

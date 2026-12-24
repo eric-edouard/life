@@ -60,9 +60,10 @@ class ChatPolishTest {
     }
 
     @Test fun hourQuietGapOpensPauseLineSameDay() {
-        val m1 = msg("msg:1", 1_700_000_000L)
-        val m2 = msg("msg:2", 1_700_000_000L + 3_599L)
-        val m3 = msg("msg:3", 1_700_000_000L + 3_599L + 3_600L)
+        val midday = Instant.parse("2026-12-24T12:00:00Z").epochSecond
+        val m1 = msg("msg:1", midday)
+        val m2 = msg("msg:2", midday + 3_599L)
+        val m3 = msg("msg:3", midday + 3_599L + 3_600L)
         val rows = messageRows(listOf(m1, m2, m3), firstUnread = emptySet(), zone = ZoneOffset.UTC)
         assertFalse(rows[0].isPause)
         assertFalse("59m59s must not open a pause line", rows[1].isPause)

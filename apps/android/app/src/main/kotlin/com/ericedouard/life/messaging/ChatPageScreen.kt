@@ -241,7 +241,8 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
             val pill = waitingPill(
                 newMessagesCount = newCount,
                 reactionKey = model.reactionOutOfSight?.key,
-                hasDraft = model.drafts.isNotEmpty(),
+                // Enabled once M6/M3c renders drafts at the foot of ChatPageScreen.
+                hasDraft = false,
                 showsSends = false,
                 isAtFoot = state.isAtFoot,
                 isAtNewest = isAtNewest,
