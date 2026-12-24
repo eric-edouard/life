@@ -74,13 +74,10 @@ public enum Motion {
     public static let pulse: TimeInterval = 2.4
     /// The lit lens breathing: half a pulse each way, forever.
     public static let breath = Animation.easeInOut(duration: pulse / 2).repeatForever()
-    /// The dictation thumb: following the finger while it is down, home with a little spring, growing when held, the
-    /// armed state arriving, the mark flying off, and the level bars moving.
+    /// Interactive pull-and-return springs (`SwipeToReply`), dictation hold scale, and level bars moving.
     public static let thumbFollows = Animation.interactiveSpring(duration: 0.2)
     public static let thumbHome = Animation.spring(duration: 0.4, bounce: 0.25)
     public static let thumbGrows = Animation.spring(duration: 0.3, bounce: 0.2)
-    public static let armed = Animation.easeOut(duration: 0.15)
-    public static let flightOff = Animation.spring(duration: 0.22, bounce: 0)
     public static let level = Animation.easeOut(duration: 0.12)
     /// "Hey Life"'s mark (`HeyLifeMark`): changing form from one state to the next, none thrown so no bounce; its
     /// bars following the pendant's level, which comes about once a second, so slower than dictation's; and its line

@@ -45,8 +45,8 @@ public final class Dictation {
     /// Transcribes a finished recording into final text.
     public typealias Words = @Sendable (Data) async throws -> Written
 
-    /// Words that came back, once each: the field puts them at its caret, then sends when the run was paused by a
-    /// Send (the field's Send, or a hold slid up from its microphone).
+    /// Words that came back, once each: the field puts them at its caret, then sends when the run was paused by
+    /// Send.
     public struct Landed: Equatable {
         public let id = UUID()
         public let words: String
@@ -97,7 +97,7 @@ public final class Dictation {
     public private(set) var runStarted = Date.now
     /// Whether recording permission was denied.
     public private(set) var isRefused: Bool
-    /// Whether this run sends once its words land (stopped by Send, or a slide up from the microphone).
+    /// Whether this run sends once its words land (stopped by explicit Send).
     public internal(set) var isSending = false
     /// Active or pending on-disk recovery ID, retained until confirmed insertion or explicit discard.
     public private(set) var activeRecoveryID: UUID?
@@ -242,7 +242,7 @@ public final class Dictation {
         }
     }
 
-    /// Send while a run is under way (the field's Send, or a slide up from the microphone): stop, and its words land
+    /// Send while a run is under way (the field's Send or VoiceOver Send action): stop, and its words land
     /// with `sends`.
     public func send() {
         guard phase == .starting || phase == .listening else { return }

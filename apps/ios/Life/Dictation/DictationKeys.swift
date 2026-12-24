@@ -18,23 +18,6 @@ struct DictationKeys: View {
     /// The app a merged chat's Send goes through.
     var network: ComposerNetwork?
 
-    @State private var press: DictationPress
-
-    init(
-        dictation: Dictation, hasWords: Bool, send: (() -> Void)?, start: @escaping () -> Void, isCard: Bool = false,
-        isDictating: Bool? = nil, stop: (() -> Void)? = nil, sparkle: ComposerSparkle? = nil,
-        act: SendKey.Act = .send, network: ComposerNetwork? = nil
-    ) {
-        (self.dictation, self.hasWords, self.send, self.start) = (dictation, hasWords, send, start)
-        self.isCard = isCard
-        self.isDictating = isDictating
-        self.stop = stop
-        self.sparkle = sparkle
-        self.act = act
-        self.network = network
-        _press = State(initialValue: DictationPress(canSend: send != nil))
-    }
-
     var body: some View {
         // A chat's keys are full tap targets side by side; the discs inside them keep the gap.
         let gap: CGFloat = sparkle != nil ? Metrics.Spacing.zero : isCard ? Metrics.Spacing.xs : Metrics.Spacing.s
@@ -44,7 +27,7 @@ struct DictationKeys: View {
             let showsSparkle = sparkle?.isShown == true && !hasStop && !showsSend
             let showsTrailing = hasStop || sparkle?.holdsSlot == true || (send != nil && showsSend)
             ZStack(alignment: .trailing) {
-                DictationMic(dictation: dictation, press: $press, start: start, isCard: true)
+                DictationMic(dictation: dictation, canSend: send != nil, start: start, isCard: true)
                     .frame(width: slot, height: Metrics.tapTarget)
                     .offset(x: showsTrailing ? -(slot + gap) : 0)
                     .motion(Motion.keyboard, value: showsTrailing)
@@ -56,7 +39,7 @@ struct DictationKeys: View {
                             // Off while a run's words are written: they land first.
                             SendKey(
                                 dictation: dictation,
-                                isLit: (isRunning || hasWords && dictation.phase == .rest) && !press.isArmed,
+                                isLit: isRunning || (hasWords && dictation.phase == .rest),
                                 send: send, isCard: true, act: act, width: slot, network: network
                             )
                         }
@@ -78,13 +61,13 @@ struct DictationKeys: View {
         } else {
             GlassEffectContainer(spacing: gap) {
                 HStack(spacing: gap) {
-                    DictationMic(dictation: dictation, press: $press, start: start, isCard: false)
+                    DictationMic(dictation: dictation, canSend: send != nil, start: start, isCard: false)
                     if let stop, dictation.phase == .rest {
                         StopKey(stop: stop, isCard: false)
                     } else if let send {
                         SendKey(
                             dictation: dictation,
-                            isLit: (isRunning || hasWords && dictation.phase == .rest) && !press.isArmed,
+                            isLit: isRunning || (hasWords && dictation.phase == .rest),
                             send: send, isCard: false
                         )
                     }

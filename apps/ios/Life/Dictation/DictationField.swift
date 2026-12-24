@@ -8,7 +8,7 @@ import SwiftUI
 /// Every free-text field of the app but Ask Life's (`AskComposer`): typing, and dictation as the spec of 22 Nov draws it
 /// (`docs/product/app-design/dictation-2026-11-22.md` in his data repo): the field ends with its keys, the microphone and,
 /// where the field has a single submit, Send (`DictationKeys`). A tap on the microphone starts a run and the next stops it;
-/// a hold talks while held; a hold slid up sends (`DictationPress`). At each stop the run's words land where the caret
+/// a hold talks while held and stops on release (`DictationPress`). At each stop the run's words land where the caret
 /// was. While listening, a one-line field's text line holds the cancel, the time and the stream; a tall field takes them
 /// on a line under its text. The caller supplies the field's styling.
 struct DictationField: View {
@@ -21,7 +21,7 @@ struct DictationField: View {
     /// Whether the field listens as it appears (Ask Life opened by its button: the press that opened it was the
     /// microphone's).
     var listens = false
-    /// A field with a Send: the solid disc after the microphone, and a hold slid up from it. Every field with a single
+    /// A field with a Send: the solid disc after the microphone. Every field with a single
     /// submit passes one (a matter's goal or next step, the new agent's goal) in place of its own Save or Start button; a
     /// card's answers stay buttons.
     var send: (() -> Void)?

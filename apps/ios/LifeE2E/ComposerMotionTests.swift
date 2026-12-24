@@ -110,4 +110,34 @@ import XCTest
         comesToRest(dictate)
         XCTAssertEqual(dictate.frame.midX, restingMicX, accuracy: 2)
     }
+
+    /// Dragging up on the microphone or dragging away from Send never sends; explicit Send still sends once.
+    func testDraggingMicOrSendNeverSends() {
+        let final = "Dragged words"
+        launchDictating(final)
+        appears(dictate, "dictate key")
+        comesToRest(dictate)
+        let restingMicY = dictate.frame.midY
+
+        let micStart = dictate.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let micUp = dictate.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -2.0))
+        micStart.press(forDuration: 0.6, thenDragTo: micUp)
+        poll("dragged hold lands words without sending") { self.field.value as? String == final }
+        comesToRest(dictate)
+        XCTAssertEqual(dictate.frame.midY, restingMicY, accuracy: 2)
+        XCTAssertFalse(calls().contains { $0["tool"] as? String == "ask_life" })
+
+        let send = app.buttons["Send"]
+        poll("send key appears for landed words") { send.isHittable }
+        let sendStart = send.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let sendUp = send.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -2.0))
+        sendStart.press(forDuration: 0.2, thenDragTo: sendUp)
+        XCTAssertEqual(field.value as? String, final)
+        XCTAssertFalse(calls().contains { $0["tool"] as? String == "ask_life" })
+
+        send.tap()
+        poll("explicit send tap submits once") {
+            self.calls().filter { $0["tool"] as? String == "ask_life" }.count == 1
+        }
+    }
 }
