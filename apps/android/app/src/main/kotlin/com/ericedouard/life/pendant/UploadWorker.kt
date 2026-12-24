@@ -32,9 +32,10 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
             attempt {
                 Uploader(
                     pairing, store.outbox, applicationContext.cacheDir, AppMacLink.of(applicationContext).client(pairing.macLink),
-                    clock, store.pendant.presses, store.pendant::rebandFrom,
+                    clock, store.pendant.presses,
                     quietOutbox = store.quietOutbox,
                     quietPairingId = store.voicePairingId(pairing),
+                    rebandFrom = store.pendant::rebandFrom,
                 ).upload()
             }
         } finally {

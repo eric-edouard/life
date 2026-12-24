@@ -10,17 +10,23 @@ import com.ericedouard.life.pendant.Presses
 import com.ericedouard.life.pendant.Uploader
 import com.sun.net.httpserver.HttpServer
 import java.io.File
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -362,6 +368,201 @@ class PlaybackStoreTest {
             assertTrue("flushed reservation must be removed from disk", proc2Outbox.all().isEmpty())
         } finally {
             scope.cancel()
+            server.stop(0)
+            threads.shutdownNow()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun concurrentPlaybackDefersAudioUploadUntilFinalizedAndFlushed() = runBlocking {
+        val dir = createTempDir("quiet-concurrent-test")
+        val threads = Executors.newCachedThreadPool()
+        val requestOrder = Collections.synchronizedList(mutableListOf<String>())
+        val quietPosted = CountDownLatch(1)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/quiet-ranges") { ex ->
+                ex.requestBody.readBytes()
+                requestOrder += "POST /quiet-ranges"
+                val reply = "{}".toByteArray()
+                ex.sendResponseHeaders(200, reply.size.toLong())
+                ex.responseBody.use { it.write(reply) }
+                quietPosted.countDown()
+            }
+            createContext("/sources/") { ex ->
+                ex.requestBody.readBytes()
+                requestOrder += "PUT ${ex.requestURI.path}"
+                val reply = """{"highestPage":1,"labeledUntil":null}""".toByteArray()
+                ex.responseHeaders.add("Content-Type", "application/json")
+                ex.sendResponseHeaders(200, reply.size.toLong())
+                ex.responseBody.use { it.write(reply) }
+            }
+            executor = threads
+            start()
+        }
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val outboxFile = File(dir, FileQuietRangeOutbox.FILE_NAME)
+            val quietOutbox = FileQuietRangeOutbox(outboxFile)
+            val clock = FakeClock(startMs = 1_790_000_000_000L)
+            val pairing = Pairing("http://127.0.0.1:${server.address.port}", "tok")
+            val pairingId = "pair-1"
+            val http = OkHttpClient()
+            val player = PlaybackStore(
+                backend = FakeBackend(mutableListOf()),
+                routes = FakeRoutes(speaker),
+                quietWriter = { id, span, _ -> QuietRangesAPI(pairing, http).putForOutbox(id, span) },
+                pairingId = { pairingId },
+                scope = scope,
+                nowMs = clock.nowMs,
+                sleepMs = clock.sleepMs,
+                quietOutbox = quietOutbox,
+                sessionId = "proc-live",
+            )
+            val audioOutbox = Outbox(File(dir, "audio"))
+            val scratch = File(dir, "scratch").apply { mkdirs() }
+            audioOutbox.append(Uploader.SHARED_SOURCE, listOf(1L to byteArrayOf(1, 2, 3, 4)))
+            audioOutbox.close()
+
+            assertTrue(player.playBytes("clip-1", byteArrayOf(1)))
+            val uploader = Uploader(
+                pairing = pairing,
+                outbox = audioOutbox,
+                scratch = scratch,
+                http = http,
+                clock = LimitlessClock(PendantStore(FakePreferences())),
+                presses = Presses(FakePreferences()),
+                quietOutbox = quietOutbox,
+                quietPairingId = pairingId,
+                nowMs = clock.nowMs,
+                sessionId = "proc-live",
+            ) { error("Unexpected reband") }
+
+            // While playback is active in the same process, audio upload MUST defer with IOException and send zero PUT /sources/.
+            try {
+                uploader.upload()
+                fail("expected IOException while quiet reservation is active")
+            } catch (_: IOException) {
+            }
+            assertTrue("no audio or quiet POST may leave while reservation is active: $requestOrder", requestOrder.isEmpty())
+
+            // Stop playback: finalized range flushes, then audio uploads cleanly.
+            clock.advanceBy(2_000L)
+            player.stop()
+            assertTrue("expected finalized quiet range POST", withContext(Dispatchers.IO) { quietPosted.await(5, TimeUnit.SECONDS) })
+            withTimeout(5_000L) {
+                while (quietOutbox.all().isNotEmpty()) yield()
+            }
+            assertEquals(listOf("POST /quiet-ranges"), requestOrder)
+            assertTrue(uploader.upload())
+            assertTrue(requestOrder.any { it.startsWith("PUT /sources/") })
+        } finally {
+            scope.cancel()
+            server.stop(0)
+            threads.shutdownNow()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun corruptQuietOutboxFailsClosedAndPreservesFile() = runBlocking {
+        val dir = createTempDir("quiet-corrupt-test")
+        try {
+            val outboxFile = File(dir, FileQuietRangeOutbox.FILE_NAME).apply { writeText("{not valid json") }
+            val corruptOutbox = FileQuietRangeOutbox(outboxFile)
+            try {
+                corruptOutbox.all()
+                fail("corrupt outbox file must throw IOException")
+            } catch (_: IOException) {
+            }
+            assertFalse("save must fail closed without overwriting corrupt file", corruptOutbox.save(
+                QuietRangeEntry("id-1", "pair-1", 0L, 30_000L, finalized = false, sessionId = "s1"),
+            ))
+            assertEquals("{not valid json", outboxFile.readText())
+
+            val audioOutbox = Outbox(File(dir, "audio"))
+            val scratch = File(dir, "scratch").apply { mkdirs() }
+            audioOutbox.append(Uploader.SHARED_SOURCE, listOf(1L to byteArrayOf(1, 2, 3, 4)))
+            audioOutbox.close()
+            val uploader = Uploader(
+                pairing = Pairing("http://127.0.0.1:1", "tok"),
+                outbox = audioOutbox,
+                scratch = scratch,
+                http = OkHttpClient(),
+                clock = LimitlessClock(PendantStore(FakePreferences())),
+                presses = Presses(FakePreferences()),
+                quietOutbox = corruptOutbox,
+                quietPairingId = "pair-1",
+            ) { error("Unexpected reband") }
+            try {
+                uploader.upload()
+                fail("Uploader must refuse to upload audio when quiet outbox is unreadable")
+            } catch (_: IOException) {
+            }
+            assertEquals(1L, audioOutbox.count)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun retryableQuietFlushFailureThrowsSoWorkerRetries() = runBlocking {
+        val dir = createTempDir("quiet-retry-test")
+        val threads = Executors.newCachedThreadPool()
+        val requestOrder = Collections.synchronizedList(mutableListOf<String>())
+        var quietStatus = 503
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/quiet-ranges") { ex ->
+                ex.requestBody.readBytes()
+                requestOrder += "POST /quiet-ranges:$quietStatus"
+                val reply = "{}".toByteArray()
+                ex.sendResponseHeaders(quietStatus, reply.size.toLong())
+                ex.responseBody.use { it.write(reply) }
+            }
+            createContext("/sources/") { ex ->
+                ex.requestBody.readBytes()
+                requestOrder += "PUT ${ex.requestURI.path}"
+                val reply = """{"highestPage":1,"labeledUntil":null}""".toByteArray()
+                ex.responseHeaders.add("Content-Type", "application/json")
+                ex.sendResponseHeaders(200, reply.size.toLong())
+                ex.responseBody.use { it.write(reply) }
+            }
+            executor = threads
+            start()
+        }
+        try {
+            val outboxFile = File(dir, FileQuietRangeOutbox.FILE_NAME)
+            val quietOutbox = FileQuietRangeOutbox(outboxFile)
+            assertTrue(quietOutbox.save(QuietRangeEntry("q1", "pair-1", 1000L, 6000L, finalized = true, sessionId = "s1")))
+            val audioOutbox = Outbox(File(dir, "audio"))
+            val scratch = File(dir, "scratch").apply { mkdirs() }
+            audioOutbox.append(Uploader.SHARED_SOURCE, listOf(1L to byteArrayOf(1, 2, 3, 4)))
+            audioOutbox.close()
+            val uploader = Uploader(
+                pairing = Pairing("http://127.0.0.1:${server.address.port}", "tok"),
+                outbox = audioOutbox,
+                scratch = scratch,
+                http = OkHttpClient(),
+                clock = LimitlessClock(PendantStore(FakePreferences())),
+                presses = Presses(FakePreferences()),
+                quietOutbox = quietOutbox,
+                quietPairingId = "pair-1",
+            ) { error("Unexpected reband") }
+
+            // Retryable 503 throws IOException so UploadWorker retries instead of reporting success.
+            try {
+                uploader.upload()
+                fail("expected IOException on retryable quiet-range failure")
+            } catch (e: IOException) {
+                assertEquals("Quiet range upload deferred", e.message)
+            }
+            assertEquals(listOf("POST /quiet-ranges:503"), requestOrder)
+            assertEquals(1, quietOutbox.all().size)
+
+            // Once server recovers, quiet range flushes strictly before audio upload.
+            quietStatus = 200
+            assertTrue(uploader.upload())
+            assertEquals("POST /quiet-ranges:200", requestOrder[1])
+            assertTrue(requestOrder[2].startsWith("PUT /sources/"))
+            assertTrue(quietOutbox.all().isEmpty())
+        } finally {
             server.stop(0)
             threads.shutdownNow()
             dir.deleteRecursively()

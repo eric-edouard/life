@@ -2,6 +2,10 @@ package com.ericedouard.life.voice
 
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -41,6 +45,10 @@ interface QuietRangeOutbox {
 
     suspend fun due(pairingId: String, nowMs: Long, activeSessionId: String): List<QuietRangeEntry> =
         all().filter { it.pairingId == pairingId && it.isDue(nowMs, activeSessionId) }
+
+    /** True while an unfinalized reservation belonging to this live process has not expired yet. */
+    suspend fun hasActiveReservation(pairingId: String, nowMs: Long, activeSessionId: String): Boolean =
+        all().any { it.pairingId == pairingId && !it.finalized && it.sessionId == activeSessionId && nowMs < it.endMs }
 
     /**
      * Flushes every due entry for `pairingId` in order. Removes an entry once accepted (200 or non-retryable 4xx).
@@ -104,8 +112,12 @@ class FileQuietRangeOutbox(private val file: File) : QuietRangeOutbox {
 
     override suspend fun save(entry: QuietRangeEntry): Boolean = withContext(Dispatchers.IO) {
         mutex.withLock {
-            val next = readLocked().filterNot { it.id == entry.id } + entry
-            writeLocked(next)
+            try {
+                val next = readLocked().filterNot { it.id == entry.id } + entry
+                writeLocked(next)
+            } catch (_: IOException) {
+                false
+            }
         }
     }
 
@@ -127,9 +139,14 @@ class FileQuietRangeOutbox(private val file: File) : QuietRangeOutbox {
         mutex.withLock { readLocked() }
     }
 
+    /** Fails closed when an existing outbox file cannot be read or decoded, so audio never uploads with unknown coverage. */
     private fun readLocked(): List<QuietRangeEntry> {
         if (!file.exists()) return emptyList()
-        return runCatching { json.decodeFromString<List<QuietRangeEntry>>(file.readText()) }.getOrDefault(emptyList())
+        return try {
+            json.decodeFromString<List<QuietRangeEntry>>(file.readText())
+        } catch (e: Exception) {
+            throw IOException("Quiet range outbox unreadable", e)
+        }
     }
 
     private fun writeLocked(entries: List<QuietRangeEntry>): Boolean = try {
@@ -144,12 +161,12 @@ class FileQuietRangeOutbox(private val file: File) : QuietRangeOutbox {
                 out.flush()
                 out.fd.sync()
             }
-            if (!tmp.renameTo(file)) {
-                if (file.exists()) file.delete()
-                tmp.renameTo(file)
-            } else {
-                true
+            try {
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
             }
+            true
         }
     } catch (_: Exception) {
         false

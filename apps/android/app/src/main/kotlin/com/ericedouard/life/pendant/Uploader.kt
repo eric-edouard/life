@@ -14,6 +14,7 @@ import com.ericedouard.life.voice.QuietRangeOutbox
 import com.ericedouard.life.voice.QuietRangeWriter
 import com.ericedouard.life.voice.QuietRangesAPI
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -39,14 +40,14 @@ class Uploader(
     /** What a Limitless page's upload needs of the phone (`LimitlessClock`). */
     private val clock: LimitlessClock,
     private val presses: Presses,
-    /** A fresh band for the pages from a 409 at the given page on, and its base (`PendantStore.rebandFrom`). */
-    private val rebandFrom: (Long) -> Long,
     /** Persisted quiet ranges flushed BEFORE any pendant audio page uploads (zero unmuted gap on crash). */
     private val quietOutbox: QuietRangeOutbox? = null,
     private val quietWriter: QuietRangeWriter? = null,
     private val quietPairingId: String? = null,
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val sessionId: String = FileQuietRangeOutbox.PROCESS_SESSION_ID,
+    /** A fresh band for the pages from a 409 at the given page on, and its base (`PendantStore.rebandFrom`). Kept last for trailing lambdas. */
+    private val rebandFrom: (Long) -> Long,
 ) {
     private val quietHttp = http
     private val quietPairing = pairing
@@ -62,13 +63,18 @@ class Uploader(
         var uploaded = false
         var rebands = 0
         while (true) {
-            // Before ANY audio page uploads: flush finalized or crashed/abandoned quiet ranges so room playback is never transcribed.
+            // Before ANY audio page uploads: flush finalized or crashed/abandoned quiet ranges and defer while live playback holds a reservation.
             if (quietOutbox != null && quietPairingId != null) {
+                val now = nowMs()
                 val writer = quietWriter ?: QuietRangeWriter { id, span, _ ->
                     QuietRangesAPI(quietPairing, quietHttp).putForOutbox(id, span)
                 }
-                val flushed = quietOutbox.flushDue(quietPairingId, nowMs(), sessionId, writer)
-                if (!flushed) return uploaded
+                if (!quietOutbox.flushDue(quietPairingId, now, sessionId, writer)) {
+                    throw IOException("Quiet range upload deferred")
+                }
+                if (quietOutbox.hasActiveReservation(quietPairingId, now, sessionId)) {
+                    throw IOException("Quiet range still active; audio upload deferred")
+                }
             }
             // Before each file: one he made while a backlog goes doesn't wait for its end.
             for (press in presses.waiting) if (attempt { runInterruptible { if (send(press)) presses.remove(press) } }.isFailure) break
