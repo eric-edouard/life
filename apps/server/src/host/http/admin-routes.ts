@@ -2,8 +2,8 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import type { AdminOptions } from "../admin/admin-by-his-word";
-import { runAdminByHisWord } from "../admin/admin-by-his-word";
+import type { AdminOptions } from "../acts/admin-by-his-word";
+import { runAdminByHisWord } from "../acts/admin-by-his-word";
 import { HEADERS, text } from "../connector/connector-http";
 import type { Admitted } from "./auth";
 import { isOverMacLink } from "./mac-link";
@@ -16,7 +16,7 @@ import {
 
 // His approval of an admin command (the Vault plan's section 4): `POST /admin/run`, his phone's app only (the `phone`
 // claim) and only over the Mac link, both checked before the body is read. Privacy: his computer's password comes from
-// his phone here and goes to sudo alone (`host/admin/run-admin-command.ts`): never logged, echoed or stored.
+// his phone here and goes to sudo alone (`host/acts/run-admin-command.ts`): never logged, echoed or stored.
 
 const BAD_REQUEST = 400;
 const FORBIDDEN = 403;

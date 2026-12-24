@@ -70,7 +70,7 @@ const OK = 200;
 const COMMAND = ["/usr/bin/true", "--install"];
 
 let hostProblem: string | false = false;
-void mock.module("../../host/admin/admin-readiness", () => ({
+void mock.module("../../host/acts/admin-readiness", () => ({
   adminRunProblem: (): Promise<string | false> => Promise.resolve(hostProblem),
 }));
 

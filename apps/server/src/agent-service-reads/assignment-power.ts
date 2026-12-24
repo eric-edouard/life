@@ -196,7 +196,7 @@ export const readAssignmentPower = async (
 
 /**
  * Assignment `id`'s power read now from the agent service's store, for a reader outside it (an admin command's last
- * look, `host/admin/`): undefined for no store, no such assignment or a closed one.
+ * look, `host/acts/`): undefined for no store, no such assignment or a closed one.
  */
 export const readOpenAssignmentPower = async (
   id: string

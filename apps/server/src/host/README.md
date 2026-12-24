@@ -10,7 +10,6 @@ A folder uses only the folders above it, with no exceptions.
 | `health/` | Job, watcher and spending health, the networks the owner must sign in, and the record of what the owner changed. |
 | `open-requests/` | The open requests, as host code reads them. |
 | `connector/` | What every connector call needs: its address, its keys, its paired apps. |
-| `admin/` | Runs the one administrator command the owner approves on their phone. |
 | `updates/` | Updating and starting the host safely. |
 | `processes/` | The long-running jobs Life supervises: the voice server, the archive copier, the search model. |
 | `outputs/` | What Life writes for the owner: the report, the Past calendar, the appointments. |
@@ -18,7 +17,7 @@ A folder uses only the folders above it, with no exceptions.
 | `bridges/` | Installs, configures, runs and signs in the chat bridges. |
 | `integrations/` | What is connected, how it is doing, and what a backfill would cost. |
 | `messaging/` | The owner's chats: lists, pages, marks, sends in flight, translation. |
-| `acts/` | The few things Life changes for the owner: a to-do item, a directory entry, a deletion. |
+| `acts/` | The few things Life does for the owner: a to-do item, a directory entry, a deletion, one admin command he approved. |
 | `settings/` | The one writer of a setting, and the values as they stand. |
 | `setup/` | Setting Life up, step by step, and the settings screen's read. |
 | `matters/` | The owner's matters, as the host shows and changes them. |

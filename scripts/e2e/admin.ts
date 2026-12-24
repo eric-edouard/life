@@ -8,7 +8,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
   checkAdminPassword,
   runAdminCommand,
-} from "../../apps/server/src/host/admin/run-admin-command";
+} from "../../apps/server/src/host/acts/run-admin-command";
 import { readAdminUses } from "../../apps/server/src/memory/asks/admin-command";
 
 // The admin command's real run path against macOS's own sudo (`bun run e2e:admin`), as the current user with their

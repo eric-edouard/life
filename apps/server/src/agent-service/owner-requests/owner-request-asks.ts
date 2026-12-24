@@ -15,7 +15,7 @@ import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { notDone } from "../../core/refused";
 import { isOnlyWhatHeAsks } from "../../core/settings";
 import { MAIN_QUESTION } from "../../events/events";
-import { adminRunProblem } from "../../host/admin/admin-readiness";
+import { adminRunProblem } from "../../host/acts/admin-readiness";
 import type { StoredDraft } from "../../memory/asks/draft";
 import { effectOf } from "../../memory/matters/instructions";
 import type { AgentChecks } from "../../memory/needs-owner/submit-owner-request";

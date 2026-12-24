@@ -407,7 +407,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   the network. It can still link or send its visitor to another site, as any web page can. After publishing, Life opens
   the link once from this Mac to check it answers. Off: ask Life to take the page down (its link never works again), or
   turn the connector off (every page).
-- An admin command (`host/admin/`, the Vault plan's section 4, his yes of 23 Dec 2026). His computer's password goes from
+- An admin command (`host/acts/`, the Vault plan's section 4, his yes of 23 Dec 2026). His computer's password goes from
   his phone's app to his computer alone, on his tap, in `POST /admin/run` (`host/http/admin-routes.ts`: the `phone`
   claim and the Mac link, both checked before the body is read; never the web address, an agent, the main session or a
   connector). His computer has macOS check it (`sudo -v`, which runs nothing), then runs the one command he read, once,

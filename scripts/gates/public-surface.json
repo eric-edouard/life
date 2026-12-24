@@ -1,6 +1,6 @@
 {
   "host": [
-    "admin/admin-readiness.ts",
+    "acts/admin-readiness.ts",
     "acts/asks.ts",
     "acts/change-todo-item.ts",
     "agents/agent-work.ts",

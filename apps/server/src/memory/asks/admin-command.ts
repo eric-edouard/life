@@ -13,7 +13,7 @@ import { z } from "zod";
 import { sha256Of } from "../../core/hash";
 
 // What a card's one admin command may be, and what else it uses (the Vault plan's section 4): checked at the ask and
-// again right before the run (`host/admin/`). The command is an argument list, never a shell line: Life draws it from
+// again right before the run (`host/acts/`). The command is an argument list, never a shell line: Life draws it from
 // the stored list, so what he reads is what runs.
 
 /** The most a command holds as he reads it, so he can read it whole. */
