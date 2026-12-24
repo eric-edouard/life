@@ -19,6 +19,9 @@ enum AID {
     static let faceIDTryAgain = "thread.faceID.tryAgain"
     /// The agents' pill above the Life tab's field, and the "Working on" page it opens (`AgentWorkPill`, `AgentWorkPage`).
     static let agentWorkPill = "agentWork.pill"
+    /// The main session pill centered in the Life thread header and its "Change model" action (`MainSessionPill`).
+    static let sessionPill = "thread.sessionPill"
+    static let sessionPillChangeModel = "thread.sessionPill.changeModel"
     static let pageLoading = "page.loading"
     static let agentWorkPage = "agentWork.page"
     static let messagingTab = "messaging.tab"

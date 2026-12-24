@@ -40,7 +40,9 @@ import com.ericedouard.life.answers.CardWord
 import com.ericedouard.life.answers.DraftAnswers
 import com.ericedouard.life.answers.DraftChange
 import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.Naming
 import com.ericedouard.life.answers.NetworkName
+import com.ericedouard.life.answers.Party
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestForOwner.Option
 import com.ericedouard.life.answers.RequestThreadItem
@@ -87,6 +89,9 @@ fun RequestCard(
     signIns: SiteSignIns, refresh: () -> Unit, onSkip: (() -> Unit)? = null,
     onDone: (() -> Unit)? = null, contextContent: (@Composable (String) -> Unit)? = null,
     onSubmitted: (() -> Unit)? = null, visualContent: (@Composable (LifeBlock.Visual) -> Unit)? = null,
+    onToast: ((String) -> Unit)? = null,
+    everyone: List<Party> = emptyList(),
+    onLoadPeople: (suspend () -> Unit)? = null,
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -104,6 +109,7 @@ fun RequestCard(
     var tappedId by remember(ask.ref) { mutableStateOf<String?>(null) }
     var ownWords by remember(ask.ref) { mutableStateOf("") }
     var moreOpen by remember(ask.ref) { mutableStateOf(false) }
+    var isPickingPerson by remember(ask.ref) { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().background(brand.card, RoundedCornerShape(Brand.block)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -128,8 +134,13 @@ fun RequestCard(
             if (visualContent != null) visualContent(visual) else MarkdownWords(visual.fallback)
         }
         ask.context?.let { ctx -> if (contextContent != null) contextContent(ctx) else MarkdownWords(ctx) }
+        val toastContext = LocalContext.current
+        val tell: (String) -> Unit = onToast ?: { msg -> android.widget.Toast.makeText(toastContext, msg, android.widget.Toast.LENGTH_SHORT).show() }
         // Handing over hands the agent this goal: he sees it before he does.
         card?.goal?.takeIf { card.options.any(card::isHandOver) }?.let { BasicText(it, style = body(brand.ink)) }
+        card?.plan?.takeIf { it.isNotEmpty() }?.let { PlanSentences(it) }
+        card?.takeIf { it.needs.isNotEmpty() }?.let { CardNeedsSection(it, openLink, tell) }
+        card?.computerHandoff?.let { handoff -> ComputerHandoffStatusView(handoff, card.desktopSurface) }
         ask.draft?.let { DraftBlock(it, card ?: ask.asked, clock, deliveryOf(ask, state, given, unsure)) }
         card?.needsFoot?.let { Line(CardLine(it)) }
         if (!ask.isAnswerable || card == null) {
@@ -184,11 +195,39 @@ fun RequestCard(
         if (isOutOfReach) (oneTap + listOfNotNull(signIn?.first)).firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
         val tap = { option: Option ->
             tappedId = option.id
-            if (option.id == draft?.discard?.id && !option.verifiesOwner) discard(option) else card.answer(option)?.let {
-                val approval = if (option.outgoing) it.copy(approvedEdit = card.draft?.replacesMessage) else it
-                if (answers.answer(approval, card, DRAWN_DRAFT_FIELDS, cardNow) != null) onSubmitted?.invoke()
+            when {
+                option.takes == Option.Takes.PERSON_OR_NAME -> isPickingPerson = true
+                option.id == draft?.discard?.id && !option.verifiesOwner -> discard(option)
+                else -> card.answer(option)?.let {
+                    val approval = if (option.outgoing) it.copy(approvedEdit = card.draft?.replacesMessage) else it
+                    if (answers.answer(approval, card, DRAWN_DRAFT_FIELDS, cardNow) != null) onSubmitted?.invoke()
+                }
             }
             Unit
+        }
+        if (isPickingPerson) {
+            PersonPickList(
+                card = card,
+                everyone = everyone,
+                onLoadPeople = onLoadPeople,
+                onPick = { party ->
+                    isPickingPerson = false
+                    card.answer(Naming.Person(party.ref))?.let {
+                        if (answers.answer(it, card, DRAWN_DRAFT_FIELDS, cardNow) != null) onSubmitted?.invoke()
+                    }
+                },
+                onCreate = { name ->
+                    isPickingPerson = false
+                    card.answer(Naming.Name(name))?.let {
+                        if (answers.answer(it, card, DRAWN_DRAFT_FIELDS, cardNow) != null) onSubmitted?.invoke()
+                    }
+                },
+                onBack = {
+                    isPickingPerson = false
+                    tappedId = null
+                },
+            )
+            return@Column
         }
         fun label(option: Option): String =
             if (state?.isRunning == true && tappedId == option.id) runningLabel(option.outgoing)

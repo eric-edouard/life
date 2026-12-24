@@ -18,6 +18,17 @@ suspend fun LifeAPI.readPerson(ref: String): PersonNow? {
     return withContext(Dispatchers.Default) { failingAsLifeError { personNow(text) } }
 }
 
+/** The owner's directory of everyone with a page (`read_people_and_organizations`). */
+suspend fun LifeAPI.readPeople(): List<Party> {
+    val text = call("read_people_and_organizations", buildJsonObject {})
+    return withContext(Dispatchers.Default) { failingAsLifeError { decodePeopleList(text) } }
+}
+
+internal fun decodePeopleList(text: String): List<Party> =
+    LifeAPI.json.decodeFromString<WirePeopleList>(text).people
+
+@Serializable private data class WirePeopleList(val people: List<Party> = emptyList())
+
 internal fun personNow(text: String): PersonNow? {
     if (!text.trimStart().startsWith("{")) return null
     val record = LifeAPI.json.parseToJsonElement(text).jsonObject

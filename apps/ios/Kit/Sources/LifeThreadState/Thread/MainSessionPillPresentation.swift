@@ -1,0 +1,183 @@
+import Foundation
+import LifeWire
+
+/// Pure display projection for the main session pill (`MainSessionPill`), testable in Kit without UI.
+public struct MainSessionPillPresentation: Equatable, Sendable {
+    public struct ContextDisplay: Equatable, Sendable {
+        public let usedText: String
+        public let totalText: String?
+        public let fraction: Double?
+
+        public var summary: String {
+            if let totalText { return "\(usedText) / \(totalText)" }
+            return "\(usedText) tokens"
+        }
+    }
+
+    public let driver: String?
+    public let providerName: String?
+    public let modelTitle: String
+    public let effort: String?
+    public let isCompacting: Bool
+    public let context: ContextDisplay?
+    public let cacheText: String
+    public let pendingSwitchText: String?
+    public let hasKnownModel: Bool
+
+    public var voiceOverLabel: String {
+        if isCompacting {
+            return "Compacting conversation"
+        }
+        var parts: [String] = []
+        if let providerName, !providerName.isEmpty { parts.append(providerName) }
+        parts.append(modelTitle)
+        if let effort, !effort.isEmpty { parts.append("\(effort) effort") }
+        return parts.joined(separator: ", ")
+    }
+
+    public init(
+        status: MainSessionStatus?,
+        settings: SettingsView?,
+        isCompacting: Bool,
+        isWorking: Bool,
+        isOutOfReach: Bool,
+        now: Date
+    ) {
+        self.isCompacting = isCompacting
+
+        // Prefer live mainSession wire status; fall back to SettingsView's aiOverview.askLife before first thread read.
+        let overview = settings?.aiOverview?.askLife
+        let overviewAccount = overview?.instanceId.flatMap { id in
+            settings?.aiOverview?.accounts?.first { $0.instanceId == id }
+        }
+        let resolvedDriver = status?.provider ?? overviewAccount?.driver
+        let resolvedProviderName = status?.providerName ?? overviewAccount?.label
+
+        let rawModel = status?.model?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallbackModel: String? = {
+            guard let effective = overview?.effective, !effective.isEmpty, effective != "Off" else { return nil }
+            let pieces = effective.components(separatedBy: " · ")
+            return pieces.count > 1 ? pieces[1] : effective
+        }()
+        let chosenModel = (rawModel?.isEmpty == false ? rawModel : nil) ?? fallbackModel
+        self.driver = resolvedDriver
+        self.providerName = resolvedProviderName
+        self.hasKnownModel = chosenModel != nil
+        self.modelTitle = chosenModel ?? (isOutOfReach ? "Offline" : "Model unavailable")
+
+        let rawEffort = status?.effort?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.effort = rawEffort?.isEmpty == false ? rawEffort : nil
+
+        if let ctx = status?.context {
+            let usedText = Self.formatTokens(ctx.usedTokens)
+            if let maxTokens = ctx.maxTokens, maxTokens > 0 {
+                let fraction = min(max(Double(ctx.usedTokens) / Double(maxTokens), 0), 1)
+                self.context = ContextDisplay(
+                    usedText: usedText,
+                    totalText: Self.formatTokens(maxTokens),
+                    fraction: fraction
+                )
+            } else {
+                self.context = ContextDisplay(usedText: usedText, totalText: nil, fraction: nil)
+            }
+        } else {
+            self.context = nil
+        }
+
+        self.cacheText = Self.formatCache(
+            status?.cache,
+            isWorking: isWorking || status?.working == true,
+            isOutOfReach: isOutOfReach,
+            now: now
+        )
+
+        let activeSwitch = status?.pendingSwitch ?? overview?.switch
+        if let activeSwitch {
+            self.pendingSwitchText =
+                activeSwitch.status == .failed
+                ? "Could not switch to \(activeSwitch.target): \(activeSwitch.reason)"
+                : "Switching to \(activeSwitch.target) on next message"
+        } else {
+            self.pendingSwitchText = nil
+        }
+    }
+
+    /// Formats a token count concisely (`850`, `48k`, `1.2M`).
+    public static func formatTokens(_ count: Int) -> String {
+        if count >= 1_000_000 {
+            let millions = Double(count) / 1_000_000.0
+            let rounded = (millions * 10).rounded() / 10
+            return rounded.truncatingRemainder(dividingBy: 1) == 0
+                ? "\(Int(rounded))M"
+                : String(format: "%.1fM", rounded)
+        }
+        if count >= 1000 {
+            let thousands = Double(count) / 1000.0
+            if count < 10_000 {
+                let rounded = (thousands * 10).rounded() / 10
+                return rounded.truncatingRemainder(dividingBy: 1) == 0
+                    ? "\(Int(rounded))k"
+                    : String(format: "%.1fk", rounded)
+            }
+            return "\(Int(thousands.rounded()))k"
+        }
+        return "\(max(0, count))"
+    }
+
+    public static func formatAge(minutes: Int) -> String {
+        if minutes < 1 { return "<1m" }
+        if minutes < 60 { return "\(minutes)m" }
+        if minutes >= 1440 { return "\(minutes / 1440)d" }
+        let hours = minutes / 60
+        let rem = minutes % 60
+        return rem > 0 ? "\(hours)h \(rem)m" : "\(hours)h"
+    }
+
+    public static func formatCache(
+        _ cache: MainSessionStatus.CacheStatus?,
+        isWorking: Bool,
+        isOutOfReach: Bool,
+        now: Date
+    ) -> String {
+        if isOutOfReach { return "Offline" }
+        if isWorking { return "Working" }
+        guard let cache else { return "Unknown" }
+
+        let idleText: String? = cache.completedAt.map { completed in
+            let minutes = max(0, Int(floor(now.timeIntervalSince(completed) / 60)))
+            return "\(formatAge(minutes: minutes)) idle"
+        }
+
+        // Re-evaluate provider-reported expiry live against `now`.
+        if let expiresAt = cache.expiresAt {
+            let leftSeconds = expiresAt.timeIntervalSince(now)
+            if leftSeconds <= 0 {
+                return idleText.map { "Expired, \($0)" } ?? "Expired"
+            }
+            let leftMinutes = Int(floor(leftSeconds / 60))
+            let warning = cache.ttlMs == 300_000 ? 1 : 5
+            let label = leftMinutes <= warning ? "Expiring" : "Warm"
+            return "\(label), \(formatAge(minutes: max(0, leftMinutes))) left"
+        }
+
+        let estimate = cache.completedAt.flatMap { completed in
+            cache.forecast?.last { now.timeIntervalSince(completed) >= Double($0.minute) * 60 }
+        }
+        switch estimate?.state ?? cache.state {
+        case .warm: return "Warm"
+        case .expiring: return "Expiring"
+        case .expired: return idleText.map { "Expired, \($0)" } ?? "Expired"
+        case .likelyWarm: return idleText.map { "Likely warm, \($0)" } ?? "Likely warm"
+        case .likelyCold: return idleText.map { "Likely cold, \($0)" } ?? "Likely cold"
+        case .uncertain: return idleText.map { "Uncertain, \($0)" } ?? "Uncertain"
+        case .working: return "Working"
+        case .fresh: return "Fresh"
+        case .switching: return "Switching"
+        case .new: return "New"
+        case .offline: return "Offline"
+        case .updating: return "Updating"
+        case .multiple: return "Multiple"
+        case .unknown: return "Unknown"
+        }
+    }
+}

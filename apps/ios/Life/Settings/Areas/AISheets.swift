@@ -436,11 +436,11 @@ struct AIModelSheet: View {
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        let setting = settings.value?.setting(key)
+        let view = settings.value
+        let setting = view?.setting(key)
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if target == .askLife {
-                Text("Ask Life can use a different AI than your other agents.").font(.titleLight)
-                    .foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                askLifeLead(view: view, setting: setting)
             }
             if let setting, !setting.isUnavailable {
                 let menu = edited ?? stored(setting)
@@ -467,6 +467,25 @@ struct AIModelSheet: View {
         .sheetScroll { SheetHeader(title: title(setting), close: close) }
         .fittedSheet()
         .onChange(of: setting?.value) { edited = nil }
+        .task { await life.refreshSettings() }
+    }
+
+    @ViewBuilder private func askLifeLead(view: SettingsView?, setting: Setting?) -> some View {
+        let current = view?.aiOverview?.askLife.effective ?? setting?.now
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            if let current, !current.isEmpty {
+                SettingsFactRow(title: "Current", detail: current)
+            }
+            if let moving = view?.aiOverview?.askLife.switch {
+                SettingsNoteLine(
+                    text: moving.status == .failed
+                        ? "Could not switch to \(moving.target): \(moving.reason)"
+                        : "Pending switch to \(moving.target): \(moving.reason)"
+                )
+            }
+            Text("Changes apply on your next message. Any reply in progress stays on the current model.")
+                .font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private var key: String {

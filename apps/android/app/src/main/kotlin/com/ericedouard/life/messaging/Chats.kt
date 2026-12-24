@@ -104,6 +104,7 @@ class Chats(
     private val sendDoor: ChatSendDoor = NoSendDoor,
     unsureUnsendsFile: File? = null,
     unsureForwardsFile: File? = null,
+    private val enablePrefetch: Boolean = true,
     private val keptByPerson: () -> Boolean,
 ) {
     /** Only these networks; null: all. Kept until he changes it, or the app closes. */
@@ -543,7 +544,7 @@ class Chats(
                 // The chat he has open first.
                 val arePagesRead = (pages.values + messagePages.values).distinct().map { it.follow(facts.takeUnless { news == null || from == null }) }.all { it }
                 val isRead = (!isListOld || list.refresh()) && arePagesRead
-                if (isListOld && isRead && !isOutOfReach()) startPrefetch(this)
+                if (isListOld && isRead && !isOutOfReach() && enablePrefetch) startPrefetch(this)
                 if (news != null) cursor = news.cursor.takeIf { isRead }
                 if (news == null || !isRead) pause(RETRY_MILLIS)
             }

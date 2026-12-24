@@ -367,6 +367,12 @@ public final class LifeThread {
     public private(set) var asksFailed = 0
     /// Ephemeral predicted follow-up for the latest completed main-session reply.
     public private(set) var promptSuggestion: ThreadRead.PromptSuggestion?
+    /// Latest main-session status from `read_life_conversation` (provider, model, effort, context, cache, compaction).
+    public private(set) var mainSession: MainSessionStatus?
+    /// Live compaction status streamed from an active turn (`MainSessionLine.compacting`).
+    public private(set) var isLiveCompacting = false
+    /// Confirmed compaction in progress on the main session.
+    public var isCompacting: Bool { isLiveCompacting || mainSession?.compacting == true }
     /// The predicted follow-up offered to the composer while idle on the matching settled reply entry.
     public var offeredPromptSuggestion: String? {
         guard !isWorking,
@@ -727,8 +733,8 @@ public final class LifeThread {
         (
             pending, wire, reacted, live, stopped, retried, changes, known, rowIDs, rowInputs, exchangeReveal,
             pinnedEntryID,
-            latestLandedAnswer, promptSuggestion, keptRead
-        ) = ([], [], [:], [:], [], [], [], [:], [:], [:], nil, nil, nil, nil, nil)
+            latestLandedAnswer, promptSuggestion, mainSession, isLiveCompacting, keptRead
+        ) = ([], [], [:], [:], [], [], [], [:], [:], [:], nil, nil, nil, nil, nil, false, nil)
         (
             historyCursor, seededHeadCursor, contiguousHistoryIDs, hasAdvancedHistoryCursor, isLoadingEarlier,
             isAtBottom,
@@ -1085,6 +1091,12 @@ public final class LifeThread {
     /// Updates the ephemeral prompt suggestion from a first-page `read_life_conversation` read.
     public func setPromptSuggestion(_ suggestion: ThreadRead.PromptSuggestion?) {
         promptSuggestion = suggestion
+    }
+
+    /// Updates the main-session status from a first-page `read_life_conversation` read.
+    public func setMainSession(_ status: MainSessionStatus?) {
+        mainSession = status
+        if status?.compacting == false && !isWorking { isLiveCompacting = false }
     }
 
     /// Keeps `read_life_conversation`'s text as Life sent it, asked at `at`.
@@ -2201,9 +2213,14 @@ public final class LifeThread {
     private func endTrace(ofDelivered id: UUID, _ result: Result<MainSessionResult, MCPError>) {
         guard let ask = pending.first(where: { $0.id == id }) else { return }
         switch ask.phase {
-        case .answered: endTrace(ask.key, ask.replyEntry == nil ? .replied : .steered)
-        case .stopped: endTrace(ask.key, .stopped)
+        case .answered:
+            isLiveCompacting = false
+            endTrace(ask.key, ask.replyEntry == nil ? .replied : .steered)
+        case .stopped:
+            isLiveCompacting = false
+            endTrace(ask.key, .stopped)
         case .failed:
+            isLiveCompacting = false
             switch result {
             case .failure(let error): endTrace(ask.key, .failed, reason: .call(error))
             case .success(.error(_, _, let code, _)): endTrace(ask.key, .failed, reason: .code(code))
@@ -2243,6 +2260,8 @@ public final class LifeThread {
         case .status(let stage):
             if answer.progress == .sending || answer.progress == .received { answer.progress = stage }
         case .thinking: (answer.progress, answer.step) = (.thinking, nil)
+        case .compacting(let active):
+            isLiveCompacting = active
         case .step(let verb, let what):
             // A new tool step clears any unfinished visual-loading slot and starts a fresh answer generation
             // (matching the server's reset of final answer parts when a new tool runs).

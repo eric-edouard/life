@@ -967,6 +967,7 @@ export type MainSessionAnswer =
 export type MainSessionLine =
   | { kind: "status"; state: "received" | "queued" }
   | { entry?: number; kind: "thinking"; replyEntry?: number }
+  | { active: boolean; kind: "compacting" }
   | { kind: "step"; verb: string; what: string }
   | { kind: "words"; text: string }
   | { kind: "block_loading"; type: BlockKind }
@@ -983,6 +984,7 @@ const LINES: Record<MainSessionLine["kind"], true> = {
   answer: true,
   block: true,
   block_loading: true,
+  compacting: true,
   face_id: true,
   reaction: true,
   status: true,

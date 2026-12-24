@@ -266,6 +266,7 @@ final class LifeStore {
             cards.read.apply(.succeeded(value, kept.at))
             thread.seedCachedHistoryCursor(from: value)
             thread.setPromptSuggestion(value.promptSuggestion)
+            thread.setMainSession(value.mainSession)
             thread.setOpenQuestions(value.openQuestions)
         }
         thread.refreshConversation = { [weak self] in await self?.refreshItems() }
@@ -499,6 +500,7 @@ final class LifeStore {
             if let gap = read.askJoinGapMs { thread.askJoinGap = TimeInterval(gap) / 1000 }
             thread.adopt(read.entries)
             thread.setPromptSuggestion(read.promptSuggestion)
+            thread.setMainSession(read.mainSession)
             publishHomeCards()
             thread.setOpenQuestions(read.openQuestions)
             let open = Set(read.cards.compactMap(\.openPushId))

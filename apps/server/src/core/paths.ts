@@ -104,6 +104,7 @@ export const EMBEDDED_T3_BASE = agentServicePath("t3");
 /** The agent choices T3 offers now (`AgentChoices`, `agent-service-reads/agent-choices.ts`): its ready, signed-in instances, their models and options; written by the agent service from T3's catalog, read by the phone's settings. Rebuildable. */
 export const AGENT_CHOICES = agentServicePath("agent-choices.json");
 /** Latest memory-provider subscription quota reading written by `quota()` (`models/llm.ts`). Rebuildable. */
+export const CACHE_OBSERVATIONS = stateFile("cache-observations.json");
 export const MEMORY_QUOTA_STATE = stateFile("memory-quota.json");
 /** What Life would say first when he opens the app, or that it would say nothing (`host/life-thread/first-message.ts`). Rebuildable, never exported. */
 export const FIRST_MESSAGE_STATE = stateFile("first-message.json");
@@ -114,6 +115,10 @@ export const AGENT_SERVICE_PARKED = agentServicePath("parked.json");
 /** Ephemeral predicted follow-up for the latest completed main-session reply (`{ entry, text }`). */
 export const AGENT_SERVICE_PROMPT_SUGGESTION = agentServicePath(
   "prompt-suggestion.json"
+);
+/** Ephemeral main-session T3 snapshot (context usage, compaction, cache state) for the phone's session pill. Rebuildable. */
+export const AGENT_SERVICE_MAIN_SESSION_STATUS = agentServicePath(
+  "main-session-status.json"
 );
 /** Chat changes (`host/messaging/chat-changes.ts`): `chat-sync`'s one file of `chat.changed` facts; rebuildable, never exported. */
 export const CHAT_CHANGES = stateFile("chat-changes.sqlite");

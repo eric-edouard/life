@@ -267,7 +267,7 @@ class ChatPageModelTest {
     }
 
     @Test fun theChatsHeOpenedAreFollowedWithTheList() = runBlocking {
-        val chats = Chats(api) { false }
+        val chats = Chats(api, enablePrefetch = false) { false }
         val page = chats.page(ChatTarget(chat = CHAT))
         assertTrue("the same one again", page === chats.page(ChatTarget(chat = CHAT)))
         paged()

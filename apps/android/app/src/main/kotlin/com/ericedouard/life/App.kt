@@ -18,6 +18,7 @@ import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.Discards
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.isDiscarded
+import com.ericedouard.life.cards.AppointmentPage
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.cards.cardToAnswer
@@ -632,6 +633,7 @@ fun pageOf(ref: String): Page {
     val message = MessageRef.parse(ref)
     return when {
         kind == "requestForOwner" -> CardPage(ref)
+        kind == "appointment" -> AppointmentPage(appointmentId = ref)
         kind == "chat" && ChatRef.parse(ref) != null -> ChatPage(ChatTarget(chat = ref), name = null)
         kind == "message" && message != null -> ChatPage(message.chatTargetOrEmpty(), name = null, around = message.description)
         person != null -> PersonPage(person)
