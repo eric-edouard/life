@@ -459,7 +459,7 @@ export const CARD_FOLD: SubmittedRequestFold<
       : { acts: [], isSettled: true };
   },
   chatKeyOf: (channel, chat) =>
-    chatKeyOf({ draft: { channel, chat } as never }) ?? `${channel} ${chat}`,
+    chatKeyOf({ draft: { channel, chat } }) ?? `${channel} ${chat}`,
   schema: SubmittedRequestEvent,
 };
 
