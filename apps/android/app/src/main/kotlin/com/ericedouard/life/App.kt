@@ -31,6 +31,7 @@ import com.ericedouard.life.location.LocationStep
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.matters.MatterPage
 import com.ericedouard.life.matters.Matters
+import com.ericedouard.life.messaging.CHAT_FILES_DIR
 import com.ericedouard.life.messaging.ChatPage
 import com.ericedouard.life.messaging.Chats
 import com.ericedouard.life.onboarding.Setup
@@ -238,7 +239,9 @@ class App(application: Application) : AndroidViewModel(application) {
     val evidence = EvidenceReads(store::api)
     val people = People(store::api)
     val matters = Matters(store::api, viewModelScope)
-    val chats = Chats(store::api, isOutOfReach = { thread.outOfReachSince != null }) { store.settings.phone.value.messagingRows == PhoneSettings.MessagingRows.Person }
+    val chats = Chats(store::api, isOutOfReach = { thread.outOfReachSince != null }, chatFilesDir = File(application.cacheDir, CHAT_FILES_DIR)) {
+        store.settings.phone.value.messagingRows == PhoneSettings.MessagingRows.Person
+    }
     val laterVersion = LaterVersion(installedVersion(application), store::api)
     val hostUpdates = store.hostUpdates { laterVersion.offered }
 
@@ -296,8 +299,8 @@ class App(application: Application) : AndroidViewModel(application) {
             withContext(Dispatchers.IO) {
                 store.reads.dropOthers()
                 store.files.dropOthers()
-                // What the app's end cut as it was copied, or left open.
-                for (cut in listOf(ADDING, OPENED)) File(application.cacheDir, cut).deleteRecursively()
+                // What the app's end cut as it was copied, left open, or kept for a chat page.
+                for (cut in listOf(ADDING, OPENED, CHAT_FILES_DIR)) File(application.cacheDir, cut).deleteRecursively()
                 store.api()?.let { store.reads.read(it.pairingId, DESIGN) }
             }?.let(Design::of)?.let { design = it }
         }

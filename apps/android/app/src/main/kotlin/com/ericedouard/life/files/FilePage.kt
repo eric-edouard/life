@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -44,16 +45,21 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.connector.ChatFileForm
+import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.ThreadFile
+import com.ericedouard.life.connector.readChatFile
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 import java.io.File
 import java.io.IOException
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -62,6 +68,22 @@ import kotlinx.coroutines.withContext
 data class FilePage(val file: ThreadFile) : Page {
     @Composable override fun Content(app: App) = PageFrame(app, file.name) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) { Shown(app, file) }
+    }
+}
+
+/** One file of a chat message, full page: its tile thumbnail shows at once while `form=full` downloads into a temporary
+ * folder deleted when this page closes. A photo pinches or double-taps to zoom; any other file (video, animated GIF,
+ * PDF, document) opens in the phone's own viewer. */
+data class ChatFilePage(
+    val token: String,
+    val name: String,
+    val mime: String,
+    val preview: ImageBitmap? = null,
+    val openLabel: String? = null,
+    val openUrl: String? = null,
+) : Page {
+    @Composable override fun Content(app: App) = PageFrame(app, name) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) { ShownChatFile(app, this@ChatFilePage) }
     }
 }
 
@@ -91,8 +113,66 @@ private fun Shown(app: App, file: ThreadFile) {
             else CircularProgressIndicator(Modifier.size(28.dp).semantics { contentDescription = "Opening the file" }, color = Brand.current.muted, strokeWidth = 3.dp)
         }
         is Opened.Photo -> ZoomedPhoto(shown.picture, file.name)
-        is Opened.Other -> OtherFile(app, file, shown.copy)
+        is Opened.Other -> OtherFile(app, file.id, file.name, file.type, shown.copy)
         Opened.Nothing -> QuietNote("Life couldn’t open this file.")
+    }
+}
+
+@Composable
+private fun ShownChatFile(app: App, page: ChatFilePage) {
+    val context = LocalContext.current
+    val openLink = LocalOpenLink.current
+    val openId = remember(page.token) { "chat-${UUID.randomUUID()}" }
+    val folder = remember(openId) { File(context.cacheDir, "$OPENED/$openId") }
+    DisposableEffect(folder) { onDispose { folder.deleteRecursively() } }
+    var opened by remember(page.token, openId) { mutableStateOf<Opened?>(null) }
+    LaunchedEffect(page.token, openId) {
+        val api = app.store.api()
+        if (api == null) {
+            opened = Opened.Nothing
+            return@LaunchedEffect
+        }
+        val copy = File(folder, "bytes")
+        folder.mkdirs()
+        try {
+            api.readChatFile(page.token, ChatFileForm.FULL, copy)
+        } catch (_: LifeError) {
+            folder.deleteRecursively()
+            opened = Opened.Nothing
+            return@LaunchedEffect
+        }
+        // Paired again meanwhile: another Life's file is never drawn.
+        if (app.store.api()?.pairingId != api.pairingId) {
+            folder.deleteRecursively()
+            opened = Opened.Nothing
+            return@LaunchedEffect
+        }
+        opened = if (page.mime.startsWith("image/") && page.mime != "image/gif") {
+            whole(copy)?.let(Opened::Photo) ?: Opened.Other(copy)
+        } else {
+            Opened.Other(copy)
+        }
+    }
+    when (val shown = opened) {
+        null -> if (page.preview != null) {
+            Box(Modifier.fillMaxSize()) {
+                Image(page.preview, contentDescription = page.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                CircularProgressIndicator(
+                    Modifier.align(Alignment.TopCenter).padding(12.dp).size(24.dp).semantics { contentDescription = "Opening the file" },
+                    color = Brand.current.muted, strokeWidth = 2.5.dp,
+                )
+            }
+        } else {
+            CircularProgressIndicator(Modifier.size(28.dp).semantics { contentDescription = "Opening the file" }, color = Brand.current.muted, strokeWidth = 3.dp)
+        }
+        is Opened.Photo -> ZoomedPhoto(shown.picture, page.name)
+        is Opened.Other -> OtherFile(app, openId, page.name, page.mime, shown.copy, page.openLabel, page.openUrl)
+        Opened.Nothing -> Column(Modifier.padding(24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+            QuietNote("Life couldn’t open this file.")
+            if (page.openLabel != null && page.openUrl != null) {
+                Pill(page.openLabel, primary = false) { openLink(page.openUrl) }
+            }
+        }
     }
 }
 
@@ -128,32 +208,40 @@ private fun ZoomedPhoto(picture: ImageBitmap, name: String) {
 
 /** Opened by his tap alone, in the app he has for it, on a leave for this one file that ends as the page closes. */
 @Composable
-private fun OtherFile(app: App, file: ThreadFile, copy: File) {
+private fun OtherFile(
+    app: App, id: String, name: String, type: String, copy: File, openLabel: String? = null, openUrl: String? = null,
+) {
     val brand = Brand.current
     val context = LocalContext.current
-    val handed = remember { HandedFile(context, file, copy) }
+    val openLink = LocalOpenLink.current
+    val handed = remember(id, name, type, copy) { HandedFile(context, id, name, type, copy) }
     DisposableEffect(handed) { onDispose(handed::takeBack) }
     Column(Modifier.padding(24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
         Icon(painterResource(R.drawable.ic_doc), contentDescription = null, Modifier.size(48.dp), tint = brand.muted)
-        BasicText(file.name, style = heading(brand.ink))
+        BasicText(name, style = heading(brand.ink))
         BasicText(Formatter.formatShortFileSize(context, copy.length()), style = small(brand.muted))
         Pill("Open", primary = true) { handed.open()?.let { app.toasts.say(it) } }
+        if (openLabel != null && openUrl != null) {
+            Pill(openLabel, primary = false) { openLink(openUrl) }
+        }
     }
 }
 
 /** A file another app may read while its page is open: a copy under the name he knows, in a folder of its own. */
-private class HandedFile(private val context: Context, private val file: ThreadFile, private val copy: File) {
-    private val folder = File(context.cacheDir, "$OPENED/${file.id}")
+private class HandedFile(
+    private val context: Context, id: String, private val name: String, private val type: String, private val copy: File,
+) {
+    private val folder = File(context.cacheDir, "$OPENED/$id")
     private var uri: Uri? = null
 
     /** Why it did not open, or null. */
     fun open(): String? = try {
         folder.mkdirs()
-        val named = File(folder, diskName(file.name))
-        if (!named.exists()) copy.copyTo(named)
+        val named = File(folder, diskName(name))
+        if (!named.exists() && copy.canonicalPath != named.canonicalPath) copy.copyTo(named)
         val address = FileProvider.getUriForFile(context, "${context.packageName}.files", named)
         uri = address
-        context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(address, file.type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(address, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         null
     } catch (_: ActivityNotFoundException) {
         "No app on this phone opens this file."

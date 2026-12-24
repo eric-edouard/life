@@ -32,7 +32,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -56,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ericedouard.life.R
 import com.ericedouard.life.connector.ChatMessage
+import com.ericedouard.life.connector.ChatOpen
 import com.ericedouard.life.connector.sourceOf
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Face
@@ -72,6 +75,8 @@ private val SENDER_FACE = 28.dp
 internal fun MessageView(
     row: MessageRow, isGroup: Boolean, delivery: String?, time: String, isFlashed: Boolean, pictures: ChatPictures,
     jump: (String) -> Unit, openVersions: () -> Unit, canHide: Boolean, hide: ((isHidden: Boolean) -> Unit)?,
+    media: ChatMedia? = null, chatKey: String = "", open: ChatOpen? = null,
+    openFile: (ChatMessage.File, ImageBitmap?) -> Unit = { _, _ -> },
 ) {
     val message = row.message
     if (message.isLine) return ChatLine(message.call?.line(time) ?: message.text.ifEmpty { wordOf(message.kind) }, isProblem = message.call?.missed == true)
@@ -98,7 +103,8 @@ internal fun MessageView(
             if (message.hidden) BasicText("Hidden in Life", Modifier.padding(horizontal = 4.dp, vertical = 2.dp), style = small(Brand.current.muted).copy(fontWeight = FontWeight.SemiBold))
             Box(if (message.hidden) Modifier.alpha(0.5f) else Modifier) {
                 var isMenuOpen by remember { mutableStateOf(false) }
-                Bubble(row, delivery, time, isFlashed, jump, openVersions, if (hide == null) Modifier else Modifier.longPress { isMenuOpen = true })
+                val press = if (hide == null) Modifier else Modifier.longPress { isMenuOpen = true }
+                MessageBody(row, delivery, time, isFlashed, jump, openVersions, media, chatKey, open, openFile, press)
                 if (hide != null) DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
                     Choice(if (message.hidden) "Show in Life again" else "Hide in Life", canHide, note = if (canHide) "Only in Life" else Chats.OUT_OF_REACH) {
                         isMenuOpen = false
@@ -107,6 +113,103 @@ internal fun MessageView(
                 }
             }
             if (message.reactions.isNotEmpty()) Reactions(message.reactions)
+        }
+    }
+}
+
+@Composable
+private fun MessageBody(
+    row: MessageRow, delivery: String?, time: String, isFlashed: Boolean, jump: (String) -> Unit, openVersions: () -> Unit,
+    media: ChatMedia?, chatKey: String, open: ChatOpen?, openFile: (ChatMessage.File, ImageBitmap?) -> Unit, modifier: Modifier,
+) {
+    val message = row.message
+    val shape = bubbleShape(row)
+    val isDeleted = message.deleted != null
+    if (isDeleted) return Bubble(row, delivery, time, isFlashed, jump, openVersions, media = null, open = open, captioned = null, openFile = openFile, modifier = modifier)
+    if (message.unavailable != null) {
+        return UnavailableBubble(row, message.unavailable, open, isFlashed, modifier)
+    }
+    val captioned = if (media != null) captionedFile(message) else null
+    val sticker = message.sticker
+    val hasVoice = message.files.any { it.kind == "voice" }
+    val showBubble = message.text.isNotEmpty() || message.link != null || message.replyTo != null || hasVoice || captioned != null ||
+        (sticker == null && message.files.isEmpty())
+    Column(
+        modifier,
+        horizontalAlignment = if (message.fromMe) Alignment.End else Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (sticker != null && media != null) {
+            StickerTile(sticker, chatKey, media, isFlashed)
+        } else if (captioned == null) {
+            message.files.forEach { file ->
+                when (file.kind) {
+                    "gif" -> if (media != null) GifTile(file, chatKey, media, shape, open, isFlashed)
+                    "photo", "video" -> if (media != null) {
+                        PhotoOrVideoTile(file, media, shape, open, isCaptioned = false, isFlashed) { preview -> openFile(file, preview) }
+                    }
+                    "voice" -> {}
+                    else -> FileCardBubble(row, file, delivery, time, isFlashed, open, openFile)
+                }
+            }
+        }
+        if (showBubble) {
+            Bubble(row, delivery, time, isFlashed, jump, openVersions, media, open, captioned, openFile, Modifier)
+        }
+    }
+}
+
+/** The single photo or video captioned by a message's text inside its bubble; null when the network keeps them apart. */
+internal fun captionedFile(message: ChatMessage): ChatMessage.File? {
+    if (message.text.isEmpty() || sourceOf(message.chat) == "imessage" || message.files.size != 1) return null
+    return message.files.first().takeIf { it.kind == "photo" || it.kind == "video" }
+}
+
+private fun bubbleShape(row: MessageRow): Shape {
+    val (near, far) = 6.dp to 18.dp
+    val top = if (row.opensRun) far else near
+    val bottom = if (row.closesRun) far else near
+    return if (row.message.fromMe) RoundedCornerShape(far, top, bottom, far) else RoundedCornerShape(top, far, far, bottom)
+}
+
+@Composable
+private fun UnavailableBubble(row: MessageRow, unavailable: ChatMessage.Unavailable, open: ChatOpen?, isFlashed: Boolean, modifier: Modifier) {
+    val brand = Brand.current
+    val colours = chatColours(sourceOf(row.message.chat))
+    val isLive = row.message.fromMe
+    val ink = if (isLive) colours.text else brand.ink
+    Box(
+        modifier.clip(bubbleShape(row)).background(if (isLive) colours.sent else SolidColor(brand.card))
+            .background(if (isFlashed) brand.ai.copy(alpha = 0.25f) else Color.Transparent)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        CouldntShow(iconForUnavailable(unavailable.kind), unavailable.line, ink, open)
+    }
+}
+
+@Composable
+private fun FileCardBubble(
+    row: MessageRow, file: ChatMessage.File, delivery: String?, time: String, isFlashed: Boolean, open: ChatOpen?,
+    openFile: (ChatMessage.File, ImageBitmap?) -> Unit,
+) {
+    val brand = Brand.current
+    val colours = chatColours(sourceOf(row.message.chat))
+    val isLive = row.message.fromMe
+    val ink = if (isLive) colours.text else brand.ink
+    val quiet = if (isLive) colours.text.copy(alpha = 0.75f) else brand.muted
+    val canTap = file.present && file.token != null
+    Column(
+        Modifier.clip(bubbleShape(row))
+            .background(if (isLive) colours.sent else SolidColor(brand.card))
+            .background(if (isFlashed) brand.ai.copy(alpha = 0.25f) else Color.Transparent)
+            .then(if (canTap) Modifier.clickable(onClickLabel = "Opens the file", role = Role.Button) { openFile(file, null) } else Modifier)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        Arrangement.spacedBy(4.dp),
+    ) {
+        FileBubbleRow(file, ink, open)
+        Row(Modifier.align(Alignment.End), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            BasicText(time, style = small(quiet).copy(fontSize = 12.sp, lineHeight = 16.sp))
+            if (delivery != null) Ticks(delivery, quiet, ink)
         }
     }
 }
@@ -123,7 +226,11 @@ private fun Modifier.longPress(openMenu: () -> Unit): Modifier {
 }
 
 @Composable
-private fun Bubble(row: MessageRow, delivery: String?, time: String, isFlashed: Boolean, jump: (String) -> Unit, openVersions: () -> Unit, modifier: Modifier) {
+private fun Bubble(
+    row: MessageRow, delivery: String?, time: String, isFlashed: Boolean, jump: (String) -> Unit, openVersions: () -> Unit,
+    media: ChatMedia?, open: ChatOpen?, captioned: ChatMessage.File?, openFile: (ChatMessage.File, ImageBitmap?) -> Unit,
+    modifier: Modifier,
+) {
     val message = row.message
     val brand = Brand.current
     val colours = chatColours(sourceOf(message.chat))
@@ -131,46 +238,58 @@ private fun Bubble(row: MessageRow, delivery: String?, time: String, isFlashed: 
     val isLive = message.fromMe && !isDeleted
     val ink = if (isLive) colours.text else if (isDeleted) brand.muted else brand.ink
     val quiet = if (isLive) colours.text.copy(alpha = 0.75f) else brand.muted
-    val (near, far) = 6.dp to 18.dp
-    val top = if (row.opensRun) far else near
-    val bottom = if (row.closesRun) far else near
-    val shape = if (message.fromMe) RoundedCornerShape(far, top, bottom, far) else RoundedCornerShape(top, far, far, bottom)
+    val shape = bubbleShape(row)
+    val horizontalPad = if (captioned != null) 0.dp else 12.dp
+    val verticalPad = if (captioned != null) 0.dp else 8.dp
     Column(
         modifier.clip(shape).background(if (isLive) colours.sent else SolidColor(brand.card)).background(if (isFlashed) brand.ai.copy(alpha = 0.25f) else Color.Transparent)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        Arrangement.spacedBy(4.dp),
+            .padding(horizontal = horizontalPad, vertical = verticalPad),
+        Arrangement.spacedBy(if (captioned != null) 0.dp else 4.dp),
     ) {
-        message.replyTo?.takeUnless { isDeleted }?.let { Quote(it, ink, jump) }
-        val words = message.words
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), itemVerticalAlignment = Alignment.Bottom) {
-            if (words != null) {
-                val style = body(ink).copy(fontSize = 16.sp, lineHeight = 21.sp, fontStyle = if (isDeleted) FontStyle.Italic else FontStyle.Normal)
-                BasicText(if (isDeleted) AnnotatedString(words) else linked(words, if (isLive) ink else brand.ai), style = style)
-            }
-            Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-                val foot = small(quiet).copy(fontSize = 12.sp, lineHeight = 16.sp)
-                if (isDeleted) BasicText("Deleted ·", style = foot)
-                else if (message.edited != null) {
-                    BasicText(
-                        "Edited", Modifier.clickable(onClickLabel = "Show every version", role = Role.Button, onClick = openVersions),
-                        style = foot.copy(textDecoration = TextDecoration.Underline),
-                    )
+        if (captioned != null && media != null) {
+            PhotoOrVideoTile(captioned, media, shape, open, isCaptioned = true, isFlashed) { preview -> openFile(captioned, preview) }
+        }
+        Column(
+            if (captioned != null) Modifier.padding(horizontal = 12.dp, vertical = 8.dp) else Modifier,
+            Arrangement.spacedBy(4.dp),
+        ) {
+            message.replyTo?.takeUnless { isDeleted }?.let { Quote(it, ink, jump) }
+            val words = if (isDeleted) message.words else message.bubbleWords
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), itemVerticalAlignment = Alignment.Bottom) {
+                if (words != null) {
+                    val style = body(ink).copy(fontSize = 16.sp, lineHeight = 21.sp, fontStyle = if (isDeleted) FontStyle.Italic else FontStyle.Normal)
+                    BasicText(if (isDeleted) AnnotatedString(words) else linked(words, if (isLive) ink else brand.ai), style = style)
                 }
-                BasicText(time, style = foot)
-                if (delivery != null && !isDeleted) Ticks(delivery, quiet, ink)
+                Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                    val foot = small(quiet).copy(fontSize = 12.sp, lineHeight = 16.sp)
+                    if (isDeleted) BasicText("Deleted ·", style = foot)
+                    else if (message.edited != null) {
+                        BasicText(
+                            "Edited", Modifier.clickable(onClickLabel = "Show every version", role = Role.Button, onClick = openVersions),
+                            style = foot.copy(textDecoration = TextDecoration.Underline),
+                        )
+                    }
+                    BasicText(time, style = foot)
+                    if (delivery != null && !isDeleted) Ticks(delivery, quiet, ink)
+                }
             }
         }
     }
 }
 
-/** What it says in words. shortcut: a picture or a file is its name, until it is drawn here (P07c). */
-internal val ChatMessage.words: String?
+/** What a bubble shows in words: voice notes stay noted until M2; photos, videos, GIFs, stickers and files draw as media. */
+internal val ChatMessage.bubbleWords: String?
     get() {
-        val media = if (sticker?.alt != null) listOf(sticker.alt)
-        else files.map { file -> "${file.name.takeIf { file.kind == "file" } ?: wordOf(file.kind)} · not on Android yet" }
-        val parts = media + listOfNotNull(voice?.transcript) + text + listOfNotNull(link?.title, link?.description, link?.url?.takeUnless { it in text })
-        return parts.filter { it.isNotBlank() }.joinToString("\n").ifEmpty { wordOf(kind).takeIf { kind != "text" } }
+        val unbuilt = files.filter { it.kind == "voice" }.map { "${wordOf(it.kind)} · not on Android yet" }
+        val parts = unbuilt + listOfNotNull(voice?.transcript) + text + listOfNotNull(link?.title, link?.description, link?.url?.takeUnless { it in text })
+        return parts.filter { it.isNotBlank() }.joinToString("\n").ifEmpty {
+            wordOf(kind).takeIf { kind != "text" && sticker == null && files.isEmpty() }
+        }
     }
+
+/** What it says in words (including sticker emoji fallback for non-visual callers). */
+internal val ChatMessage.words: String?
+    get() = if (sticker?.alt != null && text.isEmpty() && link == null) sticker.alt else bubbleWords
 
 @Composable
 private fun Quote(quote: ChatMessage.ReplyTo, ink: Color, jump: (String) -> Unit) {

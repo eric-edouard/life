@@ -34,10 +34,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
+import java.io.File
 
 /** His chats, in memory only: closing the app forgets them (`SECURITY.md` lists no chat among what this phone keeps). */
 class Chats(
     private val api: () -> LifeAPI?, private val pause: suspend (Long) -> Unit = { delay(it) }, private val isOutOfReach: () -> Boolean = { false },
+    chatFilesDir: File? = null,
     private val keptByPerson: () -> Boolean,
 ) {
     /** Only these networks; null: all. Kept until he changes it, or the app closes. */
@@ -51,12 +53,13 @@ class Chats(
     val list = ChatListModel(api, isArchived = false) { shape }
     val archived = ChatListModel(api, isArchived = true) { shape }
     val pictures = ChatPictures(api)
+    val media = ChatMedia(api, chatFilesDir)
 
     /** The chats he opened, the last one last: those closed keep their newest page, `PAGES_KEPT` of them. */
     private val pages = LinkedHashMap<ChatTarget, ChatPageModel>()
 
     fun page(target: ChatTarget): ChatPageModel {
-        val page = pages.remove(target) ?: ChatPageModel(api, target)
+        val page = pages.remove(target) ?: ChatPageModel(api, target) { media.dropChat(chatTempKey(it)) }
         pages[target] = page
         pages.values.filterNot { it.isOpen || it === page }.dropLast(PAGES_KEPT).forEach { pages -= it.target }
         return page
@@ -283,6 +286,7 @@ class Chats(
         list.forget()
         archived.forget()
         pictures.forget()
+        media.forget()
         pages.values.forEach(ChatPageModel::close)
         pages.clear()
         typing.clear()

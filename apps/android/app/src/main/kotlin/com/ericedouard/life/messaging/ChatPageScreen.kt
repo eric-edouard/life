@@ -54,6 +54,7 @@ import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MessageVersion
 import com.ericedouard.life.connector.readMessageVersions
+import com.ericedouard.life.files.ChatFilePage
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.ui.Brand
@@ -202,6 +203,21 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                             row, chat.isGroup, model.delivery(row.message), clock.time(row.message.at), isFlashed = flashed == row.message.id,
                             app.chats.pictures, jump = { jump(row.message, it) }, openVersions = { edited = row.message },
                             canHide = app.thread.outOfReachSince == null, hide = { hide(row.message, it) },
+                            media = app.chats.media, chatKey = chatTempKey(model.target), open = chat.openFor(row.message.chat),
+                            openFile = { file, preview ->
+                                val token = file.token ?: return@MessageView
+                                val appLink = chat.openFor(row.message.chat)
+                                app.pages.open(
+                                    ChatFilePage(
+                                        token = token,
+                                        name = file.name?.ifBlank { null } ?: wordOf(file.kind),
+                                        mime = file.mime,
+                                        preview = preview,
+                                        openLabel = appLink?.label,
+                                        openUrl = appLink?.url,
+                                    ),
+                                )
+                            },
                         )
                     }
                 }
