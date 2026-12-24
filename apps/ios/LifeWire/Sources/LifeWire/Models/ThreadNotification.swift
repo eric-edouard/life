@@ -276,7 +276,7 @@ public struct ThreadNotification: Sendable, Equatable {
         }
 
         /// Puts where his answer stands in its notification's place: silent, without buttons. One he stopped goes.
-        @MainActor public func replace(
+        @preconcurrency @MainActor public func replace(
             on center: some DeliveredNotifications, as standing: Standing, marking: [String: Any]
         ) async {
             guard let said = said(standing) else {
