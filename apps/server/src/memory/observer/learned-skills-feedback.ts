@@ -9,6 +9,7 @@ import { titleOfMatter } from "../../records/matter-event";
 import type { StoredDraft } from "../asks/draft";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
+import { deletionsOf } from "../corrections/deletions";
 import { hiddenSourcesNow } from "../corrections/hidden-sources";
 import { instructionsNow } from "../matters/instructions";
 import type { AcceptedMatterEvent } from "../matters/matter-events";
@@ -524,6 +525,11 @@ const correctionDirectEvidenceOf = (
   return { observations, refs: [...refs], sources: [...sources] };
 };
 
+const isDeletionCorrection = (c: Correction): boolean => {
+  const d = deletionsOf([c]);
+  return d.refs.size > 0 || d.cuts.size > 0;
+};
+
 /** Collects recent non-deleted owner corrections after `cursorMs`, excluding deleted/cut and hidden-source refs. */
 function collectCorrectionFeedback(
   cursorMs: number,
@@ -537,7 +543,10 @@ function collectCorrectionFeedback(
     primaryRef: string;
   }[] = [];
   for (const c of readCorrections()) {
-    if (c.kind === "deleted" || RETIRED_MATTER_CORRECTION_KINDS.has(c.kind)) {
+    if (
+      isDeletionCorrection(c) ||
+      RETIRED_MATTER_CORRECTION_KINDS.has(c.kind)
+    ) {
       continue;
     }
     const atMs = Date.parse(c.at);

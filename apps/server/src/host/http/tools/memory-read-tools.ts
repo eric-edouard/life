@@ -9,6 +9,7 @@ import {
   entriesOfCards,
   readThreadVisualFromStore,
 } from "../../../agent-service-reads/thread-reads";
+import { notDone, refusalOfWords } from "../../../core/refused";
 import { readAccessStatuses } from "../../../memory/asks/access";
 import { deletionsNow } from "../../../memory/corrections/corrections";
 import { messageRefOf } from "../../../memory/corrections/deletions";
@@ -128,36 +129,35 @@ const readExactAlertFetch = (
       messageRef,
     };
   }
-  return id.startsWith("alrt_") ? { error: "alert not found", id } : undefined;
+  if (id.startsWith("alrt_")) {
+    throw notDone(`alert ${id} was not found.`);
+  }
+  return undefined;
 };
 
 type FetchedRequest = NonNullable<ReturnType<typeof readSubmittedRequestById>>;
 
-/** Send outcome of a fetched submitted request, or null when nothing went. */
-const fetchedRequestSendOf = (send: FetchedRequest["send"]) => {
-  if (send === undefined) {
-    return null;
-  }
-  if (send.kind === "sent") {
-    return {
-      at: send.at,
-      eventId: send.eventId,
-      ...(send.moreEventIds === undefined
-        ? {}
-        : { moreEventIds: send.moreEventIds }),
-      state: "sent" as const,
-    };
-  }
-  return {
-    at: send.at,
-    ...(send.canRetry === false ? { canRetry: false } : {}),
-    error: send.error,
-    ...(send.stopped === undefined ? {} : { stopped: send.stopped }),
-    state: send.error.startsWith("not sent:")
-      ? ("not_sent" as const)
-      : ("may_have_gone" as const),
-  };
-};
+/** Send outcome of a fetched submitted request. */
+const fetchedRequestSendOf = (send: NonNullable<FetchedRequest["send"]>) =>
+  send.kind === "sent"
+    ? {
+        at: send.at,
+        eventId: send.eventId,
+        ...(send.moreEventIds === undefined
+          ? {}
+          : { moreEventIds: send.moreEventIds }),
+        state: "sent" as const,
+      }
+    : {
+        at: send.at,
+        ...(send.canRetry === false ? { canRetry: false } : {}),
+        error: send.error,
+        ...(send.stopped === undefined ? {} : { stopped: send.stopped }),
+        state:
+          refusalOfWords(send.error) === "not_sent"
+            ? ("not_sent" as const)
+            : ("may_have_gone" as const),
+      };
 
 /** Safe lifecycle and outcome fields of a fetched submitted request (never raw admin output). */
 const fetchedRequestOutcomeOf = (d: FetchedRequest) => ({
@@ -180,7 +180,7 @@ const fetchedRequestOutcomeOf = (d: FetchedRequest) => ({
           result: d.ran.result,
         }
       : null,
-  send: fetchedRequestSendOf(d.send),
+  send: d.send === undefined ? null : fetchedRequestSendOf(d.send),
   state: d.state,
   withdrawn: d.withdrawn
     ? {
@@ -676,7 +676,7 @@ export const MEMORY_READ_TOOLS = [
     }),
     isHisOnly: true,
     name: "read_people_and_organization_pictures",
-    run: async (a) => readPeopleAndOrganizationPictures(a.ids),
+    run: (a) => Promise.resolve(readPeopleAndOrganizationPictures(a.ids)),
     says: `The pictures people and organizations show (JSON), by the picture ids a party carries (\`picture.id\`, in \`read_matters\`, \`read_matter\`, \`read_pending_owner_requests\`), at most ${MAX_IDS}: \`pictures\` (\`id\`, \`mime\`, \`data\`: a 216 px JPEG as base64) and \`missing\` (ids with no picture now: read the party again).`,
     surfaces: ["connector"],
   }),
