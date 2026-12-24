@@ -318,6 +318,48 @@ const isNothingNamed = (c: ReminderChange) =>
   c.ringAgainMinutes === undefined &&
   c.staleMinutes === undefined;
 
+/** The zone it keeps after a change. */
+const zoneAfter = (r: Reminder, c: ReminderChange) =>
+  c.zone === undefined ? r.zone : (checkedZone(c.zone) ?? null);
+
+/** The fields a change names, over the reminder's own for the rest. */
+const namedFieldsOf = (r: Reminder, c: ReminderChange) => ({
+  again_minutes:
+    c.ringAgainMinutes === undefined ? r.again_minutes : c.ringAgainMinutes,
+  ...(c.alarm === undefined ? {} : { alarm: c.alarm ? 1 : null }),
+  line: c.line === undefined ? r.line : c.line,
+  stale_minutes:
+    c.staleMinutes === undefined ? r.stale_minutes : c.staleMinutes,
+  title: c.title ?? r.title,
+});
+
+/** What a new time undoes: the ring standing now, and a skip. */
+const retimedFieldsOf = (
+  db: Database,
+  r: Reminder,
+  c: ReminderChange,
+  now: Date
+) => ({
+  again_at: null,
+  // A new time ends a skip too: that one is no longer "done".
+  ...(isStanding(r, now) || (c.when && skipOf(db, r))
+    ? { answered: "moved" as const }
+    : {}),
+});
+
+/** A ring waiting for him rings again by what the change leaves: one put back, or a new spacing. */
+const againFieldsOf = (
+  isPutBack: boolean,
+  c: ReminderChange,
+  againMinutes: number | null,
+  now: Date
+) =>
+  isPutBack || c.ringAgainMinutes !== undefined
+    ? {
+        again_at: againMinutes === null ? null : instantIn(againMinutes, now),
+      }
+    : {};
+
 /** Changes what he named and keeps the rest. A new time leaves the ring standing now behind; an ended one is put back. */
 function editReminder(
   db: Database,
@@ -326,7 +368,7 @@ function editReminder(
   said: string,
   now: Date
 ) {
-  const zone = c.zone === undefined ? r.zone : (checkedZone(c.zone) ?? null);
+  const zone = zoneAfter(r, c);
   const here = zoneOfReminder({ zone });
   // An event comes in no zone.
   const isRetimed =
@@ -337,11 +379,8 @@ function editReminder(
   // A Done put back waits for him again; one moved, or stopped and put back, keeps its Done or Later.
   const answered =
     isPutBack && !isRetimed && r.state !== "stopped" ? null : r.answered;
-  const againMinutes =
-    c.ringAgainMinutes === undefined ? r.again_minutes : c.ringAgainMinutes;
-  const staleMinutes =
-    c.staleMinutes === undefined ? r.stale_minutes : c.staleMinutes;
-  const changed = { ...r, answered, stale_minutes: staleMinutes };
+  const named = namedFieldsOf(r, c);
+  const changed = { ...r, answered, stale_minutes: named.stale_minutes };
   // With no ring left to answer, there must be a time ahead.
   const isFromNow =
     isRetimed || (r.state !== "open" && !isStanding(changed, now));
@@ -350,34 +389,18 @@ function editReminder(
   }
   const isWaiting = answered === null && isStanding(changed, now);
   updateReminder(db, r.id, {
-    again_minutes: againMinutes,
-    ...(c.alarm === undefined ? {} : { alarm: c.alarm ? 1 : null }),
+    ...named,
     answered,
     revision: r.revision + 1,
     said,
     schedule,
-    stale_minutes: staleMinutes,
-    line: c.line === undefined ? r.line : c.line,
-    title: c.title ?? r.title,
     zone,
     ...(isRetimed || r.state !== "open" ? { last: zonedAt(now, here) } : {}),
     // Its event, told or not, is waited for again.
     ...(isFromNow && isOnEvent(schedule) ? { due_at: null } : {}),
     ...(isPutBack ? { ended_at: null, state: "open" as const } : {}),
-    ...(isWaiting && (isPutBack || c.ringAgainMinutes !== undefined)
-      ? {
-          again_at: againMinutes === null ? null : instantIn(againMinutes, now),
-        }
-      : {}),
-    ...(isRetimed
-      ? {
-          again_at: null,
-          // A new time ends a skip too: that one is no longer "done".
-          ...(isStanding(r, now) || (c.when && skipOf(db, r))
-            ? { answered: "moved" as const }
-            : {}),
-        }
-      : {}),
+    ...(isWaiting ? againFieldsOf(isPutBack, c, named.again_minutes, now) : {}),
+    ...(isRetimed ? retimedFieldsOf(db, r, c, now) : {}),
   });
 }
 

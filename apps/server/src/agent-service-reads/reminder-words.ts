@@ -83,6 +83,47 @@ const weekOfMonthOf = (monthDays: readonly number[]) =>
       )
   )?.[0];
 
+/** Kept to days of the month: "Every month on the 6th". */
+function monthDaysRepeatOf(
+  { n, unit }: NonNullable<TimedSchedule["every"]>,
+  monthDays: readonly number[],
+  names: string | undefined
+): string {
+  // Every day, kept to days of the month, is every month.
+  const span =
+    n === 1 && unit !== "month" && unit !== "year"
+      ? "Every month"
+      : everyOf(n, unit);
+  const week = weekOfMonthOf(monthDays);
+  if (names !== undefined && week !== undefined) {
+    return `${span} on the ${week} ${names}`;
+  }
+  const on = `${span} on the ${listOf(monthDays.map(monthDayOf))}`;
+  return names === undefined ? on : `${on}, if a ${names}`;
+}
+
+/** Kept to days of the week: "Weekdays", "Every Monday and Thursday". */
+function weekDaysRepeatOf(
+  { n, unit }: NonNullable<TimedSchedule["every"]>,
+  days: readonly Day[],
+  names: string
+): string {
+  if (unit === "minute" || unit === "hour" || (unit === "day" && n > 1)) {
+    return `${everyOf(n, unit)}, ${names}`;
+  }
+  const key = days.join(",");
+  if (n === 1 && key === WEEKDAYS) {
+    return "Weekdays";
+  }
+  if (n === 1 && key === WEEKEND) {
+    return "Weekends";
+  }
+  if (unit === "day" || unit === "week") {
+    return n === 1 ? `Every ${names}` : `${everyOf(n, unit)} on ${names}`;
+  }
+  return `${everyOf(n, unit)}, ${names}`;
+}
+
 /** The days it rings on: "Every day", "Weekdays", "Every Monday and Thursday", "Every month on the 6th". */
 function repeatOf(
   s: TimedSchedule,
@@ -93,35 +134,10 @@ function repeatOf(
   const days = s.days && daysOf(s.days);
   const names = days && listOf(days.map((d) => DAY_WORDS[d]));
   if (s.monthDays) {
-    // Every day, kept to days of the month, is every month.
-    const span =
-      unit === "month" || unit === "year"
-        ? everyOf(n, unit)
-        : n === 1
-          ? "Every month"
-          : everyOf(n, unit);
-    const week = weekOfMonthOf(s.monthDays);
-    if (names !== undefined && week !== undefined) {
-      return `${span} on the ${week} ${names}`;
-    }
-    const on = `${span} on the ${listOf(s.monthDays.map(monthDayOf))}`;
-    return names === undefined ? on : `${on}, if a ${names}`;
+    return monthDaysRepeatOf(every, s.monthDays, names);
   }
   if (days && names !== undefined) {
-    if (unit === "minute" || unit === "hour" || (unit === "day" && n > 1)) {
-      return `${everyOf(n, unit)}, ${names}`;
-    }
-    const key = days.join(",");
-    if (n === 1 && key === WEEKDAYS) {
-      return "Weekdays";
-    }
-    if (n === 1 && key === WEEKEND) {
-      return "Weekends";
-    }
-    if (unit === "day" || unit === "week") {
-      return n === 1 ? `Every ${names}` : `${everyOf(n, unit)} on ${names}`;
-    }
-    return `${everyOf(n, unit)}, ${names}`;
+    return weekDaysRepeatOf(every, days, names);
   }
   const day = DAY_ORDER[first.dayOfWeek - 1] ?? "mon";
   if (unit === "week") {

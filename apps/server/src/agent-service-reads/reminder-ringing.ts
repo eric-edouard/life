@@ -258,18 +258,24 @@ const repeatOf = (r: Reminder): PhoneRing["repeat"] => {
     : undefined;
 };
 
+/** Minutes and hours, and a moment he said as a duration, are instants; the rest are what the clock reads where he is. */
+const isFloatingRing = (r: Reminder) => {
+  const unit = everyOf(r.schedule)?.unit;
+  return (
+    r.zone === null &&
+    !isOnEvent(r.schedule) &&
+    !r.schedule.at.endsWith("Z") &&
+    unit !== "minute" &&
+    unit !== "hour"
+  );
+};
+
 /** The moments reminder `r` rings from `now` on, soonest first: of a judged one (`isJudgedSchedule`), only a ring already told, again. */
 function ringsOf(r: Reminder, now: Date): PhoneRing[] {
   const zone = zoneOfReminder(r);
   const here = zonedAt(now, zone);
   const every = everyOf(r.schedule);
-  // Minutes and hours, and a moment he said as a duration, are instants; the rest are what the clock reads where he is.
-  const isFloating =
-    r.zone === null &&
-    !isOnEvent(r.schedule) &&
-    !r.schedule.at.endsWith("Z") &&
-    every?.unit !== "minute" &&
-    every?.unit !== "hour";
+  const isFloating = isFloatingRing(r);
   // An alarm can't repeat by the minute.
   const isAlarm = r.alarm === 1 && every?.unit !== "minute";
   const ringAt = (at: Zoned, due: Zoned, isWall: boolean): PhoneRing => ({
