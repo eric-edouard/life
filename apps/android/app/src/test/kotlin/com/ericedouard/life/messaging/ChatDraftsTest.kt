@@ -291,6 +291,27 @@ class ChatDraftsTest {
         val secondDoor = answers.answerDraftCard(req, isSend = true, isReachable = { true }) as ChatAnswerEnd.Answered
         assertEquals(com.ericedouard.life.answers.DraftDelivery.MayHaveGone, com.ericedouard.life.answers.DraftDelivery.of(secondDoor.state))
         assertEquals("second draft send after may_have_gone must never call Life again", 1, connectorCalls)
+
+        // Production Answers door: a multipart draft stopped with a remainder must also refuse a repeat Send on the original version.
+        var partialCalls = 0
+        val partialAnswers = com.ericedouard.life.answers.Answers(
+            call = { _, _, _, _ ->
+                partialCalls++
+                """{"ref":"dec_part","kind":"answer","stopped":{"sent":1,"of":3,"remainder":"dec_rem","remainderCardVersion":"v_rem","why":"Network dropped"}}"""
+            },
+            records = records,
+            pairing = { "pair-1" },
+            scope = this,
+            check = { com.ericedouard.life.answers.OwnerCheck.Outcome.NotPassed("") },
+            unlock = { com.ericedouard.life.answers.HostUnlock.Outcome.Cancelled },
+            pause = {},
+        )
+        val partReq = AnswerRequest("dec_part", listOf("send"), cardVersion = "v1")
+        val firstPart = partialAnswers.answerDraftCard(partReq, isSend = true, isReachable = { true }) as ChatAnswerEnd.Answered
+        assertTrue(com.ericedouard.life.answers.DraftDelivery.of(firstPart.state) is com.ericedouard.life.answers.DraftDelivery.PartlySent)
+        val secondPart = partialAnswers.answerDraftCard(partReq, isSend = true, isReachable = { true }) as ChatAnswerEnd.Answered
+        assertTrue(com.ericedouard.life.answers.DraftDelivery.of(secondPart.state) is com.ericedouard.life.answers.DraftDelivery.PartlySent)
+        assertEquals("second draft send after partial stop must never call Life again", 1, partialCalls)
     }
 
     @Test fun doubleTapOnSameDraftIsFencedPerCard() = runBlocking {
