@@ -825,6 +825,18 @@ func wireEntry(
             == [["at": "1970-01-01T00:00:00Z", "key": "location", "value": "off"]])
 }
 
+@MainActor @Test func retryingAFailedAskPreservesInputProvenance() async throws {
+    let life = FakeLife()
+    life.asked = { _ in #"{"kind":"error","what":"Life gave no answer.","entry":10}"# }
+    let thread = LifeThread(api: life)
+    let failedID = try #require(thread.ask("Call Bram", screen: MainSessionScreen(), input: .dictated))
+    try await until { thread.entries.last?.phase == .failed }
+    life.asked = { _ in #"{"kind":"reply","entry":11,"text":"Done.","refs":[],"acts":[{"kind":"done"}]}"# }
+    thread.askAgain(failedID, screen: MainSessionScreen())
+    try await until { thread.entries.last?.phase == .answered }
+    #expect(life.askedRequests.withLock { $0.map(\.input) } == [.dictated, .dictated])
+}
+
 /// A rating answer (`answer_request_for_owner`) carries `rate` with the mark's wire word and no option, for each of the app's three
 /// marks (`RatingMark.of`: 👎 bad, 👍 okay, 🤩 good).
 @Test func aRatingAnswerEncodesItsMarkOnTheWire() throws {

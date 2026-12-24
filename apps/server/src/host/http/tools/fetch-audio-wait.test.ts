@@ -214,3 +214,84 @@ test("fetch waitSeconds cancels immediately through MCP caller.left AbortSignal"
     server.close();
   }
 });
+
+test("mid-flight turn deletion, delayed transcript abort, and unavailable final poll all hold invariants", async () => {
+  resetVoice();
+  let delayTranscript = false;
+  let deleteTurnMidFetch = false;
+  let failStore = false;
+  const server = voiceServer({
+    "/transcription-jobs/job-1/transcript": async () => {
+      if (deleteTurnMidFetch) {
+        appendJsonl(CORRECTIONS, Correction, [
+          {
+            at: "2026-12-24T10:15:02.000Z",
+            cuts: [],
+            kind: "deleted",
+            oldHashes: [],
+            refs: ["job-1:0@2026-12-24T10:11:00.000Z"],
+            said: "0123456789abcdef",
+            schemaVersion: 1,
+            shown: [],
+            withSources: false,
+          },
+        ]);
+      }
+      if (delayTranscript) {
+        await Bun.sleep(3000);
+      }
+      return {
+        turns: [
+          { speakerId: "s0", text: "Turn zero secret" },
+          { speakerId: "s0", text: "Turn one kept" },
+        ],
+      };
+    },
+  });
+  setSettings({ memory: null, sources: [...prevSettings.sources, "voice"] });
+  try {
+    // 1. Mid-flight per-turn deletion while transcripts() is awaiting the voice server.
+    seedLive("conv-turn-del", "transcribing", [
+      { at: "2026-12-24T10:11:00.000Z", index: 0 },
+      { at: "2026-12-24T10:12:00.000Z", index: 1 },
+    ]);
+    deleteTurnMidFetch = true;
+    const afterTurnDel = await readFetch("conv-turn-del", 0, 10);
+    expect(afterTurnDel).not.toContain("Turn zero secret");
+    expect(afterTurnDel).toContain("Turn one kept");
+    deleteTurnMidFetch = false;
+
+    // 2. Abort during a delayed in-flight transcript response returns immediately.
+    delayTranscript = true;
+    const ac = new AbortController();
+    setTimeout(() => ac.abort(), 30);
+    const t0 = performance.now();
+    const aborted = await readFetch("conv-turn-del", 0, 10, undefined, {
+      pollMs: 15,
+      signal: ac.signal,
+      waitSeconds: 10,
+    });
+    expect(performance.now() - t0).toBeLessThan(1500);
+    expect(aborted).toContain("transcript pending");
+    delayTranscript = false;
+
+    // 3. Transient catch-up failure on subsequent polls through timeout preserves last valid pending page.
+    const open = () => {
+      if (failStore) {
+        throw new Error("transient store unavailable");
+      }
+      return openStore();
+    };
+    setTimeout(() => {
+      failStore = true;
+    }, 10);
+    const preserved = await readFetch("conv-turn-del", 0, 10, open, {
+      pollMs: 15,
+      waitSeconds: 0.08,
+    });
+    expect(preserved).toContain("Turn one kept");
+    expect(preserved).toContain("transcript still in progress");
+  } finally {
+    server.close();
+  }
+});

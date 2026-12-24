@@ -157,6 +157,7 @@ public final class LifeThread {
         var deletedIDs: [Int]?
         var deletedKeys: [String]?
         var questionPicks: [Int: [Int: String]]?
+        var questionInputs: [Int: [Int: MainSessionRequest.Input]]?
     }
     /// Cursor for loading older pages of this conversation (`read_life_conversation`).
     public struct HistoryCursor: Equatable, Sendable {
@@ -386,7 +387,7 @@ public final class LifeThread {
     @ObservationIgnored var tappedLimit: Duration = .seconds(20)
     /// His answers not sent yet, by entry then question: they go as one reply (`sendQuestionPicks`).
     private var questionPicks: [Int: [Int: String]] = [:]
-    private var questionInput: [Int: MainSessionRequest.Input] = [:]
+    private var questionInputs: [Int: [Int: MainSessionRequest.Input]] = [:]
     /// The answered or settled questions he opened again.
     private var reopenedQuestions: [Int: Set<Int>] = [:]
 
@@ -458,12 +459,7 @@ public final class LifeThread {
         // The answer Life has already: he only closes the question again.
         let isGiven = answersGiven(to: number, asked: askedQuestions(in: entry))[at] == words
         questionPicks[number, default: [:]][at] = isGiven ? nil : words
-        if !isGiven, let input {
-            // Dictation wins if any answer in a multi-question batch was dictated.
-            if input == .dictated || questionInput[number] == nil {
-                questionInput[number] = input
-            }
-        }
+        questionInputs[number, default: [:]][at] = isGiven ? nil : input
         reopenedQuestions[number]?.remove(at)
         // A tap answers what the bar over the field was for.
         if replyTarget?.entry.entry == number, replyTarget?.question == at { replyTarget = nil }
@@ -504,7 +500,10 @@ public final class LifeThread {
         if screen.open?.hasPrefix("rem_") == true { screen.open = nil }
         screen.title = ThreadNotification.replyTitle(
             entry: number, words: entry.words, result: wordsBeforeQuestions(in: entry).map { String($0.suffix(200)) })
-        let pickedInput = questionInput.removeValue(forKey: number)
+        let inputs = questionInputs.removeValue(forKey: number) ?? [:]
+        let pickedInput: MainSessionRequest.Input? =
+            picks.keys.compactMap { inputs[$0] }.contains(.dictated)
+            ? .dictated : picks.keys.compactMap { inputs[$0] }.first
         ask(
             QuestionReply.words(picks, to: askedQuestions(in: entry)), screen: screen,
             input: pickedInput, key: nextReplyKey(to: number))
@@ -677,6 +676,7 @@ public final class LifeThread {
         deletedIDs.formUnion(saved.deletedIDs ?? [])
         deletedKeys.formUnion(saved.deletedKeys ?? [])
         questionPicks.merge(saved.questionPicks ?? [:]) { current, _ in current }
+        questionInputs.merge(saved.questionInputs ?? [:]) { current, _ in current }
         restored = true
         forgetDeleted()
     }
@@ -704,7 +704,7 @@ public final class LifeThread {
             keepsBottomOnGrowth
         ) = (nil, nil, [], false, false, true, true)
         historyCursorGeneration &+= 1
-        (openQuestions, questionPicks, reopenedQuestions) = ([], [:], [:])
+        (openQuestions, questionPicks, questionInputs, reopenedQuestions) = ([], [:], [:], [:])
         scroll = ThreadScroll()
         (replyTarget, changedReminder) = (nil, nil)
         cache?.clear()
@@ -1580,7 +1580,9 @@ public final class LifeThread {
                 let number = old.entry
             else { return }
             retried.insert(number)
-            ask(old.words, files: old.files ?? [], screen: screen, matter: old.matter, key: keyAgain(for: old))
+            ask(
+                old.words, files: old.files ?? [], screen: screen, input: old.input,
+                matter: old.matter, key: keyAgain(for: old))
             return
         }
         let pairing = currentPairing
@@ -2195,7 +2197,8 @@ public final class LifeThread {
             pending: pending, wire: keptWire, changes: changes, known: known, read: keptRead?.text,
             readAt: keptRead?.at, rowIDs: keptRowIDs, deletedIDs: deletedIDs.sorted(),
             deletedKeys: deletedKeys.sorted(),
-            questionPicks: questionPicks
+            questionPicks: questionPicks,
+            questionInputs: questionInputs
         )
         // Encode and write off the main actor, one save after another so an older one never lands last;
         // the gate drops a save that `startOver()` cleared.
@@ -2242,5 +2245,7 @@ extension LifeThread.Kept {
         deletedIDs = try container.decodeIfPresent([Int].self, forKey: .deletedIDs)
         deletedKeys = try container.decodeIfPresent([String].self, forKey: .deletedKeys)
         questionPicks = try container.decodeIfPresent([Int: [Int: String]].self, forKey: .questionPicks)
+        questionInputs = try container.decodeIfPresent(
+            [Int: [Int: MainSessionRequest.Input]].self, forKey: .questionInputs)
     }
 }

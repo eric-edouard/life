@@ -274,12 +274,16 @@ export async function readFetch(
     ]);
   }
   if (read.total === 0) {
-    return asData([
-      head,
-      "pending" in read && read.pending === true
-        ? "(transcript pending: this recording is still being transcribed; pass waitSeconds on fetch to wait for it)"
-        : "(nothing found)",
-    ]);
+    const emptyLine = () => {
+      if ("unavailable" in read && read.unavailable === true) {
+        return "(voice server temporarily unavailable: transcript pending; pass waitSeconds on fetch to try again)";
+      }
+      if ("pending" in read && read.pending === true) {
+        return "(transcript pending: this recording is still being transcribed; pass waitSeconds on fetch to wait for it)";
+      }
+      return "(nothing found)";
+    };
+    return asData([head, emptyLine()]);
   }
   if (isVoice && !span && within.spokenEvidence) {
     try {
@@ -450,27 +454,52 @@ async function spokenPage(
   const { pending, turns, unavailable } = read;
   const shown = turns.slice(from, from + limit);
   const said = await transcripts(shown, { withTiming: span !== null });
+  // Re-read visibility & deletions after awaiting the voice server so turns deleted or cut mid-flight never reappear.
+  if (isSourceHidden("voice") || !listening()) {
+    return { lines: [], pending: false, total: 0, unavailable: false };
+  }
+  const latestDeletions = deletionsNow();
+  if (!unit && isGone(key, latestDeletions)) {
+    return { lines: [], pending: false, total: 0, unavailable: false };
+  }
+  const visibleTurns = shown.filter(
+    (t) => !isGone(turnRef(t.jobId, t.turnIndex, t.at), latestDeletions)
+  );
   if (span) {
-    clipTurns(shown, said, span, deletions);
+    clipTurns(visibleTurns, said, span, latestDeletions);
   }
   // A voice guess is shown here, in the display alone: the lines extraction and the episodes read never carry it.
   // Each line keeps its turn's place, so a page on starts after the last turn shown, not the last line.
   const place = new Map(
-    shown.map((t, n) => [turnRef(t.jobId, t.turnIndex, t.at), from + n])
+    visibleTurns.map((t, n) => [turnRef(t.jobId, t.turnIndex, t.at), from + n])
   );
-  const heard = voiceLines(shown, said, people.resolve);
-  const lines = (withLifeNames ? shownNames(heard, shown, people) : heard).map(
-    (l) => ({ ...l, n: place.get(l.ref) })
-  );
-  return !span && shown.length > 0 && lines.length === 0
+  const heard = voiceLines(visibleTurns, said, people.resolve);
+  const lines = (
+    withLifeNames ? shownNames(heard, visibleTurns, people) : heard
+  ).map((l) => ({ ...l, n: place.get(l.ref) }));
+  return !span && visibleTurns.length > 0 && lines.length === 0
     ? null
     : { lines, pending, total: turns.length, unavailable };
 }
 
+/** Races `p` against `deadline` and `signal` so an in-flight transcript fetch never outlives `waitSeconds` or abort. */
+const raceWithBudget = <T>(
+  p: Promise<T>,
+  deadline: number,
+  signal?: AbortSignal
+): Promise<T | "aborted"> =>
+  Promise.race([
+    p,
+    abortableWait(Math.max(0, deadline - realTime()), signal).then(
+      () => "aborted" as const
+    ),
+  ]);
+
 /**
  * Reads a voice page, optionally waiting up to `within.waitSeconds` while a live recording is still transcribing.
- * Re-checks visibility (`isSourceHidden`, `listening`, `deletionsNow`) on every poll and before returning; transient
- * catch-up failures (`unavailable`) do not prematurely end the wait.
+ * Bounds the complete wait (including in-flight transcript requests) against an absolute deadline and `within.signal`,
+ * preserves the last valid pending page across transient catch-up failures, and revalidates visibility and per-turn
+ * deletions before returning.
  */
 async function spokenPageWithWait(
   id: string,
@@ -483,37 +512,13 @@ async function spokenPageWithWait(
   within: FetchOptions
 ) {
   const withLifeNames = within.withLifeNames ?? false;
-  let read = await spokenPage(
-    id,
-    unit,
-    span,
-    from,
-    limit,
-    people,
-    open,
-    withLifeNames
-  );
   const waitSeconds = within.waitSeconds;
-  if (
-    waitSeconds === undefined ||
-    waitSeconds <= 0 ||
-    read === null ||
-    !(read.pending || read.unavailable)
-  ) {
-    return read;
-  }
-  const initialTotal = read.total;
-  const deadline = realTime() + waitSeconds * 1000;
-  const pollMs = within.pollMs ?? TRANSCRIPT_POLL_MS;
-  while (realTime() < deadline && within.signal?.aborted !== true) {
-    await abortableWait(Math.min(pollMs, deadline - realTime()), within.signal);
-    if (within.signal?.aborted === true) {
-      break;
-    }
-    if (isSourceHidden("voice")) {
-      return "hidden" as const;
-    }
-    const next = await spokenPage(
+  const deadline =
+    waitSeconds !== undefined && waitSeconds > 0
+      ? realTime() + waitSeconds * 1000
+      : undefined;
+  const readOnce = () => {
+    const p = spokenPage(
       id,
       unit,
       span,
@@ -523,11 +528,44 @@ async function spokenPageWithWait(
       open,
       withLifeNames
     );
+    return deadline === undefined
+      ? p
+      : raceWithBudget(p, deadline, within.signal);
+  };
+  const first = await readOnce();
+  if (first === "aborted") {
+    return { lines: [], pending: true, total: 0, unavailable: false };
+  }
+  let read = first;
+  if (
+    deadline === undefined ||
+    read === null ||
+    !(read.pending || read.unavailable)
+  ) {
+    return read;
+  }
+  const initialTotal = read.total;
+  const pollMs = within.pollMs ?? TRANSCRIPT_POLL_MS;
+  while (realTime() < deadline && within.signal?.aborted !== true) {
+    await abortableWait(Math.min(pollMs, deadline - realTime()), within.signal);
+    if (within.signal?.aborted === true || realTime() >= deadline) {
+      break;
+    }
+    if (isSourceHidden("voice")) {
+      return "hidden" as const;
+    }
+    const next = await readOnce();
+    if (next === "aborted") {
+      break;
+    }
     if (next === null) {
       return null;
     }
+    if (next.unavailable) {
+      continue;
+    }
     read = next;
-    if (!next.unavailable && (!next.pending || next.total > initialTotal)) {
+    if (!next.pending || next.total > initialTotal) {
       break;
     }
   }
@@ -535,10 +573,14 @@ async function spokenPageWithWait(
     return "hidden" as const;
   }
   const key = unit?.key ?? id;
-  if (!listening() || (!unit && isGone(key, deletionsNow()))) {
+  const latestDeletions = deletionsNow();
+  if (!listening() || (!unit && isGone(key, latestDeletions))) {
     return { lines: [], pending: false, total: 0, unavailable: false };
   }
-  return read;
+  return {
+    ...read,
+    lines: read.lines.filter((l) => !isGone(l.ref, latestDeletions)),
+  };
 }
 
 const readSafeTitleBefore = (
