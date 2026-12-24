@@ -41,13 +41,8 @@ struct UnlockKeyPicture: View {
         .overlay {
             GeometryReader { space in
                 let unit = space.size.width / Self.box.width
-                Group {
-                    if PhoneBiometry.current.sensor == .touch {
-                        Image(systemName: "touchid").font(.system(size: 36 * unit))
-                    } else {
-                        Glyph(.faceID, size: 36 * unit)
-                    }
-                }.foregroundStyle(isKept ? Palette.ok : Palette.fg)
+                Glyph(PhoneBiometry.current.sensor == .touch ? .touchID : .faceID, size: 36 * unit)
+                    .foregroundStyle(isKept ? Palette.ok : Palette.fg)
                     .position(x: (isKept ? 168 : 251) * unit, y: 44 * unit)
             }
         }
