@@ -55,28 +55,32 @@ has none to wipe. The sealing is Apple's own (`HPKE` in CryptoKit, iOS 17, macOS
 
 ### 3. On the Mac
 
-- **First way: straight into the lock screen's own field** (`AXUIElementSetAttributeValue`, then Return sent to
-  `loginwindow`'s process alone: in the VM `AXConfirm` reports success, drops the focus and submits nothing). Layout,
-  accents and Caps Lock play no part, and it is given to one element of `loginwindow`, not to whatever is in front.
-- **Second way: key events sent to `loginwindow`'s process alone** (`CGEvent.postToPid`, each carrying its character),
-  after the same checks before every character. Return only after the last one was sent. macOS gives no receipt for a key, so this way is weaker.
-- **One ships, never both.** The VM tries both in one run. The first way ships if it passes everything, else the second,
-  else the build stops and this plan comes back. The loser is deleted, not kept as a fallback.
+- **Straight into the lock screen's own field** (`AXUIElementSetAttributeValue`, then Return sent to `loginwindow`'s
+  process alone: in the VM `AXConfirm` reports success, drops the focus and submits nothing). Layout, accents and Caps
+  Lock play no part, and it is given to one element of `loginwindow`, not to whatever is in front. Key events were
+  tried as a second way and are not shipped.
 - **Checked before start, before filling and before submitting:** this user's own session is on screen and locked; the
-  focus is on a secure text field, not disabled, of `/System/Library/CoreServices/loginwindow.app`, and before
-  submitting it is the same element that was filled. It must be in the lock window: behind the screen saver or with the
-  display off `loginwindow` still names its old, unseen field as focused. While locked macOS 27.3 refuses the
-  system-wide focus question, so `loginwindow` is asked for its own. It must have been there half a second, because macOS empties it just after showing it.
-- **Never read back.** A secure field reads as empty whatever it holds, so no check may lean on that. The helper clears
-  the field, fills it, and submits only if macOS accepted both (the first way; the second can only check the element after each key). **Words somebody left half typed there are erased.** A key
-  pressed at the Mac in that same instant can spoil the one try.
+  focus is on `UserPasswordTextField`, a secure text field, not disabled, of
+  `/System/Library/CoreServices/loginwindow.app`; it is the only secure field in the lock window; and before submitting it
+  is the same element that was filled. Being in the window matters: behind the screen saver or with the display off
+  `loginwindow` still names its old, unseen field as focused. While locked macOS 27.3 refuses the system-wide focus
+  question, so `loginwindow` is asked for its own. It must have been there half a second, because macOS empties it just
+  after showing it.
+- **Counted, never read.** The field reads back masked, one mask per UTF-16 unit. After the write and again just before
+  Return it must hold exactly the password's length, else it is cleared and the try ends as not typed, with no Return: an
+  empty Return opens the lock screen's "Reset Password" note. A clear counts only when the field then reads empty. **Words
+  somebody left half typed there are erased.** A key pressed at the Mac in that same instant can spoil the one try.
+- **A wrong try keeps its words.** For about 2 seconds the field is disabled: it accepts a clear and ignores it, and then
+  keeps the text. The helper rewrites until it reads empty.
+- **One limit for every Accessibility call** (1 second, set once on the system-wide element).
+- **Accessibility is the only grant.** It carries posting the Return (seen in the VM with no `PostEvent` grant).
+  `CGPreflightPostEventAccess()` is asked before Face ID, and refuses when posting is denied.
 - **Its own hard limit: 30 seconds** from the password's arrival. It clears the field and exits whatever has stalled, and
   the phone shows "No clear answer". If clearing stalls as well, the system ends it 3 seconds later.
 - **Never left filled.** Every exit that is still locked clears the field, SIGTERM, SIGINT and SIGHUP included, and nothing
   can be entered after that last clear. **What remains,** both leaving the password where Return would open the Mac:
-  - A SIGKILL between filling and submitting: an instant for the first way, about 30 ms a character for the second.
-  - A clear macOS refuses. The helper says so with its own word, `not-cleared`. With keys there is no receipt, so a clear
-    that failed there can't be noticed.
+  - A SIGKILL between filling and submitting: an instant.
+  - A field that stays unclearable. The helper says so with its own word, `not-cleared`.
 - **Showing the field:** declared user activity, then Shift alone, when asked and again when the password arrives (the
   lock screen turns its display off about 5 seconds after locking). Never Return, never a letter. From the password's
   arrival the helper also holds the display awake: the lock screen turns it off, emptying the field, about 30 seconds
@@ -127,8 +131,10 @@ challenge and grant, the phone's signing keys, the trusted key, the number, `POS
 
 - `removeScriptOf`, now needing neither the installed helper nor one from the app: the draft is
   `2026-12-23-unlock-proof/remove-old-install.sh`. Our rule leaves first and is read back gone, then the files go. It
-  never writes a right with no rule left. Other apps' rules stay. macOS 27.3 itself drops our rule from the right when
-  its definition is removed, leaving `k-of-n 1`: the script takes that off too.
+  never writes a right with no rule left. Other apps' rules stay. With our rule present it leaves what the installer
+  required, Apple's password rule present and `k-of-n 1` beside other rules, and reads the whole right back before any
+  file goes: a right that reads back wrong is put back and nothing is deleted. macOS 27.3 itself drops our rule from the
+  right when its definition is removed, leaving `k-of-n 1` over a single rule: the script takes that off too.
 - What finds an old install, and its one row in Computer setup ("Remove", one admin prompt).
 - The watcher's repair, which calls the helper **already installed** there, until our rule is gone.
 - **Our rule without its plug-in, its helper or its definition is urgent, never a quiet row:** the lock screen may let an
@@ -201,53 +207,59 @@ owner, 23 Dec 2026.** That approves the screens, not the build: no product code 
 the computer doesn't remove it, nor does closing the app. Try again clears the field before it types anything; if that is
 refused too, nothing is typed and the card stays.
 
-## 10. Proof, written and not run yet
+## 10. Proof, run and passed (24 Dec 2026)
 
-Scripts: `2026-12-23-unlock-proof/` (deleted by PR 2). One command, only on the owner's slot: **`host.sh all`**. It fetches
-tart and the image into `~/.life-unlock-proof`, runs everything, writes `results.txt`, then shuts the VM down and deletes that
-folder, also when it fails or is stopped. The cases refuse to run outside a VM. Both downloads are pinned by hash.
+Scripts: `2026-12-23-unlock-proof/` (deleted by PR 2). The final run's output is
+[`results.txt`](2026-12-23-unlock-proof/results.txt), with each script's hash: every required case passed on a macOS 27.3
+VM with SIP off. `host.sh all` fetches tart and the image into `~/.life-unlock-proof`, runs everything, writes
+`results.txt`, then shuts the VM down and deletes that folder (`all keep` keeps the image), also when it fails or is
+stopped. The cases refuse to run outside a VM. Both downloads are pinned by hash.
 
 **macOS 27.3** (the owner has 27.2.1). It stops unless the version is 27, and unless the locked VM asks for its password,
 which the image has switched off. The login keychain is locked before each unlock and must be open after it: macOS
 leaves it open behind a locked screen, so "open" alone would prove nothing.
 
-**A way may ship only with PASS on every case marked ✓, `removal` included. A SKIP there stops the build**, like a FAIL. It tries
-writing first, and keys only if writing doesn't pass everything.
+**The helper ships only with PASS on every case marked ✓, `removal` included. A SKIP there stops the build**, like a FAIL.
+"Locked" is read from `ioreg`, not from the probe.
 
 | Must hold | Case |
 |---|---|
 | ✓ Unlocks from a normal process | `plain`, `long` |
-| ✓ "?" showing; its help open; the focus on something else | `question-mark`, `help-open`, `other-focus` |
+| ✓ The one secure field, by its name | `field` |
+| ✓ Face ID takes 20 seconds, also with the display put to sleep meanwhile | `faceid-wait`, `faceid-asleep` |
+| ✓ Field emptied before Return: no Return, no "Reset Password" note; the control: an empty Return does open it | `emptied-before-return`, `empty-return` |
+| ✓ Accessibility with no `PostEvent` grant is enough; posting denied is refused before the password | `accessibility-only`, `post-denied` |
+| ✓ "?" showing; its note open; the focus on something else | `question-mark`, `help-open`, `other-focus` |
 | ✓ Display asleep; field not shown yet | `display-asleep`, `field-hidden` |
 | ✓ Accents; AZERTY; Caps Lock | `accents`, `azerty`, `caps-lock` |
-| ✓ Wrong: stays locked, the count rises by exactly one | `wrong` |
+| ✓ Wrong: stays locked, the count rises by exactly one, the field is left empty | `wrong` |
 | ✓ Stalled after filling: ends itself in 30 seconds, field cleared | `stuck` |
 | ✓ Stdin closed before the password: ends, nothing entered | `stdin-closed` |
 | ✓ Half typed: erased, then unlocked | `half-typed` |
 | ✓ Helper ended between fill and submit, then Return: still locked | `ended-midway` |
-| ✓ The password, its first three characters, or any value set, nowhere in macOS' logs | `log` |
+| ✓ The password, its start, or any value set, nowhere in macOS' logs, around a wrong and a right try | `log` |
 | ✓ Unlocked by hand before filling, or between fill and submit: nothing lands in the open document | `by-hand-halfway`, `by-hand-filled`, `not-locked` |
-| ✓ Old install removed, run as Life runs it, others' rules kept: files or definition gone; Codex, Apple, ours | `removal` |
-| Named when the VM can show them, else covered by the helper's own tests | `waiting`, `other-user` |
+| ✓ Old install removed, run as Life runs it; after each repaired right the password alone opens the Mac and an empty one is refused | `removal`, `opens` |
+| Named when the VM can show them, else covered by the helper's own tests | `waiting` (skipped: no wait after six wrong tries), `other-user` (passed) |
 
 `by-hand-filled` is also the control for `ended-midway` and `stuck`: Return on a filled field must unlock, or "still locked"
 after them would prove nothing.
 
-**If no macOS 27 image can show "?"**, the build stays stopped until a review accepts this instead: `other-focus` passes,
-which needs the focus on a button (their failure was a key press landing on what had the focus), and before the real try, with them there, a read-only look at
-their lock screen says where the focus is with "?" showing.
+**The "?"** toggles the "Reset Password" note (`ResetUsingRecoveryButton`) above the same password field: the field keeps
+the focus and stays the only secure one, so the helper fills it with the note open. The lock screen showed no second
+secure field, so that refusal is untried. An empty Return opens the same note once a hint is set up.
 
-**Disk:** 40.5 GB for the image at most, unpacked straight into place, plus about 5 GB the VM writes (an estimate). The Mac must
-keep 30 GB free on top, so it wants 71 GiB and gives up, deleting everything, below 28. **On 23 Dec 51 were free: it can't
-run on this Mac.** After: nothing but `results.txt`. **Time:** the download, about 45 minutes at 100 Mbit/s, then about 15 if
-writing passes, 25 with both, estimated from the waits in the scripts.
+**Disk:** 40.5 GB for the image at most, plus what a fresh VM writes (about 5 GB). The Mac keeps 30 GB free on top, so it
+wants 71 GiB (33 with the image kept) and gives up, deleting everything, below 28. **Time:** about 12 minutes with the
+image there.
 
 **Without the disk:** GitHub's hosted `xcode-27` machine is a throwaway macOS 27.0.1, so the same cases could run there. Nobody
 has shown that its screen locks and asks for a password; a first step must prove that, or it stops.
 
 **A VM can't show**, so it is left for the real try: Touch ID or an Apple Watch hiding the field or unlocking at the same
-moment, SIP and FileVault on, Accessibility through Life.app, the newer keychain and protected files (no Secure Enclave
-in the VM), the lid and a second display, and the "?" as the owner's Mac draws it.
+moment, SIP and FileVault on, Accessibility through Life.app (the VM's was written into its database), the newer keychain
+and protected files (no Secure Enclave in the VM, and "require password immediately" couldn't be set), the display's
+timers on a real screen, the lid and a second display, a wait after wrong tries, and the "?" as the owner's Mac draws it.
 
 **The real try, with the owner there, their work saved:** lock, Unlock from the phone, then check that Mail and Safari are
 still signed in and a restart asks nothing unusual. If it doesn't unlock, they type their password. No second try that day without a cause found.
@@ -255,14 +267,8 @@ Codex's own plug-in stays first in their unlock order and has keychain reports o
 
 ## What we know, and how well
 
-- **Seen:** a password sent from the user's own session unlocked a VM (18 Dec), by keys. Shift shows the field there.
-  `loginwindow` runs as the user on macOS 27.2.
-- **Reported:** another app reads the lock screen's field from a normal process on macOS 26.3
-  ([RecognizeMe](https://github.com/RyouDYFZ/RecognizeMe/issues/2)); it types keys.
-- **Seen elsewhere:** an ordinary secure field accepts a written value, which replaces what was there, and reads as empty
-  whatever it holds ([open-computer-use](https://github.com/iFurySt/open-computer-use/pull/164)).
-- **Not known until the VM runs:** whether the lock screen's field does the same, whether `AXConfirm` submits it, whether
-  `postToPid` reaches it, whether either way shows in the log, and whether a wrong try raises the count.
+- **Seen in the 27.3 VM:** section 3 and section 10.
+- **Not seen:** what "A VM can't show" lists, and macOS 27.2.1 (the owner's).
 
 Sources: [biometryCurrentSet](https://developer.apple.com/documentation/security/secaccesscontrolcreateflags/biometrycurrentset),
 [HPKE](https://developer.apple.com/documentation/cryptokit/hpke),
@@ -273,7 +279,7 @@ Sources: [biometryCurrentSet](https://developer.apple.com/documentation/security
 ## Milestones
 
 - [ ] Plan review · U01
-- [ ] VM proof · U02
+- [x] VM proof · U02 (run; its result under review)
 - [ ] Old install deleted, removal stands alone · U03
 - [ ] The phone unlocks with the password · U04
 - [ ] The owner's Mac clean, one real unlock · U05

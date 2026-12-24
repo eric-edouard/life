@@ -1,7 +1,7 @@
 // Throwaway proof for plan/2026-12-23-unlock-options.md, VM only. It never runs on a real Mac: it refuses outside a VM.
-// `probe unlock ax|keys [seconds between fill and submit]` is the planned order: check, show the field, wait for the
-// password on stdin (Face ID), show the field again, clear, fill, check, submit once with Return sent to loginwindow's
-// process alone. `ax` writes it into the field; `keys` sends it as key events to that process. One of the two ships. `type` only plays the person there.
+// `probe unlock [seconds between fill and submit]` is the planned order: check, show the field, wait for the password
+// on stdin (Face ID), show the field again, clear, write, count, submit once with Return sent to loginwindow's process
+// alone. Every other command only plays the person there or reads the screen.
 import AppKit
 import ApplicationServices
 import Carbon
@@ -63,7 +63,6 @@ func lockApp() -> AXUIElement? {
 func focused() -> AXUIElement? {
     let front = NSWorkspace.shared.frontmostApplication.map { AXUIElementCreateApplication($0.processIdentifier) }
     guard let asked = isLocked() ? lockApp() : front else { return nil }
-    AXUIElementSetMessagingTimeout(asked, 1)
     guard let found = value(kAXFocusedUIElementAttribute, of: asked), CFGetTypeID(found) == AXUIElementGetTypeID()
     else { return nil }
     return unsafeDowncast(found, to: AXUIElement.self)
@@ -77,15 +76,24 @@ func isPasswordField(_ element: AXUIElement) -> Bool {
 
 func isDisabled(_ element: AXUIElement) -> Bool { value(kAXEnabledAttribute, of: element) as? Bool == false }
 
-/// The lock screen's password field, when it is shown, has the focus and takes words. Its contents can't be read.
-/// Focus alone isn't enough: behind the screen saver or with the display off, loginwindow still names its old field,
-/// which is no longer in its window, and words written there go nowhere.
+func identifier(of element: AXUIElement) -> String { value(kAXIdentifierAttribute, of: element) as? String ?? "" }
+
+/// Every secure field in the lock window.
+func secureFields() -> [AXUIElement] { lockWindowElements().filter(isPasswordField) }
+
+/// The lock screen's password field: the one secure field in its window, by its name, focused and taking words. Its
+/// contents read back masked. Focus alone isn't enough: behind the screen saver or with the display off, loginwindow
+/// still names its old field, which is no longer in its window, and words written there go nowhere.
 func lockField() -> AXUIElement? {
     guard let field = focused(), pathOf(field) == lockPath, isPasswordField(field), !isDisabled(field),
-        lockWindowElements().contains(where: { CFEqual($0, field) })
+        identifier(of: field) == "UserPasswordTextField"
     else { return nil }
-    return field
+    let secure = secureFields()
+    return secure.count == 1 && CFEqual(secure[0], field) ? field : nil
 }
+
+/// How many characters the field holds, in UTF-16 units (each reads back as one mask), or -1 when it can't be read.
+func countIn(_ field: AXUIElement) -> Int { (value(kAXValueAttribute, of: field) as? String)?.utf16.count ?? -1 }
 
 /// The same field for half a second: macOS empties it once more just after it appears.
 func settledField() -> AXUIElement? {
@@ -154,11 +162,9 @@ func failedTries() -> Int? {
 /// Set by SIGTERM, SIGINT and SIGHUP. Nothing stops in the middle: every step looks at it and clears the field first.
 var isEnded: sig_atomic_t = 0
 
-func post(_ code: CGKeyCode, _ units: [UniChar] = [], flags: CGEventFlags = [], to pid: pid_t) -> Bool {
+func post(_ code: CGKeyCode, to pid: pid_t) -> Bool {
     for isDown in [true, false] {
         guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: isDown) else { return false }
-        if !units.isEmpty { event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units) }
-        event.flags = flags
         event.postToPid(pid)
         usleep(15_000)
     }
@@ -182,12 +188,14 @@ func waitForPassword() -> String? {
     return nil
 }
 
-func unlock(byKeys: Bool, holdFilled: UInt32) {
+func unlock(holdFilled: UInt32) {
     for ending in [SIGTERM, SIGINT, SIGHUP] { signal(ending) { _ in isEnded = 1 } }
     signal(SIGPIPE, SIG_IGN)
     // Whatever stalls, SIGALRM's own default ends the helper: here before anything is filled, below soon after.
     alarm(120)
     guard AXIsProcessTrusted() else { refuse("no-accessibility") }
+    // Asked before any password: without it the Return would be dropped with no word of it.
+    guard CGPreflightPostEventAccess() else { refuse("no-post-access") }
     guard screen() == .locked, let how = reveal()?.how else { refuseWithoutField() }
     guard var password = waitForPassword(), isEnded == 0 else { refuse("ended") }
     alarm(33)
@@ -204,11 +212,21 @@ func unlock(byKeys: Bool, holdFilled: UInt32) {
     AXUIElementGetPid(field, &pid)
     let before = failedTries()
 
-    /// With keys this only says they were sent: macOS gives no receipt.
+    // What the field last read, printed with every answer: after the write or before Return, and after a clear.
+    var typed = -1
+    var left = -1
+    /// Cleared only when the field is then read as empty. For about 2 s after a wrong try the field is disabled: it
+    /// accepts the write and keeps the words, so it is written again until it reads empty.
     func clear() -> Bool {
-        let isWritten = write("", to: field) == .success
-        // Command and Delete: the only other way to empty it, when macOS takes keys but no written value.
-        return byKeys ? post(51, flags: .maskCommand, to: pid) || isWritten : isWritten
+        let until = Date() + 4
+        repeat {
+            if write("", to: field) == .success {
+                left = countIn(field)
+                if left == 0 { return true }
+            }
+            usleep(200_000)
+        } while isLocked() && Date() < until
+        return false
     }
     // Held for each step that touches the field, and for good by whoever leaves: nothing lands after the last clear.
     let touching = NSLock()
@@ -221,22 +239,19 @@ func unlock(byKeys: Bool, holdFilled: UInt32) {
     func stop(_ why: String) -> Never {
         _ = touching.lock(before: Date() + 2)
         let isCleared = clear()
-        refuse(screen() == .open ? "not-locked" : isCleared ? why : "not-cleared", [("cleared", isCleared)])
+        refuse(
+            screen() == .open ? "not-locked" : isCleared ? why : "not-cleared",
+            [("cleared", isCleared), ("typed", typed), ("left", left)])
     }
     func isStillThere() -> Bool { isLocked() && lockField().map { CFEqual($0, field) } == true }
 
     DispatchQueue.global().asyncAfter(deadline: limit) { stop("time-limit") }
+    let want = password.utf16.count
     guard step(clear) else { refuse("fill-refused") }
-    if byKeys {
-        for character in password {
-            guard isEnded == 0 else { stop("ended") }
-            guard isStillThere() else { stop("field-changed") }
-            guard step({ post(0, Array(String(character).utf16), to: pid) }) else { stop("fill-refused") }
-        }
-    } else {
-        guard step({ write(password, to: field) == .success }) else { stop("fill-refused") }
-    }
+    guard step({ write(password, to: field) == .success }) else { stop("fill-refused") }
     password = ""
+    typed = countIn(field)
+    guard typed == want else { stop("not-typed") }
     if holdFilled > 0 {
         print("filled")
         fflush(stdout)
@@ -247,8 +262,13 @@ func unlock(byKeys: Bool, holdFilled: UInt32) {
     guard isStillThere() else { stop("field-changed") }
 
     let began = Date()
-    // Return for loginwindow alone, both ways: on 27.3 `AXConfirm` reports success, drops the focus and submits nothing.
-    let sent = step { post(36, to: pid) }
+    // Return for loginwindow alone: on 27.3 `AXConfirm` reports success, drops the focus and submits nothing. Never on
+    // a field that doesn't hold exactly what was written: an empty Return opens the "Reset Password" note.
+    let sent: Bool? = step {
+        typed = countIn(field)
+        return typed == want ? post(36, to: pid) : nil
+    }
+    guard let sent else { stop("not-typed") }
     // Submitted: a signal ends nothing now, only the answer or the limit does. A count that rose says macOS counted a
     // failed try.
     var isWrong = false
@@ -264,7 +284,8 @@ func unlock(byKeys: Bool, holdFilled: UInt32) {
     let isCleared = isOpen || clear()
     say([
         ("outcome", isOpen ? "unlocked" : !isCleared ? "not-cleared" : isWrong ? "wrong" : "unknown"),
-        ("revealedBy", how), ("submit", sent), ("seconds", seconds), ("cleared", isCleared),
+        ("revealedBy", how), ("submit", sent), ("seconds", seconds), ("cleared", isCleared), ("typed", typed),
+        ("left", left),
     ])
     exit(0)
 }
@@ -331,11 +352,13 @@ guard isVM else {
     print("a VM only")
     exit(2)
 }
+// One limit for every Accessibility call here: reads, writes, clears and the walk of the window.
+AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1)
 let words = Array(CommandLine.arguments.dropFirst())
 switch words.first {
-case "unlock":
-    guard words.count > 1, ["ax", "keys"].contains(words[1]) else { exit(1) }
-    unlock(byKeys: words[1] == "keys", holdFilled: words.count > 2 ? UInt32(words[2]) ?? 0 : 0)
+case "unlock": unlock(holdFilled: words.count > 1 ? UInt32(words[1]) ?? 0 : 0)
+// What a case does to the field behind the helper's back.
+case "empty": print(lockField().map { write("", to: $0).rawValue } ?? -1)
 case "state":
     let field = focused()
     // One by one: the compiler gives up on a long list of mixed values.
@@ -347,7 +370,10 @@ case "state":
     add("focusIn", field.map(pathOf) ?? "nothing")
     add("role", field.flatMap { value(kAXRoleAttribute, of: $0) as? String } ?? "none")
     add("subrole", field.flatMap { value(kAXSubroleAttribute, of: $0) as? String } ?? "none")
-    add("length", field.flatMap { (value(kAXValueAttribute, of: $0) as? String)?.count } ?? -1)
+    add("length", field.map(countIn) ?? -1)
+    add("ident", field.map(identifier) ?? "none")
+    add("secure", secureFields().count)
+    add("reset", lockWindowElements().contains { identifier(of: $0) == "ResetUsingRecoveryButton" })
     add("help", helpButton() != nil)
     add("shown", lockField() != nil)
     add("disabled", hasDisabledField())
@@ -370,6 +396,6 @@ case "caps": print(setCapsLock(words.last == "on"))
 case "layout": print(useLayout(words.last ?? ""))
 case "keychain": print(keychain())
 default:
-    print("probe unlock ax|keys [hold filled]|state|keychain|lock|login-window|help")
+    print("probe unlock [hold filled]|empty|state|keychain|lock|login-window|help")
     print("probe type <text>|key <code>|caps on|off|layout <id>")
 }

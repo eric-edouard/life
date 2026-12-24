@@ -15,13 +15,14 @@ IMAGE=ghcr.io/cirruslabs/macos-golden-gate-base@sha256:c0d35e8553bbf76548ee27eaf
 TART=https://github.com/openai/tart/releases/download/2.43.0/tart.tar.gz
 TART_SHA=5816bc7d7c292bea1255a0f6a394d3765b07fe776ed899cf8e8de4459a2c1411
 AT=/Users/admin/proof
-# A way ships only with PASS on every one of these. SKIP is not PASS.
-MUST="plain field-hidden question-mark help-open other-focus wrong half-typed ended-midway by-hand-filled stuck stdin-closed log display-asleep azerty caps-lock by-hand-halfway not-locked accents long"
+# The helper ships only with PASS on every one of these. SKIP is not PASS.
+MUST="field faceid-wait faceid-asleep emptied-before-return empty-return accessibility-only post-denied plain field-hidden question-mark help-open other-focus wrong half-typed ended-midway by-hand-filled stuck stdin-closed log display-asleep azerty caps-lock by-hand-halfway not-locked accents long"
 free() { df -g "$HOME" | awk 'NR==2 {print $4}'; }
 inside() { tart exec "$VM" "$@"; }
 # Four minutes at most: a case that hangs is a FAIL, not a stuck run, and everything it started goes with it.
 LIMIT='$t = shift; $p = fork; if (!$p) { setpgrp; exec @ARGV } $SIG{ALRM} = sub { kill 9, -$p; exit 1 }; alarm $t; waitpid $p, 0; exit($? ? 1 : 0)'
 one() { inside perl -e "$LIMIT" 240 bash "$AT/guest.sh" "$@" < /dev/null || echo "FAIL $* | the script stopped"; }
+removal() { inside sudo -n bash "$AT/removal-cases.sh" "$@" || echo "FAIL removal $* | the script stopped"; }
 # A macOS guest keeps its host key in the login keychain, and a build account only reached over SSH has none: an empty one,
 # made only where there is none, gone at the end.
 KEYS="$HOME/Library/Keychains/login.keychain-db"
@@ -67,11 +68,11 @@ ready() {
   inside swiftc -O "$AT/probe.swift" -o "$AT/probe"
   # Accessibility for the probe and what starts it: the user's own session, never root.
   for client in "$AT/probe" /bin/bash "$(inside sh -c 'readlink -f "$(command -v tart-guest-agent || echo /bin/sh)"')"; do
-    for service in Accessibility PostEvent; do
-      inside sudo -n sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
-        "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier) VALUES ('kTCCService$service','$client',1,2,4,1,'UNUSED');"
-    done
+    inside sudo -n sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
+      "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier) VALUES ('kTCCServiceAccessibility','$client',1,2,4,1,'UNUSED');"
   done
+  # Accessibility only: the image's own PostEvent grants go, so that what posts the Return is what the helper would have.
+  inside sudo -n sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "DELETE FROM access WHERE service='kTCCServicePostEvent';"
   inside sudo -n launchctl kickstart -k system/com.apple.tccd || true
   # The cases take screenshots, and macOS would answer the first with a dialog that takes the focus: approved ahead.
   inside bash -c 'd="$HOME/Library/Group Containers/group.com.apple.replayd"; mkdir -p "$d"
@@ -80,25 +81,27 @@ ready() {
   STATE=$(inside "$AT/probe" state); echo "$STATE"
   case $STATE in *screen=open*) ;; *) echo "GATE FAIL: not in the session on the console"; return 1 ;; esac
   case $STATE in *trusted=true*) ;; *) echo "GATE FAIL: the probe has no Accessibility"; return 1 ;; esac
-  one ax prepare 2>&1 | tee prepare.log
+  one prepare 2>&1 | tee prepare.log
   grep -q "^PASS" prepare.log || { echo "GATE FAIL: no proper lock screen here"; return 1; }
 }
 prove() {
-  SHIPS=none
-  for way in ax keys; do
-    MISSING=""
-    for name in $MUST; do
-      LINE=$(one "$way" "$name" | tail -1); echo "$LINE"
-      case $LINE in PASS*) ;; *) MISSING="$MISSING $name" ;; esac
-    done
-    if [ -z "$MISSING" ]; then SHIPS=$way; break; fi
-    echo "== $way may not ship:$MISSING"
+  MISSING="" LINE=""
+  for name in $MUST; do
+    LINE=$(one "$name" | tail -1); echo "$LINE"
+    case $LINE in PASS*) ;; *) MISSING="$MISSING $name" ;; esac
   done
-  REMOVAL=$(inside sudo -n bash "$AT/removal-cases.sh" || echo "FAIL removal | the script stopped"); echo "$REMOVAL"
-  WAY=$SHIPS; [ "$WAY" != none ] || WAY=ax
-  one "$WAY" waiting; one "$WAY" other-user # last: it leaves the VM at the login window
-  case $REMOVAL in *FAIL*) echo "== THE BUILD STOPS: the old install isn't removed cleanly"; return ;; esac
-  [ "$SHIPS" = none ] && echo "== THE BUILD STOPS: neither way passed everything" || echo "== $SHIPS SHIPS"
+  REMOVAL=$(removal); echo "$REMOVAL"
+  # Each state the script must repair, then the lock screen itself says whether the password alone opens it.
+  for name in no-k k-two apple-gone only-ours; do
+    LINE=$(removal "$name"); echo "$LINE"; REMOVAL="$REMOVAL
+$LINE"
+    LINE="$(one opens | tail -1) | after $name"; echo "$LINE"; REMOVAL="$REMOVAL
+$LINE"
+    removal restore
+  done
+  one waiting; one other-user # last: it leaves the VM at the login window
+  case $REMOVAL in *FAIL* | *SKIP*) echo "== THE BUILD STOPS: the old install isn't removed cleanly"; return ;; esac
+  [ -z "$MISSING" ] && echo "== ax SHIPS" || echo "== THE BUILD STOPS, not passed:$MISSING"
 }
 # Ends this script, and whatever it is waiting on, before the disk fills.
 watchDisk() {
@@ -115,7 +118,7 @@ leave() {
   if [ "$KEEP" = keep ] && [ -d "$TART_HOME" ]; then
     tart stop "$VM" 2>/dev/null || true; tart delete "$VM" 2>/dev/null || true
     returnKeychain
-    echo "image kept in $TART_HOME: host.sh down deletes it"
+    echo "image kept: host.sh down deletes it"
   else
     down
   fi
@@ -126,6 +129,7 @@ steps() {
   trap 'exit 1' INT TERM
   trap leave EXIT
   date; echo "$(free) GiB free"
+  shasum -a 256 host.sh guest.sh probe.swift remove-old-install.sh removal-cases.sh
   watchDisk $$ & WATCH=$!
   # A mistake in the probe shows here, before 34 GB of download.
   swiftc -typecheck probe.swift
@@ -143,6 +147,6 @@ hosted)
     inside() { sudo -n launchctl asuser "$(id -u)" sudo -n -E -u "$USER" "$@"; }
   fi
   { ready; prove; } 2>&1 | tee results.txt ;; # not &&: it would switch off -e inside `ready`
-ax | keys) one "$@" ;;
-*) echo "all [keep] | hosted | down | up | prove | <ax|keys> <case>"; echo "must pass: $MUST" ;;
+case) one "$2" ;;
+*) echo "all [keep] | hosted | down | up | prove | case <name>"; echo "must pass: $MUST" ;;
 esac
