@@ -1,13 +1,4 @@
 import { afterEach, beforeEach, expect, jest, spyOn, test } from "bun:test";
-import {
-  chmodSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
 
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
@@ -15,7 +6,6 @@ import { z } from "zod";
 
 import { MIN } from "../../core/clock";
 import { expectWire } from "../../test-data/connector/wire-fixture";
-import { startGoogleSignIn } from "../setup/google-phone-sign-in";
 import type { PhoneSignInDeps } from "../setup/phone-sign-in";
 import { createPhoneSignIn } from "../setup/phone-sign-in";
 import {
