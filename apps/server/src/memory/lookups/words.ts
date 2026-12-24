@@ -30,6 +30,7 @@ import { meant, nameRefusalOf, readPeople } from "../people/read-people";
 import type { TitledChat } from "../people/titled-chats";
 import { withGuessesShown } from "../people/voice-guesses";
 import { chatLinesOf, namedSenderOf } from "../search/chat-hits";
+import type { LifeName } from "../search/named-by-life";
 import { lifeNameWords, lifeNamesOfTurns } from "../search/named-by-life";
 import { readIndex } from "../store/read-index";
 import { localDate, time } from "../time/zone-store";
@@ -338,16 +339,17 @@ async function fetchTurn(
 /** The lines with what Life thinks of each unnamed voice: its name where Life is sure, else its guess when the owner shows those. */
 function shownNames(
   lines: ReturnType<typeof voiceLines>,
-  turns: readonly {
-    at: string;
-    jobId: string;
-    noOne?: boolean;
-    turnIndex: number;
-  }[],
+  turns: ReturnType<typeof turnsBetween>,
   people: People
 ) {
-  const noOne = new Set(
-    turns.filter((t) => t.noOne).map((t) => turnRef(t.jobId, t.turnIndex, t.at))
+  const refsOf = (some: typeof turns) =>
+    new Set(some.map((t) => turnRef(t.jobId, t.turnIndex, t.at)));
+  const noOne = refsOf(turns.filter((t) => t.noOne === true));
+  // The turns are read live: his answer or the sound's name since the last index pass wins over the table.
+  const answered = refsOf(
+    turns.filter(
+      (t) => t.noOne === true || t.owner || Boolean(t.personId ?? t.name)
+    )
   );
   const named =
     readIndex((db) =>
@@ -355,13 +357,15 @@ function shownNames(
         db,
         lines.map((l) => l.ref)
       )
-    ) ?? new Map();
+    ) ?? new Map<string, LifeName[]>();
   return withGuessesShown(
     lines.map((l) => ({ ...l, noOne: noOne.has(l.ref) })),
     people
   ).map((l) => {
     const name = named.get(l.ref)?.[0];
-    return name?.byLife ? { ...l, speaker: lifeNameWords(name) } : l;
+    return name?.byLife && !answered.has(l.ref)
+      ? { ...l, speaker: lifeNameWords(name, people.nameOf) }
+      : l;
   });
 }
 

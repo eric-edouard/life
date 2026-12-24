@@ -574,8 +574,12 @@ function namedTimeline(db: Database, ref: string): Dated[] {
     JSON.stringify(turns),
     -1
   ).filter((r) => !filed.has(r.id));
-  const found = readEpisodesByIds(episodes, readCorrections());
-  const inEpisodes = lifeNamesOfEpisodes(db, found);
+  const candidates = withoutHiddenEpisodes(
+    readEpisodesByIds(episodes, readCorrections())
+  );
+  const inEpisodes = lifeNamesOfEpisodes(db, candidates);
+  // Only those whose own times hold a turn of theirs.
+  const found = candidates.filter((m) => inEpisodes.has(m.id));
   const inUnits = lifeNamesOfUnits(db, units);
   return [
     ...facts.map((r) => ({

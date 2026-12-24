@@ -109,8 +109,9 @@ afterAll(() => {
   }
   rmSync(READ_REPLIES, { force: true, recursive: true });
   // Other test files expect no voice store.
-  for (const file of Object.values(storeFiles())) {
-    rmSync(file, { force: true, recursive: true });
+  const { cursor, file } = storeFiles();
+  for (const path of [cursor, file, `${file}-wal`, `${file}-shm`]) {
+    rmSync(path, { force: true });
   }
   server.close();
 });
@@ -124,16 +125,50 @@ test("a sure voice name is kept for its turn, marked, and shows only where a doo
     { by_life: 1, person: "person:test-ana", ref: ref(2) },
   ]);
   const seen = await readFetch("c1", 0, 10, undefined, { withLifeNames: true });
-  expect(seen).toContain("test-ana (named by Life): Allo");
+  expect(seen).toContain("Test Ana (named by Life): Allo");
   expect(seen).toContain("unknown:speaker_0: Salut");
   // A model's read: no name, no guess.
   const plain = await readFetch("c1", 0, 10);
-  expect(plain).not.toContain("test-ana");
+  expect(plain).not.toContain("named by Life");
   const day = JSON.stringify(await readDayParts(localDate(at(0))));
   expect(day).not.toContain("named by Life");
   expect(
     readIndex((db) => namedByLife(db, "person:test-ana").units)
   ).toHaveLength(1);
+});
+
+test("his answer wins in `fetch` before the next index pass", async () => {
+  let page = 1;
+  const answered = (turn: ReturnType<typeof unnamed>) => {
+    page += 1;
+    const store = openStore();
+    apply(store, pageFixture({ cursor: String(page), turns: [turn] }));
+  };
+  const read = () => readFetch("c1", 0, 10, undefined, { withLifeNames: true });
+  answered(unnamed(0, true));
+  expect(await read()).toContain("unknown:speaker_0: Allo");
+  const paul = unnamed(2);
+  answered({
+    ...paul,
+    speaker: { ...paul.speaker, personName: "Test Paul" },
+  });
+  expect(await read()).toContain("Test Paul: Oui");
+  // Back to nobody, for the next test.
+  answered(unnamed(0));
+  answered(unnamed(2));
+});
+
+test("hidden voice and a day with no door show no name", async () => {
+  const before = settings().memory;
+  try {
+    setSettings({ memory: { hiddenSources: ["voice"] } });
+    expect(readIndex((db) => lifeNamesOfTurns(db, [ref(0)]).size)).toBe(0);
+  } finally {
+    setSettings({ memory: before ?? null });
+  }
+  expect(readIndex((db) => lifeNamesOfTurns(db, [ref(0)]).size)).toBe(1);
+  // Idle: nothing moved, nothing written again.
+  expect(await reindex()).toBe(false);
 });
 
 test("a newer guess that is not sure takes the name back", async () => {

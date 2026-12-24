@@ -4,6 +4,7 @@ import type { Episode } from "../../records/episode";
 import { deletionsNow } from "../corrections/corrections";
 import { isDeleted } from "../corrections/deletions";
 import { isSourceHidden } from "../corrections/hidden-sources";
+import { OWNER } from "../identity/read-truth";
 import { who as named } from "../people/who";
 import { localTime } from "../time/zone-store";
 
@@ -73,13 +74,36 @@ export function lifeNamesOfTurns(
   return out;
 }
 
+/** Who a unit's or an episode's stored people already hold, and the owner: never added to its line. */
+function heldBy(
+  db: Database,
+  table: "episode_people_raw" | "unit_people",
+  ids: readonly string[]
+) {
+  const column = table === "unit_people" ? "unit" : "episode";
+  return new Set(
+    db
+      .query<{ id: string; person: string }, [string]>(
+        `select ${column} as id, person from ${table} where ${column} in (select value from json_each(?))`
+      )
+      .all(JSON.stringify(ids))
+      .map((r) => `${r.id} ${r.person}`)
+  );
+}
+
+const isAdded = (held: ReadonlySet<string>, id: string, r: Row) =>
+  r.byLife === 1 && r.person !== OWNER && !held.has(`${id} ${r.person}`);
+
 export function lifeNamesOfUnits(
   db: Database,
   units: readonly string[]
 ): LifeNames {
+  const held = heldBy(db, "unit_people", units);
   const out = new Map<string, LifeName[]>();
   for (const r of rows(db, "unit", units)) {
-    add(out, r.unit, r);
+    if (isAdded(held, r.unit, r)) {
+      add(out, r.unit, r);
+    }
   }
   return out;
 }
@@ -89,20 +113,25 @@ export function lifeNamesOfEpisodes(
   db: Database,
   episodes: readonly Episode[]
 ): LifeNames {
-  const found = rows(db, "unit", [
-    ...new Set(episodes.flatMap((m) => m.units)),
-  ]);
+  const units = [...new Set(episodes.flatMap((m) => m.units))];
+  const byUnit = Map.groupBy(
+    rows(db, "unit", units).map((r) => ({ ...r, local: localTime(r.at) })),
+    (r) => r.unit
+  );
+  const held = heldBy(
+    db,
+    "episode_people_raw",
+    episodes.map((m) => m.id)
+  );
   const out = new Map<string, LifeName[]>();
   for (const m of episodes) {
-    const { end, start } = m;
     // A date without a time bounds nothing.
-    const timed = (start?.length ?? 0) > 10 && (end?.length ?? 0) > 10;
-    for (const r of found) {
-      const at = localTime(r.at);
-      if (
-        m.units.includes(r.unit) &&
-        !(timed && (at < (start ?? "") || at > (end ?? "")))
-      ) {
+    const start = m.start ?? "";
+    const end = m.end ?? "";
+    const timed = start.length > 10 && end.length > 10;
+    for (const r of m.units.flatMap((u) => byUnit.get(u) ?? [])) {
+      const isOutside = timed && (r.local < start || r.local > end);
+      if (!isOutside && isAdded(held, m.id, r)) {
         add(out, m.id, r);
       }
     }
@@ -110,37 +139,28 @@ export function lifeNamesOfEpisodes(
   return out;
 }
 
-const idsOf = (db: Database, sql: string, person: string) =>
-  db
-    .query<{ id: string }, [string]>(sql)
-    .all(person)
-    .map((r) => r.id);
-
-/** The units and episodes a person is in by Life's names alone: those the stored people don't already hold. */
+/**
+ * Where a person is by Life's names alone: the turns, the units whose stored people don't hold them, and the episodes
+ * to check against their own times (`lifeNamesOfEpisodes`).
+ */
 export function namedByLife(db: Database, person: string) {
-  const held = new Set(
-    idsOf(db, "select unit as id from unit_people where person = ?", person)
-  );
-  const found = rows(db, "person", [person]);
-  const units = [...new Set(found.map((r) => r.unit))].filter(
-    (u) => !held.has(u)
-  );
-  const heldEpisodes = new Set(
-    idsOf(
-      db,
-      "select episode as id from episode_people_raw where person = ?",
-      person
-    )
-  );
+  const found = rows(db, "person", [person]).filter((r) => r.byLife === 1);
+  const all = [...new Set(found.map((r) => r.unit))];
+  const held = heldBy(db, "unit_people", all);
   const episodes = db
     .query<{ id: string }, [string]>(
       "select distinct episode as id from episode_units where unit in (select value from json_each(?))"
     )
-    .all(JSON.stringify(units))
-    .map((r) => r.id)
-    .filter((id) => !heldEpisodes.has(id));
-  return { episodes, turns: found.map((r) => r.ref), units };
+    .all(JSON.stringify(all))
+    .map((r) => r.id);
+  return {
+    episodes,
+    turns: found.map((r) => r.ref),
+    units: all.filter((u) => !held.has(`${u} ${person}`)),
+  };
 }
 
-export const lifeNameWords = ({ byLife, person }: LifeName) =>
-  `${named({ speaker: person })}${byLife ? " (named by Life)" : ""}`;
+export const lifeNameWords = (
+  { byLife, person }: LifeName,
+  nameOf?: (ref: string) => string
+) => `${named({ speaker: person }, nameOf)}${byLife ? " (named by Life)" : ""}`;
