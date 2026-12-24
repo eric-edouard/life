@@ -30,6 +30,7 @@ import {
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
 import { oneMatter } from "../../memory/needs-owner/matter-list";
+import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
 import { isPending } from "../../memory/owner-requests/draft-contest";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
@@ -247,19 +248,27 @@ export function waitLinesOf(a: AgentRow, s: AssignmentRow, resuming = false) {
   ];
 }
 
-export const pendingCardsOf = (pending: SubmittedRequestForOwner[]) =>
+/** Attach the same active Later the phone sees once per packet, including on resume. */
+export function readPendingTiming(pending: SubmittedRequestForOwner[]) {
+  const now = clock();
+  const laterUntil = pending.some((d) => d.state === "open")
+    ? readLaterUntil(now)
+    : undefined;
+  return pending.map((d) => ({
+    id: d.id,
+    asked: d.at,
+    question: d.question,
+    deadline: d.deadline,
+    laterUntil: d.state === "open" ? laterUntil?.(d.id, d.deadline) : undefined,
+    ...(d.notSent || askerStateOf(d, now) === "lapsed" ? cardOutcomeOf(d) : {}),
+  }));
+}
+
+export const pendingCardsOf = (
+  pending: ReturnType<typeof readPendingTiming>
+) =>
   pending.length
-    ? asDataOf(
-        "pending_cards",
-        JSON.stringify(
-          pending.map((d) => ({
-            id: d.id,
-            asked: d.at,
-            question: d.question,
-            ...(d.notSent ? cardOutcomeOf(d) : {}),
-          }))
-        )
-      )
+    ? asDataOf("pending_cards", JSON.stringify(pending))
     : undefined;
 
 /** Current work and outstanding decisions even after provider compaction. */
@@ -412,7 +421,7 @@ export const readPacketRecords = (
   earlier: string[];
   hidden: string[];
   marks: string[];
-  pending: ReturnType<typeof pendingOwnerRequestsOf>;
+  pending: ReturnType<typeof readPendingTiming>;
 } => {
   const cards = visibleCardsOf(agentQuestionsNow());
   return {
@@ -420,6 +429,6 @@ export const readPacketRecords = (
     earlier: earlierCardsOf(db, s, cards, resuming ? 1 : 5),
     hidden: hiddenSourcesLinesOf(),
     marks: marksLinesOf(db, s, turn, cards),
-    pending: pendingOwnerRequestsOf(db, s, cards),
+    pending: readPendingTiming(pendingOwnerRequestsOf(db, s, cards)),
   };
 };

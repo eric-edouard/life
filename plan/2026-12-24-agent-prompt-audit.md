@@ -26,7 +26,7 @@ At `0a40700434`, the catalog has 66 stages. This inventory covers the 30 Briefs 
 | [main-session-carried.v2](../prompts/main-session-carried.v2.md) | 71 | 7a96c07106 / 56a01d9e32 | 2 | Rebuild the conversation without using old approvals again. |
 | [main-session-health.v3](../prompts/main-session-health.v3.md) | 118 | c1394bc74f / df25be44ce | 3 | Keep actionable host faults visible during unrelated work. |
 | main-session-steer.v2 | 81 | da0c0077e5 / 56a01d9e32 | 2 | Keep independent asks alive. Propagate corrections and stop only targeted work. |
-| [memory-matter-observer.v21](../prompts/memory-matter-observer.v21.md) | 4930 | 23f00dd2f8 / b3aa0b0a3c | 52 | Distinguish a reply from evidence the underlying goal was achieved. |
+| [memory-matter-observer.v21](https://github.com/eric-edouard/life/blob/6a206ef5436ab5aa5014bb870cb9e5fd40af36c4/prompts/memory-matter-observer.v21.md) | 4930 | 23f00dd2f8 / b3aa0b0a3c | 52 | Distinguish a reply from evidence the underlying goal was achieved. |
 | [memory-meaning-waits.v1](../prompts/memory-meaning-waits.v1.md) | 161 | b3aa0b0a3c / b3aa0b0a3c | 6 | Wake on meaning within the authorized source scope. |
 | [move-lines.v1](../prompts/move-lines.v1.md) | 157 | 7a96c07106 / 7a96c07106 | shared or indirect | Keep outstanding work after changing runtime. |
 | [owner-rule.v1](../prompts/owner-rule.v1.md) | 117 | 68a7a119ed / 68a7a119ed | shared or indirect | Keep attribution intact in all composed calls. |

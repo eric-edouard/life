@@ -11,11 +11,12 @@ import {
   setSettings,
   writeSettings,
 } from "../../core/settings";
+import { recordCorrection } from "../../memory/corrections/record-corrections";
 import { deliveriesFileOf } from "../../memory/matters/matter-delivery";
 import { indexFileOf } from "../../memory/matters/matter-index";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
-import { MATTER_LOG } from "../../memory/store/memory-paths";
+import { CORRECTIONS, MATTER_LOG } from "../../memory/store/memory-paths";
 import {
   draftCardFixture,
   pickedFixture,
@@ -26,7 +27,7 @@ import { openAgentServiceStore } from "../store/agent-service-writes";
 import { blankThreadEntries } from "../store/thread-writes";
 import { seeding } from "../test-support/test-agent-service";
 import { cardOutcomeOf, chatContextLinesOf } from "./chat-context";
-import { pendingCardsOf } from "./packet-records";
+import { readPendingTiming, pendingCardsOf } from "./packet-records";
 
 // What else of Life's is on an assignment's chat. Made-up people, chats and cards.
 
@@ -39,6 +40,7 @@ const at = (minute: number): string =>
 afterEach(() => {
   setSystemTime();
   for (const f of [
+    CORRECTIONS,
     MATTER_LOG,
     indexFileOf(MATTER_LOG),
     deliveriesFileOf(MATTER_LOG),
@@ -219,6 +221,24 @@ test("a wait on the person a reply matter names is the same subject; an assignme
   expect(await textOf(db, own, [], "full")).toContain('"person":"test-ana"');
 });
 
+const readPendingCards = (cards: SubmittedRequestForOwner[]) =>
+  pendingCardsOf(readPendingTiming(cards));
+
+test("pending decisions distinguish an active Later from a lapse that still allows an answer", async () => {
+  setSystemTime(new Date(at(30)));
+  await recordCorrection({ kind: "deferred", ref: "dec_pause", until: at(45) });
+  const paused = card("dec_pause", 7, { deadline: at(1440) });
+  const past = card("dec_past", 8, { deadline: at(20) });
+  expect(readPendingCards([])).toBeUndefined();
+  expect(readPendingCards([paused])).toContain(`"laterUntil":"${at(45)}"`);
+  expect(readPendingCards([past])).toContain(`"deadline":"${at(20)}"`);
+  expect(readPendingCards([past])).toContain(
+    "lapsed unanswered, still his to answer"
+  );
+  setSystemTime(new Date(at(46)));
+  expect(readPendingCards([paused])).not.toContain("laterUntil");
+});
+
 test("each state of a card is told apart, never a send that failed as an answer", () => {
   setSystemTime(new Date(at(30)));
   const line = { id: "dec_a", schemaVersion: OWNER_REQUESTS_VERSION } as const;
@@ -252,8 +272,8 @@ test("each state of a card is told apart, never a send that failed as an answer"
   const reopened = card("dec_a", 8, {
     notSent: { ...failed, error: "offline" },
   });
-  expect(pendingCardsOf([reopened])).toContain("open again, his Send failed");
-  expect(pendingCardsOf([reopened])).toContain("offline");
+  expect(readPendingCards([reopened])).toContain("open again, his Send failed");
+  expect(readPendingCards([reopened])).toContain("offline");
   expect(outcomeOf({ deadline: at(20) })).toContain("lapsed");
 });
 

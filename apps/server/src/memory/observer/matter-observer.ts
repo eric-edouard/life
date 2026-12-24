@@ -61,7 +61,7 @@ import { checkMeaningHits, shownMeaningWaitsOf } from "./meaning-waits";
 // The observer has no native tools: at most 3 rounds / 12 reads. When code refused part
 // of its answer it is asked once more, with the reads left and one round for them.
 
-export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v21";
+export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v22";
 export const MAX_OBSERVER_ROUNDS = 3;
 export const MAX_READS = 12;
 export const MAX_LOOKED_UP_MATTERS = 8;
