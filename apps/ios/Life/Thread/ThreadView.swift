@@ -144,9 +144,12 @@ struct ThreadView: View {
                 if let day { mark(day).padding(.top, isDayApart ? Metrics.Spacing.s : Metrics.Spacing.zero) }
                 let isLatest = turn.id == timeline.latest
                 let isLatestAsk = turn.entry.id == latestVisibleEntryID
+                let isAcceptedVoice = turn.entry.spoken != nil || turn.entry.wakeStart != nil
                 UnchangedTurn(
                     turn: turn, isLatest: isLatest, isLatestAsk: isLatestAsk, isNew: turn.id == sentBubbleID,
                     isVoiceConfirmed: turn.response.map(isVoiceConfirmed) ?? false,
+                    canStop: isAcceptedVoice && thread.canStop(entryID: turn.entry.id),
+                    stopState: isAcceptedVoice ? thread.stopState(for: turn.entry.id) : nil,
                     questions: asked(in: turn).map(thread.questions) ?? [],
                     gap: catalog.number("thread.speakerGap"), today: calendar.startOfDay(for: life.now())
                 ) { turnView(turn, isLatest: isLatest, isLatestAsk: isLatestAsk) }
@@ -174,13 +177,17 @@ struct ThreadView: View {
         let actions = blockActions(of: turn, isLatest: isLatest)
         return VStack(alignment: .leading, spacing: catalog.number("thread.speakerGap")) {
             if turn.hasQuestion {
+                let isAcceptedVoice = entry.spoken != nil || entry.wakeStart != nil
                 ThreadTurnQuestion(
                     words: entry.words, spoken: entry.spoken, isFromPendant: entry.wakeStart != nil,
                     files: entry.files ?? [],
                     answers: thread.questionAnswered(by: entry).map { AnswerPart.plainText(of: [.markdown($0)]) },
                     state: entry.phase == .waiting
                         ? .waiting : entry.phase == .failed && entry.canAskAgain ? .failed : .sent,
-                    reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:))
+                    reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:)),
+                    stopState: isAcceptedVoice ? thread.stopState(for: entry.id) : nil,
+                    stop: isAcceptedVoice && thread.canStop(entryID: entry.id)
+                        ? { Task { await thread.stop(entry.id) } } : nil
                 ) { thread.askAgain(entry.id, screen: cards.threadScreen(onTop: door?.askPages ?? [])) }
                 .modifier(SentBubbleArrival(isNew: turn.id == sentBubbleID))
             }
@@ -737,6 +744,8 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
     let isLatestAsk: Bool
     let isNew: Bool
     let isVoiceConfirmed: Bool
+    let canStop: Bool
+    let stopState: LifeThread.StopState?
     let questions: [AskedQuestion]
     let gap: CGFloat
     /// A reminder's row says "Tomorrow" and "Done at 9:04" by the day.
@@ -747,8 +756,8 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.turn == b.turn && a.isLatest == b.isLatest && a.isLatestAsk == b.isLatestAsk && a.isNew == b.isNew
-            && a.isVoiceConfirmed == b.isVoiceConfirmed && a.questions == b.questions
-            && a.gap == b.gap && a.today == b.today
+            && a.isVoiceConfirmed == b.isVoiceConfirmed && a.canStop == b.canStop && a.stopState == b.stopState
+            && a.questions == b.questions && a.gap == b.gap && a.today == b.today
     }
 }
 

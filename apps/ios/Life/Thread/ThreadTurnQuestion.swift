@@ -1,4 +1,5 @@
 import Glance
+import LifeThreadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -25,6 +26,10 @@ struct ThreadTurnQuestion: View {
     var heyLifeSend: (() -> Void)?
     /// His tap stops listening and cancels the local ask before Life has an entry for it.
     var heyLifeCancel: (() -> Void)?
+    /// Per-ask stop progress or failure on an accepted "Hey Life" bubble.
+    var stopState: LifeThread.StopState?
+    /// His tap stops this exact accepted "Hey Life" ask while Life is working on it.
+    var stop: (() -> Void)?
     /// A failed question is tapped to ask again.
     var retry: () -> Void = {}
     @ScaledMetric private var mark = Metrics.reactionMark
@@ -32,6 +37,7 @@ struct ThreadTurnQuestion: View {
     @State private var isMultiline = false
     @Environment(\.designCatalog) private var catalog
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.fillAsk) private var fillAsk
 
     /// Where he put his bubble (`owner.alignment`).
@@ -165,12 +171,7 @@ struct ThreadTurnQuestion: View {
             }
             asked
             if isSpokenSent {
-                HStack(spacing: Metrics.Spacing.xs) {
-                    Glyph(.wave, size: 12)
-                    Text("From the pendant").italic()
-                }
-                .font(.meta)
-                .foregroundStyle(Palette.muted)
+                spokenFoot
             }
             if state == .waiting {
                 // As the prototype's `.q`: a clock and when it goes.
@@ -183,6 +184,43 @@ struct ThreadTurnQuestion: View {
         }
         .padding(isCentered ? .horizontal : .leading, catalog.number("owner.inset"))
         .frame(maxWidth: .infinity, alignment: isCentered ? .center : .trailing)
+    }
+
+    @ViewBuilder private var spokenFoot: some View {
+        let showsStop = stop != nil || stopState != nil
+        let caption = HStack(spacing: Metrics.Spacing.xs) {
+            Glyph(.wave, size: 12)
+            Text("From the pendant").italic()
+        }
+        .font(.meta)
+        .foregroundStyle(Palette.muted)
+
+        VStack(alignment: isCentered ? .center : .trailing, spacing: Metrics.Spacing.xs) {
+            if showsStop {
+                let layout: AnyLayout =
+                    dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: isCentered ? .center : .trailing, spacing: Metrics.Spacing.xs))
+                    : AnyLayout(HStackLayout(alignment: .center, spacing: Metrics.Spacing.s))
+                layout {
+                    caption
+                    if stopState == .stopping {
+                        QuietChip("Stopping…", isBusy: true) {}
+                            .accessibilityLabel("Stopping")
+                    } else if let stop {
+                        QuietChip(GlanceCopy.stop, action: stop)
+                            .accessibilityHint("Stops this voice request")
+                    }
+                }
+                if case .failed(let why) = stopState {
+                    Text(why)
+                        .font(.meta)
+                        .foregroundStyle(Palette.muted)
+                        .multilineTextAlignment(isCentered ? .center : .trailing)
+                }
+            } else {
+                caption
+            }
+        }
     }
 }
 
