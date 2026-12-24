@@ -134,7 +134,7 @@ his Codex login alone (none of his skills, servers or instructions: `writeCodexH
 as a real install does. The demo's services
 get only the variables a CLI needs and the demo's own, none of his keys.
 
-Run it after a change to the app's flows, the agent service or his open requests, through `HEAVY_LANE=sim tools/heavy.sh`, which runs
+Run it after a change to the app's flows, the agent service or his open requests, on his Mac only when he asks, through `HEAVY_LANE=sim tools/heavy.sh`, which runs
 one simulator job at a time. Never wait for a low load average first: a booted simulator inflates it. It takes about
 5 to 10 minutes (most of it the build and the agent's two turns) and two real Codex turns on his Codex subscription
 (`LIFE_DEMO_INSTANCE` and `LIFE_DEMO_MODEL` default to T3's `codex` instance). Its time and cost keep it outside `bun run check`.
@@ -176,8 +176,9 @@ The night, backup and bridge restart use the Mac's civil date and hour for their
   It sends no report and commits nothing: the night does both.
 - **Life's first message** (step `first-message`, last in both the day pass and the night): one main-tier call when nothing is
   prepared for today, a record the prepared one names changed, its hour passed, or anything else it is shown changed and
-  two hours passed; none once Life spoke first in his day (`ownerDayAt`: it begins when he comes back after a rest, not at midnight). A prepared message that is due again is not said (a failed or skipped pass). `bun life memory first-message` is its dry run: it asks the model
-  and prints what Life would say now (`message`, `refs`, `until`), or `message: null`, and keeps nothing but the run log's lines.
+  two hours passed, at once for a matter, card or owed record or a deadline it has not seen. Once Life spoke first in his day (`ownerDayAt`: it begins when he comes back after a rest, not at midnight) the call still runs, for `tell` alone: code drops any `message`. A prepared message that is due again is not said (a failed or skipped pass). `bun life memory first-message` is its dry run: it asks the model
+  and prints what Life would say now (`message`, `refs`, `until`, `tell`), or `message: null`, and keeps nothing but the run log's lines.
+- **Tell now** (tick step `tell_now`): delivers the prepared `tell` once its records still read the same (`agent-service.tell_now` in the log, with the gate's rules). Late by up to a pass (30 minutes); nothing is chosen after a night that did not end `ok`, nor with the quota under its reserve (`dayPass`).
 - **Today's units** are the watcher's: it builds today's units from every source every 5 minutes
   (`gather`); its one model call describes today's new files (`message-file-description`, at most 100 a day, never
   awaited by the tick): search finds a message by its words within 5 minutes and by its meaning within 10 more (the
@@ -498,7 +499,7 @@ first.
   asks the naming again for the parts holding a voice he answered (a person, not relevant or "A stranger"), those voices shown as unnamed (`hidden` in `namingOf`:
   no name on its lines, not counted among the people who could be there; its likeness is the voice server's, which already judges it without the span's own exemplars; an answered voice has left the naming queue, so it is its own voice group and its sound signal is its own likeness), into the trial folder, which
   must be outside his data, then scores that folder; without `--run` it prints the parts, calls and voices it would
-  ask. `--trial <folder>` alone scores a folder again, `--days odd|even` one half of it: a wording is chosen on one half and read on the other. His own answered voices are hidden too and scored apart (named someone else at sure is the worst miss), and sure is also given without the person most often right. Known leak: about 3.5% of the voice server's exemplars carry an older conversation id and can remain in a voice's likeness. Through the REST contract it also cannot hide that other conversations of his answers name the same people (who
+  ask. `--trial <folder>` alone scores a folder again, `--days odd|even` one half of it: a wording is chosen on one half and read on the other. `--by-sound` hides everyone the sound named instead, but him, with all the sound says of them (`hideBySound`), and checks the guesses against that: far more people, no answer of his needed. It asks at most `--most` parts a person (15), and `--unlisted` also takes those people off the list offered, so any person named there is wrong; they still show in messages, calls and briefs, so it is kinder to the naming than a real stranger. Briefs also count turns the sound named, as live. Pass `--by-sound` again when scoring its folder. A sound match can be wrong itself: read each miss before calling it the naming's. His own answered voices are hidden too and scored apart (named someone else at sure is the worst miss), and sure is also given without the person most often right. Known leak: about 3.5% of the voice server's exemplars carry an older conversation id and can remain in a voice's likeness. Through the REST contract it also cannot hide that other conversations of his answers name the same people (who
   was heard in person before, the briefs), and a stored line's voice rows are today's. It prints counts only: wrong per
   100 at sure and at likely, by voice (each counted once, by its newest guess) and by guess; voices with no
   likeness apart; `me` guesses; the talking words named right; guesses on voices he answered not relevant; how many voices he answered "A stranger" were guessed a person or him, at sure and at likely; the doubted

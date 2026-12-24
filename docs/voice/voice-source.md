@@ -36,7 +36,8 @@ What a reader needs from a page:
     or an owner's edit can still reopen it, and the row comes again.
   - `retired: { successorId }`: merged or undone away. Drop what was built from it; the successor holds its words.
 - **Turns**: keyed by `jobId` and `turnIndex`, with `conversationId` (the live conversation it falls in), `startAt`,
-  `endAt`, `text`, timed `words` and `speaker`: `{ personId, personName, isOwner, displayName, label }`. Text never
+  `endAt`, `text`, timed `words` and `speaker`: `{ personId, personName, isOwner, isNoOne, basis, displayName, label }`. `isNoOne`: the
+  owner's answer names no one, or the voice sounds like one called a stranger. Text never
   holds dictation or media. A renamed voice sends its turns again.
 - **Chapters**: `id` (stable per conversation and start), `conversationId`, `startAt`, `endAt`, `title`, `summary`.
 - **Jobs**: one recording each, `id`, `durationSeconds` (seconds of speech), `state`, and `endedOnSilence`: true when

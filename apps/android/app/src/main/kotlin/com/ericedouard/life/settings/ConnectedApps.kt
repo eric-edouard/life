@@ -76,17 +76,21 @@ internal fun connectedAppsLine(apps: List<PairedApp>): String = when (val count 
     else -> "$count apps can reach Life"
 }
 
-/** What an app is, and how often it was paired. */
-internal fun kindOf(pairings: List<PairedApp>): String {
+/** What an app is, and how often it was paired; whether this phone is one of them (`own`). */
+internal fun kindOf(pairings: List<PairedApp>, own: (PairedApp) -> Boolean = { false }): String {
     val kind = if (pairings.any { it.isPhone }) "Phone" else if (pairings.any { it.agent != null }) "Agent" else "App"
-    return if (pairings.size == 1) kind else "$kind, paired ${pairings.size} times"
+    return when {
+        pairings.none(own) -> if (pairings.size == 1) kind else "$kind, paired ${pairings.size} times"
+        pairings.size == 1 -> "This phone"
+        else -> "This phone and ${pairings.size - 1} more"
+    }
 }
 
 @Composable
 internal fun ConnectedAppsRows(app: App, view: SettingsView) {
     val apps = grouped(view.pairedApps)
     if (apps.isEmpty()) Said("Nothing is connected.")
-    for ((name, pairings) in apps) SettingsRow(name, kindOf(pairings)) { app.pages.open(ConnectedAppPage(name)) }
+    for ((name, pairings) in apps) SettingsRow(name, kindOf(pairings, app.store.pairedApps::isThisPhone)) { app.pages.open(ConnectedAppPage(name)) }
     Pill("Connect an app", primary = false, Modifier.inset.padding(vertical = 12.dp)) { app.pages.open(ConnectAppPage) }
 }
 
@@ -101,8 +105,14 @@ data class ConnectedAppPage(val name: String) : SettingsPlace {
             else "Can read your memory. What it reads also goes to the company that runs it.",
             isLarge = true,
         )
-        pairings.forEachIndexed { index, pairing ->
-            val title = if (paired.isThisPhone(pairing)) "This phone" else if (pairings.size == 1) "Connected" else "Pairing ${index + 1}"
+        val others = pairings.filterNot(paired::isThisPhone)
+        for (pairing in pairings) {
+            val title = when {
+                pairing !in others -> "This phone"
+                pairings.size == 1 -> "Connected"
+                others.size == 1 -> "Another pairing"
+                else -> "Pairing ${others.indexOf(pairing) + 1}"
+            }
             PlainRow(title, "Revoking…".takeIf { paired.revoking == pairing.client }, trailing = {
                 RowButton("Revoke", if (pairings.size == 1) name else "$name, $title") {
                     if (paired.revoking == null) paired.revoke(pairing, view)

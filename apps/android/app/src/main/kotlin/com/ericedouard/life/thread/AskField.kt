@@ -48,10 +48,10 @@ import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
 
 /** Ask Life, the one field under the thread and a card: his words, sent with the button or not at all. `prompt`
- * says what it speaks about; `sent` runs once they left the field. Its words are kept while he looks elsewhere; sent
+ * says what it speaks about, `matter` is the one Life reads them about; `sent` runs once they left the field. Its words are kept while he looks elsewhere; sent
  * while Life answers, they steer it. Each key has a place of its own, so a second tap never lands on another one. */
 @Composable
-fun AskField(app: App, from: AskedFrom, prompt: String = "Ask Life anything", sent: () -> Unit = {}) {
+fun AskField(app: App, from: AskedFrom, prompt: String = "Ask Life anything", matter: String? = null, sent: () -> Unit = {}) {
     val brand = Brand.current
     val haptics = LocalHapticFeedback.current
     val thread = app.thread
@@ -107,7 +107,7 @@ fun AskField(app: App, from: AskedFrom, prompt: String = "Ask Life anything", se
                 }
                 FieldKey(R.drawable.ic_send, "Send", isOn = (words.isNotBlank() || attached.isNotEmpty()) && attached.all { it.sent != null }) {
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                    if (thread.ask(draft.text.toString(), from, files = attached.mapNotNull { it.sent }) != null) {
+                    if (thread.ask(draft.text.toString(), from, matter, files = attached.mapNotNull { it.sent }) != null) {
                         app.tray.asked(subject)
                         app.sent(draft)
                         sent()

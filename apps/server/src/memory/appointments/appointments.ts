@@ -7,6 +7,14 @@ import { Appointments } from "../../records/appointment";
 import { AppointmentEvent } from "../../records/appointment-event";
 import type { CalendarEvent } from "../../sources/calendar/google-calendar-events";
 import { readCalendarEvents } from "../../sources/calendar/google-calendar-events";
+import { deletionsNow } from "../corrections/corrections";
+import type { Deletions } from "../corrections/deletions";
+import {
+  isGone,
+  isObservationDeleted,
+  sourceRefOf,
+} from "../corrections/deletions";
+import { readObservationsForRefs } from "../index/memory-reads";
 import { APPOINTMENT_EVENTS, APPOINTMENTS } from "../store/memory-paths";
 import { dayNow, dayStart, readEventZone, zoneNow } from "../time/zone-store";
 import {
@@ -22,8 +30,54 @@ export interface CitedReceipt {
   unverified?: boolean;
 }
 
-export const readStoredAppointments = () =>
-  Appointments.safeParse(readJson(APPOINTMENTS)).data ?? null;
+/**
+ * Which facts of `ids` his deletions reach: `touched`, what was read from it holds no more (`isObservationDeleted`);
+ * `gone`, the fact, its message or its unit went whole (not a cut, nor only its day read again).
+ */
+export function readDeletedFacts(ids: readonly string[], d: Deletions) {
+  const touched = new Set<string>();
+  const gone = new Set<string>();
+  if (!(d.refs.size || d.cuts.size || d.oldHashes.size)) {
+    return { gone, touched };
+  }
+  const facts = new Map(
+    readObservationsForRefs({ ids, sourceRefs: [], unitIds: [] }).map((o) => [
+      o.id,
+      o,
+    ])
+  );
+  for (const id of ids) {
+    const o = facts.get(id);
+    if (isGone(id, d) || (o && isObservationDeleted(o, d))) {
+      touched.add(id);
+    }
+    const whole = o
+      ? [id, o.unit, o.source.ref, sourceRefOf(o.source.channel, o.source.ref)]
+      : [id];
+    if (whole.some((ref) => isGone(ref, d))) {
+      gone.add(id);
+    }
+  }
+  return { gone, touched };
+}
+
+/** The night's appointments, without those read from words he deleted: they show again only once read again. */
+export function readStoredAppointments(d = deletionsNow()) {
+  const file = Appointments.safeParse(readJson(APPOINTMENTS)).data;
+  if (!file) {
+    return null;
+  }
+  const { touched } = readDeletedFacts(
+    file.appointments.flatMap((a) => a.observations),
+    d
+  );
+  return {
+    ...file,
+    appointments: file.appointments.filter(
+      (a) => !a.observations.some((id) => touched.has(id))
+    ),
+  };
+}
 
 /**
  * What the calendar sync wrote: each appointment's latest event line, when it was first written (`created`), and the

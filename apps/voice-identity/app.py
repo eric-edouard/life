@@ -531,10 +531,21 @@ class Models:
             lock.release()
 
 
+def load_onnxruntime():
+    """ONNX Runtime with its usage reports to Microsoft off. Before anything else imports it: the Linux build sends them
+    itself, over HTTPS, and reads the variable as it loads; the Windows build hands them to Windows, which can turn
+    them back on after the call (SECURITY.md)."""
+    os.environ["ORT_DISABLE_TELEMETRY"] = "1"
+    import onnxruntime
+
+    onnxruntime.disable_telemetry_events()
+    return onnxruntime
+
+
 class OnnxParakeet:
     def __init__(self, path: str):
+        onnxruntime = load_onnxruntime()
         import onnx_asr
-        import onnxruntime
 
         options = onnxruntime.SessionOptions()
         options.intra_op_num_threads = THREADS
@@ -1120,8 +1131,8 @@ def verify():
         import torchaudio  # noqa: F401
 
         return
+    onnxruntime = load_onnxruntime()
     import onnx_asr
-    import onnxruntime
 
     if not callable(onnx_asr.load_model) or "CPUExecutionProvider" not in onnxruntime.get_available_providers():
         sys.exit("Speech CPU runtime unavailable")

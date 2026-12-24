@@ -14,6 +14,8 @@ import { NetworkSignIn, signInToNetwork } from "../bridges/network-sign-in";
 import { HEADERS, LOCAL_PORT, text } from "../connector/connector-http";
 import { localAdmission } from "../connector/local-key";
 import { isPairedPhoneClient } from "../connector/oauth-store";
+import { HALF_STARTED, hasGatewayStartFailed } from "../health/gateway-start";
+import type { Integration } from "../integrations/integrations";
 import { integrationsNow } from "../integrations/integrations";
 import {
   acknowledgeComputerHandoffs,
@@ -72,6 +74,20 @@ const ActivityContentQuery = z
   .strict();
 
 const BEARER = /^Bearer /;
+
+/** Life's own row in the menu while it is half started. */
+const HALF_STARTED_ROW: Integration = {
+  group: "ai",
+  icon: "life",
+  id: "life-start",
+  isHiddenInSetup: true,
+  name: "Life",
+  privacy: "Life keeps trying on its own.",
+  requirements: [],
+  state: "broken",
+  value: { answer: "", ask: "" },
+  why: HALF_STARTED,
+};
 
 /** Constant-time bearer check against voice's dedicated `pairedPhoneCheckToken` (never `localKey`). */
 function defaultPairedPhoneCheckRefusal(
@@ -144,9 +160,13 @@ export function createStatusReads(
         ? text("an update is starting, try again in a minute", 503)
         : await next()
     )
-    .get("/status/integrations", async () =>
-      Response.json(await readIntegrations(), { headers: HEADERS })
-    )
+    .get("/status/integrations", async () => {
+      const rows = await readIntegrations();
+      return Response.json(
+        hasGatewayStartFailed() ? [HALF_STARTED_ROW, ...rows] : rows,
+        { headers: HEADERS }
+      );
+    })
     .get("/status/migration", () =>
       Response.json(readMigrationProgress(), { headers: HEADERS })
     )

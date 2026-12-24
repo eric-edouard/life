@@ -188,7 +188,7 @@ class StepOpener(private val app: App, private val scope: CoroutineScope, privat
 }
 
 @Composable
-private fun rememberOpener(app: App, step: String): StepOpener {
+internal fun rememberOpener(app: App, step: String): StepOpener {
     val scope = rememberCoroutineScope()
     return remember(app, step) { StepOpener(app, scope, step) }
 }

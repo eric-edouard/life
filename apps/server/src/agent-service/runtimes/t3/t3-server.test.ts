@@ -149,6 +149,7 @@ describe("the launch", () => {
       "DO_NOT_TRACK",
       "HOME",
       "MCP_CONNECTION_NONBLOCKING",
+      "ORT_DISABLE_TELEMETRY",
       "PATH",
       "PLAYWRITER_TELEMETRY",
       "T3CODE_LAN",
@@ -158,6 +159,7 @@ describe("the launch", () => {
     expect(Object.keys(launch.env).filter((k) => !allowed.has(k))).toEqual([]);
     expect(launch.env.HOME).toBe("/state/t3/home");
     expect(launch.env.DO_NOT_TRACK).toBe("1");
+    expect(launch.env.ORT_DISABLE_TELEMETRY).toBe("1");
     expect(launch.env.PLAYWRITER_TELEMETRY).toBe("0");
     expect(launch.env.T3CODE_TELEMETRY_ENABLED).toBe("false");
     expect(launch.env.T3CODE_LAN).toBe("false");
@@ -264,6 +266,7 @@ describe("the launch", () => {
       "C:\\Users\\someone\\.bun\\bin",
       "C:\\Life app\\tools\\git\\usr\\bin",
     ]);
+    expect(win.env.ORT_DISABLE_TELEMETRY).toBe("1");
     expect(win.env.PLAYWRITER_TELEMETRY).toBe("0");
     expect(win.env.USERPROFILE).toBe("C:\\Users\\someone");
   });

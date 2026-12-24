@@ -14,6 +14,7 @@ import { ObservationId } from "../../records/observation";
 import { eventKey } from "../../records/source";
 import type { CalendarEvent } from "../../sources/calendar/google-calendar-events";
 import { readCalendarEvent } from "../../sources/calendar/google-calendar-events";
+import { NO_DELETIONS } from "../corrections/deletions";
 import type { ObservationStatusInputs } from "../corrections/status-folds";
 import { observationStatusOf } from "../corrections/status-folds";
 import { readObservationsAhead } from "../index/memory-reads";
@@ -502,8 +503,12 @@ export async function appointments() {
   const step = await begin("appointments", "main", {
     prompt: APPOINTMENTS_PROMPT,
   });
-  const last = readStoredAppointments();
+  // Every held one, so a fact that survives a deletion keeps its appointment's id; its title may not (below).
+  const last = readStoredAppointments(NO_DELETIONS);
   const held = last?.appointments ?? [];
+  const shownIds = new Set(
+    readStoredAppointments()?.appointments.map((a) => a.id)
+  );
   // Present civil date (not the historical pending-cut date) determines which meetings are still ahead.
   const presentToday = dayNow(step.now);
   const { observations, statusInputs } = await readObservationsAhead(
@@ -525,7 +530,7 @@ export async function appointments() {
       end: a.end,
       observations: a.observations,
       start: a.start,
-      title: a.title,
+      title: shownIds.has(a.id) ? a.title : undefined,
     })),
     here: zoneNow() ?? null,
     observations: ahead.map((o) => ({

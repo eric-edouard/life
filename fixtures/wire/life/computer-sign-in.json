@@ -1,0 +1,9 @@
+{
+  "accounts": [
+    {
+      "id": "codex",
+      "label": "Codex"
+    }
+  ],
+  "googleAddress": "ana@example.test"
+}

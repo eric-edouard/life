@@ -51,6 +51,9 @@ import kotlinx.serialization.Serializable
         }
 }
 
+/** Its sign-in is a page of its own site, which this app doesn't open yet. */
+fun signsInOnItsSite(network: String): Boolean = network in setOf("instagram", "linkedin", "messenger")
+
 /** One messaging network as Life last read it: its chats' reach, its sign-in, or both. */
 data class MessagingNetwork(val source: String, val label: String, val reach: NetworkReach? = null, val integration: Integration? = null) {
     /** Whether it is signed in, in words. One he turned off, or never set up, is never said to be signed out. */
@@ -79,6 +82,8 @@ data class MessagingNetwork(val source: String, val label: String, val reach: Ne
             integration?.hasStopped == true -> true
             else -> reach?.state == NetworkReach.State.SignedOut || reach?.state == NetworkReach.State.Down && !reach.reads
         }
+
+    val canSignInHere: Boolean get() = integration?.canReconnectFromPhone == true && !integration.needsFullDiskAccess
 
     /** Why it stopped or what it waits for, else what Life holds of it. */
     val note: String?

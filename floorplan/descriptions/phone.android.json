@@ -344,6 +344,38 @@
       "name": "Android memory reference page",
       "description": "Shows in words what a link into the owner's memory names."
     },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/PeopleAPI.kt": {
+      "name": "Android person read",
+      "description": "Reads the page of a person or an organization from the owner's Life."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/MattersAPI.kt": {
+      "name": "Android matter read",
+      "description": "Reads one matter in full from the owner's Life."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/matters/Matters.kt": {
+      "name": "Android matters",
+      "description": "Keeps in memory the matters whose page was opened."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/matters/MatterWords.kt": {
+      "name": "Android matter words",
+      "description": "Says where a matter stands, who moves next and how its agent does."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/matters/MatterPage.kt": {
+      "name": "Android matter page",
+      "description": "Shows a matter: its goal, what waits on the owner, its steps and what it rests on."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/people/People.kt": {
+      "name": "Android people",
+      "description": "Keeps in memory the people and organizations whose page was opened."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/people/PersonPage.kt": {
+      "name": "Android person page",
+      "description": "Shows who someone is, their matters, Life's reading of them and their details."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/people/ReachRow.kt": {
+      "name": "Android ways to reach someone",
+      "description": "Draws the apps someone is reached on, the faces in an answer and a person a card asks about."
+    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/MessagingRoute.kt": {
       "name": "Android Messaging tab",
       "description": "Opens the owner's chats and the archived ones, and keeps both read while he looks."
@@ -651,6 +683,22 @@
     "apps/android/app/src/main/kotlin/com/ericedouard/life/ui/Face.kt": {
       "name": "Android face",
       "description": "Draws someone's picture, or their initial in their own colour."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/ChatMarksAPI.kt": {
+      "name": "Android chat marks and receipts, sent",
+      "description": "Sends Life one change of a chat's marks, or the read receipt the owner allowed."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatMarking.kt": {
+      "name": "Android chat marks",
+      "description": "Works out what a tap on a chat changes, and shows it until Life has it."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatMarksMenu.kt": {
+      "name": "Android chat menu",
+      "description": "Draws the swipes and the menu that pin, mute, archive or mark a chat."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatInfo.kt": {
+      "name": "Android chat info",
+      "description": "Draws who a chat is with and what Life alone keeps about it."
     }
   }
 }

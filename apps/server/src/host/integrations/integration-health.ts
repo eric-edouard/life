@@ -118,6 +118,10 @@ export type IntegrationFacts = {
   | { kind: "google" }
 );
 
+/** Why Google couldn't be checked, offline or an inconclusive probe: nothing of his to do. */
+export const GOOGLE_UNCHECKED_WHY =
+  "Could not check Google permissions. Life will try again.";
+
 const nonEmpty = (s: string | undefined): string | undefined =>
   s !== undefined && s !== "" ? s : undefined;
 
@@ -202,6 +206,15 @@ export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
   const unmetHealth = unmetRequirementHealthOf(f);
   if (unmetHealth) {
     return unmetHealth;
+  }
+  // Offline says nothing of his sign-in: nothing here asks him to sign in again.
+  if (f.kind === "google" && f.missing === GOOGLE_UNCHECKED_WHY) {
+    return {
+      state: "connecting",
+      tone: "idle",
+      why: GOOGLE_UNCHECKED_WHY,
+      word: "not checked",
+    };
   }
   if (nonEmpty(f.missing) !== undefined) {
     const why = f.missing;
@@ -381,10 +394,6 @@ function requirementWhyOf(r: StepRequirement): string {
   }
   return r.what === "codex" ? "Install Codex." : "Install Claude Code.";
 }
-
-/** Why Google waits when the permissions he gave could not be read: nothing of his to do. */
-export const GOOGLE_UNCHECKED_WHY =
-  "Could not check Google permissions. Life will try again.";
 
 /** Why the Google integration needs attention: revoked accounts, ungranted scopes, or an inconclusive probe. */
 export const googleMissingOf = (

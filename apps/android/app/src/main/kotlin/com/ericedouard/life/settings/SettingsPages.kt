@@ -12,8 +12,7 @@ import com.ericedouard.life.App
 val SettingsPath.isBuilt: Boolean
     get() = when (this) {
         is SettingsPath.Phone -> page != PhonePage.Diagnostics && page != PhonePage.PhoneBackup
-        is SettingsPath.ReconnectNetwork, SettingsPath.ChatFilters, SettingsPath.OwnerVoice,
-        SettingsPath.Updates, SettingsPath.Vault -> false
+        SettingsPath.OwnerVoice, SettingsPath.Updates, SettingsPath.Vault -> false
         else -> true
     }
 
@@ -35,6 +34,10 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
         SettingsFrame(app, PrivacyPage.Sources.title, "What can Life read?", SettingsAsk.of(SettingsArea.Privacy)) { DataSourcesRows(app, it) }
     SettingsPath.Privacy(PrivacyPage.ConnectedApps) ->
         SettingsFrame(app, PrivacyPage.ConnectedApps.title, "What can reach Life?", SettingsAsk.of(SettingsArea.Privacy)) { ConnectedAppsRows(app, it) }
+    SettingsPath.Privacy(PrivacyPage.AboutYou) ->
+        SettingsFrame(app, PrivacyPage.AboutYou.title, ask = SettingsAsk.of(SettingsArea.Privacy)) { AboutYouRows(app, it) }
+    SettingsPath.Privacy(PrivacyPage.Diagnostics) ->
+        SettingsFrame(app, PrivacyPage.Diagnostics.title, "What can Life’s developer see?", SettingsAsk.of(SettingsArea.Privacy)) { DiagnosticsRows(app, it) }
     is SettingsPath.Privacy -> SettingsFrame(app, path.page.title, ask = SettingsAsk.of(SettingsArea.Privacy)) {
         Editors(app, it, SettingsMap.keysOn(path.page))
         SettingGroups(app, it, SettingsMap.groups(path.page, it))
@@ -56,7 +59,9 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.TextAndSpacing -> TextAndSpacingContent(app)
     SettingsPath.History -> SettingsFrame(app, "Earlier instructions", "What you changed or ended", SettingsAsk.of(SettingsArea.Automation)) { EarlierInstructions(app) }
     SettingsPath.Agents -> AgentsContent(app)
+    is SettingsPath.ReconnectNetwork -> NetworkSignInContent(app, path.network, path.name)
     SettingsPath.MessagingNetworks -> MessagingNetworksContent(app)
+    SettingsPath.ChatFilters -> ChatFiltersContent(app)
     SettingsPath.All -> SettingsFrame(app, "All settings", "A to Z") { AllRows(app, it) }
     SettingsPath.Developer -> SettingsFrame(app, "Developer", "For building and testing Life") { DeveloperRows(app, it) }
     else -> SettingsFrame(app, "Settings") { Said("This page isn’t on Android yet.", isLarge = true) }
@@ -106,13 +111,17 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
         SettingsArea.Interruptions -> lines(except = listOf(SettingsMap.INTERRUPTION_LEVEL))
         // Its choice, drawn by `AutomationArea`.
         SettingsArea.Automation -> {}
-        SettingsArea.Privacy -> PrivacyPage.entries.forEach {
-            val line = when (it) {
-                PrivacyPage.Sources -> sourcesLine(view, model)
-                PrivacyPage.ConnectedApps -> connectedAppsLine(view.pairedApps)
-                else -> null
+        SettingsArea.Privacy -> {
+            DataSharing(app, view)
+            PrivacyPage.entries.forEach {
+                val line = when (it) {
+                    PrivacyPage.Sources -> sourcesLine(view, model)
+                    PrivacyPage.ConnectedApps -> connectedAppsLine(view.pairedApps)
+                    else -> null
+                }
+                SettingsRow(app, SettingsPath.Privacy(it), it.title, line)
             }
-            SettingsRow(app, SettingsPath.Privacy(it), it.title, line)
+            SettingsRow("Other services", "Connection, updates, downloads") { app.pages.open(OtherServicesPage) }
         }
         // Its rows stand under the picture of `AiUsageArea`.
         SettingsArea.AiUsage -> {}
@@ -127,6 +136,7 @@ private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
         SettingsRow(app, SettingsPath.TextAndSpacing, TEXT_AND_SPACING, TextPart.summary(app.look.shown(app.design)))
         SettingsRow(app, SettingsPath.Phone(PhonePage.Permissions), "Permissions", permissionsSummary())
         MessagingNetworksRow(app)
+        ChatFiltersRow(app)
     }
     if (area == SettingsArea.Computer) {
         SettingsRow(app, SettingsPath.Phone(PhonePage.Connection), "Connection", app.connectionWord, isFlagged = app.isLifeReached == false)

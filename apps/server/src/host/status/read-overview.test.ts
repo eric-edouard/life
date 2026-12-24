@@ -743,7 +743,7 @@ test("overview-press-then-read: a window already open shows what was just saved,
       backup: "ok",
       now: { backup: "on", login: "on", "source:gmail": "shown" },
     });
-    expect(first.now).toHaveProperty(["app:c1"]);
+    expect(first.now).toHaveProperty(["app:Claude"]);
 
     setSettings({
       backup: { off: true, repository: "/Volumes/Made up" },
@@ -759,8 +759,51 @@ test("overview-press-then-read: a window already open shows what was just saved,
       fix: "Allow",
       now: { backup: "off", login: "off", "source:gmail": "hidden" },
     });
-    expect(after.now).not.toHaveProperty(["app:c1"]);
+    expect(after.now).not.toHaveProperty(["app:Claude"]);
   } finally {
     writeSettings(SETTINGS, before);
   }
 });
+
+test.skipIf(process.platform === "win32")(
+  "google-offline: an account Google couldn’t be asked about is unchecked, never signed out",
+  async () => {
+    const bin = mkdtempSync(join(tmpdir(), "gog-offline-"));
+    const unreachable = JSON.stringify({
+      accounts: [
+        {
+          email: "ana@example.test",
+          error: "dial tcp: lookup oauth2.googleapis.com: no such host",
+          valid: false,
+        },
+      ],
+    });
+    writeFileSync(join(bin, "gog"), `#!/bin/sh\necho '${unreachable}'\n`, {
+      mode: 0o755,
+    });
+    const before = {
+      password: process.env.GOG_KEYRING_PASSWORD,
+      path: process.env.PATH,
+    };
+    process.env.GOG_KEYRING_PASSWORD = "made-up";
+    process.env.PATH = `${bin}:${before.path}`;
+    forgetCached("gog accounts");
+    try {
+      expect(await OVERVIEW_READS.google()).toEqual({
+        accounts: [
+          { address: "ana@example.test", isUnchecked: true, valid: false },
+        ],
+        short: [],
+      });
+    } finally {
+      process.env.PATH = before.path;
+      if (before.password === undefined) {
+        delete process.env.GOG_KEYRING_PASSWORD;
+      } else {
+        process.env.GOG_KEYRING_PASSWORD = before.password;
+      }
+      forgetCached("gog accounts");
+      rmSync(bin, { force: true, recursive: true });
+    }
+  }
+);

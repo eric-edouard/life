@@ -11,8 +11,11 @@ import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -39,7 +42,23 @@ class GattLink private constructor(private val gatt: BluetoothGatt, private val 
         written { gatt.writeDescriptor(found.getDescriptor(CLIENT_CONFIG), BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) }
     }
 
+    /** What `characteristic` notifies goes to `heard` alone, on Android's own thread. Nothing comes where the pendant has none, or
+     * refuses: that costs no copy its link. */
+    suspend fun hear(service: UUID, characteristic: UUID, heard: (ByteArray) -> Unit) {
+        if (gatt.getService(service)?.getCharacteristic(characteristic)?.getDescriptor(CLIENT_CONFIG) == null) return
+        events.listeners[characteristic] = heard
+        try {
+            subscribe(service, characteristic)
+        } catch (e: IllegalStateException) {
+            // Left unanswered, a late answer would be taken for the next write's: the link starts over.
+            if (e is CancellationException) throw e
+        }
+    }
+
     suspend fun notification(): ByteArray = events.awaitNotification()
+
+    /** Every notification as it comes, however long that takes; closed when the link is lost. */
+    val notifications: ReceiveChannel<ByteArray> get() = events.notifications
 
     /** Runs `block` while the link is up; throws as soon as it is lost. */
     suspend fun <T> whileUp(block: suspend () -> T): T = events.whileUp(block)
@@ -67,10 +86,16 @@ class GattLink private constructor(private val gatt: BluetoothGatt, private val 
          * Connects to the pendant at `address`, waiting as long as it is out of range. Nothing scans meanwhile: a
          * pending connect (`autoConnect`) is the Bluetooth controller's own wait, and the phone sleeps through it.
          */
-        suspend fun open(context: Context, address: String, onConnected: () -> Unit): GattLink {
+        suspend fun open(context: Context, address: String, kind: PendantKind, onConnected: () -> Unit): GattLink {
             val adapter = context.getSystemService(BluetoothManager::class.java).adapter
-            // The Omi's is a random static address. The stack must be told: it may have forgotten the device since.
-            val device = adapter.getRemoteLeDevice(address, BluetoothDevice.ADDRESS_TYPE_RANDOM)
+            val device = when (kind) {
+                // A random static address. The stack must be told: it may have forgotten the device since.
+                PendantKind.Omi -> adapter.getRemoteLeDevice(address, BluetoothDevice.ADDRESS_TYPE_RANDOM)
+                // It answers only a phone it is bonded with, whose stack knows its address.
+                PendantKind.Limitless -> adapter.bondedDevices.firstOrNull { it.address.equals(address, ignoreCase = true) }
+                    // Going off, Bluetooth lists no bond at all: that is no bond lost.
+                    ?: throw if (adapter.isEnabled) BondLost() else LinkLost()
+            }
             val events = GattEvents(REPLY_MILLIS)
             val gatt = device.connectGatt(context, true, Callback(events, onConnected), BluetoothDevice.TRANSPORT_LE)
                 ?: error("Bluetooth is off")
@@ -109,7 +134,7 @@ class GattLink private constructor(private val gatt: BluetoothGatt, private val 
         override fun onDescriptorWrite(gatt: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) = events.onWrite(status)
 
         override fun onCharacteristicChanged(gatt: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) =
-            events.onNotification(value)
+            events.onNotification(value, c.uuid)
     }
 }
 
@@ -121,7 +146,7 @@ internal class GattEvents(private val timeoutMillis: Long) {
     private val lifecycle = Channel<Event>(Channel.UNLIMITED)
     private val writes = Channel<Int>(Channel.UNLIMITED)
     private val reads = Channel<ByteArray?>(Channel.UNLIMITED)
-    private val notifications = Channel<ByteArray>(Channel.UNLIMITED)
+    val notifications = Channel<ByteArray>(Channel.UNLIMITED)
     private val lost = CompletableDeferred<Nothing>()
 
     sealed interface Event {
@@ -144,8 +169,12 @@ internal class GattEvents(private val timeoutMillis: Long) {
         reads.trySend(value)
     }
 
-    fun onNotification(bytes: ByteArray) {
-        notifications.trySend(bytes)
+    /** What hears one characteristic by itself: its notifications are no answer to a command. */
+    val listeners = ConcurrentHashMap<UUID, (ByteArray) -> Unit>()
+
+    fun onNotification(bytes: ByteArray, from: UUID? = null) {
+        val listener = from?.let(listeners::get)
+        if (listener != null) listener(bytes) else notifications.trySend(bytes)
     }
 
     fun onLost() {
@@ -185,3 +214,6 @@ internal class GattEvents(private val timeoutMillis: Long) {
 }
 
 class LinkLost : Exception("the pendant disconnected")
+
+/** This phone's bond with the Limitless Pendant is gone: it was unpaired, here or by pairing it with another device. */
+class BondLost : Exception("the phone holds no bond with the pendant")

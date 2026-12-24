@@ -13,6 +13,14 @@ with full 1-1 parity fully autonomous, with intent verifier loop at the end only
 Success: every row of the inventory is on main and shown working, or is iOS-only with the reason Android cannot do it.
 An independent check against main agrees.
 
+## What is left, and how to do it
+
+Since 24 December the work goes by these three pages, not by the milestones below, which stay as the record of the first cut:
+
+- [The work orders](2026-12-23-android-parity/work-orders.md): what is left, in order, and its state
+- [How to work](2026-12-23-android-parity/finish.md): for whoever builds one
+- [Coordinating and reviewing](2026-12-23-android-parity/coordinate.md): for whoever hands them out, reviews and lands
+
 ## Inventory
 
 One file per area, one row per behaviour, each with its state on Android:
@@ -27,8 +35,8 @@ One file per area, one row per behaviour, each with its state on Android:
   fixed two tests that had). A hosted Linux build comes first.
 - The Mac link needs no Rust build: `computer.iroh:iroh-android:1.2.0` is on Maven Central, the version Life's server
   and iPhone use, for arm64, arm, x86 and x86_64, from API 24.
-- An Android phone gets no push: `apps/push-relay` and the voice server's token registration speak Apple only (#4637).
-  The sync service's local notifications (#4652) are the only path today, one drain cycle late at best.
+- An Android phone got no push: `apps/push-relay` and the voice server's token registration spoke Apple only (#4637). Built since: `apps/android` `push/`.
+  The sync service's local notifications (#4652) were the only path, one drain cycle late at best; they stay for a phone without Google Play services.
 - The Limitless Pendant is not ported. The Omi drain has an open field report (#4635).
 
 - The server already gives a paired Android phone the owner's phone powers: they follow the QR's secret, not the platform.

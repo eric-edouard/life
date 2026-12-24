@@ -1,7 +1,7 @@
 package com.ericedouard.life.pendant
 
-/** What the home screen widget says: the Pendant page's own reading, in two lines and a battery. An Omi never says whether
- * it records, so neither does this. */
+/** What the home screen widget says: the Pendant page's own reading, in two lines and a battery. It says a pause a
+ * Limitless Pendant confirmed, never that one records: an Omi doesn't say. */
 data class PendantGlance(val headline: String, val detail: String, val battery: String?, val tone: Tone) {
     enum class Tone { Fine, NeedsHim, Off }
 
@@ -23,6 +23,8 @@ data class PendantGlance(val headline: String, val detail: String, val battery: 
                 tone = when {
                     problem != null -> Tone.NeedsHim
                     line == PendantReading.Line.NoPendant || line == PendantReading.Line.SyncOff || line == PendantReading.Line.Checking -> Tone.Off
+                    // Nothing records: never the colour of a pendant in sync.
+                    line == PendantReading.Line.Paused -> Tone.Off
                     else -> Tone.Fine
                 },
             )

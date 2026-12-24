@@ -134,6 +134,7 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
     fun see(words: String, within: Long = WAIT_MILLIS) { find(By.textContains(words), words, within) }
     /** In what a row or a drawing says as one, when spoken. */
     fun seeSpoken(words: String) { find(By.descContains(words), words) }
+    fun seeNo(words: String) = check(!device.hasObject(By.text(words))) { "“$words” is on screen" }
     fun tap(words: String) = click(By.text(words), words)
 
     /** An icon, by its spoken name. */
@@ -169,6 +170,8 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
     }
 
     fun waitUntilUnsaid(words: String) = check(device.wait(Until.gone(By.textContains(words)), WAIT_MILLIS)) { "“$words” never went" }
+    fun openShade() { check(device.openNotification()) { "the shade never opened" } }
+
     fun waitUntilGone(name: String) = check(device.wait(Until.gone(By.desc(name)), WAIT_MILLIS)) { "“$name” never went" }
 
     /** How far down the screen these words are. */
@@ -205,6 +208,11 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
 
     /** A row said in one breath has no words of its own on screen: what TalkBack reads of it. */
     fun tapRow(words: String) = click(By.textStartsWith(words), words)
+
+    /** The same row, held until its menu opens. */
+    fun holdRow(words: String) = find(By.textStartsWith(words), words).longClick()
+
+    fun back() { device.pressBack() }
 
     /** Drawn again between found and tapped, it is found again. */
     private fun click(what: BySelector, words: String) {

@@ -35,7 +35,7 @@ import java.time.Instant
     val people: Int? = null,
     /** Why Life cannot send it itself: his to copy and send. */
     val sendBlocked: String? = null,
-    /** Every field Life sent, a quote's as `quoted.<field>`: what `isShownWhole` checks. */
+    /** Every field Life sent, a quote's as `quoted.<field>` and a mention's as `mentions.<field>`: what `isShownWhole` checks. */
     @SerialName(FIELDS) val fields: Set<String> = emptySet(),
 ) {
     @Serializable data class File(val name: String, val size: Long, val mime: String? = null) {
@@ -83,7 +83,9 @@ import java.time.Instant
     /** Whether a screen that draws the fields `drawn` shows everything this draft sends: Life sends only a draft exactly
      * as he saw it, so a field the screen does not draw, or one Life adds later, keeps the send off. */
     fun isShownWhole(drawn: Set<String>): Boolean =
-        sendBlocked == null && drawn.containsAll(fields - NEVER_SENT) && (onMessage == null || quoted != null)
+        sendBlocked == null && drawn.containsAll(fields - NEVER_SENT) && (onMessage == null || quoted != null) && (replacesMessage == null || quoted != null) &&
+            // Drawn only where they are read: one kind of words, copies on a mail, each mention found in the words.
+            (text == null || bubbles == null) && (cc == null || isMail) && textRuns.count { it.isMention } == mentions.size
 
     companion object {
         /** Only about the chat, or beside the words: nothing of these goes out. */
@@ -98,7 +100,8 @@ object DraftReader : JsonTransformingSerializer<Draft>(Draft.serializer()) {
     override fun transformDeserialize(element: JsonElement): JsonElement {
         if (element !is JsonObject) return element
         fun JsonObject.sent() = filterValues { it !is JsonNull && it != JsonArray(emptyList()) }.keys
-        val names = element.sent() + (element["quoted"] as? JsonObject)?.sent().orEmpty().map { "quoted.$it" }
+        val names = element.sent() + (element["quoted"] as? JsonObject)?.sent().orEmpty().map { "quoted.$it" } +
+            (element["mentions"] as? JsonArray).orEmpty().flatMap { (it as? JsonObject)?.sent().orEmpty() }.map { "mentions.$it" }
         return JsonObject(element + (FIELDS to JsonArray(names.map(::JsonPrimitive))))
     }
 }

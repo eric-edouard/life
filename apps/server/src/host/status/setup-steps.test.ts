@@ -10,8 +10,10 @@ import { SETUP_STEPS } from "../../wire/settings/setup-step-catalog";
 import {
   GOOGLE_UNCHECKED_WHY,
   googleMissingOf,
+  integrationHealthOf,
 } from "../integrations/integration-health";
 import * as unlockMac from "../platform/unlock-mac";
+import { macStepStatusOf } from "../setup/mac-steps";
 import type { SetupStepFact } from "../setup/shared-setup-facts";
 import { backupStepOf } from "../setup/shared-setup-facts";
 import type { SetupStepFacts } from "./setup-steps";
@@ -284,9 +286,16 @@ test("setup-steps-google-offline: no network says nothing of his sign-in", () =>
   const offline = { ...refused, isUnchecked: true } as const;
   const why = googleMissingOf([offline], []);
   expect(why).toBe(GOOGLE_UNCHECKED_WHY);
-  expect(
-    googleStepOf({ state: "waiting_on_user", why }, [offline], false).state
-  ).toBe("unknown");
+  const health = integrationHealthOf({
+    kind: "google",
+    missing: why,
+    on: true,
+    requirements: [],
+  });
+  expect(health).toMatchObject({ state: "connecting", word: "not checked" });
+  // Neither the Mac step nor either setup window asks him to sign in again.
+  expect(macStepStatusOf(health.state)).toBe("done");
+  expect(googleStepOf(health, [offline], false).state).toBe("unknown");
   expect(googleMissingOf([refused], [])).toContain("Sign in with Google again");
 });
 

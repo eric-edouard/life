@@ -22,9 +22,10 @@ extension Setup {
         sourceIntegrations.contains(where: \.isSwitchedOn) || messagingIntegrations.contains(where: \.isSwitchedOn)
     }
 
-    /// Whether Google is already signed in and working.
+    /// Whether Google is signed in: working, or not checked just now (offline), which is no reason to ask again.
     public var isGoogleConnected: Bool {
-        supervisor.integrations.first { $0.id == "google" }?.state == .working
+        let state = supervisor.integrations.first { $0.id == "google" }?.state
+        return state == .working || state == .connecting
     }
 
     /// Whether Google was connected and needs signing in again.

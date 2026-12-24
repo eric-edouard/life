@@ -172,6 +172,14 @@ public protocol LifeAPI: Sendable {
     func startHostBackup(_ folder: String) async throws -> String
     /// This phone keeps the key: the computer never tells it again (`POST /backup/key-saved`).
     func saidBackupKeyKept() async throws
+    /// The computer's AI and Google sign-ins this phone may finish (`GET /computer-sign-in`).
+    func readComputerSignIn() async throws -> ComputerSignInOffer
+    /// Starts one and answers its page (`POST /computer-sign-in/start`).
+    func startComputerSignIn(_ body: [String: String]) async throws -> ComputerSignInStart
+    /// Hands the computer where the page ended, and returns once it finished (`POST /computer-sign-in/finish`).
+    func finishComputerSignIn(flow: String, callback: String) async throws
+    /// He left the page (`POST /computer-sign-in/cancel`).
+    func cancelComputerSignIn(flow: String) async throws
     /// One real notification with fixed words, to prove they arrive: whether Apple took it (`POST /notifications-test`).
     func sendTestNotification() async throws -> Bool
     /// One onboarding or pendant pairing step for Life's developer (`POST /reporting/phone`).
@@ -597,6 +605,20 @@ public struct MCPLifeAPI: LifeAPI {
     public func startHostBackup(_ folder: String) async throws -> String { try await client.startHostBackup(folder) }
 
     public func saidBackupKeyKept() async throws { try await client.saidBackupKeyKept() }
+
+    public func readComputerSignIn() async throws -> ComputerSignInOffer { try await client.readComputerSignIn() }
+
+    public func startComputerSignIn(_ body: [String: String]) async throws -> ComputerSignInStart {
+        try await client.startComputerSignIn(body)
+    }
+
+    public func finishComputerSignIn(flow: String, callback: String) async throws {
+        try await client.finishComputerSignIn(flow: flow, callback: callback)
+    }
+
+    public func cancelComputerSignIn(flow: String) async throws {
+        try await client.cancelComputerSignIn(flow: flow)
+    }
 
     public func sendTestNotification() async throws -> Bool { try await client.sendTestNotification() }
 

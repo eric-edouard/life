@@ -21,7 +21,59 @@ import kotlinx.serialization.json.putJsonObject
 import org.junit.Test
 
 class SettingsPictures : Pictures() {
-    @Test fun home() = at("settings", "Settings", "What needs him first, with its button, then the seven areas.", "", Light, Dark, LargeText, Wide) { see("Pendant") }
+    @Test fun home() = at("settings", "Settings", "All good, then the seven areas.", "", Light, life = { withSetup("backup" to "done") }) { see("All good") }
+
+    @Test fun alert() = at("settings-alert", "Settings, something stopped", "One card in place of the title, its fix and its way out; what waits behind it on one line.", "", Light, Dark, LargeText, Wide, life = ::withAlerts) {
+        see("Backup stopped")
+    }
+
+    @Test fun later() = at("settings-remind-later", "Settings, putting the card away", "Tomorrow, in a week or never.", "", life = ::withAlerts) {
+        tapIcon("Remind me later: Backup stopped")
+        see("Never remind me")
+    }
+
+    @Test fun goWithout() = at("settings-alert-way-out", "Settings, going without backup", "The question before backup is turned off.", "", life = ::withAlerts) {
+        tap("Go without")
+        see("Turn off backup?")
+    }
+
+    @Test fun backup() = at("settings-backup", "Settings, Backup", "Whether copies are made, and the computer’s switch.", "backup", Light, LargeText, life = { withSetup("backup" to "done") }) {
+        see("Recordings stay on this phone")
+    }
+
+    @Test fun backupStopped() = at("settings-backup-stopped", "Settings, Backup, stopped", "What stopped, its fix, and the switch.", "backup", Light, Dark, life = ::withAlerts) {
+        see("Fix backup")
+    }
+
+    @Test fun waiting() = at("settings-waiting", "Settings, Waiting for you", "Everything that needs him, each with its button.", "", Light, LargeText, life = ::withAlerts) {
+        tap("2 more waiting")
+        see("Google stopped working")
+    }
+
+    @Test fun setupLeft() = at("settings-finish-setup", "Settings, Finish your setup", "How many steps are left and what the next one gives.", "", Light, Dark, LargeText, life = {
+        withSetup("backup" to "done", "google" to "done", "power" to "needed", "reach" to "needed")
+    }) { see("Finish your setup") }
+
+    private fun withAlerts() = withSetup("backup" to "broken", "google" to "broken", "power" to "needed")
+
+    /** Life's own settings, with these setup steps in these states. */
+    private fun withSetup(vararg states: Pair<String, String>): MadeUpLife {
+        val words = mapOf(
+            "backup" to ("Backup" to "An encrypted copy of your memory, if your computer breaks"), "google" to ("Google" to "Life knows your mail and your calendar"),
+            "power" to ("Never sleep" to "Life works at night, even with the lid closed"), "reach" to ("Use Life away from home" to "Your phone reaches Life from anywhere"),
+        )
+        val steps = states.map { (id, state) ->
+            buildJsonObject { put("id", id); put("label", words.getValue(id).first); put("gain", words.getValue(id).second); put("state", state); put("macStep", id) }
+        }
+        val settings = Json.parseToJsonElement(MadeUpLife.fixture("read_settings")!!).jsonObject
+        // The same step, as the computer's own list says it.
+        val atComputer = settings.getValue("macSteps").jsonArray.map { it.jsonObject }.map { step ->
+            val state = states.firstOrNull { JsonPrimitive(it.first) == step["id"] }?.second ?: return@map step
+            JsonObject(step + ("status" to JsonPrimitive(state)))
+        }
+        val changed = mapOf("setupSteps" to JsonArray(steps), "macSteps" to JsonArray(atComputer))
+        return MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread, "read_settings" to JsonObject(settings + changed).toString()))
+    }
 
     @Test fun ask() = at("settings-ask", "Settings, Ask for any change", "What he can ask, before he types.", "") {
         tap("Ask for any change")
@@ -158,7 +210,55 @@ class SettingsPictures : Pictures() {
         see("Send read receipts")
     }
 
-    private fun withNetworks(): MadeUpLife {
+    @Test fun networkSignIn() = at("settings-network-sign-in", "Signing in to a network", "What it asks, in its own words, and another way to sign in.", "messaging", Light, Dark, LargeText, life = { withNetworks("reconnect_messaging_network_step") }) {
+        tap("LINE")
+        tap("Reconnect")
+        see("Phone number")
+    }
+
+    @Test fun networkCode() = at("settings-network-code", "Signing in to a network, a code to type elsewhere", "The code to copy, and that his computer waits.", "messaging", Light, LargeText, life = { withNetworks("reconnect_messaging_network_display") }) {
+        tap("LINE")
+        tap("Reconnect")
+        see("ABCD-EFGH")
+    }
+
+    @Test fun networkQr() = at("settings-network-qr", "Signing in to a network, a QR code", "The code another phone scans, black on white in dark mode too.", "messaging", Light, Dark, life = { withNetworks("network_sign_in_step_display") }) {
+        tap("LINE")
+        tap("Reconnect")
+        seeSpoken("LINE sign-in QR code")
+    }
+
+    @Test fun chatFilters() = at("settings-chat-filters", "Settings, Chat filters", "Each filter in his words, with what it keeps out.", "phone", Light, LargeText, life = ::withChatFilters) {
+        scrollTo("More")
+        tap("More")
+        scrollTo("Chat filters")
+        tap("Chat filters")
+        see("Football groups")
+    }
+
+    @Test fun chatFilter() = at("settings-chat-filter", "One chat filter", "Its words, its switch, the chats it keeps out with why, and Remove.", "phone", Light, Dark, LargeText, life = ::withChatFilters) {
+        scrollTo("More")
+        tap("More")
+        scrollTo("Chat filters")
+        tap("Chat filters")
+        tap("Football groups")
+        see("Keep in my list")
+    }
+
+    private fun withChatFilters(): MadeUpLife {
+        fun chat(ref: String, name: String, why: String) =
+            """{"ref":"chat:whatsapp|$ref","name":"$name","source":"whatsapp","caught":[{"filter":"cf_a","why":"$why"}]}"""
+        return MadeUpLife(
+            mapOf(
+                "read_life_conversation" to MadeUpDay.thread,
+                "read_chat_list" to """{"version":"1","networkReach":[],"filters":[{"id":"cf_a","words":"Football groups","on":true,"caught":2,"toRead":12},{"id":"cf_b","words":"Delivery updates","on":false,"caught":0,"toRead":0}],"chats":[${chat("1", "Sunday five-a-side", "A group that plans football matches.")},${chat("2", "Cup final bets", "A group about football scores.")}],"earlier":null}""",
+            ),
+        )
+    }
+
+    private fun withNetworks() = withNetworks("reconnect_messaging_network_step")
+
+    private fun withNetworks(signIn: String): MadeUpLife {
         fun reach(source: String, label: String, state: String) =
             """{"source":"$source","label":"$label","unread":0,"state":"$state","notify":"quiet","signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":true,"typing":true}}"""
         fun network(source: String, label: String, rest: String) =
@@ -167,6 +267,7 @@ class SettingsPictures : Pictures() {
             mapOf(
                 "read_life_conversation" to MadeUpDay.thread,
                 "read_chat_list" to """{"version":"1","chats":[],"networkReach":[${reach("whatsapp", "WhatsApp", "ready")},${reach("line", "LINE", "signed_out")}]}""",
+                "reconnect_messaging_network" to MadeUpLife.fixture(signIn)!!,
                 "read_integrations" to "[" + listOf(
                     network("whatsapp", "WhatsApp", """"state":"working","setup":"connected","holds":"48,000 messages since 2014""""),
                     network("line", "LINE", """"state":"waiting_on_user","setup":"sign_in_again","needsSignIn":true,"canReconnectFromPhone":true,"why":"LINE signed this computer out.""""),

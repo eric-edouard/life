@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
+import com.ericedouard.life.answers.signInPINRef
 import com.ericedouard.life.ui.Pill
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -72,8 +73,15 @@ data class MessagingNetworkPage(val source: String, val label: String) : Setting
             }
             PlainRow("Sign-in", network.connection, isFlagged = network.isFlagged)
             network.note?.let { Said(it, isProblem = network.isFlagged) }
-            if ((network.isFlagged || network.integration?.isNotSetUp == true) && network.integration?.canReconnectFromPhone == true) {
-                Said("Signing in on this phone isn’t on Android yet.")
+            // His computer already signs in and waits for a PIN: its card shows it.
+            val pin = app.thread.page?.card("fix:signed-out/$source")?.takeIf { it.isAnswerable }?.card?.signInPINRef(source)
+            if (pin != null) {
+                Pill("Show sign-in PIN", primary = true, Modifier.inset.padding(vertical = 4.dp)) { app.openRef(pin) }
+            } else if (network.canSignInHere) {
+                if (signsInOnItsSite(source)) Said("$label signs in on its own site, which isn’t on Android yet: you finish on your computer.")
+                Pill(if (network.integration?.hasStopped == true) "Reconnect" else "Connect", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
+                    app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(source, label))))
+                }
             }
             view.macStep("network:$source")?.let { StepRow(app, view, it) }
             network.reach?.let {

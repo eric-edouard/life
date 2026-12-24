@@ -1,0 +1,73 @@
+package com.ericedouard.life.connector
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/** One chat, and how far he read it: a message of its own; null: that is not known, or not what is asked. */
+data class ReadTo(val chat: String, val message: String?)
+
+/** The read receipt one chat's network gets: only `readReceipt` makes one. */
+data class ReadReceipt(val chat: String, val message: String)
+
+/** Whether his read receipts go out (`signals`, his switch for the network), or whether a chat takes one now (`takes`). */
+@Serializable data class Receipts(val readReceipts: Boolean = false)
+
+/** The receipt of `chat` on the newest `message` from someone else; null unless his switch and the chat both say yes. */
+fun readReceipt(chat: String, message: String?, signals: Receipts?, takes: Receipts?): ReadReceipt? =
+    message?.takeIf { signals?.readReceipts == true && takes?.readReceipts == true }?.let { ReadReceipt(chat, it) }
+
+/** One change of these chats' marks, Life's own (`change_local_chat_state`): the network hears nothing of it. */
+suspend fun LifeAPI.changeChatMarks(chats: List<ReadTo>, field: String, value: JsonElement): String = changeLocalChatState {
+    put("chats", JsonArray(chats.map { (chat, message) ->
+        buildJsonObject {
+            put("chat", chat)
+            if (message != null) put("readInLifeThrough", message)
+        }
+    }))
+    put(field, value)
+}
+
+/** How drafts of these chats notify (`on`, `quiet`, `off`; null: the default), confirmed by Life's answer. */
+suspend fun LifeAPI.changeChatNotify(chats: List<ReadTo>, level: String?) = confirm(changeChatMarks(chats, "notify", JsonPrimitive(level)), level)
+
+/** The same for a person, in every chat with them. */
+suspend fun LifeAPI.changePersonNotify(person: String, level: String?) = confirm(
+    changeLocalChatState {
+        put("person", person)
+        put("notify", level)
+    },
+    level,
+)
+
+private suspend fun LifeAPI.changeLocalChatState(change: JsonObjectBuilder.() -> Unit): String =
+    call("change_local_chat_state", buildJsonObject(change), isChange = true)
+
+/** Life names every scope asked, with the level it keeps now. */
+private fun confirm(answer: String, level: String?) {
+    val kept = failingAsLifeError { LifeAPI.json.decodeFromString<WireMarks>(answer).marks }
+    if (kept.isEmpty()) throw LifeError.Failed("Your computer didn’t confirm it.")
+    if (kept.any { it.notify != level }) throw LifeError.Refused("Your computer kept the earlier choice.")
+}
+
+@Serializable private data class WireMarks(val marks: List<Scope> = emptyList()) {
+    @Serializable data class Scope(val notify: String? = null)
+}
+
+/** His read receipt (`act_in_chat`), which moves how far he read in Life with it. Life says no inside its answer too; one it skipped, or is
+ * not sure of, is his read in Life all the same. */
+suspend fun LifeAPI.sendReadReceipt(receipt: ReadReceipt) {
+    val answer = call(
+        "act_in_chat",
+        JsonObject(mapOf("act" to JsonPrimitive("read"), "chat" to JsonPrimitive(receipt.chat), "message" to JsonPrimitive(receipt.message))),
+        isChange = true,
+    )
+    failingAsLifeError { LifeAPI.json.decodeFromString<WireActAnswer>(answer) }.refused?.let { throw LifeError.Refused(it.removePrefix("Not done: ")) }
+}
+
+@Serializable private data class WireActAnswer(val refused: String? = null)

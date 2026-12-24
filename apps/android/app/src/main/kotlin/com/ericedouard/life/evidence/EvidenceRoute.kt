@@ -13,7 +13,7 @@ import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
-import com.ericedouard.life.ui.SelectableWords
+import com.ericedouard.life.ui.WrittenWords
 
 /** What a `life:` ref names, as Life's own words for it. A kind that gets a page of its own leaves here (`App.openRef`). */
 data class EvidencePage(val ref: String) : Page {
@@ -38,7 +38,7 @@ fun Evidence(app: App, ref: String) {
     }
     when {
         // Life repeats a ref it does not know: a link inside the ref is nobody's.
-        words != null -> SelectableWords(words, hasLinks = LinkAction.isPlain(ref))
+        words != null -> WrittenWords(words, hasLinks = LinkAction.isPlain(ref))
         problem == null -> QuietNote("Reading…")
     }
 }

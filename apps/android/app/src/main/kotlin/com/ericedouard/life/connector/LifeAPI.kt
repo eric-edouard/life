@@ -18,7 +18,7 @@ class LifeAPI(private val client: MCPClient, val pairingId: String) {
         arguments: JsonObject = JsonObject(emptyMap()),
         answerKey: String? = null,
         isChange: Boolean = answerKey != null,
-        silenceSeconds: Long = MCPClient.READ_TIMEOUT_SECONDS,
+        silenceSeconds: Long? = null,
         onProgress: ((String) -> Unit)? = null,
     ): String = client.call(pairingId, tool, arguments, answerKey, isChange, silenceSeconds, onProgress)
 

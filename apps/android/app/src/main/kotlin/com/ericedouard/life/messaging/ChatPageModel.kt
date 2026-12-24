@@ -2,25 +2,37 @@ package com.ericedouard.life.messaging
 
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import com.ericedouard.life.connector.ChatChanges
 import com.ericedouard.life.connector.ChatMessage
 import com.ericedouard.life.connector.ChatPageRead
+import com.ericedouard.life.connector.ChatRow
 import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.PageChat
+import com.ericedouard.life.connector.ReadReceipt
 import com.ericedouard.life.connector.ReadThrough
+import com.ericedouard.life.connector.ReadTo
 import com.ericedouard.life.connector.readChatPage
+import com.ericedouard.life.connector.readReceipt
+import com.ericedouard.life.connector.sourceOf
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.time.Instant
 
 /**
  * One open chat (the iPhone's `ChatPageStore`): every page read stays while it is open, so scrolling back meets no
  * hole; closed, only its newest page does, in memory, for the next time. A change reads the newest page whole and folds
- * it in, so an edit or a deletion there is never missed. It only reads: opening a chat marks nothing read. Used from the main thread.
+ * it in, so an edit or a deletion there is never missed. Used from the main thread.
  */
 class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget) {
     /** Oldest message first, and the cursor of what comes before it. */
@@ -58,10 +70,20 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget) {
     /** Per chat, how far the other side got in his messages. */
     private var reached by mutableStateOf<Map<String, ReadThrough>>(emptyMap())
     private val reading = Mutex()
+    /** His taps on this chat. */
+    val taps = Taps()
+    val marks: ChatRow.Marks? get() = chat?.let { taps.shown(target, it.marks) }
+    /** "Show hidden messages", until he leaves. */
+    var showsHidden by mutableStateOf(false)
+    /** The message `keepRead` last had read. */
+    private var readUpTo by mutableStateOf<String?>(null)
+    /** How many times the newest page was read, and at which of them a read of his could not be kept. */
+    private var reads by mutableIntStateOf(0)
+    private var notKeptAt by mutableIntStateOf(-1)
 
     private val held by derivedStateOf { pages.flatMap { it.messages }.sortedBy { it.at } }
-    /** What the page shows, oldest first: not what he hid in Life. */
-    val messages by derivedStateOf { held.filterNot { it.hidden } }
+    /** What the page shows, oldest first: what he hid in Life only when he asks for it. */
+    val messages by derivedStateOf { if (showsHidden) held else held.filterNot { it.hidden } }
     private val places by derivedStateOf { held.withIndex().associate { (index, message) -> message.id to index } }
     val hasEarlier: Boolean get() = pages.firstOrNull()?.earlier != null
     val hasLater: Boolean get() = later != null
@@ -71,7 +93,11 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget) {
     /** Opens at the newest, or `around` a message: what is held shows until it is read. */
     suspend fun open(around: String? = null) {
         opening++
-        if (!isOpen) mineAtOpen = null
+        if (!isOpen) {
+            mineAtOpen = null
+            // He may have marked it unread since.
+            readUpTo = null
+        }
         isOpen = true
         if (around != null && holds(around)) return
         wanted = around
@@ -96,6 +122,7 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget) {
             problem = null
             return true
         }
+        val saved = taps.saved()
         val (page, why) = read { readChatPage(target, around = around) } ?: return !isOpen
         problem = why
         if (page == null) return false
@@ -104,6 +131,8 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget) {
         if (around != null && page.messages.none { it.id == around && !it.hidden }) return readAgain()
         if (around == null) fold(page) else replace(page)
         chat = page.chat
+        reads++
+        taps.settle(saved)
         mineAtOpen = mineAtOpen ?: page.chat.merged?.mapNotNull { member -> member.mine?.let { member.ref to it } }?.toMap()
             ?: listOfNotNull(target.chat?.let { ref -> page.readThrough.mine?.let { ref to it } }).toMap()
         target.chat?.let { noteReach(it, page.readThrough) }
@@ -161,6 +190,7 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget) {
         isOpen = false
         wanted = null
         isEarlierMissing = false
+        showsHidden = false
         if (later != null) drop()
         if (pages.size > 1) {
             isStart = false
@@ -187,6 +217,67 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget) {
         val far = reached[message.chat]
         fun isBy(bound: String?) = bound?.let(places::get)?.let { place <= it } == true
         return if (isBy(far?.theirs)) "read" else if (isBy(far?.delivered)) "delivered" else message.delivery ?: "sent"
+    }
+
+    /** Its chats, newest first, each up to its own newest message: one held here, or the one a person's chat says it has. */
+    val readTo: List<ReadTo>
+        get() {
+            val chat = chat ?: return emptyList()
+            fun newest(ref: String) = held.lastOrNull { it.chat == ref && it.isOf(ref) }
+            return chat.merged?.sortedByDescending { it.last.at }?.map { member ->
+                ReadTo(member.ref, newest(member.ref)?.takeIf { it.at >= member.last.at }?.id ?: member.last.id)
+            } ?: chat.chats.mapNotNull { ref -> newest(ref)?.let { ReadTo(ref, it.id) } }
+        }
+
+    /** The receipts reading it sends: one per chat that allows one, by that chat's own switch. */
+    val receipts: List<ReadReceipt>
+        get() {
+            val chat = chat ?: return emptyList()
+            chat.merged?.let { members -> return members.mapNotNull { readReceipt(it.ref, it.lastIncoming?.id, it.signals, it.takes) } }
+            val ref = chat.ref ?: return emptyList()
+            return listOfNotNull(readReceipt(ref, held.lastOrNull { !it.fromMe && it.chat == ref && it.isOf(ref) }?.id, chat.signals, chat.takes))
+        }
+
+    /**
+     * Has the chat read as he sees its newest message (`isOnScreen`), for as long as this runs: while the page is in
+     * front. Each newest message once, and not twice within `READ_EVERY_MILLIS`; one that could not be kept (`read`
+     * false) waits for the chat to be read again.
+     */
+    suspend fun keepRead(
+        isOnScreen: (String) -> Boolean, pause: suspend (Long) -> Unit = { delay(it) }, read: suspend (List<ReadTo>, List<ReadReceipt>) -> Boolean,
+    ) {
+        while (true) {
+            val newest = snapshotFlow { newestSeen(isOnScreen) }.filterNotNull().first()
+            // Begun, it is seen to its end: he may leave at once.
+            withContext(NonCancellable) {
+                val was = readUpTo
+                readUpTo = newest
+                if (!read(readTo, receipts)) {
+                    if (readUpTo == newest) readUpTo = was
+                    notKeptAt = reads
+                }
+            }
+            pause(READ_EVERY_MILLIS)
+        }
+    }
+
+    /** Its newest message, on screen and not had read yet. Read since he opened it: what was held before may be old. */
+    private fun newestSeen(isOnScreen: (String) -> Boolean): String? {
+        if (!isOpen || mineAtOpen == null || isLookingFor || hasLater || notKeptAt == reads) return null
+        val drawn = messages.lastOrNull() ?: return null
+        return held.last().id.takeIf { it != readUpTo && isOnScreen(drawn.id) }
+    }
+
+    /** A call from the phone's own log shows in a chat and is not its message. */
+    private fun ChatMessage.isOf(chat: String) = id.startsWith("msg:${sourceOf(chat)}|")
+
+    /** Shown so at once; Life's next read decides. */
+    fun setHidden(message: String, isHidden: Boolean) {
+        pages = pages.map { page -> page.copy(messages = page.messages.map { if (it.id == message) it.copy(hidden = isHidden) else it }) }
+    }
+
+    fun setPersonNotify(level: String?) {
+        chat = chat?.run { copy(personNotify = personNotify?.copy(notify = level)) }
     }
 
     private fun noteReach(chat: String, now: ReadThrough) {
@@ -237,5 +328,6 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget) {
 
     private companion object {
         val READS_NOTHING = setOf("typing", "receipt", "networkReach")
+        const val READ_EVERY_MILLIS = 2_000L
     }
 }

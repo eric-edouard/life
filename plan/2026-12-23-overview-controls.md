@@ -1,4 +1,4 @@
-# Settings inside Life's window, on the panel of the thing they change [IMPLEMENTING]
+# Settings inside Life's window, on the panel of the thing they change [DONE]
 
 Created: 2026-12-23
 Updated: 2026-12-23
@@ -82,12 +82,10 @@ Nothing new is stored, nothing new leaves the computer, no new permission.
 
 - [x] Independent plan review: eight corrections, then three, all taken · C0
 - [x] Contract, host words, the verb and its refusals · C1
-- [ ] Mac panels, the centre opens, pictures · C2
+- [x] Mac panels, the centre opens, pictures · C2
 - [x] Windows page, same controls (seen in Chrome, not yet on Windows itself) · C3
-- [ ] Review, land, pictures to the owner · C4
+- [x] Review, land, pictures to the owner · C4
 
-## Where it stands (23 Dec 2026, before landing)
+## Where it ended (23 Dec 2026)
 
-- Done: all code, both reviews' fixes, main merged at `459bb0301e`. The 50 Mac pictures of `31b4ce0ff2` led to two fixes: a light switch knob in light mode, and the version row says Version. The final head's runs, review and pictures are named in PR #4995.
-- After landing: read the panels on the owner's Mac without toggling anything, show the owner the pictures, delete the branch `t3/overview-controls-pictures`.
-- Not tested on Windows itself: the page was only seen in Chrome.
+Landed as #4995 (`b9bb06dec1`), follow-ups as #5226. Read live on the owner's Mac without toggling anything. Not seen there as a window, and not tried on Windows itself.
