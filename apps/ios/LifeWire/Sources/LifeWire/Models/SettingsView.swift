@@ -422,6 +422,8 @@ public struct AIAccountsOverview: Decodable, Sendable, Equatable {
     public let askLife: AskLife
     public let agents: Agents
     public let backup: String?
+    /// The backup's own account, a row of `accounts`; nil when none is chosen, or from a computer that names it alone.
+    public let backupInstanceId: String?
     /// Each signed-in account's plan usage; nil before T3 is read.
     public let accounts: [AccountPlanUsage]?
 }
@@ -433,6 +435,8 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     public let aiOverview: AIAccountsOverview?
     public let automation: Automation?
     public let yesterday: YesterdayNotifications?
+    /// His areas and projects, which AI by project picks from; nil from a computer that sends no names.
+    public let agentScopes: [AgentScopeName]?
 
     public struct Section: Decodable, Hashable, Sendable, Identifiable {
         public let id: String
@@ -449,6 +453,12 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     /// Where an assistant (Claude, ChatGPT, any MCP client) adds Life: the connector's `/mcp` on its web address. Nil
     /// while only his computer reaches it, or outside Devices and pairing.
     public let connectorAddress: URL?
+    /// When the pairing code still waiting to be typed runs out; nil when there is none.
+    public let openPairingExpiresAt: Date?
+    /// The same of a code that too many wrong tries ended early.
+    public let lockedPairingExpiresAt: Date?
+    /// The same of the code last used, however long ago.
+    public let usedPairingExpiresAt: Date?
     public let profile: ProfileSummary?
     /// What never sleep is doing on his computer now (Your Mac's live line); nil outside that section.
     public let hostPower: HostPower?
@@ -480,7 +490,8 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
 
     private enum CodingKeys: String, CodingKey {
         case version, aiOverview, sections, settings, macSteps, macStepWords, pairedApps, connectorAddress, profile,
-            hostPower, hostUnlock, automation, yesterday, setupSteps
+            hostPower, hostUnlock, automation, yesterday, setupSteps, agentScopes, openPairingExpiresAt,
+            lockedPairingExpiresAt, usedPairingExpiresAt
     }
 
     public init(from decoder: any Decoder) throws {
@@ -489,12 +500,16 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         aiOverview = try c.decodeIfPresent(AIAccountsOverview.self, forKey: .aiOverview)
         automation = try c.decodeIfPresent(Automation.self, forKey: .automation)
         yesterday = try c.decodeIfPresent(YesterdayNotifications.self, forKey: .yesterday)
+        agentScopes = try c.decodeIfPresent([AgentScopeName].self, forKey: .agentScopes)
         sections = try c.decode([Section].self, forKey: .sections)
         macSteps = try c.decodeIfPresent([MacStep].self, forKey: .macSteps) ?? []
         setupSteps = try c.decodeIfPresent([ListedSetupStep].self, forKey: .setupSteps)
         macStepWords = try c.decodeIfPresent(MacStepWords.self, forKey: .macStepWords)
         pairedApps = try c.decodeIfPresent([PairedApp].self, forKey: .pairedApps) ?? []
         connectorAddress = try c.decodeIfPresent(String.self, forKey: .connectorAddress).flatMap(URL.init(string:))
+        openPairingExpiresAt = try c.decodeIfPresent(Date.self, forKey: .openPairingExpiresAt)
+        lockedPairingExpiresAt = try c.decodeIfPresent(Date.self, forKey: .lockedPairingExpiresAt)
+        usedPairingExpiresAt = try c.decodeIfPresent(Date.self, forKey: .usedPairingExpiresAt)
         profile = try c.decodeIfPresent(ProfileSummary.self, forKey: .profile)
         hostPower = try c.decodeIfPresent(HostPower.self, forKey: .hostPower)
         hostUnlock = try c.decodeIfPresent(HostUnlock.self, forKey: .hostUnlock)

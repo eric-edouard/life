@@ -89,6 +89,8 @@ export interface AIAccountsOverview {
   };
   at: string;
   backup?: string;
+  /** The backup's own account, a row of `accounts` when T3 reads its plan. */
+  backupInstanceId?: string;
   choicesAt?: string;
   memory: {
     engine: Engine;
@@ -470,7 +472,11 @@ export function readAIAccountsOverview(
     now,
     opts.quotaPath ?? MEMORY_QUOTA_STATE
   );
-  const backup = backupSummaryOf(catalog, now);
+  const summary = backupSummaryOf(catalog, now);
+  const backup =
+    catalog?.backup && summary !== undefined
+      ? { backup: summary, backupInstanceId: catalog.backup.instanceId }
+      : {};
   const accounts = accountPlanUsagesAt(catalog, now);
   const isAgentServiceOff =
     opts.service !== undefined
@@ -489,7 +495,7 @@ export function readAIAccountsOverview(
         source: "unset",
       },
       at: now.toISOString(),
-      ...(backup !== undefined ? { backup } : {}),
+      ...backup,
       ...(catalog?.at !== undefined ? { choicesAt: catalog.at } : {}),
       memory,
     };
@@ -502,7 +508,7 @@ export function readAIAccountsOverview(
     agents: agentsOverviewOf(service, catalog, now),
     askLife: askLifeOverviewOf(service, catalog, standing, desired, now, words),
     at: now.toISOString(),
-    ...(backup !== undefined ? { backup } : {}),
+    ...backup,
     ...(catalog?.at !== undefined ? { choicesAt: catalog.at } : {}),
     memory,
   };

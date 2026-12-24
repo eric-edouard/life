@@ -217,3 +217,12 @@ public struct ModelSpending: Decodable, Sendable, Equatable, ParsedRead {
     public var days: [Day]?
     public var month: Amount?
 }
+
+/// One of his areas or projects by name, `read_settings`' `agentScopes` (his phone alone).
+public struct AgentScopeName: Decodable, Sendable, Equatable, Identifiable {
+    /// As `agentService.scopes` keys it: `area:home`, `project:kitchen`.
+    public let id: String
+    public let name: String
+    /// The area a project is in, by its id here.
+    public var area: String?
+}

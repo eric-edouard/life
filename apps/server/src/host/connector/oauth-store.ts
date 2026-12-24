@@ -51,11 +51,15 @@ export const Stored = z.object({
       uses: z.number().optional(),
     })
   ),
+  // When the code last used would have run out, never the code: it tells the phone that showed it that it was used.
+  usedPairingExpires: z.number().optional(),
 });
 export type Stored = z.infer<typeof Stored>;
 
 /** How long a refresh token lives unused: each use makes a new one, so an app stays paired while it is used. */
 export const REFRESH_MS = 90 * DAY;
+/** How many wrong codes end the one waiting. */
+export const PAIRING_TRIES = 5;
 
 export const readOAuthState = (): Stored =>
   existsSync(SECRETS.oauth)
@@ -124,7 +128,8 @@ const isPairedIn = (s: Stored, client: string, now = clock().getTime()) =>
 
 /**
  * His paired apps: each client Life keeps or holds a live refresh token for, with its name, the agent it was paired as
- * (none for a plain app), and whether it has native-phone or existing Mac-link phone authorization.
+ * (none for a plain app), whether it has native-phone or existing Mac-link phone authorization, and when it last asked
+ * for its tokens (about hourly while in use; none for one that holds no live refresh token).
  */
 export function readPairedApps(now = clock().getTime()) {
   const s = readOAuthState();
@@ -135,14 +140,24 @@ export function readPairedApps(now = clock().getTime()) {
     ]),
   ].filter((id) => isPairedIn(s, id, now));
   return ids.map((client) => {
-    const agent = Object.values(s.refresh).find(
-      (r) => r.client === client && r.expires >= now && r.agent
-    )?.agent;
+    const live = Object.values(s.refresh).filter(
+      (r) => r.client === client && r.expires >= now
+    );
+    const agent = live.find((r) => r.agent)?.agent;
+    // A used token is cut to its grace minute, so only the unused ones date a use.
+    const last = Math.max(
+      ...live
+        .filter((r) => (r.uses ?? 0) === 0)
+        .map((r) => r.expires - REFRESH_MS)
+    );
     return {
       client,
       name: appNameOf(s, client),
       ...(agent ? { agent } : {}),
       isPhone: isPhoneClient(s, client),
+      ...(Number.isFinite(last)
+        ? { lastUsedAt: new Date(last).toISOString() }
+        : {}),
     };
   });
 }
@@ -171,6 +186,29 @@ export function readConnectedApps(now = clock().getTime()) {
           },
         ];
   });
+}
+
+/**
+ * What became of the pairing codes, each told by when it runs out, never by the code: the one waiting to be typed
+ * (`open`), the one `PAIRING_TRIES` wrong tries ended before its time (`locked`), and the one last used (`used`).
+ */
+export function readPairingCodeEnds(now = clock().getTime()): {
+  lockedPairingExpiresAt?: string;
+  openPairingExpiresAt?: string;
+  usedPairingExpiresAt?: string;
+} {
+  const { pairing: p, usedPairingExpires: used } = readOAuthState();
+  const end = p && p.expires >= now ? new Date(p.expires).toISOString() : "";
+  return {
+    ...(p && end !== ""
+      ? p.tries >= PAIRING_TRIES
+        ? { lockedPairingExpiresAt: end }
+        : { openPairingExpiresAt: end }
+      : {}),
+    ...(used === undefined
+      ? {}
+      : { usedPairingExpiresAt: new Date(used).toISOString() }),
+  };
 }
 
 export const isPairedClient = (client: string, now = clock().getTime()) =>

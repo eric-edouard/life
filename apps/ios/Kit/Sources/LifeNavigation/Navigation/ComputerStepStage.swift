@@ -67,8 +67,12 @@ public struct ComputerStepStage: Hashable, Sendable {
     public let lines: [FinishLine]
 
     /// Where `id` stands from what Life read (pure).
-    /// - Parameter isRepair: it worked before, and he came to fix it.
-    public init(_ id: String, view: SettingsView?, isRepair: Bool = false, isOutOfReach: Bool) {
+    /// - Parameters:
+    ///   - isRepair: it worked before, and he came to fix it.
+    ///   - didNotHold: he fixed it already, within a week (`SettingsRepairs`).
+    public init(
+        _ id: String, view: SettingsView?, isRepair: Bool = false, didNotHold: Bool = false, isOutOfReach: Bool
+    ) {
         let step = view?.macStep(id)
         let isNetwork = id.hasPrefix("network:")
         let isLocked = view?.hostUnlock?.isLocked == true
@@ -106,7 +110,7 @@ public struct ComputerStepStage: Hashable, Sendable {
                     : step.map(ComputerStepWords.gain) ?? ComputerStepWords.known[id]?.gain ?? ""
             case .unknown: "Life couldn’t read this from your computer."
             case .ask, .leftOff:
-                again?.lead ?? step.map(ComputerStepWords.gain) ?? ""
+                (didNotHold ? SettingsAlert.didNotHold : "") + (again?.lead ?? step.map(ComputerStepWords.gain) ?? "")
             }
         let isAsked = [.open, .locked].contains(state)
         lines =

@@ -77,12 +77,16 @@ struct ConnectorAddress: View {
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                     words
-                    if !expired { CopyButton(text: minted.code, label: "Copy pairing code") }
+                    if !expired {
+                        CopyButton(text: minted.code, label: "Copy pairing code", expiresAt: minted.expiresAt)
+                    }
                 }
             } else {
                 HStack(spacing: Metrics.Spacing.m) {
                     words
-                    if !expired { CopyButton(text: minted.code, label: "Copy pairing code") }
+                    if !expired {
+                        CopyButton(text: minted.code, label: "Copy pairing code", expiresAt: minted.expiresAt)
+                    }
                 }
             }
         }

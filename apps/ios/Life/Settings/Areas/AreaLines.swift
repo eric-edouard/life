@@ -25,38 +25,6 @@ struct AreaSettingLine: View {
     }
 }
 
-/// The foot of an area's More: whatever lives there that the page doesn't name, then Defaults.
-struct AreaMoreFoot: View {
-    let area: SettingsArea
-    /// The keys the page already draws.
-    let drawn: Set<String>
-    @Environment(ReadStore<SettingsView>.self) private var settings
-    @Environment(ReadStore<InstructionsView>.self) private var instructions
-    @Environment(OutsideThreadDoor.self) private var door
-
-    var body: some View {
-        if let view = settings.value {
-            let rest = view.settings.filter { isVisibleSetting($0, view: view) && !drawn.contains($0.id) }
-            SettingGroups(groups: SettingsMap.groups(of: area, in: rest))
-            ForEach(
-                (instructions.value?.defaults ?? []).filter {
-                    SettingsMap.home(of: $0.setting.key, in: $0.section) == .more(area)
-                }
-            ) { row in
-                LiveSettingRow(setting: row.setting, instruction: row.pick)
-            }
-            let changed = SettingsDefaultsPage.changed(in: area, of: view).count
-            SettingsRowButton(
-                title: "Defaults",
-                detail: changed == 0
-                    ? "Nothing changed" : changed == 1 ? "1 setting changed" : "\(changed) settings changed",
-                id: AID.settingsDefaults
-            ) { door.openSettings(.defaults(area)) }
-            .padding(.top, Metrics.Spacing.l)
-        }
-    }
-}
-
 /// An area's one choice, at the top of its page: shown at once as he picks it, put back with Life's reason if it isn't
 /// kept.
 struct AreaChoice: View {

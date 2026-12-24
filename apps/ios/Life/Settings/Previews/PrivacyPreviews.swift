@@ -25,7 +25,9 @@
         var settings: SettingsView? {
             switch self {
             case .unknown: nil
-            case .empty: Self.decoded(#"{"sections":[],"settings":[\#(Self.sources([]))]}"#)
+            case .empty:
+                Self.decoded(
+                    #"{"sections":[],"settings":[\#(Self.sources([]))],"profile":{"goals":[],"languages":[]}}"#)
             case .normal: Self.decoded(Self.full(isLong: false))
             case .long: Self.decoded(Self.full(isLong: true, on: 11))
             case .one: Self.decoded(Self.full(isLong: false, on: 1))
@@ -65,7 +67,9 @@
         }
 
         private static func row(_ key: String, _ value: String, _ more: String = "") -> String {
-            #"{"key":"\#(key)","label":"\#(key)","section":"x","value":\#(value),"default":null,"isChanged":false,"rules":[],"control":{"kind":"switch"}\#(more)}"#
+            let control = more.contains("control") ? "" : #","control":{"kind":"switch"}"#
+            return
+                #"{"key":"\#(key)","label":"\#(key)","section":"x","value":\#(value),"default":null,"isChanged":false\#(control)\#(more)}"#
         }
 
         private static func full(isLong: Bool, on: Int = 7, hasEveryRecipient: Bool = false) -> String {
@@ -78,7 +82,13 @@
                 row("reporting.setup", isLong ? "true" : "false"),
                 row("voice.transcriber", isLong || hasEveryRecipient ? #""mai""# : "null"),
                 row("voice.heyLifeTranscriber", #""local""#), row("phone.siri", "true"),
-                row("personal.aboutMe", "false"), row("personal.personas", "true"),
+                row("personal.aboutMe", isLong ? "true" : "false"), row("personal.personas", "true"),
+                row("personal.relationships", isLong ? "true" : "false"),
+                row("personal.histories", #"{"from":"2026-01"}"#, #","control":{"kind":"page"}"#),
+                row("memoryLanguage", #""English""#, #","control":{"kind":"text"}"#),
+                row(
+                    "backfillFrom", isLong ? "null" : #""2026-09-22""#,
+                    #","rules":["confirm"],"control":{"kind":"date"}"#),
                 row(
                     "engine", #""openrouter""#,
                     #","choices":[{"value":"openrouter","label":"OpenRouter"},{"value":"claude","label":"Claude"},{"value":"codex","label":"ChatGPT"}]"#
@@ -92,12 +102,16 @@
                 isLong ? "Architect, two children, cooks on Sundays and keeps bees behind the old mill" : "Architect"
             let apps = (0..<(isLong ? 6 : 2)).map { index in
                 let name = index < 2 ? "Life for iPhone" : "Travel planner \(index)"
-                return #"{"client":"c\#(index)","name":"\#(name)","isPhone":\#(index < 2)}"#
+                return
+                    #"{"client":"c\#(index)","name":"\#(name)","isPhone":\#(index < 2),"lastUsedAt":"2026-11-14T09:00:00Z"}"#
             }
+            let goals = (1...(isLong ? 7 : 2)).map {
+                #"{"number":\#($0),"text":"\#($0 == 2 ? "Run 10 km" : "Finish the kitchen by March")","projects":[]}"#
+            }.joined(separator: ",")
             return """
                 {"sections":[],"settings":[\(settings.joined(separator: ","))],
                  "pairedApps":[\(apps.joined(separator: ","))],
-                 "profile":{"called":"Robin","about":"\(about)","goals":[],"languages":["English","Welsh"]},
+                 "profile":{"called":"Robin","about":"\(about)","goals":[\(goals)],"languages":["en","cy"]},
                  "aiOverview":{"at":"2026-12-21T22:30:00Z","memory":{"provider":"OpenRouter","engine":"openrouter"},
                   "askLife":{"effective":"Claude · One","configured":"","source":"custom","instanceId":"a"},
                   "agents":{"effective":"Claude · One","configured":"","instanceId":"a"},

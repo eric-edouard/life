@@ -50,8 +50,10 @@ struct SettingsPageView: View {
         case .ai(.models): AIModelsPage()
         case .more(.pendant): PendantMorePage()
         case .more(.phone): PhoneMorePage()
+        case .more(.aiUsage): AIMorePage()
+        case .more(.computer): ConnectionAndSetupPage()
         case .more(let area): SettingsMorePage(area: area)
-        case .defaults(let area): SettingsDefaultsPage(area: area)
+        case .defaults(let area): ChangedByYouPage(area: area)
         case .all: AllSettingsPage()
         case .developer: DeveloperPage()
         case .section(let id): SettingsSectionPage(id: id)
@@ -65,12 +67,13 @@ struct SettingsPageView: View {
         case .ownerVoiceRecording: HeyLifePage(begins: .voice)
         case .ownerVoicePractice: HeyLifePage(begins: .practice)
         case .voiceRecognition: VoiceRecognitionPage()
+        case .lightGuide: LightGuidePage()
         case .speechToText: SpeechToTextPage()
         case .textAndSpacing: TextSizePage()
         case .profile(let part): ProfilePage(part: part)
         case .privacy(let part): PrivacyPartView(part: part)
         case .agent(let id): AgentPage(id: id)
-        case .reconnectNetwork(let source, let label): NetworkReconnectPage(source: source, label: label)
+        case .reconnectNetwork(let source, let label): NetworkSignIn(source: source, label: label)
         case .chatFilter(let id): ChatFilterPage(id: id)
         case .computerSleep: ComputerSleepPage()
         case .connectionAndSetup: ConnectionAndSetupPage()
@@ -94,7 +97,9 @@ extension SettingsPath {
         case .more(let area): area.ask
         case .ai: .aiUsage
         case .value(SettingsMap.notificationWording): .interruptions
-        case .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice, .voiceRecognition, .speechToText: .pendant
+        case .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice, .voiceRecognition, .lightGuide,
+            .speechToText:
+            .pendant
         case .phone, .textAndSpacing: .phone
         case .privacy, .profile, .vault: .privacy
         case .computerSleep, .computerSetup, .connectionAndSetup, .updates, .developer: .computer

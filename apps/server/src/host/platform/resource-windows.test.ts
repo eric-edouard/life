@@ -72,8 +72,10 @@ test("the system's fields are what Windows says, and null where it says nothing"
   memory.setBigUint64(16, 2_000_000_000n, true);
   const system = {
     diskFreeGb: 50,
+    diskTotalGb: 200,
     load: null,
     memFree: 25,
+    memPressure: null,
     swapMb: null,
     thermal: null,
   };
@@ -81,6 +83,7 @@ test("the system's fields are what Windows says, and null where it says nothing"
   expect(
     windowsSystemOf({
       diskFreeBytes: 50e9,
+      diskTotalBytes: 200e9,
       memory,
       power: new Uint8Array([0, 1, 80]),
     })
@@ -89,16 +92,23 @@ test("the system's fields are what Windows says, and null where it says nothing"
   expect(
     windowsSystemOf({
       diskFreeBytes: 50e9,
+      diskTotalBytes: 200e9,
       memory,
       power: new Uint8Array([1, 128, 255]),
     })
   ).toEqual({ ...system, battery: null, power: "ac" });
   expect(
-    windowsSystemOf({ diskFreeBytes: null, memory: null, power: null })
+    windowsSystemOf({
+      diskFreeBytes: null,
+      diskTotalBytes: null,
+      memory: null,
+      power: null,
+    })
   ).toEqual({
     ...system,
     battery: null,
     diskFreeGb: null,
+    diskTotalGb: null,
     memFree: null,
     power: null,
   });
@@ -125,6 +135,7 @@ test.skipIf(!WINDOWS)(
       expect(started?.privateKb).toBeGreaterThan(1000);
       expect(system.memFree).toBeGreaterThan(0);
       expect(system.diskFreeGb).toBeGreaterThan(0);
+      expect(system.diskTotalGb).toBeGreaterThan(system.diskFreeGb ?? 0);
     } finally {
       child.kill();
       await child.exited;

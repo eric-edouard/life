@@ -9,10 +9,10 @@ import org.junit.Test
 class PendantPictures : Pictures() {
     @Test fun pendant() = at("settings-pendant", "Settings, Pendant", "The light with its picture, then speech to text and Hey Life.", "pendant", Light, Dark, LargeText, Wide) { see("Light brightness") }
 
-    @Test fun pendantMore() = at("settings-pendant-more", "Settings, Pendant, More", "Voice, alerts, names, custom words and sync.", "pendant", life = ::withVoice) {
+    @Test fun pendantMore() = at("settings-pendant-more", "Settings, Voice and alerts", "Voice, alerts, names, custom words and sync.", "pendant", life = ::withVoice) {
         see("Light brightness")
-        scrollTo("More")
-        tap("More")
+        scrollTo("Voice and alerts")
+        tap("Voice and alerts")
         see("Not confirmed")
     }
 
@@ -25,8 +25,8 @@ class PendantPictures : Pictures() {
 
     @Test fun voice() = at("settings-voice", "Settings, Voice recognition", "Not confirmed yet, and two clips to say yes or no to.", "pendant", Light, Dark, LargeText, life = ::withVoice) {
         see("Light brightness")
-        scrollTo("More")
-        tap("More")
+        scrollTo("Voice and alerts")
+        tap("Voice and alerts")
         tap("Voice recognition")
         scrollTo("call me back")
     }

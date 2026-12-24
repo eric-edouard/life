@@ -258,6 +258,16 @@ private func setup(
     #expect(try isSolved("pendantFull", nil, hasRoom: true) && !isSolved("pendantFull", nil))
 }
 
+@Test func whatHeTurnedOffIsNotSaidToWork() throws {
+    func standing(_ state: String) throws -> SolvedNow.Standing? {
+        SolvedNow(
+            isOffline: false, isOutOfReach: false, view: try view(["backup": state]), integrations: nil, setup: nil,
+            hasPendantRoom: false
+        ).standing("backup")
+    }
+    #expect(try standing("done") == .working && standing("skipped") == .off && standing("broken") == nil)
+}
+
 @Test func theInterviewIsAskedWhereHeIsSent() {
     var record = Onboarding()
     #expect(!record.asksInterview(isThreadEmpty: true, isAskedFor: true))
@@ -421,6 +431,9 @@ private func everySetupStep() throws -> [(id: String, isSkippable: Bool)] {
         let again = ComputerStepStage(id, view: try view([id: "needed"]), isRepair: true, isOutOfReach: false)
         let first = ComputerStepStage(id, view: try view([id: "needed"]), isOutOfReach: false)
         #expect(again.lead != first.lead && again.title.isEmpty == false, "\(id) reads as a first setup")
+        let back = ComputerStepStage(
+            id, view: try view([id: "needed"]), isRepair: true, didNotHold: true, isOutOfReach: false)
+        #expect(back.lead == "The last fix didn’t hold. " + again.lead)
         let away = ComputerStepStage(id, view: try view([id: "needed"]), isOutOfReach: true)
         #expect(away.state == .noAnswer && away.button(isOpening: false) == "Try again")
     }

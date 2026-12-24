@@ -1,8 +1,11 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import type { SourceName } from "../../core/source-name";
 import { SOURCE_NAMES } from "../../core/source-name";
 import ROWS from "../../wire/settings/setting-rows.json";
+import { DAYS } from "./gather";
 import { REGISTERED_SOURCES, registryProblemsOf } from "./source-registry";
 
 const named = (...names: SourceName[]) => names.map((name) => ({ name }));
@@ -50,4 +53,19 @@ test("capture-registry-rejects-unregistered-or-duplicate: the live registry and 
   const hidden =
     ROWS.find((r) => r.key === "memory.hiddenSources")?.choices ?? [];
   expect(hidden).toEqual(choices);
+});
+
+test("without a start he picked, History's words say the days each night reads", () => {
+  expect(ROWS.find((r) => r.key === "backfillFrom")?.info.default).toContain(
+    `The last ${DAYS} days`
+  );
+  expect(
+    readFileSync(
+      join(
+        import.meta.dir,
+        "../../../../ios/Kit/Sources/LifeNavigation/Navigation/HistoryReach.swift"
+      ),
+      "utf8"
+    )
+  ).toContain(`usualDays = ${DAYS}\n`);
 });

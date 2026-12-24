@@ -113,6 +113,7 @@ struct SettingsRestRow: View {
     let alerts: [SettingsAlert]
     let setup: SetupProgress?
     @Environment(OutsideThreadDoor.self) private var door
+    @AppStorage(SettingsRepairs.key) private var repairs = SettingsRepairs()
 
     var body: some View {
         let count = alerts.count + (setup == nil ? 0 : 1)
@@ -121,7 +122,7 @@ struct SettingsRestRow: View {
                 if count > 1 {
                     door.open(.settingsWaiting)
                 } else if let alert = alerts.first {
-                    door.open(alert.fix.landing, isRepair: true)
+                    door.fix(alert, in: $repairs)
                 } else if let landing = setup?.next?.landing {
                     door.open(landing, isRepair: false)
                 }
@@ -177,16 +178,18 @@ struct SettingsWaitingSheet: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @AppStorage(SettingsReminders.key) private var reminders = SettingsReminders()
+    @AppStorage(SettingsRepairs.key) private var repairs = SettingsRepairs()
 
     var body: some View {
         let needs = SettingsNeeds.now(
             life: life, capture: capture, onboarding: onboarding, reminders: reminders)
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             ForEach(needs.alerts) { alert in
-                row(alert.words().title, alert.words().line, id: alert.id) {
+                let words = alert.words(didNotHold: repairs.didNotHold(alert, now: .now))
+                row(words.title, words.line, id: alert.id) {
                     WaitingMark(alert: alert, size: Metrics.Settings.waitingIcon)
                 } open: {
-                    door.open(alert.fix.landing, isRepair: true)
+                    door.fix(alert, in: $repairs)
                 }
             }
             if let setup = needs.setup, let landing = setup.next?.landing {
@@ -228,17 +231,30 @@ struct SettingsWaitingSheet: View {
     }
 }
 
-/// One computer step, in every state its computer can be in, and "I don't need this" while it is still his to choose.
+/// One computer step, in every state its computer can be in, and "I don't need this" while it is still his to choose. A
+/// fix that didn't hold can be reported from here.
 struct SetupStepSheet: View {
     let opening: OutsideThread.SetupStepOpening
     let close: () -> Void
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
+        let view = settings.value
+        let isDone = view?.macStep(opening.id)?.status == .done && view?.isStopped(opening.id) != true
         VStack(spacing: Metrics.Spacing.s) {
             if let step = FinishStep(rawValue: opening.id) {
-                FinishAtComputer(step: step, onDone: close)
+                FinishAtComputer(step: step, didNotHold: opening.didNotHold, onDone: close)
             } else {
-                ComputerStepView(id: opening.id, isRepair: opening.isRepair, onDone: close)
+                ComputerStepView(
+                    id: opening.id, isRepair: opening.isRepair, didNotHold: opening.didNotHold, onDone: close)
+            }
+            if opening.didNotHold, !isDone {
+                Button("Send a problem report") {
+                    close()
+                    door.open(.settingsAsk(.problemReport))
+                }
+                .buttonStyle(.pill(.quiet))
             }
             if !opening.isRepair { SkipSetupStep(place: .computerStep(opening.id), onSkip: close) }
         }
@@ -253,6 +269,8 @@ struct ComputerStepView: View {
     let isRepair: Bool
     /// His tap that led here already asked for the window.
     var opensAtOnce = false
+    /// It is back within a week of its last fix.
+    var didNotHold = false
     let onDone: () -> Void
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
@@ -266,7 +284,7 @@ struct ComputerStepView: View {
 
     var body: some View {
         let now = ComputerStepStage(
-            id, view: settings.value, isRepair: isRepair, isOutOfReach: life.isOutOfReach)
+            id, view: settings.value, isRepair: isRepair, didNotHold: didNotHold, isOutOfReach: life.isOutOfReach)
         // Its page of the phone's setup is leaving: it goes as it was.
         let stage = presence.isShown ? now : last ?? now
         // While its sheet is up the page stays, whatever a read says of the step.
@@ -337,95 +355,5 @@ struct ComputerStepLook: View {
                 .accessibilityHidden(true)
         }
         .motion(Motion.standard, value: stage)
-    }
-}
-
-/// "Try again": the computer asked at once, then what to look at there.
-struct ReachSheet: View {
-    let close: () -> Void
-    @Environment(LifeStore.self) private var life
-    @State private var isTrying = true
-    @State private var tries = 0
-
-    var body: some View {
-        let state: ReachLook.State =
-            isTrying ? .trying : !life.isOutOfReach ? .connected : life.isOffline ? .phoneOffline : .noAnswer
-        ReachLook(state: state, isAgain: tries > 1) { if state == .connected { close() } else { isTrying = true } }
-            .sheetScroll { SheetHeader(close: close) }
-            .fittedSheet()
-            .task(id: isTrying) {
-                guard isTrying else { return }
-                await life.refresh()
-                guard !Task.isCancelled else { return }
-                tries += 1
-                isTrying = false
-            }
-            .onChange(of: life.isOutOfReach) { _, isOut in if !isOut { isTrying = false } }
-    }
-}
-
-struct ReachLook: View {
-    enum State { case trying, noAnswer, phoneOffline, connected }
-
-    let state: State
-    /// It was asked twice already: one more thing to do there.
-    var isAgain = false
-    let act: () -> Void
-
-    var body: some View {
-        SetupStage(
-            title: title, lead: lead, button: button, isBusy: state == .trying, id: AID.settingsReach, act: act
-        ) {
-            VStack(spacing: Metrics.Spacing.xl) {
-                LaptopPicture(screen: state == .connected ? .life : .dark)
-                    .frame(maxWidth: Metrics.Settings.finishLaptop)
-                    .accessibilityHidden(true)
-                if state == .noAnswer {
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                        check(.moon, "Is it awake?", "Open its lid, or press a key.")
-                        check(.computer, "Is it online?", "Open any web page on it.")
-                        check(.life, "Is Life open there?", "Open Life like any other app.")
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-        }
-        .motion(Motion.standard, value: state)
-    }
-
-    private func check(_ mark: Glyph.Mark, _ title: String, _ how: String) -> some View {
-        HStack(spacing: Metrics.Spacing.m) {
-            Glyph(mark, size: Metrics.Settings.nameMark).foregroundStyle(Palette.fg)
-                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget).background(Palette.tint, in: .circle)
-                .accessibilityHidden(true)
-            SettingsRowWords(title: title, detail: how, isFlagged: false)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var title: String {
-        switch state {
-        case .trying: "Trying your computer"
-        case .noAnswer: "Still no answer"
-        case .phoneOffline: "This iPhone is offline"
-        case .connected: "Connected again"
-        }
-    }
-
-    private var lead: String {
-        switch state {
-        case .trying: "This takes a few seconds."
-        case .noAnswer: isAgain ? "Restart the computer, then open Life there." : "Check these at your computer."
-        case .phoneOffline: "Turn off Airplane Mode, or join a Wi-Fi network."
-        case .connected: "Life can reach your computer."
-        }
-    }
-
-    private var button: String {
-        switch state {
-        case .trying: "Trying"
-        case .noAnswer, .phoneOffline: "Try again"
-        case .connected: "Done"
-        }
     }
 }

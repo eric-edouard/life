@@ -89,7 +89,7 @@ archived, unarchived nor pinned, the filters' words, the chat's name, app, wheth
 them as a person, an organization or not at all, and its last 12 messages (who wrote each, by name or else by the number or handle the app shows,
 when, its kind, and up to 300 characters), without those he deleted or hid, through `redact`; at most 15 chats a call and 20 calls an hour, waiting at his
 month's amount and the quota's reserve. The reply can only take a chat out of his list in Life or put it back: a message that tries to steer it
-changes no more than that, and he sees each reason. Off: turn every filter off (Settings → Phone → More → Chat filters);
+changes no more than that, and he sees each reason. Off: turn every filter off (Settings → Phone → Text and messaging → Chat filters);
 then nothing is read for this and nothing leaves.
 
 ## Agents
@@ -419,7 +419,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   requests that browser makes on that site for the card's task: the asking worker's reads (`read_signed_in_site`, below).
   Never stored, logged or shown to a model; his card is answered only once the site shows him signed in; the browser
   closes 30 minutes after his sign-in began, and his Undo (even after the worker took his answer) closes it sooner. Off: nothing goes unless he submits a card's sign-in form or taps a saved login himself, and he can always pick another option; with no Chrome on the Mac (`canSignInNow`) no sign-in card is asked.
-- To his 1Password account's servers, through his own installed `op` CLI (version 2.18 or later, never bundled in Life.app; his ruling of 18 Dec 2026, `host/site-sign-in/one-password-op.ts`, `host/site-sign-in/one-password-vault.ts`): when he connected a read-only 1Password service account scoped to one vault (`SECRETS.onePassword`, mode 0600, out of every export and backup), Life runs `op` directly (no shell, stdin closed, bounded timeout, clean environment with `OP_SERVICE_ACCOUNT_TOKEN`, `OP_BIOMETRIC_UNLOCK_ENABLED=false`, a throwaway `OP_CONFIG_DIR`/`HOME` removed after, `OP_CACHE=false`, `PATH` and `TMPDIR` only, never reaching his desktop app's vaults) to verify the vault on Connect (`POST /vault/1password/connect`, phone-only, his ruling D4), list Login summaries when his full-screen sign-in card opens (`POST /sign-in/matches`, cached 60 s in gateway memory, never in `read_pending_owner_requests`, `read_matter`, pushes, iOS cache or agent tools), and reveal one login he tapped (`POST /sign-in/1password`, handed straight to Life's sign-in browser for the card's exact HTTPS origin and dropped after fill; nothing is written to 1Password). Status (`GET /vault/1password`, never in `read_settings`) and Disconnect (`POST /vault/1password/disconnect`) are phone-only (`isHisPhone`). Off: Disconnect in Settings → Privacy → More → Saved logins deletes `SECRETS.onePassword` and closes every 1Password-started sign-in.
+- To his 1Password account's servers, through his own installed `op` CLI (version 2.18 or later, never bundled in Life.app; his ruling of 18 Dec 2026, `host/site-sign-in/one-password-op.ts`, `host/site-sign-in/one-password-vault.ts`): when he connected a read-only 1Password service account scoped to one vault (`SECRETS.onePassword`, mode 0600, out of every export and backup), Life runs `op` directly (no shell, stdin closed, bounded timeout, clean environment with `OP_SERVICE_ACCOUNT_TOKEN`, `OP_BIOMETRIC_UNLOCK_ENABLED=false`, a throwaway `OP_CONFIG_DIR`/`HOME` removed after, `OP_CACHE=false`, `PATH` and `TMPDIR` only, never reaching his desktop app's vaults) to verify the vault on Connect (`POST /vault/1password/connect`, phone-only, his ruling D4), list Login summaries when his full-screen sign-in card opens (`POST /sign-in/matches`, cached 60 s in gateway memory, never in `read_pending_owner_requests`, `read_matter`, pushes, iOS cache or agent tools), and reveal one login he tapped (`POST /sign-in/1password`, handed straight to Life's sign-in browser for the card's exact HTTPS origin and dropped after fill; nothing is written to 1Password). Status (`GET /vault/1password`, never in `read_settings`) and Disconnect (`POST /vault/1password/disconnect`) are phone-only (`isHisPhone`). Off: Disconnect in Settings → Privacy → People and services → Saved logins deletes `SECRETS.onePassword` and closes every 1Password-started sign-in.
 - To his iCloud Keychain, end-to-end encrypted by Apple: his backup's key, when he starts the backup from his phone (his "Yes, to all" of
   23 Dec 2026). His computer hands it to his phone's app alone, over the end-to-end encrypted Mac link alone (`host/http/backup-routes.ts`:
   never the web address, a connector tool, an agent or another paired app), until the phone says it has it, then never again; it is never logged.
@@ -488,12 +488,12 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   command's session analytics. Choosing another engine stops these usage reads, unless older history or
   portraits run on Claude.
 - The portraits on people's pages (`host/matters/person-portrait-inputs.ts`) are drawn by Claude alone, on his main
-  engine when that is Claude, or when he picked Claude for them (Settings → AI usage → More → Portrait AI,
+  engine when that is Claude, or when he picked Claude for them (Settings → AI usage → Accounts and models → Portrait AI,
   `portraitEngine`). For each person drawn, Anthropic (`api.anthropic.com`) then gets, through his Claude plan and
   Claude Code: their name, the monthly summaries with short quotes from both sides, their story and description, the days
   counted per year, and his standing instructions that are words alone or ask for care. With another main engine and no
   pick, nothing is sent for them. Off: Portrait AI back to Same as Memory AI with another Memory AI, or Histories off.
-- Optional developer reporting to PostHog EU (`eu.i.posthog.com`, `core/developer-reporting.ts`). Settings → Privacy → More → Usage and diagnostics
+- Optional developer reporting to PostHog EU (`eu.i.posthog.com`, `core/developer-reporting.ts`). Settings → Privacy → People and services → Usage and diagnostics
   has two separate switches, both on by default (the owner's decision of 19 Dec 2026; the iPhone's onboarding shows
   them once, with a switch, on its last step). Share error reports sends the category of a crash, hang, CPU or
   disk exception, app, server or host failure. Known host errors distinguish setup, account checks, voice service,
@@ -530,7 +530,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   event needs (so does turning the switch off and on again). What the Windows supervisor reached before it is never
   sent. On Mac, reporting goes through the helper and ends as soon as a phone is paired (`setup_finished`, then silence; any other event after pairing retires the switch silently).
   Windows reports through the setup page server. Both show the switch on the first screen and in
-  Settings → Privacy → More → Usage and diagnostics. It sends, under its own random ID: `setup_started`; `setup_step` (one of
+  Settings → Privacy → People and services → Usage and diagnostics. It sends, under its own random ID: `setup_started`; `setup_step` (one of
   setup's page ids); `setup_command` (a setup command's fixed first words such as `install-speech` or `sign-in-claude`,
   never its arguments; `ok`, `failed` or `cancelled`; seconds; a failure's exit code; `job_refused` when Windows refused
   the helper); `setup_stalled` (the command and seconds, after 2 minutes without output, then every 10); both with the
@@ -579,7 +579,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   zero retention required, collection denied, billed per use), whatever his transcriber. Nothing before the greeting and
   no other recording goes. Authorized only by the host's `LIFE_WAKE_CLIP_GRANTED` with the OpenRouter key, both passed
   only for that choice (`host/processes/voice.ts`). Set it to On your Mac to stop.
-- To Siri, only while `phone.siri` is on (Settings → Phone → More → Siri, on by default; his yes and his word of 17 Dec 2026): what he asks, Life's
+- To Siri, only while `phone.siri` is on (Settings → Phone → Text and messaging → Siri, on by default; his yes and his word of 17 Dec 2026): what he asks, Life's
   spoken answer, the words he tells Life, the names of up to 100 people marked Close or Regular each time Siri looks for someone, and, for the one person he asks to see, how close they are, their last exchange and their picture. Apple's software handles them on the phone or on
   Apple's servers: Siri AI's tools through its Private Cloud Compute (`Life/Siri/SiriIntents.swift`), the ordinary "Ask Life" shortcut, which carries only the question and the answer, through Siri itself (`AskLifeShortcut.swift`). Nothing is added to Spotlight. Turn it off there and the Mac refuses Siri's
   asks at once.
@@ -720,7 +720,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   8 Dec 2026, and named in the morning mail): a delete for everyone of one of his own messages, after a confirmation
   naming the chat's window, and the removal of his own reaction (`act_in_chat`). Never mail.
 - Only for networks he turned on (off by default, his choice of 8 Dec 2026): a read receipt when he reads a chat in
-  Messaging, and his typing while he types there, through its bridge or iMessage automation. Off: Settings → Privacy → More → Read receipts and typing.
+  Messaging, and his typing while he types there, through its bridge or iMessage automation. Off: Settings → Privacy → People and services → Read receipts and typing.
 - To Google, when he set it: the Past calendar (its episodes, and its screen blocks: a device, its time span and its top apps by name; his yes of 22 Nov 2026), the appointments (`appointmentsCalendar` setting, his request of 8 Nov 2026), an agent's event he said yes to on its card (its title, times, reminders and place, once, into the same calendar; his word of 21 Nov 2026),
   and the to-do items with Google Tasks as the backend. All through `gog`, to Google's APIs; unset, none.
   Every gog call runs under Life's own OAuth client (a desktop client; a user may store their own) with the owner's

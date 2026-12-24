@@ -2,6 +2,7 @@ import Glance
 import LifeCache
 import LifeActions
 import LifeMessaging
+import LifeNavigation
 import LifeReadState
 import LifeThreadState
 import LifeTransport
@@ -61,6 +62,8 @@ final class LifeStore {
     /// His settings (`read_settings`): the Settings screen and Ask Life's settings block draw only from it. Kept, so the
     /// screen's first frame shows the last read.
     let settingsStore: ReadStore<SettingsView>
+    /// His computer's load, while its page is in front.
+    let computerLoadStore: ReadStore<ComputerLoad>
     var settings: ReadState<SettingsView> {
         get { settingsStore[""] }
         set { settingsStore.replace(newValue) }
@@ -195,6 +198,7 @@ final class LifeStore {
         peopleStore = ReadStore(generation: parties.generation)
         integrationsStore = ReadStore(generation: parties.generation)
         settingsStore = ReadStore(generation: parties.generation)
+        computerLoadStore = ReadStore(generation: parties.generation)
         instructionsStore = ReadStore(generation: parties.generation)
         agentsStore = ReadStore(generation: parties.generation)
         agentWorkStore = ReadStore(generation: parties.generation)
@@ -570,6 +574,10 @@ final class LifeStore {
         await read(integrationsStore) { [api] _ in try await api.readIntegrations() }
     }
 
+    func refreshComputerLoad() async {
+        await read(computerLoadStore) { [api] _ in try await api.readComputerLoad() }
+    }
+
     private static let settingsKey = "read_settings"
 
     func refreshSettings() async { _ = await rereadSettings() }
@@ -779,6 +787,7 @@ final class LifeStore {
     /// Another Life, or none: nothing of the last one stays (its reads and their copies, files, cards, answers and their
     /// keys), and every read or action of it still under way applies nothing (`PairingGeneration`).
     private func startOver() {
+        SettingsRepairs.startOver(in: .standard)
         hostUpdates.reset()
         homeGlance.clear()
         cache.clear()
@@ -795,6 +804,7 @@ final class LifeStore {
         peopleStore.startOver()
         integrationsStore.startOver()
         settingsStore.startOver()
+        computerLoadStore.startOver()
         instructionsStore.startOver()
         agentsStore.startOver()
         agentWorkStore.startOver()

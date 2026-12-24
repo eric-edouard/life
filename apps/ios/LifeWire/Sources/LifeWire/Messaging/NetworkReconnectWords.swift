@@ -16,11 +16,12 @@ public enum NetworkReconnectWords {
     public static func instructions(for step: BridgeSignInStep, of network: String) -> String? {
         switch (network, step.display?.type) {
         case ("whatsapp", .code):
-            "Copy this code, then open WhatsApp → Settings → Linked Devices → Link a Device → Link with phone number instead."
+            "Settings, Linked Devices, Link a Device, then “Link with phone number instead”."
+        case ("line", .code): "Open LINE on your phone and enter this code there."
         case ("whatsapp", .qrCode):
-            "Scan this code from WhatsApp on another device (Settings → Linked Devices → Link a Device)."
+            "Scan this code from WhatsApp on another device (Settings, Linked Devices, Link a Device)."
         case ("telegram", .qrCode):
-            "Scan this code from Telegram on another device (Settings → Devices → Link Desktop Device)."
+            "Scan this code from Telegram on another device (Settings, Devices, Link Desktop Device)."
         default: step.instructions
         }
     }

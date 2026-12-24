@@ -37,6 +37,7 @@ import {
   loadTruth,
   projectHeaderOf,
   projectPeopleAndChatsOf,
+  readAgentScopeNames,
   readDirectoryChangesSince,
 } from "./read-truth";
 
@@ -447,6 +448,40 @@ test("what of his directory changed since a night: each person, organization and
     expect(readDirectoryChangesSince("2026-11-20T00:00:00Z", data)).toEqual(
       new Set(["cid", "acme", "acme|bob"])
     );
+  } finally {
+    rmSync(data, { force: true, recursive: true });
+  }
+});
+
+test("agent scope names: areas as he orders them, then projects by name; a finished one only when it holds a choice", () => {
+  const data = mkdtempSync(join(tmpdir(), "scope-names-"));
+  const project = (id: string, name: string, status: string) => {
+    writeFileSync(
+      join(data, "truth", "projects", `${id}.md`),
+      `---\nid: ${id}\nname: ${name}\narea: home\nschemaVersion: 1\nstatus: ${status}\n---\n`
+    );
+  };
+  try {
+    expect(readAgentScopeNames([], data)).toEqual([]);
+    mkdirSync(join(data, "truth", "projects"), { recursive: true });
+    writeFileSync(
+      join(data, "truth", "areas.yaml"),
+      "schemaVersion: 1\nareas:\n  - id: work\n    name: Work\n  - id: home\n    name: Home\n"
+    );
+    project("roof", "Roof", "active");
+    project("garden", "Garden", "parked");
+    project("move", "Move", "done");
+    project("boat", "Boat", "dropped");
+    expect(readAgentScopeNames(["project:move"], data)).toEqual([
+      { id: "area:work", name: "Work" },
+      { id: "area:home", name: "Home" },
+      { area: "area:home", id: "project:garden", name: "Garden" },
+      { area: "area:home", id: "project:move", name: "Move" },
+      { area: "area:home", id: "project:roof", name: "Roof" },
+    ]);
+    // Regression case `agent-scope-names-unreadable`: a file he is halfway through editing never stops Settings.
+    writeFileSync(join(data, "truth", "areas.yaml"), "areas: [\n  - id: {");
+    expect(readAgentScopeNames([], data)).toBeUndefined();
   } finally {
     rmSync(data, { force: true, recursive: true });
   }

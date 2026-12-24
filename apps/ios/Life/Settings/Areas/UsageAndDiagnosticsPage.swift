@@ -4,17 +4,19 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// What Life's developer receives: three switches, what each sends, and what never goes.
+/// What Life's developer receives: three switches, each with a line of what it sends, and what never goes.
 struct UsageAndDiagnosticsPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(OutsideThreadDoor.self) private var door
 
-    /// Each switch in plain words: under its name, once it is on, and a made-up report of its kind.
-    private static let reports: [String: (caption: String, shared: String, example: String?)] = [
-        "reporting.diagnostics": ("Crashes and what kind of error", "Kinds of errors", "Sync failed, twice"),
-        "reporting.analytics": ("When you ask or search, never the words", "Which features you use", nil),
-        "reporting.setup": ("Which step works or stalls", "How setup went", "Setup finished in 9 minutes"),
+    /// Each switch in plain words, and one thing it really sends (`core/developer-reporting.ts`).
+    private static let reports: [String: (detail: String, sent: String)] = [
+        "reporting.diagnostics": ("Crashes and what kind of error", "An update failed"),
+        "reporting.analytics": (
+            "When you ask or search, and how phone setup, sync and updates go. Never the words.", "Asked a question"
+        ),
+        "reporting.setup": ("Which setup step on your computer works or stalls", "Setup finished in 9 minutes"),
     ]
 
     var body: some View {
@@ -23,26 +25,49 @@ struct UsageAndDiagnosticsPage: View {
         ) {
             if let view = settingsRead.value {
                 let settings = DataRecipient.reportKeys.compactMap(view.setting)
-                ForEach(settings) { setting in
-                    SettingsLiveSwitch(setting: setting, detail: Self.reports[setting.key]?.caption)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    ForEach(settings) { setting in
+                        if let report = Self.reports[setting.key] {
+                            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                                SettingsLiveSwitch(setting: setting, detail: report.detail)
+                                if !setting.isUnavailable {
+                                    SentReportLine(words: report.sent, isOn: setting.value.isOn)
+                                }
+                            }
+                        }
+                    }
                 }
-                let on = settings.filter { !$0.isUnavailable && $0.value.isOn }.compactMap { Self.reports[$0.key] }
-                if settings.isEmpty {
-                    Text("Unknown").font(.titleLight).foregroundStyle(Palette.muted)
-                } else if !on.isEmpty {
-                    SettingsGroupTitle(title: "Shared now")
-                    ReceivedList(items: on.map(\.shared) + ["Your internet address and a random ID"])
-                    let examples = on.compactMap(\.example)
-                    if !examples.isEmpty { SharedExample(quotes: examples) }
-                }
-                NotShared(what: "Names, messages, recordings")
+                SettingsAside(text: note(settings))
                 Button("Send a problem report") { door.open(.settingsAsk(.problemReport)) }
                     .buttonStyle(.pill(.quiet)).disabled(life.isOutOfReach)
-                    .padding(.top, Metrics.Spacing.l)
             } else {
                 ReadWait(state: settingsRead[""])
             }
         }
+    }
+
+    private func note(_ settings: [Setting]) -> String {
+        if settings.contains(where: { !$0.isUnavailable && $0.value.isOn }) {
+            return "Never names, messages or recordings. Your internet address and a random ID go with it."
+        }
+        let isKnown = settings.count == DataRecipient.reportKeys.count && !settings.contains(where: \.isUnavailable)
+        return isKnown ? "Nothing is sent." : "Life couldn’t say what is sent."
+    }
+}
+
+/// One thing a switch sends, as a quote; struck through while it is off.
+private struct SentReportLine: View {
+    let words: String
+    let isOn: Bool
+
+    var body: some View {
+        Text("Sends “\(words)”").strikethrough(!isOn).font(.rowTitle).foregroundStyle(Palette.fg)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, Metrics.Spacing.content)
+            .overlay(alignment: .leading) { Rectangle().fill(Palette.line).frame(width: Metrics.Settings.quoteRule) }
+            .opacity(isOn ? 1 : Metrics.Opacity.faded)
+            .motion(Motion.standard, value: isOn)
+            .accessibilityLabel(isOn ? "Sends “\(words)”" : "Doesn’t send “\(words)”")
     }
 }
 
