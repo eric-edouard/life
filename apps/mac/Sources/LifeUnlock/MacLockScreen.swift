@@ -1,5 +1,5 @@
 import AppKit
-import ApplicationServices
+@preconcurrency import ApplicationServices
 import IOKit
 import IOKit.pwr_mgt
 import OpenDirectory
