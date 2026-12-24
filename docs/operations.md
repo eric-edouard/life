@@ -18,10 +18,16 @@ tools/mini.sh run --first --limit 90 <cmd>  # jump the queue; the default limit 
 dependencies and runs the command from the same subfolder. Each slot keeps its `.build` and `node_modules` warm.
 Generated projects are not there: run `xcodegen` in the command when you need one.
 
-**Not there yet** (24 Dec 2026): Xcode builds of the iPhone app, and interactive simulators in T3's Device panel. For an app
-build use the `apple` hosted group. For a simulator or a phone flow (`e2e:phone`, `e2e:demo`, `ios-builder`), say it is
-unverified, or ask the owner to allow his Mac. Until then, the simulator and `xcodebuild` steps elsewhere in the docs
-run only on his ask.
+**Builds and simulators work there** (24 Dec 2026): the iPhone app archives, and simulators boot headless. In a `run`
+command, `bun run ios:project` first, then `xcodebuild` with a simulator by its id (`xcrun simctl list devices`); drive it
+with `xcrun simctl`. Delete a simulator you created and shut down one you booted.
+
+**Not there yet:** interactive simulators in T3's Device panel, and `e2e:phone` or `e2e:demo` (untried). For those, say
+it is unverified, or ask the owner to allow his Mac. Simulator and `xcodebuild` steps elsewhere in the docs run on the
+build Mac, and on his Mac only on his ask.
+
+Set up: XcodeGen runs from its unpacked release folder (a wrapper on the `PATH`, never a symlink, or generated projects
+silently lack their platform settings).
 
 It holds public source and build output only: no secret, owner data, certificate or GitHub sign-in. Never copy one there,
 and never register it as a GitHub runner: this repo is public.
