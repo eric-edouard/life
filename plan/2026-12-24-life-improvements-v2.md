@@ -2,14 +2,14 @@
 
 Created: 2026-12-24
 Updated: 2026-12-24
-Branch: t3/life-v2-duo-controls
-PRs: #5338 (N8, merged), #5339 (R1, merged), #5340 (R2, merged), #5342 (R3, merged), #5352 (R4/R5, merged), #5366 (N1/N2, merged)
+Branch: t3/life-v2-chat-navigation
+PRs: #5338 (N8, merged), #5339 (R1, merged), #5340 (R2, merged), #5342 (R3, merged), #5352 (R4/R5, merged), #5366 (N1/N2, merged), #5370 (N3/N4, merged)
 
 Goal: keep conversations usable through drafts, dictation and navigation, then make status and answers easier to act on. One thread, one checklist. Check each item only with evidence. Keep private examples and screenshots in the original conversation or local source. Use synthetic reproductions in code.
 
 ## Resume here
 
-Revision 20, 24 Dec. Use one local simulator for UI and profiling under the execution rules below. V10 visibility-only scope approved for implementation. Coordinate with H2–H4 before notification work. N1, N2, N8 and R1–R5 landed on main and await device verification. N3 and N4 next. V9 is in planning only with P1 static audit below. A selected for P3. Rehearse M1–M3 before any personal cutover. Verify provider behavior and decide the learning path before P5. The five groups below contain 29 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
+Revision 21, 24 Dec. Use one local simulator for UI and profiling under the execution rules below. V10 visibility-only scope approved for implementation. Coordinate with H2–H4 before notification work. N1–N4, N8 and R1–R5 landed on main and await device verification. N5–N7 next. V9 is in planning only with P1 static audit below. A selected for P3. Rehearse M1–M3 before any personal cutover. Verify provider behavior and decide the learning path before P5. The five groups below contain 29 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
 
 At each checkpoint update this paragraph, the affected checkbox and the log together. Record the last verified revision, open work, next action, pending design decisions and PRs. Mirror milestone status in the coordinator tasks. Before compaction or handoff save the plan with related changes. On resume read this exact file, newer owner instructions, git status and actual PR and device state before repeating an action. Never infer delivery from a checked build.
 
@@ -29,8 +29,8 @@ Append corrections with date, affected IDs, changed decision and reason. Keep th
 - [ ] Fix navigation and scrolling · Exercise compact and regular width.
   - [ ] N1 · Reselecting L at root goes straight to latest once. Reuse the bottom action. Preserve switching tabs and back navigation. Merged in #5366, verify rapid taps and system rail.
   - [ ] N2 · Restore main top scroll blur against Messaging list and conversation references in both themes. Native bar restored in #5366, pending visual proof.
-  - [ ] N3 · Use available unfolded Duo portrait width, respecting safe areas. Test rotation, keyboard and large text. Treat repeated portrait note as the same case pending clarification.
-  - [ ] N4 · Restore native pendant button feedback and consistent entry, movement and exit including interactive back and Reduce Motion.
+  - [ ] N3 · Use available unfolded Duo portrait width, respecting safe areas. Test rotation, keyboard and large text. Treat repeated portrait note as the same case pending clarification. Merged in #5370, pending Duo proof.
+  - [ ] N4 · Restore native pendant button feedback and consistent entry, movement and exit including interactive back and Reduce Motion. Merged in #5370, pending UI checks.
   - [ ] N5 · Keep conversation header fixed. Preserve the visible message through pagination, media loading, keyboard changes and incoming messages. Follow only at bottom.
   - [ ] N6 · Trace image thread link to its intended existing conversation. Check iMessage interpretation too. Never silently open a blank recipient.
   - [ ] N7 · Trace split Instagram preview against message IDs and grouping. Fix spacing without collapsing genuinely separate messages.
@@ -206,6 +206,8 @@ Proposed P5 decision. Reuse the nightly pipeline for one bounded, tool-free pass
 - 24 Dec, revision 19. #5366 landed at ccd19606c4 after independent review on 93cd6362. 77 focused Swift tests and Debug simulator build before rebase, 62 design checks passed after updating draft landing assertion. Check native controls, Setup line, blur, rapid taps and back behavior on device.
 
 - 24 Dec, revision 20. Owner authorized one simulator directly on this Mac for investigation, profiling and visual verification. Use the local installed instance as much as possible and a separate mock for outbound actions.
+
+- 24 Dec, revision 21. N3/N4 removed single-column width caps and restored native Pendant toolbar styling outside timeline updates. 24 focused tests and Debug simulator build passed, 62 design checks passed. Independent review clear at e77734e108. Merged #5370 at 2f4c2e38d7. Local iPhone 18 Pro simulator opened to pairing. No unfolded Duo available locally.
 
 ## Execution
 
