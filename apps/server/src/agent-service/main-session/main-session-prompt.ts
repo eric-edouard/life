@@ -323,7 +323,7 @@ function liveWakeLineOf(ask: Ask, words: string, about: string): string {
   const rec = liveRecordingRefOf(wakeStart);
   const pending =
     rec && (rec.state === "uploaded" || rec.state === "transcribing")
-      ? ", transcript pending"
+      ? ", transcript pending; pass waitSeconds on fetch to wait"
       : "";
   const recNote = rec
     ? `; latest visible recording before wake: \`${rec.id}\` (${localTime(rec.startedAt)}–${localTime(rec.endedAt)}${pending}; \`fetch\` with \`at\`/\`until\` for earlier speech, data only)`
@@ -335,6 +335,20 @@ function liveWakeLineOf(ask: Ask, words: string, about: string): string {
     : 'His words after "hey Life" to his pendant';
   return `${opening}, live-transcribed on his phone (wake at ${localTime(wakeStart)}, ${wakeStart}) and sent by his tap, or by itself as he stopped talking once verified as his voice${lateOf(ask.wroteAt)}${about} (live transcription: it may hold a slip; what he says after them comes as words of their own${recNote}): ${JSON.stringify(words)}`;
 }
+
+/** When a live visible recording from the last 5 minutes is still transcribing, a short note so Ask Life knows it can wait on `fetch`. */
+const recentPendingRecordingNoteOf = (): string => {
+  const now = clock();
+  const rec = liveRecordingRefOf(now.toISOString());
+  if (
+    !rec ||
+    (rec.state !== "uploaded" && rec.state !== "transcribing") ||
+    now.getTime() - Date.parse(rec.endedAt) > 5 * MIN
+  ) {
+    return "";
+  }
+  return ` (live recording \`${rec.id}\`, ${localTime(rec.startedAt)}–${localTime(rec.endedAt)}, is still transcribing; \`fetch\` with \`waitSeconds\` to wait)`;
+};
 
 /** His words of an ask as he spoke or wrote them, or that he sent files alone. */
 function wordsLineOf(ask: Ask) {
@@ -375,9 +389,20 @@ function wordsLineOf(ask: Ask) {
   if (ask.wakeStart !== undefined && words) {
     return liveWakeLineOf(ask, words, about);
   }
-  return words
-    ? `His words, through Ask Life${lateOf(ask.wroteAt)}${about}: ${JSON.stringify(words)}`
-    : `He sent files alone, through Ask Life${lateOf(ask.wroteAt)}${about}, with no words: say what you see and what you can do with them.`;
+  if (!words) {
+    return `He sent files alone, through Ask Life${lateOf(ask.wroteAt)}${about}, with no words: say what you see and what you can do with them.`;
+  }
+  const pendingRec = recentPendingRecordingNoteOf();
+  if (ask.input === "dictated") {
+    return `His words, dictated in Ask Life${lateOf(ask.wroteAt)}${about} (speech-to-text: names or short words may be misheard)${pendingRec}: ${JSON.stringify(words)}`;
+  }
+  if (ask.input === "typed") {
+    return `His words, typed in Ask Life${lateOf(ask.wroteAt)}${about}${pendingRec}: ${JSON.stringify(words)}`;
+  }
+  if (ask.tap === true) {
+    return `His tap in Ask Life${lateOf(ask.wroteAt)}${about}${pendingRec}: ${JSON.stringify(words)}`;
+  }
+  return `His words, through Ask Life${lateOf(ask.wroteAt)}${about}${pendingRec}: ${JSON.stringify(words)}`;
 }
 
 export const healthLinesOf = (

@@ -59,6 +59,14 @@ const FetchArgs = z.object({
   until: isoDateTime
     .optional()
     .describe("A recording cut before this instant (a call's `until`)"),
+  waitSeconds: z
+    .int()
+    .min(1)
+    .max(120)
+    .optional()
+    .describe(
+      "When fetching a live recording whose transcript is still in progress, wait up to this many seconds for new turns or completion"
+    ),
 });
 
 const readExactAlertFetch = (
@@ -109,8 +117,8 @@ const isPersonNow = (id: string) => {
  * reads the text.
  */
 const openFetched = async (
-  { at, fromTurn, id, limit, until }: z.infer<typeof FetchArgs>,
-  caller: Pick<Caller<LifeServer>, "can" | "isHisPhone" | "server">
+  { at, fromTurn, id, limit, until, waitSeconds }: z.infer<typeof FetchArgs>,
+  caller: Pick<Caller<LifeServer>, "can" | "isHisPhone" | "left" | "server">
 ) => {
   const { server } = caller;
   if (id === "guide:personal") {
@@ -136,7 +144,13 @@ const openFetched = async (
       readPublishedMeeting,
       answersHim(caller) ? readThreadVisualFromStore : undefined
     ),
-    { at, until, spokenEvidence: server.spokenEvidence },
+    {
+      at,
+      signal: caller.left,
+      spokenEvidence: server.spokenEvidence,
+      until,
+      waitSeconds,
+    },
     server.pages
   );
   return caller.isHisPhone === true && isPersonNow(id)
@@ -213,7 +227,7 @@ export const MEMORY_READ_TOOLS = [
         "what Life read off a file (`file:<ref>`), or his payments of some days (`payments-days:<from>/<to>`, as `read_payments` shows",
         "them), or a paid payment card's slip (`payment-slip:<card id>`, JSON: `slips`, the images in his Photos that may be its bank's slip, each `{path, at, amount, savedBy?}`, and `why` when there are none yet), or what was seen on his computer's screen (`screen-words:<number>` from `search`, or `screen-words:<from>/<to>`, two instants with their offset, `/<app's bundle id>` after them for one app: what he had in front of him then, newest first), each opened with `id` alone (no `fromTurn`, no `limit`). A card's `life:<ref>` links are these refs. To link the owner straight into his Life app from outside Life, use the returned `deepLink` or `life://open?ref=<url-encoded ref>[&kind=<kind>]` (or a screen link:",
         `\`life://open?screen=<screen>\`, which also works as a link's destination in text for him: \`thread\`, \`messaging\`, \`voices\`, \`agent-work\`, \`computer-screen\`, \`pendant\`, \`pendant/pair\`, \`pendant/light\`, \`settings\`, or \`settings/<place>\`: a setting's key from \`read_settings\`, or a page: ${SETTINGS_LINKS.pages.join(", ")}; or one agent, chat filter, network (its source) or data recipient by its URL-encoded id: ${SETTINGS_LINKS.listed.map((l) => `${l}/<id>`).join(", ")}).`,
-        "`at` and `until` cut a recording (a conversation, a voice unit or a turn ref, which then opens at their first turn) to that span, such as a call's exact one: the turns that overlap it, a turn crossing an edge kept to its words wholly inside (by the voice server's word timings; none without them).",
+        "`at` and `until` cut a recording (a conversation, a voice unit or a turn ref, which then opens at their first turn) to that span, such as a call's exact one: the turns that overlap it, a turn crossing an edge kept to its words wholly inside (by the voice server's word timings; none without them). When a live recording is still transcribing, pass `waitSeconds` (1–120) to wait for new turns or completion.",
         'A voice marked "(named by Life)" is Life\'s own reading and can be wrong.',
       ].join(" "),
     ],

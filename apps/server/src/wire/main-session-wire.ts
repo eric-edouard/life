@@ -707,6 +707,8 @@ export const MainSessionAskFields = z
     files: z.array(AskFile).min(1).optional(),
     /** His tap on an answer to Life's question in a notification, under that question's key: nobody watches the chat, so its ending always owes his phone a push, and a question that no longer waits refuses it. */
     fromNotification: z.literal(true).optional(),
+    /** How he entered his words in Ask Life's composer: typed on keyboard or dictated via speech-to-text (omitted when unknown or from another surface). */
+    input: z.enum(["typed", "dictated"]).optional(),
     key: z.string().min(1).max(200).optional(),
     matter: MatterId.optional(),
     opened: z.literal(true).optional(),
@@ -764,6 +766,18 @@ export const MainSessionAsk = MainSessionAskFields.refine(
         words !== undefined &&
         Object.values(rest).every((v) => v === undefined)),
     { message: "`siri` goes only with `words` and a key" }
+  )
+  .refine(
+    (a) =>
+      a.input === undefined ||
+      (a.words !== undefined &&
+        a.siri !== true &&
+        a.tap !== true &&
+        a.wakeStart === undefined),
+    {
+      message:
+        "`input` goes only with `words` and not with `siri`, `tap` or `wakeStart`",
+    }
   )
   .refine(
     (a) =>

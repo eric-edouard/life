@@ -90,3 +90,22 @@ export const isMeasuredCopy = () =>
 /** Order stored instants (any offset) by the moment they name, never as strings. */
 export const byInstant = (a: string, b: string) =>
   Date.parse(a) - Date.parse(b);
+
+/** Wait up to `ms` ms, resolving immediately if `signal` aborts (listener always cleaned up). */
+export const abortableWait = (
+  ms: number,
+  signal?: AbortSignal
+): Promise<void> =>
+  ms <= 0 || signal?.aborted === true
+    ? Promise.resolve()
+    : new Promise((resolve) => {
+        const onAbort = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        const timer = setTimeout(() => {
+          signal?.removeEventListener("abort", onAbort);
+          resolve();
+        }, ms);
+        signal?.addEventListener("abort", onAbort, { once: true });
+      });

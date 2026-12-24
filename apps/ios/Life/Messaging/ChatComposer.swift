@@ -285,7 +285,7 @@ struct ChatComposer: View {
             draftEdit: draftEdit,
             givenBack: Binding(
                 get: { draftEdit == nil ? slot.rows : [] }, set: { composers[target].rows = $0 }),
-            send: { completed in
+            send: { completed, _ in
                 guard text.wrappedValue == completed else { return }
                 send()
             }, stop: {},

@@ -138,6 +138,7 @@ struct DictationField: View {
             completed = landing.text
             text.wrappedValue = completed
             selection = TextSelection(insertionPoint: landing.caret)
+            hasDictatedText = true
             dictation.confirmLanded(landed.recoveryID)
             AccessibilityNotification.Announcement(landed.words).post()
         } else if !landed.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -145,6 +146,7 @@ struct DictationField: View {
             completed = text.wrappedValue.isEmpty ? trimmed : text.wrappedValue + " " + trimmed
             text.wrappedValue = completed
             selection = TextSelection(insertionPoint: completed.endIndex)
+            hasDictatedText = true
             dictation.confirmLanded(landed.recoveryID)
             AccessibilityNotification.Announcement(trimmed).post()
         } else {
@@ -158,8 +160,14 @@ struct DictationField: View {
         if landed.shouldSend(to: target) { send?(completed) }
     }
 
+    /// Whether dictation contributed words to the current draft text.
+    private(set) var hasDictatedText = false
+
+    func clearDictated() { hasDictatedText = false }
+
     /// He changed or sent words marked unsure: the mark goes.
     func textChanged(to now: String) {
+        if now.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { hasDictatedText = false }
         guard now != unsureText else { return }
         unsureText = nil
         dictation.clearUnsure()

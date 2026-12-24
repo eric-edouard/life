@@ -2,6 +2,7 @@ import Glance
 import LifeThreadState
 import FieldDictation
 import LifeUI
+import LifeWire
 import SwiftUI
 import UIKit
 
@@ -33,7 +34,7 @@ struct AskComposer<Plus: View>: View {
     @Binding var text: String
     var focused: FocusState<Bool>.Binding
     let keys: Composer.Keys
-    let send: (String) -> Void
+    let send: (String, MainSessionRequest.Input) -> Void
     let stop: () -> Void
     /// The + before the words, when this send takes files: beside them on one line, under them once he writes.
     let plus: Plus?
@@ -176,7 +177,7 @@ struct AskComposer<Plus: View>: View {
                         HStack(spacing: Metrics.Spacing.zero) {
                             if let translation { TranslateKey(translation: translation).transition(.opacity) }
                             DictationKeys(
-                                dictation: dictation, hasWords: keys == .send(isLit: true), send: { send(text) },
+                                dictation: dictation, hasWords: keys == .send(isLit: true), send: { submit(text) },
                                 start: startDictation,
                                 isCard: true,
                                 isDictating: isDictationShown,
@@ -237,7 +238,7 @@ struct AskComposer<Plus: View>: View {
         .modifier(
             Dictating(
                 run: run, text: $text, listens: false, focused: focused, resetKey: resetKey,
-                recoveryTarget: recoveryTarget, target: .composer, send: send)
+                recoveryTarget: recoveryTarget, target: .composer, send: submit)
         )
         .onChange(of: startsTalking.wrappedValue && scenePhase == .active, initial: true) { _, isAsked in
             guard isAsked else { return }
@@ -297,6 +298,12 @@ struct AskComposer<Plus: View>: View {
                 run.selection = TextSelection(insertionPoint: new.endIndex)
             }
         }
+    }
+
+    private func submit(_ words: String) {
+        let input: MainSessionRequest.Input = run.hasDictatedText ? .dictated : .typed
+        run.clearDictated()
+        send(words, input)
     }
 
     private func startDictation() {

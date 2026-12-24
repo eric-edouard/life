@@ -630,10 +630,10 @@ struct RootView: View {
                 pendantNotice: activeDraftEdit == nil ? pendantNotice : nil,
                 draftEdit: activeDraftEdit,
                 send: isNaming
-                    ? { _ in
+                    ? { _, _ in
                         let target = life.pairedLife
                         Task { await life.nameTyped(for: target) }
-                    } : send,
+                    } : { send($0, input: $1) },
                 stop: { Task { await thread.stop() } },
                 cancelDraftEdit: cancelDraftEdit,
                 messageTarget: replyBar,
@@ -985,7 +985,7 @@ struct RootView: View {
         }
     }
 
-    private func send(_ words: String) {
+    private func send(_ words: String, input: MainSessionRequest.Input? = nil) {
         // Hand-editing a draft in the same persistent field updates the draft and stays on the Ask; capture the
         // session and exact visible words at Send tap time so nothing entered after the tap is ever consumed or cleared.
         if activeDraftEdit != nil, let submission = cards.captureDraftEditSubmission() {
@@ -1009,7 +1009,7 @@ struct RootView: View {
             isQuestionShown: life.isPaired && isInterviewShown && door.lifePath.isEmpty && door.modals.isEmpty)
         // Words alone answer the question on the bar; with files, or once it closed, they are a reply like any.
         if about == nil, files.isEmpty, let target = thread.replyTarget, let question = target.question,
-            thread.answerQuestion(question, in: target.entry, with: words, screen: screen)
+            thread.answerQuestion(question, in: target.entry, with: words, screen: screen, input: input)
         {
             (thread.replyTarget, thread.changedReminder) = (nil, nil)
             text = ""
@@ -1018,9 +1018,10 @@ struct RootView: View {
         }
         let sent =
             if let about {
-                thread.tell(about: about.ref, titled: about.title, matter: about.matter, words, files: files)
+                thread.tell(
+                    about: about.ref, titled: about.title, matter: about.matter, words, files: files, input: input)
             } else {
-                thread.ask(words, files: files, screen: thread.replying(on: screen))
+                thread.ask(words, files: files, screen: thread.replying(on: screen), input: input)
             }
         guard sent != nil else { return }
         (thread.replyTarget, thread.changedReminder) = (nil, nil)

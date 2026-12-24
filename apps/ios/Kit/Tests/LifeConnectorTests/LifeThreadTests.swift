@@ -628,7 +628,7 @@ private let replyText = #"{"kind":"reply","entry":4,"text":"Done.","refs":[],"ac
 
 func wireEntry(
     _ id: Int, words: String, answer: String? = nil, error: String? = nil, at: Date = Date(),
-    handed: [[String: Any]] = []
+    handed: [[String: Any]] = [], askKey: String? = nil
 ) throws -> ThreadWireEntry {
     var fields: [String: Any] = [
         "id": id, "at": ISO8601DateFormatter().string(from: at), "words": words, "handed": handed, "reactions": [],
@@ -636,6 +636,7 @@ func wireEntry(
     ]
     fields["answer"] = answer
     fields["error"] = error
+    fields["askKey"] = askKey
     return try JSONDecoder.wire.decode(ThreadWireEntry.self, from: JSONSerialization.data(withJSONObject: fields))
 }
 
@@ -804,13 +805,18 @@ func wireEntry(
     func wire(_ request: MainSessionRequest) throws -> [String: Any] {
         try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any])
     }
-    let tapped = try wire(.ask("Warmer", screen: screen, tap: true, wroteAt: Date()))
+    let tapped = try wire(.ask("Warmer", screen: screen, tap: true, input: .dictated, wroteAt: Date()))
+    let dictated = try wire(.ask("Call Bram", screen: screen, input: .dictated, wroteAt: Date()))
     let typed = try wire(
         .ask(
-            "Make it shorter", screen: screen, wroteAt: Date(timeIntervalSince1970: 0),
+            "Make it shorter", screen: screen, input: .typed, wroteAt: Date(timeIntervalSince1970: 0),
             phoneChanges: [PhoneChange(at: Date(timeIntervalSince1970: 0), key: .location, value: .off)]))
-    #expect(tapped["tap"] as? Bool == true && tapped["words"] as? String == "Warmer")
-    #expect(typed["tap"] == nil && typed["words"] as? String == "Make it shorter")
+    let untagged = try wire(.ask("Plain", screen: screen, wroteAt: Date()))
+    #expect(tapped["tap"] as? Bool == true && tapped["words"] as? String == "Warmer" && tapped["input"] == nil)
+    #expect(dictated["input"] as? String == "dictated" && dictated["tap"] == nil)
+    #expect(
+        typed["tap"] == nil && typed["input"] as? String == "typed" && typed["words"] as? String == "Make it shorter")
+    #expect(untagged["input"] == nil)
     #expect((tapped["screen"] as? [String: Any])?["open"] as? String == "dec_1")
     #expect((typed["screen"] as? [String: Any])?["open"] as? String == "dec_1")
     // When he wrote, and what changed on his phone, as the server's `MainSessionAsk` reads them; none: no field.
@@ -818,6 +824,32 @@ func wireEntry(
     #expect(
         typed["phoneChanges"] as? [[String: String]]
             == [["at": "1970-01-01T00:00:00Z", "key": "location", "value": "off"]])
+}
+
+@MainActor @Test func retryingAFailedAskPreservesInputProvenance() async throws {
+    let life = FakeLife()
+    life.asked = { _ in #"{"kind":"error","what":"Life gave no answer.","entry":10}"# }
+    let thread = LifeThread(api: life)
+    let failedID = try #require(thread.ask("Call Bram", screen: MainSessionScreen(), input: .dictated))
+    try await until { thread.entries.last?.phase == .failed }
+    life.asked = { _ in #"{"kind":"reply","entry":11,"text":"Done.","refs":[],"acts":[{"kind":"done"}]}"# }
+    thread.askAgain(failedID, screen: MainSessionScreen())
+    try await until { thread.entries.last?.phase == .answered }
+    #expect(life.askedRequests.withLock { $0.map(\.input) } == [.dictated, .dictated])
+
+    // Retrying a failed historical wire entry (adopted out of a waiting pending ask via askKey) also preserves dictated provenance.
+    let life2 = FakeLife()
+    life2.asked = { _ in throw URLError(.notConnectedToInternet) }
+    let thread2 = LifeThread(api: life2)
+    let id2 = try #require(thread2.ask("Call Bram", screen: MainSessionScreen(), input: .dictated))
+    try await until { thread2.entries.first { $0.id == id2 }?.phase == .waiting }
+    let key2 = try #require(thread2.entries.first { $0.id == id2 }?.key)
+    thread2.adopt([try wireEntry(42, words: "Call Bram", error: "Failed once.", askKey: key2)])
+    let historicalID = try #require(thread2.entries.first { $0.entry == 42 && $0.key.isEmpty }?.id)
+    life2.asked = { _ in #"{"kind":"reply","entry":43,"text":"Done.","refs":[],"acts":[{"kind":"done"}]}"# }
+    thread2.askAgain(historicalID, screen: MainSessionScreen())
+    try await until { thread2.entries.last?.phase == .answered }
+    #expect(life2.askedRequests.withLock { $0.map(\.input) } == [.dictated, .dictated])
 }
 
 /// A rating answer (`answer_request_for_owner`) carries `rate` with the mark's wire word and no option, for each of the app's three

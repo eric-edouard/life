@@ -288,6 +288,9 @@ const activityOf = (
 ): [string, string] => {
   switch (name) {
     case "fetch": {
+      if (typeof args.waitSeconds === "number") {
+        return ["Waiting", "for the audio to finish transcribing"];
+      }
       const ref = typeof args.id === "string" ? parseRef(args.id) : undefined;
       const source = ref && "kind" in ref ? SOURCES.get(ref.kind) : undefined;
       return ["Opening", source ?? "the original source"];
