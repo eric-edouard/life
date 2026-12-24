@@ -76,7 +76,7 @@ Coordinator only. Every PR already written lands or is closed with a reason, mai
 5. Location: #5130 (order O1).
 6. The corrected inventories, #5230 #5231 #5232, **last**: every PR above edits rows too. Turn the rows of landed PRs into `present`, or `partial` with what the PR leaves out.
 
-**Left:** the pictures run is red. About ten screens wait for words that never show (Notification, Privacy, Settings, Setup), and the whole run passes GitHub's 45 minutes. Its upload now holds each test's result and the phone's log: a test waiting for words below the fold needs `scrollTo`, and a card's field is `writeInCard`, not `writeLast`.
+**Left:** the pictures run is red. About ten screens wait for words that never show (Notification, Privacy, Settings, Setup), and the whole run passes GitHub's 45 minutes. First make its upload hold each test's result and the phone's log (two lines in `android-pictures.yml`): a test waiting for words below the fold needs `scrollTo`, and a card's field is `writeInCard`, not `writeLast`.
 
 **Stay open on purpose:** #5050 #5058 #5065 #5069 #5081 (parts for V1), #5091 (O4), #5102 (waits for #5112). #4614 is the pilot's: don't touch it.
 
