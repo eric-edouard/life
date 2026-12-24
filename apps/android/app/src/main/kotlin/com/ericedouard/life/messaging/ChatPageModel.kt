@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import com.ericedouard.life.connector.ChatChanges
 import com.ericedouard.life.connector.ChatMessage
+import com.ericedouard.life.connector.ChatPageDraft
 import com.ericedouard.life.connector.ChatPageRead
 import com.ericedouard.life.connector.ChatRow
 import com.ericedouard.life.connector.ChatTarget
@@ -43,6 +44,9 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
     /** The page after the newest held: he came for an older message. Null: what is held goes to the newest. */
     private var later by mutableStateOf<String?>(null)
     var chat by mutableStateOf<PageChat?>(null)
+        private set
+    /** Open draft cards on the newest page read. */
+    var drafts by mutableStateOf<List<ChatPageDraft>>(emptyList())
         private set
     /** When the newest page was last read live from Life (null until read). */
     var loadedAt by mutableStateOf<Instant?>(null)
@@ -80,6 +84,18 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
     var showsHidden by mutableStateOf(false)
     /** The message `keepRead` last had read. */
     private var readUpTo by mutableStateOf<String?>(null)
+    /** The newest reaction to a message of his that landed out of sight, until he sees its message. */
+    data class LandedReaction(val message: String, val key: String)
+    var reactionOutOfSight by mutableStateOf<LandedReaction?>(null)
+        private set
+    private var visibleMessageIds: Set<String> = emptySet()
+
+    /** Updates visible message ids; clears `reactionOutOfSight` once its message comes into view. */
+    fun noteSeenMessages(ids: Set<String>) {
+        visibleMessageIds = ids
+        if (reactionOutOfSight?.message in ids) reactionOutOfSight = null
+    }
+
     /** How many times the newest page was read, and at which of them a read of his could not be kept. */
     private var reads by mutableIntStateOf(0)
     private var notKeptAt by mutableIntStateOf(-1)
@@ -134,6 +150,7 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
         if (around != null && page.messages.none { it.id == around && !it.hidden }) return readAgain()
         if (around == null) fold(page) else replace(page)
         chat = page.chat
+        drafts = if (around == null) page.drafts else drafts
         loadedAt = Instant.now()
         reads++
         taps.settle(saved)
@@ -302,6 +319,17 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
         else pages.map { old -> old.copy(messages = old.messages.filter { it.id !in fresh && it.at <= start }) }
         if (kept.all { it.messages.isEmpty() }) return replace(page)
         pages = kept.dropLast(1) + kept.last().run { copy(messages = messages + page.messages.reversed()) }
+        // Detect reactions from someone else that landed on the owner's messages out of sight.
+        val prevById = held.associateBy { it.id }
+        for (message in page.messages) {
+            if (!message.fromMe) continue
+            val before = prevById[message.id] ?: continue
+            val key = newReactionKey(before, message) ?: continue
+            if (message.id !in visibleMessageIds) {
+                reactionOutOfSight = LandedReaction(message.id, key)
+                break
+            }
+        }
     }
 
     private fun replace(page: ChatPageRead) {
@@ -317,6 +345,8 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
         pages = emptyList()
         later = null
         isStart = false
+        drafts = emptyList()
+        reactionOutOfSight = null
     }
 
     /** What `ask` answered, or why it failed; null when he left or paired another Life meanwhile. */

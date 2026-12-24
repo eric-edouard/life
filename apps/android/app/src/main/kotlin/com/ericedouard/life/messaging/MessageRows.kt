@@ -16,6 +16,8 @@ data class MessageRow(
     /** The network a person's merged chats went on through from here. */
     val newNetwork: String?,
     val isFirstUnread: Boolean,
+    /** Follows an hour or more of quiet on the same day (`ChatPageStore.pauses`). */
+    val isPause: Boolean = false,
 )
 
 /** `messages` oldest first. */
@@ -26,11 +28,13 @@ fun messageRows(messages: List<ChatMessage>, firstUnread: Set<String>, zone: Zon
         val newDay = day.takeIf { before == null || before.at.atZone(zone).toLocalDate() != it }
         val network = sourceOf(message.chat).takeIf { before != null && sourceOf(before.chat) != it }
         val isFirstUnread = message.id in firstUnread
-        val opens = before == null || before.writer != message.writer || newDay != null || network != null || isFirstUnread ||
+        val isPause = before != null && newDay == null && Duration.between(before.at, message.at) >= PAUSE_GAP
+        val opens = before == null || before.writer != message.writer || newDay != null || network != null || isFirstUnread || isPause ||
             Duration.between(before.at, message.at) > RUN_ENDS_AFTER
-        MessageRow(message, newDay, opens, closesRun = true, network, isFirstUnread)
+        MessageRow(message, newDay, opens, closesRun = true, network, isFirstUnread, isPause)
     }
     return rows.mapIndexed { index, row -> row.copy(closesRun = rows.getOrNull(index + 1)?.opensRun != false) }
 }
 
 private val RUN_ENDS_AFTER = Duration.ofMinutes(2)
+private val PAUSE_GAP = Duration.ofHours(1)

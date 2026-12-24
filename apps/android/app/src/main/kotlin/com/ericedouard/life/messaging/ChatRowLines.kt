@@ -16,9 +16,15 @@ import java.util.Locale
 val ChatRow.networks: List<String>
     get() = merged?.sortedByDescending { it.last.at }?.map { it.source }?.distinct()?.take(2) ?: listOf(source)
 
-/** Its newest message: "You: …" for his, "Ben: …" in a group, the words alone in a 1:1. */
+/** Its newest message: "You: …" for his, "Ben: …" in a group, the words alone in a 1:1. Someone's newer reaction takes its place. */
 val ChatRow.previewLine: String
-    get() = (if (last.fromMe) "You" else last.senderName.takeIf { isGroup })?.let { "$it: ${last.preview}" } ?: last.preview
+    get() {
+        reaction?.let { r ->
+            val act = "eacted ${r.key} to your message"
+            return if (isGroup) r.senderName?.let { "$it r$act" } ?: "R$act" else "R$act"
+        }
+        return (if (last.fromMe) "You" else last.senderName.takeIf { isGroup })?.let { "$it: ${last.preview}" } ?: last.preview
+    }
 
 val ChatRow.isUnread: Boolean get() = unread > 0 || marks.markedUnread
 
