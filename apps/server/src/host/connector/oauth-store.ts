@@ -146,7 +146,9 @@ export function readPairedApps(now = clock().getTime()) {
     const agent = live.find((r) => r.agent)?.agent;
     // A used token is cut to its grace minute, so only the unused ones date a use.
     const last = Math.max(
-      ...live.filter((r) => !r.uses).map((r) => r.expires - REFRESH_MS)
+      ...live
+        .filter((r) => (r.uses ?? 0) === 0)
+        .map((r) => r.expires - REFRESH_MS)
     );
     return {
       client,

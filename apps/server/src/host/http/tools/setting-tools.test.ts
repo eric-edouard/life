@@ -158,11 +158,20 @@ test("ai-by-project-names: only his phone reads the names AI by project picks fr
         scopes: { "project:zz-set": { allowed: ["codex"] } },
       },
     });
+    const Scopes = z.object({
+      agentScopes: z
+        .array(
+          z.object({
+            area: z.string().optional(),
+            id: z.string(),
+            name: z.string(),
+          })
+        )
+        .optional(),
+    });
     const read = async (bearer: string, args: object) =>
-      JSON.parse((await call(bearer, "read_settings", args)).text)
-        .agentScopes as
-        | { area?: string; id: string; name: string }[]
-        | undefined;
+      Scopes.parse(JSON.parse((await call(bearer, "read_settings", args)).text))
+        .agentScopes;
     const names = await read(await his(), {});
     expect(names?.filter((s) => s.id.startsWith("project:zz-"))).toEqual([
       { area: "area:home", id: "project:zz-open", name: "The zz-open" },

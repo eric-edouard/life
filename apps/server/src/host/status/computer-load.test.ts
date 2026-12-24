@@ -30,10 +30,11 @@ test("the processor turns orange after 5 whole minutes above 80, red after 15 ab
   expect(level(15, 95)).toBe("orange");
   expect(level(15, 96)).toBe("red");
   // One calm minute among them, or a hole in them, ends it.
-  const calm = samples(5, { cpuPct: 90 });
-  calm[2] = { ...calm[2]!, cpuPct: 10 };
+  const calm = samples(5, { cpuPct: 90 }).map((s, i) =>
+    i === 2 ? { ...s, cpuPct: 10 } : s
+  );
   expect(load(calm).cpu?.level).toBe("fine");
-  const old = samples(1, { cpuPct: 90 })[0]!;
+  const old = { ...samples(1, { cpuPct: 90 })[0] };
   const holed = [
     ...Array.from({ length: 4 }, (_, i) => ({
       ...old,
@@ -78,9 +79,10 @@ test("a reading that is missing or old is none, never 0", () => {
 });
 
 test("the phone's decode of the computer's load reads this answer", () => {
-  expectWire("read_system_resource_samples", {
-    computer: load(
-      samples(5, { cpuPct: 91, diskFreeGb: 28, memFree: 14, memPressure: 2 })
-    ),
-  });
+  const computer = load(
+    samples(5, { cpuPct: 91, diskFreeGb: 28, memFree: 14, memPressure: 2 })
+  );
+  expect(() =>
+    expectWire("read_system_resource_samples", { computer })
+  ).not.toThrow();
 });

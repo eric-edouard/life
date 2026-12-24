@@ -172,7 +172,7 @@ test("the system's side of a sample, from its tools' own words; a tool that fail
   });
 });
 
-test("the whole computer's processor is its busy share between two readings, never its load average", async () => {
+test("the whole computer's processor is its busy share between two readings, never its load average", () => {
   const at = (busy: number, idle: number) =>
     cpuTimesOf([
       {

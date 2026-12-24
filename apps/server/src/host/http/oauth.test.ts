@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 
 import { Hono } from "hono";
+import { z } from "zod";
 
 import {
   isPhoneRinging,
@@ -200,9 +201,9 @@ test("paired-app-last-use: a code's end shows until it is used, and each sign-in
     readPairingCodeEnds(started + 6 * 60_000).openPairingExpiresAt
   ).toBeUndefined();
 
-  const { refresh_token } = (await signIn(DOC, code)) as {
-    refresh_token: string;
-  };
+  const { refresh_token } = z
+    .object({ refresh_token: z.string() })
+    .parse(await signIn(DOC, code));
   // Used: told by the code's own end alone, still there when the phone asks after it.
   const used = { usedPairingExpiresAt: openPairingExpiresAt };
   expect(readPairingCodeEnds()).toEqual(used);
@@ -591,7 +592,7 @@ test("revoke-paired-app-ends-its-tokens: his revoke ends an app's tokens and its
   };
   const otherTokens = (await signIn(other, pair())) as { access_token: string };
   expect(readPairedApps()).toContainEqual({
-    lastUsedAt: expect.any(String),
+    lastUsedAt: expect.any(String) as unknown,
     client: phone,
     isPhone: true,
     name: "Life for iPhone",
