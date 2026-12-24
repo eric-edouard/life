@@ -38,8 +38,9 @@ extension View {
     }
 
     /// A small sheet sized to what it shows, its scroll's content and bars, never a half-empty detent (UI review, 9 Dec);
-    /// the system stops it at full height when it holds more. `.medium` until its first measure.
-    func fittedSheet() -> some View { modifier(FittedSheet()) }
+    /// the system stops it at full height when it holds more. `.medium` until its first measure. Pass `expands: true`
+    /// while a keyboard-driven stage is active so the sheet uses `.large` instead of a cramped fixed height.
+    func fittedSheet(expands: Bool = false) -> some View { modifier(FittedSheet(expands: expands)) }
 
     private var sheetScrolled: some View {
         ScrollView {
@@ -110,6 +111,7 @@ private struct SheetFill: View {
 }
 
 private struct FittedSheet: ViewModifier {
+    var expands = false
     @State private var height: CGFloat = 0
 
     private static var homeIndicator: CGFloat {
@@ -125,7 +127,7 @@ private struct FittedSheet: ViewModifier {
                 // A detent's height stops above the home indicator, which iOS adds itself: counted once.
                 self.height = height - Self.homeIndicator
             }
-            .presentationDetents(height > 0 ? [.height(height)] : [.medium])
+            .presentationDetents(expands ? [.large] : height > 0 ? [.height(height)] : [.medium])
             .presentationDragIndicator(.visible)
             .environment(\.sheetFill, Palette.raised)
             .presentationBackground(Palette.raised)

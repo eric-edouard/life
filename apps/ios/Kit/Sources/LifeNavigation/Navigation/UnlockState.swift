@@ -12,13 +12,16 @@ public enum UnlockState: Hashable, Sendable {
     case noPassword(again: UnlockMemory.Again?)
     case ready(isUntried: Bool, isOpen: Bool)
 
-    /// From what Life read and what this iPhone holds (pure).
-    public static func of(_ view: SettingsView?, memory: UnlockMemory, hasBiometry: Bool) -> UnlockState {
+    /// From what Life read and what this iPhone holds (pure). `isSwitchConfirmed` holds true only while a just-saved
+    /// password awaits its first fresh post-save settings read.
+    public static func of(
+        _ view: SettingsView?, memory: UnlockMemory, hasBiometry: Bool, isSwitchConfirmed: Bool = false
+    ) -> UnlockState {
         guard let view else { return .unknown }
         guard let host = view.hostUnlock else { return .atComputerOnly }
         guard let setting = view.setting(SettingsMap.unlockFromPhone), !setting.isUnavailable else { return .unknown }
         guard hasBiometry else { return .noBiometry }
-        guard setting.value.isOn else { return .off }
+        guard setting.value.isOn || isSwitchConfirmed else { return .off }
         guard memory.hasPassword else { return .noPassword(again: memory.again) }
         return .ready(isUntried: memory.isUntried, isOpen: host.isLocked == false)
     }
@@ -27,9 +30,26 @@ public enum UnlockState: Hashable, Sendable {
         if case .ready = self { true } else { false }
     }
 
+    public var isOpen: Bool {
+        if case .ready(_, isOpen: true) = self { true } else { false }
+    }
+
+    public var isUntried: Bool {
+        if case .ready(isUntried: true, _) = self { true } else { false }
+    }
+
     /// Ready and the computer not read as open: a tap unlocks now.
     public var canUnlockNow: Bool {
         if case .ready(_, isOpen: false) = self { true } else { false }
+    }
+
+    /// Label under the Unlock key.
+    public var keyTitle: String {
+        switch self {
+        case .ready(_, isOpen: true): "Your Mac is unlocked"
+        case .ready(_, isOpen: false): "Unlock your Mac"
+        default: "Unlock"
+        }
     }
 
     /// Under the Unlock key.
@@ -40,8 +60,6 @@ public enum UnlockState: Hashable, Sendable {
         case .off, .noPassword(again: nil): "Tap to turn on"
         case .noPassword: "Type it again"
         case .noBiometry: "Needs \(PhoneBiometry.current.name)"
-        case .ready(isUntried: true, _): "Not tried yet"
-        case .ready(_, isOpen: true): "When locked"
         case .ready: nil
         }
     }
@@ -50,7 +68,8 @@ public enum UnlockState: Hashable, Sendable {
     public var summary: String {
         switch self {
         case .off, .noPassword(again: nil): "Not set up"
-        case .ready(isUntried: false, _): "With \(PhoneBiometry.current.name)"
+        case .ready(_, isOpen: true): "Your Mac is unlocked"
+        case .ready(_, isOpen: false): "With \(PhoneBiometry.current.name)"
         default: note ?? ""
         }
     }

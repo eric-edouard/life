@@ -16,6 +16,7 @@ private let link = "linkofthepairedcomputer0000000000"
 /// A keychain that holds what is added until it is deleted.
 private final class Keychain: SavedLoginItems, Sendable {
     private let held = Mutex<[String: Data]>([:])
+    let blocksMetadata = Mutex(false)
     private let addStatus: OSStatus
 
     init(addStatus: OSStatus = errSecSuccess) { self.addStatus = addStatus }
@@ -40,6 +41,7 @@ private final class Keychain: SavedLoginItems, Sendable {
             if let account = query[kSecAttrAccount as String] as? String {
                 return rows[account].map { (errSecSuccess, $0 as NSData) } ?? (errSecItemNotFound, nil)
             }
+            if blocksMetadata.withLock({ $0 }) { return (errSecInteractionNotAllowed, nil) }
             let list = rows.keys.map { [kSecAttrAccount as String: $0] }
             return list.isEmpty ? (errSecItemNotFound, nil) : (errSecSuccess, list as NSArray)
         }
@@ -176,4 +178,105 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
     // "Unlocked" ends by itself, whichever page is up.
     try await settled(store)
     #expect(store.phase == .idle)
+}
+
+/// Regression: a settings read started before a Touch ID/Face ID save must never undo the save when it lands late,
+/// and enabled state persists before first unlock while an actual post-save off still forgets the password.
+@MainActor @Test func staleSettingsReadAfterSaveDoesNotUndoEnablementWhileFreshOffDoes() async throws {
+    let suite = UUID().uuidString
+    let defaults = UserDefaults(suiteName: suite) ?? .standard
+    let items = Keychain()
+    let passwords = MacPassword(items: items, hasBiometry: { true }, authenticate: { _ in true })
+    let store = UnlockStore(
+        passwords: passwords, device: UnlockStore.Device(hasBiometry: { true }, look: { _ in .passed }),
+        defaults: defaults, unlockedFor: .milliseconds(20), busyFor: .milliseconds(20))
+    store.paired(link)
+
+    let offOpen = try view(isOn: false, isLocked: false)
+    let onOpen = try view(isOn: true, isLocked: false)
+    let onLocked = try view(isOn: true, isLocked: true)
+
+    // Pre-save settings read starts before biometric save finishes.
+    let staleToken = store.beginRead()
+    #expect(await store.save("made-up") { nil } == .kept)
+    #expect(items.password == "made-up" && store.memory.hasPassword && store.memory.isUntried)
+
+    // Even before a fresh settings read lands, a stale off view still reports enabled and reflects Mac open state.
+    #expect(store.state(offOpen) == .ready(isUntried: true, isOpen: true))
+    #expect(store.state(offOpen).keyTitle == "Your Mac is unlocked")
+
+    // The pre-save read lands late with isOn == false: it must NOT delete the saved password or revert to setup.
+    store.read(offOpen, from: staleToken)
+    #expect(items.password == "made-up" && store.memory.hasPassword)
+    #expect(store.state(offOpen) == .ready(isUntried: true, isOpen: true))
+
+    // A fresh post-save read confirms on: state persists before first unlock across both open and locked Mac states.
+    let confirmedToken = store.beginRead()
+    store.read(onOpen, from: confirmedToken)
+    #expect(store.state(onOpen) == .ready(isUntried: true, isOpen: true))
+    #expect(store.state(onLocked) == .ready(isUntried: true, isOpen: false))
+    #expect(store.state(onLocked).keyTitle == "Unlock your Mac")
+
+    // Relaunch before first unlock preserves enabled state for the same pairing.
+    let relaunched = UnlockStore(
+        passwords: passwords, device: UnlockStore.Device(hasBiometry: { true }, look: { _ in .passed }),
+        defaults: defaults, unlockedFor: .milliseconds(20), busyFor: .milliseconds(20))
+    relaunched.paired(link)
+    #expect(relaunched.memory.hasPassword && relaunched.memory.isUntried)
+    #expect(relaunched.state(onOpen) == .ready(isUntried: true, isOpen: true))
+    #expect(relaunched.state(onLocked) == .ready(isUntried: true, isOpen: false))
+
+    // An actual off on the Mac (read started after save) forgets the password and turns Unlock off.
+    let freshOffToken = relaunched.beginRead()
+    relaunched.read(offOpen, from: freshOffToken)
+    #expect(items.password == nil && !relaunched.memory.hasPassword)
+    #expect(relaunched.state(offOpen) == .off)
+}
+
+/// Regression: pairing another computer or unpairing sweeps the password, clears pending save state, and ignores
+/// stale reads from the previous pairing.
+@MainActor @Test func pairingChangeClearsUnlockAndIgnoresPreviousPairingReads() async throws {
+    let items = Keychain()
+    let (store, _) = phone(items)
+    let onLocked = try view(isOn: true, isLocked: true)
+    let offLocked = try view(isOn: false, isLocked: true)
+
+    #expect(await store.save("made-up") { nil } == .kept)
+    let oldPairingToken = store.beginRead()
+    #expect(store.state(offLocked) == .ready(isUntried: true, isOpen: false))
+
+    let otherLink = "anotherpairedcomputer000000000000"
+    store.paired(otherLink)
+    #expect(items.password == nil && !store.memory.hasPassword)
+    #expect(store.state(offLocked) == .off)
+
+    // Save on the new pairing, then deliver an old pairing's off read: must be ignored.
+    #expect(await store.save("second-pass") { nil } == .kept)
+    store.read(offLocked, from: oldPairingToken)
+    #expect(store.memory.hasPassword)
+    #expect(store.state(onLocked) == .ready(isUntried: true, isOpen: false))
+}
+
+@MainActor @Test func aBlockedMetadataReadDoesNotUndoSaveButActualRemovalDoes() async throws {
+    let items = Keychain()
+    let (store, passwords) = phone(items)
+    let open = try view(isLocked: false)
+    #expect(await store.save("made-up") { nil } == .kept)
+    items.blocksMetadata.withLock { $0 = true }
+    #expect(store.state(open).isOpen)
+    items.blocksMetadata.withLock { $0 = false }
+    passwords.forget(link)
+    #expect(store.state(open) == .noPassword(again: nil))
+}
+
+@MainActor @Test func turningOffDuringAPasswordChangeWinsOverTheOlderSave() async {
+    let items = Keychain()
+    let (store, _) = phone(items)
+    #expect(await store.save("first") { nil } == .kept)
+    let result = await store.save("second") {
+        store.forget()
+        return nil
+    }
+    #expect(result == .cancelled)
+    #expect(items.password == nil && !store.memory.hasPassword)
 }

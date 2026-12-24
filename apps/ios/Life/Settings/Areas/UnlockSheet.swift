@@ -16,27 +16,50 @@ struct UnlockSheet: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var picked: Stage?
-    /// The password as typed: in this view's state alone, emptied on Save, on closing and when the app leaves the front.
+    /// The password as typed: in this view's state alone, emptied on Save, on closing, on leaving entry and when the
+    /// app leaves the front. Never persisted or dictated.
     @State private var password = ""
     @State private var failure: String?
     @State private var isAsked = false
     @State private var isMoreShown = false
+    @FocusState private var isTyping: Bool
 
     var body: some View {
         let state = life.unlock.state(settings.value)
-        VStack(spacing: Metrics.Spacing.l) { content(picked ?? first(state), state) }
-            .motion(Motion.standard, value: picked)
-            .sheetScroll { SheetHeader(close: close) }
-            .fittedSheet()
-            .task { await life.refreshSettings() }
-            .onChange(of: scenePhase) { _, phase in
-                if phase != .active { password = "" }
-            }
-            .onDisappear {
+        let stage = picked ?? first(state)
+        let isEntry = stage == .setup || stage == .change
+        ScrollView {
+            VStack(spacing: Metrics.Spacing.l) { content(stage, state) }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, Metrics.gutter)
+                .padding(.bottom, Metrics.Spacing.l)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
+        .motion(Motion.standard, value: picked)
+        .sheetBars { SheetHeader(close: close) }
+        .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
+            if isEntry { passwordComposer }
+        }
+        .fittedSheet(expands: isEntry)
+        .task { await life.refreshSettings() }
+        .onChange(of: isEntry) { _, entering in
+            if !entering {
+                isTyping = false
                 password = ""
-                life.unlock.gate = nil
             }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { password = "" }
+        }
+        .onDisappear {
+            isTyping = false
+            password = ""
+            life.unlock.gate = nil
+        }
     }
 
     /// Where the sheet opens, from where Unlock stands.
@@ -56,22 +79,43 @@ struct UnlockSheet: View {
             UnlockKeyPicture(teeth: UnlockKeyPicture.longest)
             words(PhoneBiometry.current.prompt)
         case .saved:
-            UnlockKeyPicture(teeth: UnlockKeyPicture.longest, isKept: true)
-            words("Your iPhone has the key", "Not tried yet. The first unlock shows if the password is right.")
-            let isOpen = settings.value?.hostUnlock?.isLocked == false
-            Button(isOpen ? "Done" : "Unlock now") {
-                if !isOpen { Task { _ = await life.unlockHostOutcome() } }
-                close()
+            let isOpen = state.isOpen || settings.value?.hostUnlock?.isLocked == false
+            if isOpen {
+                Glyph(.unlock, size: Metrics.Settings.roundKey).foregroundStyle(Palette.ok)
+                words(
+                    "Your Mac is unlocked",
+                    "Your iPhone has the key. Next time your Mac is locked, tap Unlock your Mac.")
+                Button("Done", action: close).buttonStyle(.pill(.filled))
+            } else {
+                UnlockKeyPicture(teeth: UnlockKeyPicture.longest, isKept: true)
+                words("Your iPhone has the key", "Not tried yet. The first unlock shows if the password is right.")
+                Button("Unlock your Mac") {
+                    Task { _ = await life.unlockHostOutcome() }
+                    close()
+                }
+                .buttonStyle(.pill(.filled))
             }
-            .buttonStyle(.pill(.filled))
         case .manage:
-            UnlockKeyPicture(teeth: UnlockKeyPicture.longest, isKept: true)
-            words(
-                "Unlock is on",
-                (state.note == "Not tried yet" ? "Not tried yet. " : "")
-                    + "Your computer’s password stays on this iPhone, behind \(PhoneBiometry.current.name).")
+            if state.isOpen {
+                Glyph(.unlock, size: Metrics.Settings.roundKey).foregroundStyle(Palette.fg)
+                words(
+                    "Your Mac is unlocked",
+                    (state.isUntried ? "Not tried yet. " : "")
+                        + "Your computer’s password stays on this iPhone, behind \(PhoneBiometry.current.name).")
+            } else {
+                UnlockKeyPicture(teeth: UnlockKeyPicture.longest, isKept: true)
+                words(
+                    "Unlock is on",
+                    (state.isUntried ? "Not tried yet. " : "")
+                        + "Your computer’s password stays on this iPhone, behind \(PhoneBiometry.current.name).")
+                Button("Unlock your Mac") {
+                    Task { _ = await life.unlockHostOutcome() }
+                    close()
+                }
+                .buttonStyle(.pill(.filled))
+            }
             Button("Change the password") { picked = .change }.buttonStyle(.pill(.quiet))
-            turnOffChoice
+            turnOffChoice(state)
             moreInfo
         case .confirmOff:
             UnlockKeyPicture(teeth: UnlockKeyPicture.longest, isKept: true)
@@ -84,10 +128,10 @@ struct UnlockSheet: View {
         case .allowTyping:
             computerStage(
                 "Let Life type there", "Your computer has to allow it once.", does: "Turn on Life in the list",
-                step: "permission:accessibility")
+                step: "permission:accessibility", state: state)
         case .other:
             UnlockSheetLook(state: state, close: close)
-            if state == .noBiometry { turnOffChoice }
+            if state == .noBiometry { turnOffChoice(state) }
         }
     }
 
@@ -113,14 +157,6 @@ struct UnlockSheet: View {
             isChange ? "Change the password" : again == nil ? "Give this iPhone the key" : "Type it again",
             isChange ? "The new one replaces the old one here." : lead(again),
             width: isChange ? nil : Metrics.Settings.unlockWords)
-        SignInField(
-            prompt: "Your computer’s password", text: $password, content: .password, isSecret: true,
-            font: .onboardingLead, isCentered: true)
-        if let failure {
-            Text(failure).font(.body15).foregroundStyle(Palette.flag).multilineTextAlignment(.center)
-                .frame(maxWidth: Metrics.Settings.unlockWords)
-        }
-        Button("Save with \(PhoneBiometry.current.name)", action: save).buttonStyle(.pill(.filled))
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             fact(.phone, "Kept only on this iPhone, behind \(PhoneBiometry.current.name).")
             fact(.computer, "Life uses it for a moment, to type it.")
@@ -128,7 +164,77 @@ struct UnlockSheet: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         moreInfo
         // Changing comes from "Unlock is on", which offers it already.
-        if picked != .change { turnOffChoice }
+        if picked != .change { turnOffChoice(state) }
+    }
+
+    /// Pinned above the keyboard in the real composer's glass container: secure entry only, no dictation or attachments.
+    private var passwordComposer: some View {
+        ComposerGlass {
+            if let failure {
+                ComposerErrorCard {
+                    HStack(spacing: Metrics.Spacing.s) {
+                        Glyph(.alert, size: Metrics.Spacing.l).foregroundStyle(Palette.flag)
+                        Text(failure)
+                            .font(.threadCaption)
+                            .foregroundStyle(Palette.fg)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(.horizontal, Metrics.Spacing.s)
+            }
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                SecureField(
+                    "Your computer’s password",
+                    text: $password,
+                    prompt: Text("Your computer’s password")
+                        .foregroundStyle(Palette.fg.opacity(colorScheme.composerPromptOpacity))
+                )
+                .textContentType(.password)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .onSubmit(save)
+                .tint(Palette.fg)
+                .focused($isTyping)
+                .padding(.top, Metrics.Spacing.m)
+                .padding(.bottom, Metrics.Spacing.xs)
+                .padding(.trailing, Metrics.Spacing.s)
+                .frame(minHeight: Metrics.ratingMark, alignment: .center)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .preference(key: SecretFieldFocused.self, value: isTyping)
+                .accessibilityIdentifier(AID.unlockPassword)
+                HStack(spacing: Metrics.Spacing.s) {
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: Metrics.Spacing.zero) }
+                    Button(action: save) {
+                        HStack(spacing: Metrics.Spacing.xs) {
+                            biometryGlyph
+                            Text("Save with \(PhoneBiometry.current.name)")
+                        }
+                    }
+                    .buttonStyle(
+                        .pill(
+                            .filled, size: typeSize.isAccessibilitySize ? .row : .compact,
+                            isCompactWidth: !typeSize.isAccessibilitySize)
+                    )
+                    .disabled(password.isEmpty)
+                    .accessibilityIdentifier(AID.unlockSave)
+                }
+                .padding(.bottom, Metrics.Spacing.s)
+            }
+            .composerGlassRow()
+        }
+        .readingWidth()
+        .padding(.horizontal, Metrics.Spacing.l)
+        .padding(.vertical, Metrics.Spacing.s)
+    }
+
+    @ViewBuilder private var biometryGlyph: some View {
+        if PhoneBiometry.current.sensor == .touch {
+            Image(systemName: "touchid").accessibilityHidden(true)
+        } else {
+            Glyph(.faceID, size: Metrics.Spacing.l)
+        }
     }
 
     private func lead(_ again: UnlockMemory.Again?) -> String {
@@ -141,7 +247,7 @@ struct UnlockSheet: View {
 
     private func fact(_ mark: Glyph.Mark, _ line: String) -> some View {
         HStack(spacing: Metrics.Spacing.s) {
-            Glyph(mark, size: 20).foregroundStyle(Palette.muted)
+            Glyph(mark, size: Metrics.Settings.nameMark).foregroundStyle(Palette.muted)
             Text(line).font(.body15).foregroundStyle(Palette.fg).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -154,7 +260,7 @@ struct UnlockSheet: View {
             } label: {
                 HStack(spacing: Metrics.Spacing.xs) {
                     Text("More info").font(.bodyStrong)
-                    Glyph(.fold, size: 14).rotationEffect(.degrees(isMoreShown ? 0 : 180))
+                    Glyph(.fold, size: Metrics.Spacing.content).rotationEffect(.degrees(isMoreShown ? 0 : 180))
                 }
                 .foregroundStyle(Palette.muted)
                 .frame(minHeight: Metrics.askDisc)
@@ -170,7 +276,9 @@ struct UnlockSheet: View {
         }
     }
 
-    private func computerStage(_ title: String, _ lead: String, does: String, step: String) -> some View {
+    private func computerStage(
+        _ title: String, _ lead: String, does: String, step: String, state: UnlockState
+    ) -> some View {
         SetupStage(
             title: title, lead: lead,
             lines: [
@@ -187,7 +295,7 @@ struct UnlockSheet: View {
                     isAsked = failure == nil
                 }
             },
-            others: isOn ? [SetupChoice(words: "Turn off", act: askToTurnOff)] : []
+            others: isOn(state) ? [SetupChoice(words: "Turn off", act: askToTurnOff)] : []
         ) {
             LaptopPicture(screen: .desktop).frame(width: Metrics.Settings.finishLaptop)
         }
@@ -203,9 +311,11 @@ struct UnlockSheet: View {
             return
         }
         failure = nil
+        isTyping = false
         let typed = password
         password = ""
         let back = picked
+        let retryStage = back ?? .setup
         picked = .saving
         Task {
             switch await life.unlock.save(typed, turnOn: turnOn) {
@@ -214,27 +324,34 @@ struct UnlockSheet: View {
             case .biometryLocked:
                 (failure, picked) = (
                     "\(PhoneBiometry.current.name) is locked. Lock your iPhone and enter your passcode, then try again.",
-                    .setup
+                    retryStage
                 )
-            case .refused(let why): (failure, picked) = (why, .setup)
-            case .notKept: (failure, picked) = ("This iPhone couldn’t keep it. Try again.", .setup)
+            case .refused(let why): (failure, picked) = (why, retryStage)
+            case .notKept: (failure, picked) = ("This iPhone couldn’t keep it. Try again.", retryStage)
             }
         }
     }
 
     /// Why the computer's switch wouldn't go on, nil once it is.
     private func turnOn() async -> String? {
-        guard let setting = settings.value?.setting(SettingsMap.unlockFromPhone), !setting.value.isOn else {
-            return nil
+        if settings.value == nil { await life.refreshSettings() }
+        guard let setting = settings.value?.setting(SettingsMap.unlockFromPhone), !setting.isUnavailable else {
+            return "Your computer didn’t answer. Try again."
         }
-        return await life.changeSetting(setting, to: .bool(true), confirmed: false).refusal
+        switch await life.changeSetting(setting, to: .bool(true), confirmed: false) {
+        case .saved: return nil
+        case .refused(let why): return why
+        case .passed: return "Try again."
+        }
     }
 
-    private var isOn: Bool { settings.value?.setting(SettingsMap.unlockFromPhone)?.value.isOn == true }
+    private func isOn(_ state: UnlockState) -> Bool {
+        state.isReady || settings.value?.setting(SettingsMap.unlockFromPhone)?.value.isOn == true
+    }
 
     /// Offered whenever the switch is on, with a password kept here or not.
-    @ViewBuilder private var turnOffChoice: some View {
-        if isOn { Button("Turn off", action: askToTurnOff).buttonStyle(.pill(.quiet)) }
+    @ViewBuilder private func turnOffChoice(_ state: UnlockState) -> some View {
+        if isOn(state) { Button("Turn off", action: askToTurnOff).buttonStyle(.pill(.quiet)) }
     }
 
     private func askToTurnOff() {
@@ -242,10 +359,14 @@ struct UnlockSheet: View {
     }
 
     private func turnOff() {
-        guard let setting = settings.value?.setting(SettingsMap.unlockFromPhone) else { return }
         Task {
             // The password goes whatever the computer answers.
             life.unlock.forget()
+            if settings.value == nil { await life.refreshSettings() }
+            guard let setting = settings.value?.setting(SettingsMap.unlockFromPhone) else {
+                close()
+                return
+            }
             failure = await life.changeSetting(setting, to: .bool(false), confirmed: true).refusal
             if failure == nil { close() }
         }

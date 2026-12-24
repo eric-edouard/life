@@ -10,10 +10,10 @@ import Wire
 @testable import LifeNavigation
 
 /// A read with the switch at `isOn` (nil: Life couldn't read it), on a Mac or a Windows computer.
-private func read(_ isOn: Bool?, isMac: Bool = true) throws -> SettingsView {
+private func read(_ isOn: Bool?, isMac: Bool = true, isLocked: Bool? = true) throws -> SettingsView {
     let row =
         #"{"key":"host.unlockFromPhone","label":"Unlock from iPhone","section":"host","value":\#(isOn ?? false),"isChanged":true,"isUnavailable":\#(isOn == nil)}"#
-    let unlock = isMac ? #","hostUnlock":{"isLocked":true}"# : ""
+    let unlock = isMac ? #","hostUnlock":{"isLocked":\#(isLocked.map(String.init) ?? "null")}"# : ""
     return try JSONDecoder.json().decode(
         SettingsView.self,
         from: Data(#"{"sections":[],"settings":[\#(row)],"macSteps":[]\#(unlock)}"#.utf8))
@@ -27,13 +27,32 @@ private func memory(_ change: (inout UnlockMemory) -> Void = { _ in /* As new. *
 
 @Test func unlockStateSaysWhatIsMissing() throws {
     let saved = memory { $0.saved() }
-    let on = try read(true)
-    #expect(UnlockState.of(on, memory: saved, hasBiometry: true) == .ready(isUntried: true, isOpen: false))
-    #expect(UnlockState.of(on, memory: saved, hasBiometry: true).note == "Not tried yet")
-    #expect(UnlockState.of(on, memory: saved, hasBiometry: false).note == UnlockTrouble.noBiometry.title)
-    #expect(UnlockState.of(on, memory: memory(), hasBiometry: true).note == "Tap to turn on")
+    let onLocked = try read(true, isLocked: true)
+    let onOpen = try read(true, isLocked: false)
+    let readyLocked = UnlockState.of(onLocked, memory: saved, hasBiometry: true)
+    #expect(readyLocked == .ready(isUntried: true, isOpen: false))
+    #expect(readyLocked.keyTitle == "Unlock your Mac")
+    #expect(readyLocked.note == nil)
+    #expect(readyLocked.canUnlockNow && !readyLocked.isOpen && readyLocked.isUntried)
+
+    let readyOpen = UnlockState.of(onOpen, memory: saved, hasBiometry: true)
+    #expect(readyOpen == .ready(isUntried: true, isOpen: true))
+    #expect(readyOpen.keyTitle == "Your Mac is unlocked")
+    #expect(readyOpen.summary == "Your Mac is unlocked")
+    #expect(readyOpen.note == nil)
+    #expect(!readyOpen.canUnlockNow && readyOpen.isOpen && readyOpen.isUntried)
+
+    // Pending post-save confirmation keeps Unlock ready even while a pre-save view still says off.
+    let pendingOpen = UnlockState.of(
+        try read(false, isLocked: false), memory: saved, hasBiometry: true, isSwitchConfirmed: true)
+    #expect(pendingOpen == .ready(isUntried: true, isOpen: true))
+    #expect(pendingOpen.keyTitle == "Your Mac is unlocked")
+
+    #expect(UnlockState.of(onLocked, memory: saved, hasBiometry: false).note == UnlockTrouble.noBiometry.title)
+    #expect(UnlockState.of(onLocked, memory: memory(), hasBiometry: true).note == "Tap to turn on")
+    #expect(UnlockState.of(onLocked, memory: memory(), hasBiometry: true).keyTitle == "Unlock")
     let wrong = memory { $0.forgot(.wrong) }
-    #expect(UnlockState.of(on, memory: wrong, hasBiometry: true).note == "Type it again")
+    #expect(UnlockState.of(onLocked, memory: wrong, hasBiometry: true).note == "Type it again")
     #expect(UnlockState.of(try read(false), memory: saved, hasBiometry: true) == .off)
     #expect(UnlockState.of(try read(true, isMac: false), memory: saved, hasBiometry: true) == .atComputerOnly)
     #expect(UnlockState.of(try read(nil), memory: saved, hasBiometry: true) == .unknown)

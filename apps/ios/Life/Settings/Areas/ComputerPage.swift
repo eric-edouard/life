@@ -61,7 +61,8 @@ struct ComputerPage: View {
                 ComputerControls(
                     state: state, unlock: life.unlock.state(settings.value), isOutOfReach: isLost,
                     phase: life.unlock.phase, trouble: life.unlock.trouble,
-                    isLeftTyped: life.unlock.memory.isLeftTyped, tapUnlock: tapUnlock, takeWayOn: takeWayOn
+                    isLeftTyped: life.unlock.memory.isLeftTyped, tapUnlock: tapUnlock,
+                    manageUnlock: { door.open(.computerUnlock) }, takeWayOn: takeWayOn
                 ) {
                     door.open(.computerSleepNow { isAsleep = true })
                 }
@@ -143,6 +144,7 @@ struct ComputerControls: View {
     var trouble: UnlockTrouble?
     var isLeftTyped = false
     let tapUnlock: () -> Void
+    var manageUnlock: (() -> Void)?
     var takeWayOn: (UnlockTrouble) -> Void = { _ in /* nothing to take in a picture */ }
     let sleep: () -> Void
     @Environment(\.accessibilityReduceMotion) private var isStill
@@ -180,7 +182,7 @@ struct ComputerControls: View {
                             sleepKey
                         }
                     }
-                    .frame(width: Metrics.reachButton)
+                    .frame(width: Metrics.Settings.roundKeyColumn)
                 }
             } else {
                 ComputerStill(state: state, isOutOfReach: isOutOfReach, lock: lock, isUnlocking: isUnlocking)
@@ -221,7 +223,8 @@ struct ComputerControls: View {
 
     private var unlockKey: some View {
         UnlockRoundKey(
-            state: unlock, phase: phase, isDisabled: isOutOfReach, isKeyAway: isKeyAway, act: tapUnlock
+            state: unlock, phase: phase, isDisabled: isOutOfReach, isKeyAway: isKeyAway, manage: manageUnlock,
+            act: tapUnlock
         )
         .allowsHitTesting(phase == .idle || phase == .unlocked)
     }

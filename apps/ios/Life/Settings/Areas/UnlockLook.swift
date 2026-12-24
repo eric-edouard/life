@@ -12,6 +12,7 @@ struct UnlockRoundKey: View {
     var isDisabled = false
     /// The key has left the button for the computer's lock.
     var isKeyAway = false
+    var manage: (() -> Void)?
     let act: () -> Void
 
     /// The cream key: a tap unlocks now.
@@ -22,11 +23,17 @@ struct UnlockRoundKey: View {
 
     var body: some View {
         RoundKey(
-            title: "Unlock", note: phase == .idle ? state.note : nil, look: look, isDisabled: isDisabled, action: act
+            title: state.keyTitle, note: phase == .idle ? state.note : nil, look: look, isDisabled: isDisabled,
+            action: act
         ) {
             AnyView(mark)
         }
         .accessibilityIdentifier(AID.unlockNow)
+        .contextMenu {
+            if state.isReady, let manage {
+                Button("Change or turn off", action: manage)
+            }
+        }
     }
 
     /// Gone while the key is on its way to the computer's lock.
@@ -36,7 +43,10 @@ struct UnlockRoundKey: View {
             if phase == .looking && PhoneBiometry.current.sensor == .touch {
                 Image(systemName: "touchid")
             } else {
-                Glyph(phase == .looking ? .faceID : state.isReady ? .key : .blankKey)
+                Glyph(
+                    phase == .looking
+                        ? .faceID
+                        : state.isOpen ? .unlock : state.isReady ? .key : .blankKey)
             }
         }
         .opacity(isGone ? 0 : 1)
@@ -69,12 +79,14 @@ struct RoundKey<Mark: View>: View {
                     .glassEffect(.control.interactive(!isDisabled), in: .circle)
                 Text(title).font(.lineStrong)
                     .foregroundStyle(isDisabled || look == .quiet ? Palette.muted : Palette.fg)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let note {
                     Text(note).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .frame(maxWidth: note == nil ? nil : Metrics.Settings.roundKeyNote)
+            .frame(maxWidth: Metrics.Settings.roundKeyNote)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
