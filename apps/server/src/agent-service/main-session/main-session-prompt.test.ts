@@ -1,4 +1,4 @@
-import { expect, setSystemTime, test } from "bun:test";
+import { expect, setSystemTime, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,9 +7,16 @@ import { appendJsonl } from "../../core/jsonl";
 import { setSettings, settings } from "../../core/settings";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
+import * as submittedRequests from "../../memory/owner-requests/submitted-requests";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { localTime } from "../../memory/time/zone-store";
 import { Correction } from "../../records/correction";
+import {
+  draftCardFixture,
+  pickedFixture,
+  withdrawnFixture,
+} from "../../test-data/draft-card-fixture";
 import {
   conversation,
   pageFixture,
@@ -527,5 +534,80 @@ test("live Hey Life asks expose actual wake time and the latest visible recordin
     });
     rmSync(file, { force: true });
     rmSync(cursor, { force: true });
+  }
+});
+
+// Regression case `one-chat-shared-context` (24 Dec 2026): he said "take the previous one" of a draft he had just discarded,
+// and his session, told only that cards were posted, rebuilt the wrong one.
+test("what became of cards since his last ask reaches his next one as one compact line per card without dumping draft text; one settled before, untouched or replaced does not", () => {
+  const db = openAgentServiceStore(
+    join(mkdtempSync(join(tmpdir(), "life-settled-")), "d.sqlite")
+  );
+  for (const [at, words] of [
+    ["2026-12-24T08:00:00.000Z", "Write to Ana"],
+    ["2026-12-24T09:00:00.000Z", "Take the previous one"],
+  ]) {
+    seeding(db).run(
+      "insert into thread_entry (asked_at, words, answer, reactions) values (?, ?, '', '[]')",
+      [at, words]
+    );
+  }
+  const after = "2026-12-24T08:30:00.000Z";
+  const cards = spyOn(submittedRequests, "agentQuestionsNow").mockReturnValue([
+    draftCardFixture("dec_sent", {
+      answer: pickedFixture("dec_sent", "send", after),
+      send: {
+        at: after,
+        eventId: "line:!ana/2",
+        id: "dec_sent",
+        kind: "sent",
+        schemaVersion: OWNER_REQUESTS_VERSION,
+      },
+    }),
+    draftCardFixture("dec_gone", {
+      answer: pickedFixture("dec_gone", "discard", after),
+    }),
+    draftCardFixture("dec_edited", { handEditedAt: after }),
+    draftCardFixture("dec_wrote", {
+      withdrawn: withdrawnFixture("dec_wrote", after, {
+        answeredInChatAt: after,
+      }),
+    }),
+    draftCardFixture("dec_replaced", {
+      withdrawn: withdrawnFixture("dec_replaced", after, {
+        replacedBy: "dec_sent",
+      }),
+    }),
+    draftCardFixture("dec_before", {
+      answer: pickedFixture(
+        "dec_before",
+        "discard",
+        "2026-12-24T07:55:00.000Z"
+      ),
+    }),
+    draftCardFixture("dec_untouched"),
+  ]);
+  try {
+    const { text } = messageOf(db, { words: "Take the previous one" }, 2);
+    const settled = blockOf(text, "What became of cards");
+    expect(settled).toContain("`fetch` a ref for its draft");
+    for (const [id, says] of [
+      ["dec_sent", ": sent"],
+      ["dec_gone", ": discarded"],
+      ["dec_edited", "edited by his hand"],
+      ["dec_wrote", "he wrote in its chat"],
+    ] as const) {
+      expect(settled).toContain(id);
+      expect(settled).toContain(says);
+      expect(settled).not.toContain(`Draft of ${id}`);
+    }
+    for (const id of ["dec_replaced", "dec_before", "dec_untouched"]) {
+      expect(settled).not.toContain(id);
+    }
+    expect(messageOf(db, { words: "Write to Ana" }, 1).text).not.toContain(
+      "What became of cards"
+    );
+  } finally {
+    cards.mockRestore();
   }
 });

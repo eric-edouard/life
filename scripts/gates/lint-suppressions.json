@@ -1417,7 +1417,7 @@
       "count": 2
     },
     "typescript/strict-boolean-expressions": {
-      "count": 7
+      "count": 5
     }
   },
   "apps/server/src/agent-service/wakes/wake-recovery.test.ts": {
