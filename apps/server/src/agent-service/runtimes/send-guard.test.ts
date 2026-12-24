@@ -184,15 +184,15 @@ const REFUSED: [string, GuardedCall][] = [
     "resend with no recipient named",
     bash("resend emails send --file mail.json"),
   ],
-  [
-    "a GitHub issue comment",
-    bash(`gh issue comment 3 --repo other/repo --body "x"`),
-  ],
-  ["a GitHub PR comment", bash(`gh pr comment 3 --repo acme/hub --body "x"`)],
-  [
-    "a GitHub issue create",
-    bash("gh issue create --repo acme/hub --title t --body-file b.md"),
-  ],
+  // Every way a shell opens WhatsApp's page.
+  ...[
+    "open https://wa.me/15550100",
+    'cd /tmp && open "https://web.whatsapp.com"',
+    "osascript -e 'open location \"https://web.whatsapp.com\"'",
+    "npx agent-browser open https://web.whatsapp.com",
+    "Start-Process https://wa.me/15550100",
+    "cmd /c start https://wa.me/15550100",
+  ].map((command): [string, GuardedCall] => [command, bash(command)]),
 ];
 
 const LET_THROUGH: [string, GuardedCall][] = [
@@ -249,7 +249,16 @@ const LET_THROUGH: [string, GuardedCall][] = [
     "resend to him",
     bash("resend emails send --to owner@example.com --from a@send.example"),
   ],
-  ["reading issues", bash("gh issue list --repo other/repo")],
+  // Naming WhatsApp's address opens nothing.
+  ...[
+    "rg -n wa.me apps",
+    'grep -rE "x|open https://web.whatsapp.com" .',
+    "git log -S web.whatsapp.com",
+  ].map((command): [string, GuardedCall] => [command, bash(command)]),
+  [
+    "a web search naming WhatsApp's address",
+    { tool_input: { query: "wa.me link format" }, tool_name: "web_search" },
+  ],
   [
     "a note written with a messaging link in it",
     {

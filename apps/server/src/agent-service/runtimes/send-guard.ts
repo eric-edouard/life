@@ -7,7 +7,7 @@ import { isOtherOpenRouterModel } from "../../core/model-selection";
 // call does for the action log. Its hook (`send-guard-hook.ts`) runs as the embedded T3's tool hooks before every tool
 // call of every driver whatever its name, so a tool that comes later is guarded as it comes; nothing goes in his own config.
 // Partial on purpose (SECURITY.md): it reads a call's text, so any other app or site, a tab already open on WhatsApp, a script that
-// builds its address, `gh api` or `curl` to a service's API, or another program the agent starts get past it.
+// builds its address, `curl` to a service's API, or another program the agent starts get past it.
 import { changesOf } from "../../core/session-exchanges";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
 import { briefText } from "../../models/prompt-parts";
@@ -32,7 +32,12 @@ export const SEND_FACTS_ENV = "LIFE_SEND_FACTS";
 
 /** WhatsApp's pages, never opened, and the two apps never driven (his word of 24 Dec 2026: "cut it back"). */
 export const MESSAGING_SITES = /\b(web\.whatsapp\.com|wa\.me)/i;
+/** A tool that opens a page, and a shell command that does, by the program it starts: a search naming one passes. */
+const PAGE_TOOL = /browser|chrome|playwright|navigate|fetch|computer.?use/i;
+const PAGE_COMMAND =
+  /(?:^\s*|[;&|(\n]\s*|\b(?:npx|bunx|sudo)\s+|\/c\s+)(?:\w+=\S*\s+)*(?:\S*[\\/])?(?:open|xdg-open|start|start-process|explorer|osascript|playwriter|agent-browser|agent-desktop)(?:\.exe|@[\w.-]+)?(?=\s|$)/i;
 export const MESSAGING_APPS = /\b(Messages|WhatsApp)\b/;
+const QUOTED = /'[^']*'|"[^"]*"/g;
 const COMPUTER_USE = /computer.?use/i;
 const AGENT_DESKTOP = /\bagent-desktop\b/;
 const SEND_TOOL = /(^|_)(send|reply|forward)(_|$)/i;
@@ -62,7 +67,6 @@ const LIFE_OWNER_WRITE = new RegExp(
     )
     .join("|")})\\b`
 );
-const GH_POST = /\bgh\s+(issue\s+(comment|create)|pr\s+(comment|review))\b/;
 
 /**
  * A tool name shortened to fit or to tell twins apart: what is left, then `_` and a hash, 12 hex from Codex
@@ -93,6 +97,12 @@ const textOf = (c: GuardedCall) => {
     ? input.command
     : JSON.stringify(c.tool_input ?? {});
 };
+
+/** Whether the call opens a page. Quoted words are no command: `rg "a|open b"` opens nothing. */
+const isPageOpen = (c: GuardedCall, text: string) =>
+  c.tool_name === "Bash"
+    ? PAGE_COMMAND.test(text.replace(QUOTED, "q"))
+    : PAGE_TOOL.test(c.tool_name);
 
 /** The addresses in `text` that are not his. */
 const othersIn = (text: string, own: string[]) =>
@@ -325,8 +335,8 @@ const SEND_RULES: {
   },
   {
     name: "WhatsApp on the web",
-    why: (_c, text) =>
-      MESSAGING_SITES.test(text)
+    why: (c, text) =>
+      MESSAGING_SITES.test(text) && isPageOpen(c, text)
         ? `Agents don't open WhatsApp on the web. ${CARD}`
         : undefined,
   },
@@ -406,13 +416,6 @@ const SEND_RULES: {
         : `resend goes only to his own addresses (${f.ownAddresses.join(", ") || "none known"}), named with --to. ${CARD}`;
     },
   },
-  {
-    name: "a GitHub post",
-    why: (c, text) =>
-      c.tool_name === "Bash" && GH_POST.test(text)
-        ? `Agents don't post on GitHub. ${CARD}`
-        : undefined,
-  },
 ];
 
 /** Why the call is refused (the first rule that refuses it), or undefined when it may run. Pure. */
@@ -421,14 +424,14 @@ export function sendRefusalOf(
   f: SendFacts
 ): string | undefined {
   // Windows shell commands are case insensitive. Treat a quoted path to
-  // life.exe or gh.exe like its bare command, including after the call operator.
+  // life.exe like its bare command, including after the call operator.
   const powershell = c.tool_name.toLowerCase() === "powershell";
   const call = powershell ? { ...c, tool_name: "Bash" } : c;
   const raw = textOf(call);
   const text = powershell
     ? raw
         .toLowerCase()
-        .replaceAll(/\b(life|gh|gog|resend)(?:\.exe)?["']?(?=\s)/g, "$1")
+        .replaceAll(/\b(life|gog|resend)(?:\.exe)?["']?(?=\s)/g, "$1")
     : raw;
   for (const rule of SEND_RULES) {
     const why =
@@ -480,7 +483,6 @@ const COMMANDS = /&&|\|\||[;|\n()`]|(?<!>)&(?!>)/;
 const SPACES = /\s+/;
 /** A write to a file by redirection (`>`, `>>`), never an fd duplication (`2>&1`) or `/dev/null`; quoted text is one word, never shell. */
 const FILE_REDIRECT = /(^|[^<>\d-])\d*>>?\s*(?!&|\/dev\/null\b)[^\s|;&]/;
-const QUOTED = /'[^']*'|"[^"]*"/g;
 /** How a redirection's write is named in the action log: never its path. */
 const REDIRECT_WRITE = "> file";
 const SHELL_TOOLS = new Set(["Bash", "bash"]);
