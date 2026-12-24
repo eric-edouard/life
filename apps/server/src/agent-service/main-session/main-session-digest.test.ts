@@ -40,7 +40,6 @@ const told = async (
     hasBegun = true,
     isCompacted = false,
     latest = EMPTY_LATEST,
-    now = new Date("2026-10-12T18:45:00.000Z"),
     page = "",
     ref = session ?? "s1",
   }: {
@@ -49,7 +48,6 @@ const told = async (
     hasBegun?: boolean;
     isCompacted?: boolean;
     latest?: LatestMessages;
-    now?: Date;
     page?: string;
     ref?: string;
   } = {}
@@ -61,8 +59,7 @@ const told = async (
       ownerSituation: () => Promise.resolve({ built, text: page }),
       runningMatters: () => Promise.resolve({ matters: rows }),
     },
-    session,
-    now
+    session
   );
   void digest.follow({
     begun: hasBegun ? Promise.resolve() : Promise.reject(new Error("died")),
@@ -107,61 +104,16 @@ it("a turn that never began told nothing, and another session was told nothing",
   expect(await told("s2", [row("a")])).toContain('"id":"a"');
 });
 
-it("tells his situation whole on a fresh session, after a compaction and on a new local day if rewritten; one line in between", async () => {
-  const [page, later, tomorrow] = [
-    "You are in Lyon.",
-    "You are in Nice.",
-    "You are in Marseille.",
-  ];
-  const day1 = new Date("2026-10-12T18:45:00.000Z");
-  const day2 = new Date("2026-10-13T09:00:00.000Z");
-  const first = await told(null, [], {
-    built: "2026-10-12 18:30",
-    now: day1,
-    page,
-  });
+it("tells his situation whole on a fresh session, after a compaction and when it changed", async () => {
+  const [page, later] = ["You are in Lyon.", "You are in Nice."];
+  const first = await told(null, [], { page });
   expect(first).toContain(page);
   expect(first).toContain("2026-10-12 18:30");
-  expect(
-    await told("s1", [], { built: "2026-10-12 18:30", now: day1, page })
-  ).toBe("");
-  // Rewritten same local day: one line, not the whole page.
-  const oneLine = await told("s1", [], {
-    built: "2026-10-12 19:00",
-    now: day1,
-    page: later,
-  });
-  expect(oneLine).toContain("2026-10-12 19:00");
-  expect(oneLine).toContain("read_people_and_organizations");
-  expect(oneLine).not.toContain(later);
-  // Same built time again: silent.
-  expect(
-    await told("s1", [], { built: "2026-10-12 19:00", now: day1, page: later })
-  ).toBe("");
-  // Next local day, still rewritten since last whole: sent whole!
-  const nextDay = await told("s1", [], {
-    built: "2026-10-12 19:00",
-    now: day2,
-    page: later,
-  });
-  expect(nextDay).toContain(later);
-  expect(nextDay).toContain("replaces any earlier one");
-  // Next local day after compaction: whole again.
-  expect(
-    await told("s1", [], {
-      built: "2026-10-13 09:00",
-      isCompacted: true,
-      now: day2,
-      page: tomorrow,
-    })
-  ).toContain("2026-10-13 09:00");
-  expect(
-    await told("s1", [], {
-      built: "2026-10-13 09:00",
-      now: day2,
-      page: tomorrow,
-    })
-  ).toContain(tomorrow);
+  expect(await told("s1", [], { page })).toBe("");
+  expect(await told("s1", [], { page: later })).toContain(later);
+  expect(await told("s1", [], { page: later })).toBe("");
+  await told("s1", [], { isCompacted: true, page: later });
+  expect(await told("s1", [], { page: later })).toContain(later);
 });
 
 it("latest messages: told whole once, then delta, whole after compaction, and late/failed reads carry over", async () => {

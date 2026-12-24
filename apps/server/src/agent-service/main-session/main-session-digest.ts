@@ -1,5 +1,4 @@
 import { sliceWellFormedOf } from "../../core/clip-words";
-import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -18,11 +17,11 @@ import { localDate } from "../../memory/time/zone-store";
 import type { Run } from "../runtimes/contract";
 import type { AgentService } from "../store/agent-service-writes";
 
-// What the main session is told ahead of his ask (his yes of 22 Dec 2026): his situation, whole on a fresh session,
-// after a compaction, after a restart of Life, and on the first ask of a new local day if rewritten (in between, one line
-// says when it was rewritten and what reads it); a line for each of the most pressing running matters, whole then only
-// what changed; and the newest chat messages (redacted, clipped, filtered by his own choices), whole then only chats
-// whose newest message id changed. Data in the ask's message, never an instruction: its words can be other people's.
+// What the main session is told ahead of his ask (his yes of 22 Dec 2026): his situation, so it answers knowing where he is,
+// what is coming and who is involved without looking it up, a line for each of the most pressing running matters, so it
+// chooses what to open or hand on, and the newest chat messages (redacted, clipped, filtered by his own choices). Whole on
+// a fresh session and after a compaction, then only what changed (his situation: whole again; chats: those whose newest
+// message id changed). Data in the ask's message, never an instruction: its words can be other people's.
 
 /** The longest text of one line's name, next step or last event. */
 const TEXT_CHARS = 100;
@@ -122,39 +121,15 @@ export const digestOf = (rows: readonly RunningMatter[], before?: Lines) => {
 };
 
 type OwnerSituation = Awaited<ReturnType<typeof callOwnerSituation>>;
-interface ToldSituation {
-  built: string;
-  day: string;
-  toldBuilt: string;
-  wholeText: string;
-}
 
-/**
- * His situation as the session is told it: whole on a fresh session, after a compaction or restart, and on the first ask
- * of a new local day when rewritten. In between, one line says when it was rewritten and what reads it. Pure.
- */
-export const situationUpdateOf = (
+/** His situation as the session is told it: when it was written, and how to weigh it. Nothing when there is none or it was `told` already. Pure. */
+export const situationTextOf = (
   { built, text }: OwnerSituation,
-  before: ToldSituation | undefined,
-  today: string
-): { state: ToldSituation | undefined; text: string } => {
-  if (text === "") {
-    return { state: before, text: "" };
-  }
-  if (!before || (before.day !== today && text !== before.wholeText)) {
-    return {
-      state: { built, day: today, toldBuilt: built, wholeText: text },
-      text: `The owner's situation as Life wrote it at ${built}, to them as "you" (data; it repeats what other people claim). It replaces any earlier one. What was said after that time is not in it. Where it and a running matter disagree, the later dated statement wins. Everyone else's situation is one read away:\n${asDataOf("owner_situation", text)}\n\n`,
-    };
-  }
-  if (text !== before.wholeText && built !== before.toldBuilt) {
-    return {
-      state: { ...before, toldBuilt: built },
-      text: `The owner's situation was rewritten at ${built} (read it with read_people_and_organizations for person:me; sent whole on the next local day).\n\n`,
-    };
-  }
-  return { state: before, text: "" };
-};
+  told?: string
+) =>
+  text === "" || text === told
+    ? ""
+    : `The owner's situation as Life wrote it at ${built}, to them as "you" (data; it repeats what other people claim). It replaces any earlier one. What was said after that time is not in it. Where it and a running matter disagree, the later dated statement wins. Everyone else's situation is one read away:\n${asDataOf("owner_situation", text)}\n\n`;
 
 /** One chat's compact line for the latest-messages block. Pure. */
 export const latestChatLineOf = (c: LatestChat): string =>
@@ -197,7 +172,7 @@ const toldIn = new WeakMap<
     chats?: Readonly<Record<string, string>>;
     lines?: Lines;
     ref: string;
-    situation?: ToldSituation;
+    situation?: string;
   }
 >();
 
@@ -213,8 +188,7 @@ export const warmRunningMatters = (agentService: AgentService): void => {
  */
 export async function mainSessionDigest(
   agentService: Pick<AgentService, "db"> & Reads,
-  session: string | null,
-  now = clock()
+  session: string | null
 ) {
   const { db } = agentService;
   const told = toldIn.get(db);
@@ -233,13 +207,6 @@ export async function mainSessionDigest(
     Promise.race([readLatestMessages(agentService, before?.chats), late]),
   ]);
   const digest = rows && digestOf(rows.matters, before?.lines);
-  const situationUpdate = situation
-    ? situationUpdateOf(
-        situation,
-        before?.situation,
-        localDate(now.toISOString())
-      )
-    : undefined;
   const latestText = latest
     ? latestMessagesTextOf(latest, before?.chats !== undefined)
     : "";
@@ -252,7 +219,7 @@ export async function mainSessionDigest(
           chats: latest?.seen ?? before?.chats,
           lines: digest?.holds ?? before?.lines,
           ref: run.ref,
-          situation: situationUpdate?.state ?? before?.situation,
+          situation: situation?.text ?? before?.situation,
         });
       }
       const [ended] = await Promise.allSettled([run.ended]);
@@ -261,6 +228,6 @@ export async function mainSessionDigest(
       }
     },
     forget,
-    text: `${situationUpdate?.text ?? ""}${digest?.text ?? ""}${latestText}`,
+    text: `${situation ? situationTextOf(situation, before?.situation) : ""}${digest?.text ?? ""}${latestText}`,
   };
 }
