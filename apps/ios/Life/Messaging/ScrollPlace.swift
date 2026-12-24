@@ -3,16 +3,50 @@ import LifeWire
 import SwiftUI
 import UIKit
 
-/// Holds a chat's place as older messages go in above what he reads: nothing on screen moves and a fling keeps its
-/// speed. SwiftUI's own anchors and `scrollTo` do nothing to a list that changes under a fling, and a lazy stack only
-/// guesses how tall its undrawn rows are, so the offset steps, before the frame is drawn, until the message he reads
-/// stands where it stood.
+/// Holds a chat's place as older messages go in above what he reads, or when media, keyboard, or merged arrivals
+/// change heights above a manual reading position: nothing on screen moves and a fling keeps its speed.
 @MainActor final class ScrollPlace {
     /// The coordinate space its frames are in, the chat's content.
     nonisolated static let content = "chatContent"
     weak var scroll: UIScrollView?
     /// Each drawn message's frame in the content, as last laid out.
     var frames: [MessageRef: CGRect] = [:]
+    /// Topmost visible message held while reading above the foot (media load, keyboard change, incoming messages).
+    var readingAnchor: ChatScrollAnchor.Anchor?
+    private var visibleTop: Double? {
+        guard let scroll else { return nil }
+        return Double(scroll.contentOffset.y + scroll.adjustedContentInset.top)
+    }
+
+    /// Captures the topmost visible message among `validIDs` for manual reading preservation.
+    func captureAnchor(validIDs: Set<MessageRef>) {
+        guard let top = visibleTop else { return }
+        let items = frames.compactMap { id, rect -> (id: MessageRef, minY: Double, maxY: Double)? in
+            guard validIDs.contains(id) else { return nil }
+            return (id, Double(rect.minY), Double(rect.maxY))
+        }
+        readingAnchor = ChatScrollAnchor.capture(frames: items, visibleTop: top)
+    }
+
+    /// Clears held anchors when returning to the bottom or replacing the list.
+    func clearAnchors() {
+        readingAnchor = nil
+    }
+
+    /// Compensates `contentOffset.y` so the anchored message stays at the same Y in the viewport after layout changes.
+    func restoreAnchorIfNeeded(validIDs: Set<MessageRef>) {
+        guard let scroll, let top = visibleTop else { return }
+        guard let anchor = readingAnchor else { return }
+        guard validIDs.contains(anchor.id) else {
+            captureAnchor(validIDs: validIDs)
+            return
+        }
+        guard let rect = frames[anchor.id],
+            let delta = ChatScrollAnchor.compensationDelta(
+                anchor: anchor, currentMinY: Double(rect.minY), visibleTop: top)
+        else { return }
+        scroll.contentOffset.y += CGFloat(delta)
+    }
 
     /// Puts the foot right over the `field`'s room, at once. By the offset: `scrollTo` does nothing to a position already
     /// set to the bottom. Uses `ChatFootOffset` so a lagging UIKit keyboard inset never leaves excess bottom space.
@@ -33,31 +67,18 @@ import UIKit
 
     /// `change` puts older messages in above; `order`: every message held, asked again once it has.
     func keep(through change: () async -> Void, order: () -> [MessageRef]) async {
-        let oldest = order().first
+        let before = order()
         await change()
-        // Nothing came in above (a read that failed): the frames stay, for a message that doesn't move never says its own again.
-        guard let scroll, order().first != oldest else { return }
-        let top = scroll.contentOffset.y + scroll.adjustedContentInset.top
-        guard let (held, frame) = frames.filter({ $0.value.maxY > top }).min(by: { $0.value.minY < $1.value.minY })
-        else { return }
-        let place = frame.minY - scroll.contentOffset.y
-        let ranks = Dictionary(order().enumerated().map { ($1, $0) }) { first, _ in first }
-        guard let rank = ranks[held] else { return }
+        guard let scroll, order().first != before.first else { return }
+        // The finger or a fling can move while history loads. Use the viewport at commit time.
+        captureAnchor(validIDs: Set(before))
+        guard let anchor = readingAnchor else { return }
+        // Never undo the estimated height adjustment with the pre-insertion frame.
+        frames[anchor.id] = nil
         let height = scroll.contentSize.height
-        frames = [:]
         scroll.window?.layoutIfNeeded()
-        scroll.contentOffset.y += max(0, scroll.contentSize.height - height)
-        for _ in 0..<12 {
-            scroll.window?.layoutIfNeeded()
-            if let now = frames[held] {
-                let off = now.minY - place - scroll.contentOffset.y
-                if abs(off) < 0.5 { return }
-                scroll.contentOffset.y += off
-                continue
-            }
-            guard let near = frames.keys.compactMap({ ranks[$0] }).max() else { return }
-            scroll.contentOffset.y += (near < rank ? 1 : -1) * scroll.bounds.height * 0.8
-            frames = [:]
+        if frames[anchor.id] == nil {
+            scroll.contentOffset.y += max(0, scroll.contentSize.height - height)
         }
     }
 }

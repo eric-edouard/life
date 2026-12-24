@@ -114,7 +114,7 @@ extension CatalogView {
                                 opens: isTyping
                                     ? [
                                         .init(network: "whatsapp", open: Self.whatsApp),
-                                        .init(network: "imessage", open: Self.chatOpen("Open in Messages", "sms://")),
+                                        .init(network: "imessage", open: Self.chatOpen("Open Messages", "messages://")),
                                     ] : [.init(network: "telegram", open: Self.telegram)]))
                     }
                     .frame(height: Metrics.listRow * 3)

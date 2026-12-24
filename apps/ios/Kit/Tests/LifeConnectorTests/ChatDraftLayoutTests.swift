@@ -1,4 +1,5 @@
 @testable import LifeMessaging
+import LifeWire
 import Foundation
 import Testing
 
@@ -174,4 +175,119 @@ import Testing
         ChatDraftReveal.waitingPill(
             newMessagesCount: 0, reactionKey: nil, hasDraft: false, showsSends: false,
             isAtFoot: false, isAtNewest: false, isHeadedToFoot: false, isFarUp: true) == .nothing)
+}
+
+// MARK: N5 · Scroll anchor preservation and follow-only-at-bottom
+
+@Test func scrollAnchorPreservesVisibleMessageAcrossPaginationAndMediaGrowth() {
+    let m1 = MessageRef(source: "whatsapp", id: "whatsapp:c/1")
+    let m2 = MessageRef(source: "instagram", id: "instagram:c/2")
+    let m3 = MessageRef(source: "whatsapp", id: "whatsapp:c/3")
+
+    // User is scrolled up reading m2 (viewport top = 200; m1 is above viewport, m2 starts at 212).
+    let anchor = ChatScrollAnchor.capture(
+        frames: [
+            (id: m1, minY: 40, maxY: 160),
+            (id: m2, minY: 212, maxY: 310),
+            (id: m3, minY: 320, maxY: 400),
+        ],
+        visibleTop: 200
+    )
+    #expect(anchor == ChatScrollAnchor.Anchor(id: m2, offsetInViewport: 12))
+
+    // History prepend or media expansion above pushes m2 down by 480 pt -> delta restores exact visual Y.
+    let delta = ChatScrollAnchor.compensationDelta(anchor: anchor!, currentMinY: 692, visibleTop: 200)
+    #expect(delta == 480)
+
+    // Sub-half-point jitter produces no adjustment.
+    #expect(ChatScrollAnchor.compensationDelta(anchor: anchor!, currentMinY: 212.2, visibleTop: 200) == nil)
+}
+
+@Test func manualReadingPositionIsNotHijackedByLayoutChangesAndFollowsOnlyAtBottom() {
+    // Scrolled up (current = false): keyboard hide or layout pass bringing foot into threshold must NOT hijack.
+    #expect(
+        !ChatScrollAnchor.nextIsAtNewest(
+            current: false, isAtFoot: true, isUserScrolling: false, isHeadedToFoot: false))
+
+    // User manually scrolls back to bottom -> resumes following bottom.
+    #expect(
+        ChatScrollAnchor.nextIsAtNewest(
+            current: false, isAtFoot: true, isUserScrolling: true, isHeadedToFoot: false))
+
+    // Explicit jump to bottom -> follows bottom.
+    #expect(
+        ChatScrollAnchor.nextIsAtNewest(
+            current: false, isAtFoot: true, isUserScrolling: false, isHeadedToFoot: true))
+
+    // At bottom (current = true): keyboard open shifting belowSight without user drag stays anchored at bottom.
+    #expect(
+        ChatScrollAnchor.nextIsAtNewest(
+            current: true, isAtFoot: false, isUserScrolling: false, isHeadedToFoot: false))
+
+    // User drags away from bottom -> leaves bottom.
+    #expect(
+        !ChatScrollAnchor.nextIsAtNewest(
+            current: true, isAtFoot: false, isUserScrolling: true, isHeadedToFoot: false))
+
+    // Follow-bottom gate: only when at newest, idle, not mid-jump, and no lifted message.
+    #expect(
+        ChatScrollAnchor.shouldFollowBottom(
+            isAtNewest: true, isUserScrolling: false, isHeadedToFoot: false, isFocusedOnMessage: false))
+    #expect(
+        !ChatScrollAnchor.shouldFollowBottom(
+            isAtNewest: false, isUserScrolling: false, isHeadedToFoot: false, isFocusedOnMessage: false))
+    #expect(
+        !ChatScrollAnchor.shouldFollowBottom(
+            isAtNewest: true, isUserScrolling: true, isHeadedToFoot: false, isFocusedOnMessage: false))
+    #expect(
+        !ChatScrollAnchor.shouldFollowBottom(
+            isAtNewest: true, isUserScrolling: false, isHeadedToFoot: false, isFocusedOnMessage: true))
+}
+
+// MARK: N7 · Split Instagram preview without merging distinct messages
+
+@Test func bareInstagramLinkSuppressesDuplicateTextBubbleWhileKeepingSeparateMessagesDistinct() {
+    let url = "https://www.instagram.com/reel/XyZ123/"
+
+    // Single message with bare URL + LinkCard -> omit duplicate raw-URL bubble text.
+    #expect(
+        ChatLinkDisplay.bubbleText(
+            for: url, linkURL: url, hasQuote: false, hasTranslation: false, hasPendingEdit: false) == "")
+    #expect(
+        ChatLinkDisplay.bubbleText(
+            for: "https://www.instagram.com/reel/XyZ123", linkURL: url,
+            hasQuote: false, hasTranslation: false, hasPendingEdit: false) == "")
+
+    // Shared post caption + trailing repeated URL -> keep caption, drop repeated trailing URL.
+    #expect(
+        ChatLinkDisplay.bubbleText(
+            for: "Check this recipe\n\n\(url)", linkURL: url,
+            hasQuote: false, hasTranslation: false, hasPendingEdit: false) == "Check this recipe")
+
+    // Inline URL mid-sentence is never stripped.
+    let inline = "Look at \(url) before Friday"
+    #expect(
+        ChatLinkDisplay.bubbleText(
+            for: inline, linkURL: url,
+            hasQuote: false, hasTranslation: false, hasPendingEdit: false) == inline)
+
+    // Quotes, translations, and pending edits preserve text verbatim.
+    #expect(
+        ChatLinkDisplay.bubbleText(
+            for: url, linkURL: url, hasQuote: true, hasTranslation: false, hasPendingEdit: false) == url)
+    #expect(
+        ChatLinkDisplay.bubbleText(
+            for: url, linkURL: url, hasQuote: false, hasTranslation: true, hasPendingEdit: false) == url)
+    #expect(
+        ChatLinkDisplay.bubbleText(
+            for: url, linkURL: url, hasQuote: false, hasTranslation: false, hasPendingEdit: true) == url)
+
+    // Two genuinely separate messages (distinct message IDs) stay two distinct items.
+    let firstID = MessageRef(source: "instagram", id: "instagram:room/1")
+    let secondID = MessageRef(source: "instagram", id: "instagram:room/2")
+    #expect(firstID != secondID)
+    #expect(
+        ChatLinkDisplay.bubbleText(
+            for: "What do you think?", linkURL: nil,
+            hasQuote: false, hasTranslation: false, hasPendingEdit: false) == "What do you think?")
 }
