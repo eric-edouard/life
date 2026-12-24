@@ -32,7 +32,7 @@ const WITH_PARTS = [
   "memory-communication-style.v3",
   "memory-conversation-summary.v2",
   "memory-episodes.v12",
-  "memory-extract.v11",
+  "memory-extract.v12",
   "memory-history-month.v1",
   "memory-mentions.v2",
   "memory-pages.v6",
@@ -131,9 +131,9 @@ it('only the readings for his own screen are written to him as "you", their prom
 it("{{language}} is the language his memory is written in", () => {
   const was = settings().memoryLanguage;
   try {
-    expect(promptText("memory-extract.v11")).toContain("in English");
+    expect(promptText("memory-extract.v12")).toContain("in English");
     setSettings({ memoryLanguage: "French" });
-    expect(promptText("memory-extract.v11")).toContain("in French");
+    expect(promptText("memory-extract.v12")).toContain("in French");
   } finally {
     setSettings({ memoryLanguage: was });
   }
@@ -153,13 +153,13 @@ it("a part that is off is cut out with its text and named in the prompt's name",
       "memory-pages.v6-without-relationships"
     );
     setSettings({ personal: null });
-    expect(promptNameOf("memory-extract.v11")).toBe(
-      "memory-extract.v11-without-relationships"
+    expect(promptNameOf("memory-extract.v12")).toBe(
+      "memory-extract.v12-without-relationships"
     );
     expect(promptNameOf("memory-pages.v6")).toBe(
       "memory-pages.v6-without-aboutMe-relationships"
     );
-    expect(promptText("memory-extract.v11")).not.toContain(
+    expect(promptText("memory-extract.v12")).not.toContain(
       "Between Test and someone close"
     );
     // A prompt with no part keeps its name.
@@ -227,21 +227,21 @@ it("his words on what Life may keep switch on one sentence per prompt, and a nam
       );
       expect(text).not.toContain("<!--");
     }
-    expect(promptNameOf("memory-extract.v11", [MAY_KEEP])).toBe(
-      "memory-extract.v11-with-mayKeep"
+    expect(promptNameOf("memory-extract.v12", [MAY_KEEP])).toBe(
+      "memory-extract.v12-with-mayKeep"
     );
     expect(
-      isPromptVersion("memory-extract.v11-with-mayKeep", "memory-extract.v11")
+      isPromptVersion("memory-extract.v12-with-mayKeep", "memory-extract.v12")
     ).toBe(true);
     expect(
       isPromptVersion(
-        "memory-extract.v11-without-relationships-with-mayKeep",
-        "memory-extract.v11"
+        "memory-extract.v12-without-relationships-with-mayKeep",
+        "memory-extract.v12"
       )
     ).toBe(true);
     setSettings({ personal: null });
-    expect(promptNameOf("memory-extract.v11", [MAY_KEEP])).toBe(
-      "memory-extract.v11-without-relationships-with-mayKeep"
+    expect(promptNameOf("memory-extract.v12", [MAY_KEEP])).toBe(
+      "memory-extract.v12-without-relationships-with-mayKeep"
     );
     expect(promptNameOf("memory-closeness.v1", [MAY_KEEP])).toBe(
       "memory-closeness.v1"
@@ -310,7 +310,7 @@ it("every prompt says to name a person by their name or who they are to the owne
 it("extract-3-pledge-not-promise: the facts prompt keeps a pledge about his behaviour out of `promise`; only with relationships on is it how things are between them", () => {
   const was = settings().personal;
   const row = () =>
-    promptText("memory-extract.v11")
+    promptText("memory-extract.v12")
       .split("\n")
       .find((l) => l.startsWith("| promise |")) ?? "";
   try {

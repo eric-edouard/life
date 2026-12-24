@@ -442,7 +442,7 @@ Return `{ "hits": [] }` when nothing matches.
 | [memory-conversation-summary](#memory-conversation-summary) | v2 | Night step `conversation summaries`, for each conversation recorded in person. |
 | [memory-day-record](#memory-day-record) | v2 | Night step `day records`, for each closed day. |
 | [memory-episodes](#memory-episodes) | v12 | Night step `episodes`, over the units new since its cursor. |
-| [memory-extract](#memory-extract) | v11 | Night step `extract`, after episodes. |
+| [memory-extract](#memory-extract) | v12 | Night step `extract`, after episodes. |
 | [memory-pages](#memory-pages) | v6 | Night step `pages`, for each page with new observations. |
 | [memory-voice-naming](#memory-voice-naming) | v5 | While `voiceNaming` is on: by day by the watcher (`nameVoicesOnArrival`), and at night inside `conversation summaries`. |
 
@@ -867,9 +867,9 @@ Reply with ONLY one JSON object, no prose, no code fence:
 
 | | |
 |---|---|
-| File | [prompts/memory-extract.v11.md](../prompts/memory-extract.v11.md), v11 |
+| File | [prompts/memory-extract.v12.md](../prompts/memory-extract.v12.md), v12 |
 | Used when | Night step `extract`, after episodes. |
-| Re-checked | as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR (cases: [scripts/evals/fact-eval.ts](../scripts/evals/fact-eval.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-extract: 8/8 passed (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs, 24 Dec 2026); 5-run synthetic comparison v11 28/30 vs v12 30/30. (cases: [scripts/evals/fact-eval.ts](../scripts/evals/fact-eval.ts)) |
 | Called from | [apps/server/src/memory/observations/extract.ts](../apps/server/src/memory/observations/extract.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: `episodes` with their `units`' numbered `lines`, refs `involved`, earlier facts (`prior`). Context: the directory. |
@@ -926,7 +926,9 @@ The user message is one JSON object with `episodes`, `involved` and `prior`.
   between {{owner}} and the people `close` to {{owner}}, from further back<!-- /part -->. **They are a model's
   reading, not evidence**: never quote them and never repeat them. When this episode's lines show one is no longer
   true (a plan that changed, a wait that was answered, a to-do done, a promise kept, a time that was wrong), list its
-  id in `replaces` of the observation that says what is true now.
+  id in `replaces` of the observation that says what is true now. Replace an earlier fact only when the new one is about
+  the same thing: the same project and the same part of it, or the same person's or company's plan, wait or promise. A
+  similar topic is not enough.
 
 ## What to extract
 

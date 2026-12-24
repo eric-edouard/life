@@ -156,9 +156,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-episodes: episodes-ai-order-is-not-a-to-do, episodes-keep-source-boundaries, episodes-refuse-invented-people; 3/3 passed (live claude/haiku, fabricated inputs)",
     "sha256": "ebc8bb80967520a6ffafef13811292ece96e1b4b2255c01204a729a3cc256e13"
   },
-  "memory-extract.v11.md": {
-    "rechecked": "as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR",
-    "sha256": "a714207fe7b5bd84208d418046cd26da85ef3ff51c453b821fe90a23b0925bad"
+  "memory-extract.v12.md": {
+    "receipt": "prompts/rechecks/memory-extract.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-extract: 8/8 passed (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs, 24 Dec 2026); 5-run synthetic comparison v11 28/30 vs v12 30/30.",
+    "sha256": "eb750df1a641249065e74ee719eaa675363881c3da446e1f19cd000bcf797486"
   },
   "memory-history-month.v1.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
