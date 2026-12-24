@@ -28,13 +28,17 @@ export const draftCardFixture = (
 });
 
 /** The owner's pick of `option` on card `id`, from his app. */
-export const pickedFixture = (id: string, option: string, at: string) => ({
+export const pickedFixture = (
+  id: string,
+  option: string,
+  at: string
+): NonNullable<SubmittedRequestForOwner["answer"]> => ({
   at,
   id,
-  kind: "answered" as const,
+  kind: "answered",
   options: [option],
   schemaVersion: OWNER_REQUESTS_VERSION,
-  via: "connector" as const,
+  via: "connector",
 });
 
 /** Card `id` withdrawn, as its line is stored. */
@@ -42,10 +46,10 @@ export const withdrawnFixture = (
   id: string,
   at: string,
   over: Partial<NonNullable<SubmittedRequestForOwner["withdrawn"]>> = {}
-) => ({
+): NonNullable<SubmittedRequestForOwner["withdrawn"]> => ({
   at,
   id,
-  kind: "withdrawn" as const,
+  kind: "withdrawn",
   schemaVersion: OWNER_REQUESTS_VERSION,
   why: "over",
   ...over,
