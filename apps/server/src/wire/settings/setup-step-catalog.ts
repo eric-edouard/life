@@ -53,13 +53,6 @@ export const SETUP_STEPS = [
     { macStep: "power" }
   ),
   stepOf(
-    "unlock",
-    "computer",
-    "Unlock with your face",
-    "Your iPhone unlocks your computer from anywhere",
-    { macStep: "unlock" }
-  ),
-  stepOf(
     "reach",
     "computer",
     "Use Life away from home",
