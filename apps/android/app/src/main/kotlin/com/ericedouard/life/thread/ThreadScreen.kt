@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -83,6 +84,8 @@ import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.voice.OwnerVoiceCandidateBatcher
+import com.ericedouard.life.voice.OwnerVoiceRecovery
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
@@ -179,6 +182,33 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     val pinned = scroll.pinned(lines.last().key)
     val lastAsk = remember(lines) { lines.lastOrNull { it is Line.Turn && it.origin == null }?.key }
     val newest = remember(lines) { lines.lastOrNull { it is Line.Turn }?.key }
+    val activePairingId = app.store.api()?.pairingId
+    val voiceScope = rememberCoroutineScope()
+    var voiceBatcherTick by remember { mutableIntStateOf(0) }
+    val voiceBatcher = remember(activePairingId) {
+        OwnerVoiceCandidateBatcher(scope = voiceScope, onChanged = { voiceBatcherTick += 1 })
+    }
+    var confirmedVoiceTurns by remember(activePairingId) { mutableStateOf(emptySet<String>()) }
+    val refusedTurns = remember(lines, activePairingId) {
+        if (activePairingId == null) emptyList()
+        else lines.filterIsInstance<Line.Turn>().mapNotNull { turn ->
+            val e = turn.entry
+            val ref = e.spokenTurn ?: return@mapNotNull null
+            if (OwnerVoiceRecovery.canConfirmSpokenRefusal(
+                    isFailed = e.phase == ThreadEntry.Phase.Failed,
+                    hasAnswer = !e.answer.isNullOrBlank(),
+                    jobId = ref.jobId,
+                    turnIndex = ref.turnIndex,
+                    isHostSupported = true,
+                )
+            ) ref else null
+        }
+    }
+    LaunchedEffect(activePairingId, refusedTurns) {
+        val pairing = activePairingId ?: return@LaunchedEffect
+        val api = app.store.ownerVoice() ?: return@LaunchedEffect
+        if (refusedTurns.isNotEmpty()) voiceBatcher.resolve(pairing, refusedTurns) { api.exactCandidates(it) }
+    }
     Box(
         Modifier.fillMaxSize().onSizeChanged { room.intValue = it.height }
             // A tap beside the rows puts the keyboard away.
@@ -212,7 +242,36 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                         .then(if (line.key == pinned) Modifier.atLeast { room.intValue - bars } else Modifier),
                 ) {
                     when (line) {
-                        is Line.Turn -> Turn(line, app, isLatest = line.key == lastAsk, isNewest = line.key == newest, drawn = keepBottom)
+                        is Line.Turn -> {
+                            val turnRef = line.entry.spokenTurn
+                            val turnKey = turnRef?.let { "${it.jobId.lowercase()}#${it.turnIndex}" }
+                            val isVoiceEligible = turnRef != null && OwnerVoiceRecovery.canConfirmSpokenRefusal(
+                                isFailed = line.entry.phase == ThreadEntry.Phase.Failed,
+                                hasAnswer = !line.entry.answer.isNullOrBlank(),
+                                jobId = turnRef.jobId,
+                                turnIndex = turnRef.turnIndex,
+                                isHostSupported = activePairingId != null,
+                            )
+                            val voiceClip = if (voiceBatcherTick >= 0 && isVoiceEligible && activePairingId != null && turnRef != null) {
+                                voiceBatcher.candidate(activePairingId, turnRef.jobId, turnRef.turnIndex)
+                            } else null
+                            Turn(
+                                line, app,
+                                isLatest = line.key == lastAsk,
+                                isNewest = line.key == newest,
+                                voiceClip = voiceClip,
+                                isVoiceConfirmed = turnKey != null && turnKey in confirmedVoiceTurns,
+                                onVoiceConfirmFinished = { outcome ->
+                                    if (turnRef != null && activePairingId != null) {
+                                        voiceBatcher.invalidate(activePairingId, turnRef.jobId, turnRef.turnIndex)
+                                        if (outcome == OwnerVoiceRecovery.ConfirmState.Added && turnKey != null) {
+                                            confirmedVoiceTurns = confirmedVoiceTurns + turnKey
+                                        }
+                                    }
+                                },
+                                drawn = keepBottom,
+                            )
+                        }
                         is Line.Card -> {
                             val card = line.card
                             CardRow(

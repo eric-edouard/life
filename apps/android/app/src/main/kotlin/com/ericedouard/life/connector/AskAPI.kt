@@ -68,6 +68,8 @@ sealed interface MainSessionLine {
     data class Thinking(val entry: Int? = null, val replyEntry: Int? = null) : MainSessionLine
     data class Step(val verb: String, val what: String) : MainSessionLine
     data class Words(val text: String) : MainSessionLine
+    /** An inline biometric confirmation requested mid-answer (`request_owner_face_id`, row A097). */
+    data class FaceID(val ref: String, val cardVersion: String) : MainSessionLine
     /** A block Life checked: the words after it are apart from those before. */
     data object Block : MainSessionLine
 
@@ -84,6 +86,11 @@ sealed interface MainSessionLine {
                 "thinking" -> Thinking(field("entry")?.toIntOrNull(), field("replyEntry")?.toIntOrNull())
                 "step" -> Step(field("verb").orEmpty(), field("what").orEmpty())
                 "words" -> field("text")?.let(::Words)
+                "face_id" -> {
+                    val ref = field("ref")?.takeIf { it.isNotEmpty() } ?: return null
+                    val version = field("cardVersion")?.takeIf { it.isNotEmpty() } ?: return null
+                    FaceID(ref, version)
+                }
                 "block" -> Block
                 else -> null
             }

@@ -68,6 +68,10 @@ import com.ericedouard.life.ui.copier
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.sized
 import com.ericedouard.life.ui.small
+import com.ericedouard.life.voice.OwnerVoiceAddedLine
+import com.ericedouard.life.voice.OwnerVoiceConfirmControl
+import com.ericedouard.life.voice.OwnerVoiceRecovery
+import com.ericedouard.life.voice.VoiceClip
 import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -77,16 +81,29 @@ import kotlinx.coroutines.delay
 /** His words in a quiet bubble on the right, then what Life does and says. `isLatest`: his last ask, the one a failure
  * offers its way on. `isNewest`: the last turn, the only one whose people he can tap; a question takes a tap on any turn, while it waits. `drawn` runs each time it is drawn again, so a thread at its bottom stays there. */
 @Composable
-internal fun Turn(line: ThreadTimeline.Line.Turn, app: App, isLatest: Boolean, isNewest: Boolean, drawn: () -> Unit) {
+internal fun Turn(
+    line: ThreadTimeline.Line.Turn,
+    app: App,
+    isLatest: Boolean,
+    isNewest: Boolean,
+    voiceClip: VoiceClip? = null,
+    isVoiceConfirmed: Boolean = false,
+    onVoiceConfirmFinished: (OwnerVoiceRecovery.ConfirmState) -> Unit = {},
+    drawn: () -> Unit,
+) {
     SideEffect(drawn)
     val entry = line.entry
     val response = line.response
     Column(verticalArrangement = Arrangement.spacedBy(LocalDesign.current[DesignBasic.SpeakerGap].dp)) {
         if (line.hasQuestion) Question(entry, app, isLatest)
         if (line.origin != null) LateReply(line.origin, entry, app, isNewest)
-        else if (response != null && line.showsLife(app.thread.live[response.id], app.thread.working?.id == response.id)) Answer(response, app, isLatest, isNewest, drawn)
+        else if (response != null && line.showsLife(app.thread.live[response.id], app.thread.working?.id == response.id)) {
+            Answer(response, app, isLatest, isNewest, voiceClip, isVoiceConfirmed, onVoiceConfirmFinished, drawn)
+        }
         // Its answer stands under a later ask of his; how the ask itself went still shows under it.
-        if (response?.id != entry.id && (entry.phase == ThreadEntry.Phase.Failed || entry.phase == ThreadEntry.Phase.Stopped)) Ending(entry, app, isLatest)
+        if (response?.id != entry.id && (entry.phase == ThreadEntry.Phase.Failed || entry.phase == ThreadEntry.Phase.Stopped)) {
+            Ending(entry, app, isLatest, voiceClip, isVoiceConfirmed, onVoiceConfirmFinished)
+        }
     }
 }
 
@@ -170,13 +187,23 @@ private fun LateReply(origin: ThreadEntry, late: ThreadEntry, app: App, isNewest
 
 /** What Life does and says for one ask: its words, the step it is at, the work it handed over, or how it ended. */
 @Composable
-private fun Answer(entry: ThreadEntry, app: App, isLatest: Boolean, isNewest: Boolean, drawn: () -> Unit) {
+private fun Answer(
+    entry: ThreadEntry,
+    app: App,
+    isLatest: Boolean,
+    isNewest: Boolean,
+    voiceClip: VoiceClip?,
+    isVoiceConfirmed: Boolean,
+    onVoiceConfirmFinished: (OwnerVoiceRecovery.ConfirmState) -> Unit,
+    drawn: () -> Unit,
+) {
     // Read here: a streamed word draws this answer alone again.
     val live = app.thread.live[entry.id]
     SideEffect(drawn)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (live != null) {
             live.runs.forEach { MarkdownWords(it, isAnswer = true, isLive = true) }
+            InlineFaceIDRow(live, app)
         } else if (!entry.answer.isNullOrBlank()) {
             SettledWords(entry, app, isNewest)
         }
@@ -189,7 +216,7 @@ private fun Answer(entry: ThreadEntry, app: App, isLatest: Boolean, isNewest: Bo
         }
         if (live == null) {
             entry.reminder?.let { ReminderAnswers(it, app) }
-            Ending(entry, app, isLatest)
+            Ending(entry, app, isLatest, voiceClip, isVoiceConfirmed, onVoiceConfirmFinished)
             HandedRows(entry.handed)
         }
     }
@@ -251,12 +278,32 @@ private val LiveAnswer.line: String
 
 /** How an ask ended with no answer, and the way on: Life's own fix, Continue for one cut short, else the same words again. */
 @Composable
-private fun Ending(entry: ThreadEntry, app: App, isLatest: Boolean) {
+private fun Ending(
+    entry: ThreadEntry,
+    app: App,
+    isLatest: Boolean,
+    voiceClip: VoiceClip? = null,
+    isVoiceConfirmed: Boolean = false,
+    onVoiceConfirmFinished: (OwnerVoiceRecovery.ConfirmState) -> Unit = {},
+) {
     if (entry.phase == ThreadEntry.Phase.Stopped) return QuietNote("Stopped")
     if (entry.phase != ThreadEntry.Phase.Failed) return
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Failure(entry.failure)
+        if (isVoiceConfirmed) {
+            BasicText(OwnerVoiceRecovery.REFUSAL_MESSAGE, style = body(Brand.current.ink))
+            OwnerVoiceAddedLine()
+        } else if (voiceClip != null) {
+            BasicText(OwnerVoiceRecovery.REFUSAL_MESSAGE, style = body(Brand.current.ink))
+            OwnerVoiceConfirmControl(
+                clip = voiceClip,
+                app = app,
+                onConfirmFinished = onVoiceConfirmFinished,
+            )
+        } else {
+            Failure(entry.failure)
+        }
         when {
+            isVoiceConfirmed || voiceClip != null -> {}
             entry.action == FailureAction.AGENTS_SETTINGS -> Pill("Settings › AI usage", primary = false) { app.pages.open(SettingsPage) }
             entry.action == FailureAction.AI_ACCOUNTS -> Pill("AI accounts on your computer", primary = false, onClick = app::openAccountsOnComputer)
             entry.action == FailureAction.SIGN_IN -> Pill("Sign in on your computer", primary = false, onClick = app::openAccountsOnComputer)
