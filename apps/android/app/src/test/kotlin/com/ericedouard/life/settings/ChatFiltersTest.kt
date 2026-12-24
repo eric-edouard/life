@@ -8,10 +8,13 @@ import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.connector.MCPClient
 import java.io.File
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -35,6 +38,8 @@ class ChatFiltersTest {
     private enum class Answer { Kept, Refused, LostKept, LostDropped }
     @Volatile private var answer = Answer.Kept
     @Volatile private var reads = true
+    /** Runs as Life gets a change, before it answers. */
+    @Volatile private var onChange: () -> Unit = {}
 
     @After fun stop() = life.close()
 
@@ -64,6 +69,7 @@ class ChatFiltersTest {
             val isChange = params["name"]!!.jsonPrimitive.content == "change_local_chat_state"
             if (isChange) {
                 sent += arguments
+                onChange()
                 if (answer == Answer.Kept || answer == Answer.LostKept) keep(arguments)
             } else {
                 read += arguments
@@ -113,8 +119,14 @@ class ChatFiltersTest {
     @Test fun aSwitchShowsAtOnceAndGoesBackWithWhy() = runBlocking<Unit> {
         val model = model()
         answer = Answer.Refused
-        model.change(ChatFilterChange.Turn("cf_ads", false))
-        assertEquals(false, model.isOn("cf_ads"))
+        val release = CountDownLatch(1)
+        onChange = { release.await(5, TimeUnit.SECONDS) }
+        try {
+            model.change(ChatFilterChange.Turn("cf_ads", false))
+            assertEquals(false, model.isOn("cf_ads"))
+        } finally {
+            release.countDown()
+        }
         settled()
         assertEquals(true, model.isOn("cf_ads"))
         assertEquals("Another filter already says that.", model.refusal("cf_ads"))
@@ -142,8 +154,21 @@ class ChatFiltersTest {
 
     @Test fun onlyHisNewestTapOfASwitchThatWaitsIsSent() = runBlocking<Unit> {
         val model = model()
-        listOf(false, true, false).forEach { model.change(ChatFilterChange.Turn("cf_ads", it)) }
-        assertEquals(false, model.isOn("cf_ads"))
+        val firstArrived = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        onChange = { if (firstArrived.complete(Unit)) release.await(5, TimeUnit.SECONDS) }
+        try {
+            model.change(ChatFilterChange.Turn("cf_ads", false))
+            assertEquals(false, model.isOn("cf_ads"))
+            withTimeout(5_000) { firstArrived.await() }
+            model.change(ChatFilterChange.Turn("cf_ads", true))
+            assertEquals(true, model.isOn("cf_ads"))
+            model.change(ChatFilterChange.Turn("cf_ads", false))
+            assertEquals(false, model.isOn("cf_ads"))
+            assertEquals(1, sent.size)
+        } finally {
+            release.countDown()
+        }
         settled()
         assertEquals(false, model.isOn("cf_ads"))
         assertEquals(listOf("false", "false"), sent.map { it["filter"]!!.jsonObject["on"]!!.jsonPrimitive.content })

@@ -14,6 +14,7 @@ import com.google.zxing.qrcode.QRCodeReader
 import java.io.File
 import java.util.Collections
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.job
@@ -36,6 +37,8 @@ class NetworkSignInTest {
     private val sent: MutableList<JsonObject> = Collections.synchronizedList(mutableListOf())
     /** Life's answers in order; null is a lost one, `!` starts a refusal. */
     private val answers = ConcurrentLinkedQueue<Array<String?>>()
+    /** Runs as Life gets a call, before it answers. */
+    @Volatile private var onCall: () -> Unit = {}
     private var signedIn = 0
     private val page = Any()
 
@@ -47,6 +50,7 @@ class NetworkSignInTest {
     init {
         life.mcp = { exchange, body ->
             sent += Json.parseToJsonElement(body).jsonObject["params"]!!.jsonObject["arguments"]!!.jsonObject
+            onCall()
             val text = answers.remove()[0]
             if (text == null) exchange.answer(502)
             else exchange.answer(200, """{"jsonrpc":"2.0","id":1,"result":{"isError":${text.startsWith("!")},"content":[{"type":"text","text":${Json.encodeToString(text.removePrefix("!"))}}]}}""")
@@ -69,8 +73,14 @@ class NetworkSignInTest {
     @Test fun aPhoneNumberThenItsCodeSignsIn() = runBlocking<Unit> {
         val model = model()
         next(fixture("step"))
-        model.open("whatsapp", page)
-        assertEquals(NetworkSignIn.Phase.Starting, model.phase)
+        val release = CountDownLatch(1)
+        onCall = { release.await(5, TimeUnit.SECONDS) }
+        try {
+            model.open("whatsapp", page)
+            assertEquals(NetworkSignIn.Phase.Starting, model.phase)
+        } finally {
+            release.countDown()
+        }
         settled()
         val step = (model.phase as NetworkSignIn.Phase.Form).step
         assertEquals("qr", step.fallbackFlow)
