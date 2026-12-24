@@ -18,6 +18,7 @@ struct ForwardSheet: View {
     @Environment(LifeStore.self) private var life
     @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
+    @Namespace private var zoom
     @State private var query = ""
 
     /// His chats by name; a person's merged chats forward into the one he wrote in last.
@@ -38,6 +39,7 @@ struct ForwardSheet: View {
                         ForwardRow(
                             avatar: chat.row.face, network: chat.into.source)
                     }
+                    .matchedTransitionSource(id: chat.into, in: zoom)
                     .listRowBackground(Palette.bg)
                 }
             }
@@ -50,7 +52,9 @@ struct ForwardSheet: View {
                 ForwardStep(
                     message: presentation.message,
                     into: into,
-                    name: chats.first { $0.into == into }?.row.name ?? NetworkName.name(into.source), close: close)
+                    name: chats.first { $0.into == into }?.row.name ?? NetworkName.name(into.source), close: close
+                )
+                .navigationTransition(.zoom(sourceID: into, in: zoom))
             }
         }
         .presentationDragIndicator(.visible)

@@ -368,6 +368,7 @@ struct OverlayPage: View {
         .id(page.id)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.bg.ignoresSafeArea())
+        .scrollEdgeEffectStyle(.soft, for: .vertical)
         .toastsUnderHeader()
         .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))
         .environment(\.pageID, page.id)
@@ -429,7 +430,15 @@ private struct ModalLevel: ViewModifier {
             .fullScreenCover(
                 item: Binding(get: { fullScreen }, set: { if $0 == nil { door.closeModal(from: level) } })
             ) { shown in
-                AnyView(sheetPage(shown.what).modifier(Self(level: level + 1)))
+                let page = AnyView(
+                    sheetPage(shown.what)
+                        .scrollEdgeEffectStyle(.soft, for: .vertical)
+                        .modifier(Self(level: level + 1)))
+                if let id = shown.zoomFrom, let zoom {
+                    page.navigationTransition(.zoom(sourceID: id, in: zoom))
+                } else {
+                    page
+                }
             }
             .sheet(item: Binding(get: { sheet }, set: { if $0 == nil { door.closeModal(from: level) } })) { shown in
                 if case .photos(let picked) = shown.what {
@@ -441,7 +450,10 @@ private struct ModalLevel: ViewModifier {
                     .id(shown.id)
                     .modifier(Self(level: level + 1))
                 } else {
-                    let page = AnyView(sheetPage(shown.what).modifier(Self(level: level + 1)))
+                    let page = AnyView(
+                        sheetPage(shown.what)
+                            .scrollEdgeEffectStyle(.soft, for: .vertical)
+                            .modifier(Self(level: level + 1)))
                     if let id = shown.zoomFrom, let zoom {
                         page.navigationTransition(.zoom(sourceID: id, in: zoom))
                     } else {

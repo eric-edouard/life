@@ -1,0 +1,20 @@
+id: swift-no-hard-or-disabled-scroll-edge
+snapshots:
+  "ScrollView { Text(\"Hi\") }.scrollEdgeEffectDisabled()":
+    labels:
+    - source: ScrollView { Text("Hi") }.scrollEdgeEffectDisabled()
+      style: primary
+      start: 0
+      end: 52
+  "ScrollView { Text(\"Hi\") }.scrollEdgeEffectDisabled(true)":
+    labels:
+    - source: ScrollView { Text("Hi") }.scrollEdgeEffectDisabled(true)
+      style: primary
+      start: 0
+      end: 56
+  "ScrollView { Text(\"Hi\") }.scrollEdgeEffectStyle(.hard, for: .vertical)":
+    labels:
+    - source: "ScrollView { Text(\"Hi\") }.scrollEdgeEffectStyle(.hard, for: .vertical)"
+      style: primary
+      start: 0
+      end: 70

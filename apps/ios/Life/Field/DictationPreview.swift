@@ -42,6 +42,7 @@ struct DictationPreview: View {
             .defaultScrollAnchor(.top, for: .alignment)
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.hidden)
+            .scrollEdgeEffectStyle(.soft, for: .vertical)
         }
         .onChange(of: words, initial: true) { old, current in
             // Stop clears the partial just before the editor returns. Keep the last reading until then.

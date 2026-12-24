@@ -1,0 +1,8 @@
+id: swift-no-hard-or-disabled-scroll-edge
+valid:
+  - 'ScrollView { Text("Hi") }.scrollEdgeEffectStyle(.soft, for: .vertical)'
+  - 'ScrollView { Text("Hi") }.scrollEdgeEffectDisabled(false)'
+invalid:
+  - 'ScrollView { Text("Hi") }.scrollEdgeEffectDisabled(true)'
+  - 'ScrollView { Text("Hi") }.scrollEdgeEffectDisabled()'
+  - 'ScrollView { Text("Hi") }.scrollEdgeEffectStyle(.hard, for: .vertical)'

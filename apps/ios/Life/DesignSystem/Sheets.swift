@@ -62,9 +62,7 @@ extension View {
 
     /// `sheetBars` with no buttons.
     func sheetBars<Head: View>(@ViewBuilder head: () -> Head) -> some View {
-        // On the sheet's own fill, so what scrolls under the title never shows through it.
         let top = head().padding(.horizontal, Metrics.gutter).padding(.vertical, Metrics.Spacing.l)
-            .background { SheetFill() }
         return safeAreaBar(edge: .top, spacing: 0) { top }
             .scrollEdgeEffectStyle(.soft, for: .vertical)
     }
@@ -100,16 +98,6 @@ extension ToolbarContent {
     }
 }
 
-extension EnvironmentValues {
-    /// What the sheet around this view is filled with.
-    @Entry fileprivate var sheetFill = Palette.sheet
-}
-
-private struct SheetFill: View {
-    @Environment(\.sheetFill) private var fill
-    var body: some View { fill }
-}
-
 private struct FittedSheet: ViewModifier {
     var expands = false
     @State private var height: CGFloat = 0
@@ -129,7 +117,6 @@ private struct FittedSheet: ViewModifier {
             }
             .presentationDetents(expands ? [.large] : height > 0 ? [.height(height)] : [.medium])
             .presentationDragIndicator(.visible)
-            .environment(\.sheetFill, Palette.raised)
             .presentationBackground(Palette.raised)
     }
 }

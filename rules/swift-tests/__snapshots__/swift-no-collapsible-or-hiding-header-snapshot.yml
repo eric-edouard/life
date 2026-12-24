@@ -1,0 +1,14 @@
+id: swift-no-collapsible-or-hiding-header
+snapshots:
+  Text("Hi").navigationTitle("Settings").navigationBarTitleDisplayMode(.large):
+    labels:
+    - source: Text("Hi").navigationTitle("Settings").navigationBarTitleDisplayMode(.large)
+      style: primary
+      start: 0
+      end: 76
+  controller.hidesBarsOnSwipe = true:
+    labels:
+    - source: hidesBarsOnSwipe
+      style: primary
+      start: 11
+      end: 27

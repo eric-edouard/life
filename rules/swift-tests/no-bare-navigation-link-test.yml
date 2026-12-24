@@ -1,0 +1,5 @@
+id: swift-no-bare-navigation-link
+valid:
+  - 'Button("Open") { door.open(.archivedChats, zoomFrom: source) }'
+invalid:
+  - 'NavigationLink(value: item.id) { Text("Open") }'
