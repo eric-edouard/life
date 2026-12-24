@@ -14,15 +14,17 @@ import com.ericedouard.life.connector.TokenStore
 import com.ericedouard.life.maclink.Seal
 import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.thread.ToldStore
+import com.ericedouard.life.update.HostUpdates
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
 
 /** Both pairings, on disk and sealed, each whole in one value: the voice server's and Life's connector's. Keeping one
  * throws `Kept.NotKept` when the phone cannot. `status` is what the screens show;
- * `left` runs as a pairing with Life ends, for what it leaves outside these preferences; `paired`, once one with the voice server is kept. */
+ * `left` runs as a pairing with Life ends, for what it leaves outside these preferences; `paired`, once one with the voice server is kept, and `moved`, as that one ends or leads to another computer. */
 class PairingStore(
-    private val prefs: SharedPreferences, seal: Seal, private val paired: () -> Unit = {}, private val left: () -> Unit,
+    private val prefs: SharedPreferences, seal: Seal, private val paired: () -> Unit = {}, private val moved: () -> Unit = {},
+    private val left: () -> Unit,
 ) : TokenStore {
     private val kept = Kept(prefs, seal)
 
@@ -42,7 +44,7 @@ class PairingStore(
         val voice = pairing
         val life = load()
         return PairingStatus(
-            server = voice?.host, life = life?.endpoint?.origin?.let(::addressWords),
+            server = voice?.host, life = life?.endpoint?.let { addressWords(it.origin, it.macLink) },
             unread = setOfNotNull(Half.Life.takeIf { life == null && LIFE in kept }, Half.Voice.takeIf { voice == null && VOICE in kept }),
             unknown = setOfNotNull(Half.Life.takeIf { life == null && kept[LIFE] != null }, Half.Voice.takeIf { voice == null && kept[VOICE] != null }),
         )
@@ -52,7 +54,7 @@ class PairingStore(
      * does not know, or whose address (`address`) names no host. That one stays stored too. */
     private inline fun <reified T> read(name: String, address: (T) -> String): T? = kept[name]?.let {
         try {
-            Json.decodeFromString<T>(it).also { value -> addressWords(address(value)) }
+            Json.decodeFromString<T>(it).also { value -> addressWords(address(value), macLink = null) }
         } catch (_: IllegalArgumentException) {
             null
         }
@@ -64,7 +66,13 @@ class PairingStore(
     var pairing: Pairing?
         get() = read<Pairing>(VOICE) { it.server }
         set(value) {
+            val old = pairing
+            val isElsewhere = value == null || old?.isSameComputer(value) != true
+            // Before it is saved: an app killed right after must not find the old computer's places beside the new one.
+            if (isElsewhere) moved()
             put(VOICE, value?.let { Json.encodeToString(it) })
+            // And after: what was noted for the old one between the two goes too.
+            if (isElsewhere) moved()
             look()
             if (value != null) paired()
         }
@@ -96,7 +104,7 @@ class PairingStore(
         val unread = now().unread
         return (link.life != null && Half.Life in unread) || (link.server != null && Half.Voice in unread) ||
             (life != null && link.life != null && (life.origin != link.life.origin.trimEnd('/') || life.macLink?.mac != link.life.macLink?.mac)) ||
-            (voice != null && link.server != null && (voice.server != link.server.server || voice.macLink?.mac != link.server.macLink?.mac))
+            (voice != null && link.server != null && !voice.isSameComputer(link.server))
     }
 
     /** Before a pairing he asked for is kept: a key that fails for good is replaced. */
@@ -139,7 +147,7 @@ class PairingStore(
         val PLAIN = mapOf(VOICE to listOf("server", "token", "mac", "relay"), LIFE to listOf("lifeCredentials"))
 
         /** What belongs to one pairing with Life, by the start of its name: gone in the same write as the pairing. */
-        val OF_PAIRING = listOf(AnswerStore.PREFIX, ToldStore.NAME, CardsTold.NAME, ReachStore.NAME, SettingsStore.REMINDERS)
+        val OF_PAIRING = listOf(AnswerStore.PREFIX, ToldStore.NAME, CardsTold.NAME, ReachStore.NAME, SettingsStore.REMINDERS, HostUpdates.NAME)
     }
 }
 

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { clock, DAY, iso } from "../../core/clock";
+import { clock, DAY, daysBefore, iso } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -17,7 +17,7 @@ import { deletionsNow } from "../corrections/corrections";
 import { sourceRefOf } from "../corrections/deletions";
 import type { Truth } from "../identity/read-truth";
 import { OWNER } from "../identity/read-truth";
-import { arrivalsDue } from "../intake/arrival-gate";
+import { arrivalsDue, skippedForMeaningOf } from "../intake/arrival-gate";
 import type { RecentVoice } from "../intake/arrival-intake";
 import { ownerNamesOf, readableVoiceOf } from "../intake/arrival-intake";
 import { standingInstructionsFor } from "../matters/instructions";
@@ -49,6 +49,8 @@ import type { Built, Resolve } from "../units/units";
 import type { ObserverAsk } from "./matter-observer";
 import { observeMatter } from "./matter-observer";
 import type { ObserverReaders } from "./matter-observer-readers";
+import type { FilterMatchFn, MeaningAsk, MeaningWait } from "./meaning-waits";
+import { appendMeaningHits, observeMeaningOnly } from "./meaning-waits";
 
 // Real-time arrival entry point for `host/watcher/watch.ts`, and `host/night/nightly.ts`:
 // collects quiet-window-ready chat/mail & voice arrivals, runs `runAppointmentReads`, and screens
@@ -56,6 +58,7 @@ import type { ObserverReaders } from "./matter-observer-readers";
 
 const SEEN_RETENTION_MS = 32 * DAY;
 const DEFAULT_SEEN_PATH = join(LIFE_STATE_DIR, "watch", "matter-seen.json");
+const meaningSeenKeyOf = (ref: string) => `meaning:${ref}`;
 export const MAX_CHUNK_ITEMS = 40;
 export const MAX_CHUNK_CHARS = 48_000;
 /** Chunks one arrival tick screens; the rest stays unseen for the next tick (no model-call burst after a backlog). */
@@ -65,6 +68,7 @@ export const MAX_FAILED_TRIES = 3;
 
 type SeenMap = Record<string, string>;
 const failedTries = new Map<string, number>();
+const meaningFailedTries = new Map<string, number>();
 const writtenBeforeStale = new Map<string, Set<string>>();
 const staleKeyOf = (file: string, item: MatterBatchItem) =>
   `${file}\0${item.ref}`;
@@ -149,8 +153,13 @@ function collectChatItems(
   },
   seen: SeenMap,
   now: Date,
-  night: boolean
-): { candidates: AppointmentCandidate[]; items: MatterBatchItem[] } {
+  night: boolean,
+  earliestMeaningMs?: number
+): {
+  candidates: AppointmentCandidate[];
+  items: MatterBatchItem[];
+  skipped: MatterBatchItem[];
+} {
   const waiting = night
     ? []
     : dueFileEvents(
@@ -163,6 +172,7 @@ function collectChatItems(
   const due = arrivalsDue(evidence, { ownerNames, read: readSet }, now, night);
   const items: MatterBatchItem[] = [];
   const candidates: AppointmentCandidate[] = [];
+  const skipped: MatterBatchItem[] = [];
   for (const a of due) {
     if (!("due" in a)) {
       continue;
@@ -198,7 +208,24 @@ function collectChatItems(
       unitId: a.unit.unit.id,
     });
   }
-  return { candidates, items };
+  if (earliestMeaningMs !== undefined) {
+    const held = skippedForMeaningOf(evidence, due, earliestMeaningMs);
+    for (const { messages, unit } of held) {
+      const want = new Set(
+        messages.map((m) => eventKey({ id: m.id, source: unit.unit.source }))
+      );
+      for (const l of chatLines(unit, people.resolve)) {
+        if (!want.has(eventKey({ id: l.ref, source: unit.unit.source }))) {
+          continue;
+        }
+        const item = chatItemOf(unit, l, people);
+        if (!(item.ref in seen || meaningSeenKeyOf(item.ref) in seen)) {
+          skipped.push(item);
+        }
+      }
+    }
+  }
+  return { candidates, items, skipped };
 }
 
 async function collectVoiceItems(
@@ -209,22 +236,36 @@ async function collectVoiceItems(
   spokenFn: (
     turns: Map<string, VoiceTurn[]>,
     conversations: string[]
-  ) => Promise<ReadonlyMap<string, SourceLine[]>>
-): Promise<MatterBatchItem[]> {
+  ) => Promise<ReadonlyMap<string, SourceLine[]>>,
+  earliestMeaningMs?: number
+): Promise<{ items: MatterBatchItem[]; skipped: MatterBatchItem[] }> {
   if (!voice) {
-    return [];
+    return { items: [], skipped: [] };
   }
   const readable = readableVoiceOf(voice, day);
-  if (readable.length === 0) {
-    return [];
+  const readableSet = new Set(readable.map((b) => b.unit.id));
+  const extraVoice =
+    earliestMeaningMs === undefined
+      ? []
+      : voice.built.filter(
+          (b) =>
+            !readableSet.has(b.unit.id) &&
+            b.unit.drop === undefined &&
+            voice.closed.has(b.unit.key) &&
+            b.unit.date >= daysBefore(day, 1)
+        );
+  const all = [...readable, ...extraVoice];
+  if (all.length === 0) {
+    return { items: [], skipped: [] };
   }
   const turns = new Map(
-    readable.map((b) => [b.unit.id, voice.turns.get(b.unit.id) ?? []])
+    all.map((b) => [b.unit.id, voice.turns.get(b.unit.id) ?? []])
   );
   const spoken = await spokenFn(turns, [
-    ...new Set(readable.map((b) => b.unit.key)),
+    ...new Set(all.map((b) => b.unit.key)),
   ]);
   const items: MatterBatchItem[] = [];
+  const skipped: MatterBatchItem[] = [];
   for (const b of readable) {
     for (const l of spoken.get(b.unit.id) ?? []) {
       if (!(l.ref in seen)) {
@@ -232,7 +273,19 @@ async function collectVoiceItems(
       }
     }
   }
-  return items;
+  if (earliestMeaningMs !== undefined) {
+    for (const b of extraVoice) {
+      for (const l of spoken.get(b.unit.id) ?? []) {
+        if (
+          Date.parse(l.at) >= earliestMeaningMs &&
+          !(l.ref in seen || meaningSeenKeyOf(l.ref) in seen)
+        ) {
+          skipped.push(chatItemOf(b, l, people, l.ref));
+        }
+      }
+    }
+  }
+  return { items, skipped };
 }
 
 export interface AppointmentReads {
@@ -242,6 +295,7 @@ export interface AppointmentReads {
 
 async function runAppointmentReads(
   candidates: readonly AppointmentCandidate[],
+  readAt: Date,
   where: string
 ): Promise<AppointmentReads> {
   if (candidates.length === 0 || !isOn("appointmentsCalendar")) {
@@ -262,6 +316,7 @@ async function runAppointmentReads(
           lines: c.lines,
         },
         keys: c.keys,
+        readAt,
         reads: readsOf([{ source: c.source, unit: c.unitId }]),
         starts: [0],
         unit: c.unitId,
@@ -328,16 +383,19 @@ export function chunksOf(
   return chunks;
 }
 
-function isOutOfTries(chunk: readonly MatterBatchItem[]): boolean {
+function isOutOfTries(
+  chunk: readonly MatterBatchItem[],
+  triesMap: Map<string, number> = failedTries
+): boolean {
   let isOut = true;
   for (const item of chunk) {
-    const tries = (failedTries.get(item.ref) ?? 0) + 1;
-    failedTries.set(item.ref, tries);
+    const tries = (triesMap.get(item.ref) ?? 0) + 1;
+    triesMap.set(item.ref, tries);
     isOut &&= tries >= MAX_FAILED_TRIES;
   }
   if (isOut) {
     for (const item of chunk) {
-      failedTries.delete(item.ref);
+      triesMap.delete(item.ref);
     }
   }
   return isOut;
@@ -376,6 +434,9 @@ export async function screenChunk(
   file: string,
   refOf: (ref: string) => string,
   opts: {
+    matchesFilter?: FilterMatchFn;
+    meaningHitsPath?: string;
+    meaningWaits?: readonly MeaningWait[];
     now: Date;
     observerAsk?: ObserverAsk;
     readers?: ObserverReaders;
@@ -391,9 +452,21 @@ export async function screenChunk(
       items: chunk,
       lookup: all,
       matters: relevantMattersOf(chunk, all, opts.now),
+      ...(opts.meaningWaits && opts.meaningWaits.length > 0
+        ? { meaningWaits: opts.meaningWaits }
+        : {}),
     },
-    { ask: opts.observerAsk, now: opts.now, readers: opts.readers }
+    {
+      ask: opts.observerAsk,
+      matchesFilter: opts.matchesFilter,
+      now: opts.now,
+      readers: opts.readers,
+    }
   );
+  // Save validated meaning hits BEFORE returning `isSeen: true` (and before `matter-seen.json` is written).
+  if (res.meaningHits && res.meaningHits.length > 0) {
+    appendMeaningHits(res.meaningHits, opts.meaningHitsPath);
+  }
   const before = new Set(
     chunk.flatMap((i) => [
       ...(writtenBeforeStale.get(staleKeyOf(file, i)) ?? []),
@@ -487,7 +560,7 @@ export interface ArrivalMatterResult {
 
 /** Runs appointment reads and Stage 1 / Stage 2 matter screening over today's ready chat/mail and voice arrivals. */
 export async function runMatterArrival(
-  evidence: Pick<Evidence, "built" | "fileEvents"> &
+  evidence: Pick<Evidence, "at" | "built" | "fileEvents"> &
     Partial<Pick<Evidence, "fileLines">> & { voice?: RecentVoice },
   people: {
     nameOf: (ref: string) => string;
@@ -500,8 +573,13 @@ export async function runMatterArrival(
       | false
       | ((ready: AppointmentCandidate[]) => Promise<AppointmentReads>);
     file?: string;
+    matchesFilter?: FilterMatchFn;
     /** Asked before each chunk: the subscription's reserve (`arrivalsGate`, the night's `readHeadroom`). */
     mayStart: () => Promise<boolean>;
+    meaningAsk?: MeaningAsk;
+    meaningHitsPath?: string;
+    /** `null`: the agent-service store was briefly unreadable, so leave arrivals unread. */
+    meaningWaits?: readonly MeaningWait[] | null;
     night?: boolean;
     now?: Date;
     observerAsk?: ObserverAsk;
@@ -517,29 +595,45 @@ export async function runMatterArrival(
 ): Promise<ArrivalMatterResult> {
   const now = opts.now ?? clock();
   const online = opts.online ?? isModelProviderReachable;
-  if (!(await online())) {
+  if (!(await online()) || opts.meaningWaits === null) {
     return { applied: 0, appointmentReads: 0, items: 0, reviewed: false };
   }
   const file = opts.file ?? MATTER_LOG;
   const seenPath = opts.seenPath ?? DEFAULT_SEEN_PATH;
   const seen = readSeen(seenPath, now);
-  const { candidates, items: chatItems } = collectChatItems(
+  const meaningWaits = opts.meaningWaits ?? [];
+  const earliestMeaningMs =
+    meaningWaits.length > 0
+      ? Math.min(...meaningWaits.map((w) => Date.parse(w.since)))
+      : undefined;
+  const {
+    candidates,
+    items: chatItems,
+    skipped: skippedChats,
+  } = collectChatItems(
     evidence,
     people,
     seen,
     now,
-    opts.night ?? false
+    opts.night ?? false,
+    earliestMeaningMs
   );
-  const voiceItems = await collectVoiceItems(
+  const { items: voiceItems, skipped: skippedVoice } = await collectVoiceItems(
     evidence.voice,
     people,
     seen,
     dayNow(now),
-    opts.spoken ?? ((turns, convs) => turnLines(turns, convs, people.resolve))
+    opts.spoken ?? ((turns, convs) => turnLines(turns, convs, people.resolve)),
+    earliestMeaningMs
   );
   // Voice first: it is read for two days only, chats have the night for a month (case voice-before-held-chats).
   const items = [...voiceItems, ...chatItems];
-  if (items.length === 0 && candidates.length === 0) {
+  const skippedItems = [...skippedVoice, ...skippedChats];
+  if (
+    items.length === 0 &&
+    candidates.length === 0 &&
+    skippedItems.length === 0
+  ) {
     return { applied: 0, appointmentReads: 0, items: 0, reviewed: false };
   }
   const stamp = now.toISOString();
@@ -560,6 +654,9 @@ export async function runMatterArrival(
     chunksOf(items, chars).slice(0, MAX_CHUNKS_PER_TICK),
     (chunk) =>
       screenChunk(chunk, file, people.refOf, {
+        matchesFilter: opts.matchesFilter,
+        meaningHitsPath: opts.meaningHitsPath,
+        meaningWaits,
         now,
         observerAsk: opts.observerAsk,
         readers: opts.readers,
@@ -572,6 +669,45 @@ export async function runMatterArrival(
     },
     opts.mayStart
   );
+  // While a meaning wait is open, skipped items get a hits-only call that can never open or change a matter.
+  if (meaningWaits.length > 0 && skippedItems.length > 0) {
+    const markMeaningSeen = (chunk: readonly MatterBatchItem[]): void => {
+      for (const item of chunk) {
+        nextSeen[meaningSeenKeyOf(item.ref)] = stamp;
+      }
+      writeSeen();
+    };
+    for (const chunk of chunksOf(skippedItems, MAX_CHUNK_CHARS).slice(
+      0,
+      MAX_CHUNKS_PER_TICK
+    )) {
+      if (!(await opts.mayStart())) {
+        break;
+      }
+      try {
+        const res = await observeMeaningOnly(chunk, meaningWaits, {
+          ask: opts.meaningAsk,
+          matchesFilter: opts.matchesFilter,
+          now,
+        });
+        if (res.ok) {
+          for (const item of chunk) {
+            meaningFailedTries.delete(item.ref);
+          }
+          appendMeaningHits(res.hits, opts.meaningHitsPath);
+          markMeaningSeen(chunk);
+        } else if (isOutOfTries(chunk, meaningFailedTries)) {
+          markMeaningSeen(chunk);
+        }
+      } catch (error) {
+        log("run.error", { ...errorOf(error), step: "meaning.waits" });
+        if (isOutOfTries(chunk, meaningFailedTries)) {
+          markMeaningSeen(chunk);
+        }
+        continue;
+      }
+    }
+  }
   // A unit's appointment read runs once all its items are seen (case matter-appointment-seen-after-screening); its
   // keys are then seen too. A read that failed is not done: its keys stay unseen (case appointment-failed-not-stamped).
   const settled = candidates.filter((c) =>
@@ -580,7 +716,7 @@ export async function runMatterArrival(
   const readCandidates =
     opts.appointments ??
     ((c: AppointmentCandidate[]) =>
-      runAppointmentReads(c, opts.where ?? READ_REPLIES));
+      runAppointmentReads(c, evidence.at, opts.where ?? READ_REPLIES));
   const { failed, stored: appointmentReads } =
     readCandidates && settled.length > 0
       ? await readCandidates(settled)

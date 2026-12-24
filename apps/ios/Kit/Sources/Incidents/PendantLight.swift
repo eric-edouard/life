@@ -41,6 +41,8 @@ public struct PendantLight: Sendable, Equatable, Identifiable {
     public let id: String
     public let colours: [Colour]
     public let pattern: Pattern
+    /// Its colours and rhythm in two or three words, so it is told apart without watching it.
+    public let name: String
     /// What it looks like, colours in words.
     public let looks: String
     public let means: String
@@ -69,6 +71,32 @@ public struct PendantLight: Sendable, Equatable, Identifiable {
     }
 }
 
+extension PendantLight {
+    /// The rhythm held still, for Reduce Motion: one mark for each blink.
+    public enum StillMark: Equatable, Sendable {
+        case none, steady
+        /// One short flash, then a long wait.
+        case spark
+        case blinks(Int)
+        /// Blinks too fast to count.
+        case fast
+        /// Two colours, half and half.
+        case halves
+        case breath
+    }
+
+    public var stillMark: StillMark {
+        if colours.isEmpty { return .none }
+        if colours.count > 1 { return .halves }
+        guard case .steps(let steps) = pattern else { return .breath }
+        let lit = steps.filter { $0.colour != nil }
+        if lit.count > 1 { return .blinks(lit.count) }
+        if steps.reduce(0, { $0 + $1.seconds }) < 0.2 { return .fast }
+        if (lit.first?.seconds ?? 1) < 0.5 { return .spark }
+        return lit.count == steps.count ? .steady : .blinks(1)
+    }
+}
+
 // MARK: The tables
 
 extension PendantLight {
@@ -82,69 +110,76 @@ extension PendantLight {
 
     static let limitless: [PendantLight] = [
         PendantLight(
-            id: "recording", colours: [.white], pattern: .steady, looks: "Steady white", means: "Recording",
+            id: "recording", colours: [.white], pattern: .steady, name: "White", looks: "Steady white",
+            means: "Recording",
             todo: nil, isProblem: false),
         PendantLight(
-            id: "charging", colours: [.white, .orange], pattern: .alternating(every: 1.2), looks: "White, then orange",
+            id: "charging", colours: [.white, .orange], pattern: .alternating(every: 1.2), name: "White, orange",
+            looks: "White, then orange",
             means: "Recording while charging", todo: nil, isProblem: false),
         PendantLight(
-            id: "charged", colours: [.white, .green], pattern: .alternating(every: 1.2), looks: "White, then green",
+            id: "charged", colours: [.white, .green], pattern: .alternating(every: 1.2), name: "White, green",
+            looks: "White, then green",
             means: "Recording, fully charged", todo: nil, isProblem: false),
         PendantLight(
-            id: "readyToPair", colours: [.blue], pattern: .steady, looks: "Steady blue", means: "Ready to pair",
+            id: "readyToPair", colours: [.blue], pattern: .steady, name: "Blue", looks: "Steady blue",
+            means: "Ready to pair",
             todo: nil, isProblem: false),
         PendantLight(
             id: "clock", colours: [.red], pattern: .blinks(3, on: 0.25, every: 0.5, cycle: 3.2),
-            looks: "3 red blinks, repeating", means: "Its clock needs setting before it records again",
+            name: "3 red blinks", looks: "3 red blinks, repeating", means: "Its clock needs setting",
             todo: "Connect it to this phone: Life sets it.", isProblem: true),
         PendantLight(
             id: "storageFull", colours: [.red], pattern: .blinks(10, on: 0.15, every: 0.3, cycle: 4.6),
-            looks: "10 red blinks, repeating", means: "Storage full: it stopped recording",
+            name: "10 red blinks", looks: "10 red blinks, repeating", means: "Storage full, not recording",
             todo: "Keep it near this phone until it syncs fully.", isProblem: true),
         PendantLight(
             id: "temperature", colours: [.red], pattern: .blinks(4, on: 0.18, every: 0.36, cycle: 5),
-            looks: "4 red blinks every 5 seconds", means: "Too hot or too cold",
+            name: "4 red blinks", looks: "4 red blinks every 5 seconds", means: "Too hot or too cold",
             todo: "Bring it back to room temperature.", isProblem: true),
         PendantLight(
-            id: "microphone", colours: [.red], pattern: .breathing(period: 3), looks: "Breathing red",
+            id: "microphone", colours: [.red], pattern: .breathing(period: 3), name: "Breathing red",
+            looks: "Breathing red",
             means: "Its microphone didn’t start", todo: "Restart it.", isProblem: true),
         PendantLight(
             id: "startUp", colours: [.red], pattern: .blinks(1, on: 0.06, every: 0.12, cycle: 0.12),
-            looks: "Very fast red", means: "It failed to start",
+            name: "Very fast red", looks: "Very fast red", means: "It failed to start",
             todo: "Hold its button until red, release, then hold again until it goes off.", isProblem: true),
         PendantLight(
-            id: "factoryReset", colours: [.purple], pattern: .steady, looks: "Steady purple",
-            means: "Factory reset: it erases audio not synced yet", todo: nil, isProblem: true),
+            id: "factoryReset", colours: [.purple], pattern: .steady, name: "Purple", looks: "Steady purple",
+            means: "Factory reset", todo: "It erases audio not synced yet.", isProblem: true),
     ]
 
     /// The firmware ticks once a second: a blink is one second on, one off.
     static let omi: [PendantLight] = [
         PendantLight(
-            id: "clock", colours: [.red], pattern: .blinks(1, on: 1, every: 2, cycle: 2),
-            looks: "Red for a second, then dark or blue for a second", means: "Waiting for its clock to be set",
-            todo: "Keep it near your phone. Life sets the clock when it connects.", isProblem: false),
-        PendantLight(
-            id: "connected", colours: [.blue], pattern: .steady, looks: "Steady blue", means: "Connected to a phone",
+            id: "connected", colours: [.blue], pattern: .steady, name: "Blue", looks: "Steady blue",
+            means: "Connected to a phone",
             todo: nil, isProblem: false),
         PendantLight(
-            id: "notConnected", colours: [.red], pattern: .steady, looks: "Steady red",
-            means: "On and disconnected",
+            id: "notConnected", colours: [.red], pattern: .steady, name: "Red", looks: "Steady red",
+            means: "On, not connected",
             todo:
                 "Normal between syncs. Steady red on its dock with no green means it isn’t detecting power; check the dock or restart it.",
             isProblem: false),
         PendantLight(
+            id: "clock", colours: [.red], pattern: .blinks(1, on: 1, every: 2, cycle: 2),
+            name: "Slow red blink", looks: "Red for a second, then dark or blue for a second",
+            means: "Waiting for its clock",
+            todo: "Keep it near your phone. Life sets the clock when it connects.", isProblem: false),
+        PendantLight(
             id: "charging", colours: [.green, .red], pattern: .alternating(every: 1),
-            looks: "Green, then red or blue, each second", means: "Charging (blue while connected)", todo: nil,
+            name: "Green, red", looks: "Green, then red or blue, each second", means: "Charging", todo: nil,
             isProblem: false),
         PendantLight(
-            id: "charged", colours: [.green], pattern: .steady, looks: "Steady green",
-            means: "On its charger, nearly full", todo: nil, isProblem: false),
+            id: "charged", colours: [.green], pattern: .steady, name: "Green", looks: "Steady green",
+            means: "Nearly full, on its charger", todo: nil, isProblem: false),
         PendantLight(
-            id: "off", colours: [], pattern: .dark, looks: "No light", means: "Off, or its battery is empty",
+            id: "off", colours: [], pattern: .dark, name: "No light", looks: "No light", means: "Off, or empty",
             todo: "Charge it, then press its button.", isProblem: false),
         PendantLight(
             id: "safeMode", colours: [.red], pattern: .blinks(1, on: 0.05, every: 1, cycle: 1),
-            looks: "A short red flash each second", means: "Safe mode, after a crash: it only takes an update",
+            name: "Short red flash", looks: "A short red flash each second", means: "Safe mode, after a crash",
             todo: "Hold its button 3 seconds to switch it off, then turn it on.", isProblem: true),
         PendantLight(
             id: "startUp", colours: [.red, .purple],
@@ -152,7 +187,7 @@ extension PendantLight {
                 .init(colour: 0, seconds: 0.3), .init(colour: nil, seconds: 0.5), .init(colour: 1, seconds: 0.3),
                 .init(colour: nil, seconds: 0.2), .init(colour: 1, seconds: 0.3), .init(colour: nil, seconds: 1.2),
             ]),
-            looks: "As it starts, a red flash, then blinks in another colour, like purple",
+            name: "Red, purple", looks: "As it starts, a red flash, then blinks in another colour, like purple",
             means: "A part of it failed to start",
             todo: "Contact Omi support.", isProblem: true),
     ]

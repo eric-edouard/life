@@ -51,7 +51,7 @@ import XCTest
         appears(element("pendant.pairSheet"), "the pairing sheet with Bluetooth off")
         appears(text("open Settings › Bluetooth"), "Bluetooth off guidance")
         let pairOpenSettings = app.buttons.matching(
-            NSPredicate(format: "identifier == %@ AND label == %@", "pendant.pairSheet", "Open Settings")
+            NSPredicate(format: "identifier == %@ AND label == %@", "pendant.pairSheet", "Open phone settings")
         ).firstMatch
         XCTAssertFalse(pairOpenSettings.exists, "Bluetooth off must not offer app Settings button in pair sheet")
         app.terminate()
@@ -71,16 +71,9 @@ import XCTest
         pair.tap()
         appears(element("pendant.pairSheet"), "the pairing sheet")
         appears(text("Looking nearby"), "active scan for unknown accessory")
-        XCTAssertFalse(
-            text("steady blue").exists,
-            "unknown accessory scan must never imply Limitless steady-blue LED advice")
-        let showGuide = app.buttons["Show light guide"]
-        appears(showGuide, "Show light guide chip")
-        showGuide.tap()
-        appears(text("Choose a pendant"), "neutral model picker shown when pendant kind is unknown")
-        XCTAssertFalse(
-            text("steady blue").exists,
-            "unknown accessory light guide must not assume Limitless before user picks a model")
+        appears(
+            text("steady blue on a Limitless, steady red on an Omi"),
+            "with no model known, both lights are named and neither is guessed")
     }
 
     /// Settings no read had reached before pairing are read once Paired, so what transcription still needs shows there.

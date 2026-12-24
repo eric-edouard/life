@@ -1,0 +1,95 @@
+package com.ericedouard.life.connector
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/** What the site showed after a step, and why, in Life's words with no secret in them (`SiteSignIn.Answer`). */
+@Serializable
+data class SiteSignInAnswer(val outcome: Outcome = Outcome.Unknown, val why: String = "") {
+    @Serializable
+    enum class Outcome { @SerialName("signedIn") SignedIn, @SerialName("codeNeeded") CodeNeeded, @SerialName("failed") Failed, @SerialName("unknown") Unknown }
+}
+
+/** His card's sign-in form, to his computer alone, which signs in on the card's site and keeps nothing. `account`: only
+ * one he changed. `cardVersion`: of the card his form was opened on. */
+suspend fun LifeAPI.signIn(ref: String, cardVersion: String, account: String?, password: String): SiteSignInAnswer =
+    signInStep("/sign-in", buildJsonObject {
+        put("ref", ref)
+        put("cardVersion", cardVersion)
+        account?.let { put("account", it) }
+        put("password", password)
+    })
+
+/** The one-use code a sign-in waits on. */
+suspend fun LifeAPI.enterSignInCode(ref: String, code: String): SiteSignInAnswer =
+    signInStep("/sign-in/code", buildJsonObject { put("ref", ref); put("code", code) })
+
+/** Sent once. A refusal comes back in Life's own words (`sign-in-routes.ts`). */
+private suspend fun LifeAPI.signInStep(path: String, body: JsonObject): SiteSignInAnswer =
+    readable(phoneOnly(path, body, SITE_SECONDS, isSecret = true))
+
+/** One of his 1Password logins for the card's very site, by name alone: its password never comes to this phone. */
+@Serializable
+data class OnePasswordMatch(
+    val source: String, val vaultId: String, val itemId: String, val itemVersion: String, val title: String, val username: String? = null,
+) {
+    val words: String get() = listOfNotNull("Sign in with 1Password", title, username?.trim()?.ifEmpty { null }).joinToString(" · ")
+}
+
+/** `error`: why 1Password on his computer gave none. */
+@Serializable data class OnePasswordMatches(val matches: List<OnePasswordMatch> = emptyList(), val error: String? = null)
+
+/** The logins he may tap on the open sign-in card `ref`; with `refresh`, as 1Password has them now. */
+suspend fun LifeAPI.signInMatches(ref: String, refresh: Boolean): OnePasswordMatches =
+    readable<OnePasswordMatches>(phoneOnly("/sign-in/matches", buildJsonObject { put("ref", ref); if (refresh) put("refresh", true) }, OP_SECONDS, isSecret = true))
+        .let { found -> found.copy(matches = found.matches.filter { it.source == "1password" }) }
+
+/** Signs in with the login he tapped: his computer reads it from 1Password itself. */
+suspend fun LifeAPI.signInWithOnePassword(ref: String, cardVersion: String, match: OnePasswordMatch): SiteSignInAnswer =
+    signInStep("/sign-in/1password", buildJsonObject {
+        put("ref", ref)
+        put("cardVersion", cardVersion)
+        put("vaultId", match.vaultId)
+        put("itemId", match.itemId)
+        put("itemVersion", match.itemVersion)
+    })
+
+/** 1Password on his computer: its command-line tool, and the one vault he granted. */
+@Serializable
+data class OnePassword(
+    val connected: Boolean, val opFound: Boolean, val opSupported: Boolean, val opVersion: String? = null, val vaultName: String? = null,
+) {
+    val line: String
+        get() = if (connected) listOfNotNull("Connected", vaultName, opVersion?.let { "op $it" }).joinToString(", ") else "Not connected"
+}
+
+suspend fun LifeAPI.readOnePassword(): OnePassword = readable(phoneOnly("/vault/1password", null, OP_SECONDS))
+
+/** `token`: a service account's, sent once; his computer keeps it, this phone never does. */
+suspend fun LifeAPI.connectOnePassword(token: String): OnePassword =
+    readable(phoneOnly("/vault/1password/connect", buildJsonObject { put("token", token) }, OP_SECONDS, isSecret = true))
+
+suspend fun LifeAPI.disconnectOnePassword(): OnePassword = readable(phoneOnly("/vault/1password/disconnect", JsonObject(emptyMap()), OP_SECONDS))
+
+/** The text of a route his phone alone may call. `isSecret`: over the Mac link only. */
+private suspend fun LifeAPI.phoneOnly(path: String, body: JsonObject?, seconds: Long, isSecret: Boolean = false): String {
+    val reply = exchange(path, body?.toString(), seconds, isSecret)
+    return when (reply.code) {
+        200 -> reply.text
+        401 -> throw LifeError.Failed(MCPClient.NOT_SIGNED_IN, reply.code, hasGone = false)
+        403 -> throw LifeError.Failed("Your computer allows this from a phone paired by scanning its code. Pair this one again that way.", reply.code)
+        400, 409, 413 -> throw LifeError.Failed(reply.text.ifBlank { "Life refused it." }, reply.code)
+        else -> throw LifeError.Failed("Life answered ${reply.code}.", reply.code)
+    }
+}
+
+private inline fun <reified T> readable(text: String): T =
+    runCatching { LifeAPI.json.decodeFromString<T>(text) }.getOrNull() ?: throw LifeError.Failed("Life's answer is not readable.")
+
+/** His computer opens a clean browser and waits on the site. */
+private const val SITE_SECONDS = 120L
+/** It asks 1Password's own servers. */
+private const val OP_SECONDS = 30L

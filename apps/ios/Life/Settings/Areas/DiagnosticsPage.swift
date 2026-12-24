@@ -2,62 +2,200 @@ import LifeNavigation
 import LifeUI
 import SwiftUI
 
-/// What works on this phone and between it and the computer.
+/// What works on this phone and between it, the computer and the pendant.
 struct DiagnosticsPage: View {
     var body: some View {
-        SettingsPageScaffold(title: "Diagnostics", ask: .home) { DiagnosticsView() }
-            .notesOpening(.diagnostics)
+        DiagnosticsView().notesOpening(.diagnostics)
     }
 }
 
-/// The readings, what needs checking first, then the two things to do with them.
-struct DiagnosticsReadings: View {
+/// How one thing reaches the next.
+enum DiagnosticsLink: Equatable {
+    case up, down
+    /// Not connected now, or not known yet, which is no fault.
+    case resting
+}
+
+/// The three and what joins them, the readings with what needs checking first, then the two things to do with them.
+struct DiagnosticsLook: View {
     let readings: [(title: String, mark: StateMark)]
+    /// Every reading is fine; nil while one can't say.
+    let isAllWell: Bool
+    let computer: DiagnosticsLink
+    /// Nil: this phone knows no pendant.
+    let pendant: DiagnosticsLink?
     let version: String
     var isChecking = false
     var isCopied = false
     let run: () -> Void
     let copy: () -> Void
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+        PicturePage(title: "Diagnostics", subtitle: subtitle) {
+            DiagnosticsChain(computer: computer, pendant: pendant, isChecking: isChecking)
+        } choices: {
             let flagged = readings.filter { $0.mark.glyph == .flag }
-            ForEach(flagged + readings.filter { $0.mark.glyph != .flag }, id: \.title) { reading in
-                SettingsFactRow(
-                    title: reading.title, detail: reading.mark.word, isFlagged: reading.mark.glyph == .flag)
+            LazyVGrid(
+                columns: Array(
+                    repeating: GridItem(.flexible(), spacing: Metrics.Spacing.m, alignment: .topLeading),
+                    count: size.isAccessibilitySize ? 1 : 2),
+                alignment: .leading, spacing: Metrics.Spacing.l
+            ) {
+                ForEach(flagged + readings.filter { $0.mark.glyph != .flag }, id: \.title, content: reading)
             }
-            SettingsFactRow(title: "Version", detail: version)
-            VStack(spacing: Metrics.Spacing.m) {
-                Button("Run all checks", action: run).buttonStyle(.pill(.filled, isBusy: isChecking))
-                Button(isCopied ? GlanceCopy.copied : "Copy report", action: copy).buttonStyle(.pill(.quiet))
+            VStack(spacing: Metrics.Spacing.row) {
+                Button(isChecking ? "Checking each part" : "Run all checks", action: run)
+                    .buttonStyle(.pill(.filled, isBusy: isChecking)).disabled(isChecking)
+                Button(isCopied ? "Report copied" : "Copy report", action: copy).buttonStyle(.pill(.quiet))
             }
-            .padding(.top, Metrics.Spacing.m)
+            .padding(.top, Metrics.Spacing.xl)
+            SettingsAside(text: version)
+        }
+    }
+
+    private var subtitle: String? {
+        readings.isEmpty ? "No readings yet." : isAllWell && !isChecking ? "Everything works." : nil
+    }
+
+    private func reading(_ reading: (title: String, mark: StateMark)) -> some View {
+        let isFlagged = reading.mark.glyph == .flag
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+            Text(reading.title).font(.line).foregroundStyle(Palette.muted)
+            Text(reading.mark.word).font(.header).foregroundStyle(isFlagged ? Palette.flag : Palette.fg)
+                .contentTransition(.opacity)
+            if isFlagged { Text("Needs attention").font(.line).foregroundStyle(Palette.flag) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .motion(Motion.standard, value: reading.mark.word)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Phone, computer, pendant, and where the line breaks.
+private struct DiagnosticsChain: View {
+    let computer: DiagnosticsLink
+    let pendant: DiagnosticsLink?
+    let isChecking: Bool
+
+    var body: some View {
+        VStack(spacing: Metrics.Spacing.l) {
+            HStack(alignment: .top, spacing: Metrics.Spacing.s) {
+                thing("Phone") { HandsetPicture() }
+                DiagnosticsLinkLine(link: computer, isChecking: isChecking)
+                thing("Computer") { LaptopPicture().frame(width: Metrics.Settings.chainLaptop) }
+                if let pendant {
+                    DiagnosticsLinkLine(link: pendant, isChecking: isChecking)
+                    thing("Pendant") { PendantPicture(light: pendant == .up ? 0.75 : 0) }
+                }
+            }
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            Text(caption).font(.line).foregroundStyle(computer == .down ? Palette.flag : Palette.muted)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, Metrics.Spacing.s)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+        .accessibilityAddTraits(.isImage)
+    }
+
+    private var caption: String {
+        switch computer {
+        case .up: "This phone reaches your computer"
+        case .down: "This phone can’t reach your computer"
+        case .resting: "Checking your computer"
+        }
+    }
+
+    private var spoken: String {
+        let worn =
+            switch pendant {
+            case .up: "Your pendant is connected."
+            case .down: "Your pendant needs attention."
+            case .resting: "Your pendant isn’t connected now."
+            case nil: ""
+            }
+        return "\(caption). \(worn)"
+    }
+
+    private func thing<Picture: View>(_ name: String, @ViewBuilder picture: () -> Picture) -> some View {
+        VStack(spacing: Metrics.Spacing.s) {
+            picture().frame(height: Metrics.Settings.chainThing, alignment: .bottom)
+            Text(name).font(.lineStrong).foregroundStyle(Palette.fg).fixedSize()
+        }
+    }
+}
+
+private struct DiagnosticsLinkLine: View {
+    let link: DiagnosticsLink
+    let isChecking: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        line.frame(width: Metrics.Settings.chainLink, height: Metrics.Spacing.xs)
+            .phaseAnimator(isChecking && !reduceMotion ? [1, 0.2] : [1]) { line, level in
+                line.opacity(level)
+            } animation: { _ in
+                .easeInOut(duration: 0.5)
+            }
+            .frame(height: Metrics.Settings.chainThing)
+    }
+
+    @ViewBuilder private var line: some View {
+        if link == .up {
+            Capsule().fill(Palette.ok)
+        } else {
+            let color = link == .down ? Palette.flag : Palette.faint
+            HStack(spacing: Metrics.Spacing.m) {
+                Capsule().fill(color)
+                Capsule().fill(color)
+            }
         }
     }
 }
 
 #if DEBUG
-    #Preview("Diagnostics: calm, one failing, nothing known") {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xxl) {
-                DiagnosticsReadings(
-                    readings: [
-                        ("Life answers", StateMark(glyph: .ok, word: "Works")),
-                        ("Pendant connection", StateMark(glyph: .ok, word: "Connected")),
-                    ], version: "Build 1.0 (20260101.0900) · iOS 27.2", run: { /* made up */  },
-                    copy: { /* made up */  })
-                DiagnosticsReadings(
-                    readings: [
-                        ("Life answers", StateMark(glyph: .ok, word: "Works")),
-                        ("Uploads", StateMark(glyph: .flag, word: "Failing")),
-                        ("Audio waiting on the phone", StateMark(glyph: .off, word: "Unknown")),
-                    ], version: "Build 1.0", isChecking: true, isCopied: true, run: { /* made up */  },
-                    copy: { /* made up */  })
-                DiagnosticsReadings(
-                    readings: [], version: "Build 1.0", run: { /* made up */  }, copy: { /* made up */  })
-            }
-            .padding(.horizontal, Metrics.gutter)
+    private struct DiagnosticsSample: View {
+        var readings: [(title: String, mark: StateMark)] = [
+            ("Life answers", StateMark(glyph: .ok, word: "Works")),
+            ("Pendant server answers", StateMark(glyph: .ok, word: "Works")),
+            ("Pendant connection", StateMark(glyph: .ok, word: "Connected")),
+            ("Audio waiting on the phone", StateMark(glyph: .off, word: "None")),
+        ]
+        var isAllWell = true
+        var computer = DiagnosticsLink.up
+        var pendant: DiagnosticsLink? = .up
+        var isChecking = false
+
+        var body: some View {
+            DiagnosticsLook(
+                readings: readings, isAllWell: isAllWell, computer: computer, pendant: pendant,
+                version: "Build 1.0 (20260101.0900) · iOS 27.2", isChecking: isChecking, run: { /* made up */  },
+                copy: { /* made up */  }
+            )
+            .areaPreview()
         }
-        .background(Palette.bg)
+
+        static let broken: [(title: String, mark: StateMark)] = [
+            ("Pendant connection", StateMark(glyph: .off, word: "Not connected")),
+            ("Life answers", StateMark(glyph: .flag, word: "No answer")),
+            ("Uploads", StateMark(glyph: .flag, word: "Failing")),
+        ]
+    }
+
+    #Preview("Diagnostics: everything works") { DiagnosticsSample() }
+    #Preview("Diagnostics: broken, dark") {
+        DiagnosticsSample(
+            readings: DiagnosticsSample.broken, isAllWell: false, computer: .down, pendant: .resting
+        ).preferredColorScheme(.dark)
+    }
+    #Preview("Diagnostics: checking") { DiagnosticsSample(isAllWell: false, isChecking: true) }
+    #Preview("Diagnostics: no pendant") { DiagnosticsSample(pendant: nil) }
+    #Preview("Diagnostics: nothing read") { DiagnosticsSample(readings: [], isAllWell: false) }
+    #Preview("Diagnostics: largest text") {
+        DiagnosticsSample(readings: DiagnosticsSample.broken, isAllWell: false, computer: .down)
+            .dynamicTypeSize(.accessibility5)
     }
 #endif

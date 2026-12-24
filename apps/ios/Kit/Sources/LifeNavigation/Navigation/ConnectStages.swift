@@ -1,0 +1,246 @@
+import Foundation
+import LifeWire
+
+/// The line between two things he connects, as their picture draws it.
+public enum ConnectLink: Hashable, Sendable {
+    case apart, trying, joined
+}
+
+/// "Connect an app": an address, a code typed in the other app, then connected. Only the code's end is known here,
+/// never the code.
+public struct ConnectAppStage: Hashable, Sendable {
+    public enum State: Hashable, Sendable {
+        /// Only his computer reaches Life: no other app could find it.
+        case noAddress
+        case start, code, ranOut
+        /// A newer code was made somewhere else, so this one no longer works.
+        case replaced
+        /// Too many wrong codes were typed, so this one no longer works.
+        case wrongTries
+        /// His computer says this very code was used.
+        case connected
+    }
+
+    public let state: State
+
+    /// How long a code works (`PAIRING_MS`, `host/http/oauth.ts`).
+    public static let codeSeconds: TimeInterval = 5 * 60
+
+    /// - Parameter codeEnds: when the code this phone asked for runs out; nil when it asked for none.
+    public init(view: SettingsView, codeEnds: Date?, now: Date) {
+        guard let codeEnds else {
+            state = view.connectorAddress == nil ? .noAddress : .start
+            return
+        }
+        /// How long after this phone's code another one ends; the same code within a second.
+        func after(_ end: Date?) -> TimeInterval? { end.map { $0.timeIntervalSince(codeEnds) } }
+        func isThisCode(_ end: Date?) -> Bool { after(end).map { abs($0) < 1 } ?? false }
+        // A code another device used is not a new one of mine, so only an open or locked code replaces it.
+        let ends = [view.openPairingExpiresAt, view.lockedPairingExpiresAt]
+        state =
+            if isThisCode(view.usedPairingExpiresAt) {
+                .connected
+            } else if ends.contains(where: { (after($0) ?? 0) >= 1 }) {
+                .replaced
+            } else if now >= codeEnds {
+                .ranOut
+            } else if isThisCode(view.lockedPairingExpiresAt) { .wrongTries } else { .code }
+    }
+
+    /// It can still change by itself, so it is read again.
+    public var isWaiting: Bool { state == .code }
+
+    public var link: ConnectLink {
+        switch state {
+        case .code: .trying
+        case .connected: .joined
+        case .noAddress, .start, .ranOut, .replaced, .wrongTries: .apart
+        }
+    }
+
+    public var title: String {
+        switch state {
+        case .noAddress, .start: "Connect an app"
+        case .code: "Now in the other app"
+        case .ranOut: "The code ran out"
+        case .replaced: "A newer code was made"
+        case .wrongTries: "Too many wrong tries"
+        case .connected: "Connected"
+        }
+    }
+
+    public var lead: String {
+        switch state {
+        case .noAddress:
+            "Apps like Claude and ChatGPT can use your memory. First Life needs a web address, so they can find it."
+        case .start: "Apps like Claude and ChatGPT can then read your memory."
+        case .code: "Add Life as a connector with this address. Then type the code."
+        // Never that nothing was connected: another device's code may have been used meanwhile.
+        case .ranOut: "Codes work for 5 minutes."
+        case .replaced: "Only the newest one works."
+        case .wrongTries: "This code no longer works. Get a new one."
+        case .connected: "It can read your memory. Revoke it here at any time."
+        }
+    }
+
+    public var lines: [FinishLine] {
+        switch state {
+        case .noAddress:
+            [
+                FinishLine("Get a web address", .now, note: "On your computer"),
+                FinishLine("Add it in the other app", .next), FinishLine("Type a code there", .next),
+            ]
+        case .start:
+            [
+                FinishLine("Get a code here", .now), FinishLine("Add Life in the other app", .next),
+                FinishLine("Type the code there", .next),
+            ]
+        case .code, .ranOut, .replaced, .wrongTries, .connected: []
+        }
+    }
+
+    public var button: String {
+        switch state {
+        case .noAddress: "Get a web address"
+        case .start: "Get a code"
+        case .code, .ranOut, .replaced, .wrongTries: "Get a new code"
+        case .connected: "Done"
+        }
+    }
+}
+
+/// "Connect 1Password": its tool on his computer, a token for one vault, then connected. The token itself never comes
+/// here.
+public struct OnePasswordStage: Hashable, Sendable {
+    public enum State: Hashable, Sendable {
+        case reading, unknown
+        /// 1Password's tool isn't on his computer, or is too old.
+        case noTool, toolTooOld
+        case start, paste, checking, connected
+    }
+
+    /// What his computer says of 1Password.
+    public struct Facts: Hashable, Sendable {
+        let isConnected, hasTool, isToolSupported: Bool
+        let vault: String?
+
+        public init(isConnected: Bool, hasTool: Bool, isToolSupported: Bool, vault: String?) {
+            (self.isConnected, self.hasTool, self.isToolSupported, self.vault) = (
+                isConnected, hasTool, isToolSupported, vault
+            )
+        }
+    }
+
+    public let state: State
+    private let vault: String?
+
+    /// - Parameters:
+    ///   - facts: nil while his computer hasn't said.
+    ///   - hasToken: he said he has it, so its field shows.
+    public init(facts: Facts?, isReading: Bool, hasToken: Bool, isChecking: Bool) {
+        vault = facts?.vault
+        state =
+            if isChecking { .checking } else if let facts {
+                facts.isConnected
+                    ? .connected
+                    : !facts.hasTool ? .noTool : !facts.isToolSupported ? .toolTooOld : hasToken ? .paste : .start
+            } else { isReading ? .reading : .unknown }
+    }
+
+    public var link: ConnectLink {
+        switch state {
+        case .checking: .trying
+        case .connected: .joined
+        case .reading, .unknown, .noTool, .toolTooOld, .start, .paste: .apart
+        }
+    }
+
+    public var title: String {
+        switch state {
+        case .reading, .unknown: "1Password"
+        case .noTool, .toolTooOld: "One thing is missing"
+        case .start: "Connect 1Password"
+        case .paste: "Paste the token"
+        case .checking: "Checking the token"
+        case .connected: "1Password is connected"
+        }
+    }
+
+    public var lead: String {
+        switch state {
+        case .reading: "Asking your computer."
+        case .unknown: "Your computer didn’t say if it is connected."
+        case .noTool: "Your computer needs 1Password’s command line tool first."
+        case .toolTooOld: "Your computer needs a newer 1Password command line tool."
+        case .start: "Life can sign in for you, and asks before it uses a login."
+        case .paste: "It is kept on your computer, never on this iPhone."
+        case .checking: "Your computer asks 1Password."
+        case .connected:
+            "Life sees only \(vault.map { "“\($0)”" } ?? "the vault you gave it"), and asks before it uses a login."
+        }
+    }
+
+    public var lines: [FinishLine] {
+        switch state {
+        case .noTool, .toolTooOld:
+            [
+                FinishLine(
+                    state == .noTool ? "Install “op” 2.18 or later" : "Update “op” to 2.18 or later", .now,
+                    note: "On your computer"),
+                FinishLine("Come back here", .next),
+            ]
+        case .start:
+            [
+                FinishLine("Put logins in a vault of their own", .now, note: "Personal and Private can’t be shared"),
+                FinishLine("Make a service account that reads only it", .next, note: "In Developer, on 1password.com"),
+                FinishLine("Paste its token here", .next),
+            ]
+        case .reading, .unknown, .paste, .checking, .connected: []
+        }
+    }
+
+    /// Nil: there is nothing to tap.
+    public var button: String? {
+        switch state {
+        case .reading: nil
+        case .unknown: "Try again"
+        case .noTool, .toolTooOld: "Check again"
+        case .start: "I have the token"
+        case .paste: "Connect"
+        case .checking: "Checking"
+        case .connected: "Disconnect"
+        }
+    }
+}
+
+/// When the pairings of one app were last used, in words.
+public enum AppUse {
+    /// - Parameter ownClient: this phone's own pairing.
+    public static func words(
+        _ pairings: [PairedApp], ownClient: String?, now: Date, calendar: Calendar = .current
+    ) -> String {
+        let isThisPhone = ownClient != nil && pairings.contains { $0.client == ownClient }
+        let use =
+            isThisPhone ? "In use now" : words(pairings.compactMap(\.lastUsedAt).max(), now: now, calendar: calendar)
+        return pairings.count > 1 ? "\(use). Paired \(pairings.count) times" : use
+    }
+
+    public static func words(_ last: Date?, now: Date, calendar: Calendar = .current) -> String {
+        guard let last else { return "Last use unknown" }
+        let days =
+            calendar.dateComponents(
+                [.day], from: calendar.startOfDay(for: last), to: calendar.startOfDay(for: now)
+            ).day ?? 0
+        let when =
+            switch days {
+            case ...0: "today"
+            case 1: "yesterday"
+            case ..<7: "\(days) days ago"
+            default:
+                calendar.isDate(last, equalTo: now, toGranularity: .month)
+                    ? "this month"
+                    : "in \(calendar.standaloneMonthSymbols[calendar.component(.month, from: last) - 1])"
+            }
+        return "Last used: \(when)"
+    }
+}

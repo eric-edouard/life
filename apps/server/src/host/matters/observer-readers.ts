@@ -1,10 +1,14 @@
 import { clock } from "../../core/clock";
+import { matcherOf } from "../../events/event-match";
 import type {
   ChatState,
   MatterBatchItem,
 } from "../../memory/matters/matter-candidates";
+import { sourceOfChannel } from "../../memory/matters/matter-subject";
 import type { ObserverReaders } from "../../memory/observer/matter-observer-readers";
 import { defaultObserverReaders } from "../../memory/observer/matter-observer-readers";
+import type { FilterMatchFn } from "../../memory/observer/meaning-waits";
+import type { People } from "../../memory/people/read-people";
 import { chatRefOf } from "../../memory/refs/refs";
 import { situationReadingsNow } from "../../personal/personal-add-ons";
 import {
@@ -77,3 +81,22 @@ export const hostObserverReaders = (now: Date = clock()): ObserverReaders =>
     situationReadingsNow().extraLiveOf,
     chatStateReader(now)
   );
+
+/** Matches a meaning wait's exact filter keys against an observer item, reusing `matcherOf`. */
+export const meaningFilterMatcherOf =
+  (people: People): FilterMatchFn =>
+  (filter, item) =>
+    matcherOf(
+      { ...filter, meaning: undefined },
+      people
+    )?.({
+      at: item.at,
+      channel: sourceOfChannel(item.channel),
+      chat: item.chat,
+      fromMe: item.sender === undefined,
+      people:
+        item.sender !== undefined && item.sender !== ""
+          ? [item.sender]
+          : item.people,
+      text: item.text,
+    }) ?? false;

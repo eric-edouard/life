@@ -345,7 +345,7 @@ const checks: Record<string, () => void> = {
     );
     expect(html).toContain(">Maps<");
     // The phone names each maps app it has (his pick, 8 Dec 2026): "Apple Maps", "Google Maps", each a chip.
-    expect(app("Blocks/PlaceBlock")).toContain("QuietChip(open.name");
+    expect(app("Thread/PlaceAnswer")).toContain("QuietChip(open.name");
     expect(
       phone("LifeWire/Sources/LifeWire/Thread/AnswerBlocks.swift")
     ).toContain('case .google: "Google Maps"');
@@ -514,8 +514,8 @@ const checks: Record<string, () => void> = {
     expect(app("Thread/ThreadView")).toContain(".pageLoading(");
   },
   "native-answer-blocks": () => {
-    for (const block of ["PlaceBlock", "QuestionBlock"]) {
-      expect(app(`Blocks/${block}`)).not.toContain("CatalogComponent");
+    for (const block of [ui("PlaceBlock"), app("Blocks/QuestionBlock")]) {
+      expect(block).not.toContain("CatalogComponent");
     }
     expect(read(`${ios}project.yml`)).not.toContain("a2ui");
   },

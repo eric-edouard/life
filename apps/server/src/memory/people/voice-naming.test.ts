@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
+import { rmSync } from "node:fs";
 
+import { appendJsonl } from "../../core/jsonl";
 import { setSettings, settings } from "../../core/settings";
+import { Correction } from "../../records/correction";
 import type { SourceEvent } from "../../records/source";
 import * as googleCalendarEvents from "../../sources/calendar/google-calendar-events";
 import {
@@ -10,6 +13,7 @@ import {
   VOICE_NAMING_V1_LINE,
 } from "../../test-data/voice-naming-harness";
 import { voiceDbOf } from "../../test-data/voice-store-test-db";
+import { CORRECTIONS } from "../store/memory-paths";
 import { readConversationSummaryWork } from "./conversation-summaries";
 import type { NamingInput } from "./naming-evidence";
 import { readReplies } from "./read-replies";
@@ -540,4 +544,53 @@ test("queued short conversations are always worth naming, carry recurring eviden
   expect(recInput.voices).toEqual([
     { likeness: [{ person: "person:dana", score: 0.85 }], voice: "V1" },
   ]);
+});
+
+// Regression case reply-stored-after-delete-mid-call: a naming guess is used whatever its stamp, so one heard from words
+// he deleted while the call ran stayed.
+test("reply-stored-after-delete-mid-call: a naming read he deleted something during stores nothing, and no later call goes out", async () => {
+  const t = sceneOf({ voices: (job) => [row(job)] });
+  const work = await workOf(t);
+  const again = [...work.asked, ...work.asked];
+  try {
+    h.resetAsked();
+    const done = await voiceNaming(
+      { asked: again.slice(0, 1) },
+      40,
+      t.where,
+      stepOf(() => {
+        appendJsonl(CORRECTIONS, Correction, [
+          {
+            at: new Date().toISOString(),
+            cuts: [],
+            kind: "deleted",
+            oldHashes: [],
+            refs: ["unit_a"],
+            said: "0123456789abcdef",
+            schemaVersion: 1,
+            shown: [],
+            withSources: false,
+          },
+        ]);
+        return {
+          voices: [
+            { confidence: "sure", lines: [1], person: "stranger", voice: "V1" },
+          ],
+        };
+      })
+    );
+    expect(done.stored).toBe(0);
+    expect(readReplies(t.where).flat()).toEqual([]);
+    // Words read before the deletion are not sent after it.
+    h.resetAsked();
+    await voiceNaming(
+      { asked: again.slice(1) },
+      40,
+      t.where,
+      stepOf(() => ({ voices: [] }))
+    );
+    expect(h.asked).toEqual([]);
+  } finally {
+    rmSync(CORRECTIONS, { force: true });
+  }
 });

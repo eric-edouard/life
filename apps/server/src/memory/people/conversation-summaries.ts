@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { DAY } from "../../core/clock";
+import { clock, DAY } from "../../core/clock";
 import { readChangeStamp } from "../../core/file-stamp";
 import { CONVERSATION_ENDS_AFTER } from "../../core/quiet";
 import { redact } from "../../core/redact";
@@ -639,8 +639,11 @@ export async function readConversationSummaryWork(
     return {
       counts: { conversations: 0, parts: 0 },
       parts: [] as SpokenPart[][],
+      readAt: now,
     };
   }
+  // Before the words are read: one night asks from this read for as long as its calls take.
+  const readAt = clock();
   const turns = await withCaughtUpStore(
     (store) => readSpokenTurns(store, voiceNames(people.truth)),
     open
@@ -671,6 +674,7 @@ export async function readConversationSummaryWork(
       parts: summarised.flat().filter((p) => !held(p.keys)).length,
     },
     parts: found,
+    readAt,
   };
 }
 

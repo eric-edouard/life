@@ -10,19 +10,23 @@ import context from "../../apps/server/src/test-data/agent-prompt-context.json" 
 import stageData from "../../apps/server/src/test-data/model-stage-fixtures.json" with { type: "json" };
 import { readSessionMessage, SESSION_STAGES } from "./session-messages";
 
+export interface StageCheck {
+  path: string;
+  /** Several right answers that differ in more than one field: one list of checks passes. */
+  anyOf?: StageCheck[][];
+  equals?: unknown;
+  /** A pattern the text must not hold, letter case aside. */
+  excludes?: string;
+  includes?: string;
+  /** Several right wordings: the text holds at least one. */
+  includesOneOf?: string[];
+  /** A value it must not be; left out passes. */
+  not?: string;
+  oneOf?: unknown[];
+}
+
 export interface StageCase {
-  checks?: {
-    path: string;
-    equals?: unknown;
-    /** A pattern the text must not hold, letter case aside. */
-    excludes?: string;
-    includes?: string;
-    /** Several right wordings: the text holds at least one. */
-    includesOneOf?: string[];
-    /** A value it must not be; left out passes. */
-    not?: string;
-    oneOf?: unknown[];
-  }[];
+  checks?: StageCheck[];
   id: string;
   input?: unknown;
   ownLife?: boolean;
@@ -95,6 +99,12 @@ const readAgentStageSystem = async (
   if (stage === "host-access") {
     const { briefText } = await import("@life/server/src/models/prompt-parts");
     return briefText("host-access.v1", [], { host: "macOS" });
+  }
+  if (stage === "reminder-judge") {
+    const { briefText } = await import("@life/server/src/models/prompt-parts");
+    const { REMINDER_PROMPT } =
+      await import("@life/server/src/agent-service/assignments/reminder-packet");
+    return briefText(REMINDER_PROMPT);
   }
   if (stage === "spending-stop-waiting") {
     const { spendingStopWaitingMessage } =

@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 
 /** What one toast says: a few words, a quieter detail beside them, more on a tap, one thing to do. */
 data class Toast(
@@ -48,6 +50,11 @@ class Toasts {
 
     fun withdraw(subject: String) {
         stack = stack.withdraw(subject)
+    }
+
+    /** Returns once no toast about `subject` is left. */
+    suspend fun untilGone(subject: String) {
+        snapshotFlow { stack.holds(subject) }.first { !it }
     }
 
     fun expire(posting: Int) {

@@ -2,6 +2,9 @@ import { expect, spyOn, test } from "bun:test";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 
+import { type Context, Hono, type Next } from "hono";
+import { z } from "zod";
+
 import {
   isPhoneRinging,
   recordRinging,
@@ -16,10 +19,13 @@ import {
   isPairedClient,
   isPairedPhone,
   readPairedApps,
+  readPairingCodeEnds,
   revokePairedApp,
 } from "../connector/oauth-store";
 import * as macSteps from "../setup/mac-steps";
+import type { Admitted } from "./auth";
 import { admittedPort, ownerTokens } from "./auth";
+import { hostUpdateRoutes } from "./host-update-routes";
 import { createMcp } from "./mcp";
 import {
   createIssuer,
@@ -183,12 +189,61 @@ test("an app connects only with the pairing code, and gets the owner's tokens fo
   expect((await refresh(next.refresh_token, later)).status).toBe(400);
 });
 
+test("paired-app-last-use: a code's end shows until it is used, and each sign-in or refresh dates its app's last use", async () => {
+  const started = Date.now();
+  const code = pair();
+  const { openPairingExpiresAt = "" } = readPairingCodeEnds();
+  expect(Date.parse(openPairingExpiresAt) - started).toBeGreaterThanOrEqual(
+    5 * 60_000
+  );
+  expect(JSON.stringify(readPairingCodeEnds())).not.toContain(code);
+  expect(
+    readPairingCodeEnds(started + 6 * 60_000).openPairingExpiresAt
+  ).toBeUndefined();
+
+  const { refresh_token } = z
+    .object({ refresh_token: z.string() })
+    .parse(await signIn(DOC, code));
+  // Used: told by the code's own end alone, still there when the phone asks after it.
+  const used = { usedPairingExpiresAt: openPairingExpiresAt };
+  expect(readPairingCodeEnds()).toEqual(used);
+  expect(readPairingCodeEnds(started + 6 * 60_000)).toEqual(used);
+  // A newer code nobody types changes nothing of it.
+  pair(undefined, started + 60_000);
+  expect(readPairingCodeEnds(started + 60_000)).toMatchObject(used);
+  expect(readPairingCodeEnds(started + 7 * 60_000)).toEqual(used);
+  const lastUse = () =>
+    Date.parse(
+      readPairedApps().find((a) => a.client === DOC)?.lastUsedAt ?? ""
+    );
+  expect(lastUse()).toBeGreaterThanOrEqual(started);
+
+  // A day later the app asks for new tokens: the used one, kept for its grace minute, dates nothing.
+  const day = 24 * 60 * 60_000;
+  const later = createIssuer(ORIGIN, RESOURCE, {
+    now: () => started + day,
+  });
+  const again = await later.app.request(
+    new Request(`${ORIGIN}/auth/oauth2/token`, {
+      ...form({ client_id: DOC, grant_type: "refresh_token", refresh_token }),
+    })
+  );
+  expect(again.status).toBe(200);
+  expect(lastUse()).toBe(started + day);
+});
+
 test("a pairing code is spent once, and a few wrong tries end it", async () => {
   const code = pair();
+  const { openPairingExpiresAt: end = "" } = readPairingCodeEnds();
   for (const wrong of ["AAAAAA", "BBBBBB", "CCCCCC", "DDDDDD", "EEEEEE"]) {
+    expect(readPairingCodeEnds().openPairingExpiresAt).toBe(end);
     expect(await signIn(DOC, wrong)).toHaveProperty("page");
   }
+  // His phone stops offering it, and the right code no longer counts as used.
+  expect(readPairingCodeEnds().lockedPairingExpiresAt).toBe(end);
+  expect(readPairingCodeEnds().openPairingExpiresAt).toBeUndefined();
   expect(await signIn(DOC, code)).toHaveProperty("page");
+  expect(readPairingCodeEnds().usedPairingExpiresAt).not.toBe(end);
 });
 
 test("an app names itself by its document on Claude's or ChatGPT's hosts, and no other return address is taken", async () => {
@@ -440,6 +495,40 @@ const phoneOf = async (access: string) => {
   return "extra" in auth ? auth.extra?.phone === true : false;
 };
 
+// What `LifeOAuth.kt` sends: its name, its address and the QR's proof. Its token opens the phone's own routes.
+test("Life for Android, paired by the QR, may read and answer the computer's updates; by a typed code it may not", async () => {
+  const back = "http://127.0.0.1/life-app";
+  const app = new Hono<Admitted>()
+    .use(async (c: Context<Admitted>, next: Next): Promise<Response | void> => {
+      const token = c.req.header("authorization") ?? "";
+      const auth = await verify(token);
+      if ("refusal" in auth) {
+        return c.text("unauthorized", 401);
+      }
+      c.set("auth", { ...auth, token });
+      return await next();
+    })
+    .route("/", hostUpdateRoutes());
+  const statusOf = async (proof?: string) => {
+    const client = await registered("Life for Android", back);
+    const code = pair(undefined, undefined, PHONE_PROOF);
+    const signedIn = await signIn(client, code, back, proof);
+    const headers = {
+      authorization: "access_token" in signedIn ? signedIn.access_token : "",
+    };
+    const read = await app.request("/host-update", { headers });
+    const answer = await app.request("/host-update", {
+      body: JSON.stringify({ action: "check" }),
+      headers,
+      method: "POST",
+    });
+    return [read.status, answer.status];
+  };
+  // Nothing to update: 204 to the read, and 409 to a check no updater offered. Both got past the phone's door.
+  expect(await statusOf(PHONE_PROOF)).toEqual([204, 409]);
+  expect(await statusOf()).toEqual([403, 403]);
+});
+
 // typed-card-only-from-his-app: the claim comes from the pairing a Mac-link phone proved, and lives on its client alone.
 test("the `phone` claim: set by a Mac-link-proved pairing on a new or a stored client, kept through a refresh, never by a browser or agent pairing", async () => {
   const id = phoneId("claim-phone");
@@ -504,6 +593,7 @@ test("revoke-paired-app-ends-its-tokens: his revoke ends an app's tokens and its
   };
   const otherTokens = (await signIn(other, pair())) as { access_token: string };
   expect(readPairedApps()).toContainEqual({
+    lastUsedAt: readPairedApps().find((a) => a.client === phone)?.lastUsedAt,
     client: phone,
     isPhone: true,
     name: "Life for iPhone",

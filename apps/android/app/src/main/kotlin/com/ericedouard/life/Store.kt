@@ -17,8 +17,10 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.answerRequestForOwner
+import com.ericedouard.life.connector.hostUpdate
 import com.ericedouard.life.connector.readLifeConversation
 import com.ericedouard.life.files.PhoneFiles
+import com.ericedouard.life.location.FixStore
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.maclink.KeystoreSeal
 import com.ericedouard.life.onboarding.PermissionRefusals
@@ -54,9 +56,14 @@ import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.settings.SleepChoices
 import com.ericedouard.life.settings.SpendingModel
 import com.ericedouard.life.share.SharedInbox
+import com.ericedouard.life.signin.KeystoreLoginKey
+import com.ericedouard.life.signin.SavedLogins
+import com.ericedouard.life.signin.SignInWorker
+import com.ericedouard.life.signin.SiteSignIns
 import com.ericedouard.life.thread.Reply
 import com.ericedouard.life.thread.SystemThreadNotices
 import com.ericedouard.life.thread.ToldStore
+import com.ericedouard.life.update.HostUpdates
 import com.ericedouard.life.voice.OwnerVoiceAPI
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -76,10 +83,11 @@ class Store(private val context: Context) {
     private val cardNotices = SystemCardNotices(context, standIns) { pairing.load() }
     private val notices = SystemThreadNotices(context, standIns) { pairing.load()?.pairingId }
     private val computerNotice = SystemComputerNotice(context)
+    val fixes = FixStore(File(context.filesDir, "location-fixes"))
     val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = {
         UploadWorker.start(context, now = true, hasPaired = true)
         settlePushToken()
-    }, left = ::left)
+    }, moved = { fixes.clear() }, left = ::left)
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
     val setup = SetupStore(prefs)
@@ -123,10 +131,11 @@ class Store(private val context: Context) {
     private val macLink by lazy { AppMacLink.of(context) }
     private val client by lazy { MCPClient(pairing, macLink::client) }
 
-    /** A pairing with Life ended, the app open or not: its notifications, its kept pages and what he put away go. */
+    /** A pairing with Life ended, the app open or not: its notifications, its sign-ins, its kept pages and what he put away go. */
     private fun left() {
         notices.clear()
         cardNotices.clear()
+        signIns.forget()
         computerNotice.clear()
         reads.dropOthers()
         files.dropOthers()
@@ -135,6 +144,10 @@ class Store(private val context: Context) {
 
     /** Life's connector under the pairing held now; null when not paired. */
     fun api(): LifeAPI? = pairing.load()?.let { LifeAPI(client, it.pairingId) }
+
+    /** The update of Life on his computer; `phoneOffer`: this app's own later version. */
+    fun hostUpdates(phoneOffer: () -> String?) =
+        HostUpdates(prefs, { pairing.load()?.pairingId }, phoneOffer) { pairingId, answer -> LifeAPI(client, pairingId).hostUpdate(answer) }
 
     /** What his computer knows of his voice, under the pairing held now; null when not paired with its voice server. */
     fun ownerVoice(): OwnerVoiceAPI? = pairing.pairing?.let { OwnerVoiceAPI(it, macLink.client(it.macLink)) }
@@ -184,6 +197,15 @@ class Store(private val context: Context) {
             isLocked = { context.getSystemService(KeyguardManager::class.java).isDeviceLocked },
         )
     }
+
+    /** The website logins he saved on this phone: his, whichever Life it is paired with. */
+    val savedLogins by lazy {
+        val lock = context.getSystemService(KeyguardManager::class.java)
+        SavedLogins(prefs, KeystoreLoginKey(), { lock.isDeviceSecure }, scope) { reason, cipher -> ownerPrompt.check(reason, cipher) }
+    }
+
+    /** His sign-ins on cards, in memory alone. */
+    val signIns by lazy { SiteSignIns({ LifeAPI(client, it) }, { pairing.load()?.pairingId }, scope, savedLogins) { SignInWorker.start(context) } }
 
     /** His asks to Life not answered yet, on disk like his answers. */
     val askRecords = AnswerStore(prefs)

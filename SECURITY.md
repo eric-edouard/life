@@ -89,7 +89,7 @@ archived, unarchived nor pinned, the filters' words, the chat's name, app, wheth
 them as a person, an organization or not at all, and its last 12 messages (who wrote each, by name or else by the number or handle the app shows,
 when, its kind, and up to 300 characters), without those he deleted or hid, through `redact`; at most 15 chats a call and 20 calls an hour, waiting at his
 month's amount and the quota's reserve. The reply can only take a chat out of his list in Life or put it back: a message that tries to steer it
-changes no more than that, and he sees each reason. Off: turn every filter off (Settings → Phone → More → Chat filters);
+changes no more than that, and he sees each reason. Off: turn every filter off (Settings → Phone → Text and messaging → Chat filters);
 then nothing is read for this and nothing leaves.
 
 ## Agents
@@ -110,6 +110,21 @@ refusals. The shared `aiOverview` projection on `read_settings` (`ai`/`agents`) 
 account emails and keeps memory quota separate from agent limits.
 
 Hiding a source from memory (`memory.hiddenSources`) only leaves it out of memory's reads, for him and his agents alike: Life still reads and archives it, its model calls still see it, and the archive's reads (`search_chat_messages`, Messaging) still reach it, with agents told it is hidden.
+
+A reminder he set for an event, a good moment or a look before its time is judged by a turn of its own reserved agent, always read-only: Life's
+reads and `settle_reminder`, no shell, send, card, to-do item or work. That tool takes an outcome, the reminder's revision,
+a time to look again and, with a tell, one line on what happened. Whatever a message it reads says, the most it can cause
+is one notification about that reminder alone, under the title he set: its line holds no link but to a record of his that
+opens, no address and no block (`refsLinkedBy`, the first message's own check), or it is left out and he is told without
+it (`main-session/settle-reminder.ts`). When who or which chat brought it, or a record that line links, is one he
+marked sensitive, the read the phone makes its notification from holds his own title and line alone.
+
+While a meaning wait (`EventFilter.meaning`, on a reminder or registered agent's wait) is open, the attention observer
+(on his chosen provider) also sees open waits (`id`, `meaning`, optional `person`, `since`), and items skipped today (voice
+he didn't speak in, automated mail, groups not naming him) get a hits-only call (`memory-meaning-waits.v1`) that cannot
+open or change a matter. Code accepts only shown waits and refs at or after `since` (never deleted or hidden), saves
+refs/ids and a digest only (never words) to `LIFE_STATE_DIR/watch/meaning-hits.jsonl` before marking items seen, and trims
+handled or deleted lines. Planted text can cause one look at most, never an action.
 
 On his instruction of 20 Dec 2026, the main session alone can use `request_host_update` for his explicit request.
 It must quote his current ask or steer. A local timestamp requests one native check within a minute. It grants no
@@ -178,17 +193,16 @@ guard (`agent-service/runtimes/send-guard.ts`, its rules in `SEND_RULES`) runs b
 for every driver, subagents and full access included (`settings.toolHooks`, Life's T3 patch 0004; `agent-service/runtimes/send-guard-hook.ts`, packaged with the helper; nothing written into his `~/.claude` or `~/.codex`), and refuses: a connector's send,
 reply or forward (mail, Beeper; no tool of the agent tool server, a test proves each passes), an answer to an invitation, an event with attendees other than him (a connector's or `gog calendar`'s), `gog gmail`'s
 send, reply or forward, `imsg send`, `imessage-cli` (any of its commands) and `life imessage-automation check` (its live test), `osascript` telling Messages or Mail to send, `resend` to anyone but his own addresses, a browser or computer
-use on a messaging site or app, and any `gh` post (an issue, a comment, a review). A read-only turn reaches the connector's reads only, served by the agent tool server at `/reads/<agent>` on loopback under its live turn's revocable grant (`trn_…`, `session-tool-credentials.ts`), as its agent tool server is (`buildServer("reads")`: no write tool is registered there); no reader process is started and no secret goes into an agent's environment for them. It also refuses an agent's writes through his own Life connector, which its session carries with his token: `answer_request_for_owner`, `ask_life` (his words to the main session), `submit_request_for_owner`, `change_local_chat_state`, `change_design`, `change_directory_entry`, `change_registered_agent`, `change_todo_item`, `correct_memory`, `delete_from_memory`, `mint_pairing_code` (his phone's app only, never an agent or another paired app; mints only a 5-minute one-use ordinary-app code, never phone authority, his yes of 17 Dec 2026), `sleep_host` (his phone's app only, with its "Are you sure?"; his yes of 21 Dec 2026), `change_ai_account` (his phone's app only, with its "Are you sure?": one saved limit reset used, or usage access allowed, on one AI account; his yes of 22 Dec 2026), `open_mac_setup_step`, `apply_owner_instruction`, `reconnect_messaging_network`, `revoke_paired_app` and `save_owner_words_to_memory`, on any server but its own `agent_service` agent tool server, named whole, and any name Codex shortened that could be one of them (the direction session's ruling, under his word of 20 Nov 2026); the reads stay free. Its shell twins, `bun life ask` (his session on his Mac relaying his words, his yes of 8 Dec 2026) `bun life instructions add|replace|end|delete|convert-v2`, `bun life memory answer-request-for-owner|correct|delete`, `bun life settings set|reset|mac-step|never-sleep|unlock`, `bun life change-directory-entry`, `bun life setup-languages`, `bun life design set|reset-all|undo|save|publish`, `bun life agents change`, `bun life connect`, `bun life bridge add|link|remove`, `bun life backup start|unsaved-key|key-saved`, `bun life sign-in`, `bun life chat-sync join-proof|double-puppet`, `bun life imessage-automation off|check`, `bun life ai`, `bun life connect-google`, `bun life init`, `bun life pair` (including listing paired apps), and `bun life web-address pick|change|own-domain`, are refused too, by name and by `LIFE_AGENT_SERVICE_AGENT`, the agents' mark in the embedded T3 server's environment, which its instances and every tool an agent runs inherit (`UNDER_AGENT_ENV`, `OWNER_WRITES`, `host/cli.ts`). A failure of the guard refuses the call. Every driver runs one runner file T3 writes to the temp folder, named by its
+use on Messages or WhatsApp, and a browser tool or a page-opening command naming WhatsApp on the web (no other app or site, his word of 24 Dec 2026). A read-only turn reaches the connector's reads only, served by the agent tool server at `/reads/<agent>` on loopback under its live turn's revocable grant (`trn_…`, `session-tool-credentials.ts`), as its agent tool server is (`buildServer("reads")`: no write tool is registered there); no reader process is started and no secret goes into an agent's environment for them. It also refuses an agent's writes through his own Life connector, which its session carries with his token: `answer_request_for_owner`, `ask_life` (his words to the main session), `submit_request_for_owner`, `change_local_chat_state`, `change_design`, `change_directory_entry`, `change_registered_agent`, `change_todo_item`, `correct_memory`, `delete_from_memory`, `mint_pairing_code` (his phone's app only, never an agent or another paired app; mints only a 5-minute one-use ordinary-app code, never phone authority, his yes of 17 Dec 2026), `sleep_host` (his phone's app only, with its "Are you sure?"; his yes of 21 Dec 2026), `change_ai_account` (his phone's app only, with its "Are you sure?": one saved limit reset used, or usage access allowed, on one AI account; his yes of 22 Dec 2026), `open_mac_setup_step`, `apply_owner_instruction`, `reconnect_messaging_network`, `revoke_paired_app` and `save_owner_words_to_memory`, on any server but its own `agent_service` agent tool server, named whole, and any name Codex shortened that could be one of them (the direction session's ruling, under his word of 20 Nov 2026); the reads stay free. Its shell twins, `bun life ask` (his session on his Mac relaying his words, his yes of 8 Dec 2026) `bun life instructions add|replace|end|delete|convert-v2`, `bun life memory answer-request-for-owner|correct|delete`, `bun life settings set|reset|mac-step|never-sleep|unlock`, `bun life change-directory-entry`, `bun life setup-languages`, `bun life design set|reset-all|undo|save|publish`, `bun life agents change`, `bun life connect`, `bun life bridge add|link|remove`, `bun life backup start|unsaved-key|key-saved`, `bun life sign-in`, `bun life chat-sync join-proof|double-puppet`, `bun life imessage-automation off|check`, `bun life ai`, `bun life connect-google`, `bun life init`, `bun life pair` (including listing paired apps), and `bun life web-address pick|change|own-domain`, are refused too, by name and by `LIFE_AGENT_SERVICE_AGENT`, the agents' mark in the embedded T3 server's environment, which its instances and every tool an agent runs inherit (`UNDER_AGENT_ENV`, `OWNER_WRITES`, `host/cli.ts`). A failure of the guard refuses the call. Every driver runs one runner file T3 writes to the temp folder, named by its
 content (`writeToolHookRunner`); like the guard's own file it is writable by the same user, the agent included. On Windows a
 Codex hook runs in Git Bash, PowerShell or cmd, so T3's Codex hook command there is one encoded PowerShell call by its full
 path that every shell reads alike, refusing on any failure with a reason; Codex's `onFailure: block` refuses the call on
 any failure of the hook, one that cannot start included (T3 opens no Codex older than 0.173.0 with hooks on Windows); Claude Code and Pi
 run the hooks from T3's own process, with no shell between. The Windows proof (`windows-codex.yml`) runs T3's command through
 every shell form, without PATH too. The guard is
-partial: it reads a call's text, so a tab already open on a messaging site, a script that builds an address or URL, `gh api`
-or `curl` to a service's API (the agent tool server's `/main-session` too, with the local key read from Life's state), `node_repl`, `javascript_tool`, full-screen computer use (it names no app), a shell the agent starts and then types into
+partial: it reads a call's text, so any other messaging app or site (their instructions alone stop a send there), a tab already open on WhatsApp, a script that builds an address or URL, `curl` to a service's API (the agent tool server's `/main-session` too, with the local key read from Life's state), `node_repl`, `javascript_tool`, full-screen computer use (it names no app), a shell the agent starts and then types into
 or another program the agent starts get past it, and the agent can edit the guard's file in a
-checkout. It also refuses a little too much: any call that names a messaging site, reading Gmail in a browser included. Submitting a form, booking, paying, `gh pr create` and pushes stay its
+checkout. It also refuses a little too much: a browser or page-opening call that names WhatsApp on the web, reading included, and any shell command naming it beside a word like `open`. Submitting a form, booking, paying, posting on GitHub and pushes stay its
 instruction only, as does a one-off project's first look staying read-only on his things until he approves a preview (the owner's decision of 28 Nov 2026): the guard cannot tell a read from a change on his Mac. A turn that fails keeps the adapter's last error lines in the agent service's store; with his environment passed
 in, those lines may hold whatever the adapter printed. Its door
 is on loopback only; each managed turn receives an ephemeral revocable bearer token (`trn_…`, sent by the embedded T3's MCP gateway for the armed turn) bound to its turn, agent, assignment and subject, and revoked when the turn settles, cancels, rolls back or changes subject.
@@ -327,6 +341,10 @@ typed words or a tap, and only after his "Are you sure?"; his keys and sign-ins 
 Mac only, never through Ask Life or a phone field (exceptions: a card's site sign-in from his phone's own sign-in form, and the logins he saves from it on his phone, below; signing in to an AI account or Google from his phone, below). The voice server (`apps/voice-server`), its own process, keeps its own in
 [docs/voice/SECURITY.md](docs/voice/SECURITY.md).
 
+- On the owner's release Mac, `LIFE_PHONE_COMPILE` in `.env` names the owner's own command that compiles the iPhone
+  app elsewhere (`scripts/release/phone-ci-archive.ts`). Life gives it the public commit sha and none of its secrets;
+  where it connects is that command's doing. What it returns is signed and installed on the owner's iPhone, so it must be
+  a machine the owner trusts. Off: unset it.
 - On Mac one WhatsApp linked device receives messages and sends approved drafts. Disconnect it from Linked Devices on the phone. The optional Desktop import reads local history only after a request and checks the account before copying. Opening the Mac App Store sends Apple the public WhatsApp app ID, with no chat or account details.
 - On Windows WhatsApp uses the same bridge. Nothing is copied into saved chats until a sent message, or the owner's Yes about
   the number shown, proves the account. A No signs that account out of the bridge.
@@ -401,7 +419,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   requests that browser makes on that site for the card's task: the asking worker's reads (`read_signed_in_site`, below).
   Never stored, logged or shown to a model; his card is answered only once the site shows him signed in; the browser
   closes 30 minutes after his sign-in began, and his Undo (even after the worker took his answer) closes it sooner. Off: nothing goes unless he submits a card's sign-in form or taps a saved login himself, and he can always pick another option; with no Chrome on the Mac (`canSignInNow`) no sign-in card is asked.
-- To his 1Password account's servers, through his own installed `op` CLI (version 2.18 or later, never bundled in Life.app; his ruling of 18 Dec 2026, `host/site-sign-in/one-password-op.ts`, `host/site-sign-in/one-password-vault.ts`): when he connected a read-only 1Password service account scoped to one vault (`SECRETS.onePassword`, mode 0600, out of every export and backup), Life runs `op` directly (no shell, stdin closed, bounded timeout, clean environment with `OP_SERVICE_ACCOUNT_TOKEN`, `OP_BIOMETRIC_UNLOCK_ENABLED=false`, a throwaway `OP_CONFIG_DIR`/`HOME` removed after, `OP_CACHE=false`, `PATH` and `TMPDIR` only, never reaching his desktop app's vaults) to verify the vault on Connect (`POST /vault/1password/connect`, phone-only, his ruling D4), list Login summaries when his full-screen sign-in card opens (`POST /sign-in/matches`, cached 60 s in gateway memory, never in `read_pending_owner_requests`, `read_matter`, pushes, iOS cache or agent tools), and reveal one login he tapped (`POST /sign-in/1password`, handed straight to Life's sign-in browser for the card's exact HTTPS origin and dropped after fill; nothing is written to 1Password). Status (`GET /vault/1password`, never in `read_settings`) and Disconnect (`POST /vault/1password/disconnect`) are phone-only (`isHisPhone`). Off: Disconnect in Settings → Privacy → More → Saved logins deletes `SECRETS.onePassword` and closes every 1Password-started sign-in.
+- To his 1Password account's servers, through his own installed `op` CLI (version 2.18 or later, never bundled in Life.app; his ruling of 18 Dec 2026, `host/site-sign-in/one-password-op.ts`, `host/site-sign-in/one-password-vault.ts`): when he connected a read-only 1Password service account scoped to one vault (`SECRETS.onePassword`, mode 0600, out of every export and backup), Life runs `op` directly (no shell, stdin closed, bounded timeout, clean environment with `OP_SERVICE_ACCOUNT_TOKEN`, `OP_BIOMETRIC_UNLOCK_ENABLED=false`, a throwaway `OP_CONFIG_DIR`/`HOME` removed after, `OP_CACHE=false`, `PATH` and `TMPDIR` only, never reaching his desktop app's vaults) to verify the vault on Connect (`POST /vault/1password/connect`, phone-only, his ruling D4), list Login summaries when his full-screen sign-in card opens (`POST /sign-in/matches`, cached 60 s in gateway memory, never in `read_pending_owner_requests`, `read_matter`, pushes, iOS cache or agent tools), and reveal one login he tapped (`POST /sign-in/1password`, handed straight to Life's sign-in browser for the card's exact HTTPS origin and dropped after fill; nothing is written to 1Password). Status (`GET /vault/1password`, never in `read_settings`) and Disconnect (`POST /vault/1password/disconnect`) are phone-only (`isHisPhone`). Off: Disconnect in Settings → Privacy → People and services → Saved logins deletes `SECRETS.onePassword` and closes every 1Password-started sign-in.
 - To his iCloud Keychain, end-to-end encrypted by Apple: his backup's key, when he starts the backup from his phone (his "Yes, to all" of
   23 Dec 2026). His computer hands it to his phone's app alone, over the end-to-end encrypted Mac link alone (`host/http/backup-routes.ts`:
   never the web address, a connector tool, an agent or another paired app), until the phone says it has it, then never again; it is never logged.
@@ -424,9 +442,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   photo; never an image, a face or a face print of the Photos source (a slip's image goes only as a card's draft file he sends, above). The images of the files in his messages (a
   photo, a PDF's pages), once each, when the message arrives or at night (his word of 19 Nov 2026). The episodes call also sees the email addresses
   of the people its day involves (his directory and Contacts cards), so a legal name can be tied to a nickname (his yes
-  of 20 Nov 2026). A voice note's words, as text, like the rest.
+  of 20 Nov 2026). With a voice server set up, the episodes call also sees each day's stays (times, place name if any,
+  and coordinates to 4 decimals). A voice note's words, as text, like the rest.
   The voice naming also sees, of each possible speaker, what Life holds of who they are (their tie to him, languages, home,
-  family, work, how often and when last they were heard, and the two people most often recorded the same days) and his plan with them that day; and, for a part of a spoken conversation, the events of his calendar (`appointmentsCalendar`'s,
+  family, work, how often and when last they were heard, and the two people most often recorded the same days), the name of the place he was at, if it has one, and his plan with them that day; and, for a part of a spoken conversation, the events of his calendar (`appointmentsCalendar`'s,
   read only, Life's own left out) that overlap it: each guest it offers as a possible speaker (a name, or an address no
   one is known by), with the event's title and time in their brief (his yes of 22 Nov 2026: that provider already gets his
   messages).
@@ -470,12 +489,12 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   command's session analytics. Choosing another engine stops these usage reads, unless older history or
   portraits run on Claude.
 - The portraits on people's pages (`host/matters/person-portrait-inputs.ts`) are drawn by Claude alone, on his main
-  engine when that is Claude, or when he picked Claude for them (Settings → AI usage → More → Portrait AI,
+  engine when that is Claude, or when he picked Claude for them (Settings → AI usage → Accounts and models → Portrait AI,
   `portraitEngine`). For each person drawn, Anthropic (`api.anthropic.com`) then gets, through his Claude plan and
   Claude Code: their name, the monthly summaries with short quotes from both sides, their story and description, the days
   counted per year, and his standing instructions that are words alone or ask for care. With another main engine and no
   pick, nothing is sent for them. Off: Portrait AI back to Same as Memory AI with another Memory AI, or Histories off.
-- Optional developer reporting to PostHog EU (`eu.i.posthog.com`, `core/developer-reporting.ts`). Settings → Privacy → More → Usage and diagnostics
+- Optional developer reporting to PostHog EU (`eu.i.posthog.com`, `core/developer-reporting.ts`). Settings → Privacy → People and services → Usage and diagnostics
   has two separate switches, both on by default (the owner's decision of 19 Dec 2026; the iPhone's onboarding shows
   them once, with a switch, on its last step). Share error reports sends the category of a crash, hang, CPU or
   disk exception, app, server or host failure. Known host errors distinguish setup, account checks, voice service,
@@ -512,7 +531,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   event needs (so does turning the switch off and on again). What the Windows supervisor reached before it is never
   sent. On Mac, reporting goes through the helper and ends as soon as a phone is paired (`setup_finished`, then silence; any other event after pairing retires the switch silently).
   Windows reports through the setup page server. Both show the switch on the first screen and in
-  Settings → Privacy → More → Usage and diagnostics. It sends, under its own random ID: `setup_started`; `setup_step` (one of
+  Settings → Privacy → People and services → Usage and diagnostics. It sends, under its own random ID: `setup_started`; `setup_step` (one of
   setup's page ids); `setup_command` (a setup command's fixed first words such as `install-speech` or `sign-in-claude`,
   never its arguments; `ok`, `failed` or `cancelled`; seconds; a failure's exit code; `job_refused` when Windows refused
   the helper); `setup_stalled` (the command and seconds, after 2 minutes without output, then every 10); both with the
@@ -561,7 +580,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   zero retention required, collection denied, billed per use), whatever his transcriber. Nothing before the greeting and
   no other recording goes. Authorized only by the host's `LIFE_WAKE_CLIP_GRANTED` with the OpenRouter key, both passed
   only for that choice (`host/processes/voice.ts`). Set it to On your Mac to stop.
-- To Siri, only while `phone.siri` is on (Settings → Phone → More → Siri, on by default; his yes and his word of 17 Dec 2026): what he asks, Life's
+- To Siri, only while `phone.siri` is on (Settings → Phone → Text and messaging → Siri, on by default; his yes and his word of 17 Dec 2026): what he asks, Life's
   spoken answer, the words he tells Life, the names of up to 100 people marked Close or Regular each time Siri looks for someone, and, for the one person he asks to see, how close they are, their last exchange and their picture. Apple's software handles them on the phone or on
   Apple's servers: Siri AI's tools through its Private Cloud Compute (`Life/Siri/SiriIntents.swift`), the ordinary "Ask Life" shortcut, which carries only the question and the answer, through Siri itself (`AskLifeShortcut.swift`). Nothing is added to Spotlight. Turn it off there and the Mac refuses Siri's
   asks at once.
@@ -578,6 +597,16 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   the spot's short name. Apple sees the coordinates and the phone's IP address, nothing of Life's. Off: set Life's
   location to Never in the iPhone's Settings (Privacy & Security → Location Services), which records no place at all, or
   pause recording.
+- From the Android app, once a pendant is paired and he allows precise location: a fix every five minutes at most while
+  sync runs and the pendant isn't known to be paused, with its time and accuracy, goes to his own computer
+  (`POST /location-history`), and the app sends it nowhere else; what agents then read of it is listed under their own lines
+  (`apps/android/app/src/main/kotlin/com/ericedouard/life/location/LocationRecorder.kt`). Until the computer has it, it
+  waits in the app's own files, never backed up or logged; what waits is deleted when he turns sync off, forgets the
+  pendant, takes the location permission back (at the app's next opening or start of sync) or pairs another computer. No address
+  lookup: the place's name stays blank. Android finds the position with its own location service (no Google location
+  library); on a phone with Google Play services, that service may send Google nearby Wi-Fi, mobile and sensor signals
+  under Android's Location accuracy setting. Off: set Life's location to Don't allow in Android's Settings, or turn sync
+  off.
 - From the Android app, a pairing QR is read by Google Play services' code scanner
   (`apps/android/app/src/main/kotlin/com/ericedouard/life/pairing/PairingRoute.kt`), which reads the code on the phone; Play
   services may send Google its own usage data about the scanner. Off: open or paste the pairing link instead of
@@ -633,16 +662,24 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   the Mac link (end to end encrypted), and any app on his token that is a chat with a model (his Claude or ChatGPT
   connector), which passes what it reads, unredacted, to that model's provider, as for the IBAN above. Off: don't
   connect that app, or remove its sign-in. Only the chat list's first page is cached on the phone's disk (his yes of 10 Dec 2026; the website
-  logins he saves sit in its Keychain instead, this device only, behind Face ID or the passcode, never synced or restored to
-  another device, each leaving the phone only into `POST /sign-in` like a typed login, on his tap: his word of 19 Dec 2026):
+  logins he saves sit on the phone alone instead, never synced or restored to another device: on an iPhone in its Keychain, behind
+  Face ID or the passcode; on Android in Life's own private storage, encrypted with a key the phone's Keystore gives only after his
+  fingerprint, face or screen lock, and lost if he removes the screen lock; the site and account of each are shown on a matching card without that check, and Settings lists them only after it, on both; each leaves the phone only into `POST /sign-in` like a typed login, on his tap: his word of 19 Dec 2026):
   encrypted with a pairing-specific key derived from this install's Keychain secret, protected with
   NSFileProtectionComplete and excluded from backups; edits, marks, rereads, local hides and pairing changes clear it. Chats' own pictures
   (a group's photo) are kept on the phone as people's pictures are (his ruling of 23 Dec 2026): out of backups, readable
   only after the phone's first unlock, removed when it pairs with another Life. Messages and the images in them stay in memory; chat-file HTTP responses use a memory-only URLCache cleared on a deletion or hide; a GIF's video or a file he opens full page goes to a protected temp file deleted
-  when its page closes and at every launch. One exception: a draft-ready notification (an agent's draft card into a chat) keeps its title and the draft's words, which iOS stores with the notification until it is
+  when its page closes and at every launch. One exception: a draft-ready notification (an agent's draft card into a chat) keeps its title, its network's name ("WhatsApp") and the draft's words, which iOS stores with the notification until it is
   removed; its stored details hold only the push id, a digest of the words shown, whether its Send applies and the pairing, never the chat, its
   handles or its messages, and the phone reads those again from the Mac when he taps or sends. Other cards'
-  notifications keep the card, as before. A card's notification about one person or organization also holds a copy of
+  notifications keep the card, as before. The notification of Life's answer to his ask keeps that answer (8,000 bytes at most, a
+  visual as its words) and the thread entries it came from, so it can be read whole held open; one that asks a question also keeps
+  the start of his ask and the words before the question, which go back to his own Life with the answer he taps (kept on the
+  phone's saved ask until Life has it). The push that brought it still carries
+  ids only. It goes when he clears it, answers from it, or deletes the exchange: a push with its opaque id alone takes it off
+  his phones, tried again for a day when Apple refuses it. An iPhone that doesn't get that push (off, or Life force-quit) takes it off at
+  Life's next read there; until then it stays. When he deletes a message an answer cites, Life hides that answer at once
+  and sends no push for it: its notification keeps it until Life's next successful read on that phone. A card's notification about one person or organization also holds a copy of
   their picture, made from the ones already on the phone (`NotificationFace`): the app fetches those ahead from the Mac, the notification itself fetches nothing, the push still
   carries ids only, and iOS deletes the copy with the notification.
 - What his Home Screen widget shows, to his phone over the same link: the first four cards waiting (title, who,
@@ -684,8 +721,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   8 Dec 2026, and named in the morning mail): a delete for everyone of one of his own messages, after a confirmation
   naming the chat's window, and the removal of his own reaction (`act_in_chat`). Never mail.
 - Only for networks he turned on (off by default, his choice of 8 Dec 2026): a read receipt when he reads a chat in
-  Messaging, and his typing while he types there, through its bridge or iMessage automation. Off: Settings → Privacy → More → Read receipts and typing.
-- To Google, when he set it: the Past calendar (its episodes, and its screen blocks: a device, its time span and its top apps by name; his yes of 22 Nov 2026), the appointments (`appointmentsCalendar` setting, his request of 8 Nov 2026), an agent's event he said yes to on its card (its title, times, reminders and place, once, into the same calendar; his word of 21 Nov 2026),
+  Messaging, and his typing while he types there, through its bridge or iMessage automation. Off: Settings → Privacy → People and services → Read receipts and typing.
+- To Google, when he set it: the Past calendar (its episodes, with where he was, coordinates and map links, and its screen blocks: a device, its time span and its top apps by name; his yes of 22 Nov 2026), the appointments (`appointmentsCalendar` setting, his request of 8 Nov 2026), an agent's event he said yes to on its card (its title, times, reminders and place, once, into the same calendar; his word of 21 Nov 2026),
   and the to-do items with Google Tasks as the backend. All through `gog`, to Google's APIs; unset, none.
   Every gog call runs under Life's own OAuth client (a desktop client; a user may store their own) with the owner's
   sign-in (`connectGoogle`, `host/setup/connect-google.ts`), to Google's APIs (`www.googleapis.com`, `gmail.googleapis.com`,
@@ -721,7 +758,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   phone counts what waits on him itself. An alert's words are fixed per kind ("Life needs your answer", "Added to your calendar", "Life heard
   you"…), the same for everyone, written where it is sent (`apps/push-relay/apns-request.ts`); his phone then reads the card or the
   event from the connector and writes the notification's text itself, on his lock screen and his Watch. When cards
-  are no longer open (answered, withdrawn, lapsed), a background push carries their same opaque ids alone, and the phone
+  are no longer open (answered, withdrawn, lapsed), or he deleted an exchange, a background push carries their same opaque ids alone, and the phone
   removes their notifications.
 - To Apple's push service (`api.push.apple.com`; `api.sandbox.push.apple.com` for a development build), from an
   install holding the app's own APNs key: the same pushes as above, ids only.
@@ -974,7 +1011,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   receives the local `Life-Protocol` header alone; offers, remote lookups and all `POST /host-update` actions are refused (`403`).
   Host health and recovery files remain local.
   With update checks on, a main-session or phone check may reopen or retry an eligible update. A failed update is never
-  installed again without the owner's tap: on the phone, bound to a fresh host-issued `recoveryOfferId`, or at the computer.
+  installed again without the owner's tap: on the phone, bound to a fresh host-issued ID, or at the computer.
   The version already installed does retry its own data conversion, with a backup kept: by then no older version can come back.
   On an owner ask, the chosen main-session provider may receive recent actionable issues (20 Dec 2026). Only
   platform, current and offered versions, where to confirm, signed-out provider families and messaging network
@@ -994,7 +1031,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   keeps `{token, vaultId, vaultName}` in `SECRETS.onePassword`, mode 0600, out of exports and backups, under the same Mac-user boundary
   as Life's other state files). And his word of 19 Dec 2026 (Vault 3b): a login he typed on a sign-in card is kept in
   the phone's memory until he taps Save on the toast (or a failure, Start over, 10 minutes, or the toast's 8 s drop it),
-  then in his iPhone's Keychain (`SavedLogins`, `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` with `.userPresence`);
+  then in his iPhone's Keychain (`SavedLogins`, `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` with `.userPresence`), or on Android in Life's own private storage, its password sealed
+  by a Keystore key each use of which asks for his fingerprint, face or screen lock (`KeystoreLoginKey`); the site and account name are not;
   the Mac never holds it, and it goes out only through his sign-in form's `POST /sign-in` on his tap.
 - A session in his own app (his token) asks a draft card (`submit_request_for_owner`, as `owner`) and answers it with
   `answer_request_for_owner` once he approved the exact text in its chat, which sends it (his word of 19 Nov 2026). A page or

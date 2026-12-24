@@ -51,6 +51,8 @@ import {
   unitLine,
   withIndex,
 } from "../search/index-rows";
+import type { LifeNames } from "../search/named-by-life";
+import { lifeNamesOfEpisodes, lifeNamesOfTurns } from "../search/named-by-life";
 import { READ_REPLIES } from "../store/memory-paths";
 import { localDate, time } from "../time/zone-store";
 import { daysOf } from "../time/zone-time";
@@ -95,7 +97,8 @@ export const shownEpisode =
 const episodeSectionLines = (
   owner: string,
   episodes: DayEpisode[],
-  isWhereUnknown: boolean
+  isWhereUnknown: boolean,
+  names?: LifeNames
 ): string[] =>
   episodes.length === 0
     ? []
@@ -103,7 +106,7 @@ const episodeSectionLines = (
         `Episodes (what ${owner} did, in time order):`,
         ...episodes.flatMap(
           ({ facts: of, episode, paid: spent, stay, talkedAbout }) => [
-            episodeLine(episode),
+            episodeLine(episode, names),
             ...(typeof stay === "string" && stay !== ""
               ? [`    Where ${owner} was: ${stay}`]
               : []),
@@ -135,7 +138,7 @@ const unitSectionLines = (units: UnitRow[] | undefined): string[] => {
   const noiseSuffix = noise > 0 ? `; ${noise} worth nothing not listed` : "";
   return [
     `Units (${units.length}; \`fetch <unit id>\`${noiseSuffix}):`,
-    ...units.filter((u) => !isNoise(u)).map(unitLine),
+    ...units.filter((u) => !isNoise(u)).map((u) => unitLine(u)),
   ];
 };
 
@@ -154,6 +157,7 @@ type DayTextSection =
 interface DayLinesInput extends Partial<Record<DayTextSection, string[]>> {
   actions?: readonly LedgerEntry[];
   covered?: SourceDay[];
+  episodeNames?: LifeNames;
   episodes?: DayEpisode[];
   /** The day's record as the night wrote it (`dayRecordLines`), shown first. */
   record?: string[];
@@ -198,7 +202,8 @@ export const dayLines = (input: DayLinesInput): string[] => {
     ...episodeSectionLines(
       owner,
       input.episodes ?? [],
-      input.whereUnknown ?? false
+      input.whereUnknown ?? false,
+      input.episodeNames
     ),
     ...labelledSection(
       "Conversation summaries (long conversations recorded in person, written from every line; `fetch <ref>` opens one):",
@@ -252,6 +257,7 @@ export interface DayParts {
   born: string[];
   covered?: SourceDay[];
   done: string[];
+  episodeNames?: LifeNames;
   due: string[];
   episodes: DayEpisode[];
   facts: string[];
@@ -374,6 +380,7 @@ interface AssembleDayPartsArgs {
   people: Awaited<ReturnType<typeof readPeople>>;
   spans: ReturnType<typeof readEpisodeSpans>;
   stays: Awaited<ReturnType<typeof readStays>> | null;
+  withLifeNames: boolean;
 }
 
 const assembleDayParts = (args: AssembleDayPartsArgs): DayParts | string => {
@@ -405,10 +412,18 @@ const assembleDayParts = (args: AssembleDayPartsArgs): DayParts | string => {
         .filter((f) => !isDeleted(f, deleted)),
       (f) => of(f.unit)
     );
+    const factNames = args.withLifeNames
+      ? lifeNamesOfTurns(
+          db,
+          [...facts.values()].flat().map((f) => f.ref ?? "")
+        )
+      : undefined;
     const observationsOf = (m: Episode | undefined): string[] => {
       const all = facts.get(m) ?? [];
       return [
-        ...all.slice(0, EPISODE_FACTS).map(observationLine),
+        ...all
+          .slice(0, EPISODE_FACTS)
+          .map((r) => observationLine(r, factNames)),
         ...(all.length > EPISODE_FACTS
           ? [
               `(+${all.length - EPISODE_FACTS} more: \`search\` with \`from\` and \`to\` ${args.date})`,
@@ -427,6 +442,9 @@ const assembleDayParts = (args: AssembleDayPartsArgs): DayParts | string => {
       born: args.born,
       covered: readCoverage(db, args.date, args.date).days.get(args.date),
       done: args.context.done,
+      episodeNames: args.withLifeNames
+        ? lifeNamesOfEpisodes(db, args.episodes)
+        : undefined,
       due: dueOf(args.date, args.context),
       episodes: args.episodes.map((ep) =>
         buildDayEpisode(ep, observationsOf, epCtx)
@@ -455,7 +473,9 @@ const assembleDayParts = (args: AssembleDayPartsArgs): DayParts | string => {
 /** Everything `dayLines` shows for `date`, with the ids it rests on; `shared` spares a caller asking many days. */
 export const readDayParts = async (
   date: string,
-  shared?: DayShared
+  shared?: DayShared,
+  /** Life's names, for a read a person or an agent sees; never for one a model's stored prose is made from. */
+  withLifeNames = false
 ): Promise<DayParts | string> => {
   const people = shared?.people ?? (await readPeople());
   const actions = (shared?.ledger ?? readLedgerNearDay(date)).filter(
@@ -506,6 +526,7 @@ export const readDayParts = async (
     people,
     spans,
     stays,
+    withLifeNames,
   });
 };
 
@@ -638,7 +659,7 @@ const daySummaryText = (
     `- episodes: ${parts.episodes.length}`,
     ...parts.episodes
       .slice(0, TOP_SUMMARY_ITEMS)
-      .map(({ episode }) => `  ${episodeLine(episode)}`),
+      .map(({ episode }) => `  ${episodeLine(episode, parts.episodeNames)}`),
     ...(parts.episodes.length > TOP_SUMMARY_ITEMS
       ? [
           `  (+${parts.episodes.length - TOP_SUMMARY_ITEMS} more in section "episodes")`,
@@ -684,7 +705,7 @@ export const day = async (
     view?: "full" | "summary";
   }
 ): Promise<string> => {
-  const parts = await readDayParts(date);
+  const parts = await readDayParts(date, undefined, true);
   if (typeof parts === "string") {
     return parts;
   }

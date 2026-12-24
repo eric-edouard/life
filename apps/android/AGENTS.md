@@ -30,7 +30,7 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
 
 - `<feature>/`: its `…Route.kt` (its pages, wired to `App`), its screen, its model, its `…Store.kt`. Today `thread`, `cards`,
   `messaging`, `onboarding`, `evidence` (what a `life:` ref names, in Life's words), `people` and `matters` (a person's, an organization's or a matter's page, kept in memory only), `share` (what another app shared), `files` (what he puts in a field for his next ask, up to Life and back), `pairing`, `pendant` (with what drains
-  and uploads its records) and `settings`. `Pairing.kt` stands beside `Store`, in no package of its own.
+  and uploads its records), `settings` and `update` (Life’s own updates: the computer’s, followed by `HostUpdates`, and this app’s), `signin` (a card’s form for a site’s login, 1Password’s logins for it and the page that connects 1Password: what he types is in no saved state, record or log; the logins he saved on this phone, `SavedLogins`). `Pairing.kt` stands beside `Store`, in no package of its own.
 - `answers/` decides what is sent in his name, and draws nothing: a card's shapes and rules, its answer, the queue, its words.
   Every screen and notification answers through `Answers` (`Store.answers`), the only caller of `answerRequestForOwner`.
 - `shell/`: the tabs and the pages open over each (`TabbedPages`), a page's frame (`PageFrame`), the app's links
@@ -169,6 +169,8 @@ more case of `pageOf` (`App.kt`).
   pairing again drops the thread and what was under way.
 - What the Keystore cannot open now, or was written in a shape or with an address this version does not know (`unknown`), is `unread`, never "none": nothing is written, erased or called "Not paired" for it. A
   key is dropped only as he pairs, when it fails and another key works (`Seal.renewIfBroken`).
+- Saved logins (`SavedLogins`) have a Keystore key of their own (`KeystoreLoginKey`), which asks for his check at each use and dies with
+  the screen lock: they are then dropped, and said gone. A Keystore that only fails now drops nothing.
 - `api/` is the voice server's client, generated at build time from `apps/voice-server/openapi.json` cut to the one call the
   phone makes, the page upload (`api/build.gradle.kts`, `trimSpec`): the whole contract doesn't compile in Kotlin.
   Nothing generated is committed: a contract change needs only a rebuild.

@@ -8,6 +8,7 @@ import { sha256Hex } from "../../apps/server/src/core/hash";
 const server = [
   "agent-service-reads/agent-service-schema.ts",
   "agent-service-reads/agent-service-shape.ts",
+  "agent-service-reads/reminder-schedule.ts",
   "agent-service-reads/store-copies.ts",
   "agent-service/store/*.ts",
   "core/{agent-role,developer-reporting,engine,model-selection,preferences,settings,source-name,sqlite}.ts",
@@ -29,6 +30,7 @@ const server = [
   "sources/health/apple-health-sync.ts",
   "sources/photos/photos-descriptions.ts",
   "memory/index/memory-store.ts",
+  "memory/index/memory-store-schema.ts",
   "memory/matters/matter-index-schema.ts",
   "memory/store/projection.ts",
   "memory/units/{period,passage}-writer.ts",

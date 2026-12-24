@@ -275,6 +275,32 @@ test("hybrid mode never falls back to MAI when the speech service fails repeated
   });
 });
 
+test("speech-service-down: a recording waits for a service nothing listens for, however long, and is heard once it is back", async () => {
+  const gone = Bun.serve({ fetch: () => new Response(), port: 0 });
+  const port = gone.port;
+  await gone.stop(true);
+  const down = appWith({
+    ...withSpeech,
+    IDENTITY_URL: `http://localhost:${port}`,
+  });
+  const jobId = await admitFragment(down, speechAudio(10), 1);
+  for (let outage = 0; outage < 4; outage += 1) {
+    await down.s.worker.work();
+    expect(jobRow(jobId)).toMatchObject({ attempts: 0, state: "queued" });
+    due(jobId);
+  }
+  await down.s.worker.stop();
+
+  speech.heard = {
+    durationSeconds: 10,
+    models: {},
+    turns: [turn(0, 10, "0", "en")],
+    words: [said(1, "Hello")],
+  };
+  await appWith(withSpeech, down.audio).s.worker.work();
+  expect(jobRow(jobId)).toMatchObject({ state: "completed" });
+});
+
 test("hybrid mode with no local speech helper never falls back to whole MAI", async () => {
   const app = appWith({ LIFE_CLOUD_SPEECH_SCOPE: "hybrid" });
   setSwitches(env.db, { transcriber: "hybrid" });

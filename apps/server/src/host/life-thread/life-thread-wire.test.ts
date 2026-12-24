@@ -210,9 +210,11 @@ test("card-push-level: his phone alone reads how loud an open card may notify it
   const id = await card("whatsapp", "Ask Kit");
   open = [id];
   const levelNow = async () =>
-    (
-      (await thread({ isHisPhone: true })).items as { pushLevel?: string }[]
-    ).map((i) => i.pushLevel);
+    (await thread({ isHisPhone: true })).items.map((i) =>
+      typeof i === "object" && i !== null && "pushLevel" in i
+        ? i.pushLevel
+        : undefined
+    );
   expect(await levelNow()).toEqual(["active"]);
   expectWire(
     "read_life_conversation_push_level",

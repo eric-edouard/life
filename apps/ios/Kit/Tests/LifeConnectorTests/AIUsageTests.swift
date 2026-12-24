@@ -50,7 +50,7 @@ private func choices() throws -> [Setting.Choice] {
     #expect(shares[1].foot(now: noon, calendar: london)?.hasPrefix("Resets at 18") == true)
     #expect(AccountShare.offer(shares, in: known, choices: choices)?.id == "b")
     #expect(AccountShare.offer(shares, in: known, choices: []) == nil, "never one T3 doesn't list")
-    #expect(AccountShare.paused(shares, backup: nil) == "Ask Life and agents are paused.")
+    #expect(AccountShare.paused(shares, in: known) == "Ask Life and agents are paused.")
 
     let unread = try overview(claude: 100, spare: "")
     let dry = AccountShare.of(unread, spending: nil, choices: choices)
@@ -58,7 +58,7 @@ private func choices() throws -> [Setting.Choice] {
 
     let open = try overview(claude: 38, spare: "")
     let fine = AccountShare.of(open, spending: nil, choices: choices)
-    #expect(fine[1].figure.words == "62%" && AccountShare.paused(fine, backup: nil) == nil)
+    #expect(fine[1].figure.words == "62%" && AccountShare.paused(fine, in: open) == nil)
     #expect(AccountShare.offer(fine, in: open, choices: choices) == nil)
 }
 

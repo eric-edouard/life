@@ -34,6 +34,8 @@ struct ThreadTurnQuestion: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.fillAsk) private var fillAsk
 
+    /// Where he put his bubble (`owner.alignment`).
+    private var isCentered: Bool { catalog.value("owner.alignment") == "center" }
     private var hasBackground: Bool { catalog.value("owner.background") != "none" }
     private var background: Color {
         let value = catalog.value("owner.background")
@@ -179,8 +181,8 @@ struct ThreadTurnQuestion: View {
                 .font(.threadCaption).foregroundStyle(Palette.muted)
             }
         }
-        .padding(.leading, catalog.number("owner.inset"))
-        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(isCentered ? .horizontal : .leading, catalog.number("owner.inset"))
+        .frame(maxWidth: .infinity, alignment: isCentered ? .center : .trailing)
     }
 }
 

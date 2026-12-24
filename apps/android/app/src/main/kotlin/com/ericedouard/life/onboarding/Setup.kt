@@ -37,7 +37,7 @@ sealed interface SetupStage {
 
 /**
  * The phone's setup: which steps are left, and the flow through them. The steps are listed as it opens, so a permission
- * granted meanwhile never moves the ones he has yet to see. `isDone` is read again by `refresh`, as he comes back to the app.
+ * granted meanwhile never moves the ones he has yet to see; one that has something to ask only now joins them. `isDone` is read again by `refresh`, as he comes back to the app.
  */
 class Setup(
     private val steps: List<SetupStep>,
@@ -75,6 +75,8 @@ class Setup(
 
     fun refresh() {
         done = steps.filter(isDone).map { it.id }.toSet()
+        // A step may have something to ask only once another is done.
+        if (record.isOpen) asked = steps.filter { it in asked || (it in left && it.id !in record.later) }
     }
 
     /** Paired: the first time, setup opens. */

@@ -16,6 +16,12 @@ import { readPaymentSlip } from "../owner-requests/payment-slip";
 import type { Ref } from "../refs/refs";
 import { parseRef } from "../refs/refs";
 import { episodeLine } from "../search/index-rows";
+import {
+  lifeNameWords,
+  lifeNamesOfEpisodes,
+  lifeNamesOfTurns,
+} from "../search/named-by-life";
+import { readIndex } from "../store/read-index";
 import { zoneAt } from "../time/zone-store";
 import {
   fileKindOf,
@@ -68,7 +74,10 @@ export async function openById(
   }
   // A conversation, unit or turn is looked up and shown by its own reader (`readFetch`, over `findUnit` and `findTurn`).
   if (isRecording) {
-    return await readFetch(id, from, limit, undefined, within);
+    return await readFetch(id, from, limit, undefined, {
+      ...within,
+      withLifeNames: true,
+    });
   }
   const page = ref.kind === "ask" ? toolPages.get(id.slice(4)) : undefined;
   if (page) {
@@ -80,7 +89,11 @@ export async function openById(
       ref.kind === "ask" ? noAskPageOf(id, [...toolPages.keys()]) : found.why;
     return asData([`(${why})`]);
   }
-  return await shownOf(found, () => readFetch(id, from, limit), reads);
+  return await shownOf(
+    found,
+    () => readFetch(id, from, limit, undefined, { withLifeNames: true }),
+    reads
+  );
 }
 
 /** A ref its own reader opens with no lookup: a person's read part, a matter's thread. */
@@ -118,6 +131,18 @@ function refusalOf(
     : undefined;
 }
 
+/** Who Life names the unnamed voice a fact was heard from. */
+const heardAs = ({
+  ref,
+  speaker,
+}: Extract<Hit, { kind: "observation" }>["observation"]) => {
+  const name =
+    ref && speaker?.startsWith("unknown:")
+      ? readIndex((db) => lifeNamesOfTurns(db, [ref]).get(ref)?.[0])
+      : undefined;
+  return name ? ` heard as ${lifeNameWords(name)}` : "";
+};
+
 /** A hit as `fetch` shows it: a person's, a conversation's, a unit's or a turn's opened before, by its reader. */
 function shownOf(
   hit: Hit,
@@ -136,14 +161,17 @@ function shownOf(
     case "episode": {
       const { episode } = hit;
       return asData([
-        episodeLine(episode),
+        episodeLine(
+          episode,
+          readIndex((db) => lifeNamesOfEpisodes(db, [episode])) ?? undefined
+        ),
         ...(episode.what ? [episode.what] : []),
         `(its units, to fetch: ${episode.units.join(" ")})`,
       ]);
     }
     case "observation":
       return asData([
-        `${hit.observation.date}: ${hit.observation.text} (${hit.observation.id})`,
+        `${hit.observation.date}: ${hit.observation.text} (${hit.observation.id})${heardAs(hit.observation)}`,
         `(its evidence: read_observation ${hit.observation.id})`,
       ]);
     case "message":

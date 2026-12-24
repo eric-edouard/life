@@ -7,6 +7,7 @@ import { MAX_PAGE } from "../../../memory/store/page-cursor";
 import { isoDateTime } from "../../../records/fields";
 import { readActionLog } from "../../agents/action-log";
 import { integrationsNow } from "../../integrations/integrations";
+import { computerLoadOf } from "../../status/computer-load";
 import { readHeyLifeReadiness } from "../../status/hey-life-readiness";
 import {
   HeyLifeLines,
@@ -43,7 +44,7 @@ export const LIFE_STATUS_TOOLS = [
     }),
     name: "read_life_status",
     run: ({ full }) => readStatusAnswer(full),
-    says: "When something seems missing or stale: is Life working, how fresh is its memory, what runs next (JSON). Capture, extraction, consolidation and the index are separate clocks; a missing record is `unknown`. `jobs` names those running, stuck or failing (`needLook`), off, or never recorded (`unknown`), and counts in `ok` those whose last run succeeded; `full` adds earlier failures and every step.",
+    says: "When something seems missing or stale: is Life working, how fresh is its memory, what runs next (JSON). Its parts have separate clocks; a missing record is `unknown`. `jobs` names what needs a look.",
     surfaces: ["connector", "reads"],
   }),
   connectorTool({
@@ -152,7 +153,10 @@ export const LIFE_STATUS_TOOLS = [
     input: z.object({}),
     isHisOnly: true,
     name: "read_system_resource_samples",
-    run: async () => readSystemResourceSamples(),
+    run: async () => {
+      const samples = readSystemResourceSamples();
+      return { ...samples, computer: computerLoadOf(samples.hour) };
+    },
     says: [
       "What loads his Mac, for his app, not questions about his life (JSON): last hour's per-minute CPU, memory, load, power and thermal samples.",
       "What loads his Mac, for his app, not for questions about his life (JSON): `hour`, the last hour's samples at one a minute, oldest first, and `latest`. A sample: `time`; `procs`, per group of Life's processes (`life.<command>`, `voice.<helper>`, `embedder`, `describer`, `homeserver`, `bridge.<network>`, `agents`) `[cpu %, rss MB]`; `load` (1, 5, 15 min), `memFree` (%), `swapMb`, `diskFreeGb`, `battery` (%), `power` (`ac`, `battery`), `thermal` (`nominal` or a warning level); any of them null when its tool failed.",

@@ -317,6 +317,19 @@ class PendantAlertsTest {
         }
     }
 
+    /** No place is taken while it does: what it last said outlives the link and the app, and goes with the pendant. */
+    @Test fun aPauseIsKnownUntilItRecordsAgain() {
+        assertFalse("an Omi never says", alerts.saysPaused)
+        alerts.recording(RecordingState.Paused, isHis = true, hasStopped = false)
+        alerts.recording(RecordingState.Unknown, isHis = false, hasStopped = false)
+        assertTrue(alerts().saysPaused)
+        alerts.recording(RecordingState.Recording, isHis = true, hasStopped = false)
+        assertFalse(alerts.saysPaused)
+        alerts.recording(RecordingState.Paused, isHis = false, hasStopped = false)
+        alerts.forget()
+        assertFalse(alerts.saysPaused)
+    }
+
     @Test fun oneThatStoppedByItselfIsStillMissed() = runBlocking {
         alerts.answered(0)
         alerts.recording(RecordingState.Recording, isHis = false, hasStopped = false)
@@ -331,7 +344,7 @@ class PendantAlertsTest {
         alerts.battery(5, false)
         alerts.whileLooking {
             isSyncOn = false
-            alerts.forget()
+            alerts.syncOff()
         }
         assertEquals(emptySet<PendantAlert>(), shade.shown.keys)
         // What was under way as he turned it off.
@@ -345,6 +358,27 @@ class PendantAlertsTest {
         alerts.due(NoContact)
         assertEquals(listOf(BatteryLow), shade.posts)
         assertEquals(emptySet<PendantAlert>(), shade.scheduled.keys)
+    }
+
+    /** Turning sync off and on never clears a known pause, so no place is taken before the pendant answers; forgetting does. */
+    @Test fun syncOffKeepsWhatItSaidOfRecordingAndForgetClearsIt() {
+        kind = PendantKind.Limitless
+        alerts.answered(0)
+        alerts.recording(RecordingState.Paused, isHis = true, hasStopped = false)
+        assertTrue(alerts.saysPaused)
+        isSyncOn = false
+        alerts.syncOff()
+        assertEquals(emptySet<PendantAlert>(), shade.shown.keys)
+        assertEquals(emptySet<PendantAlert>(), shade.scheduled.keys)
+        assertTrue("still paused after sync off", alerts.saysPaused)
+        assertTrue("survives a restart", alerts().saysPaused)
+        isSyncOn = true
+        assertTrue("still paused until it answers", alerts().saysPaused)
+        alerts.recording(RecordingState.Recording, isHis = false, hasStopped = false)
+        assertFalse(alerts.saysPaused)
+        alerts.recording(RecordingState.Paused, isHis = false, hasStopped = false)
+        alerts.forget()
+        assertFalse(alerts.saysPaused)
     }
 
     @Test fun theBatteryIsReadAsTheFirmwareWritesIt() {

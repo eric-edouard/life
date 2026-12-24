@@ -4,11 +4,13 @@ import { z } from "zod";
 
 import type { Reminder } from "../../agent-service-reads/reminder-reads";
 import {
+  isAwaitingEvent,
   isPutOff,
   isRingOver,
   nextTimeOf,
   openRemindersOf,
   reminderById,
+  skipOf,
   zoneOfReminder,
 } from "../../agent-service-reads/reminder-reads";
 import {
@@ -16,10 +18,16 @@ import {
   isNeitherAllowed,
   isPhoneRinging,
 } from "../../agent-service-reads/reminder-ringing";
+import type { ReminderSchedule } from "../../agent-service-reads/reminder-schedule";
 import {
+  EventSchedule,
+  everyOf,
+  isEveryTime,
+  isJudgedSchedule,
+  isOnEvent,
   nextRingOf,
-  ReminderSchedule,
   ScheduleFields,
+  TimedSchedule,
   WallTime,
   zonedAt,
 } from "../../agent-service-reads/reminder-schedule";
@@ -27,6 +35,8 @@ import { clock, MIN, SECOND } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { notDone } from "../../core/refused";
 import { isTimeZone } from "../../core/time-zone";
+import { meaningFilterRefusalOf } from "../../events/wait-filters";
+import { syncReminderWait } from "../assignments/reminder-assignment";
 import { writing } from "../store/agent-service-writes";
 import {
   insertReminder,
@@ -38,8 +48,10 @@ import {
   finishRing,
   putOffRing,
   reminderLineOf,
+  skippedOccurrenceOf,
   stopReminder,
   tellRingingPhones,
+  undoNewest,
 } from "./reminders";
 
 // What the main session writes of his reminders, on his words (`change_reminder`): set, change, stop, and his answer in
@@ -56,16 +68,32 @@ const When = ScheduleFields.extend({
   days: ScheduleFields.shape.days.describe(
     "Only on these days of the week; with monthDays, both (the first Monday: mon and 1 to 7)"
   ),
+  everyTime: EventSchedule.shape.everyTime.describe(
+    "With `on`, when he asks for every time: Life tells him at each one he meant, until he stops it. Left out: at the first alone"
+  ),
   inMinutes: Minutes.optional().describe(
     "Instead of `at`, for a duration he said: this long from now"
+  ),
+  look: ScheduleFields.shape.look.describe(
+    "Left out: it rings at its time. `good_moment`: no fixed ring, Life picks the moment from then on. `already_done`: it rings at its time unless Life finds it done in his records"
   ),
   monthDays: ScheduleFields.shape.monthDays.describe(
     "Only on these days of the month; -1 is the last"
   ),
+  on: EventSchedule.shape.on
+    .optional()
+    .describe(
+      "Instead of a time, the events it waits for: any of these filters. Use `text_matches` for an exact word, or `meaning` for what is said in any wording or language (may take a few minutes; not with payments or places; combined with `person` or `chat`, both must hold). Life looks at each and tells him at the one he meant"
+    ),
   times: ScheduleFields.shape.times.describe(
     "With day, week, month or year: several times on each day, HH:MM"
   ),
   until: ScheduleFields.shape.until.describe("No ring after this"),
+  words: EventSchedule.shape.words
+    .optional()
+    .describe(
+      'With `on`: when it comes, as his phone says it under the title, in his language: "When Sam writes", "Every time Sam writes"'
+    ),
 });
 type When = z.infer<typeof When>;
 
@@ -133,12 +161,46 @@ export type ReminderChange = z.infer<typeof ReminderChange>;
 const instantIn = (minutes: number, now: Date) =>
   new Date(now.getTime() + minutes * MIN).toISOString();
 
+const checkedSchedule = <T extends ReminderSchedule>(
+  schema: z.ZodType<T>,
+  input: unknown
+): T => {
+  const schedule = schema.safeParse(input);
+  if (!schedule.success) {
+    throw notDone(
+      schedule.error.issues
+        .map((i) => [...i.path, i.message].join(" "))
+        .join("; ")
+    );
+  }
+  return schedule.data;
+};
+
 /** The schedule he meant: a duration becomes an instant, or the wall time it falls on when it repeats by days. */
 const scheduleOf = (
-  { inMinutes, at, ...when }: When,
+  { inMinutes, at, everyTime, on, words, ...when }: When,
   zone: string,
   now: Date
 ): ReminderSchedule => {
+  if (on !== undefined || words !== undefined || everyTime) {
+    if (
+      at !== undefined ||
+      inMinutes !== undefined ||
+      Object.values<unknown>(when).some((v) => v !== undefined)
+    ) {
+      throw notDone(
+        "`on` goes with `words` and `everyTime` alone: a time is another reminder."
+      );
+    }
+    const parsed = checkedSchedule(EventSchedule, { everyTime, on, words });
+    for (const f of parsed.on) {
+      const refusal = meaningFilterRefusalOf(f);
+      if (refusal !== null) {
+        throw notDone(refusal);
+      }
+    }
+    return parsed;
+  }
   if (at !== undefined && inMinutes !== undefined) {
     throw notDone("give `at` or `inMinutes`, not both.");
   }
@@ -158,12 +220,12 @@ const scheduleOf = (
   const instant = instantIn(inMinutes ?? 0, now);
   const start =
     at ??
-    (unit === undefined || isByTheClock
+    ((unit === undefined && when.look === undefined) || isByTheClock
       ? instant
       : zonedAt(instant, zone)
           .toPlainDateTime()
           .toString({ smallestUnit: "minute" }));
-  const schedule = ReminderSchedule.safeParse({
+  return checkedSchedule(TimedSchedule, {
     ...when,
     at: start,
     // Times alone start today, those still ahead.
@@ -171,10 +233,6 @@ const scheduleOf = (
       ? { at: `${start.slice(0, 10)}T00:00` }
       : {}),
   });
-  if (!schedule.success) {
-    throw notDone(schedule.error.issues.map((i) => i.message).join("; "));
-  }
-  return schedule.data;
 };
 
 const checkedZone = (zone: string | null | undefined) => {
@@ -189,7 +247,7 @@ const refuseIfNeverRings = (
   zone: string,
   now: Date
 ) => {
-  if (!nextRingOf(schedule, zone, zonedAt(now, zone))) {
+  if (!isOnEvent(schedule) && !nextRingOf(schedule, zone, zonedAt(now, zone))) {
     throw notDone(
       `that never rings: it is ${zonedAt(now, zone).toPlainDateTime().toString({ smallestUnit: "minute" })} there now.`
     );
@@ -221,8 +279,10 @@ function setReminder(
       r.asked_entry === askedEntry &&
       JSON.stringify({ ...r.schedule, at: "" }) ===
         JSON.stringify({ ...schedule, at: "" }) &&
-      Math.abs(Date.parse(r.schedule.at) - Date.parse(schedule.at)) <
-        RETRY_WITHIN_MS
+      (isOnEvent(r.schedule) ||
+        isOnEvent(schedule) ||
+        Math.abs(Date.parse(r.schedule.at) - Date.parse(schedule.at)) <
+          RETRY_WITHIN_MS)
   );
   if (same) {
     return same.id;
@@ -250,6 +310,14 @@ const isStanding = (r: Reminder, now: Date) =>
   (r.answered === null || r.answered === "later") &&
   !isRingOver(r, now);
 
+/** Whether a change names nothing but its time or zone. */
+const isNothingNamed = (c: ReminderChange) =>
+  c.title === undefined &&
+  c.alarm === undefined &&
+  c.line === undefined &&
+  c.ringAgainMinutes === undefined &&
+  c.staleMinutes === undefined;
+
 /** Changes what he named and keeps the rest. A new time leaves the ring standing now behind; an ended one is put back. */
 function editReminder(
   db: Database,
@@ -260,16 +328,12 @@ function editReminder(
 ) {
   const zone = c.zone === undefined ? r.zone : (checkedZone(c.zone) ?? null);
   const here = zoneOfReminder({ zone });
-  const isRetimed = c.when !== undefined || zone !== r.zone;
+  // An event comes in no zone.
+  const isRetimed =
+    c.when !== undefined || (zone !== r.zone && !isOnEvent(r.schedule));
   const schedule = c.when ? scheduleOf(c.when, here, now) : r.schedule;
-  const isNothingNamed =
-    c.title === undefined &&
-    c.alarm === undefined &&
-    c.line === undefined &&
-    c.ringAgainMinutes === undefined &&
-    c.staleMinutes === undefined;
   const isPutBack =
-    r.state !== "open" || (r.answered === "done" && isNothingNamed);
+    r.state !== "open" || (r.answered === "done" && isNothingNamed(c));
   // A Done put back waits for him again; one moved, or stopped and put back, keeps its Done or Later.
   const answered =
     isPutBack && !isRetimed && r.state !== "stopped" ? null : r.answered;
@@ -279,7 +343,9 @@ function editReminder(
     c.staleMinutes === undefined ? r.stale_minutes : c.staleMinutes;
   const changed = { ...r, answered, stale_minutes: staleMinutes };
   // With no ring left to answer, there must be a time ahead.
-  if (isRetimed || (r.state !== "open" && !isStanding(changed, now))) {
+  const isFromNow =
+    isRetimed || (r.state !== "open" && !isStanding(changed, now));
+  if (isFromNow) {
     refuseIfNeverRings(schedule, here, now);
   }
   const isWaiting = answered === null && isStanding(changed, now);
@@ -295,6 +361,8 @@ function editReminder(
     title: c.title ?? r.title,
     zone,
     ...(isRetimed || r.state !== "open" ? { last: zonedAt(now, here) } : {}),
+    // Its event, told or not, is waited for again.
+    ...(isFromNow && isOnEvent(schedule) ? { due_at: null } : {}),
     ...(isPutBack ? { ended_at: null, state: "open" as const } : {}),
     ...(isWaiting && (isPutBack || c.ringAgainMinutes !== undefined)
       ? {
@@ -304,7 +372,10 @@ function editReminder(
     ...(isRetimed
       ? {
           again_at: null,
-          ...(isStanding(r, now) ? { answered: "moved" as const } : {}),
+          // A new time ends a skip too: that one is no longer "done".
+          ...(isStanding(r, now) || (c.when && skipOf(db, r))
+            ? { answered: "moved" as const }
+            : {}),
         }
       : {}),
   });
@@ -312,12 +383,18 @@ function editReminder(
 
 /** How reminder `r` reaches him, for Life's one line at set or change: never that an alarm is set, only what will be. */
 const howItRingsOf = (r: Reminder) => {
+  if (isJudgedSchedule(r.schedule)) {
+    const when = isOnEvent(r.schedule)
+      ? `that Life looks when it happens and tells him ${isEveryTime(r.schedule) ? "each time, until he stops it" : "once"}`
+      : "that from then on Life picks a good moment and tells him";
+    return `${when}, while his computer is on${r.alarm === 1 ? ", as a notification: an alarm needs its time set ahead on his iPhone" : ""}`;
+  }
   if (r.alarm !== 1) {
     return isPhoneRinging()
       ? "that his iPhone rings it even with his computer off, once it has picked it up"
       : "that his computer must be on for it to ring";
   }
-  if (r.schedule.every?.unit === "minute") {
+  if (everyOf(r.schedule)?.unit === "minute") {
     return "that it rings as a notification: an alarm can't repeat every minute";
   }
   if (isNeitherAllowed()) {
@@ -373,6 +450,7 @@ export function changeReminder(
     const now = clock();
     const before =
       c.reminder === undefined ? undefined : reminderById(db, c.reminder);
+    const was = before && reminderLineOf(db, before);
     let id: string;
     if (c.action === "set") {
       id = setReminder(db, c, said, askedEntry, now);
@@ -383,25 +461,39 @@ export function changeReminder(
         );
       }
       id = before.id;
-      if (c.action !== "stop" || before.state !== "stopped") {
-        keepBefore(db, id);
+      if (isPutBackOfSkip(db, before, c)) {
+        undoSkip(db, before, now);
+      } else {
+        if (c.action !== "stop" || before.state !== "stopped") {
+          keepBefore(db, id);
+        }
+        answerInWords(db, before, c, said, now);
       }
-      answerInWords(db, before, c, said, now);
     }
+    // Asked again: what it waited for had rung, or he gives a done one a new wait.
+    const isAskedAgain =
+      c.action === "change" &&
+      before !== undefined &&
+      // A stop alone ends no wait.
+      !isAwaitingEvent({
+        ...before,
+        state: before.state === "done" ? "done" : "open",
+      }) &&
+      (before.due_at !== null ||
+        (before.state === "done" && c.when !== undefined));
+    syncReminderWait(db, id, { before, isAskedAgain });
     const r = reminderById(db, id);
     if (!r) {
       throw notDone("the reminder is gone.");
     }
     return {
       result: {
-        ...reminderLineOf(r),
+        ...reminderLineOf(db, r),
         nextTimes: nextTimesOf(r),
-        ...(c.action === "change" && before
-          ? { before: reminderLineOf(before) }
-          : {}),
+        ...(c.action === "change" && was ? { before: was } : {}),
         ...(c.action === "set" || c.action === "change"
           ? {
-              tellHim: `In one short line, when it starts, from \`nextTimes\`, and ${howItRingsOf(r)}. His phone draws its title and schedule under your words.`,
+              tellHim: `In one short line, ${isOnEvent(r.schedule) ? "what it waits for" : "when it starts, from `nextTimes`"}, and ${howItRingsOf(r)}. His phone draws its title and schedule under your words.`,
             }
           : {}),
       },
@@ -414,6 +506,26 @@ export function changeReminder(
   }
   return out;
 }
+
+/** A bare "put it back" on a ring Life skipped: his Undo in words. */
+const isPutBackOfSkip = (db: Database, r: Reminder, c: ReminderChange) =>
+  c.action === "change" &&
+  c.when === undefined &&
+  c.zone === undefined &&
+  isNothingNamed(c) &&
+  skipOf(db, r) !== undefined;
+
+const undoSkip = (db: Database, r: Reminder, now: Date) => {
+  const why = r.before === null ? undefined : undoNewest(db, r, r.before, now);
+  const after = reminderById(db, r.id);
+  // Changed since the skip: what was kept is no longer the ring before it.
+  if (why !== undefined || r.before === null || (after && skipOf(db, after))) {
+    throw notDone(
+      why ??
+        "its skipped ring can't be put back: `set` a new one-time reminder."
+    );
+  }
+};
 
 function answerInWords(
   db: Database,
@@ -431,10 +543,20 @@ function answerInWords(
     stopReminder(db, r, now);
     return;
   }
+  const skipped = skippedOccurrenceOf(db, r);
+  if (skipped) {
+    throw notDone(
+      `its ring for ${skipped.wasFor} was skipped, not done by him: ${skipped.skippedAsAlreadyDone}. He wants it after all: \`change\` it with nothing else to put that ring back, or \`set\` a new one-time reminder.`
+    );
+  }
   if (r.state !== "open") {
     throw notDone("it has ended: `change` puts it back.");
   }
-  if (c.action === "done" && r.schedule.every === undefined) {
+  if (
+    c.action === "done" &&
+    everyOf(r.schedule) === undefined &&
+    !isEveryTime(r.schedule)
+  ) {
     // Done before it rang: its one time is behind it.
     finishRing(
       db,
@@ -459,7 +581,7 @@ function answerInWords(
 
 const laterFrom = (when: When, zone: string, now: Date): string => {
   const { every, ...once } = when;
-  if (every !== undefined) {
+  if ([every, once.on, once.look].some((v) => v !== undefined)) {
     throw notDone("`later` is one time: `change` moves the reminder itself.");
   }
   const at = nextRingOf(scheduleOf(once, zone, now), zone, zonedAt(now, zone));

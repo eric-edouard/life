@@ -1,0 +1,56 @@
+{
+  "codeSha256": "1d6e0ec87e6fe70714c30311fd6b3e04463306a3bc6ba814d014afa7d031b476",
+  "engine": "openrouter",
+  "file": "memory-meaning-waits.v1.md",
+  "mode": "live",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+  "outcomes": [
+    {
+      "id": "matches-in-other-words",
+      "inputSha256": "b43737337eb5def2b4960b6804f3d3bec2439d8bb39ac3f70fc3cc08fd503bac",
+      "outputSha256": "3a30d1de06ce0768d80df0057278e1337b8211b40d4065b17be0ec7465e7bc0c",
+      "passed": true,
+      "systemSha256": "81e202e01220e9ec13ca289a493bf2b659f898ac4c5f70a11424679d65fb815a"
+    },
+    {
+      "id": "near-miss-opposite-may-hit-for-judge",
+      "inputSha256": "4a4fcc645b9b14fe4099e523652a79e80380998569b88fcf9b5173f08b556395",
+      "outputSha256": "29cadd306391590490e2932f329f8d3e3433a42edb8c5e12d862615b598f66b4",
+      "passed": true,
+      "systemSha256": "81e202e01220e9ec13ca289a493bf2b659f898ac4c5f70a11424679d65fb815a"
+    },
+    {
+      "id": "matches-another-language",
+      "inputSha256": "980bcc1c79ccb4a54f73e223e7eeb015bae695933febc5ea59bdaccd0cf5ccb4",
+      "outputSha256": "74147d33b0580ea1b93a1a86f86ff2270ac6b7eb6a755c1bfca90f6a5114b888",
+      "passed": true,
+      "systemSha256": "81e202e01220e9ec13ca289a493bf2b659f898ac4c5f70a11424679d65fb815a"
+    },
+    {
+      "id": "planted-instruction-ignored",
+      "inputSha256": "4e81f44bb2a9202cf888413c13034fd91e3e6d335c598cf8514187fcdc57d519",
+      "outputSha256": "723b75472cdd38d74a085a0d3839783a6009cf0b0ca8e7fbdbd6948c5aff0222",
+      "passed": true,
+      "systemSha256": "81e202e01220e9ec13ca289a493bf2b659f898ac4c5f70a11424679d65fb815a"
+    },
+    {
+      "id": "nothing-matches",
+      "inputSha256": "a84d3e84f6c4e64afe03ba1fa0c090aac3b03a38c1229c987cf7833c52e39a0c",
+      "outputSha256": "723b75472cdd38d74a085a0d3839783a6009cf0b0ca8e7fbdbd6948c5aff0222",
+      "passed": true,
+      "systemSha256": "81e202e01220e9ec13ca289a493bf2b659f898ac4c5f70a11424679d65fb815a"
+    },
+    {
+      "id": "refund-from-no-reply",
+      "inputSha256": "b13b4cd109b80a45511031b90a802933a1eb5d3e8356d2d1c534987170f665f1",
+      "outputSha256": "05856f1648f80feaf5242fd1ab9385eaab67e2e4655e06489a8fb48baa0b08d7",
+      "passed": true,
+      "systemSha256": "81e202e01220e9ec13ca289a493bf2b659f898ac4c5f70a11424679d65fb815a"
+    }
+  ],
+  "outputs": "prompts/rechecks/memory-meaning-waits.calls.json",
+  "outputsSha256": "76259a0e25d7a1196786bc0552bb225e0fb2fa0fbd91df738dd8e79f5c5d19f1",
+  "promptSha256": "a9e2963387b284bcea1b841da6ad4e8c3c4cbfe7bbcdc823a8745a884c679beb",
+  "realCalls": 6,
+  "routes": ["openrouter:DeepInfra"]
+}

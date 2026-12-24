@@ -40,7 +40,7 @@ struct SharedWithPage: View {
             recipient.buildsMemory
             ? [
                 "New notes, mails and messages, with images and files in them", "Conversations near your pendant",
-                "What you say after “Hey Life”",
+                "What you say after “Hey Life”", "Where you were each day",
             ] : []
         let agents =
             recipient.runsAgents ? ["Your questions and tasks", "What Life finds in your memory for them"] : []
@@ -126,7 +126,10 @@ struct OtherServicesSheet: View {
         ("Updates", "GitHub and Apple see that Life looks for a new version."),
         ("Downloads", "Hugging Face sees your computer’s internet address when it fetches a speech or search model."),
         ("Messaging apps and mail", "They get what you send, and read receipts and typing where you turned them on."),
-        ("Google Calendar", "It gets the appointments Life adds, if you chose a Google calendar."),
+        (
+            "Google Calendar",
+            "It gets the appointments Life adds, and your past days with where you were and the apps you used, where you chose a Google calendar for them."
+        ),
         ("Websites you sign in to", "They get the login you agreed to use there."),
         ("Backup", "Your cloud folder holds an encrypted copy, if you set up backup."),
     ]

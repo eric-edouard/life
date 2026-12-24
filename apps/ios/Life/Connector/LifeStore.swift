@@ -2,6 +2,7 @@ import Glance
 import LifeCache
 import LifeActions
 import LifeMessaging
+import LifeNavigation
 import LifeReadState
 import LifeThreadState
 import LifeTransport
@@ -61,6 +62,8 @@ final class LifeStore {
     /// His settings (`read_settings`): the Settings screen and Ask Life's settings block draw only from it. Kept, so the
     /// screen's first frame shows the last read.
     let settingsStore: ReadStore<SettingsView>
+    /// His computer's load, while its page is in front.
+    let computerLoadStore: ReadStore<ComputerLoad>
     var settings: ReadState<SettingsView> {
         get { settingsStore[""] }
         set { settingsStore.replace(newValue) }
@@ -195,6 +198,7 @@ final class LifeStore {
         peopleStore = ReadStore(generation: parties.generation)
         integrationsStore = ReadStore(generation: parties.generation)
         settingsStore = ReadStore(generation: parties.generation)
+        computerLoadStore = ReadStore(generation: parties.generation)
         instructionsStore = ReadStore(generation: parties.generation)
         agentsStore = ReadStore(generation: parties.generation)
         agentWorkStore = ReadStore(generation: parties.generation)
@@ -494,30 +498,52 @@ final class LifeStore {
             await Self.removeNotifications(deliveredBefore: asked, sparingResults: isSparing) {
                 !open.contains($0)
             }
+            // What he deleted, where Life's push for it never came.
+            await Self.removeNotifications(ofDeleted: Set(read.deleted.map(\.id)))
         }
         return outcome
     }
 
     /// A card answered anywhere (here, in another app, withdrawn) leaves his notifications too: on a read, only one
-    /// delivered before the read was asked, or on Life's push naming the cards that left (`NotificationRoute.removed`),
-    /// which spares the result of his answer from a notification (`sparingResults`).
+    /// delivered before the read was asked. `sparingResults` spares the result of his answer from a notification.
+    nonisolated static func removeNotifications(
+        deliveredBefore asked: Date, sparingResults: Bool = false, where isGone: @escaping @Sendable (String) -> Bool
+    ) async {
+        await removeDelivered { notification, isResult in
+            guard notification.date < asked, !(sparingResults && isResult) else { return false }
+            return NotificationRoute(userInfo: notification.request.content.userInfo)?.pushId.map(isGone) ?? false
+        }
+    }
+
+    /// On Life's push naming what left: cards, and what he deleted or answered on the thread (`NotificationRoute.isTaken`).
+    /// The answer kept for his tap goes with it.
+    nonisolated static func removeNotifications(named gone: Set<String>) async {
+        ThreadNotificationCache.drop(pushIds: gone, in: AppGroup.defaults)
+        await removeDelivered { notification, isResult in
+            NotificationRoute.isTaken(notification.request.content.userInfo, by: gone, isResult: isResult)
+        }
+    }
+
+    /// The thread's notifications showing `entries`, which a read says he deleted, and the answers kept for his tap.
+    nonisolated static func removeNotifications(ofDeleted entries: Set<Int>) async {
+        guard !entries.isEmpty else { return }
+        ThreadNotificationCache.drop(entries: entries, in: AppGroup.defaults)
+        await removeDelivered { notification, _ in
+            ThreadNotification.shows(anyOf: entries, in: notification.request.content.userInfo)
+        }
+    }
+
     /// Off the main actor: the notification center's calls are synchronous IPC (`IncidentNotifier.remove`).
-    @concurrent nonisolated static func removeNotifications(
-        deliveredBefore asked: Date = .distantFuture, sparingResults: Bool = false,
-        where isGone: @Sendable (String) -> Bool
+    /// `isGone` is given whether the notification shows the result of his answer from it.
+    @concurrent nonisolated private static func removeDelivered(
+        where isGone: @Sendable (UNNotification, Bool) -> Bool
     ) async {
         #if DEBUG
             if E2E.isOn { return }  // the simulator's notification center may never answer
         #endif
         let center = UNUserNotificationCenter.current()
         let gone = await center.deliveredNotifications().filter {
-            let info = $0.request.content.userInfo
-            guard $0.date < asked, !(sparingResults && info[IncidentNotifier.resultKey] != nil),
-                let route = NotificationRoute(userInfo: info), let pushId = route.pushId
-            else {
-                return false
-            }
-            return isGone(pushId)
+            isGone($0, $0.request.content.userInfo[IncidentNotifier.resultKey] != nil)
         }
         center.removeDeliveredNotifications(withIdentifiers: gone.map(\.request.identifier))
     }
@@ -546,6 +572,10 @@ final class LifeStore {
 
     func refreshIntegrations() async {
         await read(integrationsStore) { [api] _ in try await api.readIntegrations() }
+    }
+
+    func refreshComputerLoad() async {
+        await read(computerLoadStore) { [api] _ in try await api.readComputerLoad() }
     }
 
     private static let settingsKey = "read_settings"
@@ -757,6 +787,7 @@ final class LifeStore {
     /// Another Life, or none: nothing of the last one stays (its reads and their copies, files, cards, answers and their
     /// keys), and every read or action of it still under way applies nothing (`PairingGeneration`).
     private func startOver() {
+        SettingsRepairs.startOver(in: .standard)
         hostUpdates.reset()
         homeGlance.clear()
         cache.clear()
@@ -773,6 +804,7 @@ final class LifeStore {
         peopleStore.startOver()
         integrationsStore.startOver()
         settingsStore.startOver()
+        computerLoadStore.startOver()
         instructionsStore.startOver()
         agentsStore.startOver()
         agentWorkStore.startOver()

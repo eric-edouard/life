@@ -69,6 +69,8 @@ public enum SettingsMap {
     static let computerScreen = [screenOnPhone, "screen.remembersWords", "voice.listensToCalls"]
     /// Unlock from iPhone: turned on and finished in its own sheet, never by its switch alone.
     public static let unlockFromPhone = "host.unlockFromPhone"
+    /// How far back Life reads: changed on its own bar, in a sheet over Data sources.
+    public static let history = "backfillFrom"
     public static let light = "phone.pendantLight"
     public static let heyLife = "voice.heyLife"
     /// Where recordings are transcribed: the one choice of the Speech to text page.
@@ -76,6 +78,7 @@ public enum SettingsMap {
     /// The other settings of that page, in its order.
     public static let speechToText = ["voice.heyLifeTranscriber", "transcription"]
     public static let speakerNames = ["voice.speakers", "voiceNaming", "voiceGuessesShown"]
+    public static func isSpeakerName(_ key: String) -> Bool { speakerNames.contains(key) }
     public static let customWords = "vocabulary"
     public static let appearance = "phone.appearance"
     public static let haptics = "phone.haptics"
@@ -165,7 +168,7 @@ public enum SettingsMap {
 
     private static let privacy: [PrivacyPart: [Group]] = [
         .sources: [
-            Group(title: "", entries: ["backfillFrom", "describePhotos.from", "deviceNames"].map(Entry.one)),
+            Group(title: "", entries: [history, "describePhotos.from", "deviceNames"].map(Entry.one)),
             Group(title: "Computer screen", entries: ["screen.remembersWords", "screen.excludedApps"].map(Entry.one)),
         ],
         .aboutYou: [
@@ -243,8 +246,8 @@ public enum SettingsMap {
         }
     }
 
-    /// More's rows for `area`, or Developer's when nil: the ones it names, in its order, then every other setting that
-    /// lives there. A setting Life doesn't send is left out.
+    /// The rows of `area`'s named place, or Developer's when nil: the ones it names, in its order, then every other
+    /// setting that lives there. A setting Life doesn't send is left out.
     public static func groups(of area: SettingsArea?, in settings: [Setting]) -> [Group] {
         let named = sent(area.map { more[$0] ?? [] } ?? developer, in: settings)
         let listed = Set(named.flatMap(\.entries).flatMap(\.keys))

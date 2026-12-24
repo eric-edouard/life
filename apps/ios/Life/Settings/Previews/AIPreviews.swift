@@ -8,7 +8,7 @@
 
     /// Made-up AI usage for the previews, decoded as Life's own answers are.
     enum AIPreview {
-        enum State { case normal, usedUp, long, unknown, empty }
+        enum State { case normal, usedUp, bothUsedUp, long, unknown, empty }
 
         static func page<Page: View>(_ state: State, @ViewBuilder _ page: () -> Page) -> some View {
             let life = life(state)
@@ -118,6 +118,11 @@
                  "isUnavailable":\(isUnknown),\(rest)}
                 """
             }
+            func limit(_ key: String, _ value: Int, _ range: ClosedRange<Int>, _ unit: String) -> String {
+                row(
+                    key, "ai", #"{"kind":"number","min":\#(range.lowerBound),"max":\#(range.upperBound)}"#,
+                    #""default":\#(value),"value":\#(value),"unit":{"isBefore":false,"word":"\#(unit)"}"#)
+            }
             let percent = #""unit":{"isBefore":false,"word":"%"}"#
             let rows = [
                 row(
@@ -139,8 +144,25 @@
                 row(
                     SettingsMap.askLifeAI, "agents", #"{"kind":"page"}"#,
                     #""default":null,"value":null,"choices":[{"label":"Use Agent AI","value":null}]"#),
-                row(SettingsMap.accountDefaults, "agents", #"{"kind":"page"}"#, #""default":null,"value":null"#),
-                row("agentService.scopes", "agents", #"{"kind":"page"}"#, #""default":null,"value":null"#),
+                row(
+                    SettingsMap.accountDefaults, "agents", #"{"kind":"page"}"#,
+                    """
+                    "default":null,"value":{"claude":{"instanceId":"claude","model":"opus",
+                     "options":[{"id":"effort","value":"high"}]}}
+                    """, isChanged: true),
+                row(
+                    AgentScopes.key, "agents", #"{"kind":"page"}"#,
+                    """
+                    "default":null,"value":{"project:kitchen":{"allowed":["chatgpt"],
+                     "selection":{"instanceId":"chatgpt","model":"example","options":[{"id":"effort","value":"high"}]}}}
+                    """, isChanged: true),
+                row(
+                    "backfillEngine", "ai", #"{"kind":"pills"}"#,
+                    """
+                    "default":null,"value":null,"choices":[{"label":"Same as AI","value":null},
+                    {"label":"Claude","value":"claude"}]
+                    """),
+                row("search.semanticModel", "ai", #"{"kind":"switch"}"#, #""default":true,"value":true"#),
                 row(
                     SettingsMap.spendingLimit, "ai", #"{"kind":"number","min":0,"max":100000}"#,
                     #""default":null,"value":20,"unit":{"isBefore":true,"word":"$"}"#, isChanged: true),
@@ -153,15 +175,27 @@
                     "default":2,"value":2,\(percent),"info":{"title":"","effect":"","default":"",
                     "what":"How much of your monthly limit one piece of agent work may spend before it stops and asks whether to keep going."}
                     """),
+                limit("preferences.importantWorkStopTimes", 3, 1...10, "times"),
+                limit("preferences.pastMonthWakeDelayMinutes", 60, 0...1440, "minutes"),
+                limit("preferences.callsPastSpendingStop", 5, 0...50, "calls"),
             ]
             let ran = #""effective":"\#(claude) · Opus","configured":"Chosen by you","instanceId":"claude""#
-            let used: Double? = isUnknown ? nil : state == .usedUp ? 100 : 38
+            let used: Double? = isUnknown ? nil : state == .usedUp || state == .bothUsedUp ? 100 : 38
+            let spare: Double? = isUnknown ? nil : state == .bothUsedUp ? 100 : 12
+            // Nobody takes over while nothing is known.
+            let backup = isUnknown ? "" : #""backup":"ChatGPT · Example","backupInstanceId":"chatgpt","#
+            let trip = state == .long ? "Two weeks by train through the mountains in spring" : "Spring trip"
+            let step = #"{"id":"agents","label":"AI accounts","section":"agents","status":"done","canOpen":true}"#
+            let words = #"{"button":"Set up on your computer","buttonCaption":"","statuses":{"done":"Done"}}"#
             return """
-                {"sections":[{"id":"ai","title":"AI"},{"id":"agents","title":"Agents"}],"settings":[\(rows.joined(separator: ","))],
-                 "aiOverview":{"at":"\(inDays(0))","memory":{"provider":"OpenRouter","engine":"openrouter"},
+                {"macSteps":[\(step)],"macStepWords":\(words),
+                 "agentScopes":[{"id":"area:home","name":"Home"},{"id":"project:kitchen","name":"Kitchen renovation","area":"area:home"},
+                  {"id":"project:trip","name":"\(trip)"}],
+                 "sections":[{"id":"ai","title":"AI"},{"id":"agents","title":"Agents"}],"settings":[\(rows.joined(separator: ","))],
+                 "aiOverview":{\(backup)"at":"\(inDays(0))","memory":{"provider":"OpenRouter","engine":"openrouter"},
                   "askLife":{\(ran),"source":"inherited_agents"},"agents":{\(ran)},
                   "accounts":[\(accountRow("claude", claude, used: used, needsAccess: isUnknown)),
-                              \(accountRow("chatgpt", "ChatGPT", used: isUnknown ? nil : 12))]}}
+                              \(accountRow("chatgpt", "ChatGPT", used: spare))]}}
                 """
         }
     }

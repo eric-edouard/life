@@ -422,6 +422,64 @@ function applyMatchedWatch(
 }
 
 /**
+ * Evaluates a pre-matched meaning hit against a Matter watch through the exact same rules as word watches:
+ * `expandWatchTriggersOf` (so `from_me: false` is the default), `matcherOf` (with `meaning` and already-checked
+ * `text_matches` satisfied), per-meaning `since`, and `applyMatchedWatch` (same `${watchKey}:watch:${eventIdOf(source)}`
+ * event id, so a message matching both words and meaning wakes a Matter once).
+ */
+export function wakeForMeaningWatchHit(
+  matter: MatterNow,
+  waitId: string,
+  watch: MatterWatch & { since: string },
+  source: WaitSource,
+  matchable: Matchable,
+  isWantedMeaning: (meaning: string) => boolean,
+  sinceOf: (meaning: string) => string,
+  people: People | undefined,
+  file = MATTER_LOG
+): MatterWake | undefined {
+  const triggers = expandWatchTriggersOf(watch.triggers, matter.people, false);
+  const matched = triggers.some(
+    (f) =>
+      f.meaning !== undefined &&
+      isWantedMeaning(f.meaning) &&
+      isOnOrAfter(
+        { at: source.at, day: source.at.slice(0, 10) },
+        sinceOf(f.meaning)
+      ) &&
+      (matcherOf(
+        { ...f, meaning: undefined, text_matches: undefined },
+        people
+      )?.(matchable) ??
+        false)
+  );
+  if (!matched) {
+    return undefined;
+  }
+  const res = applyMatchedWatch(
+    {
+      canCloseByCode: false,
+      ...(watch.fallbackReason === undefined
+        ? {}
+        : { fallbackReason: watch.fallbackReason }),
+      id: matter.id,
+      isDirect: false,
+      isMatch: () => true,
+      isOwnerHeld: matter.control === "owner",
+      since: watch.effectiveAt ?? watch.since,
+      triggers,
+      ...(watch.until === undefined ? {} : { until: watch.until }),
+      waitId,
+      watchKey: watchKeyOf(matter.id, waitId),
+    },
+    source,
+    source.at,
+    file
+  );
+  return "wake" in res ? res.wake : undefined;
+}
+
+/**
  * Applies each matched event and expired `until`: narrow `ends: true` watches close by code (`appendMatterEvent`);
  * non-ending matches and `until` expiries emit facts-only `matter.woke` wakes.
  */

@@ -225,7 +225,7 @@ jobs:
           security delete-keychain "$HOME/Library/Keychains/life-signing.keychain-db" || true
 
   # Updates from the phone, rehearsed on signed builds (docs/releasing.md). Nothing is notarized, uploaded or published:
-  # these builds have the recovery switch on and die with the runner.
+  # these builds, one of them made to fail, die with the runner.
   rehearse-recovery:
     name: Rehearse the phone's Mac update, signed
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production' && inputs.rehearse_recovery

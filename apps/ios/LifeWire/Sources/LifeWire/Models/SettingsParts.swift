@@ -78,6 +78,8 @@ public struct PairedApp: Decodable, Hashable, Sendable, Identifiable {
     public let name: String
     public let agent: String?
     public let isPhone: Bool
+    /// When it last asked for its tokens, about hourly while in use; nil when Life can't tell.
+    public let lastUsedAt: Date?
 }
 
 /// His profile as his directory holds it (`truth/me.md`, his own entry).

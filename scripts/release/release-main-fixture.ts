@@ -61,6 +61,8 @@ interface ReleaseFaultOptions {
   phoneCutOff?: "previous restored" | "no previous";
   /** The phone build itself fails. */
   phoneFails?: boolean;
+  /** Shell lines standing in for the whole phone build. */
+  phoneBuild?: string;
   /** The new push relay never answers its health probe; the restored one does. */
   probeFails?: boolean;
   /** The new push relay's machine is still asleep for this many health probes. */
@@ -116,6 +118,7 @@ async function installReleaseStubs(
     | "checksFail"
     | "hasRepairAgent"
     | "macHeadMoves"
+    | "phoneBuild"
     | "phoneCutOff"
     | "phoneFails"
     | "probeFails"
@@ -145,7 +148,7 @@ async function installReleaseStubs(
   await Promise.all(
     ["gh", "resend", "claude"].map((name) => stub(name, "exit 1"))
   );
-  // Never the real ones: launchctl would start the owner's own release job.
+  // Never the real one: it would start a release job here.
   await stub(
     "launchctl",
     opts.agentsLoaded === true ? "exit 0" : '[ "$1" != print ]'
@@ -168,7 +171,8 @@ async function installReleaseStubs(
     `[ -z "$FLY_API_TOKEN" ] || exit 79
 case "$*" in
   *--mask*) cat ;;
-  *install:phone*) ${opts.phoneCutOff === undefined ? "" : cutOff}${opts.phoneFails === true ? "echo broken >&2; exit 1; " : ""}[ -n "$USER" ] || { echo "Couldn't find current username" >&2; exit 1; }; prev=""; for a in "$@"; do if [ "$prev" = --notes ]; then case "$a" in -*) echo "Option '--notes' argument is ambiguous." >&2; exit 1 ;; esac; fi; prev=$a; done
+  *install:phone*) ${opts.phoneBuild ?? ""}
+    ${opts.phoneCutOff === undefined ? "" : cutOff}${opts.phoneFails === true ? "echo broken >&2; exit 1; " : ""}[ -n "$USER" ] || { echo "Couldn't find current username" >&2; exit 1; }; prev=""; for a in "$@"; do if [ "$prev" = --notes ]; then case "$a" in -*) echo "Option '--notes' argument is ambiguous." >&2; exit 1 ;; esac; fi; prev=$a; done
     echo "Life 20261216.1200 (abc1234, 1.0 MB)"; echo "Install page: https://phone.example.invalid/" ;;
   *release-check*) ${opts.macHeadMoves === true ? "git -c user.name=T -c user.email=t@example.invalid commit -q --allow-empty -m pulled || exit 1; " : ""}exit ${opts.checksFail === true ? 1 : 0} ;;
   *) exit ${opts.checksFail === true ? 1 : 0} ;;
@@ -268,6 +272,7 @@ export async function release({
   macBusy = false,
   macHeadMoves = false,
   macTimesOut,
+  phoneBuild,
   phoneCutOff,
   phoneFails = false,
   seenAt = 1,
@@ -307,6 +312,7 @@ export async function release({
     checksFail,
     hasRepairAgent,
     macHeadMoves,
+    phoneBuild,
     phoneCutOff,
     phoneFails,
     probeFails,
@@ -326,6 +332,8 @@ export async function release({
     GIT_AUTHOR_DATE: OLD,
     GIT_COMMITTER_DATE: OLD,
     HOME: root,
+    // A run cut off mid-install loses its stubs and falls through to /bin/launchctl, which then replaced the owner's job.
+    LIFE_RELEASE_LABEL: FIXTURE_LABEL,
     LIFE_RELEASE_REPO: repo,
     LIFE_RELEASE_STATE: state,
     LIFE_TOOLS_STATE: join(root, "tools-state"),
@@ -459,3 +467,6 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
 
 /** The tick's own clock: `date +%s` answers this instant (epoch seconds), so tests never wait on real time. */
 export const FIXTURE_NOW = 1_797_000_000;
+
+/** The tests' own LaunchAgent label, never the owner's. */
+export const FIXTURE_LABEL = "invalid.example.release-test";

@@ -52,6 +52,7 @@ import {
   runtimeRefusalOf,
 } from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
+import { runAgentServiceTransaction } from "../store/agent-service-writes";
 import {
   endFullSession,
   updateAgentProfile,
@@ -397,6 +398,7 @@ const steerOf =
       answered: Promise.withResolvers<MainSessionAnswer>(),
       isUnsure: false,
       isSpoken: words.isSpoken,
+      isUndecided: true,
     };
     state.followUps.set(nextEntry, followUp);
     const steered = steeredOf(db, next, nextEntry);
@@ -412,6 +414,20 @@ const steerOf =
       state.words.splice(state.words.indexOf(words), 1);
       state.followUps.delete(nextEntry);
       return;
+    }
+    followUp.isUndecided = false;
+    const { settled } = state;
+    if (settled) {
+      runAgentServiceTransaction(db, () => {
+        linkThreadEntryTurn(db, nextEntry, turn);
+        endFollowUp(
+          db,
+          nextEntry,
+          settled.answer,
+          followUp,
+          settled.storedError
+        );
+      });
     }
     return followUp;
   };
@@ -611,14 +627,21 @@ async function answerNow(
               endFullSession(txDb, a.id, full, clock().toISOString());
             }
             owePushIfAway(txDb, entry, kind);
+            state.settled = settled;
             for (const [id, followUp] of state.followUps) {
-              endFollowUp(
-                txDb,
-                id,
-                settled.answer,
-                followUp,
-                settled.storedError
-              );
+              // Still on its way: it leaves the turn, whose end would answer it (`endUnansweredEntriesOfTurn`).
+              // Refused, it goes to the next turn; taken, it ends itself (`steerOf`).
+              if (followUp.isUndecided) {
+                unlinkThreadEntryTurn(txDb, id);
+              } else {
+                endFollowUp(
+                  txDb,
+                  id,
+                  settled.answer,
+                  followUp,
+                  settled.storedError
+                );
+              }
             }
           };
         },

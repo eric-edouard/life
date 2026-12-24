@@ -4,7 +4,7 @@ import type { Unit } from "../../records/unit";
 import { holdsName } from "../identity/unit-names";
 import type { Evidence } from "../units/gather";
 import { isDirect, kindOf, sourceOf } from "../units/sources";
-import { isAutomatedOf } from "../units/unit-rules";
+import { isAutomatedOf, isOneTimeCodeOf } from "../units/unit-rules";
 import type { Built } from "../units/units";
 import { isAgentReport } from "../units/units";
 
@@ -103,6 +103,51 @@ export function arrivalsDue(
     const wait = waitOf({ b, fresh, now: now.getTime(), read }, night);
     return wait ? { unit: b, wait } : { due: true, fresh, unit: b };
   });
+}
+
+/** Unit drops allowed through to the hits-only meaning call (`life-output`, `not-kept`, `duplicate`, `one-time-code` stay out). */
+const MEANING_ALLOWED_DROPS = new Set(["automated", "newsletter", "too-short"]);
+
+/**
+ * Lines the arrival gate skips today (automated/newsletter/too-short units, agent reports, automated mail, and
+ * `group-not-his` chats) that are at or after `since`: read by a hits-only meaning call while a meaning wait is open.
+ * One-time login codes are always excluded, even inside mixed threads or chats. Never opens or changes a matter.
+ */
+export function skippedForMeaningOf(
+  { built }: Pick<Evidence, "built">,
+  due: readonly GateAnswer[],
+  sinceMs: number
+): { messages: Built["messages"]; unit: Built }[] {
+  const heldGroups = new Set(
+    due
+      .filter((a) => "wait" in a && a.wait === "group-not-his")
+      .map((a) => a.unit)
+  );
+  const out: { messages: Built["messages"]; unit: Built }[] = [];
+  for (const b of built) {
+    if (
+      !isArriving(b.unit.source) ||
+      (b.unit.drop !== undefined && !MEANING_ALLOWED_DROPS.has(b.unit.drop))
+    ) {
+      continue;
+    }
+    const isDroppedForMeaning = b.unit.drop !== undefined;
+    const isGroupHeld = heldGroups.has(b);
+    const messages = b.messages.filter(
+      (m) =>
+        !m.reaction &&
+        Date.parse(m.at) >= sinceMs &&
+        !isOneTimeCodeOf(m, b.unit) &&
+        (isDroppedForMeaning ||
+          isGroupHeld ||
+          isAgentReport(m.sender) ||
+          isAutomatedOf(m, b.unit))
+    );
+    if (messages.length > 0) {
+      out.push({ messages, unit: b });
+    }
+  }
+  return out;
 }
 
 const EMOJI_ONLY = /^[\p{RGI_Emoji}\s]+$/v;

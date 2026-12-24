@@ -35,6 +35,8 @@ Once releases carry Life for Android, it shows a new version in **Settings** whe
 tap **Get Life**. A file you were given works the same way. Install it over the old one. Your pairing and what waits to be sent stay. Don't
 uninstall Life first: that erases both.
 
+To update Life on your computer from the phone, open **Settings** → **Computer** → **Updates**.
+
 ## When something does not work
 
 - **App not installed**: look first at the version of the Life you have, in Android's **Settings** → **Apps** → **Life**.

@@ -42,7 +42,7 @@ import {
   connectorAddressOf,
   connectorOrigin,
 } from "../connector/connector-http";
-import { readPairedApps } from "../connector/oauth-store";
+import { readPairingCodeEnds, readPairedApps } from "../connector/oauth-store";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { readHostPower } from "../platform/never-sleep";
 import { readUnlock } from "../platform/unlock-mac";
@@ -539,6 +539,7 @@ export async function readSettingsView(
     ...(includes("devicesAndPairing") && {
       ...connectorAddressOf(connectorOrigin()),
       pairedApps: readPairedApps(),
+      ...readPairingCodeEnds(),
     }),
     ...(includes("profile") && { profile: readProfile() }),
     // The sources he hid from memory, as the fact an agent reads (`hiddenSourcesLineOf`).

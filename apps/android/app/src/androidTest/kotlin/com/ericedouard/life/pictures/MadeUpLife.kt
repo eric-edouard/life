@@ -31,6 +31,8 @@ import java.util.concurrent.TimeUnit
 class MadeUpLife(
     private val says: Map<String, String> = mapOf("read_life_conversation" to MadeUpDay.thread),
     private val voice: Map<String, String> = emptyMap(),
+    /** What Life answers to a plain request, by path. */
+    private val plain: Map<String, String> = emptyMap(),
     /** The page of his thread before the newest one, given after a while. */
     private val older: String? = null,
     /** Why it takes no file; null: it takes each one. */
@@ -39,11 +41,17 @@ class MadeUpLife(
     /** The arguments of each answer he gave to a card. */
     val answers = CopyOnWriteArrayList<String>()
 
+    /** The body of each sign-in the phone sent. */
+    val signIns = CopyOnWriteArrayList<String>()
+
     private val closing = CountDownLatch(1)
     private val server = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
-                voice[request.url.encodedPath]?.let { return MockResponse.Builder().addHeader("content-type", "application/json").body(it).build() }
+                if (request.url.encodedPath == "/sign-in") signIns += request.body?.utf8().orEmpty()
+                (voice + plain)[request.url.encodedPath]?.let {
+                    return MockResponse.Builder().addHeader("content-type", "application/json").addHeader("Life-Protocol", "1-1").body(it).build()
+                }
                 if (request.headers["mcp-method"] == "events/poll") return poll(isHeld = "\"wait\"" in request.body?.utf8().orEmpty())
                 if (request.url.encodedPath.startsWith("/files")) return when {
                     request.method == "GET" -> MockResponse.Builder().addHeader("content-type", "image/jpeg").body(Buffer().write(MadeUpFiles.photo)).build()

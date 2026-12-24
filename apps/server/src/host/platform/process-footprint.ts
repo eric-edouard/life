@@ -3,8 +3,8 @@ import { dlopen, FFIType } from "bun:ffi";
 import { isMac } from "../../core/platform";
 
 // What a process really costs in memory: macOS's physical footprint, which counts the pages it compressed or swapped
-// out, where RSS counts only those resident now. One system call, no child process. Windows takes no resource sample,
-// so no reader there.
+// out, where RSS counts only those resident now. One system call, no child process. None on Windows: its sample takes each
+// process's private memory with the rest of the reading (`resource-windows.ts`).
 
 /** `rusage_info_v0`'s `ri_phys_footprint`, in 64-bit words: after the 16-byte uuid and seven counters. */
 const FOOTPRINT_AT = 9;

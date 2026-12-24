@@ -24,6 +24,8 @@ public protocol LifeAPI: Sendable {
     func readPeople(ifNot: String?) async throws -> VersionedReadResponse<PeopleList>
     /// What he can turn on and where each stands (`read_integrations`), for the onboarding.
     func readIntegrations() async throws -> VersionedReadResponse<IntegrationList>
+    /// His computer's processor, memory and disk as they are loaded now (`read_system_resource_samples`, `computer`).
+    func readComputerLoad() async throws -> VersionedReadResponse<ComputerLoad>
     /// Hey Life readiness counts and 30-day missed wake turns (`read_hey_life_readiness`), local and deterministic.
     func readHeyLifeReadiness() async throws -> HeyLifeReadiness
     /// The number of the last of a "Hey Life" ask's live lines that is still said to Life, nil when Life can't say
@@ -268,6 +270,10 @@ public struct MCPLifeAPI: LifeAPI {
     public func readIntegrations() async throws -> VersionedReadResponse<IntegrationList> {
         try await VersionedReadResponse.decoded(
             try await client.call("read_integrations", [String: String]()), parse: IntegrationList.parsed)
+    }
+    public func readComputerLoad() async throws -> VersionedReadResponse<ComputerLoad> {
+        try await VersionedReadResponse.decoded(
+            try await client.call("read_system_resource_samples", [String: String]()), parse: ComputerLoad.parsed)
     }
     public func readHeyLifeReadiness() async throws -> HeyLifeReadiness {
         try HeyLifeReadiness.parsed(try await client.call("read_hey_life_readiness", [String: String]()))

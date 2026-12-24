@@ -78,6 +78,23 @@ test("a bridged chat keeps every version: the message, its edit, its deletion wi
   expect(deleted).toEqual([{ text: "a.jpg" }]);
 });
 
+test("bridged-uncommitted-event: a later visible event never moves the copy past one not yet committed", () => {
+  const { event, hs, synapse } = stores();
+  const archive = mkdtempSync(join(tmpdir(), "archive-"));
+  const copy = () => copyBridged("line", archive, Date.now(), synapse).messages;
+  event("m.room.message", ANA, { body: "sent later", msgtype: "m.text" });
+  hs.run("update events set stream_ordering = 9");
+  hs.run("update stream_positions set stream_id = 0");
+  expect(copy()).toBe(0);
+  const late = event("m.room.message", ANA, {
+    body: "sent earlier",
+    msgtype: "m.text",
+  });
+  hs.run("update events set stream_ordering = 1 where event_id = ?", [late]);
+  hs.run("update stream_positions set stream_id = 9");
+  expect(copy()).toBe(2);
+});
+
 test("owner-sender-mapped: what he sends from the real app under double puppeting is stored as his ghost, as before", () => {
   const { event, synapse } = stores();
   const archive = mkdtempSync(join(tmpdir(), "archive-"));

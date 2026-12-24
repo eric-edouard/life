@@ -63,6 +63,27 @@ class PushTokenTest {
         assertFalse(push().isDue())
     }
 
+    /** What the privacy page says Google gets (`DataRecipient.google`). */
+    @Test fun `Google knows this phone while push is on, or until its token is deleted`() {
+        fun busy() = push(PairingStore(prefs, FlipSeal(isBusy = true), left = {}))
+        assertFalse(push().isKnownToGoogle())
+        pair("home")
+        assertTrue("on, before Google is even asked", push().isKnownToGoogle())
+        assertFalse("unread, and Google was never asked", busy().isKnownToGoogle())
+        settle()
+        assertTrue("the pairing can't be read for a moment", busy().isKnownToGoogle())
+        isAllowed = false
+        assertTrue("turned off, the token not deleted yet", push().isKnownToGoogle())
+        settle()
+        assertFalse(push().isKnownToGoogle())
+        isAllowed = true
+        settle()
+        pairing.forget(Half.Life)
+        assertTrue("unpaired, the token not deleted yet", push().isKnownToGoogle())
+        settle()
+        assertFalse(push().isKnownToGoogle())
+    }
+
     @Test fun `the token is deleted once he turns notifications off, or the pairing ends`() {
         pair("home")
         settle()

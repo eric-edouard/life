@@ -50,17 +50,32 @@ struct ComputerPage: View {
 
     var body: some View {
         PicturePage(title: SettingsArea.computer.title, subtitle: isLost ? "Not connected" : state.words) {
-            ComputerControls(
-                state: state, unlock: .of(settings.value), isOutOfReach: isLost,
-                tapUnlock: { door.open(.computerUnlock) }
-            ) {
-                door.open(.computerSleepNow { isAsleep = true })
+            // Asleep by his own tap, nothing is wrong.
+            if !isAsleep { OwnAlertCard(thing: .computer) }
+        } picture: {
+            VStack(spacing: Metrics.Spacing.xl) {
+                ComputerControls(
+                    state: state, unlock: .of(settings.value), isOutOfReach: isLost,
+                    tapUnlock: { door.open(.computerUnlock) }
+                ) {
+                    door.open(.computerSleepNow { isAsleep = true })
+                }
+                if state.power != .asleep { ComputerLoadParts(load: life.computerLoadStore[""].value) }
             }
         } choices: {
             ComputerRows()
         }
         .onChange(of: settings[""].loadedAt) { isAsleep = false }
         .task { await life.refreshSettings() }
+        .task { await followLoad() }
+    }
+
+    /// The load is a sample a minute: read as often while this page is in front.
+    private func followLoad() async {
+        while !Task.isCancelled {
+            await life.refreshComputerLoad()
+            do { try await Task.sleep(for: .seconds(60)) } catch { return }
+        }
     }
 
     /// Asleep by his own tap, it answers nothing either: that is not a lost link.
@@ -103,12 +118,14 @@ struct ComputerControls: View {
 /// Sleep, backup, updates and the page with the rest.
 struct ComputerRows: View {
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(HostUpdates.self) private var hostUpdates
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         let view = settings.value
         let sleep = ComputerSleep(view)
+        LastKnownLine()
         SettingsRowButton(
             title: "Computer sleep",
             detail: sleep.needsSetup ? "Setup not finished" : sleep.choice?.title ?? "Unknown",
@@ -122,8 +139,9 @@ struct ComputerRows: View {
             title: "Updates", detail: hostUpdates.trailingSettingsSummary,
             isFlagged: hostUpdates.needsRecoveryAttention, id: AID.settingsRow("updateChecks")
         ) { door.open(.computerUpdates) }
+        let setup = ComputerSetup(view, integrations: integrations.value)
         SettingsRowButton(
-            title: "Connection and setup", detail: ComputerSetupPage.summary(of: view?.macSteps ?? []),
+            title: SettingsArea.computer.placeTitle, detail: setup.summary, isFlagged: setup.hasStopped,
             id: AID.connectionAndSetup
         ) { door.openSettings(.connectionAndSetup) }
     }

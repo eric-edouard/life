@@ -85,6 +85,11 @@ func aStepStandsWhereTheComputerSays(step: FinishStep) throws {
     let stopped = stage(.backup, try read(.backup, "broken"))
     #expect(stopped.isRepair && stopped.title == "Fix backup" && stopped.lines.count == 2)
     #expect(stopped.window != stage(.backup, try read(.backup, "needed", isOn: nil)).window)
+    let again = FinishStage(.backup, view: try read(.backup, "broken"), isOutOfReach: false, didNotHold: true)
+    #expect(again.lead == "The last fix didn’t hold. " + stopped.lead)
+    // Its window open, what to do there comes first.
+    let open = FinishStage(.backup, view: try read(.backup, "waiting"), isOutOfReach: false, didNotHold: true)
+    #expect(open.state == .open && !open.lead.contains("hold"))
 }
 
 @Test func theWindowIsTheOneThatComputerShows() {

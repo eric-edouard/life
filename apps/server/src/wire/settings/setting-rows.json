@@ -40,7 +40,7 @@
     },
     "info": {
       "title": "Share feature usage",
-      "what": "Life tells its developer when you ask Life a question or search messages, and how phone setup, pairing, voice training and sync went. It includes the phone app build, time spent, whether audio is dated in the future and how recent the latest transcript is. Your words, results and devices stay private.",
+      "what": "Life tells its developer when you ask Life a question or search messages, and how phone setup, pairing, voice training, sync and computer updates went. It includes the phone app build, the versions before and after an update, time spent, whether audio is dated in the future and how recent the latest transcript is. Your words, results and devices stay private.",
       "effect": "PostHog sees your connection address and a random ID for this switch. Turn it off to stop future reports and forget the ID.",
       "default": "On. You can turn this off independently."
     }
@@ -614,7 +614,7 @@
       "title": "Show voice guesses",
       "what": "Displays unconfirmed speaker guesses as \"probably Name\" in your transcripts.",
       "effect": "Turn on to spot and correct Life's guesses easily, or keep off to show only confirmed speakers.",
-      "default": "Off, keeping transcripts clean until you confirm a voice."
+      "default": "Off, so only names you confirmed or Life is sure of appear."
     }
   },
   {
@@ -832,7 +832,7 @@
       "title": "History start",
       "what": "How far back Life reads past messages, emails, and notes into memory.",
       "effect": "Moving the date earlier triggers a backfill of older history. Moving it forward skips older items not yet read.",
-      "default": "3 months back, balancing useful context with speed and cost.",
+      "default": "The last 7 days, until you pick a start.",
       "note": "Reading older history uses AI quota; Life asks you to confirm before starting."
     }
   },

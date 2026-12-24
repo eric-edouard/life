@@ -148,13 +148,9 @@ extension Transaction {
     public var installFile: URL { folder.appending(path: "install") }
     public var writeBoundaryAckFile: URL { folder.appending(path: "write-boundary.ack") }
 
-    // Off until the installed rehearsals in docs/releasing.md pass. Never a runtime switch.
-    private static let recoveryProven = false
-    public var rehearsed: Bool { Self.recoveryProven }
-
     public func eligible(size: UInt64) -> Bool {
         var st = stat()
-        guard rehearsed, size > 0, size < 1 << 34, old != target,
+        guard size > 0, size < 1 << 34, old != target,
             hasShapes,
             Files.shape(Files.app) == shape,
             Files.app.resolvingSymlinksInPath().path == Files.app.path,
@@ -182,7 +178,7 @@ extension Transaction {
     }
 
     public func canRelaunch() -> Bool {
-        guard rehearsed, Files.shape(Files.app) == shape, Files.shape(backup) == shape,
+        guard Files.shape(Files.app) == shape, Files.shape(backup) == shape,
             let watcher = Files.read(Int32.self, folder.appending(path: "watcher")), watcher > 1, kill(watcher, 0) == 0
         else { return false }
         do {

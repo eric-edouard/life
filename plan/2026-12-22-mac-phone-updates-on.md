@@ -52,11 +52,14 @@ Issue: [#4669](https://github.com/eric-edouard/life/issues/4669), Mac section. W
 
 ## Milestones
 - [x] Recovery · all but the last decision, switch off, independent review, landed in #4720
-- [ ] Rehearsal · the four modes pass on a GitHub Mac
-- [ ] Signed · `update` and `before` pass on a signed build
-- [ ] Switch · evidence, independent review, delete `recoveryProven`, docs, `SECURITY.md`, #4669
+- [x] Rehearsal · the four modes pass on a GitHub Mac (run 51312304318)
+- [x] Signed · `update` and `before` pass on a signed build (run 51477981523, production 171f448f75)
+- [x] Switch · landed in #5282 (5039b0ea12)
 
 ## Risks
 - GitHub Mac runners: runs 51141289724 and 51154709464 ran no step (`The job was not acquired by Runner`). A run can wait an hour or fail the same way; the build and the modes are separate jobs, so a retry repeats only what is missing.
 - Sleep counts against the watcher's limits. A Mac asleep mid-check may roll back or park a good update. Both are safe and clear by themselves, so this stays.
 - The first release that can be updated from the phone is the one after the switch ships: the installed version is the one that arms.
+
+## Left to prove, 24 Dec 2026
+A tap on a real iPhone, and permissions and Keychain items on a Mac in use. The first release carrying #5282 is installed at the Mac by hand; the release after it can be approved from the phone.

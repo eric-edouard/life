@@ -146,7 +146,7 @@ and `histories/` never remove a file.
 - Copies outside `memory/` are hidden at read: his instructions (`instructionsFor`) and the Life thread's entries
   (bound to the preview digest; `readLifeConversation`, blanked by `agent-service/main-session/thread-deletions.ts`; an answer never writes back onto one), and an agent's quiet line quoting them (`quiet:<assignment>@<rev>`: that line only, found with the agent service off too;
   hidden by `quietLineOf` and the thread, deleted by the agent service's tick).
-- A reminder goes with the ask that set it, or when it holds the words he deletes (`rem_…`, shown in the preview): hidden at read (`reminder-reads.ts`), then stopped and blanked with its ring by the agent service's tick (`blankDeletedReminders`), so it never rings again.
+- A reminder goes with the ask that set it, or when it holds the words he deletes (`rem_…`, shown in the preview): hidden at read (`reminder-reads.ts`), then stopped and blanked with its ring by the agent service's tick (`blankDeletedReminders`), so it never rings again, and what it waits for is closed with it.
 - For cuts, word-only matches remain visible unless selected by ID. Only matching quiet lines and matter events are selectable this way.
 - Text a model wrote from his words and kept (a situation, a persona, a history, a communication style, a day's record)
   has a key in `shownKeyOf`; the door records it and its one reader hides it until it is made again (`isHiddenUntilRedone`).
@@ -241,6 +241,8 @@ named: its send goes only while that answer stands and the stored draft still ha
 - His answer is the only thing written, with the check as shown (`fact-checks.jsonl`).
 
 ## Reading
+
+- A name Life gave a voice (glossary, "named by Life") is looked up where someone reads (`memory/search/named-by-life.ts`, doors in `scripts/gates/imports.test.ts`), never written into `memory/` or shown to a model whose prose is stored, so his answer and a newer guess take it back everywhere. Known limits: it arrives with the next index pass; pages, matters and to-dos don't get it.
 
 - `passages.ts`, `changed-periods.ts` and memory `read-*.ts` modules never write, take no value from a writer module (a named writer's above, or one taking a value from it), and hand back no write (`memory-read-purity.test.ts`). `passage-writer.ts` publishes passages; `period-writer.ts` prepares or refreshes the directory before `readChangedPeriods` or `readChatDirectory`, which return data only: the consumer advances its cursor with its prepared directory's `commit(periods.top, state)`, after its output is stored. A night step that writes beside a read lives in its own `*-writer.ts` (`closeness-writer.ts`, `mentions-writer.ts`, `exchange-counts-writer.ts`, `conversation-summaries-writer.ts`, `contact-people-writer.ts`, `recorded-days-writer.ts`), and `message-files.ts` (the describer) beside `read-files.ts`. `state:` rows above name rebuildable stores in the state folder, never the append-only memory repo.
 

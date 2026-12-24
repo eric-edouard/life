@@ -11,6 +11,8 @@ struct PendantPicture: View {
     var isSquare = false
     /// Its light spreads around it, for a page that sets how bright it is.
     var glows = true
+    /// What its light shows, in the light's own colour; nil: the recording light at `light`.
+    var led: Color?
 
     private static let box = CGSize(width: 120, height: 238)
 
@@ -46,11 +48,15 @@ struct PendantPicture: View {
                     Path(ellipseIn: CGRect(x: 60 - radius, y: 176 - radius, width: radius * 2, height: radius * 2)),
                     with: .color(color))
             }
-            if glows { disc(20 + 40 * light, Palette.fg.opacity(light * 0.13)) }
+            if let led {
+                disc(58, led.opacity(0.2))
+            } else if glows {
+                disc(20 + 40 * light, Palette.fg.opacity(light * 0.13))
+            }
             guard isSquare else {
                 disc(36, Palette.frame)
                 disc(31, Palette.line)
-                disc(7, Palette.fg.opacity(light))
+                if let led { disc(8, led) } else { disc(7, Palette.fg.opacity(light)) }
                 return
             }
             func plate(_ rect: CGRect, _ radius: Double, _ color: Color) {
@@ -58,7 +64,7 @@ struct PendantPicture: View {
             }
             plate(CGRect(x: 28, y: 142, width: 64, height: 68), 17, Palette.frame)
             plate(CGRect(x: 33, y: 147, width: 54, height: 58), 13, Palette.line)
-            plate(CGRect(x: 48, y: 192, width: 24, height: 5), 2.5, Palette.fg.opacity(light))
+            plate(CGRect(x: 48, y: 192, width: 24, height: 5), 2.5, led ?? Palette.fg.opacity(light))
         }
         .aspectRatio(box, contentMode: .fit)
         // Hanging, its cord comes out of nothing rather than out of a cut.

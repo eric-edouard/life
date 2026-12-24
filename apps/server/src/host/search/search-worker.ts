@@ -22,7 +22,7 @@ export const searchFor = async ({
 }) => {
   const found = await search(
     words,
-    range,
+    { ...range, withLifeNames: true },
     situationReadingsNow().extraLiveOf,
     onPhases
   );

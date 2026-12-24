@@ -3,16 +3,20 @@ import Foundation
 import LifeUI
 import ServerAPI
 
-/// One sample of his voice from this phone's microphone, on Voice recognition's own page: heard, played back, then kept
-/// by his computer only on his "That's me". The clip stays in memory and goes when he leaves.
+/// One sample of his voice from this phone's microphone (`RecordVoiceSheet`): heard, played back, then kept by his
+/// computer only on his "Only my voice, save it". The clip stays in memory and goes when he leaves.
 @Observable final class VoiceSampleRecorder {
     enum Phase: Equatable {
         case idle, opening, listening(since: Date), closing, review(Data), saving(Data), refused
+        /// His computer couldn't use it, and kept nothing.
+        case unclear
+        /// His computer learned from it: what it says of his voice now.
+        case kept(OwnerVoiceStatus)
 
         /// The stage's name in usage reports, the ones Your voice uses; nil has none.
         var reportName: String? {
             switch self {
-            case .idle: nil
+            case .idle, .unclear, .kept: nil
             case .opening: "starting"
             case .listening: "recording"
             case .closing: "stopping"
@@ -43,7 +47,7 @@ import ServerAPI
     var isRecording: Bool {
         switch phase {
         case .opening, .listening, .closing: true
-        case .idle, .review, .saving, .refused: false
+        case .idle, .review, .saving, .refused, .unclear, .kept: false
         }
     }
 
@@ -102,7 +106,7 @@ import ServerAPI
         }
     }
 
-    /// "That's me": `keep` sends it, and what his computer says decides where it goes from here.
+    /// `keep` sends it, and what his computer says decides where it goes from here.
     func save(_ sample: Data, keep: @escaping (Data) async throws -> OwnerVoiceStatus) {
         go(.saving(sample))
         work = Task {
@@ -115,9 +119,9 @@ import ServerAPI
             }
             guard !Task.isCancelled else { return }
             switch status.state {
-            case .ready: go(.idle)
+            case .ready: go(.kept(status))
             case .busy, .unavailable: go(.review(sample), note: status.unknownLine)
-            case .needed, .retry: go(.idle, note: "Life needs more of you talking, on your own. Try once more.")
+            case .needed, .retry: go(.unclear)
             case .unknown: go(.idle, note: status.unknownLine)
             }
         }

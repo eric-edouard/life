@@ -40,32 +40,35 @@ struct UpdatesSheet: View {
     }
 
     private var computer: UpdateFacts.Device {
-        let version = updates.lastVersion.map { "Version \($0)" } ?? "Version unknown"
+        let version = updates.lastVersion
+        let state = { (words: String?, isFlagged: Bool, key: String?) in
+            UpdateFacts.Device(version: version, state: words, isFlagged: isFlagged, key: key)
+        }
         if updates.isInProgress {
-            return .init(detail: updates.trailingSettingsSummary, key: "Follow")
+            return .init(version: version, state: updates.trailingSettingsSummary, isBusy: true, key: "Follow")
         }
-        if updates.needsRecoveryAttention {
-            return .init(detail: updates.trailingSettingsSummary, isFlagged: true, key: "Review")
-        }
+        if updates.needsRecoveryAttention { return state(updates.trailingSettingsSummary, true, "Review") }
         if updates.hasComputerUpdateAvailable || updates.phone?.advice == .updateComputer {
-            let ready = updates.status?.target.map { "\($0) is ready" } ?? "Update available"
-            return .init(detail: "\(version). \(ready)", key: "See update")
+            return state(
+                updates.status?.target.map { "\($0) is ready" } ?? "Update available", false, "See update")
         }
-        return .init(detail: updates.isConfirmedUpToDate ? "\(version), up to date" : version)
+        return state(settled(version), false, nil)
     }
 
     private var phone: UpdateFacts.Device {
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
-        let version = build.map { "Build \($0)" } ?? "Version unknown"
-        guard updates.needsPhoneUpdate else {
-            return .init(detail: updates.isConfirmedUpToDate ? "\(version), up to date" : version)
-        }
+        guard updates.needsPhoneUpdate else { return .init(version: build, state: settled(build)) }
         let ready = updates.phone?.pilotBuild.map { "\($0) is ready" } ?? "Update available"
         // Updating the phone first would leave it unable to talk to the computer.
         if updates.coordination == .computerFirst || updates.isInProgress {
-            return .init(detail: "\(version). \(ready), after your \(updates.deviceLabel)")
+            return .init(version: build, state: "\(ready), after your \(updates.deviceLabel)")
         }
-        return .init(detail: "\(version). \(ready)", key: channel == .testFlight ? "Open TestFlight" : "See how")
+        return .init(version: build, state: ready, key: channel == .testFlight ? "Open TestFlight" : "See how")
+    }
+
+    /// Nothing to install here. Unless Life has just confirmed it, the version stands alone.
+    private func settled(_ version: String?) -> String? {
+        updates.isConfirmedUpToDate ? "Up to date" : version == nil ? "Version unknown" : nil
     }
 
     private func follow() {
@@ -83,10 +86,15 @@ struct UpdatesSheet: View {
     }
 }
 
+/// The computer and the phone side by side, each over the version it runs.
 private struct UpdateFacts: View {
     struct Device {
-        let detail: String
+        /// Nil: not known.
+        let version: String?
+        /// Nil: nothing sure to say beside the version.
+        let state: String?
         var isFlagged = false
+        var isBusy = false
         /// What its key says it does; nil when there is nothing to do.
         var key: String?
     }
@@ -95,42 +103,94 @@ private struct UpdateFacts: View {
     let phone: Device
     let follow: () -> Void
     let updatePhone: () -> Void
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        SettingsFactRow(title: "Computer", detail: computer.detail, isFlagged: computer.isFlagged) {
-            if let key = computer.key { GlassKey(title: key, action: follow) }
+        let layout =
+            size.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Metrics.Spacing.xl))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: Metrics.Spacing.row))
+        layout {
+            UpdateDevice(name: "Computer", device: computer, act: follow) {
+                LaptopPicture().frame(width: Metrics.Settings.updateLaptop)
+            }
+            UpdateDevice(name: "Phone", device: phone, act: updatePhone) {
+                HandsetPicture().frame(height: Metrics.Settings.updateHandset)
+            }
         }
-        SettingsFactRow(title: "Phone", detail: phone.detail) {
-            if let key = phone.key { GlassKey(title: key, action: updatePhone) }
+        .padding(.vertical, Metrics.Spacing.m)
+    }
+}
+
+private struct UpdateDevice<Picture: View>: View {
+    let name: String
+    let device: UpdateFacts.Device
+    let act: () -> Void
+    @ViewBuilder let picture: Picture
+
+    var body: some View {
+        VStack(spacing: Metrics.Spacing.s) {
+            picture.frame(height: Metrics.Settings.updatePicture, alignment: .bottom)
+                .opacity(device.isBusy ? Metrics.Opacity.dim : 1)
+                .overlay { if device.isBusy { Spinner() } }
+                .accessibilityHidden(true)
+            VStack(spacing: Metrics.Spacing.xs) {
+                Text(device.version ?? "Unknown").font(.settingsFigure).foregroundStyle(Palette.fg)
+                    .accessibleLineLimit().minimumScaleFactor(0.5)
+                if let state = device.state {
+                    Text(state).font(.line).foregroundStyle(device.isFlagged ? Palette.flag : Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(name)
+            .accessibilityValue(
+                [device.version.map { "Version \($0)" }, device.state].compactMap(\.self).joined(separator: ". "))
+            if let key = device.key {
+                GlassKey(title: key, action: act).accessibilityLabel("\(key), \(name)")
+            }
         }
+        .frame(maxWidth: .infinity)
+        .motion(Motion.standard, value: device.isBusy)
     }
 }
 
 #if DEBUG
-    #Preview("Updates: calm, both ready, under way, failed, unknown") {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                UpdateFacts(
-                    computer: .init(detail: "Version 4.18, up to date"),
-                    phone: .init(detail: "Build 20260101.0900, up to date"), follow: { /* made up */  },
-                    updatePhone: { /* made up */  })
-                UpdateFacts(
-                    computer: .init(detail: "Version 4.17. 4.18 is ready", key: "See update"),
-                    phone: .init(detail: "Build 20260101.0900. 20260102.0900 is ready, after your PC"),
-                    follow: { /* made up */  },
-                    updatePhone: { /* made up */  })
-                UpdateFacts(
-                    computer: .init(detail: "Updating…", key: "Follow"),
-                    phone: .init(detail: "Build 20260101.0900. Update available", key: "Open TestFlight"),
-                    follow: { /* made up */  },
-                    updatePhone: { /* made up */  })
-                UpdateFacts(
-                    computer: .init(detail: "Needs attention", isFlagged: true, key: "Review"),
-                    phone: .init(detail: "Version unknown"), follow: { /* made up */  },
-                    updatePhone: { /* made up */  })
+    private struct UpdatesPreview: View {
+        private static let states: [(computer: UpdateFacts.Device, phone: UpdateFacts.Device)] = [
+            (.init(version: "4.18", state: "Up to date"), .init(version: "20260101.0900", state: "Up to date")),
+            (
+                .init(version: "4.17", state: "4.18 is ready", key: "See update"),
+                .init(version: "20260101.0900", state: "20260102.0900 is ready, after your PC")
+            ),
+            (
+                .init(version: "4.17", state: "Updating…", isBusy: true, key: "Follow"),
+                .init(version: "20260101.0900", state: "Update available", key: "Open TestFlight")
+            ),
+            (
+                .init(version: "4.17", state: "Needs attention", isFlagged: true, key: "Review"),
+                .init(version: "20260101.0900", state: nil)
+            ),
+            (.init(version: nil, state: "Version unknown"), .init(version: nil, state: "Version unknown")),
+        ]
+
+        var body: some View {
+            ScrollView {
+                VStack(spacing: Metrics.Spacing.xl) {
+                    ForEach(Self.states.indices, id: \.self) { index in
+                        UpdateFacts(
+                            computer: Self.states[index].computer, phone: Self.states[index].phone,
+                            follow: { /* made up */  }, updatePhone: { /* made up */  })
+                    }
+                }
+                .padding(.horizontal, Metrics.gutter)
             }
-            .padding(.horizontal, Metrics.gutter)
+            .background(Palette.sheet)
         }
-        .background(Palette.sheet)
     }
+
+    #Preview("Updates: calm, both ready, under way, failed, unknown") { UpdatesPreview() }
+    #Preview("Updates, dark") { UpdatesPreview().preferredColorScheme(.dark) }
+    #Preview("Updates, large text") { UpdatesPreview().dynamicTypeSize(.accessibility2) }
 #endif

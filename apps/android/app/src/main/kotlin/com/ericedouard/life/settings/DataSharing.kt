@@ -17,6 +17,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -69,13 +73,14 @@ internal fun mapColumns(count: Int): List<Int> {
 @Composable
 internal fun DataSharing(app: App, view: SettingsView) {
     val model = app.store.settingsModel
+    val isPushed = rememberPushed(app)
     WhileInFront {
         model.refreshIntegrations()
         app.store.agents.refresh()
     }
     val sources = DataSource.all(view, model.integrations, model::shown)
     val on = sources?.filter { it.isOn }.orEmpty()
-    val shared = DataRecipient.all(view, app.store.agents.view, model::shown)
+    val shared = DataRecipient.all(view, app.store.agents.view, isPushed, model::shown)
     SettingsHeading("Data sharing")
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         // With nothing on: some it could read, grey and without a line.
@@ -212,12 +217,13 @@ data class SharedWithPage(val id: String) : SettingsPlace {
     @Composable override fun Content(app: App) {
         val model = app.store.settingsModel
         WhileInFront { app.store.agents.refresh() }
-        val recipient = model.view?.let { DataRecipient.all(it, app.store.agents.view, model::shown) }?.recipients?.firstOrNull { it.id == id }
+        val isPushed = rememberPushed(app)
+        val recipient = model.view?.let { DataRecipient.all(it, app.store.agents.view, isPushed, model::shown) }?.recipients?.firstOrNull { it.id == id }
         SettingsFrame(app, recipient?.let { "Shared with ${it.name}" } ?: "Data sharing", ask = SettingsAsk.of(SettingsArea.Privacy)) { view ->
             when (recipient?.kind) {
                 DataRecipient.Kind.Ai -> SharedWithAi(app, view, recipient)
                 DataRecipient.Kind.Microsoft -> SharedWithMicrosoft(app, view)
-                DataRecipient.Kind.Google -> SharedWithGoogle()
+                DataRecipient.Kind.Google -> SharedWithGoogle(isPushed)
                 DataRecipient.Kind.Developer, null -> Said("Nothing is shared with it now.", isLarge = true)
             }
         }
@@ -236,6 +242,7 @@ internal fun Received(items: List<String>, notShared: String?) {
 private fun SharedWithAi(app: App, view: SettingsView, recipient: DataRecipient) {
     val memory = listOf(
         "New notes, mails and messages, with images and files in them", "Conversations near your pendant", "What you say after “Hey Life”",
+        "Where you were each day",
     )
     val agents = listOf("Your questions and tasks", "What Life finds in your memory for them")
     val history = listOf("Your older messages, mails and notes, and the chats you import")
@@ -276,10 +283,22 @@ private fun SharedWithMicrosoft(app: App, view: SettingsView) {
     DataRecipient.speechKeys.mapNotNull(view::setting).forEach { SettingLine(app, view, it) }
 }
 
+/** Read again as he comes back: he may have turned notifications off in Android's settings. */
 @Composable
-private fun SharedWithGoogle() {
-    Received(listOf("How its code scanner is used, when you scan a pairing code"), "The pairing code. The scanner reads it on this phone")
-    Said("To send nothing, open or paste the pairing link instead of scanning it.")
+private fun rememberPushed(app: App): Boolean {
+    var isPushed by remember { mutableStateOf(app.store.pushToken.isKnownToGoogle()) }
+    WhileInFront { isPushed = app.store.pushToken.isKnownToGoogle() }
+    return isPushed
+}
+
+@Composable
+private fun SharedWithGoogle(isPushed: Boolean) {
+    val (gets, never) = DataRecipient.google(isPushed)
+    Received(gets, never)
+    Said(
+        if (isPushed) "To send nothing, turn off Life’s notifications in Android’s settings, open or paste the pairing link instead of scanning it, and leave location off for Life."
+        else "To send nothing, open or paste the pairing link instead of scanning it, and leave location off for Life.",
+    )
 }
 
 /** What reaches services that only carry, fetch or publish something, said once. In the order he meets them; each is SECURITY.md's. */
@@ -290,12 +309,14 @@ data object OtherServicesPage : SettingsPlace {
         "Updates" to "GitHub sees that your computer looks for a new version, and your phone when you download one.",
         "Downloads" to "Hugging Face sees your computer’s internet address when it fetches a speech or search model.",
         "Messaging apps and mail" to "They get what you send, and read receipts and typing where you turned them on.",
-        "Google Calendar and Tasks" to "They get the appointments Life adds, your past days with the apps you used, and your to-dos, where you chose Google for them.",
+        "Google Calendar and Tasks" to "They get the appointments Life adds, your past days with where you were and the apps you used, and your to-dos, where you chose Google for them.",
+        "Notifications on this phone" to "Life’s relay and Google carry them: a kind, a level and ids, never words.",
         "Notifications on an iPhone" to "If you also use Life on an iPhone, Life’s relay and Apple carry its notifications. While Life works on something you asked there, " +
             "they can read your words, its steps, the first line of its answer and your agents’ tasks. Other notifications carry no words.",
         "Emails to you" to "Resend delivers Life’s nightly report and alerts, if you set an address for them.",
         "Pages you publish" to "Anyone with the link can open the page, until you ask Life to take it down.",
         "Websites you sign in to" to "They get the login you agreed to use there.",
+        "1Password" to "If you connect it, your computer asks 1Password for the logins in the vault you chose.",
         "Backup" to "Your cloud folder holds an encrypted copy, if you set up backup. If you set it up from an iPhone, iCloud Keychain keeps its key, encrypted so Apple can’t read it.",
     )
 

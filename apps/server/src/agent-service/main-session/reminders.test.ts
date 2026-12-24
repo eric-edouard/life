@@ -41,7 +41,11 @@ import { tick } from "../agent-service-cycle";
 import { register } from "../assignments/assignment-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
-import { readUnsentThreadPushes } from "../store/thread-push-queue";
+import { ringReminder } from "../store/reminder-writes";
+import {
+  readOwedRemovals,
+  readUnsentThreadPushes,
+} from "../store/thread-push-queue";
 import { blankThreadEntries } from "../store/thread-writes";
 import {
   advance,
@@ -362,7 +366,7 @@ test("in his words: another time, not on weekends, stop, and back", () => {
     },
   });
   expect(ten.nextTimes[0]).toBe("2026-11-19T10:00+01:00[Europe/Paris]");
-  expect(ten.before?.schedule.at).toBe("2026-11-18T09:00");
+  expect(ten.before?.schedule).toMatchObject({ at: "2026-11-18T09:00" });
   // The nine o'clock ring is left behind: its buttons on an old notification do nothing.
   expect(answer(db, id, "done", { revision: 1 })).toContain("changed since");
   change(db, { action: "stop", reminder: id, said: "stop" });
@@ -634,7 +638,7 @@ test.each([1, 30])(
       reminder: id,
       said: "both arms",
     });
-    expect(told.next).toContain(
+    expect("next" in told ? told.next : undefined).toContain(
       Temporal.Instant.from(until)
         .toZonedDateTimeISO(zone)
         .toPlainTime()
@@ -758,8 +762,103 @@ test("one whose ring he deleted ends once it stops mattering", () => {
   });
   expect(ringsIn(agentService, id, 5)).toBe(1);
   blankThreadEntries(db, [rings(db)[0]?.id ?? 0], [], clock().toISOString());
+  // Its notification goes by the reminder's own id, the one it rang under.
+  expect(readOwedRemovals(db).map((r) => r.pushId)).toContain(
+    reminderPushIdOf(id)
+  );
   ringsIn(agentService, id, 12);
   expect(reminderById(db, id)?.state).toBe("done");
+});
+
+/** Regression case `deleted-ring-took-the-next-one`: its rings share one push id, so a late removal took a newer ring. */
+test.each(["Apple refused the removal", "it rang in the same tick"])(
+  "a ring he deleted never takes the one that rang since: %s",
+  async (why) => {
+    const { agentService } = setup();
+    const { db } = agentService;
+    const { id } = change(db, {
+      action: "set",
+      said: "remind me to take the bread out in 5 minutes, again every 10",
+      ringAgainMinutes: 10,
+      title: "Take the bread out",
+      when: { inMinutes: 5 },
+    });
+    type Push = Parameters<typeof push.notifyPhone>[0];
+    const ring: Push = {
+      kind: "thread.answered",
+      pushId: reminderPushIdOf(id),
+    };
+    const removal: Push = {
+      kind: "requestsForOwner.removed",
+      removed: [reminderPushIdOf(id)],
+    };
+    const sent = async () => {
+      startThreadPushRetries(db);
+      await flush();
+      return pushes.mock.calls.splice(0).map(([p]) => p);
+    };
+    const deleteRing = () =>
+      blankThreadEntries(
+        db,
+        rings(db).map((r) => r.id),
+        [],
+        clock().toISOString()
+      );
+    advance(5 * MIN);
+    ringDueReminders(agentService);
+    await flush();
+    expect(await sent()).toEqual([ring]);
+
+    const isRefused = why === "Apple refused the removal";
+    if (isRefused) {
+      deleteRing();
+      pushes.mockResolvedValue(false);
+    }
+    expect(await sent()).toEqual(isRefused ? [removal] : []);
+    pushes.mockResolvedValue(true);
+    advance(10 * MIN);
+    if (!isRefused) {
+      deleteRing();
+    }
+    ringDueReminders(agentService);
+    await flush();
+    expect(rings(db)).toHaveLength(1);
+    expect(await sent()).toEqual([ring]);
+    advance(MIN);
+    expect(await sent()).toEqual([]);
+
+    // Deleted too, the new one goes.
+    deleteRing();
+    expect(await sent()).toEqual([removal]);
+  }
+);
+
+/** Same case: a quiet ring shows nothing, so it takes no deleted one's place. */
+test("a ring he deleted is still removed after a quiet one", () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  const { id } = change(db, VITAMINS);
+  at("2026-11-19T08:00:00Z");
+  ringDueReminders(agentService);
+  blankThreadEntries(
+    db,
+    rings(db).map((r) => r.id),
+    [],
+    clock().toISOString()
+  );
+  const reminder = reminderById(db, id);
+  if (!reminder) {
+    throw new Error("no reminder");
+  }
+  ringReminder(db, reminder, {
+    answer: "Already taken.",
+    isQuiet: true,
+    next: {},
+    now: clock(),
+  });
+  expect(readOwedRemovals(db).map((r) => r.pushId)).toContain(
+    reminderPushIdOf(id)
+  );
 });
 
 /** Regression case `reminder-retimed-keeps-his-done`: moving one he had done made it wait for him again. */
@@ -848,7 +947,7 @@ const stands = (db: Db, id: string) => {
   return {
     again: r?.again_at,
     answered: r?.answered,
-    at: r?.schedule.at,
+    at: r && "at" in r.schedule ? r.schedule.at : undefined,
     due: r?.due_at,
     state: r?.state,
     title: r?.title,
@@ -1015,7 +1114,9 @@ test("a time change undone after its old time never rings that one; with nothing
   expect(answer(db, once.id, "undo")).toContain("passed");
   ringDueReminders(agentService);
   expect(rings(db)).toEqual([]);
-  expect(reminderById(db, once.id)?.schedule.at).toBe("2026-11-19T18:00");
+  expect(reminderById(db, once.id)?.schedule).toMatchObject({
+    at: "2026-11-19T18:00",
+  });
   at("2026-11-20T08:00:00Z");
   ringDueReminders(agentService);
   expect(reminderById(db, id)?.ring).toBe(1);
@@ -1504,7 +1605,12 @@ test("once an answer, a change or a deletion stands, the silent push has every i
     { ...request, confirm: "confirm" in preview ? preview.confirm : "" },
     deletionThreadReads
   );
-  expect(await toldBy(() => ringDueReminders({ db }))).toEqual([removal]);
+  expect(
+    await toldBy(() => {
+      ringDueReminders({ db });
+      startThreadPushRetries(db);
+    })
+  ).toEqual([removal]);
   db.close();
 });
 
@@ -1712,7 +1818,7 @@ test("an alarm reaches the plan and reads as set only once a phone holds it", ()
     pushToken: "made-up",
   });
   const r = reminderById(db, made.id);
-  expect(r && reminderLineOf(r)).toMatchObject({
+  expect(r && reminderLineOf(db, r)).toMatchObject({
     alarm: "set as an alarm on his iPhone",
   });
   expect(r && phonesHolding(r, ring?.at ?? "", true)).toHaveLength(1);
@@ -1772,7 +1878,7 @@ test("an alarm is said set only for the next ring a phone holds", () => {
   });
   const line = () => {
     const r = reminderById(db, made.id);
-    return r && reminderLineOf(r);
+    return r && reminderLineOf(db, r);
   };
   expect(line()).toMatchObject({ alarm: "set as an alarm on his iPhone" });
   // It rang, and he puts it off: the alarm the phone held is for a moment that has passed.

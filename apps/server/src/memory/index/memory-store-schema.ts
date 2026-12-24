@@ -1,4 +1,4 @@
-export const MEMORY_STORE_VERSION = 6;
+export const MEMORY_STORE_VERSION = 7;
 
 const FTS = "tokenize = 'unicode61 remove_diacritics 2'";
 
@@ -30,6 +30,16 @@ create table episode_people_raw (
   primary key (episode, person)
 );
 create index idx_episode_people_raw_person on episode_people_raw (person, day);
+
+create table life_named_turns (
+  ref text primary key,
+  at text not null,
+  unit text not null,
+  person text not null,
+  by_life integer not null
+);
+create index idx_life_named_person on life_named_turns (person);
+create index idx_life_named_unit on life_named_turns (unit);
 
 create table observation_lines (
   seq integer primary key autoincrement,
@@ -130,6 +140,7 @@ create table observations (
   id text primary key, unit text, date text, at text, type text, area text, importance integer, confidence real,
   speaker text, channel text, ref text, text text, quote text, valid_from text, valid_to text, "when" text,
   superseded_by text);
+create index idx_observations_ref on observations (ref);
 create virtual table search using fts5(id unindexed, text, quote, ${FTS});
 create table observation_subjects (observation text, subject text, primary key (observation, subject));
 create index observation_subjects_subject on observation_subjects (subject);

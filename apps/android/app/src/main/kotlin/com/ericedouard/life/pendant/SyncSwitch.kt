@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.ericedouard.life.Store
+import com.ericedouard.life.location.mayLocate
 import com.ericedouard.life.settings.PhoneSettings.Companion.ANDROID_SYNC_ON
 import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingsModel
@@ -30,6 +31,7 @@ class SyncSwitch(
     private val isGranted: () -> Boolean,
     /** Ends in `answered`. */
     private val askPermissions: () -> Unit,
+    private val forgotPendant: () -> Unit = {},
 ) {
     /** Nearby devices, for the Pendant page and setup alike. Read again as he comes back: he may have changed it in
      * Android's Settings. */
@@ -100,9 +102,11 @@ class SyncSwitch(
     /** The pendant he picked: the only one ever copied from. */
     fun pair(kind: PendantKind, address: String) {
         pendant.isOnToLook = false
+        val isAnother = pendant.recorder != address || pendant.kind != kind
         // The service connects as soon as the address is there: as what it is.
         pendant.kind = kind
         pendant.recorder = address
+        if (isAnother) forgotPendant()
         // Found, so Nearby devices is allowed: nothing to ask.
         if (pendant.isSyncOn) start() else hold(true)
     }
@@ -144,7 +148,8 @@ class SyncSwitch(
                 stop = {
                     activity.stopService(Intent(activity, SyncService::class.java))
                     UploadWorker.stop(activity)
-                    store.pendantAlerts.forget()
+                    store.fixes.clear()
+                    store.pendantAlerts.syncOff()
                     store.reach.forget()
                 },
                 isGranted = { nearbyDevices.all { activity.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } },
@@ -154,6 +159,7 @@ class SyncSwitch(
                     store.refusals.asking(ASKED, wasExplained)
                     permissions.launch(nearbyDevices)
                 },
+                forgotPendant = { store.pendantAlerts.forget() },
             )
             permissions = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
                 val isGranted = nearbyDevices.all { name -> it[name] == true }
@@ -176,6 +182,7 @@ class SyncSwitch(
             SyncService.start(activity)
             UploadWorker.start(activity, now = true)
             store.scope.launch(Dispatchers.IO) {
+                if (!activity.mayLocate()) store.fixes.clear()
                 store.pendant.change { it.copy(queued = store.outbox.count, phoneFree = activity.filesDir.usableSpace) }
                 if (!SyncService.mayRun(activity)) {
                     store.pendantAlerts.phoneLetGo()

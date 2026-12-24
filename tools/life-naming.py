@@ -714,6 +714,7 @@ def main():
         "read_signed_in_site",
         "read_web_pages",
         "change_reminder",
+        "settle_reminder",
         "read_work_result",
         "reconnect_messaging_network",
         "report_work_result",

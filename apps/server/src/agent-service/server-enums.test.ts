@@ -64,6 +64,7 @@ import { BLOCKS } from "../wire/answer-blocks";
 import { ANSWER_ICONS } from "../wire/answer-icon";
 import type { ChatMessage } from "../wire/chat-message";
 import { ChatFile, ChatMessageKind, StickerFormat } from "../wire/chat-message";
+import type { LoadLevel } from "../wire/computer-load-wire";
 import type { MainSessionAnswer } from "../wire/main-session-wire";
 import {
   FAILURE_ACTIONS,
@@ -248,7 +249,8 @@ const ENUMS: Record<string, readonly string[]> = {
     todo: true,
   }),
   ProjectStatus: Project.shape.status.options,
-  "RegisteredAgent.Role": AgentRole.options,
+  // The reminders' own agent stays on the Mac (`agentsNow`).
+  "RegisteredAgent.Role": AgentRole.exclude(["reminders"]).options,
   "RegisteredAgent.RuntimeSwitch.Phase": valuesOf<AgentSwitchPhase>({
     done: true,
     failed: true,
@@ -341,6 +343,11 @@ const ENUMS: Record<string, readonly string[]> = {
   "WakeLine.Broken": valuesOf<
     NonNullable<Extract<WakeLine, { broken?: unknown }>["broken"]>
   >({ unknown_person: true }),
+  "ComputerLoad.Level": valuesOf<LoadLevel>({
+    fine: true,
+    orange: true,
+    red: true,
+  }),
   "YesterdayNotifications.Notification.AtLevel.Result": valuesOf<
     AtLevel["result"]
   >({ earlier: true, held: true, pushed: true, silent: true }),

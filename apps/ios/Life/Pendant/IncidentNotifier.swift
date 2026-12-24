@@ -94,9 +94,7 @@ final class IncidentNotifier: NSObject {
 
     var actOnThread: ((ThreadNotification.Action, NotificationRoute) async -> Bool)?
 
-    private static let threadReply = UNTextInputNotificationAction(
-        identifier: ThreadNotification.reply, title: "Reply", options: [.authenticationRequired, .foreground],
-        textInputButtonTitle: "Send", textInputPlaceholder: "Reply to Life")
+    private static let threadReply = ThreadNotification.replyAction(titled: "Reply")
     private static let threadStop = UNNotificationAction(
         identifier: ThreadNotification.stop, title: "Stop", options: [.authenticationRequired])
     /// A reminder's Done and Later answer in the background, on the Watch too.
@@ -110,7 +108,8 @@ final class IncidentNotifier: NSObject {
             threadReply,
         ], intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
     private static let endedThreadCategory = UNNotificationCategory(
-        identifier: ThreadNotification.endedCategory, actions: [threadReply], intentIdentifiers: [],
+        identifier: ThreadNotification.endedCategory,
+        actions: ThreadNotification.endedActions(openTitle: GlanceCopy.openLife), intentIdentifiers: [],
         options: [.hiddenPreviewsShowTitle])
     private static let threadCategory = UNNotificationCategory(
         identifier: ThreadNotification.category, actions: [threadReply, threadStop], intentIdentifiers: [],
@@ -135,7 +134,8 @@ final class IncidentNotifier: NSObject {
         center.delegate = self
         center.setNotificationCategories([
             Self.cardCategory, Self.sendCategory, Self.whoCategory, Self.signInCategory, Self.fixCategory,
-            Self.calendarCategory, Self.threadCategory, Self.endedThreadCategory, Self.reminderCategory,
+            Self.calendarCategory, Self.threadCategory, Self.endedThreadCategory,
+            Self.reminderCategory,
         ])
     }
 
@@ -338,12 +338,13 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         let request = response.notification.request
         let userInfo = request.content.userInfo
         switch response.actionIdentifier {
-        case UNNotificationDefaultActionIdentifier, DraftReadyNotification.edit, OwnerRequestNotification.fix:
+        case UNNotificationDefaultActionIdentifier, DraftReadyNotification.edit, OwnerRequestNotification.fix,
+            ThreadNotification.open:
             NotificationRoute(userInfo: userInfo, title: request.content.title).map { open?($0) }
         case UNNotificationDismissActionIdentifier: break
         case CalendarNotification.remove, CalendarNotification.openInCalendar:
             await calendar(response, userInfo: userInfo)
-        case ThreadNotification.reply, ThreadNotification.stop, ThreadNotification.done, ThreadNotification.later:
+        case let chosen where Self.isThreadAction(chosen):
             let awake = Awake()
             awake.id = UIApplication.shared.beginBackgroundTask(withName: "thread action") { awake.end() }
             defer { awake.end() }
@@ -355,7 +356,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
                     switch asked {
                     case .stop: "Couldn’t confirm Stop"
                     case .reply: "Reply wasn’t sent"
-                    case .reminder, nil: "Couldn’t save your answer"
+                    case .reminder, .answer, nil: "Couldn’t save your answer"
                     }
                 await replace(
                     request, userInfo: userInfo, with: (title, "Open Life to check this request."), subtitle: "")
@@ -367,8 +368,22 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         }
     }
 
+    private static func isThreadAction(_ action: String) -> Bool {
+        [ThreadNotification.reply, ThreadNotification.stop, ThreadNotification.done, ThreadNotification.later]
+            .contains(action) || action.hasPrefix(ThreadNotification.answerPrefix)
+    }
+
+    /// Puts where his tapped answer stands in its notification's place.
+    func say(_ standing: ThreadNotification.Standing, of tap: ThreadNotification.TappedAnswer) async {
+        await tap.replace(on: center, as: standing, marking: [Self.resultKey: true])
+    }
+
     /// What his tap on a thread notification asks; nil when a reminder's ring was not kept on it.
     private static func threadAction(_ response: UNNotificationResponse) -> ThreadNotification.Action? {
+        if response.actionIdentifier.hasPrefix(ThreadNotification.answerPrefix) {
+            return ThreadNotification.TappedAnswer(response.actionIdentifier, on: response.notification.request)
+                .map { .answer($0) }
+        }
         let ring = ThreadNotification.reminder(in: response.notification.request.content.userInfo)
         // Set by this phone: the answer says which time it was for, and its Later its own moment, to stand offline.
         let due = LocalRing.due(
@@ -469,7 +484,10 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         content.title = result.word
         content.subtitle = subtitle
         content.body = result.line
-        content.userInfo = userInfo.filter { $0.key as? String != OwnerRequestNotification.userInfoKey }
+        let shown = [
+            OwnerRequestNotification.userInfoKey, ThreadNotification.answerKey, ThreadNotification.askTitleKey,
+        ]
+        content.userInfo = userInfo.filter { !shown.contains($0.key as? String ?? "") }
             .merging([Self.resultKey: true]) { $1 }
         content.threadIdentifier = request.content.threadIdentifier
         content.interruptionLevel = .passive

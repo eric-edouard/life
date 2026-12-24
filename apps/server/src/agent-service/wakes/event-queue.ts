@@ -19,7 +19,7 @@ import type { AgentService } from "../store/agent-service-writes";
 /** Who his people are, read when a poll first needs them: once per poll (`readPeopleOnce`). */
 export type ReadPeople = () => Promise<People>;
 
-/** An assignment an event may wake, as `routeOf` ranks it: its agent, whether it is the agent's own (`isOwnAssignmentOf`), when it was opened. */
+/** An assignment an event may wake, as `routeOf` ranks it: its agent (a reminder's is its own hearer: two of his on one event both wake), whether it is the agent's own (`isOwnAssignmentOf`), when it was opened. */
 export interface Holder {
   agent: string;
   isOwn: boolean;
@@ -35,7 +35,7 @@ export const holdersOf = (
     assignments.map((s) => [
       s.id,
       {
-        agent: s.agent_id,
+        agent: s.reminder_id === null ? s.agent_id : s.id,
         isOwn: isOwnAssignmentOf(db, s),
         openedAt: s.opened_at,
       },
@@ -99,6 +99,7 @@ export function agentWakesOf<T>(
     });
     return events.flatMap((e) =>
       (start === undefined ||
+        s.reminder_id !== null ||
         (e.at
           ? Date.parse(e.at) >= Date.parse(start)
           : (e.day ?? "") > localDate(start))) &&

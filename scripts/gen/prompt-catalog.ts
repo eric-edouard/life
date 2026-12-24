@@ -290,9 +290,15 @@ export const CATALOG: Record<string, Entry> = {
   },
   "memory-matter-observer": {
     input:
-      "Input: the `items` (with optional `chatState`), the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's standing instructions in words (`instructions`), rounds left (`roundsRemaining`).",
+      "Input: the `items` (with optional `chatState`), the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's standing instructions in words (`instructions`), rounds left (`roundsRemaining`); when at least one meaning wait is open, `meaningWaits` (`id`, `meaning`, optional `person`, `since`).",
     subgroup: "Arrivals",
     when: "On each arrival chunk, in rounds; on each matter an episode shows to be behind (`showEpisodesToMatters`); and in the night's matter sweep (`sweepMatters`), with no `items`.",
+  },
+  "memory-meaning-waits": {
+    input:
+      "Input: skipped arriving `items` (`ref`, `at`, `channel`, optional `chat`, `text`), open `meaningWaits` (`id`, `meaning`, optional `person`, `since`), and `now`.",
+    subgroup: "Arrivals",
+    when: "On items the arrival gate skips (voice the owner did not speak in, automated mail, groups not naming the owner) while at least one meaning wait is open (`observeMeaningOnly`, `memory/observer/meaning-waits.ts`).",
   },
   "memory-matters-behind": {
     input:
@@ -413,6 +419,13 @@ export const CATALOG: Record<string, Entry> = {
     frame: "brief",
     subgroup: "Briefs",
     when: "When the send guard refuses a non-task call on Life's embedded `t3-code` MCP server (`t3RefusalOf`, `agent-service/runtimes/send-guard.ts`).",
+  },
+  "reminder-judge": {
+    frame: "brief",
+    input:
+      "The session's standing text; its first message holds the `reminder`, what came (the events' facts) and now with his moment (`reminderPacketOf`, `agent-service/assignments/reminder-packet.ts`).",
+    subgroup: "Briefs",
+    when: "A turn of the reserved `reminders` agent: something his reminder waits for came, or its time to look (`wakeDue`). It ends with `settle_reminder`.",
   },
   "setup-interview": {
     frame: "brief",

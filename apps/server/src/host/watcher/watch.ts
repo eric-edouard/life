@@ -1,3 +1,4 @@
+import { readOpenMeaningWaitsNow } from "../../agent-service-reads/meaning-wait-reads";
 import { clock, isMeasuredCopy, MIN, SECOND } from "../../core/clock";
 import { fileAt, foldersOf, onFileChange } from "../../core/file-trigger";
 import { writeJson } from "../../core/files";
@@ -57,7 +58,10 @@ import { openStore } from "../../voice-server/voice-store";
 import { supervisedJob } from "../health/job-status";
 import type { WatcherHealth } from "../health/watcher-health";
 import { readWatcherHealth, WATCHER_HEALTH } from "../health/watcher-health";
-import { hostObserverReaders } from "../matters/observer-readers";
+import {
+  hostObserverReaders,
+  meaningFilterMatcherOf,
+} from "../matters/observer-readers";
 import { writePersonNowPages } from "../matters/person-now-inputs";
 import { writePersonPortraits } from "../matters/person-portrait-inputs";
 import { readOpenRequests } from "../open-requests/open-requests";
@@ -266,7 +270,12 @@ const startArrivalReader = supervisedJob({
     const res = await runMatterArrival(
       { ...evidence, voice: await voice() },
       people,
-      { mayStart: mayScreenArrivals, readers: hostObserverReaders() }
+      {
+        matchesFilter: meaningFilterMatcherOf(people),
+        mayStart: mayScreenArrivals,
+        meaningWaits: readOpenMeaningWaitsNow(people),
+        readers: hostObserverReaders(),
+      }
     );
     if (!isOn("agentService")) {
       recordShownWithoutAgents();

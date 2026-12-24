@@ -88,7 +88,7 @@ internal object SettingNames {
         "connector" to Name("App connections", listOf("Devices and pairing", "Devices that reach Life")),
         "connector.origin" to Name("Remote access", listOf("Works away from home")),
         "host.neverSleep" to Name("Never sleep", listOf("Stay awake", "May sleep", "When may it sleep?", "Computer sleep")),
-        "updateChecks" to Name("Updates", listOf("Up to date", "Keep it that way", "Update by itself")),
+        "updateChecks" to Name("Check for Life updates", listOf("Updates", "Up to date", "Keep it that way", "Update by itself")),
         "openAtLogin" to Name("Open at login", listOf("Life starts with the computer")),
         "backup" to Name("Backup", listOf("Backed up", "Backed up last night")),
         "voice.transcriber" to Name("Speech to text", listOf("Your voice becomes text", "Who writes down your voice?")),

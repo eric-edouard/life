@@ -14,6 +14,8 @@ import android.os.PowerManager
 import com.ericedouard.life.R
 import com.ericedouard.life.Store
 import com.ericedouard.life.connection.ComputerReach
+import com.ericedouard.life.location.LocationRecorder
+import com.ericedouard.life.location.mayLocate
 import com.ericedouard.life.push.tellNews
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -30,19 +32,22 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * The one `connectedDevice` foreground service that owns the pendant's link, for as long as sync is on: it holds it
+ * The one foreground service (`connectedDevice`, and `location` once he allowed it) that owns the pendant's link, for as long as sync is on: it holds it
  * while the pendant records all the same, else connects, copies and lets go (`RingDrain.Drained.recordsWhileHeld`).
  * A partial wakelock is held only while a copy moves; between copies the phone may sleep.
  */
 class SyncService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var running: Job? = null
+    private val locator by lazy { LocationRecorder(this, Store.of(this), wakeLock(), isAllowed = ::isLocating) }
 
     override fun onBind(intent: Intent?) = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Taken back (Android ends the app then, and starts this again): what waited goes, even if the next line stops us.
+        if (!mayLocate()) Store.of(this).fixes.clear()
         try {
-            startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            goForeground()
         } catch (_: SecurityException) { // Nearby devices was taken back.
             Store.of(this).reach.forget()
             return stop()
@@ -57,10 +62,27 @@ class SyncService : Service() {
                 store.pendant.change { it.copy(syncing = true, queued = store.outbox.count) }
                 launch { keepLink(store) }
                 launch { keepTelling(store) }
+                launch { locator.run() }
             }
         }
+        locator.look()
         return START_STICKY
     }
+
+    /** With location, if he allowed it. Allowed only while he uses the app, Android refuses it to a start out of the background: his
+     * next look at the app adds it. */
+    private fun goForeground() {
+        val connected = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        if (mayLocate()) {
+            try {
+                return startForeground(1, notification(), connected or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            } catch (_: SecurityException) { // Or Nearby devices was taken back: then the next line says so.
+            }
+        }
+        startForeground(1, notification(), connected)
+    }
+
+    private fun isLocating() = (foregroundServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) != 0
 
     private fun stop(): Int {
         stopSelf()
@@ -220,6 +242,7 @@ class SyncService : Service() {
 /** This phone forgets its pendant: never anything on it, and what the phone holds of it still uploads. */
 fun forgetPendant(context: Context, store: Store) {
     store.pendant.recorder = null
+    store.fixes.clear()
     store.pendantAlerts.forget()
     PendantPresence.forget(context)
     // What waited for its next recording goes now, on the pendant's own clock: that one may never come here.
