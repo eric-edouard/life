@@ -25,7 +25,7 @@ enum FakePage: TabbedPage {
     var isPushed: Bool { if case .settings = self { false } else if case .forward = self { false } else { true } }
     var isFieldPage: Bool { if case .file = self { false } else { true } }
     var askID: UUID? { if case .ask(let id) = self { id } else { nil } }
-    var hidesTabs: Bool { if case .chat = self { true } else { false } }
+    var hidesTabs: Bool { if case .file = self { true } else { false } }
 }
 
 /// The pages a `TabbedPages` closed, in the order their files were dropped.
@@ -198,7 +198,7 @@ enum FakePage: TabbedPage {
 }
 
 /// Regression case `compact-tabs-hide-on-focus`: compact width shows Life's own tabs, hidden while the keyboard is up
-/// or the field is focused without one, or under a page that hides them (a chat page), back once it closes; regular
+/// or the field is focused without one, or under a page that hides them (a file preview), back once it closes; regular
 /// width or the Duo's side rail always leaves them to the system.
 @MainActor @Test func compactTabsShowUnlessTypingOrUnderAPageThatHidesThem() {
     let pages = Dropped().pages
@@ -209,16 +209,16 @@ enum FakePage: TabbedPage {
     #expect(pages.tabsShown(isTabBarAtBottom: false, isKeyboardUp: false, isFieldFocused: true) == .system)
     #expect(pages.tabsShown(isTabBarAtBottom: false, isKeyboardUp: true, isFieldFocused: false) == .system)
 
-    // A Life page keeps them; a chat page hides them, a file over it shows them again.
+    // A conversation keeps the tabs. Only the full-screen file preview above it hides them.
     pages.open(.ask(UUID()))
     #expect(pages.tabsShown(isTabBarAtBottom: true, isKeyboardUp: false, isFieldFocused: false) == .compact)
     pages.open(.chat)
-    #expect(pages.tabsShown(isTabBarAtBottom: true, isKeyboardUp: false, isFieldFocused: false) == .hidden)
+    #expect(pages.tabsShown(isTabBarAtBottom: true, isKeyboardUp: false, isFieldFocused: false) == .compact)
     #expect(pages.tabsShown(isTabBarAtBottom: false, isKeyboardUp: false, isFieldFocused: false) == .system)
     pages.open(.file)
-    #expect(pages.tabsShown(isTabBarAtBottom: true, isKeyboardUp: false, isFieldFocused: false) == .compact)
-    pages.messagingPath = Array(pages.messagingPath.prefix(1))
     #expect(pages.tabsShown(isTabBarAtBottom: true, isKeyboardUp: false, isFieldFocused: false) == .hidden)
+    pages.messagingPath = Array(pages.messagingPath.prefix(1))
+    #expect(pages.tabsShown(isTabBarAtBottom: true, isKeyboardUp: false, isFieldFocused: false) == .compact)
 
     // Back on Life, its ask page on top: shown, the chat page still open on Messaging.
     pages.selectedTab = .life

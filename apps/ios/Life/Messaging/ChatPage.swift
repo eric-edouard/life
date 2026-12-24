@@ -83,7 +83,6 @@ struct ChatPage: View {
             .background(Palette.bg.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
-            .toolbar(.hidden, for: .tabBar)
             .stationaryNavigationBar()
             .modifier(ChatPageHeading(target: presentation.target, name: presentation.name))
             .modifier(FollowsDraftReply(target: presentation.target))
@@ -91,10 +90,11 @@ struct ChatPage: View {
             // Under the bar, or the composer would lose its own.
             .accessibilityIdentifier(AID.chatPage)
             .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
-                ChatComposer(target: presentation.target, review: $review)
-                    // Transparent top breathing room extends iOS 26's native `.soft` scroll edge blur above the
-                    // composer, matching `RootView.bottomBar`.
-                    .padding(.top, Metrics.Spacing.l)
+                VStack(spacing: Metrics.Spacing.zero) {
+                    ChatComposer(target: presentation.target, review: $review)
+                    CompactTabsSlot()
+                }
+                .padding(.top, Metrics.Spacing.l)
             }
             // Over the composer too, or it would cover the menu's foot.
             .overlay { lifted }

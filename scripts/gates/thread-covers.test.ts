@@ -136,7 +136,7 @@ test("the views holding the thread layer only its fixed frame", () => {
   // the thread's Liquid Glass top bar and the ask field (on each pushed page, then on the thread).
   // ConnectionToast wraps the tabs to post its toast and draws none of its own.
   expect(layered).toEqual([
-    "Root/RootView.swift: .overlay(alignment: .bottom) { CompactTabs() }",
+    "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { CompactTabs() }",
     "Root/RootView.swift: .overlay(alignment: .top) { ToastHost() }",
     "Root/RootView.swift: .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) { topControls }",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }",
@@ -158,7 +158,11 @@ test("the system tab bar is RootView's alone, and the Messaging tab layers only 
         !file.startsWith("DesignSystem/Catalog/") &&
         code(file).some((line) => line.includes("CompactTabsSlot()"))
     )
-  ).toEqual(["Messaging/MessagingTab.swift", "Root/RootView.swift"]);
+  ).toEqual([
+    "Messaging/ChatPage.swift",
+    "Messaging/MessagingTab.swift",
+    "Root/RootView.swift",
+  ]);
   expect(
     code("Messaging/MessagingTab.swift")
       .filter((line) => LAYERS.test(line))
@@ -166,8 +170,7 @@ test("the system tab bar is RootView's alone, and the Messaging tab layers only 
   ).toEqual([
     // Its search field and its filters, over the list's top (`clear-nav-glass`, the owner, 17 Dec 2026).
     ".safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {",
-    ".safeAreaBar(edge: .bottom, spacing: 0) {",
-    "OverlayPage(door: door, page: page).safeAreaBar(edge: .bottom, spacing: 0) {",
+    "self.safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {",
   ]);
 });
 

@@ -127,8 +127,9 @@ struct RootView: View {
                 }
                 // The chosen tab in cream (`fg`), never the system's white or blue.
                 .tint(Palette.fg)
-                // Drawn once over the tab view (one bar: its pill slides between tabs); each tab keeps their room.
-                .overlay(alignment: .bottom) { CompactTabs() }
+                // One native bar lets iOS soften scrolling content behind the tabs, even without a composer.
+                // TabView keeps the bar's inset for itself, so each page still reserves its slot.
+                .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { CompactTabs() }
                 .environment(\.areCompactTabsShown, areCompactTabsShown)
                 .environment(\.homeIndicatorRoom, homeIndicatorRoom)
                 .background {

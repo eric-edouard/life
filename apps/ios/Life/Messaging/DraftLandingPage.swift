@@ -50,7 +50,6 @@ struct DraftLandingPage: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(presentation.isOnMessaging ? .hidden : .automatic, for: .tabBar)
         .modifier(NamedHead(name: presentation.name))
         .task {
             guard landing == nil else { return }

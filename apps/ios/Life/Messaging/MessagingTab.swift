@@ -29,19 +29,12 @@ struct MessagingTab: View {
                 .toolbarTitleDisplayMode(.inline)
                 .stationaryNavigationBar()
                 .modifier(PhoneControls(scope: "messaging"))
-                .safeAreaBar(edge: .bottom, spacing: 0) {
-                    CompactTabsSlot().padding(.top, Metrics.Spacing.l)
-                }
                 .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
-                    // Each page takes the bar itself, as on Life; pages that hide tabs (`ChatPage`, `DraftLandingPage`)
-                    // own their own bottom `safeAreaBar` so an outer zero-height bar never cancels the native `.soft`
-                    // bottom scroll edge blur on compact iPhones.
-                    if page.what.hidesTabs {
-                        OverlayPage(door: door, page: page)
-                    } else {
-                        OverlayPage(door: door, page: page).safeAreaBar(edge: .bottom, spacing: 0) {
-                            CompactTabsSlot().padding(.top, Metrics.Spacing.l)
-                        }
+                    let destination = OverlayPage(door: door, page: page)
+                    // The conversation and archived list already reserve the tabs in their own bars.
+                    switch page.what {
+                    case .chatPage, .archivedChats: destination
+                    default: destination.messagingTabInset(unless: page.what.hidesTabs)
                     }
                 }
         }
@@ -68,5 +61,17 @@ struct MessagingTab: View {
         )
         .padding(.top, Metrics.Spacing.xs)
         .padding(.bottom, Metrics.Spacing.s)
+    }
+}
+
+extension View {
+    @ViewBuilder func messagingTabInset(unless isFullScreen: Bool = false) -> some View {
+        if isFullScreen {
+            self
+        } else {
+            self.safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
+                CompactTabsSlot().padding(.top, Metrics.Spacing.l)
+            }
+        }
     }
 }

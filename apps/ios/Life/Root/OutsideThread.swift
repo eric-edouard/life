@@ -159,11 +159,10 @@ extension OutsideThread: TabbedPage {
     /// An Ask page's id: `ThreadRequests` reads the top one's ask from them (`openRef(onTop:)`).
     var askID: UUID? { if case .ask(let page) = self { page.id } else { nil } }
 
-    /// Chats and full-screen previews hide compact tabs and their own system tab bar.
+    /// Full-screen previews hide compact tabs and their own system tab bar.
     var hidesTabs: Bool {
         switch self {
-        case .chatPage, .file, .artifact: true
-        case .draftLanding(let landing): landing.isOnMessaging
+        case .file, .artifact: true
         default: false
         }
     }
