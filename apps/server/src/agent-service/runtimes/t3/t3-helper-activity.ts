@@ -52,7 +52,7 @@ export function helperActivityOf(parent: number) {
         keys.clear();
       }
       for (const task of tasks) {
-        if (!task.id) continue;
+        if (task.id === undefined || task.id === "") continue;
         const key = JSON.stringify([thread, task.id]);
         if (task.status !== "running" && task.status !== "pending") {
           rows.delete(key);

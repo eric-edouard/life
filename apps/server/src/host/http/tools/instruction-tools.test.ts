@@ -35,11 +35,67 @@ afterEach(() => {
   rmSync(MATTER_LOG, { force: true });
 });
 
-const Line = z.object({ id: z.string() }).loose();
-const Added = z.object({ line: Line });
-const Grouped = z.object({
-  groups: z.array(z.object({ lines: z.array(Line) })),
+const Line = z
+  .object({
+    at: z.string().optional(),
+    deciding: z.boolean().optional(),
+    id: z.string(),
+    label: z.string().optional(),
+    name: z.string().optional(),
+    overriddenFor: z
+      .array(z.object({ name: z.string(), scope: z.string() }))
+      .optional(),
+    replacedBy: z.string().optional(),
+    restoreTarget: z.string().optional(),
+    said: z.string().optional(),
+    scope: z.string().optional(),
+    text: z.string().optional(),
+    until: z.string().optional(),
+    via: z.string().optional(),
+  })
+  .loose();
+const Added = z.object({ line: Line }).loose();
+const DefaultRow = z
+  .object({
+    choices: z.array(
+      z.object({ effect: z.string().nullable(), label: z.string() }).loose()
+    ),
+    effect: z.string().nullable(),
+    family: z.string(),
+    line: z.string().optional(),
+  })
+  .loose();
+const PreferenceRow = z
+  .object({
+    current: z.string(),
+    defaultText: z.string(),
+    scope: z.string(),
+  })
+  .loose();
+const ReadView = z
+  .object({
+    defaults: z.array(DefaultRow),
+    groups: z.array(
+      z.object({ lines: z.array(Line), title: z.string() }).loose()
+    ),
+    history: z.array(Line).optional(),
+    preferences: z.array(PreferenceRow),
+  })
+  .loose();
+const DeletePreview = z
+  .object({
+    confirm: z.string(),
+    refs: z.array(z.object({ id: z.string(), kind: z.string() }).loose()),
+  })
+  .loose();
+const DeleteDone = z.object({ refs: z.array(z.string()) }).loose();
+const RpcToolResult = z.object({
+  result: z.object({
+    content: z.array(z.object({ text: z.string() })).min(1),
+    isError: z.boolean().default(false),
+  }),
 });
+const parseJson = (text: string): unknown => JSON.parse(text);
 
 /** An open matter of `title`, as the observer would write it. */
 const matterOf = (title: string): MatterSeed => ({
@@ -56,20 +112,28 @@ const matterOf = (title: string): MatterSeed => ({
 const his = () => token({ agent: undefined, client_id: "phone", phone: true });
 const call = async (bearer: string, name: string, args: object) => {
   const { json } = await rpc(bearer, "tools/call", { arguments: args, name });
-  const text: string = json.result.content[0].text;
-  return { isError: json.result.isError as boolean, text };
+  const { result } = RpcToolResult.parse(json);
+  const first = result.content[0];
+  if (first === undefined) {
+    throw new Error("expected tool content");
+  }
+  return { isError: result.isError, text: first.text };
 };
 const read = async (args: object = {}) =>
-  JSON.parse((await call(await his(), "read_instructions", args)).text);
+  ReadView.parse(
+    parseJson((await call(await his(), "read_instructions", args)).text)
+  );
 
 /** `bun life instructions …` as a shell runs it: its exit code and what it printed. */
-async function cli(...args: string[]) {
+async function cli(
+  ...args: string[]
+): Promise<{ code: number; json: unknown }> {
   const out = spyOn(console, "log").mockImplementation(() => undefined);
   const err = spyOn(console, "error").mockImplementation(() => undefined);
   try {
     const code = await runCommander(buildInstructionsCommand, args);
     const printed = out.mock.calls.map((c) => String(c[0])).join("\n");
-    return { code, json: printed ? JSON.parse(printed) : undefined };
+    return { code, json: printed ? parseJson(printed) : undefined };
   } finally {
     out.mockRestore();
     err.mockRestore();
@@ -98,24 +162,19 @@ it("his tap records a line through the connector, an agent's token is refused, a
     text: "Keep quiet",
   });
   const { groups } = await read();
-  expect(
-    groups.map((g: { lines: { label: string }[]; title: string }) => [
-      g.title,
-      g.lines.map((l) => l.label),
-    ])
-  ).toEqual([
+  expect(groups.map((g) => [g.title, g.lines.map((l) => l.label)])).toEqual([
     ["Everything", ["Limit interruptions"]],
     ["People and organizations", ["Interrupt me"]],
   ]);
-  const [person] = groups[1].lines;
+  const person = groups[1]?.lines[0];
   // The later broader "quiet" stands beside it and a refusal beats a grant (`effectOf`): Test Ana's line does not hold,
   // and "quiet" is not overridden for her.
-  expect([person.name, person.via, person.deciding]).toEqual([
+  expect([person?.name, person?.via, person?.deciding]).toEqual([
     "Test Ana",
     "tap",
     false,
   ]);
-  expect(groups[0].lines[0].overriddenFor).toBeUndefined();
+  expect(groups[0]?.lines[0]?.overriddenFor).toBeUndefined();
 });
 
 const writePreference: (
@@ -133,9 +192,9 @@ const writePreference: (
     ...extra,
   });
   if (reply.isError) {
-    throw new Error(reply.text);
+    throw new TypeError(reply.text);
   }
-  return JSON.parse(reply.text).line.id;
+  return Added.parse(parseJson(reply.text)).line.id;
 };
 
 it("what Life understood is kept while its words stand, dropped when they change, and read back", async () => {
@@ -221,13 +280,7 @@ it("what Life understood comes back with a line he ended and restores, unless it
 });
 
 it("the read lists his default on Everything; a pick replaces the line, the default's ends it with no model asked", async () => {
-  interface Row {
-    choices: { effect: string | null; label: string }[];
-    effect: string | null;
-    family: string;
-    line?: string;
-  }
-  const rows = async (): Promise<Row[]> => (await read()).defaults;
+  const rows = async () => (await read()).defaults;
   expect(
     (await rows()).map((r) => [
       r.family,
@@ -301,22 +354,24 @@ it("a later narrower line overrides a broader one for its scope, and History kee
     "--said",
     "Interrupt me about Test Ana"
   );
-  const [all] = (await read()).groups[0].lines;
-  expect([all.deciding, all.overriddenFor]).toEqual([
+  const anaId = Added.parse(ana.json).line.id;
+  const all = (await read()).groups[0]?.lines[0];
+  expect([all?.deciding, all?.overriddenFor]).toEqual([
     true,
     [{ name: "Test Ana", scope: "person:test-ana" }],
   ]);
   const replaced = await cli(
     "replace",
-    ana.json.line.id,
+    anaId,
     "--text",
     "Interrupt me about Test Ana, always",
     "--said",
     "Always"
   );
-  expect(replaced.json.line).toMatchObject({
+  const replacedLine = Added.parse(replaced.json).line;
+  expect(replacedLine).toMatchObject({
     effect: { about: "person:test-ana", kind: "interrupt" },
-    replaces: ana.json.line.id,
+    replaces: anaId,
     scope: "person:test-ana",
   });
   const withHistory = await read({ history: true });
@@ -326,14 +381,14 @@ it("a later narrower line overrides a broader one for its scope, and History kee
     { ...withHistory, version: "0123456789abcdef" },
     true
   );
-  const { history } = withHistory;
-  expect(history.map((l: { id: string }) => l.id)).toEqual([ana.json.line.id]);
-  expect(history[0].replacedBy).toBe(replaced.json.line.id);
+  const history = withHistory.history ?? [];
+  expect(history.map((l) => l.id)).toEqual([anaId]);
+  expect(history[0]?.replacedBy).toBe(replacedLine.id);
   // End: neither holds, both in History.
-  await cli("end", replaced.json.line.id, "--said", "Stop that");
+  await cli("end", replacedLine.id, "--said", "Stop that");
   expect(
     (await read({ history: true, limit: 1, cursor: "1" })).history
-  ).toStrictEqual((await read({ history: true })).history.slice(1, 2));
+  ).toStrictEqual((await read({ history: true })).history?.slice(1, 2));
   expect(instructionsNow().map((i) => i.scope)).toEqual(["all"]);
   expect((await cli("add", "--scope", "all")).code).toBe(2);
   // His later `direct` on Test Ana reads as a grant there (`effectOf`): his `quiet` on all is overridden for her.
@@ -348,11 +403,11 @@ it("a later narrower line overrides a broader one for its scope, and History kee
     "--said",
     "Answer Test Ana directly"
   );
-  const [quiet] = (await read()).groups[0].lines;
-  expect(quiet.overriddenFor).toEqual([
+  const quiet = (await read()).groups[0]?.lines[0];
+  expect(quiet?.overriddenFor).toEqual([
     { name: "Test Ana", scope: "person:test-ana" },
   ]);
-  await cli("end", direct.json.line.id, "--said", "Stop that");
+  await cli("end", Added.parse(direct.json).line.id, "--said", "Stop that");
   // A rule added on her page, his words alone, reads by her name there and nowhere by her id.
   const words = await cli(
     "add",
@@ -364,8 +419,8 @@ it("a later narrower line overrides a broader one for its scope, and History kee
     "Write in French"
   );
   const { id: wordsId } = Added.parse(words.json).line;
-  const named = Grouped.parse(await read())
-    .groups.flatMap((g) => g.lines)
+  const named = (await read()).groups
+    .flatMap((g) => g.lines)
     .find((l) => l.id === wordsId);
   expect(named).toMatchObject({ name: "Test Ana", scope: "person:test-ana" });
   await cli("end", wordsId, "--said", "Stop that");
@@ -386,21 +441,27 @@ it("case instruction-delete-by-ref: an instruction is deleted by its id, a previ
     "--said",
     "Never bring up the move"
   );
-  const { id } = added.json.line;
-  const preview = await cli("delete", id, "--said", "Delete that one");
-  expect(preview.json.refs).toEqual([
+  const { id } = Added.parse(added.json).line;
+  const preview = DeletePreview.parse(
+    (await cli("delete", id, "--said", "Delete that one")).json
+  );
+  expect(preview.refs).toEqual([
     expect.objectContaining({ id, kind: "instruction" }),
   ]);
   expect(instructionsNow().map((i) => i.id)).toEqual([id]);
-  const done = await cli(
-    "delete",
-    id,
-    "--said",
-    "Delete that one",
-    "--digest",
-    preview.json.confirm
+  const done = DeleteDone.parse(
+    (
+      await cli(
+        "delete",
+        id,
+        "--said",
+        "Delete that one",
+        "--digest",
+        preview.confirm
+      )
+    ).json
   );
-  expect(done.json.refs).toEqual([id]);
+  expect(done.refs).toEqual([id]);
   expect(isGone(id, deletionsNow())).toBe(true);
   expect(instructionsNow()).toEqual([]);
   // Gone from History too, and from the connector's read.
@@ -413,13 +474,14 @@ it("case instruction-delete-by-ref: an instruction is deleted by its id, a previ
     refs: [id],
     said: "Delete that one",
   });
+  const againParsed = DeletePreview.parse(parseJson(again.text));
   // `confirm` is a digest of the made-now id: fixed here so the fixture compares.
   expectWire(
     "delete_from_memory",
-    { ...JSON.parse(again.text), confirm: "0123456789abcdef" },
+    { ...againParsed, confirm: "0123456789abcdef" },
     true
   );
-  expect(JSON.parse(again.text).refs[0].kind).toBe("instruction");
+  expect(againParsed.refs[0]?.kind).toBe("instruction");
 });
 
 it("case instruction-delete-by-ref: deleting a rule leaves the matters it closed closed, and its lines in words stand together", async () => {
@@ -442,14 +504,12 @@ it("case instruction-delete-by-ref: deleting a rule leaves the matters it closed
   );
   const { groups } = await read();
   // Words alone stand together: no code decides between them, every model reads both.
-  expect(
-    groups[0].lines.map((l: { deciding?: boolean }) => l.deciding)
-  ).toEqual([undefined, undefined]);
-  const preview = await cli(
-    "delete",
-    rule.line.id,
-    "--said",
-    "Delete that rule"
+  expect(groups[0]?.lines.map((l) => l.deciding)).toEqual([
+    undefined,
+    undefined,
+  ]);
+  const preview = DeletePreview.parse(
+    (await cli("delete", rule.line.id, "--said", "Delete that rule")).json
   );
   await cli(
     "delete",
@@ -457,7 +517,7 @@ it("case instruction-delete-by-ref: deleting a rule leaves the matters it closed
     "--said",
     "Delete that rule",
     "--digest",
-    preview.json.confirm
+    preview.confirm
   );
   const deleted = readCorrections().filter((c) => c.kind === "deleted");
   expect(deleted.map((c) => ("refs" in c ? c.refs : []))).toEqual([
@@ -488,8 +548,8 @@ it("instruction-until-now: until 'now' stamps Life's clock, stores an ISO instan
     text: "Keep quiet",
     via: "tap",
   });
-  expectWire("apply_owner_instruction", JSON.parse(added.text), true);
-  const liveId = JSON.parse(added.text).line.id as string;
+  expectWire("apply_owner_instruction", parseJson(added.text), true);
+  const liveId = Added.parse(parseJson(added.text)).line.id;
   let asked = 0;
   const ended = await applyInstruction(
     {
@@ -522,7 +582,7 @@ it("instruction-until-now: until 'now' stamps Life's clock, stores an ISO instan
     until: "now",
   });
   expect(viaConnector.isError).toBe(false);
-  const connectorLine = JSON.parse(viaConnector.text).line;
+  const connectorLine = Added.parse(parseJson(viaConnector.text)).line;
   expect(connectorLine.until).toBe(connectorLine.at);
   expect(instructionsNow()).toEqual([]);
 });
@@ -592,15 +652,18 @@ describe("editable preferences", () => {
       said: "Keep both exceptions together.",
     });
     const view = await read({ history: true });
-    expect(view.groups[0].lines.map((l: { id: string }) => l.id)).toStrictEqual(
-      [travel, merged]
+    expect(view.groups[0]?.lines.map((l) => l.id)).toStrictEqual([
+      travel,
+      merged,
+    ]);
+    expect((view.history ?? []).map((l) => l.restoreTarget)).toStrictEqual([
+      merged,
+      merged,
+      merged,
+    ]);
+    expect(view.history?.find((l) => l.id === revised)?.said).toBe(
+      "Use fewer words."
     );
-    expect(
-      view.history.map((l: { restoreTarget: string }) => l.restoreTarget)
-    ).toStrictEqual([merged, merged, merged]);
-    expect(
-      view.history.find((l: { id: string }) => l.id === revised).said
-    ).toBe("Use fewer words.");
     for (const step of ["main", "observer", "agent"] as const) {
       const { block } = standingInstructionsFor({ step });
       expect(block).toContain(combined);
@@ -653,6 +716,9 @@ it("Settings and sessions resolve one voice revision without changing unrelated 
   const write = (request: object) =>
     call(owner, "apply_owner_instruction", request);
   const [tone, format] = (await read()).preferences;
+  if (tone === undefined || format === undefined) {
+    throw new Error("expected tone and format preferences");
+  }
   expect(tone.current).toBe(tone.defaultText);
   expect(format.current).toBe(format.defaultText);
   const change = {
@@ -661,7 +727,7 @@ it("Settings and sessions resolve one voice revision without changing unrelated 
     text: "Speak as a playful teammate who challenges assumptions.",
     via: "tap",
   };
-  const id = Added.parse(JSON.parse((await write(change)).text)).line.id;
+  const id = Added.parse(parseJson((await write(change)).text)).line.id;
   expect((await write(change)).isError).toBe(true);
   expect(
     (await write({ ...change, replaces: id, effect: "quiet", about: "all" }))
@@ -685,12 +751,12 @@ it("Settings and sessions resolve one voice revision without changing unrelated 
   const amended = {
     ...change,
     replaces: id,
-    text: change.text + " Be gentle with bad news.",
+    text: `${change.text} Be gentle with bad news.`,
   };
-  const next = Added.parse(JSON.parse((await write(amended)).text)).line.id;
+  const next = Added.parse(parseJson((await write(amended)).text)).line.id;
   expect((await write(amended)).isError).toBe(true);
   const view = await read({ history: true });
-  expect(view.preferences[0].current).toBe(amended.text);
+  expect(view.preferences[0]?.current).toBe(amended.text);
   expect(view.history).toContainEqual(
     expect.objectContaining({ id, said: change.said, text: change.text })
   );

@@ -92,11 +92,11 @@ async function unloadsAfter(
   await first.ended;
   // The next turn waits for the first one's end (`unloading`) before it starts.
   await rt.talk(t3TestAgent(over), first.ref, "Next", () => undefined);
-  if (over.isMainSession !== false) {
-    // A previous successful projection can arrive after first.ended. Even if
-    // the next turn never succeeds, it must not display that projection.
-    expect(readMainSessionStatus()).toBeNull();
-  }
+  // A previous successful projection can arrive after first.ended. Even if
+  // the next turn never succeeds, it must not display that projection.
+  expect(
+    over.isMainSession === false ? null : readMainSessionStatus()
+  ).toBeNull();
   return unloads;
 }
 
