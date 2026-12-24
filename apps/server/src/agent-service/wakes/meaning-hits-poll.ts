@@ -181,7 +181,11 @@ export async function pollMeaningHits(
     }
     const eventId = meaningEventIdOf(h);
     if (h.channel === "voice") {
-      rawVoices.push({ assignment: assignmentId, eventId, payload: payloadOf(h) });
+      rawVoices.push({
+        assignment: assignmentId,
+        eventId,
+        payload: payloadOf(h),
+      });
     } else {
       rawMessages.push({
         assignment: assignmentId,

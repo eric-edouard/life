@@ -8,6 +8,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isObject } from "../../core/settings";
 import type { SourceName } from "../../core/source-name";
+import { MEANING_WAITS } from "../../models/prompt-parts";
 import type { MatterNow } from "../../records/matter-event";
 import {
   isAskedForMatter,
@@ -37,7 +38,6 @@ import type { FreshRead } from "../matters/matter-support";
 import type { MatterEventDraft } from "../matters/matter-writer";
 import { projectMatterDrafts } from "../matters/matter-writer";
 import { isDerivedRefOf } from "../refs/refs";
-import { MEANING_WAITS } from "../../models/prompt-parts";
 import { begin, readsOf } from "../runs/run";
 import type {
   BuildContext,

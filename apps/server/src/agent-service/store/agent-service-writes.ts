@@ -234,7 +234,7 @@ function giveBack(db: Database, id: string) {
   }
 }
 
-/** Keeps each unchanged meaning's `since`, stamps `at` only for newly added meanings, and deletes the cursor when none remain. */
+/** Keeps each unchanged meaning's `since` unless `at` is earlier, stamps `at` for newly added meanings, and deletes the cursor when none remain. */
 export function saveMeaningSince(
   db: Database,
   cursor: string,
@@ -255,7 +255,9 @@ export function saveMeaningSince(
   const next: Record<string, string> = {};
   for (const m of meanings) {
     const k = meaningKeyOf(m);
-    next[k] = prev[k] ?? iso;
+    const kept = prev[k];
+    next[k] =
+      kept !== undefined && Date.parse(kept) <= at.getTime() ? kept : iso;
   }
   if (!Bun.deepEquals(prev, next)) {
     saveCursor(db, cursor, JSON.stringify(next));

@@ -22,8 +22,8 @@ import { meaningFilterMatcherOf } from "../../host/matters/observer-readers";
 import { recordCorrection } from "../../memory/corrections/record-corrections";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { runMatterArrival } from "../../memory/observer/matter-arrival";
-import { unavailable } from "../../memory/observer/matter-reread";
 import type { ObserverReaders } from "../../memory/observer/matter-observer-readers";
+import { unavailable } from "../../memory/observer/matter-reread";
 import {
   appendMeaningHits,
   readMeaningHits,
@@ -154,7 +154,7 @@ const setWait = async (
   t: ReturnType<typeof setup>,
   asg: string,
   events: EventFilter[],
-  extra: { reason?: string; until?: string } = {}
+  extra: { effectiveAt?: string; reason?: string; until?: string } = {}
 ) => {
   const s = assignmentOf(t.agentService.db, asg);
   if (!s) {
@@ -164,9 +164,11 @@ const setWait = async (
     t.agentService,
     s,
     {
+      effectiveAt: extra.effectiveAt,
       events,
       reason: extra.reason ?? "waiting",
-      until: extra.until ?? new Date(clock().getTime() + 5 * HOUR).toISOString(),
+      until:
+        extra.until ?? new Date(clock().getTime() + 5 * HOUR).toISOString(),
     },
     clock()
   );
@@ -269,7 +271,11 @@ test("A: automated no-reply refund mail reaches hits-only call; OTP mail and cha
     });
   const evs = [
     mail("r1", "Refund", "Your refund of 42 EUR has been processed"),
-    mail("c1", "Your login code", "Use this\n482913\nto sign in to the website"),
+    mail(
+      "c1",
+      "Your login code",
+      "Use this\n482913\nto sign in to the website"
+    ),
     mail("c2", "Hello", "Your verification code is 482913"),
     ev("c3", "Your code is 482913"),
   ];
@@ -393,6 +399,27 @@ test("LOST & LOST2: re-setting same meaning with new reason/until keeps since (b
   expect(eventsFor(t, m.asg)).toHaveLength(2);
 });
 
+test("EARLIER: a wait asked to count from an earlier time wakes on what came since, also once set again without it", async () => {
+  for (const isSetAgain of [false, true]) {
+    const t = setup();
+    const dir = tempDir();
+    const m = openMatterWorker(t);
+    const from = clock().toISOString();
+    advance(18 * MIN);
+    const line = ev("e1", "L'argent est revenu sur mon compte");
+    advance(2 * MIN);
+    await setWait(t, m.asg, REFUND, { effectiveAt: from });
+    if (isSetAgain) {
+      advance(MIN);
+      await setWait(t, m.asg, REFUND, { reason: "again" });
+    }
+    advance(5 * MIN);
+    await observe(t, [line], dir);
+    await poll(t, dir);
+    expect(eventsFor(t, m.asg)).toHaveLength(1);
+  }
+});
+
 test("per-meaning since: adding a second meaning does not restart the first", async () => {
   const t = setup();
   const m = openMatterWorker(t);
@@ -417,7 +444,10 @@ test("DOUBLE: word + meaning on the same message wakes a Matter once", async () 
   const t = setup();
   const dir = tempDir();
   const m = openMatterWorker(t);
-  await setWait(t, m.asg, [{ person: "Test Ana", text_matches: "refund" }, ...REFUND]);
+  await setWait(t, m.asg, [
+    { person: "Test Ana", text_matches: "refund" },
+    ...REFUND,
+  ]);
   const src: SourceEvent[] = [ev("old", "hi")];
   const cf = join(dir, "c.json");
   const sources = [chatSource(src)];
@@ -601,9 +631,9 @@ test("C: unsupported keys refused, reminder revision bump keeps hit, cursor dele
 
   changeReminder(db, { action: "stop", reminder: id, said: "s" }, "s", null);
   expect(row().closed_at).not.toBeNull();
-  expect(cur().filter((c) => c.name === `wait-meaning-since:${row().id}`)).toEqual(
-    []
-  );
+  expect(
+    cur().filter((c) => c.name === `wait-meaning-since:${row().id}`)
+  ).toEqual([]);
 
   // wakesOnOf shows meaning; exact matcher ignores meaning.
   const people = await readPeople();
@@ -630,7 +660,10 @@ test("C: unsupported keys refused, reminder revision bump keeps hit, cursor dele
       action: "set",
       said: "s",
       title: "Flat",
-      when: { on: [{ meaning: "the flat is free", person: "Test Ana" }], words: "w" },
+      when: {
+        on: [{ meaning: "the flat is free", person: "Test Ana" }],
+        words: "w",
+      },
     },
     "s",
     null
@@ -712,7 +745,9 @@ test("C: unsupported keys refused, reminder revision bump keeps hit, cursor dele
     ],
     hitsPath
   );
-  setSettings({ memory: { ...settings().memory, hiddenSources: ["whatsapp"] } });
+  setSettings({
+    memory: { ...settings().memory, hiddenSources: ["whatsapp"] },
+  });
   expect(await pollMeaningHits(t.agentService, readPeople, hitsPath)).toBe(0);
 
   // Two assignments of one agent wake once via routeOf.

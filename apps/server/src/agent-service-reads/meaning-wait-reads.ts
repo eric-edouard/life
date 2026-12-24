@@ -92,21 +92,12 @@ export const assignmentMeaningSinceOf = (
   };
 };
 
-/** Per-meaning `since` for a Matter watch: preserves each unchanged meaning's start across `until`/`reason` edits. */
+/** Per-meaning `since` for a Matter watch: the start its agent asked for, else the one kept across `until`/`reason` edits. */
 const matterWatchSinceOf = (
   map: Record<string, string>,
   watch: MatterWatch & { since: string },
   meaning: string
-): string => {
-  const kept = map[meaningKeyOf(meaning)];
-  if (kept === undefined) {
-    return watch.effectiveAt ?? watch.since;
-  }
-  return watch.effectiveAt !== undefined &&
-    Date.parse(watch.effectiveAt) > Date.parse(kept)
-    ? watch.effectiveAt
-    : kept;
-};
+): string => watch.effectiveAt ?? map[meaningKeyOf(meaning)] ?? watch.since;
 
 /** Whether a listening assignment's linked reminder (if any) is still awaiting an event. */
 export const isReminderListening = (

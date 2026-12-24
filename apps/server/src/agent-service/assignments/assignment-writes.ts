@@ -545,7 +545,7 @@ const commitCanonicalMatterWatch = (params: {
         agentService.db,
         matterMeaningSinceCursorOf(canonical, waitKey),
         watch?.triggers ?? [],
-        at
+        new Date(watch?.effectiveAt ?? at)
       );
     }
     markTurnHeard(agentService.db, cur, "waited");
