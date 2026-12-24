@@ -29,10 +29,20 @@ class Discards(private val answers: Answers, private val scope: CoroutineScope, 
     private val waiting = MutableStateFlow(emptyMap<String, Waiting>())
     /** His discard of each card, by its ref: while it waits, and as long as his answer stands. */
     private val asked = MutableStateFlow(emptyMap<String, AnswerRequest>())
+    /** Discards whose answer was lost: a later unsent retry reusing the same tap key stays unsure until Life settles it. */
+    private val unsureByRef = mutableMapOf<String, Pair<String?, AnswerRequest>>()
 
-    /** The version he discarded of each card still open in what was read last. */
-    val gone: StateFlow<Map<String, String?>> = combine(asked, waiting, answers.queued, answers.states) { asked, waiting, _, _ ->
-        asked.filter { (ref, request) -> ref in waiting || isTaken(request) }.mapValues { it.value.cardVersion }
+    /** His discard (or restored queued answer) of each card, by ref: while waiting, queued, running, or succeeded until a newer read settles it. */
+    val gone: StateFlow<Map<String, AnswerRequest>> = combine(asked, waiting, answers.queued, answers.states) { asked, waiting, queued, states ->
+        buildMap {
+            for ((ref, state) in states) {
+                if (state !is ActionState.Failed) answers.answerGiven(ref)?.let { put(ref, it) }
+            }
+            for (entry in queued) put(entry.request.ref, entry.request)
+            for ((ref, request) in asked) {
+                if (ref in waiting || isTaken(request)) put(ref, request)
+            }
+        }
     }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     /** Hides `card` now, and gives Life his `option` once its Undo is over: `ended` is told then, `refused` why Life did not
@@ -71,6 +81,7 @@ class Discards(private val answers: Answers, private val scope: CoroutineScope, 
         waiting.value.values.forEach { it.timer?.cancel() }
         waiting.value = emptyMap()
         asked.value = emptyMap()
+        unsureByRef.clear()
     }
 
     private fun end(ref: String) {
@@ -89,12 +100,20 @@ class Discards(private val answers: Answers, private val scope: CoroutineScope, 
         if (answers.pairingId == one.pairing && failureOf(request)?.canTryAgain == true && answers.isOutOfReach.value) one.leave()?.join()
         if (waiting.value[ref] !== one) return
         waiting.value -= ref
-        if (isTaken(request)) return
+        if (isTaken(request)) {
+            unsureByRef -= ref
+            return
+        }
         asked.value -= ref
         if (answers.pairingId != one.pairing) return
         val failure = failureOf(request)
         val why = failure?.reason ?: "The draft is still open."
-        if (failure?.mayBeLost == true) one.unsure(why) else one.refused(why)
+        val isUnsure = when {
+            failure?.mayBeLost == true -> true.also { unsureByRef[ref] = one.pairing to request }
+            failure?.isSameTap == true && unsureByRef[ref] == (one.pairing to request) -> true
+            else -> false.also { unsureByRef -= ref }
+        }
+        if (isUnsure) one.unsure(why) else one.refused(why)
     }
 
     private fun failureOf(request: AnswerRequest) =
@@ -109,4 +128,8 @@ class Discards(private val answers: Answers, private val scope: CoroutineScope, 
 }
 
 /** Whether he discarded this very version of an open card (`Discards.gone`): a newer one is another draft, and shows. */
-fun RequestThreadItem.isDiscarded(gone: Map<String, String?>): Boolean = isOpen && card != null && gone[ref] == card.cardVersion
+fun RequestThreadItem.isDiscarded(gone: Map<String, AnswerRequest>): Boolean {
+    val request = gone[ref] ?: return false
+    return isOpen && card != null && request.cardVersion == card.cardVersion &&
+        card.options.any { it.isDiscard && request.options == listOf(it.id) }
+}

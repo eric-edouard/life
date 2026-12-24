@@ -310,6 +310,64 @@ class DiscardsTest {
         assertFalse(discards.hides())
     }
 
+    /** A queued offline discard survives a restart (recreated Answers + Discards on the same records) and stays hidden through flush until a newer read settles it. */
+    @Test fun aQueuedDiscardStaysHiddenAcrossRestartAndFlushUntilNewerRead() {
+        val records = MemoryRecords()
+        val firstCall = ScriptedCall({ done })
+        val firstAnswers = Answers(firstCall, records, { pairing }, scope, { OwnerCheck.Outcome.NotPassed("") }, { HostUnlock.Outcome.Cancelled }, now = { t0 }, pause = {})
+        val firstDiscards = discards(firstAnswers)
+        firstAnswers.lost()
+        assertTrue(firstDiscards.tap())
+        undos.single().complete(Unit)
+        assertTrue(firstDiscards.hides())
+        assertEquals(1, firstAnswers.queued.value.size)
+
+        // Simulate app restart: fresh Answers + Discards sharing persisted records.
+        val secondCall = ScriptedCall({ done })
+        val secondAnswers = Answers(secondCall, records, { pairing }, scope, { OwnerCheck.Outcome.NotPassed("") }, { HostUnlock.Outcome.Cancelled }, now = { t0 }, pause = {})
+        val secondDiscards = discards(secondAnswers)
+        assertTrue("restored queued discard must hide the draft immediately after restart", secondDiscards.hides())
+
+        val inFlightRead = secondAnswers.beginRead()
+        secondAnswers.reached()
+        assertEquals(listOf(discard), secondCall.requests)
+        assertTrue("flushed discard stays hidden until a newer read settles it", secondDiscards.hides())
+
+        secondAnswers.saw(listOf(open), inFlightRead)
+        assertTrue("in-flight read started before flush succeeded keeps hiding it", secondDiscards.hides())
+
+        secondAnswers.saw(listOf(open), secondAnswers.beginRead())
+        assertFalse("later read showing card open after undo elsewhere reopens it", secondDiscards.hides())
+    }
+
+    /** Timeout (unsure) followed by a second tap failing before leaving (same tap key) must stay unsure, never a false refusal; a definitive refusal clears it. */
+    @Test fun aSecondUnsentAttemptAfterTimeoutStaysUnsureUntilLifeSettlesIt() {
+        val replies = buildList<suspend () -> String> {
+            add { throw CallError.TimedOut }
+            repeat(LifeActions.TRIES) { add { throw CallError.Unreachable } }
+            add { throw CallError.Refused("Already handled") }
+        }
+        val call = ScriptedCall(*replies.toTypedArray())
+        val discards = discards(answers(call))
+        // Attempt 1: reaches Life and times out -> unsure.
+        assertTrue(discards.tap())
+        undos.last().complete(Unit)
+        assertEquals(1, unsures.size)
+        assertTrue(refusals.isEmpty())
+
+        // Attempt 2: fails before leaving while reusing the same unresolved tap key -> still unsure.
+        assertTrue(discards.tap())
+        undos.last().complete(Unit)
+        assertEquals(2, unsures.size)
+        assertTrue("unsent retry on unresolved tap key must not become a false refusal", refusals.isEmpty())
+
+        // Attempt 3: reaches Life and gets a definitive refusal -> now refused.
+        assertTrue(discards.tap())
+        undos.last().complete(Unit)
+        assertEquals(2, unsures.size)
+        assertEquals(listOf("Already handled"), refusals)
+    }
+
     /** End-to-end through ThreadModel.refresh(): an in-flight read hides it; a later identical-JSON read reopens it. */
     @Test fun threadModelReadStartedBeforeDiscardKeepsItHiddenAndLaterReadReopensIt() = runBlocking {
         FakeLife().use { life ->
