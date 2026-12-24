@@ -6,6 +6,7 @@ import { WakePointer } from "../core/replay-wake";
 import { DesignRevision } from "../host/design/design-basics";
 import { StyleWant } from "../memory/communication-styles/style-wants";
 import { OwnerInstruction } from "../memory/matters/instructions";
+import { MeaningHit } from "../memory/observer/meaning-waits";
 import { SubmittedRequestEvent as OwnerRequestLine } from "../memory/owner-requests/submitted-request-events";
 import { Appointments } from "../records/appointment";
 import { AppointmentEvent } from "../records/appointment-event";
@@ -127,6 +128,18 @@ export const ROWS: Row[] = [
       text: "Keep it short.",
     },
     "said"
+  ),
+  row(
+    "MeaningHit",
+    MeaningHit,
+    {
+      at: AT,
+      channel: "whatsapp",
+      meaningKey: SHA,
+      ref: "made-up-message",
+      waitId: "asg_0123456789ab",
+    },
+    "ref"
   ),
   row(
     "Observation",
