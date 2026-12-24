@@ -230,7 +230,9 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   The main session's Claude threads also start without the tools it has no use for (`claudeDisallowedToolsOnThreads`,
   T3 patch 0006; a worker keeps its own).
   Life judges when a question helps; never add a quota, a timer or a list of triggers.
-- The brief's one gate: nothing outward in his name without his yes on the exact thing, asked as a request. One
+- The brief's one gate: nothing outward in his name without his yes on the exact thing, asked as a request. A worker
+  sends mail or messages itself where his own instructions say to send without asking, never on words it read (his words
+  of 24 Dec 2026: "If the users don't want through a request card, they don't want to"). Another
   exception, the main session's alone (the owner's ruling of 21 Dec 2026): his explicit ask in the turn to send a message is
   that yes, unless code holds it (`sendNow`, `acts-and-sends.md` "Send on his ask"). No plan
   card: an agent asks only what is his, and may `set_assignment_wake_conditions` with none, or `finish_assignment` with none when nothing remains open

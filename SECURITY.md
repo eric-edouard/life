@@ -188,7 +188,8 @@ A `reads` turn always starts a fresh session, and a full turn never resumes a se
 started, even once its work is full (`isReadsSession`; its nudge after a restart stays `reads` too), so
 a stranger's words never reach a session with his access, nor that session's context a read-only one. Life's
 own Keychain secrets are not handed to it. Its one gate is his rule: anything outward in his name waits for his yes on
-the exact thing. That rule is instruction alone: no code stops a send (his words of 24 Dec 2026: "We shouldn't have like
+the exact thing. One exception: mail and messages go without that yes where his own instructions say so (his words of
+24 Dec 2026: "If the users don't want through a request card, they don't want to"). That rule is instruction alone: no code stops a send (his words of 24 Dec 2026: "We shouldn't have like
 provider specific messaging provider specific instructions in the code. If you just want that, they can ask for it.").
 An agent on a full turn can send mail or a message in his name, or invite someone, by any tool, app, site or command
 this computer has, so one that is confused, or misled by text it read mid-task, can do what can't be taken back. What
