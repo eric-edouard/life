@@ -196,7 +196,7 @@ const cardWorkFor = async (
     await seedSettledCards(db, agent.id, asg.id, cards);
     await pendingCard(agent.id);
     return await executionsOf(async () => {
-      pollAnswers(agentService);
+      await pollAnswers(agentService);
       await checkPendingOwnerRequests(agentService);
       extra?.(db);
     });

@@ -710,7 +710,7 @@ const failsThrough = async (c: Handed) => {
 
 /** His card notified him, then an outage spent the retries; he answers, and the task wakes. */
 const answeredAfterOutage = async (c: Handed) => {
-  pollAnswers(c.agentService);
+  await pollAnswers(c.agentService);
   const id = await tagged(c);
   expect((await c.gated(id)).slice(0, 2)).toEqual(["deliver", false]);
   await outage(c);
@@ -718,7 +718,7 @@ const answeredAfterOutage = async (c: Handed) => {
   expect(c.threadPushes()).toEqual(["thread.failed"]);
   await answerSubmittedRequest(id, ["tue"]);
   advance(21 * MIN);
-  pollAnswers(c.agentService);
+  await pollAnswers(c.agentService);
   await wakesAfter(c, 0, "answer");
 };
 
@@ -745,7 +745,7 @@ const STAYS_OPEN: {
     name: "its card, which notified him, lapses unanswered",
     pushes: ["thread.failed"],
     run: async (c) => {
-      pollAnswers(c.agentService);
+      await pollAnswers(c.agentService);
       const id = await tagged(c);
       expect((await c.gated(id)).slice(0, 2)).toEqual(["deliver", false]);
       await outage(c);
@@ -753,7 +753,7 @@ const STAYS_OPEN: {
       expect(c.notified(id)).toEqual({ card: 1, thread: 1 });
       advance(49 * HOUR);
       await checkPendingOwnerRequests(c.agentService, clock());
-      pollAnswers(c.agentService);
+      await pollAnswers(c.agentService);
       await c.tick();
     },
   },

@@ -21,6 +21,7 @@ import {
 import { deletionsNow } from "../../memory/corrections/corrections";
 import type { Reader } from "../../memory/corrections/visibility";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import { readAgentQuestionsSnapshot } from "../../memory/owner-requests/submitted-requests";
 import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
 import { CHAT_CHANGED, pollChatChanges } from "../messaging/chat-changes";
 import { CHAT_MARKS } from "../messaging/chat-marks";
@@ -46,9 +47,11 @@ const readEvents = async (
   if (isChannelEvent(p.name)) {
     return await pollChannelEvents(p, () => deletionsNow());
   }
-  return OWNER_REQUEST_EVENTS.includes(p.name)
-    ? pollOwnerRequests(p.name, p.cursor, agent)
-    : await pollMessagesReceived(p);
+  if (OWNER_REQUEST_EVENTS.includes(p.name)) {
+    const { all, now } = await readAgentQuestionsSnapshot();
+    return pollOwnerRequests(p.name, p.cursor, agent, all, now);
+  }
+  return await pollMessagesReceived(p);
 };
 
 /** Bound replay at delivery, preserving each source's cursor; old backlogs still drain page by page. */

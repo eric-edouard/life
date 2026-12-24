@@ -392,7 +392,7 @@ it("a card stays its asking assignment's when its subject is later anchored on t
   const own = () => b;
   planIds.push(await pastFirstRequest(agentService, b));
   await withMatters(MATTERS, async () => {
-    pollAnswers(agentService);
+    await pollAnswers(agentService);
     const { id: card } = await submitAgentRequest(
       agentService,
       own(),
@@ -408,7 +408,7 @@ it("a card stays its asking assignment's when its subject is later anchored on t
     advance(ONE_SECOND);
     await answerSubmittedRequest(card, ["yes"]);
     advance(ONE_SECOND);
-    pollAnswers(agentService);
+    await pollAnswers(agentService);
     const answered = (s: string) =>
       queuedEvents(agentService.db, s)
         .map((e) => e.event_id)

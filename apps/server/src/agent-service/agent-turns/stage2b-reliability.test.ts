@@ -260,13 +260,13 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
     spendingCardInput("Pick a bakery")
   );
   // Prime the request cursor before the first answer.
-  pollAnswers(agentService);
+  await pollAnswers(agentService);
 
   // Answer v0 ("keep"), then pollAnswers queues dec_...answered.
   advance(1000);
   await answerSubmittedRequest(card.id, ["keep_going"]);
   advance(1000);
-  pollAnswers(agentService);
+  await pollAnswers(agentService);
   const v0Row = agentService.db
     .query<{ event_id: string; payload: string }, [string]>(
       "select event_id, payload from event where assignment_id = ? and name = 'requestForOwner.answered'"
@@ -296,7 +296,7 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
   );
 
   await stopWithdrawn(agentService);
-  pollAnswers(agentService);
+  await pollAnswers(agentService);
   const v1Rows = agentService.db
     .query<{ event_id: string; payload: string }, [string]>(
       "select event_id, payload from event where assignment_id = ? and name = 'requestForOwner.answered'"
@@ -317,7 +317,7 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
   await answerSubmittedRequest(card.id, ["stop_here"]);
   advance(1000);
   await stopWithdrawn(agentService);
-  pollAnswers(agentService);
+  await pollAnswers(agentService);
   const v2Rows = agentService.db
     .query<{ event_id: string; payload: string }, [string]>(
       "select event_id, payload from event where assignment_id = ? and name = 'requestForOwner.answered'"
@@ -513,7 +513,7 @@ test("stopWithdrawn preserves doneSeen (state === 'seen') delivery after a prior
     s,
     spendingCardInput("Payment check")
   );
-  pollAnswers(agentService);
+  await pollAnswers(agentService);
 
   // Answer v0 then Undo.
   advance(1000);
@@ -525,7 +525,7 @@ test("stopWithdrawn preserves doneSeen (state === 'seen') delivery after a prior
   recordDoneSeen(card.id, { state: "seen" });
   advance(1000);
   await stopWithdrawn(agentService);
-  pollAnswers(agentService);
+  await pollAnswers(agentService);
 
   // Subsequent tick's stopWithdrawn must NOT delete the queued #v1 seen event.
   advance(1000);

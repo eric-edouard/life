@@ -28,6 +28,7 @@ import {
   requestInstructionsOf,
   withDraftPerson,
 } from "../../memory/owner-requests/owner-request-problems";
+import { inOwnerRequestsTurn } from "../../memory/owner-requests/owner-requests-lock";
 import type { OwnerRequestSubmission } from "../../memory/owner-requests/request-submission";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
@@ -244,20 +245,27 @@ export async function submitAgentRequest(
     return found ? assignmentRequestsOf(db, of, [found]).length > 0 : false;
   };
   if (withdraw) {
-    const found = agentQuestionsNow().find((d) => d.id === withdraw);
-    const card =
-      found && assignmentRequestsOf(db, s, [found]).length > 0
-        ? found
-        : undefined;
-    if (!card) {
-      throw new Error(
-        `Not done: ${withdraw} is not a card of this turn's assignment (${s.id}).`
-      );
-    }
-    return await submitOwnerRequest(AGENT_SERVICE_ID, {
-      agent: card.agent,
-      why,
-      withdraw,
+    return await inOwnerRequestsTurn(() => {
+      const found = agentQuestionsNow().find((d) => d.id === withdraw);
+      const card =
+        found && assignmentRequestsOf(db, s, [found]).length > 0
+          ? found
+          : undefined;
+      if (!card) {
+        throw new Error(
+          `Not done: ${withdraw} is not a card of this turn's assignment (${s.id}).`
+        );
+      }
+      if (card.handEditedAt !== undefined) {
+        throw notDone(
+          `he edited ${withdraw} by hand; it stays his unless he withdraws it.`
+        );
+      }
+      return submitOwnerRequest(AGENT_SERVICE_ID, {
+        agent: card.agent,
+        why,
+        withdraw,
+      });
     });
   }
   if (keep) {

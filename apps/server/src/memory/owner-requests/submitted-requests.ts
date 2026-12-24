@@ -20,6 +20,7 @@ import {
   readSubmittedRequestIdsForRefs,
   readUnsettledRequestIds,
 } from "./owner-request-store";
+import { inOwnerRequestsTurn } from "./owner-requests-lock";
 import { sentDraftsOf } from "./sent-drafts";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import {
@@ -401,6 +402,13 @@ export function withSupersededOf<D extends SubmittedRequestForOwner>(
     return next ? { ...d, state: "lapsed", supersededBy: next.id } : d;
   });
 }
+
+/** Every non-typed card and the instant it was read, taken inside the cards' lock so a writer stamping in its turn never lands behind a poll cursor unread. */
+export const readAgentQuestionsSnapshot = () =>
+  inOwnerRequestsTurn(() => {
+    const now = clock();
+    return { all: agentQuestionsNow(now), now };
+  });
 
 /** RequestForOwner `id` while it is open (`isWaitingToo`: or waiting; `isHeldToo`: or held by the delivery gate; `includeOwnerComposedMessages`: his typed cards too, `agentQuestionsNow`); throws otherwise. */
 export function readOpenSubmittedRequest(

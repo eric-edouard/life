@@ -7,7 +7,12 @@ import { answerSubmittedRequest } from "../needs-owner/answer-submitted-request"
 import { editDraftByHand } from "../needs-owner/hand-edit";
 import { askRevision } from "../needs-owner/owner-request-revision";
 import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
-import { CONTEST_WAIT, openCardsByChat } from "./draft-contest";
+import { withdrawAnswer } from "../owner-requests/owner-request-after-answer";
+import {
+  CONTEST_WAIT,
+  contestOfMainSessionAsk,
+  openCardsByChat,
+} from "./draft-contest";
 import { deliveredAtOf, recordDelivered } from "./owner-request-delivery";
 import { OWNER_REQUESTS } from "./submitted-request-events";
 import { settledBetween } from "./submitted-request-windows";
@@ -403,4 +408,87 @@ test("an agent's merge never withdraws a card he edited by hand: his words stay,
   ).rejects.toThrow("keep");
   expect(of(held.id, later(3 * MIN))).toMatchObject({ state: "open" });
   expect(of(held.id, later(3 * MIN))?.draft?.text).toBe("My own words");
+});
+
+test("an agent's merge never withdraws a waiting card he edited by hand after undoing his skip on the held card", async () => {
+  const held = await ask(HOLDER);
+  const waiting = await ask(ASKER);
+  await answerSubmittedRequest(held.id, ["skip"], undefined, {
+    now: later(MIN),
+  });
+  expect(of(waiting.id, later(MIN))?.state).toBe("open");
+  await editDraftByHand(
+    waiting.id,
+    { bubbles: [{ i: 0, text: "My edited waiting draft" }] },
+    later(2 * MIN)
+  );
+  await withdrawAnswer(held.id, { now: later(3 * MIN) });
+  expect(of(waiting.id, later(3 * MIN))?.state).toBe("waiting");
+  await expect(
+    ask(HOLDER, later(4 * MIN), { merges: waiting.id })
+  ).rejects.toThrow("keep");
+  expect(of(waiting.id, later(5 * MIN))?.state).toBe("waiting");
+  expect(of(waiting.id, later(5 * MIN))?.draft?.text).toBe(
+    "My edited waiting draft"
+  );
+});
+
+test("the main session's merge refuses when either the held or waiting card is shaped by him", async () => {
+  const askOwner = (at = NOW) =>
+    submitOwnerRequest(
+      "owner",
+      card(HOLDER, { agent: undefined }),
+      at,
+      readChat
+    );
+  const held = await askOwner();
+  const waiting = await ask(ASKER);
+  const draft = {
+    channel: "whatsapp",
+    chat: "120363@g.us",
+    styleDigest: "none",
+    text: "Merged draft",
+    to: "Climbing group",
+  };
+  await editDraftByHand(
+    held.id,
+    { bubbles: [{ i: 0, text: "My held words" }] },
+    later(MIN)
+  );
+  expect(() =>
+    contestOfMainSessionAsk(
+      agentQuestionsNow(later(2 * MIN)),
+      { merges: waiting.id },
+      draft,
+      () => false,
+      later(2 * MIN)
+    )
+  ).toThrow("keep");
+
+  rmSync(OWNER_REQUESTS, { force: true });
+  const held2 = await askOwner();
+  const waiting2 = await ask(ASKER);
+  await submitOwnerRequest(
+    "owner",
+    { keep: waiting2.id, why: "mine answers first" },
+    later(MIN / 2)
+  );
+  await answerSubmittedRequest(held2.id, ["skip"], undefined, {
+    now: later(MIN),
+  });
+  await editDraftByHand(
+    waiting2.id,
+    { bubbles: [{ i: 0, text: "My waiting words" }] },
+    later(2 * MIN)
+  );
+  await withdrawAnswer(held2.id, { now: later(3 * MIN) });
+  expect(() =>
+    contestOfMainSessionAsk(
+      agentQuestionsNow(later(4 * MIN)),
+      { merges: waiting2.id },
+      draft,
+      () => false,
+      later(4 * MIN)
+    )
+  ).toThrow("keep");
 });

@@ -1,9 +1,18 @@
-import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
+import {
+  afterEach,
+  describe,
+  expect,
+  it,
+  setSystemTime,
+  spyOn,
+} from "bun:test";
 import { rm } from "node:fs/promises";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, HOUR } from "../../core/clock";
+import { editDraftByHand } from "../../memory/needs-owner/hand-edit";
+import * as draftAsk from "../../memory/owner-requests/draft-ask";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
@@ -116,6 +125,61 @@ describe("assignment held-card withdrawal (babysit-2026-12-13-withdraw-held-card
       });
       expect(stateOf(second.cardId, NOW)).toBe("withdrawn");
     } finally {
+      setSystemTime();
+    }
+  });
+
+  it("refuses an agent's withdraw of a hand-edited card while withdrawOpenRequests still withdraws it when stopping", async () => {
+    setSystemTime(NOW);
+    const spy = spyOn(draftAsk, "resolveDraft").mockImplementation((d) =>
+      Promise.resolve({
+        ...d,
+        chat: "123@s.whatsapp.net",
+        to: "Made-up group",
+      })
+    );
+    try {
+      const { agentService, cardId, row } = await setupHeldAssignment(
+        "matter_00000000c004",
+        "Send this draft?"
+      );
+      const { id: draftId } = await submitAgentRequest(agentService, row, {
+        ask: "Draft reply",
+        context: "Synthetic draft card.",
+        deadline: new Date(clock().getTime() + 2 * DAY).toISOString(),
+        draft: {
+          channel: "whatsapp",
+          styleDigest: "none",
+          text: "Original draft",
+          to: "Made-up group",
+        },
+        onSilence: "wait",
+        options: [
+          { id: "send", label: "Send", outgoing: true },
+          { id: "wait", label: "Wait" },
+        ],
+        question: "Send this draft?",
+        push: "none",
+        recommended: "send",
+        title: "Synthetic draft",
+      });
+      await editDraftByHand(
+        draftId,
+        { bubbles: [{ i: 0, text: "Edited by owner" }] },
+        NOW
+      );
+      await expect(
+        submitAgentRequest(agentService, row, {
+          why: "changed my mind",
+          withdraw: draftId,
+        })
+      ).rejects.toThrow("edited");
+      expect(stateOf(draftId, NOW)).toBe("open");
+      await withdrawOpenRequests(agentService.db, row, "he stopped its agent");
+      expect(stateOf(draftId, NOW)).toBe("withdrawn");
+      expect(stateOf(cardId, NOW)).toBe("withdrawn");
+    } finally {
+      spy.mockRestore();
       setSystemTime();
     }
   });

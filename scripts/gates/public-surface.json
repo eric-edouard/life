@@ -159,6 +159,7 @@
     "owner-requests/owner-request-store.ts",
     "owner-requests/owner-request-text.ts",
     "owner-requests/owner-request-version.ts",
+    "owner-requests/owner-requests-lock.ts",
     "owner-requests/payment-slip.ts",
     "owner-requests/request-submission.ts",
     "owner-requests/requests-for-owner.ts",

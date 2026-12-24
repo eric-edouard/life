@@ -394,6 +394,26 @@ function revisedOf(
   return d;
 }
 
+/** Refuses a merge when either card is partly his: a merge's card holds its agent's words, never his. */
+function refuseShapedMerge(
+  merged:
+    | { held: SubmittedRequestForOwner; waiting: SubmittedRequestForOwner }
+    | undefined
+) {
+  const shaped =
+    merged &&
+    (isShapedByHim(merged.held)
+      ? merged.held
+      : isShapedByHim(merged.waiting)
+        ? merged.waiting
+        : undefined);
+  if (merged && shaped) {
+    throw notDone(
+      `he edited or changed ${shaped.id}; keep ${merged.held.id} (\`keep\`) or let ${merged.waiting.id} wait.`
+    );
+  }
+}
+
 /**
  * A new card's place among the cards into its chats: the cards it takes the place of at once (`replacing`: the card
  * it `revises`, or a redraft's, `editReplacesOf`), the card it merges with (`merged`), and the card it waits on
@@ -427,11 +447,7 @@ export function contestOfAskIn(
     );
   }
   // Nor one that is partly his: a merge's card holds its agent's words, never his.
-  if (merged && isShapedByHim(merged.held)) {
-    throw notDone(
-      `he edited or changed ${merged.held.id}; keep it (\`keep\`) or let ${merged.waiting.id} wait.`
-    );
-  }
+  refuseShapedMerge(merged);
   // A redraft takes the place of the cards into its chat at once (his yes of 25 Nov 2026, question 10).
   const replacing = editReplacesOf(all, ask.changed, draft, by, isSending, now);
   if (replacing && !revised) {
@@ -532,6 +548,7 @@ export function contestOfMainSessionAsk(
     ask.merges !== undefined
       ? waitingOnOf(cards, ask.merges, { asker: OWNER_ASKER })
       : undefined;
+  refuseShapedMerge(merged);
   const pending = same.filter(
     (d) =>
       (isPending(d) || d.state === "held") &&

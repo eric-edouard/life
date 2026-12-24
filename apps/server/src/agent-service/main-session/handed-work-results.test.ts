@@ -389,7 +389,7 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
     });
     await tick(t);
     // The answers are read from here on, as the tick does.
-    pollAnswers(t.agentService);
+    await pollAnswers(t.agentService);
     const card = await submitAgentRequest(t.agentService, rowOf(t, alder), {
       ...ownerRequestFields("setup"),
       context: "Alder charges for the setup, Birch does not.",
@@ -411,7 +411,7 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
     advance(MIN);
     await answerSubmittedRequest(card.id, ["setup"]);
     advance(MIN);
-    pollAnswers(t.agentService);
+    await pollAnswers(t.agentService);
     await tick(t);
     expect(t.turns(alder)).toHaveLength(runs + 1);
     await said(t, alder, "report_work_result", {
