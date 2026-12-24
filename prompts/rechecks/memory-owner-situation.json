@@ -1,0 +1,28 @@
+{
+  "codeSha256": "86c18a3cad8b843bf0782adb8ec430d23f6143b1eba5bef2494ab3eb2cc8ac58",
+  "engine": "openrouter",
+  "file": "memory-owner-situation.v1.md",
+  "mode": "live",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+  "outcomes": [
+    {
+      "id": "owner-moved-and-new-obligation",
+      "inputSha256": "691260319673b9518aaa0011da18bd831d0070634bfa602b1ea6f017ba30e785",
+      "outputSha256": "90c900e050d47d0491a998eb7f3fa3a0e8ba715d74bd8d2ac482e95a12c94dcf",
+      "passed": true,
+      "systemSha256": "98389f3f5364df25328c7d86384c322464fb1bc4b1ea401bab7df114d09e2177"
+    },
+    {
+      "id": "owner-settled-payment",
+      "inputSha256": "b1ff08bb63adf73c383ad91c6a7e5f63d0169114a5e6cec804f0e019e88bd6ec",
+      "outputSha256": "78be1ea081ee0b5a455b93188143cfae3e36caf36aadb48dec7d4d778cb74513",
+      "passed": true,
+      "systemSha256": "98389f3f5364df25328c7d86384c322464fb1bc4b1ea401bab7df114d09e2177"
+    }
+  ],
+  "outputs": "prompts/rechecks/memory-owner-situation.calls.json",
+  "outputsSha256": "4593b7eff08398b4ca6446ae1a1e838ccf40f04af72ca47b4abdf4211dda468a",
+  "promptSha256": "43939af80a2ccaa17367455acec13e5eff63fe6340e42e6c197e6ee623001e5a",
+  "realCalls": 2,
+  "routes": ["openrouter:DeepInfra"]
+}
