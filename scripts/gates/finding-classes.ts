@@ -91,7 +91,7 @@ const SWIFT_RULES: Record<string, RawClass> = {
   missing_docs: "listed",
   multiple_closures_with_trailing_closure: "listed",
   nesting: "listed",
-  no_empty_block: "flag",
+  no_empty_block: "listed",
   no_extension_access_modifier: "listed",
   no_grouping_extension: "listed",
   no_magic_numbers: "listed",

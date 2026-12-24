@@ -844,6 +844,8 @@ dialog .chip {
 .notice {
   align-items: center;
   justify-content: center;
+  /* the page pads 6px more above than below */
+  padding-bottom: 6px;
   text-align: center;
 }
 
@@ -853,6 +855,16 @@ dialog .chip {
 
 .notice .cream {
   margin-top: 22px;
+}
+
+/* One name for both marks: only the one on screen is drawn, so it travels from the notice to the map. */
+.notice .mark,
+.hub .mark {
+  view-transition-name: life-mark;
+}
+
+::view-transition-group(life-mark) {
+  animation-duration: 0.42s;
 }
 
 /* Activity */

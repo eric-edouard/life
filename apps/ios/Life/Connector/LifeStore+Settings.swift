@@ -4,6 +4,7 @@ import LifeReadState
 import LifeTransport
 import LifeUI
 import LifeWire
+import UIKit
 
 // His taps on Settings: a setting through `change_setting`, an instruction through `apply_owner_instruction` or
 // `delete_from_memory`, a Mac step, a paired app, a thread basic, his directory, his agents. Each read again after, so
@@ -187,10 +188,16 @@ extension LifeStore {
         }
     }
 
-    /// How his unlock ended. Paused, so it fails with why: a card's Unlock (`answerTapped`) answers only on `.unlocked`.
+    /// One try at unlocking his computer: a card's Unlock (`answerTapped`) answers only on `.unlocked`.
     func unlockHostOutcome() async -> HostUnlockOutcome {
-        Haptics.play(.error)
-        return .failed("Unlock is paused. Life is making it safer.")
+        if settings.value == nil { await refreshSettings() }
+        // Held through a try: leaving the app mid-unlock must not drop the answer.
+        let awake = Awake()
+        awake.id = UIApplication.shared.beginBackgroundTask(withName: "unlock") { awake.end() }
+        defer { awake.end() }
+        let outcome = await unlock.run(api: api, isOutOfReach: isOutOfReach, state: unlock.state(settings.value))
+        if outcome == .unlocked { await refreshSettings() }
+        return outcome
     }
 
     /// His tap on "Get a pairing code": mints a fresh 5-minute one-use code for another app.

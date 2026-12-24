@@ -2894,17 +2894,17 @@
       "value": true
     },
     {
-      "caption": "Paused. Life is making it safer.",
+      "caption": "Unlock your computer from your phone with Face ID",
       "control": {
         "kind": "switch"
       },
       "default": false,
       "info": {
-        "default": "Off. It can't be turned on while it is paused.",
-        "effect": "While it is paused, Life unlocks nothing and adds nothing to your Mac. Your Mac's password works as always.",
-        "note": "If your Mac still has it, remove it in Computer setup. That needs your Mac's password once, on the Mac.",
+        "default": "Off until you give your iPhone the key.",
+        "effect": "Your phone keeps your computer's password behind Face ID, and Life types it at the lock screen. One catch: a harmful program already on your computer could see it too.",
+        "note": "On a Mac, it also needs Accessibility for Life, in System Settings.",
         "title": "Unlock from iPhone",
-        "what": "Unlocking your Mac from your phone is paused. Life is making it safer."
+        "what": "Lets you unlock your computer's lock screen from your phone with Face ID, and lets your agents ask you to when a locked computer stops their work."
       },
       "isChanged": false,
       "key": "host.unlockFromPhone",

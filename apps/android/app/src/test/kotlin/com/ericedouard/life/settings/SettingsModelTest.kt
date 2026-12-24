@@ -97,8 +97,14 @@ class SettingsModelTest {
     @Test fun aChangeShowsAtOnceAndLifesReadReplacesIt() = runBlocking<Unit> {
         val model = model()
         assertNotNull(model.refresh())
-        model.change(model.setting("look"), JsonPrimitive("dark"))
-        assertEquals(JsonPrimitive("dark"), model.shown(model.setting("look")))
+        val release = CountDownLatch(1)
+        onChange = { release.await(5, TimeUnit.SECONDS) }
+        try {
+            model.change(model.setting("look"), JsonPrimitive("dark"))
+            assertEquals(JsonPrimitive("dark"), model.shown(model.setting("look")))
+        } finally {
+            release.countDown()
+        }
         settled()
         assertEquals(JsonPrimitive("dark"), model.setting("look").value)
         assertEquals(listOf(Triple("look", JsonPrimitive("dark"), false)), changes)
@@ -113,8 +119,14 @@ class SettingsModelTest {
         val model = model()
         model.refresh()
         refusal = "Pick Auto, Light or Dark."
-        model.change(model.setting("look"), JsonPrimitive("blue"))
-        assertNull(model.refusal("look"))
+        val release = CountDownLatch(1)
+        onChange = { release.await(5, TimeUnit.SECONDS) }
+        try {
+            model.change(model.setting("look"), JsonPrimitive("blue"))
+            assertNull(model.refusal("look"))
+        } finally {
+            release.countDown()
+        }
         settled()
         assertEquals(JsonPrimitive("auto"), model.shown(model.setting("look")))
         assertEquals("Pick Auto, Light or Dark.", model.refusal("look"))

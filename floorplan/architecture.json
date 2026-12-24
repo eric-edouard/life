@@ -126,7 +126,10 @@
       "paths": [
         "apps/ios/Life/ComputerScreen/**",
         "apps/ios/Kit/Sources/LifeTransport/ComputerScreen*.swift",
-        "apps/ios/Kit/Sources/LifeTransport/MCPClient+ComputerScreen.swift"
+        "apps/ios/Kit/Sources/LifeTransport/MCPClient+ComputerScreen.swift",
+        "apps/ios/Kit/Sources/LifeTransport/MCPClient+Unlock.swift",
+        "apps/ios/Kit/Sources/LifeTransport/UnlockTry.swift",
+        "apps/ios/Life/Settings/Unlock*.swift"
       ]
     },
     {
@@ -406,7 +409,10 @@
       "summary": "Streams the computer’s screen to the phone, and unlocks the Mac on request.",
       "paths": [
         "apps/server/src/host/http/computer-screen*.ts",
-        "apps/server/src/host/platform/unlock-mac.ts"
+        "apps/server/src/host/http/unlock-*.ts",
+        "apps/server/src/host/platform/unlock-mac.ts",
+        "apps/mac/Sources/LifeUnlock/**",
+        "apps/mac/Sources/UnlockRules/**"
       ]
     },
     {
@@ -820,7 +826,7 @@
       "parent": "host.agents",
       "label": "Agent permissions",
       "kind": "feature",
-      "summary": "Refuses tool calls that would send a message, and restricts what agents can read and spend.",
+      "summary": "Keeps agents from writing as the owner to Life, and restricts what they can read and spend.",
       "details": "The check runs before each tool call, including the calls of helper agents. Each turn has its own key, which ends with the turn.",
       "paths": [
         "apps/server/src/agent-service/runtimes/send-guard*.ts",
@@ -2658,7 +2664,7 @@
     {
       "node": "host.agents",
       "title": "Agents",
-      "note": "Inside the host. Agents prepare work, and a separate check refuses the tool calls it recognizes as sending."
+      "note": "Inside the host. Agents prepare work, and a separate check refuses the tool calls that would write to Life as the owner."
     },
     {
       "node": "voice",

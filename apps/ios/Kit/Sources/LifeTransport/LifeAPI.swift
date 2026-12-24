@@ -195,8 +195,15 @@ public protocol LifeAPI: Sendable {
     func viewComputerScreen(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws
     /// One small picture of it as it is now (`GET /computer-screen/still`), or why there is none.
     func readComputerStill() async throws -> ComputerScreen.Still
+    /// Unlock from iPhone, on the Mac link only (`MCPClient+Unlock`): the key for one try, then the sealed password.
+    func startUnlock() async throws -> UnlockStartAnswer
+    func finishUnlock(sealed: Data) async throws -> UnlockFinishAnswer
     /// One batch of his hands on it (`POST /computer-screen/input`); `refused` once its view is over.
     func sendComputerScreenInput(_ batch: ComputerScreen.Batch) async throws
+    /// Reads the computer's clipboard for the open view (`GET /computer-screen/clipboard`).
+    func readComputerClipboard(view: String) async throws -> ComputerScreen.ClipboardContent
+    /// Writes UTF-8 text (up to 64 KB) to the computer's clipboard (`POST /computer-screen/clipboard`).
+    func writeComputerClipboard(_ write: ComputerScreen.ClipboardWrite) async throws
 }
 
 extension LifeAPI {
@@ -596,8 +603,22 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func readComputerStill() async throws -> ComputerScreen.Still { try await client.readComputerStill() }
 
+    public func startUnlock() async throws -> UnlockStartAnswer { try await client.startUnlock() }
+
+    public func finishUnlock(sealed: Data) async throws -> UnlockFinishAnswer {
+        try await client.finishUnlock(sealed: sealed)
+    }
+
     public func sendComputerScreenInput(_ batch: ComputerScreen.Batch) async throws {
         try await client.sendComputerScreenInput(batch)
+    }
+
+    public func readComputerClipboard(view: String) async throws -> ComputerScreen.ClipboardContent {
+        try await client.readComputerClipboard(view: view)
+    }
+
+    public func writeComputerClipboard(_ write: ComputerScreen.ClipboardWrite) async throws {
+        try await client.writeComputerClipboard(write)
     }
 
     public func readHostBackup() async throws -> HostBackup { try await client.readHostBackup() }

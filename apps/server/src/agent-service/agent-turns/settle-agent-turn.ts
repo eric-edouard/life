@@ -461,10 +461,11 @@ async function tryRemind(
       curAgent === null
         ? undefined
         : runtimeFor(agentService, curAgent.runtime);
+    const targetSession = cur.session ?? curAgent?.session ?? null;
     if (
       cur.reminded_at !== null ||
       curAgent?.status !== "active" ||
-      curAgent.session === null ||
+      targetSession === null ||
       runtime === undefined
     ) {
       return { kind: "no_remind" as const };
@@ -475,7 +476,7 @@ async function tryRemind(
       const assignment = assignmentOf(db, cur.assignment_id);
       if (
         cur.outcome !== "default_wait" ||
-        cur.session !== curAgent.session ||
+        cur.session === null ||
         assignment?.closed_at !== null ||
         assignment.agent_id !== curAgent.id ||
         assignment.matter_id !== cur.matter_id
@@ -493,7 +494,7 @@ async function tryRemind(
       isRestarted,
       kind: "send" as const,
       runtime,
-      session: curAgent.session,
+      session: targetSession,
     };
   })();
   if (decision.kind === "closed") {

@@ -113,6 +113,32 @@ private let screen = MainSessionScreen(tab: "thread")
     #expect(states(thread) == [.answered("Small"), .answered("Friday after lunch"), .answered("Tape, Boxes")])
 }
 
+@MainActor @Test func replacingADictatedQuestionAnswerAndStartOverKeepExactInputProvenance() async throws {
+    let life = FakeLife()
+    let thread = try threadWithAQuestion(life, asks: severalAsked)
+    let asked = thread.entries[0]
+    #expect(thread.answerQuestion(0, in: asked, with: "Small", screen: screen, input: .dictated))
+    thread.reopenQuestion(0, in: asked)
+    #expect(thread.answerQuestion(0, in: asked, with: "Large", screen: screen, input: .typed))
+    #expect(thread.answerQuestion(1, in: asked, with: "Friday", screen: screen, input: .typed))
+    #expect(thread.answerQuestion(2, in: asked, with: "Tape", screen: screen, input: .typed))
+    try await until { life.askedRequests.withLock { $0.count } == 1 }
+    #expect(life.askedRequests.withLock { $0.last?.input } == .typed)
+
+    // startOver clears uncommitted dictated provenance.
+    let life2 = FakeLife()
+    let thread2 = try threadWithAQuestion(life2, asks: severalAsked)
+    #expect(thread2.answerQuestion(0, in: thread2.entries[0], with: "Small", screen: screen, input: .dictated))
+    thread2.startOver()
+    let fresh = try threadWithAQuestion(life2, asks: severalAsked)
+    let fAsked = fresh.entries[0]
+    #expect(fresh.answerQuestion(0, in: fAsked, with: "Small", screen: screen, input: .typed))
+    #expect(fresh.answerQuestion(1, in: fAsked, with: "Friday", screen: screen, input: .typed))
+    #expect(fresh.answerQuestion(2, in: fAsked, with: "Tape", screen: screen, input: .typed))
+    try await until { life2.askedRequests.withLock { $0.count } == 1 }
+    #expect(life2.askedRequests.withLock { $0.last?.input } == .typed)
+}
+
 @MainActor @Test func answersNotSentYetGoBeforeWhatHeSaysNextAndWhenHeLeaves() async throws {
     let life = FakeLife()
     let thread = try threadWithAQuestion(life, asks: severalAsked)

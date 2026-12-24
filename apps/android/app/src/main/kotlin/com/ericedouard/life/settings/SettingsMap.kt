@@ -336,6 +336,7 @@ object SettingsMap {
     /** What a link to `settings/<raw>` opens (a page of the phone, an area, a section or a setting's key), its pages under
      * it so back leads up; null when Life has none of that name, for Settings' home. */
     fun openingOfLink(raw: String, view: SettingsView): SettingsOpening? {
+        if (raw == "computer/updates") return SettingsOpening(listOf(Area(SettingsArea.Computer), Updates))
         PhonePage.entries.firstOrNull { it.id == raw }?.let { return SettingsOpening(listOf(Phone(it))) }
         val place = place(raw, view) ?: return null
         val over = place.setting?.let(view::setting)?.let(::openingOf) ?: return SettingsOpening(place.path)

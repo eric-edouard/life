@@ -26,8 +26,10 @@ import { WINDOWS_POWER } from "./power-windows";
 import { readWindowsResources } from "./resource-windows";
 import {
   helperBesideLife,
+  readClipboardOnWindows,
   readIsLockedOnWindows,
   screenHelperOnWindows,
+  writeClipboardOnWindows,
 } from "./screen-windows";
 import {
   hasSpeechBundle,
@@ -144,6 +146,13 @@ export const WINDOWS_HOST: HostPlatform = {
     }),
   },
   screenHelper: screenHelperOnWindows,
+  supportsPhoneScreen: false,
+  screenClipboard: {
+    read: (_command, timeoutMs) => readClipboardOnWindows(timeoutMs),
+    write: (_command, text, timeoutMs) =>
+      writeClipboardOnWindows(text, timeoutMs),
+  },
+  unlockHelper: () => undefined,
   sectionTitle: (id, title) => (id === "host" ? "Your computer" : title),
   // shortcut: a password typed into `life bridge link` shows in the terminal here; setup and the phone hide it. Hide it once someone links by command.
   setTerminalEcho: () => undefined,

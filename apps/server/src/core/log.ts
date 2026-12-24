@@ -35,6 +35,7 @@ export type LogKind =
   | "requestForOwner.draft_edited"
   | "agent-service.arrivals"
   | "agent-service.asks"
+  | "unlock.try"
   | "spoken.wake"
   | "spoken.direct"
   | "spoken.dropped"

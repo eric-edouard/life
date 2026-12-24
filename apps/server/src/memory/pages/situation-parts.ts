@@ -72,6 +72,7 @@ export const situationPartsNow = (
   return live ? partsCitingOnly(stored.parts, live) : stored.parts;
 };
 
+export const OWNER_SITUATION_PROMPT = "memory-owner-situation.v1";
 export const SITUATION_PROMPT = "memory-situation.v6";
 export const PROJECT_SITUATION_PROMPT = "memory-project-situation.v3";
 
@@ -159,6 +160,26 @@ function wordsByRefOf(input: unknown, shown: ReadonlySet<string>) {
 }
 
 /**
+ * Whether a part holds only what the call was shown (`situationPartsOf`'s test, one part at a time).
+ */
+export function isHeldBy(shown: ReadonlySet<string>, input: unknown) {
+  const lines = stringsOf(input);
+  const { free, owned } = wordsByRefOf(input, shown);
+  const backing = (p: SituationPart) => {
+    const refs = [...p.cites, ...lifeRefsOf(p.markdown)];
+    return refs.length === 0
+      ? lines
+      : [...free, ...refs.flatMap((r) => owned.get(r) ?? [])];
+  };
+  return (p: SituationPart) =>
+    p.cites.every((c) => shown.has(c)) &&
+    [...lifeRefsOf(p.markdown)].every((r) => shown.has(r)) &&
+    !NOT_ALLOWED.test(p.markdown) &&
+    quotesOf(p.markdown).every((q) => locate(q, lines) !== null) &&
+    unsupportedNumbersOf([p.markdown], [], backing(p)).length === 0;
+}
+
+/**
  * The reply's parts that hold only what the call was shown: every cite and `life:` link among `shown`, every quote found
  * word for word in `input`, every long number (three digits or more: an amount, a year, a reference) found in the words
  * of what the part cites or links, or in the input's words no one holds (prompts audit R2; a part with no cite: the
@@ -171,21 +192,8 @@ export function situationPartsOf(
   shown: ReadonlySet<string>,
   input: unknown
 ) {
-  const lines = stringsOf(input);
-  const { free, owned } = wordsByRefOf(input, shown);
-  const backing = (p: SituationPart) => {
-    const refs = [...p.cites, ...lifeRefsOf(p.markdown)];
-    return refs.length === 0
-      ? lines
-      : [...free, ...refs.flatMap((r) => owned.get(r) ?? [])];
-  };
   const parts = replyLines(reply, SituationPart, "parts").filter(
-    (p) =>
-      p.cites.every((c) => shown.has(c)) &&
-      [...lifeRefsOf(p.markdown)].every((r) => shown.has(r)) &&
-      !NOT_ALLOWED.test(p.markdown) &&
-      quotesOf(p.markdown).every((q) => locate(q, lines) !== null) &&
-      unsupportedNumbersOf([p.markdown], [], backing(p)).length === 0
+    isHeldBy(shown, input)
   );
   if (parts.length === 0) {
     throw new Error("no part rests only on what the call was shown");

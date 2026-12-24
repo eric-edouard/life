@@ -59,6 +59,14 @@ const FetchArgs = z.object({
   until: isoDateTime
     .optional()
     .describe("A recording cut before this instant (a call's `until`)"),
+  waitSeconds: z
+    .int()
+    .min(1)
+    .max(120)
+    .optional()
+    .describe(
+      "When fetching a live recording whose transcript is still in progress, wait up to this many seconds for new turns or completion"
+    ),
 });
 
 const readExactAlertFetch = (
@@ -109,8 +117,8 @@ const isPersonNow = (id: string) => {
  * reads the text.
  */
 const openFetched = async (
-  { at, fromTurn, id, limit, until }: z.infer<typeof FetchArgs>,
-  caller: Pick<Caller<LifeServer>, "can" | "isHisPhone" | "server">
+  { at, fromTurn, id, limit, until, waitSeconds }: z.infer<typeof FetchArgs>,
+  caller: Pick<Caller<LifeServer>, "can" | "isHisPhone" | "left" | "server">
 ) => {
   const { server } = caller;
   if (id === "guide:personal") {
@@ -136,7 +144,13 @@ const openFetched = async (
       readPublishedMeeting,
       answersHim(caller) ? readThreadVisualFromStore : undefined
     ),
-    { at, until, spokenEvidence: server.spokenEvidence },
+    {
+      at,
+      signal: caller.left,
+      spokenEvidence: server.spokenEvidence,
+      until,
+      waitSeconds,
+    },
     server.pages
   );
   return caller.isHisPhone === true && isPersonNow(id)
@@ -151,7 +165,7 @@ export function peopleAndOrganizationsPage() {
   );
   return [
     "With a `name` (a name, alias or id), JSON, `now`: who they are (`ref`, `name`, `kind`, `line`, `picture`), `level` (how close), `lastExchangeAt`, `needsYou` (a running matter of theirs needs him, or a pending request about them has no matter); `requestsForOwner` (the same requests as `read_pending_owner_requests` gives, answered with `answer_request_for_owner`: answered anywhere, gone from both); `reach` (per app, the accounts that open, last used first, with links; a `life://` one opens the chat in Life's own Messaging); `details` (birthday,",
-    `home, work, family, handles: his directory, then his Contacts); \`communicationStyle\` (how each writes to the other: draft his messages to them in it) (\`communicationStyleState.digest\`: a draft's \`styleDigest\`); \`episodes\` (what their time together was about, by month); \`situation\` (Life's reading of who they are to him and where things stand${situationDescriptionSuffix()}: Markdown \`parts\` written to him as "you", each with the refs it \`cites\`); an organization's \`domains\` and \`people\` (their`,
+    `home, work, family, handles: his directory, then his Contacts); \`communicationStyle\` (how each writes to the other: draft his messages to them in it, as the thread now stands) (\`communicationStyleState.digest\`: a draft's \`styleDigest\`); \`episodes\` (what their time together was about, by month); \`situation\` (Life's reading of who they are to him and where things stand${situationDescriptionSuffix()}: Markdown \`parts\` written to him as "you", each with the refs it \`cites\`); an organization's \`domains\` and \`people\` (their`,
     `role, \`until\` once they left); \`open\` (their running matters as \`read_matters\` gives them, the most pressing first); \`knows\` (the parts Life holds, each with its ref for \`fetch\` and its first sentence): \`page\` (who they are to the owner, as Life's page says)${offers.join("")}, \`evidence\` (the observations linked to them, the episodes and the recorded conversations, newest first; \`before\` a day pages back), \`latest\` (their newest exchanges with him, five a`,
     "page, JSON; `before` a day pages back), `reach` (every account they are reached on, JSON, paged: `fetch` its `next` ref; `now`'s `moreReach` opens it). Within about 6,000 characters: `more` counts what each list left out (`requestsForOwner`': `read_pending_owner_requests`; `open`'s: `read_matters` with `person`; `episodes`': the `evidence` part); `reach` keeps to a third of the room, the accounts it has no room for listed in `details` (`from` reach). A name two",
     "people go by: `candidates` (`more.candidates` counts those left out: the list with `query` gives them all) and the first's `now`; someone only heard: `heard` and their `evidence` (`nextBefore` pages back); a name no one goes by: `noOne` and who is `near` it. With no name, the list (`people`): his directory's people and organizations and everyone with a page, closest first, unjudged last; with `query`, those it matches, and `others` (people his Contacts",
@@ -213,7 +227,7 @@ export const MEMORY_READ_TOOLS = [
         "what Life read off a file (`file:<ref>`), or his payments of some days (`payments-days:<from>/<to>`, as `read_payments` shows",
         "them), or a paid payment card's slip (`payment-slip:<card id>`, JSON: `slips`, the images in his Photos that may be its bank's slip, each `{path, at, amount, savedBy?}`, and `why` when there are none yet), or what was seen on his computer's screen (`screen-words:<number>` from `search`, or `screen-words:<from>/<to>`, two instants with their offset, `/<app's bundle id>` after them for one app: what he had in front of him then, newest first), each opened with `id` alone (no `fromTurn`, no `limit`). A card's `life:<ref>` links are these refs. To link the owner straight into his Life app from outside Life, use the returned `deepLink` or `life://open?ref=<url-encoded ref>[&kind=<kind>]` (or a screen link:",
         `\`life://open?screen=<screen>\`, which also works as a link's destination in text for him: \`thread\`, \`messaging\`, \`voices\`, \`agent-work\`, \`computer-screen\`, \`pendant\`, \`pendant/pair\`, \`pendant/light\`, \`settings\`, or \`settings/<place>\`: a setting's key from \`read_settings\`, or a page: ${SETTINGS_LINKS.pages.join(", ")}; or one agent, chat filter, network (its source) or data recipient by its URL-encoded id: ${SETTINGS_LINKS.listed.map((l) => `${l}/<id>`).join(", ")}).`,
-        "`at` and `until` cut a recording (a conversation, a voice unit or a turn ref, which then opens at their first turn) to that span, such as a call's exact one: the turns that overlap it, a turn crossing an edge kept to its words wholly inside (by the voice server's word timings; none without them).",
+        "`at` and `until` cut a recording (a conversation, a voice unit or a turn ref, which then opens at their first turn) to that span, such as a call's exact one: the turns that overlap it, a turn crossing an edge kept to its words wholly inside (by the voice server's word timings; none without them). When a live recording is still transcribing, pass `waitSeconds` (1–120) to wait for new turns or completion.",
         'A voice marked "(named by Life)" is Life\'s own reading and can be wrong.',
       ].join(" "),
     ],
@@ -303,8 +317,9 @@ export const MEMORY_READ_TOOLS = [
       ...range,
     }),
     name: "read_chat_history",
-    run: (a) => readChatsPage(a),
-    says: "Read messages in order (WhatsApp, Telegram, LINE, Instagram, iMessage; deleted ones too), back to the archive's start. `who` (a person or handle: their 1:1 chats and what they wrote in groups; or a chat's title) or `chat` (its key): the latest 200 messages from `from` (without it: all of `who`'s, 7 days of a `chat`); `before` pages back. For one person it opens with their communication style: write drafts in it. Read the thread before drafting a reply. By words: `search`.",
+    run: (a, { wordsBudget }) =>
+      readChatsPage(a, undefined, undefined, wordsBudget),
+    says: "Read messages in order (WhatsApp, Telegram, LINE, Instagram, iMessage; deleted ones too), back to the archive's start. `who` (a person or handle: their 1:1 chats and what they wrote in groups; or a chat's title) or `chat` (its key): the latest messages, 200 at most, from `from` (without it: all of `who`'s, 7 days of a `chat`); `before` pages back. For one person it opens with their communication style: write drafts in it, as the thread now stands. Read the thread before drafting a reply. By words: `search`.",
     surfaces: ["connector", "reads"],
   }),
   connectorTool({

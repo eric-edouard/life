@@ -1,7 +1,7 @@
-# One activity read of everything the host does [IMPLEMENTING]
+# One activity read of everything the host does [DONE]
 
 Created: 2026-12-22
-Updated: 2026-12-22
+Updated: 2026-12-24
 Branch: t3/host-activity-read
 PRs: #4636, #4639, #4641, #4648, #4656
 Work-Outcome: The owner can see everything his host takes in, works out and does, from one line an hour down to the message itself, through one read that every surface shares.
@@ -72,7 +72,9 @@ A tracing library, a trace id, a second log or database, one line per tick of ev
 - [x] Every job is in the health read · bounded, no new contract, #4636 and #4641
 - [x] What memory wrote, and the id chain, in the log, #4648
 - [x] One activity read with three levels, local routes
-- [ ] A day of live proof, and the gaps it finds against the source and job lists
+- [x] A day of live proof, and the gaps it finds against the source and job lists (24 December, on the log of the 23rd)
+  - Works: the summary answers in under a second with nothing unreadable; a page of events and one unit or act in content answer well under a quarter of a second; a unit id leads to its matter, and the matter to its agent turn. Gmail, Instagram, LINE, phone and notes matched their archive's rows exactly; the others differed for known reasons (reactions, joined screen stints, hidden duplicate voice turns). iMessage and Mail could not be compared (no Full Disk Access from a terminal).
+  - Gaps: every nightly start after 22 December was cut short, so no backup was made (#5317). Recurring failures are in #5318. The `localDate is not defined` errors of 22 December did not come back in the logs of the 23rd or the morning of the 24th.
 
 ## Review
 

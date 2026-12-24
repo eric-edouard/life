@@ -33,7 +33,7 @@ const MODEL_STAGES: readonly Stage[] = [
   {
     file: "memory/observations/extract.ts",
     key: "each unit's `extracted` line by unit hash and prompt, written per lane",
-    prompts: ["memory-extract.v11"],
+    prompts: ["memory-extract.v12"],
     rerun:
       "memory/observations/extract-lanes.test.ts::extract-killed-lane-resumes-without-calls",
     stage: "extract",
@@ -64,7 +64,7 @@ const MODEL_STAGES: readonly Stage[] = [
   {
     file: "memory/pages/situations.ts",
     key: "each situation's digest: its subject's episodes and their recent facts, the page's digest, the persona",
-    prompts: ["memory-situation.v6"],
+    prompts: ["memory-owner-situation.v1", "memory-situation.v6"],
     rerun:
       "memory/pages/situations.test.ts::a situation's digest is its subject's episodes ending at their newest: the clock changes nothing, a new episode of theirs does",
     stage: "situations",

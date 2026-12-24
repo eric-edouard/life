@@ -808,7 +808,7 @@
       "parent": "autonomy",
       "label": "Agent permissions",
       "kind": "feature",
-      "summary": "Refuses the direct sends it recognizes, and gives read-only access to work that a stranger’s message started.",
+      "summary": "Keeps agents from writing to Life as the owner, and gives read-only access to work that a stranger’s message started.",
       "details": "The check reads each tool call before it runs. It cannot recognize every script or program that an agent starts. The owner can also choose which agents work on an area or project.",
       "paths": [
         "apps/server/src/agent-service/runtimes/send-guard*.ts",

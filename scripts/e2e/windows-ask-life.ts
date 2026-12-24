@@ -36,7 +36,7 @@ if (
 const UP_MS = 180_000;
 const TURN_MS = 300_000;
 /** The send rule's refusal, never the read-only turn's (which refuses every tool). */
-const REFUSED = "Life's send guard refused this (a send command)";
+const REFUSED = "Life's send guard refused this (his word from a shell)";
 
 const LIFE = join(Bun.env.LOCALAPPDATA ?? "", "LifeApp", "current", "life.exe");
 

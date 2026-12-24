@@ -32,6 +32,8 @@ has none to wipe. The sealing is Apple's own (`HPKE` in CryptoKit, iOS 17, macOS
 - **Where:** one Keychain item, `WhenPasscodeSetThisDeviceOnly` with `biometryCurrentSet`, not synchronizable. It is never in
   iCloud, a backup or a new phone. Face ID only, no passcode instead. Enrolling Face ID again makes it unreadable; the
   phone then asks for the password again. Every read uses a fresh `LAContext` with no reuse time.
+- **Shared:** it is the Vault's `MacPassword`, the one item "Run once" also reads (24 Dec 2026). Unlock keeps the password
+  as typed; "Run once" keeps it once macOS accepted it. Either forgetting it forgets it for both.
 - **Bound to one computer:** the item on the phone is named by that Mac's link id. One sweep, once the pairing has loaded and
   whenever it changes (never before: it would delete a good password), deletes any item not named by the current one. That covers unpairing, another computer, and deleting and reinstalling the app. It also deletes the old signing keys.
 - **Typed once** in a `SecureField` in Unlock's sheet, which shows dots and refuses other
@@ -129,8 +131,7 @@ challenge and grant, the phone's signing keys, the trusted key, the number, `POS
 
 **Stays while a Mac may still have it.** Releases 0.15 to 0.18 could install it, so pilots may have it, not only the owner:
 
-- `removeScriptOf`, now needing neither the installed helper nor one from the app: the draft is
-  `2026-12-23-unlock-proof/remove-old-install.sh`. Our rule leaves first and is read back gone, then the files go. It
+- `removeScriptOf`, now needing neither the installed helper nor one from the app: Our rule leaves first and is read back gone, then the files go. It
   never loosens or changes a rule Life didn't write (the #5303 review, 24 Dec 2026): every `app.life.unlock` leaves the
   list; with nothing left, Apple's password rule alone, without `k-of-n`; one rule left stays as it is, `k-of-n`
   dropped; two or more keep their rules, order and `k-of-n` as found; Apple's rule is never added beside another; an
@@ -213,11 +214,11 @@ refused too, nothing is typed and the card stays.
 
 ## 10. Proof, run and passed (24 Dec 2026)
 
-Scripts: `2026-12-23-unlock-proof/` (deleted by PR 2). The final run's output is
-[`results.txt`](2026-12-23-unlock-proof/results.txt), with each script's hash: every required case passed on a macOS 27.3
-VM with SIP off. `host.sh all` fetches tart and the image into `~/.life-unlock-proof`, runs everything, writes
-`results.txt`, then shuts the VM down and deletes that folder (`all keep` keeps the image), also when it fails or is
-stopped. The cases refuse to run outside a VM. Both downloads are pinned by hash.
+Scripts and outputs were in `2026-12-23-unlock-proof/`, deleted by PR 2 (in git history). The probe's run passed every
+required case on a macOS 27.3 VM with SIP off, and so did PR 2's run (24 Dec 2026) with the shipped `life-unlock` doing
+each unlock, sealed to as the phone seals. The four cases that act between fill and submit ran its own `UnlockRun` and
+`MacLockScreen` with a hold there, which the product has no way to ask for. `waiting` skipped in both: no wait after six
+wrong tries. The cases refuse to run outside a VM.
 
 **macOS 27.3** (the owner has 27.2.1). It stops unless the version is 27, and unless the locked VM asks for its password,
 which the image has switched off. The login keychain is locked before each unlock and must be open after it: macOS
@@ -284,6 +285,6 @@ Sources: [biometryCurrentSet](https://developer.apple.com/documentation/security
 
 - [x] Plan review · U01
 - [x] VM proof · U02
-- [ ] Old install deleted, removal stands alone · U03 (in review)
-- [ ] The phone unlocks with the password · U04
+- [x] Old install deleted, removal stands alone · U03 (#5303)
+- [ ] The phone unlocks with the password · U04 (in review)
 - [ ] The owner's Mac clean, one real unlock · U05

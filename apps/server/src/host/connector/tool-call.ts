@@ -54,11 +54,12 @@ export interface CallerCapabilities {
   writesQuietLine: boolean;
 }
 
-/** Who calls a tool and what the call carries: `agent`, its grant's agent claim (none for a plain app, or the agent tool server's agent); `can`, what it may do; `isBudgeted`, its reads are kept within `READ_BUDGET` (an agent's on the reads-only server); `isHisPhone`, his phone's own app (`phoneIn`); `server`, the server it called. */
+/** Who calls a tool and what the call carries: `agent`, its grant's agent claim (none for a plain app, or the agent tool server's agent); `can`, what it may do; `isBudgeted`, its reads are kept within `READ_BUDGET` (an agent's on the reads-only server), and `wordsBudget`, the characters its answer in words may take there; `isHisPhone`, his phone's own app (`phoneIn`); `server`, the server it called. */
 export interface Caller<S extends ToolServer = ToolServer> extends ToolCall {
   agent?: string;
   can: CallerCapabilities;
   isBudgeted?: boolean;
+  wordsBudget?: number;
   isHisPhone?: boolean;
   /** Requested collection page; absent limit keeps owner reads whole. */
   page?: CollectionPage;

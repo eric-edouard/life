@@ -38,6 +38,7 @@ internal struct OverviewPictures {
             Pose(name: "everything-phone-app", fixture: "everything", selected: "phone-app"),
             Pose(name: "stopped-backup", fixture: "source-stopped", selected: "backup"),
             Pose(name: "setup-end", fixture: "all-good"),
+            Pose(name: "starting", fixture: "all-good"),
             Pose(name: "activity", fixture: "all-good") { fake in
                 fake.pages[OverviewHost.activityPath(.all, cursor: nil)] = .success(
                     try FakeOverview.fixture("activity"))
@@ -67,7 +68,8 @@ internal struct OverviewPictures {
     internal func draws(pose: Pose) async throws {
         let folder = URL(filePath: try #require(pictureFolder))
         let fake = try FakeOverview(pose.fixture, end: pose.name == "setup-end" ? .connected : nil)
-        await fake.model.read()
+        // Starting: nothing has answered yet.
+        if pose.name != "starting" { await fake.model.read() }
         fake.model.selected = pose.selected
         try await pose.act?(fake)
         for (theme, appearance) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {

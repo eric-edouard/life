@@ -265,7 +265,7 @@ named: its send goes only while that answer stands and the stored draft still ha
 - What was never read is screened before what a change of his instructions reopens (`runMatterArrival`), and every open
   matter is read against each new or changed episode (`showEpisodesToMatters`, day pass and night): a pointer to its words, never proof (22 Dec 2026).
 - A situation is rebuilt whole by the day pass and the night (`dayPass`), never edited, with no length limit. Its `shown`
-  holds the units and facts behind its episodes; what it reads leaves out anything told from deleted words, and a
+  includes a digest of the owner’s retention instructions on the owner’s page. Earlier same-day wording may guide phrasing only when the evidence still stands and no correction intervened. It never backs a citation, quote or number. The list also holds the units and facts behind its episodes; what it reads leaves out anything told from deleted words, and a
   deletion since the read refuses the write (`refuseIfDeletedSince`), as for episodes.
 - The owner step look (`lookAtOwnerSteps`) settles a step only after a usable answer and, for a matter it opens, a write that holds the step; a step tried without one keeps a mark with no digest, due again after the steps not tried yet; its digest holds the step's words, note, dates and his standing instructions, never today's date. A step whose line opens no more is judged on its kept quote, never one he deleted, one kept from before any deletion (the quote may run on into the deleted line), or one from a source he hid; an answer is dropped when he deleted anything since its lines were read.
 - A night reads only what is new: its window since its cursor or digest, and closed periods' summaries.

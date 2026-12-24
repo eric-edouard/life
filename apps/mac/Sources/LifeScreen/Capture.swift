@@ -16,37 +16,61 @@ import ScreenRules
     private var heard: (Pictures, Stops)?
     /// The newest `show`: an older one still starting gives way to it.
     private var turn = 0
+    private var pace = (longestSide: 1920, picturesASecond: 30)
+    private var content: CGSize = .zero
+
+    /// Invalidates any in-flight capture start or current stream's stop callback before tearing down its display.
+    func invalidateTurn() {
+        turn += 1
+    }
 
     /// Shows `wanted`, else (nil, or a display now gone) the one with the front window.
-    func show(_ wanted: CGDirectDisplayID?) {
+    /// When `requireWanted` is true (e.g. a newly created virtual display), waits up to `waitLimit` seconds for that
+    /// exact display ID; on timeout or capture failure calls `onFailure` instead of ending the session.
+    func show(
+        _ wanted: CGDirectDisplayID?, virtualDisplayID: CGDirectDisplayID? = nil,
+        requireWanted: Bool = false, waitLimit: Double = Capture.longestWait,
+        onFailure: (() -> Void)? = nil
+    ) {
         turn += 1
         let mine = turn
         Task {
-            do { try await start(wanted, turn: mine) } catch {
+            do {
+                try await start(
+                    wanted, virtualDisplayID: virtualDisplayID, requireWanted: requireWanted,
+                    waitLimit: waitLimit, turn: mine, onFailure: onFailure)
+            } catch {
                 guard mine == turn else { return }
-                ended(Self.end(for: error))
+                if let onFailure { onFailure() } else { ended(Self.end(for: error)) }
             }
         }
     }
 
-    private func start(_ wanted: CGDirectDisplayID?, turn mine: Int) async throws {
+    private func start(
+        _ wanted: CGDirectDisplayID?, virtualDisplayID: CGDirectDisplayID?,
+        requireWanted: Bool, waitLimit: Double, turn mine: Int, onFailure: (() -> Void)?
+    ) async throws {
+        guard
+            let shown = try await shownDisplay(
+                wanted, virtualDisplayID: virtualDisplayID, requireWanted: requireWanted, waitLimit: waitLimit),
+            mine == turn
+        else {
+            if mine == turn {
+                if let onFailure { onFailure() } else { ended(.noDisplay) }
+            }
+            return
+        }
         let old = stream
         stream = nil
         // Already stopped by the system is stopped all the same.
         try? await old?.stopCapture()
-        guard let shown = try await shownDisplay(wanted), mine == turn else {
-            if mine == turn { ended(.noDisplay) }
-            return
-        }
+        // Recheck generation after awaiting stopCapture so a superseded switch never publishes stale metadata.
+        guard mine == turn else { return }
         let filter = SCContentFilter(display: shown.display, excludingWindows: [])
         let scale = Double(filter.pointPixelScale)
-        let size = ScreenFrame.fitted(
-            width: Int(filter.contentRect.width * scale), height: Int(filter.contentRect.height * scale))
-        let configuration = SCStreamConfiguration()
-        (configuration.width, configuration.height) = (size.width, size.height)
-        configuration.minimumFrameInterval = CMTime(value: 1, timescale: 30)
-        configuration.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-        configuration.queueDepth = 5
+        content = CGSize(width: filter.contentRect.width * scale, height: filter.contentRect.height * scale)
+        let made = pace
+        let configuration = configuration()
         let pictures = Pictures { [weak self] picture in
             guard let self, mine == self.turn else { return }
             self.pictured(picture)
@@ -62,36 +86,83 @@ import ScreenRules
         display = shown.display.displayID
         shows(
             .init(
-                display: shown.display.displayID, displays: shown.all, width: size.width, height: size.height,
-                canControl: CGPreflightPostEventAccess()))
+                display: shown.display.displayID, displays: shown.all, width: configuration.width,
+                height: configuration.height, canControl: CGPreflightPostEventAccess(),
+                supportsPhoneScreen: true,
+                isPhoneScreen: virtualDisplayID != nil && shown.display.displayID == virtualDisplayID))
         try await stream.startCapture()
         guard mine == turn else {
             try? await stream.stopCapture()
             return
         }
         self.stream = stream
+        // The link may have been told apart while this one started.
+        if made != pace { apply() }
     }
 
-    /// The display to show, waited for while a sleeping one wakes; nil once none came.
-    private func shownDisplay(_ wanted: CGDirectDisplayID?) async throws -> (
-        display: SCDisplay, all: [ScreenFrame.Screen.Display]
-    )? {
-        let start = ProcessInfo.processInfo.systemUptime
-        repeat {
-            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-            let front = Self.frontDisplay(content.displays)
-            if let display = content.displays.first(where: { $0.displayID == wanted }) ?? front {
-                return (display, content.displays.map { .init(id: $0.displayID, name: Self.name($0.displayID)) })
+    /// What the link allows from now on. The pictures' shape stays, so the phone only meets a new whole picture.
+    func pace(longestSide: Int, picturesASecond: Int) {
+        guard pace != (longestSide, picturesASecond) else { return }
+        pace = (longestSide, picturesASecond)
+        apply()
+    }
+
+    private func apply() {
+        // Refused, the pictures go on as they were.
+        stream?.updateConfiguration(configuration()) { _ in }
+    }
+
+    private func configuration() -> SCStreamConfiguration {
+        let size = ScreenFrame.fitted(
+            width: Int(content.width), height: Int(content.height), longest: pace.longestSide)
+        let configuration = SCStreamConfiguration()
+        (configuration.width, configuration.height) = (size.width, size.height)
+        configuration.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(pace.picturesASecond))
+        configuration.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        configuration.queueDepth = 5
+        return configuration
+    }
+
+    private struct DisplayBox: @unchecked Sendable {
+        let display: SCDisplay
+        let ids: [CGDirectDisplayID]
+    }
+
+    /// The display to show, bounded by an independent deadline so a slow `SCShareableContent` call cannot overrun it.
+    private func shownDisplay(
+        _ wanted: CGDirectDisplayID?, virtualDisplayID: CGDirectDisplayID?,
+        requireWanted: Bool, waitLimit: Double
+    ) async throws -> (display: SCDisplay, all: [ScreenFrame.Screen.Display])? {
+        let frontBounds = FrontWindow.read()?.bounds
+        let found: DisplayBox? = try await ScreenDeadline.run(seconds: waitLimit) {
+            while !Task.isCancelled {
+                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+                let ids = content.displays.map(\.displayID)
+                if let wanted, let exact = content.displays.first(where: { $0.displayID == wanted }) {
+                    return DisplayBox(display: exact, ids: ids)
+                }
+                if !requireWanted, let front = Self.frontDisplay(content.displays, frontBounds: frontBounds) {
+                    return DisplayBox(display: front, ids: ids)
+                }
+                try await Task.sleep(for: .milliseconds(150))
             }
-            try await Task.sleep(for: .milliseconds(300))
-        } while ProcessInfo.processInfo.systemUptime - start < Self.longestWait
-        return nil
+            return nil
+        }
+        guard let found else { return nil }
+        let physical = found.ids
+            .filter { $0 != virtualDisplayID }
+            .map { ScreenFrame.Screen.Display(id: $0, name: Self.name($0)) }
+        return (found.display, physical)
     }
 
     /// The display holding most of the front app's front window, else the main one.
     static func frontDisplay(_ displays: [SCDisplay]) -> SCDisplay? {
+        frontDisplay(displays, frontBounds: FrontWindow.read()?.bounds)
+    }
+
+    nonisolated private static func frontDisplay(_ displays: [SCDisplay], frontBounds: CGRect?) -> SCDisplay? {
         let main = displays.first { $0.displayID == CGMainDisplayID() } ?? displays.first
-        guard let bounds = FrontWindow.read()?.bounds else { return main }
+        guard let bounds = frontBounds else { return main }
         func shared(_ display: SCDisplay) -> CGFloat {
             let part = CGDisplayBounds(display.displayID).intersection(bounds)
             return part.isNull ? 0 : part.width * part.height

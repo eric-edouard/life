@@ -327,7 +327,25 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         try await computer.view(hear)
     }
     func readComputerStill() async throws -> ComputerScreen.Still { try await computer.still() }
+    var unlockStart: UnlockStartAnswer?
+    var unlockFinish: UnlockFinishAnswer?
+    private(set) var sealedUnlocks: [Data] = []
+    func startUnlock() async throws -> UnlockStartAnswer {
+        guard let unlockStart else { throw MCPError.streamDropped }
+        return unlockStart
+    }
+    func finishUnlock(sealed: Data) async throws -> UnlockFinishAnswer {
+        sealedUnlocks.append(sealed)
+        guard let unlockFinish else { throw MCPError.streamDropped }
+        return unlockFinish
+    }
     func sendComputerScreenInput(_ batch: ComputerScreen.Batch) async throws { try await computer.take(batch) }
+    func readComputerClipboard(view: String) async throws -> ComputerScreen.ClipboardContent {
+        try await computer.readClipboard(view: view)
+    }
+    func writeComputerClipboard(_ write: ComputerScreen.ClipboardWrite) async throws {
+        try await computer.writeClipboard(write)
+    }
     static var noOnePassword: VaultOnePassword.Status {
         VaultOnePassword.Status(connected: false, opFound: false, opSupported: false)
     }

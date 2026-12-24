@@ -237,7 +237,7 @@ test("the send guard lets every tool of the agent tool server through", async ()
     names.flatMap((name) => {
       const why = sendRefusalOf(
         { tool_input: {}, tool_name: `mcp__agent_service__${name}` },
-        { ownAddresses: [] }
+        {}
       );
       return why === undefined ? [] : [`${name}: ${why}`];
     })

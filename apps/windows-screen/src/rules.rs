@@ -196,7 +196,8 @@ fn units(stream: &[u8]) -> Vec<&[u8]> {
 
 // MARK: Flow
 
-/// How much picture may be on its way to the phone: the Mac's `PictureFlow`, its numbers and its reasons. Seconds.
+/// How much picture may be on its way to the phone: the Mac's `PictureFlow` as it is through a relay, which this PC keeps
+/// on a direct link too. Seconds.
 pub struct PictureFlow {
     waiting: Vec<(u32, usize, f64)>,
     window: usize,

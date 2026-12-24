@@ -8,6 +8,7 @@ Use Life:
 - [Examples](examples.md): questions to ask, with full answers.
 - [Connect your assistant](use/connect.md): ChatGPT, Claude, Claude Code and any MCP client.
 - [See your computer from your iPhone](use/computer-screen.md): its screen, your taps and your keyboard.
+- [Unlock your Mac from your iPhone](use/unlock.md): one tap behind Face ID.
 - [Set up voice](use/voice.md): a pendant, your conversations, and "hey Life".
 - [Messaging on your iPhone](use/messaging.md): what a message's menu does, and where it falls short.
 - [Set up bridges](use/bridges.md): LINE, Instagram, Messenger, LinkedIn and Telegram.

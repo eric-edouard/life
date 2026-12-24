@@ -39,6 +39,7 @@ export const QUIET_DAYS = 7;
 
 type StepObservation = Pick<
   Observation,
+  | "about"
   | "area"
   | "at"
   | "date"
@@ -470,11 +471,21 @@ export const isOpenAndNotDormant = (
   v: Pick<MatterReading, "lifecycle" | "status">
 ) => isOpenMatter(v) && v.status !== "dormant";
 
-/** What makes a lone observation an owner step: any unconditional promise or to-do of his; waits require top importance. It is read, never carded (owner, 22 Dec 2026). Conditional promises owe nothing yet (`conditional-promise-no-matter`). */
-const isOpenKind = (o: StepObservation) =>
+/** What makes a lone observation an owner step: any unconditional promise or to-do of his; waits require top importance. It is read, never carded (owner, 22 Dec 2026). Conditional promises owe nothing yet (`conditional-promise-no-matter`). `includeToldTodos` (the night look only) also takes unconditional `to_do`s about him said by someone else, cost-bounded to `when` today or later or recorded in the last `QUIET_DAYS`. */
+const isOpenKind = (
+  o: StepObservation,
+  today: string,
+  includeToldTodos = false
+) =>
   o.modality !== "conditional" &&
   (o.type === "promise" ||
-    (o.type === "to_do" && o.speaker === OWNER) ||
+    (o.type === "to_do" &&
+      (o.speaker === OWNER ||
+        // Cost bound (not a judgment): skip old told to-dos unless dated today or later, or recorded in the last QUIET_DAYS.
+        (includeToldTodos &&
+          o.about === OWNER &&
+          ((o.when !== null && o.when >= today) ||
+            isActiveWithinQuietDays([o.at], today))))) ||
     (o.type === "waiting_on_someone" && o.importance === TOP_AT));
 
 /** A matter as its finder finds it: its id and its steps. */
@@ -539,7 +550,8 @@ export function matterReadingsOf(
 export function ownerStepsOf(
   rec: MatterRecords,
   held: ReadonlySet<string>,
-  today: string
+  today: string,
+  opts?: { includeToldTodos?: boolean }
 ) {
   const ix = indexOf(rec);
   const taken = new Set(held);
@@ -564,7 +576,12 @@ export function ownerStepsOf(
     return isOpenMatter(r) ? [r] : [];
   };
   const observations = rec.observations
-    .filter((o) => isOpenKind(o) && !taken.has(o.id) && !rec.retired.has(o.id))
+    .filter(
+      (o) =>
+        isOpenKind(o, today, opts?.includeToldTodos) &&
+        !taken.has(o.id) &&
+        !rec.retired.has(o.id)
+    )
     .flatMap((o) => one(o.id, o.text));
   const items = rec.todoItems
     .filter((t) => isOpenTodoItem(t) && !taken.has(t.key))

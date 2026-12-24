@@ -279,12 +279,12 @@ test("the full log names each piece of upkeep, and the other views leave it out"
       "Next step: summarize what happened",
     ],
     [
-      line("model.run", { prompt: "memory-extract.v11" }),
+      line("model.run", { prompt: "memory-extract.v12" }),
       "Used AI to save new facts",
     ],
     [line("model.run", { prompt: "something-new.v1" }), "Used AI"],
     [
-      line("model.run", { ok: false, prompt: "memory-extract.v11" }),
+      line("model.run", { ok: false, prompt: "memory-extract.v12" }),
       "Didn’t work: Used AI to save new facts",
     ],
     [

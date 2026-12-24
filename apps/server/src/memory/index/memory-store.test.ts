@@ -410,6 +410,19 @@ test("h2-deleted-at-read and observations-by-ids-parity: narrow episode, observa
       unitIds: [u1.id, u2.id],
     });
     expect(forExt.observations).toEqual(wholeObs.observations);
+    // An older fact retired by a unit in `unitIds` is still loaded when outside the recent/subject windows.
+    const forExtRetired = await readObservationsForExtract(
+      peopleReadsOf(people),
+      {
+        priorFromDay: "2031-07-15",
+        priorSubjects: [],
+        recentFromDay: "2031-07-15",
+        unitIds: [u2.id],
+      }
+    );
+    expect(forExtRetired.observations.map((o) => o.id)).toContain(o1.id);
+    expect(forExtRetired.statusInputs.retired.get(o1.id)?.by).toBe(o3.id);
+    expect(forExtRetired.byUnit.get(o3.id)).toBe(u2.id);
 
     // observations-by-ids-parity: a superseded (o1), a deleted (o2) and an outdated (o3) one, as the whole fold shows them.
     const byIds = await readObservationsByIds(

@@ -21,16 +21,23 @@ public enum ScreenFrame {
         let display: UInt32
         let displays: [Display]
         public let height: Int
+        let isPhoneScreen: Bool
+        let supportsPhoneScreen: Bool
         public let width: Int
 
-        public init(display: UInt32, displays: [Display], width: Int, height: Int, canControl: Bool) {
+        public init(
+            display: UInt32, displays: [Display], width: Int, height: Int, canControl: Bool,
+            supportsPhoneScreen: Bool = true, isPhoneScreen: Bool = false
+        ) {
             (self.display, self.displays, self.canControl) = (display, displays, canControl)
             (self.width, self.height) = (width, height)
+            (self.supportsPhoneScreen, self.isPhoneScreen) = (supportsPhoneScreen, isPhoneScreen)
         }
     }
 
     private struct Format: Encodable { let sets: [Data] }
     private struct Ended: Encodable { let why: End }
+    private struct Notice: Encodable { let message: String }
 
     public static func screen(_ screen: Screen) -> Data { json(1, screen) }
     /// The HEVC parameter sets every picture after it needs.
@@ -43,6 +50,12 @@ public enum ScreenFrame {
 
     /// `still`'s one answer, when there is a picture: a small JPEG.
     public static func still(_ jpeg: Data) -> Data { frame(7, jpeg) }
+
+    /// The computer's clipboard summary, sent when it changes during a view.
+    public static func clipboard(_ preview: ScreenClipboard.Preview) -> Data { json(8, preview) }
+
+    /// A non-fatal status/fallback notice for the phone (never ends the view).
+    public static func notice(_ message: String) -> Data { json(10, Notice(message: message)) }
 
     private static func json(_ kind: UInt8, _ value: some Encodable) -> Data {
         // Strings, numbers and base64: nothing here fails to encode.

@@ -1,4 +1,4 @@
-import { expect, setSystemTime, test } from "bun:test";
+import { expect, setSystemTime, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,9 +7,16 @@ import { appendJsonl } from "../../core/jsonl";
 import { setSettings, settings } from "../../core/settings";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
+import * as submittedRequests from "../../memory/owner-requests/submitted-requests";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { localTime } from "../../memory/time/zone-store";
 import { Correction } from "../../records/correction";
+import {
+  draftCardFixture,
+  pickedFixture,
+  withdrawnFixture,
+} from "../../test-data/draft-card-fixture";
 import {
   conversation,
   pageFixture,
@@ -19,8 +26,10 @@ import {
 import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import { apply } from "../../voice-server/voice-server-feed";
 import { openStore, storeFiles } from "../../voice-server/voice-store";
+import { MainSessionAsk } from "../../wire/main-session-wire";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { seeding } from "../test-support/test-agent-service";
+import { stepOf } from "./main-session-lines";
 import { messageOf, steeredOf } from "./main-session-prompt";
 import { react, recordTold } from "./thread-entries";
 
@@ -520,6 +529,194 @@ test("live Hey Life asks expose actual wake time and the latest visible recordin
     );
     expect(offPrompt).not.toContain("latest visible recording");
   } finally {
+    server.close();
+    setSettings({
+      memory: prevSettings.memory ?? null,
+      sources: prevSettings.sources,
+    });
+    rmSync(file, { force: true });
+    rmSync(cursor, { force: true });
+  }
+});
+
+// Regression case `one-chat-shared-context` (24 Dec 2026): he said "take the previous one" of a draft he had just discarded,
+// and his session, told only that cards were posted, rebuilt the wrong one.
+test("what became of cards since his last ask reaches his next one as one compact line per card without dumping draft text; one settled before, untouched or replaced does not", () => {
+  const db = openAgentServiceStore(
+    join(mkdtempSync(join(tmpdir(), "life-settled-")), "d.sqlite")
+  );
+  for (const [at, words] of [
+    ["2026-12-24T08:00:00.000Z", "Write to Ana"],
+    ["2026-12-24T09:00:00.000Z", "Take the previous one"],
+  ]) {
+    seeding(db).run(
+      "insert into thread_entry (asked_at, words, answer, reactions) values (?, ?, '', '[]')",
+      [at, words]
+    );
+  }
+  const after = "2026-12-24T08:30:00.000Z";
+  const cards = spyOn(submittedRequests, "agentQuestionsNow").mockReturnValue([
+    draftCardFixture("dec_sent", {
+      answer: pickedFixture("dec_sent", "send", after),
+      send: {
+        at: after,
+        eventId: "line:!ana/2",
+        id: "dec_sent",
+        kind: "sent",
+        schemaVersion: OWNER_REQUESTS_VERSION,
+      },
+    }),
+    draftCardFixture("dec_gone", {
+      answer: pickedFixture("dec_gone", "discard", after),
+    }),
+    draftCardFixture("dec_edited", { handEditedAt: after }),
+    draftCardFixture("dec_wrote", {
+      withdrawn: withdrawnFixture("dec_wrote", after, {
+        answeredInChatAt: after,
+      }),
+    }),
+    draftCardFixture("dec_replaced", {
+      withdrawn: withdrawnFixture("dec_replaced", after, {
+        replacedBy: "dec_sent",
+      }),
+    }),
+    draftCardFixture("dec_before", {
+      answer: pickedFixture(
+        "dec_before",
+        "discard",
+        "2026-12-24T07:55:00.000Z"
+      ),
+    }),
+    draftCardFixture("dec_untouched"),
+  ]);
+  try {
+    const { text } = messageOf(db, { words: "Take the previous one" }, 2);
+    const settled = blockOf(text, "What became of cards");
+    expect(settled).toContain("`fetch` a ref for its draft");
+    for (const [id, says] of [
+      ["dec_sent", ": sent"],
+      ["dec_gone", ": discarded"],
+      ["dec_edited", "edited by his hand"],
+      ["dec_wrote", "he wrote in its chat"],
+    ] as const) {
+      expect(settled).toContain(id);
+      expect(settled).toContain(says);
+      expect(settled).not.toContain(`Draft of ${id}`);
+    }
+    for (const id of ["dec_replaced", "dec_before", "dec_untouched"]) {
+      expect(settled).not.toContain(id);
+    }
+    expect(messageOf(db, { words: "Write to Ana" }, 1).text).not.toContain(
+      "What became of cards"
+    );
+  } finally {
+    cards.mockRestore();
+  }
+});
+
+test("wordsLineOf distinguishes dictated, typed, tapped and untagged Ask Life asks, and MainSessionAsk validates input", () => {
+  const db = openAgentServiceStore(
+    join(mkdtempSync(join(tmpdir(), "life-input-mode-")), "d.sqlite")
+  );
+  const dictated = messageOf(db, {
+    input: "dictated",
+    words: "Tell her I'm talking with brand",
+  }).text;
+  expect(dictated).toContain(
+    "His words, dictated in Ask Life (speech-to-text: names or short words may be misheard):"
+  );
+  const typed = messageOf(db, {
+    input: "typed",
+    words: "Tell her I'm talking with Bram",
+  }).text;
+  expect(typed).toContain("His words, typed in Ask Life:");
+  expect(typed).not.toContain("speech-to-text");
+  const tapped = messageOf(db, { tap: true, words: "Shorter" }).text;
+  expect(tapped).toContain("His tap in Ask Life:");
+  const untagged = messageOf(db, { words: "Hello" }).text;
+  expect(untagged).toContain("His words, through Ask Life:");
+  expect(untagged).not.toContain("typed in Ask Life");
+
+  expect(
+    MainSessionAsk.safeParse({ input: "dictated", words: "Hi" }).success
+  ).toBe(true);
+  expect(
+    MainSessionAsk.safeParse({ input: "typed", words: "Hi" }).success
+  ).toBe(true);
+  expect(MainSessionAsk.safeParse({ input: "dictated" }).success).toBe(false);
+  expect(
+    MainSessionAsk.safeParse({
+      input: "dictated",
+      key: "k1",
+      siri: true,
+      words: "Hi",
+    }).success
+  ).toBe(false);
+  expect(
+    MainSessionAsk.safeParse({ input: "typed", tap: true, words: "Hi" }).success
+  ).toBe(false);
+  expect(
+    MainSessionAsk.safeParse({
+      input: "dictated",
+      wakeStart: "2026-12-24T10:00:00.000Z",
+      words: "Hi",
+    }).success
+  ).toBe(false);
+});
+
+test("stepOf shows waiting for audio transcription when fetch carries waitSeconds, and non-wake asks note recent pending recordings", () => {
+  expect(stepOf("fetch", { id: "conv-1", waitSeconds: 60 })).toEqual({
+    kind: "step",
+    verb: "Waiting",
+    what: "for the audio to finish transcribing",
+  });
+  expect(stepOf("fetch", { id: "conv-1" })).toEqual({
+    kind: "step",
+    verb: "Opening",
+    what: "the conversation",
+  });
+
+  const db = openAgentServiceStore(
+    join(mkdtempSync(join(tmpdir(), "life-pending-rec-")), "d.sqlite")
+  );
+  const prevSettings = settings();
+  const { cursor, file } = storeFiles();
+  rmSync(file, { force: true });
+  rmSync(cursor, { force: true });
+  const server = voiceServer({});
+  setSystemTime(new Date("2026-12-24T10:15:30.000Z"));
+  setSettings({ memory: null, sources: [...prevSettings.sources, "voice"] });
+  try {
+    const store = openStore();
+    voiceDbOf(store).run("update feed_state set refolding = 0 where id = 1");
+    apply(
+      store,
+      pageFixture({
+        conversations: [
+          conversation("conv-call", {
+            endAt: "2026-12-24T10:15:00.000Z",
+            startAt: "2026-12-24T10:10:00.000Z",
+            state: "transcribing",
+          }),
+        ],
+      })
+    );
+    store.close();
+    const prompt = messageOf(db, {
+      input: "dictated",
+      words: "Add that appointment",
+    }).text;
+    expect(prompt).toContain("`conv-call`");
+    expect(prompt).toContain("waitSeconds");
+
+    setSettings({ memory: { hiddenSources: ["voice"] } });
+    const hiddenPrompt = messageOf(db, {
+      input: "dictated",
+      words: "Add that appointment",
+    }).text;
+    expect(hiddenPrompt).not.toContain("conv-call");
+  } finally {
+    setSystemTime();
     server.close();
     setSettings({
       memory: prevSettings.memory ?? null,

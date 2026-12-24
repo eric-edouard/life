@@ -16,7 +16,7 @@ Windows and macOS are first-class hosts. For shared host changes, check both pat
 Keep platform differences explicit. See [the Windows host](docs/architecture.md#the-windows-host) and [pilot checks](docs/roadmap.md#the-pilot).
 Design for a fresh installation. A converted installation must run the same code.
 
-- Ship a change live and test it on real use. No shadow modes, dark launches, feature flags, staged rollouts or replay-only proof before it acts: measure live, fix forward.
+- Test on the owner's current instance with real data whenever possible. Isolate experimental writes on a current copy, then verify live after landing. No shadow modes, dark launches, feature flags, staged rollouts or replay-only proof before it acts: measure live, fix forward.
 - No legacy code, shims or compatibility paths. Migrate the data that still has value, then delete the old path.
 - Remove superseded implementations and update all clients together. Prefer deletion even when the change is larger.
 - Before reporting, assigning or fixing a regression, ask whether a fresh installation needs that behavior. Identify any real work or data at risk separately.
@@ -43,8 +43,11 @@ Life's value is what it captures, the memory it builds and the tools it gives ag
 
 ## Model judgment
 
-Load and apply the `unhobble` skill whenever working on agent work, providers, prompts, tools, in-app intelligence, model behavior, capabilities, routing or workflows.
+Load and apply the `unhobble` skill as soon as an investigation, plan, change or review touches agent work, model behavior, providers, prompts, tools, in-app intelligence, capabilities, routing or workflows.
 
+- No monkey patches. Use the reported example to trace the failure. Fix the smallest shared cause without hardcoding the example.
+- Challenge each new heuristic, prompt instruction or orchestration step. What failure does it prevent that the model cannot handle with better context or tools?
+- Verify the fix on the original case and a materially different one. Show that the safeguards still hold.
 - Give models the context, available actions and product capabilities they need to decide.
 - Put current priorities, standing instructions and decisive context in the agent's input before it chooses what to read. Leave reference details discoverable.
 - Let models interpret meaning and choose how to reach the goal. Keep permissions, invariants, validation and rendering in deterministic code.
@@ -144,10 +147,10 @@ doc named.
   only a card's send into its one room or, after the one-room join proof passed, `chat-sync`'s joins of invited
   portals and double puppeting per network, off again by code on a failed proof (`--fail`); a failed join skipped by code
   for that room alone, not retried while still invited; his read receipts and typing on networks
-  he switched on; taking the old Unlock off his Mac on his admin prompt (nothing unlocks it: paused); his own hands on his
-  computer from his phone's app, over the Mac link only (his "full control" of 22 Dec 2026); one command run once as
-  administrator on his Face ID and password from his phone's app, over the Mac link only (his yes of 23 Dec 2026).
-  `acts-and-sends.md`.
+  he switched on; unlocking his Mac with the password his phone keeps, on his Face ID there, over the Mac link only (his
+  yes of 23 Dec 2026); taking the old Unlock off it on his admin prompt; his own hands on his computer from his phone's
+  app, over the Mac link only (his "full control" of 22 Dec 2026); one command run once as administrator on his Face ID
+  and password from his phone's app, over the Mac link only (his yes of 23 Dec 2026). `acts-and-sends.md`.
 - **Sends: Life sends only a card's draft exactly as shown, on his answer to its outgoing option, into the one chat
   named**, once, never retried, through its own bridges, Messages.app, or Gmail via gog; a typed card is his own card,
   answered by his Send; the main session's own card asked on his explicit ask in that turn (`sendNow`) is answered at
@@ -226,6 +229,7 @@ normal publication rules would refuse it. Verify the remote result. The exceptio
 ## Workflow
 
 - Code, plans and reviews use two lenses: `ponytail` (ultra: question the ask, then the smallest complete change) and `unhobble` (give models judgment, keep invariants in code). Every review brief names both.
+- For agent behavior, reviewers check [Model judgment](#model-judgment), including whether a fix addresses the shared cause and preserves the model's discretion and safeguards.
 - Read [how code moves](docs/workflow.md) first: priorities, the path to his devices and to production, and who fixes what when main is red. Main may be red; value lands fast; production is verified.
 - After review and proof, land on main without waiting on pending Life CI. If unsure, run `tools/merge-pr.sh NUMBER --check-only`. Failing checks never block it (see the top of this file).
 - Keep one simulator per thread. Before booting a new interactive simulator run `bun scripts/e2e/simulator.ts` and respect its result. Leave other sessions alone.

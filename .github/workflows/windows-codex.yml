@@ -348,7 +348,7 @@ jobs:
           $env:HOOK_PROGRAM = Join-Path $app 'life.exe'
           # What T3 runs its hooks with: its environment's BUN_BE_BUN, so the packaged life.exe runs the guard's script.
           $env:BUN_BE_BUN = '1'
-          $env:LIFE_SEND_FACTS = '{"ownAddresses":[]}'
+          $env:LIFE_SEND_FACTS = '{}'
           # T3's Codex hook command for a guard script, as T3 builds it on Windows.
           function CommandFor([string]$script) {
             $env:HOOK_SCRIPT = $script
@@ -358,7 +358,7 @@ jobs:
           }
           $send = Join-Path $env:RUNNER_TEMP 'guard-send.json'
           $read = Join-Path $env:RUNNER_TEMP 'guard-read.json'
-          Set-Content -LiteralPath $send -NoNewline -Value '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"imsg send --to +15550100 hi"}}'
+          Set-Content -LiteralPath $send -NoNewline -Value '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo life ask hi"}}'
           Set-Content -LiteralPath $read -NoNewline -Value '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"ls"}}'
           $path = $env:PATH
           $failed = @()

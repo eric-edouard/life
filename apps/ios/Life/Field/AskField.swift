@@ -103,7 +103,7 @@ struct AskField: View {
     var draftEdit: DraftEdit?
     /// Messages of his that did not go, before the field's own words: one row each above it.
     var givenBack: Binding<[String]> = .constant([])
-    let send: (String) -> Void
+    let send: (String, MainSessionRequest.Input) -> Void
     let stop: () -> Void
     var cancelDraftEdit: () -> Void = {}
     /// The message or answer his Send replies to or edits (a draft edit takes the bar first).

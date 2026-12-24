@@ -1,5 +1,7 @@
 import type { Database } from "bun:sqlite";
 
+import { z } from "zod";
+
 import { readCursor } from "../../agent-service-reads/agent-service-read";
 import { reminderPushIdOf } from "../../agent-service-reads/reminder-reads";
 import {
@@ -7,6 +9,7 @@ import {
   threadPushIdOf,
 } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
+import { parseJsonWith } from "../../core/json";
 import { requestedWorkSince } from "../../core/settings";
 import { runWrite, writing } from "./agent-service-writes";
 import { oweRemovals, oweThreadPush } from "./thread-push-queue";
@@ -215,6 +218,17 @@ export const insertReminderUncheckedEntry = (
     [e.key, e.at, e.answer, JSON.stringify([e.reminder])]
   );
 
+/** Inserts one main-thread notice for a computer update (`host_update:<target>`): once per target version, no push. */
+export const insertHostUpdateNoticeEntry = (
+  db: Database,
+  e: { answer: string; at: string; key: string }
+) =>
+  runWrite(
+    db,
+    "insert or ignore into thread_entry (ask_key, asked_at, answer, refs, answered_at) values (?1, ?2, ?3, '[]', ?2)",
+    [e.key, e.at, e.answer]
+  ).changes > 0;
+
 /** Links `thread_entry` `entryId` to running turn `turnId`. */
 export const linkThreadEntryTurn = (
   db: Database,
@@ -402,8 +416,11 @@ export function blankThreadEntries(
   at: string
 ) {
   return writing(db, () => {
+    const readEntry = db.prepare<{ acts: string; refs: string }, [number]>(
+      "select acts, refs from thread_entry where id = ? and deleted_at is null"
+    );
     const blank = db.prepare(
-      "update thread_entry set words = '', answer = '', acts = '[]', screen = null, deleted_at = ? where id = ? and deleted_at is null"
+      "update thread_entry set words = '', answer = '', acts = '[]', refs = ?, screen = null, deleted_at = ? where id = ? and deleted_at is null"
     );
     const clearProgress = db.prepare("delete from cursor where name = ?");
     const unname = db.prepare(
@@ -426,12 +443,31 @@ export function blankThreadEntries(
       unquote.run(q.assignment_id, q.rev);
     }
     return ids.reduce((n, id) => {
+      const cur = readEntry.get(id);
+      const keptRefs = (() => {
+        if (cur === null) {
+          return "[]";
+        }
+        const refs = parseJsonWith(
+          cur.refs,
+          z.array(z.string()),
+          "thread entry refs"
+        );
+        const cardIds = parseJsonWith(
+          cur.acts,
+          z.array(z.object({ requestForOwner: z.string().optional() })),
+          "thread entry acts"
+        ).flatMap((a) =>
+          a.requestForOwner !== undefined ? [a.requestForOwner] : []
+        );
+        return JSON.stringify([...new Set([...refs, ...cardIds])]);
+      })();
       clearProgress.run(`thread_progress:${id}`);
       // `thread_speech_start` stays, like `wake_start`: without it a deleted follow-up reads as its wake cancelled.
       question.run(id);
       unowe.run(`work:${id}`);
       unname.run(id);
-      return n + blank.run(at, id).changes;
+      return n + blank.run(keptRefs, at, id).changes;
     }, 0);
   });
 }

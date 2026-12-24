@@ -19,6 +19,7 @@ let package = Package(
         .executable(name: "life-listen", targets: ["LifeListen"]),
         .executable(name: "life-eventkit", targets: ["LifeEventKit"]),
         .executable(name: "life-screen", targets: ["LifeScreen"]),
+        .executable(name: "life-unlock", targets: ["LifeUnlock"]),
     ],
     dependencies: [.package(path: "../ios/LifeWire")],
     targets: [
@@ -69,6 +70,14 @@ let package = Package(
             name: "LifeScreen", dependencies: ["ScreenRules"], path: "Sources/LifeScreen", swiftSettings: kSettings),
         .testTarget(
             name: "ScreenRulesTests", dependencies: ["ScreenRules"], path: "Tests/ScreenRulesTests",
+            swiftSettings: kSettings),
+        // Unlock from iPhone: one try at the lock screen, run by Life's server on his Face ID, and its rules.
+        .target(name: "UnlockRules", path: "Sources/UnlockRules", swiftSettings: kSettings),
+        .executableTarget(
+            name: "LifeUnlock", dependencies: ["UnlockRules", .product(name: "LifeWire", package: "LifeWire")],
+            path: "Sources/LifeUnlock", swiftSettings: kSettings),
+        .testTarget(
+            name: "UnlockRulesTests", dependencies: ["UnlockRules"], path: "Tests/UnlockRulesTests",
             swiftSettings: kSettings),
     ]
 )

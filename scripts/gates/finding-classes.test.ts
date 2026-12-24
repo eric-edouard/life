@@ -44,6 +44,8 @@ describe("classOf key parsing and defaults", () => {
     expect(classOf("swiftlint", "production/explicit_type_interface")).toBe(
       "listed"
     );
+    expect(classOf("swiftlint", "no_empty_block")).toBe("listed");
+    expect(classOf("swiftlint", "tests/no_empty_block")).toBe("listed");
     expect(classOf("swiftlint", "implicitly_unwrapped_optional")).toBe(
       "blocks"
     );

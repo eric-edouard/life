@@ -608,3 +608,44 @@ describe("mac-link-rebind (#3250): a closed endpoint is bound again", () => {
     ]);
   });
 });
+
+test("each piped stream says whether its phone reaches the Mac directly now, and takes an unread path for the relay", async () => {
+  const id = phoneId("path-app");
+  const code = pair(undefined, undefined, "q".repeat(43));
+  await handleConnection(
+    connectionOf({
+      alpn: PAIR_ALPN,
+      frames: [`${code}\n${"q".repeat(43)}\n`, ""],
+      id,
+    }).connection,
+    spy().pipeTo
+  );
+  let paths: { isIp: boolean; isRelay: boolean; isSelected: boolean }[] = [];
+  const relay = { isIp: false, isRelay: true, isSelected: true };
+  const ip = { isIp: true, isRelay: false, isSelected: true };
+  const unknown = { isIp: false, isRelay: false, isSelected: true };
+  const asked: (() => boolean)[] = [];
+  const pipeTo: typeof pipe = (_stream, _port, _connect, isDirect) => {
+    if (isDirect) {
+      asked.push(isDirect);
+    }
+    return Promise.resolve();
+  };
+  const { connection } = connectionOf({ id });
+  await handleConnection(
+    Object.assign(connection, { paths: () => paths }),
+    pipeTo
+  ).catch(() => undefined);
+  const now = () => asked[0]?.();
+  for (const [now_, isDirect] of [
+    [[], false],
+    [[relay, { ...ip, isSelected: false }], false],
+    [[{ ...relay, isSelected: false }, ip], true],
+    [[ip, relay], false],
+    [[ip, ip], false],
+    [[unknown], false],
+  ] as const) {
+    paths = [...now_];
+    expect(now()).toBe(isDirect);
+  }
+});

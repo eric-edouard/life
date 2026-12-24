@@ -92,7 +92,7 @@ const readAgentStageSystem = async (
     return (
       sendRefusalOf(
         { tool_input: {}, tool_name: "mcp__t3-code__t3_thread_launch" },
-        { ownAddresses: [], owner: readOwnerName() }
+        { owner: readOwnerName() }
       ) ?? ""
     );
   }
