@@ -10,6 +10,12 @@ import kotlinx.serialization.json.buildJsonObject
 suspend fun LifeAPI.answerRequestForOwner(request: AnswerRequest, answerKey: String, onProgress: (String) -> Unit): String =
     call("answer_request_for_owner", request.arguments, answerKey, onProgress = onProgress)
 
+/** Extended timeout for typed card submissions carrying file attachments (matches Swift's 300 s wait). */
+internal const val SUBMIT_FILES_SILENCE_SECONDS = 300L
+
+internal fun submitSilenceSeconds(card: OwnerComposedMessage): Long? =
+    if (card.files.isNotEmpty()) SUBMIT_FILES_SILENCE_SECONDS else null
+
 /**
  * Submits the owner's own typed chat message (`submit_request_for_owner` `typed` part).
  * Intentionally carries **no `answerKey`**: a lost ask leaves a card nobody answers, and it lapses safely.
@@ -21,6 +27,7 @@ suspend fun LifeAPI.submitTypedMessage(card: OwnerComposedMessage): OwnerMessage
         arguments = buildJsonObject { put("typed", card.toTypedJson()) },
         answerKey = null,
         isChange = true,
+        silenceSeconds = submitSilenceSeconds(card),
     )
     return failingAsLifeError { LifeAPI.json.decodeFromString(text) }
 }

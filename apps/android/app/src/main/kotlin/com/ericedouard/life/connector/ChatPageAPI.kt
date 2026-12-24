@@ -98,8 +98,10 @@ data class ChatPageDraft(
     companion object {
         internal fun decode(element: JsonElement): ChatPageDraft {
             val obj = element as? JsonObject ?: throw IllegalArgumentException("Draft card is not an object")
-            val ref = obj["requestForOwner"]?.jsonPrimitive?.content ?: throw IllegalArgumentException("Missing requestForOwner")
-            val version = obj["cardVersion"]?.jsonPrimitive?.content ?: throw IllegalArgumentException("Missing cardVersion")
+            val ref = (obj["requestForOwner"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+                ?: throw IllegalArgumentException("Missing requestForOwner")
+            val version = (obj["cardVersion"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+                ?: throw IllegalArgumentException("Missing cardVersion")
             fun <T> tolerant(read: () -> T?): T? = runCatching(read).getOrNull()
             return ChatPageDraft(
                 requestForOwner = ref,

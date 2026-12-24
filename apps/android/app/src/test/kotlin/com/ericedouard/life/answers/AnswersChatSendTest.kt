@@ -1,11 +1,14 @@
 package com.ericedouard.life.answers
 
+import com.ericedouard.life.connector.ChatPageDraft
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.ListedNetwork
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.connector.SUBMIT_FILES_SILENCE_SECONDS
 import com.ericedouard.life.connector.answerRequestForOwner
+import com.ericedouard.life.connector.submitSilenceSeconds
 import com.ericedouard.life.connector.submitTypedMessage
 import com.ericedouard.life.messaging.ChatRef
 import com.ericedouard.life.messaging.ComposerBubble
@@ -17,10 +20,13 @@ import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -229,5 +235,105 @@ class AnswersChatSendTest {
         assertEquals("Sending needs your computer.", MessagingReach.whyNotSendDraft(true, true, ready, "whatsapp"))
         assertEquals("Pair again to send from this phone.", MessagingReach.whyNotSendDraft(false, false, ready, "whatsapp"))
         assertEquals("Bridge offline.", MessagingReach.whyNotSendDraft(false, true, down, "whatsapp"))
+    }
+
+    @Test fun pairingChangeSkipsAskedCallbackAndSettledEvent() = runBlocking {
+        // 1. Pairing changes while submit_request_for_owner is in flight: asked callback must not run.
+        var current = "pair-1"
+        val submitGate = CompletableDeferred<OwnerMessageSubmission>()
+        var askedCalled = false
+        val answers1 = makeAnswers(
+            pairing = { current },
+            call = { _, _, _, _ -> error("must not answer after pairing change") },
+            submitTyped = { _, _ -> submitGate.await() },
+        )
+        val first = async {
+            answers1.askAndSendTyped(
+                typedCard(),
+                isReachable = { true },
+                asked = { _, _ -> askedCalled = true },
+            )
+        }
+        yield()
+        current = "pair-2"
+        submitGate.complete(OwnerMessageSubmission("dec_old", "v1"))
+        val end1 = first.await() as ChatAnswerEnd.Answered
+        assertFalse("asked callback must not run for an old pairing", askedCalled)
+        assertEquals(CallError.NotPaired.kind, (end1.state as ActionState.Failed).failure.kind)
+
+        // 2. Pairing changes while answer_request_for_owner is in flight: settled must not emit and unsure must stay empty.
+        var current2 = "pair-1"
+        val answerGate = CompletableDeferred<String>()
+        val settled = mutableListOf<String>()
+        val answers2 = makeAnswers(
+            pairing = { current2 },
+            call = { _, _, _, _ -> answerGate.await() },
+            submitTyped = { _, _ -> error("unused") },
+        )
+        val collector = launch { answers2.settled.collect { settled += it } }
+        val second = async { answers2.answerTypedCard("dec_old2", "v1", isReachable = { true }) }
+        yield()
+        current2 = "pair-2"
+        answerGate.complete("""{"ref":"dec_old2","kind":"agent question","send":{"state":"may_have_gone"}}""")
+        second.await()
+        yield()
+        collector.cancel()
+        assertTrue("settled must not emit for an old pairing", settled.isEmpty())
+        assertTrue("unsure must not be updated for an old pairing", answers2.unsureSends.value.isEmpty())
+    }
+
+    @Test fun jsonRefusalIsDecodedAsRefusalNotUncertainSend() = runBlocking {
+        val answers = makeAnswers(
+            pairing = { "pair-1" },
+            call = { _, _, _, _ -> """{"refused":"Bridge refused this message."}""" },
+            submitTyped = { _, _ -> OwnerMessageSubmission("dec_ref", "v1") },
+        )
+        val end = answers.answerTypedCard("dec_ref", "v1", isReachable = { true }) as ChatAnswerEnd.Answered
+        val failed = end.state as ActionState.Failed
+        assertEquals(CallError.REFUSED, failed.failure.kind)
+        assertEquals("Bridge refused this message.", failed.failure.reason)
+        assertFalse("explicit refusal must not be treated as may-have-gone", failed.failure.mayHaveHappened)
+        assertTrue(answers.unsureSends.value.isEmpty())
+    }
+
+    @Test fun failedTapKeyPersistenceNeverCallsLife() = runBlocking {
+        val failingRecords = object : AnswerRecords {
+            override fun read(name: String): String? = null
+            override fun write(name: String, text: String): Boolean = false
+        }
+        var calls = 0
+        val answers = Answers(
+            { _, _, _, _ -> calls++; sentJson }, failingRecords, { "pair-1" }, this,
+            { OwnerCheck.Outcome.NotPassed("") }, { HostUnlock.Outcome.Cancelled },
+            now = { t0 }, pause = {},
+            submitTyped = { _, _ -> OwnerMessageSubmission("dec_fail", "v1") },
+        )
+        val end = answers.answerTypedCard("dec_fail", "v1", isReachable = { true }) as ChatAnswerEnd.Answered
+        val failed = end.state as ActionState.Failed
+        assertEquals(0, calls)
+        assertEquals(CallError.UNSENT, failed.failure.kind)
+        assertFalse(failed.failure.mayHaveHappened)
+    }
+
+    @Test fun askingACardWithFilesWaitsLongerThanOneWithWordsAlone() {
+        val wordsOnly = typedCard("Hello")
+        val withFile = OwnerComposedMessage.create(
+            chat = ben,
+            bubbles = listOf(ComposerBubble.Outgoing("", null)),
+            composed = listOf(ComposerBubble("")),
+            files = listOf(OwnerComposedMessage.File("tok_1", "photo.jpg", "image/jpeg")),
+            seenUpTo = seen,
+        )
+        assertNull(submitSilenceSeconds(wordsOnly))
+        assertEquals(SUBMIT_FILES_SILENCE_SECONDS, submitSilenceSeconds(withFile))
+    }
+
+    @Test fun malformedDraftIdsAreRejected() {
+        val nullRef = Json.parseToJsonElement("""{"requestForOwner":null,"cardVersion":"v1"}""")
+        val numericRef = Json.parseToJsonElement("""{"requestForOwner":123,"cardVersion":"v1"}""")
+        val blankVersion = Json.parseToJsonElement("""{"requestForOwner":"dec_1","cardVersion":"  "}""")
+        assertTrue(runCatching { ChatPageDraft.decode(nullRef) }.isFailure)
+        assertTrue(runCatching { ChatPageDraft.decode(numericRef) }.isFailure)
+        assertTrue(runCatching { ChatPageDraft.decode(blankVersion) }.isFailure)
     }
 }

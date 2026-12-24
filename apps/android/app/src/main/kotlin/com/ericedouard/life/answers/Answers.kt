@@ -242,6 +242,8 @@ class Answers(
         } catch (e: Exception) {
             return if (isReachable()) ChatAnswerEnd.NotAsked(CallError.of(e).reason) else ChatAnswerEnd.OutOfReach
         }
+        follow()
+        if (pairing() != target) return ChatAnswerEnd.Answered(submission.ref, ActionState.Failed(ActionFailure.of(CallError.NotPaired)))
         asked(submission.ref, submission.cardVersion)
         if (outOfReach.value || !isReachable()) return ChatAnswerEnd.OutOfReach
         val request = AnswerRequest(submission.ref, listOf(OwnerComposedMessage.SEND), cardVersion = submission.cardVersion)
@@ -292,7 +294,14 @@ class Answers(
             is AnswerRoute.SendNow -> {
                 // The newest answer stands: one kept for later never follows it.
                 queue.cancel(request.ref)
-                val state = run(request, taps.key(request, route.pairingId), route.pairingId)
+                val key = taps.durableKey(request, route.pairingId)
+                if (key == null) {
+                    val failure = ActionFailure("Could not save this answer on your phone. Nothing was sent.", isRetryAllowed = true, kind = CallError.UNSENT)
+                    fail(request, failure)
+                    return ActionState.Failed(failure)
+                }
+                val state = run(request, key, route.pairingId)
+                if (runs.pairing != route.pairingId) return state
                 if (isSend && DraftDelivery.of(state) == DraftDelivery.MayHaveGone) {
                     val failure = (state as? ActionState.Failed)?.failure
                     unsure.value += request.ref to UnsureSend(request.cardVersion, isLifesWord = failure?.kind == ActionFailure.LIFES_WORD)
