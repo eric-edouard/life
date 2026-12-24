@@ -264,14 +264,14 @@ extension OutsideThread: TabbedPage {
     }
 
     /// Opens `what` over whatever is open. Pass `animated: false` for instant notification launches.
-    func open(_ what: OutsideThread, animated: Bool = true, zoomFrom: String? = nil, closed: (() -> Void)? = nil) {
-        animate(animated) { pages.open(what, zoomFrom: zoomFrom, closed: closed) }
+    func open(_ what: OutsideThread, animated: Bool = true, zoom: ZoomOrigin, closed: (() -> Void)? = nil) {
+        animate(animated) { pages.open(what, zoomFrom: zoom.sourceID, closed: closed) }
     }
 
     /// Leave Settings or chat info for a request's page, keeping the current tab and its conversation underneath.
-    func openAsk(_ ask: AskPresentation) {
+    func openAsk(_ ask: AskPresentation, zoom: ZoomOrigin) {
         pages.closeModal(from: 0)
-        open(.ask(ask))
+        open(.ask(ask), zoom: zoom)
     }
 
     /// External deep links and pushes: opens `what` in place of what its tab shows, with zero animation.
@@ -314,6 +314,23 @@ extension OutsideThread: TabbedPage {
         transaction.disablesAnimations = !animated
         withTransaction(transaction, change)
     }
+}
+
+/// Where a screen transition originates: either a tapped UI element (`pageZoomSource`) or a non-tapped system event
+/// (push notification, deep link, confirmation, picker, programmatic redirect). Required on `door.open*` so no new
+/// user-tapped screen transition can accidentally omit native zoom.
+enum ZoomOrigin: Hashable, Sendable {
+    case from(String)
+    case system
+
+    var sourceID: String? {
+        switch self {
+        case .from(let id): id
+        case .system: nil
+        }
+    }
+
+    static func of(_ id: String?) -> ZoomOrigin { id.map(ZoomOrigin.from) ?? .system }
 }
 
 extension View {
@@ -507,7 +524,7 @@ private struct ModalLevel: ViewModifier {
         case .pendantReplace:
             ReplaceSheet {
                 door.closeModal(from: level)
-                door.open(.pendantPair)
+                door.open(.pendantPair, zoom: .system)
             }
             .sheetStack()
         case .pairOtherOptions:

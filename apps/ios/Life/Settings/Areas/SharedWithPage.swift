@@ -56,18 +56,18 @@ struct SharedWithPage: View {
         if recipient.buildsMemory {
             SettingsRowButton(
                 title: view.setting("engine")?.label ?? "Memory AI",
-                zooming: { door.openSettings(.ai(.memory), zoomFrom: $0) }
+                zooming: { door.openSettings(.ai(.memory), zoom: .from($0)) }
             )
         }
         if recipient.kind == .someAgents || recipient.kind == .memoryAndSomeAgents {
             if let scopes = view.setting("agentService.scopes") {
-                SettingsRowButton(title: scopes.label, zooming: { door.openSetting(scopes, zoomFrom: $0) })
+                SettingsRowButton(title: scopes.label, zooming: { door.openSetting(scopes, zoom: .from($0)) })
             }
-            SettingsRowButton(title: "Agents", zooming: { door.openSettings(.agents, zoomFrom: $0) })
+            SettingsRowButton(title: "Agents", zooming: { door.openSettings(.agents, zoom: .from($0)) })
         } else if recipient.runsAgents {
             SettingsRowButton(
                 title: view.setting("agentService.defaultSelection")?.label ?? "Agent AI",
-                zooming: { door.openSettings(.ai(.agents), zoomFrom: $0) }
+                zooming: { door.openSettings(.ai(.agents), zoom: .from($0)) }
             )
         }
     }
@@ -84,7 +84,7 @@ struct SharedWithPage: View {
         ForEach(DataRecipient.speechKeys.compactMap(view.setting)) { setting in
             SettingsRowButton(
                 title: setting.label, detail: setting.now, id: AID.settingsRow(setting.key),
-                zooming: { door.openSetting(setting, zoomFrom: $0) }
+                zooming: { door.openSetting(setting, zoom: .from($0)) }
             )
         }
     }
@@ -107,7 +107,7 @@ struct SharedWithPage: View {
         if let siri {
             SettingsRowButton(
                 title: siri.label, detail: siri.now, id: AID.settingsRow(siri.key),
-                zooming: { door.openSetting(siri, zoomFrom: $0) }
+                zooming: { door.openSetting(siri, zoom: .from($0)) }
             )
         }
     }

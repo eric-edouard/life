@@ -142,7 +142,7 @@ struct MessagingNetworksPage: View {
             NetworkList(
                 networks: networks, isOutOfReach: life.isOutOfReach,
                 hasPIN: { life.signInCard(for: $0)?.signInPINRef(for: $0) != nil },
-                open: { door.openSettings(.messagingNetwork($0.source)) }, signIn: signIn)
+                open: { door.openSettings(.messagingNetwork($0.source), zoom: .system) }, signIn: signIn)
             SkipSetupStep(place: .page(.messagingNetworks))
         }
         .refreshes { await life.refreshNetworks() }
@@ -151,9 +151,9 @@ struct MessagingNetworksPage: View {
 
     private func signIn(_ network: MessagingNetwork) {
         if let ref = life.signInCard(for: network.source)?.signInPINRef(for: network.source) {
-            door.openAsk(.ref(ref))
+            door.openAsk(.ref(ref), zoom: .system)
         } else {
-            door.open(.phoneSheet(.signIn(source: network.source, label: network.label)))
+            door.open(.phoneSheet(.signIn(source: network.source, label: network.label)), zoom: .system)
         }
     }
 }
@@ -277,13 +277,13 @@ struct MessagingNetworkPage: View {
                 if network.canSignInHere {
                     if let ref = life.signInCard(for: source)?.signInPINRef(for: source) {
                         GlassKey(title: PhoneCopy.showSignInPIN, isDisabled: life.isOutOfReach) {
-                            door.openAsk(.ref(ref))
+                            door.openAsk(.ref(ref), zoom: .system)
                         }
                     } else {
                         GlassKey(
                             title: network.isOffered ? "Connect" : "Sign in",
                             isDisabled: life.isOutOfReach
-                        ) { door.open(.phoneSheet(.signIn(source: source, label: network.label))) }
+                        ) { door.open(.phoneSheet(.signIn(source: source, label: network.label)), zoom: .system) }
                         .accessibilityIdentifier(AID.reconnectNetwork(source))
                     }
                 }

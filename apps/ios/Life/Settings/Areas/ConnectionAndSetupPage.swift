@@ -44,12 +44,12 @@ private struct ConnectionAndSetupTiles: View {
         PlaceTileGrid {
             PlaceTile(
                 title: "Connection", words: link.word, isFlagged: !isLinked,
-                zooming: { door.openSettings(.phone(.connection), zoomFrom: $0) }
+                zooming: { door.openSettings(.phone(.connection), zoom: .from($0)) }
             ) { ComputerPlacePicture(what: .link(isUp: isLinked)) }
             .accessibilityIdentifier(AID.settingsSection("devicesAndPairing"))
             PlaceTile(
                 title: "Computer setup", words: setup.summary, isFlagged: setup.hasStopped,
-                zooming: { door.openSettings(.computerSetup, zoomFrom: $0) }
+                zooming: { door.openSettings(.computerSetup, zoom: .from($0)) }
             ) { ComputerPlacePicture(what: .steps(setup.steps.map(\.mark))) }
             let unlockState = life.unlock.state(view)
             PlaceSettingTile(
@@ -67,7 +67,7 @@ private struct ConnectionAndSetupTiles: View {
             if isDeveloperShown {
                 PlaceTile(
                     title: "Developer", words: "Building and testing",
-                    zooming: { door.openSettings(.developer, zoomFrom: $0) }
+                    zooming: { door.openSettings(.developer, zoom: .from($0)) }
                 ) { ComputerPlacePicture(what: .developer) }
             }
         }
@@ -98,7 +98,7 @@ private struct ConnectionAndSetupRows: View {
             ForEach(SettingsMap.newSections(in: view)) { section in
                 SettingsRowButton(
                     title: section.title, id: AID.settingsSection(section.id),
-                    zooming: { door.openSettings(.section(section.id), zoomFrom: $0) }
+                    zooming: { door.openSettings(.section(section.id), zoom: .from($0)) }
                 )
             }
             NamedPlaceFoot(area: .computer, drawn: Set(ConnectionAndSetupTiles.drawn))

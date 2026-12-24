@@ -188,7 +188,7 @@ struct SentFileTile: View {
             } else {
                 presentation = FilePresentation(name: file.name, source: .ask(file))
             }
-            door?.open(.file(presentation), zoomFrom: zoomID(zoomScope, file.id))
+            door?.open(.file(presentation), zoom: .from(zoomID(zoomScope, file.id)))
         } label: {
             Group {
                 if file.isImage {

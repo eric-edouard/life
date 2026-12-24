@@ -535,7 +535,7 @@ struct ChatPage: View {
         if page.messages.contains(where: { $0.id == message }) {
             Task { await land(on: message) }
         } else if let there = page.target.pageAround(in: chat) {
-            door.open(.chatPage(ChatPagePresentation(target: there, around: message)))
+            door.open(.chatPage(ChatPagePresentation(target: there, around: message)), zoom: .system)
         } else {
             Task {
                 await page.open(around: message, isJump: true)

@@ -507,11 +507,11 @@ struct RootView: View {
                     open: { card, index, name, zoomFrom in
                         door.open(
                             .file(FilePresentation(name: name, source: .card(card, index: index))),
-                            zoomFrom: zoomFrom)
+                            zoom: .of(zoomFrom))
                     },
                     namespace: pageZoom,
                     openChat: { token, name, zoomFrom in
-                        door.open(.file(FilePresentation(name: name, source: .chat(token))), zoomFrom: zoomFrom)
+                        door.open(.file(FilePresentation(name: name, source: .chat(token))), zoom: .of(zoomFrom))
                     },
                     openPhotos: { card, items, initialIndex, zoomFrom in
                         let fileItems = items.map { item in
@@ -523,7 +523,7 @@ struct RootView: View {
                         }
                         door.open(
                             .file(FilePresentation(items: fileItems, initialIndex: initialIndex)),
-                            zoomFrom: zoomFrom)
+                            zoom: .of(zoomFrom))
                     }
                 )
             )
@@ -673,7 +673,7 @@ struct RootView: View {
             }
         Group {
             if isShownHere, let now = agentWork.value, !now.running.isEmpty {
-                AgentWorkPill(now: now) { zoomFrom in door.open(.agentWork, zoomFrom: zoomFrom) }
+                AgentWorkPill(now: now) { zoomFrom in door.open(.agentWork, zoom: .of(zoomFrom)) }
                     .padding(.bottom, Metrics.Spacing.xs)
                     .appears(AnyTransition(GlassTravel(edge: .bottom)))
             }
@@ -984,7 +984,7 @@ struct RootView: View {
         dismissKeyboard()
         if let request = cards.ask(ref)?.requestForOwner, request.isBrokenSetup {
             if replaceAll { toThread(animated: false) }
-            door.openFix(of: request)
+            door.openFix(of: request, zoom: .system)
             return
         }
         let destination: OutsideThread
@@ -994,7 +994,7 @@ struct RootView: View {
             if replaceAll {
                 door.replace(with: .artifact(ArtifactPresentation(ref: parsed, title: name)))
             } else {
-                door.open(.artifact(ArtifactPresentation(ref: parsed, title: name)))
+                door.open(.artifact(ArtifactPresentation(ref: parsed, title: name)), zoom: .system)
             }
             return
         case .matter:
@@ -1021,14 +1021,16 @@ struct RootView: View {
             guard !showsDedicatedOnboarding, let target = ChatPageTarget(ref) else { return }
             destination = .chatPage(ChatPagePresentation(target: target, name: name))
         }
-        if replaceAll { door.replace(with: destination) } else { door.open(destination) }
+        if replaceAll { door.replace(with: destination) } else { door.open(destination, zoom: .system) }
     }
 
     /// Opens a top-level destination named by a `life://open?screen=<screen>` deep link directly with zero flash.
     private func openScreen(_ screen: ScreenLink, isInApp: Bool = false) {
         dismissKeyboard()
         // Tapped in the app, it opens over where he is, and Back returns there.
-        func show(_ page: OutsideThread) { if isInApp { door.open(page) } else { door.replace(with: page) } }
+        func show(_ page: OutsideThread) {
+            if isInApp { door.open(page, zoom: .system) } else { door.replace(with: page) }
+        }
         switch screen {
         case .thread:
             toThread(animated: false)
@@ -1046,11 +1048,11 @@ struct RootView: View {
             guard !showsDedicatedOnboarding else { return }
             show(.pendant)
             // Pairing starts as it opens: a link from another app or a web page stops one tap before.
-            if isInApp { door.open(.pendantPair) }
+            if isInApp { door.open(.pendantPair, zoom: .system) }
         case .pendantLight:
             guard !showsDedicatedOnboarding else { return }
             show(.pendant)
-            door.open(.pendantLightGuide)
+            door.open(.pendantLightGuide, zoom: .system)
         case .voices:
             show(.ask(.voices()))
         case .agentWork:
@@ -1202,7 +1204,7 @@ struct RootView: View {
                 request.isBrokenSetup
             {
                 toThread()
-                door.openFix(of: request)
+                door.openFix(of: request, zoom: .system)
             } else {
                 door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
             }
@@ -1284,7 +1286,7 @@ struct RootView: View {
             dismissKeyboard()
             toThread()
             life.pairOffer = offer
-            if life.isPaired { door.open(.settings(.phone(.pair))) }
+            if life.isPaired { door.open(.settings(.phone(.pair)), zoom: .system) }
         case let .open(ref, origin, client, kind):
             guard life.isPaired else { return }
             if !PairingStamp(life: origin, client: client).isMismatched(life.pairedLife) {
@@ -1293,7 +1295,7 @@ struct RootView: View {
         case let .screen(screen):
             guard life.isPaired else { return }
             if isInApp, !showsDedicatedOnboarding, door.modals.isEmpty, case .settings(let key?) = screen {
-                door.openPage(SettingsPlace(key), in: settings.value, zoomFrom: nil)
+                door.openPage(SettingsPlace(key), in: settings.value, zoom: .system)
             } else {
                 openScreen(screen, isInApp: isInApp || (isTalkTap && screen == .talk))
             }

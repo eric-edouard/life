@@ -175,7 +175,8 @@ struct UnlockSetupRow: View {
     var body: some View {
         let state = life.unlock.state(settings.value)
         if state != .unknown {
-            SettingsRowButton(title: "Unlock", detail: state.summary) { door.open(.computerUnlock) }
+            SettingsRowButton(
+                title: "Unlock", detail: state.summary, zooming: { door.open(.computerUnlock, zoom: .from($0)) })
         }
     }
 }

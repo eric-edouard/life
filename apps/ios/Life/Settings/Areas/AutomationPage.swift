@@ -61,9 +61,11 @@ struct AutomationPage: View {
                 if automation?.needsTodoApp == true {
                     let list = view?.setting(TodoApp.key)
                     let missing = TodoApp.missing(list?.value, isWindows: hostUpdates?.status?.platform == .windows)
-                    SettingsRowButton(title: missing.title, detail: missing.detail) {
-                        if let list { door.openSetting(list) }
-                    }
+                    SettingsRowButton(
+                        title: missing.title, detail: missing.detail,
+                        zooming: {
+                            if let list { door.openSetting(list, zoom: .from($0)) }
+                        })
                 }
                 SettingsFailure(text: failure)
             }
@@ -80,7 +82,7 @@ struct AutomationPage: View {
                 lines: (instructionsRead.value?.genericLines ?? []).filter { !$0.isException }
                     .sorted { $0.at > $1.at }
             ) {
-                door.open(.ownWords(OwnWords()))
+                door.open(.ownWords(OwnWords()), zoom: .system)
             }
             NamedPlaceRow(area: .automation)
                 .padding(.top, Metrics.Spacing.l)
@@ -95,7 +97,8 @@ struct AutomationPage: View {
     private func openParts() {
         door.open(
             .settingDetail(
-                SettingDetail(title: "Automation", lead: "Each part on its own.", keys: AutomationParts.keys)))
+                SettingDetail(title: "Automation", lead: "Each part on its own.", keys: AutomationParts.keys)),
+            zoom: .system)
     }
 
     private func choose(_ level: Automation.Level, in automation: Automation) {
@@ -119,7 +122,7 @@ struct AutomationPage: View {
                     action: "Change"
                 ) {
                     write(.automation(level, confirmed: true), showing: level)
-                }))
+                }), zoom: .system)
     }
 
     /// Writes, then says what moved from what Life holds before and after.

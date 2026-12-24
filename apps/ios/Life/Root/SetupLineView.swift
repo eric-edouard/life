@@ -11,6 +11,7 @@ struct SetupLineView: View {
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
     @State private var shown: SetupLine?
+    @State private var zoomScope = UUID()
 
     private struct Now: Equatable {
         let line: SetupLine?
@@ -31,8 +32,9 @@ struct SetupLineView: View {
         // A container that is there with nothing in it: an empty `Group` never appears, so the first read was missed.
         ZStack(alignment: .leading) {
             if let shown {
+                let source = zoomID(zoomScope, "setupLine")
                 Button {
-                    open(shown)
+                    open(shown, zoom: .from(source))
                 } label: {
                     SetupLineLabel(line: shown)
                 }
@@ -40,6 +42,7 @@ struct SetupLineView: View {
                 .disabled(isFixed(shown))
                 .accessibilityHint(isFixed(shown) ? "" : "Opens the fix")
                 .accessibilityIdentifier(AID.setupLine)
+                .pageZoomSource(source)
                 .transition(.blurReplace)
             }
         }
@@ -62,10 +65,10 @@ struct SetupLineView: View {
 
     private func isFixed(_ line: SetupLine) -> Bool { if case .fixed = line { true } else { false } }
 
-    private func open(_ line: SetupLine) {
+    private func open(_ line: SetupLine, zoom: ZoomOrigin) {
         switch line {
-        case .problem(let request): door.openFix(of: request)
-        case .several: door.open(.settings(nil))
+        case .problem(let request): door.openFix(of: request, zoom: zoom)
+        case .several: door.open(.settings(nil), zoom: zoom)
         case .fixed: break
         }
     }
@@ -98,12 +101,12 @@ private struct SetupLineLabel: View {
 
 extension OutsideThreadDoor {
     /// The fix itself, over the page shown.
-    func openFix(of request: RequestForOwner) {
+    func openFix(of request: RequestForOwner, zoom: ZoomOrigin) {
         guard let fix = SetupFix(request) else { return }
         switch fix {
-        case .page(let path): openSettings(path)
-        case .backup: open(.computerBackup)
-        case .card: openAsk(.ref(request.ref))
+        case .page(let path): openSettings(path, zoom: zoom)
+        case .backup: open(.computerBackup, zoom: zoom)
+        case .card: openAsk(.ref(request.ref), zoom: zoom)
         }
     }
 }

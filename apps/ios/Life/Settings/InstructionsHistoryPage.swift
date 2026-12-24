@@ -54,6 +54,6 @@ struct InstructionsHistoryPage: View {
                         failure = await life.applyOwnerInstruction(request)
                         isSaving = false
                     }
-                }))
+                }), zoom: .system)
     }
 }

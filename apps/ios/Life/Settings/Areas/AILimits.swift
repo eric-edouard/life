@@ -29,6 +29,7 @@ private struct AILimitRow: View {
     @State private var dragged: Double?
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
+    @State private var zoomScope = UUID()
 
     var body: some View {
         let value = writer.shown(of: setting)
@@ -56,7 +57,7 @@ private struct AILimitRow: View {
         }
     }
 
-    private func open() { door.open(.aiSheet(.limit(setting.key))) }
+    private func open() { door.open(.aiSheet(.limit(setting.key)), zoom: .system) }
 }
 
 /// Writes a limit's number once he lets go: one write at a time, the last number he left always sent, even once the
@@ -98,6 +99,7 @@ struct AILimitSheet: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
+    @State private var zoomScope = UUID()
 
     var body: some View {
         let view = settings.value
@@ -130,13 +132,15 @@ struct AILimitSheet: View {
                     Text("Unknown").font(.rowTitle).foregroundStyle(Palette.fg)
                 }
                 SettingsFailure(text: writer.failure)
+                let askSource = zoomID(zoomScope, "askAIUsage")
                 Button {
-                    door.open(.settingsAsk(.aiUsage))
+                    door.open(.settingsAsk(.aiUsage), zoom: .from(askSource))
                 } label: {
                     Text("Or just ask Life").font(.line).underline().foregroundStyle(Palette.muted)
                         .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .pageZoomSource(askSource)
             } else {
                 ReadWait(state: settings[""])
             }

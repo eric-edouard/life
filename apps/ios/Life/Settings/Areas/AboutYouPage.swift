@@ -16,7 +16,7 @@ struct AboutYouPage: View {
         SettingsPageScaffold(title: "About you", ask: .privacy) {
             if let view = settings.value {
                 if let profile = view.profile {
-                    AboutYouProfile(profile: profile) { door.openSettings(.profile($0)) }
+                    AboutYouProfile(profile: profile) { door.openSettings(.profile($0), zoom: .system) }
                 } else {
                     Text("Unknown").font(.titleLight).foregroundStyle(Palette.muted)
                 }
@@ -44,7 +44,7 @@ struct AboutYouPage: View {
         } else {
             SettingsRowButton(
                 title: setting.label, detail: words(setting), id: AID.settingsRow(setting.key),
-                zooming: { door.openSetting(setting, zoomFrom: $0) }
+                zooming: { door.openSetting(setting, zoom: .from($0)) }
             )
         }
     }

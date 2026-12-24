@@ -49,6 +49,7 @@ struct CardFullScreenView: View {
     @Environment(ReadStore<PeopleList>.self) private var people
     @Environment(ReadStore<LifeLinkRead>.self) private var links
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @State private var zoomScope = UUID()
     @Environment(\.draftFileOpening) private var draftFileOpening
     @Environment(\.dismiss) private var dismiss
 
@@ -451,10 +452,12 @@ struct CardFullScreenView: View {
                         }
                         RichVisualView(visual: visual)
                         if let target = card.chatPage {
+                            let chatSource = zoomID(zoomScope, "visualChat")
                             Button {
                                 door?.open(
                                     .chatPage(
-                                        ChatPagePresentation(target: target, name: card.head?.name, revealsDraft: true))
+                                        ChatPagePresentation(target: target, name: card.head?.name, revealsDraft: true)),
+                                    zoom: .from(chatSource)
                                 )
                             } label: {
                                 HStack(spacing: Metrics.Spacing.xs) {
@@ -471,6 +474,7 @@ struct CardFullScreenView: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .pageZoomSource(chatSource)
                         }
                         if card.hasMatterEndingOption, let why = card.leadContext(beside: title) {
                             MarkdownView(text: why, isAnswer: true)
@@ -655,7 +659,7 @@ struct CardFullScreenView: View {
                     guard !fileItems.isEmpty else { return }
                     door?.open(
                         .file(FilePresentation(items: fileItems, initialIndex: initialIndex)),
-                        zoomFrom: zoomID)
+                        zoom: .from(zoomID))
                 }
             )
         }
@@ -954,12 +958,13 @@ private struct DuoDraftContext: View {
 
     var body: some View {
         if isDuoSplitPane {
-            let openChat = requestForOwner.chatPage.map { target in
-                {
+            let openChat: ((String?) -> Void)? = requestForOwner.chatPage.map { target in
+                { source in
                     door.open(
                         .chatPage(
                             ChatPagePresentation(
-                                target: target, name: requestForOwner.head?.name, revealsDraft: true)))
+                                target: target, name: requestForOwner.head?.name, revealsDraft: true)),
+                        zoom: .of(source))
                 }
             }
             if let draftContext = DraftView(

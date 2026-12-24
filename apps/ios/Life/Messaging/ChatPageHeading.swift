@@ -12,16 +12,20 @@ struct ChatPageHeading: ViewModifier {
     @Environment(LifeStore.self) private var life
     @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
+    @State private var zoomScope = UUID()
 
-    func body(content: Content) -> some View { content.chatPageHead(head) }
+    func body(content: Content) -> some View {
+        content.chatPageHead(head, zoomFrom: zoomID(zoomScope, "chatHead"))
+    }
 
     private var head: ChatPageHead {
         let page = messaging.page(target)
         let party = page.read.value?.chat.personNotify?.person ?? target.person
+        let source = zoomID(zoomScope, "chatHead")
         let tap: () -> Void = {
-            guard let party else { return door.open(.chatInfo(target)) }
+            guard let party else { return door.open(.chatInfo(target), zoom: .from(source)) }
             let known = page.read.value?.chat.name ?? messaging.heldRow(target)?.name ?? name
-            door.open(.profile(ProfilePresentation(ref: party, name: known, chat: target)))
+            door.open(.profile(ProfilePresentation(ref: party, name: known, chat: target)), zoom: .from(source))
         }
         guard let chat = page.read.value?.chat else {
             guard let row = messaging.heldRow(target) else {

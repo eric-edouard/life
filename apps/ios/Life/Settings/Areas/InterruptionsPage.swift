@@ -57,7 +57,7 @@ struct InterruptionsPage: View {
                 empty: "Nothing yet. Tell Life when to act differently.",
                 lines: lines.filter(\.isException).sorted { $0.at > $1.at }, detail: detail
             ) {
-                door.open(.settingsAsk(.exception))
+                door.open(.settingsAsk(.exception), zoom: .system)
             }
             if let level { SettingsAside(text: level.rest) }
             NamedPlaceRow(area: .interruptions)

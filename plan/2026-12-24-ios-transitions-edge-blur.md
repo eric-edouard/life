@@ -1,8 +1,8 @@
-# Default Native iOS Zoom Transitions, Scroll Edge Blur & Fixed Headers [REVIEWING]
+# Default Native iOS Zoom Transitions, Scroll Edge Blur & Fixed Headers [IMPLEMENTING]
 
 Created: 2026-12-24
 Updated: 2026-12-24
-Branch: `t3/ios-transitions-edge-blur`
+Branch: `t3/ios-zoom-origin-sweep`
 Work-Outcome: Every user-tapped iOS screen transition uses native `.navigationTransition(.zoom)` (enforced at compile time via `ZoomOrigin`), every vertical `ScrollView`/`List` screen has native `.scrollEdgeEffectStyle(.soft, for: .vertical)` (including sheets without an opaque top bar), and `ast-grep` guards block regressions to hard/disabled scroll edges, bare `NavigationLink`, `.large` collapsible titles, or `hidesBarsOnSwipe`.
 
 ## Objective
@@ -44,7 +44,8 @@ Make native zoom transitions, native soft scroll edge blur, and non-disappearing
 2. **Sweep all remaining tap sites** (~115 sites across Messaging, Items/Cards/Profile, Thread/Root, Pendant/HeyLife, Onboarding, Settings) respecting SwiftUI & module rules:
    - `LifeUI` boundary (`DraftView.swift` `openChat`): pass `zoomFrom: String` via `@Environment(\.draftFileOpening)` (`opening?.namespace`), matching how `DraftView` already zooms files.
    - `ToolbarItem` (`ChatPageHeading.swift` / `ChatPageBar.swift:77`): attach `.matchedTransitionSource` on the `ToolbarItem` itself (matching `PhoneControls.swift:27`), never inside `ChatPageHead`.
-   - `GlassEffectContainer` (`MainSessionPill.swift:53, 104`): attach `.pageZoomSource` outside `GlassEffectContainer` (or pass `.system` if inside glass chrome).
+   - `GlassEffectContainer` (`MainSessionPill.swift:53, 104`): pass `.system` (per `apps/ios/AGENTS.md`, no `.pageZoomSource` inside `GlassEffectContainer`).
+   - Non-tapped opens (confirmations, pickers, deep links, push notifications, programmatic redirects), context-menu items, and callback-forwarded sub-views (`AnswerPills`, `OwnWordsList`, `NetworkList`, `ChatFilterRows`, `AboutYouProfile`, `MessageCaption`, `DayButton`) use `.system` explicitly, enforced by compile-time `ZoomOrigin`.
 
 ## Verification
 
@@ -55,9 +56,9 @@ Make native zoom transitions, native soft scroll edge blur, and non-disappearing
 
 ## Milestones
 
-- [ ] Independent plan review passes · P01
-- [ ] PR 1: edge blur defaults, Sheets.swift cleanup, inline headers, fullScreenCover/ForwardSheet zoom, ast-grep rules · P02
-- [ ] PR 1: Mac mini build, independent PR review, merge to main · P03
-- [ ] PR 2: compile-time ZoomOrigin + sweep all tap sites · P04
+- [x] Independent plan review passes · P01
+- [x] PR 1: edge blur defaults, Sheets.swift cleanup, inline headers, fullScreenCover/ForwardSheet zoom, ast-grep rules · P02
+- [x] PR 1: Mac mini build, independent PR review, merge to main · P03
+- [x] PR 2: compile-time ZoomOrigin + sweep all tap sites · P04
 - [ ] PR 2: Mac mini build, independent PR review, merge to main · P05
 - [ ] Independent intent verification on origin/main · P06

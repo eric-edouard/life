@@ -56,7 +56,7 @@ struct PicturesBlock: View {
                         Button {
                             door?.open(
                                 .profile(ProfilePresentation(ref: ref, name: party.name)),
-                                zoomFrom: zoomID(zoomScope, ref))
+                                zoom: .from(zoomID(zoomScope, ref)))
                         } label: {
                             VStack(spacing: Metrics.Spacing.xs) {
                                 Face(
@@ -127,7 +127,7 @@ private struct MadePicture: View {
             } else {
                 presentation = FilePresentation(name: "Picture", source: .ask(file), preview: image)
             }
-            door?.open(.file(presentation), zoomFrom: zoomID(zoomScope, file.id))
+            door?.open(.file(presentation), zoom: .from(zoomID(zoomScope, file.id)))
         } label: {
             Palette.tint
                 .aspectRatio(tile.width / tile.height, contentMode: .fit)

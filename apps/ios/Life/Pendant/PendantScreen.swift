@@ -92,7 +92,7 @@ struct PendantScreen: View {
     private var settingsItem: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             Button {
-                door?.open(.settings(nil), zoomFrom: zoomID(zoomScope, "settings"))
+                door?.open(.settings(nil), zoom: .from(zoomID(zoomScope, "settings")))
             } label: {
                 Glyph(.settings, size: 24)
                     .foregroundStyle(Palette.fg)
@@ -134,7 +134,7 @@ struct PendantScreen: View {
             }
             if reading.state != .noPendant {
                 Button {
-                    door?.openSettings(.area(.pendant), zoomFrom: zoomID(zoomScope, "pendant"))
+                    door?.openSettings(.area(.pendant), zoom: .from(zoomID(zoomScope, "pendant")))
                 } label: {
                     HStack(spacing: Metrics.Spacing.xs) {
                         Glyph(.settings, size: 13)
@@ -175,7 +175,7 @@ struct PendantScreen: View {
                             SettingsRowButton(
                                 title: "Hey Life", detail: heyLife.line(isReading: isReadingHeyLife),
                                 isFlagged: heyLife.next.needsHim, id: AID.heyLifeRow
-                            ) { door?.openSettings(.ownerVoice, zoomFrom: zoomID(zoomScope, "voice")) }
+                            ) { door?.openSettings(.ownerVoice, zoom: .from(zoomID(zoomScope, "voice"))) }
                             .pageZoomSource(zoomID(zoomScope, "voice"))
                         }
                     }
@@ -208,7 +208,9 @@ struct PendantScreen: View {
             if reading.conditions.contains(where: { condition in
                 PendantLight.Moment(condition).flatMap { PendantLight.hint($0, kind: capture.pairedKind) } != nil
             }) {
-                QuietChip(title: "What its light means") { door?.open(.pendantLightGuide) }
+                let guideSource = zoomID(zoomScope, "lightGuide")
+                QuietChip(title: "What its light means") { door?.open(.pendantLightGuide, zoom: .from(guideSource)) }
+                    .pageZoomSource(guideSource)
                     .accessibilityIdentifier("pendant.lightGuide.open")
             }
             // Below the conditions, so "Reconnected" stays while its condition goes.
@@ -298,8 +300,12 @@ struct PendantScreen: View {
     }
 
     private var pairButton: some View {
-        Button("Pair a pendant") { door?.open(.pendantPair) }.buttonStyle(.pill(.filled))
-            .accessibilityIdentifier("pendant.pair")
-            .padding(.horizontal, Metrics.gutter).padding(.bottom, Metrics.Spacing.l)
+        let pairSource = zoomID(zoomScope, "pair")
+        return Button("Pair a pendant") { door?.open(.pendantPair, zoom: .from(pairSource)) }.buttonStyle(
+            .pill(.filled)
+        )
+        .pageZoomSource(pairSource)
+        .accessibilityIdentifier("pendant.pair")
+        .padding(.horizontal, Metrics.gutter).padding(.bottom, Metrics.Spacing.l)
     }
 }

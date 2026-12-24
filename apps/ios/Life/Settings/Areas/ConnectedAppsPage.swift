@@ -6,6 +6,7 @@ import SwiftUI
 
 /// Everything paired with Life, one row per app however often it was paired.
 struct ConnectedAppsPage: View {
+    @State private var zoomScope = UUID()
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
@@ -35,13 +36,15 @@ struct ConnectedAppsPage: View {
                             title: app.name,
                             detail: AppUse.words(app.pairings, ownClient: life.pairedClientID, now: life.now()),
                             tile: ProductTile(product: KnownProduct(appName: app.name), name: app.name),
-                            id: AID.connectedApp(app.name)
-                        ) {
-                            door.open(.privacySheet(.app(app.name)))
-                        }
+                            id: AID.connectedApp(app.name),
+                            zooming: {
+                                door.open(.privacySheet(.app(app.name)), zoom: .from($0))
+                            })
                     }
-                    Button("Connect an app") { door.open(.privacySheet(.connectApp)) }
+                    let connectSource = zoomID(zoomScope, "connectApp")
+                    Button("Connect an app") { door.open(.privacySheet(.connectApp), zoom: .from(connectSource)) }
                         .buttonStyle(.pill(.quiet)).padding(.top, Metrics.Spacing.l)
+                        .pageZoomSource(connectSource)
                 }
             } else {
                 ReadWait(state: settings[""])
@@ -110,7 +113,7 @@ struct ConnectedAppSheet: View {
                         failure = await life.revokePairedApp(app.client)
                         revoking = nil
                     }
-                }))
+                }), zoom: .system)
     }
 }
 

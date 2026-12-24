@@ -40,7 +40,7 @@ struct NamedPlaceRow: View {
     var body: some View {
         SettingsRowButton(
             title: area.placeTitle, detail: area.placeWords, id: AID.settingsMore(area.rawValue),
-            zooming: { door.openSettings(.more(area), zoomFrom: $0) }
+            zooming: { door.openSettings(.more(area), zoom: .from($0)) }
         )
     }
 }
@@ -272,7 +272,7 @@ struct PlaceSettingTile<Picture: View>: View {
         let name = title ?? setting.label
         if setting.control != .switch {
             let now = setting.isUnavailable ? "Unknown" : words ?? setting.now
-            PlaceTile(title: name, words: now, zooming: { door.openSetting(setting, zoomFrom: $0) }) {
+            PlaceTile(title: name, words: now, zooming: { door.openSetting(setting, zoom: .from($0)) }) {
                 picture(setting.value)
             }
         } else if setting.isUnavailable {

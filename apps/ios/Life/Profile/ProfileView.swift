@@ -87,9 +87,10 @@ struct ProfileView: View {
             }
             // Last, and only once what stands above it is there, so it never moves.
             if let chat, !isLoading {
-                SettingsRowButton(title: "Chat settings", detail: "Notifications, mute, archive, hidden messages") {
-                    door.open(.chatInfo(chat))
-                }
+                SettingsRowButton(
+                    title: "Chat settings", detail: "Notifications, mute, archive, hidden messages",
+                    zooming: { door.open(.chatInfo(chat), zoom: .from($0)) }
+                )
                 .arrivesAfterLoading(2)
             }
         }

@@ -353,7 +353,7 @@ struct MatterFullScreenView: View {
                             guard startPairing == cards.pairing else { return }
                             await reread()
                         }
-                    }))
+                    }), zoom: .system)
         }
         .disabled(life.isOutOfReach)
     }

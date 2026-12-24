@@ -36,13 +36,13 @@ struct AgentAIPage: View {
                         SettingsRowButton(
                             title: "Model and effort",
                             detail: AISelection(setting.value)?.words(in: setting.choices ?? [], withAccount: false)
-                                ?? view?.aiOverview?.agents.effectiveWords ?? setting.now
-                        ) { door.open(.aiSheet(.model(.agents))) }
+                                ?? view?.aiOverview?.agents.effectiveWords ?? setting.now,
+                            zooming: { door.open(.aiSheet(.model(.agents)), zoom: .from($0)) })
                     }
                     if let ask = view?.setting(SettingsMap.askLifeAI) {
                         SettingsRowButton(
-                            title: ask.label, detail: ask.now, id: AID.settingsRow(ask.key)
-                        ) { door.open(.aiSheet(.model(.askLife))) }
+                            title: ask.label, detail: ask.now, id: AID.settingsRow(ask.key),
+                            zooming: { door.open(.aiSheet(.model(.askLife)), zoom: .from($0)) })
                     }
                 }
             }

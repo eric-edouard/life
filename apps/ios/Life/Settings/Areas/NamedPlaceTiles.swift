@@ -27,7 +27,11 @@ struct AlertsAndWordingTiles: View {
             if !alerts.isEmpty {
                 PlaceTile(
                     title: "Pendant alerts", words: Self.words(alerts),
-                    act: { door.open(.settingDetail(SettingDetail(title: "Pendant alerts", keys: alerts.map(\.key)))) }
+                    zooming: {
+                        door.open(
+                            .settingDetail(SettingDetail(title: "Pendant alerts", keys: alerts.map(\.key))),
+                            zoom: .from($0))
+                    }
                 ) {
                     let low = alerts.first { $0.key == SettingsMap.pendantAlerts[0] }?.value.number ?? 0
                     PlacePicture { Self.battery(low, in: $0) }
@@ -101,7 +105,7 @@ struct AgentsAndAppsTiles: View {
     var body: some View {
         let view = settings.value
         PlaceTileGrid {
-            PlaceTile(title: "Agents", words: agents, zooming: { door.openSettings(.agents, zoomFrom: $0) }) {
+            PlaceTile(title: "Agents", words: agents, zooming: { door.openSettings(.agents, zoom: .from($0)) }) {
                 AgentMarks(on: products)
             }
             .accessibilityIdentifier(AID.settingsSection("agents"))
@@ -146,7 +150,9 @@ struct AgentsAndAppsTiles: View {
         if !known.isEmpty {
             PlaceTile(
                 title: title, words: known.allSatisfy(\.isUnavailable) ? "Unknown" : words,
-                act: { door.open(.settingDetail(SettingDetail(title: title, keys: known.map(\.key)))) },
+                zooming: {
+                    door.open(.settingDetail(SettingDetail(title: title, keys: known.map(\.key))), zoom: .from($0))
+                },
                 picture: picture
             )
             .accessibilityIdentifier(AID.settingsRow(keys.joined(separator: "+")))
@@ -268,17 +274,17 @@ struct PeopleAndServicesTiles: View {
         PlaceTileGrid {
             PlaceTile(
                 title: "Read receipts and typing", words: Self.receipts(networks),
-                zooming: { door.openSettings(.privacy(.receipts), zoomFrom: $0) }
+                zooming: { door.openSettings(.privacy(.receipts), zoom: .from($0)) }
             ) { PlacePicture { Self.ticks(isOn: networks?.isEmpty == false, in: $0) } }
             .accessibilityIdentifier(AID.settingsSection("privacy.receipts"))
             PlaceTile(
                 title: "Saved logins", words: logins == 0 ? "None" : logins == 1 ? "1 login" : "\(logins) logins",
-                zooming: { door.openSettings(.vault, zoomFrom: $0) }
+                zooming: { door.openSettings(.vault, zoom: .from($0)) }
             ) { PlacePicture { Self.key(in: $0) } }
             .accessibilityIdentifier(AID.vault)
             PlaceTile(
                 title: "Usage and diagnostics", words: Self.reports(reports),
-                zooming: { door.openSettings(.privacy(.diagnostics), zoomFrom: $0) }
+                zooming: { door.openSettings(.privacy(.diagnostics), zoom: .from($0)) }
             ) {
                 PlacePicture { Self.pulse(isOn: (reports ?? 0) > 0, in: $0) }
                     .placeGlyph(.life, at: CGPoint(x: 124, y: 42), size: 28, isLit: (reports ?? 0) > 0)
@@ -286,7 +292,7 @@ struct PeopleAndServicesTiles: View {
             .accessibilityIdentifier(AID.settingsSection("privacy.diagnostics"))
             PlaceTile(
                 title: "Other services", words: "Connection, updates, downloads",
-                zooming: { door.open(.privacySheet(.otherServices), zoomFrom: $0) }
+                zooming: { door.open(.privacySheet(.otherServices), zoom: .from($0)) }
             ) {
                 // The two whose servers Life itself asks for updates.
                 AppMarks(apps: [.init(name: "GitHub", product: .github), .init(name: "Apple", product: .apple)])

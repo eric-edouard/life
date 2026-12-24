@@ -7,6 +7,7 @@ import SwiftUI
 
 /// One source: whether Life reads it, whether memory shows it and, for a messaging app, what people there see.
 struct SourceSheet: View {
+    @State private var zoomScope = UUID()
     let id: String
     let close: () -> Void
     @Environment(LifeStore.self) private var life
@@ -139,7 +140,7 @@ struct SourceSheet: View {
                         ? "Your days, search, people and matters leave it out. Life keeps what it has, so Show in memory is instant; summaries about people and projects may still mention it."
                         : "Everything Life read from \(source.name) comes back into your days, search, people and matters.",
                     action: isHidden ? "Hide from memory" : "Show in memory", isDestructive: isHidden
-                ) { write(setting, isIn: isHidden, confirmed: true, then: next) }))
+                ) { write(setting, isIn: isHidden, confirmed: true, then: next) }), zoom: .system)
     }
 
     /// Every source shares these lists: only this one's place in it changes.
@@ -160,7 +161,10 @@ struct SourceSheet: View {
         let pin = life.signInCard(for: id)?.signInPINRef(for: id)
         let canReconnect = integration?.canReconnectFromPhone == true && integration?.needsFullDiskAccess == false
         if let pin {
-            Button(PhoneCopy.showSignInPIN) { door.openAsk(.ref(pin)) }.buttonStyle(.pill(.filled))
+            let pinSource = zoomID(zoomScope, "pin-\(id)")
+            Button(PhoneCopy.showSignInPIN) { door.openAsk(.ref(pin), zoom: .from(pinSource)) }
+                .buttonStyle(.pill(.filled))
+                .pageZoomSource(pinSource)
         } else if canReconnect, integration?.needsSignIn == true || isAbsent {
             Button("Sign in to \(source.name)") { reconnect(source) }.buttonStyle(.pill(.filled))
                 .accessibilityIdentifier(AID.reconnectNetwork(id))
@@ -194,7 +198,7 @@ struct SourceSheet: View {
 
     private func reconnect(_ source: DataSource) {
         close()
-        door.openSettings(.reconnectNetwork(source: id, label: source.name))
+        door.openSettings(.reconnectNetwork(source: id, label: source.name), zoom: .system)
     }
 
     private func drafts(_ network: ListedReach, _ list: ChatListStore) -> some View {

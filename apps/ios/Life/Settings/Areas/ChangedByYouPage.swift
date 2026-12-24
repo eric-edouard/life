@@ -16,7 +16,7 @@ struct ChangedByYouRow: View {
             SettingsRowButton(
                 title: ChangedByYouPage.title, detail: count == 1 ? "1 setting" : "\(count) settings",
                 id: AID.settingsDefaults,
-                zooming: { door.openSettings(.defaults(area), zoomFrom: $0) }
+                zooming: { door.openSettings(.defaults(area), zoom: .from($0)) }
             )
         }
     }

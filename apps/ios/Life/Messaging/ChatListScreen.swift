@@ -14,6 +14,7 @@ import TipKit
 struct ChatListScreen: View {
     let list: ChatListStore
     @Environment(OutsideThreadDoor.self) private var door
+    @State private var zoomScope = UUID()
     @Environment(LifeStore.self) private var life
     @Environment(PartyBook.self) private var parties
     /// Scrolled past its top: a filter picked down there starts its chats from their first. Held outside SwiftUI state
@@ -118,8 +119,9 @@ struct ChatListScreen: View {
                 Spinner(size: .small).frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.l)
             }
             if !list.isArchived, held.archivedCount > 0 {
+                let archivedSource = zoomID(zoomScope, "archived")
                 Button {
-                    door.open(.archivedChats)
+                    door.open(.archivedChats, zoom: .from(archivedSource))
                 } label: {
                     HStack(spacing: Metrics.Spacing.m) {
                         Text("Archived (\(held.archivedCount))").font(.line).foregroundStyle(Palette.muted)
@@ -130,6 +132,7 @@ struct ChatListScreen: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .pageZoomSource(archivedSource)
                 .padding(.vertical, Metrics.Spacing.s)
             }
         } else if life.isOutOfReach {
@@ -164,6 +167,7 @@ struct ChatNetworkNotice: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(OutsideThreadDoor.self) private var door
+    @State private var zoomScope = UUID()
 
     var body: some View {
         let candidate = reach?.state == .signedOut && !life.isOutOfReach ? source : nil
@@ -184,16 +188,20 @@ struct ChatNetworkNotice: View {
             if let candidate, let reach, !needsAccess {
                 let card = life.signInCard(for: candidate)
                 if let ref = card?.signInPINRef(for: candidate) {
-                    Button(PhoneCopy.showSignInPIN) { door.openAsk(.ref(ref)) }
+                    let pinSource = zoomID(zoomScope, "pin-\(candidate)")
+                    Button(PhoneCopy.showSignInPIN) { door.openAsk(.ref(ref), zoom: .from(pinSource)) }
                         .buttonStyle(.pill(.filled, size: .compact))
                         .fixedSize()
+                        .pageZoomSource(pinSource)
                         .accessibilityLabel("Show \(NetworkName.name(candidate)) PIN")
                 } else if let destination = reach.reconnectPage(
                     for: candidate, integrations: integrations.value, card: card)
                 {
-                    Button(PhoneCopy.reconnect) { door.open(.settings(destination)) }
+                    let reconnectSource = zoomID(zoomScope, "reconnect-\(candidate)")
+                    Button(PhoneCopy.reconnect) { door.open(.settings(destination), zoom: .from(reconnectSource)) }
                         .buttonStyle(.pill(.filled, size: .compact))
                         .fixedSize()
+                        .pageZoomSource(reconnectSource)
                         .accessibilityLabel("Reconnect \(NetworkName.name(candidate))")
                         .accessibilityIdentifier(AID.chatReconnect(candidate))
                 }

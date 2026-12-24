@@ -327,7 +327,7 @@ struct AskActionsSection: View {
                 if id == AnswerPills.later { return later() }
                 if id == AppPillID.skip { return skip() }
                 if id == AppPillID.signInHere, let signInNetwork {
-                    door?.open(.settings(.reconnectNetwork(signInNetwork)))
+                    door?.open(.settings(.reconnectNetwork(signInNetwork)), zoom: .system)
                     return
                 }
                 if id == AppPillID.donePicks {
@@ -336,7 +336,7 @@ struct AskActionsSection: View {
                 }
                 // See my computer opens its screen and answers nothing: the card is still here when he is back.
                 if requestForOwner.options.contains(where: { $0.id == id && $0.showsComputer == true }) {
-                    door?.open(.computerScreen)
+                    door?.open(.computerScreen, zoom: .system)
                     return
                 }
                 // A sign-in card's Sign in opens its form: only the site, signed in, answers it.

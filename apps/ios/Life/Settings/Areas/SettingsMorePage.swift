@@ -29,12 +29,12 @@ struct SettingsMorePage: View {
                 case .interruptions:
                     SettingsRowButton(
                         title: "Messages", detail: "Alerts from each app",
-                        zooming: { door.openSettings(.messagingNetworks, zoomFrom: $0) }
+                        zooming: { door.openSettings(.messagingNetworks, zoom: .from($0)) }
                     )
                 case .automation:
                     SettingsRowButton(
                         title: "Earlier instructions", detail: "What you changed or ended", id: AID.instructionsHistory,
-                        zooming: { door.openSettings(.history, zoomFrom: $0) }
+                        zooming: { door.openSettings(.history, zoom: .from($0)) }
                     )
                 case .privacy, .pendant, .phone, .computer, .aiUsage: EmptyView()
                 }
@@ -95,7 +95,7 @@ struct SettingGroups: View {
                     } else {
                         SettingsRowButton(
                             title: setting.label, detail: setting.now, id: AID.settingsRow(setting.key),
-                            zooming: { door.openSetting(setting, zoomFrom: $0) }
+                            zooming: { door.openSetting(setting, zoom: .from($0)) }
                         )
                     }
                 } else if let title = entry.title {
@@ -103,7 +103,7 @@ struct SettingGroups: View {
                         title: title, detail: Self.summary(settings),
                         id: AID.settingsRow(entry.id),
                         zooming: {
-                            door.open(.settingDetail(SettingDetail(title: title, keys: entry.keys)), zoomFrom: $0)
+                            door.open(.settingDetail(SettingDetail(title: title, keys: entry.keys)), zoom: .from($0))
                         }
                     )
                 }
@@ -133,9 +133,9 @@ struct DeveloperPage: View {
                 ReadWait(state: settings[""])
             }
             SettingsGroupTitle(title: "This app")
-            SettingsRowButton(title: "Component gallery", zooming: { door.open(.gallery, zoomFrom: $0) })
+            SettingsRowButton(title: "Component gallery", zooming: { door.open(.gallery, zoom: .from($0)) })
             #if DEBUG
-                SettingsRowButton(title: "Capture dump", zooming: { door.openSettings(.captureDump, zoomFrom: $0) })
+                SettingsRowButton(title: "Capture dump", zooming: { door.openSettings(.captureDump, zoom: .from($0)) })
             #endif
         }
     }
