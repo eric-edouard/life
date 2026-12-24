@@ -18,8 +18,8 @@ import { isScreenOnPhone } from "../../core/settings";
 import { isPairedClient } from "../connector/oauth-store";
 import { recordOwnerChange } from "../health/owner-changes";
 import { hostPlatform } from "../platform/host-platform";
-import type { ComputerClipboardRead } from "../platform/screen-windows";
-import { CLIPBOARD_MAX_BYTES } from "../platform/screen-windows";
+import type { ComputerClipboardRead } from "../platform/screen-clipboard";
+import { CLIPBOARD_MAX_BYTES } from "../platform/screen-clipboard";
 
 /** Why a view ended, as the phone reads it in the stream's last frame. */
 const VIEW_ENDS = [
