@@ -50,6 +50,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -63,8 +66,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.isDiscarded
+import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRow
+import com.ericedouard.life.cards.PeopleRow
+import com.ericedouard.life.cards.PeopleWalkPage
+import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.cards.openPeopleRefs
+import com.ericedouard.life.cards.rowLongPressLaterEffect
+import java.time.Instant
 import com.ericedouard.life.shell.OnMore
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.thread.ThreadTimeline.Line
@@ -170,6 +180,10 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             .pointerInput(Unit) { detectTapGestures { focus.clearFocus() } },
         contentAlignment = Alignment.BottomCenter,
     ) {
+        val context = LocalContext.current
+        val clock = hisClock()
+        val queuedRefs = model.answers.queued.collectAsStateWithLifecycle().value.mapTo(mutableSetOf()) { it.request.ref }
+        val openPeople = openPeopleRefs(lines.mapNotNull { (it as? Line.Card)?.card })
         LazyColumn(
             Modifier.fillMaxSize().nestedScroll(hand),
             state = list,
@@ -179,6 +193,13 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             item(key = "top") { lines.first().day?.let { DayMark(it, Modifier.padding(bottom = turnGap)) } }
+            if (openPeople.size >= 2) {
+                item(key = "people-walk") {
+                    Box(Modifier.widthIn(max = READING_WIDTH - gutter * 2).fillMaxWidth().padding(bottom = turnGap)) {
+                        PeopleRow(openPeople, openPeople) { refs -> app.pages.open(PeopleWalkPage(refs)) }
+                    }
+                }
+            }
             itemsIndexed(lines, key = { _, line -> line.key }, contentType = { _, line -> line is Line.Turn }) { index, line ->
                 val below = lines.getOrNull(index + 1)
                 Column(
@@ -188,7 +209,21 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                 ) {
                     when (line) {
                         is Line.Turn -> Turn(line, app, isLatest = line.key == lastAsk, isNewest = line.key == newest, drawn = keepBottom)
-                        is Line.Card -> CardRow(line.card, model.answers, line.card.isDiscarded(gone)) { app.pages.open(CardPage(line.card.ref)) }
+                        is Line.Card -> {
+                            val card = line.card
+                            CardRow(
+                                card,
+                                model.answers,
+                                card.isDiscarded(gone),
+                                laterEffect = rowLongPressLaterEffect(card, isQueued = card.ref in queuedRefs, now = Instant.now(), clock = clock),
+                                onLater = { model.answers.tell(AnswerRequest.later(card.ref)) },
+                                onCopyTitle = { title ->
+                                    context.getSystemService(ClipboardManager::class.java)
+                                        ?.setPrimaryClip(ClipData.newPlainText("Title", title))
+                                    app.toasts.say("Copied")
+                                },
+                            ) { app.pages.open(CardPage(card.ref)) }
+                        }
                     }
                     if (staleBecause != null && index == lines.lastIndex) Stale(staleBecause, Modifier.padding(top = turnGap), app::refresh)
                     // The gap and the day over the next row stand under this one: a row never changes for what comes in above it.
