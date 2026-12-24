@@ -62,7 +62,7 @@ test("request header uses progressive disclosure without duplicating See full ch
   const draftView = readIOS("LifeUI/DraftView.swift");
 
   expect(draftView).toContain(
-    "Button(PhoneCopy.seeFullChat, action: openChat)"
+    "Button(PhoneCopy.seeFullChat) { openChat(opening?.namespace != nil ? fullID : nil) }"
   );
   expect(draftView).toContain("open(url)");
   expect(draftView).toMatch(

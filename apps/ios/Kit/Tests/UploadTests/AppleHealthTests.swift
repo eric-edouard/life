@@ -1,6 +1,7 @@
 import Foundation
 import HealthKit
 import ServerAPI
+import Synchronization
 import Testing
 
 private let start = Date(timeIntervalSince1970: 1_700_000_000)
@@ -73,42 +74,45 @@ private enum SyncTestError: Error {
     case uploadFailed
 }
 
-private final class SyncHarness: @unchecked Sendable {
-    private let lock = NSLock()
-    private let origin = ContinuousClock.Instant.now
-    private var elapsed: Duration = .zero
-    private var cursors: [AppleHealthMeasurement.Kind: Date] = [:]
-    private var failSleepReadsRemaining: Int
-    private var failSleepUploadsRemaining: Int
-    var readCalls: [(AppleHealthMeasurement.Kind, Date?)] = []
-    var uploadedIDs: [[String]] = []
-    var sleepDelays: [Duration] = []
-    var reportedCount = 0
+private final class SyncHarness: Sendable {
+    private struct State {
+        let origin = ContinuousClock.Instant.now
+        var elapsed: Duration = .zero
+        var cursors: [AppleHealthMeasurement.Kind: Date] = [:]
+        var failSleepReadsRemaining: Int
+        var failSleepUploadsRemaining: Int
+        var readCalls: [(AppleHealthMeasurement.Kind, Date?)] = []
+        var uploadedIDs: [[String]] = []
+        var sleepDelays: [Duration] = []
+        var reportedCount = 0
+    }
+
+    private let state: Mutex<State>
 
     init(failSleepReads: Int = 0, failSleepUploads: Int = 0) {
-        self.failSleepReadsRemaining = failSleepReads
-        self.failSleepUploadsRemaining = failSleepUploads
+        self.state = Mutex(
+            State(failSleepReadsRemaining: failSleepReads, failSleepUploadsRemaining: failSleepUploads))
     }
 
     func now() -> ContinuousClock.Instant {
-        lock.withLock { origin.advanced(by: elapsed) }
+        state.withLock { $0.origin.advanced(by: $0.elapsed) }
     }
 
     func advance(by duration: Duration) {
-        lock.withLock { elapsed += duration }
+        state.withLock { $0.elapsed += duration }
     }
 
     func recordRead(_ kind: AppleHealthMeasurement.Kind, from: Date?) -> Int {
-        lock.withLock {
-            readCalls.append((kind, from))
-            return readCalls.count
+        state.withLock { state in
+            state.readCalls.append((kind, from))
+            return state.readCalls.count
         }
     }
 
     func consumeReadFailure(for kind: AppleHealthMeasurement.Kind) -> Bool {
-        lock.withLock {
-            if kind == .sleep, failSleepReadsRemaining > 0 {
-                failSleepReadsRemaining -= 1
+        state.withLock { state in
+            if kind == .sleep, state.failSleepReadsRemaining > 0 {
+                state.failSleepReadsRemaining -= 1
                 return true
             }
             return false
@@ -116,9 +120,9 @@ private final class SyncHarness: @unchecked Sendable {
     }
 
     func consumeUploadFailure(for kind: AppleHealthMeasurement.Kind?) -> Bool {
-        lock.withLock {
-            if kind == .sleep, failSleepUploadsRemaining > 0 {
-                failSleepUploadsRemaining -= 1
+        state.withLock { state in
+            if kind == .sleep, state.failSleepUploadsRemaining > 0 {
+                state.failSleepUploadsRemaining -= 1
                 return true
             }
             return false
@@ -126,32 +130,32 @@ private final class SyncHarness: @unchecked Sendable {
     }
 
     func recordUpload(_ chunk: [AppleHealthMeasurement]) -> Int {
-        lock.withLock {
-            uploadedIDs.append(chunk.map(\.id))
-            return uploadedIDs.count
+        state.withLock { state in
+            state.uploadedIDs.append(chunk.map(\.id))
+            return state.uploadedIDs.count
         }
     }
 
     func recordSleep(_ delay: Duration) {
-        lock.withLock { sleepDelays.append(delay) }
+        state.withLock { $0.sleepDelays.append(delay) }
     }
 
     func recordError() {
-        lock.withLock { reportedCount += 1 }
+        state.withLock { $0.reportedCount += 1 }
     }
 
     func cursor(for kind: AppleHealthMeasurement.Kind) -> Date? {
-        lock.withLock { cursors[kind] }
+        state.withLock { $0.cursors[kind] }
     }
 
     func setCursor(_ date: Date, for kind: AppleHealthMeasurement.Kind) {
-        lock.withLock { cursors[kind] = date }
+        state.withLock { $0.cursors[kind] = date }
     }
 
     func snapshot() -> (
         reads: [(AppleHealthMeasurement.Kind, Date?)], uploads: [[String]], sleeps: [Duration], errors: Int
     ) {
-        lock.withLock { (readCalls, uploadedIDs, sleepDelays, reportedCount) }
+        state.withLock { ($0.readCalls, $0.uploadedIDs, $0.sleepDelays, $0.reportedCount) }
     }
 }
 
@@ -295,10 +299,10 @@ private func sampleWorkout(_ id: String) -> AppleHealthMeasurement {
 
 @Test func appleHealthSyncRecoversFromTransientFailureAndStopsRetryingWhenLocked() async {
     let harness = SyncHarness(failSleepReads: 1)
-    let protectedBox = LockedFlag(true)
+    let protectedBox = Mutex(true)
 
     let coordinator = AppleHealthSync(
-        isProtectedDataAvailable: { protectedBox.get() },
+        isProtectedDataAvailable: { protectedBox.withLock { $0 } },
         hasAsked: { true },
         read: { kind, from in
             _ = harness.recordRead(kind, from: from)
@@ -331,12 +335,12 @@ private func sampleWorkout(_ id: String) -> AppleHealthMeasurement {
     // without locking out the next unlock refresh behind failureBackoff.
     let lockedHarness = SyncHarness(failSleepReads: 1)
     let lockedCoordinator = AppleHealthSync(
-        isProtectedDataAvailable: { protectedBox.get() },
+        isProtectedDataAvailable: { protectedBox.withLock { $0 } },
         hasAsked: { true },
         read: { kind, from in
             _ = lockedHarness.recordRead(kind, from: from)
             if lockedHarness.consumeReadFailure(for: kind) {
-                protectedBox.set(false)
+                protectedBox.withLock { $0 = false }
                 throw SyncTestError.readFailed
             }
             return kind == .sleep ? [sampleSleep("sleep-after-unlock")] : []
@@ -360,16 +364,7 @@ private func sampleWorkout(_ id: String) -> AppleHealthMeasurement {
     #expect(lockedHarness.snapshot().reads.filter { $0.0 == .sleep }.count == 1)
 
     // Unlocking immediately runs without waiting failureBackoff.
-    protectedBox.set(true)
+    protectedBox.withLock { $0 = true }
     await lockedCoordinator.refreshSleep(upload: lockedUpload)
     #expect(lockedHarness.snapshot().uploads == [["sleep-after-unlock"]])
-}
-
-private final class LockedFlag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: Bool
-
-    init(_ value: Bool) { self.value = value }
-    func get() -> Bool { lock.withLock { value } }
-    func set(_ next: Bool) { lock.withLock { value = next } }
 }

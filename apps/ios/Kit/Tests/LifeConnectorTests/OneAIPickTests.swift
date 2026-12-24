@@ -10,8 +10,11 @@ private func choice(_ account: String, _ model: String, _ effort: String) -> Set
          "agent":{"account":"\(account)","instanceId":"\(account)","model":"\(model)","modelId":"\(model)",
          "effort":"\(effort)"}}
         """
-    // swiftlint:disable:next force_try
-    return try! JSONDecoder.wire.decode(Setting.Choice.self, from: Data(json.utf8))
+    do {
+        return try JSONDecoder.wire.decode(Setting.Choice.self, from: Data(json.utf8))
+    } catch {
+        preconditionFailure("Invalid Setting.Choice fixture: \(error)")
+    }
 }
 
 private let choices = [

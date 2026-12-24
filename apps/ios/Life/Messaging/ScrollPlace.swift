@@ -25,7 +25,7 @@ import UIKit
     var isNearTop = false
     /// Set right after `readEarlier()` prepends messages, cleared as soon as the anchor lays out at its new Y.
     /// Blocks cascading earlier-page fetches until `contentOffset.y` has actually shifted down.
-    private var pendingPrepend: (id: MessageRef, oldMinY: CGFloat)?
+    private var pendingPrepend: (id: MessageRef, previousMinY: CGFloat)?
 
     var isWaitingForPrependLayout: Bool { pendingPrepend != nil }
 
@@ -59,7 +59,7 @@ import UIKit
         if let pending = pendingPrepend, pending.id == id {
             pendingPrepend = nil
             if holds, let scroll {
-                let moved = frame.minY - pending.oldMinY
+                let moved = frame.minY - pending.previousMinY
                 if abs(moved) > 0.5 {
                     let highest = min(scroll.contentOffset.y, -scroll.adjustedContentInset.top)
                     scroll.contentOffset.y = max(highest, scroll.contentOffset.y + moved)
