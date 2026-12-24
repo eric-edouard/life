@@ -21,10 +21,16 @@ import { isGoneOf, spokenAsksOf } from "../../host/life-thread/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { isGone } from "../../memory/corrections/deletions";
 import { isSourceHidden } from "../../memory/corrections/hidden-sources";
+import {
+  readPaymentEvidenceProblem,
+  withoutUnsafePaymentDetails,
+} from "../../memory/lookups/payment-evidence";
 import { deliveredAtOf } from "../../memory/owner-requests/owner-request-delivery";
+import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
 import {
   isHiddenByDeletion,
   readAll,
+  STEP_DELETED,
 } from "../../memory/owner-requests/submitted-request-state";
 import { settleStoredRequests } from "../../memory/owner-requests/submitted-requests";
 import { localTime } from "../../memory/time/zone-store";
@@ -136,21 +142,45 @@ const postedSinceOf = (
       .flatMap((e) => JSON.parse(e.told) as string[])
   );
   const gone = deletionsNow().refs;
-  // Raw rows, no fold: when a card reached him reads only its asker, ask, stamp and delivery (`deliveredAtOf`).
-  const cards = [...allCards.values()].flatMap((d) => {
+  // Raw rows, no fold: when a card reached him reads only its asker, ask, stamp and delivery (`deliveredAtOf`),
+  // skipping typed composer cards, hidden sources, deletions (`STEP_DELETED` included), unsafe open payment cards
+  // and cards from deleted thread entries; closed unsafe payment cards keep their ref with payment details redacted.
+  const candidates = [...allCards.values()].flatMap((d) => {
+    const isUnsettled =
+      d.answer === undefined &&
+      d.withdrawn === undefined &&
+      d.doneSeen?.state !== "seen";
     const at =
-      told.has(d.id) || isHiddenByDeletion(gone, d)
+      told.has(d.id) ||
+      isOwnerComposedMessage(d) ||
+      isSourceHidden(d.draft?.channel) ||
+      isHiddenByDeletion(gone, d) ||
+      d.withdrawn?.why === STEP_DELETED ||
+      (isUnsettled && readPaymentEvidenceProblem(d) !== undefined)
         ? null
         : deliveredAtOf(d, now);
     return at !== null && at !== "" && Date.parse(at) > since
-      ? [
-          {
-            at,
-            card: { question: d.question, ref: d.id, title: d.title },
-          },
-        ]
+      ? [{ at, d }]
       : [];
   });
+  const allowed =
+    candidates.length === 0
+      ? new Set<string>()
+      : new Set(
+          showableDraftsOf(
+            db,
+            candidates.map(({ d }) => ({ ...d, state: "open" as const }))
+          ).cards.map((d) => d.id)
+        );
+  const cards = candidates
+    .filter(({ d }) => allowed.has(d.id))
+    .map(({ at, d }) => {
+      const safe = withoutUnsafePaymentDetails(d);
+      return {
+        at,
+        card: { question: safe.question, ref: d.id, title: safe.title },
+      };
+    });
   // Late replies are written as they come: the ones since his last ask lie between its entry and this one.
   const replies = db
     .query<
@@ -226,12 +256,13 @@ const cardsSettledSinceOf = (
     .slice(-POSTED)
     .map(({ d }) => d);
   return showableDraftsOf(db, settled).cards.map((d) => {
+    const safe = withoutUnsafePaymentDetails(d);
     const o = cardOutcomeOf(d);
     const by = "by" in o && o.by !== "owner" ? ` (${o.by})` : "";
     const why =
       "why" in o && o.why !== undefined && o.why !== "" ? `: ${o.why}` : "";
     const edited = d.handEditedAt === undefined ? "" : ", edited by his hand";
-    return `${d.id} (${d.title}): ${o.outcome}${by}${why}${edited}`;
+    return `${d.id} (${safe.title}): ${o.outcome}${by}${why}${edited}`;
   });
 };
 

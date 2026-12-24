@@ -4,25 +4,53 @@ import { join } from "node:path";
 import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
 
-import { readThreadVisualFromStore } from "../../../agent-service-reads/thread-reads";
+import { readAgentServiceStore } from "../../../agent-service-reads/agent-service-read";
+import {
+  entriesOfCards,
+  readThreadVisualFromStore,
+} from "../../../agent-service-reads/thread-reads";
+import { readAccessStatuses } from "../../../memory/asks/access";
+import { deletionsNow } from "../../../memory/corrections/corrections";
 import { messageRefOf } from "../../../memory/corrections/deletions";
+import {
+  hiddenRecordWordsOf,
+  isSourceHidden,
+} from "../../../memory/corrections/hidden-sources";
 import { PERSON_PICTURES, pictureFileOf } from "../../../memory/identity/party";
 import { readsOnce } from "../../../memory/lookups/find-refs";
+import { readPaymentEvidenceProblem } from "../../../memory/lookups/payment-evidence";
 import { readChatsPage } from "../../../memory/lookups/words";
 import { standingInstructionsFor } from "../../../memory/matters/instructions";
+import { readLaterUntil } from "../../../memory/owner-requests/defer-owner-request";
+import { shownOutcomeOf } from "../../../memory/owner-requests/submitted-request-events";
+import {
+  isHiddenByDeletion,
+  STEP_DELETED,
+} from "../../../memory/owner-requests/submitted-request-state";
+import { readSubmittedRequestById } from "../../../memory/owner-requests/submitted-requests";
 import { readPlacesVisited } from "../../../memory/people/places";
+import { readPeople } from "../../../memory/people/read-people";
 import { readObservation } from "../../../memory/reads/changes";
 import { openById } from "../../../memory/reads/open-by-id";
 import { area } from "../../../memory/reads/read-area-page";
 import { DAY_SECTIONS, day } from "../../../memory/reads/read-day";
 import { offersOf } from "../../../memory/reads/read-person-page";
-import { chatRefOf, deepLinkOf, parseRef } from "../../../memory/refs/refs";
+import { SubmittedRequestId } from "../../../memory/refs/ref-kinds";
+import {
+  askDeepLinkOf,
+  chatRefOf,
+  deepLinkOf,
+  parseRef,
+} from "../../../memory/refs/refs";
 import { openScreenWords } from "../../../memory/search/screen-words-read";
+import { asData } from "../../../memory/units/unit-lines";
 import { personalParts } from "../../../personal/person-parts";
 import { situationDescriptionSuffix } from "../../../personal/personal-add-ons";
 import { isoDateTime } from "../../../records/fields";
 import SETTINGS_LINKS from "../../../wire/settings/settings-links.json" with { type: "json" };
 import type { Caller } from "../../connector/tool-call";
+import { isGoneOf } from "../../life-thread/life-thread";
+import { closedCardOf } from "../../life-thread/life-thread-items";
 import {
   readExactAlertById,
   readExactAlerts,
@@ -30,6 +58,12 @@ import {
 import { readPeopleAndOrganizations } from "../../matters/matter-rows";
 import { withPhoneParts } from "../../matters/person-now-inputs";
 import { messagingNow } from "../../messaging/chat-marks";
+import {
+  readOpenRequests,
+  requestWithEventZones,
+  SHOWN_NAMING_WAIT_MS,
+} from "../../open-requests/open-requests";
+import { withRequestChatFiles } from "../../open-requests/owner-request-chat-files";
 import { readPublishedMeeting } from "../../outputs/appointments-calendar";
 import { searchInWorker } from "../../search/search-in-worker";
 import type { LifeServer } from "../mcp-tool";
@@ -93,6 +127,181 @@ const readExactAlertFetch = (
   return id.startsWith("alrt_") ? { error: "alert not found", id } : undefined;
 };
 
+type FetchedRequest = NonNullable<ReturnType<typeof readSubmittedRequestById>>;
+
+/** Send outcome of a fetched submitted request, or null when nothing went. */
+const fetchedRequestSendOf = (send: FetchedRequest["send"]) => {
+  if (send === undefined) {
+    return null;
+  }
+  if (send.kind === "sent") {
+    return {
+      at: send.at,
+      eventId: send.eventId,
+      ...(send.moreEventIds === undefined
+        ? {}
+        : { moreEventIds: send.moreEventIds }),
+      state: "sent" as const,
+    };
+  }
+  return {
+    at: send.at,
+    ...(send.canRetry === false ? { canRetry: false } : {}),
+    error: send.error,
+    ...(send.stopped === undefined ? {} : { stopped: send.stopped }),
+    state: send.error.startsWith("not sent:")
+      ? ("not_sent" as const)
+      : ("may_have_gone" as const),
+  };
+};
+
+/** Safe lifecycle and outcome fields of a fetched submitted request (never raw admin output). */
+const fetchedRequestOutcomeOf = (d: FetchedRequest) => ({
+  added: d.answer ? (shownOutcomeOf(d.added, "eventId") ?? null) : null,
+  answer: d.answer
+    ? {
+        at: d.answer.at,
+        note: d.answer.note ?? null,
+        options: d.answer.options,
+        via: d.answer.via,
+      }
+    : null,
+  matter: d.matter ?? null,
+  ran:
+    d.answer && d.ran
+      ? {
+          at: d.ran.at,
+          error: d.ran.error ?? null,
+          lastLine: d.ran.lastLine ?? null,
+          result: d.ran.result,
+        }
+      : null,
+  send: fetchedRequestSendOf(d.send),
+  state: d.state,
+  withdrawn: d.withdrawn
+    ? {
+        ...(d.withdrawn.answeredInChatAt === undefined
+          ? {}
+          : { answeredInChatAt: d.withdrawn.answeredInChatAt }),
+        at: d.withdrawn.at,
+        ...(d.withdrawn.byOwner === true ? { byOwner: true } : {}),
+        ...(d.withdrawn.replacedBy === undefined
+          ? {}
+          : { replacedBy: d.withdrawn.replacedBy }),
+        why: d.withdrawn.why,
+      }
+    : null,
+});
+
+/** Whether request `d` must be withheld from `fetch` for deletions, hidden sources, unsafe open payment evidence, or an unreadable/deleted origin thread entry. */
+const hiddenRequestMessageOf = (
+  bare: string,
+  d: FetchedRequest | undefined
+): string | undefined => {
+  if (
+    d === undefined ||
+    d.state === "sent_back" ||
+    d.state === "held" ||
+    d.delivered?.verdict === "send_back" ||
+    d.withdrawn?.why === STEP_DELETED
+  ) {
+    return asData([`(no request ${bare})`]);
+  }
+  const gone = deletionsNow().refs;
+  if (isHiddenByDeletion(gone, d)) {
+    return asData([`(no request ${bare})`]);
+  }
+  if (isSourceHidden(d.draft?.channel)) {
+    return asData([`(${hiddenRecordWordsOf(bare)})`]);
+  }
+  if (
+    (d.state === "open" || d.state === "waiting") &&
+    readPaymentEvidenceProblem(d) !== undefined
+  ) {
+    return asData([`(no request ${bare})`]);
+  }
+  const originDeleted = readAgentServiceStore(
+    (db) =>
+      entriesOfCards(db, [d.id], d.at).some(
+        (e) => e.deleted_at !== null || isGoneOf(gone, e)
+      ),
+    false,
+    true
+  );
+  return originDeleted.state !== "ok" || originDeleted.value
+    ? asData([`(no request ${bare})`])
+    : undefined;
+};
+
+/**
+ * Read-only view of one submitted owner request (`dec_…`) for the owner's app or main session alone (`answersHim`).
+ * Workers and paired agents still hit `findRef`'s refusal; typed cards, deletions (`STEP_DELETED` included), hidden
+ * sources, send-backs, unsafe open payment cards, and deleted or unreadable origin entries are withheld, open cards
+ * reuse the canonical phone projection (`readOpenRequests`: true `cardVersion` and real `confirm`), and closed cards
+ * reuse `closedCardOf` so payment/admin payloads stay stripped to safe summaries.
+ */
+async function readOwnerRequestFetch(
+  id: string
+): Promise<string | Record<string, unknown> | undefined> {
+  const bare = id.startsWith("life:") ? id.slice(5) : id;
+  if (!SubmittedRequestId.safeParse(bare).success) {
+    return undefined;
+  }
+  const d = readSubmittedRequestById(bare);
+  const withheld = hiddenRequestMessageOf(bare, d);
+  if (withheld !== undefined || d === undefined) {
+    return withheld;
+  }
+  const isSending =
+    d.answer !== undefined &&
+    d.sendStarted !== undefined &&
+    d.send === undefined;
+  const meta = {
+    ...(d.assignment === undefined ? {} : { assignment: d.assignment }),
+    ...(d.handEditedAt === undefined ? {} : { handEditedAt: d.handEditedAt }),
+    ...(d.remainderOf === undefined ? {} : { remainderOf: d.remainderOf }),
+    ...(d.supersededBy === undefined ? {} : { supersededBy: d.supersededBy }),
+    ...(isSending ? { sending: true as const } : {}),
+    ...fetchedRequestOutcomeOf(d),
+  };
+  if (d.state === "open") {
+    const open = (
+      await readOpenRequests({ coldNamingWaitMs: SHOWN_NAMING_WAIT_MS })
+    ).find((c) => c.ref === d.id);
+    if (open === undefined) {
+      return asData([`(no request ${bare})`]);
+    }
+    const shown = withRequestChatFiles(requestWithEventZones(open));
+    const laterUntil = readLaterUntil()(d.id, d.deadline);
+    return {
+      ...shown,
+      deepLink: askDeepLinkOf(d.id),
+      ...(laterUntil === undefined ? {} : { laterUntil }),
+      ...meta,
+      matter: shown.matter ?? d.matter ?? null,
+    };
+  }
+  const {
+    cardVersion: _closedVersion,
+    confirm: _closedConfirm,
+    rate: _rate,
+    sent: _sent,
+    undo: _undo,
+    ...closed
+  } = withRequestChatFiles(
+    closedCardOf(d, {
+      access: readAccessStatuses(),
+      offers: new Map(),
+      people: await readPeople(),
+    })
+  );
+  return {
+    ...closed,
+    deepLink: askDeepLinkOf(d.id),
+    ...meta,
+  };
+}
+
 /**
  * Whether this caller is the owner's own app or his main session, whose answers are his: what was seen on his screen is
  * found for them alone. A registered agent, which an event can wake, is told of none.
@@ -131,9 +340,17 @@ const openFetched = async (
   if (exactAlert !== undefined) {
     return exactAlert;
   }
-  const screen = answersHim(caller) ? openScreenWords(id) : undefined;
-  if (screen !== undefined) {
-    return screen;
+  if (answersHim(caller)) {
+    if (at === undefined && until === undefined) {
+      const request = await readOwnerRequestFetch(id);
+      if (request !== undefined) {
+        return request;
+      }
+    }
+    const screen = openScreenWords(id);
+    if (screen !== undefined) {
+      return screen;
+    }
   }
   const opened = await openById(
     id,

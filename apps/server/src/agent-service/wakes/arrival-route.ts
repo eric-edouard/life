@@ -1,6 +1,8 @@
 import {
   agentHasEventId,
+  assignmentHasEventId,
   isSourceToldTo,
+  matterHasEventId,
   seenEventIdsOf,
 } from "../../agent-service-reads/agent-reads";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
@@ -9,7 +11,10 @@ import {
   activeAssignmentOfMatter,
   isMatterPausedOnStoppedAgent,
 } from "../../agent-service-reads/matter-wake-reads";
-import { requestedWaitSince } from "../../agent-service-reads/requested-work";
+import {
+  listeningAssignments,
+  requestedWaitSince,
+} from "../../agent-service-reads/requested-work";
 import { clock, daysBefore, HOUR } from "../../core/clock";
 import {
   initiativeSince,
@@ -28,6 +33,7 @@ import {
   hasChangedSinceShown,
   readGateMatters,
   recordMatterDelivered,
+  sourceVersionsOfMatter,
 } from "../../memory/matters/matter-delivery";
 import {
   isStandingAskOf,
@@ -399,10 +405,17 @@ const isWakeable = (m: GateMatter): boolean => {
   return holds.deferredAt === undefined && holds.snoozedUntil === undefined;
 };
 
-const isFreshObserverNews = (m: GateMatter): boolean =>
-  isWakeable(m) &&
-  (deliveredHoldsOf(m, m.delivered).shown === undefined ||
-    hasChangedSinceShown(m));
+const isFreshObserverNews = (m: GateMatter): boolean => {
+  if (!isWakeable(m)) {
+    return false;
+  }
+  const { shown } = deliveredHoldsOf(m, m.delivered);
+  return (
+    shown === undefined ||
+    hasChangedSinceShown(m) ||
+    shown.versions !== sourceVersionsOfMatter(m)
+  );
+};
 
 /** Loads open matters with fresh observer news (independent of phone-interruption presentation gates). */
 function loadArrivalNews(
@@ -614,9 +627,23 @@ export async function pollMatterWakes(
     lap("route_matter_wakes", watchWakes.length);
   }
 
-  const isRequestsOnly = requestedWorkSince() !== undefined;
+  const requested = requestedWorkSince();
+  const isRequestsOnly = requested !== undefined;
   const isReplyAsked = isAgentRepliesOn();
-  if (isRequestsOnly && !isReplyAsked && readFirstDirectAt() === undefined) {
+  const listeningMatters = isRequestsOnly
+    ? new Set(
+        listeningAssignments(agentService.db).flatMap((s) =>
+          s.matter_id === null ? [] : [matterNow(s.matter_id)]
+        )
+      )
+    : undefined;
+  const hasListening = (listeningMatters?.size ?? 0) > 0;
+  if (
+    isRequestsOnly &&
+    !isReplyAsked &&
+    !hasListening &&
+    readFirstDirectAt() === undefined
+  ) {
     return;
   }
   const since = new Date(now.getTime() - LOOK_BACK).toISOString();
@@ -633,14 +660,19 @@ export async function pollMatterWakes(
     readGateMatters(deletionsNow(), people.refOf, o.matterFile ?? MATTER_LOG)
   ).filter(isWakeable);
   lap("matters", matters.length);
-  // Requests-only lets through his standing asks alone: replies he asked drafted, and what a message under his `direct` serves.
+  // Requests-only lets through his standing asks (drafted replies, `direct`) and active requested matters with an explicit wait.
   const arrivals =
-    isRequestsOnly && !isReplyAsked
+    isRequestsOnly && !isReplyAsked && !hasListening
       ? []
       : loadArrivalNews(o, matters, since, now, people.refOf);
-  const items = isRequestsOnly
-    ? arrivals.filter((x) => isAskedReplyOf(x.matter))
-    : withSenders(arrivals, people);
+  const filtered = isRequestsOnly
+    ? arrivals.filter(
+        (x) =>
+          isAskedReplyOf(x.matter) ||
+          listeningMatters?.has(matterNow(x.matter.id)) === true
+      )
+    : arrivals;
+  const items = withSenders(filtered, people);
   lap("arrivals", items.length);
   const shown: MatterNow[] =
     items.length > 0
@@ -675,12 +707,38 @@ function routeArrivalNews(
     people?: Pick<People, "isKnownToHim" | "isKnownWriter">;
   }
 ) {
-  const alreadySeen = seenEventIdsOf(
+  const seenNews = seenEventIdsOf(
     agentService.db,
-    items.map((x) => x.facts.id)
+    items.map((x) => newsWakeOf(x).eventId)
   );
-  const seen = items.filter((item) => alreadySeen.has(item.facts.id));
-  const fresh = items.filter((item) => !alreadySeen.has(item.facts.id));
+  // Deduplicate per matter (leased assignment or prior events on the same matter) so overlapping matters sharing one message all hear it without duplicate work.
+  const isAlreadySeenFor = (item: ArrivalNews): boolean => {
+    const newsId = newsWakeOf(item).eventId;
+    const canonical = route.matterNow(item.matter.id);
+    const active = activeAssignmentOfMatter(
+      agentService.db,
+      canonical,
+      route.matterNow
+    );
+    if (active) {
+      return (
+        assignmentHasEventId(agentService.db, active.id, item.facts.id) ||
+        assignmentHasEventId(agentService.db, active.id, newsId) ||
+        isSourceToldTo(agentService.db, active.id, item.facts.ref)
+      );
+    }
+    return (
+      seenNews.has(newsId) ||
+      matterHasEventId(
+        agentService.db,
+        canonical,
+        item.facts.id,
+        route.matterNow
+      )
+    );
+  };
+  const seen = items.filter(isAlreadySeenFor);
+  const fresh = items.filter((item) => !isAlreadySeenFor(item));
   if (fresh.length === 0) {
     return seen.map((item) => item.matter);
   }

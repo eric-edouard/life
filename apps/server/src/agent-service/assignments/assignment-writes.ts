@@ -628,9 +628,10 @@ export async function setAssignmentWakeConditions(
  */
 export const clearEndedAssignmentWork = async (
   agentService: AgentService,
-  s: Pick<AssignmentRow, "agent_id" | "id" | "matter_id">
+  s: Pick<AssignmentRow, "agent_id" | "id" | "matter_id">,
+  why = "its agent finished"
 ): Promise<void> => {
-  await withdrawOpenRequests(agentService.db, s, "its agent finished", {
+  await withdrawOpenRequests(agentService.db, s, why, {
     isKeepingDeliveredMatter: Boolean(s.matter_id),
   });
 };
@@ -656,7 +657,13 @@ export const endAssignment = async (
     closeOpenAssignment(agentService.db, s.id, { outcome });
     markTurnHeard(agentService.db, s, "finished");
   });
-  await clearEndedAssignmentWork(agentService, s);
+  await clearEndedAssignmentWork(
+    agentService,
+    s,
+    outcome === "its matter is done" || outcome === "its matter is missing"
+      ? outcome
+      : "its agent finished"
+  );
 };
 
 /** Stops the agent service's own run of agent `id`'s open turn (`turn`, read before whatever closes it), if it has one (`Runtime.stop`): every end, and his stop. A failure is logged. */

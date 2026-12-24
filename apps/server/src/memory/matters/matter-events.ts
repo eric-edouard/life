@@ -573,6 +573,13 @@ export const isOpenMatter = (m: Pick<MatterNow, "lifecycle" | "mergedInto">) =>
 export const isClosingMatter = (
   m: Pick<MatterNow, "lifecycle" | "mergedInto">
 ) => m.lifecycle === "closing" && !m.mergedInto;
+/** Whether `m` is affirmatively closed (not open, closing, merged, or missing). Pure. */
+export const isClosedMatterNow = <
+  T extends Pick<MatterNow, "lifecycle" | "mergedInto">,
+>(
+  m: T | null | undefined
+): m is T =>
+  m !== null && m !== undefined && m.lifecycle === "closed" && !m.mergedInto;
 /** Whether `m` is still active in screening: open or closing, never closed or merged. Pure. */
 export const isEligibleForMatterReview = (
   m: Pick<MatterNow, "lifecycle" | "mergedInto">
