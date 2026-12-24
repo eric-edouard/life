@@ -1178,20 +1178,20 @@ func wireEntry(
         progress(Data(#"{"kind":"block_loading","type":"visual"}"#.utf8))
         // Blank line between `life:visual:loading` marker and opening fence must NOT clear `.visualLoading`.
         progress(Data(#"{"kind":"words","text":"\n"}"#.utf8))
-        for await _ in stream1 { break }
+        for await _ in stream1 {}
         progress(Data(#"{"kind":"block","type":"visual","block":\#(visualJSON)}"#.utf8))
-        for await _ in stream2 { break }
+        for await _ in stream2 {}
         progress(Data(#"{"kind":"words","text":"Outro."}"#.utf8))
-        for await _ in stream3 { break }
+        for await _ in stream3 {}
         // A second visual that fails validation (emits fallback words without a block) clears its loading slot.
         progress(Data(#"{"kind":"block_loading","type":"visual"}"#.utf8))
         progress(Data(#"{"kind":"words","text":"Fallback text."}"#.utf8))
-        for await _ in stream4 { break }
+        for await _ in stream4 {}
         // A new tool step starts a new answer generation: Visual B gets `"visual-0"`, matching settled identity.
         progress(Data(#"{"kind":"step","verb":"Reading","what":"Metrics"}"#.utf8))
         progress(Data(#"{"kind":"block_loading","type":"visual"}"#.utf8))
         progress(Data(#"{"kind":"block","type":"visual","block":\#(visualBJSON)}"#.utf8))
-        for await _ in stream5 { break }
+        for await _ in stream5 {}
         return replyText
     }
     let thread = LifeThread(api: life)
