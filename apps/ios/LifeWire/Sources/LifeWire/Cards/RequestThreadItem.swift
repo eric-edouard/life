@@ -36,6 +36,16 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
             public let note: String?
             public let options: [String]
         }
+        /// How an admin command ended (`unknown`: no result yet); absent while it runs.
+        public struct Ran: Decodable, Sendable, Equatable {
+            public enum Result: String, UnknownTolerant, Sendable {
+                case done, failed, nothing
+                case unknown
+            }
+            public let result: Result
+            public let lastLine: String?
+            public let error: String?
+        }
         /// "How am I doing?" on a closed card: his mark so far (nil: none yet). Absent when Life did not ask.
         public struct Rate: Decodable, Sendable, Equatable {
             public let mark: RatingMark?
@@ -54,6 +64,7 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
         public let withdrawn: Withdrawn?
         /// What his answer's `adds` option made, kept on the closed card so a reopened page still says it.
         public let added: AnswerResult.Outcome?
+        public let ran: Ran?
     }
 
     public let ref: String
@@ -121,7 +132,7 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
                 title: title, ask: nil, question: question, context: requestForOwner?.context,
                 options: requestForOwner?.options,
                 answer: .init(at: at, note: request.note, options: request.options),
-                rate: nil, sent: sent, undo: nil, withdrawn: nil, added: nil)
+                rate: nil, sent: sent, undo: nil, withdrawn: nil, added: nil, ran: nil)
         return ask
     }
     /// The newest card standing in for `ref`: each hand-edit's or redraft's `replacedBy`, followed while `ask` knows it.

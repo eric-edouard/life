@@ -1,3 +1,4 @@
+import type { AgentPower } from "../../core/agent-role";
 import type {
   AgentSelection,
   ModelSelection,
@@ -98,13 +99,6 @@ export type Update =
       state: string;
       title: string;
     };
-
-/**
- * What one agent turn may do (`powerOf`, `assignments/assignment-power.ts`), read per turn and never stored: `full`, one
- * of his own sessions (work he or someone he knows started); `reads`, Life's reads, a card and its own assignment's
- * lifecycle alone, on every runtime (work an unknown sender started: SECURITY.md, "Agents").
- */
-export type AgentPower = "full" | "reads";
 
 /** What the agent service gives a session it starts or wakes: the agent, where it runs, its model, and its agent tool server (its MCP address and key). */
 export interface Agent {

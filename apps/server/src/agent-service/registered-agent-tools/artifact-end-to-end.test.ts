@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import type { AgentPower } from "../../core/agent-role";
 import { sha256Hex } from "../../core/hash";
 import { ARTIFACTS_DIR } from "../../core/paths";
 import * as platform from "../../core/platform";
@@ -15,7 +16,6 @@ import { pairedAccessTokenOf } from "../../test-data/connector/paired-token";
 import { parseArtifactRef } from "../../wire/artifact-wire";
 import { register } from "../assignments/assignment-writes";
 import { turnsIn } from "../main-session/main-session-turn-state";
-import type { AgentPower } from "../runtimes/contract";
 import { issueTurnCredential } from "../runtimes/session-tool-credentials";
 import {
   agentToolRpcOf,

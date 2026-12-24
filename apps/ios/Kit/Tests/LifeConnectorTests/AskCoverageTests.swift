@@ -199,3 +199,22 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "draftVe
     #expect(try outcome("maybe", withdrawn: false) == nil)
     #expect(try outcome("seen", withdrawn: false) == AnswerOutcome(state: .settled, line: "Paid on Tue"))
 }
+
+/// Green reads as success, so an admin command shows it only once Life wrote `done`; anything else says so in a
+/// block of its own.
+@Test func adminRunShowsSuccessOnlyWhenDone() throws {
+    let option = #"{"id":"run","label":"Run once","runsAdmin":true}"#
+    let titles: [(ran: String?, title: String?)] = [
+        (nil, nil), (#"{"result":"done"}"#, nil), (#"{"result":"failed"}"#, "It ended with an error"),
+        (#"{"result":"nothing"}"#, "Nothing ran"), (#"{"result":"unknown"}"#, "No result yet"),
+    ]
+    for (ran, title) in titles {
+        let closed = try JSONDecoder.wire.decode(
+            RequestThreadItem.Closed.self,
+            from: Data(
+                #"{"question":"Restart?","options":[\#(option)],"answer":{"options":["run"]},"ran":\#(ran ?? "null")}"#
+                    .utf8))
+        #expect(AnswerOutcome.isRunNotDone(closed: closed) == (ran?.contains("done") != true))
+        #expect(AnswerOutcome.of(closed: closed, asked: nil)?.title == title)
+    }
+}

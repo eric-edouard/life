@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { agentInRole } from "../../agent-service-reads/agent-service-read";
 import * as threadReads from "../../agent-service-reads/thread-reads";
+import type { AgentPower } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import * as outputs from "../../core/outputs";
 import * as platform from "../../core/platform";
@@ -16,7 +17,6 @@ import { saysOf } from "../../host/http/mcp-tool";
 import { canSignInNow } from "../../memory/asks/sign-in-ready";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { register } from "../assignments/assignment-writes";
-import type { AgentPower } from "../runtimes/contract";
 import { sendRefusalOf } from "../runtimes/send-guard";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";

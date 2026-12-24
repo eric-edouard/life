@@ -6,6 +6,7 @@ import {
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { lastEndsByMatter } from "../../agent-service-reads/agent-service-turn-reads";
+import { messageRefOfEvent } from "../../agent-service-reads/assignment-power";
 import {
   readHandedByTurn,
   readHandedToTurn,
@@ -29,7 +30,6 @@ import type { WakingSender } from "../../memory/people/read-waking-sender";
 import { withWakingSenders } from "../../memory/people/read-waking-sender";
 import { parseRef } from "../../memory/refs/refs";
 import { titleOfMatter } from "../../records/matter-event";
-import { messageRefOfEvent } from "../assignments/assignment-power";
 import { oweThreadPush } from "../store/thread-push-queue";
 import { insertNoticeEntry } from "../store/thread-writes";
 

@@ -376,6 +376,12 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   Settings → Privacy → People and services → Saved logins shows how many there are, and after Face ID each one's site and account, never its password; its ✕ deletes one.
   On Android, Settings → Privacy → Saved logins lists each one's site and account, never its password; Delete deletes one
   (Vault 3b, his word of 19 Dec 2026). They go when he removes the phone's screen lock: Android then says so there and on a card's tap.
+- An admin command card shows the whole command as Life wrote it, in the monospace face, wrapping, then the computer it
+  runs on, the files it uses that other programs can change, and what the asker says it affects. Run once opens a
+  "Computer password" field the first time; after that it asks Face ID alone. The card then says "Running on <computer>",
+  "Done on <computer>", "It ended with an error" with its last line, or "No result yet: it may still be running, or Life
+  stopped". A refused password leaves the card open and says so. Settings → Privacy → People and services → Saved logins
+  has one row for the kept password; its ✕ deletes it. It is never a notification's one tap (his yes of 23 Dec 2026).
 - A Face ID check card ("Confirm it's you", asked by `request_owner_face_id` only when he asked for it) draws no new
   visible element: its options (`It's me`, `Not me`) render like any card. `It's me` (`verifiesOwner`) is never a
   notification one-tap and never queues offline; tapping it runs Face ID (passcode fallback) in the iPhone app,

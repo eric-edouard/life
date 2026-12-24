@@ -1,5 +1,5 @@
 {
-  "codeSha256": "b5b6f577a0717e43b3f8869d0305939243bdef128e43728d91d87ef216d84a18",
+  "codeSha256": "e9b54ca32950a38853668581b80037dd239dc708a88a714324621bc610432425",
   "engine": "claude",
   "file": "ask-sign-in-page.v2.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-sign-in-page.calls.json",
-  "outputsSha256": "138dbcd81afa76549a609cd1864b1d990c533ca930e711d2008e69718c4e8492",
+  "outputsSha256": "2cf6e4b6849934d58c07f6d8b8f060463490c032cda013fe40afb7eb1965e5e3",
   "promptSha256": "177a6db65174645ba4b1938f1f0ae791436d79737c9f16914c53e997484c9178",
   "realCalls": 2
 }

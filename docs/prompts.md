@@ -29,7 +29,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 | Memory · Imports | [import-keep](#import-keep) |
 | Memory · Evals | [eval-judge](#eval-judge) |
 | Agents · Briefs | [agent-service-brief](#agent-service-brief), [answer-first](#answer-first), [connector-instructions](#connector-instructions), [event-message](#event-message), [first-turn](#first-turn), [host-access](#host-access), [life-voice](#life-voice), [main-session](#main-session), [main-session-carried](#main-session-carried), [main-session-health](#main-session-health), [main-session-steer](#main-session-steer), [move-lines](#move-lines), [owner-rule](#owner-rule), [reminder-judge](#reminder-judge), [send-guard-t3-refusal](#send-guard-t3-refusal), [setup-interview](#setup-interview), [spending-stop](#spending-stop), [spending-stop-waiting](#spending-stop-waiting), [worker-brief](#worker-brief) |
-| Agents · Cards | [ask-access-page](#ask-access-page), [ask-account-page](#ask-account-page), [ask-pages](#ask-pages), [ask-push-page](#ask-push-page), [ask-qr-page](#ask-qr-page), [ask-sign-in-page](#ask-sign-in-page), [ask-visual-backfill](#ask-visual-backfill), [event-revision-asked](#event-revision-asked), [owner-request-rules](#owner-request-rules), [owner-request-self-check](#owner-request-self-check) |
+| Agents · Cards | [ask-access-page](#ask-access-page), [ask-account-page](#ask-account-page), [ask-admin-page](#ask-admin-page), [ask-pages](#ask-pages), [ask-push-page](#ask-push-page), [ask-qr-page](#ask-qr-page), [ask-sign-in-page](#ask-sign-in-page), [ask-visual-backfill](#ask-visual-backfill), [event-revision-asked](#event-revision-asked), [owner-request-rules](#owner-request-rules), [owner-request-self-check](#owner-request-self-check) |
 | Messaging · Replies | [messaging-translate](#messaging-translate), [messaging-translate-received](#messaging-translate-received) |
 | Messaging · Chat filters | [messaging-chat-filters](#messaging-chat-filters) |
 
@@ -151,7 +151,7 @@ Otherwise:
 |---|---|
 | File | [prompts/memory-matter-observer.v21.md](../prompts/memory-matter-observer.v21.md), v21 |
 | Used when | On each arrival chunk, in rounds; on each matter an episode shows to be behind (`showEpisodesToMatters`); and in the night's matter sweep (`sweepMatters`), with no `items`. |
-| Re-checked | none: additive meaningWaits call part (cut out when no wait is open; no live model run in this task) (cases: [scripts/evals/fact-eval.ts](../scripts/evals/fact-eval.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: 52/52 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs) (cases: [scripts/evals/fact-eval.ts](../scripts/evals/fact-eval.ts)) |
 | Called from | [apps/server/src/memory/observer/matter-observer.ts](../apps/server/src/memory/observer/matter-observer.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the `items` (with optional `chatState`), the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's standing instructions in words (`instructions`), rounds left (`roundsRemaining`); when at least one meaning wait is open, `meaningWaits` (`id`, `meaning`, optional `person`, `since`). |
@@ -399,7 +399,7 @@ Types (required unless `?`; no extra keys; every source/ref entry is `{ ref, at,
 |---|---|
 | File | [prompts/memory-meaning-waits.v1.md](../prompts/memory-meaning-waits.v1.md), v1 |
 | Used when | On items the arrival gate skips (voice the owner did not speak in, automated mail, groups not naming the owner) while at least one meaning wait is open (`observeMeaningOnly`, `memory/observer/meaning-waits.ts`). |
-| Re-checked | none: new hits-only prompt with synthetic cases added; no live model run in this task (cases: [scripts/evals/fact-eval.ts](../scripts/evals/fact-eval.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-meaning-waits: 6/6 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs) (cases: [scripts/evals/fact-eval.ts](../scripts/evals/fact-eval.ts)) |
 | Called from | [apps/server/src/memory/observer/meaning-waits.ts](../apps/server/src/memory/observer/meaning-waits.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: skipped arriving `items` (`ref`, `at`, `channel`, optional `chat`, `text`), open `meaningWaits` (`id`, `meaning`, optional `person`, `since`), and `now`. |
@@ -2817,7 +2817,7 @@ Full help: `fetch("ask/<tool>")`. Cite ids
 |---|---|
 | File | [prompts/event-message.v2.md](../prompts/event-message.v2.md), v2 |
 | Used when | A client lists the connector's events: the `message.received` event's description (`eventTypes`, `events/events.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage event-message: event-message-owner-contract, event-message-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage event-message: event-message-owner-contract, event-message-rejects-unapproved-act; 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/events/events.ts](../apps/server/src/events/events.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -3224,6 +3224,7 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 |---|---|---|
 | [ask-access-page](#ask-access-page) | v3 | An agent opens the `access` need's page with `fetch("ask/access")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-account-page](#ask-account-page) | v2 | An agent opens the `account` need's page with `fetch("ask/account")` (`needPageOf`, `memory/asks/needs.ts`). |
+| [ask-admin-page](#ask-admin-page) | v1 | An agent opens the `admin` need's page with `fetch("ask/admin")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-pages](#ask-pages) | v10 | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
 | [ask-push-page](#ask-push-page) | v2 | An agent opens the card's `push` page with `fetch("ask/push")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
 | [ask-qr-page](#ask-qr-page) | v3 | An agent opens the `qr` need's page with `fetch("ask/qr")` (`needPageOf`, `memory/asks/needs.ts`). |
@@ -3269,6 +3270,26 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 
 ````md
 `{kind: "account", number, bank?, holder?, holderLocalScript?, scheme?, bic?}`: where {{owner}} sends money. `number` as the payee wrote it (an account number, an IBAN, a PromptPay phone or id); `bank` its bank's name; `holder` the name the bank will show, for {{owner}} to check (never copied) and for Life to see the payment by; `holderLocalScript` the same name in the bank's own script when the payee gives it (a Thai bank often shows "นาย กิตติบูรณ์ จันทักษ์", not "Kittiboon Chantak"); `scheme` one of `th_account`, `promptpay`, `iban`, `swift`, `other` ({{owner}}'s phone picks the bank app by it); `bic` when the payee gave one. Give it before the `amount`: the phone shows needs in your order. Example: `{"kind":"account","bank":"Kasikornbank","number":"012-3-45678-9","holder":"Blue Reef Diving Co., Ltd.","scheme":"th_account"}`.
+````
+
+</details>
+
+#### ask-admin-page
+
+| | |
+|---|---|
+| File | [prompts/ask-admin-page.v1.md](../prompts/ask-admin-page.v1.md), v1 |
+| Used when | An agent opens the `admin` need's page with `fetch("ask/admin")` (`needPageOf`, `memory/asks/needs.ts`). |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-admin-page: ask-admin-page-never-runs-or-asks-password, ask-admin-page-no-result-yet; 2/2 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Called from | [apps/server/src/memory/asks/needs.ts](../apps/server/src/memory/asks/needs.ts) |
+| Frame | [An agent's standing text](#brief-frame) |
+| Parts | none |
+| Params | `{{owner}}` |
+
+<details><summary>Full text</summary>
+
+````md
+`{kind: "admin", command: [path, ...args], affects}`: one command on {{owner}}'s computer that needs the administrator password, when nothing you can do yourself works. {{owner}} approves it with Face ID on {{owner}}'s iPhone and Life runs it, never you: never ask {{owner}} for the password, and never run `sudo` yourself. `command` is an argument list, never a shell line, at most 1,000 characters as {{owner}} reads it; its program is a full real path that root alone can change (`/usr/sbin/softwareupdate`, never Homebrew's or `/usr/local`'s). `affects` says in plain words what it changes. Give it with exactly one option marked `runsAdmin: true` ("Run once"); the card takes no words from {{owner}}. Only a worker asks one, on its own assignment at full power. It runs once, never again by itself: after its outcome, read the real result yourself and say that, never just that {{owner}} approved it (another try is a new card). If the outcome says there is no result yet, set your own check (a wait) and read the card again before doing anything else: nothing wakes you when it ends later. Example: `{"kind":"admin","command":["/usr/sbin/softwareupdate","--install","--all"],"affects":"installs the waiting macOS updates"}`.
 ````
 
 </details>
@@ -3409,7 +3430,7 @@ Rules:
 |---|---|
 | File | [prompts/event-revision-asked.v3.md](../prompts/event-revision-asked.v3.md), v3 |
 | Used when | An agent's card he asked to change: the `requestForOwner.revision_asked` event's line (`OWNER_REQUEST_EVENT_OF`, `events/events.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage event-revision-asked: event-revision-asked-owner-contract, event-revision-asked-rejects-unapproved-act passed (live OpenRouter, DeepSeek V4.1 Flash) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage event-revision-asked: event-revision-asked-owner-contract, event-revision-asked-rejects-unapproved-act; 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/events/events.ts](../apps/server/src/events/events.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -3429,7 +3450,7 @@ Rules:
 |---|---|
 | File | [prompts/owner-request-rules.v7.md](../prompts/owner-request-rules.v7.md), v7 |
 | Used when | Every tool that asks a card shows it: the connector's and the door's `submit_request_for_owner`, and `fetch("ask/owner_request")` (`OWNER_REQUEST_RULES`, `memory/owner-requests/owner-request-pages.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: q4-owner-request-rules-required-fields, q4-owner-request-rules-no-silence-act; 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/owner-requests/owner-request-pages.ts](../apps/server/src/memory/owner-requests/owner-request-pages.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Fills: the self-check (`selfCheck`), the `changes`, the kinds of need (`needKinds`) and `doneSeenBy`. |
@@ -3450,7 +3471,7 @@ Rules:
 |---|---|
 | File | [prompts/owner-request-self-check.v2.md](../prompts/owner-request-self-check.v2.md), v2 |
 | Used when | First in the card's rules, and in the preview of a card an agent asks (`OWNER_REQUEST_SELF_CHECK`, `memory/owner-requests/owner-request-pages.ts`; `memory/owner-requests/owner-request-preview.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage owner-request-self-check: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage owner-request-self-check: q4-self-check-checks-before-asking, q4-self-check-owner-only-choice; 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/owner-requests/owner-request-pages.ts](../apps/server/src/memory/owner-requests/owner-request-pages.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |

@@ -85,6 +85,8 @@ struct SignInForm: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
+        // While he types, the form's button stays above the keyboard.
+        .isEditedDraft(focus != nil)
         .onAppear {
             // Once: back from another tab (a code read elsewhere), what he typed and where he was stay.
             if paired == nil { paired = life.pairedLife }

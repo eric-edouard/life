@@ -8,6 +8,7 @@ struct SignInField: View {
     @Binding var text: String
     let content: UITextContentType
     var isSecret = false
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         Group {
@@ -25,6 +26,8 @@ struct SignInField: View {
         .padding(.horizontal, Metrics.gutter)
         .frame(minHeight: Metrics.askDisc)
         .pillFill(Palette.tint)
+        .focused($isFocused)
+        .preference(key: SecretFieldFocused.self, value: isSecret && isFocused)
     }
 
     private var keyboard: UIKeyboardType {
@@ -34,4 +37,11 @@ struct SignInField: View {
         default: .emailAddress
         }
     }
+}
+
+/// A password is being typed: the Ask Life field leaves, so it never covers the form's button nor sits under the
+/// password, where what he types would go to an agent.
+struct SecretFieldFocused: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }

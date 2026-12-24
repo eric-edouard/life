@@ -521,6 +521,11 @@ export const HISTORICAL_DISCRIMINATED_LINES = [
     schema: "OwnerRequestLine",
   },
   {
+    kind: "ran",
+    line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"ran","schemaVersion":3,"exitCode":0,"lastLine":"Done.","output":"Done.","result":"done"}',
+    schema: "OwnerRequestLine",
+  },
+  {
     kind: "added",
     line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"added","schemaVersion":3}',
     schema: "OwnerRequestLine",

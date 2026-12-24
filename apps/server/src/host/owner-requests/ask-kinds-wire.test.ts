@@ -13,6 +13,7 @@ import { rmSync } from "node:fs";
 
 import { DAY } from "../../core/clock";
 import { setSettings } from "../../core/settings";
+import * as adminCommand from "../../memory/asks/admin-command";
 import type { MessageDraft, StoredDraft } from "../../memory/asks/draft";
 import type { RequestNeed } from "../../memory/asks/needs";
 import { NEED_KINDS, needsShownOf } from "../../memory/asks/needs";
@@ -37,6 +38,11 @@ import {
 // the needs a card holds, Life's answer blocks, and the card parts beyond its question. Written by the server's own code.
 
 // Life can sign in on this Mac (Chrome is there), so a sign-in card is asked.
+// The card's program is macOS's own: what the other hosts that run this test don't have.
+void mock.module("../../memory/asks/admin-command", () => ({
+  ...adminCommand,
+  adminCommandProblemOf: () => false,
+}));
 mock.module("../../memory/asks/sign-in-ready", () => ({
   canSignInNow: () => true,
 }));
@@ -67,6 +73,11 @@ const NEEDS: Record<(typeof NEED_KINDS)[number], RequestNeed> = {
     kind: "account",
     number: "012-3-45678-9",
     scheme: "th_account",
+  },
+  admin: {
+    affects: "Installs one system update",
+    command: ["/usr/sbin/softwareupdate", "--install", "--all"],
+    kind: "admin",
   },
   amount: { currency: "THB", kind: "amount", value: 4500 },
   app: { kind: "app", name: "Grab", url: "https://grab.example.com/open" },
@@ -107,7 +118,11 @@ const NEEDS: Record<(typeof NEED_KINDS)[number], RequestNeed> = {
 
 test("every kind of need, as a card shows it", () => {
   expect(Object.keys(NEEDS).toSorted()).toEqual(NEED_KINDS.toSorted());
-  expectWire("ask_needs", needsShownOf(NEED_KINDS.map((k) => NEEDS[k])));
+  const needs = NEED_KINDS.map((k) => NEEDS[k]);
+  expectWire(
+    "ask_needs",
+    needsShownOf(needs, undefined, undefined, "Office Mac")
+  );
 });
 
 test("every kind of answer block, its catalog example as the server checks it", () => {
@@ -211,6 +226,27 @@ test("the card parts beyond its question: quick edits, what changed, and each op
         question: "Sign in to get the invoice?",
         recommended: "sign-in",
         title: "Sign in",
+      },
+      undefined,
+      read,
+      { assignment: "asg_wire" }
+    ),
+    // An admin command card: his phone approves it (`POST /admin/run`), as a worker's on its own assignment.
+    await submitOwnerRequest(
+      "planner",
+      {
+        ask: "Restart printing",
+        context: "A made-up reason to ask.",
+        deadline: new Date(Date.now() + 2 * DAY).toISOString(),
+        needs: [NEEDS.admin],
+        onSilence: null,
+        options: [
+          { id: "run-once", label: "Run once", runsAdmin: true },
+          { id: "no", label: "No" },
+        ],
+        question: "Restart printing?",
+        recommended: "run-once",
+        title: "Restart printing",
       },
       undefined,
       read,
@@ -367,6 +403,10 @@ test("the card parts beyond its question: quick edits, what changed, and each op
       onMatters: [],
       onSilence: d.onSilence,
       ...submittedRequestOf(d),
+      // This computer's own name never enters a fixture.
+      needs: submittedRequestOf(d).needs.map((n) =>
+        "computer" in n ? { ...n, computer: "Office Mac" } : n
+      ),
       isWaitingOnOwner: true,
       pushId: `push-${d.id}`,
       question: d.question,

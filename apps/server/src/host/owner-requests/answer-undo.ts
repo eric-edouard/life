@@ -72,6 +72,7 @@ export function undoOf(d: SubmittedRequestForOwner, now = clock()) {
   const isRunning = isActRunningOf(d, act);
   if (
     d.state !== "answered" ||
+    act === "run" ||
     isRunning ||
     d.end ||
     (d.added && !isRemovableOf(d)) ||

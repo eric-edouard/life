@@ -440,7 +440,7 @@ extension View {
         modifier(ScrollsToBottomWithKeyboard(position: position, isEnabled: isEnabled, editedFoot: editedFoot))
     }
 
-    /// This draft is the one open in the field: its page keeps its foot in view.
+    /// What he is writing in (the draft open in the field, a password form): its page keeps its foot in view.
     func isEditedDraft(_ isEdited: Bool) -> some View {
         anchorPreference(key: EditedDraftBounds.self, value: .bounds) { isEdited ? $0 : nil }
     }

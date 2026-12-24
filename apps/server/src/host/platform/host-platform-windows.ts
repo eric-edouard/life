@@ -88,6 +88,7 @@ export const WINDOWS_HOST: HostPlatform = {
   importsRecordings: false,
   phoneNeedsReachableAddress: true,
   runsEmbedder: false,
+  runsAdminCommands: false,
   signsInToSites: false,
   unlocksFromPhone: false,
   watcherClearsParkedUpdate: false,

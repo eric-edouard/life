@@ -55,7 +55,11 @@ import {
 import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { samePersonPairOf } from "../people/same-person";
-import type { EndByHisWord, LookForDone } from "./answer-submitted-request";
+import type {
+  EndByHisWord,
+  LookForDone,
+  RunAdminOnAnswer,
+} from "./answer-submitted-request";
 import { answerSubmittedRequest } from "./answer-submitted-request";
 import { readVersionClosures } from "./submitted-request-version-reads";
 
@@ -579,12 +583,15 @@ type AgentQuestionOptions = {
   end?: EndByHisWord;
   freshen?: Freshen;
   heldNow?: HeldNow;
+  /** Only from his phone's `POST /admin/run`, once macOS accepted the password, with `run`. */
+  isAdminApproved?: true;
   /** Only from his paired phone app after Face ID, a fingerprint or the phone's lock passed (`isHisPhone` and `ownerVerified: true`). */
   isOwnerVerified?: true;
   /** Only from his card's own sign-in form, once the site showed him signed in (`signInByHisWord`). */
   isSignedIn?: true;
   look?: LookForDone;
   onStep?: OnStep;
+  run?: RunAdminOnAnswer;
 };
 
 async function answerAgentQuestion(
@@ -598,10 +605,12 @@ async function answerAgentQuestion(
     end,
     freshen,
     heldNow,
+    isAdminApproved,
     isOwnerVerified,
     isSignedIn,
     look,
     onStep,
+    run,
   }: AgentQuestionOptions
 ) {
   const { ref } = check;
@@ -615,6 +624,7 @@ async function answerAgentQuestion(
       end,
       freshen,
       heldNow,
+      ...(isAdminApproved === true ? { isAdminApproved, run } : {}),
       ...(isOwnerVerified === true ? { isOwnerVerified } : {}),
       ...(isSignedIn === true ? { isSignedIn } : {}),
       look,
@@ -652,22 +662,25 @@ export async function answerRequestForOwner(
     endYourMove,
     freshen,
     heldNow,
+    isAdminApproved,
     isOwnerVerified,
     isSignedIn,
     look,
     onStep,
+    run,
     showMessagesAutomationOnComputer,
     startAgent,
   }: Omit<WriterExtras, "voice"> & AgentQuestionOptions = {}
 ) {
   const { ref } = check;
-  // Before Later, which keeps his note as a deferral's words: a sign-in card takes none, so no password lands there.
-  if (
-    a.note !== undefined &&
-    a.note !== "" &&
-    check.needs?.some((n): boolean => n.kind === "signin") === true
-  ) {
-    throw notDone("a sign-in card takes no words: pick one of its options.");
+  // Before Later, which keeps his note as a deferral's words: a sign-in or admin card takes none, so no password lands there.
+  const secretNeed = check.needs?.find(
+    (n): boolean => n.kind === "signin" || n.kind === "admin"
+  );
+  if (a.note !== undefined && a.note !== "" && secretNeed) {
+    throw notDone(
+      `${secretNeed.kind === "admin" ? "an admin" : "a sign-in"} card takes no words: pick one of its options.`
+    );
   }
   if (a.options.length === 1 && a.options[0] === LATER) {
     checkUntilOf(a, check);
@@ -695,10 +708,12 @@ export async function answerRequestForOwner(
       end,
       freshen,
       heldNow,
+      isAdminApproved,
       isOwnerVerified,
       isSignedIn,
       look,
       onStep,
+      run,
     });
   }
   const writers: Partial<Record<string, Writer>> = WRITERS[check.group];

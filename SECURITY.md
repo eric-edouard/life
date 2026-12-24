@@ -140,7 +140,7 @@ message or recording, or which payment, with its amount, in EUR too, its currenc
 his Mac and the web an agent of his own Life is free (his decision of 19 Nov 2026): the agent service runs it in the runtime's
 no-ask mode, approves every ask, and gives it his environment. It can run any command, read, change or delete any
 file, install software, browse, read his mail and messages, and read his secrets (his shell's keys, 1Password), operating with full local autonomy by default to prepare finished local drafts and documents before surfacing a card (his ruling of 9 Dec 2026). On a full turn with a necessary sign-in, a missing password and access to that account’s mailbox, the worker may use password recovery or an email code and must save any replacement in 1Password (9 Dec 2026). The brief leaves recovery optional and tells the worker to honor a declined sign-in across routes for that task (17 Dec 2026). Life also enforces his decline in code on its own sign-in cards (a `signin` need, not asked until Life can sign in on this Mac): any answer but Sign in refuses every later sign-in card to that site for that task, whoever asks (a worker, a paired agent, the main session), with any account, code or reset page, until his Undo (`signInRefusalFor`); this binds only Life's tools, never a worker's independent access. This is an instruction to the worker. It cannot revoke independent access on the Mac. What he asks through Siri is his ask of the main session, like his words in Ask Life (the owner's ruling of 19 Dec 2026: "If I ask Siri to do something within life, it should be able to do so"): `ask_life` with `siri` (his phone's token alone) goes the main session's path, its words his for an act, told to the session as words Siri's model composed from what it heard, and when. Only on his unlocked iPhone: every Siri tool of the phone requires the phone itself unlocked (`authenticationPolicy` `.requiresLocalDeviceAuthentication`, so an unlocked Apple Watch beside a locked phone is not enough; `apps/ios/Life/Siri/SiriIntents.swift` and `AskLifeShortcut.swift`; his "Require unlocked" of the same day), so a locked phone asks nothing; the Mac adds no lock check. The risk he accepted with that ruling: Siri's model may carry into its words text it read (a message or page on his screen), which then reaches the session as his ask; the session is told the words are Siri's composition and weighs an odd ask, and nothing goes out in his name but a card's draft he answers. Sends still go only as a card's draft he answers. His standing word against acting from Siri, if he gives one, is an instruction the session reads, never code. What he tells Life through Siri reaches no model on the Mac: his phone shows him the exact words, and on his yes calls `save_owner_words_to_memory` or adds one to-do (`change_todo_item`). A read-only turn is not free: the power of each turn follows who started its work (`powerOf`,
-`agent-service/assignments/assignment-power.ts`, read at every turn, never stored): full when he opened the assignment or
+`agent-service-reads/assignment-power.ts`, read at every turn, never stored): full when he opened the assignment or
 its matter passes the check above, `reads` otherwise. A turn of `reads` power calls its two tool servers alone, no tool of
 its runtime's own. Agents run on the embedded T3
 alone, on T3's own provider instances (the owner's ruling of 18 Dec 2026, `.claude/rules/agent-service.md`, "Running agents on the embedded T3"; one runtime
@@ -338,7 +338,7 @@ key`, on stdin, never an argument).
 
 The one list; nothing else leaves. A setting that widens it (`leaves`, `wire/settings/setting-definitions.ts`) changes only on
 typed words or a tap, and only after his "Are you sure?"; his keys and sign-ins are never settings: they are set on his
-Mac only, never through Ask Life or a phone field (exceptions: a card's site sign-in from his phone's own sign-in form, and the logins he saves from it on his phone, below; signing in to an AI account or Google from his phone, below). The voice server (`apps/voice-server`), its own process, keeps its own in
+Mac only, never through Ask Life or a phone field (exceptions: a card's site sign-in from his phone's own sign-in form, the logins he saves from it on his phone, and his computer's password for an admin command he approves on his phone, below; signing in to an AI account or Google from his phone, below). The voice server (`apps/voice-server`), its own process, keeps its own in
 [docs/voice/SECURITY.md](docs/voice/SECURITY.md).
 
 - On the owner's release Mac, `LIFE_PHONE_COMPILE` in `.env` names the owner's own command that compiles the iPhone
@@ -407,6 +407,18 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   the network. It can still link or send its visitor to another site, as any web page can. After publishing, Life opens
   the link once from this Mac to check it answers. Off: ask Life to take the page down (its link never works again), or
   turn the connector off (every page).
+- An admin command (`host/acts/`, the Vault plan's section 4, his yes of 23 Dec 2026). His computer's password goes from
+  his phone's app to his computer alone, on his tap, in `POST /admin/run` (`host/http/admin-routes.ts`: the `phone`
+  claim and the Mac link, both checked before the body is read; never the web address, an agent, the main session or a
+  connector). His computer has macOS check it (`sudo -v`, which runs nothing), then runs the one command he read, once,
+  as administrator. The password is written only to sudo's stdin after sudo printed that run's own random prompt
+  (`run-admin-command.ts`), and reaches no worker, model, log, card, event or file on the computer. His phone keeps it in
+  its Keychain only once macOS accepted it: this device only, behind the Face ID enrolled then, never synced, deleted
+  when refused, on his Delete in Saved logins, and on unpairing (`MacPassword`). The command and the last of its output
+  are kept on the card and reach the asking worker's AI provider. **This is not a sandbox:** code already running as his
+  macOS user can replace Life, or imitate what it reads, and catch the password on its next use. A command a sudoers rule
+  allows without a password could also read the prompt from its arguments and take the password on its input: he judges
+  the whole command. Off: give no tap; with no paired phone, or an account that is no administrator, no worker can ask.
 - To the website a sign-in card names (`host/site-sign-in/site-sign-in.ts`), only on his own sign-in from his phone's
   form (`POST /sign-in`, `POST /sign-in/code`) or a matched 1Password login he tapped (`POST /sign-in/1password`, his phone's app only; his rulings D1 and D2 of 17 Dec
   2026 and Vault 3a of 18 Dec 2026): his account and password, and a one-use code he types, sent by Life's sign-in browser (Chrome in a fresh profile

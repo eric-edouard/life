@@ -129,6 +129,7 @@ export const drawnAs: Record<string, RegExp> = {
   "need kind: qr": /\bPayCodeBox\(/,
   // A sign-in's site and account rows, and its form under the card's answers.
   "need kind: signin": /\bSignInForm\(/,
+  "need kind: admin": /\bCommandBox\(/,
   "need kind: text": /\bNeedRows\(/,
   "option flag: adds": /\$0\.adds\b|changed\?\.added|AnswerOutcome\.of\(/,
   "option flag: icon": /\$0\.icon\b|\banswer\.icon\b/,
@@ -137,6 +138,7 @@ export const drawnAs: Record<string, RegExp> = {
   // His look is drawn through Kit's `AnswerOutcome` ("Looking in your bank…") on the Ask screen.
   "option flag: looks": /\.looks\b|AnswerOutcome\.of\(/,
   "option flag: signsIn": /\$0\.signsIn\b/,
+  "option flag: runsAdmin": /\.runsAdmin\b/,
   "option flag: verifiesOwner": /\.verifiesOwner\b/,
   "option flag: unlocksHost": /\.unlocksHost\b/,
   "option flag: showsComputer": /\.showsComputer\b/,
@@ -153,6 +155,7 @@ export const drawnAs: Record<string, RegExp> = {
   "request group: same person": /\.samePerson\b/,
   "request group: voice": /case \.voice:/,
   "request line: draft-edited": /\.handEditedAt\b/,
+  "request line: ran": /AnswerOutcome\.of\(|AnswerOutcome\.shown\(/,
   "request line: sent": /\bSentLine\(/,
 };
 

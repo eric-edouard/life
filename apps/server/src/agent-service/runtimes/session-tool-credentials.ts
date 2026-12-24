@@ -1,11 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { randomBytes } from "node:crypto";
 
+import type { AgentPower } from "../../core/agent-role";
 import { agentToolUrlsOf } from "../../core/agent-tool-wire";
 import { same } from "../../core/secret";
 import { newTraceId } from "../../core/trace";
 import { AGENT_TOOL_PORT } from "../../host/connector/connector-http";
-import type { AgentPower } from "./contract";
 
 // Each managed turn's tool-server credential:
 // Managed turns started by the agent service receive an ephemeral random turn token (`trn_<hex>`) bound to

@@ -346,6 +346,73 @@
     "clips": [],
     "context": "A made-up reason to ask.",
     "deadline": "2026-11-18T10:00:00.000Z",
+    "draft": null,
+    "group": "agent question",
+    "isPlan": false,
+    "kind": "agent question",
+    "likelyPeople": [],
+    "links": [],
+    "onMatters": [],
+    "onSilence": null,
+    "ask": "Restart printing",
+    "changed": null,
+    "doneSeen": null,
+    "doneSeenBy": "tap",
+    "edits": null,
+    "gathered": null,
+    "needs": [
+      {
+        "affects": "Installs one system update",
+        "command": ["/usr/sbin/softwareupdate", "--install", "--all"],
+        "kind": "admin",
+        "uses": [],
+        "commandLine": "/usr/sbin/softwareupdate --install --all",
+        "computer": "Office Mac",
+        "line": "As administrator: /usr/sbin/softwareupdate --install --all\nThe agent says it affects: Installs one system update"
+      }
+    ],
+    "notSent": null,
+    "options": [
+      {
+        "id": "run-once",
+        "label": "Run once",
+        "runsAdmin": true,
+        "takes": null
+      },
+      {
+        "id": "no",
+        "label": "No",
+        "takes": null
+      },
+      {
+        "icon": "drop",
+        "id": "drop",
+        "label": "Drop",
+        "plainNo": true,
+        "takes": null
+      }
+    ],
+    "plan": null,
+    "recommended": "run-once",
+    "replaces": null,
+    "revised": null,
+    "revision": null,
+    "visual": null,
+    "isWaitingOnOwner": true,
+    "pushId": "push-dec_000000000006",
+    "question": "Restart printing?",
+    "ref": "dec_000000000006",
+    "title": "Restart printing"
+  },
+  {
+    "about": [],
+    "agent": null,
+    "asker": "planner",
+    "at": "2026-11-18T10:00:00.000Z",
+    "cardVersion": "0000000000000007",
+    "clips": [],
+    "context": "A made-up reason to ask.",
+    "deadline": "2026-11-18T10:00:00.000Z",
     "draft": {
       "channel": "whatsapp",
       "text": "Can you come Saturday?",
@@ -400,9 +467,9 @@
     "revision": null,
     "visual": null,
     "isWaitingOnOwner": true,
-    "pushId": "push-dec_000000000006",
+    "pushId": "push-dec_000000000007",
     "question": "Do it?",
-    "ref": "dec_000000000006",
+    "ref": "dec_000000000007",
     "title": "Edit by hand"
   },
   {
@@ -410,7 +477,7 @@
     "agent": null,
     "asker": "planner",
     "at": "2026-11-18T10:00:00.000Z",
-    "cardVersion": "0000000000000007",
+    "cardVersion": "0000000000000008",
     "clips": [],
     "context": "A made-up reason to ask.",
     "deadline": "2026-11-18T10:00:00.000Z",
@@ -472,9 +539,9 @@
     },
     "visual": null,
     "isWaitingOnOwner": true,
-    "pushId": "push-dec_000000000007",
+    "pushId": "push-dec_000000000008",
     "question": "Do it?",
-    "ref": "dec_000000000007",
+    "ref": "dec_000000000008",
     "title": "Being redone"
   },
   {
@@ -482,7 +549,7 @@
     "agent": null,
     "asker": "planner",
     "at": "2026-11-18T10:00:00.000Z",
-    "cardVersion": "0000000000000008",
+    "cardVersion": "0000000000000009",
     "clips": [],
     "context": "A made-up reason to ask.",
     "deadline": "2026-11-18T10:00:00.000Z",
@@ -543,9 +610,9 @@
     "revision": null,
     "visual": null,
     "isWaitingOnOwner": true,
-    "pushId": "push-dec_000000000008",
+    "pushId": "push-dec_000000000009",
     "question": "Do it?",
-    "ref": "dec_000000000008",
+    "ref": "dec_000000000009",
     "title": "Changed"
   },
   {
@@ -553,7 +620,7 @@
     "agent": null,
     "asker": "owner",
     "at": "2026-11-18T10:00:00.000Z",
-    "cardVersion": "0000000000000009",
+    "cardVersion": "0000000000000010",
     "clips": [],
     "context": "Share your passport number\n\nAsked from Ask Life.",
     "deadline": "2026-11-18T10:00:00.000Z",
@@ -595,9 +662,9 @@
     "revision": null,
     "visual": null,
     "isWaitingOnOwner": true,
-    "pushId": "push-dec_000000000009",
+    "pushId": "push-dec_000000000010",
     "question": "Confirm it's you?",
-    "ref": "dec_000000000009",
+    "ref": "dec_000000000010",
     "title": "Confirm it's you"
   },
   {
@@ -605,7 +672,7 @@
     "agent": null,
     "asker": "owner",
     "at": "2026-11-18T10:00:00.000Z",
-    "cardVersion": "0000000000000010",
+    "cardVersion": "0000000000000011",
     "clips": [],
     "context": "Finish the build\n\nAsked by your agent.",
     "deadline": "2026-11-18T10:00:00.000Z",
@@ -647,9 +714,9 @@
     "revision": null,
     "visual": null,
     "isWaitingOnOwner": true,
-    "pushId": "push-dec_000000000010",
+    "pushId": "push-dec_000000000011",
     "question": "Unlock your computer?",
-    "ref": "dec_000000000010",
+    "ref": "dec_000000000011",
     "title": "Unlock your computer"
   },
   {
@@ -657,7 +724,7 @@
     "agent": null,
     "asker": "planner",
     "at": "2026-11-18T10:00:00.000Z",
-    "cardVersion": "0000000000000011",
+    "cardVersion": "0000000000000012",
     "clips": [],
     "context": "The booking page asks if you are human.",
     "deadline": "2026-11-18T10:00:00.000Z",
@@ -704,9 +771,9 @@
     "revision": null,
     "visual": null,
     "isWaitingOnOwner": true,
-    "pushId": "push-dec_000000000011",
+    "pushId": "push-dec_000000000012",
     "question": "Solve the check so the booking can go on?",
-    "ref": "dec_000000000011",
+    "ref": "dec_000000000012",
     "title": "Your computer needs you"
   }
 ]

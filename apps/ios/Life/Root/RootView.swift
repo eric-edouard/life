@@ -57,6 +57,8 @@ struct RootView: View {
     @Namespace private var pageZoom
     /// A phrase is shown to someone (`PhraseShown`): the field and the top controls fade.
     @State private var isPhraseShown = false
+    /// A password field on a page has focus (`SecretFieldFocused`): no Ask Life field.
+    @State private var isTypingSecret = false
     @State private var text = ""
     /// Photos and files picked for his next ask (sent with it once Life takes files).
     @State private var attachments: [AskAttachment] = []
@@ -156,6 +158,7 @@ struct RootView: View {
         }
         .motion(Motion.onboardingStep, value: showsDedicatedOnboarding)
         .onPreferenceChange(PhraseShown.self) { shown in Motion.animate { isPhraseShown = shown } }
+        .onPreferenceChange(SecretFieldFocused.self) { typing in Motion.animate { isTypingSecret = typing } }
         // Never keep the keyboard open when presenting a new sheet or full-screen Ask/Matter/Profile view.
         .onChange(of: door.shown.count) { old, new in
             if new > old { dismissKeyboard() }
@@ -498,14 +501,16 @@ struct RootView: View {
         let hasComposer: Bool =
             switch page {
             case .file?, .artifact?, .pendant?, .settings?, .settingsPage?: false
-            default: true
+            default: !isTypingSecret
             }
         return VStack(spacing: Metrics.Spacing.zero) {
-            agentWorkPill(under: page)
+            if !isTypingSecret { agentWorkPill(under: page) }
             // A file, artifact, Pendant, or Settings screen fills its page: nothing to ask there.
-            switch page {
-            case .file?, .artifact?, .pendant?, .settings?, .settingsPage?: EmptyView()
-            default: askField
+            if !isTypingSecret {
+                switch page {
+                case .file?, .artifact?, .pendant?, .settings?, .settingsPage?: EmptyView()
+                default: askField
+                }
             }
             CompactTabsSlot()
         }

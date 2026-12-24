@@ -1,0 +1,79 @@
+{
+  "base": "e2e/opening.json",
+  "earlier": null,
+  "version": "opening-1",
+  "items": [
+    {
+      "at": "2026-11-18T10:00:00.000Z",
+      "requestForOwner": {
+        "about": [],
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T10:00:00.000Z",
+        "cardVersion": "0000000000000000",
+        "clips": [],
+        "context": "The printer stopped taking jobs. Restarting the print service clears it.",
+        "deadline": "2026-11-22T10:00:00.000Z",
+        "draft": null,
+        "group": "agent question",
+        "isPlan": false,
+        "kind": "agent question",
+        "likelyPeople": [],
+        "links": [],
+        "onMatters": [],
+        "onSilence": null,
+        "ask": "Restart printing",
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": null,
+        "gathered": null,
+        "needs": [
+          {
+            "kind": "admin",
+            "command": [
+              "/bin/launchctl",
+              "kickstart",
+              "-k",
+              "system/org.cups.cupsd"
+            ],
+            "commandLine": "/bin/launchctl kickstart -k system/org.cups.cupsd",
+            "computer": "Office Mac",
+            "affects": "Restarts the print service. Waiting jobs stay.",
+            "line": "As administrator: /bin/launchctl kickstart -k system/org.cups.cupsd\nThe agent says it affects: Restarts the print service. Waiting jobs stay."
+          }
+        ],
+        "notSent": null,
+        "options": [
+          {
+            "id": "run-once",
+            "label": "Run once",
+            "runsAdmin": true,
+            "takes": null
+          },
+          {
+            "id": "no",
+            "label": "No",
+            "takes": null,
+            "plainNo": true
+          }
+        ],
+        "plan": null,
+        "recommended": "run-once",
+        "replaces": null,
+        "revised": null,
+        "revision": null,
+        "isWaitingOnOwner": true,
+        "pushId": "push-dec_000000000001",
+        "question": "Restart printing?",
+        "ref": "dec_000000000001",
+        "title": "Restart printing"
+      },
+      "isOpen": true,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000001",
+      "state": "needs_you"
+    }
+  ]
+}

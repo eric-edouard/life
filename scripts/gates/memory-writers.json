@@ -33,6 +33,7 @@
       "memory/needs-owner/answer-submitted-request.ts:answerSubmittedRequest",
       "memory/needs-owner/answer-submitted-request.ts:recordDoneSeen",
       "memory/needs-owner/answer-submitted-request.ts:settleOnAnswer",
+      "memory/needs-owner/answer-submitted-request.ts:settleRunOnAnswer",
       "memory/needs-owner/answer-submitted-request.ts:storeReadTimeVoid",
       "memory/owner-requests/owner-request-after-answer.ts:rateSubmittedRequest",
       "memory/owner-requests/owner-request-after-answer.ts:recordPartsDeleted",

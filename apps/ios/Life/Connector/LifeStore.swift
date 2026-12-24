@@ -153,6 +153,12 @@ final class LifeStore {
     @ObservationIgnored let toasts = Toasts()
     /// Logins saved in this phone's Keychain (Vault 3b), and the one typed login waiting on his Save.
     @ObservationIgnored let savedLogins = SavedLogins()
+    /// The paired computer's password, kept for "Run once" behind Face ID.
+    #if DEBUG
+        @ObservationIgnored let macPassword = E2E.macPassword() ?? MacPassword()
+    #else
+        @ObservationIgnored let macPassword = MacPassword()
+    #endif
     private let setBadge: @MainActor (Int) -> Void
     /// The phone's network path, which the pendant's sync follows too.
     private let path: NetworkPath
@@ -756,6 +762,7 @@ final class LifeStore {
     /// Life no longer knows this phone (a read says so): nothing of it stays.
     func forgetPairing() {
         tokens.clear()
+        macPassword.sweep(keeping: nil)
         guard pairedOrigin != nil else { return }
         pairedOrigin = nil
         pairedClientID = nil
@@ -823,6 +830,7 @@ final class LifeStore {
         guard tokens.save(credentials) else { throw Pairing.NotKept() }
         pairedOrigin = credentials.endpoint.origin
         pairedClientID = credentials.endpoint.clientID
+        macPassword.sweep(keeping: credentials.endpoint.computer)
         // Another Life may be this one: nothing of the last one stays.
         unsentActivityTokens = []
         startOver()

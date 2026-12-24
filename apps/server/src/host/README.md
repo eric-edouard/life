@@ -17,7 +17,7 @@ A folder uses only the folders above it, with no exceptions.
 | `bridges/` | Installs, configures, runs and signs in the chat bridges. |
 | `integrations/` | What is connected, how it is doing, and what a backfill would cost. |
 | `messaging/` | The owner's chats: lists, pages, marks, sends in flight, translation. |
-| `acts/` | The few things Life changes for the owner: a to-do item, a directory entry, a deletion. |
+| `acts/` | The few things Life does for the owner: a to-do item, a directory entry, a deletion, one admin command he approved. |
 | `settings/` | The one writer of a setting, and the values as they stand. |
 | `setup/` | Setting Life up, step by step, and the settings screen's read. |
 | `matters/` | The owner's matters, as the host shows and changes them. |

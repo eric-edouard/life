@@ -59,6 +59,8 @@ struct AnswerPills: View {
     var busyLabel: String?
     /// Confirmed pill that morphed to calm sage (`Palette.ok`) with a checkmark (e.g. `(id: "send", label: "Sent")`).
     var confirmed: (id: String, label: String)?
+    /// His pick stays ticked without the success colour: what it started has not succeeded.
+    var isUnproven = false
     /// The answers that cannot be tapped yet (outward acts while offline, redoing, or missing words).
     var disabled: Set<String> = []
     /// The id of an answer's button, for the end-to-end tests.
@@ -156,7 +158,9 @@ struct AnswerPills: View {
         return answerButton(answer, isBusy: isBusy, isConfirmed: isConfirmed)
             .identified(identify(answer.id))
             .disabled(disabled.contains(answer.id) || isDimmed)
-            .answerPill(kind, size: pillSize, isBusy: isBusy, isDone: isConfirmed, isDimmed: isDimmed)
+            .answerPill(
+                isConfirmed && isUnproven ? .quiet : kind, size: pillSize, isBusy: isBusy,
+                isDone: isConfirmed && !isUnproven, isDimmed: isDimmed)
     }
 
     private func answerButton(_ answer: Answer, isBusy: Bool, isConfirmed: Bool) -> some View {

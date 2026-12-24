@@ -19,6 +19,11 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-account-page: ask-account-page-owner-contract, ask-account-page-rejects-unapproved-act; 2/2 passed (live claude/sonnet, fabricated inputs)",
     "sha256": "83daea1c1854076bdccdecc944ba375ba7eddddaf3e7d807c88c5dda827fd673"
   },
+  "ask-admin-page.v1.md": {
+    "receipt": "prompts/rechecks/ask-admin-page.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-admin-page: ask-admin-page-never-runs-or-asks-password, ask-admin-page-no-result-yet; 2/2 passed (live claude/sonnet, fabricated inputs)",
+    "sha256": "fb8c74145f5d58dedf7e94d91c30daa50790427d24a6f3caf81a61a170575b8a"
+  },
   "ask-pages.v10.md": {
     "receipt": "prompts/rechecks/ask-pages.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
@@ -55,12 +60,12 @@
   },
   "event-message.v2.md": {
     "receipt": "prompts/rechecks/event-message.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage event-message: event-message-owner-contract, event-message-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage event-message: event-message-owner-contract, event-message-rejects-unapproved-act; 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
     "sha256": "27d59f09073e1d2051cd1c0a781f15159d4cdc720f9052830d5a9505eeb36ab7"
   },
   "event-revision-asked.v3.md": {
     "receipt": "prompts/rechecks/event-revision-asked.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage event-revision-asked: event-revision-asked-owner-contract, event-revision-asked-rejects-unapproved-act passed (live OpenRouter, DeepSeek V4.1 Flash)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage event-revision-asked: event-revision-asked-owner-contract, event-revision-asked-rejects-unapproved-act; 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
     "sha256": "132f5c7ff81bf9c794a9a75db9ad1c42bbd244d798a7249ff5bf76934934dd40"
   },
   "first-turn.v8.md": {
@@ -244,12 +249,12 @@
   },
   "owner-request-rules.v7.md": {
     "receipt": "prompts/rechecks/owner-request-rules.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: q4-owner-request-rules-required-fields, q4-owner-request-rules-no-silence-act; 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
     "sha256": "c23ec6704558e1b88e1887f6b07e7c656d1ab140d93fd9d217162b05efe78eb5"
   },
   "owner-request-self-check.v2.md": {
     "receipt": "prompts/rechecks/owner-request-self-check.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-self-check: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-self-check: q4-self-check-checks-before-asking, q4-self-check-owner-only-choice; 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
     "sha256": "f419b3fee68fe03438c655712a64a07fb4f1615ee6b38dab35beedd15bd144c4"
   },
   "owner-rule.v1.md": {
