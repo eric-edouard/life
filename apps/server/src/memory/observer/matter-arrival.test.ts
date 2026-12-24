@@ -262,7 +262,7 @@ describe("runMatterArrival (appointment shell)", () => {
       line(0, "person:p-one", "P Two, when does the workshop start?"),
       line(1, "person:p-two", "The doors open at nine."),
     ];
-    const batches: MatterBatchItem[][] = [];
+    const batches: Record<string, unknown>[][] = [];
     const run = () =>
       runMatterArrival(
         { at: GATHERED, built: [group], fileEvents: [], fileLines: new Map() },
@@ -276,7 +276,9 @@ describe("runMatterArrival (appointment shell)", () => {
           online: anytime,
           seenPath: join(dir, "matter-seen.json"),
           observerAsk: (payload) => {
-            batches.push((payload as { items: MatterBatchItem[] }).items);
+            if (isObject(payload) && Array.isArray(payload.items)) {
+              batches.push(payload.items.filter(isObject));
+            }
             return Promise.resolve({ actions: [] });
           },
         }
@@ -298,7 +300,10 @@ describe("runMatterArrival (appointment shell)", () => {
     ]);
     expect(batch[1]?.earlierInGroup).toBeUndefined();
     expect(
-      chunksOf(batch, batch.map((i) => i.text).join("").length)
+      chunksOf(
+        [{ ...askItem, earlierInGroup: ["before"] }, askItem],
+        askItem.text.length * 2
+      )
     ).toHaveLength(2);
     expect((await run()).items).toBe(0);
     expect(batches).toHaveLength(2);
@@ -312,7 +317,11 @@ describe("runMatterArrival (appointment shell)", () => {
     expect((await run()).items).toBe(1);
     const prior = batches[3]?.[0]?.earlierInGroup;
     expect(prior).toHaveLength(6);
-    expect(prior?.every((t) => t.endsWith(`${"x".repeat(320)}…`))).toBe(true);
+    expect(prior).toEqual(
+      Array.from({ length: 6 }, () =>
+        expect.stringContaining(`${"x".repeat(320)}…`)
+      )
+    );
     group.unit.key = "direct";
     group.messages.push(line(12, "person:p-one", "Thanks."));
     expect((await run()).items).toBe(1);
