@@ -204,5 +204,5 @@ Third review on `fe6837e1a8`: one blocking, for PR 2 only (his own tick or remov
 - [x] Life speaks first · A04 (#4751)
 - [x] Broken setup reaches him (#4994)
 - [x] Inbox deleted · A05 (#5013)
-- [ ] "Tell now"
+- [x] "Tell now": landed 24 Dec, #5207 (server only; not seen live yet)
 - [ ] A week of real use, measured
