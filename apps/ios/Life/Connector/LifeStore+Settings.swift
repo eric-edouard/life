@@ -187,10 +187,12 @@ extension LifeStore {
         }
     }
 
-    /// How his unlock ended. Paused, so it fails with why: a card's Unlock (`answerTapped`) answers only on `.unlocked`.
+    /// One try at unlocking his computer: a card's Unlock (`answerTapped`) answers only on `.unlocked`.
     func unlockHostOutcome() async -> HostUnlockOutcome {
-        Haptics.play(.error)
-        return .failed("Unlock is paused. Life is making it safer.")
+        if settings.value == nil { await refreshSettings() }
+        let outcome = await unlock.run(api: api, isOutOfReach: isOutOfReach, state: unlock.state(settings.value))
+        if outcome == .unlocked { await refreshSettings() }
+        return outcome
     }
 
     /// His tap on "Get a pairing code": mints a fresh 5-minute one-use code for another app.

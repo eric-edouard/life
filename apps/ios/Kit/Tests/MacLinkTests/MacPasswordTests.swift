@@ -119,3 +119,13 @@ private func row(_ account: String) -> [String: Any] { [kSecAttrAccount as Strin
         #expect(items.added.isEmpty)
     }
 }
+
+@MainActor @Test func unlocksReadTellsACancelFromAPasswordThatIsGone() async {
+    let items = FakeSavedLoginItems()
+    items.readFailure = errSecUserCanceled
+    #expect(await store(items).kept(for: link, reason: "Unlock") == .cancelled)
+    #expect(items.deleted.isEmpty)
+    items.readFailure = errSecItemNotFound
+    #expect(await store(items).kept(for: link, reason: "Unlock") == .gone)
+    #expect(items.deleted.count == 1)
+}

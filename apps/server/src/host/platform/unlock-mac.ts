@@ -1,6 +1,7 @@
 // The old Unlock from iPhone (Life 0.15 to 0.18: a lock-screen plug-in, its root helper, a sudoers rule and a place in the
 // lock screen's right) and everything that still takes it off a Mac: finding it, his one admin prompt that removes it,
-// and the watcher's check. Unlock itself is paused (plan/2026-12-23-unlock-options.md, sections 6 and 7). macOS only.
+// and the watcher's check. Unlock as it is now keeps nothing on the computer
+// (`host/http/unlock-session.ts`; plan/2026-12-23-unlock-options.md, sections 6 and 7). macOS only.
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -12,9 +13,6 @@ import { pushIdOf } from "../../core/push-id";
 import { OLD_UNLOCK_REF } from "../../memory/asks/what-waits";
 import type { BrokenSetup } from "../../memory/owner-requests/fix-owner-requests";
 import { notifyPhone } from "../../phone-push/voice-server-push";
-
-/** Why nothing unlocks his Mac now: what replaces the old Unlock takes this away, there is no switch for it. */
-export const UNLOCK_PAUSED = "Unlock is paused. Life is making it safer.";
 
 export const UNLOCK_HELPER = "/Library/PrivilegedHelperTools/app.life.unlock";
 const UNLOCK_DIR = "/var/db/LifeUnlock";
@@ -257,7 +255,11 @@ export async function checkOldUnlock(
   writeJson(at, kept);
   // No phone takes it (none paired yet): not sent, so the next minute tries again.
   if (isUnsafe && !kept.isTold && (await host.push())) {
-    writeJson(at, { ...kept, isTold: true });
+    // Read again: a removal may have ended while the push went.
+    const now = readKept(at);
+    if (now.isUnsafe) {
+      writeJson(at, { ...now, isTold: true });
+    }
   }
 }
 

@@ -2,10 +2,10 @@ import Foundation
 import LocalAuthentication
 import Security
 
-/// His computer's administrator password on this phone (Vault plan, section 4; Unlock will read the same item): one
+/// His computer's password on this phone (Vault plan, section 4; Unlock from iPhone reads and keeps the same item): one
 /// generic password, this device only, never synced, behind the Face ID enrolled when it was kept
-/// (`biometryCurrentSet`), named by the paired computer's link id. Kept only once macOS accepted it. It leaves the phone
-/// only in `POST /admin/run` over the Mac link, on his tap. A phone with no Face ID or Touch ID keeps nothing.
+/// (`biometryCurrentSet`), named by the paired computer's link id. It leaves the phone only over the Mac link, on his tap:
+/// in `POST /admin/run` (kept once macOS accepted it), or sealed in `POST /unlock/finish` (kept as he typed it). A phone with no Face ID or Touch ID keeps nothing.
 @preconcurrency @MainActor public final class MacPassword {
     /// What the computer said of the password it was sent.
     public enum Verdict: Sendable, Equatable { case accepted, refused, notAsked }
@@ -15,6 +15,15 @@ import Security
         case sent(Verdict)
         /// He cancelled Face ID, or a kept password can no longer be read: nothing was sent.
         case notSent
+    }
+
+    /// What a read behind Face ID gave.
+    public enum Kept: Sendable, Equatable {
+        case read(String)
+        /// He cancelled, or Face ID failed.
+        case cancelled
+        /// Kept before and unreadable now, so it is removed: the enrolled face changed.
+        case gone
     }
 
     nonisolated static let service = "life.mac-password"
@@ -61,17 +70,22 @@ import Security
             guard await authenticate(reason) else { return .notSent }
             password = typed
         } else {
-            guard let kept = await Self.read(items, link: link, reason: reason) else { return .notSent }
+            guard case .read(let kept) = await kept(for: link, reason: reason) else { return .notSent }
             password = kept
         }
         let pairing = sweeps
         let verdict = try await send(password)
         switch verdict {
-        case .accepted: if typed != nil, pairing == sweeps { keep(password, for: link) }
+        case .accepted: if typed != nil, pairing == sweeps { _ = keep(password, for: link) }
         case .refused: forget(link)
         case .notAsked: break
         }
         return .sent(verdict)
+    }
+
+    /// The kept password behind Face ID, on a fresh context.
+    public func kept(for link: String, reason: String) async -> Kept {
+        await Self.read(items, link: link, reason: reason)
     }
 
     public func forget(_ link: String) { _ = items.delete(Self.query(link)) }
@@ -85,10 +99,11 @@ import Security
     /// Whether this phone keeps any: Saved logins shows its one row.
     public var isKeptAny: Bool { !links().isEmpty }
 
-    private func keep(_ password: String, for link: String) {
-        guard hasBiometry(), let item = Self.newItem(link, password: password) else { return }
+    /// Replaces what is kept for `link`. False where it couldn't be kept behind Face ID.
+    public func keep(_ password: String, for link: String) -> Bool {
+        guard hasBiometry(), let item = Self.newItem(link, password: password) else { return false }
         forget(link)
-        _ = items.add(item)
+        return items.add(item) == errSecSuccess
     }
 
     private func links() -> [String] {
@@ -100,7 +115,7 @@ import Security
     /// Off the main thread: the read waits on Face ID, on a fresh context each time. One that Face ID re-enrolled left
     /// unreadable is removed, so he types it again.
     @concurrent nonisolated private static func read(_ items: any SavedLoginItems, link: String, reason: String) async
-        -> String?
+        -> Kept
     {
         let context = LAContext()
         context.localizedReason = reason
@@ -109,8 +124,13 @@ import Security
         ]) { $1 }
         let (status, result) = items.copyMatching(query)
         if status == errSecItemNotFound || status == errSecAuthFailed { _ = items.delete(Self.query(link)) }
-        guard status == errSecSuccess, let data = result as? Data else { return nil }
-        return String(bytes: data, encoding: .utf8)
+        switch status {
+        case errSecSuccess:
+            guard let data = result as? Data, let password = String(bytes: data, encoding: .utf8) else { return .gone }
+            return .read(password)
+        case errSecItemNotFound, errSecAuthFailed: return .gone
+        default: return .cancelled
+        }
     }
 
     // MARK: Queries

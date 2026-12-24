@@ -25,6 +25,8 @@ final class LifeStore {
     /// The thread's cards and his part in them.
     let cards: ThreadRequests
     let hostUpdates = HostUpdates()
+    /// Unlocking his computer from this iPhone.
+    let unlock: UnlockStore
 
     var hostExchange: HostUpdates.Exchange? {
         guard let connector = api as? MCPLifeAPI else { return nil }
@@ -247,8 +249,10 @@ final class LifeStore {
         self.setBadge = setBadge
         self.path = path
         let endpoint = tokens.load()?.endpoint
+        unlock = UnlockStore(passwords: macPassword)
         pairedOrigin = endpoint?.origin
         pairedClientID = endpoint?.clientID
+        if let endpoint { unlock.paired(endpoint.computer) }
         if let endpoint, let kept = cache.load(DesignCatalog.cacheKey(clientID: endpoint.clientID)),
             let value = try? DesignCatalog.parsed(kept.text)
         {
@@ -590,7 +594,7 @@ final class LifeStore {
 
     /// The settings read again; false when Life didn't answer, so what is held may be old.
     func rereadSettings() async -> Bool {
-        await read(
+        let ended = await read(
             settingsStore,
             keep: {
                 let gate = self.cache.writeGate()
@@ -598,7 +602,9 @@ final class LifeStore {
             }
         ) { [api] in
             try await api.readSettings(ifNot: $0)
-        } == .succeeded
+        }
+        if ended == .succeeded { unlock.read(settings.value) }
+        return ended == .succeeded
     }
 
     func refreshInstructions() async { _ = await rereadInstructions() }
@@ -766,6 +772,7 @@ final class LifeStore {
         guard pairedOrigin != nil else { return }
         pairedOrigin = nil
         pairedClientID = nil
+        unlock.paired(nil)
         startOver()
     }
 
@@ -774,6 +781,7 @@ final class LifeStore {
         if pairedOrigin == nil, let endpoint = tokens.reload()?.endpoint {
             pairedOrigin = endpoint.origin
             pairedClientID = endpoint.clientID
+            unlock.paired(endpoint.computer)
             messaging.list.restoreCacheIfNeeded(Self.chatListCache(tokens))
             warmFaces()
         }
@@ -830,7 +838,7 @@ final class LifeStore {
         guard tokens.save(credentials) else { throw Pairing.NotKept() }
         pairedOrigin = credentials.endpoint.origin
         pairedClientID = credentials.endpoint.clientID
-        macPassword.sweep(keeping: credentials.endpoint.computer)
+        unlock.paired(credentials.endpoint.computer)
         // Another Life may be this one: nothing of the last one stays.
         unsentActivityTokens = []
         startOver()

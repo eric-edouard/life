@@ -126,8 +126,8 @@ extension LifeStore {
     /// A screen's answer, his send tap (`SendTap`): outward actions (sending, signing in, adding to Calendar, running,
     /// computer checks, Face ID confirmation) are never queued while out of reach; his word about himself queues (SHARED-RULES §5).
     /// On a `verifiesOwner` option, runs Face ID (with passcode fallback) before sending `ownerVerified: true`; cancel or
-    /// failure sends nothing and returns false. On an `unlocksHost` one, his unlock itself (`unlockHostOutcome`: the
-    /// Secure Enclave signing is the Face ID) comes first; a failure shows its reason on the card and sends nothing.
+    /// failure sends nothing and returns false. On an `unlocksHost` one, his unlock itself (`unlockHostOutcome`: opening
+    /// the kept password is the Face ID) comes first; a failure shows its reason on the card and sends nothing.
     @discardableResult
     func answerTapped(_ request: AnswerRequest, on requestForOwner: RequestForOwner?, for target: PairedLife? = nil)
         async

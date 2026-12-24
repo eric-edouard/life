@@ -112,7 +112,7 @@ extension SettingsAlert {
         case .signedOut: "messaging"
         case .stepStopped(let id, _, _): id
         case .oldUnlock: "unlock"
-        case .offline, .outOfReach, .pendantFull: nil
+        case .leftTyped, .offline, .outOfReach, .pendantFull: nil
         }
     }
 }

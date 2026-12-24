@@ -51,7 +51,6 @@ import {
 } from "../health/update-checks-policy";
 import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform } from "../platform/host-platform";
-import { UNLOCK_PAUSED } from "../platform/unlock-mac";
 import {
   cancelEmbedderModelDownload,
   retryEmbedderModelDownload,
@@ -463,9 +462,6 @@ async function changePartsOf(
     }
   }
   for (const { def, value } of checked) {
-    if (def.key === "host.unlockFromPhone" && value === true) {
-      throw notDone(UNLOCK_PAUSED);
-    }
     if (def.key === "voice.transcriber") {
       assertVoiceTranscriberChange(value, from);
     }

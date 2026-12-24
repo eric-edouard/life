@@ -132,6 +132,7 @@ export const MAC_HOST: HostPlatform = {
     },
   },
   screenHelper: () => helperInApp("life-screen"),
+  unlockHelper: () => helperInApp("life-unlock"),
   sectionTitle: (_id, title) => title,
   setTerminalEcho: (isOn: boolean): void => {
     Bun.spawnSync(["stty", isOn ? "echo" : "-echo"], { stdin: "inherit" });

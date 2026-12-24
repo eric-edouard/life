@@ -48,6 +48,8 @@ extension SettingsAlert {
     /// The one table: what its button says, and where that lands.
     public var fix: SettingsFix {
         switch self {
+        // Its card tries again itself; a row of it opens the computer's page.
+        case .leftTyped: SettingsFix("Try again", .page(.area(.computer)))
         case .oldUnlock: SettingsFix("Remove it", .computerStep("unlock"))
         case .offline, .outOfReach: SettingsFix("Try again", .reach)
         case .memoryAIStopped(.usedUp): SettingsFix("Use another AI", .page(.ai(.memory)))

@@ -397,9 +397,15 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   recognised or cancelled, "Not confirmed" with one glass Try again. No card shows in his thread and no push goes while
   it is handled there; still open after about 20 s (`FACE_ID_INLINE_GRACE_MS`: he left), the card is delivered and
   pushed as above. Android has no check in place yet: there the card comes once those 20 s are over.
-- An unlock ask card (none new while Unlock is paused; one asked before: "Unlock your computer", `Unlock`, `Not now`):
-  `Unlock` (`unlocksHost`) shows "Unlock is paused. Life is making it safer." under the card and sends nothing.
-  Out of reach it reads "Unlocking needs your computer."
+- An unlock ask card ("Unlock your computer", `Unlock`, `Not now`): `Unlock` (`unlocksHost`) runs Unlock from iPhone
+  and answers only once the computer unlocked; a failure shows its reason under the card and sends nothing. Out of reach
+  it reads "Unlocking needs your computer."
+- **Unlock from iPhone** (Mac only): its key sits beside Sleep now on Settings → Computer, always, with what it waits for
+  under it. A tap unlocks behind Face ID, or opens the sheet that gives this iPhone the key (the password typed once),
+  allows Life to type it, or removes the old Unlock first. What went wrong takes the keys' place with one way on. A
+  password that may still be typed on the computer is a red card with no way to put it off, first in what needs him,
+  until a try clears it or the computer reads open. Every outcome and its words:
+  `plan/2026-12-23-unlock-options.md`, section 9.
 - A phrase shown to someone fills the screen while the field and the top controls fade.
 - **The phone's setup is one day** (owner's pick of 23 Dec 2026, `docs/design/2026-12-23-phone-onboarding/`): after
   pairing, one page for each moment, from the night to the evening, with a sun on its way above. A page switches one

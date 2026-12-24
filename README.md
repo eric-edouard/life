@@ -207,6 +207,7 @@ For expected behavior, read [every journey in OpenSpec](openspec/README.md) or [
 - [Install and update Life](docs/use/install.md) on your computer and iPhone.
 - [Connect your assistant](docs/use/connect.md): ChatGPT, Claude, Claude Code and any MCP client.
 - [See your computer from your iPhone](docs/use/computer-screen.md): its screen, your taps and your keyboard.
+- [Unlock your Mac from your iPhone](docs/use/unlock.md): one tap behind Face ID.
 - [Set up voice](docs/use/voice.md): a pendant, your conversations, and "hey Life".
 - [What leaves your computer](SECURITY.md#what-leaves-the-mac), and how to report a vulnerability.
 - [What comes next](docs/roadmap.md).

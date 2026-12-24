@@ -322,6 +322,7 @@ private func setup(
 private func everyAlert() -> [SettingsAlert] {
     func next(_ alert: SettingsAlert) -> SettingsAlert? {
         switch alert {
+        case .leftTyped: .oldUnlock
         case .oldUnlock: .offline
         case .offline: .outOfReach
         case .outOfReach: .memoryAIStopped(.usedUp(name: "Claude", until: now))
@@ -335,7 +336,7 @@ private func everyAlert() -> [SettingsAlert] {
         case .stepStopped: nil
         }
     }
-    return Array(sequence(first: .oldUnlock, next: next))
+    return Array(sequence(first: .leftTyped, next: next))
 }
 
 /// The computer's own list of steps, as it sends them.
@@ -361,6 +362,8 @@ private func everyStep() throws -> [String] {
         case .page(let path):
             switch path {
             case .ai, .reconnectNetwork: break
+            // His computer's page draws this very card, with its Try again, in the keys' place.
+            case .area(.computer) where alert == .leftTyped: break
             default: Issue.record("\(alert.id) lands on a general page, \(path)")
             }
         }

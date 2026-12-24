@@ -51,7 +51,8 @@ private struct ConnectionAndSetupTiles: View {
                 act: { door.openSettings(.computerSetup) }
             ) { ComputerPlacePicture(what: .steps(setup.steps.map(\.mark))) }
             PlaceSettingTile(
-                key: SettingsMap.unlockFromPhone, words: "With Face ID", missing: { _ in UnlockState.of(view).word }
+                key: SettingsMap.unlockFromPhone, words: "With Face ID",
+                missing: { _ in life.unlock.state(view).summary }
             ) { _ in ComputerPlacePicture(what: .unlock) }
             PlaceSettingTile(key: SettingsMap.screenOnPhone, words: "Tap and type") { _ in
                 ComputerPlacePicture(what: .screen)

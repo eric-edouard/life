@@ -82,10 +82,15 @@ Models return JSON that zod validates; every quote is checked against its source
 - Whose voice is his: setup's "That's me" on a clip he played (`confirmOwnerVoice`, `life voice owner-confirm`, one of
   `OWNER_WRITES`: never an agent, which could save another person's voice as his) or his iPhone app. Finding and
   playing clips save nothing.
-- Unlocking his Mac: paused since 23 Dec 2026 (`UNLOCK_PAUSED`): no route, install or ask. What older releases
-  installed only comes off: his one admin prompt (`settings unlock remove`, never an agent) and the watcher's repair
-  through the helper already there (`host/platform/unlock-mac.ts`); our lock-screen rule without its files is an urgent
-  alert. `ask_owner_to_unlock_host` answers `unavailable`, and a card asked before fails with why.
+- Unlocking his Mac (his yes of 23 Dec 2026; `plan/2026-12-23-unlock-options.md`): `POST /unlock/start` starts
+  `life-unlock`, which checks the lock screen and answers with a key made for this try; Face ID on the phone opens the
+  kept password, which goes sealed to that key in `POST /unlock/finish`; the helper types it, submits once and says how it
+  ended. One try at a time, never retried by code. Both routes take his paired phone app over the Mac link only
+  (`isHisPhone`, `isOverMacLink`): an agent, the main session, a connected app and the web address are refused, and no
+  tool, command or setting unlocks. Nothing of the password is stored or logged on the Mac; `host.unlockFromPhone` off
+  only makes `start` refuse. `ask_owner_to_unlock_host` is a card that runs the same steps on his phone. What releases
+  0.15 to 0.18 installed only comes off: his one admin prompt (`settings unlock remove`, never an agent) and the watcher's
+  repair (`host/platform/unlock-mac.ts`); our lock-screen rule without its files is an urgent alert.
 - His own hands on his computer (22 Dec 2026: "Full on, full disk access, full permission, screen recording,
   everything. They own their own machine."): what he taps and types on its screen from his phone is his act, a send he
   makes there included, never Life's. Only his phone's app (the `phone` claim) and only over the Mac link

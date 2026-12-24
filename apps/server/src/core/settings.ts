@@ -849,6 +849,9 @@ export const isAgentRepliesOn = (): boolean =>
 /** Whether his phone may show his computer's screen, and a card offer it: off until he turns it on. */
 export const isScreenOnPhone = () => settings().host?.screenOnPhone === true;
 
+/** Whether his phone may unlock this computer with the password it keeps: off until he sets it up there. */
+export const isUnlockOn = () => settings().host?.unlockFromPhone === true;
+
 /** His monthly amount as the file holds it now, read afresh: his `change_setting` reaches the agent service without a restart. */
 export const readMonthlyUsd = () => settings().budget?.monthlyUsd;
 

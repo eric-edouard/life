@@ -10,7 +10,8 @@ public struct Glyph: View {
             shield, copy, mail,
             settings, pinned, muted, pause, alert, archive, unarchive, reply, forward, share, trash, info, minus,
             translate,
-            playOff, phone, more, sparkle, lock, unlock, plane, pendant, pencil, chat, hidden, key, wifi
+            playOff, phone, more, sparkle, lock, unlock, blankKey, faceID, plane, pendant, pencil, chat, hidden, key,
+            wifi
 
         fileprivate var path: (d: String, weight: CGFloat) {
             switch self {
@@ -117,6 +118,12 @@ public struct Glyph: View {
             case .unlock:
                 (
                     "M6.5 11h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2ZM8 11V7a4 4 0 0 1 7.8-1.2",
+                    1.8
+                )
+            case .blankKey: ("M10.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0ZM10.5 12H21", 1.8)
+            case .faceID:
+                (
+                    "M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9.5V11M15 9.5V11M9 15q3 2.2 6 0",
                     1.8
                 )
             case .sparkle: ("M12 2Q13 11 22 12Q13 13 12 22Q11 13 2 12Q11 11 12 2Z", 1.8)

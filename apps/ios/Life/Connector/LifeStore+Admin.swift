@@ -28,6 +28,7 @@ extension LifeStore {
                 case .notAsked, .unknown: .notAsked
                 }
             }
+            if approval == .sent(.refused) { unlock.adminRefused() }
             if approval != .notSent { await refreshItems() }
             return approval
         } catch {

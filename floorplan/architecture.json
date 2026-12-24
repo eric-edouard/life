@@ -126,7 +126,10 @@
       "paths": [
         "apps/ios/Life/ComputerScreen/**",
         "apps/ios/Kit/Sources/LifeTransport/ComputerScreen*.swift",
-        "apps/ios/Kit/Sources/LifeTransport/MCPClient+ComputerScreen.swift"
+        "apps/ios/Kit/Sources/LifeTransport/MCPClient+ComputerScreen.swift",
+        "apps/ios/Kit/Sources/LifeTransport/MCPClient+Unlock.swift",
+        "apps/ios/Kit/Sources/LifeTransport/UnlockTry.swift",
+        "apps/ios/Life/Settings/Unlock*.swift"
       ]
     },
     {
@@ -406,7 +409,10 @@
       "summary": "Streams the computer’s screen to the phone, and unlocks the Mac on request.",
       "paths": [
         "apps/server/src/host/http/computer-screen*.ts",
-        "apps/server/src/host/platform/unlock-mac.ts"
+        "apps/server/src/host/http/unlock-*.ts",
+        "apps/server/src/host/platform/unlock-mac.ts",
+        "apps/mac/Sources/LifeUnlock/**",
+        "apps/mac/Sources/UnlockRules/**"
       ]
     },
     {
