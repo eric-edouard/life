@@ -92,6 +92,7 @@ export const SYNAPSE_COPY_SHAPE: StoreShape = {
     "display_name",
     "event_stream_ordering",
   ],
+  stream_positions: ["stream_name", "instance_name", "stream_id"],
 };
 
 function roomNamer(
@@ -237,10 +238,19 @@ function copyPass(
         `${bridge}: copied past the homeserver's newest event (${after} > ${newest}): was its database made again?`
       );
     }
+    // Synapse allocates numbers before commit and publishes positions only through finished writes, so a later
+    // room's event can show first: the cursor never passes the published one.
+    const published =
+      hs
+        .query<{ n: number | null }, []>(
+          "select stream_id as n from stream_positions where stream_name = 'events' and instance_name = 'master'"
+        )
+        .get()?.n ?? after;
     const eventsIn = hs.query<MatrixEvent, [number, number, string]>(
       `${EVENTS} where e.stream_ordering > ? and e.stream_ordering <= ? and e.type in ${COPIED_TYPES}
          and e.rejection_reason is null and not e.outlier
-         and e.room_id in (select room_id from room_memberships where user_id = ? and membership = 'join')
+         -- A chat deleted before this pass: the bot has left its room, its messages are still his.
+         and e.room_id in (select room_id from room_memberships where user_id = ? and membership in ('join', 'leave'))
        order by e.stream_ordering limit ${SLICE}`
     );
     const byId = hs.query<MatrixEvent, [string]>(
@@ -292,7 +302,7 @@ function copyPass(
       }
       return { chat, files, versions };
     };
-    const events = eventsIn.all(after, newest, bot);
+    const events = eventsIn.all(after, published, bot);
     const live = rowsOf(events);
     const last = events.at(-1)?.stream;
     // One transaction: the versions, their chat rows and how far they were copied land together.
