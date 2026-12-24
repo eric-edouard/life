@@ -64,6 +64,7 @@ fun AnswerParts(app: App, parts: List<AnswerPart>, say: ((String) -> Boolean)?, 
     for (part in parts) when (part) {
         is AnswerPart.Words -> AnswerWords(app, part.markdown)
         is AnswerPart.Block -> when (val block = part.block) {
+            is LifeBlock.Contact -> ContactBlock(block, app.toasts::say)
             is LifeBlock.Phrase -> PhraseBlock(block, app.toasts::say)
             is LifeBlock.Place -> PlaceBlock(block, app.toasts::say)
             is LifeBlock.Question -> QuestionBlock(block, answer)
@@ -72,6 +73,30 @@ fun AnswerParts(app: App, parts: List<AnswerPart>, say: ((String) -> Boolean)?, 
             is LifeBlock.Items -> ItemsBlock(app, block.refs)
             is LifeBlock.Pictures -> PicturesBlock(app, block.refs)
             LifeBlock.Settings -> QuietNote("Life shows settings here. Find them in Settings: here isn’t on Android yet.")
+        }
+    }
+}
+
+/** One or several phone contacts he can call or copy. */
+@Composable
+private fun ContactBlock(block: LifeBlock.Contact, tell: (String) -> Unit) {
+    val context = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (contact in block.contacts) Panel {
+            Column(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(4.dp)) {
+                BasicText(contact.name, style = heading(Brand.current.ink))
+                BasicText(contact.number, style = body(Brand.current.muted))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Pill("Call", primary = false) {
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(contact.number))))
+                    } catch (_: ActivityNotFoundException) {
+                        tell("No phone app on this phone.")
+                    }
+                }
+                CopyButton(contact.number, "Copy the number")
+            }
         }
     }
 }
