@@ -97,7 +97,10 @@ export function extraDesignDecisionChecksOf({
         ".safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }"
       );
       expect(rootView).toMatch(
-        /switch page \{\s*case \.file\?, \.artifact\?, \.pendant\?, \.settings\?, \.settingsPage\?: EmptyView\(\)\s*default: askField\s*\}/
+        /let hasComposer = !isTypingSecret && \(page\?\.isFieldPage \?\? true\)[\s\S]*?if hasComposer \{ askField \}/
+      );
+      expect(app("Root/OutsideThread")).toMatch(
+        /var isFieldPage: Bool \{\s*switch self \{\s*case \.file, \.artifact, \.pendant, \.settings, \.settingsPage\b[\s\S]*?:\s*false\s*default: true\s*\}\s*\}/
       );
       expect(rootView).toContain("door.closeOverlays()");
       expect(rootView).not.toContain("ZoomBackdropBlur");
