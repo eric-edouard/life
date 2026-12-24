@@ -289,7 +289,7 @@ class PlaybackStoreTest {
     }
 
     @Test fun crashBeforeRenewalFlushesFullThirtySecondReservationBeforeAudioUpload() = runBlocking {
-        val dir = createTempDir("quiet-crash-test")
+        val dir = java.nio.file.Files.createTempDirectory("quiet-crash-test").toFile()
         val threads = Executors.newCachedThreadPool()
         val requestOrder = Collections.synchronizedList(mutableListOf<String>())
         var postedQuietBody = ""
@@ -375,7 +375,7 @@ class PlaybackStoreTest {
     }
 
     @Test fun concurrentPlaybackDefersAudioUploadUntilFinalizedAndFlushed() = runBlocking {
-        val dir = createTempDir("quiet-concurrent-test")
+        val dir = java.nio.file.Files.createTempDirectory("quiet-concurrent-test").toFile()
         val threads = Executors.newCachedThreadPool()
         val requestOrder = Collections.synchronizedList(mutableListOf<String>())
         val quietPosted = CountDownLatch(1)
@@ -464,7 +464,7 @@ class PlaybackStoreTest {
     }
 
     @Test fun corruptQuietOutboxFailsClosedAndPreservesFile() = runBlocking {
-        val dir = createTempDir("quiet-corrupt-test")
+        val dir = java.nio.file.Files.createTempDirectory("quiet-corrupt-test").toFile()
         try {
             val outboxFile = File(dir, FileQuietRangeOutbox.FILE_NAME).apply { writeText("{not valid json") }
             val corruptOutbox = FileQuietRangeOutbox(outboxFile)
@@ -504,7 +504,7 @@ class PlaybackStoreTest {
     }
 
     @Test fun retryableQuietFlushFailureThrowsSoWorkerRetries() = runBlocking {
-        val dir = createTempDir("quiet-retry-test")
+        val dir = java.nio.file.Files.createTempDirectory("quiet-retry-test").toFile()
         val threads = Executors.newCachedThreadPool()
         val requestOrder = Collections.synchronizedList(mutableListOf<String>())
         var quietStatus = 503
@@ -570,7 +570,7 @@ class PlaybackStoreTest {
     }
 
     @Test fun finalizingBetweenFlushDueAndCheckStillDefersAudioUpload() = runBlocking {
-        val dir = createTempDir("quiet-interleave-test")
+        val dir = java.nio.file.Files.createTempDirectory("quiet-interleave-test").toFile()
         try {
             val backing = MemoryQuietRangeOutbox()
             val entry = QuietRangeEntry("q-race", "pair-1", 1000L, 31_000L, finalized = false, sessionId = "s1")
