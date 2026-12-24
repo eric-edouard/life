@@ -65,7 +65,9 @@ prepare)
   # Each part says its name first, so one that hangs is named too.
   echo "gate: password"
   # A new password and a new login keychain for it, as root: sudo logs the words below, not the password.
-  sudo -n sh -c 'dscl . -passwd "/Users/$0" "$(cat made-up)"' "$USER"; cp made-up password; PW=$MADE_UP
+  # The stock image's user is admin, admin, and can't be given a new password without the old one.
+  OLD=""; dscl . -authonly "$USER" admin 2>/dev/null && OLD=admin
+  sudo -n sh -c 'dscl . -passwd "/Users/$0" ${1:+"$1"} "$(cat made-up)"' "$USER" "$OLD"; cp made-up password; PW=$MADE_UP
   dscl . -authonly "$USER" "$PW" || { OUT="the password did not change"; end FAIL; }
   echo "gate: keychain"; security delete-keychain login.keychain-db; security create-keychain -p "$PW" login.keychain-db
   security set-keychain-settings login.keychain-db; security login-keychain -s login.keychain-db

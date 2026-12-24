@@ -22,8 +22,21 @@ inside() { tart exec "$VM" "$@"; }
 # Four minutes at most: a case that hangs is a FAIL, not a stuck run, and everything it started goes with it.
 LIMIT='$t = shift; $p = fork; if (!$p) { setpgrp; exec @ARGV } $SIG{ALRM} = sub { kill 9, -$p; exit 1 }; alarm $t; waitpid $p, 0; exit($? ? 1 : 0)'
 one() { inside perl -e "$LIMIT" 240 bash "$AT/guest.sh" "$@" < /dev/null || echo "FAIL $* | the script stopped"; }
+# A macOS guest keeps its host key in the login keychain, and a build account only reached over SSH has none: an empty one,
+# made only where there is none, gone at the end.
+KEYS="$HOME/Library/Keychains/login.keychain-db"
+lendKeychain() {
+  [ ! -e "$KEYS" ] || return 0
+  touch "$TART_HOME/lent"
+  security create-keychain -p proof "$KEYS"
+  security default-keychain -d user -s "$KEYS"
+  security list-keychains -d user -s "$KEYS"
+  security set-keychain-settings "$KEYS"; security unlock-keychain -p proof "$KEYS"
+}
+returnKeychain() { [ ! -f "$TART_HOME/lent" ] || { security delete-keychain "$KEYS" || true; rm -f "$TART_HOME/lent"; }; }
 down() {
   [ -d "$TART_HOME" ] || return 0
+  returnKeychain
   tart stop "$VM" 2>/dev/null || true
   rm -rf "$TART_HOME"; echo "deleted, $(free) GiB free"
 }
@@ -38,8 +51,10 @@ up() {
     tar -xzf "$TART_HOME/tart.tar.gz" -C "$TART_HOME"
   fi
   tart clone "$IMAGE" "$VM"
-  tart run --no-graphics "$VM" >/dev/null 2>&1 &
-  for _ in {1..120}; do inside true 2>/dev/null && break; sleep 2; done
+  lendKeychain
+  tart run --no-graphics "$VM" > "$TART_HOME/run.log" 2>&1 &
+  for _ in {1..120}; do inside true 2>/dev/null && break; sleep 2; kill -0 $! 2>/dev/null || break; done
+  inside true || { echo "GATE FAIL: the VM did not start"; tail -20 "$TART_HOME/run.log"; return 1; }
   inside mkdir -p "$AT"
   for f in probe.swift guest.sh remove-old-install.sh removal-cases.sh; do tart exec -i "$VM" tee "$AT/$f" < "$f" >/dev/null; done
   ready
@@ -95,6 +110,7 @@ leave() {
   kill "$WATCH" 2>/dev/null || true
   if [ "$KEEP" = keep ] && [ -d "$TART_HOME" ]; then
     tart stop "$VM" 2>/dev/null || true; tart delete "$VM" 2>/dev/null || true
+    returnKeychain
     echo "image kept in $TART_HOME: host.sh down deletes it"
   else
     down
