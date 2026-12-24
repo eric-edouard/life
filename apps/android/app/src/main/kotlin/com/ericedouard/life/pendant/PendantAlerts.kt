@@ -167,16 +167,23 @@ class PendantAlerts(
         clearIfTold(PendantAlert.Disconnected)
     }
 
-    /** He turned sync off, or forgot the pendant: nothing here is his to fix any more. */
-    @Synchronized fun forget() {
+    /** He turned sync off: nothing here is his to fix any more, but whether it was paused still holds for the next start,
+     * so no place is taken before it answers. */
+    @Synchronized fun syncOff() = clearAlerts(forgetRecording = false)
+
+    /** He forgot the pendant, or paired another: nothing here is his to fix any more. */
+    @Synchronized fun forget() = clearAlerts(forgetRecording = true)
+
+    private fun clearAlerts(forgetRecording: Boolean) {
         PendantAlert.entries.forEach {
             notices.unschedule(it)
             notices.clear(it)
         }
+        // Only a pause of his is kept: a stop by itself would look like one once `told` is empty.
+        if (forgetRecording || PendantAlert.RecordingStopped.name in told) wasRecording = null
         told = emptySet()
         contactAt = 0
         isMet = false
-        wasRecording = null
         lookingSince = null
         storageFailures = 0
     }

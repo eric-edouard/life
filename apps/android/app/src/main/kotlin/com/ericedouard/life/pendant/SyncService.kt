@@ -44,6 +44,8 @@ class SyncService : Service() {
     override fun onBind(intent: Intent?) = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Taken back (Android ends the app then, and starts this again): what waited goes, even if the next line stops us.
+        if (!mayLocate()) Store.of(this).fixes.clear()
         try {
             goForeground()
         } catch (_: SecurityException) { // Nearby devices was taken back.
@@ -54,8 +56,6 @@ class SyncService : Service() {
         }
         // Android may start it again after he turned sync off: never past his word.
         if (!Store.of(this).pendant.isSyncOn) return stop()
-        // Taken back (Android ends the app then, and starts this again): what waited goes.
-        if (!mayLocate()) Store.of(this).fixes.clear()
         if (running == null) {
             running = scope.launch {
                 val store = Store.of(this@SyncService)
