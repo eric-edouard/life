@@ -113,7 +113,7 @@ export function extraDesignDecisionChecksOf({
       const ask = askScreen();
       expect(ask).toContain("struct CardFullScreenView");
       expect(ask).toContain("DraftDelivery(action)");
-      expect(ask).toContain("try? await Task.sleep(for: .seconds(1))");
+      expect(ask).toContain("try await Task.sleep(for: .seconds(1))");
       expect(ask).toContain("resignKeyboard()");
     },
     "phone-appearance": () => {
