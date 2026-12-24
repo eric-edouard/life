@@ -1,4 +1,4 @@
-# Life improvements V2 [REVIEWING]
+# Life improvements V2 [IMPLEMENTING]
 
 Created: 2026-12-24
 Updated: 2026-12-24
@@ -9,7 +9,7 @@ Goal: keep conversations usable through drafts, dictation and navigation, then m
 
 ## Resume here
 
-Revision 2, 24 Dec. Scope captured. Plan review next. No implementation or delivery yet. Start R1. The five groups below contain 26 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
+Revision 3, 24 Dec. Scope captured. Independent plan review passed. No implementation or delivery yet. Start R1. The five groups below contain 26 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
 
 At each checkpoint update this paragraph, the affected checkbox and the log together. Record the last verified revision, open work, next action, pending design decisions and PRs. Mirror milestone status in the coordinator tasks. Before compaction or handoff save the plan with related changes. On resume read this exact file, newer owner instructions, git status and actual PR and device state before repeating an action. Never infer delivery from a checked build.
 
@@ -22,7 +22,9 @@ Append corrections with date, affected IDs, changed decision and reason. Keep th
   - [ ] R1 · Inspect available photo evidence and trace disabled Send through draft deletion, editing and chat switches. Prove a new valid reply enables Send with and without a prior draft. Retain recipient, approval and duplicate-send guards. No live test messages.
   - [ ] R2 · Remove sliding mic and send interactions. Keep taps, cancellation and accessibility. Test accidental drags and keyboard changes separately from the disabled state.
   - [ ] R3 · Preserve dictation, interim text and final transcript exactly once from Matter to main. Keep recipient-specific drafts scoped to their chat.
-  - [ ] R4 · Remove excess bottom space while drafting and animate deletion without a jump or lost focus.
+  - [ ] R4 · Verify drafting layout and deletion separately.
+    - [ ] Remove excess bottom space while drafting with keyboard shown and hidden.
+    - [ ] Animate deletion without a jump or lost focus.
   - [ ] R5 · On opening a send request, reveal the waiting draft using the existing jump pill. Preserve manual scrolling and handle late layout.
 - [ ] Fix navigation and scrolling · Exercise compact and regular width.
   - [ ] N1 · Reselecting L at root goes straight to latest once. Reuse the bottom action. Preserve switching tabs and back navigation.
@@ -75,9 +77,9 @@ Append corrections with date, affected IDs, changed decision and reason. Keep th
 ### V · Rich views
 
 1. V1 follows the approved text below. Trace T3 fields first. Present two structural proposals with Settings before app work. Record selections here. Batch the remaining new elements into small design decisions as needed. Reuse existing picked controls for restorations.
-2. Build V6 viewer primitives before wiring V2 gallery. Validate safe local and remote attachment access, inaccessible files, large payloads, paging, close, rotation and return to origin. HTML cannot run privileged code or load private material externally. Keep original attachments reachable.
-3. For V3, V7 and V8 trace structured answer references through Markdown and native rendering. Check nested lists, long names, missing avatars, unresolved identity, multiple contacts and no number. Verify exact destinations and phone action without placing calls. Preserve outgoing draft bytes.
-4. For V5 check actual source duration units and missing metadata before formatting. For V9 deduplicate by draft identity across answer and attachment, including streaming replacement, cancellation and two different rooms. Verify each destination opens the right draft. Test Dynamic Type, Reduce Motion, VoiceOver and both themes throughout.
+2. Build V5 viewer primitives before wiring V2 gallery. Validate safe local and remote attachment access, inaccessible files, large payloads, paging, close, rotation and return to origin. HTML cannot run privileged code or load private material externally. Keep original attachments reachable.
+3. For V3, V6 and V7 trace structured answer references through Markdown and native rendering. Check nested lists, long names, missing avatars, unresolved identity, multiple contacts and no number. Verify exact destinations and phone action without placing calls. Preserve outgoing draft bytes.
+4. For V4 check actual source duration units and missing metadata before formatting. For V8 deduplicate by draft identity across answer and attachment, including streaming replacement, cancellation and two different rooms. Verify each destination opens the right draft. Test Dynamic Type, Reduce Motion, VoiceOver and both themes throughout.
 
 ### A · Answer quality and sleep
 
@@ -102,8 +104,11 @@ Compare a compact expansion with a native sheet. Include idle, compacting, offli
 - 24 Dec, revision 1. Captured original scope and five groups. Ordinary independent review selected by default. No council requested.
 - 24 Dec, revision 2. Added durable IDs, recovery steps and milestone playbooks. V1 removes separators and activity, replaces the collapsed pill during compaction and reuses T3 cache estimates. Supersedes the original process readiness interpretation.
 
+- 24 Dec, revision 3. Independent plan review passed 11c2be8ae8. Corrected V references. V1 requires an approved local estimate source. Return Unknown without it and record any parity gap. Include failed attempts, dropped prompts and model switches in parity tests.
+- R1 trace confirms ordinary submission requires a ready destination and seen marker, while editing follows a separate path. Cause unconfirmed. Direct photo library read denied. Next check authorized screenshot access and reproduce without sending.
+
 ## Execution
 
 Keep routine searches and checks local. Batch mechanical work for Helium if eligible, ordinary implementation for Neon, and cross-cutting reasoning and required independent review for Astra. Claude is permitted only for design. Pass only affected files, acceptance checks and brief results. No parallel redesigns or standing worker pool.
 
-Next: independent plan review before implementation. Reproduce the reply failure before changing controls. Check the voice rules before iOS changes, use the mini for device proof and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.
+Next: R1 investigation. Reproduce the reply failure before changing controls. Check the voice rules before iOS changes, use the mini for device proof and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.
