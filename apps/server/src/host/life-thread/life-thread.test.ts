@@ -325,7 +325,6 @@ it("an entry carries its handed work (kind, estimate, whether it runs, its matte
         {
           driver: "claudeAgent",
           instanceId: "claude",
-          isAvailable: true,
           label: "Claude",
           models: [],
         },
