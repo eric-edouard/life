@@ -64,7 +64,8 @@ class ChatRowLinesTest {
 
     @Test fun talkBackReadsAWholeRow() {
         val (ben, group) = read("read_chat_list_merged").chats
-        assertEquals("Ben, 10:20, On my way, 1 unread, Telegram and WhatsApp", ben.spoken("10:20", isMuted = false))
+        assertEquals("Ben, 10:20, Reacted ❤️ to your message, 1 unread, Telegram and WhatsApp", ben.spoken("10:20", isMuted = false))
+        assertEquals("Ben, 10:20, On my way, 1 unread, Telegram and WhatsApp", ben.copy(reaction = null).spoken("10:20", isMuted = false))
         val marked = group.copy(marks = group.marks.copy(pinned = 1, markedUnread = true), picture = group.picture?.copy(more = 1))
         assertEquals("Dinner club, 09:00, Cleo: Who's in for dinner?, 3 people, Pinned, Muted, Unread, WhatsApp", marked.spoken("09:00", isMuted = true))
         val drafted = read("read_chat_list_draft_send").chats.single()

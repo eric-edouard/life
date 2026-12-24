@@ -4,6 +4,7 @@ import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.pendant.LimitlessClock
+import com.ericedouard.life.pendant.OmiRecord
 import com.ericedouard.life.pendant.Outbox
 import com.ericedouard.life.pendant.PendantStore
 import com.ericedouard.life.pendant.Presses
@@ -341,7 +342,7 @@ class PlaybackStoreTest {
             // Queue a pendant audio page to upload in proc-2.
             val audioOutbox = Outbox(File(dir, "audio"))
             val scratch = File(dir, "scratch").apply { mkdirs() }
-            audioOutbox.append(Uploader.SHARED_SOURCE, listOf(1L to byteArrayOf(1, 2, 3, 4)))
+            audioOutbox.append(Uploader.SHARED_SOURCE, listOf(1L to ByteArray(OmiRecord.SIZE) { it.toByte() }))
             audioOutbox.close()
 
             // New process (sessionId = "proc-2") runs Uploader.upload() BEFORE any audio page leaves.
@@ -420,7 +421,7 @@ class PlaybackStoreTest {
             )
             val audioOutbox = Outbox(File(dir, "audio"))
             val scratch = File(dir, "scratch").apply { mkdirs() }
-            audioOutbox.append(Uploader.SHARED_SOURCE, listOf(1L to byteArrayOf(1, 2, 3, 4)))
+            audioOutbox.append(Uploader.SHARED_SOURCE, listOf(1L to ByteArray(OmiRecord.SIZE) { it.toByte() }))
             audioOutbox.close()
 
             assertTrue(player.playBytes("clip-1", byteArrayOf(1)))
@@ -480,7 +481,7 @@ class PlaybackStoreTest {
 
             val audioOutbox = Outbox(File(dir, "audio"))
             val scratch = File(dir, "scratch").apply { mkdirs() }
-            audioOutbox.append(Uploader.SHARED_SOURCE, listOf(1L to byteArrayOf(1, 2, 3, 4)))
+            audioOutbox.append(Uploader.SHARED_SOURCE, listOf(1L to ByteArray(OmiRecord.SIZE) { it.toByte() }))
             audioOutbox.close()
             val uploader = Uploader(
                 pairing = Pairing("http://127.0.0.1:1", "tok"),
@@ -533,7 +534,7 @@ class PlaybackStoreTest {
             assertTrue(quietOutbox.save(QuietRangeEntry("q1", "pair-1", 1000L, 6000L, finalized = true, sessionId = "s1")))
             val audioOutbox = Outbox(File(dir, "audio"))
             val scratch = File(dir, "scratch").apply { mkdirs() }
-            audioOutbox.append(Uploader.SHARED_SOURCE, listOf(1L to byteArrayOf(1, 2, 3, 4)))
+            audioOutbox.append(Uploader.SHARED_SOURCE, listOf(1L to ByteArray(OmiRecord.SIZE) { it.toByte() }))
             audioOutbox.close()
             val uploader = Uploader(
                 pairing = Pairing("http://127.0.0.1:${server.address.port}", "tok"),
@@ -590,7 +591,7 @@ class PlaybackStoreTest {
             }
             val audioOutbox = Outbox(File(dir, "audio"))
             val scratch = File(dir, "scratch").apply { mkdirs() }
-            audioOutbox.append(Uploader.SHARED_SOURCE, listOf(1L to byteArrayOf(1, 2, 3, 4)))
+            audioOutbox.append(Uploader.SHARED_SOURCE, listOf(1L to ByteArray(OmiRecord.SIZE) { it.toByte() }))
             audioOutbox.close()
             val uploader = Uploader(
                 pairing = Pairing("http://127.0.0.1:1", "tok"),
