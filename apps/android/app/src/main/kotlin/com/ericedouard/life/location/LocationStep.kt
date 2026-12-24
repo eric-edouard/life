@@ -42,7 +42,7 @@ object LocationStep : SetupStep {
             AskPermission(app, Manifest.permission.ACCESS_BACKGROUND_LOCATION, allow = "Choose in Settings", name = "location all the time")
         } else {
             if (isRough) QuietNote("With approximate location only, Life records no places. Allow precise location for them.")
-            QuietNote("This phone sends it only to your computer. The AI you chose for Life can read it there when a task needs it.")
+            QuietNote("This phone sends it only to your computer. There, the AI that builds your memory gets each day’s places, and your agents can read them.")
             AskPermission(
                 app, Manifest.permission.ACCESS_FINE_LOCATION, allow = "Allow location", name = "precise location",
                 // Android ignores the exact one asked alone.

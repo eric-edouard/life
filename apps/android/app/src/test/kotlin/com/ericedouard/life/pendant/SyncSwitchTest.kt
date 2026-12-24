@@ -364,4 +364,22 @@ class SyncSwitchTest {
         assertNull(app.pendant.syncOwed)
         again.release()
     }
+
+    @Test fun pairingAnotherPendantClearsTheOldOne() = runBlocking<Unit> {
+        var forgotten = 0
+        val pendant = PendantStore(prefs)
+        val settings = SettingsModel({ LifeAPI(client, credentials.pairingId) }, this)
+        val sync = SyncSwitch(
+            pendant, settings, this, start = { isRunning = true }, stop = { isRunning = false }, isGranted = { true },
+            askPermissions = {}, forgotPendant = { forgotten++ },
+        )
+        lifeOn = true
+        sync.pair(PendantKind.Limitless, "AA:BB:CC:DD:EE:01")
+        assertEquals(1, forgotten)
+        sync.pair(PendantKind.Limitless, "AA:BB:CC:DD:EE:01")
+        assertEquals("same pendant keeps what was known", 1, forgotten)
+        sync.pair(PendantKind.Omi, "AA:BB:CC:DD:EE:02")
+        assertEquals("another pendant clears it", 2, forgotten)
+        settled()
+    }
 }
