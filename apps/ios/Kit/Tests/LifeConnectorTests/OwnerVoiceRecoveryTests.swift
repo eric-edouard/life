@@ -328,7 +328,7 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
 @Test func confirmCopyMatchesDesignReviewAndRetriesOnceBeforeHidingQuietly() async {
     #expect(
         OwnerVoiceRecovery.refusalMessage
-            == "Voice not recognized. Say “Hey Life” to try again.")
+            == "Life didn’t recognize your voice. Say “Hey Life” to try again.")
     #expect(OwnerVoiceRecovery.actionLabel == "That was me")
     #expect(OwnerVoiceRecovery.confirmPrompt == "Is this you?")
     #expect(OwnerVoiceRecovery.confirmButtonLabel == "Me")

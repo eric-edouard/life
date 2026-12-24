@@ -24,7 +24,8 @@ export interface HandedResult {
 /**
  * One handed ask: its told ask's id, the assignment its result goes to (none: his conversation), its delivery and its
  * result. `card`: the card its ended work left to tell him instead, with the words his conversation gets if that card
- * never notifies him (`isFailure`: they say it ended without a result). `failureToldAt`: when he was last told that the
+ * never notifies him (`isFailure`: they say it ended without a result; `isQuiet`: they
+ * come with no notification). `failureToldAt`: when he was last told that the
  * work on it, still open, keeps failing (`tellStillFailing`); the result is still owed.
  */
 export interface HandedRecord {
@@ -32,6 +33,7 @@ export interface HandedRecord {
   card?: {
     id: string;
     isFailure?: true;
+    isQuiet?: true;
     refs: readonly string[];
     text: string;
   };

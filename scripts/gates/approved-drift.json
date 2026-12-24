@@ -1149,10 +1149,10 @@
     "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
   },
   {
-    "after": ["sha256:2f17785c9db8a2de"],
+    "after": ["sha256:fcca1e8c600bf385"],
     "before": ["sha256:087405f4dd1d95d6"],
     "key": "const:ALERTS",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13) + exactAlert.matched (2026-12-15) + Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): chat.suggestions_ready push kind removed. + Owner-approved 16 Dec 2026: intended by #3271 (Pendant short press-to-ask and faster answers); RETRY_DELAYS_MS keeps 250/750 ms as named constants. + Owner 22 Dec 2026: push a notification when a new host version is available (hostUpdate.available, #4603). + Owner 23 Dec 2026, \"Yes, to all\": setup's test notification (notifications.test, plan/2026-12-23-phone-onboarding.md, power 6)."
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13) + exactAlert.matched (2026-12-15) + Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): chat.suggestions_ready push kind removed. + Owner-approved 16 Dec 2026: intended by #3271 (Pendant short press-to-ask and faster answers); RETRY_DELAYS_MS keeps 250/750 ms as named constants. + Owner 22 Dec 2026: push a notification when a new host version is available (hostUpdate.available, #4603). + Owner 23 Dec 2026, \"Yes, to all\": setup's test notification (notifications.test, plan/2026-12-23-phone-onboarding.md, power 6). + Owner 25 Dec 2026, on his failure notifications: \"for sure some copies needs to get amended\" (thread.failed's words)."
   },
   {
     "after": ["\"requestForOwner.answered\""],
@@ -3769,5 +3769,25 @@
     "before": ["[\"interrupt\",\"offer\",\"high-impact\"]"],
     "key": "const:DIRECT_MEANS",
     "ruling": "Owner approved on 24 Dec 2026 changing Dec 7 `direct` semantics: start immediately (`offer`, `high-impact`, instant wake), let Life judge when to notify (remove implicit `interrupt`; keep explicit `interrupt` rules)."
+  },
+  {
+    "after": ["\"Life couldn't start on this. Say it again in a moment.\""],
+    "before": ["\"Life couldn't start on this: say it again in a moment.\""],
+    "key": "const:COULD_NOT_START",
+    "ruling": "Owner, 25 Dec 2026, on his notifications: \"The title, the description is wrong\" and \"for sure some copies needs to get amended\": plain words, a first sentence that stands as the title."
+  },
+  {
+    "after": ["\"Life wasn't sure that was for it. Say it again.\""],
+    "before": ["\"Life wasn't sure you were talking to it: say it again.\""],
+    "key": "const:NOT_SURE",
+    "ruling": "Owner, 25 Dec 2026, on his notifications: \"The title, the description is wrong\" and \"for sure some copies needs to get amended\": plain words, a first sentence that stands as the title."
+  },
+  {
+    "after": [
+      "\"That request was too old. Say it again if you still want it.\""
+    ],
+    "before": ["\"This was from earlier: say it again if you still want it.\""],
+    "key": "const:TOO_OLD",
+    "ruling": "Owner, 25 Dec 2026, on his notifications: \"The title, the description is wrong\" and \"for sure some copies needs to get amended\": plain words, a first sentence that stands as the title."
   }
 ]

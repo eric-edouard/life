@@ -125,9 +125,11 @@ export async function closeAssignment(
   await endAssignment(agentService, s, outcome, (db) =>
     deliverHandedWork(db, s.id, {
       isFailure: true,
+      // Nothing failed and nothing is asked of him: the line stands in his thread, with no notification.
+      isQuiet: true,
       openCards: openCardsAtEndOf(s),
       refs: [],
-      text: "This stopped because its matter closed.",
+      text: "This was closed, so Life stopped working on it.",
     })
   );
   if (open?.assignment_id === id) {

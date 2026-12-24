@@ -350,16 +350,18 @@ export const answerEntry = (
     refs,
   });
 
-/** Ends entry `entry` with line `why`, answered now when `isEnded` (else a retry under its key asks again); never a deleted one. */
+/** Ends entry `entry` with line `why`, answered now when `isEnded` (else a retry under its key asks again), with no push when `isQuiet`; never a deleted one. */
 export const endEntryWith = (
   db: AgentService["db"],
   entry: number,
   why: string,
-  isEnded: boolean
+  isEnded: boolean,
+  isQuiet = false
 ) =>
   recordThreadEntryOutcome(db, entry, {
     answeredAt: isEnded ? clock().toISOString() : null,
     error: why,
+    isQuiet,
   });
 
 /** Records the cards the prompt of entry `entry` was told were posted (`postedSinceOf`), written as the prompt is built: a retry rewrites its own. */

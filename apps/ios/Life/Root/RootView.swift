@@ -892,7 +892,7 @@ struct RootView: View {
             return PendantNotice(
                 id: noticeID,
                 tone: .info,
-                title: "Voice not recognized",
+                title: "Life didn’t recognize your voice",
                 subtitle: "Say Hey Life to try again.",
                 actionLabel: nil,
                 action: nil,

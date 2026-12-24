@@ -23,7 +23,7 @@ public struct WordingKind: Identifiable, Equatable, Sendable {
         "answer": ("Answer ready", "Life", "Your train leaves at 14:10"),
         "calendar": ("Appointment", CalendarNotification.added, "Dentist, Fri 15:00"),
         "exactAlert": ("Reminder at a set time", "Life alert", "Open Life to see what matched."),
-        "failure": ("Something failed", "Life couldn’t do what you asked", "Tap to see why."),
+        "failure": ("Something failed", "Life couldn’t finish this", "Open Life to see what happened."),
         "heard": ("“Hey Life” heard you", "Life heard you", "On it."),
         "requestPreviewUnavailable": (
             "Request without a preview", "Life needs your answer", "Tap to see what it asks."

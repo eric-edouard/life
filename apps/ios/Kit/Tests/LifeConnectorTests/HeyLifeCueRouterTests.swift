@@ -84,7 +84,7 @@ private func makeAsk(
         makeAsk(
             wake: wakeStart.addingTimeInterval(30),
             phase: .entryEnded(
-                entry: 10, line: "Your words couldn't be written down. Say it again.", canContinue: false)
+                entry: 10, line: "Your words didn't come through. Say it again.", canContinue: false)
         ),
         makeAsk(
             wake: wakeStart.addingTimeInterval(40),
@@ -132,47 +132,47 @@ private func makeAsk(
         makeAsk(
             wake: wakeStart.addingTimeInterval(12),
             phase: .entryEnded(
-                entry: 3, line: "That didn't sound like you, so Life didn't act on it.", canContinue: false)),
+                entry: 3, line: "That wasn't your voice, so Life did nothing.", canContinue: false)),
         makeAsk(
             wake: wakeStart.addingTimeInterval(13),
             phase: .entryEnded(
-                entry: 4, line: "Life only acts on your voice and couldn't tell this was you.", canContinue: false)),
+                entry: 4, line: "Life didn’t recognize your voice. Say “Hey Life” to try again.", canContinue: false)),
         makeAsk(
             wake: wakeStart.addingTimeInterval(14),
             phase: .entryEnded(
-                entry: 5, line: "Life couldn’t verify your voice. Say “Hey Life” and repeat the request.",
+                entry: 5, line: "Life didn’t recognize your voice. Say “Hey Life” to try again.",
                 canContinue: false)),
         makeAsk(
             wake: wakeStart.addingTimeInterval(15),
             phase: .entryEnded(
                 entry: 6,
                 line:
-                    "Life hasn’t recognized your voice yet, so it can’t act on “Hey Life”. Teach it in Life’s setup on your computer, or in Settings › Pendant › Voice and alerts › Voice recognition on iPhone.",
+                    "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer, or in Settings › Pendant › Voice and alerts › Voice recognition on iPhone.",
                 canContinue: false)),
         makeAsk(
             wake: wakeStart.addingTimeInterval(16),
             phase: .entryEnded(
                 entry: 7,
                 line:
-                    "Life heard someone else right before you pressed the button: say it again if you meant that for Life.",
+                    "Someone else was talking when you pressed. Say it again if you meant Life.",
                 canContinue: false)),
         makeAsk(
             wake: wakeStart.addingTimeInterval(17),
             phase: .entryEnded(
-                entry: 8, line: "Life wasn't sure you were talking to it: say it again.", canContinue: false)),
+                entry: 8, line: "Life wasn't sure that was for it. Say it again.", canContinue: false)),
         makeAsk(
             wake: wakeStart.addingTimeInterval(18),
-            phase: .entryEnded(entry: 9, line: "Life didn't catch a request. Say it again.", canContinue: false)),
+            phase: .entryEnded(entry: 9, line: "Life didn't hear “Hey Life”, so it did nothing.", canContinue: false)),
         makeAsk(
             wake: wakeStart.addingTimeInterval(19),
             phase: .entryEnded(
-                entry: 10, line: "This was from earlier: say it again if you still want it.", canContinue: false)),
+                entry: 10, line: "That request was too old. Say it again if you still want it.", canContinue: false)),
         makeAsk(
             wake: wakeStart.addingTimeInterval(20),
             phase: .entryEnded(
                 entry: 11,
                 line:
-                    "Life couldn't separate what you said before the press from speech right after it: say it again if you meant that for Life.",
+                    "Life couldn't tell what you said before the press. Say it again.",
                 canContinue: false)),
     ]
 

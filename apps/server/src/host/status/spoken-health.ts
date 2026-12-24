@@ -27,6 +27,8 @@ const spokenEventsOf = (events: LogEvent[]) => {
   const signals = new Map<string, number>();
   // Asks the intake settled with no entry of their own: his tap's entry holds them, or a real ask overtook the end.
   const dropped = new Set<string>();
+  // Entries a false wake ended with no push (`isFalseWake`).
+  const quiet = new Set<string>();
   for (const e of events) {
     if (e.kind === "spoken.wake" && typeof e.askId === "string") {
       wakes.set(e.askId, Date.parse(e.at));
@@ -41,13 +43,16 @@ const spokenEventsOf = (events: LogEvent[]) => {
         e.kind === "spoken.direct"
           ? `${e.entryId}:direct:${String(e.askId)}`
           : `${e.entryId}:${String(e.stage)}`;
+      if (e.isQuiet === true) {
+        quiet.add(String(e.askId));
+      }
       signals.set(
         key,
         Math.max(signals.get(key) ?? Number.NEGATIVE_INFINITY, Date.parse(e.at))
       );
     }
   }
-  return { dropped, signals, wakes };
+  return { dropped, quiet, signals, wakes };
 };
 
 const addWakeProblems = (
@@ -56,6 +61,7 @@ const addWakeProblems = (
   at: number,
   now: number,
   signals: Map<string, number>,
+  isQuiet: boolean,
   problems: Set<ProblemKey>
 ) => {
   if (!entry) {
@@ -81,6 +87,7 @@ const addWakeProblems = (
     return;
   }
   if (
+    !isQuiet &&
     now - answered >= DELIVERY &&
     Math.max(seen("thread.answered"), seen("thread.failed")) < answered
   ) {
@@ -98,10 +105,18 @@ export function spokenProblemsOf(
   if (now - outage >= TRANSCRIPT) {
     problems.add("recording");
   }
-  const { dropped, signals, wakes } = spokenEventsOf(events);
+  const { dropped, quiet, signals, wakes } = spokenEventsOf(events);
   for (const [id, at] of wakes) {
     if (now - at >= DELIVERY && !dropped.has(id)) {
-      addWakeProblems(id, entryOf(id), at, now, signals, problems);
+      addWakeProblems(
+        id,
+        entryOf(id),
+        at,
+        now,
+        signals,
+        quiet.has(id),
+        problems
+      );
     }
   }
   return [...problems];

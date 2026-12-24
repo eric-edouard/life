@@ -80,6 +80,19 @@ test("a direct refusal belongs to its ask and entry even when events arrive out 
   expect(check()).toEqual([]);
 });
 
+test("a false wake ended with no push owes no outcome notification", () => {
+  const ended = { ...entry, answered: at };
+  const check = (isQuiet: boolean) =>
+    spokenProblemsOf(
+      [wake, { ...direct, isQuiet }],
+      HOUR,
+      () => ended,
+      Number.POSITIVE_INFINITY
+    );
+  expect(check(true)).toEqual([]);
+  expect(check(false)).toEqual(["outcome"]);
+});
+
 test("hey-life-send-tap: a spoken ask his tap already held, or a real ask overtook, owes no entry of its own", () => {
   const events: LogEvent[] = [
     wake,

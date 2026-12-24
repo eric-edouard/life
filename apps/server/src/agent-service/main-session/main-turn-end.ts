@@ -36,7 +36,7 @@ import { answerEntry, endEntryWith } from "./thread-entries";
 
 /** What he sees when Life failed on his ask for a reason of its own: the reason goes to the log (`agent-service.turn`), never to him. */
 export const COULD_NOT_START =
-  "Life couldn't start on this: say it again in a moment.";
+  "Life couldn't start on this. Say it again in a moment.";
 export type AskFailure =
   | ProviderDiagnostic
   | "ask_start_failed"

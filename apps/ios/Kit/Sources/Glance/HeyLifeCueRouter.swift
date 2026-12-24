@@ -149,15 +149,14 @@ public struct HeyLifeCueRouter: Equatable, Sendable {
     private static let nonFailureEntryLines: Set<String> = [
         "stopped",
         "you stopped this.",
-        "that didn’t sound like you, so life didn’t act on it.",
-        "life only acts on your voice and couldn’t tell this was you.",
-        "life couldn’t verify your voice. say \"hey life\" and repeat the request.",
-        "life hasn’t recognized your voice yet, so it can’t act on \"hey life\". teach it in life’s setup on your computer, or in settings › pendant › voice and alerts › voice recognition on iphone.",
-        "life heard someone else right before you pressed the button: say it again if you meant that for life.",
-        "life wasn’t sure you were talking to it: say it again.",
-        "life didn’t catch a request. say it again.",
-        "this was from earlier: say it again if you still want it.",
-        "life couldn’t separate what you said before the press from speech right after it: say it again if you meant that for life.",
+        "that wasn’t your voice, so life did nothing.",
+        "life didn’t recognize your voice. say \"hey life\" to try again.",
+        "life doesn’t know your voice yet. teach it in life’s setup on your computer, or in settings › pendant › voice and alerts › voice recognition on iphone.",
+        "someone else was talking when you pressed. say it again if you meant life.",
+        "life wasn’t sure that was for it. say it again.",
+        "life didn’t hear \"hey life\", so it did nothing.",
+        "that request was too old. say it again if you still want it.",
+        "life couldn’t tell what you said before the press. say it again.",
     ]
 
     private mutating func pruneIfNeeded(keeping askID: UUID) {
