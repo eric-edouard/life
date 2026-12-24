@@ -37,24 +37,24 @@ private func makeAsk(
     // Initial wake plays once; repeated level/listening updates do not replay.
     let listening = makeAsk(phase: .listening)
     #expect(router.follow(listening, context: away) == .sound(.wake))
-    #expect(router.follow(listening, context: away) == .none)
+    #expect(router.follow(listening, context: away) == .silent)
 
     // Unsent transcribing plays nothing.
-    #expect(router.follow(makeAsk(phase: .transcribing), context: away) == .none)
+    #expect(router.follow(makeAsk(phase: .transcribing), context: away) == .silent)
 
     // Local tap/verified send plays `.sent` once; host `.answering` does not duplicate `.sent`.
     #expect(router.follow(makeAsk(phase: .transcribing, sent: "Remind me at 5"), context: away) == .sound(.sent))
-    #expect(router.follow(makeAsk(phase: .answering(entry: 42, step: "Checking")), context: away) == .none)
+    #expect(router.follow(makeAsk(phase: .answering(entry: 42, step: "Checking")), context: away) == .silent)
 
     // Answer plays `.answered` once.
     #expect(router.follow(makeAsk(phase: .answered(entry: 42, firstLine: "Done.")), context: away) == .sound(.answered))
-    #expect(router.follow(makeAsk(phase: .answered(entry: 42, firstLine: "Done.")), context: away) == .none)
+    #expect(router.follow(makeAsk(phase: .answered(entry: 42, firstLine: "Done.")), context: away) == .silent)
 }
 
 @Test func continuationWakeDoesNotPlayWakeCue() {
     var router = HeyLifeCueRouter()
     let continuation = makeAsk(phase: .listening, isContinuation: true)
-    #expect(router.follow(continuation, context: .init(isOnMainThread: false)) == .none)
+    #expect(router.follow(continuation, context: .init(isOnMainThread: false)) == .silent)
 }
 
 @Test func mainThreadUsesHapticsOnlyAndNeverPlaysAudio() {
@@ -64,7 +64,7 @@ private func makeAsk(
     #expect(router.follow(makeAsk(phase: .listening), context: main) == .haptic(.light))
     #expect(router.follow(makeAsk(phase: .answering(entry: 7, step: nil)), context: main) == .haptic(.light))
     // Answered haptic is owned by ThreadView (`answersBegun`).
-    #expect(router.follow(makeAsk(phase: .answered(entry: 7, firstLine: "OK")), context: main) == .none)
+    #expect(router.follow(makeAsk(phase: .answered(entry: 7, firstLine: "OK")), context: main) == .silent)
 
     // Phone-local definitive failure on main thread gets `.error` haptic (no audio).
     let failed = makeAsk(wake: wakeStart.addingTimeInterval(30), phase: .ended(.noNews))
@@ -73,7 +73,7 @@ private func makeAsk(
     // Local send failure (`sent != nil`) already triggers `ThreadView.asksFailed` haptic.
     let sendFailed = makeAsk(
         wake: wakeStart.addingTimeInterval(60), phase: .transcribing, sent: "Test", sendHeld: "Couldn't send")
-    #expect(router.follow(sendFailed, context: main) == .none)
+    #expect(router.follow(sendFailed, context: main) == .silent)
 }
 
 @Test func meaningfulDefinitiveFailuresPlayFailureCueOffMainThread() {
@@ -101,7 +101,7 @@ private func makeAsk(
     for ask in cases {
         var router = HeyLifeCueRouter()
         #expect(router.follow(ask, context: away) == .sound(.failure))
-        #expect(router.follow(ask, context: away) == .none)
+        #expect(router.follow(ask, context: away) == .silent)
     }
 }
 
@@ -178,7 +178,7 @@ private func makeAsk(
 
     for ask in silentCases {
         var router = HeyLifeCueRouter()
-        #expect(router.follow(ask, context: away) == .none)
+        #expect(router.follow(ask, context: away) == .silent)
     }
 }
 
@@ -190,7 +190,7 @@ private func makeAsk(
 
     #expect(
         backgroundRouter.shouldAttachWakeSound(for: ask, isFirst: true, isInForeground: false, context: away) == true)
-    #expect(backgroundRouter.follow(ask, context: away) == .none)
+    #expect(backgroundRouter.follow(ask, context: away) == .silent)
     #expect(
         backgroundRouter.shouldAttachWakeSound(for: ask, isFirst: true, isInForeground: false, context: away) == false)
     #expect(
@@ -207,7 +207,7 @@ private func makeAsk(
     restoredRouter.markPlayed(askID: ask.id, kind: .wake)
     #expect(
         restoredRouter.shouldAttachWakeSound(for: ask, isFirst: true, isInForeground: false, context: away) == false)
-    #expect(restoredRouter.follow(ask, context: away) == .none)
+    #expect(restoredRouter.follow(ask, context: away) == .silent)
 }
 
 @Test func quietAndRecordingSuppressAudioCuesWithoutReplayingLater() {
@@ -217,9 +217,9 @@ private func makeAsk(
     var quietRouter = HeyLifeCueRouter()
     let quiet = HeyLifeCueRouter.Context(isOnMainThread: false, isQuiet: true, isRecording: false)
     #expect(quietRouter.shouldAttachWakeSound(for: ask, isFirst: true, isInForeground: false, context: quiet) == false)
-    #expect(quietRouter.follow(ask, context: quiet) == .none)
+    #expect(quietRouter.follow(ask, context: quiet) == .silent)
     // Ending quiet later does not replay the suppressed wake.
-    #expect(quietRouter.follow(ask, context: .init(isOnMainThread: false)) == .none)
+    #expect(quietRouter.follow(ask, context: .init(isOnMainThread: false)) == .silent)
 
     // Active recording suppresses audio cues so microphone recording is never interrupted.
     var recordingRouter = HeyLifeCueRouter()
@@ -227,6 +227,6 @@ private func makeAsk(
     #expect(
         recordingRouter.shouldAttachWakeSound(for: ask, isFirst: true, isInForeground: false, context: recording)
             == false)
-    #expect(recordingRouter.follow(ask, context: recording) == .none)
-    #expect(recordingRouter.follow(ask, context: .init(isOnMainThread: false)) == .none)
+    #expect(recordingRouter.follow(ask, context: recording) == .silent)
+    #expect(recordingRouter.follow(ask, context: .init(isOnMainThread: false)) == .silent)
 }

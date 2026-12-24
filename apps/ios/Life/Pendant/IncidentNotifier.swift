@@ -649,7 +649,7 @@ enum HeyLifeCue {
 
     static func follow(_ ask: HeyLifeState?, isOnMainThread: Bool) {
         switch router.follow(ask, context: currentContext(isOnMainThread: isOnMainThread)) {
-        case .none:
+        case .silent:
             return
         case .haptic(.light):
             Haptics.play(.light)

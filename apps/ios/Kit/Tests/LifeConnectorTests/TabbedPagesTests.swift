@@ -203,9 +203,9 @@ enum FakePage: TabbedPage {
 @MainActor @Test func compactTabsShowUnlessTypingOrUnderAPageThatHidesThem() {
     let pages = Dropped().pages
     #expect(pages.tabsShown(isTabBarAtBottom: true, isKeyboardUp: false, isFieldFocused: false) == .compact)
-    #expect(pages.tabsShown(isTabBarAtBottom: true, isKeyboardUp: true, isFieldFocused: false) == TabsShown.none)
+    #expect(pages.tabsShown(isTabBarAtBottom: true, isKeyboardUp: true, isFieldFocused: false) == .hidden)
     // The field focused with no software keyboard (a hardware keyboard, dictation): hidden all the same.
-    #expect(pages.tabsShown(isTabBarAtBottom: true, isKeyboardUp: false, isFieldFocused: true) == TabsShown.none)
+    #expect(pages.tabsShown(isTabBarAtBottom: true, isKeyboardUp: false, isFieldFocused: true) == .hidden)
     #expect(pages.tabsShown(isTabBarAtBottom: false, isKeyboardUp: false, isFieldFocused: true) == .system)
     #expect(pages.tabsShown(isTabBarAtBottom: false, isKeyboardUp: true, isFieldFocused: false) == .system)
 
@@ -213,12 +213,12 @@ enum FakePage: TabbedPage {
     pages.open(.ask(UUID()))
     #expect(pages.tabsShown(isTabBarAtBottom: true, isKeyboardUp: false, isFieldFocused: false) == .compact)
     pages.open(.chat)
-    #expect(pages.tabsShown(isTabBarAtBottom: true, isKeyboardUp: false, isFieldFocused: false) == TabsShown.none)
+    #expect(pages.tabsShown(isTabBarAtBottom: true, isKeyboardUp: false, isFieldFocused: false) == .hidden)
     #expect(pages.tabsShown(isTabBarAtBottom: false, isKeyboardUp: false, isFieldFocused: false) == .system)
     pages.open(.file)
     #expect(pages.tabsShown(isTabBarAtBottom: true, isKeyboardUp: false, isFieldFocused: false) == .compact)
     pages.messagingPath = Array(pages.messagingPath.prefix(1))
-    #expect(pages.tabsShown(isTabBarAtBottom: true, isKeyboardUp: false, isFieldFocused: false) == TabsShown.none)
+    #expect(pages.tabsShown(isTabBarAtBottom: true, isKeyboardUp: false, isFieldFocused: false) == .hidden)
 
     // Back on Life, its ask page on top: shown, the chat page still open on Messaging.
     pages.selectedTab = .life
@@ -343,14 +343,14 @@ enum FakePage: TabbedPage {
     let pages = Dropped().pages
 
     // Already at Life root: reselecting Life does nothing.
-    #expect(pages.selectOrReselect(.life) == .none)
+    #expect(pages.selectOrReselect(.life) == .noChange)
     #expect(pages.selectedTab == .life)
 
     // Switching from Life to Messaging and back preserves state without triggering any reselect action.
-    #expect(pages.selectOrReselect(.messaging) == .none)
+    #expect(pages.selectOrReselect(.messaging) == .noChange)
     #expect(pages.selectedTab == .messaging)
-    #expect(pages.selectOrReselect(.messaging) == .none)
-    #expect(pages.selectOrReselect(.life) == .none)
+    #expect(pages.selectOrReselect(.messaging) == .noChange)
+    #expect(pages.selectOrReselect(.life) == .noChange)
     #expect(pages.selectedTab == .life)
 
     // With a pushed page on Life, reselecting Life pops to root; a subsequent tap at root does nothing.
@@ -358,26 +358,26 @@ enum FakePage: TabbedPage {
     #expect(pages.lifePath.count == 1)
     #expect(pages.selectOrReselect(.life) == .poppedOverlays)
     #expect(pages.lifePath.isEmpty)
-    #expect(pages.selectOrReselect(.life) == .none)
+    #expect(pages.selectOrReselect(.life) == .noChange)
 
     // Returning via system back navigation leaves root untouched; tapping Life at root still does nothing.
     pages.open(.ask(UUID()))
     pages.lifePath.removeLast()
     #expect(pages.lifePath.isEmpty)
-    #expect(pages.selectOrReselect(.life) == .none)
+    #expect(pages.selectOrReselect(.life) == .noChange)
 
     // Behind a modal (e.g. Settings sheet), reselecting Life does nothing; after closing, root tap still does nothing.
     pages.open(.settings)
-    #expect(pages.selectOrReselect(.life) == .none)
+    #expect(pages.selectOrReselect(.life) == .noChange)
     pages.closeModal(from: 0)
-    #expect(pages.selectOrReselect(.life) == .none)
+    #expect(pages.selectOrReselect(.life) == .noChange)
 
     // Messaging reselect pops pushed chat pages and does nothing at root.
     pages.open(.chat)
     #expect(pages.selectedTab == .messaging)
     #expect(pages.selectOrReselect(.messaging) == .poppedOverlays)
     #expect(pages.messagingPath.isEmpty)
-    #expect(pages.selectOrReselect(.messaging) == .none)
+    #expect(pages.selectOrReselect(.messaging) == .noChange)
 }
 
 /// Nested Settings source zoom (e.g. Settings -> Privacy -> Data sources) keeps distinct source IDs at each level
