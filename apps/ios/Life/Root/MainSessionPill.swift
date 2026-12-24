@@ -103,14 +103,16 @@ struct MainSessionPill: View {
         }
         // T3 publishes its final projection after the answer, sometimes after
         // the phone's last thread refresh. Reuse the conditional conversation read.
-        .task(id: isExpanded) {
-            guard isExpanded else { return }
-            while !Task.isCancelled {
-                if !life.isOutOfReach {
-                    _ = await life.refreshItemsChecked(sparingResults: true, onlyNews: true)
-                }
-                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+        .task(id: isExpanded) { await pollWhileExpanded() }
+    }
+
+    private func pollWhileExpanded() async {
+        guard isExpanded else { return }
+        while !Task.isCancelled {
+            if !life.isOutOfReach {
+                _ = await life.refreshItemsChecked(sparingResults: true, onlyNews: true)
             }
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
         }
     }
 
@@ -160,7 +162,6 @@ struct MainSessionPill: View {
                 Text("Compacting…")
                     .font(.lineStrong)
                     .foregroundStyle(Palette.fg)
-                    .lineLimit(1)
             }
         } else {
             HStack(spacing: Metrics.Spacing.xs) {
@@ -170,12 +171,10 @@ struct MainSessionPill: View {
                 Text(model.modelTitle)
                     .font(.lineStrong)
                     .foregroundStyle(Palette.fg)
-                    .lineLimit(1)
                 if let effort = model.effort {
                     Text(effort)
                         .font(.line)
                         .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
                         .layoutPriority(1)
                 }
             }
@@ -206,7 +205,7 @@ struct MainSessionPill: View {
                             .font(.lineStrong)
                             .monospacedDigit()
                             .foregroundStyle(Palette.fg)
-                            .lineLimit(1)
+                            .multilineTextAlignment(.trailing)
                     }
                     if let fraction = context.fraction {
                         ProgressBar(value: fraction)
@@ -223,7 +222,6 @@ struct MainSessionPill: View {
                 Text(model.cacheText)
                     .font(.lineStrong)
                     .foregroundStyle(Palette.fg)
-                    .lineLimit(1)
                     .multilineTextAlignment(.trailing)
             }
             .accessibilityElement(children: .combine)

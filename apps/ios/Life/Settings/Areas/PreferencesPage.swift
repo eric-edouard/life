@@ -67,14 +67,18 @@ struct PreferencesPage: View {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                     ReadWait(state: instructions[""])
                     if case .failed = instructions[""].shown() {
-                        GlassKey(title: "Try again") { Task { await life.refreshInstructions() } }
+                        GlassKey(title: "Try again") { retryRefresh() }
                     } else if case .unreachable = instructions[""].shown() {
-                        GlassKey(title: "Try again") { Task { await life.refreshInstructions() } }
+                        GlassKey(title: "Try again") { retryRefresh() }
                     }
                 }
             }
         }
         .task { await life.refreshInstructions() }
+    }
+
+    private func retryRefresh() {
+        Task { await life.refreshInstructions() }
     }
 
     private func confirmResetAll(_ targets: [InstructionsView.Preference]) {
