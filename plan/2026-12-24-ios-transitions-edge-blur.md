@@ -1,8 +1,9 @@
-# Default Native iOS Zoom Transitions, Scroll Edge Blur & Fixed Headers [IMPLEMENTING]
+# Default Native iOS Zoom Transitions, Scroll Edge Blur & Fixed Headers [DONE]
 
 Created: 2026-12-24
 Updated: 2026-12-24
-Branch: `t3/ios-zoom-origin-sweep`
+Branch: `t3/ios-zoom-origin-repair`
+Outcome: Landed across PR #5447 (edge blur defaults, opaque SheetFill removal, inline headers, fullScreenCover/ForwardSheet zoom, 3 `ast-grep` rules), PR #5454 (`ZoomOrigin` compile-time requirement across `OutsideThreadDoor` and Settings/Messaging/Root zoom sources), and this follow-up repair (removing the last `= .system` default on `door.fix` and wiring remaining direct buttons on `SettingsAlertCard`, `HeyLifePage`, `PairPage`, `AILimits`, and `SettingsSectionPage`).
 Work-Outcome: Every user-tapped iOS screen transition uses native `.navigationTransition(.zoom)` (enforced at compile time via `ZoomOrigin`), every vertical `ScrollView`/`List` screen has native `.scrollEdgeEffectStyle(.soft, for: .vertical)` (including sheets without an opaque top bar), and `ast-grep` guards block regressions to hard/disabled scroll edges, bare `NavigationLink`, `.large` collapsible titles, or `hidesBarsOnSwipe`.
 
 ## Objective

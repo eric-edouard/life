@@ -33,8 +33,11 @@ private struct AILimitRow: View {
 
     var body: some View {
         let value = writer.shown(of: setting)
+        let rowID = zoomID(zoomScope, setting.key)
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            Button(action: open) {
+            Button {
+                open(zoom: .from(rowID))
+            } label: {
                 HStack(spacing: Metrics.Spacing.m) {
                     Text(setting.label).font(.rowTitle).multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
@@ -47,9 +50,12 @@ private struct AILimitRow: View {
                 .contentShape(.rect)
             }
             .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+            .pageZoomSource(rowID)
             .accessibilityIdentifier(AID.settingsRow(setting.key))
             if let value, let range = setting.numbers {
-                DragBar(setting: setting, value: value, range: range, dragged: $dragged, open: open) {
+                DragBar(
+                    setting: setting, value: value, range: range, dragged: $dragged, open: { open(zoom: .from(rowID)) }
+                ) {
                     writer.set(.number($0), of: setting, life: life)
                 }
             }
@@ -57,7 +63,7 @@ private struct AILimitRow: View {
         }
     }
 
-    private func open() { door.open(.aiSheet(.limit(setting.key)), zoom: .system) }
+    private func open(zoom: ZoomOrigin) { door.open(.aiSheet(.limit(setting.key)), zoom: zoom) }
 }
 
 /// Writes a limit's number once he lets go: one write at a time, the last number he left always sent, even once the

@@ -98,7 +98,7 @@ extension SettingsAlert {
 
 extension OutsideThreadDoor {
     /// Straight to `alert`'s fix, which remembers that he opened it.
-    func fix(_ alert: SettingsAlert, in repairs: Binding<SettingsRepairs>, zoom: ZoomOrigin = .system) {
+    func fix(_ alert: SettingsAlert, in repairs: Binding<SettingsRepairs>, zoom: ZoomOrigin) {
         let didNotHold = repairs.wrappedValue.didNotHold(alert, now: .now)
         repairs.wrappedValue.open(alert, now: .now)
         open(alert.fix.landing, isRepair: true, didNotHold: didNotHold, zoom: zoom)
@@ -209,6 +209,7 @@ struct SettingsAlertCard: View {
     @State private var failure: String?
     /// The toasts were told this card says it.
     @State private var isSaying = false
+    @State private var zoomScope = UUID()
 
     var body: some View {
         let window = alert.windowWaiting(in: settings.value)
@@ -256,22 +257,24 @@ struct SettingsAlertCard: View {
                     .buttonStyle(.pill(.quiet, size: .row, isBusy: isLeaving))
                     .accessibilityIdentifier(AID.settingsAlertWayOut)
             }
+            let fixID = zoomID(zoomScope, alert.id)
             Button(isOpen ? "Continue" : alert.fix.button) {
                 if alert != .leftTyped {
-                    door.fix(alert, in: $repairs)
+                    door.fix(alert, in: $repairs, zoom: .from(fixID))
                 } else if case .ready = life.unlock.state(settings.value) {
                     Task {
                         _ = await life.unlockHostOutcome()
                         // Something only the computer can allow or take away: the sheet shows it. The Computer page,
                         // where the card is its own, opens it itself.
-                        if !isOwn, life.unlock.gate != nil { door.open(.computerUnlock, zoom: .system) }
+                        if !isOwn, life.unlock.gate != nil { door.open(.computerUnlock, zoom: .from(fixID)) }
                     }
                 } else {
                     // Trying again needs the key, or something only the computer can allow first.
-                    door.open(.computerUnlock, zoom: .system)
+                    door.open(.computerUnlock, zoom: .from(fixID))
                 }
             }
             .buttonStyle(.pill(.filled, size: .row))
+            .pageZoomSource(fixID)
             .accessibilityIdentifier(AID.settingsAlertFix)
         }
         .disabled(isLeaving)

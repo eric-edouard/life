@@ -9,6 +9,7 @@ struct SettingsSectionPage: View {
     let id: String
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
+    @State private var zoomScope = UUID()
 
     var body: some View {
         let view = settings.value
@@ -18,7 +19,9 @@ struct SettingsSectionPage: View {
                     MacStepRows(steps: view.macSteps(in: id), words: words)
                 }
                 ForEach(view.settings(in: id).filter { isVisibleSetting($0, view: view) }) { setting in
-                    LiveSettingRow(setting: setting) { door.openSettings(.value(setting.key), zoom: .system) }
+                    let rowID = zoomID(zoomScope, setting.key)
+                    LiveSettingRow(setting: setting) { door.openSettings(.value(setting.key), zoom: .from(rowID)) }
+                        .pageZoomSource(rowID)
                 }
             } else {
                 ReadWait(state: settings[""])
