@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { sliceWellFormedOf } from "../../core/clip-words";
 import { clock, DAY, daysBefore, iso } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { log } from "../../core/log";
@@ -17,7 +18,11 @@ import { deletionsNow } from "../corrections/corrections";
 import { sourceRefOf } from "../corrections/deletions";
 import type { Truth } from "../identity/read-truth";
 import { OWNER } from "../identity/read-truth";
-import { arrivalsDue, skippedForMeaningOf } from "../intake/arrival-gate";
+import {
+  arrivalsDue,
+  isGroupChat,
+  skippedForMeaningOf,
+} from "../intake/arrival-gate";
 import type { RecentVoice } from "../intake/arrival-intake";
 import { ownerNamesOf, readableVoiceOf } from "../intake/arrival-intake";
 import { standingInstructionsFor } from "../matters/instructions";
@@ -142,6 +147,34 @@ export function chatItemOf(
   };
 }
 
+// A previous tick may have screened the question and its addressee.
+// Only the new messages have actionable refs or enter the appointment read.
+function earlierInGroup(
+  lines: SourceLine[],
+  first: SourceLine,
+  source: string,
+  seen: SeenMap,
+  nameOf: (ref: string) => string
+) {
+  const earlier: string[] = [];
+  for (let i = lines.indexOf(first) - 1; i >= 0 && earlier.length < 6; i--) {
+    const line = lines[i];
+    if (
+      !line ||
+      Date.parse(line.at) >= Date.parse(first.at) ||
+      !(sourceRefOf(source, line.ref) in seen)
+    ) {
+      continue;
+    }
+    const text =
+      line.text.length > 320
+        ? `${sliceWellFormedOf(line.text, 320)}…`
+        : line.text;
+    earlier.push(messageLine(time(line.at), nameOf(line.speaker), text));
+  }
+  return earlier.toReversed();
+}
+
 function collectChatItems(
   evidence: Pick<Evidence, "built" | "fileEvents"> &
     Partial<Pick<Evidence, "fileLines">>,
@@ -180,12 +213,14 @@ function collectChatItems(
     const freshKeys = new Set(
       a.fresh.map((m) => eventKey({ id: m.id, source: a.unit.unit.source }))
     );
-    const lines = chatLines(a.unit, people.resolve).filter((l) =>
+    const allLines = chatLines(a.unit, people.resolve);
+    const lines = allLines.filter((l) =>
       freshKeys.has(eventKey({ id: l.ref, source: a.unit.unit.source }))
     );
     if (lines.length === 0) {
       continue;
     }
+    const firstItem = items.length;
     const formatted: string[] = [];
     const keys: string[] = [];
     const itemRefs: string[] = [];
@@ -195,6 +230,18 @@ function collectChatItems(
       keys.push(eventKey({ id: l.ref, source: a.unit.unit.source }));
       itemRefs.push(item.ref);
       if (!(item.ref in seen)) {
+        if (items.length === firstItem && isGroupChat(a.unit)) {
+          const earlier = earlierInGroup(
+            allLines,
+            l,
+            a.unit.unit.source,
+            seen,
+            people.nameOf
+          );
+          if (earlier.length) {
+            item.earlierInGroup = earlier;
+          }
+        }
         items.push(item);
       }
     }
@@ -366,16 +413,18 @@ export function chunksOf(
   let chunk: MatterBatchItem[] = [];
   let used = 0;
   for (const item of items) {
+    const size =
+      item.text.length + (item.earlierInGroup?.join("\n").length ?? 0);
     if (
       chunk.length > 0 &&
-      (chunk.length >= MAX_CHUNK_ITEMS || used + item.text.length > chars)
+      (chunk.length >= MAX_CHUNK_ITEMS || used + size > chars)
     ) {
       chunks.push(chunk);
       chunk = [];
       used = 0;
     }
     chunk.push(item);
-    used += item.text.length;
+    used += size;
   }
   if (chunk.length > 0) {
     chunks.push(chunk);
