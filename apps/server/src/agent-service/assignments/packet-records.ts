@@ -103,7 +103,8 @@ export function handStepsTo(
 async function readMatterRecord(
   { db }: AgentService,
   s: AssignmentRow,
-  turn: number
+  turn: number,
+  cards?: SubmittedRequestForOwner[]
 ) {
   const intention = intentionLineOf(intentionOf(db, s.id));
   if (intention) {
@@ -155,7 +156,7 @@ async function readMatterRecord(
           `(and ${fresh.length - shown.length} older, listed next time: \`read_matter\`)`,
         ]
       : []),
-    ...(m ? hisDraftChangesOf(db, m.id, s.id) : []),
+    ...(m ? hisDraftChangesOf(db, m.id, s.id, cards) : []),
     ...(workingDoc ? [workingDoc] : []),
   ].join("\n");
 }
@@ -167,12 +168,13 @@ async function readMatterRecord(
 export function hisDraftChangesOf(
   db: AgentService["db"],
   matter: string,
-  asg: string
+  asg: string,
+  all = agentQuestionsNow()
 ) {
   const changes = toldOnMatterOf(db, matter).filter(
     (t) => t.kind === "redraft"
   );
-  const editedCandidates = agentQuestionsNow().filter(
+  const editedCandidates = all.filter(
     (d) => isPending(d) && d.changed?.includes("edit:hand")
   );
   const owners = requestAssignmentsOf(db, editedCandidates);
@@ -233,16 +235,16 @@ export async function resumedRecordOf(
   }
 ): Promise<string | null> {
   const prevTurns = lastTurns(agentService.db, s.id).filter((t) => t.id < turn);
-  const cards = visibleCardsOf(agentQuestionsNow());
-  const marks = marksLinesOf(agentService.db, s, turn, cards);
-  const hidden = hiddenSourcesLinesOf();
+  const { cards, hidden, marks } = readPacketRecords(agentService.db, s, {
+    turn,
+  });
   const chat = await chatContextLinesOf(agentService.db, s, cards, power);
   if (isOwn) {
     const lines = [...hidden, ...chat, ...marks];
     return lines.length > 0 ? lines.join("\n") : null;
   }
   return [
-    await readMatterRecord(agentService, s, turn),
+    await readMatterRecord(agentService, s, turn, cards),
     ...(prevTurns.length > 0 ? [] : [firstTurnOf(s).trim()]),
     ...hidden,
     ...chat,

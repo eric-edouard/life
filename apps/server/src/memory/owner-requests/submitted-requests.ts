@@ -188,6 +188,16 @@ function settleCards(
   return { aheads, settled };
 }
 
+/** Settles an already-read snapshot (`readAll`) with full cross-card parity (`sendsAheadEndOf`, `ownReadOf`, `contestedOf`, `withSupersededOf`), leaving out his typed cards. */
+export function settleStoredRequests(
+  stored: readonly Omit<SubmittedRequestForOwner, "state">[],
+  now = clock()
+): SubmittedRequestForOwner[] {
+  return settleCards([...stored], readMergedInto(), now).settled.filter(
+    (d) => !isOwnerComposedMessage(d)
+  );
+}
+
 /** Hydrates and settles the closed cross-card neighborhood for `seedIds` from `index.sqlite`; `until`: its next clock boundary. */
 function settleSeedsOf(
   seedIds: readonly string[],

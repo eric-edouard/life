@@ -220,7 +220,7 @@ test("a wait on the person a reply matter names is the same subject; an assignme
 
 test("each state of a card is told apart, never a send that failed as an answer", () => {
   setSystemTime(new Date(at(30)));
-  const line = { id: "dec_a", schemaVersion: OWNER_REQUESTS_VERSION };
+  const line = { id: "dec_a", schemaVersion: OWNER_REQUESTS_VERSION } as const;
   const answer = pickedFixture("dec_a", "send", at(10));
   const failed = { ...line, at: at(11), kind: "send-failed" } as const;
   const outcomeOf = (o: Partial<SubmittedRequestForOwner>) =>
