@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import com.ericedouard.life.ReadCache
+import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.connector.ChatList
 import com.ericedouard.life.connector.ChatMessage
 import com.ericedouard.life.connector.ChatRow
@@ -46,6 +47,7 @@ class Chats(
     private val api: () -> LifeAPI?, private val pause: suspend (Long) -> Unit = { delay(it) }, private val isOutOfReach: () -> Boolean = { false },
     chatFilesDir: File? = null,
     cache: ReadCache? = null,
+    private val sendDoor: ChatSendDoor = NoSendDoor,
     private val keptByPerson: () -> Boolean,
 ) {
     /** Only these networks; null: all. Kept until he changes it, or the app closes. */
@@ -63,13 +65,39 @@ class Chats(
 
     /** The chats he opened, the last one last: those closed keep their newest page, `PAGES_KEPT` of them. */
     private val pages = LinkedHashMap<ChatTarget, ChatPageModel>()
+    private val chatSends = mutableMapOf<ChatTarget, ChatSends>()
 
     fun page(target: ChatTarget): ChatPageModel {
         val page = pages.remove(target) ?: ChatPageModel(api, target) { media.dropChat(chatTempKey(it)) }
         pages[target] = page
-        pages.values.filterNot { it.isOpen || it === page }.dropLast(PAGES_KEPT).forEach { pages -= it.target }
+        pages.values
+            .filterNot { it.isOpen || it === page || chatSends[it.target]?.hasUnfinishedWork == true }
+            .dropLast(PAGES_KEPT)
+            .forEach {
+                pages -= it.target
+                chatSends -= it.target
+            }
         return page
     }
+
+    /** Per-chat typed-send queue, pinned in memory while it has unfinished work. */
+    fun sends(target: ChatTarget): ChatSends = chatSends.getOrPut(target) {
+        ChatSends(
+            door = sendDoor,
+            newest = { chatRef -> ChatComposerRules.newestIn(chatRef, pages[target]?.messages.orEmpty(), pages[target]?.chat) },
+            isReachable = { chatRef ->
+                MessagingReach.canSend(
+                    isLifeOutOfReach = isOutOfReach(),
+                    sendsFromHere = list.newest?.sendsFromHere,
+                    networks = list.newest?.networks.orEmpty(),
+                    source = chatRef.source,
+                )
+            },
+            sameSecond = { ref -> ChatComposerRules.sameSecondOf(ref, pages[target]?.messages.orEmpty()) },
+        )
+    }
+
+    internal fun isHeldInMemory(target: ChatTarget): Boolean = target in pages
 
     /** The chats and messages a tap of his is on its way for: a second one meanwhile does nothing. */
     private val marking = mutableSetOf<Any>()
@@ -295,6 +323,8 @@ class Chats(
         media.forget()
         pages.values.forEach(ChatPageModel::close)
         pages.clear()
+        chatSends.values.forEach(ChatSends::stopHolding)
+        chatSends.clear()
         typing.clear()
         refused.clear()
         receiptsGone.clear()
@@ -310,6 +340,21 @@ class Chats(
         const val OUT_OF_REACH = "Chat changes are unavailable until your computer answers."
         private const val PAGES_KEPT = 8
     }
+}
+
+private object NoSendDoor : ChatSendDoor {
+    override suspend fun askAndSend(
+        card: OwnerComposedMessage,
+        isReachable: () -> Boolean,
+        sameSecond: () -> List<String>,
+        asked: (ref: String, cardVersion: String) -> Unit,
+    ): ChatAnswerEnd = ChatAnswerEnd.OutOfReach
+
+    override suspend fun answerCard(
+        ref: String,
+        cardVersion: String,
+        isReachable: () -> Boolean,
+    ): ChatAnswerEnd = ChatAnswerEnd.OutOfReach
 }
 
 /** Which rows a list has: one per person or per app's chat, of these networks (null: all). */
