@@ -103,9 +103,13 @@ public final class UnlockStore {
         device.deleteOldKeys()
         if self.link != link { (phase, trouble, gate) = (.idle, nil, nil) }
         self.link = link
-        memory =
-            link.flatMap { kept[$0] }.flatMap { try? JSONDecoder().decode(UnlockMemory.self, from: $0) }
-            ?? UnlockMemory()
+        memory = Self.memory(link.flatMap { kept[$0] })
+    }
+
+    /// Nothing stored, or a record this build can't read, starts afresh.
+    private static func memory(_ stored: Data?) -> UnlockMemory {
+        guard let stored else { return UnlockMemory() }
+        do { return try JSONDecoder().decode(UnlockMemory.self, from: stored) } catch { return UnlockMemory() }
     }
 
     /// The computer refused the password "Run once" sent: it is gone, and Unlock asks for it again.
@@ -124,7 +128,8 @@ public final class UnlockStore {
         // Only what Unlock itself forgets: a password "Run once" alone keeps stays.
         if had && !memory.hasPassword { passwords.forget(link) }
         var all = kept
-        all[link] = try? JSONEncoder().encode(memory)
+        // A record that can't be written leaves none, never an outdated one.
+        do { all[link] = try JSONEncoder().encode(memory) } catch { all[link] = nil }
         defaults.set(all, forKey: Self.memoryKey)
     }
 
@@ -182,8 +187,8 @@ public final class UnlockStore {
             sending: {
                 self.phase = .sending(isSlow: false)
                 slow = Task {
-                    try? await Task.sleep(for: Self.slow)
-                    if !Task.isCancelled, case .sending = self.phase { self.phase = .sending(isSlow: true) }
+                    do { try await Task.sleep(for: Self.slow) } catch { return }
+                    if case .sending = self.phase { self.phase = .sending(isSlow: true) }
                 }
             })
         // Another computer was paired meanwhile: nothing of this try applies.
@@ -205,8 +210,8 @@ public final class UnlockStore {
     private func settle(after pause: Duration) {
         let ending = phase
         settling = Task {
-            try? await Task.sleep(for: pause)
-            if !Task.isCancelled, phase == ending { phase = .idle }
+            do { try await Task.sleep(for: pause) } catch { return }
+            if phase == ending { phase = .idle }
         }
     }
 

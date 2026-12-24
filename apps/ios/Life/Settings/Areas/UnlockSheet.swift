@@ -195,7 +195,7 @@ struct UnlockSheet: View {
                     isAsked = failure == nil
                 }
             },
-            others: isOn ? [SetupChoice(words: "Turn off") { picked = .confirmOff }] : []
+            others: isOn ? [SetupChoice(words: "Turn off", act: askToTurnOff)] : []
         ) {
             LaptopPicture(screen: .desktop).frame(width: Metrics.Settings.finishLaptop)
         }
@@ -237,7 +237,11 @@ struct UnlockSheet: View {
 
     /// Offered whenever the switch is on, with a password kept here or not.
     @ViewBuilder private var turnOffChoice: some View {
-        if isOn { Button("Turn off") { picked = .confirmOff }.buttonStyle(.pill(.quiet)) }
+        if isOn { Button("Turn off", action: askToTurnOff).buttonStyle(.pill(.quiet)) }
+    }
+
+    private func askToTurnOff() {
+        (failure, picked) = (nil, .confirmOff)
     }
 
     private func turnOff() {

@@ -96,12 +96,18 @@ final class MacLockScreen: LockScreen {
 
     /// Read afresh each time; needs no root.
     func failedTries() -> Int? {
-        guard let node = try? ODNode(session: ODSession.default(), type: ODNodeType(kODNodeTypeLocalNodes)),
-            let me = try? node.record(withRecordType: kODRecordTypeUsers, name: NSUserName(), attributes: nil),
-            let data = (try? me.values(forAttribute: "dsAttrTypeNative:accountPolicyData"))?.first as? Data,
-            let policy = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
-        else { return nil }
-        return policy["failedLoginCount"] as? Int ?? 0
+        do {
+            let node = try ODNode(session: ODSession.default(), type: ODNodeType(kODNodeTypeLocalNodes))
+            let me = try node.record(withRecordType: kODRecordTypeUsers, name: NSUserName(), attributes: nil)
+            let values = try me.values(forAttribute: "dsAttrTypeNative:accountPolicyData")
+            guard let data = values.first as? Data,
+                let policy = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+            else { return nil }
+            return policy["failedLoginCount"] as? Int ?? 0
+        } catch {
+            // Unread: no try is called wrong on it.
+            return nil
+        }
     }
 
     func hasDisabledField() -> Bool {

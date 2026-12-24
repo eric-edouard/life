@@ -1,76 +1,94 @@
 import Foundation
 import Testing
+import os
 
 @testable import UnlockRules
 
 private let made = "made-up Épreuve"
 
 /// A lock screen as a try finds it, with the ways it can go wrong.
-private final class FakeLock: LockScreen, @unchecked Sendable {
-    var state = ConsoleScreen.locked
-    var trusted = true
-    var posting = true
-    var shown = true
-    var disabled = false
-    var refusesWrites = false
-    var refusesClears = false
-    var typesShort = false
-    /// The field is another one once the password is in it.
-    var changes = false
-    var opens = true
-    var countsFailure = false
-    /// How long the count of a filled field hangs, as a stalled Accessibility call would.
-    var stall: Double = 0
-    private(set) var content = ""
-    private(set) var writes: [String] = []
-    private(set) var returns = 0
-    private var failures = 0
-    private var fieldID = 1
+@dynamicMemberLookup
+private final class FakeLock: LockScreen, Sendable {
+    struct Held: Sendable {
+        var state = ConsoleScreen.locked
+        var trusted = true
+        var posting = true
+        var shown = true
+        var disabled = false
+        var refusesWrites = false
+        var refusesClears = false
+        var typesShort = false
+        /// The field is another one once the password is in it.
+        var changes = false
+        var opens = true
+        var countsFailure = false
+        /// How long the count of a filled field hangs, as a stalled Accessibility call would.
+        var stall: Double = 0
+        var content = ""
+        var writes: [String] = []
+        var returns = 0
+        var failures = 0
+        var fieldID = 1
+    }
 
-    func screen() -> ConsoleScreen { state }
-    func isTrusted() -> Bool { trusted }
-    func canPost() -> Bool { posting }
-    func field() -> Int? { shown && !disabled ? fieldID : nil }
+    private let held = OSAllocatedUnfairLock(initialState: Held())
+
+    subscript<Value: Sendable>(dynamicMember path: any WritableKeyPath<Held, Value> & Sendable) -> Value {
+        get { held.withLock { $0[keyPath: path] } }
+        set { held.withLock { $0[keyPath: path] = newValue } }
+    }
+
+    func screen() -> ConsoleScreen { self.state }
+    func isTrusted() -> Bool { self.trusted }
+    func canPost() -> Bool { self.posting }
+    func field() -> Int? { held.withLock { $0.shown && !$0.disabled ? $0.fieldID : nil } }
     func isSame(_ first: Int, _ second: Int) -> Bool { first == second }
     func count(_ field: Int) -> Int {
-        if stall > 0, !content.isEmpty {
+        let stall = held.withLock { $0.content.isEmpty ? 0 : $0.stall }
+        if stall > 0 {
             Thread.sleep(forTimeInterval: stall)
-            stall = 0
+            self.stall = 0
         }
-        return content.utf16.count
+        return self.content.utf16.count
     }
     func write(_ text: String, to field: Int) -> Bool {
-        writes.append(text)
-        if refusesWrites || (refusesClears && text.isEmpty && !content.isEmpty) { return false }
-        content = typesShort ? String(text.dropLast()) : text
-        if changes, !text.isEmpty { fieldID += 1 }
-        return true
+        held.withLock {
+            $0.writes.append(text)
+            if $0.refusesWrites || ($0.refusesClears && text.isEmpty && !$0.content.isEmpty) { return false }
+            $0.content = $0.typesShort ? String(text.dropLast()) : text
+            if $0.changes, !text.isEmpty { $0.fieldID += 1 }
+            return true
+        }
     }
     func pressReturn(_ field: Int) {
-        returns += 1
-        if opens { state = .open } else if countsFailure { failures += 1 }
+        held.withLock {
+            $0.returns += 1
+            if $0.opens { $0.state = .open } else if $0.countsFailure { $0.failures += 1 }
+        }
     }
     func declareActivity() { /* nothing to do in a fake */  }
     func pressShift() { /* nothing to do in a fake */  }
     func holdDisplayAwake() { /* nothing to do in a fake */  }
-    func failedTries() -> Int? { failures }
-    func hasDisabledField() -> Bool { disabled }
+    func failedTries() -> Int? { self.failures }
+    func hasDisabledField() -> Bool { self.disabled }
     func secureFields() -> Int { 1 }
     func pause(_ seconds: Double) { /* a fake never waits */  }
 }
 
-/// Its lock guards what it holds.
-private final class Said: @unchecked Sendable {
-    private let lock = NSLock()
-    private var all: [(report: UnlockReport, at: Date)] = []
-    func add(_ report: UnlockReport) { lock.withLock { all.append((report, Date())) } }
-    var reports: [UnlockReport] { lock.withLock { all.map(\.report) } }
-    var at: Date? { lock.withLock { all.first?.at } }
+private final class Said: Sendable {
+    private let all = OSAllocatedUnfairLock(initialState: [(report: UnlockReport, at: Date)]())
+    func add(_ report: UnlockReport) { all.withLock { $0.append((report, Date())) } }
+    var reports: [UnlockReport] { all.withLock { $0.map(\.report) } }
+    var at: Date? { all.withLock { $0.first?.at } }
 }
 
 /// Set by the test on the thread that runs the try.
-private final class Flag: @unchecked Sendable {
-    var isSet = false
+private final class Flag: Sendable {
+    private let held = OSAllocatedUnfairLock(initialState: false)
+    var isSet: Bool {
+        get { held.withLock { $0 } }
+        set { held.withLock { $0 = newValue } }
+    }
 }
 
 private func tryOn(
