@@ -269,7 +269,7 @@ private fun PayCodeBox(code: PayCode) {
             }
         }
         code.payee?.let { BasicText(it, style = small(brand.muted)) }
-        BasicText(code.source, style = small(brand.muted), textAlign = TextAlign.Center)
+        BasicText(code.source, style = small(brand.muted).copy(textAlign = TextAlign.Center))
         code.invoiceAmount?.let { invoice ->
             BasicText("Its invoice says $invoice", style = small(brand.flag).copy(fontWeight = FontWeight.SemiBold))
         }
@@ -481,7 +481,7 @@ internal fun ComputerHandoffStatusView(handoff: ComputerHandoff, desktopSurface:
             }
             BasicText(headline, style = body(if (isShown) brand.ok else brand.muted))
         }
-        BasicText(caption, style = small(brand.muted), textAlign = TextAlign.Center)
+        BasicText(caption, style = small(brand.muted).copy(textAlign = TextAlign.Center))
     }
 }
 
