@@ -1,203 +1,205 @@
 import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import {
   adminOutcomeOf,
-  grantAnswerOf,
+  checkOldUnlock,
   hasOurRuleOf,
   hasUnlockToRemove,
-  installScriptOf,
   isLockedOf,
-  publicKeyOf,
-  removeScriptOf,
+  NOT_PUT_BACK,
+  type OldUnlockHost,
+  readOldUnlockAlert,
+  OTHER_RULES_LEFT,
+  REMOVE_SCRIPT,
+  removeUnlock,
   UNLOCK_FILES,
-  shortCodeOf,
-  unlockSudoersOf,
+  UNLOCK_HELPER,
 } from "./unlock-mac";
 
-const KEY = `04${"ab".repeat(64)}`;
+const APPLE = "use-login-window-ui";
+const rightOf = (...rules: string[]) =>
+  `<array>${rules.map((r) => `<string>${r}</string>`).join("")}</array>`;
+const ours = rightOf(APPLE, "app.life.unlock");
+const [bundle] = UNLOCK_FILES;
 
-test("unlock-key: only an uncompressed P-256 key in hex is taken; its short code is stable", () => {
-  expect(publicKeyOf(KEY)).toBe(KEY);
-  for (const bad of [
-    "",
-    `03${"ab".repeat(64)}`,
-    `04${"ab".repeat(63)}`,
-    `04${"AB".repeat(64)}`,
-    `${KEY}'`,
-  ]) {
-    expect(publicKeyOf(bad)).toBeNull();
-  }
-  expect(shortCodeOf(KEY)).toMatch(/^\d{4}-\d{2}$/);
-  expect(shortCodeOf(KEY)).toBe(shortCodeOf(KEY));
-  expect(shortCodeOf(`04${"cd".repeat(64)}`)).not.toBe(shortCodeOf(KEY));
-});
-
-test("unlock-sudoers: three literal verbs, no wildcard, never an alias", () => {
-  expect(unlockSudoersOf("alex")).toBe(
-    [
-      "alex ALL=(root) NOPASSWD: /Library/PrivilegedHelperTools/app.life.unlock challenge",
-      "alex ALL=(root) NOPASSWD: /Library/PrivilegedHelperTools/app.life.unlock grant",
-      "alex ALL=(root) NOPASSWD: /Library/PrivilegedHelperTools/app.life.unlock repair",
-      "",
-    ].join("\n")
-  );
-  expect(unlockSudoersOf("alex")).not.toContain("*");
-  for (const bad of ["ALL", "a b", "al'ex", ""]) {
-    expect(() => unlockSudoersOf(bad)).toThrow("Not done");
-  }
-});
-
-const at = (script: string, part: string) => {
-  const i = script.indexOf(part);
-  expect(i).toBeGreaterThan(-1);
-  return i;
+/** A made-up Mac: its right, which of our files are there, and how the installed helper's repair ends. */
+const macOf = (o: {
+  gone?: string[];
+  isPushed?: boolean;
+  repairCode?: number;
+  repairs?: boolean;
+  right: string | null;
+}) => {
+  const state = { pushes: 0, repairs: 0, right: o.right };
+  const host: OldUnlockHost = {
+    exists: (path) => !(o.gone ?? []).includes(path),
+    push: () => {
+      state.pushes += 1;
+      return Promise.resolve(o.isPushed ?? true);
+    },
+    readAuthorization: () => Promise.resolve(state.right),
+    repair: () => {
+      state.repairs += 1;
+      if (o.repairs === true) {
+        state.right = rightOf(APPLE);
+      }
+      return Promise.resolve({ code: o.repairCode ?? 0 });
+    },
+  };
+  return { host, state };
 };
 
-test("unlock-install-order: files before the rule, the right last; nothing unchecked is quoted", () => {
-  const s = installScriptOf({
-    helpers: "/Applications/Life.app/Contents/Helpers",
-    keyHex: KEY,
-    uid: 501,
-    user: "alex",
-  });
-  expect(s.startsWith("set -e\n")).toBe(true);
-  // The bundle and helper are verified, copied root-owned, the key and uid written, sudoers checked, then the rule
-  // definition, and only then our place in the lock screen's right: a rule never points at a missing plug-in.
-  const order = [
-    'codesign --verify --strict "$H/LifeUnlock.bundle"',
-    "app.life.unlock\n",
-    "/usr/bin/ditto",
-    "trusted.pub.tmp",
-    "owner.uid",
-    "visudo -cf",
-    "authorizationdb write app.life.unlock",
-    "/Library/PrivilegedHelperTools/app.life.unlock install",
-  ].map((part) => at(s, part));
-  expect(order).toEqual([...order].sort((a, b) => a - b));
-  expect(() =>
-    installScriptOf({ helpers: "/x", keyHex: "04zz", uid: 501, user: "alex" })
-  ).toThrow("Not done");
-  expect(() =>
-    installScriptOf({
-      helpers: "/x'; rm -rf /",
-      keyHex: KEY,
-      uid: 501,
-      user: "alex",
-    })
-  ).toThrow("Not done");
-  expect(() =>
-    installScriptOf({ helpers: "/x", keyHex: KEY, uid: 0, user: "alex" })
-  ).toThrow("Not done");
-});
+const withState = async (run: (at: string) => Promise<void>) => {
+  const dir = mkdtempSync(join(tmpdir(), "old-unlock-"));
+  try {
+    await run(join(dir, "old-unlock.json"));
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+};
 
-test("unlock-remove-order: our place in the right goes first, the plug-in after", () => {
-  const s = removeScriptOf();
-  expect(at(s, '"$HELPER" remove')).toBeLessThan(
-    at(s, "rm -rf /Library/Security/SecurityAgentPlugins/LifeUnlock.bundle")
-  );
-  // A hard stop while the right still names us: never the plug-in deleted under our rule (helper gone, say).
-  expect(at(s, "still in the lock screen")).toBeLessThan(
-    at(s, "rm -rf /Library/Security/SecurityAgentPlugins/LifeUnlock.bundle")
-  );
-  expect(removeScriptOf("/Applications/Life.app/Contents/Helpers")).toContain(
-    "HELPER='/Applications/Life.app/Contents/Helpers/life-unlock'"
-  );
-  expect(at(s, '"$HELPER" remove')).toBeLessThan(
-    at(s, "authorizationdb remove")
-  );
-  expect(() => removeScriptOf("/x'y")).toThrow();
-});
-
-test("unlock-right-read-fails-closed: the right is read whole, never as the left side of a pipe", () => {
-  for (const s of [
-    removeScriptOf(),
-    installScriptOf({ helpers: "/x", keyHex: KEY, uid: 501, user: "alex" }),
+test("unlock-alert: our rule without its plug-in or helper, or with a repair that failed, is urgent and told once", async () => {
+  for (const broken of [
+    { gone: [bundle] },
+    { gone: [UNLOCK_HELPER] },
+    { repairCode: 1 },
   ]) {
-    // Under set -e a failed read in an assignment stops the script; in a pipe its status would be grep's ("no rule").
-    expect(s).not.toMatch(/authorizationdb read[^\n]*\|/);
-    expect(s).toContain(
-      'R="$(/usr/bin/security authorizationdb read system.login.screensaver'
-    );
-    expect(s.split("\n")[0]).toBe("set -e");
+    await withState(async (at) => {
+      const { host, state } = macOf({ right: ours, ...broken });
+      await checkOldUnlock(host, at);
+      await checkOldUnlock(host, at);
+      expect(readOldUnlockAlert(at).map((b) => b.title)).toEqual([
+        "Your computer could open without a password",
+      ]);
+      expect(state.pushes).toBe(1);
+    });
   }
 });
 
-test("unlock-reinstall-order: our rule leaves the right before the plug-in is swapped", () => {
-  const s = installScriptOf({
-    helpers: "/x",
-    keyHex: KEY,
-    uid: 501,
-    user: "alex",
+test("unlock-alert-helper-gone: nothing is run, he is told at once", async () => {
+  await withState(async (at) => {
+    const { host, state } = macOf({ gone: [UNLOCK_HELPER], right: ours });
+    await checkOldUnlock(host, at);
+    expect(state.repairs).toBe(0);
+    expect(state.pushes).toBe(1);
   });
-  const swap = at(
-    s,
-    "rm -rf /Library/Security/SecurityAgentPlugins/LifeUnlock.bundle"
-  );
-  expect(at(s, "app.life.unlock remove")).toBeLessThan(swap);
-  expect(at(s, ") exit 1 ;; esac")).toBeLessThan(swap);
-  expect(at(s, "app.life.unlock install")).toBeGreaterThan(swap);
 });
 
-test("unlock-short-code: the phone's and the Mac's code agree", () => {
-  // HostUnlockTests.shortCodeMatchesTheMacs pins the same vector on the phone.
-  expect(shortCodeOf(`04${"11".repeat(64)}`)).toBe("6686-34");
+test("unlock-alert-repaired: the installed helper takes our rule out, so nothing is said", async () => {
+  await withState(async (at) => {
+    const { host, state } = macOf({
+      gone: [bundle],
+      repairs: true,
+      right: ours,
+    });
+    await checkOldUnlock(host, at);
+    expect(state.repairs).toBe(1);
+    expect(state.pushes).toBe(0);
+    expect(readOldUnlockAlert(at)).toEqual([]);
+  });
+});
+
+test("unlock-alert-safe: a whole install or no rule says nothing", async () => {
+  for (const right of [ours, rightOf(APPLE)]) {
+    await withState(async (at) => {
+      const { host, state } = macOf({ right });
+      await checkOldUnlock(host, at);
+      expect(readOldUnlockAlert(at)).toEqual([]);
+      expect(state.pushes).toBe(0);
+    });
+  }
+});
+
+test("unlock-alert-unread: a right that can't be read changes nothing; a refused push is tried again", async () => {
+  await withState(async (at) => {
+    const broken = macOf({ gone: [bundle], isPushed: false, right: ours });
+    await checkOldUnlock(broken.host, at);
+    await checkOldUnlock(broken.host, at);
+    expect(broken.state.pushes).toBe(2);
+    await checkOldUnlock(macOf({ right: null }).host, at);
+    expect(readOldUnlockAlert(at)).toHaveLength(1);
+    await checkOldUnlock(macOf({ right: rightOf(APPLE) }).host, at);
+    expect(readOldUnlockAlert(at)).toEqual([]);
+  });
+});
+
+test("unlock-not-put-back: a right that couldn't be put back is the urgent alert until a removal ends well", async () => {
+  await withState(async (at) => {
+    const { host, state } = macOf({ right: rightOf(APPLE) });
+    const prompt = (code: number, stderr: string) => () =>
+      Promise.resolve(adminOutcomeOf({ code, stderr, stdout: "" }));
+    await removeUnlock(prompt(1, `the right ${NOT_PUT_BACK}`), host, at);
+    await checkOldUnlock(host, at);
+    expect(readOldUnlockAlert(at)).toHaveLength(1);
+    expect(state.pushes).toBe(1);
+    // Declined: nothing changed, so it stays.
+    await removeUnlock(prompt(1, "User canceled. (-128)"), host, at);
+    expect(readOldUnlockAlert(at)).toHaveLength(1);
+    await removeUnlock(prompt(0, ""), host, at);
+    expect(readOldUnlockAlert(at)).toEqual([]);
+  });
 });
 
 test("unlock-reads: the lock state and our rule from macOS' own words", () => {
   expect(isLockedOf('    "CGSSessionScreenIsLocked" = Yes\n')).toBe(true);
   expect(isLockedOf('    "CGSSessionOnConsoleKey" = Yes\n')).toBe(false);
   expect(isLockedOf(null)).toBe(false);
-  expect(
-    hasOurRuleOf(
-      "<array><string>use-login-window-ui</string><string>app.life.unlock</string></array>"
-    )
-  ).toBe(true);
-  expect(
-    hasOurRuleOf("<array><string>use-login-window-ui</string></array>")
-  ).toBe(false);
+  expect(hasOurRuleOf(ours)).toBe(true);
+  expect(hasOurRuleOf(rightOf(APPLE))).toBe(false);
   // Beside another app's plug-in, ours last.
   expect(
-    hasOurRuleOf(
-      "<array><string>com.example.other.AuthorizationPlugin.remote</string><string>use-login-window-ui</string><string>app.life.unlock</string></array>"
-    )
+    hasOurRuleOf(rightOf("com.example.other", APPLE, "app.life.unlock"))
   ).toBe(true);
-  expect(
-    hasOurRuleOf(
-      "<array><string>com.example.other.AuthorizationPlugin.remote</string><string>use-login-window-ui</string></array>"
-    )
-  ).toBe(false);
 });
 
-test("unlock-grant-already-unlocked: a grant refused because the screen isn't locked reads as unlocked, so a lost card answer can be retried", () => {
-  expect(grantAnswerOf({ unlocked: true })).toEqual({ unlocked: true });
-  expect(grantAnswerOf({ unlocked: false })).toEqual({ unlocked: false });
-  expect(grantAnswerOf({ refused: "the screen is not locked" })).toEqual({
-    isAlready: true,
-    unlocked: true,
-  });
-  expect(() => grantAnswerOf({ refused: "not a signature" })).toThrow(
-    "not unlocked: not a signature."
-  );
-});
-
-test("unlock-admin-outcome: a declined prompt reads apart from a refused change", () => {
-  expect(adminOutcomeOf({ code: 0, stderr: "" })).toEqual({
-    done: true,
+test("unlock-admin-outcome: a declined prompt, a refused change, a right left changed and others' rules read apart", () => {
+  const of = (code: number, stderr: string, stdout = "") =>
+    adminOutcomeOf({ code, stderr, stdout });
+  const none = {
+    done: false,
     isDeclined: false,
+    isNotPutBack: false,
+    isOtherRulesLeft: false,
+  };
+  expect(of(0, "")).toEqual({ ...none, done: true });
+  expect(of(0, "", `${OTHER_RULES_LEFT}\n`)).toEqual({
+    ...none,
+    done: true,
+    isOtherRulesLeft: true,
   });
-  expect(
-    adminOutcomeOf({
-      code: 1,
-      stderr: "0:180: execution error: User canceled. (-128)\n",
-    })
-  ).toEqual({ done: false, isDeclined: true });
-  expect(
-    adminOutcomeOf({
-      code: 1,
-      stderr:
-        "0:180: execution error: The command exited with a non-zero status. (1)\n",
-    })
-  ).toEqual({ done: false, isDeclined: false });
+  expect(of(1, "User canceled. (-128)\n")).toEqual({
+    ...none,
+    isDeclined: true,
+  });
+  expect(of(1, `it ${NOT_PUT_BACK}`)).toEqual({ ...none, isNotPutBack: true });
+});
+
+test("unlock-not-put-back-during-check: a removal that fails while the watcher reads is not written over", async () => {
+  await withState(async (at) => {
+    const { host } = macOf({ right: rightOf(APPLE) });
+    const failed = () =>
+      Promise.resolve(
+        adminOutcomeOf({ code: 1, stderr: NOT_PUT_BACK, stdout: "" })
+      );
+    let isRemoved = false;
+    await checkOldUnlock(
+      {
+        ...host,
+        readAuthorization: async (name) => {
+          if (!isRemoved) {
+            isRemoved = true;
+            await removeUnlock(failed, host, at);
+          }
+          return host.readAuthorization(name);
+        },
+      },
+      at
+    );
+    expect(readOldUnlockAlert(at)).toHaveLength(1);
+  });
 });
 
 test("unlock-to-remove: our rule, or any one file left without it; nothing of ours is nothing to remove", () => {
@@ -207,12 +209,9 @@ test("unlock-to-remove: our rule, or any one file left without it; nothing of ou
   expect(hasUnlockToRemove(false, [gone, import.meta.path])).toBe(true);
 });
 
-test("unlock-remove-all: the removal deletes every file that counts as something to remove", () => {
-  const deleted = removeScriptOf()
-    .split("\n")
-    .filter((line) => line.startsWith("/bin/rm "))
-    .flatMap((line) => line.split(" "));
-  for (const file of UNLOCK_FILES) {
-    expect(deleted).toContain(file);
-  }
+test("unlock-remove-shell: the script is valid for /bin/sh", async () => {
+  const p = Bun.spawn(["/bin/sh", "-n"], {
+    stdin: new Blob([REMOVE_SCRIPT]),
+  });
+  expect(await p.exited).toBe(0);
 });

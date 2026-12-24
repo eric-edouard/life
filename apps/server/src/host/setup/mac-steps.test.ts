@@ -114,12 +114,12 @@ test("mac-step-unlock-paused: never offered to set up or called broken; whatever
   const now = Date.parse("2026-12-23T10:00:00Z");
   try {
     for (const unlockFromPhone of [true, false]) {
-      const statusWith = async (hasRule: boolean, hasFiles: boolean) => {
-        read.mockResolvedValue({
-          hasRule,
-          isInstalled: hasRule && hasFiles,
-          isLocked: false,
-        });
+      const statusWith = async (
+        hasRule: boolean,
+        hasFiles: boolean,
+        isUnsafe = false
+      ) => {
+        read.mockResolvedValue({ hasRule, isLocked: false, isUnsafe });
         toRemove.mockImplementation((rule) => rule || hasFiles);
         const statuses = await readMacStepStatuses(step, now, {
           ...readSettings(),
@@ -134,6 +134,8 @@ test("mac-step-unlock-paused: never offered to set up or called broken; whatever
       expect(await statusWith(true, false)).toBe(removal);
       // The install's last line refused, or a repair: its files without our rule.
       expect(await statusWith(false, true)).toBe(removal);
+      // The alert still stands with nothing of ours found: its Remove stays.
+      expect(await statusWith(false, false, true)).toBe(removal);
     }
   } finally {
     toRemove.mockRestore();
@@ -147,8 +149,8 @@ test.skipIf(!hostPlatform.unlocksFromPhone)(
   async () => {
     const read = spyOn(unlockMac, "readUnlock").mockResolvedValue({
       hasRule: false,
-      isInstalled: false,
       isLocked: false,
+      isUnsafe: false,
     });
     const toRemove = spyOn(unlockMac, "hasUnlockToRemove");
     const opened: string[] = [];

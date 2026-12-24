@@ -1,171 +1,116 @@
-// Unlock from iPhone (plan/2026-12-21-your-host-and-your-data.md, Part 4; his yes of 21 Dec 2026, "remote unlock, yes"):
-// Face ID on his phone signs this Mac's fresh challenge with a Secure Enclave key, and Life's lock-screen plug-in checks
-// it. Security rests on that key and the root-owned trust file alone: an agent runs as him and can forge Life's state or
-// calls, so nothing here is the boundary. One admin prompt installs a root helper, the plug-in and a sudoers rule for
-// exactly three verbs (`challenge`, `grant`, `repair`); a second removes them. macOS only.
+// The old Unlock from iPhone (Life 0.15 to 0.18: a lock-screen plug-in, its root helper, a sudoers rule and a place in the
+// lock screen's right) and everything that still takes it off a Mac: finding it, his one admin prompt that removes it,
+// and the watcher's check. Unlock itself is paused (plan/2026-12-23-unlock-options.md, sections 6 and 7). macOS only.
 
-import { existsSync, readFileSync } from "node:fs";
-import { userInfo } from "node:os";
-import { dirname, join } from "node:path";
-
-import { z } from "zod";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
 import { readJson, writeJson } from "../../core/files";
-import { sha256Hex } from "../../core/hash";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { permissionsHelperPath } from "../../core/platform";
 import { exec } from "../../core/proc";
-import { notDone } from "../../core/refused";
+import { pushIdOf } from "../../core/push-id";
+import { OLD_UNLOCK_REF } from "../../memory/asks/what-waits";
+import type { BrokenSetup } from "../../memory/owner-requests/fix-owner-requests";
+import { notifyPhone } from "../../phone-push/voice-server-push";
 
-/**
- * Why nothing here installs, challenges or grants now (23 Dec 2026): on a real Mac the unlock never finished, and may
- * leave his keychain locked. Only `repairUnlockIfNeeded` and `removeUnlock` still act. What replaces it, or its
- * deletion, takes this away: there is no switch for it.
- */
+/** Why nothing unlocks his Mac now: what replaces the old Unlock takes this away, there is no switch for it. */
 export const UNLOCK_PAUSED = "Unlock is paused. Life is making it safer.";
-const refusePaused = (): void => {
-  throw notDone(UNLOCK_PAUSED);
-};
 
 export const UNLOCK_HELPER = "/Library/PrivilegedHelperTools/app.life.unlock";
 const UNLOCK_DIR = "/var/db/LifeUnlock";
-const TRUSTED_KEY = `${UNLOCK_DIR}/trusted.pub`;
 const BUNDLE = "/Library/Security/SecurityAgentPlugins/LifeUnlock.bundle";
 const RULE_FILE = "/etc/sudoers.d/life-unlock";
-/** Everything an install puts on this Mac's disk, and `removeScriptOf` deletes. */
+/** Everything an old install put on this Mac's disk, and `REMOVE_SCRIPT` deletes. */
 export const UNLOCK_FILES = [
-  UNLOCK_HELPER,
-  RULE_FILE,
   BUNDLE,
   UNLOCK_DIR,
+  RULE_FILE,
+  UNLOCK_HELPER,
 ] as const;
 const RULE = "app.life.unlock";
 const RIGHT = "system.login.screensaver";
-/** The helper's verbs his user may run through sudo, listed literally. */
-const SUDO_VERBS = ["challenge", "grant", "repair"] as const;
 
-/** A P-256 public key as the phone sends it: 65 bytes, uncompressed (`04`), in hex (pure); else null. */
-export const publicKeyOf = (hex: string) =>
-  /^04[0-9a-f]{128}$/.test(hex) ? hex : null;
+/** What the script says when a right it wrote wrong would not go back: the lock screen is then in an unknown state. */
+export const NOT_PUT_BACK = "could not be put back as it was";
 
-/** A key's short code, the same on his phone and in macOS' password prompt (pure): "4821-77". */
-export const shortCodeOf = (keyHex: string) => {
-  const n =
-    Number.parseInt(sha256Hex(Buffer.from(keyHex, "hex")).slice(0, 8), 16) %
-    1_000_000;
-  const digits = String(n).padStart(6, "0");
-  return `${digits.slice(0, 4)}-${digits.slice(4)}`;
-};
-
-/** The sudoers rule: the helper's three verbs, each literal, no wildcard, for one user (pure). */
-export const unlockSudoersOf = (user: string) => {
-  if (!/^[a-z_][A-Za-z0-9_.-]*$/.test(user)) {
-    throw notDone(`"${user}" is not a user name sudoers can take.`);
-  }
-  const lines = SUDO_VERBS.map(
-    (verb) => `${user} ALL=(root) NOPASSWD: ${UNLOCK_HELPER} ${verb}`
-  ).join("\n");
-  return `${lines}\n`;
-};
-
-const ruleDefinition = `<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>class</key><string>evaluate-mechanisms</string><key>comment</key><string>Life: unlock from his iPhone</string><key>mechanisms</key><array><string>LifeUnlock:allow,privileged</string></array><key>shared</key><true/><key>tries</key><integer>1</integer></dict></plist>`;
+/** What the script says when rules Life didn't write stay in the lock screen's right, and his password alone isn't sure to open it. */
+export const OTHER_RULES_LEFT =
+  "Another app’s or your organization’s lock screen rules were left as they were.";
 
 /**
- * The root script his admin prompt runs to turn it on (pure): the helper, then the plug-in, then its key and his uid,
- * then sudoers, then the rule definition, and only last our place in the lock screen's right (after Apple's password
- * rule). Every value is checked before it is quoted; `set -e` stops at the first failure.
+ * The root script his one admin prompt runs (`/bin/sh`), needing nothing of Life's app or the installed helper. It never
+ * loosens or changes a rule Life didn't write: ours leaves the lock screen's right; with no rule left, Apple's password
+ * rule alone is written; one rule left stays as it is, without `k-of-n`; two or more stay exactly as found, order and
+ * `k-of-n` too; Apple's rule is never added beside another. A changed right is read back whole before any file goes,
+ * because our rule without its plug-in lets an empty password in. One that reads back wrong is put back, that is read
+ * back too, and nothing is deleted.
  */
-export const installScriptOf = (o: {
-  helpers: string;
-  keyHex: string;
-  uid: number;
-  user: string;
-}) => {
-  const key = publicKeyOf(o.keyHex);
-  if (
-    key === null ||
-    !Number.isInteger(o.uid) ||
-    o.uid <= 0 ||
-    /['\n]/.test(o.helpers)
-  ) {
-    throw notDone("unlock's install got a value it can't take.");
-  }
-  const sudoers = unlockSudoersOf(o.user);
-  return [
-    "set -e",
-    `H='${o.helpers}'`,
-    '/usr/bin/codesign --verify --strict "$H/LifeUnlock.bundle"',
-    '/usr/bin/codesign --verify --strict "$H/life-unlock"',
-    "/bin/mkdir -p /Library/PrivilegedHelperTools /Library/Security/SecurityAgentPlugins",
-    `/usr/bin/install -d -m 0755 -o root -g wheel ${UNLOCK_DIR}`,
-    `/usr/bin/install -m 0755 -o root -g wheel "$H/life-unlock" ${UNLOCK_HELPER}`,
-    // A re-install (a new phone key) swaps the plug-in: our rule leaves the right first, and the swap stops while it
-    // is still there; the last line puts it back.
-    READ_RIGHT,
-    ifOurRule(`${UNLOCK_HELPER} remove`),
-    READ_RIGHT,
-    ifOurRule("exit 1"),
-    `/bin/rm -rf ${BUNDLE}`,
-    `/usr/bin/ditto "$H/LifeUnlock.bundle" ${BUNDLE}`,
-    `/usr/sbin/chown -R root:wheel ${BUNDLE}`,
-    `/bin/rm -f ${UNLOCK_DIR}/challenge ${UNLOCK_DIR}/grant`,
-    `/usr/bin/printf '%s' '${key}' | /usr/bin/xxd -r -p > ${TRUSTED_KEY}.tmp`,
-    `/bin/test "$(/usr/bin/wc -c < ${TRUSTED_KEY}.tmp | /usr/bin/tr -d ' ')" = 65`,
-    `/bin/chmod 0644 ${TRUSTED_KEY}.tmp`,
-    `/bin/mv ${TRUSTED_KEY}.tmp ${TRUSTED_KEY}`,
-    `/usr/bin/printf '%s\\n' '${o.uid}' > ${UNLOCK_DIR}/owner.uid`,
-    `/bin/chmod 0644 ${UNLOCK_DIR}/owner.uid`,
-    'tmp="$(/usr/bin/mktemp /tmp/life-unlock-sudoers.XXXXXX)"',
-    `/usr/bin/printf '%s' '${sudoers}' > "$tmp"`,
-    '/usr/sbin/visudo -cf "$tmp"',
-    `/usr/bin/install -m 0440 -o root -g wheel "$tmp" ${RULE_FILE}`,
-    '/bin/rm -f "$tmp"',
-    `/usr/bin/printf '%s' '${ruleDefinition}' | /usr/bin/security authorizationdb write ${RULE}`,
-    `${UNLOCK_HELPER} install`,
-  ].join("\n");
-};
+export const REMOVE_SCRIPT = String.raw`set -eu
+RIGHT=system.login.screensaver
+RULE=app.life.unlock
+APPLE=use-login-window-ui
+DIR="$(/usr/bin/mktemp -d /private/tmp/life-unlock.XXXXXX)"
+trap '/bin/rm -rf "$DIR"' EXIT
+NOW="$DIR/right.plist"
+BEFORE="$DIR/before.plist"
+buddy() { /usr/libexec/PlistBuddy -c "$1" "$NOW"; }
+readRight() { /usr/bin/security authorizationdb read "$RIGHT" > "$NOW" 2>/dev/null; }
+writeRight() { /usr/bin/security authorizationdb write "$RIGHT" < "$1"; }
+# The whole right in one canonical form, but for the two dates macOS keeps itself.
+whole() {
+  /bin/cp "$1" "$DIR/whole"
+  /usr/libexec/PlistBuddy -c "Delete :created" "$DIR/whole" 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c "Delete :modified" "$DIR/whole" 2>/dev/null || true
+  /usr/bin/plutil -convert xml1 -o - "$DIR/whole"
+}
 
-/**
- * Shell: reads the lock screen's right into `$R`, fatal under `set -e` when it can't be read (an unknown state never
- * reads as "no rule"); then `ifOurRule(cmd)` runs `cmd` while `$R` names us.
- */
-const READ_RIGHT = `R="$(/usr/bin/security authorizationdb read ${RIGHT} 2>/dev/null)"`;
-const ifOurRule = (cmd: string) =>
-  `case "$R" in *'<string>${RULE}</string>'*) ${cmd} ;; esac`;
-
-/**
- * The root script his admin prompt runs to turn it off (pure): our place in the right first (the installed helper, or
- * the app's own when the installed one is gone), then a hard stop while the right still names us, and only then the
- * plug-in: a deleted plug-in with our rule in place would let an empty password in.
- */
-export const removeScriptOf = (helpers?: string) => {
-  if (helpers !== undefined && /['\n]/.test(helpers)) {
-    throw notDone("unlock's remove got a value it can't take.");
-  }
-  const fallback = helpers === undefined ? "" : `'${helpers}/life-unlock'`;
-  return [
-    "set -e",
-    `HELPER=${UNLOCK_HELPER}`,
-    ...(fallback === ""
-      ? []
-      : [
-          `if [ ! -x "$HELPER" ] && /usr/bin/codesign --verify --strict ${fallback}; then HELPER=${fallback}; fi`,
-        ]),
-    READ_RIGHT,
-    ifOurRule('"$HELPER" remove'),
-    READ_RIGHT,
-    ifOurRule('echo "our rule is still in the lock screen" >&2; exit 1'),
-    `/usr/bin/security authorizationdb remove ${RULE} || true`,
-    `/bin/rm -rf ${BUNDLE}`,
-    `/bin/rm -f ${RULE_FILE} ${UNLOCK_HELPER}`,
-    `/bin/rm -rf ${UNLOCK_DIR}`,
-  ].join("\n");
-};
+readRight
+/bin/cp "$NOW" "$BEFORE"
+# Read into a variable first: a class that can't be read stops the script.
+CLASS="$(buddy "Print :class")"
+others=no
+if [ "$CLASS" = rule ]; then
+  buddy "Print :rule" >/dev/null 2>&1 || buddy "Add :rule array"
+  left=0
+  apple=no
+  while rule="$(buddy "Print :rule:$left" 2>/dev/null)"; do
+    if [ "$rule" = "$RULE" ]; then buddy "Delete :rule:$left"; continue; fi
+    if [ "$rule" = "$APPLE" ]; then apple=yes; else others=yes; fi
+    left=$((left + 1))
+  done
+  # With no rule left the lock screen would not ask for the password.
+  if [ "$left" -eq 0 ]; then
+    buddy "Add :rule:0 string $APPLE"
+    apple=yes
+  fi
+  if [ "$left" -le 1 ]; then buddy "Delete :k-of-n" 2>/dev/null || true; fi
+  # Quiet only where Apple's password rule alone is known to be enough.
+  if [ $apple = yes ] && [ "$(buddy "Print :k-of-n" 2>/dev/null)" = 1 ]; then others=no; fi
+  whole "$NOW" > "$DIR/wanted"
+  whole "$BEFORE" > "$DIR/had"
+  if ! /usr/bin/cmp -s "$DIR/had" "$DIR/wanted"; then
+    writeRight "$NOW" || true
+    if ! { readRight && whole "$NOW" | /usr/bin/cmp -s - "$DIR/wanted"; }; then
+      writeRight "$BEFORE" || true
+      if readRight && whole "$NOW" | /usr/bin/cmp -s - "$DIR/had"; then
+        echo "the lock screen's right did not read back as written: put back as it was, nothing deleted" >&2
+      else
+        echo "the lock screen's right ${NOT_PUT_BACK}: nothing deleted" >&2
+      fi
+      exit 1
+    fi
+  fi
+fi
+/usr/bin/security authorizationdb remove "$RULE" 2>/dev/null || true
+/bin/rm -rf /Library/Security/SecurityAgentPlugins/LifeUnlock.bundle /var/db/LifeUnlock
+/bin/rm -f /etc/sudoers.d/life-unlock /Library/PrivilegedHelperTools/app.life.unlock
+if [ $others = yes ]; then echo "${OTHER_RULES_LEFT}"; fi
+`;
 
 const run = (cmd: string[], stdin?: string, timeout = 20_000) =>
   exec(cmd, { timeout, ...(stdin === undefined ? {} : { stdin }) });
 
-/** His admin prompt waits for him to compare the code on his phone and type his password. */
+/** His admin prompt waits for him to type his password. */
 const ADMIN_PROMPT_MS = 300_000;
 
 /** An AppleScript string literal (pure). */
@@ -173,12 +118,18 @@ const appleScriptStringOf = (text: string) =>
   `"${text.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 
 /**
- * What his admin prompt's run means (pure): done, or not, and whether he declined it (osascript's "User canceled.
- * (-128)") rather than the root script failing (the helper refusing to change the lock screen's right).
+ * What his admin prompt's run means (pure): done, or not; whether he declined it (osascript's "User canceled.
+ * (-128)"), whether the lock screen's right was left changed, and whether other rules stayed in it.
  */
-export const adminOutcomeOf = (r: { code: number; stderr: string }) => ({
+export const adminOutcomeOf = (r: {
+  code: number;
+  stderr: string;
+  stdout: string;
+}) => ({
   done: r.code === 0,
+  isOtherRulesLeft: r.code === 0 && r.stdout.includes(OTHER_RULES_LEFT),
   isDeclined: r.code !== 0 && r.stderr.includes("(-128)"),
+  isNotPutBack: r.code !== 0 && r.stderr.includes(NOT_PUT_BACK),
 });
 
 const asAdmin = (script: string, prompt: string) =>
@@ -191,18 +142,6 @@ const asAdmin = (script: string, prompt: string) =>
     undefined,
     ADMIN_PROMPT_MS
   ).then(adminOutcomeOf);
-
-/** The phone's key waiting for his admin prompt: anyone running as him could write it, so his short code checks it. */
-const PENDING_FILE = () => join(LIFE_STATE_DIR, "unlock-pending-key.json");
-export const keepPendingKey = (keyHex: string) => {
-  const key = publicKeyOf(keyHex);
-  if (key === null) {
-    throw notDone("not a phone key.");
-  }
-  writeJson(PENDING_FILE(), { key });
-  return { code: shortCodeOf(key) };
-};
-const readPendingKey = () => readJson<{ key: string }>(PENDING_FILE())?.key;
 
 /** Whether the screen is locked now (`CGSSessionScreenIsLocked`, readable without root). */
 export const isLockedOf = (ioreg: string | null) =>
@@ -218,32 +157,11 @@ export const readIsLocked = async () => {
   return r.code === 0 ? isLockedOf(r.stdout) : null;
 };
 
-/** What Your Mac's unlock row reads: installed, the trusted key's fingerprint, locked now, and the sudoers rule. */
-export async function readUnlock() {
-  const [right, ioreg] = await Promise.all([
-    run(["/usr/bin/security", "authorizationdb", "read", RIGHT]).then((r) =>
-      r.code === 0 ? r.stdout : null
-    ),
-    run(["/usr/sbin/ioreg", "-n", "Root", "-d1"]).then((r) =>
-      r.code === 0 ? r.stdout : null
-    ),
-  ]);
-  const trusted = existsSync(TRUSTED_KEY)
-    ? readFileSync(TRUSTED_KEY).toString("hex")
-    : null;
-  const pending = readPendingKey();
-  return {
-    hasRule: hasOurRuleOf(right),
-    isInstalled:
-      hasOurRuleOf(right) &&
-      existsSync(BUNDLE) &&
-      existsSync(UNLOCK_HELPER) &&
-      existsSync(RULE_FILE),
-    isLocked: isLockedOf(ioreg),
-    ...(pending === undefined ? {} : { pendingCode: shortCodeOf(pending) }),
-    ...(trusted === null ? {} : { trustedCode: shortCodeOf(trusted) }),
-  };
-}
+/** An authorization right or rule as `security` prints it; null when it can't be read. */
+const readAuthorization = (name: string) =>
+  run(["/usr/bin/security", "authorizationdb", "read", name]).then((r) =>
+    r.code === 0 ? r.stdout : null
+  );
 
 /**
  * Whether anything of ours is on this Mac to take off: our rule, or a file an install, a repair or a removal that
@@ -254,124 +172,124 @@ export const hasUnlockToRemove = (
   files: readonly string[] = UNLOCK_FILES
 ) => hasRule || files.some((file) => existsSync(file));
 
-/** Where Life.app keeps the helper and plug-in it installs (beside its permissions helper); none outside the app. */
-const appHelpers = () => {
-  const helper = permissionsHelperPath();
-  return helper === undefined ? undefined : dirname(helper);
-};
-
-/** His Mac step: one admin prompt shows the pending key's short code, then trusts it; says whether he declined it. */
-export function installUnlock() {
-  refusePaused();
-  const key = readPendingKey();
-  const helpers = appHelpers();
-  if (key === undefined) {
-    throw notDone("turn on Unlock from iPhone on your phone first.");
-  }
-  if (helpers === undefined) {
-    throw notDone("only Life.app can install unlock.");
-  }
-  const me = userInfo();
-  return asAdmin(
-    installScriptOf({ helpers, keyHex: key, uid: me.uid, user: me.username }),
-    `Life will let your iPhone unlock this Mac. Your iPhone shows ${shortCodeOf(key)}: check it matches.`
-  );
+/** What the check keeps: written by the watcher and by his removal, read by the fix asks and Settings. */
+interface Kept {
+  /** A removal left the lock screen's right changed: only a removal that ends well clears it. */
+  isNotPutBack: boolean;
+  /** His phone took the notification; cleared with the danger. */
+  isTold: boolean;
+  isUnsafe: boolean;
 }
 
-/** His Mac step to turn it off: one admin prompt removes everything installUnlock put in. */
-export const removeUnlock = () =>
-  asAdmin(
-    removeScriptOf(appHelpers()),
+const STATE = () => join(LIFE_STATE_DIR, "watch", "old-unlock.json");
+const readKept = (at: string): Kept =>
+  readJson<Kept>(at) ?? {
+    isNotPutBack: false,
+    isTold: false,
+    isUnsafe: false,
+  };
+
+/** The urgent alert as broken setup, first in what needs him; nothing while the lock screen is safe. */
+export const readOldUnlockAlert = (at = STATE()): BrokenSetup[] =>
+  readKept(at).isUnsafe
+    ? [
+        {
+          line: "A part of the old Unlock is still on it.",
+          ref: OLD_UNLOCK_REF,
+          title: "Your computer could open without a password",
+        },
+      ]
+    : [];
+
+/** What the check reads and does: injectable for tests. */
+export interface OldUnlockHost {
+  exists: (path: string) => boolean;
+  push: () => Promise<boolean>;
+  readAuthorization: (name: string) => Promise<string | null>;
+  repair: () => Promise<{ code: number }>;
+}
+
+const local: OldUnlockHost = {
+  exists: existsSync,
+  push: () =>
+    notifyPhone({
+      kind: "requestForOwner.new",
+      level: "active",
+      pushId: pushIdOf(OLD_UNLOCK_REF),
+    }),
+  readAuthorization,
+  // The helper already installed there, through its own sudoers line; it acts only on a dangerous state.
+  repair: () => run(["sudo", "-n", UNLOCK_HELPER, "repair"]),
+};
+
+/**
+ * The watcher's check, every minute whatever the setting says. Our rule in the lock screen's right is first handed to
+ * the installed helper, which takes it out when the plug-in is gone or broken. Our rule still there without its plug-in
+ * or helper, or with a helper whose repair failed, is urgent: he is told at once, and again only after it was safe. A
+ * right that can't be read changes nothing. (macOS takes a rule out of the right itself when its definition goes.)
+ */
+export async function checkOldUnlock(
+  host = local,
+  at = STATE(),
+  change: Partial<Pick<Kept, "isNotPutBack">> = {}
+) {
+  let right = await host.readAuthorization(RIGHT);
+  let isRepairFailed = false;
+  if (right !== null && hasOurRuleOf(right) && host.exists(UNLOCK_HELPER)) {
+    isRepairFailed = (await host.repair()).code !== 0;
+    right = await host.readAuthorization(RIGHT);
+  }
+  const isRuleAlone =
+    right === null
+      ? undefined
+      : hasOurRuleOf(right) &&
+        (isRepairFailed || !host.exists(BUNDLE) || !host.exists(UNLOCK_HELPER));
+  // Read just before the write: a removal may have ended while the reads above ran.
+  const before = { ...readKept(at), ...change };
+  const isUnsafe =
+    before.isNotPutBack || (isRuleAlone ?? before.isUnsafe) === true;
+  const kept: Kept = {
+    isNotPutBack: before.isNotPutBack,
+    isTold: isUnsafe && before.isTold,
+    isUnsafe,
+  };
+  // Written first: the phone reads the words by the push's id.
+  writeJson(at, kept);
+  // No phone takes it (none paired yet): not sent, so the next minute tries again.
+  if (isUnsafe && !kept.isTold && (await host.push())) {
+    writeJson(at, { ...kept, isTold: true });
+  }
+}
+
+/** What Settings reads of this Mac: our rule, locked now, and whether the lock screen may open without a password. */
+export async function readUnlock() {
+  const [right, isLocked] = await Promise.all([
+    readAuthorization(RIGHT),
+    readIsLocked(),
+  ]);
+  return {
+    hasRule: hasOurRuleOf(right),
+    isLocked: isLocked === true,
+    isUnsafe: readKept(STATE()).isUnsafe,
+  };
+}
+
+/** His Mac step: one admin prompt takes the old Unlock off, then the check reads what is left. */
+export async function removeUnlock(
+  prompt = asAdmin,
+  host = local,
+  at = STATE()
+) {
+  const outcome = await prompt(
+    REMOVE_SCRIPT,
     "Life will stop your iPhone from unlocking this Mac."
   );
-
-/** What the helper prints: a challenge, an unlock outcome or why it refused. */
-const HelperAnswer = z
-  .object({
-    host: z.string().optional(),
-    nonce: z.string().optional(),
-    refused: z.string().optional(),
-    unlocked: z.boolean().optional(),
-  })
-  .passthrough();
-
-const jsonOf = (text: string): unknown => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-};
-
-const helperJson = async (
-  verb: (typeof SUDO_VERBS)[number],
-  stdin?: string
-) => {
-  const r = await run(["sudo", "-n", UNLOCK_HELPER, verb], stdin);
-  const parsed = HelperAnswer.safeParse(jsonOf(r.stdout));
-  return parsed.success
-    ? parsed.data
-    : { refused: r.code === 0 ? "no answer" : "sudo refused" };
-};
-
-/** A fresh challenge for his phone to sign: the nonce and this Mac's host id, hex. */
-export async function unlockChallenge() {
-  refusePaused();
-  const out = await helperJson("challenge");
-  if (typeof out.nonce !== "string" || typeof out.host !== "string") {
-    throw notDone(
-      `no challenge: ${out.refused ?? "the helper didn't answer"}.`
-    );
-  }
-  return { host: out.host, nonce: out.nonce };
-}
-
-/** The helper's refusal of a grant while the screen is not locked (`apps/mac/Sources/LifeUnlock/main.swift`). */
-const NOT_LOCKED = "the screen is not locked";
-
-/**
- * What the helper's grant answer means (pure): unlocked or not; refused because the screen is not locked reads as
- * already unlocked (his retry after an unlock whose card answer was lost), so it never fails forever.
- */
-export const grantAnswerOf = (out: {
-  refused?: string;
-  unlocked?: boolean;
-}) => {
-  if (out.refused === NOT_LOCKED) {
-    return { isAlready: true, unlocked: true };
-  }
-  if (typeof out.unlocked !== "boolean") {
-    throw notDone(
-      `not unlocked: ${out.refused ?? "the helper didn't answer"}.`
-    );
-  }
-  return { unlocked: out.unlocked };
-};
-
-/** His phone's signature handed to the lock screen; answers whether the Mac is unlocked now. */
-export async function unlockWithGrant(signatureHex: string) {
-  refusePaused();
-  if (!/^30[0-9a-f]{14,254}$/.test(signatureHex)) {
-    throw notDone("not a signature.");
-  }
-  return grantAnswerOf(await helperJson("grant", `${signatureHex}\n`));
-}
-
-/**
- * The watcher's check, every tick whatever the setting says: our rule in the right while the plug-in is missing would
- * let an empty password in, so the helper takes it out (it acts only on that state, so this call is safe to repeat).
- */
-export async function repairUnlockIfNeeded() {
-  if (!existsSync(UNLOCK_HELPER)) {
-    return;
-  }
-  const right = await run([
-    "/usr/bin/security",
-    "authorizationdb",
-    "read",
-    RIGHT,
-  ]);
-  if (right.code === 0 && hasOurRuleOf(right.stdout)) {
-    await helperJson("repair");
-  }
+  // A declined or failed prompt that changed nothing keeps what was known.
+  const change = outcome.done
+    ? { isNotPutBack: false }
+    : outcome.isNotPutBack
+      ? { isNotPutBack: true }
+      : {};
+  await checkOldUnlock(host, at, change);
+  return outcome;
 }

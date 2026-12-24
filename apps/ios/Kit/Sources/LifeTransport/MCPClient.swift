@@ -326,14 +326,6 @@ public struct MCPClient: Sendable {
         return try JSONDecoder.json().decode(VaultOnePassword.Status.self, from: data)
     }
 
-    /// Unlock from iPhone (`POST /unlock/<step>`, `unlock-routes.ts`): his phone's app only.
-    func unlock<Answer: Decodable>(_ step: String, body: some Encodable, as _: Answer.Type) async throws -> Answer {
-        let data = try await files(
-            method: "POST", path: "unlock/\(step)", body: try JSONEncoder().encode(body), type: "application/json",
-            timeout: 30)
-        return try JSONDecoder.json().decode(Answer.self, from: data)
-    }
-
     /// Backup from the phone (`GET /backup`, `backup-routes.ts`): his phone's app only.
     func readHostBackup() async throws -> HostBackup {
         try JSONDecoder.json().decode(
@@ -458,11 +450,11 @@ public struct MCPClient: Sendable {
             case 401:
                 guard attempt == 0 else { throw MCPError.notPaired }
                 bearer = try await session.refreshed(rejecting: bearer, of: pairing)
-            // His sign-in, vault and unlock refusals are Life's own words (`sign-in-routes.ts`, `vault-routes.ts`,
-            // `unlock-routes.ts`, `backup-routes.ts`, `computer-sign-in-routes.ts`): never secrets.
+            // His sign-in and vault refusals are Life's own words (`sign-in-routes.ts`, `vault-routes.ts`,
+            // `backup-routes.ts`, `computer-sign-in-routes.ts`): never secrets.
             case let status
             where
-                (path.hasPrefix("sign-in") || path.hasPrefix("vault/") || path.hasPrefix("unlock/")
+                (path.hasPrefix("sign-in") || path.hasPrefix("vault/")
                 || path.hasPrefix("backup") || path.hasPrefix("computer-sign-in"))
                 && [400, 403, 409, 413].contains(status):
                 throw MCPError.failed(words(data))

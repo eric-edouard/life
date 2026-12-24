@@ -320,10 +320,6 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func setLiveActivityToken(_: String, askId _: UUID?) {
         // Test double: live activity registration is verified separately.
     }
-    func readUnlockChallenge() -> HostUnlock.Challenge {
-        HostUnlock.Challenge(host: String(repeating: "ab", count: 16), nonce: String(repeating: "cd", count: 32))
-    }
-    func unlockHost(_: HostUnlock.Grant) -> HostUnlock.Done { HostUnlock.Done(unlocked: true) }
     /// A view of his computer: what `ComputerScreenViewTests` says of it.
     let computer = FakeComputer()
     func viewComputerScreen(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws {

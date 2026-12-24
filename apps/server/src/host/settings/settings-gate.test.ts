@@ -200,9 +200,8 @@ test("settings-read-no-live-status: every setting has its words, value and defau
       hostPower: { battery: 80, isHeld: true, isOnBattery: false, state: "on" },
       hostUnlock: {
         hasRule: true,
-        isInstalled: true,
         isLocked: false,
-        trustedCode: "4821-77",
+        isUnsafe: false,
       },
     })
   );
@@ -1096,9 +1095,8 @@ test("readSettingsView caches hostPower probes briefly, keeps unlock fresh, and 
   });
   const unlockProbe = spyOn(unlockMac, "readUnlock").mockResolvedValue({
     hasRule: false,
-    isInstalled: false,
     isLocked: false,
-    trustedCode: undefined,
+    isUnsafe: false,
   });
   const noSteps = () => Promise.resolve(new Map<string, MacStepStatus>());
   try {

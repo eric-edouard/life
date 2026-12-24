@@ -266,9 +266,8 @@
   },
   "hostUnlock": {
     "hasRule": true,
-    "isInstalled": true,
     "isLocked": false,
-    "trustedCode": "4821-77"
+    "isUnsafe": false
   },
   "sections": [
     {
