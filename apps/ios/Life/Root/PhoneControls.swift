@@ -10,6 +10,7 @@ struct PhoneControls: ViewModifier {
     let scope: String
     /// Life's thread and pushed pages, which have no bar for them off the rail.
     var isRailOnly = false
+    var centerY: Binding<CGFloat?>? = nil
 
     @Environment(\.systemRailEdge) private var rail
     @Environment(\.pageZoom) private var zoom
@@ -27,9 +28,16 @@ struct PhoneControls: ViewModifier {
                         .prefersVerticalRail()
                     if rail != nil { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
                 }
-                ToolbarItem(placement: rail == nil ? .topBarLeading : .topBarTrailing) { SettingsButton(scope: scope) }
-                    .matchedTransitionSource(id: SettingsButton.zoomID(scope), in: zoom)
-                    .prefersVerticalRail()
+                ToolbarItem(placement: rail == nil ? .topBarLeading : .topBarTrailing) {
+                    SettingsButton(scope: scope)
+                        .onGeometryChange(for: CGFloat.self) {
+                            $0.frame(in: .global).midY
+                        } action: { y in
+                            if rail == nil, y > 0 { centerY?.wrappedValue = y }
+                        }
+                }
+                .matchedTransitionSource(id: SettingsButton.zoomID(scope), in: zoom)
+                .prefersVerticalRail()
             }
         }
     }
