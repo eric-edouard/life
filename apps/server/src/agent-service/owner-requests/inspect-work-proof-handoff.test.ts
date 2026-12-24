@@ -992,12 +992,13 @@ test("proof-bound drafts stay off chat inline surface, revise atomically on chan
   const { assignment, workerId } = setupOpenWorker("proof draft worker");
   const proofV1Path = writeAsset("proof-v1.png", makePng("draft-proof-v1"));
   const proofV2Path = writeAsset("proof-v2.png", makePng("draft-proof-v2"));
-  const resolveFakeChat = async (asked: { to: string; text?: string }) => ({
-    channel: "whatsapp",
-    chat: "chat-proof-1",
-    text: asked.text ?? "Looks good to print.",
-    to: asked.to,
-  });
+  const resolveFakeChat = (asked: { to: string; text?: string }) =>
+    Promise.resolve({
+      channel: "whatsapp",
+      chat: "chat-proof-1",
+      text: asked.text ?? "Looks good to print.",
+      to: asked.to,
+    });
   const held = {
     assignment: assignment.id,
     resolveReviewFiles: (
@@ -1104,14 +1105,14 @@ test("proof-bound drafts stay off chat inline surface, revise atomically on chan
 
   // Even if proof bytes vanish after recording an answer, sendOnAnswer fails closed without delivering.
   const v2FileId = must(v2.attachedFiles?.[0], "v2 proof file").id;
-  const directAnswer = {
+  const directAnswer: z.infer<typeof Answered> = {
     at: clock().toISOString(),
     cardVersion: v2Version,
     id: v2.id,
-    kind: "answered" as const,
+    kind: "answered",
     options: ["send"],
     schemaVersion: OWNER_REQUESTS_VERSION,
-    via: "connector" as const,
+    via: "connector",
   };
   appendJsonl(OWNER_REQUESTS, Answered, [directAnswer]);
   rmSync(askFilePathOf(v2FileId), { force: true });
@@ -1123,9 +1124,9 @@ test("proof-bound drafts stay off chat inline surface, revise atomically on chan
       draft: must(v2Stored.draft, "v2 draft"),
     },
     {
-      deliver: async () => {
+      deliver: () => {
         delivered = true;
-        return ["should-never-send"];
+        return Promise.resolve(["should-never-send"]);
       },
     }
   );
@@ -1228,19 +1229,19 @@ test("revising a proof-bound draft without d.revision preserves original sinceOf
   const proofV2Path = writeAsset("cursor-v2.png", makePng("cursor-v2"));
   const t0 = clock();
   const t1 = new Date(t0.getTime() + 5 * MIN);
-  const resolveFakeChat = async (
+  const resolveFakeChat = (
     asked: { to: string; text?: string },
-    at: Date,
-    _sources: unknown,
+    at: Date = clock(),
+    _sources?: unknown,
     onSeen?: (since: ReturnType<typeof cursorAt>) => void
   ) => {
     onSeen?.({ ...cursorAt(at), sameSecond: [`msg-at-${at.getTime()}`] });
-    return {
+    return Promise.resolve({
       channel: "whatsapp",
       chat: "chat-proof-cursor",
       text: asked.text ?? "Approved.",
       to: asked.to,
-    };
+    });
   };
   const held = {
     assignment: assignment.id,

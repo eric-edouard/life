@@ -187,9 +187,9 @@ test("POST /network/sign-in requires local key, rejects Origin/rebound Host, san
     error: "Not done: invalid sign-in request.",
   });
 
-  const rejected = (error: Error): Response | Promise<Response> =>
+  const rejected = (failure: Error): Response | Promise<Response> =>
     createStatusReads(keyRefusal(), LOCAL_PORT, () =>
-      Promise.reject(error)
+      Promise.reject(failure)
     ).request(`http://127.0.0.1:${LOCAL_PORT}/network/sign-in`, {
       body: JSON.stringify({ network: "line" }),
       headers: {
@@ -826,7 +826,7 @@ test("owner-situation includes nonempty recent sleep and updates text even when 
 
   try {
     setSettings({
-      sources: [...new Set([...prevSources, "apple-health"])],
+      sources: [...new Set([...prevSources, "apple-health" as const])],
       voice: { url: "https://voice.example" },
     });
     process.env.VOICE_TOKEN = "made-up-device-token";
