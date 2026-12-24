@@ -98,7 +98,7 @@ struct AIUsagePage: View {
                 zooming: { door.openSettings(.ai(.memory), zoom: .from($0)) }
             )
             SettingsRowButton(
-                title: view.setting(SettingsMap.agentAI)?.label ?? "Agent AI", detail: view.agentAIWords,
+                title: "Which AI runs Life", detail: view.agentAIWords,
                 id: AID.settingsRow(SettingsMap.agentAI),
                 zooming: { door.openSettings(.ai(.agents), zoom: .from($0)) }
             )

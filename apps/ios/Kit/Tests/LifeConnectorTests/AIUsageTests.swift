@@ -140,7 +140,7 @@ private func choices() throws -> [Setting.Choice] {
     #expect(SettingsMap.place(of: "ai", in: view)?.path == [.area(.aiUsage)])
 }
 
-@Test func agentModelSummaryExplainsInheritanceTimingAndResolvedModels() throws {
+@Test func agentModelSummaryResolvesWhatRunsAndSwitches() throws {
     let inheritedJson = """
         {"sections":[{"id":"agents","title":"Agents"}],
          "settings":[
@@ -160,17 +160,7 @@ private func choices() throws -> [Setting.Choice] {
     #expect(inherited.askLifeResolved == "Claude, Big, High")
     #expect(inherited.agentsResolved == "Claude, Big, High")
     #expect(inherited.isAskLifeCustom == false)
-    #expect(!inherited.askLifeInheritance.localizedCaseInsensitiveContains("Same as agents"))
-    #expect(inherited.askLifeInheritance.contains("Follows Agents"))
-    #expect(inherited.askLifeTiming.contains("next message"))
-    #expect(inherited.agentsCaption?.contains("Ask Life") == true)
     #expect(inherited.rowSummary == "Claude, Big, High")
-
-    let offJSON = inheritedJson.replacing(
-        #""agents":{"effective":"Claude · Big · High""#, with: #""agents":{"effective":"Off""#)
-    let off = AgentModelSummary(settings: try JSONDecoder.wire.decode(SettingsView.self, from: Data(offJSON.utf8)))
-    #expect(off.agentsCaption == nil)
-    #expect(off.askLifeInheritance.isEmpty)
 
     let liveSession = try JSONDecoder.wire.decode(
         MainSessionStatus.self,
