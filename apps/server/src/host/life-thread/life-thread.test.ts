@@ -320,15 +320,17 @@ it("an entry carries its handed work (kind, estimate, whether it runs, its matte
   // With T3's catalog read, each row names its provider, for its mark on his phone.
   spies.push(
     spyOn(agentChoices, "readAgentChoices").mockReturnValue({
+      at: new Date().toISOString(),
       instances: [
         {
           driver: "claudeAgent",
           instanceId: "claude",
+          isAvailable: true,
           label: "Claude",
           models: [],
         },
       ],
-    } as unknown as ReturnType<typeof agentChoices.readAgentChoices>)
+    })
   );
   expect(await readLifeConversation()).toMatchObject({
     items: [
