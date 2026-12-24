@@ -582,9 +582,10 @@ async function spokenPageWithWait(
   }
   const initialTotal = read.total;
   const pollMs = within.pollMs ?? TRANSCRIPT_POLL_MS;
-  while (realTime() < deadline && within.signal?.aborted !== true) {
+  const isAborted = () => within.signal?.aborted === true;
+  while (realTime() < deadline && !isAborted()) {
     await abortableWait(Math.min(pollMs, deadline - realTime()), within.signal);
-    if (within.signal?.aborted === true || realTime() >= deadline) {
+    if (isAborted() || realTime() >= deadline) {
       break;
     }
     if (isSourceHidden("voice")) {
