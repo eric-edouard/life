@@ -24,7 +24,7 @@ struct AdminForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             if !isKept {
-                SignInField(prompt: "Mac password", text: $password, content: .password, isSecret: true)
+                SignInField(prompt: "Computer password", text: $password, content: .password, isSecret: true)
                     .focused($isTyping)
                     .submitLabel(.go)
                     .onSubmit(run)
@@ -63,7 +63,7 @@ struct AdminForm: View {
         if isKept { return "Used once on \(command.computer). It stays on this phone behind Face ID." }
         return life.macPassword.canKeep
             ? "Used once on \(command.computer), then kept on this phone behind Face ID."
-            : "Used once on \(command.computer). This phone has no Face ID, so it isn't kept."
+            : "Used once on \(command.computer). This phone has no Face ID, so it isn’t kept."
     }
 
     private var canRun: Bool { !isBusy && (isKept || !password.isEmpty) && !life.isOutOfReach && paired != nil }

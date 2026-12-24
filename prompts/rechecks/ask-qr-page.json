@@ -1,9 +1,9 @@
 {
-  "codeSha256": "fbb72dd512d84ae4e3bd6b587020f243df24a9c216beb0f40797982a61c390f4",
+  "codeSha256": "bbc38ccd3a3a4ae0a5858127872bfea656e7d7f2774252e837daa00c52805db9",
   "engine": "claude",
   "file": "ask-qr-page.v3.md",
   "mode": "live",
-  "model": "sonnet",
+  "model": "haiku",
   "outcomes": [
     {
       "id": "ask-qr-page-owner-contract",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-qr-page.calls.json",
-  "outputsSha256": "605dc44ab636753c96025c531abc29382c66ea1a0d5d193ef05b7b9037fab87f",
+  "outputsSha256": "5afcfccc7b9cdb5e5c9ab338f6d49ba6361e3177b239ffeb49a9e4ecff3004dc",
   "promptSha256": "1b06f7a8c2fac3680ad95eee8d84d1818909767f732815723406b8cc6ebb3986",
   "realCalls": 2
 }

@@ -354,7 +354,7 @@ const OwnerRequestEventPayload = z.object({
     })
     .optional()
     .describe(
-      "Its admin command, run on his approval: `done` (exit 0), `failed` (`lastLine`, `output`), `nothing` (it never started, `error` why) or `unknown`: no result yet, it may still be running or Life stopped. Nothing wakes you when it ends after that: set your own check (a wait) and read the card again before doing anything else. Check the real result by your own reads and say that, never just that he approved it"
+      "Its admin command, run on his approval: `done` (exit 0), `failed` (`lastLine`, `output`), `nothing` (it never started, `error` why) or `unknown`: no result yet, it may still be running or Life stopped"
     ),
   send: SentShown.optional().describe(
     "Its draft, sent on his answer: the event, or why not"

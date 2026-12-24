@@ -83,6 +83,11 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Briefs",
     when: "Answer and evidence guidance in the main session’s `answerFirst` fill (`readMainBrief`, `agent-service/assignments/agent-packet.ts`).",
   },
+  "ask-admin-page": {
+    frame: "brief",
+    subgroup: "Cards",
+    when: 'An agent opens the `admin` need\'s page with `fetch("ask/admin")` (`needPageOf`, `memory/asks/needs.ts`).',
+  },
   "ask-access-page": {
     frame: "brief",
     subgroup: "Cards",

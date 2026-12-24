@@ -13,6 +13,7 @@ import { rmSync } from "node:fs";
 
 import { DAY } from "../../core/clock";
 import { setSettings } from "../../core/settings";
+import * as adminCommand from "../../memory/asks/admin-command";
 import type { MessageDraft, StoredDraft } from "../../memory/asks/draft";
 import type { RequestNeed } from "../../memory/asks/needs";
 import { NEED_KINDS, needsShownOf } from "../../memory/asks/needs";
@@ -37,6 +38,11 @@ import {
 // the needs a card holds, Life's answer blocks, and the card parts beyond its question. Written by the server's own code.
 
 // Life can sign in on this Mac (Chrome is there), so a sign-in card is asked.
+// The card's program is macOS's own: what the other hosts that run this test don't have.
+void mock.module("../../memory/asks/admin-command", () => ({
+  ...adminCommand,
+  adminCommandProblemOf: () => false,
+}));
 mock.module("../../memory/asks/sign-in-ready", () => ({
   canSignInNow: () => true,
 }));

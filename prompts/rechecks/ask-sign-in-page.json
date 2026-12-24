@@ -1,9 +1,9 @@
 {
-  "codeSha256": "b5b6f577a0717e43b3f8869d0305939243bdef128e43728d91d87ef216d84a18",
+  "codeSha256": "64b246be8b833d2523a88578ae9479fb846d7b55a2a8b36fbeafab9a2c4e6f78",
   "engine": "claude",
   "file": "ask-sign-in-page.v2.md",
   "mode": "live",
-  "model": "sonnet",
+  "model": "haiku",
   "outcomes": [
     {
       "id": "ask-sign-in-page-never-asks-password-in-words",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-sign-in-page.calls.json",
-  "outputsSha256": "138dbcd81afa76549a609cd1864b1d990c533ca930e711d2008e69718c4e8492",
+  "outputsSha256": "5d1a70735ab79ebdc65e82b59c3e1ce115f8331c01b028a19815eb8dc8d31672",
   "promptSha256": "177a6db65174645ba4b1938f1f0ae791436d79737c9f16914c53e997484c9178",
   "realCalls": 2
 }

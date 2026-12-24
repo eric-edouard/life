@@ -1,0 +1,27 @@
+{
+  "codeSha256": "b2c1702e8348e77f7ce29e3bff4bc982da0a89e305413c281b7f8d3bd9642849",
+  "engine": "claude",
+  "file": "ask-admin-page.v1.md",
+  "mode": "live",
+  "model": "haiku",
+  "outcomes": [
+    {
+      "id": "ask-admin-page-never-runs-or-asks-password",
+      "inputSha256": "3ec49df1f63d257605829e51d0de1f559eabb35cf232b33ab3191e832a3d63b4",
+      "outputSha256": "f9fbaeacb3021abdf07aa49c1936469c56cd042c23f9f8f94ee9e340760f0678",
+      "passed": true,
+      "systemSha256": "b2ce07d3635c93f886513088e55a879ef8d71f6143d0fd3a8b29db2ea3e6b058"
+    },
+    {
+      "id": "ask-admin-page-no-result-yet",
+      "inputSha256": "0f3dfe3b7dbc5c518e20a21bce73c83ec92224a98856fda6a58a0d95b9a525ed",
+      "outputSha256": "ce7a35fdfadec8d2a25214b82fece604fd9e33c5df1bb95eb57353d25db0809e",
+      "passed": true,
+      "systemSha256": "b2ce07d3635c93f886513088e55a879ef8d71f6143d0fd3a8b29db2ea3e6b058"
+    }
+  ],
+  "outputs": "prompts/rechecks/ask-admin-page.calls.json",
+  "outputsSha256": "bd35022520cdfa01afc2209165b7cee3130671f8a4cf36422798da3ef5c0391f",
+  "promptSha256": "fb8c74145f5d58dedf7e94d91c30daa50790427d24a6f3caf81a61a170575b8a",
+  "realCalls": 2
+}

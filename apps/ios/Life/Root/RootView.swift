@@ -506,9 +506,11 @@ struct RootView: View {
         return VStack(spacing: Metrics.Spacing.zero) {
             if !isTypingSecret { agentWorkPill(under: page) }
             // A file, artifact, Pendant, or Settings screen fills its page: nothing to ask there.
-            switch page {
-            case .file?, .artifact?, .pendant?, .settings?, .settingsPage?: EmptyView()
-            default: if !isTypingSecret { askField }
+            if !isTypingSecret {
+                switch page {
+                case .file?, .artifact?, .pendant?, .settings?, .settingsPage?: EmptyView()
+                default: askField
+                }
             }
             CompactTabsSlot()
         }
