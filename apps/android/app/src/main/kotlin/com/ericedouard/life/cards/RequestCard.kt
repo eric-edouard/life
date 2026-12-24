@@ -89,6 +89,7 @@ fun RequestCard(
     signIns: SiteSignIns, refresh: () -> Unit, onSkip: (() -> Unit)? = null,
     onDone: (() -> Unit)? = null, contextContent: (@Composable (String) -> Unit)? = null,
     onSubmitted: (() -> Unit)? = null, visualContent: (@Composable (LifeBlock.Visual) -> Unit)? = null,
+    onToast: ((String) -> Unit)? = null,
     everyone: List<Party> = emptyList(),
     onLoadPeople: (suspend () -> Unit)? = null,
 ) {
@@ -133,8 +134,13 @@ fun RequestCard(
             if (visualContent != null) visualContent(visual) else MarkdownWords(visual.fallback)
         }
         ask.context?.let { ctx -> if (contextContent != null) contextContent(ctx) else MarkdownWords(ctx) }
+        val toastContext = LocalContext.current
+        val tell: (String) -> Unit = onToast ?: { msg -> android.widget.Toast.makeText(toastContext, msg, android.widget.Toast.LENGTH_SHORT).show() }
         // Handing over hands the agent this goal: he sees it before he does.
         card?.goal?.takeIf { card.options.any(card::isHandOver) }?.let { BasicText(it, style = body(brand.ink)) }
+        card?.plan?.takeIf { it.isNotEmpty() }?.let { PlanSentences(it) }
+        card?.takeIf { it.needs.isNotEmpty() }?.let { CardNeedsSection(it, openLink, tell) }
+        card?.computerHandoff?.let { handoff -> ComputerHandoffStatusView(handoff, card.desktopSurface) }
         ask.draft?.let { DraftBlock(it, card ?: ask.asked, clock, deliveryOf(ask, state, given, unsure)) }
         card?.needsFoot?.let { Line(CardLine(it)) }
         if (!ask.isAnswerable || card == null) {

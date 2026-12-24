@@ -27,11 +27,13 @@
     <!-- Android's own prompt that it is him (`OwnerPrompt`): the app hears yes or no, never a fingerprint or a face. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
-    <!-- The phone's own speech, which says a phrase aloud (`PhraseVoice`), and the messengers a sign-in code is typed in (`appOf`): whether each is on this phone, to open it. It is told to nobody. -->
+    <!-- The phone's own speech, which says a phrase aloud (`PhraseVoice`), the messengers a sign-in code is typed in (`appOf`), and the bank apps a payment card opens (`BankApp`): whether each is on this phone, to open it. It is told to nobody. -->
     <queries>
         <package android:name="com.whatsapp" />
         <package android:name="org.telegram.messenger" />
         <package android:name="jp.naver.line.android" />
+        <package android:name="com.kasikorn.retail.mbanking.wap" />
+        <package android:name="com.revolut.revolut" />
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
     </queries>
 
