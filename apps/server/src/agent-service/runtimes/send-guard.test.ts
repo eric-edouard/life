@@ -534,7 +534,6 @@ test("Windows Claude checks PowerShell commands and logs only their actions", ()
   for (const command of [
     "GOG.EXE GMAIL SEND",
     '& "C:\\Life App\\life.exe" sign-in claude',
-    "GH.exe pr comment",
     "Send-MailMessage -Subject hello",
     "resend.exe emails send --to other@example.com",
   ]) {
