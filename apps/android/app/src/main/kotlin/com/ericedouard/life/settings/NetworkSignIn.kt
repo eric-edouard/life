@@ -41,12 +41,13 @@ private val SECRETS = setOf("password", "passcode", "token", "secret")
     @Serializable data class Field(val id: String, val name: String, val type: String? = null, val description: String? = null) {
         val kind: Kind
             get() {
-                val said = listOf(type.orEmpty().lowercase(), id.lowercase())
+                val wireType = type.orEmpty().lowercase()
+                val fieldId = id.lowercase()
                 return when {
-                    said.any { it in SECRETS } -> Kind.Secret
-                    "email" in said -> Kind.Email
-                    "phone_number" in said -> Kind.Phone
-                    "2fa_code" in said -> Kind.Code
+                    wireType in SECRETS || fieldId in SECRETS -> Kind.Secret
+                    wireType == "email" || fieldId == "email" -> Kind.Email
+                    wireType == "phone_number" || fieldId.startsWith("phone") -> Kind.Phone
+                    wireType == "2fa_code" || fieldId == "2fa_code" -> Kind.Code
                     else -> Kind.Text
                 }
             }
