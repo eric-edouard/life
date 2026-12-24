@@ -226,3 +226,22 @@ test("conversation.recorded on the connector: a closed conversation with the wor
     setSettings(before);
   }
 });
+
+test("a conversation he deleted is no event, and one deleted in part names only who is left", async () => {
+  setSystemTime(START + 2 * HOUR);
+  const { channel, said } = lifelog();
+  said("c1", "j1", 0, 10);
+  said("c2", "j2", 20, 30);
+  const people = await readPeople();
+  // All of c1, and Test Ana's turn of c2.
+  const gone = { ...NO_DELETIONS, refs: new Set(["j1:0", "j1:1", "j2:1"]) };
+  const events = await channel.read(
+    START + 2 * HOUR,
+    [{ channels: ["voice"], person: "Test Ana" }],
+    people,
+    () => gone
+  );
+  expect(events.map((e) => [e.ref, e.payload.people])).toEqual([
+    [`j2:0@${at(20)}`, []],
+  ]);
+});

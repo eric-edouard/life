@@ -4,6 +4,10 @@ import { DAY, daysBefore, HOUR, iso, MIN } from "../core/clock";
 import { deletionsNow } from "../memory/corrections/corrections";
 import type { Deletions } from "../memory/corrections/deletions";
 import { deletedWordsOf } from "../memory/corrections/deletions";
+import {
+  isVoiceTurnDeleted,
+  voiceDeletionScopeOf,
+} from "../memory/needs-owner/voice-owner-requests";
 import type { People } from "../memory/people/read-people";
 import { voicePersonOf } from "../memory/people/who";
 import { paymentDayOf, paymentWordsOf } from "../memory/reads/payments";
@@ -324,6 +328,18 @@ const keepOnly = (wordsRead: WordsRead, closed: ClosedConversation[]) => {
   }
 };
 
+/** `c` with only the turns he has not deleted; none when he deleted them all: it is then no event. */
+function leftOf(
+  c: ClosedConversation,
+  hidden: Deletions,
+  scope: ReturnType<typeof voiceDeletionScopeOf>
+): ClosedConversation[] {
+  const turns = c.turns.filter(
+    (t) => !isVoiceTurnDeleted({ ...t, conversationId: c.id }, hidden, scope)
+  );
+  return turns.length > 0 ? [{ ...c, turns }] : [];
+}
+
 /**
  * A closed conversation as an event. Its id is its first turn's ref, which a regrouped conversation keeps, and where it
  * ended: one whose end moved after it closed is new to who was already woken by it.
@@ -404,7 +420,9 @@ export const voiceChannelOf = (
       keepOnly(wordsRead, closed);
       const texted = (filters ?? []).filter((f) => f.text_matches);
       const events: ChannelEvent[] = [];
-      for (const c of closed) {
+      const hidden = hiddenOf();
+      const scope = voiceDeletionScopeOf(hidden);
+      for (const c of closed.flatMap((x) => leftOf(x, hidden, scope))) {
         const e = await readRecordedChannelEvent(c, people, texted, (x) =>
           readChannelWords(x, readWords, wordsRead, hiddenOf)
         );
