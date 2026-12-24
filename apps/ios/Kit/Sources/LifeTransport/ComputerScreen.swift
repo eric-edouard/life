@@ -41,6 +41,58 @@ public enum ComputerScreen {
         case nothing(Ending)
     }
 
+    public static let clipboardMaxBytes = 64 * 1024
+    public static let clipboardMaxPreviewChars = 48
+
+    public enum ClipboardKind: String, Decodable, Equatable, Sendable {
+        case empty, image, text
+        case tooLarge = "too-large"
+    }
+
+    /// Lightweight summary of the computer's clipboard, pushed over the stream or derived from a read.
+    public struct ClipboardPreview: Decodable, Equatable, Sendable {
+        public let kind: ClipboardKind
+        public let preview: String?
+
+        public init(kind: ClipboardKind, preview: String? = nil) {
+            self.kind = kind
+            self.preview = preview
+        }
+    }
+
+    /// Full response from `GET /computer-screen/clipboard`.
+    public struct ClipboardContent: Decodable, Equatable, Sendable {
+        public let kind: ClipboardKind
+        public let preview: String?
+        public let text: String?
+
+        public init(kind: ClipboardKind, preview: String? = nil, text: String? = nil) {
+            self.kind = kind
+            self.preview = preview
+            self.text = text
+        }
+
+        public var summary: ClipboardPreview { ClipboardPreview(kind: kind, preview: preview) }
+    }
+
+    /// Request body for `POST /computer-screen/clipboard`.
+    public struct ClipboardWrite: Encodable, Equatable, Sendable {
+        public let view: String
+        public let text: String
+
+        public init(view: String, text: String) {
+            self.view = view
+            self.text = text
+        }
+    }
+
+    /// Collapses whitespace into single spaces and truncates for a single-line menu header.
+    public static func clipboardPreview(of text: String, maxChars: Int = clipboardMaxPreviewChars) -> String {
+        let collapsed = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard collapsed.count > maxChars else { return collapsed }
+        return String(collapsed.prefix(maxChars)) + "…"
+    }
+
     public enum Heard: Equatable, Sendable {
         /// The view began, under the id its input names.
         case opened(String)
@@ -50,6 +102,8 @@ public enum ComputerScreen {
         case picture(Picture)
         /// Whether Windows keeps his hands from what is in front: an app or prompt run as administrator.
         case outOfReach(Bool)
+        /// Summary of the computer's clipboard, pushed when it changes.
+        case clipboard(ClipboardPreview)
         case ended(Ending)
     }
 
@@ -115,6 +169,7 @@ public enum ComputerScreen {
                     Picture(seq: number(content), isKey: kind == 3, data: Data(content.dropFirst(4))))
             case 5: return .ended(Ending(rawValue: try json.decode(Ended.self, from: content).why) ?? .failed)
             case 6: return .outOfReach(try json.decode(Reach.self, from: content).isOutOfReach)
+            case 8: return .clipboard(try json.decode(ClipboardPreview.self, from: content))
             default: return nil
             }
         }

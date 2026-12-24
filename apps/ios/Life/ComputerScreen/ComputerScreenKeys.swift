@@ -1,12 +1,15 @@
 import LifeTransport
 import LifeUI
 import SwiftUI
+import UIKit
 
-/// Under the screen: the keyboard's button and the displays; with the keyboard up, the keys an iPhone's has not.
+/// Under the screen: the keyboard's button, clipboard menu, and the displays; with the keyboard up, the keys an iPhone's
+/// has not.
 struct ComputerScreenKeys: View {
     let view: ComputerScreenView
     let hands: ComputerScreenHands
     let screen: ComputerScreen.Screen
+    @Environment(Toasts.self) private var toasts
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.s) {
@@ -15,6 +18,7 @@ struct ComputerScreenKeys: View {
             HStack(spacing: Metrics.Spacing.s) {
                 if hands.isTyping { keys } else { Spacer() }
                 if screen.displays.count > 1 { displays }
+                clipboard
                 if screen.canControl {
                     ComputerScreenKey(label: hands.isTyping ? "Done" : "Type") {
                         hands.isTyping.toggle()
@@ -67,6 +71,84 @@ struct ComputerScreenKeys: View {
         .accessibilityIdentifier(AID.computerScreenDisplays)
     }
 
+    private var clipboard: some View {
+        Menu {
+            Section(clipboardHeader) {
+                Button {
+                    pasteToComputer()
+                } label: {
+                    Text("Paste to computer")
+                    Text("Sends your iPhone clipboard")
+                }
+                Button {
+                    copyFromComputer()
+                } label: {
+                    Text("Copy from computer")
+                    Text("Puts it on this iPhone")
+                }
+            }
+        } label: {
+            Glyph(.clipboard, size: Metrics.CompactTab.icon).foregroundStyle(Palette.fg)
+                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                .glassEffect(.bar.interactive(), in: .circle)
+        }
+        .accessibilityLabel("Clipboard")
+        .accessibilityIdentifier(AID.computerScreenClipboard)
+    }
+
+    private var clipboardHeader: String {
+        switch view.clipboardPreview?.kind {
+        case .text:
+            if let preview = view.clipboardPreview?.preview, !preview.isEmpty {
+                "On computer: \(preview)"
+            } else {
+                "Computer clipboard is empty"
+            }
+        case .image: "On computer: image"
+        case .tooLarge: "On computer: text over 64 KB"
+        case .empty: "Computer clipboard is empty"
+        case nil: "Computer clipboard"
+        }
+    }
+
+    /// Reads `UIPasteboard.general.string` ONLY on explicit tap. Never logs clipboard contents.
+    private func pasteToComputer() {
+        guard let text = UIPasteboard.general.string, !text.isEmpty else {
+            postToast("iPhone clipboard is empty", isDone: false)
+            return
+        }
+        Task {
+            switch await view.pasteToComputer(text) {
+            case .pasted: postToast("Pasted to computer", isDone: true)
+            case .copiedOnly: postToast("Copied to computer", isDone: true)
+            case .empty: postToast("iPhone clipboard is empty", isDone: false)
+            case .tooLarge: postToast("Clipboard text is too large (64 KB max)", isDone: false)
+            case .failed(let why): postToast(why, isDone: false)
+            }
+        }
+    }
+
+    private func copyFromComputer() {
+        Task {
+            switch await view.copyFromComputer() {
+            case .text(let text):
+                UIPasteboard.general.string = text
+                postToast("Copied to iPhone", isDone: true)
+            case .empty: postToast("Computer clipboard is empty", isDone: false)
+            case .image: postToast("Computer clipboard has an image, not text", isDone: false)
+            case .tooLarge: postToast("Computer clipboard is too large (64 KB max)", isDone: false)
+            case .failed(let why): postToast(why, isDone: false)
+            }
+        }
+    }
+
+    private func postToast(_ title: String, isDone: Bool) {
+        toasts.post(
+            Toast(mark: isDone ? .tick : .clipboard, isDone: isDone, title: title),
+            about: .notice("computerClipboard"),
+            stay: .seconds(3))
+    }
+
     private struct Key: Identifiable {
         let id: String
         let mark: String
@@ -88,6 +170,8 @@ struct ComputerScreenKeys: View {
     private var keys: some View {
         ScrollView(.horizontal) {
             HStack(spacing: Metrics.Spacing.zero) {
+                key("Paste", "Paste from iPhone", isHeld: false) { pasteToComputer() }
+                    .accessibilityIdentifier(AID.computerScreenPaste)
                 ForEach(screen.isWindows ? Self.heldOnWindows : Self.held, id: \.0) { modifier, mark, label in
                     let isHeld = hands.modifiers.contains(modifier)
                     key(mark, label, isHeld: isHeld) { hands.toggle(modifier) }

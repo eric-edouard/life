@@ -12,12 +12,32 @@ import Observation
         case lost(String)
     }
 
+    public enum ClipboardCopyOutcome: Equatable, Sendable {
+        case text(String)
+        case empty
+        case image
+        case tooLarge
+        case failed(String)
+    }
+
+    public enum ClipboardPasteOutcome: Equatable, Sendable {
+        /// Written to computer clipboard and pasted via ⌘V / Ctrl+V.
+        case pasted
+        /// Written to computer clipboard only (look-only mode: `!screen.canControl`).
+        case copiedOnly
+        case empty
+        case tooLarge
+        case failed(String)
+    }
+
     /// What draws the pictures (`ComputerScreenPicture`, the app's); false where it needs a whole one first.
     public var draw: (@MainActor (ComputerScreen.Heard) -> Bool)?
     public private(set) var phase = Phase.connecting
     public private(set) var screen: ComputerScreen.Screen?
     /// Windows takes his taps and words for what is in front only at the computer.
     public private(set) var isOutOfReach = false
+    /// Lightweight summary of what is on the computer's clipboard (updated over the stream or on read/write).
+    public private(set) var clipboardPreview: ComputerScreen.ClipboardPreview?
 
     /// Acknowledgements travel alone at most this often.
     private static let ackEvery = Duration.milliseconds(120)
@@ -36,6 +56,7 @@ import Observation
     @ObservationIgnored private var reading: Task<Void, Never>?
     @ObservationIgnored private var sending: Task<Void, Never>?
     @ObservationIgnored private var ackSoon: Task<Void, Never>?
+    @ObservationIgnored private var clipboardRefresh: Task<Void, Never>?
     @ObservationIgnored private var view: String?
     @ObservationIgnored private var batches = 0
     @ObservationIgnored private var waiting: [ComputerScreen.Input] = []
@@ -128,6 +149,58 @@ import Observation
         send()
     }
 
+    // MARK: Clipboard
+
+    /// Pulls the current computer clipboard text; never breaks or stalls the live video stream.
+    public func copyFromComputer() async -> ClipboardCopyOutcome {
+        guard phase == .live, let view else { return .failed("Your computer’s screen is no longer open here.") }
+        do {
+            let content = try await api.readComputerClipboard(view: view)
+            clipboardPreview = content.summary
+            switch content.kind {
+            case .text:
+                if let text = content.text, !text.isEmpty { return .text(text) }
+                clipboardPreview = .init(kind: .empty)
+                return .empty
+            case .empty: return .empty
+            case .image: return .image
+            case .tooLarge: return .tooLarge
+            }
+        } catch {
+            return .failed(MCPError.of(error).reason)
+        }
+    }
+
+    /// Writes `text` (from iPhone's clipboard, read on tap only) to the computer's clipboard and triggers paste when
+    /// `screen.canControl` is true. Never breaks or stalls the live video stream.
+    public func pasteToComputer(_ text: String) async -> ClipboardPasteOutcome {
+        guard !text.isEmpty else { return .empty }
+        guard text.utf8.count <= ComputerScreen.clipboardMaxBytes else { return .tooLarge }
+        guard phase == .live, let view else { return .failed("Your computer’s screen is no longer open here.") }
+        do {
+            try await api.writeComputerClipboard(.init(view: view, text: text))
+            clipboardPreview = .init(kind: .text, preview: ComputerScreen.clipboardPreview(of: text))
+            if screen?.canControl == true {
+                let modifier: ComputerScreen.Modifier = screen?.isWindows == true ? .control : .command
+                act([.key("v", [modifier])])
+                return .pasted
+            }
+            return .copiedOnly
+        } catch {
+            return .failed(MCPError.of(error).reason)
+        }
+    }
+
+    /// Best-effort refresh of the menu preview line (useful on Windows where the helper doesn't push frame 8).
+    private func refreshClipboardPreview() {
+        guard clipboardRefresh == nil, let view else { return }
+        clipboardRefresh = Task { [weak self, api] in
+            if let content = try? await api.readComputerClipboard(view: view), !Task.isCancelled {
+                self?.clipboardPreview = content.summary
+            }
+        }
+    }
+
     // MARK: The stream
 
     private var isOver: Bool {
@@ -146,12 +219,14 @@ import Observation
             waiting.removeAll { $0.kind != .button || $0.isDown == true }
             (screen, phase, isOutOfReach) = (shown, .live, false)
             _ = draw?(heard)
+            if clipboardPreview == nil { refreshClipboardPreview() }
         case .format: _ = draw?(heard)
         case .picture(let picture):
             if draw?(heard) == false { asked.refresh = true }
             drawn = picture.seq
             acknowledgeSoon()
         case .outOfReach(let isOut): isOutOfReach = isOut
+        case .clipboard(let preview): clipboardPreview = preview
         case .ended(.expired) where drawn != nil:
             // Only his token ran out: the next call brings a fresh one.
             open()
@@ -175,9 +250,9 @@ import Observation
     }
 
     private func stop() {
-        for task in [reading, sending, ackSoon] { task?.cancel() }
-        (reading, sending, ackSoon) = (nil, nil, nil)
-        (view, batches, waiting, asked, drawn, acked) = (nil, 0, [], (nil, false), nil, nil)
+        for task in [reading, sending, ackSoon, clipboardRefresh] { task?.cancel() }
+        (reading, sending, ackSoon, clipboardRefresh) = (nil, nil, nil, nil)
+        (view, batches, waiting, asked, drawn, acked, clipboardPreview) = (nil, 0, [], (nil, false), nil, nil, nil)
     }
 
     // MARK: Batches

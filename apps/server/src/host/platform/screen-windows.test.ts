@@ -1,6 +1,15 @@
 import { expect, test } from "bun:test";
 
-import { isWindowsLockedOf, letGoOfScreenOnWindows } from "./screen-windows";
+import {
+  CLIPBOARD_MAX_BYTES,
+  clipboardPreviewOf,
+  isWindowsLockedOf,
+  letGoOfScreenOnWindows,
+  parseClipboardReadOutput,
+  windowsClipboardReadCommand,
+  windowsClipboardWriteCommand,
+  writeClipboardOnWindows,
+} from "./screen-windows";
 
 test("a Windows session is unlocked only when the helper says so", () => {
   const said = (stdout: string, code = 0) =>
@@ -18,4 +27,86 @@ test("letting go never stops a start, a stop or an update: no helper, one that i
   expect(letGoWith("/no/such/life-screen.exe")).not.toThrow();
   // This runtime knows no `release`: it leaves with an error.
   expect(letGoWith(process.execPath)).not.toThrow();
+});
+
+test("Windows clipboard commands run STA PowerShell with valid newline-separated if/elseif/else and stdin-only writes", () => {
+  const readCmd = windowsClipboardReadCommand();
+  expect(readCmd).toContain("-STA");
+  const readScript = readCmd.at(-1) ?? "";
+  expect(readScript).toContain("System.Windows.Forms");
+  expect(readScript).toContain(String(CLIPBOARD_MAX_BYTES));
+  expect(readScript).toContain("\n  elseif ");
+  expect(readScript).toContain("\n  else ");
+  expect(readScript).not.toContain("; elseif");
+  expect(readScript).not.toContain("; else");
+
+  const writeCmd = windowsClipboardWriteCommand();
+  expect(writeCmd).toContain("-STA");
+  const writeScript = writeCmd.at(-1) ?? "";
+  expect(writeScript).toContain("[Console]::In.ReadToEnd()");
+  expect(writeScript).toContain("SetText");
+});
+
+test("clipboard read output parsing handles text, empty, image, oversized, and malformed responses", () => {
+  expect(
+    parseClipboardReadOutput({
+      code: 0,
+      stdout: JSON.stringify({ kind: "text", text: "  hello\n\tworld  " }),
+    })
+  ).toEqual({
+    kind: "text",
+    preview: "hello world",
+    text: "  hello\n\tworld  ",
+  });
+  expect(
+    parseClipboardReadOutput({
+      code: 0,
+      stdout: JSON.stringify({ kind: "text", text: "" }),
+    })
+  ).toEqual({ kind: "empty" });
+  expect(
+    parseClipboardReadOutput({
+      code: 0,
+      stdout: JSON.stringify({ kind: "image" }),
+    })
+  ).toEqual({ kind: "image" });
+  expect(
+    parseClipboardReadOutput({
+      code: 0,
+      stdout: JSON.stringify({ kind: "empty" }),
+    })
+  ).toEqual({ kind: "empty" });
+  expect(
+    parseClipboardReadOutput({
+      code: 0,
+      stdout: JSON.stringify({
+        kind: "text",
+        text: "a".repeat(CLIPBOARD_MAX_BYTES + 1),
+      }),
+    })
+  ).toEqual({ kind: "too-large" });
+  expect(parseClipboardReadOutput({ code: 1, stdout: "{}" })).toBe("failed");
+  expect(parseClipboardReadOutput({ code: 0, stdout: "not json" })).toBe(
+    "failed"
+  );
+  expect(
+    parseClipboardReadOutput({
+      code: 0,
+      stdout: JSON.stringify({ kind: "other" }),
+    })
+  ).toBe("failed");
+});
+
+test("clipboardPreviewOf collapses whitespace and truncates cleanly", () => {
+  expect(clipboardPreviewOf("line 1\r\n  line 2\t")).toBe("line 1 line 2");
+  expect(clipboardPreviewOf("x".repeat(60), 10)).toBe("xxxxxxxxxx…");
+});
+
+test("writeClipboardOnWindows rejects empty and oversized payloads before spawning", async () => {
+  expect(await writeClipboardOnWindows("")).toBe("empty");
+  expect(
+    await writeClipboardOnWindows("a".repeat(CLIPBOARD_MAX_BYTES + 1))
+  ).toBe("too-large");
+  // Multi-byte UTF-8: 22,000 3-byte chars = 66,000 bytes > 65,536.
+  expect(await writeClipboardOnWindows("€".repeat(22_000))).toBe("too-large");
 });

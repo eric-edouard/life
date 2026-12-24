@@ -200,6 +200,10 @@ public protocol LifeAPI: Sendable {
     func finishUnlock(sealed: Data) async throws -> UnlockFinishAnswer
     /// One batch of his hands on it (`POST /computer-screen/input`); `refused` once its view is over.
     func sendComputerScreenInput(_ batch: ComputerScreen.Batch) async throws
+    /// Reads the computer's clipboard for the open view (`GET /computer-screen/clipboard`).
+    func readComputerClipboard(view: String) async throws -> ComputerScreen.ClipboardContent
+    /// Writes UTF-8 text (up to 64 KB) to the computer's clipboard (`POST /computer-screen/clipboard`).
+    func writeComputerClipboard(_ write: ComputerScreen.ClipboardWrite) async throws
 }
 
 extension LifeAPI {
@@ -607,6 +611,14 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func sendComputerScreenInput(_ batch: ComputerScreen.Batch) async throws {
         try await client.sendComputerScreenInput(batch)
+    }
+
+    public func readComputerClipboard(view: String) async throws -> ComputerScreen.ClipboardContent {
+        try await client.readComputerClipboard(view: view)
+    }
+
+    public func writeComputerClipboard(_ write: ComputerScreen.ClipboardWrite) async throws {
+        try await client.writeComputerClipboard(write)
     }
 
     public func readHostBackup() async throws -> HostBackup { try await client.readHostBackup() }

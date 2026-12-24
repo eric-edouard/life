@@ -1,5 +1,5 @@
 import Foundation
-import LifeTransport
+@testable import LifeTransport
 import LifeWire
 import Synchronization
 import Testing
@@ -21,10 +21,28 @@ final class FakeComputer: Sendable {
         var stillsAsked = 0
         var stillsAtOnce = 0
         var mostStillsAtOnce = 0
+        var clipboardRead: Result<ComputerScreen.ClipboardContent, MCPError> = .success(.init(kind: .empty))
+        var clipboardWrites: [ComputerScreen.ClipboardWrite] = []
+        var clipboardWriteError: MCPError?
     }
     private let state = Mutex(State())
 
     var batches: [[String: any Sendable]] { state.withLock { $0.batches } }
+    var clipboardWrites: [ComputerScreen.ClipboardWrite] { state.withLock { $0.clipboardWrites } }
+    func setClipboardRead(_ result: Result<ComputerScreen.ClipboardContent, MCPError>) {
+        state.withLock { $0.clipboardRead = result }
+    }
+    func setClipboardWriteError(_ error: MCPError?) { state.withLock { $0.clipboardWriteError = error } }
+    func readClipboard(view _: String) async throws -> ComputerScreen.ClipboardContent {
+        try state.withLock { $0.clipboardRead }.get()
+    }
+    func writeClipboard(_ write: ComputerScreen.ClipboardWrite) async throws {
+        let error = state.withLock { state -> MCPError? in
+            state.clipboardWrites.append(write)
+            return state.clipboardWriteError
+        }
+        if let error { throw error }
+    }
     var stillsAsked: Int { state.withLock { $0.stillsAsked } }
     var mostStillsAtOnce: Int { state.withLock { $0.mostStillsAtOnce } }
     func answerStills(_ stills: [ComputerScreen.Still?]) { state.withLock { $0.stills = stills } }
@@ -374,5 +392,110 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
             seen += 1
         }
         #expect(typed == words)
+    }
+
+    @Test func clipboardPreviewFrameUpdatesLiveAndNeverBreaksStream() async throws {
+        var parser = ComputerScreen.Parser()
+        let heard = try parser.take(frame(8, Data(#"{"kind":"text","preview":"hello world"}"#.utf8)))
+        #expect(heard == [.clipboard(.init(kind: .text, preview: "hello world"))])
+
+        let look = Look()
+        try await look.live()
+        look.computer.say(.clipboard(.init(kind: .image)))
+        await look.until { look.view.clipboardPreview == .init(kind: .image) }
+        #expect(look.view.phase == .live)
+    }
+
+    @Test func pasteToComputerWritesAndTriggersPlatformShortcutOrCopiesOnlyInLookOnly() async throws {
+        // Mac with canControl == true: writes clipboard and sends Cmd+V.
+        let mac = Look()
+        try await mac.live()
+        let macOutcome = await mac.view.pasteToComputer("hello mac")
+        #expect(macOutcome == .pasted)
+        #expect(mac.computer.clipboardWrites == [.init(view: "view-1", text: "hello mac")])
+        await mac.computer.took(1)
+        let macInput = try #require((mac.computer.batches[0]["inputs"] as? [[String: any Sendable]])?.first)
+        #expect(macInput["kind"] as? String == "key")
+        #expect(macInput["key"] as? String == "v")
+        #expect(macInput["modifiers"] as? [String] == ["command"])
+
+        // Windows with canControl == true: writes clipboard and sends Ctrl+V.
+        var parser = ComputerScreen.Parser()
+        let windowsScreen = try #require(
+            try parser.take(
+                frame(
+                    1,
+                    Data(
+                        #"{"canControl":true,"display":7,"displays":[],"height":1080,"system":"windows","width":1920}"#
+                            .utf8))
+            ).first)
+        let win = Look()
+        try await win.live(windowsScreen)
+        let winOutcome = await win.view.pasteToComputer("hello win")
+        #expect(winOutcome == .pasted)
+        await win.computer.took(1)
+        let winInput = try #require((win.computer.batches[0]["inputs"] as? [[String: any Sendable]])?.first)
+        #expect(winInput["key"] as? String == "v")
+        #expect(winInput["modifiers"] as? [String] == ["control"])
+
+        // Look-only mode (canControl == false): writes clipboard, sends NO keystroke.
+        let lookOnly = Look()
+        try await lookOnly.live(try shown(canControl: false))
+        let lookOutcome = await lookOnly.view.pasteToComputer("copy only")
+        #expect(lookOutcome == .copiedOnly)
+        #expect(lookOnly.computer.clipboardWrites == [.init(view: "view-1", text: "copy only")])
+        #expect(lookOnly.computer.batches.isEmpty)
+
+        // Rejected locally: empty or > 64 KB UTF-8 sends nothing.
+        #expect(await lookOnly.view.pasteToComputer("") == .empty)
+        #expect(await lookOnly.view.pasteToComputer(String(repeating: "a", count: 65_537)) == .tooLarge)
+        #expect(lookOnly.computer.clipboardWrites.count == 1)
+    }
+
+    @Test func copyFromComputerHandlesTextEmptyImageTooLargeAndErrorsWithoutBreakingStream() async throws {
+        let look = Look()
+        try await look.live()
+
+        look.computer.setClipboardRead(.success(.init(kind: .text, preview: "hi", text: "hi")))
+        #expect(await look.view.copyFromComputer() == .text("hi"))
+        #expect(look.view.clipboardPreview == .init(kind: .text, preview: "hi"))
+
+        look.computer.setClipboardRead(.success(.init(kind: .empty)))
+        #expect(await look.view.copyFromComputer() == .empty)
+
+        look.computer.setClipboardRead(.success(.init(kind: .image)))
+        #expect(await look.view.copyFromComputer() == .image)
+
+        look.computer.setClipboardRead(.success(.init(kind: .tooLarge)))
+        #expect(await look.view.copyFromComputer() == .tooLarge)
+
+        look.computer.setClipboardRead(.failure(.refused("Your computer is locked.")))
+        #expect(await look.view.copyFromComputer() == .failed("Your computer is locked."))
+        // Clipboard errors never end the live video stream.
+        #expect(look.view.phase == .live)
+    }
+
+    @Test func readComputerClipboardSendsViewAsQueryItemOnActualURLRequest() async throws {
+        let host = newHost()
+        let urlSession = Stub.session(host: host) { _ in .json("{}") }
+        let life = LifeSession(
+            store: MemoryStore(credentials(host: host, access: "access-1")),
+            oauth: LifeOAuth(session: urlSession, now: { epoch }), now: { epoch })
+        let mcp = MCPClient(session: life, urlSession: urlSession)
+        let seen = Mutex<URLRequest?>(nil)
+        let content = try await mcp.readComputerClipboard(view: "view-1/a?b=c") { request, _ in
+            seen.withLock { $0 = request }
+            let url = try #require(request.url)
+            let response = try #require(
+                HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            return (Data(#"{"kind":"text","preview":"hello","text":"hello"}"#.utf8), response)
+        }
+        #expect(content == .init(kind: .text, preview: "hello", text: "hello"))
+        let request = try #require(seen.withLock { $0 })
+        #expect(request.httpMethod == "GET")
+        let url = try #require(request.url)
+        let parts = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        #expect(parts.path == "/computer-screen/clipboard")
+        #expect(parts.queryItems == [URLQueryItem(name: "view", value: "view-1/a?b=c")])
     }
 }

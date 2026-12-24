@@ -13,6 +13,7 @@ import ScreenRules
     private let capture = Capture()
     private var hands = ScreenHand()
     private let output = DispatchQueue(label: "life-screen.output")
+    private let clipboardQueue = DispatchQueue(label: "life-screen.clipboard", qos: .utility)
     private let encoder = Encoder()
     private var flow = PictureFlow()
     private var seq: UInt32 = 0
@@ -21,6 +22,9 @@ import ScreenRules
     private var lastPictureAt = 0.0
     private var heardAt = ProcessInfo.processInfo.systemUptime
     private var isFinished = false
+    private var clipboardChangeCount: Int?
+    private var clipboardInFlight = false
+    private var clipboardGen: UInt64 = 0
     private var sign: Sign?
     private var displaysChanged: (any NSObjectProtocol)?
     private var signals: [any DispatchSourceSignal] = []
@@ -82,7 +86,33 @@ import ScreenRules
             return
         }
         if now - lastPictureAt > 0.9, newest != nil { turn.owe() }
+        sendClipboardIfChanged()
         sendIfOwed()
+    }
+
+    /// Polls `NSPasteboard` off the main actor; keeps `clipboardInFlight` set until the worker returns so a slow
+    /// provider never stalls video/input or grows the queue, while a 1 s timeout bumps the generation to drop stale results.
+    private func sendClipboardIfChanged() {
+        guard !clipboardInFlight, !isFinished else { return }
+        let previous = clipboardChangeCount
+        clipboardInFlight = true
+        clipboardGen &+= 1
+        let gen = clipboardGen
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            guard let self, self.clipboardGen == gen, self.clipboardInFlight else { return }
+            self.clipboardGen &+= 1
+        }
+        clipboardQueue.async { [weak self] in
+            let count = Clipboard.changeCount
+            let preview = count == previous ? nil : Clipboard.preview()
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.clipboardInFlight = false
+                guard !self.isFinished, self.clipboardGen == gen, let preview else { return }
+                self.clipboardChangeCount = count
+                self.write(ScreenFrame.clipboard(preview))
+            }
+        }
     }
 
     private func shows(_ screen: ScreenFrame.Screen) {
@@ -92,6 +122,7 @@ import ScreenRules
         turn.restart()
         encoder.fit(width: screen.width, height: screen.height)
         write(ScreenFrame.screen(screen))
+        sendClipboardIfChanged()
     }
 
     private func pictured(_ picture: CVPixelBuffer) {

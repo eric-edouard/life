@@ -84,6 +84,59 @@ extension MCPClient {
             })
     }
 
+    func readComputerClipboard(
+        view: String,
+        exchange: @escaping @Sendable (URLRequest, Duration) async throws -> (Data, HTTPURLResponse) = Self.whole
+    ) async throws -> ComputerScreen.ClipboardContent {
+        try await files(
+            method: "GET", path: "computer-screen/clipboard",
+            query: [URLQueryItem(name: "view", value: view)], type: nil,
+            timeout: Self.readTimeoutSeconds, of: try await session.pairing(),
+            words: { (_: ComputerScreen.ClipboardContent) in "" },
+            exchange: { request in
+                let (data, answer) = try await exchange(request, Self.inputIdle)
+                switch answer.statusCode {
+                case 200:
+                    return (try JSONDecoder().decode(ComputerScreen.ClipboardContent.self, from: data), answer)
+                case 403: throw MCPError.failed(Self.linkOnly)
+                case 404: throw MCPError.failed("Update Life on your computer to share the clipboard.")
+                case 409: throw MCPError.refused(Self.clipboardError(String(bytes: data, encoding: .utf8) ?? ""))
+                default: throw MCPError.failed("Couldn’t read your computer’s clipboard.")
+                }
+            })
+    }
+
+    func writeComputerClipboard(_ write: ComputerScreen.ClipboardWrite) async throws {
+        let body = try JSONEncoder().encode(write)
+        _ = try await files(
+            method: "POST", path: "computer-screen/clipboard", type: "application/json",
+            timeout: Self.readTimeoutSeconds, of: try await session.pairing(), words: { (_: Void) in "" },
+            exchange: { request in
+                var request = request
+                request.httpBody = body
+                let (data, answer) = try await Self.whole(request, idle: Self.inputIdle)
+                switch answer.statusCode {
+                case 200: return ((), answer)
+                case 400: throw MCPError.refused("iPhone clipboard is empty.")
+                case 403: throw MCPError.failed(Self.linkOnly)
+                case 404: throw MCPError.failed("Update Life on your computer to share the clipboard.")
+                case 413: throw MCPError.refused("Clipboard text is too large (64 KB max).")
+                case 409: throw MCPError.refused(Self.clipboardError(String(bytes: data, encoding: .utf8) ?? ""))
+                default: throw MCPError.failed("Couldn’t send clipboard to your computer.")
+                }
+            })
+    }
+
+    private static func clipboardError(_ code: String) -> String {
+        switch code.trimmingCharacters(in: .whitespacesAndNewlines) {
+        case "locked": "Your computer is locked."
+        case "off": "See my computer is off."
+        case "no-view": "Your computer’s screen is no longer open here."
+        case "too-large": "Clipboard text is too large (64 KB max)."
+        default: "Couldn’t reach your computer’s clipboard."
+        }
+    }
+
     /// One whole answer over the Mac link, its status unread.
     static func whole(_ request: URLRequest, idle: Duration) async throws -> (Data, HTTPURLResponse) {
         let taken = Mutex(Data())

@@ -65,6 +65,9 @@ struct ScreenFrameTests {
             ScreenFrame.picture(258, isKey: true, Data([9, 8])) == Data([0, 0, 0, 7, 3, 0, 0, 1, 2, 9, 8]))
         #expect(ScreenFrame.still(Data([255, 216])) == Data([0, 0, 0, 3, 7, 255, 216]))
         #expect(ScreenFrame.end(.noDisplay) == Data([0, 0, 0, 21, 5]) + Data(#"{"why":"no-display"}"#.utf8))
+        let clipboard = ScreenFrame.clipboard(.init(kind: .image))
+        #expect(clipboard.prefix(5) == Data([0, 0, 0, 17, 8]))
+        #expect(String(data: clipboard.dropFirst(5), encoding: .utf8) == #"{"kind":"image"}"#)
     }
 
     @Test func aDisplayFitsWithEvenSides() {
@@ -272,5 +275,39 @@ struct PictureFlowTests {
         #expect(oldest(ages, from: 20) < 4)
         #expect(oldest(ages, from: 26) < 1)
         #expect(flow.picturesASecond == 30)
+    }
+}
+
+struct ScreenClipboardTests {
+    @Test func classifiesEmptyImageTextAndOversized() {
+        #expect(ScreenClipboard.read(text: nil, hasImage: false) == .init(kind: .empty))
+        #expect(ScreenClipboard.read(text: "", hasImage: false) == .init(kind: .empty))
+        #expect(ScreenClipboard.read(text: nil, hasImage: true) == .init(kind: .image))
+        #expect(ScreenClipboard.read(text: "", hasImage: true) == .init(kind: .image))
+
+        let exact = String(repeating: "a", count: ScreenClipboard.maxBytes)
+        let readExact = ScreenClipboard.read(text: exact, hasImage: false)
+        #expect(readExact.kind == .text)
+        #expect(readExact.text == exact)
+        #expect(readExact.preview?.hasSuffix("…") == true)
+
+        let over = exact + "b"
+        #expect(ScreenClipboard.read(text: over, hasImage: true) == .init(kind: .tooLarge))
+    }
+
+    @Test func previewCollapsesWhitespaceAndTruncatesCleanly() {
+        #expect(ScreenClipboard.preview(of: "  hello\n\tworld  ") == "hello world")
+        let long = String(repeating: "x", count: 60)
+        let preview = ScreenClipboard.preview(of: long, maxChars: 10)
+        #expect(preview == "xxxxxxxxxx…")
+    }
+
+    @Test func validateWriteEnforcesNonEmptyUtf8AndCap() {
+        #expect(ScreenClipboard.validateWrite(Data()) == nil)
+        #expect(ScreenClipboard.validateWrite(Data([0xff, 0xfe])) == nil)
+        let ok = Data(repeating: 0x61, count: ScreenClipboard.maxBytes)
+        #expect(ScreenClipboard.validateWrite(ok)?.count == ScreenClipboard.maxBytes)
+        let over = Data(repeating: 0x61, count: ScreenClipboard.maxBytes + 1)
+        #expect(ScreenClipboard.validateWrite(over) == nil)
     }
 }

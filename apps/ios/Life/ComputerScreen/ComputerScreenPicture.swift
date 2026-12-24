@@ -36,7 +36,7 @@ final class ComputerScreenPicture {
                 renderer.enqueue(sample)
                 return true
             }
-        case .opened, .outOfReach, .ended: return true
+        case .opened, .outOfReach, .clipboard, .ended: return true
         }
     }
 

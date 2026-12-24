@@ -18,6 +18,8 @@ import { isScreenOnPhone } from "../../core/settings";
 import { isPairedClient } from "../connector/oauth-store";
 import { recordOwnerChange } from "../health/owner-changes";
 import { hostPlatform } from "../platform/host-platform";
+import type { ComputerClipboardRead } from "../platform/screen-windows";
+import { CLIPBOARD_MAX_BYTES } from "../platform/screen-windows";
 
 /** Why a view ended, as the phone reads it in the stream's last frame. */
 const VIEW_ENDS = [
@@ -129,6 +131,21 @@ export type ScreenBatch = z.infer<typeof ScreenBatch>;
 /** What became of a batch: a `repeated` one acted already, one `out-of-order` never acts. */
 export type BatchTaken = "no-view" | "out-of-order" | "repeated" | "taken";
 
+export const ScreenClipboardWrite = z
+  .object({
+    text: z.string(),
+    view: z.string().max(64),
+  })
+  .strict();
+export type ScreenClipboardWrite = z.infer<typeof ScreenClipboardWrite>;
+export type ClipboardWriteOutcome =
+  | "empty"
+  | "no-view"
+  | "ok"
+  | "too-large"
+  | ViewEnd;
+export type ClipboardReadOutcome = ComputerClipboardRead | "no-view" | ViewEnd;
+
 const frameOf = (kind: number, content: Uint8Array) => {
   const head = Buffer.alloc(HEAD);
   head.writeUInt32BE(content.length + 1);
@@ -168,6 +185,8 @@ const endOf = (frame: Buffer): ViewEnd => {
 };
 
 export interface ComputerScreenDeps {
+  /** The longest a clipboard read or write helper may take. */
+  clipboardMs: number;
   /** The helper and its first words; undefined where there is none. */
   command: () => string[] | undefined;
   /** Runs `check` every `ms` until the returned stop. */
@@ -180,9 +199,18 @@ export interface ComputerScreenDeps {
   isPaired: (clientId: string) => boolean;
   /** Milliseconds that only go forward. */
   now: () => number;
+  readClipboard?: (
+    command: string[],
+    timeoutMs: number
+  ) => Promise<ComputerClipboardRead | "failed">;
   record: (what: string) => void;
   /** The longest one still may take: the helper is killed past it. */
   stillMs: number;
+  writeClipboard?: (
+    command: string[],
+    text: string,
+    timeoutMs: number
+  ) => Promise<"empty" | "failed" | "ok" | "too-large">;
 }
 
 const helperCommand = () => {
@@ -191,6 +219,7 @@ const helperCommand = () => {
 };
 
 const DEPS: ComputerScreenDeps = {
+  clipboardMs: 5000,
   command: helperCommand,
   every: (ms, check) => {
     const timer = setInterval(check, ms);
@@ -201,6 +230,7 @@ const DEPS: ComputerScreenDeps = {
   isOn: isScreenOnPhone,
   isPaired: isPairedClient,
   now: () => performance.now(),
+  readClipboard: hostPlatform.screenClipboard.read,
   record: (what) =>
     recordOwnerChange({
       act: "host",
@@ -210,6 +240,7 @@ const DEPS: ComputerScreenDeps = {
       what,
     }),
   stillMs: 8000,
+  writeClipboard: hostPlatform.screenClipboard.write,
 };
 
 /** The helper's command while his computer may be shown, else why not. */
@@ -530,12 +561,57 @@ export function createComputerScreen(change: Partial<ComputerScreenDeps> = {}) {
   const deps = { ...DEPS, ...change };
   let current: ReturnType<typeof startView> | undefined;
   let stilling: ReturnType<typeof takeStill> | undefined;
+  const hasActiveView = (clientId: string, viewId: string) =>
+    current?.id === viewId &&
+    current.clientId === clientId &&
+    !current.hasEnded();
+
+  /** Checks active view ownership, enabled switch, expiry, and pairing; returns why not or undefined. */
+  const clipboardGuardOf = (
+    viewer: Viewer,
+    viewId: string
+  ): ViewEnd | "no-view" | undefined => {
+    if (!hasActiveView(viewer.clientId, viewId)) {
+      return "no-view";
+    }
+    if (!deps.isOn()) {
+      return "off";
+    }
+    return lapseOf(viewer, deps);
+  };
+
   return {
     open: (viewer: Viewer) => {
       const before = current;
       before?.close("another");
       current = startView(viewer, before?.gone, deps);
       return current;
+    },
+    /** Reads the computer's clipboard for the phone's active view; never logs contents or stalls the video stream. */
+    readClipboard: async (
+      viewer: Viewer,
+      viewId: string
+    ): Promise<ClipboardReadOutcome> => {
+      try {
+        const before = clipboardGuardOf(viewer, viewId);
+        if (before !== undefined) {
+          return before;
+        }
+        const command = await readShowable(deps);
+        if (typeof command === "string") {
+          return command;
+        }
+        // Revalidate after awaiting the lock probe before dispatching to the host clipboard.
+        const beforeRead = clipboardGuardOf(viewer, viewId);
+        if (beforeRead !== undefined) {
+          return beforeRead;
+        }
+        const read = deps.readClipboard ?? hostPlatform.screenClipboard.read;
+        const result = await read(command, deps.clipboardMs);
+        return clipboardGuardOf(viewer, viewId) ?? result;
+      } catch {
+        return "failed";
+      }
     },
     /** A small picture for Settings > Computer; one is taken at a time, and an open view never hears of it. */
     still: async (viewer: Viewer) => {
@@ -553,10 +629,40 @@ export function createComputerScreen(change: Partial<ComputerScreenDeps> = {}) {
     },
     /** His phone's batch, for the view it owns; `no-view` for any other view or phone. */
     take: (clientId: string, batch: ScreenBatch): BatchTaken =>
-      current?.id === batch.view &&
-      current.clientId === clientId &&
-      !current.hasEnded()
+      hasActiveView(clientId, batch.view) && current
         ? current.take(batch)
         : "no-view",
+    /** Writes UTF-8 text (up to 64 KB) to the computer's clipboard for the phone's active view; never logs contents. */
+    writeClipboard: async (
+      viewer: Viewer,
+      viewId: string,
+      text: string
+    ): Promise<ClipboardWriteOutcome> => {
+      if (text.length === 0) {
+        return "empty";
+      }
+      if (Buffer.byteLength(text, "utf8") > CLIPBOARD_MAX_BYTES) {
+        return "too-large";
+      }
+      try {
+        const before = clipboardGuardOf(viewer, viewId);
+        if (before !== undefined) {
+          return before;
+        }
+        const command = await readShowable(deps);
+        if (typeof command === "string") {
+          return command;
+        }
+        // Revalidate after awaiting the lock probe before writing to the host clipboard.
+        const beforeWrite = clipboardGuardOf(viewer, viewId);
+        if (beforeWrite !== undefined) {
+          return beforeWrite;
+        }
+        const write = deps.writeClipboard ?? hostPlatform.screenClipboard.write;
+        return await write(command, text, deps.clipboardMs);
+      } catch {
+        return "failed";
+      }
+    },
   };
 }
