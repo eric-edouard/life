@@ -42,8 +42,7 @@ final class IncidentNotifier: NSObject {
                 isChatVisible: Bool, isCardVisible: Bool
             )
         )?
-    /// The cards felt as they arrived, by push id: a card pushed again is felt once.
-    private var cardsFelt: Set<String> = []
+    var foregroundPairing: (() -> Int)?
     /// A thread push arrived while the app is in front: returns once the thread shows it (`PushedExchange`),
     /// so its banner never comes first. Set by the app delegate.
     var threadArrived: ((_ pushId: String?) async -> Void)?
@@ -319,6 +318,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         let route = NotificationRoute(userInfo: info, title: content.title)
         let ring = ThreadNotification.reminder(in: info)
         let isLocalRing = LocalRing.due(in: info, delivered: notification.date) != nil && ring != nil
+        let pairing = foregroundPairing?()
         let isPairingMismatched = !isPairingAllowed(userInfo: info)
 
         var isChatVisible = false
@@ -347,9 +347,6 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
                     } else {
                         cardArrived?()
                     }
-                    if isChatVisible || isCardVisible, cardsFelt.insert(pushId).inserted {
-                        Haptics.play(.light)
-                    }
                 case .appointment, .exactAlert:
                     cardArrived?()
                 case nil, .hostUpdate, .pendant, .removed:
@@ -358,6 +355,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
             }
         }
 
+        guard pairing == foregroundPairing?(), isPairingAllowed(userInfo: info) else { return [] }
         let visibility =
             foregroundVisibility?()
             ?? (isPendantVisible: false, isHostUpdatesVisible: false, isSpokenListeningToastShown: false)

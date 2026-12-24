@@ -228,7 +228,8 @@ extension OutsideThread: TabbedPage {
     var isSettingsUncovered: Bool { modals.last.map { $0.what.modalNavigation == .settings } ?? true }
     /// The chat in front of him, nothing over it.
     var chatInFront: ChatPageTarget? {
-        guard let top = messagingPath.last, isTopLayer(top.id, in: .messaging), case .chatPage(let shown) = top.what
+        let path = selectedTab == .life ? lifePath : messagingPath
+        guard let top = path.last, isTopLayer(top.id, in: selectedTab), case .chatPage(let shown) = top.what
         else { return nil }
         return shown.target
     }

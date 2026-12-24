@@ -76,6 +76,12 @@ public struct ToastStack<Subject: Hashable, Content: Equatable>: Equatable {
         entries.removeAll { $0.subject == subject }
     }
 
+    /// Includes notices waiting behind the visible stack.
+    public mutating func withdraw(where matches: (Subject) -> Bool) {
+        entries.removeAll { matches($0.subject) }
+        putAway = putAway.filter { !matches($0) }
+    }
+
     /// The time of one posting is up; posted again since, the toast stays.
     public mutating func expire(posting: Int) {
         entries.removeAll { $0.posting == posting && $0.isTransient }

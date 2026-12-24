@@ -277,6 +277,7 @@ struct RootView: View {
                 return ComposerOwner.current(door: door, cards: cards, matters: matters, people: person)
                     .recoveryTargetKey
             }
+            capture.notifier.foregroundPairing = { [cards] in cards.pairing }
             capture.notifier.refreshCardInFront = { [life, messaging, door, cards] pushId, ref, userInfo in
                 async let asks: Void = life.refreshItems()
                 async let badge: Void = messaging.cardPushed()
@@ -320,7 +321,8 @@ struct RootView: View {
                     isSpokenListeningToastShown: toasts.stack.holds(.spokenListening)
                 )
             }
-            capture.notifier.presentForegroundToast = { [toasts, capture] spec in
+            capture.notifier.presentForegroundToast = { [toasts, weak capture, cards] spec in
+                let pairing = cards.pairing
                 let mark: Glyph.Mark =
                     switch spec.kind {
                     case .draftReady: .chat
@@ -333,7 +335,10 @@ struct RootView: View {
                     case .other: .life
                     }
                 let action = spec.route.map { route in
-                    Toast.Action(label: "Open") { capture.notifier.open?(route) }
+                    Toast.Action(label: "Open") { [weak capture] in
+                        guard cards.pairing == pairing else { return }
+                        capture?.notifier.open?(route)
+                    }
                 }
                 let toast = Toast(
                     mark: mark,
@@ -363,6 +368,7 @@ struct RootView: View {
         // Another pairing (even at the same URL): unsent words, attachments, open overlays, and confirmations belong to
         // the last one.
         .onChange(of: cards.pairing) {
+            toasts.clearNotifications()
             text = ""
             isAsking = false
             attachments = []

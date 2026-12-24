@@ -228,7 +228,7 @@ public struct ForegroundNotificationRouter: Sendable {
             .split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .first(where: { !$0.isEmpty })
-        let title = trimmedTitle.isEmpty ? (firstBodyLine ?? "") : trimmedTitle
+        let title = trimmedTitle.isEmpty ? (kind == .draftReady ? "Draft ready" : firstBodyLine ?? "") : trimmedTitle
         guard !title.isEmpty else { return nil }
         let trimmedSubtitle = event.subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let detail: String? =

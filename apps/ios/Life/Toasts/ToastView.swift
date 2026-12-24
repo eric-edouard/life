@@ -136,7 +136,7 @@ struct ToastView: View {
     }
 
     private func letGo(_ drag: DragGesture.Value) {
-        let end = ToastSwipe.exit(to: drag.predictedEndTranslation)
+        let end = ToastSwipe.exit(to: drag.predictedEndTranslation, isTransient: entry.isTransient)
         // Under Reduce Motion it fades where it was let go.
         if end == nil || !reduceMotion {
             let speed = ToastSwipe.speed(of: drag.velocity, from: offset, to: end ?? .zero)

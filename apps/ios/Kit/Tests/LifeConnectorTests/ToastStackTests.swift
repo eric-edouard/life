@@ -177,3 +177,13 @@ func onlyAFlickUpOrSidewaysSendsAToastAway(predicted: CGSize, goes: Bool) {
     let left = try #require(ToastSwipe.exit(to: CGSize(width: -240, height: 10)))
     #expect(!ToastSwipe.isUp(left))
 }
+
+@Test func pairingChangeClearsVisibleAndQueuedNotificationsOnly() {
+    var stack = Stack()
+    stack.post("connection", about: "connection", stay: .untilWithdrawn)
+    for n in 1...5 { stack.post("push", about: "push-\(n)", stay: .seconds(5)) }
+    stack.withdraw { $0.hasPrefix("push-") }
+    #expect(says(stack) == ["connection"])
+    #expect(stack.transientCount == 0)
+    #expect(ToastSwipe.exit(to: CGSize(width: 0, height: -160), isTransient: false) == nil)
+}

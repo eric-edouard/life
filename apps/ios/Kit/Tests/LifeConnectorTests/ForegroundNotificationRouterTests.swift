@@ -224,3 +224,14 @@ private let baseTime = Date(timeIntervalSince1970: 1_760_000_000)
     )
     #expect(router.decide(mismatched, context: .init(), now: baseTime) == .silent)
 }
+
+@Test func draftWithoutTitleDoesNotUsePrivateTextAsTitle() {
+    var router = ForegroundNotificationRouter()
+    let event = ForegroundNotificationRouter.Event(
+        identifier: "empty", title: "", body: "Private text",
+        route: .requestForOwner("empty", requestForOwner: nil, life: nil, draftFor: nil),
+        isDraftReady: true)
+    let decision = router.decide(event, context: .init(), now: baseTime)
+    #expect(decision.toast?.title == "Draft ready")
+    #expect(decision.toast?.detail == nil)
+}

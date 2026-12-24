@@ -94,6 +94,14 @@ struct Toast: Equatable {
         Motion.animate(Motion.toast) { stack.withdraw(subject) }
     }
 
+    func clearNotifications() {
+        stack.withdraw { subject in
+            if case .notification = subject { return true }
+            return false
+        }
+        arrival = nil
+    }
+
     /// The time of `entry`, as it was posted then, is up.
     func expire(_ entry: Stack.Entry) {
         Motion.animate(Motion.toast) { stack.expire(posting: entry.posting) }

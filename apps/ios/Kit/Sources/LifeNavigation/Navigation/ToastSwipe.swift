@@ -9,12 +9,12 @@ public enum ToastSwipe {
 
     /// Where a toast let go at `predicted` (the finger's momentum included) flies to: up or to a side, whichever the
     /// finger moved most. Nil: it goes back to its place.
-    public static func exit(to predicted: CGSize) -> CGSize? {
+    public static func exit(to predicted: CGSize, isTransient: Bool = true) -> CGSize? {
         if abs(predicted.width) > abs(predicted.height) {
             guard abs(predicted.width) > sidewaysLeast else { return nil }
             return CGSize(width: predicted.width > 0 ? sidewaysOut : -sidewaysOut, height: 0)
         }
-        return predicted.height < -upLeast ? CGSize(width: 0, height: -upOut) : nil
+        return isTransient && predicted.height < -upLeast ? CGSize(width: 0, height: -upOut) : nil
     }
 
     /// Whether a swipe exit returned by `exit(to:)` is an upward dismissal.
