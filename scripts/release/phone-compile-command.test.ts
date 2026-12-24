@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import process from "node:process";
 
 import { exec, execOk } from "@life/server/src/core/proc";
+import { z } from "zod";
 
 import workflow from "../../.github/workflows/phone-build.yml";
 import { laneEnv } from "../gates/heavy-job-fixture";
@@ -23,7 +24,26 @@ import {
 
 const MODULE = JSON.stringify(join(import.meta.dir, "phone-ci-archive"));
 const COMMIT = "159d71e2f8";
+const Seen = z.object({
+  args: z.array(z.string()),
+  cwd: z.string(),
+  env: z.array(z.string()),
+  folder: z.array(z.string()),
+  found: z.string(),
+});
+const Workflow = z.object({
+  jobs: z.record(
+    z.string(),
+    z.object({ steps: z.array(z.object({ name: z.string().optional() })) })
+  ),
+});
 const BUNDLES = ["", "PlugIns/A.appex"];
+interface Contents {
+  bundles?: string[];
+  stamp?: string;
+  dsyms?: string[];
+}
+type Fault = Contents | "cut" | "nothing";
 const DECLARED = new Map([
   ["a.life", ""],
   ["a.life.a", ""],
@@ -69,7 +89,7 @@ const pack = async (
     bundles = BUNDLES,
     stamp = COMMIT,
     dsyms = ["Life.app", "A.appex"],
-  }: { bundles?: string[]; stamp?: string; dsyms?: string[] } = {}
+  }: Contents = {}
 ): Promise<string> => {
   const archive = join(dir, "packed/Life.xcarchive");
   const app = join(archive, "Products/Applications/Life.app");
@@ -136,7 +156,7 @@ const away = (dir: string, command: string, gh: ReturnType<typeof github>) => {
         declared: DECLARED,
         gh: gh.gh,
         isCommittedRelease: true,
-        onStep: async (step) => steps.push(step),
+        onStep: (step) => Promise.resolve(steps.push(step)),
       }),
   };
 };
@@ -157,7 +177,7 @@ describe("phone compile command", () => {
     await withScratchDir("life-away-", async (dir) => {
       const hub = github("success");
       const route = away(dir, await giving(dir, await pack(dir)), hub);
-      expect(await route.run(async () => "1")).toStrictEqual({
+      expect(await route.run(() => Promise.resolve("1"))).toStrictEqual({
         build: "1",
         compiled: "by the command",
       });
@@ -191,19 +211,17 @@ await runCompileCommand([${JSON.stringify(command)}, ${JSON.stringify(COMMIT)}, 
 `
       );
       await execOk([process.execPath, "release.ts"], { cwd: checkout });
-      const seen = await Bun.file(report).json();
+      const seen = Seen.parse(await Bun.file(report).json());
       expect(seen.found).toBe("");
       expect(seen.folder).toStrictEqual([]);
       expect(seen.cwd).toContain("fresh-");
-      expect(seen.args).toStrictEqual([
-        COMMIT,
-        expect.stringMatching(/a\.tar\.gz$/u),
-      ]);
+      expect(seen.args[0]).toBe(COMMIT);
+      expect(seen.args[1]).toEndWith("a.tar.gz");
       const allowed = ["HOME", "PATH", "TMPDIR", "USER", "LOGNAME"];
       // macOS adds its own __CF_USER_TEXT_ENCODING to every process.
       expect(
         seen.env.filter(
-          (key: string) => !(allowed.includes(key) || key.startsWith("__CF"))
+          (key) => !(allowed.includes(key) || key.startsWith("__CF"))
         )
       ).toStrictEqual([]);
     });
@@ -269,13 +287,14 @@ await runCompileCommand([${JSON.stringify(command)}], ${JSON.stringify(dir)});
     15_000
   );
 
-  it.each([
-    ["no file", undefined],
+  const faults: [string, Fault][] = [
+    ["no file", "nothing"],
     ["a truncated file", "cut"],
     ["another commit's app", { stamp: "abcdef0123" }],
     ["a missing extension", { bundles: [""] }],
     ["a missing dSYM", { dsyms: ["Life.app"] }],
-  ] as const)(
+  ];
+  it.each(faults)(
     "%s is refused, then GitHub is tried; with no Mac there the release waits",
     async (_, fault) => {
       await withScratchDir("life-refused-", async (dir) => {
@@ -284,22 +303,15 @@ await runCompileCommand([${JSON.stringify(command)}], ${JSON.stringify(dir)});
           const whole = await Bun.file(await pack(dir)).bytes();
           await Bun.write(join(dir, "cut.tar.gz"), whole.slice(0, 60));
           command = await giving(dir, join(dir, "cut.tar.gz"));
-        } else if (fault !== undefined) {
-          command = await giving(
-            dir,
-            await pack(dir, {
-              ...fault,
-              ...("bundles" in fault && { bundles: [...fault.bundles] }),
-              ...("dsyms" in fault && { dsyms: [...fault.dsyms] }),
-            } as Parameters<typeof pack>[1])
-          );
+        } else if (fault !== "nothing") {
+          command = await giving(dir, await pack(dir, fault));
         }
         const hub = github("no Mac");
         const route = away(dir, command, hub);
         await expect(route.run()).rejects.toThrow(NoPhoneArchive);
         expect(hub.calls).toContain("run");
         expect(route.steps).toStrictEqual(
-          fault === undefined || fault === "cut"
+          fault === "nothing" || fault === "cut"
             ? ["remote", "github"]
             : ["remote", "sign", "github"]
         );
@@ -386,10 +398,9 @@ console.log("waits", error instanceof NoPhoneArchive);
   }, 30_000);
 
   it("GitHub's blame looks at a step the workflow has", () => {
+    const { jobs } = Workflow.parse(workflow);
     expect(
-      Object.values(workflow.jobs).flatMap((job) =>
-        job.steps.map((step: { name?: string }) => step.name)
-      )
+      Object.values(jobs).flatMap((job) => job.steps.map((step) => step.name))
     ).toContain("Archive");
   });
 

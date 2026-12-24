@@ -246,7 +246,7 @@ const finishRun = async (
     const isArchiveFailure = await hasFailedArchiveStep(gh, run);
     await gh(["run", "cancel", run]).catch((): string => "");
     throw isArchiveFailure
-      ? new ArchiveStepFailed((error as Error).message, { cause: error })
+      ? new ArchiveStepFailed(String(error), { cause: error })
       : error;
   }
 };
@@ -422,8 +422,10 @@ const STOP_SIGNALS = ["SIGTERM", "SIGINT", "SIGHUP"] as const;
 const compileCommandOf = (
   isCompiledAway: boolean,
   value: string | undefined
-): string | undefined =>
-  isCompiledAway && value?.trim() ? value.trim() : undefined;
+): string | undefined => {
+  const command = value?.trim() ?? "";
+  return isCompiledAway && command !== "" ? command : undefined;
+};
 
 /**
  * Runs the compile command in a process group of its own with its output ignored, so a child holding a pipe can't keep
@@ -443,9 +445,9 @@ const runCompileCommand = async (
     stdout: "ignore",
   });
   const end = (): boolean => killGroup(child.pid, "SIGKILL");
-  let isLate = false;
+  const state = { isLate: false };
   const timer = setTimeout(() => {
-    isLate = true;
+    state.isLate = true;
     end();
   }, limit);
   const unlisten = (listener: (signal: NodeJS.Signals) => void): void => {
@@ -463,8 +465,8 @@ const runCompileCommand = async (
   }
   try {
     const code = await child.exited;
-    if (isLate || code !== 0) {
-      throw new Error(`the command exited ${isLate ? 124 : code}`);
+    if (state.isLate || code !== 0) {
+      throw new Error(`the command exited ${state.isLate ? 124 : code}`);
     }
   } finally {
     clearTimeout(timer);

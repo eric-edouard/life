@@ -551,7 +551,7 @@ async function main() {
     process.env.LIFE_PHONE_COMPILE
   );
   if (command !== undefined) {
-    console.log("PHONE_COMPILE_SET");
+    process.stdout.write("PHONE_COMPILE_SET\n");
   }
   const teamId: string = project.settings.base.DEVELOPMENT_TEAM;
   const marketingVersion: string = project.settings.base.MARKETING_VERSION;
@@ -647,14 +647,14 @@ async function main() {
         isCommittedRelease: !dirty && opts.configuration === "Release",
         onStep,
       });
-      console.log(`PHONE_COMPILED ${away.compiled}`);
+      process.stdout.write(`PHONE_COMPILED ${away.compiled}\n`);
       return away.build;
     } catch (error) {
       if (!(error instanceof NoPhoneArchive)) {
         throw error;
       }
-      console.log(`PHONE_NO_MAC ${error.message}`);
-      process.exit(WAIT_EXIT);
+      process.stdout.write(`PHONE_NO_MAC ${error.message}\n`);
+      return process.exit(WAIT_EXIT);
     }
   };
   const archiveElsewhereOrHere = (): Promise<string> =>
