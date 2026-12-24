@@ -86,19 +86,30 @@ fun SettingsView.homeLine(area: SettingsArea, shown: (Setting) -> JsonElement?):
     }
 }
 
+/** Everyone on Privacy's map counted; a count Life can't be sure of is not given (the iPhone's `sharing`). */
+fun SettingsView.privacySummary(agents: RegisteredAgents?, isPushed: Boolean, shown: (Setting) -> JsonElement?): String? {
+    if (agents == null) return null
+    val shared = DataRecipient.all(this, agents, isPushed, shown)
+    if (shared.unknown.isNotEmpty()) return "Partly unknown"
+    return if (shared.recipients.size == 1) "1 service gets data" else "${shared.recipients.size} services get data"
+}
+
 /** A row's line for a setting, or for several read as one: what is set of them, never each with its name. Each comes with
  * what its row shows (`SettingsModel.shown`). Null when it isn't known. */
 fun lineOf(settings: Map<Setting, JsonElement?>): String? {
     settings.entries.singleOrNull()?.let { (setting, shown) -> if (setting.key !in SettingsMap.pendantAlerts) return setting.now(shown) }
     if (settings.keys.map { it.key } == SettingsMap.speakerNames) return speakerNames(settings)
-    val known = settings.mapNotNull { (setting, shown) -> shown?.takeIf(setting::isKnown)?.let { setting to it } }
     if (settings.keys.any { it.key in SettingsMap.pendantAlerts }) {
-        if (known.size < settings.size) return null
+        val active = settings.filterKeys { it.notYet == null }
+        if (active.isEmpty()) return null
+        val known = active.mapNotNull { (setting, shown) -> shown?.takeIf(setting::isKnown)?.let { setting to it } }
+        if (known.size < active.size) return null
         val names = listOf("low battery", "full storage", "upload")
         return known.filter { (_, shown) -> (shown.amount ?: 0.0) > 0 }
             .joinToString(", ") { (setting) -> names[SettingsMap.pendantAlerts.indexOf(setting.key)] }
             .replaceFirstChar(Char::uppercase).ifEmpty { "Off" }
     }
+    val known = settings.mapNotNull { (setting, shown) -> shown?.takeIf(setting::isKnown)?.let { setting to it } }
     if (known.isEmpty()) return null
     return known.filter { (_, shown) -> shown != JsonNull && shown != JsonPrimitive(false) }
         .mapNotNull { (setting, shown) -> if (setting.control.kind == SettingControl.Kind.Switch) setting.label else setting.now(shown) }

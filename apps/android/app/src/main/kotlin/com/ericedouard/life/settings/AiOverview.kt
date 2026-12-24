@@ -137,6 +137,15 @@ data class AccountShare(
         internal fun room(usedPercent: Double) = (1 - usedPercent / 100).coerceIn(0.0, 1.0)
         fun percent(left: Double): Long = Math.round(left * 100)
 
+        /** The one line under the AI usage summary: what is wrong first (the iPhone's `AccountShare.line`). */
+        fun line(shares: List<AccountShare>): String? {
+            if (shares.isEmpty()) return null
+            shares.firstOrNull { it.isUsedUp }?.let { return "${it.name} is used up" }
+            if (shares.all { it.left == null }) return null
+            if (shares.any { it.left == null }) return "Partly unknown"
+            return if (shares.any { (it.left ?: 1.0) < 0.15 }) "Almost used up" else "Plenty left"
+        }
+
         /** The memory's account first, then Ask Life's and the agents', one row when they share it. `choices` are Agent AI's,
          * which tell a model's id from its name. */
         fun of(overview: AiOverview, spending: ModelSpending?, choices: List<Setting.Choice>): List<AccountShare> {

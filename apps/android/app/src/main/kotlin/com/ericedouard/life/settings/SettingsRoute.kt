@@ -1,9 +1,13 @@
 package com.ericedouard.life.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
@@ -14,6 +18,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -71,7 +77,7 @@ private fun Home(app: App) {
     var isReading by remember { mutableStateOf(true) }
     WhileInFront {
         try {
-            readHome(model, app.hostUpdates)
+            readHome(model, app.hostUpdates, app.store.agents)
             isReading = false
             awaitCancellation()
         } finally {
@@ -80,6 +86,7 @@ private fun Home(app: App) {
     }
     WhileInFront { app.hostUpdates.follow() }
     val pendant = pendantInShort(app)
+    val isPushed = remember { app.store.pushToken.isKnownToGoogle() }
     PageFrame(app, "Settings", field = if (isAskBeside(app)) null else { { AskForChange(app, SettingsAsk.home) } }) { padding ->
         SettingsColumn(padding) {
             val view = model.view
@@ -103,15 +110,32 @@ private fun Home(app: App) {
                 broken.forEach { CardRow(it, app.store.answers) { app.pages.open(CardPage(it.ref)) } }
                 SetupRow(app.setup)
             }
+            val marked = needs.alerts.firstOrNull()?.thing
             for (area in SettingsArea.entries) {
                 val line = when (area) {
                     SettingsArea.Pendant -> pendant.words
                     SettingsArea.Computer -> app.computerState.line(app.isLifeReached)
+                    SettingsArea.AiUsage -> view?.let { AccountShare.line(app.shares(it)) ?: it.homeLine(area, model::shown) }
+                    SettingsArea.Privacy -> view?.let { it.privacySummary(app.store.agents.view, isPushed, model::shown) ?: it.homeLine(area, model::shown) }
                     else -> view?.homeLine(area, model::shown)
                 }
-                // What the pendant needs is done on its own page, not in its settings.
-                if (area == SettingsArea.Pendant && pendant.needsHim) SettingsRow(area.title, line, isFlagged = true) { app.pages.open(PendantPage) }
-                else SettingsRow(app, SettingsPath.Area(area), area.title, line)
+                val isMarked = marked == area
+                val openArea: () -> Unit = if (area == SettingsArea.Pendant && pendant.needsHim) {
+                    { app.pages.open(PendantPage) }
+                } else {
+                    { app.openSettings(SettingsOpening(listOf(SettingsPath.Area(area)))) }
+                }
+                PlainRow(
+                    area.title,
+                    line,
+                    Modifier.then(
+                        if (isMarked) Modifier.semantics { contentDescription = "${area.title}, needs you" } else Modifier,
+                    ).clickable(role = Role.Button, onClick = openArea),
+                    isFlagged = area == SettingsArea.Pendant && pendant.needsHim,
+                    trailing = if (isMarked) {
+                        { Box(Modifier.size(8.dp).background(Brand.current.flag, CircleShape)) }
+                    } else null,
+                )
             }
             SettingsRow(app, SettingsPath.All, "All settings", "A to Z")
         }
@@ -119,10 +143,11 @@ private fun Home(app: App) {
 }
 
 /** Every read the first page's title rests on, the update's too: without it "All good" shows before a failed one is heard. */
-internal suspend fun readHome(model: SettingsModel, updates: HostUpdates) {
+internal suspend fun readHome(model: SettingsModel, updates: HostUpdates, agents: AgentsModel? = null) {
     model.refresh()
     model.refreshIntegrations()
     updates.refresh()
+    agents?.refresh()
 }
 
 /**
@@ -145,6 +170,7 @@ data class SettingDetailPage(val title: String, val keys: List<String>) : Settin
         val settings = keys.mapNotNull(view::setting)
         settings.forEach { SettingEditorOf(app, view, it, isNamed = settings.size > 1) }
         if (settings.isEmpty()) Said("Your computer doesn’t have this setting.")
+        keys.singleOrNull()?.let { SkipSetupStep(app, Landing.Page(SettingsPath.Value(it))) }
     }
 
     private fun askOf(view: SettingsView?): SettingsAsk =

@@ -12,6 +12,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,6 +43,7 @@ import com.ericedouard.life.ui.body
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -56,18 +58,20 @@ fun SettingEditorOf(app: App, view: SettingsView, setting: Setting, isNamed: Boo
     if (isNamed && !(isSwitch && shown != null && setting.isKnown(shown))) SettingsHeading(setting.label)
     if (setting.notYet == null) setting.caption?.let { Said(it) }
     when {
-        // Not known: it says so, never the old value, and asks Life again.
+        // A control that does nothing on Android yet isn't shown.
+        setting.notYet != null -> {}
+        // Not known: it says so (and why, when the voice server didn't answer), never the old value, and asks Life again.
         shown == null -> {
             Said(Setting.CANT_TELL)
             TryAgain(app, "Check again")
         }
-        !setting.isKnown(shown) -> Said(Setting.CANT_TELL)
+        !setting.isKnown(shown) -> Said(if (setting.isVoiceUnavailable) Setting.VOICE_UNAVAILABLE else Setting.CANT_TELL)
         setting.key == SettingsMap.UNLOCK_FROM_PHONE && !shown.isOn -> Said("Android can’t unlock your computer yet.")
         else -> Control(app, setting, shown)
     }
     setting.notYet?.let { Said(it) }
     Standing(app, view, setting)
-    if (shown != null && setting.isKnown(shown)) Default(model, setting, shown)
+    if (setting.notYet == null && shown != null && setting.isKnown(shown)) Default(model, setting, shown)
     if (hasAbout) setting.about?.let { About(it) }
 }
 
@@ -241,17 +245,70 @@ internal fun millisOfDay(day: String?): Long? =
 
 internal fun dayOfMillis(millis: Long): String = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toString()
 
-/** Free words, one row each. */
+/**
+ * Replaces `original` in `current` without blindly trusting `indexHint`: prefers `indexHint` when it still holds
+ * `original`, falls back to finding `original` in the fresh list, and returns `null` if it was concurrently removed.
+ */
+internal fun replaceListItem(
+    current: JsonElement,
+    original: JsonElement,
+    replacement: String,
+    indexHint: Int,
+): JsonElement? {
+    val list = current.items
+    val targetIndex = when {
+        indexHint in list.indices && list[indexHint] == original -> indexHint
+        else -> list.indexOfFirst { it == original }
+    }
+    if (targetIndex < 0) return null
+    return JsonArray(list.toMutableList().also { it[targetIndex] = JsonPrimitive(replacement) })
+}
+
+/** Free words, one row each, with add, edit in place, and remove. */
 @Composable
 private fun Items(model: SettingsModel, setting: Setting, shown: JsonElement) {
+    var editingIndex by remember(setting.key, shown) { mutableStateOf<Int?>(null) }
+    var editingOriginal by remember(setting.key, shown) { mutableStateOf<JsonElement?>(null) }
+    val editState = rememberTextFieldState()
     if (shown.items.isEmpty()) Said("None yet")
-    for (item in shown.items) {
+    shown.items.forEachIndexed { index, item ->
         val words = setting.words(item).orEmpty()
-        PlainRow(words, trailing = {
-            TextButton({ model.changePart(setting) { it.with(item, isIn = false) } }) {
-                Text("Remove", Modifier.semantics { contentDescription = "Remove $words" })
+        if (editingIndex == index) {
+            SettingField(editState, "Edit item in ${setting.label}")
+            val updated = editState.text.trim().toString()
+            Row(Modifier.inset.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton({
+                    editingIndex = null
+                    editingOriginal = null
+                }) { Text("Cancel") }
+                if (updated.isNotEmpty() && updated != words) {
+                    Pill("Save", primary = true) {
+                        val original = editingOriginal ?: item
+                        model.changePart(setting, kept = {
+                            editingIndex = null
+                            editingOriginal = null
+                        }) { current ->
+                            replaceListItem(current, original, updated, index) ?: current
+                        }
+                    }
+                }
             }
-        })
+        } else {
+            PlainRow(words, trailing = {
+                Row {
+                    TextButton({
+                        editState.setTextAndPlaceCursorAtEnd(words)
+                        editingIndex = index
+                        editingOriginal = item
+                    }) {
+                        Text("Edit", Modifier.semantics { contentDescription = "Edit $words" })
+                    }
+                    TextButton({ model.changePart(setting) { it.with(item, isIn = false) } }) {
+                        Text("Remove", Modifier.semantics { contentDescription = "Remove $words" })
+                    }
+                }
+            })
+        }
     }
     val added = rememberTextFieldState()
     SettingField(added, "Add to ${setting.label}")

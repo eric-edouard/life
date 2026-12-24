@@ -70,6 +70,10 @@ data class SettingsView(
 
     fun macStep(id: String): MacStep? = macSteps.firstOrNull { it.id == id }
     fun setupStep(id: String): ListedSetupStep? = setupSteps?.firstOrNull { it.id == id }
+    /** The setup step the computer's own step `id` finishes. */
+    fun setupStepAt(id: String): ListedSetupStep? = setupSteps?.firstOrNull { it.landing == Landing.ComputerStep(id) }
+    /** It worked and stopped: its page never says it is on, whatever the computer's step says. */
+    fun isStopped(id: String): Boolean = setupStepAt(id)?.state == ListedSetupStep.State.Broken
 
     /** The steps the computer should know and doesn't; the phone answers for its own. */
     val unreadSteps: List<ListedSetupStep>? get() = setupSteps?.filter { it.state == ListedSetupStep.State.Unknown && it.landing != null && it.id !in ListedSetupStep.phones }
@@ -146,6 +150,8 @@ data class SettingsView(
     /** What he gets. */
     val gain: String,
     val state: State = State.Unknown,
+    /** False when Life can't do without this step. */
+    val isSkippable: Boolean = true,
     /** Its step at the computer. */
     val macStep: String? = null,
     /** Why it is needed or broken, when Life knows. */
@@ -175,9 +181,24 @@ data class SettingsView(
             else -> null
         }
 
+    /** Where "I don't need this" stands: the place that solves the step. Null when Life can't do without it. */
+    val skipPlace: Landing?
+        get() {
+            if (!isSkippable) return null
+            return if (id == "interview") Landing.Page(SettingsPath.ComputerSetup) else landing
+        }
+
+    /** Still to do, its window open on the computer or not. */
+    fun isLeft(phone: Map<String, Boolean>): Boolean =
+        state == State.Needed || state == State.Waiting || (state == State.Unknown && phone[id] == false)
+
     companion object {
         /** The steps only a phone can tell of. */
         val phones = setOf("health", "notifications", "location", "interview")
+
+        /** The steps he can say no to at `place`, now. */
+        fun skippable(place: Landing, view: SettingsView?, phone: Map<String, Boolean>): List<ListedSetupStep> =
+            view?.setupSteps.orEmpty().filter { it.skipPlace == place && it.isLeft(phone) }
     }
 }
 

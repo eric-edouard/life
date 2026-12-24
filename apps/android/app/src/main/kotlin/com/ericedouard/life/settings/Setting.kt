@@ -155,6 +155,9 @@ import kotlinx.serialization.json.JsonPrimitive
     /** This computer can't have it, or Life couldn't read it: said, never guessed as off. */
     @Transient val isUnavailable: Boolean = saidUnavailable ?: (value == JsonNull && !isChanged && default != JsonNull)
 
+    /** Specifically true when `read_settings` marked it unavailable because the voice server did not answer. */
+    @Transient val isVoiceUnavailable: Boolean = saidUnavailable == true
+
     /** Whether this read shows `sent` kept; `JsonNull` was a reset. */
     fun hasKept(sent: JsonElement): Boolean = if (sent == JsonNull) !isChanged else value == sent
 
@@ -286,6 +289,8 @@ import kotlinx.serialization.json.JsonPrimitive
         const val NOT_SET = "Not set"
         /** On a setting's own page; a row says nothing until it is known. */
         const val CANT_TELL = "Life can’t say what this is now."
+        /** `read_settings` sets `isUnavailable` specifically when a voice setting couldn't be read from the voice server. */
+        const val VOICE_UNAVAILABLE = "The voice server didn’t answer."
 
         private val RESET_ASKS = setOf(
             SettingControl.Kind.Page, SettingControl.Kind.List, SettingControl.Kind.Multi, SettingControl.Kind.Text,

@@ -41,8 +41,8 @@ import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
 /** A row that opens something: its name, and what it is now. */
@@ -114,15 +114,22 @@ fun ChoiceRow(title: String, isPicked: Boolean, detail: String? = null, isEnable
 fun CheckRow(title: String, isOn: Boolean, set: (Boolean) -> Unit) =
     PlainRow(title, modifier = Modifier.toggleable(isOn, role = Role.Checkbox, onValueChange = set), leading = { Checkbox(isOn, onCheckedChange = null) })
 
+/** Whether `setting` may render an interactive switch right inside a list row. */
+internal fun isEditableInRow(setting: Setting, shown: JsonElement?): Boolean =
+    setting.notYet == null &&
+        setting.control.kind == SettingControl.Kind.Switch &&
+        setting.key != SettingsMap.UNLOCK_FROM_PHONE &&
+        shown != null &&
+        setting.isKnown(shown)
+
 /** One setting among others: a switch in place, with `detail` under its name; anything else says what it is now and opens. */
 @Composable
 fun SettingLine(app: App, view: SettingsView, setting: Setting, detail: String? = null) {
     val model = app.store.settingsModel
     val shown = model.shown(setting)
-    val isInPlace = setting.control.kind == SettingControl.Kind.Switch && setting.key != SettingsMap.UNLOCK_FROM_PHONE
     Column {
-        if (isInPlace && shown != null && setting.isKnown(shown)) {
-            SwitchRow(setting.label, detail ?: setting.notYet, isOn = shown.isOn) { model.change(setting, JsonPrimitive(it)) }
+        if (isEditableInRow(setting, shown)) {
+            SwitchRow(setting.label, detail, isOn = shown!!.isOn) { model.change(setting, JsonPrimitive(it)) }
         } else {
             SettingsRow(setting.label, listOfNotNull(setting.now(shown), setting.notYet).joinToString("\n").ifEmpty { null }) { app.openSettings(SettingsMap.openingOf(setting)) }
         }
@@ -159,59 +166,59 @@ fun SettingGroups(app: App, view: SettingsView, groups: List<SettingsMap.Group>)
     }
 }
 
-/** Opens one setup step on his computer, where he finishes it, and what came of that. */
-class StepOpener(private val app: App, private val scope: CoroutineScope, private val step: String) {
-    var said by mutableStateOf<String?>(null)
-        private set
-    var isRefused by mutableStateOf(false)
-        private set
-    private var isOpening = false
-
-    fun open() {
-        val api = app.store.api()
-        if (api == null || isOpening) return
-        isOpening = true
-        said = "Opening it on your computer…"
-        isRefused = false
-        scope.launch {
-            try {
-                api.openComputerSetup(step)
-                said = "Open on your computer. Finish it there."
-            } catch (e: LifeError) {
-                said = e.reason
-                isRefused = true
-            } finally {
-                isOpening = false
-            }
-        }
-    }
-}
-
-@Composable
-internal fun rememberOpener(app: App, step: String): StepOpener {
-    val scope = rememberCoroutineScope()
-    return remember(app, step) { StepOpener(app, scope, step) }
-}
-
-/** A step's one button. */
+/** A step's one button: opens its stage sheet that follows the step until done. */
 @Composable
 fun OnComputer(app: App, step: String, button: String, isPrimary: Boolean) {
-    val opener = rememberOpener(app, step)
-    Pill(button, primary = isPrimary, Modifier.inset.padding(vertical = 4.dp), onClick = opener::open)
-    opener.said?.let { Said(it, isProblem = opener.isRefused) }
+    var isOpen by remember(step) { mutableStateOf(false) }
+    Pill(button, primary = isPrimary, Modifier.inset.padding(vertical = 4.dp)) { isOpen = true }
+    if (isOpen) ComputerStepSheet(app, step, opensAtOnce = true) { isOpen = false }
 }
 
-/** A step among others: what it is now, what it is for while it asks for something, and a button that opens it there. */
+/** Whether tapping a step row opens the polling setup sheet or invokes `open_mac_setup_step` directly. */
+internal enum class StepRowAction { OpenSheet, OpenDirectly }
+
+internal fun stepRowAction(step: MacStep): StepRowAction =
+    if (step.needsHim || step.status == MacStep.Status.Waiting) StepRowAction.OpenSheet else StepRowAction.OpenDirectly
+
+/** A step among others: unfinished/waiting steps open the stage sheet; completed steps with `canOpen` open directly. */
 @Composable
 fun StepRow(app: App, view: SettingsView, step: MacStep) {
-    val opener = rememberOpener(app, step.id)
+    val scope = rememberCoroutineScope()
+    var isOpen by remember(step.id) { mutableStateOf(false) }
+    var failure by remember(step.id) { mutableStateOf<String?>(null) }
+    var isOpening by remember(step.id) { mutableStateOf(false) }
     val detail = listOfNotNull(view.word(step), step.caption.takeIf { step.needsHim }).joinToString("\n")
     val canOpen = step.needsHim || step.canOpen
+    val action = stepRowAction(step)
     Column {
         PlainRow(
             step.label, detail.ifEmpty { null }, isFlagged = step.status == MacStep.Status.Broken,
-            trailing = if (canOpen) { { RowButton(if (step.needsHim) "Set up" else "Open", step.label, opener::open) } } else null,
+            trailing = if (canOpen) {
+                {
+                    RowButton(if (step.needsHim) "Set up" else "Open", step.label) {
+                        if (action == StepRowAction.OpenSheet) {
+                            isOpen = true
+                        } else if (!isOpening) {
+                            val api = app.store.api() ?: return@RowButton
+                            isOpening = true
+                            failure = null
+                            scope.launch {
+                                try {
+                                    api.openComputerSetup(step.id)
+                                } catch (e: LifeError) {
+                                    failure = e.reason
+                                } finally {
+                                    isOpening = false
+                                }
+                            }
+                        }
+                    }
+                }
+            } else null,
         )
-        opener.said?.let { Said(it, isProblem = opener.isRefused) }
+        failure?.let { Said(it, isProblem = true) }
+    }
+    if (isOpen) {
+        ComputerStepSheet(app, step.id, opensAtOnce = false, isRepair = step.status == MacStep.Status.Broken) { isOpen = false }
     }
 }

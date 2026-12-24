@@ -1,0 +1,108 @@
+package com.ericedouard.life.settings
+
+import com.ericedouard.life.connector.HostUpdate
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class FinishStageTest {
+    private fun view(
+        stepId: String,
+        status: MacStep.Status,
+        settingKey: String? = null,
+        settingOn: Boolean? = null,
+        isLocked: Boolean? = null,
+        listedState: ListedSetupStep.State? = null,
+        reason: String? = null,
+    ) = SettingsView(
+        sections = emptyList(),
+        settings = if (settingKey != null && settingOn != null) {
+            listOf(Setting(settingKey, settingKey, section = "host", value = JsonPrimitive(settingOn), isChanged = true))
+        } else emptyList(),
+        macSteps = listOf(MacStep(stepId, stepId, section = "host", status = status, canOpen = true)),
+        hostUnlock = isLocked?.let { SettingsView.HostUnlock(it) },
+        setupSteps = listedState?.let { listOf(ListedSetupStep(stepId, stepId, "gain", it, macStep = stepId, reason = reason)) },
+    )
+
+    @Test fun finishWindowMatchesMacAndWindowsRules() {
+        assertEquals(
+            FinishWindow("Keep your computer always on?", "Keep it always on"),
+            FinishWindow.of(FinishStep.NeverSleep, isRepair = false, system = ComputerSystem.Mac),
+        )
+        assertEquals(
+            FinishWindow("Where should Life keep a copy?", "Back up here", "Set up Life"),
+            FinishWindow.of(FinishStep.Backup, isRepair = false, system = ComputerSystem.Windows),
+        )
+        assertEquals(
+            FinishWindow("Life already keeps a copy", "Continue", "Set up Life"),
+            FinishWindow.of(FinishStep.Backup, isRepair = true, system = ComputerSystem.Windows),
+        )
+        assertNull(FinishWindow.of(FinishStep.NeverSleep, isRepair = false, system = ComputerSystem.Windows))
+        assertNull(FinishWindow.of(FinishStep.Screen, isRepair = false, system = ComputerSystem.Windows))
+        assertEquals(ComputerSystem.Windows, ComputerSystem.of(HostUpdate.Platform.Windows))
+        assertEquals(ComputerSystem.Mac, ComputerSystem.of(HostUpdate.Platform.Mac))
+        assertEquals(ComputerSystem.Unknown, ComputerSystem.of(null))
+    }
+
+    @Test fun statesFollowStepSettingLockAndReach() {
+        val done = FinishStage.of(
+            FinishStep.Backup, view("backup", MacStep.Status.Done, "backup", true), isOutOfReach = false,
+        )
+        assertEquals(FinishStage.State.Done, done.state)
+        assertEquals("Backup is on", done.title)
+        assertEquals("Done", done.button(false))
+
+        val brokenDone = FinishStage.of(
+            FinishStep.Backup,
+            view("backup", MacStep.Status.Done, "backup", true, listedState = ListedSetupStep.State.Broken, reason = "Disk full"),
+            isOutOfReach = false,
+        )
+        assertEquals(FinishStage.State.Ask, brokenDone.state)
+        assertTrue(brokenDone.isRepair)
+        assertEquals("Disk full", brokenDone.lead)
+        assertEquals(2, brokenDone.lines.size)
+
+        val locked = FinishStage.of(
+            FinishStep.NeverSleep, view("power", MacStep.Status.Waiting, "host.neverSleep", true, isLocked = true),
+            isOutOfReach = false,
+        )
+        assertEquals(FinishStage.State.Locked, locked.state)
+        assertTrue(locked.isTheirs)
+        assertTrue(locked.state.isWaiting)
+        assertEquals("After you unlock it", locked.lines[1].note)
+
+        val openWin = FinishStage.of(
+            FinishStep.Backup, view("backup", MacStep.Status.Waiting, "backup", false, isLocked = false),
+            isOutOfReach = false, system = ComputerSystem.Windows,
+        )
+        assertEquals(FinishStage.State.Open, openWin.state)
+        assertTrue(openWin.lead.contains("browser"))
+
+        val leftOff = FinishStage.of(
+            FinishStep.NeverSleep, view("power", MacStep.Status.Needed, "host.neverSleep", false), isOutOfReach = false,
+        )
+        assertEquals(FinishStage.State.LeftOff, leftOff.state)
+
+        val noAnswer = FinishStage.of(
+            FinishStep.Screen, view("computer_screen", MacStep.Status.Waiting, SettingsMap.SCREEN_ON_PHONE, false),
+            isOutOfReach = true,
+        )
+        assertEquals(FinishStage.State.NoAnswer, noAnswer.state)
+
+        val unknown = FinishStage.of(FinishStep.Screen, null, isOutOfReach = false)
+        assertEquals(FinishStage.State.Unknown, unknown.state)
+        assertNull(unknown.button(false))
+
+        val didNotHold = FinishStage.of(
+            FinishStep.NeverSleep, view("power", MacStep.Status.Needed, "host.neverSleep", true),
+            isOutOfReach = false, didNotHold = true,
+        )
+        assertTrue(didNotHold.lead.startsWith(SettingsAlert.DID_NOT_HOLD))
+        assertFalse(didNotHold.isTheirs)
+        assertNotNull(didNotHold.button(false))
+    }
+}

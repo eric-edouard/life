@@ -179,6 +179,7 @@ internal fun PermissionsContent(app: App) {
                     }
                 })
             }
+            SkipSetupStep(app, Landing.Page(SettingsPath.Phone(PhonePage.Permissions)))
         }
     }
 }

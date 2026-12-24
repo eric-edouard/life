@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.changeSetting
+import com.ericedouard.life.connector.changeSkippedSetupStep
 import com.ericedouard.life.connector.readIntegrations
 import com.ericedouard.life.connector.readSettings
 import kotlinx.coroutines.CoroutineScope
@@ -293,6 +294,27 @@ class SettingsModel(
         // Kept, but not read back (out of reach since): his pick stays shown until the next read says.
         val isKnown = save != SettingSave.Saved || shownAfter == answered
         if (newest[key] == mine && isKnown) picked.remove(key)
+    }
+
+    /** Outcome of skipping or restoring a setup step, preserving pairing isolation. */
+    sealed interface SkipResult {
+        data object Skipped : SkipResult
+        data object PairingChanged : SkipResult
+        data class Failed(val reason: String) : SkipResult
+    }
+
+    /** "I don't need this": Life stops offering the step, on every phone. Captures and verifies `expectedPairingId`. */
+    suspend fun skipSetupStep(id: String, isSkipped: Boolean, expectedPairingId: String? = null): SkipResult {
+        val api = current() ?: return SkipResult.Failed(LifeError.NotPaired.reason)
+        if (expectedPairingId != null && api.pairingId != expectedPairingId) return SkipResult.PairingChanged
+        return try {
+            api.changeSkippedSetupStep(id, isSkipped)
+            if (!holds(api)) return SkipResult.PairingChanged
+            refresh()
+            SkipResult.Skipped
+        } catch (e: LifeError) {
+            if (!holds(api)) SkipResult.PairingChanged else SkipResult.Failed(e.reason)
+        }
     }
 
     /** Sends one value, then reads what Life holds, whatever came of it. A lost answer is settled by that read. */
