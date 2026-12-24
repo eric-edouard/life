@@ -83,6 +83,7 @@ struct ChatPage: View {
         ZStack { content }
             .background(Palette.bg.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.visible, for: .navigationBar)
             .toolbar(.hidden, for: .tabBar)
             .modifier(ChatPageHeading(target: presentation.target, name: presentation.name))
             .modifier(FollowsDraftReply(target: presentation.target))
@@ -213,6 +214,11 @@ struct ChatPage: View {
                             $0.frame(in: .named(ScrollPlace.content))
                         } action: { [place] frame in
                             place.frames[item.id] = frame
+                            if place.pendingPaginationAnchor?.id == item.id
+                                || (!page.isAtNewest && !Self.isHis(phase) && place.readingAnchor?.id == item.id)
+                            {
+                                place.restoreAnchorIfNeeded(validIDs: shownIDs)
+                            }
                         }
                         // Read on open: every bubble reports, so an arrival off screen is never taken as seen.
                         .onScrollVisibilityChange(threshold: 0.5) { isShown in
@@ -252,11 +258,13 @@ struct ChatPage: View {
         }
         .onChange(of: page.footAsks) {
             isHeadedToFoot = !isAtFoot
+            place.clearAnchors()
             Motion.animate(Motion.standard) { position.scrollTo(edge: .bottom) }
         }
         .onChange(of: page.isAtNewest) { _, isAtNewest in
             // With later pages still to read, what they bring is not new.
             leftAt = isAtNewest || page.hasLater ? nil : page.shown.last?.message.id
+            if isAtNewest { place.clearAnchors() } else { place.captureAnchor(validIDs: shownIDs) }
         }
         .onScrollPhaseChange { _, phase in
             self.phase = phase
@@ -295,13 +303,24 @@ struct ChatPage: View {
         } action: { _, isAtFoot in
             footMoved(isInView: isAtFoot)
         }
-        // At the newest the foot sits right over the field. A page zooming open is laid out before its field has its
-        // height, so where it first lands can hide the draft under the field or leave a gap: put right as soon as seen,
-        // and only until his first scroll.
+        // At the newest the foot sits right over the field. Above the newest, keyboard, media, and incoming layout
+        // shifts keep the anchored visible message stationary instead of moving to the foot.
         .onScrollGeometryChange(for: [CGFloat].self) { geometry in
-            [geometry.contentInsets.bottom, Self.belowSight(geometry).rounded()]
+            [
+                geometry.contentInsets.bottom.rounded(),
+                geometry.contentSize.height.rounded(),
+                Self.belowSight(geometry).rounded(),
+            ]
         } action: { _, now in
-            if !hasScrolled, phase == .idle, page.isAtNewest, focus == nil { place.moveToFoot(over: now[0]) }
+            if phase == .idle,
+                ChatScrollAnchor.shouldFollowBottom(
+                    isAtNewest: page.isAtNewest, isUserScrolling: Self.isHis(phase),
+                    isHeadedToFoot: isHeadedToFoot, isFocusedOnMessage: focus != nil)
+            {
+                place.moveToFoot(over: now[0])
+            } else if !page.isAtNewest, !Self.isHis(phase), !isHeadedToFoot, focus == nil {
+                place.restoreAnchorIfNeeded(validIDs: shownIDs)
+            }
             revealDraftIfNeeded()
         }
         .onChange(of: [hasDraft, showsSends, isAtFoot, canDraw], initial: true) {
@@ -313,6 +332,7 @@ struct ChatPage: View {
             position = ScrollPosition(idType: MessageRef.self)
             hasScrolled = false
             place.frames = [:]
+            place.clearAnchors()
         }
         .scrollDisabled(focus != nil)
         .overlay(alignment: .bottom) { newPill }
@@ -345,26 +365,39 @@ struct ChatPage: View {
         }
     }
 
-    /// The foot came into view or left it. Only his finger takes him from the newest.
+    private var shownIDs: Set<MessageRef> { Set(page.shown.map(\.message.id)) }
+
+    /// The foot came into view or left it. Non-user layout shifts never hijack a manual reading position back to bottom.
     private func footMoved(isInView: Bool) {
         isAtFoot = isInView
-        if isInView {
+        let isUserScrolling = Self.isHis(phase)
+        let next = ChatScrollAnchor.nextIsAtNewest(
+            current: page.isAtNewest, isAtFoot: isInView, isUserScrolling: isUserScrolling,
+            isHeadedToFoot: isHeadedToFoot)
+        page.isAtNewest = next
+        if isInView, next {
             isHeadedToFoot = false
-            page.isAtNewest = true
             Task { await page.readLater() }
-        } else if Self.isHis(phase) {
-            page.isAtNewest = false
         }
     }
 
-    /// The page rests: down to the foot if he asked for it and it grew on the way, else where it stands is where he is.
+    /// The page rests: down to the foot if he asked for it and it grew on the way, else preserve manual anchor when above.
     private func settle() {
         if isHeadedToFoot, !isAtFoot {
             Motion.animate(Motion.standard) { position.scrollTo(edge: .bottom) }
             return
         }
-        page.isAtNewest = isAtFoot
-        showsTyping = isAtFoot
+        if isAtFoot, isHeadedToFoot || page.isAtNewest {
+            isHeadedToFoot = false
+            page.isAtNewest = true
+            place.clearAnchors()
+        } else if !isAtFoot {
+            page.isAtNewest = false
+            place.captureAnchor(validIDs: shownIDs)
+        } else {
+            place.captureAnchor(validIDs: shownIDs)
+        }
+        showsTyping = page.isAtNewest
     }
 
     /// The page before the oldest held, by the thread's rule: only near the top, once he scrolled, never under his finger.

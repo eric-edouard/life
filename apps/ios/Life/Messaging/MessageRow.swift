@@ -74,6 +74,17 @@ struct MessageRow: View {
     private var hisEdit: ChatSends.Edit? { messaging.sends(page.target).edits[message.id] }
     /// Its words as shown: his edit's while one stands in for them.
     private var shownText: String { hisEdit?.words ?? message.text }
+    /// The bubble text after suppressing a raw URL already represented by this same message's `LinkCard`.
+    private var displayText: String {
+        ChatLinkDisplay.bubbleText(
+            for: shownText,
+            linkURL: message.link?.url,
+            hasQuote: message.replyTo != nil,
+            hasTranslation: translation != nil,
+            hasPendingEdit: hisEdit != nil
+        )
+    }
+    private var hasLinkCard: Bool { message.link?.url.flatMap(URL.init(string:)) != nil }
     /// "Today 21:04", and on his how far it went.
     private var when: String {
         let day = chatDayOf(message.at, now: life.now(), calendar: .autoupdatingCurrent)
@@ -108,7 +119,7 @@ struct MessageRow: View {
             )
             .padding(.leading, hasGutter ? Metrics.Chat.headFace + Metrics.Spacing.s : Metrics.Spacing.zero)
         }
-        .padding(.top, opensRun ? Metrics.Spacing.row : Metrics.Spacing.optical)
+        .padding(.top, opensRun ? Metrics.Spacing.row : (hasLinkCard ? Metrics.Spacing.xs : Metrics.Spacing.optical))
         .task(id: message.id) { await readThumbnails() }
     }
 
@@ -205,7 +216,10 @@ struct MessageRow: View {
             .messageSide(isMine: isMine)
             .reactions(reactions, isOnMine: isMine)
         } else {
-            VStack(alignment: isMine ? .trailing : .leading, spacing: Metrics.Spacing.optical) {
+            VStack(
+                alignment: isMine ? .trailing : .leading,
+                spacing: hasLinkCard ? Metrics.Spacing.xs : Metrics.Spacing.optical
+            ) {
                 if let sticker = message.sticker {
                     StickerView(format: sticker.format, alt: sticker.alt ?? "🙂", token: sticker.token) {
                         form in try await page.readFile(token: sticker.token, form: form)
@@ -215,7 +229,7 @@ struct MessageRow: View {
                 } else if let captioned {
                     // Its words caption it: one bubble, as the network draws it.
                     TextBubble(
-                        text: shownText, look: look, isMine: isMine, isFirstOfRun: opensRunWithWords,
+                        text: displayText, look: look, isMine: isMine, isFirstOfRun: opensRunWithWords,
                         isLastOfRun: closesRun, quote: quote,
                         isHighlighted: isHighlighted, translation: translation
                     ) {
@@ -225,9 +239,9 @@ struct MessageRow: View {
                 } else {
                     ForEach(message.files, id: \.token) { file($0) }
                 }
-                if !shownText.isEmpty, captioned == nil {
+                if !displayText.isEmpty, captioned == nil {
                     TextBubble(
-                        text: shownText, look: look, isMine: isMine, isFirstOfRun: opensRunWithWords,
+                        text: displayText, look: look, isMine: isMine, isFirstOfRun: opensRunWithWords,
                         isLastOfRun: closesRun, quote: quote,
                         isHighlighted: isHighlighted, translation: translation,
                         media: { EmptyView() }
@@ -240,7 +254,8 @@ struct MessageRow: View {
                         picture: link.image.flatMap(thumbnail), hasPicture: link.image != nil
                     )
                     .overlay {
-                        messageHighlight(Metrics.Radius.control, isHighlighted && shownText.isEmpty && captioned == nil)
+                        messageHighlight(
+                            Metrics.Radius.control, isHighlighted && displayText.isEmpty && captioned == nil)
                     }
                     .messageSide(isMine: isMine)
                 }
@@ -309,7 +324,7 @@ struct MessageRow: View {
     /// The one photo or video its words caption, drawn inside their bubble; nil where the network sends the words apart
     /// (Messages.app) or it carries more than one file.
     private var captioned: ChatFile? {
-        guard !message.text.isEmpty, !look.isCaptionApart, message.files.count == 1, let only = message.files.first,
+        guard !displayText.isEmpty, !look.isCaptionApart, message.files.count == 1, let only = message.files.first,
             only.kind == .photo || only.kind == .video
         else { return nil }
         return only

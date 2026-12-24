@@ -83,7 +83,7 @@ struct ChatPageBar: ViewModifier {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 fitted.onGeometryChange(for: CGFloat.self) {
-                    $0.frame(in: .global).minX
+                    $0.frame(in: .global).minX.rounded()
                 } action: {
                     start = $0
                 }
@@ -93,7 +93,7 @@ struct ChatPageBar: ViewModifier {
             if !opens.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     ChatOpenButtons(opens: opens).onGeometryChange(for: Measured.self) { [key] in
-                        Measured(at: $0.frame(in: .global).minX, key: key)
+                        Measured(at: $0.frame(in: .global).minX.rounded(), key: key)
                     } action: {
                         end = $0
                     }

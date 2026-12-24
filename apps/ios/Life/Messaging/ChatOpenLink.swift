@@ -37,11 +37,15 @@ struct ChatOpenLink: View {
     private var missing: String { Self.missing(open) }
     private static func missing(_ open: ChatOpen) -> String { "\(open.appName) isn’t on this phone" }
 
-    /// Opens the link, else its app's root; false when neither opens.
+    /// Opens the link, else its app's root; false when neither opens or the link targets a blank SMS/iMessage recipient.
     static func opens(_ open: ChatOpen) async -> Bool {
         let app = UIApplication.shared
-        if await app.open(open.url, options: open.isUniversal ? [.universalLinksOnly: true] : [:]) { return true }
-        guard let fallback = open.fallback else { return false }
+        if let url = open.safeURL,
+            await app.open(url, options: open.isUniversal ? [.universalLinksOnly: true] : [:])
+        {
+            return true
+        }
+        guard let fallback = open.safeFallback else { return false }
         return await app.open(fallback)
     }
 

@@ -198,19 +198,24 @@ export const imessageLinkOf = (handle: string) => {
   return isImessageHandle(h) || NUMBER.test(h) ? `sms:${h}` : undefined;
 };
 
-/** A chat open link (glossary): a 1:1 by its handle, a group by its members' handles; none when one can't be linked. */
+/**
+ * A chat open link (glossary): a 1:1 by its own handle (exact chat identifier first, else its single member);
+ * none for groups or ambiguous/unlinkable handles, so iOS Messages never silently opens a blank recipient.
+ */
 export const imessageOpenOf = ({
   chat,
   handles,
   isGroup,
 }: Pick<ChatOpenFacts, "chat" | "handles" | "isGroup">) => {
-  if (!isGroup) {
-    return imessageLinkOf(handles[0] ?? chat);
+  if (isGroup) {
+    return undefined;
   }
-  const links = handles.map(imessageLinkOf);
-  return links.length > 0 && links.every(Boolean)
-    ? `sms:/open?addresses=${links.map((l) => l?.slice("sms:".length)).join(",")}`
-    : undefined;
+  return (
+    imessageLinkOf(chat) ??
+    (handles.length === 1 && handles[0] !== undefined
+      ? imessageLinkOf(handles[0])
+      : undefined)
+  );
 };
 
 const imessageSelectOf = (columns: ReadonlySet<string>): string =>

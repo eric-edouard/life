@@ -60,6 +60,20 @@ test("chat-open-link-exact-or-root: each network's exact thread link, else none 
   expect(
     im?.(facts({ chat: "+33600000009", handles: ["+33 6 00 00 00 09"] }))
   ).toBe("sms:+33600000009");
+  // Single-member fallback when chat identifier itself isn't a bare handle.
+  expect(
+    im?.(facts({ chat: "opaque-1to1", handles: ["+33 6 00 00 00 09"] }))
+  ).toBe("sms:+33600000009");
+  // Ambiguous 1:1 handles or unlinkable identifiers return undefined (never guess or open blank recipient).
+  expect(
+    im?.(
+      facts({
+        chat: "opaque-1to1",
+        handles: ["+33600000009", "mai@example.com"],
+      })
+    )
+  ).toBeUndefined();
+  // Group iMessage falls back to messages:// instead of emitting broken sms:/open?addresses=...
   expect(
     im?.(
       facts({
@@ -68,7 +82,7 @@ test("chat-open-link-exact-or-root: each network's exact thread link, else none 
         isGroup: true,
       })
     )
-  ).toBe("sms:/open?addresses=+33600000009,mai@example.com");
+  ).toBeUndefined();
   expect(open("telegram", facts({ handles: ["@mai_t"] }))).toBe(
     "tg://resolve?domain=mai_t"
   );
