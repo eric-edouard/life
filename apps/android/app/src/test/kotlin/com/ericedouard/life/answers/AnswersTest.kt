@@ -2,6 +2,8 @@ package com.ericedouard.life.answers
 
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.cards.CardLine
+import com.ericedouard.life.cards.buttonLabel
+import com.ericedouard.life.cards.deliveryOf
 import com.ericedouard.life.cards.isUnsure
 import com.ericedouard.life.cards.offered
 import com.ericedouard.life.cards.openLine
@@ -55,7 +57,7 @@ class AnswersTest {
         val wait = card.answer(card.option("wait"))!!
         for (wrong in listOf(
             wait.copy(cardVersion = "another"), wait.copy(cardVersion = null), wait.copy(ref = "dec_2"), wait.copy(options = listOf("gone")),
-            wait.copy(options = listOf("wait", "gone")), wait.copy(ownerVerified = OwnerProof.from(OwnerCheck.Outcome.Passed)),
+            wait.copy(options = listOf("wait", "gone")), wait.copy(ownerVerified = OwnerProof.from(passed())),
         )) assertNull(wrong.toString(), answers.answer(wrong, card, DRAWN_DRAFT_FIELDS))
         answers.answer(wait, card, DRAWN_DRAFT_FIELDS)!!.join()
         assertEquals(listOf(wait), call.requests)
@@ -71,7 +73,9 @@ class AnswersTest {
             drafted(""","revision":{"at":"2026-12-18T10:00:00Z","words":"Shorter","state":"redoing"}"""),
             drafted(""","wroteSince":{"at":"2026-12-18T10:00:00Z"}"""),
             drafted(fields = """"text":"Hi","somethingNew":"x""""),
-            drafted(fields = """"bubbles":["Hi","There"]"""),
+            drafted(fields = """"text":"Hi","files":[{"name":"a.png","size":1}]"""),
+            drafted(fields = """"text":"Hi","bubbles":["Hello","There"]"""),
+            drafted(fields = """"text":"Hi","mentions":[{"name":"Kit"}]"""),
             drafted(fields = """"text":"Hi","sendBlocked":"WhatsApp isn't on this Mac""""),
         )) assertNull(card.toString(), answers.tap(card, "send"))
         assertTrue(call.requests.isEmpty())
@@ -243,7 +247,7 @@ class AnswersTest {
         refusing.lost()
         assertNull(refusing.tap(card, "confirm"))
 
-        val passing = answers(call, check = { OwnerCheck.Outcome.Passed }, unlock = { HostUnlock.Outcome.Unlocked })
+        val passing = answers(call, check = { passed() }, unlock = { unlocked() })
         passing.tap(card, "confirm")!!.join()
         passing.tap(card, "unlock")!!.join()
         assertTrue(call.requests.size == 2 && call.requests.all { it.ownerVerified != null })
@@ -264,7 +268,7 @@ class AnswersTest {
             assertEquals(listOf("confirm", "decline"), answers.offered(card))
         }
         assertTrue(call.requests.isEmpty() && answers.queued.value.isEmpty() && records.held.values.none { "dec_1" in it })
-        outcome = OwnerCheck.Outcome.Passed
+        outcome = passed()
         answers.tap(card, "confirm")!!.join()
         assertEquals(listOf("confirm"), call.requests.single().options)
     }
@@ -274,38 +278,38 @@ class AnswersTest {
         val call = says(done)
         val card = card(itsMe)
         for (now in listOf(card(itsMe, version = "0000000000000002"), null)) {
-            val answers = answers(call, check = { OwnerCheck.Outcome.Passed })
+            val answers = answers(call, check = { passed() })
             answers.tap(card, "confirm") { now }!!.join()
             assertEquals("This changed while you confirmed. Nothing was sent from this phone.", answers.whyNot())
         }
         // A caller that cannot say which card stands sends nothing either.
-        val unsaid = answers(call, check = { OwnerCheck.Outcome.Passed })
+        val unsaid = answers(call, check = { passed() })
         unsaid.answer(card.answer(card.option("confirm"))!!, card, DRAWN_DRAFT_FIELDS)!!.join()
         assertNotNull(unsaid.whyNot())
 
         lateinit var lost: Answers
-        lost = answers(call, check = { lost.lost(); OwnerCheck.Outcome.Passed })
+        lost = answers(call, check = { lost.lost(); passed() })
         lost.tap(card, "confirm")!!.join()
         assertEquals("Your computer stopped answering while you confirmed. Nothing was sent.", lost.whyNot())
         assertTrue(lost.queued.value.isEmpty())
 
-        val moved = answers(call, check = { pairing = "new"; OwnerCheck.Outcome.Passed })
+        val moved = answers(call, check = { pairing = "new"; passed() })
         moved.tap(card, "confirm")!!.join()
         assertTrue(moved.states.value.isEmpty() && call.requests.isEmpty())
     }
 
     @Test fun aSecondTapWhileTheCheckIsUpOrTheAnswerRunsAsksAndSendsNothingMore() = runBlocking {
-        val passed = CompletableDeferred<OwnerCheck.Outcome>()
+        val prompt = CompletableDeferred<OwnerCheck.Outcome>()
         val answered = CompletableDeferred<Unit>()
         val call = ScriptedCall({ answered.await(); done })
         var prompts = 0
-        val answers = answers(call, check = { prompts++; passed.await() })
+        val answers = answers(call, check = { prompts++; prompt.await() })
         val card = card(itsMe)
         val first = answers.tap(card, "confirm")!!
         yield()
         assertNull(answers.tap(card, "confirm"))
         assertNull(answers.tap(card, "decline"))
-        passed.complete(OwnerCheck.Outcome.Passed)
+        prompt.complete(passed())
         while (call.requests.isEmpty()) yield()
         assertNull(answers.tap(card, "confirm"))
         answered.complete(Unit)
@@ -320,7 +324,7 @@ class AnswersTest {
         val cut = answers(call, check = { CompletableDeferred<OwnerCheck.Outcome>().await() }).tap(card, "confirm")!!
         yield()
         cut.cancel()
-        answers(call, check = { OwnerCheck.Outcome.Passed }).tap(card, "confirm")!!.join()
+        answers(call, check = { passed() }).tap(card, "confirm")!!.join()
         assertEquals(LifeActions.TRIES, call.requests.size)
         assertTrue(records.held.values.none { "ownerVerified" in it })
         val again = answers(call)
@@ -400,13 +404,69 @@ class AnswersTest {
         assertEquals("new", call.pairings.last())
     }
 
-    @Test fun tryingAgainAfterAPartialRunAnswersItsRemainder() = runBlocking {
+    /** The first card showed every message, so nothing more goes from it: the rest goes by its own card's Send. */
+    @Test fun aRunThatStoppedPartwayOffersNothingAndItsRestGoesFromItsOwnCard() = runBlocking {
         val call = says(fixture("answer_request_for_owner_stopped.json"), sent)
         val answers = answers(call)
-        val card = drafted().copy(ref = "dec_000000000001", cardVersion = "0000000000000001")
+        val card = drafted(fields = """"bubbles":["One","Two","Three"]""").copy(ref = "dec_000000000001", cardVersion = "0000000000000001")
         answers.tap(card, "send")!!.join()
-        answers.tap(card, "send")!!.join()
+        assertEquals(emptyList<String>(), answers.offered(card))
+        assertFalse(card.isUnsure(answers.states.value[card.ref], answers.answerGiven(card.ref), answers.unsureSends.value))
+        for (id in listOf("send", "wait")) assertNull(id, answers.tap(card, id))
+        // Other words on it since: a new card to him.
+        assertEquals(listOf("send", "wait", "later"), answers.offered(card.copy(cardVersion = "0000000000000009")))
+        val rest = drafted(fields = """"bubbles":["Two","Three"]""").copy(ref = "dec_000000000002", cardVersion = "0000000000000002")
+        assertEquals(listOf("send", "wait", "later"), answers.offered(rest))
+        answers.tap(rest, "send")!!.join()
         assertEquals(listOf("dec_000000000001" to "0000000000000001", "dec_000000000002" to "0000000000000002"), call.requests.map { it.ref to it.cardVersion })
+    }
+
+    @Test fun aRunThatStoppedWithNoRemainderMayHaveGone() = runBlocking {
+        val answers = answers(says(fixture("answer_request_for_owner_stopped.json").replace("\"remainder\": \"dec_000000000002\"", "\"remainder\": null")))
+        val card = drafted(fields = """"bubbles":["One","Two","Three"]""").copy(ref = "dec_000000000001", cardVersion = "0000000000000001")
+        answers.tap(card, "send")!!.join()
+        assertEquals(listOf("wait", "later"), answers.offered(card))
+        assertTrue(card.isUnsure(answers.states.value[card.ref], answers.answerGiven(card.ref), answers.unsureSends.value))
+        assertNull(answers.tap(card, "send"))
+    }
+
+    /** What the card draws of a send as it goes: each message loses its dashes once handed over, and only a send that surely
+     * sent nothing is tried again. */
+    @Test fun aSendIsDrawnFromProofAlone() {
+        val card = drafted(fields = """"bubbles":["One","Two"]""")
+        val ask = RequestThreadItem("dec_1", state = RequestThreadItem.State.NEEDS_YOU, card = card)
+        val send = card.answer(card.option("send"))!!
+        fun drawn(state: ActionState?, given: AnswerRequest? = send, unsure: Map<String, UnsureSend> = emptyMap()) =
+            deliveryOf(ask, state, given, unsure).let { listOf(it.spoken(0), it.spoken(1)) }
+        fun label(state: ActionState?, given: AnswerRequest? = send) = card.buttonLabel(card.option("send"), state, given)
+        assertEquals(listOf("Draft", "Draft"), drawn(null, null))
+        val first = events(ActionState.Running(), ActionEvent.Passed("handed", t0))
+        assertEquals(listOf("Sending", "Draft"), drawn(first))
+        val mayHaveGone = failed(CallError.TimedOut)
+        assertEquals(listOf("May have gone", "May have gone"), drawn(mayHaveGone))
+        assertEquals("he answered something else since", listOf("May have gone", "May have gone"), drawn(null, null, mapOf("dec_1" to UnsureSend(card.cardVersion, false))))
+        val notSent = failed(CallError.Refused("Not sent"))
+        assertEquals(listOf("Draft", "Draft"), drawn(notSent))
+        val brokeAfterHandOver = first.applying(ActionEvent.Failed(notSent.failure))
+        assertEquals(listOf("May have gone", "May have gone"), drawn(brokeAfterHandOver))
+        assertEquals("Send", label(brokeAfterHandOver))
+        // Not sent here, then sent from his iPhone: Life's doubt stands over this phone's older try.
+        val sentElsewhere = RequestThreadItem(
+            "dec_1", state = RequestThreadItem.State.SETTLED, isOpen = false, asked = card,
+            closed = RequestThreadItem.Closed(options = card.options, answer = RequestThreadItem.Closed.Answer(options = listOf("send"))),
+        )
+        assertTrue(sentElsewhere.isSendUnconfirmed)
+        assertEquals("May have gone", deliveryOf(sentElsewhere, notSent, send, emptyMap()).spoken(0))
+        assertEquals("one still going says so", "Sending", deliveryOf(sentElsewhere, first, send, emptyMap()).spoken(0))
+        assertEquals("his Undo under way is no send", "May have gone", deliveryOf(sentElsewhere, ActionState.Running(), AnswerRequest.undoing("dec_1"), emptyMap()).spoken(0))
+        assertEquals("a running send not handed over yet", "Draft", deliveryOf(sentElsewhere, ActionState.Running(), send, emptyMap()).spoken(0))
+        assertEquals(listOf("Send", "Try again", "Send"), listOf(label(null, null), label(notSent), label(mayHaveGone)))
+        // Another answer's end, or a send of other words, says nothing of this draft.
+        for (other in listOf(card.answer(card.option("wait"))!!, send.copy(cardVersion = "another"))) {
+            assertEquals(listOf("Draft", "Draft"), drawn(mayHaveGone, other))
+            assertEquals("Send", label(notSent, other))
+        }
+        assertEquals("Wait", card.buttonLabel(card.option("wait"), notSent, send))
     }
 
     /** With no card there, only what says nothing of its words. */

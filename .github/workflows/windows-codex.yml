@@ -289,7 +289,7 @@ jobs:
           $env:PATH = "$PWD\dist\windows\app\tools\bin;$env:PATH"
           if (!(Get-Command restic -ErrorAction SilentlyContinue)) { throw 'No packaged restic' }
           Set-Location apps/server
-          bun test src/core/chrome.test.ts src/host/windows src/host/platform/children.test.ts src/host/platform/job-object.test.ts src/host/platform/power-windows.test.ts src/host/platform/speech-windows.test.ts src/host/platform/whatsapp-live.test.ts src/core/lock.test.ts src/memory/matters/matter-index-covered.test.ts src/host/backups/backup-round-trip.test.ts src/host/backups/restore.test.ts
+          bun test src/core/chrome.test.ts src/host/windows src/host/platform/children.test.ts src/host/platform/job-object.test.ts src/host/platform/power-windows.test.ts src/host/platform/resource-windows.test.ts src/host/platform/speech-windows.test.ts src/host/platform/whatsapp-live.test.ts src/core/lock.test.ts src/memory/matters/matter-index-covered.test.ts src/host/backups/backup-round-trip.test.ts src/host/backups/restore.test.ts
           if ($LASTEXITCODE -ne 0) { throw 'Unit tests failed' }
           bun test src/memory/matters/matter-index.test.ts -t 'matter-index-rebuild-while-held|matter-index-recovers'
           if ($LASTEXITCODE -ne 0) { throw 'The matter index was not rebuilt' }
@@ -566,62 +566,15 @@ jobs:
 
   # The installed tier (plan 2026-12-19-windows-device-free, M3): one installer, built on a Windows runner with the
   # macOS-staged embedded T3, so its icon and version are real, then installed and driven by the jobs after it.
-  # The staged T3 is cached by its pin (across platforms): the Mac job runs only when the pin's build changed.
-  t3-lookup:
-    name: Look up the staged Windows T3
+  t3:
+    name: Windows T3
     if: inputs.release == ''
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      hit: ${{ steps.lookup.outputs.cache-hit }}
-      key: ${{ steps.key.outputs.key }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: key
-        run: echo "key=windows-t3-${{ hashFiles('scripts/packaging/embedded-t3-pin.json', 'scripts/packaging/embedded-t3-pin.ts', 'scripts/packaging/embedded-t3-build.ts', 'scripts/packaging/embedded-t3-patches/**', 'scripts/packaging/windows-t3.ts', 'package.json') }}" >> "$GITHUB_OUTPUT"
-      - id: lookup
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: embedded-t3-win
-          key: ${{ steps.key.outputs.key }}
-          enableCrossOsArchive: true
-          lookup-only: true
-
-  t3-stage:
-    name: Prepare Windows x64 runtime on macOS
-    needs: t3-lookup
-    if: needs.t3-lookup.outputs.hit != 'true'
-    # On main it shares main's Mac group. A branch takes the next free Mac, so it never holds main's place.
-    concurrency:
-      group: ${{ github.ref == 'refs/heads/main' && 'mac-slot-main' || format('unbounded-{0}-windows-t3', github.run_id) }}
-      queue: max
-    runs-on: macos-26
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: package.json
-          no-cache: true
-      - run: bun install --frozen-lockfile --ignore-scripts
-      - name: Compile pinned T3 on macOS for Windows staging
-        run: bun scripts/packaging/embedded-t3-build.ts --root "$RUNNER_TEMP/t3-build" --out "$RUNNER_TEMP/embedded-t3-mac"
-      - name: Stage it for Windows x64
-        run: bun scripts/packaging/windows-t3.ts --from "$RUNNER_TEMP/embedded-t3-mac" --out embedded-t3-win
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: embedded-t3-win
-          key: ${{ needs.t3-lookup.outputs.key }}
-          enableCrossOsArchive: true
+    uses: ./.github/workflows/windows-t3-stage.yml
 
   installer:
     name: Build the Windows installer on Windows
-    needs: [t3-lookup, t3-stage]
-    if: "!cancelled() && needs.t3-lookup.result == 'success' && (needs.t3-stage.result == 'success' || needs.t3-stage.result == 'skipped')"
+    needs: t3
+    if: "!cancelled() && needs.t3.result == 'success'"
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -642,7 +595,7 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: embedded-t3-win
-          key: ${{ needs.t3-lookup.outputs.key }}
+          key: ${{ needs.t3.outputs.key }}
           enableCrossOsArchive: true
           fail-on-cache-miss: true
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.0.0
@@ -706,7 +659,7 @@ jobs:
   installed:
     name: Install as the pilot did and drive setup in Chromium
     needs: [installer, published]
-    # Explicit: a skipped `t3-stage` (a cache hit) would otherwise skip this job too.
+    # Explicit: a skipped stage (a cache hit) would otherwise skip this job too.
     if: "!cancelled() && (needs.installer.result == 'success' || needs.published.result == 'success')"
     runs-on: windows-latest
     timeout-minutes: 45

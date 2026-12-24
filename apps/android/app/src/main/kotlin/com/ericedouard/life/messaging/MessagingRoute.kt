@@ -49,8 +49,9 @@ fun KeepChatsUpToDate(app: App, life: String?) {
     LaunchedEffect(isLookedAt) { if (!isLookedAt) chats.list.keepNewest() }
     if (isLookedAt) InFront(app, life) { chats.follow(app.pages::hasChat) } else KeepRead(app, chats.list, COUNTED_MILLIS)
     val settings by app.store.settings.phone.collectAsStateWithLifecycle()
-    LaunchedEffect(settings.messagingRows) { chats.settingsRead() }
-    InFront(app, settings.messagingRows, chats.isByPerson, chats.sources) {
+    LaunchedEffect(settings.messagingRows, app.store.settingsModel.landed) { chats.settingsRead() }
+    // Elsewhere the count's read brings it, and coming back does.
+    if (isLookedAt) InFront(app, settings.messagingRows, chats.isByPerson, chats.sources) {
         // Not left to the poll, which may be held for most of a minute. The first read is the followers' above.
         while (chats.list.newest != null && !chats.list.isShapeRead && !chats.list.refresh()) delay(Chats.RETRY_MILLIS)
     }

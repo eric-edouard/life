@@ -504,7 +504,7 @@ try {
   metrics.userInterventions += 1;
 
   // 4. Connect your phone (first-run goes directly from AI to Pair).
-  await heading(tab, "Now your iPhone");
+  await heading(tab, "Now your phone");
   metrics.launchToPairStepMs = Math.max(0, clock().getTime() - launchAt);
   await settle(tab, "4-pair");
   if (isPairing === true) {

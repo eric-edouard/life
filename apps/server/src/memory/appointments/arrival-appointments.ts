@@ -11,6 +11,13 @@ import {
   ArrivalAppointmentReply,
 } from "../../records/model-analysis-result";
 import type { CalendarEvent } from "../../sources/calendar/google-calendar-events";
+import {
+  isChatMessageGone,
+  isChatMessageTouched,
+} from "../corrections/chat-deletions";
+import { deletionsNow } from "../corrections/corrections";
+import type { Deletions } from "../corrections/deletions";
+import { isGone } from "../corrections/deletions";
 import { READS, readRepliesSince } from "../people/read-replies";
 import { READ_REPLIES } from "../store/memory-paths";
 import { dayStart, zoneNow } from "../time/zone-store";
@@ -289,12 +296,62 @@ export function arrivalAppointmentsOf(lines: ModelAnalysisResult[]) {
   });
 }
 
+/** A message's key (`eventKey`) as its source and id. */
+export const messageOfKey = (key: string) => {
+  const at = key.indexOf("|");
+  return { id: key.slice(at + 1), source: key.slice(0, at) };
+};
+
+/** Whether a read rests on words he deleted or cut: one of its messages, or its unit. */
+const isReadFromDeleted = (l: ModelAnalysisResult, d: Deletions) =>
+  l.read === ARRIVAL_APPOINTMENT_READ &&
+  (isGone(l.unit, d) ||
+    l.messages.some((key) => {
+      const { id, source } = messageOfKey(key);
+      return isChatMessageTouched(source, id, d);
+    }));
+
+/**
+ * What every agreed read since `from`, past meetings too, says a removal rests on: whether a message went whole (itself,
+ * or the whole unit a read of it was made in), and the reads still holding a message that did not.
+ */
+export function readArrivalEvidence(
+  from: string,
+  d: Deletions,
+  where = READ_REPLIES
+) {
+  const reads = readRepliesSince(
+    iso(Date.parse(from) - 2 * DAY),
+    ARRIVAL_APPOINTMENT_READ,
+    where
+  ).flatMap((l) =>
+    l.read === ARRIVAL_APPOINTMENT_READ && l.reply.agreed
+      ? [{ messages: l.messages, reply: l.reply, unit: l.unit }]
+      : []
+  );
+  const ofGoneUnits = new Set(
+    reads.flatMap((r) => (isGone(r.unit, d) ? r.messages : []))
+  );
+  const isGoneWhole = (key: string) => {
+    const { id, source } = messageOfKey(key);
+    return ofGoneUnits.has(key) || isChatMessageGone(source, id, d);
+  };
+  return {
+    isGoneWhole,
+    surviving: reads.flatMap((r) =>
+      r.messages.every(isGoneWhole) ? [] : [r.reply]
+    ),
+  };
+}
+
 /** The arrival appointments read in the last `ARRIVAL_APPOINTMENT_DAYS` (a read is filed by its first line's month, at most two days before it). */
 export function readArrivalAppointments(
   now: Date,
   where = READ_REPLIES,
   /** Read back to here instead when it is earlier: the sheet of an event written before the window. */
-  from?: string
+  from?: string,
+  /** What he deleted: a read from those words is left out. */
+  d = deletionsNow()
 ) {
   const window = iso(now.getTime() - ARRIVAL_APPOINTMENT_DAYS * DAY);
   const since = from && from < window ? from : window;
@@ -302,7 +359,7 @@ export function readArrivalAppointments(
     iso(Date.parse(since) - 2 * DAY),
     ARRIVAL_APPOINTMENT_READ,
     where
-  );
+  ).filter((l) => !isReadFromDeleted(l, d));
   // The sheet sees the same current reading as the watcher, with older replies only filling missing meetings.
   return arrivalAppointmentsOf([
     ...lines.filter((l) => l.at >= window),

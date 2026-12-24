@@ -7,6 +7,7 @@ import { HOUR, iso, MIN } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
 import { NO_DELETIONS } from "../memory/corrections/deletions";
 import { readPeople } from "../memory/people/read-people";
+import { encode } from "../memory/store/page-cursor";
 import type { transcripts } from "../memory/units/unit-words";
 import {
   conversation,
@@ -84,7 +85,9 @@ test("one event per closed conversation, none while it is open; facts only, neve
     [{ channels: ["voice"], text_matches: "boat" }],
     people
   );
-  expect(events.map((x) => x.eventId)).toEqual([`j1:0@${at(0)}`]);
+  expect(events.map((x) => [x.eventId, x.ref])).toEqual([
+    [`j1:0@${at(0)}..${at(10)}`, `j1:0@${at(0)}`],
+  ]);
   const [e] = events;
   expect(e?.at).toBe(at(10));
   expect(Object.keys(e?.payload ?? {}).sort()).toEqual([
@@ -167,7 +170,7 @@ test("a bare filter on voice is refused as too wide; a person, words or a window
   );
 });
 
-test("conversation.recorded on the connector: a closed conversation with the words named comes once", async () => {
+test("conversation.recorded on the connector: a closed conversation with the words named comes once, and again each time its end moves", async () => {
   setSystemTime(START);
   const before = settings();
   setSettings({ ...before, sources: [...before.sources, "voice"] });
@@ -198,9 +201,27 @@ test("conversation.recorded on the connector: a closed conversation with the wor
     setSystemTime(START + HOUR);
     said("c1", "j1", 10, 20);
     const second = await poll(first.cursor);
-    expect(second.events.map((e) => e.eventId)).toEqual([`j1:0@${at(10)}`]);
+    expect(second.events).toMatchObject([{ data: { turn: `j1:0@${at(10)}` } }]);
     expect(JSON.stringify(second.events)).not.toContain("boat");
-    expect((await poll(second.cursor)).events).toEqual([]);
+    const third = await poll(second.cursor);
+    expect(third.events).toEqual([]);
+    // More of it came, so it is open again: nothing until it closes, then the same one, longer.
+    said("c1", "j1", 10, 30, false);
+    const open = await poll(third.cursor);
+    expect(open.events).toEqual([]);
+    said("c1", "j1", 10, 30);
+    const grown = await poll(open.cursor);
+    expect(grown.events).toMatchObject([
+      { data: { turn: `j1:0@${at(10)}`, until: at(30) } },
+    ]);
+    // Its end moves without it opening again.
+    said("c1", "j1", 10, 40);
+    const longer = await poll(grown.cursor);
+    expect(longer.events).toMatchObject([{ data: { until: at(40) } }]);
+    expect((await poll(longer.cursor)).events).toEqual([]);
+    // Heard before ids held the end: its bare turn is remembered.
+    const old = encode({ seen: { [`j1:0@${at(10)}`]: at(20) }, since: START });
+    expect((await poll(old)).events).toEqual([]);
   } finally {
     setSettings(before);
   }

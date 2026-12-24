@@ -453,14 +453,24 @@ export const hasPendingEventMatching = (
       .get(base, glob)
   );
 
-/** Entry `entry` unless deleted: its words, when, and what it cited. */
+/** What Life told him now since `since`, oldest first (`kind` `told_now`). */
+export const toldNowSince = (db: Database, since: string) =>
+  db
+    .query<{ at: string; id: number; refs: string; said: string }, [string]>(
+      "select id, asked_at as at, answer as said, refs from thread_entry where kind = 'told_now' and deleted_at is null and asked_at >= ? order by asked_at, id"
+    )
+    .all(since);
+
+/** Entry `entry` unless deleted: its words, when, what it cited and its kind. */
 export const threadEntryOf = (db: Database, entry: number) =>
   db
     .query<
-      Pick<ThreadEntryRow, "asked_at" | "id" | "refs" | "words">,
+      Pick<ThreadEntryRow, "asked_at" | "id" | "refs" | "words"> & {
+        kind: string | null;
+      },
       [number]
     >(
-      "select id, asked_at, words, refs from thread_entry where id = ? and deleted_at is null"
+      "select id, asked_at, words, refs, kind from thread_entry where id = ? and deleted_at is null"
     )
     .get(entry);
 

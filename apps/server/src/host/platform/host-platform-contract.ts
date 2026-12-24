@@ -49,6 +49,34 @@ export interface ClaudeSignIn {
 /** The permissions behind his computer's screen on his phone, and his side of a call. */
 export type ScreenCheck = "accessibility" | "microphone" | "screen_recording";
 
+/** A process as a resource sample reads it. */
+export interface ProcessReading {
+  cmd: string;
+  /** Processor seconds since it started; after `cpuSince`, % of one core. */
+  cpu: number;
+  pid: number;
+  ppid: number;
+  /** Its private memory, paged out or not, where the reading carries it (Windows). */
+  privateKb?: number;
+  rssKb: number;
+}
+
+/** The system's side of a resource sample: what couldn't be read, or the system doesn't have, is null. */
+export interface SystemReading {
+  battery: number | null;
+  diskFreeGb: number | null;
+  load: number[] | null;
+  memFree: number | null;
+  power: string | null | undefined;
+  swapMb: number | null;
+  thermal: string | null;
+}
+
+export interface ResourceReading {
+  procs: ProcessReading[] | null;
+  system: SystemReading;
+}
+
 /** Host operations whose implementation belongs to the operating system. */
 export interface HostPlatform {
   /** Whether this computer's apps are read only once he gives Life Full Disk Access, in System Settings. */
@@ -136,7 +164,11 @@ export interface HostPlatform {
   ) => Promise<number>;
   /** Whether searching by meaning runs here, on a model of its own (`syncEmbedderModel`). */
   runsEmbedder: boolean;
-  sampleResources: boolean;
+  /**
+   * Life's processes and the system, read in this process for a resource sample; none where the sampler reads them from
+   * the system's own tools (a Mac).
+   */
+  readResources: (() => ResourceReading) | undefined;
   /** What the screen on his phone and his calls need from him here: read silently, and the one to turn on shown to him. */
   screenAccess: {
     ask: (check: ScreenCheck) => Promise<void>;

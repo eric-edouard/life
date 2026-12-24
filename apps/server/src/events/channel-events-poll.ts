@@ -67,6 +67,7 @@ interface ReadEvent {
   eventId: string;
   matchable: Matchable;
   payload: unknown;
+  ref?: string;
 }
 
 const CallRecordings = z
@@ -285,7 +286,11 @@ export async function pollChannelEvents(
     matching = (await poll.read(now, people, hiddenOf)).filter(
       (e) => isOnOrAfter(e, iso(since)) && isMatch(e.matchable)
     );
-    const isNew = (e: ReadEvent) => !(cursor && e.eventId in cursor.seen);
+    const isNew = (e: ReadEvent) =>
+      !(
+        cursor &&
+        (e.eventId in cursor.seen || (e.ref ?? e.eventId) in cursor.seen)
+      );
     // A call is asked by its `.ended` id, and goes out by the outcome's (`endedCallEventIdOf`).
     handed = cursor
       ? (await heardOf(matching.filter(isNew))).filter(isNew)

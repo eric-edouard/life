@@ -170,11 +170,11 @@ sealed class CallError(val reason: String, val kind: String) : Exception(reason)
         CallError("Life did not answer in time. It may not have gone: check before answering again.", "timedOut")
     /** The stream ended with no result: the call may or may not have run. */
     data object StreamDropped : CallError("The connection dropped before Life answered.", "dropped")
-    data object NotPaired : CallError("This phone is not paired with Life.", "refused")
-    data object WrongCode : CallError("That pairing code did not match, or it expired.", "refused")
+    data object NotPaired : CallError("This phone is not paired with Life.", REFUSED)
+    data object WrongCode : CallError("That pairing code did not match, or it expired.", REFUSED)
     /** The phone's own key failed before anything left: the answer may be given again, one that waits too. */
     data object KeyUnusable : CallError(LifeError.KeyUnusable.reason, "key")
-    data class Refused(val why: String) : CallError(why, "refused")
+    data class Refused(val why: String) : CallError(why, REFUSED)
     data class Failed(val why: String) : CallError(why, "failed")
     /** Life answered, but not to this call: it never left this phone, and goes again under the same key. */
     data class Unsent(val why: String) : CallError(why, UNSENT)
@@ -184,6 +184,7 @@ sealed class CallError(val reason: String, val kind: String) : Exception(reason)
 
     companion object {
         const val UNSENT = "unsent"
+        const val REFUSED = "refused"
 
         /** An error as the machine names it. One it does not know keeps the tap's key: it may have come after the call left. */
         fun of(error: Exception): CallError = when (error) {

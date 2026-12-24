@@ -1,4 +1,5 @@
 import Glance
+import LifeReadState
 import LifeThreadState
 import LifeWire
 import LifeUI
@@ -755,6 +756,7 @@ private struct EntryView: View {
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(ReadStore<SettingsView>.self) private var settings: ReadStore<SettingsView>?
     @State private var zoomScope = UUID()
     /// Life worked on it while it was on the screen: its answer arrives, part after part.
     @State private var wasLive = false
@@ -956,7 +958,7 @@ private struct EntryView: View {
                             TintPill(title: "Continue")
                         }
                         .buttonStyle(.plain).frame(minHeight: Metrics.tapTarget)
-                    } else if let action = entry.failureAction, let label = Self.failureActionLabel(action) {
+                    } else if let action = entry.failureAction, let label = failureActionLabel(action) {
                         Button {
                             runFailureAction(action)
                         } label: {
@@ -994,8 +996,14 @@ private struct EntryView: View {
     }
     private func react(_ reaction: String) { Task { await thread.react(entry.id, with: reaction) } }
 
-    private static func failureActionLabel(_ action: MainSessionFailureAction) -> String? {
-        switch action {
+    /// The sign-in this phone can do for a failed answer: only while the computer says no account is in.
+    private var signIn: MacStep? {
+        settings?.value?.macStep("agents").flatMap { $0.signsInHere ? $0 : nil }
+    }
+
+    private func failureActionLabel(_ action: MainSessionFailureAction) -> String? {
+        if action == .signInOnComputer, signIn != nil { return "Sign in" }
+        return switch action {
         case .openAgentsSettings: "Settings › AI usage"
         case .openAIAccounts: "AI accounts on your computer"
         case .signInOnComputer: "Sign in on your computer"
@@ -1004,6 +1012,10 @@ private struct EntryView: View {
     }
 
     private func runFailureAction(_ action: MainSessionFailureAction) {
+        if action == .openAIAccounts || action == .signInOnComputer, let signIn, let door {
+            door.open(.setupStep(signIn.signInOpening))
+            return
+        }
         switch action {
         case .openAgentsSettings:
             door?.openSettings(.area(.aiUsage))

@@ -114,7 +114,7 @@ export const MAC_HOST: HostPlatform = {
     );
     return Promise.resolve(1);
   },
-  sampleResources: true,
+  readResources: undefined,
   screenAccess: {
     ask: async (check) => {
       const { statuses } = await readAccessNow();

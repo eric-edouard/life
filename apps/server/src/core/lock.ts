@@ -142,16 +142,21 @@ function takeOverStale(temp: string, path: string, owner: string): boolean {
     return false;
   }
   try {
-    if (held(path)) {
+    // One read: a stale file stays until we move it (only the reap lock's holder does), but a free path
+    // can be taken at any instant, so nothing is moved that wasn't read here.
+    const record = readLockRaw(path);
+    if (record && isLiveLock(record)) {
       return false;
     }
-    const tomb = `${path}.${process.pid}.${owner}.stale.tmp`;
-    try {
-      renameSync(path, tomb);
-      rmSync(tomb, { force: true });
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
-        return false;
+    if (record) {
+      const tomb = `${path}.${process.pid}.${owner}.stale.tmp`;
+      try {
+        renameSync(path, tomb);
+        rmSync(tomb, { force: true });
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
+          return false;
+        }
       }
     }
     return tryLink(temp, path) === "linked";

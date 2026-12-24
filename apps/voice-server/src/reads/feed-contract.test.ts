@@ -123,6 +123,7 @@ test("turns come with their conversation, and again with a newer seq when revise
   expect(first.turns[0]?.speaker).toEqual({
     basis: null,
     displayName: "Speaker 1",
+    isNoOne: false,
     isOwner: false,
     label: "speaker_0",
     personId: null,
@@ -622,4 +623,74 @@ test("feed carries per-turn speaker.basis: recognized vs owner vs null, scoped t
   expect(
     afterGuest.turns.find((t) => t.turnIndex === 0)?.speaker
   ).toMatchObject({ basis: "recognized", isOwner: true });
+});
+
+test("feed says when the answer names no one, a split voice included; a named or unanswered voice does not", async () => {
+  const { jobId } = conversation();
+  const ana = randomUUID();
+  env.db.insert(people).values({ id: ana, name: "Ana" }).run();
+  // The recogniser split speaker_1: its turn has its own unnamed row, and the label sounds like a stranger.
+  env.db
+    .insert(speakerAssignments)
+    .values([
+      {
+        jobId,
+        source: "recognized",
+        speakerLabel: "speaker_1",
+        status: "unknown",
+        turnIndex: 1,
+      },
+      {
+        jobId,
+        source: "recognized",
+        speakerLabel: "speaker_1",
+        status: "stranger",
+      },
+    ])
+    .run();
+  const noOne = async () =>
+    (await get("since=0")).turns.map((t) => t.speaker.isNoOne);
+  const answer = (target: Parameters<typeof assign>[1]["target"]) =>
+    assign(env.db, {
+      jobId,
+      speakerLabel: "speaker_1",
+      target,
+      turnIndex: null,
+    });
+  // A label that only sounds like a stranger says nothing of the turn split from it.
+  expect(await noOne()).toEqual([false, false]);
+  // "A stranger" is `unknown` here.
+  const noOneAnswers: Parameters<typeof assign>[1]["target"][] = [
+    { kind: "unknown" },
+    { kind: "media" },
+    { kind: "not_relevant" },
+    {
+      candidates: { people: [ana], unknown: true },
+      kind: "several",
+      personId: null,
+    },
+  ];
+  for (const target of noOneAnswers) {
+    answer(target);
+    expect(await noOne()).toEqual([false, true]);
+  }
+  answer({ kind: "person", personId: ana });
+  expect(await noOne()).toEqual([false, false]);
+});
+
+test("a turn that itself sounds like a stranger names no one", async () => {
+  const { jobId } = conversation();
+  env.db
+    .insert(speakerAssignments)
+    .values({
+      jobId,
+      source: "recognized",
+      speakerLabel: "speaker_0",
+      status: "stranger",
+    })
+    .run();
+  expect((await get("since=0")).turns.map((t) => t.speaker.isNoOne)).toEqual([
+    true,
+    false,
+  ]);
 });

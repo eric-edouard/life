@@ -63,7 +63,7 @@ sequenceDiagram
   participant Main as main
 
   B->>B: worktree from origin/main, bun install --ignore-scripts
-  B->>Mac: single test files (tools/heavy.sh for simulators and app builds)
+  B->>Mac: single test files
   opt a repo-wide gate, a suite, or a finished Swift change
     B->>GH: gh workflow run portable.yml -f group=...
     GH-->>B: Life CI / group on the head (never waited on)
@@ -98,7 +98,7 @@ ask once with `tools/release-main.sh now mac` ([Releasing](releasing.md)).
 flowchart TD
   Q{"What are you checking?"} -->|"one to ten test files, bun check"| L["Locally<br/>(heavy.sh routes it to the light lane)"]
   Q -->|"repo-wide gates, full suites,<br/>a finished Swift change"| H["Hosted CI<br/>portable.yml group=static, voice,<br/>application, apple or all"]
-  Q -->|"simulators, app builds,<br/>Swift while iterating"| HL["Locally through tools/heavy.sh<br/>(one heavy job at a time)"]
+  Q -->|"Swift, Xcode compiles,<br/>anything heavy"| M["Another Mac you have, or<br/>hosted CI, group=apple"]
   Q -->|"private, live, secrets,<br/>the owner's data"| P["Never on runners:<br/>locally, and on promotion"]
 ```
 
@@ -131,8 +131,9 @@ stateDiagram-v2
   Escalated --> Idle: the owner runs tools/promote.sh resume promotion
 ```
 
-A healthy batch costs no model call except the verifier approval. A runner fault or a failed dispatch retries the same
-snapshot without a model, twice at most, then mails. A failed batch stops tracking main: its recheck takes its own
+Main stages the Windows T3 when its inputs change (`windows-t3-stage.yml`), so a promotion finds it built.
+A healthy batch costs no model call except the verifier approval. Jobs that never got a runner rerun alone, up to six times,
+then mail. A hung job or a failed dispatch retries the same snapshot without a model, twice at most, then mails. A failed batch stops tracking main: its recheck takes its own
 snapshot plus only its fixes, picked from main, so main's newer breakage waits for the next batch. A regression case
 whose test landed on main after the snapshot is picked the same way without a model. The details, including versions and the bootstrap, are in
 [Releasing, Promotion](releasing.md#promotion).
@@ -219,6 +220,7 @@ in its final message, and the thread settles.
 | 22 Dec | The iPhone and the Mac release in separate lanes: an iPhone build held the Mac for up to an hour, and its failed recovery held every target. A failed recovery now holds its own lane; the kill switch still holds all (narrows #3278). | `plan/2026-12-22-release-lanes.md` D1, D5 |
 | 22 Dec | The owner: agents may ask for his Mac's update at once (`tools/release-main.sh now mac`), skipping the 10-minute rest, at most every 15 minutes. His Mac can pause alone, so he can test an update approved from his phone on a public release. | `plan/2026-12-22-release-lanes.md` D4, D6 |
 | 22 Dec | Suites run on hosted CI, busy Mac or not: optional hosted CI left the Mac at load 780 with ten jobs queued. Branches can use all five hosted Macs. | `CONTRIBUTING.md` |
+| 24 Dec | The owner: no builds or tests on his MacBook unless he asks; agents stay on it. | `CONTRIBUTING.md` |
 | 23 Dec | The owner: finish the work first, test once when the PR is submitted. Agents had started 249 branch runs in under two hours; 158 were cancelled and 1 passed. | `CONTRIBUTING.md` |
 
 Next: [Contributing](../CONTRIBUTING.md) for the exact door rules, [Releasing](releasing.md) for promotion and

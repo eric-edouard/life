@@ -4,6 +4,7 @@ import type { CallReads } from "../../models/model-call";
 import { MAY_KEEP, promptText } from "../../models/prompt-parts";
 import type { AskedRead } from "../../records/model-analysis-result";
 import { ModelAnalysisResult } from "../../records/model-analysis-result";
+import { refuseIfDeletedSince } from "../corrections/corrections";
 import type { Step } from "../runs/run";
 import { inBatches } from "../runs/run";
 import { READ_REPLIES, readReplyPath } from "../store/memory-paths";
@@ -22,6 +23,8 @@ interface Call {
   keys: string[];
   /** Who wrote its lines, for the read that stores it (the arrival confirm). */
   people?: string[];
+  /** When its lines were read: once he deletes or cuts something after that, it is neither sent nor its reply stored. */
+  readAt: Date;
   /** What the call is shown, counted per source (`readsOf`). */
   reads: CallReads;
   starts: number[];
@@ -50,6 +53,7 @@ export interface Asked {
  * Makes each call, a few at a time, and stores its reply as given (except the voice naming, stored after `checkedVoices`), with what made it (`madeBy`), the
  * digest of the prompt's text and the keys of the messages it read. A call that fails, or a reply that is not one (an
  * object with its `exchanges` or its `summary`), stores nothing, is returned in `failed` and is asked again at the next pass.
+ * So does a call whose words were read before his last deletion: neither sent nor stored.
  */
 export async function makeReplies(
   asked: Asked[],
@@ -77,6 +81,7 @@ export async function makeReplies(
     const ok = await step.attempt(
       async () => {
         const { prompt } = READS[read];
+        refuseIfDeletedSince(call.readAt);
         const answer = await step.ask({
           dir,
           input: call.input,
@@ -84,6 +89,7 @@ export async function makeReplies(
           reads: call.reads,
         });
         const reply = call.checked ? call.checked(answer) : answer;
+        refuseIfDeletedSince(call.readAt);
         const at = clock().toISOString();
         storeReply(
           {

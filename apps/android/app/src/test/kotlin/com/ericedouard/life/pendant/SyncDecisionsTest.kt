@@ -22,8 +22,8 @@ class SyncDecisionsTest {
         assertEquals(ExistingWorkPolicy.KEEP, UploadWorker.policy(now = true, isUploading = true))
         assertEquals("a failed one's wait ends", ExistingWorkPolicy.REPLACE, UploadWorker.policy(now = true, isUploading = false))
         assertEquals(ExistingWorkPolicy.KEEP, UploadWorker.policy(now = false, isUploading = false))
-        assertEquals("it may have found no pairing", ExistingWorkPolicy.APPEND_OR_REPLACE, UploadWorker.policy(now = true, isUploading = true, hasPaired = true))
-        assertEquals(ExistingWorkPolicy.REPLACE, UploadWorker.policy(now = true, isUploading = false, hasPaired = true))
+        assertEquals("it may have found no pairing", ExistingWorkPolicy.APPEND_OR_REPLACE, UploadWorker.policy(now = true, isUploading = true, mustFollow = true))
+        assertEquals(ExistingWorkPolicy.REPLACE, UploadWorker.policy(now = true, isUploading = false, mustFollow = true))
     }
 
     @Test fun anUploadGoesOnlyWhileSyncIsOnAndWaitsForAPairingItCannotRead() {

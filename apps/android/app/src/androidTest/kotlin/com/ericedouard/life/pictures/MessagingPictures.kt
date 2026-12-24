@@ -128,6 +128,49 @@ class MessagingPictures : Pictures() {
         see("Version 1")
     }
 
+    @Test fun chatMenu() = picture(
+        "chats-menu", "Messaging, a chat held", "What he can do to a chat: read, pin, mute, archive, and how its drafts notify.", Light, Dark, LargeText, life = ::withChats,
+    ) {
+        tap("Messaging")
+        holdRow("Marta Lindqvist")
+        see("Only in Life")
+    }
+
+    @Test fun chatNotSaved() = picture(
+        "chats-not-saved", "Messaging, a mark refused", "He picked how a chat notifies and Life kept the earlier choice: the chat says so.",
+        life = { withChats("change_local_chat_state" to """{"marks":[{"scope":"chat:imessage|Marta Lindqvist"}]}""") },
+    ) {
+        tap("Messaging")
+        holdRow("Marta Lindqvist")
+        tap("Notifications…")
+        tap("Quiet")
+        see("Not saved")
+    }
+
+    @Test fun chatInfo() = picture(
+        "chat-info", "A chat's info", "What Life alone keeps about a chat, for it and for its person.", Light, Dark, LargeText,
+        life = { withChats(PAGE to MadeUpChats.martas) },
+    ) {
+        tap("Messaging")
+        tapRow("Marta Lindqvist")
+        see("Friday it is")
+        tap("iMessage")
+        see("Notifications for this chat")
+    }
+
+    @Test fun hiddenMessages() = picture(
+        "chat-hidden", "A chat, hidden messages shown", "A message he hid in Life, dimmed, while he asks to see them.", life = { withChats(PAGE to MadeUpChats.withHidden) },
+    ) {
+        tap("Messaging")
+        tapRow("Marta Lindqvist")
+        see("Tuesday then")
+        tap("iMessage")
+        scrollTo("Show hidden messages")
+        tap("Show hidden messages")
+        back()
+        see("Hidden in Life")
+    }
+
     @Test fun chatOutOfReach() = picture("chat-out-of-reach", "A chat never read", "The computer is out of reach: the last message known, and when the chat opens.", life = ::withChats) {
         tap("Messaging")
         see("Marta Lindqvist")
@@ -181,6 +224,14 @@ private object MadeUpChats {
         network = "imessage", isStart = true, mine = 7,
     )
 
+    val withHidden = page(
+        "Marta Lindqvist",
+        message("Monday or Tuesday?", "2026-12-17T08:30"),
+        message("Wrong chat, sorry", "2026-12-17T08:31") { put("hidden", true) },
+        message("Tuesday then", "2026-12-17T08:33", from = null, delivery = "read"),
+        network = "imessage", isStart = true, mine = 3,
+    )
+
     val familia = page(
         "Família",
         message("Theo has swimming until six today", "2026-12-17T08:40", from = "Inês Carvalho", picture = INES),
@@ -220,11 +271,18 @@ private object MadeUpChats {
             put("name", name)
             put("isGroup", isGroup)
             put("members", if (isGroup) 5 else 2)
+            if (!isGroup) putJsonObject("personNotify") {
+                put("person", "person:$name")
+                put("notify", "quiet")
+            }
             if (networks != null) putJsonArray("merged") {
                 networks.forEach { source ->
                     addJsonObject {
                         put("ref", "chat:$source|$name")
-                        putJsonObject("last") { put("at", "2026-12-17T09:31:00.000Z") }
+                        putJsonObject("last") {
+                            put("id", "msg:$source|$name/1")
+                            put("at", "2026-12-17T09:31:00.000Z")
+                        }
                     }
                 }
             }
@@ -352,6 +410,7 @@ private object MadeUpChats {
         put("isGroup", isGroup)
         put("unread", unread)
         putJsonObject("last") {
+            put("id", "msg:$network|$name/1")
             put("at", moment)
             put("fromMe", isFromMe)
             put("kind", kind)
@@ -367,7 +426,10 @@ private object MadeUpChats {
             networks.forEachIndexed { index, source ->
                 addJsonObject {
                     put("ref", "chat:$source|$name")
-                    putJsonObject("last") { put("at", if (index == 0) moment else "2026-12-10T08:00:00.000Z") }
+                    putJsonObject("last") {
+                        put("id", "msg:$source|$name/1")
+                        put("at", if (index == 0) moment else "2026-12-10T08:00:00.000Z")
+                    }
                 }
             }
         }

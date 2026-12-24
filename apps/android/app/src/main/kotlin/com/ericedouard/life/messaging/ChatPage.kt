@@ -39,7 +39,12 @@ data class ChatPage(val target: ChatTarget, val name: String?, val around: Strin
             onDispose { if (!app.pages.hasChat(target)) model.close() }
         }
         val chat = model.chat
-        PageFrame(app, chat?.name ?: name ?: row?.name ?: "Chat", under = chat?.let { typingLine(app.chats.typingIn(it.chats), it.isGroup) ?: it.subline }) { padding -> ChatPageScreen(app, model, around, hasOpened, row, padding) }
+        var isInfoOpen by rememberSaveable { mutableStateOf(false) }
+        PageFrame(
+            app, chat?.name ?: name ?: row?.name ?: "Chat", under = chat?.let { typingLine(app.chats.typingIn(it.chats), it.isGroup) ?: it.subline },
+            about = chat?.let { "Chat info" to { isInfoOpen = true } },
+        ) { padding -> ChatPageScreen(app, model, around, hasOpened, row, padding) }
+        if (isInfoOpen && chat != null) ChatInfo(app, model, chat) { isInfoOpen = false }
     }
 }
 

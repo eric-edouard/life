@@ -220,7 +220,9 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - A question of the main session's goes in its answer (the `question` block, tappable while the chat goes on, the owner's "ok go" of
   23 Dec 2026), an agent's on a card; a provider's own ask is refused by the guard before it waits (`providerAskRefusalOf`),
   and so is its own publishing (`providerPublishRefusalOf`). Anything to share through a link is a Life web page, a full turn is
-  told (`LIFE_WEB_PAGES`); a provider's own page only when the owner names that provider's, on the main session alone (23 Dec 2026).
+  told (`LIFE_WEB_PAGES`); a provider's own page is refused on every thread, even by name (the owner's ruling of 23 Dec 2026).
+  The main session's Claude threads also start without the tools it has no use for (`claudeDisallowedToolsOnThreads`,
+  T3 patch 0006; a worker keeps its own).
   Life judges when a question helps; never add a quota, a timer or a list of triggers.
 - The brief's one gate: nothing outward in his name without his yes on the exact thing, asked as a request. One
   exception, the main session's alone (the owner's ruling of 21 Dec 2026): his explicit ask in the turn to send a message is

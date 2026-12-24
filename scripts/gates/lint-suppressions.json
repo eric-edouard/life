@@ -6545,7 +6545,7 @@
       "count": 2
     },
     "typescript/strict-boolean-expressions": {
-      "count": 22
+      "count": 21
     }
   },
   "apps/server/src/memory/people/who.test.ts": {

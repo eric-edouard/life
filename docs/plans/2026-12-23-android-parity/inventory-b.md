@@ -89,7 +89,7 @@ Everything below in Settings reads `read_settings` (fixture `read_settings.json`
 | Id | Feature | iOS source | Calls and fixtures | Android today | On Android | Server assumes an iPhone |
 |---|---|---|---|---|---|---|
 | B58 | Settings opens from every tab | `Life/Root/PhoneControls.swift` | none | present | Top app bar action | none |
-| B59 | Home says "All good", or the one problem that matters most with one button that fixes it | `Life/Settings/Areas/SettingsHome.swift`, `Life/Settings/Areas/SettingsProblem.swift` | `read_settings`, `read_integrations` | present | Card at the top of Settings | none |
+| B59 | Home says "All good", or what needs him: one card, most serious first, with its fix, a way out and "remind me later"; the rest behind it; setup's steps left when nothing broke | `Life/Settings/Areas/SettingsHome.swift`, `SettingsAlertCard.swift`, `SettingsSetupCard.swift`, `SettingsWaysOut.swift`, `Kit/LifeNavigation/SettingsAlert.swift` | `read_settings` (`setupSteps`), `read_integrations` | partial: no stage page for a computer step, no "I don't need this", no red mark on the thing it is about | Card at the top of Settings | none |
 | B60 | Home shows Pendant, Phone and Computer, each with its live state | `Life/Settings/Areas/SettingsHome.swift`, `LifeWire/Models/SettingsFacts.swift` | `life_app.json`, `life_computer.json` | present | Cards | none |
 | B61 | Home shows Interruptions, Automation, AI usage and Privacy with a live summary each | `Life/Settings/Areas/SettingsHome.swift`, `LifeWire/Models/SettingsFacts.swift` | `read_settings` | partial: each says how it is set; AI usage without what is left, Privacy without who gets what (B147) | Cards | none |
 | B62 | "Ask for any change" on each page sends the words to Life with the page they were said on | `Life/Settings/Areas/AskForChangePill.swift`, `Life/Settings/Areas/SettingsAskScreen.swift` | `ask_life` with `settings/<area>` | present | Field in the bottom bar | none |
@@ -158,12 +158,12 @@ macOS only, on iPhone and Android alike.
 
 | Id | Feature | iOS source | Calls and fixtures | Android today | On Android | Server assumes an iPhone |
 |---|---|---|---|---|---|---|
-| B106 | Turn on Unlock: the phone makes its key and the computer's prompt shows the same short code | `Life/Settings/UnlockState.swift`, `Life/Settings/UnlockKey.swift`, `Kit/LifeTransport/HostUnlock.swift` | `POST /unlock/key`; `host.unlockFromPhone` | missing | Keystore EC P-256 key, StrongBox when present, strong biometrics only | Copy only: "Unlock from iPhone" in settings, `unlock-mac.ts` and the Mac's prompt |
-| B107 | Unlock the computer with a face or fingerprint | `Life/Settings/Areas/ComputerPage.swift`, `Life/Settings/UnlockKey.swift` | `POST /unlock/challenge`, `/unlock/grant` | missing | `BiometricPrompt` + `CryptoObject(Signature)`; SHA256withECDSA already gives DER | `unlock-routes.ts` logs "his Face ID in his app" |
-| B108 | A new face or finger on the phone voids the key and the page says to set it up again | `Life/Settings/UnlockKey.swift`, `Life/Settings/UnlockState.swift` | `hostUnlock` in `read_settings` | missing | `setInvalidatedByBiometricEnrollment(true)` | none |
-| B109 | Another phone holds the key: said, with Use this phone | `Life/Settings/UnlockState.swift` | `hostUnlock` | missing | Same | none |
-| B110 | A phone without strong biometrics says why it can't | `Life/Settings/UnlockState.swift` | none | missing | `BiometricManager.canAuthenticate(BIOMETRIC_STRONG)`; face unlock is often too weak on Android | none |
-| B111 | An agent's ask to unlock can be answered from its card | `Life/Connector/LifeStore+Actions.swift`, `Kit/LifeTransport/HostUnlock.swift` | `answer_request_for_owner` with `ownerVerified` rules | missing | Same prompt on the card (card itself: area A) | Tool text says Face ID and "paired iPhone" (`owner-request-tools.ts`) |
+| B106 | Turn on Unlock: the phone makes its key and the computer's prompt shows the same short code | `Life/Settings/UnlockState.swift`, `Life/Settings/UnlockKey.swift`, `Kit/LifeTransport/HostUnlock.swift` | `POST /unlock/key`; `host.unlockFromPhone` | later: unlocking is paused on the iPhone too, and is built once it is settled there | Keystore EC P-256 key, StrongBox when present, strong biometrics only | Copy only: "Unlock from iPhone" in settings, `unlock-mac.ts` and the Mac's prompt |
+| B107 | Unlock the computer with a face or fingerprint | `Life/Settings/Areas/ComputerPage.swift`, `Life/Settings/UnlockKey.swift` | `POST /unlock/challenge`, `/unlock/grant` | later: unlocking is paused on the iPhone too, and is built once it is settled there | `BiometricPrompt` + `CryptoObject(Signature)`; SHA256withECDSA already gives DER | `unlock-routes.ts` logs "his Face ID in his app" |
+| B108 | A new face or finger on the phone voids the key and the page says to set it up again | `Life/Settings/UnlockKey.swift`, `Life/Settings/UnlockState.swift` | `hostUnlock` in `read_settings` | later: unlocking is paused on the iPhone too, and is built once it is settled there | `setInvalidatedByBiometricEnrollment(true)` | none |
+| B109 | Another phone holds the key: said, with Use this phone | `Life/Settings/UnlockState.swift` | `hostUnlock` | later: unlocking is paused on the iPhone too, and is built once it is settled there | Same | none |
+| B110 | A phone without strong biometrics says why it can't | `Life/Settings/UnlockState.swift` | none | later: unlocking is paused on the iPhone too, and is built once it is settled there | `BiometricManager.canAuthenticate(BIOMETRIC_STRONG)`; face unlock is often too weak on Android | none |
+| B111 | An agent's ask to unlock can be answered from its card | `Life/Connector/LifeStore+Actions.swift`, `Kit/LifeTransport/HostUnlock.swift` | `answer_request_for_owner` with `ownerVerified` rules | later: unlocking is paused on the iPhone too, and is built once it is settled there | Same prompt on the card (card itself: area A) | Tool text says Face ID and "paired iPhone" (`owner-request-tools.ts`) |
 | B112 | An identity check asked by the owner is confirmed with biometrics or the passcode | `Life/Connector/LifeStore+Actions.swift` | `request_owner_face_id` card | built (A140) | `BiometricPrompt` with `DEVICE_CREDENTIAL` | – |
 
 ## The computer's screen
@@ -172,45 +172,45 @@ macOS only, on iPhone and Android alike.
 
 | Id | Feature | iOS source | Calls and fixtures | Android today | On Android | Server assumes an iPhone |
 |---|---|---|---|---|---|---|
-| B113 | See the computer's screen live | `Life/ComputerScreen/ComputerScreenPage.swift`, `Life/ComputerScreen/ComputerScreenPicture.swift`, `Kit/LifeTransport/ComputerScreenView.swift`, `Kit/LifeTransport/MCPClient+ComputerScreen.swift` | HEVC frames | missing | `MediaCodec` HEVC to a `SurfaceView`; low-latency mode | Yes: refused off the Mac link (`isOverMacLink`), so it needs iroh |
-| B114 | It can be turned off for good | `Life/Settings/Areas/ComputerPage.swift` | `host.screenOnPhone` | missing | Switch | none |
-| B115 | Tap clicks where the finger is; double and triple taps count | `Life/ComputerScreen/ComputerScreenHands.swift`, `Life/ComputerScreen/ComputerScreenSurface.swift` | input batch | missing | `pointerInput` | none |
-| B116 | Two-finger tap is a right click; two fingers scroll | `Life/ComputerScreen/ComputerScreenHands.swift` | input batch | missing | Custom gesture detector | none |
-| B117 | Hold, then move, drags | `Life/ComputerScreen/ComputerScreenHands.swift` | input batch | missing | same | none |
-| B118 | Pinch zooms up to 6 times; one finger then moves the view | `Life/ComputerScreen/ComputerScreenSurface.swift` | none | missing | Transform gestures | none |
-| B119 | Type with the phone's keyboard, no autocorrect | `Life/ComputerScreen/ComputerScreenKey.swift`, `Life/ComputerScreen/ComputerScreenSurface.swift` | text input, 2,000 units a piece | missing | `InputConnection` view: Android keyboards send composed text, not keys | none |
-| B120 | Modifier keys stay pressed for the next key; esc, tab and arrows | `Life/ComputerScreen/ComputerScreenKeys.swift` | key input | missing | Row over the keyboard | none |
-| B121 | Keys are named for a Mac or a Windows PC | `Life/ComputerScreen/ComputerScreenKeys.swift` | platform in the screen frame | missing | Same | none |
-| B122 | Several displays: pick one | `Life/ComputerScreen/ComputerScreenPage.swift` | display list in the screen frame | missing | Menu | none |
-| B123 | The phone stays lit while watching | `Life/ComputerScreen/ComputerScreenPage.swift` | none | missing | `FLAG_KEEP_SCREEN_ON` | none |
-| B124 | Watching ends when the app leaves the front or the page closes | `Life/ComputerScreen/ComputerScreenPage.swift` | stream closed | missing | Lifecycle `ON_STOP` | none |
-| B125 | Look only, when the computer hasn't allowed control, says so | `Life/ComputerScreen/ComputerScreenNotice.swift` | `canControl` in the screen frame | missing | Banner | none |
-| B126 | A Windows app run as administrator refuses the phone's touches, and the page says so | `Life/ComputerScreen/ComputerScreenNotice.swift`, `Kit/LifeTransport/ComputerScreen.swift` | `outOfReach` frame | missing | Banner | none |
-| B127 | Each ending says why, with the one useful button (Unlock, Turn it on, Try again) | `Life/ComputerScreen/ComputerScreenNotice.swift`, `Kit/LifeTransport/ComputerScreenView.swift` | ended frame | missing | Same table | The Mac shows "Your iPhone is watching this computer" (`ScreenView.swift`) |
-| B128 | A view that only ran out of time opens again by itself | `Kit/LifeTransport/ComputerScreenView.swift` | `expired` | missing | Same rule, no other retry | none |
+| B113 | See the computer's screen live | `Life/ComputerScreen/ComputerScreenPage.swift`, `Life/ComputerScreen/ComputerScreenPicture.swift`, `Kit/LifeTransport/ComputerScreenView.swift`, `Kit/LifeTransport/MCPClient+ComputerScreen.swift` | HEVC frames | later: the last piece of the updates and sign-ins work, after saved logins, as it needs a strict review of its own | `MediaCodec` HEVC to a `SurfaceView`; low-latency mode | Yes: refused off the Mac link (`isOverMacLink`), so it needs iroh |
+| B114 | It can be turned off for good | `Life/Settings/Areas/ComputerPage.swift` | `host.screenOnPhone` | later: the last piece of the updates and sign-ins work, after saved logins, as it needs a strict review of its own | Switch | none |
+| B115 | Tap clicks where the finger is; double and triple taps count | `Life/ComputerScreen/ComputerScreenHands.swift`, `Life/ComputerScreen/ComputerScreenSurface.swift` | input batch | later: the last piece of the updates and sign-ins work, after saved logins, as it needs a strict review of its own | `pointerInput` | none |
+| B116 | Two-finger tap is a right click; two fingers scroll | `Life/ComputerScreen/ComputerScreenHands.swift` | input batch | later: the last piece of the updates and sign-ins work, after saved logins, as it needs a strict review of its own | Custom gesture detector | none |
+| B117 | Hold, then move, drags | `Life/ComputerScreen/ComputerScreenHands.swift` | input batch | later: the last piece of the updates and sign-ins work, after saved logins, as it needs a strict review of its own | same | none |
+| B118 | Pinch zooms up to 6 times; one finger then moves the view | `Life/ComputerScreen/ComputerScreenSurface.swift` | none | later: the last piece of the updates and sign-ins work, after saved logins, as it needs a strict review of its own | Transform gestures | none |
+| B119 | Type with the phone's keyboard, no autocorrect | `Life/ComputerScreen/ComputerScreenKey.swift`, `Life/ComputerScreen/ComputerScreenSurface.swift` | text input, 2,000 units a piece | later: the last piece of the updates and sign-ins work, after saved logins, as it needs a strict review of its own | `InputConnection` view: Android keyboards send composed text, not keys | none |
+| B120 | Modifier keys stay pressed for the next key; esc, tab and arrows | `Life/ComputerScreen/ComputerScreenKeys.swift` | key input | later: the last piece of the updates and sign-ins work, after saved logins, as it needs a strict review of its own | Row over the keyboard | none |
+| B121 | Keys are named for a Mac or a Windows PC | `Life/ComputerScreen/ComputerScreenKeys.swift` | platform in the screen frame | later: the last piece of the updates and sign-ins work, after saved logins, as it needs a strict review of its own | Same | none |
+| B122 | Several displays: pick one | `Life/ComputerScreen/ComputerScreenPage.swift` | display list in the screen frame | later: the last piece of the updates and sign-ins work, after saved logins, as it needs a strict review of its own | Menu | none |
+| B123 | The phone stays lit while watching | `Life/ComputerScreen/ComputerScreenPage.swift` | none | later: the last piece of the updates and sign-ins work, after saved logins, as it needs a strict review of its own | `FLAG_KEEP_SCREEN_ON` | none |
+| B124 | Watching ends when the app leaves the front or the page closes | `Life/ComputerScreen/ComputerScreenPage.swift` | stream closed | later: the last piece of the updates and sign-ins work, after saved logins, as it needs a strict review of its own | Lifecycle `ON_STOP` | none |
+| B125 | Look only, when the computer hasn't allowed control, says so | `Life/ComputerScreen/ComputerScreenNotice.swift` | `canControl` in the screen frame | later: the last piece of the updates and sign-ins work, after saved logins, as it needs a strict review of its own | Banner | none |
+| B126 | A Windows app run as administrator refuses the phone's touches, and the page says so | `Life/ComputerScreen/ComputerScreenNotice.swift`, `Kit/LifeTransport/ComputerScreen.swift` | `outOfReach` frame | later: the last piece of the updates and sign-ins work, after saved logins, as it needs a strict review of its own | Banner | none |
+| B127 | Each ending says why, with the one useful button (Unlock, Turn it on, Try again) | `Life/ComputerScreen/ComputerScreenNotice.swift`, `Kit/LifeTransport/ComputerScreenView.swift` | ended frame | later: the last piece of the updates and sign-ins work, after saved logins, as it needs a strict review of its own | Same table | The Mac shows "Your iPhone is watching this computer" (`ScreenView.swift`) |
+| B128 | A view that only ran out of time opens again by itself | `Kit/LifeTransport/ComputerScreenView.swift` | `expired` | later: the last piece of the updates and sign-ins work, after saved logins, as it needs a strict review of its own | Same rule, no other retry | none |
 
 ## Updates
 
 | Id | Feature | iOS source | Calls and fixtures | Android today | On Android | Server assumes an iPhone |
 |---|---|---|---|---|---|---|
-| B129 | The computer's and the phone's versions in one place | `Life/Settings/Areas/UpdatesSheet.swift`, `Life/Settings/UpdatesPage.swift` | `GET /host-update` (phone claim) | missing | Screen | none |
-| B130 | Install a computer update, Later, or Skip | `Life/Settings/UpdatesPage.swift`, `Life/Settings/HostUpdateRow.swift` | `POST /host-update` | missing | Buttons | none |
-| B131 | Live progress: download, install and restart, backup and data update, final check | `Life/Settings/UpdatesPage.swift`, `Kit/LifeReadState/HostUpdates.swift` | `GET /host-update` every 5 s | missing | Progress list | none |
-| B132 | The restart in the middle reads as expected, not as an outage | `Kit/LifeReadState/HostUpdates.swift` | none | missing | Port the disconnect stages | none |
-| B133 | A failed update says why, with Retry or Skip | `Life/Settings/UpdatesPage.swift`, `Kit/LifeTransport/HostUpdate.swift` | recovery offer | missing | Same | none |
-| B134 | Release notes open in place | `Life/Settings/UpdatesPage.swift` | status notes | missing | Expandable text | none |
-| B135 | Clicks still needed on the computer are shown, Mac or Windows | `Life/Settings/UpdatesPage.swift` | `capabilities`, `platform` | missing | Steps | none |
-| B136 | Check for updates now, and switch checks off | `Life/Settings/UpdatesPage.swift` | `check`; `updateChecks` | missing | Button, switch | none |
-| B137 | Agent programs update by themselves | `Life/Settings/UpdatesPage.swift` | `agentService.autoUpdateProviders` | missing | Switch | none |
-| B138 | An update waits in the Inbox and counts in its badge | `Life/Settings/HostUpdateRow.swift`, `Kit/LifeReadState/HostUpdates.swift` | `GET /host-update` | missing | Same (Inbox: area A) | none |
-| B139 | A phone too old or too new for the computer is told which one to update first | `Kit/LifeTransport/PhoneVersionFit.swift`, `Life/Settings/UpdatesPage.swift` | `Life-Protocol` header | missing: an incompatible Life just fails | Port `PhoneVersionFit` | none: the range is platform-neutral |
+| B129 | The computer's and the phone's versions in one place | `Life/Settings/Areas/UpdatesSheet.swift`, `Life/Settings/UpdatesPage.swift` | `GET /host-update` (phone claim) | present | Screen | none |
+| B130 | Install a computer update, Later, or Skip | `Life/Settings/UpdatesPage.swift`, `Life/Settings/HostUpdateRow.swift` | `POST /host-update` | present | Buttons | none |
+| B131 | Live progress: download, install and restart, backup and data update, final check | `Life/Settings/UpdatesPage.swift`, `Kit/LifeReadState/HostUpdates.swift` | `GET /host-update` every 5 s | present | Progress list | none |
+| B132 | The restart in the middle reads as expected, not as an outage | `Kit/LifeReadState/HostUpdates.swift` | none | present | Port the disconnect stages | none |
+| B133 | A failed update says why, with Retry or Skip | `Life/Settings/UpdatesPage.swift`, `Kit/LifeTransport/HostUpdate.swift` | recovery offer | present | Same | none |
+| B134 | Release notes open in place | `Life/Settings/UpdatesPage.swift` | status notes | present | Expandable text | none |
+| B135 | Clicks still needed on the computer are shown, Mac or Windows | `Life/Settings/UpdatesPage.swift` | `capabilities`, `platform` | present | Steps | none |
+| B136 | Check for updates now, and switch checks off | `Life/Settings/UpdatesPage.swift` | `check`; `updateChecks` | present | Button, switch | none |
+| B137 | Agent programs update by themselves | `Life/Settings/UpdatesPage.swift` | `agentService.autoUpdateProviders` | present | Switch | none |
+| B138 | An update waits in Settings, under what needs him, outside the badge | `Life/Settings/Areas/ComputerPage.swift`, `Kit/LifeReadState/HostUpdates.swift` | `GET /host-update` | present | Row in Settings | none |
+| B139 | A phone too old or too new for the computer is told which one to update first | `Kit/LifeTransport/PhoneVersionFit.swift`, `Life/Settings/UpdatesPage.swift` | `Life-Protocol` header | present | Port `PhoneVersionFit` | none: the range is platform-neutral |
 | B140 | A new phone build is offered, and its button opens where to get it | `Life/Settings/UpdatesPage.swift`, `Kit/LifeTransport/PhoneVersionFit.swift` | `Life-Pilot-Build` header | present: the computer passes the version, the browser downloads the file | `update/NewVersion.kt` | `GET /host-update?phone=android` |
 
 ## Backup and export
 
 | Id | Feature | iOS source | Calls and fixtures | Android today | On Android | Server assumes an iPhone |
 |---|---|---|---|---|---|---|
-| B141 | The computer's backup: on, off, not set up, waiting, broken, with its fix | `Life/Settings/Areas/BackupSheet.swift` | `backup`; `life_backup_check.json`, `life_backup_folders.json` | missing | Sheet | none |
+| B141 | The computer's backup: on, off, not set up, waiting, broken, with its fix | `Life/Settings/Areas/BackupSheet.swift` | `backup`; `life_backup_check.json`, `life_backup_folders.json` | present | Page | none |
 | B142 | Back up now what this phone holds | `Life/Settings/Areas/BackupSheet.swift` | voice server backup routes | missing | Button; today the outbox is the phone's only copy | none |
 | B143 | Export everything on the phone to one checked file and share it | `Life/Export/BackupView.swift`, `Life/Export/BackupStore.swift`, `Kit/Export/ExportPackage.swift` | local | missing | Storage Access Framework, share sheet | none |
 | B144 | Restore from a backup into a separate place, with a report of what could not be restored | `Life/Export/BackupView.swift`, `Kit/Export/Restore.swift`, `Kit/Export/Importer.swift` | local | missing | `OpenDocumentTree` | none |
@@ -221,33 +221,33 @@ macOS only, on iPhone and Android alike.
 
 | Id | Feature | iOS source | Calls and fixtures | Android today | On Android | Server assumes an iPhone |
 |---|---|---|---|---|---|---|
-| B147 | A map shows what goes from the sources to the computer to each recipient | `Life/Settings/Areas/PrivacyPage.swift`, `Life/Settings/Areas/DataSharingMap.swift`, `Kit/LifeNavigation/Navigation/PrivacyFacts.swift` | `read_settings` | missing | Compose canvas, readable by TalkBack as a list | none |
-| B148 | Each recipient: what it gets, what it never gets, what it keeps, how to stop it | `Life/Settings/Areas/SharedWithPage.swift`, `Life/Settings/Areas/PrivacySheets.swift`, `Life/Settings/Areas/SharingFacts.swift` | `read_settings` | missing | Screen | Copy exists for Apple only: Android needs a Google entry (push, code scanner) and `SECURITY.md` the same |
+| B147 | A map shows what goes from the sources to the computer to each recipient | `Life/Settings/Areas/PrivacyPage.swift`, `Life/Settings/Areas/DataSharingMap.swift`, `Kit/LifeNavigation/Navigation/PrivacyFacts.swift` | `read_settings` | present: letters in the products’ colours, without their logos | Compose canvas, readable by TalkBack as a list | none |
+| B148 | Each recipient: what it gets, what it never gets, what it keeps, how to stop it | `Life/Settings/Areas/SharedWithPage.swift`, `Life/Settings/Areas/PrivacySheets.swift`, `Life/Settings/Areas/SharingFacts.swift` | `read_settings` | present | Screen | Google’s code scanner stands in for Apple; its push joins it with P08 |
 | B149 | Data sources, each with its state | `Life/Settings/Areas/DataSourcesPage.swift`, `Life/Settings/Areas/SourceIcon.swift` | `sources`, `read_integrations` | present: as a list, without the products’ logos | Grid | none |
 | B150 | Set a source to In memory, Hidden or Off, with a confirmation | `Life/Settings/Areas/SourceSheet.swift`, `LifeWire/Models/HiddenSources.swift` | `sources`, `memory.hiddenSources` | present: on the source’s own page | Bottom sheet | none |
 | B151 | Hide what Life already knows from a source | `Life/Settings/Areas/SourceSheet.swift`, `LifeWire/Models/HiddenSources.swift` | `memory.hiddenSources` | present | Switch in the sheet | none |
-| B152 | About you: name to be called, about, languages, goals and what Life may keep | `Life/Settings/Areas/AboutYouPage.swift`, `Life/Settings/ProfilePages.swift` | `change_directory_entry`; fixture | missing | Forms | none |
-| B153 | Goals can be added, edited, reordered and removed | `Life/Settings/ProfilePages.swift` | `change_directory_entry` | missing | Reorderable list | none |
+| B152 | About you: name to be called, about, languages, goals and what Life may keep | `Life/Settings/Areas/AboutYouPage.swift`, `Life/Settings/ProfilePages.swift` | `change_directory_entry`; fixture | present | Forms | none |
+| B153 | Goals can be added, edited, reordered and removed | `Life/Settings/ProfilePages.swift` | `change_directory_entry` | present | List with arrows | none |
 | B154 | Connected apps, grouped as phone, agent or app | `Life/Settings/Areas/ConnectedAppsPage.swift` | `read_settings` pairings | present | List | none |
 | B155 | Remove a connected app after a confirmation | `Life/Settings/Areas/ConnectedAppsPage.swift` | `revoke_paired_app` (phone claim); fixture | present | Dialog | none |
 | B156 | Connect an app from there | `Life/Settings/Areas/ConnectedAppsPage.swift`, `Life/Settings/ConnectorAddress.swift` | `mint_pairing_code` | present | Same | none |
 | B157 | Read receipts and typing, per network and per chat, in one grid | `Life/Settings/Areas/ReadReceiptsPage.swift` | `messaging.readReceipts`, `messaging.typing` | missing | Grid of switches | none |
-| B158 | Usage, error and setup reports: three switches, with what was shared as an example | `Life/Settings/Areas/UsageAndDiagnosticsPage.swift` | `reporting.*` | missing | Switches | none |
-| B159 | Report a problem starts an ask to Life | `Life/Settings/Areas/UsageAndDiagnosticsPage.swift` | `ask_life` | missing | Button | none |
+| B158 | Usage, error and setup reports: three switches, with what was shared as an example | `Life/Settings/Areas/UsageAndDiagnosticsPage.swift` | `reporting.*` | present | Switches | none |
+| B159 | Report a problem starts an ask to Life | `Life/Settings/Areas/UsageAndDiagnosticsPage.swift` | `ask_life` | present | Button | none |
 
 ## Saved logins and signing in to sites
 
 | Id | Feature | iOS source | Calls and fixtures | Android today | On Android | Server assumes an iPhone |
 |---|---|---|---|---|---|---|
-| B160 | A card asks for a site's login and the phone signs in on the computer | `Kit/LifeTransport/SiteSignIn.swift`, `Life/Connector/LifeStore+SignIn.swift` | `POST /sign-in` (phone claim) | missing | Form with autofill hints | none |
-| B161 | A code step follows when the site asks for one | `Kit/LifeTransport/SiteSignIn.swift` | `POST /sign-in/code` | missing | One-time code field; SMS autofill | none |
-| B162 | Start over, and the sign-in goes on when the app is left | `Life/Connector/LifeStore+SignIn.swift` | none | missing | WorkManager expedited or a short foreground service | none |
+| B160 | A card asks for a site's login and the phone signs in on the computer | `Kit/LifeTransport/SiteSignIn.swift`, `Life/Connector/LifeStore+SignIn.swift` | `POST /sign-in` (phone claim) | present | Form with autofill hints | none |
+| B161 | A code step follows when the site asks for one | `Kit/LifeTransport/SiteSignIn.swift` | `POST /sign-in/code` | present | One-time code field; SMS autofill | none |
+| B162 | Start over, and the sign-in goes on when the app is left | `Life/Connector/LifeStore+SignIn.swift` | none | present | WorkManager expedited: it only holds the app awake | none |
 | B163 | Save this login? or Update? after a sign-in that worked | `Kit/MacLink/SavedLogins.swift`, `Life/Connector/LifeStore+SignIn.swift` | local | missing | Snackbar with action, 8 seconds | none |
 | B164 | Use a saved login with a face, finger or passcode, only for that exact site | `Kit/MacLink/SavedLogins.swift` | local, then `/sign-in` | missing | Keystore-wrapped secret + `BiometricPrompt` with `DEVICE_CREDENTIAL` | none |
 | B165 | List and delete saved logins, behind the same check | `Life/Settings/Areas/SavedLoginsPage.swift` | local | missing | List | none |
 | B166 | Saved logins go if the phone's passcode is removed; none can be saved without one | `Kit/MacLink/SavedLogins.swift` | none | missing | Auth-bound key is voided by the system; check `KeyguardManager.isDeviceSecure` | none |
-| B167 | 1Password offers matching logins on the card | `Kit/LifeTransport/SiteSignIn.swift`, `Life/Connector/LifeStore+SignIn.swift` | `POST /sign-in/matches`, `/sign-in/1password` | missing | List in the card | none |
-| B168 | Connect or disconnect 1Password, with missing or outdated tool said | `Life/Settings/Areas/SavedLoginsPage.swift` | `GET /vault/1password`, `POST /vault/1password/connect`, `/disconnect` | missing | Screen | none |
+| B167 | 1Password offers matching logins on the card | `Kit/LifeTransport/SiteSignIn.swift`, `Life/Connector/LifeStore+SignIn.swift` | `POST /sign-in/matches`, `/sign-in/1password` | present | List in the card | none |
+| B168 | Connect or disconnect 1Password, with missing or outdated tool said | `Life/Settings/Areas/SavedLoginsPage.swift` | `GET /vault/1password`, `POST /vault/1password/connect`, `/disconnect` | present | Screen | none |
 
 ## Interruptions and automation
 
@@ -269,17 +269,17 @@ macOS only, on iPhone and Android alike.
 
 | Id | Feature | iOS source | Calls and fixtures | Android today | On Android | Server assumes an iPhone |
 |---|---|---|---|---|---|---|
-| B180 | Each AI account's use in its windows, with when it resets | `Life/Settings/Areas/AIUsagePage.swift`, `Kit/LifeNavigation/Navigation/AccountShare.swift` | `read_settings` `aiOverview`; `read_settings_ai_accounts.json` | missing | Progress bars | none |
-| B181 | An account used up says so and offers the next one, with Undo | `Life/Settings/Areas/AIUsagePage.swift` | `change_setting` | missing | Button, snackbar | none |
-| B182 | Life's own use this month and in the last four | `Life/Settings/Areas/AIUsagePage.swift` | `read_model_spending.json` | missing | Bar chart | none |
-| B183 | Memory AI: compare providers, data kept and price, then Use | `Life/Settings/Areas/MemoryAIPage.swift` | `engine` | missing | Pager or cards | none |
-| B184 | Agent AI: which account, model and effort agents run on | `Life/Settings/Areas/AgentAIPage.swift`, `Life/Settings/Areas/AISheets.swift` | `agentService.*` | missing | Pickers | none |
-| B185 | Models per role or project | `Life/Settings/Areas/AIMorePages.swift` | `agentService.roleSelections`, `.scopes` | missing | Structured editor | none |
-| B186 | Limits: pause background work above a share, spending stops | `Life/Settings/Areas/AIMorePages.swift` | `subscriptionReservePercent`, `preferences.*` | missing | Stepper sheets | none |
-| B187 | Monthly spending limit: pick, type any amount, or remove after a confirmation | `Life/Settings/Areas/SpendingLimitPage.swift` | `budget.monthlyUsd` | missing | Chips and field | none |
-| B188 | Accounts sheet: allow reading usage, switch, sign in again | `Life/Settings/Areas/AISheets.swift` | `change_ai_account` (phone claim); two fixtures | missing | Bottom sheet | none |
-| B189 | Use a saved reset, asked once and never sent twice | `Life/Settings/Areas/AISheets.swift` | `change_ai_account`; `change_ai_account_unsure.json` | missing | Dialog; the unsure answer is never retried | none |
-| B190 | Backup AI when the first one runs out | `Life/Settings/Areas/AISheets.swift` | `read_settings` | missing | Bottom sheet | none |
+| B180 | Each AI account's use in its windows, with when it resets | `Life/Settings/Areas/AIUsagePage.swift`, `Kit/LifeNavigation/Navigation/AccountShare.swift` | `read_settings` `aiOverview`; `read_settings_ai_accounts.json` | present: `settings/AiUsagePages.kt`, `AiOverview.kt`, with its pace | Progress bars | none |
+| B181 | An account used up says so and offers the next one, with Undo | `Life/Settings/Areas/AIUsagePage.swift` | `change_setting` | present: `settings/AiUsagePages.kt`, `SettingSwitch.kt` | Button, Undo beside what changed | none |
+| B182 | Life's own use this month and in the last four | `Life/Settings/Areas/AIUsagePage.swift` | `read_model_spending.json` | present: `settings/AiUsagePages.kt`, `ModelSpending.kt`, `SpendingModel.kt` | Bar chart | none |
+| B183 | Memory AI: compare providers, data kept and price, then Use | `Life/Settings/Areas/MemoryAIPage.swift` | `engine` | present: `settings/AiChoicePages.kt`, `AiChoices.kt` | Choices side by side, then Use | none |
+| B184 | Agent AI: which account, model and effort agents run on | `Life/Settings/Areas/AgentAIPage.swift`, `Life/Settings/Areas/AISheets.swift` | `agentService.*` | present: `settings/AiChoicePages.kt`, `AiChoices.kt` | Choices, then a page for model and effort | none |
+| B185 | Models per role or project | `Life/Settings/Areas/AIMorePages.swift` | `agentService.roleSelections`, `.scopes` | present: `settings/AiChoicePages.kt`, `AiChoices.kt` | One page per account; by project, the structured editor | none |
+| B186 | Limits: pause background work above a share, spending stops | `Life/Settings/Areas/AIMorePages.swift` | `subscriptionReservePercent`, `preferences.*` | present: `settings/AiChoicePages.kt`, `AiChoices.kt` | Rows, each with steps and a typed number | none |
+| B187 | Monthly spending limit: pick, type any amount, or remove after a confirmation | `Life/Settings/Areas/SpendingLimitPage.swift` | `budget.monthlyUsd` | present: `settings/AiChoicePages.kt`, `AiChoices.kt` | Amounts, a typed one, and no limit | none |
+| B188 | Accounts sheet: allow reading usage, switch, sign in again | `Life/Settings/Areas/AISheets.swift` | `change_ai_account` (phone claim); two fixtures | present: `settings/AiAccountPages.kt`, `AiAccountActs.kt` | Each account on its page | none |
+| B189 | Use a saved reset, asked once and never sent twice | `Life/Settings/Areas/AISheets.swift` | `change_ai_account`; `change_ai_account_unsure.json` | present: `settings/AiAccountPages.kt`, `AiAccountActs.kt` | Dialog; one that may have gone holds back the next | none |
+| B190 | Backup AI when the first one runs out | `Life/Settings/Areas/AISheets.swift` | `read_settings` | present: `settings/AiChoicePages.kt` | On the Agent AI page | none |
 
 ## Messaging networks
 
@@ -287,12 +287,12 @@ The chats themselves are area A.
 
 | Id | Feature | iOS source | Calls and fixtures | Android today | On Android | Server assumes an iPhone |
 |---|---|---|---|---|---|---|
-| B191 | Each network's sign-in state | `Life/Settings/Areas/MessagingNetworksPage.swift` | `read_integrations` | missing | List | none |
-| B192 | Drafts, receipts and typing for one network | `Life/Settings/Areas/MessagingNetworksPage.swift` | `messaging.*` | missing | Switches | none |
-| B193 | Sign in again with a code, a QR or fields, step by step | `Life/Settings/NetworkReconnectPage.swift` | `reconnect_messaging_network` (phone claim); 5 fixtures | missing | Screen | none |
+| B191 | Each network's sign-in state | `Life/Settings/Areas/MessagingNetworksPage.swift` | `read_integrations` | present: `settings/MessagingNetworksPages.kt`, `MessagingNetworks.kt` | List | none |
+| B192 | Drafts, receipts and typing for one network | `Life/Settings/Areas/MessagingNetworksPage.swift` | `messaging.*`, `change_local_chat_state` | present: `settings/MessagingNetworksPages.kt`, `MessagingNetworks.kt` | Switches | none |
+| B193 | Sign in again with a code, a QR or fields, step by step | `Life/Settings/NetworkReconnectPage.swift` | `reconnect_messaging_network` (phone claim); 5 fixtures | present: `settings/NetworkSignInPage.kt`, `NetworkSignIn.kt` | Screen | none |
 | B194 | Networks that need the site's own page sign in inside a private browser | `Life/Settings/PhoneSignInWebView.swift` | `network_sign_in_step_cookies.json` | missing | `WebView` in its own profile (androidx.webkit), cookies cleared after | none; the sites may refuse an Android WebView's user agent |
-| B195 | Another way to sign in when one fails | `Life/Settings/NetworkReconnectPage.swift` | `fallbackFlow` in the step | missing | Button | none |
-| B196 | Chat filters: list, make, edit, remove | `Life/Settings/Areas/ChatFiltersPage.swift`, `Life/Settings/ChatFilterPage.swift` | `change_setting` | missing | Screens | none |
+| B195 | Another way to sign in when one fails | `Life/Settings/NetworkReconnectPage.swift` | `fallbackFlow` in the step | present: `settings/NetworkSignInPage.kt`, `NetworkSignIn.kt` | Button | none |
+| B196 | Chat filters: list, make, edit, remove | `Life/Settings/Areas/ChatFiltersPage.swift`, `Life/Settings/ChatFilterPage.swift` | `read_chat_list` (`filter`), `change_local_chat_state` (`filter`, `chats`) | present: `settings/ChatFiltersPages.kt`, `ChatFilters.kt` | Screens | none |
 
 ## Pendant and voice settings
 

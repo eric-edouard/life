@@ -12,6 +12,7 @@ internal object SettingNames {
     val choices: Map<String, Map<String, String>> = mapOf(
         "engine" to mapOf("Codex" to "ChatGPT"),
         "backfillEngine" to mapOf("Codex" to "ChatGPT", "Same as AI" to "Same as Memory AI"),
+        "portraitEngine" to mapOf("Same as AI" to "Same as Memory AI"),
         "openrouter.speed" to mapOf("Balanced (fp8)" to "Balanced"),
         "agentService.roleSelections" to mapOf("Use Agents run on" to "Same as agents"),
     )
@@ -72,6 +73,7 @@ internal object SettingNames {
         "preferences.pastMonthWakeDelayMinutes" to Name("Slowdown at the limit"),
         "preferences.callsPastSpendingStop" to Name("Steps after the limit"),
         "backfillEngine" to Name("History AI"),
+        "portraitEngine" to Name("Portrait AI", listOf("Portraits")),
         "memoryLanguage" to Name("Language", listOf("Life writes in")),
         "search.semanticModel" to Name("Search by meaning"),
         "agentService" to Name("Automatic work", listOf("Starts by itself")),
@@ -86,7 +88,7 @@ internal object SettingNames {
         "connector" to Name("App connections", listOf("Devices and pairing", "Devices that reach Life")),
         "connector.origin" to Name("Remote access", listOf("Works away from home")),
         "host.neverSleep" to Name("Never sleep", listOf("Stay awake", "May sleep", "When may it sleep?", "Computer sleep")),
-        "updateChecks" to Name("Updates", listOf("Up to date", "Keep it that way", "Update by itself")),
+        "updateChecks" to Name("Check for Life updates", listOf("Updates", "Up to date", "Keep it that way", "Update by itself")),
         "openAtLogin" to Name("Open at login", listOf("Life starts with the computer")),
         "backup" to Name("Backup", listOf("Backed up", "Backed up last night")),
         "voice.transcriber" to Name("Speech to text", listOf("Your voice becomes text", "Who writes down your voice?")),

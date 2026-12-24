@@ -3,6 +3,7 @@ import AlarmKit
 import AppIntents
 import Foundation
 import LifeThreadState
+import LifeUI
 import LifeWire
 import SwiftUI
 import UIKit
@@ -56,7 +57,9 @@ struct SystemAlarmCenter: AlarmCenter {
         } else {
             return false
         }
-        let later = AlarmButton(text: "Later", textColor: .white, systemImageName: "clock")
+        let later = AlarmButton(
+            text: LocalizedStringResource(stringLiteral: await UICopy.later), textColor: .white,
+            systemImageName: "clock")
         let alert = AlarmPresentation.Alert(
             title: LocalizedStringResource(stringLiteral: ring.title), secondaryButton: later,
             secondaryButtonBehavior: .custom)
@@ -107,7 +110,7 @@ struct ReminderAlarmIntent: LiveActivityIntent {
 
     /// The ring as its notification would keep it (`LocalRing.userInfo`), in JSON.
     @Parameter(title: "Ring") var ring: String
-    @Parameter(title: "Later") var isLater: Bool
+    @Parameter(title: "Put off") var isLater: Bool
     /// The alarm that rang, by its name in iOS.
     @Parameter(title: "Alarm") var alarm: String
     /// When the alarm sounds, for one set at its instant; zero: at `minute` of the day.

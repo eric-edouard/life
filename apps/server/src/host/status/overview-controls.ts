@@ -20,7 +20,11 @@ import type {
   OverviewNode,
 } from "../../wire/overview";
 import type { SettingChange } from "../../wire/settings/setting-definitions";
-import { readConnectedApps, revokePairedApp } from "../connector/oauth-store";
+import {
+  isPairedClient,
+  readConnectedApps,
+  revokePairedApp,
+} from "../connector/oauth-store";
 import { hostPlatform } from "../platform/host-platform";
 import type {
   HostPlatform,
@@ -37,7 +41,7 @@ import { momentOf, onThisComputer } from "./overview-words";
 /** What a choice does: saves settings, ends an app's access, or opens what has to be done first. */
 type Act =
   | { does: OverviewAction }
-  | { revokes: string }
+  | { revokes: readonly string[] }
   | {
       /** The permission macOS is asked for once it is saved, while it is missing. */
       asks?: "screen_recording";
@@ -494,35 +498,41 @@ export const backupControlsOf = ({
         }),
       ];
 
-/** The apps he connected (`readConnectedApps`): his phone and his agents each end where they are managed. */
+/**
+ * The apps he connected (`readConnectedApps`): his phone and his agents each end where they are managed. One row a name,
+ * since each sign-in pairs anew: disconnecting it ends every connection under that name.
+ */
 export const appControlsOf = ({
   apps = [],
 }: Pick<ControlsRead, "apps">): Control[] =>
-  apps.map(({ client, name, usedAt }) => {
-    // Two under one name are told apart by when each was last used.
-    const isTwin = apps.some((a) => a.client !== client && a.name === name);
-    const at = momentOf(usedAt.toISOString(), clock());
-    const used = `Last used ${at.replace(/^(?:To|Yester)day/u, (day) => day.toLowerCase())}`;
+  [...Map.groupBy(apps, (app) => app.name)].map(([name, paired]) => {
+    const latest = new Date(Math.max(...paired.map((a) => a.usedAt.getTime())));
+    const at = momentOf(latest.toISOString(), clock());
+    const used = `Last used ${at.replace(/^(?:To|Yester)day/u, (day) => day.toLowerCase())}.`;
+    const many = paired.length > 1 ? `${paired.length} connections` : undefined;
     return {
       ...plain({
         choices: [
           {
-            act: { revokes: client },
+            act: { revokes: paired.map((a) => a.client) },
             confirm: {
               button: "Disconnect",
               title: `Disconnect ${name}?`,
-              words: `${isTwin ? `${used}. ` : ""}${name} can’t read your memory any more. Pair it again to reconnect it.`,
+              words:
+                many === undefined
+                  ? `${name} can’t read your memory any more. Pair it again to reconnect it.`
+                  : `${name} can’t read your memory any more. This ends its ${many}. Pair it again to reconnect it.`,
             },
             id: "disconnect",
             label: "Disconnect",
           },
         ],
-        id: `app:${client}`,
+        id: `app:${name}`,
         label: name,
         look: "button",
         now: null,
       }),
-      detail: isTwin ? `${used}.` : null,
+      detail: many === undefined ? used : `${many}. ${used}`,
     };
   });
 
@@ -564,7 +574,9 @@ export const readReadyEngines = async (): Promise<Engine[]> => {
         return readOpenRouterKey() !== undefined ? [engine] : [];
       }
       const met = await PROVIDERS[engine].check?.();
-      return met?.installed !== false && met?.signedIn !== false
+      // A check that couldn’t ask proves nothing: a slow program doesn’t take its AI off the menu.
+      return met?.installed !== false &&
+        (met?.isUnread === true || met?.signedIn !== false)
         ? [engine]
         : [];
     })
@@ -628,7 +640,12 @@ export async function chooseOnOverview(
     throw notDone("This has to be finished in Life’s setup first.");
   }
   if ("revokes" in act) {
-    revokePairedApp(act.revokes, "his tap in Life's window", "tap");
+    for (const client of act.revokes) {
+      // One that ended meanwhile is already what he asked for, and doesn't stop the rest.
+      if (isPairedClient(client)) {
+        revokePairedApp(client, "his tap in Life's window", "tap");
+      }
+    }
     return { done: true };
   }
   if (act.saves.length > 0 && control.now !== picked.id) {

@@ -46,6 +46,7 @@ import { isReadByOldLink, latestBridgeChecks } from "../bridges/bridge-check";
 import { connectorOrigin } from "../connector/connector-http";
 import { readConnectedApps, readPairedApps } from "../connector/oauth-store";
 import { readBackup } from "../health/backup-status";
+import { HALF_STARTED, hasGatewayStartFailed } from "../health/gateway-start";
 import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
 import {
   holdingCacheOf,
@@ -682,9 +683,6 @@ export function createOverview(
       }),
       phoneNodeOf({
         ...(paired && {
-          apps: [...new Set(paired.apps.map((a) => a.name))].toSorted((a, b) =>
-            a.localeCompare(b)
-          ),
           isPaired: paired.hasPhone,
         }),
         ...(Array.isArray(phones) && {
@@ -747,12 +745,14 @@ export function createOverview(
           facts:
             version === undefined ? [] : [{ label: "Version", value: version }],
           group: 0,
-          health: "ok",
+          health: hasGatewayStartFailed() ? "broken" : "ok",
           icon: "computer",
           id: "computer",
-          line: "",
+          line: hasGatewayStartFailed() ? HALF_STARTED : "",
           name: host.computerWord === "Mac" ? "This Mac" : "This PC",
-          status: "Life is running",
+          status: hasGatewayStartFailed()
+            ? "Life didn't fully start"
+            : "Life is running",
         }),
         host.computerWord
       ),

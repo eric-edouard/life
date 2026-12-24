@@ -122,12 +122,14 @@ export function latestHeartbeats(
   const rows =
     lastDay.length > 0
       ? lastDay
-      : db
-          .select(said)
-          .from(heartbeats)
-          .orderBy(desc(heartbeats.observedAt))
-          .limit(1)
-          .all();
+      : [
+          db
+            .select(said)
+            .from(heartbeats)
+            .orderBy(desc(heartbeats.observedAt))
+            .limit(1)
+            .get(),
+        ].filter((row) => row !== undefined);
   return rows.map((row) => ({
     ...(row.body as z.infer<typeof HeartbeatUpload>),
     receivedAt: row.receivedAt.toISOString(),

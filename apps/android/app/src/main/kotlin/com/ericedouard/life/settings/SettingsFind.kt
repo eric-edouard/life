@@ -65,7 +65,9 @@ data class SettingsFind(
 
 /** "Ask for any change" on a page: his words go to Life as an ordinary ask, with `screen` as what was on his screen. */
 data class SettingsAsk(
-    val screen: String, val examples: List<String>, val title: String = PROMPT, val prompt: String = PROMPT, val lead: String? = null,
+    val screen: String, val examples: List<String>, val title: String = PROMPT, val prompt: String = PROMPT,
+    /** What to say, and what comes of it; null when the prompt says enough. */
+    val lead: String? = null,
     /** Typing also finds settings, by any of their names. */
     val findsSettings: Boolean = true,
 ) {
@@ -81,6 +83,12 @@ data class SettingsAsk(
             "settings/interruptions",
             listOf("Quiet at dinner", "Quiet until I’m back from my run, unless it’s about the wedding", "When I say goblin, no notifications about Robin until I say castle"),
             title = "Add exception", prompt = "When should Life act differently?", lead = "Say it in your own words.", findsSettings = false,
+        )
+
+        /** Life drafts the report as a card he sends himself: nothing goes from here. */
+        val problemReport = SettingsAsk(
+            "settings/privacy", listOf("Report to Life’s developer that sync keeps failing"), title = "Report a problem", prompt = "Report a problem",
+            lead = "Say what went wrong. Your words go to Ask Life’s AI, which writes the mail to Life’s developer. You read it before you send it.", findsSettings = false,
         )
 
         fun of(area: SettingsArea) = SettingsAsk(

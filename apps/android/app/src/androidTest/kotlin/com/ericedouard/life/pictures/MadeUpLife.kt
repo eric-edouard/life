@@ -25,12 +25,14 @@ import java.util.concurrent.TimeUnit
 
 /**
  * A made-up Life on the phone's own loopback. A tool answers `says`' words for it, else the server's own shared fixture
- * of that name (`fixtures/wire/life/<tool>.json`), else a refusal; the archived chats are `ARCHIVED_CHATS`. `voice` is its voice
+ * of that name (`fixtures/wire/life/<tool>.json`), else a refusal; the archived chats are `ARCHIVED_CHATS`, and `fetch <id>` is what one ref opens. `voice` is its voice
  * server's answers by path; none: the phone is not paired with one.
  */
 class MadeUpLife(
     private val says: Map<String, String> = mapOf("read_life_conversation" to MadeUpDay.thread),
     private val voice: Map<String, String> = emptyMap(),
+    /** What Life answers to a plain request, by path. */
+    private val plain: Map<String, String> = emptyMap(),
     /** The page of his thread before the newest one, given after a while. */
     private val older: String? = null,
     /** Why it takes no file; null: it takes each one. */
@@ -43,7 +45,9 @@ class MadeUpLife(
     private val server = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
-                voice[request.url.encodedPath]?.let { return MockResponse.Builder().addHeader("content-type", "application/json").body(it).build() }
+                (voice + plain)[request.url.encodedPath]?.let {
+                    return MockResponse.Builder().addHeader("content-type", "application/json").addHeader("Life-Protocol", "1-1").body(it).build()
+                }
                 if (request.headers["mcp-method"] == "events/poll") return poll(isHeld = "\"wait\"" in request.body?.utf8().orEmpty())
                 if (request.url.encodedPath.startsWith("/files")) return when {
                     request.method == "GET" -> MockResponse.Builder().addHeader("content-type", "image/jpeg").body(Buffer().write(MadeUpFiles.photo)).build()
@@ -56,7 +60,8 @@ class MadeUpLife(
                 val isOlder = older != null && tool == "read_life_conversation" && "\"before\"" in request.body?.utf8().orEmpty()
                 if (isOlder) Thread.sleep(OLDER_MILLIS)
                 val isArchived = tool == "read_chat_list" && "\"archived\":true" in request.body?.utf8().orEmpty()
-                val text = if (isOlder) older else if (isArchived) says[ARCHIVED_CHATS] else says[tool] ?: fixture(tool)
+                val fetched = if (tool == "fetch") says.entries.firstOrNull { (key) -> key.startsWith("fetch ") && "\"${key.removePrefix("fetch ")}\"" in request.body?.utf8().orEmpty() }?.value else null
+                val text = if (isOlder) older else if (isArchived) says[ARCHIVED_CHATS] else fetched ?: says[tool] ?: fixture(tool)
                 val answer = buildJsonObject {
                     put("jsonrpc", "2.0")
                     put("id", 1)

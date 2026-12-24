@@ -143,6 +143,7 @@ const TRIED: Record<string, string> = {
   arrivals: "check new messages",
   "ask-visual-backfill": "make a picture",
   backup: "back up",
+  day: "update your memory",
   "day-records": "summarize your day",
   embed: "update search",
   episodes: "summarize what happened",
@@ -173,6 +174,7 @@ const TRIED: Record<string, string> = {
   situation: "update your current situation",
   situations: "update your current situation",
   sync: "catch up on your chats",
+  units: "gather what’s new",
   "voice-naming": "identify speakers",
   watch: "check your sources",
 };
@@ -199,11 +201,21 @@ const modelRunOf: Word = (line) => {
   return quietly(job === undefined ? "Used AI" : `Used AI to ${job}`);
 };
 
+/** Tools whose names don't say in plain words what was asked. */
+const ASKED: Record<string, string> = {
+  ask_life: "asked Life a question",
+  "events/poll": "checked for news",
+};
+
 /** What an app or an agent asked Life for, by the tool's name ("read_chat_list"). */
 const callOf: Word = (line) => {
   const tool = textOf(line.tool).replaceAll(/[_/]/g, " ");
   const { kind } = (line.reader ?? {}) as { kind?: unknown };
   const who = kind === "agent" ? "An agent" : "Your phone or an app";
+  const said = ASKED[textOf(line.tool)];
+  if (said !== undefined) {
+    return quietly(`${who} ${said}`);
+  }
   return quietly(tool === "" ? `${who} asked Life` : `${who} asked: ${tool}`);
 };
 
@@ -307,6 +319,7 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
   "agent-service.session_taken_back": upkeep("Agents’ background work"),
   "agent-service.step_recovered": upkeep("A job that had failed works again"),
   "agent-service.store_step": upkeep("Updated the agents’ storage"),
+  "agent-service.tell_now": upkeep("Told you something now"),
   "agent-service.trust_boundary": upkeep(
     "Held back work a stranger’s message started"
   ),
@@ -322,6 +335,7 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
       : quietly("Read a file someone sent"),
   "matter.carry": upkeep("Tasks’ background work"),
   "matter.catch": upkeep("Tasks’ background work"),
+  "mac-link.relay_changed": upkeep("The computer’s link to the iPhone changed"),
   "matter.icons": upkeep("Tasks’ background work"),
   "matter.stale_write": upkeep("Skipped an outdated change to a task"),
   "matter.sweep": upkeep("Reviewed your tasks"),
@@ -378,7 +392,7 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
     ofCard(line, names, (card) =>
       card ? `Withdrew a question: ${card.question}` : "Withdrew a question"
     ),
-  "resource.sample": upkeep("Measured this Mac’s load"),
+  "resource.sample": upkeep("Measured this computer’s load"),
   "run.end": (line) =>
     DONE[textOf(line.step)] ?? quietly(`Job done: ${jobOf(line.step)}`),
   "run.entered": (line) =>

@@ -61,6 +61,11 @@ suspend fun LifeAPI.revokePairedApp(client: String) {
     call("revoke_paired_app", buildJsonObject { put("client", client); put("confirmed", true) }, isChange = true)
 }
 
+/** One change of who he is, his goals or what Life may keep (`change_directory_entry`), in his own words. */
+suspend fun LifeAPI.changeDirectoryEntry(change: JsonObject) {
+    call("change_directory_entry", change, isChange = true)
+}
+
 /** Puts his computer to sleep (`sleep_host`), after his yes: Life answers nothing until someone wakes it there. */
 suspend fun LifeAPI.sleepHost() {
     call("sleep_host", buildJsonObject { put("confirmed", true) }, isChange = true)

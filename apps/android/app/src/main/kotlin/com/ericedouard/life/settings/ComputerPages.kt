@@ -169,7 +169,7 @@ private fun SleepNow(app: App) {
 
 /** The computer: Life's mark or a lock on its screen, or a dark screen. The words above say the same. */
 @Composable
-private fun LaptopPicture(state: ComputerState) {
+internal fun LaptopPicture(state: ComputerState) {
     val brand = Brand.current
     val mark = painterResource(R.drawable.ic_mark)
     Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), Alignment.Center) {
@@ -297,7 +297,7 @@ internal fun SleepRows(app: App, view: SettingsView) {
     sleep.exception?.let { Said(it) }
     if (sleep.needsSetup) {
         Said("Setup not finished. Until then it can still sleep.", isProblem = true)
-        if (sleep.isWaiting) Said("Waiting for your computer") else OnComputer(app, "power", "Finish on your computer", isPrimary = true)
+        if (sleep.isWaiting) Said("Waiting for your computer") else OnComputer(app, "power", "Finish setup", isPrimary = true)
     }
     (choices.pending ?: sleep.inEffect)?.let { DayExample(it, isNow = choices.pending == null && sleep.needsSetup) }
     view.setting(SettingsMap.NEVER_SLEEP)?.let {
@@ -313,7 +313,7 @@ internal fun SleepRows(app: App, view: SettingsView) {
 private fun DayExample(choice: ComputerSleep.Choice, isNow: Boolean) {
     val brand = Brand.current
     Column(Modifier.inset.padding(vertical = 16.dp), Arrangement.spacedBy(8.dp)) {
-        BasicText(if (isNow) "Example, as it is now" else "Example", style = small(brand.muted))
+        BasicText(if (isNow) "In effect now" else "Example", style = small(brand.muted))
         BasicText("Available ${24 - choice.asleep.size} of 24 hours", style = heading(brand.ink))
         Row(Modifier.fillMaxWidth().height(56.dp), Arrangement.spacedBy(3.dp), Alignment.Bottom) {
             repeat(24) { hour ->
@@ -337,6 +337,10 @@ private fun DayExample(choice: ComputerSleep.Choice, isNow: Boolean) {
 @Composable
 internal fun SetupRows(app: App, view: SettingsView) {
     val (permissions, steps) = view.macSteps.partition { it.id.startsWith("permission:") }
+    RemindAgain(
+        app, "When a step here is not done, or stops", SettingsReminders.SETUP, SettingsAlert.AccessGone.id,
+        *(view.setupSteps.orEmpty().map { "step:${it.id}" }.toTypedArray()),
+    )
     if (view.macSteps.isEmpty()) Said("Unknown right now")
     steps.forEach { StepRow(app, view, it) }
     if (permissions.isNotEmpty()) SettingsHeading(if (view.hostUnlock == null) "Permissions" else "macOS permissions")
@@ -352,6 +356,7 @@ internal fun ConnectionContent(app: App) {
     PageFrame(app, "Connection", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Computer)) }) { padding ->
         SettingsColumn(padding) {
             Said("How this phone reaches Life", isLarge = true)
+            RemindAgain(app, "When it can’t be reached", SettingsAlert.OutOfReach.id, SettingsAlert.Offline.id, SettingsAlert.NOT_LET_IN)
             Half.entries.forEach { ConnectionRows(app, it) }
             SettingsRow("Pairing", "What this phone is paired with") { app.pages.open(PairPage) }
             model.view?.let { ConnectionSettings(app, it) }

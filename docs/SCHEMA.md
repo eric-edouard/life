@@ -303,7 +303,7 @@ outside the lock, schemaVersion 3, by `kind`:
   matters its subject step rides on, which the open requests and his answer take; optional, cards before it have none), `project` (on cards from 4 to 8 Dec 2026 only: the asking agent's project, whose instructions the gate and the push still read on them; no new card carries it), `title` (one line, 80 chars), `question` (one line, 120 chars), `draft` (optional, `memory/asks/draft.ts`. What the
   agent gives: `channel`, the source it goes through; `to`, the chat's name once stored; `text`, `files` (absolute
   paths, as many as he likes, sent in order; since 4 Dec 2026, a single `file` before, rewritten by the app's migration), or `reaction` (an emoji, with `onMessage` and nothing else); `onMessage`, a message's id as `read_chat_history`
-  gives it (replied to, or reacted to); `mentions` (`[{name, sender}]`, each an `@name` of `text`, in order); for mail,
+  gives it (replied to, or reacted to); `mentions` (`[{name, sender}]`, each an `@name` of `text`, in order; refused unless `name` starts the name of that `sender`, whom Life knows, or is another of theirs, and is no part of the name of another writer there Life can place); for mail,
   `from`, `subject`, `cc`, with addresses as `to`. What Life stamps when asked: `chat`, the chat key it resolved (none
   on cards asked before Life could send, which send nothing); `files`, each as `{path (its real path), name, size, mime,
   sha256}`, in order; `quoted` as `{sender, text, file?}` (`file` as `recent`'s: a chat message's first file), and for mail `subject` (the message `onMessage` names, redacted: a reply's first 300 characters, a reaction's whole); `recent`, the
@@ -1014,6 +1014,9 @@ set it), `ring` (how many times it rang), `since_ring` (the first ring for the t
 change or answer, for his Undo; null once it rings, is undone or is deleted; store step `reminder-undo`), `created_at`, `ended_at`, `deleted_at` (blanked by his deletion).
 `alarm` (1: it rings as an alarm on his iPhone; null: a notification; store step `reminder-alarm`).
 A ring is a `thread_entry` of kind `reminder`.
+
+What Life tells him now is a `thread_entry` of kind `told_now` (`words` null); its `ask_key` is `told:<ref>:<digest>+…`, the
+records it names at the deadline and steps they then had, so none is told twice until those change.
 
 State for the phones that ring by themselves (`reminder-ringing.ts`), no words in it. `LIFE_STATE_DIR/reminder-phones.json`,
 by the phone's OAuth client, rebuilt at its next contact

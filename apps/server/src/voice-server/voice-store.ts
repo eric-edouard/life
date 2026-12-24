@@ -60,7 +60,7 @@ const openHeardTurns = (db: Database) =>
             else ${SHARES_HALF("t", "s", "a")} end))`);
 
 // Increment when the projection changes: replay the feed instead of keeping incomplete old rows.
-const STORE_VERSION = 3;
+const STORE_VERSION = 4;
 
 /** The store and the cursor beside it. The cursor belongs to its store: a new store starts from the beginning. */
 export function openStore(dir = WATCH) {
@@ -76,37 +76,6 @@ export function openStore(dir = WATCH) {
       .query<{ user_version: number }, []>("pragma user_version")
       .get()?.user_version;
     if (version === STORE_VERSION) {
-      db.run(`create table if not exists button_presses (
-        id text primary key, source_id text not null, pressed_at text not null, ready_at text, handled_at text)`);
-      const jobCols = new Set(
-        db
-          .query<{ name: string }, []>("pragma table_info(transcription_jobs)")
-          .all()
-          .map((c) => c.name)
-      );
-      if (!jobCols.has("wake_start_at")) {
-        db.run("alter table transcription_jobs add column wake_start_at text");
-      }
-      if (!jobCols.has("wake_end_at")) {
-        db.run("alter table transcription_jobs add column wake_end_at text");
-      }
-      if (!jobCols.has("wake_speech_end_at")) {
-        db.run(
-          "alter table transcription_jobs add column wake_speech_end_at text"
-        );
-      }
-      if (!jobCols.has("wake_closed")) {
-        db.run("alter table transcription_jobs add column wake_closed integer");
-      }
-      const turnCols = new Set(
-        db
-          .query<{ name: string }, []>("pragma table_info(turns)")
-          .all()
-          .map((c) => c.name)
-      );
-      if (!turnCols.has("speaker_basis")) {
-        db.run("alter table turns add column speaker_basis text");
-      }
       return;
     }
     // seen_at belongs to Life, not the feed; retain it until the replay finishes, including across restarts.
@@ -136,7 +105,7 @@ export function openStore(dir = WATCH) {
       create table turns (
         job_id text not null, turn_index integer not null, conversation_id text not null, start_at text not null,
         person_id text, person_name text, is_owner integer not null default 0, end_at text, seen_at text,
-        speaker_basis text,
+        speaker_basis text, speaker_label text, is_no_one integer not null default 0,
         primary key (job_id, turn_index));
       create table transcription_jobs (id text primary key, ended_on_silence integer,
         state text, source_id text, first_page integer, last_page integer, capture_start text, capture_end text,

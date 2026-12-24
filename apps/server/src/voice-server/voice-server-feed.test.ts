@@ -341,7 +341,13 @@ test("a turn keeps its end and when the feed first brought it", () => {
   );
   const named = {
     ...words,
-    speaker: { isOwner: true, personId: JEAN, personName: "Jean (Me)" },
+    speaker: {
+      isNoOne: false,
+      isOwner: true,
+      label: null,
+      personId: JEAN,
+      personName: "Jean (Me)",
+    },
   };
   apply(
     s,

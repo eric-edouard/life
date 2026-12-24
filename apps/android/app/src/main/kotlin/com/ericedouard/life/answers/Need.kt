@@ -133,10 +133,11 @@ data class Need(
         )
     }
 
-    /** A sign-in's site as he reads it: its host and own port, https only. */
+    /** A sign-in's site as he reads it: its host and own port, https only. In small letters, as a capital i passes for an l. */
     val signInSite: String? get() {
         val site = url?.takeIf { kind == Kind.SIGNIN && httpsHost(it) != null }?.let(::uriOf) ?: return null
-        return if (site.port == -1) site.host else "${site.host}:${site.port}"
+        val host = site.host.lowercase()
+        return if (site.port == -1) host else "$host:${site.port}"
     }
 
     /** The account a sign-in's form starts with; he may change it. */

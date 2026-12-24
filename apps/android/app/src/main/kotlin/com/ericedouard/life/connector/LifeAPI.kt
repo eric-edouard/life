@@ -18,11 +18,13 @@ class LifeAPI(private val client: MCPClient, val pairingId: String) {
         arguments: JsonObject = JsonObject(emptyMap()),
         answerKey: String? = null,
         isChange: Boolean = answerKey != null,
+        silenceSeconds: Long? = null,
         onProgress: ((String) -> Unit)? = null,
-    ): String = client.call(pairingId, tool, arguments, answerKey, isChange, onProgress)
+    ): String = client.call(pairingId, tool, arguments, answerKey, isChange, silenceSeconds, onProgress)
 
-    /** One header of what Life answers at `path` (`MCPClient.header`). */
-    internal suspend fun header(path: String, name: String): String? = client.header(pairingId, path, name)
+    /** One plain request (`MCPClient.exchange`). */
+    internal suspend fun exchange(path: String, body: String? = null, seconds: Long = MCPClient.READ_TIMEOUT_SECONDS, isSecret: Boolean = false) =
+        client.exchange(pairingId, path, body, seconds, isSecret)
 
     /** What happened of `event` past `cursor`, held up to `waitMillis` (`MCPClient.poll`). */
     internal suspend fun poll(event: String, cursor: String?, waitMillis: Long): String = client.poll(pairingId, event, cursor, waitMillis)

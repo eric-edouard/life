@@ -156,6 +156,8 @@ and `histories/` never remove a file.
   (`context`, `readForwardedOwnerAsk`) is hidden so for good, and the action log and the change feed never show it.
   A new kind of stored text joins one of the two, with a case in `personal/deletion-hides-derived.test.ts`. A stored unit's people are
   unresolved: map them with `unitNow` before matching a page.
+- An appointment read from them is left out at read (`readStoredAppointments`, `readArrivalAppointments`); its calendar
+  event follows `acts-and-sends.md`, "His calendar".
 - The words stay in their sources, backups and git history; no code purges them (`SECURITY.md`).
 
 ## Hidden sources: read doors only

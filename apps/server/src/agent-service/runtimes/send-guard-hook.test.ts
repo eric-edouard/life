@@ -60,20 +60,19 @@ const shell = (toolName: string, input: unknown): Call => ({
   toolName,
 });
 
-test("provider-pages-main-only: a provider's own page runs on the main session's own thread alone, never for a worker, a helper or a read-only turn", async () => {
+test("provider-pages-refused: a provider's own page is refused on every thread, the main session's too, pointing at Life's own web page", async () => {
   for (const toolName of [
     "Artifact",
+    "ArtifactData",
     "mcp__claude-artifacts__publish_files",
     "mcp__claude_ai_claude-artifacts-1a2b3c4d__publish_files",
   ]) {
-    const page = { input: {}, toolName };
-    expect((await run({ ...page, threadId: "life-main-1" })).code).toBe(0);
-    const worker = await run(page);
-    expect(worker.code).toBe(2);
-    expect(worker.stderr).toContain("create_web_page_draft");
-    const helper = { ...page, isSubagent: true, threadId: "life-main-1" };
-    expect((await run(helper)).code).toBe(2);
-    expect((await run({ ...page, threadId: `${READS_THREAD}1` })).code).toBe(2);
+    for (const threadId of ["life-main-1", "thread-1", `${READS_THREAD}1`]) {
+      const refused = await run({ input: {}, threadId, toolName });
+      expect(refused.code).toBe(2);
+    }
+    const main = await run({ input: {}, threadId: "life-main-1", toolName });
+    expect(main.stderr).toContain("create_web_page_draft");
   }
 });
 

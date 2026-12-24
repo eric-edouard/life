@@ -68,7 +68,8 @@ export const json = <T extends z.ZodType>(schema: T, description: string) => ({
 });
 export const notFound = json(ApiError, "No such job or transcript");
 export const Stored = z.object({ stored: z.boolean() });
-// A notice's answer: `sent` once Apple took it, else `reason` (`no_token`: the phone has given no token, or Apple's own).
+// A notice's answer: `sent` once Apple or Google took it for one phone, else `reason` (`no_token`: no phone has given a token,
+// `not_for_android`: only Android phones have and none takes this kind, or Apple's or Google's own).
 export const Notified = Stored.extend({
   reason: z.string().optional(),
   sent: z.boolean(),

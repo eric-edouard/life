@@ -6,7 +6,7 @@ The owner's own Mac, iPhone and relays follow main by themselves: `tools/release
 LaunchAgents, `install <mail-to>` once) swaps the Mac app, sends a phone build over the air (the install page on his tailnet) and
 deploys the push relay and the web relay for what each landing touches, 10 minutes after main was last seen to move
 (or once work has waited 15 minutes, so a steady stream of landings never starves delivery), and mails him a failure;
-a new phone build reaches him as the install page's notification, never a mail. The phone never waits for main to rest: it gets its new build at once, at most one every 15 minutes (a failed build counts), and waits while this Mac is offline in Tailscale (a VPN cuts it), which serves the install page. GitHub compiles it and the Mac signs it ("Phone builds" below). A swap held by an
+a new phone build reaches him as the install page's notification, never a mail. The phone never waits for main to rest: it gets its new build at once, at most one every 15 minutes (a failed build counts), and waits while this Mac is offline in Tailscale (a VPN cuts it), which serves the install page. GitHub compiles it (or first the compile command, when set) and the Mac signs it ("Phone builds" below). A swap held by an
 open agent turn, or by his ask however long it works, is never marked failed and shows as `waiting` in `status`: the Mac is tried again 15 minutes later at the earliest. A checkout that another agent's pull moved mid-pass is no failure either: the Mac takes the new head at the next tick. Its checkout stays on main, so the
 release job's own code is main's too: release checks, swap health and rollback guard what it ships, not the job itself.
 `tools/release-main.sh status` shows each target's last release, when the Mac last swapped, the build on the phone
@@ -77,9 +77,11 @@ persisted step at a time, at most one batch every 30 minutes while main has unve
    An approver that never answers is relaunched once, then escalates; a launch that failed outright retries next step.
 4. Dispatches all four groups of `.github/workflows/portable.yml` on a temporary `promote/v<version>` branch, its run
    titled `Promote v<version> · <n> changes`, and verifies the
-   run's workflow, event, branch, commit, repository and every job. A runner fault reruns the missing jobs once.
+   run's workflow, event, branch, commit, repository and every job. Jobs that never started
+   (no runner, no steps) are rerun alone on the same run, keeping every passed job, up to six times; the seventh such
+   fault mails and starts no new run.
 5. Runs `bun scripts/gates/check.ts --promotion` on C in a separate checkout without GitHub or Git credentials: every
-   full step except those the hosted groups proved on C. Private and live steps always run.
+   full step except those the hosted groups proved on C, its preflight included. Private and live steps always run.
 6. Fast-forwards production from P to C through `scripts/doors/publication.py promote`, under production's lock. C
    must descend from P and its first-parent line must reach main: a main snapshot, or a repaired batch's picks on one. The
    publisher and the pre-push hook both re-read the hosted run from GitHub (`scripts/doors/promotion-run.ts verify`),
@@ -103,7 +105,7 @@ hosted proof. A second interruption escalates without autofix or a repair coordi
 step or a failing sibling still starts ordinary repair. The preflight timeout stays at two minutes.
 
 A healthy batch makes no model call except that approval. An infrastructure failure (a dispatch that fails, a run that
-never appears, a runner fault after its rerun) retries the same snapshot, twice at most, without a model, then mails.
+never appears, a job that started and then hung or was cancelled) retries the same snapshot, twice at most, without a model, then mails.
 
 A failed check starts a **repair** (`scripts/doors/promotion-repair.ts`) and leaves production alone. The first job
 that fails for the code starts it, while the rest of the hosted run still runs; a runner fault still waits for the run. The batch stays
@@ -344,7 +346,7 @@ and Ask Life with made-up data. It never touches Google: that build carries the 
 Life CI runs the [Windows install & Codex proof](../.github/workflows/windows-codex.yml) on promotion, on full
 dispatches and on scoped branch dispatches that touch Windows paths (`hosted-plan.ts`), or alone with
 `group: windows`. Its installed tier builds one installer on a Windows runner with the Mac-staged T3 (cached by its
-pin), installs it without `--silent`, checks that Velopack starts Life and that `life.exe` carries Life's icon and
+pin, and staged from main when the pin's files change, `windows-t3-stage.yml`), installs it without `--silent`, checks that Velopack starts Life and that `life.exe` carries Life's icon and
 version, then drives setup in Chromium (`scripts/e2e/windows-setup.ts`); screenshots and logs are its `windows-installed`
 artifact. Its pairing job installs the same build with `life.exe` blocked from the internet by a firewall rule and
 pairs a loopback phone (`scripts/e2e/pair-fixture.ts`, the phone's `life/pair/1`, sign-in and `/mcp` at the gateway's
@@ -442,6 +444,7 @@ Every phone release archives its dSYMs (`scripts/release/dsyms.ts`):
 
 - `bun run install:phone` (`scripts/release/install-phone.ts`): build from a clean standing worktree (`derived/install-build`) and install onto the owner's connected phone over USB/Wi-Fi.
 - `bun run install:phone --delivery ota` (`scripts/release/install-phone-ota.ts`): signed over-the-air build uploaded to the phone update feed. With `--compile-on github`, GitHub's runner compiles the commit unsigned (`.github/workflows/phone-build.yml`: no secret, a public artifact kept one day), and this Mac downloads, signs and serves it (`scripts/release/phone-ci-archive.ts`); the certificate never leaves the Mac. It compiles here when GitHub fails, gives the job no Mac within 15 minutes (one phone build at a time, then the line for a free runner), or takes over 35 minutes once a Mac has it. During dispatch and the remote compile, the scheduler keeps other releases out but admits queued default jobs. Before downloading, signing or falling back locally, it stops admitting default jobs and waits up to 15 minutes for active ones to finish. Only a fallback compile waits up to another 15 minutes for safe memory and swap. A failed handoff stops the release. Either way, a build that lost an entitlement its targets declare is never served.
+  - **Compile command.** `LIFE_PHONE_COMPILE` in the checkout's `.env` (empty is unset) is an absolute path to your own executable, which `--compile-on github` then runs first, with no shell: `<command> <commit sha> <archive path>`. It compiles that public commit away from this Mac and exits 0 with a `.tar.gz` holding the unsigned `Life.xcarchive`, as `scripts/release/phone-archive.ts` makes it; 75 (no machine) and 124 (time limit) are the conventions, and Life treats every non-zero exit alike. It starts in the new empty folder of the archive path with only `HOME`, `PATH`, `TMPDIR`, `USER` and `LOGNAME`, its output ignored; after 40 minutes, or when Life is stopped, its process group is killed (a process that leaves the group is the command's to end). If it gives no accepted archive, GitHub compiles; this Mac never does. When neither gives one the release waits (exit 75, one mail until the next release, tried again after the usual 15 minutes) and marks nothing failed. A commit fails only on GitHub's Archive step failing, GitHub's archive not passing the checks, or signing, export or publishing. The "phone released" line says which compiled it.
 - `bun run install:phone --delivery testflight` (`scripts/release/testflight.ts`) remains available for a deliberate manual build. Locally archive, retain dSYMs and match every main executable UUID before exporting an IPA, then upload to TestFlight's internal group via `asc`.
 - The production promoter on the signing Mac checks external TestFlight availability hourly,
   independently of uploads. It matches the configured iPhone app and its single external group,
@@ -490,7 +493,9 @@ Once, by the maintainer:
 4. Write the certificate's SHA-256 in `apps/android/release/signer.sha256`, 64 lowercase digits and nothing else:
    `keytool -exportcert -keystore life-android.p12 -alias life -storepass:env ANDROID_KEYSTORE_PASSWORD | shasum -a 256 | cut -d' ' -f1`
    Then check that the file in 1Password opens, and delete the local `life-android.p12`.
-5. Prove it with a tester's build, then set the repository variable `LIFE_ANDROID_RELEASE` to `enabled`: releases carry Android from then on.
+5. Set the repository variable `LIFE_FIREBASE_KEY`, Google's key for registering a phone for pushes (no secret, but shaped like one, so not in git):
+   `gh variable set LIFE_FIREBASE_KEY --body "$(gcloud services api-keys get-key-string 6a49b327-96d6-4e38-9497-b57240db8c2d --project life-oauth-261128 --format 'value(keyString)')"`
+6. Prove it with a tester's build, then set the repository variable `LIFE_ANDROID_RELEASE` to `enabled`: releases carry Android from then on.
    After the first one, put its link in [the Android guide](use/android.md) and [the install guide](use/install.md), which say it isn't out yet.
 
 **The key leaked.** Whoever holds it can sign a file that installs over Life and reads what it keeps.
@@ -507,8 +512,8 @@ Life's own panel still says "Your pairing stays": that is not true for this one 
 2. Make a new key and put it in 1Password and in both environments (steps 1 to 3 above).
 3. Write its fingerprint in `signer.sha256` (step 4) and bring that to `production`.
 4. Prove it with a tester's build.
-5. Tell people that Life's panel is wrong this time, and what to do: open Life near your recorder and wait until everything is sent, uninstall it, install the new file, pair again.
-6. Set `LIFE_ANDROID_RELEASE` to `enabled` again.
+5. Set `LIFE_ANDROID_RELEASE` to `enabled` again: the next release carries the new file.
+6. Once that release is out, tell people that Life's panel is wrong this time, and what to do: open Life near your recorder and wait until everything is sent, uninstall it, install the new file, pair again.
 
 **Google Play later, without anyone reinstalling.** Play signs what it delivers. By default it makes a new key, which phones holding today's file would refuse. Before the
 first release to open testing or production, choose **Change key** and give Play a copy of this key (Google takes RSA of 2048 bits or more, encrypted by its own tool;

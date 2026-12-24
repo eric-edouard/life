@@ -64,10 +64,28 @@ Does the app lose things Life should keep? Then Life needs its own copy. That is
 owner first. The rules are in `.claude/rules/sources.md`: `archive/archive-store.ts` alone writes it, a pass copies one
 slice, and `scripts/gates/copier-tests.test.ts` wants a test for an interrupted copy and one for a repeated copy.
 
-A new chat network on a bridge has no folder of its own: it is one entry in `NETWORKS` (`shared/networks.ts`), its name in
-step 1, then step 6. `scripts/gates/network-lists.test.ts` names the few written lists it is still missing from.
-
 Life refuses to start while steps 1 and 4 disagree. The tests catch steps 5 and 6.
+
+### Adding a chat network on a bridge
+
+It has no folder and no descriptor of its own.
+
+1. **Name it** in `SOURCE_NAMES` (`../core/source-name.ts`).
+2. **Describe it**: one entry in `NETWORKS` (`shared/networks.ts`). A missing required field does not compile.
+3. **Write the lists**: `bun scripts/gen/source-lists.ts` fills Settings and the names on the iPhone, the Mac and Android.
+4. **Add its mark**: `assets/marks/networks/` and `apps/ios/Life/Marks.xcassets/`.
+5. **Add it to the lists that must be written by hand**: the Windows window's marks (`overview-draw.js` and
+   `../host/windows/overview/overview-page.ts`), the release's bridges (`release.yml`) and the links the iPhone may open (`project.yml`,
+   and `Info.plist`, which XcodeGen writes from it). `scripts/gates/network-lists.test.ts` names each one it is missing from.
+6. **Update what two tests expect**: the send guard's patterns (`../agent-service/runtimes/send-guard.test.ts`) and the order of the chats
+   (`../memory/units/sources.test.ts`).
+7. **Say what it reads** in `docs/sources.md`, `docs/use/bridges.md` and `SECURITY.md`.
+
+Optional, each with a fallback: its sign-in words (`../wire/settings/messaging-words.ts`), and on the phone its colour, receipt sign and
+reconnect words.
+
+Life refuses to start while steps 1 and 2 disagree. The rest of Life doesn't compare anything with a network's name:
+`scripts/gates/source-names.test.ts` refuses it, but for the few places it lists with a reason.
 
 ## Where to start
 

@@ -10,7 +10,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -25,7 +24,6 @@ import com.ericedouard.life.settings.inset
 import com.ericedouard.life.ui.Pill
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /** One half of the pairing: whether it works, asked as the page opens and on Check now, where it leads, and what waits
@@ -51,7 +49,7 @@ fun ConnectionRows(app: App, half: Half) {
         coroutineScope {
             launch { checks.ask() }
             // What the rest of the app learns meanwhile, the computer gone or back, is asked here again at once.
-            snapshotFlow { (app.thread.outOfReachSince == null) to app.thread.isOffline }.drop(1).collect { launch { checks.ask() } }
+            changesOfReach(app.thread, app.store.network.network).collect { launch { checks.ask() } }
         }
     }
     val found = checks.last
@@ -106,8 +104,7 @@ private suspend fun App.checkConnection(half: Half): ConnectionCheck? = when (ha
     Half.Voice -> store.pairing.pairing?.let {
         ConnectionCheck.ofVoice(it, AppMacLink.of(getApplication()).client(it.macLink), { store.network.isThere }, System::currentTimeMillis)
     }
-} ?: store.pairing.status.value.takeIf { half in it.unread }
-    ?.let { ConnectionCheck(ConnectionCheck.Found.Unopened, System.currentTimeMillis(), it.unreadWords(half)) }
+}
 
 /** The start of the computer's key: the same one each time is the same computer. Null without the encrypted link. */
 private fun App.fingerprint(half: Half): String? =

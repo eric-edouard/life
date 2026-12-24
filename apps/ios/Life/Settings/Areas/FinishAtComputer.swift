@@ -158,12 +158,16 @@ struct SetupStage<Picture: View>: View {
     let title: String
     let lead: String
     var lines: [FinishLine] = []
+    /// What he types first: his Google address, under what the stage is.
+    var address: Binding<String>?
     var failure: String?
     let button: String?
     var isMain = true
     var isBusy = false
     let id: String
     let act: () -> Void
+    /// Other ways to do it, quieter, under the button.
+    var others: [SetupChoice] = []
     @ViewBuilder let picture: Picture
     @Environment(\.isSetupDay) private var isSetupDay
 
@@ -202,6 +206,9 @@ struct SetupStage<Picture: View>: View {
     }
 
     @ViewBuilder private var steps: some View {
+        if let address {
+            SignInField(prompt: "Your Google address", text: address, content: .emailAddress)
+        }
         if !lines.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                 ForEach(lines, id: \.words) { FinishLineRow(line: $0) }
@@ -211,13 +218,23 @@ struct SetupStage<Picture: View>: View {
     }
 
     @ViewBuilder private var action: some View {
-        if let button {
-            Button(button, action: act)
-                .buttonStyle(.pill(isMain ? .filled : .quiet, isBusy: isBusy))
-                .disabled(isBusy)
-                .accessibilityIdentifier(id)
+        VStack(spacing: Metrics.Spacing.s) {
+            if let button {
+                Button(button, action: act)
+                    .buttonStyle(.pill(isMain ? .filled : .quiet, isBusy: isBusy))
+                    .disabled(isBusy)
+                    .accessibilityIdentifier(id)
+            }
+            ForEach(others, id: \.words) { other in
+                Button(other.words, action: other.act).buttonStyle(.pill(.quiet)).disabled(isBusy)
+            }
         }
     }
+}
+
+struct SetupChoice {
+    let words: String
+    let act: () -> Void
 }
 
 /// One step: its mark, its words, and why it waits or stopped.

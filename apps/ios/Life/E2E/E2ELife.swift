@@ -479,6 +479,25 @@ import LifeTransport
             case "/backup/key-saved":
                 log(["backup": "key_saved"])
                 return Self.json(["isKeyUnsaved": false])
+            case "/computer-sign-in":
+                return Self.contents(of: held.fixtures.appending(path: "wire/life/computer-sign-in.json")).map {
+                    Reply(chunks: [$0])
+                } ?? Reply(status: 404)
+            // The page is the run's own (`sign-in-page`, a URL the test serves); without one, the computer keeps it.
+            case "/computer-sign-in/start":
+                let page = Self.contents(of: held.dir.appending(path: "sign-in-page"))
+                    .flatMap { String(bytes: $0, encoding: .utf8) }
+                log(["computerSignIn": "started"])
+                guard let page else { return Self.json(["atComputer": true]) }
+                return Self.json(["flow": "made-up-flow", "url": page.trimmingCharacters(in: .whitespacesAndNewlines)])
+            case "/computer-sign-in/finish":
+                let fields = Self.object(request.httpBody ?? Data(request.httpBodyStream.flatMap(Self.read) ?? Data()))
+                // Made-up values only reach this fake: the test reads where the page ended.
+                log(["computerSignIn": "finished", "callback": fields?["callback"] as? String ?? ""])
+                return Self.json(["done": true])
+            case "/computer-sign-in/cancel":
+                log(["computerSignIn": "cancelled"])
+                return Self.json(["done": true])
             case "/notifications-test":
                 log(["testNotification": true])
                 return Self.json(["sent": true])

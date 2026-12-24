@@ -1,5 +1,6 @@
 package com.ericedouard.life.answers
 
+import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -10,6 +11,13 @@ import java.util.Locale
 /** Where he is and how his phone writes the time (`DateFormat.is24HourFormat`): every time a card says is said here.
  * Days are in English, as every word of the app. */
 data class HisClock(val zone: ZoneId, val is24Hour: Boolean) {
+    /** The same clock where something happened; one Life names no zone for, or one this phone does not know, is his. */
+    fun at(timeZone: String?): HisClock = try {
+        timeZone?.let { copy(zone = ZoneId.of(it)) } ?: this
+    } catch (_: DateTimeException) {
+        this
+    }
+
     private fun format(at: Instant, pattern: String): String =
         DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH).withZone(zone).format(at)
 

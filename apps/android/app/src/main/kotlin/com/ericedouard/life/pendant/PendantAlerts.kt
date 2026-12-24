@@ -4,8 +4,8 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.ericedouard.life.settings.PhoneSettings
 
-/** What he is told about his Omi when the app isn't open, in the iPhone's words (`PhoneCopy.IncidentNotification`). An Omi
- * never says it paused or stopped, so those alerts of the iPhone's are the Limitless Pendant's alone. */
+/** What he is told about his pendant when the app isn't open, in the iPhone's words (`PhoneCopy.IncidentNotification`). An Omi
+ * never says it paused or stopped: the last four are the Limitless Pendant's alone. */
 enum class PendantAlert(val title: String, val body: String) {
     CantSave("Can’t save recordings on this phone", "Free some space on this phone, then open Life."),
     PendantStorageLow("Pendant storage is low", "Keep it near your phone so it can sync."),
@@ -13,8 +13,12 @@ enum class PendantAlert(val title: String, val body: String) {
     StorageNotReady("Your Omi may not be recording", "Its storage didn’t answer. Turn the Omi off and on."),
     NoContact("No sync with your Pendant for a day", "Open Life near your Pendant so it can sync."),
     BatteryLow("Pendant battery low", "Charge it soon. It stops recording when the battery runs out."),
-    Disconnected("Pendant not answering", "If it’s with you, turn it off and on. If not, bring it near your phone."),
+    Disconnected("Pendant not answering", "Bring it near your phone."),
     Reconnected("Pendant reconnected", "It had nothing new to copy."),
+    RecordingStopped("Pendant stopped recording", "It reported it isn’t recording, and you didn’t pause it."),
+    RecordingUnconfirmed("Pause or resume not confirmed", "Your Pendant never said it did it. Open Life to try again."),
+    RecordingPaused("Recording paused on your Pendant", "It reported it isn’t recording. Hold its button about 2 s to resume."),
+    RecordingResumed("Recording resumed on your Pendant", "It reported it’s recording again."),
 }
 
 interface PendantNotices {
@@ -36,19 +40,21 @@ interface PendantNotices {
 class PendantAlerts(
     private val prefs: SharedPreferences,
     private val notices: PendantNotices,
-    private val isSyncOn: () -> Boolean,
+    /** Sync is on, for a pendant he has. */
+    private val isFollowed: () -> Boolean,
+    private val kind: () -> PendantKind,
     private val now: () -> Long = System::currentTimeMillis,
     private val settings: () -> PhoneSettings,
 ) {
-    /** Asked under the lock by all that can tell him something: what was under way when he turned sync off says nothing after
-     * `forget`. A pendant he paused (C32) will be asked about here too. */
-    private fun mayTell() = isSyncOn()
+    /** Asked under the lock by all that can tell him something: what was under way when he turned sync off, or forgot the pendant, says nothing after
+     * `forget`. */
+    private fun mayTell() = isFollowed()
 
     private var told: Set<String>
         get() = prefs.getStringSet("pendantTold", null).orEmpty()
         set(value) = prefs.edit(commit = true) { putStringSet("pendantTold", value) }
 
-    /** The contact the day without one counts from; 0 before any. */
+    /** What the day without a copy counts from: the last one, or its first answer; 0 before any. */
     private var contactAt: Long
         get() = prefs.getLong("pendantContactAt", 0)
         set(value) = prefs.edit(commit = true) { putLong("pendantContactAt", value) }
@@ -58,24 +64,39 @@ class PendantAlerts(
         get() = prefs.getBoolean("pendantMet", false)
         set(value) = prefs.edit(commit = true) { putBoolean("pendantMet", value) }
 
+    /** Whether it recorded, as it last said; null before it did. */
+    private var wasRecording: Boolean?
+        get() = if (prefs.contains("pendantRecording")) prefs.getBoolean("pendantRecording", false) else null
+        set(value) = prefs.edit(commit = true) { if (value != null) putBoolean("pendantRecording", value) else remove("pendantRecording") }
+
+    /** Recording is off, and not because it stopped by itself: his choice. Nothing it could lose or miss is news, however long. */
+    private val isPaused get() = wasRecording == false && PendantAlert.RecordingStopped.name !in told
+
+    /** `isHis`: he asked for it in the app, where he sees it. `hasStopped`: it stopped and nobody asked it to. */
+    @Synchronized fun recording(state: RecordingState, isHis: Boolean, hasStopped: Boolean) {
+        if (!mayTell()) return
+        val isOn = when (state) { is RecordingState.Recording -> true; is RecordingState.Paused -> false; else -> null }
+        settle(PendantAlert.RecordingStopped, isActive = hasStopped, isOver = isOn == true)
+        settle(PendantAlert.RecordingUnconfirmed, isActive = state is RecordingState.Failed, isOver = isOn != null)
+        if (isOn == null || isOn == wasRecording) return
+        val isNews = wasRecording != null && !isHis && !hasStopped
+        wasRecording = isOn
+        clearIfTold(if (isOn) PendantAlert.RecordingPaused else PendantAlert.RecordingResumed)
+        if (isNews) settle(if (isOn) PendantAlert.RecordingResumed else PendantAlert.RecordingPaused, isActive = true, isOver = false)
+    }
+
     /** Since when the phone waits for it to connect; null when it doesn't. Never kept: a phone that restarted isn't looking yet. */
     private var lookingSince: Long? = null
 
-    /** Links in a row whose storage didn't answer. */
+    /** Links whose storage didn't answer, since the last time anything was copied. */
     private var storageFailures = 0
 
-    /** The pendant answers, with `left` records still on it. */
+    /** The pendant answers, with `left` records still on it. That says nothing yet of whether they can be read (`copied`): it only
+     * begins the first day. */
     @Synchronized fun answered(left: Long) {
         if (!mayTell()) return
-        val sinceContact = now() - contactAt
-        if (sinceContact >= CONTACT_STEP_MILLIS || sinceContact < 0) {
-            contactAt = now()
-            clear(PendantAlert.NoContact)
-            notices.schedule(PendantAlert.NoContact, NO_CONTACT_MILLIS)
-        }
+        if (contactAt == 0L) beginDay()
         if (!isMet) isMet = true
-        storageFailures = 0
-        clearIfTold(PendantAlert.StorageNotReady)
         if (PendantAlert.Disconnected.name !in told) return
         clear(PendantAlert.Disconnected)
         // News, not a problem: nothing clears it but the next loss, or the end of the copy it speaks of.
@@ -83,6 +104,20 @@ class PendantAlerts(
             told += PendantAlert.Reconnected.name
             notices.post(PendantAlert.Reconnected, "Copying what it recorded meanwhile.")
         } else notices.post(PendantAlert.Reconnected)
+    }
+
+    /** Some of its records were stored here and freed there, or it has none left: it can be read. */
+    @Synchronized fun copied() {
+        if (!mayTell()) return
+        if (now() - contactAt !in 0 until CONTACT_STEP_MILLIS) beginDay()
+        storageFailures = 0
+        clearIfTold(PendantAlert.StorageNotReady)
+    }
+
+    private fun beginDay() {
+        contactAt = now()
+        clear(PendantAlert.NoContact)
+        notices.schedule(PendantAlert.NoContact, NO_CONTACT_MILLIS)
     }
 
     /** A copy ended, whole or not. */
@@ -93,10 +128,10 @@ class PendantAlerts(
     /** It connected, and its storage didn't answer: just after a start its card may still be mounting, so said when it lasts. */
     @Synchronized fun storageNotReady() {
         if (++storageFailures < STORAGE_FAILURES) return
-        settle(PendantAlert.StorageNotReady, isActive = true, isOver = false)
-        // It is here, and this is what is wrong with it.
+        // It is here, and this is what is wrong with it. A day without a copy that ends after this was said is said too, and stays.
         clearIfTold(PendantAlert.Disconnected)
-        clearIfTold(PendantAlert.NoContact)
+        if (PendantAlert.StorageNotReady.name !in told) clearIfTold(PendantAlert.NoContact)
+        settle(PendantAlert.StorageNotReady, isActive = true, isOver = false)
     }
 
     /** `connect` waits for the pendant: 10 minutes of that is a pendant that doesn't answer. The phone's own pauses, a
@@ -111,7 +146,7 @@ class PendantAlerts(
     }
 
     @Synchronized private fun look() {
-        if (!mayTell() || !isMet || PendantAlert.Disconnected.name in told) return
+        if (!mayTell() || !isMet || isPaused || PendantAlert.Disconnected.name in told) return
         lookingSince = now()
         notices.schedule(PendantAlert.Disconnected, DISCONNECTED_MILLIS)
     }
@@ -129,7 +164,7 @@ class PendantAlerts(
         clearIfTold(PendantAlert.Disconnected)
     }
 
-    /** He turned sync off: nothing here is his to fix any more. */
+    /** He turned sync off, or forgot the pendant: nothing here is his to fix any more. */
     @Synchronized fun forget() {
         PendantAlert.entries.forEach {
             notices.unschedule(it)
@@ -138,6 +173,7 @@ class PendantAlerts(
         told = emptySet()
         contactAt = 0
         isMet = false
+        wasRecording = null
         lookingSince = null
         storageFailures = 0
     }
@@ -172,7 +208,11 @@ class PendantAlerts(
             else -> false
         }
         // Its storage answers nothing: what it recorded since may not be on it.
-        val body = if (PendantAlert.StorageNotReady.name in told) PendantAlert.StorageNotReady.body else alert.body
+        val body = when {
+            PendantAlert.StorageNotReady.name in told -> PendantAlert.StorageNotReady.body
+            alert == PendantAlert.Disconnected -> "${alert.body} If it’s with you already: ${kind().restart}"
+            else -> alert.body
+        }
         if (isTrue) settle(alert, isActive = true, isOver = false, body)
     }
 
@@ -189,7 +229,7 @@ class PendantAlerts(
 
     private fun settle(alert: PendantAlert, isActive: Boolean, isOver: Boolean, body: String = alert.body) {
         if (!mayTell()) return
-        if (isActive && alert.name !in told) {
+        if (isActive && alert.name !in told && !(isPaused && alert in NOT_WHILE_PAUSED)) {
             told += alert.name
             if (alert in ENDS_RETURN) clear(PendantAlert.Reconnected)
             notices.post(alert, body)
@@ -209,6 +249,8 @@ class PendantAlerts(
         /** Points above a level that count as recovered, so a reading hovering on it warns once. */
         private const val REARM_MARGIN = 10
 
+        private val NOT_WHILE_PAUSED = setOf(PendantAlert.NoContact, PendantAlert.Disconnected, PendantAlert.BatteryLow, PendantAlert.PendantStorageLow)
+
         /** Once one is said, its return is old news. */
         private val ENDS_RETURN = setOf(PendantAlert.Disconnected, PendantAlert.NoContact, PendantAlert.StorageNotReady)
 
@@ -221,7 +263,7 @@ class PendantAlerts(
         const val DISCONNECTED_MILLIS = 10 * 60_000L
         const val NO_CONTACT_MILLIS = 24 * 3_600_000L
 
-        /** The day without contact is counted anew at most this often, so it may end this much early. */
+        /** The day without a copy is counted anew at most this often, so it may end this much early. */
         const val CONTACT_STEP_MILLIS = 15 * 60_000L
     }
 }

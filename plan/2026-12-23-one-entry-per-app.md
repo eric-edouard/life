@@ -1,6 +1,6 @@
 # One entry per app
 
-Status: [IN PROGRESS]. Reviewed twice; the second review (`505098fbf8`) asked for the pinned expressions and the two drift entries, both in. Base `8d756a99e2`.
+Status: [DONE] once #5211, #5213 and the lock land. Reviewed twice; the second review (`505098fbf8`) asked for the pinned expressions and the two drift entries, both in. Base `8d756a99e2`.
 
 ## Goal
 
@@ -56,3 +56,16 @@ Cloud transcription, answer blocks, AI provider facts, a plug-in loader, a made-
 - Independent review of each PR.
 - `behaviour-baseline` pins `MESSAGING_APPS` and `MESSAGING_SITES` as literals: two entries in `approved-drift.json`, citing the owner's goal above and the pinned-expression test.
 - Not provable here: installed apps, a real phone, a Windows PC.
+
+## The count, by adding a pretend network
+
+| Files edited by hand | Before | After |
+| --- | --- | --- |
+| Code and settings | 18 | 6: `source-name.ts`, `networks.ts`, `overview-draw.js`, `overview-page.ts`, `release.yml`, `project.yml` |
+| Tests | 4 | 2, on purpose: the send guard's patterns and the order of the chats |
+| The mark's images | 4 | 4 |
+| Docs | 3 | 3 |
+
+29 became 15. One command writes three more, and XcodeGen writes `Info.plist` from `project.yml`. Not done as one loop: the entry's required fields, `source-lists.test.ts` and `network-lists.test.ts` already cover each list between them.
+
+The trial also found the list writer failing on any real change, and Android's Messaging arriving with a second copy of the names; both fixed. The record of behaviour matched to the end and is retired; the guard's patterns stay pinned in `send-guard.test.ts`.
