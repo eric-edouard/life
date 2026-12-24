@@ -614,10 +614,10 @@ test("case-9b-email-shaped-account-label: a custom account label that is an emai
       },
     ],
   });
-  expect(accountLabelOf(choices, "codex_2")).toBe("codex_2");
+  expect(accountLabelOf(choices, "codex_2")).toBe("Codex, second account");
   expect(
     catalog.selectionLabelOf({ instanceId: "codex_2", model: "m" }, choices)
-  ).toBe("codex_2 · m");
+  ).toBe("Codex, second account · m");
   expect(accountLabelOf(undefined, "x@example.test")).toBe("Your account");
 });
 
@@ -700,7 +700,7 @@ test("with no catalog, an instance reads as the same program on his settings and
     ["codex", "Codex"],
     ["claudeAgent", "Claude"],
     ["pi", "Pi"],
-    ["codex_2", "codex_2"],
+    ["codex_2", "Codex, second account"],
   ] as const) {
     expect(accountLabelOf(undefined, instanceId)).toBe(label);
     expect(programLabelOf(instanceId)).toBe(label);
@@ -708,5 +708,5 @@ test("with no catalog, an instance reads as the same program on his settings and
   }
   // Only a stored agent may still carry the id from before T3's instances.
   expect(programLabelOf("claude")).toBe("Claude");
-  expect(accountLabelOf(undefined, "claude")).toBe("claude");
+  expect(accountLabelOf(undefined, "claude")).toBe("Claude");
 });
