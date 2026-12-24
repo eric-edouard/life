@@ -628,7 +628,7 @@ private let replyText = #"{"kind":"reply","entry":4,"text":"Done.","refs":[],"ac
 
 func wireEntry(
     _ id: Int, words: String, answer: String? = nil, error: String? = nil, at: Date = Date(),
-    handed: [[String: Any]] = []
+    handed: [[String: Any]] = [], askKey: String? = nil
 ) throws -> ThreadWireEntry {
     var fields: [String: Any] = [
         "id": id, "at": ISO8601DateFormatter().string(from: at), "words": words, "handed": handed, "reactions": [],
@@ -636,6 +636,7 @@ func wireEntry(
     ]
     fields["answer"] = answer
     fields["error"] = error
+    fields["askKey"] = askKey
     return try JSONDecoder.wire.decode(ThreadWireEntry.self, from: JSONSerialization.data(withJSONObject: fields))
 }
 
@@ -836,15 +837,15 @@ func wireEntry(
     try await until { thread.entries.last?.phase == .answered }
     #expect(life.askedRequests.withLock { $0.map(\.input) } == [.dictated, .dictated])
 
-    // Retrying a failed historical wire entry (adopted out of pending) also preserves dictated provenance.
+    // Retrying a failed historical wire entry (adopted out of a waiting pending ask via askKey) also preserves dictated provenance.
     let life2 = FakeLife()
-    life2.asked = { _ in #"{"kind":"error","what":"Failed once.","entry":42}"# }
+    life2.asked = { _ in throw URLError(.notConnectedToInternet) }
     let thread2 = LifeThread(api: life2)
     let id2 = try #require(thread2.ask("Call Bram", screen: MainSessionScreen(), input: .dictated))
-    try await until { thread2.entries.last?.phase == .failed }
-    thread2.adopt([try wireEntry(42, words: "Call Bram", error: "Failed once.")])
-    #expect(id2 != UUID())
-    let historicalID = try #require(thread2.entries.first { $0.entry == 42 }?.id)
+    try await until { thread2.entries.first { $0.id == id2 }?.phase == .waiting }
+    let key2 = try #require(thread2.entries.first { $0.id == id2 }?.key)
+    thread2.adopt([try wireEntry(42, words: "Call Bram", error: "Failed once.", askKey: key2)])
+    let historicalID = try #require(thread2.entries.first { $0.entry == 42 && $0.key.isEmpty }?.id)
     life2.asked = { _ in #"{"kind":"reply","entry":43,"text":"Done.","refs":[],"acts":[{"kind":"done"}]}"# }
     thread2.askAgain(historicalID, screen: MainSessionScreen())
     try await until { thread2.entries.last?.phase == .answered }

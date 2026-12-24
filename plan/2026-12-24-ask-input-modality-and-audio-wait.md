@@ -1,9 +1,9 @@
-# Ask Life Input Modality & Live Audio Transcription Wait [IMPLEMENTING]
+# Ask Life Input Modality & Live Audio Transcription Wait [DONE]
 
 Created: 2026-12-24
 Updated: 2026-12-24
 Branch: t3/ask-input-source-and-voice-wait
-PRs:
+PRs: #5337
 
 ## Goal
 
@@ -70,6 +70,6 @@ Independent review by Astra (24 Dec 2026): RESHAPE with 4 blockers — all folde
 
 ## Milestones
 - [x] Plan reviewed · D01
-- [ ] Server + iOS changes built with tests · D02
-- [ ] Verified on tests + snapshot check · D03
-- [ ] Reviewed and landed · D04
+- [x] Server + iOS changes built with tests · D02
+- [x] Verified on tests + snapshot check · D03
+- [x] Reviewed and landed · D04
