@@ -98,7 +98,13 @@ final class LifeStore {
     /// His act on an AI account is on its way: no second one starts, wherever he tries.
     var isActingOnAIAccount = false
     /// Temporary in-memory reveal of hidden items (Settings → Privacy → Hidden). Resets on background; never persists.
-    var showsHiddenInLife = false
+    var showsHiddenInLife = false {
+        didSet { Thumbnails.suppressesCaching = isSuppressingHiddenDiskCache }
+    }
+    /// Tracks hidden items opened outside temporary reveal so disk caching stays off and background purge always runs.
+    @ObservationIgnored var hiddenContent = HiddenContentSession() {
+        didSet { Thumbnails.suppressesCaching = isSuppressingHiddenDiskCache }
+    }
     /// Bumped whenever hidden state is purged or reset so stale in-flight reads never repopulate memory or disk.
     @ObservationIgnored var hiddenResetEpoch = 0
     /// What the Home Screen widget draws.
@@ -274,11 +280,14 @@ final class LifeStore {
             thread.setOpenQuestions(value.openQuestions)
         }
         thread.refreshConversation = { [weak self] in await self?.refreshItems() }
-        thread.suppressesDiskCache = { [weak self] in self?.showsHiddenInLife == true }
+        thread.suppressesDiskCache = { [weak self] in self?.isSuppressingHiddenDiskCache == true }
         thread.onSpokenWakeSettled = {
             ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults)
         }
-        parties.pictures.suppressesDiskWrite = { [weak self] in self?.showsHiddenInLife == true }
+        parties.pictures.suppressesDiskWrite = { [weak self] id in
+            guard let self else { return false }
+            return self.isSuppressingHiddenDiskCache || self.hiddenInLife.pictureIDs.contains(id)
+        }
         cards.holdMatter = { [weak self] in await self?.holdMatter($0, isHis: $1) ?? false }
         messaging.noteRead = { [weak self] result, asked in
             let event: ReadState<Bool>.Event =
@@ -585,6 +594,7 @@ final class LifeStore {
 
     /// A person's or organization's page (`<ref>/now`), read when their profile opens, bound to `target`.
     func refreshPerson(_ ref: String, for target: PairingTarget) async {
+        if isPersonHiddenInLife(ref) { hiddenContent.noteHiddenRead() }
         await read(personStore, key: ref, target: target) { [api] _ in
             try await api.fetch("\(ref)/now", for: target)
         }
@@ -594,6 +604,7 @@ final class LifeStore {
     /// reads again, bound to `target`; the checks it holds go to `cards` (`keep(matterChecks:of:)`).
     func refreshMatter(_ id: String, for target: PairingTarget? = nil) async {
         guard let bound = target ?? pairedTarget else { return }
+        if hiddenInLife.hides(matterID: id) { hiddenContent.noteHiddenRead() }
         await read(mattersStore, key: id, target: bound) { [api] _ in
             try await api.readMatter(id, for: bound)
         }
@@ -744,6 +755,7 @@ final class LifeStore {
     /// A `life:` link's page (`fetch`), kept in `links[ref]`, bound to `target`.
     func fetch(_ ref: String, for target: PairingTarget? = nil) async {
         guard let bound = target ?? pairedTarget else { return }
+        if hiddenInLife.hides(ref: ref) { hiddenContent.noteHiddenRead() }
         await read(linksStore, key: ref, target: bound, parse: { LifeLinkRead($0, ref: ref) }) { [api] _ in
             try await api.fetch(ref, for: bound)
         }
@@ -849,7 +861,9 @@ final class LifeStore {
     /// keys), and every read or action of it still under way applies nothing (`PairingGeneration`).
     private func startOver() {
         showsHiddenInLife = false
+        hiddenContent.reset()
         hiddenResetEpoch &+= 1
+        ClipAudio.clear()
         SettingsRepairs.startOver(in: .standard)
         hostUpdates.reset()
         homeGlance.clear()

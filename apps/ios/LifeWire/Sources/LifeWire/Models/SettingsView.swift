@@ -625,17 +625,62 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         /// Whether a card belongs to any hidden person, chat, or matter (including `affectedMatters`).
         public func hides(card: RequestForOwner) -> Bool {
             guard !isEmpty else { return false }
+            let hiddenPeople = personRefs
+            let hiddenChats = chatRefs
             let hiddenMatters = allHiddenMatterIDs
             if let matterID = card.matter?.id, hiddenMatters.contains(matterID) { return true }
-            if let partyRef = card.matter?.onlyParty?.ref, personRefs.contains(partyRef) { return true }
+            if let partyRef = card.matter?.onlyParty?.ref, hiddenPeople.contains(partyRef) { return true }
             if (card.onMatters ?? []).contains(where: { hiddenMatters.contains($0.id) }) { return true }
             if (card.ridesOn?.matterIds ?? []).contains(where: { hiddenMatters.contains($0) }) { return true }
-            if let partyRef = card.networkIdentity?.party?.ref, personRefs.contains(partyRef) { return true }
-            if let mailRef = card.mailParty?.ref, personRefs.contains(mailRef) { return true }
-            if let chatRef = card.chatPage?.chatRef?.description, chatRefs.contains(chatRef) { return true }
-            if let personRef = card.chatPage?.person, personRefs.contains(personRef) { return true }
+            if let partyRef = card.networkIdentity?.party?.ref, hiddenPeople.contains(partyRef) { return true }
+            if let mailRef = card.mailParty?.ref, hiddenPeople.contains(mailRef) { return true }
+            if let chatRef = card.chatPage?.chatRef?.description, hiddenChats.contains(chatRef) { return true }
+            if let personRef = card.chatPage?.person, hiddenPeople.contains(personRef) { return true }
             if let subject = card.subject, hides(ref: subject) { return true }
+            if card.likelyPeople.contains(where: { hiddenPeople.contains($0.ref) }) { return true }
+            if (card.suggestedPeople ?? []).contains(where: { hiddenPeople.contains($0.ref) }) { return true }
+            if (card.voiceGuesses ?? []).contains(where: { hiddenPeople.contains($0.person.ref) }) { return true }
             return false
+        }
+
+        /// Whether a single chat is hidden: canonical `read_settings` wins once loaded, falling back to `loadedMark`
+        /// only before settings load.
+        public static func isChatHidden(_ canonical: Self?, ref: ChatRef, loadedMark: Bool) -> Bool {
+            canonical.map { $0.chatRefs.contains(ref.description) } ?? loadedMark
+        }
+
+        /// Whether a person is hidden: canonical `read_settings` wins once loaded, falling back to `loadedMark` only
+        /// before settings load.
+        public static func isPersonHidden(_ canonical: Self?, ref: String, loadedMark: Bool) -> Bool {
+            canonical.map { $0.personRefs.contains(ref) } ?? loadedMark
+        }
+
+        /// Whether a chat target is hidden (directly or via its 1:1 person): canonical `read_settings` overrides stale
+        /// loaded flags after unhide while still using loaded chat metadata to identify the chat's person.
+        public static func isChatTargetHidden(
+            _ canonical: Self?,
+            target: ChatPageTarget,
+            loadedChat: ChatPageChat? = nil,
+            heldRowPerson: String? = nil
+        ) -> Bool {
+            if let canonical {
+                let hiddenPeople = canonical.personRefs
+                let hiddenChats = canonical.chatRefs
+                if let person = loadedChat?.person, hiddenPeople.contains(person) { return true }
+                if let notify = loadedChat?.personNotify, hiddenPeople.contains(notify.person) { return true }
+                if loadedChat?.merged?.contains(where: { hiddenChats.contains($0.ref.description) }) == true {
+                    return true
+                }
+                switch target {
+                case .chat(let ref):
+                    if hiddenChats.contains(ref.description) { return true }
+                    if let heldRowPerson, hiddenPeople.contains(heldRowPerson) { return true }
+                    return false
+                case .person(let ref):
+                    return hiddenPeople.contains(ref)
+                }
+            }
+            return loadedChat?.marks.hiddenInLife == true || loadedChat?.personNotify?.hiddenInLife == true
         }
 
         /// Whether a running or finished worker turn belongs to a hidden or person-linked matter.

@@ -27,8 +27,9 @@ public final class PictureCache {
     /// Ids asked of Life since launch, oldest first, so a picture Life does not have is asked once, not on every read.
     @ObservationIgnored private var asked: [String] = []
     @ObservationIgnored private var askedSet: Set<String> = []
-    /// While temporary reveal is active, pictures stay in memory only and are never written to disk.
-    @ObservationIgnored public var suppressesDiskWrite: () -> Bool = { false }
+    /// While temporary reveal or a hidden view is active, or for any hidden picture ID, pictures stay in memory only
+    /// and are never written to disk.
+    @ObservationIgnored public var suppressesDiskWrite: (String) -> Bool = { _ in false }
 
     /// At most this many ids in one call (`MAX_IDS`, `host/http/tools/memory-read-tools.ts`).
     static let batch = 64
@@ -85,12 +86,14 @@ public final class PictureCache {
             // Another Life was paired meanwhile: nothing of the last one shows or is kept.
             guard fence.epoch == epoch else { return }
             show(pictures)
-            if let directory, !matched.isEmpty, !suppressesDiskWrite() {
+            if let directory, !matched.isEmpty {
                 let writes = matched.compactMap { picture -> (file: URL, data: Data)? in
-                    guard let file = file(picture.id) else { return nil }
+                    guard !suppressesDiskWrite(picture.id), let file = file(picture.id) else { return nil }
                     return (file, picture.data)
                 }
-                await Self.writeDisk(writes, directory: directory, fence: fence, epoch: epoch)
+                if !writes.isEmpty {
+                    await Self.writeDisk(writes, directory: directory, fence: fence, epoch: epoch)
+                }
             }
         }
     }

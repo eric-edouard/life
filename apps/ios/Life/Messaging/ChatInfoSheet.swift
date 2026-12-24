@@ -47,10 +47,14 @@ struct ChatInfoSheet: View {
         let personDefault = networkNotify(chat.networks.first)
         let person = person(of: chat)
         let hidden = settingsRead.value?.hiddenInLife
-        let chatHidden = target.chatRef.map { hidden?.chatRefs.contains($0.description) == true } ?? false
+        let chatHidden =
+            target.chatRef.map {
+                SettingsView.HiddenInLife.isChatHidden(hidden, ref: $0, loadedMark: chat.marks.hiddenInLife)
+            } ?? false
         let personHidden =
-            chat.personNotify.map { hidden?.personRefs.contains($0.person) == true || $0.hiddenInLife == true }
-            ?? false
+            chat.personNotify.map {
+                SettingsView.HiddenInLife.isPersonHidden(hidden, ref: $0.person, loadedMark: $0.hiddenInLife == true)
+            } ?? false
         let chatToggle: ((Bool) -> Void)? = target.chatRef.map { ref in
             { hide in
                 let item = HiddenInLifeTarget.chat(ref: ref, name: chat.name)

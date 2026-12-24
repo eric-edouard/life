@@ -157,16 +157,19 @@ public final class MessagingStore {
         }
     }
 
-    /// Cancels/fences in-flight reads and drops in-memory lists, closed (or all) pages, disk caches, and decoded media.
-    public func purgeHiddenCaches(closeOpenPages: Bool = false) {
+    /// Cancels/fences in-flight reads and drops closed (or all) pages, version/forward reads, decoded media, and
+    /// optionally in-memory/disk lists (`includeLists`).
+    public func purgeHiddenCaches(closeOpenPages: Bool = false, includeLists: Bool = true) {
         prefetch?.cancel()
         prefetch = nil
         reads.invalidate()
         versionReads.startOver()
         forwardReads.startOver()
-        list.purgeInMemoryAndDisk()
-        archived.purgeInMemoryAndDisk()
-        for store in filtered.values { store.purgeInMemoryAndDisk() }
+        if includeLists {
+            list.purgeInMemoryAndDisk()
+            archived.purgeInMemoryAndDisk()
+            for store in filtered.values { store.purgeInMemoryAndDisk() }
+        }
         if closeOpenPages {
             pages.values.forEach { $0.empty() }
             pages = [:]

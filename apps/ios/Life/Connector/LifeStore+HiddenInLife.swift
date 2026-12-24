@@ -124,12 +124,31 @@ extension LifeStore {
         return true
     }
 
+    /// Whether disk caches (pictures, thread, thumbnails) must stay off because temporary reveal or a hidden view is open.
+    var isSuppressingHiddenDiskCache: Bool {
+        hiddenContent.suppressesDiskCache(isRevealing: showsHiddenInLife)
+    }
+
+    /// Marks a hidden detail view opened from Settings → Privacy → Hidden so pictures/media never cache persistently.
+    @discardableResult
+    func beginHiddenView() -> UUID {
+        hiddenContent.beginView()
+    }
+
+    /// Closes a hidden detail view opened from Settings and immediately purges detail, media, and picture caches.
+    func endHiddenView(_ id: UUID, door: OutsideThreadDoor) {
+        guard hiddenContent.endView(id) else { return }
+        messaging.closePages(notIn: door.openChatTargets)
+        purgeHiddenDetailAndMediaCaches()
+    }
+
     /// Temporary "Show hidden" toggle inside Settings → Privacy → Hidden. Never persisted and never re-enables alerts,
     /// badges, widgets, or disk caching.
     func setShowsHiddenInLife(_ show: Bool) async {
         guard showsHiddenInLife != show else { return }
         showsHiddenInLife = show
         if show {
+            hiddenContent.noteHiddenRead()
             // Ensure `hiddenInLife` (including `affectedMatters`) is fresh before revealed items/work update badge & widget.
             await refreshSettings()
             guard showsHiddenInLife else { return }
@@ -144,22 +163,42 @@ extension LifeStore {
     /// in navigation stacks, memory, `ThreadNotificationCache`, or disk caches, and stale responses cannot recache.
     func resetHiddenStateForBackground(door: OutsideThreadDoor) {
         let wasRevealed = showsHiddenInLife
-        let hidden = hiddenInLife
-        guard wasRevealed || !hidden.isEmpty else { return }
+        let canonical = settings.value?.hiddenInLife
+        let hidden = canonical ?? .init()
+        let (shouldInspect, hadHiddenContent, hadActiveView) = hiddenContent.prepareBackgroundReset(
+            isRevealing: wasRevealed, hasAnyHidden: !hidden.isEmpty)
+        guard shouldInspect else { return }
         showsHiddenInLife = false
         let dismissedHidden = door.dismissHiddenPages { page in
-            isPageHiddenInLife(page, hidden: hidden, wasTemporaryReveal: wasRevealed)
+            isPageHiddenInLife(
+                page, canonical: canonical, wasTemporaryReveal: wasRevealed || hadActiveView)
         }
         messaging.closePages(notIn: door.openChatTargets)
-        guard wasRevealed || dismissedHidden else { return }
+        guard
+            hiddenContent.finishBackgroundPurge(
+                wasRevealed: wasRevealed, dismissedHidden: dismissedHidden, hadHiddenContent: hadHiddenContent)
+        else { return }
         purgeHiddenMemoryAndDisk(clearDetailPages: true)
+    }
+
+    /// Purges detail pages, closed chat pages, chat media, voice clips, and picture caches immediately after closing a
+    /// hidden item from Settings without blanking non-hidden foreground lists or thread history.
+    func purgeHiddenDetailAndMediaCaches() {
+        hiddenResetEpoch &+= 1
+        messaging.purgeHiddenCaches(closeOpenPages: false, includeLists: false)
+        personStore.startOver()
+        mattersStore.startOver()
+        linksStore.startOver()
+        cards.trimMatterChecks(to: [])
+        parties.clearMemory(removingPictureIDs: hiddenInLife.pictureIDs)
+        ClipAudio.clear()
     }
 
     /// Clears revealed/hidden in-memory stores, `ThreadNotificationCache`, `lifelog/life-thread`, and `lifelog/chat-list`
     /// on disk, and fences all in-flight reads so stale responses can never repopulate memory or disk.
     func purgeHiddenMemoryAndDisk(clearDetailPages: Bool) {
         hiddenResetEpoch &+= 1
-        messaging.purgeHiddenCaches(closeOpenPages: false)
+        messaging.purgeHiddenCaches(closeOpenPages: false, includeLists: true)
         peopleStore.startOver()
         agentWorkStore.startOver()
         cards.clearRevealedReads()
@@ -170,25 +209,27 @@ extension LifeStore {
             mattersStore.startOver()
             linksStore.startOver()
             parties.clearMemory(removingPictureIDs: hiddenInLife.pictureIDs)
+            ClipAudio.clear()
         }
     }
 
     /// Whether a pushed page or modal displays a hidden subject or the Hidden settings screen.
     func isPageHiddenInLife(
-        _ page: OutsideThread, hidden: SettingsView.HiddenInLife, wasTemporaryReveal: Bool
+        _ page: OutsideThread, canonical: SettingsView.HiddenInLife?, wasTemporaryReveal: Bool
     ) -> Bool {
+        let hidden = canonical ?? .init()
         switch page {
         case .settingsPage(.privacy(.hidden)), .settings(.setting("privacy/hidden")):
             return true
         case .profile(let presentation):
             return hidden.personRefs.contains(presentation.ref)
-                || (presentation.chat.map { isChatTargetHiddenInLife($0, hidden: hidden) } ?? false)
+                || (presentation.chat.map { isChatTargetHiddenInLife($0, canonical: canonical) } ?? false)
         case .matter(let presentation):
             return hidden.hides(matterID: presentation.matterId)
         case .chatPage(let presentation):
-            return isChatTargetHiddenInLife(presentation.target, hidden: hidden)
+            return isChatTargetHiddenInLife(presentation.target, canonical: canonical)
         case .chatInfo(let target):
-            return isChatTargetHiddenInLife(target, hidden: hidden)
+            return isChatTargetHiddenInLife(target, canonical: canonical)
         case .ask(let presentation):
             return isAskPageHiddenInLife(presentation, hidden: hidden)
         case .draftLanding(let landing):
@@ -216,7 +257,8 @@ extension LifeStore {
                 }
             }
         case .forward(let presentation):
-            return isChatTargetHiddenInLife(.chat(presentation.message.chat), hidden: hidden) || wasTemporaryReveal
+            return isChatTargetHiddenInLife(.chat(presentation.message.chat), canonical: canonical)
+                || wasTemporaryReveal
         case .messageVersions:
             return wasTemporaryReveal
         default:
@@ -256,23 +298,13 @@ extension LifeStore {
         return false
     }
 
-    private func isChatTargetHiddenInLife(_ target: ChatPageTarget, hidden: SettingsView.HiddenInLife) -> Bool {
+    private func isChatTargetHiddenInLife(_ target: ChatPageTarget, canonical: SettingsView.HiddenInLife?) -> Bool {
         let loadedChat = messaging.pageIfLoaded(target)?.read.value?.chat
-        if loadedChat?.marks.hiddenInLife == true { return true }
-        if let person = loadedChat?.person, hidden.personRefs.contains(person) { return true }
-        if let notify = loadedChat?.personNotify,
-            hidden.personRefs.contains(notify.person) || notify.hiddenInLife == true
-        {
-            return true
-        }
-        switch target {
-        case .chat(let ref):
-            if hidden.chatRefs.contains(ref.description) { return true }
-            if let person = messaging.heldRow(target)?.person, hidden.personRefs.contains(person) { return true }
-            return false
-        case .person(let ref):
-            return hidden.personRefs.contains(ref)
-        }
+        return SettingsView.HiddenInLife.isChatTargetHidden(
+            canonical,
+            target: target,
+            loadedChat: loadedChat,
+            heldRowPerson: messaging.heldRow(target)?.person)
     }
 
     private func refreshAfterVisibilityChange(includeSettings: Bool = true) async {

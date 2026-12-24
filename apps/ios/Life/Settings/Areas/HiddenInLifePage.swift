@@ -37,7 +37,10 @@ struct HiddenInLifePage: View {
                                 detail: waitingDetail(person.waitingCount),
                                 target: .person(ref: person.ref, name: person.name)
                             ) {
-                                door.openHiddenPerson(ref: person.ref, name: person.name, zoom: .from($0))
+                                let token = life.beginHiddenView()
+                                door.openHiddenPerson(ref: person.ref, name: person.name, zoom: .from($0)) {
+                                    life.endHiddenView(token, door: door)
+                                }
                             }
                         }
                     }
@@ -50,7 +53,10 @@ struct HiddenInLifePage: View {
                                 target: ChatRef(chat.ref).map { .chat(ref: $0, name: chat.name) }
                             ) {
                                 if let chatRef = ChatRef(chat.ref) {
-                                    door.openHiddenChat(ref: chatRef, name: chat.name, zoom: .from($0))
+                                    let token = life.beginHiddenView()
+                                    door.openHiddenChat(ref: chatRef, name: chat.name, zoom: .from($0)) {
+                                        life.endHiddenView(token, door: door)
+                                    }
                                 }
                             }
                         }
@@ -63,8 +69,12 @@ struct HiddenInLifePage: View {
                                 detail: waitingDetail(matter.waitingCount),
                                 target: .matter(id: matter.id, name: matter.name)
                             ) {
+                                let token = life.beginHiddenView()
                                 door.openHiddenMatter(
-                                    id: matter.id, name: matter.name, pairing: cards.pairing, zoom: .from($0))
+                                    id: matter.id, name: matter.name, pairing: cards.pairing, zoom: .from($0)
+                                ) {
+                                    life.endHiddenView(token, door: door)
+                                }
                             }
                         }
                     }

@@ -283,4 +283,156 @@ struct HiddenInLifeKitTests {
         #expect(pages.modals.map(\.what) == [.settingsSheet])
         #expect(pages.settingsPath.map(\.page) == [.area(.privacy)])
     }
+
+    @Test @MainActor
+    func openingHiddenItemFromSettingsThenBackPurgesDetailMediaPicturesAndBackgroundsEvenWithRevealOff()
+        async throws
+    {
+        enum Route: TabbedPage, Equatable {
+            case hiddenChat(ChatRef)
+            var tab: AppTab? { .messaging }
+            var isPushed: Bool { true }
+            var isFieldPage: Bool { false }
+            var askID: UUID? { nil }
+            var hidesTabs: Bool { true }
+        }
+
+        let chatRef = try #require(ChatRef("chat:whatsapp|hidden_1"))
+        let pictureID = "00000000000000000000000000000a02"
+        let pictureDir = FileManager.default.temporaryDirectory.appending(path: "hidden-pic-\(UUID())")
+        let listCacheDir = FileManager.default.temporaryDirectory.appending(path: "hidden-list-\(UUID())")
+        let listCache = ReadCache(
+            directory: listCacheDir, secret: Data(repeating: 5, count: 32),
+            pairing: credentials(host: newHost()).endpoint
+        )
+        defer {
+            try? FileManager.default.removeItem(at: pictureDir)
+            listCache.clear()
+        }
+
+        let life = FakeLife()
+        life.listed = { _ in try listText(["public"], version: "v1") }
+        life.paged = { _ in
+            try edited("read_messaging_chat_page") { page in
+                var chat = try #require(page["chat"] as? [String: Any])
+                chat["ref"] = chatRef.description
+                chat["name"] = "Hidden chat"
+                page["chat"] = chat
+            }
+        }
+
+        let generation = PairingGeneration()
+        let messaging = MessagingStore(api: life, generation: generation, cache: listCache, now: { epoch })
+        messaging.pairedLife = { PairedLife(origin: lifeA, generation: 0) }
+        messaging.showsHiddenInLife = { false }
+        messaging.list.didRead = {}
+
+        let pictures = PictureCache(directory: pictureDir, api: life)
+        let parties = PartyBook(pictures: pictures, generation: generation)
+        let personStore = ReadStore<PersonNow>(generation: generation, capacity: 40)
+        var session = HiddenContentSession()
+        // Keep a box synced with `session.suppressesDiskCache(isRevealing: false)` just like `LifeStore`.
+        let suppressDisk = Mutex(false)
+        pictures.suppressesDiskWrite = { _ in suppressDisk.withLock { $0 } }
+
+        // Normal foreground list load caches the non-hidden list.
+        await messaging.list.refresh(isWhole: true)
+        #expect(messaging.list.rows.map(\.name) == ["Chat public"])
+
+        // Open a hidden chat from Settings → Privacy → Hidden with temporary reveal OFF.
+        let pages = TabbedPages<Route>(drop: { _ in })
+        var didRunBackPurge = false
+        let decodedDrops = Mutex(0)
+        let observer = NotificationCenter.default.addObserver(
+            forName: MessagingStore.decodedChatFilesDropped, object: nil, queue: nil
+        ) { _ in decodedDrops.withLock { $0 += 1 } }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        let token = session.beginView()
+        suppressDisk.withLock { $0 = session.suppressesDiskCache(isRevealing: false) }
+        #expect(session.suppressesDiskCache(isRevealing: false))
+
+        pages.open(.hiddenChat(chatRef)) {
+            if session.endView(token) {
+                suppressDisk.withLock { $0 = session.suppressesDiskCache(isRevealing: false) }
+                let openTargets = Set(
+                    pages.shown.compactMap { shown -> ChatPageTarget? in
+                        if case .hiddenChat(let ref) = shown.what { return .chat(ref) }
+                        return nil
+                    })
+                messaging.closePages(notIn: openTargets)
+                messaging.purgeHiddenCaches(closeOpenPages: false, includeLists: false)
+                personStore.startOver()
+                parties.clearMemory(removingPictureIDs: [pictureID])
+                didRunBackPurge = true
+            }
+        }
+
+        // Viewing the hidden chat populates detail store & pictures in memory, never writing pictures to disk.
+        let chatPage = messaging.page(.chat(chatRef))
+        await chatPage.open()
+        #expect(messaging.pageIfLoaded(.chat(chatRef))?.read.value != nil)
+
+        await parties.pictures.want([pictureID])
+        #expect(parties.pictures.shown[pictureID] != nil)
+        #expect(!FileManager.default.fileExists(atPath: pictureDir.appending(path: pictureID + ".jpg").path))
+
+        // Navigate Back from the hidden chat: detail, media, and pictures purge immediately while public list stays.
+        pages.messagingPath = []
+        #expect(didRunBackPurge)
+        #expect(!session.suppressesDiskCache(isRevealing: false))
+        #expect(messaging.pageIfLoaded(.chat(chatRef)) == nil)
+        #expect(life.chatFileCacheClears.withLock { $0 } >= 1)
+        #expect(decodedDrops.withLock { $0 } >= 1)
+        #expect(parties.pictures.shown.isEmpty)
+        #expect(parties.pictures.images.isEmpty)
+        #expect(parties.byRef.isEmpty)
+        #expect(messaging.list.rows.map(\.name) == ["Chat public"])
+
+        // Backgrounding later with reveal OFF and no hidden page left on stack STILL triggers full background purge.
+        let prep = session.prepareBackgroundReset(isRevealing: false, hasAnyHidden: true)
+        #expect(prep.shouldInspect)
+        #expect(prep.hadHiddenContent)
+        #expect(!prep.hadActiveView)
+        let shouldPurgeFirst = session.finishBackgroundPurge(
+            wasRevealed: false, dismissedHidden: false, hadHiddenContent: prep.hadHiddenContent)
+        #expect(shouldPurgeFirst)
+        messaging.purgeHiddenCaches(closeOpenPages: false, includeLists: true)
+        #expect(messaging.list.rows.isEmpty)
+        #expect(listCache.load("chat-list-false-chat-") == nil)
+
+        // A subsequent background with no hidden visit does NOT purge normal caches.
+        let nextPrep = session.prepareBackgroundReset(isRevealing: false, hasAnyHidden: true)
+        #expect(!nextPrep.hadHiddenContent)
+        let shouldPurgeNext = session.finishBackgroundPurge(
+            wasRevealed: false, dismissedHidden: false, hadHiddenContent: nextPrep.hadHiddenContent)
+        #expect(!shouldPurgeNext)
+    }
+
+    @Test func clearChatFileCacheFencesInFlightChatFileReadFromRepopulatingCache() async throws {
+        let host = newHost()
+        let (started, markStarted) = AsyncStream<Void>.makeStream()
+        let release = DispatchSemaphore(value: 0)
+        let urlSession = Stub.session(host: host) { _ in
+            markStarted.yield()
+            release.wait()
+            return Reply(
+                status: 200,
+                headers: ["Content-Type": "image/jpeg", "Cache-Control": "private, max-age=600"],
+                chunks: [Data("secret-photo".utf8)])
+        }
+        let lifeSession = LifeSession(
+            store: MemoryStore(credentials(host: host, access: "access-1")),
+            oauth: LifeOAuth(session: urlSession, now: { epoch }), now: { epoch })
+        let mcp = MCPClient(session: lifeSession, urlSession: urlSession)
+
+        let inFlight = Task { try? await mcp.readChatFile("tok_hidden", form: .thumb) }
+        for await _ in started { break }
+        mcp.clearChatFileCache()
+        release.signal()
+        _ = await inFlight.value
+
+        let url = try #require(URL(string: "https://\(host)/chat-files/tok_hidden?form=thumb"))
+        #expect(mcp.fileCache.cachedResponse(for: URLRequest(url: url)) == nil)
+    }
 }

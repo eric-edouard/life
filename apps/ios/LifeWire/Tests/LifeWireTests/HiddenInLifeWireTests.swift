@@ -247,4 +247,106 @@ struct HiddenInLifeWireTests {
                 == ChatRowHiddenAction(target: .chat(ref: chatRef, name: "Birch"), isHidden: false))
         #expect(meMergedRow.hiddenInLifeAction(marks: meMergedRow.marks, hidden: emptyHidden) == nil)
     }
+
+    @Test func hidesCardMatchesLikelyPeopleSuggestedPeopleAndVoiceGuesses() throws {
+        let hidden = SettingsView.HiddenInLife(
+            people: [.init(ref: "person:birch", name: "Birch")]
+        )
+        let birch: [String: Any] = ["ref": "person:birch", "name": "Birch", "kind": "person"]
+        let cedar: [String: Any] = ["ref": "person:cedar", "name": "Cedar", "kind": "person"]
+
+        func decodeCard(_ extra: [String: Any]) throws -> RequestForOwner {
+            var dict: [String: Any] = [
+                "ref": "dec_who",
+                "cardVersion": "v1",
+                "group": "name",
+                "title": "Who is this?",
+                "question": "Who is this?",
+                "asker": "Life",
+                "options": [],
+                "clips": [],
+                "likelyPeople": [],
+                "links": [],
+            ]
+            for (k, v) in extra { dict[k] = v }
+            return try JSONDecoder.wire.decode(
+                RequestForOwner.self, from: try JSONSerialization.data(withJSONObject: dict))
+        }
+
+        let likelyHidden = try decodeCard(["likelyPeople": [birch]])
+        let suggestedHidden = try decodeCard(["suggestedPeople": [cedar, birch]])
+        let voiceGuessHidden = try decodeCard([
+            "group": "voice",
+            "voiceGuesses": [["person": birch, "why": "Matched recent conversation"]],
+        ])
+        let publicOnly = try decodeCard([
+            "likelyPeople": [cedar],
+            "suggestedPeople": [cedar],
+            "voiceGuesses": [["person": cedar, "why": "Other speaker"]],
+        ])
+
+        #expect(hidden.hides(card: likelyHidden))
+        #expect(hidden.hides(card: suggestedHidden))
+        #expect(hidden.hides(card: voiceGuessHidden))
+        #expect(!hidden.hides(card: publicOnly))
+    }
+
+    @Test func canonicalSettingsOverridesStaleLoadedChatAndPersonFlagsAfterUnhide() throws {
+        let chatRef = try #require(ChatRef("chat:whatsapp|c1"))
+        let staleLoadedChat = try JSONDecoder.wire.decode(
+            ChatPageChat.self,
+            from: Data(
+                """
+                {
+                  "ref": "chat:whatsapp|c1",
+                  "person": "person:birch",
+                  "name": "Birch",
+                  "isGroup": false,
+                  "members": 2,
+                  "networkReach": { "state": "ready" },
+                  "signals": { "readReceipts": false, "typing": false },
+                  "marks": { "archived": false, "markedUnread": false, "hiddenInLife": true },
+                  "personNotify": { "person": "person:birch", "notify": null, "hiddenInLife": true }
+                }
+                """.utf8))
+
+        // Before canonical settings load (`nil`), fall back to the loaded chat/person flags.
+        #expect(
+            SettingsView.HiddenInLife.isChatHidden(nil, ref: chatRef, loadedMark: staleLoadedChat.marks.hiddenInLife))
+        #expect(
+            SettingsView.HiddenInLife.isPersonHidden(
+                nil, ref: "person:birch", loadedMark: staleLoadedChat.personNotify?.hiddenInLife == true))
+        #expect(
+            SettingsView.HiddenInLife.isChatTargetHidden(
+                nil, target: .chat(chatRef), loadedChat: staleLoadedChat))
+
+        // After unhiding both chat and person, canonical settings overrides stale loaded flags (even when another item
+        // remains hidden so `hiddenInLife` is non-empty).
+        let unhiddenCanonical = SettingsView.HiddenInLife(
+            matters: [.init(id: "matter_other", name: "Other")]
+        )
+        #expect(
+            !SettingsView.HiddenInLife.isChatHidden(
+                unhiddenCanonical, ref: chatRef, loadedMark: staleLoadedChat.marks.hiddenInLife))
+        #expect(
+            !SettingsView.HiddenInLife.isPersonHidden(
+                unhiddenCanonical, ref: "person:birch", loadedMark: staleLoadedChat.personNotify?.hiddenInLife == true))
+        #expect(
+            !SettingsView.HiddenInLife.isChatTargetHidden(
+                unhiddenCanonical, target: .chat(chatRef), loadedChat: staleLoadedChat))
+
+        // When the person is still hidden in canonical settings, loaded chat metadata still identifies that person.
+        let personStillHidden = SettingsView.HiddenInLife(
+            people: [.init(ref: "person:birch", name: "Birch")]
+        )
+        #expect(
+            !SettingsView.HiddenInLife.isChatHidden(
+                personStillHidden, ref: chatRef, loadedMark: staleLoadedChat.marks.hiddenInLife))
+        #expect(
+            SettingsView.HiddenInLife.isPersonHidden(
+                personStillHidden, ref: "person:birch", loadedMark: false))
+        #expect(
+            SettingsView.HiddenInLife.isChatTargetHidden(
+                personStillHidden, target: .chat(chatRef), loadedChat: staleLoadedChat))
+    }
 }

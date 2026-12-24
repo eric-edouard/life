@@ -249,17 +249,17 @@ public struct MCPClient: Sendable {
     /// One read per file and form at a time, its bytes then kept in `fileCache`.
     func readChatFile(_ token: String, form: ChatFileForm) async throws -> Data {
         let key = "\(token) \(form.rawValue)"
-        let read = chatFileReads.running.withLock { running in
-            if let read = running[key] { return read }
+        let read = chatFileReads.state.withLock { state in
+            if let read = state.running[key] { return read }
             let read = Task {
                 try await files(
                     method: "GET", path: "chat-files/\(token)",
                     query: [URLQueryItem(name: "form", value: form.rawValue)], body: nil, type: nil, timeout: 60)
             }
-            running[key] = read
+            state.running[key] = read
             return read
         }
-        defer { chatFileReads.running.withLock { if $0[key] == read { $0[key] = nil } } }
+        defer { chatFileReads.state.withLock { if $0.running[key] == read { $0.running[key] = nil } } }
         let data = try await read.value
         try Task.checkCancellation()  // its asker left (a page closed): its bytes stay cached, never handed on
         return data
@@ -268,11 +268,12 @@ public struct MCPClient: Sendable {
     /// Forgets every chat file kept and under way (a hide, a deletion, a new pairing): a read already going stores
     /// nothing, and no later ask joins it.
     public func clearChatFileCache() {
-        chatFileReads.running.withLock { running in
-            for read in running.values { read.cancel() }
-            running = [:]
+        chatFileReads.state.withLock { state in
+            state.epoch &+= 1
+            for read in state.running.values { read.cancel() }
+            state.running = [:]
+            fileCache.removeAllCachedResponses()
         }
-        fileCache.removeAllCachedResponses()
     }
 
     /// One `POST /web-address/proof` (`WebAddressProof`): this install's proof, or nil to ask what to prove.
@@ -419,9 +420,10 @@ public struct MCPClient: Sendable {
             method: method, path: path, query: query, type: type, timeout: timeout,
             of: try await session.pairing(for: target),
             words: Self.refusal,
-            exchange: { [fileCache] in
+            exchange: { [fileCache, chatFileReads] in
                 var request = $0
                 request.httpBody = body
+                let fileEpoch = isChatFile ? chatFileReads.state.withLock { $0.epoch } : 0
                 if isChatFile, let kept = fileCache.cachedResponse(for: request),
                     let answer = kept.response as? HTTPURLResponse
                 {
@@ -429,9 +431,12 @@ public struct MCPClient: Sendable {
                 }
                 let (data, answer) = try await transport.data(for: request)
                 if isChatFile, (200..<300).contains(answer.statusCode), !Task.isCancelled {
-                    fileCache.storeCachedResponse(
-                        CachedURLResponse(response: answer, data: data, storagePolicy: .allowedInMemoryOnly),
-                        for: request)
+                    chatFileReads.state.withLock { state in
+                        guard state.epoch == fileEpoch else { return }
+                        fileCache.storeCachedResponse(
+                            CachedURLResponse(response: answer, data: data, storagePolicy: .allowedInMemoryOnly),
+                            for: request)
+                    }
                 }
                 return (data, answer)
             })
@@ -581,7 +586,11 @@ public enum ChatFileForm: String, Sendable {
 
 /// The chat file reads under way (`MCPClient.readChatFile`), shared by every copy of one client.
 final class ChatFileReads: Sendable {
-    let running = Mutex<[String: Task<Data, any Error>]>([:])
+    struct State {
+        var epoch = 0
+        var running: [String: Task<Data, any Error>] = [:]
+    }
+    let state = Mutex(State())
 }
 
 extension MCPClient {

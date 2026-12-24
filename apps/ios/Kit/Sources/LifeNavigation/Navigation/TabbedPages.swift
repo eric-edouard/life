@@ -278,3 +278,58 @@ public enum KeyboardNotice {
         return isOnScreen(end: end, screen: screen) && min(shown, end.height) > 120
     }
 }
+
+/// Tracks hidden views opened outside temporary reveal (Settings → Privacy → Hidden) and whether any hidden content
+/// was viewed since the last full background purge.
+public struct HiddenContentSession: Sendable, Equatable {
+    public private(set) var activeViewIDs: Set<UUID> = []
+    public private(set) var hasOpenedHiddenContent = false
+
+    public init() {}
+
+    public func suppressesDiskCache(isRevealing: Bool) -> Bool {
+        isRevealing || !activeViewIDs.isEmpty
+    }
+
+    @discardableResult
+    public mutating func beginView() -> UUID {
+        let id = UUID()
+        activeViewIDs.insert(id)
+        hasOpenedHiddenContent = true
+        return id
+    }
+
+    /// Ends a hidden view opened via `beginView()`. Returns `true` when the last active hidden view closed and
+    /// detail/media/picture caches must be purged immediately.
+    public mutating func endView(_ id: UUID) -> Bool {
+        guard activeViewIDs.remove(id) != nil else { return false }
+        return activeViewIDs.isEmpty
+    }
+
+    public mutating func noteHiddenRead() { hasOpenedHiddenContent = true }
+
+    /// Captures hidden-visit state before dismissing pages on background (clearing active IDs so dismissal callbacks do
+    /// not double-purge).
+    public mutating func prepareBackgroundReset(isRevealing: Bool, hasAnyHidden: Bool) -> (
+        shouldInspect: Bool, hadHiddenContent: Bool, hadActiveView: Bool
+    ) {
+        let hadActiveView = !activeViewIDs.isEmpty
+        let hadHiddenContent = hasOpenedHiddenContent || hadActiveView
+        let shouldInspect = isRevealing || hadHiddenContent || hasAnyHidden
+        if shouldInspect { activeViewIDs.removeAll() }
+        return (shouldInspect, hadHiddenContent, hadActiveView)
+    }
+
+    /// Consumes `hasOpenedHiddenContent` when a full background purge runs.
+    public mutating func finishBackgroundPurge(wasRevealed: Bool, dismissedHidden: Bool, hadHiddenContent: Bool) -> Bool
+    {
+        guard wasRevealed || dismissedHidden || hadHiddenContent else { return false }
+        hasOpenedHiddenContent = false
+        return true
+    }
+
+    public mutating func reset() {
+        activeViewIDs.removeAll()
+        hasOpenedHiddenContent = false
+    }
+}

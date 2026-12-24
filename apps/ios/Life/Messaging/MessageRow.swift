@@ -611,11 +611,12 @@ struct MessageRow: View {
                 // Life has no thumb to give: its tile says it couldn't load.
                 image = nil
             }
+            guard !Task.isCancelled else { return }
             if let image {
                 Thumbnails.keep(image, for: token)
                 // Fades in over its tile's tint (a link's picture too); a thumb already decoded shows at once.
                 Motion.animate(Motion.standard) { thumbnails[token] = image }
-            } else if !Task.isCancelled {
+            } else {
                 failedThumbnails.insert(token)
             }
         }

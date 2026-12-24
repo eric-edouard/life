@@ -6,6 +6,8 @@ import UIKit
 @preconcurrency @MainActor public enum Thumbnails {
     /// The long edge a chat's picture is decoded at: Life's thumbs are 780 px.
     public static let maxPixels = 780
+    /// True while temporary reveal or a hidden detail view is active so hidden thumbnails never enter the shared cache.
+    public static var suppressesCaching = false
     private static let cache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.totalCostLimit = 48 * 1024 * 1024
@@ -16,6 +18,7 @@ import UIKit
     public static func image(_ key: String) -> UIImage? { cache.object(forKey: key as NSString) }
 
     public static func keep(_ image: UIImage, for key: String) {
+        guard !suppressesCaching else { return }
         let pixels = image.size.width * image.scale * image.size.height * image.scale
         cache.setObject(image, forKey: key as NSString, cost: Int(pixels) * 4)
     }
