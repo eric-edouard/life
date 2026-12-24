@@ -1,3 +1,4 @@
+import LifeMessaging
 import LifeWire
 import SwiftUI
 import UIKit
@@ -14,15 +15,20 @@ import UIKit
     var frames: [MessageRef: CGRect] = [:]
 
     /// Puts the foot right over the `field`'s room, at once. By the offset: `scrollTo` does nothing to a position already
-    /// set to the bottom. From UIKit's offset: SwiftUI's leaves out the room it keeps over a chat shorter than the
-    /// screen. Over SwiftUI's `field`: UIKit's inset is a beat late when the field grows. Only on a chat shorter than the
-    /// screen does SwiftUI's leave out the strip under the field, so there the taller of both.
+    /// set to the bottom. Uses `ChatFootOffset` so a lagging UIKit keyboard inset never leaves excess bottom space.
     func moveToFoot(over field: CGFloat) {
         guard let scroll else { return }
-        let isShort = scroll.contentSize.height < scroll.bounds.height - scroll.adjustedContentInset.top
-        let room = isShort ? max(field, scroll.adjustedContentInset.bottom) : field
-        let off = scroll.contentSize.height - (scroll.contentOffset.y + scroll.bounds.height - room)
-        if abs(off) >= 1 { scroll.contentOffset.y += off }
+        if let off = ChatFootOffset.delta(
+            contentHeight: Double(scroll.contentSize.height),
+            boundsHeight: Double(scroll.bounds.height),
+            topInset: Double(scroll.adjustedContentInset.top),
+            swiftUIBottomInset: Double(field),
+            uiKitBottomInset: Double(scroll.adjustedContentInset.bottom),
+            windowBottomSafeArea: Double(scroll.window?.safeAreaInsets.bottom ?? 0),
+            contentOffsetY: Double(scroll.contentOffset.y)
+        ) {
+            scroll.contentOffset.y += CGFloat(off)
+        }
     }
 
     /// `change` puts older messages in above; `order`: every message held, asked again once it has.

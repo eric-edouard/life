@@ -16,6 +16,8 @@ struct ChatPagePresentation: Hashable {
     var around: MessageRef?
     /// Since when he waits for it, when another page already loaded for it (`DraftLandingPage`).
     var waitingSince: Date?
+    /// Opened from a send request (push or card): reveal the waiting draft at the foot unless he scrolls manually.
+    var revealsDraft = false
 }
 
 /// A chat page (§10.4), pushed on Messaging over `ChatPageStore`: its head in the bar, its whole history paged from the
@@ -60,6 +62,13 @@ struct ChatPage: View {
     @State private var isFarUp = false
     /// Keeps what he reads where it is as an earlier page goes in over it.
     @State private var place = ScrollPlace()
+    /// One-shot reveal for send-request arrival, cancelled immediately on manual scroll.
+    @State private var draftReveal: ChatDraftReveal
+
+    init(presentation: ChatPagePresentation) {
+        self.presentation = presentation
+        _draftReveal = State(initialValue: ChatDraftReveal(revealsDraft: presentation.revealsDraft))
+    }
 
     private var page: ChatPageStore { messaging.page(presentation.target) }
     /// The chats Messaging's path still shows a page of.
@@ -251,9 +260,15 @@ struct ChatPage: View {
         }
         .onScrollPhaseChange { _, phase in
             self.phase = phase
-            if Self.isHis(phase) { isHeadedToFoot = false }
+            if Self.isHis(phase) {
+                isHeadedToFoot = false
+                draftReveal.noteUserScroll()
+            }
             // VoiceOver scrolls with no finger.
-            if phase == .interacting || (phase != .idle && UIAccessibility.isVoiceOverRunning) { hasScrolled = true }
+            if phase == .interacting || (phase != .idle && UIAccessibility.isVoiceOverRunning) {
+                hasScrolled = true
+                draftReveal.noteUserScroll()
+            }
             if phase == .idle { settle() }
             readEarlierIfDue()
         }
@@ -287,6 +302,10 @@ struct ChatPage: View {
             [geometry.contentInsets.bottom, Self.belowSight(geometry).rounded()]
         } action: { _, now in
             if !hasScrolled, phase == .idle, page.isAtNewest, focus == nil { place.moveToFoot(over: now[0]) }
+            revealDraftIfNeeded()
+        }
+        .onChange(of: [hasDraft, showsSends, isAtFoot, canDraw], initial: true) {
+            revealDraftIfNeeded()
         }
         // Other messages took these ones' place: a new list at its bottom, never this one's offset past their end.
         .id(page.replacements)
@@ -394,11 +413,38 @@ struct ChatPage: View {
     /// his, then a draft; a screen up with nothing new, the way back down. Nil: nothing to say.
     private var waiting: NewMessagesPill.Waiting? {
         let count = page.isAtNewest ? 0 : leftAt.map(page.shownCount(after:)) ?? 0
-        if count > 0 { return .messages(count) }
-        if let reaction = page.reactionOutOfSight { return .reaction(reaction.key) }
-        guard !page.isAtNewest else { return nil }
-        if hasDraft, !showsSends { return .draft }
-        return isFarUp ? .nothing : nil
+        switch ChatDraftReveal.waitingPill(
+            newMessagesCount: count,
+            reactionKey: page.reactionOutOfSight?.key,
+            hasDraft: hasDraft,
+            showsSends: showsSends,
+            isAtFoot: isAtFoot,
+            isAtNewest: page.isAtNewest,
+            isHeadedToFoot: isHeadedToFoot,
+            isFarUp: isFarUp
+        ) {
+        case .messages(let n): return .messages(n)
+        case .reaction(let key): return .reaction(key)
+        case .draft: return .draft
+        case .nothing: return .nothing
+        case nil: return nil
+        }
+    }
+
+    /// Reveals a waiting draft on send-request arrival (including delayed drafts and late layout) by reusing the
+    /// chat's existing foot jump, while yielding immediately to any manual scroll.
+    private func revealDraftIfNeeded() {
+        guard canDraw, !isHeadedToFoot else { return }
+        if draftReveal.shouldJumpToDraft(
+            hasDraft: hasDraft,
+            showsSends: showsSends,
+            isAtFoot: isAtFoot,
+            hasScrolled: hasScrolled,
+            isUserScrolling: Self.isHis(phase),
+            isFocusedOnMessage: focus != nil
+        ) {
+            page.goToFoot()
+        }
     }
 
     private var newPill: some View {

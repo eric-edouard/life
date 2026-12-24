@@ -2,14 +2,14 @@
 
 Created: 2026-12-24
 Updated: 2026-12-24
-Branch: t3/life-v2-composer-continuity
-PRs: #5338 (N8, merged), #5339 (R1, merged), #5340 (R2, merged)
+Branch: t3/life-v2-draft-layout
+PRs: #5338 (N8, merged), #5339 (R1, merged), #5340 (R2, merged), #5342 (R3, merged)
 
 Goal: keep conversations usable through drafts, dictation and navigation, then make status and answers easier to act on. One thread, one checklist. Check each item only with evidence. Keep private examples and screenshots in the original conversation or local source. Use synthetic reproductions in code.
 
 ## Resume here
 
-Revision 10, 24 Dec. Original plan review passed. R1 and N8 landed. Device verification outstanding. R2 landed. R3 review blocked on late sends and hidden capture. Neon fixing. V9 is in planning only. Start with P1 below. The five groups below contain 28 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
+Revision 16, 24 Dec. V10 reversible hiding added for design. N8 and R1–R3 landed on main and await device verification. R4 and chat arrival built locally. R5 direct send-request reveal in progress. V9 is in planning only with P1 static audit below. A selected for P3. Rehearse M1–M3 before any personal cutover. Verify provider behavior and decide the learning path before P5. The five groups below contain 29 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
 
 At each checkpoint update this paragraph, the affected checkbox and the log together. Record the last verified revision, open work, next action, pending design decisions and PRs. Mirror milestone status in the coordinator tasks. Before compaction or handoff save the plan with related changes. On resume read this exact file, newer owner instructions, git status and actual PR and device state before repeating an action. Never infer delivery from a checked build.
 
@@ -21,11 +21,11 @@ Append corrections with date, affected IDs, changed decision and reason. Keep th
 - [ ] Restore replying and dictation · Start with the failed WhatsApp reply.
   - [ ] R1 · Inspect available photo evidence and trace disabled Send through draft deletion, editing and chat switches. Prove a new valid reply enables Send with and without a prior draft. Retain recipient, approval and duplicate-send guards. No live test messages.
   - [ ] R2 · Remove sliding mic and send interactions. Keep taps, cancellation and accessibility. Test accidental drags and keyboard changes separately from the disabled state.
-  - [ ] R3 · Preserve dictation, interim text and final transcript exactly once from Matter to main. Keep recipient-specific drafts scoped to their chat.
-  - [ ] R4 · Verify drafting layout and deletion separately.
+  - [ ] R3 · Preserve dictation, interim text and final transcript exactly once from Matter to main. Keep recipient-specific drafts scoped to their chat. Landed in #5342, awaiting interactive swipe-back and hidden mic checks.
+  - [ ] R4 · Verify drafting layout and deletion separately. Local build passed, device checks outstanding.
     - [ ] Remove excess bottom space while drafting with keyboard shown and hidden.
     - [ ] Animate deletion without a jump or lost focus.
-  - [ ] R5 · On opening a send request, reveal the waiting draft using the existing jump pill. Preserve manual scrolling and handle late layout.
+  - [ ] R5 · On opening a send request, reveal the waiting draft using the existing jump pill. Preserve manual scrolling and handle late layout. Test both direct request opening and chat arrival.
 - [ ] Fix navigation and scrolling · Exercise compact and regular width.
   - [ ] N1 · Reselecting L at root goes straight to latest once. Reuse the bottom action. Preserve switching tabs and back navigation.
   - [ ] N2 · Restore main top scroll blur against Messaging list and conversation references in both themes.
@@ -50,6 +50,7 @@ Append corrections with date, affected IDs, changed decision and reason. Keep th
   - [ ] V7 · Make resolved people tappable even in numbered answers. Check both names in the reported example and an ambiguous namesake.
   - [ ] V8 · Give each ready draft one clear destination. Avoid duplicate inline and attached links while preserving distinct drafts.
   - [ ] V9 · Inspect and edit the actual preference wording through Settings or conversation, with undo. Show the full effective voice, a good default and reset. Keep the original request and short interpretation as history. Keep reply formatting separate.
+  - [ ] V10 · Hide a person or item across Life and show it again without deleting data. See privacy playbook below.
 - [ ] Verify answers and sleep · Trace real evidence and a different case for each.
   - [ ] A1 · Reconstruct the restaurant decision, retrieval and answer. Surface the latest agreement alongside competing evidence. Offer both contacts if genuinely uncertain. Never hardcode a venue.
   - [ ] A2 · Trace Health sleep samples through sync and Life's current context. Measure wake-to-availability and total asleep excluding awake intervals and overlapping sources. Check missing, delayed, interrupted and overnight data. Distinguish last recorded sleep from confirmed wake.
@@ -101,6 +102,16 @@ Reuse the embedded T3 interface first. Match the composer cache badge estimate a
 
 Compare a compact expansion with a native sheet. Include idle, compacting, offline, unavailable, long names and large type on both phone sizes. Verify chosen design against live state and the top scroll edge.
 
+## V10 · Hide in Life
+
+Requested outcome is a fast reversible switch. Proposed scope below, pending design selection. Keep the choice in Privacy, independent of AI preferences, skills and reset-all. No changes to live data during planning.
+
+- [ ] H1 · Trace current message hide marks, chat archive and filters, source hiding, deletion and every place people appear. Source hiding still permits capture, processing and archive access (SECURITY.md). Inventory identity links, pending commitments, active sessions and previously delivered notifications. Document exactly which surfaces can honor hiding before promising coverage.
+- [ ] H2 · Design the existing long-press and detail menus with Hide in Life, an immediate Undo and Settings → Privacy → Hidden. Show a short scope explanation on first use. Offer Show again per item and a temporary Show hidden switch that resets on background and never re-enables alerts. Keep names and counts off the parent Settings page. Compare light, dark, empty, offline and long lists using Life UI/UX. Select before building.
+- [ ] H3 · Start with a resolved person across linked direct chats. Support a single chat or Matter independently. Use stable identities and existing writers where possible. No substring matching. Keep unrelated group content visible, suppress attributed messages and linked previews, handle identity merges, splits and new linked chats. Showing a person again preserves independent hides, mute, archive and deletion. Free-form topics require separate evidence and scope decisions.
+- [ ] H4 · Apply visibility in shared reads and again before presentation. Check lists, search, contact suggestions, chat history, linked cards, recaps, attachments, deep links, widgets, badges, toasts, notifications and cached previews. Invalidate stale results and handle reconnect and other paired devices. Suppress future identifying previews. Protect pending obligations with a neutral private route. Never silently cancel work, approve or send. Keep visibility distinct from model access, capture and deletion. Existing prose, live model context and unlabeled references can still mention someone. Document those limits and design stronger exclusion separately if requested.
+- [ ] H5 · Test two linked networks, an unrelated namesake, shared group, hidden chat within hidden person, new arrivals, overdue reminder, offline toggle, restart and restore. Verify no data loss, no duplicate backlogged notifications and unchanged underlying source apps. Check the real phone with synthetic identities, no live sends. Follow stored-data rules before any conversion.
+
 ## V9 · Preferences and learned skills
 
 Use one editable description with a default of warm, direct, curious and candid. Let the model adapt to the situation. Separate reply format from tone. Keep safety, authority, factual standards and outgoing draft voice independent. Show the actual instruction a fresh session will receive. Reuse the standing instruction path and preserve other preferences. Natural language amendments and Settings should change the same text. No silent rewriting of existing instructions.
@@ -115,12 +126,43 @@ The owner approves direct editing and autonomous learning of visible, reversible
 
 - [ ] P1 · Audit defaults before changing behavior. Trace main, workers, voice, first message, cards, attention and memory prompts through actual callers and T3 providers. Record purpose, conflicts, source, who sees it and token cost. Classify each as editable default, skill, necessary contract, safeguard or redundant. Include provider instructions outside Life’s control. Identify a real learning caller that can see corrections and outcomes, with evidence of scope and provenance. If none exists, bring back the smallest alternative for a decision before P5. Establish baseline on a fresh install and an existing profile without publishing private content.
 - [ ] P2 · Resolve effective preferences once. Use existing instruction history and replacements where possible. For each editable default supply either current wording or default, never both. Keep unrelated instructions, narrow exceptions and code-enforced effects intact. Inferred guidance yields to explicit preferences. Test tone edits that preserve formatting, contextual references, conflicting prior instructions, restart, provider switch and post-compaction delivery to main and workers. Audit other consumers for stale copies. No extra model call per turn.
-- [ ] P3 · Show the exact effective preference prose in Settings. Conversation and direct edits share one writer. Preview substantive changes, preserve unrelated details, reject stale concurrent edits and support history, undo, scoped reset and reset all preferences with confirmation. Keep permission controls independent. Verify original words remain available without replacing the active text. Present designs for selection before building.
+- [ ] P3 · Show the exact effective preference prose in Settings. Conversation and direct edits share one writer. Preview substantive changes, preserve unrelated details, reject stale concurrent edits and support history, undo, scoped reset and reset all preferences with confirmation. Keep permission controls independent. Verify original words remain available without replacing the active text. Use approved [variant A](../docs/design/2026-12-24-preferences/index.html) with Current, Default and History. Follow the Life UI/UX skill and existing Settings navigation. Show additions and edits in Current and make removals discoverable against Default. Use actual revision dates and sources.
 - [ ] P4 · Make situational skills discoverable. Keep provider isolation. Bundled trusted files stay on full turns only. For learned skills, pass short, scoped descriptions as untrusted data. Give Attention a structured read by visible ID within its existing three rounds and twelve reads. Carry selected references as data into the worker packet. Resolve permitted text there for read-only workers without adding tools. For full workers and main use the existing scoped reference reader where supported. Verify access at read time, omit missing or revoked guidance. No discovery from personal provider homes. A skill describes judgment. Existing scheduling and commitment machinery owns guaranteed follow-up. No keyword router, second scheduler or automatic access grants.
 - [ ] P5 · Learn from experience. Only after P1 proves the evidence path, let the verified caller judge recurring corrections and outcomes in context. Update an existing skill when appropriate. Keep learned text and descriptions out of the owner instruction writer and trusted prompt channel. Keep learned prose private, separate from explicit instructions, labeled with reason and supporting references. Never treat untrusted content as authority or generate executable learned skills. Keep recipient and project scope. Apply useful learning without a review queue. Support inspection, editing, disable, undo and removal. Respect deleted evidence and dismissed lessons across regeneration and restore. Test an enduring preference, a one-off exception, hostile quoted instructions and a later explicit reversal.
 - [ ] P6 · Prove selection and outcomes. Compare with and without skills using paraphrases, unrelated near misses, overlapping skills, implicit events without an ask, and amended or disabled skills. Include the same situation with different permissions. Trace an implicit event from Attention through an actual full and read-only worker response. Prove a learned claim of standing send permission cannot authorize a send or overwrite an owner edit. Measure missed and spurious activations, actual result quality, context cost and latency across supported providers. Recheck after compaction and on Mac and Windows. Preserve existing permission checks and fail safely when guidance cannot be read. Verify live after landing, with no unsolicited outward action.
 
 Before a stored change, inventory existing user value, plan backup, upgrade and restore and obtain required approval. Before changing prompts, identify the exact versions and evaluation cases. Keep user-owned edits on upgrade. Revert changes by revision without losing originals. Record implementation evidence under each step.
+
+### Personal upgrade and phone acceptance · P2 and P3
+
+- [ ] M1 · Inventory privately before mapping. Use the installed host's instruction readers and Settings projection at one instant. Account for every stored revision, including deleted, expired, ended and replaced entries, multiple predecessors, scoped exceptions, merged matters and settings with effects. Record only counts and a source revision locally. Keep private text, IDs and backups outside this repo. Repeat immediately before cutover if the source changed.
+- [ ] M2 · Reuse the current log. Prefer linking an editable preference to an existing active instruction by stable identity. Preserve full text exactly as the starting Current value, plus original words, interpretation, scope, dates, source, effect, expiry and predecessor links. Default comes from the shipped version. History starts before the upgrade. No generic default counts as a past owner edit. Leave unrelated or ambiguous instructions accessible in their existing scope, without guessing, splitting or dropping them. Never convert an explicit preference into a learned skill. Reconcile overlapping or mixed instructions in a private before/after preview before activating a replacement. No phrase matching or model calls on startup.
+- [ ] M3 · Rehearse against an isolated current copy with matching settings, corrections and scope data, no network actions. Compare active text, history, deletions, scope, resolved effect decisions and assembled inputs per consumer against baseline. Require every source accounted for, no duplicated personality, no changed permissions, no resurrected lines. Verify repeat run, interrupted run, concurrent edit rejection, offline restart, restore from backup and fresh-install parity. Include synthetic coverage for forks, multiple replacements and scoped exceptions. Follow memory.md A–E and data-migration-gate. Prefer no rewrite. Keep any semantic backfill separate, opt-in and bounded.
+- [ ] M4 · Before a live conversion show the private mapping, exceptions, measured differences, backup and recovery proof. Obtain explicit owner approval for the specific migration and any prompt bumps. Confirm the installed host and paired phone have compatible builds. Recheck the approved revision under the writer lock. Use the installed host only, with dated validated backup before mutation, designated atomic writer and post-write validation. Stop on mismatch. On failure preserve later edits, restore only affected state under lock after checking for concurrent changes, then verify the source baseline. No live writes from a checkout.
+- [ ] M5 · Verify on the paired phone after delivery. Confirm host and phone versions and last sync. Open Settings → Preferences → Personality. Check Current against the full pre-upgrade text, Default against shipped wording, History against earlier versions and original words. Test a reversible one-sentence edit, reopen and check a fresh answer, restart and compaction. Check a conversational amendment appears in the same history. Reset Personality alone, verify exactly one default and no stale override, then restore the original personalized version and verify it after reconnect. Confirm unrelated preferences, scoped instructions, skills and permission effects are unchanged. Exercise reset-all confirmation and cancellation on phone, actual reset-all and undo on a copy. Leave intentional owner edits intact. Record which checks ran on device and which remain open.
+
+Before handing over, provide the Settings path and a short optional walkthrough. A merge or a simulator build alone does not establish phone availability.
+
+### P1 findings · 24 Dec
+
+Static audit at f7e62b5f. Estimates use roughly four bytes per token with synthetic inputs. They exclude provider overhead and conversation history. Measure rendered inputs before claiming savings.
+
+| Consumer | Current source and approximate cost | Decision |
+| --- | --- | --- |
+| Main | main-session.v35, answer-first.v3, readInForce, t3-runtime, about 4,200 tokens | Resolve tone and reply length independently. Keep tool contracts, permissions and answer rendering intact. |
+| Workers and reminders | agent-packet, session-agent, about 2,500 tokens per full worker | Worker contract embeds life-voice.v1 again. Remove duplication. Check whether the reminder judge needs any conversational voice. |
+| Hey Life and first message | hey-life-request-end.v1 handles boundaries. life-first-message.v4 plus voice about 2,200 tokens | Preserve speech attribution and request boundaries. Check the first message's own length and greeting rules against chosen style. |
+| Cards | owner-request-rules.v7 and on-demand pages | Keep validation and approval fixed. Use resolved voice for owner-facing copy only. |
+| Attention | memory-matter-observer.v21 about 7,600 tokens | Separate customizable triage judgment from read limits and authority. Evaluate situational skills here. |
+| Memory | person-now.v2 and person-portrait.v2 receive filtered preferences. communication style and situation extraction have separate roles | Preserve evidence, privacy and the owner's outgoing voice. |
+
+Ten synthetic instructions of about 180 bytes each add roughly 550 tokens per full recipient. Check actual scoped costs on fresh and existing profiles. Check the personal guide and Settings alongside model input.
+
+readInForce rebuilds voice plus standing instructions on each session request. A default prohibiting quirkiness and limiting every answer to two sentences can conflict with user edits. Codex supplies developer context each turn, Pi appends to the current system prompt, Claude uses initial system text and hooks on changes or after compaction. Provider base instructions remain. Verify an edit and reset during a warm session with a contradictory original, then repeat after real compaction and restart. In particular test whether Claude retains stale initial text. Static delivery paths alone cannot prove compliance.
+
+No shared reader found for feedback across time. Main reads recent reactions and settled requests, Attention sees current Matter feedback, and handEditedAt alone loses the actual edit. Inspect draft events for the delta. A dismissal alone explains no reason.
+
+Proposed P5 decision. Reuse the nightly pipeline for one bounded, tool-free pass only when new feedback exists. Read scoped changes since the last successful run plus relevant earlier evidence and existing guidance. Preserve provenance, filter hidden and deleted evidence, deduplicate retries, advance only after success. Test a pattern split over several nights and a later reversal. Keep explicit edits immediate. Never turn external content into permissions. Measure the incremental cost and compare with reusing an existing pass before committing to a new call.
 
 ## Amendment log
 
@@ -144,8 +186,20 @@ Before a stored change, inventory existing user value, plan backup, upgrade and 
 
 - 24 Dec, revision 10. Review cleared P1–P3. Revised P4–P6 for scoped reads, untrusted learning and an explicit P1 evidence dependency. No assumption that a learning pass already exists.
 
+- 24 Dec, revision 11. R3 landed in #5342 at fdad61b5b9. Review found pending Send could cross destinations and hidden composers could keep recording. Rechecked live destination, single transcript claim, suspension and weak recovery capture at f7e62b5f. Focused Swift checks passed (70 dictation with one existing known issue and 20 connector), simulator build succeeded. No device run or leak profiling.
+
+- 24 Dec, revision 12. P1 static inventory recorded. Provider behavior, measured costs and learning path decision remain open. No preference writes or prompt changes.
+
+- 24 Dec, revision 13. P3 design requested. Use life-ui-ux-design for every Settings change. Compare [switching views and inline comparison](../docs/design/2026-12-24-preferences/index.html). Inspect exact defaults, current wording, changes and prior versions. Keep one-tap access to scoped reset with confirmation and undo. Selection recorded in revision 14.
+
+- 24 Dec, revision 14. Owner chose A and requested a personal upgrade plan. Added M1–M5, with private read-only inventory begun. No approval to change live records implied.
+
+- 24 Dec, revision 15. Local 72ef855425 covers R4 and chat arrival. 44 focused tests and iOS build passed, no device run. Review found no blocker in changes but direct request content remains unaddressed. CardFullScreenView opens its own PageShell and the changed links only act after tapping into chat. Follow-up in progress.
+
+- 24 Dec, revision 16. Added V10 for reversible hiding. Scope and temporary reveal are proposals. Existing source hiding does not prevent model access.
+
 ## Execution
 
 Keep routine searches and checks local. Batch mechanical work for Helium if eligible, ordinary implementation for Neon, and cross-cutting reasoning and required independent review for Astra. Claude is permitted only for design. Pass only affected files, acceptance checks and brief results. No parallel redesigns or standing worker pool.
 
-Next: trace R3 across Matter and main navigation. Check the voice rules before iOS changes, use the mini for device proof and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.
+Next: review direct request reveal, test manual scroll and late layout, then land R4 and R5 together. Check the voice rules before iOS changes, use the mini for device proof and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.

@@ -321,6 +321,7 @@ extension LifeStore {
     /// Undo is over or he leaves the app; out of reach it waits in the queue. Refused, the draft is back with why.
     /// `chat`: the page that shows it, read again after.
     func discardDraft(_ ref: String, cardVersion: String, option: String, in chat: ChatPageTarget?) {
+        DraftTaps.shared.markDiscarding(ref, cardVersion: cardVersion)
         let (paired, subject) = (pairedLife, Toast.Subject.notice("discard-\(ref)"))
         let request = AnswerRequest(ref: ref, options: [option], cardVersion: cardVersion)
         toasts.post(
