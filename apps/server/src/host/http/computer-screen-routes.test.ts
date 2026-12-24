@@ -134,6 +134,8 @@ function rig(change: Partial<ComputerScreenDeps> = {}) {
   const at = { now: 0 };
   let check = () => undefined as void;
   const recorded: string[] = [];
+  /** Whether the phone reaches the computer with nothing in between, as the link says it now. */
+  const link = { isDirect: false };
   const screen = createComputerScreen({
     command: () => [process.execPath, helper, log],
     every: (_, run) => {
@@ -206,7 +208,7 @@ function rig(change: Partial<ComputerScreenDeps> = {}) {
         },
       },
     };
-    const done = pipe(stream, port);
+    const done = pipe(stream, port, undefined, () => link.isDirect);
     return {
       done,
       ends,
@@ -290,6 +292,7 @@ function rig(change: Partial<ComputerScreenDeps> = {}) {
       check();
     },
     /** Its helper holds its first picture back, until `false`. */
+    link,
     isLate: (is: boolean) =>
       is ? writeFileSync(`${log}.late`, "") : rmSync(`${log}.late`),
     port,
@@ -406,6 +409,24 @@ test("computer-screen-batches: numbered batches act once and in order, for the o
   ]);
   expect(r.recorded).toEqual([
     "saw and controlled the computer from his phone for under a minute (closed)",
+  ]);
+});
+
+test("computer-screen-path: the helper is told when the phone's link turns direct or back to the relay, once each", async () => {
+  const r = rig();
+  const view = await r.view();
+  r.tick();
+  for (const isDirect of [true, true, false]) {
+    r.link.isDirect = isDirect;
+    r.tick();
+  }
+  expect(await r.post({ batch: 1, end: true, view: view.id })).toBe(200);
+  await helperGone(r);
+  expect(r.helper()).toEqual([
+    "start",
+    '{"isDirect":true}',
+    '{"isDirect":false}',
+    "let go",
   ]);
 });
 

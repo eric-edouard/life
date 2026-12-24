@@ -5,7 +5,7 @@ import { bodyLimit } from "hono/body-limit";
 import { HEADERS, liftIdleLimit, text } from "../connector/connector-http";
 import type { Admitted } from "./auth";
 import { createComputerScreen, ScreenBatch } from "./computer-screen";
-import { isOverMacLink } from "./mac-link";
+import { directOverMacLink, isOverMacLink } from "./mac-link";
 import { isHisPhone, signInJsonOf } from "./sign-in-routes";
 
 // His computer on his phone (his "full on, full permission" of 22 Dec 2026): `GET /computer-screen` streams it and
@@ -40,7 +40,11 @@ export const computerScreenRoutes = (
       // A still screen says little: the view has its own end, never the port's idle limit.
       liftIdleLimit(c);
       const { clientId, expiresAt } = c.get("auth");
-      const view = screen.open({ clientId, expiresAt });
+      const view = screen.open({
+        clientId,
+        expiresAt,
+        isDirect: directOverMacLink(c.env, c.req.raw),
+      });
       // The phone gone: Bun says so here even when nothing is being written.
       c.req.raw.signal.addEventListener("abort", () => view.close("closed"), {
         once: true,

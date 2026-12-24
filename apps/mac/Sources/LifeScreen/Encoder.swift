@@ -24,6 +24,8 @@ import VideoToolbox
     /// The newest `fit`: what an older session still hands over is of another size.
     private var turn = 0
     private var bitsPerSecond = 0
+    private var picturesASecond = 0
+    private var size = (width: 0, height: 0)
     /// VideoToolbox answers on its own thread: its outcomes are handled here in the order they came.
     private let (outcomes, ended) = AsyncStream.makeStream(of: (turn: Int, outcome: Outcome).self)
 
@@ -45,7 +47,7 @@ import VideoToolbox
     /// A new session at this size: its next picture is whole.
     func fit(width: Int, height: Int) {
         if let session { VTCompressionSessionInvalidate(session) }
-        (session, bitsPerSecond) = (nil, 0)
+        (session, bitsPerSecond, picturesASecond, size) = (nil, 0, 0, (width, height))
         turn += 1
         let hardware = [kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder: true] as CFDictionary
         VTCompressionSessionCreate(
@@ -56,16 +58,22 @@ import VideoToolbox
             (kVTCompressionPropertyKey_RealTime, kCFBooleanTrue as CFTypeRef),
             (kVTCompressionPropertyKey_AllowFrameReordering, kCFBooleanFalse),
             (kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_HEVC_Main_AutoLevel),
-            (kVTCompressionPropertyKey_ExpectedFrameRate, 30 as CFNumber),
             // No picture is ever lost on the way, so whole ones come only when asked for.
             (kVTCompressionPropertyKey_MaxKeyFrameInterval, Int32.max as CFNumber),
         ] { set(key, value) }
     }
 
-    func encode(_ picture: CVPixelBuffer, isWhole: Bool, bitsPerSecond wanted: Int) {
+    /// A picture of another size than the last starts a session of its own, so it is whole.
+    func encode(_ picture: CVPixelBuffer, isWhole: Bool, bitsPerSecond wanted: Int, picturesASecond pace: Int) {
+        let (width, height) = (CVPixelBufferGetWidth(picture), CVPixelBufferGetHeight(picture))
+        if size != (width, height) { fit(width: width, height: height) }
         guard let session else {
             failed()
             return
+        }
+        if pace != picturesASecond {
+            picturesASecond = pace
+            set(kVTCompressionPropertyKey_ExpectedFrameRate, pace as CFNumber)
         }
         if abs(wanted - bitsPerSecond) * 10 > bitsPerSecond {
             bitsPerSecond = wanted

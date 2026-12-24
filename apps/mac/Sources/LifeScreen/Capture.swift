@@ -16,6 +16,8 @@ import ScreenRules
     private var heard: (Pictures, Stops)?
     /// The newest `show`: an older one still starting gives way to it.
     private var turn = 0
+    private var pace = (longestSide: 1920, picturesASecond: 30)
+    private var content: CGSize = .zero
 
     /// Shows `wanted`, else (nil, or a display now gone) the one with the front window.
     func show(_ wanted: CGDirectDisplayID?) {
@@ -40,13 +42,9 @@ import ScreenRules
         }
         let filter = SCContentFilter(display: shown.display, excludingWindows: [])
         let scale = Double(filter.pointPixelScale)
-        let size = ScreenFrame.fitted(
-            width: Int(filter.contentRect.width * scale), height: Int(filter.contentRect.height * scale))
-        let configuration = SCStreamConfiguration()
-        (configuration.width, configuration.height) = (size.width, size.height)
-        configuration.minimumFrameInterval = CMTime(value: 1, timescale: 30)
-        configuration.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-        configuration.queueDepth = 5
+        content = CGSize(width: filter.contentRect.width * scale, height: filter.contentRect.height * scale)
+        let made = pace
+        let configuration = configuration()
         let pictures = Pictures { [weak self] picture in
             guard let self, mine == self.turn else { return }
             self.pictured(picture)
@@ -62,7 +60,8 @@ import ScreenRules
         display = shown.display.displayID
         shows(
             .init(
-                display: shown.display.displayID, displays: shown.all, width: size.width, height: size.height,
+                display: shown.display.displayID, displays: shown.all, width: configuration.width,
+                height: configuration.height,
                 canControl: CGPreflightPostEventAccess()))
         try await stream.startCapture()
         guard mine == turn else {
@@ -70,6 +69,31 @@ import ScreenRules
             return
         }
         self.stream = stream
+        // The link may have been told apart while this one started.
+        if made != pace { apply() }
+    }
+
+    /// What the link allows from now on. The pictures' shape stays, so the phone only meets a new whole picture.
+    func pace(longestSide: Int, picturesASecond: Int) {
+        guard pace != (longestSide, picturesASecond) else { return }
+        pace = (longestSide, picturesASecond)
+        apply()
+    }
+
+    private func apply() {
+        // Refused, the pictures go on as they were.
+        stream?.updateConfiguration(configuration()) { _ in }
+    }
+
+    private func configuration() -> SCStreamConfiguration {
+        let size = ScreenFrame.fitted(
+            width: Int(content.width), height: Int(content.height), longest: pace.longestSide)
+        let configuration = SCStreamConfiguration()
+        (configuration.width, configuration.height) = (size.width, size.height)
+        configuration.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(pace.picturesASecond))
+        configuration.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        configuration.queueDepth = 5
+        return configuration
     }
 
     /// The display to show, waited for while a sleeping one wakes; nil once none came.

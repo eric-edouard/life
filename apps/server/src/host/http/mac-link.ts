@@ -233,6 +233,7 @@ export interface MacLinkConnection {
   alpn: () => number[];
   close: (errorCode: bigint, reason: number[]) => void;
   closed: () => Promise<string>;
+  paths?: () => { isRelay: boolean; isSelected: boolean }[];
   remoteId: () => { toString: () => string };
 }
 
@@ -282,8 +283,10 @@ export async function handleConnection(
     connection.close(401n, [...Buffer.from("not paired")]);
     return;
   }
+  const isDirect = () =>
+    connection.paths?.().find((path) => path.isSelected)?.isRelay === false;
   while (true) {
-    pipeTo(await connection.acceptBi());
+    pipeTo(await connection.acceptBi(), PUBLIC_PORT, undefined, isDirect);
   }
 }
 
@@ -336,25 +339,44 @@ async function waitForPhoneGone(connection: MacLinkConnection) {
 
 /**
  * The loopback sockets carrying a paired phone's streams now, each as the port it left from and the port it reached, in
- * memory while the socket lives: what tells a request over the Mac link from one through the tunnel.
+ * memory while the socket lives: what tells a request over the Mac link from one through the tunnel. Each says whether
+ * its phone reaches this Mac directly now, or through the relay.
  */
-const phoneSockets = new Set<string>();
+const phoneSockets = new Map<string, () => boolean>();
 const phoneSocketOf = (from: number, to: number) => `${from}>${to}`;
+
+/** The live loopback socket of a paired phone's stream that `request` came on, if it did. */
+function phoneSocketUnder(server: unknown, request: Request) {
+  const port = hasPeers(server) ? server.port : undefined;
+  const peer = hasPeers(server) ? server.requestIP(request) : undefined;
+  return port !== undefined && peer?.address === "127.0.0.1"
+    ? phoneSockets.get(phoneSocketOf(peer.port, port))
+    : undefined;
+}
 
 /**
  * Whether `request`, as `server` took it, came over the Mac link: its peer is a live loopback socket of a paired
  * phone's stream. False for a tunnel, a local caller, a visitor of the web address and an unknown peer.
  */
-export function isOverMacLink(server: unknown, request: Request): boolean {
-  if (!hasPeers(server)) {
-    return false;
-  }
-  const peer = server.requestIP(request);
-  return (
-    server.port !== undefined &&
-    peer?.address === "127.0.0.1" &&
-    phoneSockets.has(phoneSocketOf(peer.port, server.port))
-  );
+export const isOverMacLink = (server: unknown, request: Request): boolean =>
+  phoneSocketUnder(server, request) !== undefined;
+
+/**
+ * Asks, at each call, whether the phone that sent `request` over the Mac link reaches this Mac with nothing in between.
+ * A path that can't be read is taken for the relay's.
+ */
+export function directOverMacLink(
+  server: unknown,
+  request: Request
+): () => boolean {
+  const isDirect = phoneSocketUnder(server, request);
+  return () => {
+    try {
+      return isDirect?.() ?? false;
+    } catch {
+      return false;
+    }
+  };
 }
 
 /** Bun's server, as Hono hands it to a route; none on a request no listener took. */
@@ -378,7 +400,8 @@ export async function pipe(
   { recv, send }: PipeStream,
   port = PUBLIC_PORT,
   connectPort: (target: number) => Duplex = (target: number): Duplex =>
-    connect({ host: "127.0.0.1", port: target })
+    connect({ host: "127.0.0.1", port: target }),
+  isDirect: () => boolean = () => false
 ) {
   const socket = connectPort(port);
   const isWeb = port === WEB_PORT;
@@ -390,7 +413,7 @@ export async function pipe(
     // Before a byte is written, so no request is read before its socket is known.
     if (!isWeb && socket instanceof Socket && socket.localPort !== undefined) {
       carried = phoneSocketOf(socket.localPort, port);
-      phoneSockets.add(carried);
+      phoneSockets.set(carried, isDirect);
     }
     toPort(recv, socket, isWeb)
       .then((isWhole) => {
