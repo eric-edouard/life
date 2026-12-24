@@ -94,7 +94,10 @@ const nonTextWordOf = (
   if (m.kind !== "text") {
     return `[${m.kind}]`;
   }
-  return m.link?.url !== undefined ? clipAfterRedact(m.link.url) : "";
+  const linkUrl = m.link?.url;
+  return linkUrl !== undefined && linkUrl !== null
+    ? clipAfterRedact(linkUrl)
+    : "";
 };
 
 const messageLineOf = (
@@ -197,7 +200,7 @@ export function latestMessagesOf(
       if (!entry) {
         return [];
       }
-      const who = r.partyKind ?? "unknown";
+      const who: LatestChat["who"] = r.partyKind ?? "unknown";
       const reading = fold.filtering.readings[r.ref];
       // Withhold words only for an unscreened unknown chat the filters are still meant to judge.
       const isWithheld =
