@@ -27,7 +27,7 @@ private func request(_ answer: String) throws -> UNNotificationRequest {
     let read = try ThreadRead.parsed(try #require(String(bytes: page, encoding: .utf8)))
     let shown = try #require(ThreadNotification.of(kind: "thread.answered", read: read))
     let content = UNMutableNotificationContent()
-    (content.title, content.body, content.categoryIdentifier) = (shown.title, shown.body, shown.category)
+    (content.title, content.body) = (shown.title, shown.body)
     content.userInfo = [
         "kind": "thread.answered", "pushId": "0123456789abcdef", ThreadNotification.entryIdKey: shown.entryId,
         OwnerRequestNotification.lifeKey: lifeA.absoluteString, OwnerRequestNotification.pairingKey: "one",
@@ -73,7 +73,6 @@ private func cache() -> (ReadCache, URL) {
     for answers in [["Friday", "Saturday"], ["Friday", "Saturday", "Sunday"], ["Mon", "Tue", "Wed", "Thu"]] {
         let note = try request(asking(answers))
         #expect(note.content.body == "Which day?")
-        #expect(note.content.categoryIdentifier == ThreadNotification.askedCategory)
         let buttons = try #require(ThreadNotification.expandedActions(userInfo: note.content.userInfo))
         let reply = answers.count < 4 ? [ThreadNotification.reply] : []
         #expect(buttons.map(\.identifier) == answers.map { ThreadNotification.answerPrefix + $0 } + reply)
@@ -195,7 +194,7 @@ func aLaterAttemptReplacesNotSentYet(answer: String, standing: ThreadNotificatio
     let thread = LifeThread(api: life)
     let said = listening(thread)
     #expect(try await tap("Friday", on: thread))
-    #expect(said.standings == [.notSent])
+    #expect(said.standings == [.failed])
     let row = try #require(thread.entries.last)
     #expect(row.phase == .failed && row.words == "Friday")
     life.asked = { _ in booked }
@@ -253,7 +252,7 @@ func aTapOnAFailedAnswerSendsItAgain(replaysTheFailure: Bool) async throws {
         return replaysTheFailure ? failed : booked
     }
     #expect(try await tap("Friday", on: thread))
-    try await until { said.standings == (replaysTheFailure ? [.received, .notSent] : [.received]) }
+    try await until { said.standings == (replaysTheFailure ? [.received, .failed] : [.received]) }
     #expect(life.askedKeys.withLock { $0 } == [key, key])
 }
 
@@ -269,6 +268,77 @@ func aTapOnAFailedAnswerSendsItAgain(replaysTheFailure: Bool) async throws {
     #expect(try await tap("Friday", on: thread))
     #expect(life.askedKeys.withLock { $0 } == [key])
     #expect(said.standings == [.received])
+}
+
+private let failed = #"{"kind":"error","entry":6,"what":"No AI account."}"#
+
+/// Tapped on another phone after the turn failed, with nothing read here: Life replays the failure.
+@MainActor @Test func aTapOnAnAnswerThatFailedElsewhereSaysSo() async throws {
+    let life = FakeLife()
+    life.asked = { _ in failed }
+    let thread = LifeThread(api: life)
+    let said = listening(thread)
+    #expect(try await tap("Friday", on: thread))
+    #expect(said.standings == [.failed])
+    let tapped = try #require(
+        ThreadNotification.TappedAnswer(ThreadNotification.answerPrefix + "Friday", on: try request(both)))
+    #expect(tapped.said(.failed)?.title == "Life couldn’t do what you asked")
+}
+
+/// Asked in the chat, then out of reach with an entry already, while the turn failed on the computer: the old row proves
+/// nothing, so the tap asks.
+@MainActor @Test func aTapOverARowLeftSendingAsksAndSaysItFailed() async throws {
+    let life = FakeLife()
+    life.asked = { progress in
+        progress(Data(#"{"kind":"status","state":"thinking","entry":6}"#.utf8))
+        throw MCPError.unreachable
+    }
+    let thread = LifeThread(api: life)
+    thread.ask("Friday", screen: MainSessionScreen(), key: key)
+    try await until { thread.entries.last?.phase == .sending && thread.entries.last?.entry == 6 }
+    try await until { life.askedRequests.withLock { $0.count } == 1 }
+    life.asked = { _ in failed }
+    let said = listening(thread)
+    #expect(try await tap("Friday", on: thread))
+    #expect(said.standings == [.failed])
+    #expect(life.askedKeys.withLock { $0.filter { $0 == key }.count } == 2)
+}
+
+/// Stopped while its send is on the way: the notification goes, never "Open Life to send it".
+@MainActor @Test func aTappedAnswerStoppedDuringItsSendIsRemoved() async throws {
+    let life = FakeLife()
+    let (ends, end) = AsyncStream.makeStream(of: Void.self)
+    life.asked = { _ in
+        for await _ in ends { break }
+        throw MCPError.cancelled
+    }
+    let thread = LifeThread(api: life)
+    let said = listening(thread)
+    let tapping = Task { _ = try await tap("Friday", on: thread) }
+    try await until { life.askedRequests.withLock { $0.count } == 1 }
+    life.asked = { _ in "{}" }
+    await thread.stop()
+    end.finish()
+    try await tapping.value
+    try await until { said.standings == [.stopped] }
+}
+
+private final class Shelf: DeliveredNotifications, @unchecked Sendable {
+    var added: [UNNotificationRequest] = []
+    var removed: [String] = []
+    func add(_ request: UNNotificationRequest) { added.append(request) }
+    func removeDeliveredNotifications(withIdentifiers identifiers: [String]) { removed += identifiers }
+}
+
+@Test func aStoppedTapsNotificationIsRemovedAndAnotherStandingReplacesIt() async throws {
+    let tapped = try #require(
+        ThreadNotification.TappedAnswer(ThreadNotification.answerPrefix + "Friday", on: try request(both)))
+    let shelf = Shelf()
+    await tapped.replace(on: shelf, as: .stopped, marking: [:])
+    #expect(shelf.removed == ["note-1"] && shelf.added.isEmpty)
+    await tapped.replace(on: shelf, as: .failed, marking: [:])
+    #expect(shelf.added.map(\.identifier) == ["note-1"])
+    #expect(shelf.added.first?.content.body == "Open Life to see it.")
 }
 
 @MainActor @Test func aTapAfterHeChangedHisAnswerSaysSo() async throws {

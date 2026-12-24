@@ -378,6 +378,9 @@ public final class LifeThread {
     /// Who waits, on a tapped answer, for Life to have it or for the attempt to end.
     @ObservationIgnored private var tappedWaits: [UUID: [CheckedContinuation<Void, Never>]] = [:]
     /// The longest a tap waits: inside the background time iOS gives it.
+    /// The tap each ask carries for as long as this launch runs: an attempt already on its way took its row before the
+    /// tap, and one Life confirmed no longer keeps it.
+    @ObservationIgnored private var tapsAsked: [UUID: ThreadNotification.TappedAnswer] = [:]
     @ObservationIgnored var tappedLimit: Duration = .seconds(20)
     /// His answers not sent yet, by entry then question: they go as one reply (`sendQuestionPicks`).
     private var questionPicks: [Int: [Int: String]] = [:]
@@ -1630,7 +1633,6 @@ public final class LifeThread {
         let screen = MainSessionScreen(tab: "thread", title: tap.title)
         // One he stopped, or that failed before Life had it, never stands in this tap's way (`questionReplies`).
         pending.removeAll { $0.key == key && $0.entry == nil && ($0.phase == .stopped || $0.phase == .failed) }
-        var tap = tap
         let id: UUID
         if let at = pending.firstIndex(where: { $0.key == key }) {
             let row = pending[at]
@@ -1638,14 +1640,13 @@ public final class LifeThread {
                 await sayOfTappedAnswer?(tap, .alreadyAnswered)
                 return
             }
-            let isOver = row.phase == .failed || row.phase == .stopped
-            // An entry, or a line heard while it waits behind a turn: Life has it.
-            guard isOver || (row.entry == nil && (live[row.id]?.lineCount ?? 0) == 0) else {
+            // Only an answer, or a call now hearing from Life, says it has the words: a row this phone left may have
+            // failed there since. Anything else asks again under the same key.
+            guard row.phase != .answered, !(flying.contains(row.id) && (live[row.id]?.lineCount ?? 0) > 0) else {
                 await sayOfTappedAnswer?(tap, .received)
                 return
             }
-            if isOver {
-                tap.isAgain = true
+            if row.phase == .failed || row.phase == .stopped {
                 (pending[at].entry, pending[at].replyEntry, pending[at].memoryReceipt) = (nil, nil, nil)
                 (pending[at].why, pending[at].code) = (nil, nil)
             }
@@ -1655,15 +1656,19 @@ public final class LifeThread {
             save()
         } else {
             let record = wire.first { $0.askKey == key }
-            // A record that only failed is not an answer Life gave: the same words go again.
-            if let record, record.words != tap.words || record.error == nil {
-                await sayOfTappedAnswer?(tap, record.words == tap.words ? .received : .alreadyAnswered)
+            if let record, record.words != tap.words {
+                await sayOfTappedAnswer?(tap, .alreadyAnswered)
                 return
             }
-            tap.isAgain = record == nil ? nil : true
+            // A record that failed, or is not answered yet, is asked again: Life says how it went.
+            if let record, record.answer != nil, record.error == nil {
+                await sayOfTappedAnswer?(tap, .received)
+                return
+            }
             guard let asked = ask(tap.words, screen: screen, key: key, tapped: tap) else { return }
             id = asked
         }
+        tapsAsked[id] = tap
         let limit = Task { [weak self, tappedLimit] in
             try? await Task.sleep(for: tappedLimit)
             if !Task.isCancelled { self?.endTappedWaits(id) }
@@ -1693,12 +1698,11 @@ public final class LifeThread {
     }
 
     /// Whether this end of a call proves Life holds the words: an ask joined after it ended has no `received` line, only
-    /// its stored answer.
+    /// its stored answer. An error reply ends the tap as failed instead.
     private static func isHeld(_ result: Result<MainSessionResult, MCPError>) -> Bool {
         switch result {
         case .success(.reply), .success(.working): true
-        case .success(.error(_, let entry, let code, _)): entry != nil && code != .agentServiceUnreachable
-        case .failure: false
+        case .success(.error), .failure: false
         }
     }
 
@@ -2010,12 +2014,13 @@ public final class LifeThread {
         save()
         if let closedTap {
             await sayOfTappedAnswer?(closedTap, .closed)
-        } else if !wasStopped, let tap = e.tapped, tap.isAgain == true,
+        } else if !wasStopped, let tap = tapsAsked[id] ?? e.tapped,
             case .success(.error(_, _, let code, _)) = outcome, code != .agentServiceUnreachable
         {
+            tapsAsked[id] = nil
             update(id) { $0.tapped = nil }
             save()
-            await sayOfTappedAnswer?(tap, .notSent)
+            await sayOfTappedAnswer?(tap, .failed)
         } else if Self.isHeld(outcome) {
             await confirmTapped(id)
         }

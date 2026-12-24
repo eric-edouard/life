@@ -95,6 +95,9 @@ final class IncidentNotifier: NSObject {
     var actOnThread: ((ThreadNotification.Action, NotificationRoute) async -> Bool)?
 
     private static let threadReply = ThreadNotification.replyAction(titled: "Reply")
+    private static let endedReply = ThreadNotification.replyAction(titled: "Reply…")
+    private static let openLife = UNNotificationAction(
+        identifier: ThreadNotification.open, title: GlanceCopy.openLife, options: [.foreground])
     private static let threadStop = UNNotificationAction(
         identifier: ThreadNotification.stop, title: "Stop", options: [.authenticationRequired])
     /// A reminder's Done and Later answer in the background, on the Watch too.
@@ -108,10 +111,7 @@ final class IncidentNotifier: NSObject {
             threadReply,
         ], intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
     private static let endedThreadCategory = UNNotificationCategory(
-        identifier: ThreadNotification.endedCategory, actions: [threadReply], intentIdentifiers: [],
-        options: [.hiddenPreviewsShowTitle])
-    private static let askedThreadCategory = UNNotificationCategory(
-        identifier: ThreadNotification.askedCategory, actions: [], intentIdentifiers: [],
+        identifier: ThreadNotification.endedCategory, actions: [endedReply, openLife], intentIdentifiers: [],
         options: [.hiddenPreviewsShowTitle])
     private static let threadCategory = UNNotificationCategory(
         identifier: ThreadNotification.category, actions: [threadReply, threadStop], intentIdentifiers: [],
@@ -136,7 +136,7 @@ final class IncidentNotifier: NSObject {
         center.delegate = self
         center.setNotificationCategories([
             Self.cardCategory, Self.sendCategory, Self.whoCategory, Self.signInCategory, Self.fixCategory,
-            Self.calendarCategory, Self.threadCategory, Self.endedThreadCategory, Self.askedThreadCategory,
+            Self.calendarCategory, Self.threadCategory, Self.endedThreadCategory,
             Self.reminderCategory,
         ])
     }
@@ -340,7 +340,8 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         let request = response.notification.request
         let userInfo = request.content.userInfo
         switch response.actionIdentifier {
-        case UNNotificationDefaultActionIdentifier, DraftReadyNotification.edit, OwnerRequestNotification.fix:
+        case UNNotificationDefaultActionIdentifier, DraftReadyNotification.edit, OwnerRequestNotification.fix,
+            ThreadNotification.open:
             NotificationRoute(userInfo: userInfo, title: request.content.title).map { open?($0) }
         case UNNotificationDismissActionIdentifier: break
         case CalendarNotification.remove, CalendarNotification.openInCalendar:
@@ -374,18 +375,9 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
             .contains(action) || action.hasPrefix(ThreadNotification.answerPrefix)
     }
 
-    /// Puts where his tapped answer stands in its notification's place: silent, without buttons. One he stopped goes.
+    /// Puts where his tapped answer stands in its notification's place.
     func say(_ standing: ThreadNotification.Standing, of tap: ThreadNotification.TappedAnswer) async {
-        guard let said = tap.said(standing) else {
-            center.removeDeliveredNotifications(withIdentifiers: [tap.notification])
-            return
-        }
-        let content = UNMutableNotificationContent()
-        (content.title, content.body) = said
-        content.userInfo = tap.userInfo.merging([Self.resultKey: true]) { $1 }
-        content.threadIdentifier = tap.thread
-        content.interruptionLevel = .passive
-        await add(UNNotificationRequest(identifier: tap.notification, content: content, trigger: nil))
+        await tap.replace(on: center, as: standing, marking: [Self.resultKey: true])
     }
 
     /// What his tap on a thread notification asks; nil when a reminder's ring was not kept on it.

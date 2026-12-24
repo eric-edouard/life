@@ -8,11 +8,10 @@ public struct ThreadNotification: Sendable, Equatable {
     /// The APNs category every thread push carries (`ALERTS`, `apps/push-relay/apns-request.ts`).
     public static let category = "life.thread"
     public static let endedCategory = "life.thread.ended"
-    /// An answer whose question buttons can answer. Registered with no action: a lone text Reply opens the keyboard over
-    /// the buttons the expanded view sets.
-    public static let askedCategory = "life.thread.asked"
     public static let reply = "life.thread.reply"
     public static let stop = "life.thread.stop"
+    /// Open Life, beside an ended answer's Reply: a lone text Reply opens the keyboard over the expanded answer.
+    public static let open = "life.thread.open"
     /// A reminder's ring: Done, Later and Reply.
     public static let reminderCategory = "life.reminder"
     public static let done = "life.reminder.done"
@@ -87,8 +86,7 @@ public struct ThreadNotification: Sendable, Equatable {
     /// Set when the answer asks one question its buttons can answer (`askTitleKey`).
     public var askTitle: String?
 
-    /// The category this preview shows under once it has ended.
-    public var category: String { askTitle == nil ? Self.endedCategory : Self.askedCategory }
+    static let failedTitle = "Life couldn’t do what you asked"
 
     /// The category an answered or failed push shows under, whatever becomes of its read: the receipt it takes the place
     /// of offers Stop, and nothing runs any more. Nil keeps the push's own.
@@ -112,7 +110,6 @@ public struct ThreadNotification: Sendable, Equatable {
             }
         guard let entry = matched else { return nil }
         let sharedReply: ThreadWireEntry? = entry.replyEntry.flatMap { id in read.entries.first { $0.id == id } }
-        let failedTitle: String = "Life couldn’t do what you asked"
 
         if let reminder = entry.reminder {
             let said = entry.answer ?? ""
@@ -138,7 +135,8 @@ public struct ThreadNotification: Sendable, Equatable {
         }
         if let error = entry.error?.wordsOrNil {
             return Self(
-                kind: "thread.failed", entryId: entry.id, title: failedTitle, body: clipped(error, to: previewLimit))
+                kind: "thread.failed", entryId: entry.id, title: Self.failedTitle,
+                body: clipped(error, to: previewLimit))
         }
         if let shared = sharedReply, let answer = shared.answer?.wordsOrNil {
             let clean: String = plainPreview(of: answer)
@@ -150,7 +148,7 @@ public struct ThreadNotification: Sendable, Equatable {
             return notification
         }
         if kind == "thread.failed" {
-            return Self(kind: "thread.failed", entryId: entry.id, title: failedTitle, body: "Tap to see why.")
+            return Self(kind: "thread.failed", entryId: entry.id, title: Self.failedTitle, body: "Tap to see why.")
         }
         if let progress = entry.progress {
             return Self(
@@ -231,8 +229,6 @@ public struct ThreadNotification: Sendable, Equatable {
         public let title: String
         public let pushId: String
         public let life, client: String?
-        /// Sent again over an ask that failed: its error, replayed or new, overrules "Life has your answer".
-        public var isAgain: Bool?
 
         /// Nil unless `action` is one of the answers to the question `request` kept.
         public init?(_ action: String, on request: UNNotificationRequest) {
@@ -264,14 +260,30 @@ public struct ThreadNotification: Sendable, Equatable {
             case .received: ("Life has your answer", words)
             case .notSent: ("Not sent yet", "Open Life to send it.")
             case .closed: ("That question is closed", "Open Life to see it.")
+            case .failed: (ThreadNotification.failedTitle, "Open Life to see it.")
             case .alreadyAnswered: ("You already answered in Life", "Open Life to see it.")
             case .stopped: nil
             }
         }
+
+        /// Puts where his answer stands in its notification's place: silent, without buttons. One he stopped goes.
+        public func replace(on center: some DeliveredNotifications, as standing: Standing, marking: [String: Any]) async
+        {
+            guard let said = said(standing) else {
+                center.removeDeliveredNotifications(withIdentifiers: [notification])
+                return
+            }
+            let content = UNMutableNotificationContent()
+            (content.title, content.body) = said
+            content.userInfo = userInfo.merging(marking) { $1 }
+            content.threadIdentifier = thread
+            content.interruptionLevel = .passive
+            try? await center.add(UNNotificationRequest(identifier: notification, content: content, trigger: nil))
+        }
     }
 
     /// Where a tapped answer stands.
-    public enum Standing: Sendable, Equatable { case received, notSent, closed, alreadyAnswered, stopped }
+    public enum Standing: Sendable, Equatable { case received, notSent, closed, alreadyAnswered, stopped, failed }
 
     /// Strips fenced blocks and lightweight Markdown markers for crisp lock-screen display.
     internal static func plainPreview(of markdown: String) -> String {
@@ -320,3 +332,11 @@ public struct ThreadNotification: Sendable, Equatable {
         return String(trimmed.prefix(max(1, limit - 1))).trimmingCharacters(in: .whitespacesAndNewlines) + "…"
     }
 }
+
+/// iOS's notification center, as far as replacing a tapped answer's notification needs it.
+public protocol DeliveredNotifications {
+    func add(_ request: UNNotificationRequest) async throws
+    func removeDeliveredNotifications(withIdentifiers identifiers: [String])
+}
+
+extension UNUserNotificationCenter: DeliveredNotifications {}

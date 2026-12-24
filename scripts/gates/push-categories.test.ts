@@ -86,6 +86,11 @@ test("every push notification category is registered in IncidentNotifier and ric
     (id) => id.startsWith("life.requestForOwner") || id === "life.thread.ended"
   );
   expect(projectCats).toEqual(expectedRich);
+
+  // A lone text Reply opens the keyboard over the held-open answer (23 Dec 2026 picture: the answer, buttons under it).
+  expect(notifier).toContain(
+    "identifier: ThreadNotification.endedCategory, actions: [endedReply, openLife]"
+  );
 });
 
 const PRESS_RECEIPT =

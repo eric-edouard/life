@@ -252,7 +252,7 @@ extension UNNotificationContent {
         else { return stamped(life: life, client: client) }
         content.title = preview.title
         content.body = preview.body
-        if preview.kind != "thread.heard" { content.categoryIdentifier = preview.category }
+        if preview.kind != "thread.heard" { content.categoryIdentifier = ThreadNotification.endedCategory }
         content.userInfo[ThreadNotification.entryIdKey] = preview.entryId
         content.userInfo[ThreadNotification.holderKey] = preview.holderId
         content.userInfo[ThreadNotification.answerKey] = preview.answer
