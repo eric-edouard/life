@@ -675,7 +675,10 @@ describe("composer", () => {
   });
   test("a dictation is sent only as it landed", () => {
     expect(app("Dictation/DictationField")).toContain(
-      "if landed.shouldSend(to: target) { send?(completed) }"
+      "if dictation.shouldSend(landed, to: target) { send?(completed) }"
+    );
+    expect(phone("Kit/Sources/FieldDictation/Dictation.swift")).toContain(
+      "return landed.shouldSend(to: target, currentDestination: liveDestination?())"
     );
     expect(app("Root/RootView")).toContain("thread.ask(words, files: files");
   });
