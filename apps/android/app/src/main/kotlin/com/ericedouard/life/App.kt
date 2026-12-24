@@ -239,7 +239,12 @@ class App(application: Application) : AndroidViewModel(application) {
     val evidence = EvidenceReads(store::api)
     val people = People(store::api)
     val matters = Matters(store::api, viewModelScope)
-    val chats = Chats(store::api, isOutOfReach = { thread.outOfReachSince != null }, chatFilesDir = File(application.cacheDir, CHAT_FILES_DIR)) {
+    val chats = Chats(
+        store::api,
+        isOutOfReach = { thread.outOfReachSince != null },
+        chatFilesDir = File(application.cacheDir, CHAT_FILES_DIR),
+        cache = store.reads,
+    ) {
         store.settings.phone.value.messagingRows == PhoneSettings.MessagingRows.Person
     }
     val laterVersion = LaterVersion(installedVersion(application), store::api)

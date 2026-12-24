@@ -5,6 +5,8 @@ import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.wireInstant
 import com.ericedouard.life.connector.ChatRow
 import com.ericedouard.life.connector.ListedNetwork
+import com.ericedouard.life.connector.PageChat
+import com.ericedouard.life.settings.Integration
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -70,6 +72,72 @@ val ListedNetwork.notice: Pair<String, String>?
         val said = why.takeIf { source == "whatsapp" && state == "down" }
         return title to (said ?: if (reads) "You can still read your chats" else "New messages may be missing here")
     }
+
+/** What action a network notice offers beside its title/detail (A205, `MessagingStore.swift` `reconnectPage`). */
+sealed interface NetworkAction {
+    data class Reconnect(val source: String, val label: String) : NetworkAction
+    data class ShowPin(val ref: String, val label: String) : NetworkAction
+    data class NeedsAccess(val label: String) : NetworkAction
+}
+
+/**
+ * Decides whether a signed-out network offers Reconnect, Show sign-in PIN, or `<Network> needs access`.
+ * Returns null unless the network is `signed_out` and eligible.
+ */
+fun ListedNetwork.reconnectAction(integrations: List<Integration>?, pinCardRef: String?): NetworkAction? {
+    if (state != "signed_out") return null
+    val integration = integrations?.firstOrNull { it.id == "network:$source" }
+    return when {
+        integration?.needsFullDiskAccess == true -> NetworkAction.NeedsAccess(label)
+        pinCardRef != null -> NetworkAction.ShowPin(pinCardRef, label)
+        integration?.canReconnectFromPhone == true -> NetworkAction.Reconnect(source, label)
+        else -> null
+    }
+}
+
+/**
+ * Networks shown in `ChatInfo`, preferring the page's own `chat.networkReach` for its head network when the list is
+ * absent or older than the page read (matches Swift's `ChatPageStore.networkReach` / `networkNotices`).
+ */
+fun chatInfoNetworks(
+    chat: PageChat,
+    pageLoadedAt: Instant?,
+    listNetworks: List<ListedNetwork>,
+    listLoadedAt: Instant?,
+): List<ListedNetwork> {
+    val bySource = listNetworks.associateBy { it.source }
+    val head = chat.headNetwork
+    val pageReach = chat.networkReach
+    val listIsNewer = listLoadedAt != null && (pageLoadedAt == null || !pageLoadedAt.isAfter(listLoadedAt))
+    return chat.networks.mapNotNull { source ->
+        val listed = bySource[source]
+        if (source == head && pageReach != null && (!listIsNewer || listed == null)) {
+            ListedNetwork(
+                source = source,
+                label = listed?.label ?: networkName(source),
+                state = pageReach.state,
+                why = pageReach.why,
+                reads = pageReach.reads,
+                unread = listed?.unread ?: 0,
+                notify = listed?.notify,
+            )
+        } else {
+            listed
+        }
+    }
+}
+
+/** Notice title/detail adjusted when the matching integration is missing macOS Full Disk Access. */
+fun ListedNetwork.noticeFor(integrations: List<Integration>?): Pair<String, String>? {
+    val integration = integrations?.firstOrNull { it.id == "network:$source" }
+    if (state == "signed_out" && integration?.needsFullDiskAccess == true) {
+        return "$label needs access" to (why?.takeIf { it.isNotBlank() } ?: "Grant access in System Settings on your computer.")
+    }
+    return notice
+}
+
+/** Section heading in `ChatInfo`: `"Chat settings"` when read-receipts note is shown, else `"Only in Life"`. */
+fun chatInfoHeading(receiptNote: String?): String = if (receiptNote != null) "Chat settings" else "Only in Life"
 
 fun networkName(source: String): String = NETWORK_NAMES[source] ?: source.replaceFirstChar(Char::uppercase)
 

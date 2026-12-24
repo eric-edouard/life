@@ -6,7 +6,10 @@ import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.ListedNetwork
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.connector.NetworkReach
+import com.ericedouard.life.connector.PageChat
 import com.ericedouard.life.connector.readChatList
+import com.ericedouard.life.settings.Integration
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -96,5 +99,56 @@ class ChatRowLinesTest {
         assertEquals("Telegram isn’t connected" to "New messages may be missing here", notice("down"))
         assertEquals("Telegram is read only" to "You can still read your chats", notice("down", reads = true))
         assertEquals("The WhatsApp bridge stopped.", notice("down", source = "whatsapp", why = "The WhatsApp bridge stopped.")?.second)
+    }
+
+    @Test fun chatRowDecodesOpenInItsAppLink() {
+        val row = read("read_chat_list").chats.single()
+        assertEquals("Open in WhatsApp", row.open?.label)
+        assertEquals("whatsapp", row.open?.url?.substringBefore(":"))
+    }
+
+    @Test fun reconnectActionChecksSignedOutCapabilityAccessAndPinCard() {
+        val signedOut = ListedNetwork("whatsapp", "WhatsApp", state = "signed_out")
+        val down = ListedNetwork("whatsapp", "WhatsApp", state = "down")
+        val reconnectable = Integration(
+            id = "network:whatsapp", name = "WhatsApp", group = "messaging",
+            canReconnectFromPhone = true, state = Integration.State.Broken,
+        )
+        val notFromPhone = reconnectable.copy(canReconnectFromPhone = false)
+        val needsFda = reconnectable.copy(
+            requirements = listOf(Integration.Requirement(kind = "permission", check = "full_disk_access", done = false)),
+        )
+
+        assertEquals(NetworkAction.Reconnect("whatsapp", "WhatsApp"), signedOut.reconnectAction(listOf(reconnectable), pinCardRef = null))
+        assertEquals(NetworkAction.ShowPin("fix:signed-out/whatsapp", "WhatsApp"), signedOut.reconnectAction(listOf(reconnectable), pinCardRef = "fix:signed-out/whatsapp"))
+        assertEquals(NetworkAction.NeedsAccess("WhatsApp"), signedOut.reconnectAction(listOf(needsFda), pinCardRef = "fix:signed-out/whatsapp"))
+        assertEquals("WhatsApp needs access", signedOut.noticeFor(listOf(needsFda))?.first)
+        assertNull(signedOut.reconnectAction(listOf(notFromPhone), pinCardRef = null))
+        assertNull(signedOut.reconnectAction(integrations = null, pinCardRef = null))
+        // Existing PIN card still shows even before integrations have loaded.
+        assertEquals(NetworkAction.ShowPin("fix:signed-out/whatsapp", "WhatsApp"), signedOut.reconnectAction(integrations = null, pinCardRef = "fix:signed-out/whatsapp"))
+        assertNull(down.reconnectAction(listOf(reconnectable), pinCardRef = null))
+    }
+
+    @Test fun chatInfoNetworksUsesFresherPageReachOverStaleHealthyList() {
+        val t1 = Instant.parse("2026-12-09T15:00:00Z")
+        val t2 = Instant.parse("2026-12-09T15:01:00Z")
+        val healthyList = listOf(ListedNetwork("whatsapp", "WhatsApp", state = "ready"))
+        val signedOutPage = PageChat(
+            ref = "chat:whatsapp|ben",
+            name = "Ben",
+            networkReach = NetworkReach(state = "signed_out", why = "Bridge signed out"),
+        )
+        val fromFreshPage = chatInfoNetworks(signedOutPage, pageLoadedAt = t2, listNetworks = healthyList, listLoadedAt = t1)
+        assertEquals("signed_out", fromFreshPage.single().state)
+        assertEquals("Bridge signed out", fromFreshPage.single().why)
+
+        // When the list is absent (opened directly), page reach still drives the notice.
+        val withoutList = chatInfoNetworks(signedOutPage, pageLoadedAt = t2, listNetworks = emptyList(), listLoadedAt = null)
+        assertEquals("signed_out", withoutList.single().state)
+
+        // When the list is newer than the page, the newer list status wins.
+        val fromNewerList = chatInfoNetworks(signedOutPage, pageLoadedAt = t1, listNetworks = healthyList, listLoadedAt = t2)
+        assertEquals("ready", fromNewerList.single().state)
     }
 }

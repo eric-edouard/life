@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
+import com.ericedouard.life.ReadCache
 import com.ericedouard.life.connector.ChatList
 import com.ericedouard.life.connector.ChatMessage
 import com.ericedouard.life.connector.ChatRow
@@ -32,14 +33,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 
-/** His chats, in memory only: closing the app forgets them (`SECURITY.md` lists no chat among what this phone keeps). */
+/**
+ * His chats, in memory only except the first page of the default unarchived list (`ReadCache`, metadata only:
+ * `last.preview` and `draft` stripped before writing, excluded from backups, dropped on pairing change).
+ */
 class Chats(
     private val api: () -> LifeAPI?, private val pause: suspend (Long) -> Unit = { delay(it) }, private val isOutOfReach: () -> Boolean = { false },
     chatFilesDir: File? = null,
+    cache: ReadCache? = null,
     private val keptByPerson: () -> Boolean,
 ) {
     /** Only these networks; null: all. Kept until he changes it, or the app closes. */
@@ -50,7 +56,7 @@ class Chats(
     val isByPerson: Boolean get() = pickedByPerson ?: keptByPerson()
     private val shape get() = ChatListShape(isByPerson, sources)
 
-    val list = ChatListModel(api, isArchived = false) { shape }
+    val list = ChatListModel(api, isArchived = false, cache = cache) { shape }
     val archived = ChatListModel(api, isArchived = true) { shape }
     val pictures = ChatPictures(api)
     val media = ChatMedia(api, chatFilesDir)
@@ -318,15 +324,39 @@ data class ChatListShape(val isByPerson: Boolean = false, val sources: List<Stri
  * is ever twice on it, nor between two pages. A read that fails leaves the list as it was. Another `shape` shows what is
  * held of it until its own read. Used from the main thread.
  */
-class ChatListModel(private val api: () -> LifeAPI?, val isArchived: Boolean, private val shape: () -> ChatListShape) {
+class ChatListModel(
+    private val api: () -> LifeAPI?,
+    val isArchived: Boolean,
+    private val cache: ReadCache? = null,
+    private val shape: () -> ChatListShape,
+) {
     private var pages by mutableStateOf<List<ChatList>>(emptyList())
     /** The shape `pages` were read in. */
     private var shapeRead by mutableStateOf(ChatListShape())
     /** The last pages read of every network. */
     private var every by mutableStateOf<List<ChatList>>(emptyList())
+    /** True when what is shown came from last launch's offline metadata cache and no live read has landed yet. */
+    var isStaleFromCache by mutableStateOf(false)
+        private set
     private val reading = Mutex()
     /** His taps on its rows. */
     val taps = Taps()
+
+    init {
+        hydrateFromCache()
+    }
+
+    /** Restores the last launch's metadata-only first page as stale until a live read arrives. */
+    fun hydrateFromCache() {
+        if (isArchived || pages.isNotEmpty() || cache == null) return
+        val pairingId = api()?.pairingId ?: return
+        val text = cache.read(pairingId, CACHE_NAME) ?: return
+        val cached = runCatching { LifeAPI.json.decodeFromString<ChatList>(text).withoutMessageWords() }.getOrNull() ?: return
+        pages = listOf(cached)
+        every = listOf(cached)
+        shapeRead = ChatListShape()
+        isStaleFromCache = true
+    }
 
     /** Whether Life has answered for the shape asked: only then is an empty list a fact. */
     val isShapeRead: Boolean get() = pages.isNotEmpty() && shapeRead == shape()
@@ -341,6 +371,9 @@ class ChatListModel(private val api: () -> LifeAPI?, val isArchived: Boolean, pr
     }
     /** The newest page, for the counts and the networks; null until one was read. */
     val newest: ChatList? get() = pages.firstOrNull()
+    /** When the chat list was last read live from Life (null when only hydrated from offline cache). */
+    var loadedAt by mutableStateOf<Instant?>(null)
+        private set
     /** The tab's count: Life's own. None without a network, whatever it says. */
     val unreadChats: Int get() = newest?.takeIf { it.networks.isNotEmpty() }?.unreadChats ?: 0
     var isReadingEarlier by mutableStateOf(false)
@@ -352,14 +385,19 @@ class ChatListModel(private val api: () -> LifeAPI?, val isArchived: Boolean, pr
     var problem by mutableStateOf<String?>(null)
         private set
     private var failuresInARow by mutableIntStateOf(0)
-    /** Why the rows shown may be old: one miss says nothing. */
-    val staleBecause: String? get() = problem.takeIf { pages.isNotEmpty() && (failuresInARow > 1 || !isShapeRead) }
+    /** Why the rows shown may be old: cached from last launch, or repeated failures. */
+    val staleBecause: String?
+        get() = when {
+            problem != null && pages.isNotEmpty() && (failuresInARow > 1 || !isShapeRead || isStaleFromCache) -> problem
+            isStaleFromCache && pages.isNotEmpty() -> "Waiting for your computer to answer."
+            else -> null
+        }
 
     /** Reads what is shown again; whether it could. */
     suspend fun refresh(): Boolean = reading.withLock {
         val api = api() ?: return@withLock false
         val asked = shape()
-        val held = pages.takeIf { asked == shapeRead }.orEmpty()
+        val held = pages.takeIf { asked == shapeRead && !isStaleFromCache }.orEmpty()
         val saved = taps.saved()
         val read = attempt(api) {
             val newest = api.readChatList(isArchived, asked.isByPerson, asked.sources, held = held.firstOrNull())
@@ -370,10 +408,17 @@ class ChatListModel(private val api: () -> LifeAPI?, val isArchived: Boolean, pr
             }
         } ?: return@withLock false
         // He left the tab meanwhile (`keepNewest`).
-        pages = if (pages.size < held.size) read.take(1) else read
+        pages = if (held.isNotEmpty() && pages.size < held.size) read.take(1) else read
         shapeRead = asked
+        isStaleFromCache = false
+        loadedAt = Instant.now()
         taps.settle(saved)
         if (asked.sources == null) every = pages
+        // Offline launch cache: first page of the default unarchived list only, stripped of message words.
+        if (!isArchived && asked == ChatListShape() && cache != null) {
+            runCatching { LifeAPI.json.encodeToString(read.first().withoutMessageWords()) }
+                .getOrNull()?.let { cache.write(api.pairingId, CACHE_NAME, it) }
+        }
         isEarlierMissing = false
         true
     }
@@ -418,11 +463,14 @@ class ChatListModel(private val api: () -> LifeAPI?, val isArchived: Boolean, pr
 
     fun forget() {
         pages = emptyList()
+        loadedAt = null
         isEarlierMissing = false
+        isStaleFromCache = false
         every = emptyList()
         taps.forget()
         problem = null
         failuresInARow = 0
+        cache?.dropOthers()
     }
 
     /** What `read` answered; null when it failed, or when another Life was paired meanwhile. */
@@ -438,8 +486,9 @@ class ChatListModel(private val api: () -> LifeAPI?, val isArchived: Boolean, pr
         return answer
     }
 
-    private companion object {
-        const val FROM_END = 15
+    companion object {
+        const val CACHE_NAME = "chat_list.json"
+        private const val FROM_END = 15
     }
 }
 

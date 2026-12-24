@@ -80,7 +80,11 @@ private enum class Submenu { Mute, Notify }
 
 /** The long press: what he can do to this chat. `receipts`: what Read would send. */
 @Composable
-internal fun ChatMarksMenu(row: ChatRow, isMuted: Boolean, isOn: Boolean, receipts: String?, isOpen: Boolean, close: () -> Unit, mark: (ChatMark) -> Unit) {
+internal fun ChatMarksMenu(
+    row: ChatRow, isMuted: Boolean, isOn: Boolean, receipts: String?, isOpen: Boolean, close: () -> Unit,
+    openLink: ((String) -> Unit)? = null,
+    mark: (ChatMark) -> Unit,
+) {
     var submenu by remember(isOpen) { mutableStateOf<Submenu?>(null) }
     fun tap(what: ChatMark) {
         close()
@@ -98,6 +102,13 @@ internal fun ChatMarksMenu(row: ChatRow, isMuted: Boolean, isOn: Boolean, receip
                 if (isMuted) Choice("Unmute", isOn) { tap(ChatMark.Mute(null)) } else Choice("Mute…", isOn) { submenu = Submenu.Mute }
                 Choice(if (row.marks.archived) "Unarchive" else "Archive", isOn) { tap(row.archiveOrBack) }
                 Choice("Notifications…", isOn) { submenu = Submenu.Notify }
+                val open = row.open
+                if (open != null && openLink != null) {
+                    Choice(open.label) {
+                        close()
+                        openLink(open.url)
+                    }
+                }
             }
         }
     }

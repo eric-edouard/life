@@ -140,12 +140,15 @@ data class ChatPageDraft(
 /** A link opening a chat in its own app (`PageChat.open` / `Member.open`). */
 @Serializable data class ChatOpen(val label: String, val url: String)
 
+/** A chat page's own reach status for its head network (`chat.networkReach`). */
+@Serializable data class NetworkReach(val state: String = "unknown", val why: String? = null, val reads: Boolean = false)
+
 /** The chat of a page: who it is with, and its chats when it is several (`merged`). */
 @Serializable data class PageChat(
     val ref: String? = null, val person: String? = null, val name: String, val isGroup: Boolean = false, val members: Int = 0,
     val merged: List<Member>? = null, val partyKind: String? = null, val picture: ChatPicture? = null, val marks: ChatRow.Marks = ChatRow.Marks(),
     val signals: Receipts? = null, val takes: Receipts? = null, val personNotify: PersonNotify? = null, val open: ChatOpen? = null,
-    val sendVia: List<String>? = null,
+    val sendVia: List<String>? = null, val networkReach: NetworkReach? = null,
 ) {
     @Serializable data class Member(
         val ref: String, val last: ChatRow.Newest, val mine: String? = null, val lastIncoming: ChatRow.Newest? = null,
@@ -156,6 +159,9 @@ data class ChatPageDraft(
     @Serializable data class PersonNotify(val person: String, val notify: String? = null)
 
     val chats: List<String> get() = merged?.map { it.ref } ?: listOfNotNull(ref)
+
+    /** The network whose reach `networkReach` describes: its chat, or its first merged member. */
+    val headNetwork: String? get() = (ref ?: merged?.firstOrNull()?.ref)?.let(::sourceOf)
 
     /** Newest first, each once. */
     val networks: List<String> get() = (merged?.sortedByDescending { it.last.at }?.map { it.ref } ?: listOfNotNull(ref)).map(::sourceOf).distinct()

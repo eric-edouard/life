@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -33,6 +34,8 @@ import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.LocalOpenLink
+import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
@@ -47,8 +50,16 @@ internal fun ChatInfo(app: App, model: ChatPageModel, chat: PageChat, close: () 
     val marks = model.marks ?: return
     val isOn = app.thread.outOfReachSince == null
     val pictures = app.chats.pictures
+    val openLink = LocalOpenLink.current
+    val listNetworks = app.chats.list.newest?.networks.orEmpty()
+    val chatNetworks = chatInfoNetworks(chat, model.loadedAt, listNetworks, app.chats.list.loadedAt)
+    val troubleKey = chatNetworks
+        .filter { it.state in setOf("signed_out", "connecting", "down") }
+        .joinToString(",") { "${it.source}:${it.state}" }
+        .takeIf { isOn && it.isNotEmpty() }
     LaunchedEffect(chat.picture) { pictures.want(chat.picture.ids) }
-    fun mark(mark: ChatMark) { app.store.scope.launch { app.chats.mark(model, mark) } }
+    LaunchedEffect(troubleKey) { if (troubleKey != null) app.store.settingsModel.refreshIntegrations() }
+    fun mark(mark: ChatMark) { if (isOn) app.store.scope.launch { app.chats.mark(model, mark) } }
     ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = brand.page) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             Column(
@@ -58,29 +69,47 @@ internal fun ChatInfo(app: App, model: ChatPageModel, chat: PageChat, close: () 
                 ChatFace(chat.name, chat.picture, chat.partyKind, chat.networks.take(2), pictures)
                 BasicText(chat.name, style = heading(brand.ink).copy(textAlign = TextAlign.Center))
                 BasicText(chat.subline, style = small(brand.muted).copy(textAlign = TextAlign.Center))
-            }
-            SettingsHeading("Only in Life")
-            if (!isOn) Box(Modifier.inset.padding(vertical = 8.dp)) { QuietNote(Chats.OUT_OF_REACH) }
-            val refused = app.chats.notSaved(model.target)
-            val network = app.chats.list.newest?.networks?.firstOrNull { it.source == chat.networks.firstOrNull() }?.notify ?: "on"
-            val person = chat.personNotify
-            Marked(refused?.takeIf { it.mark is ChatMark.Notify }) {
-                NotifyRow("Notifications for this chat", marks.notify, person?.notify ?: network) { mark(ChatMark.Notify(it)) }
-            }
-            if (person != null) {
-                val name = chat.name.substringBefore(' ')
-                Marked(app.chats.notSavedFor(person.person)) {
-                    NotifyRow("Notifications for $name, in every chat", person.notify, network) { level -> app.store.scope.launch { app.chats.notifyPerson(model, level) } }
+                chat.openFor(chat.chats.firstOrNull().orEmpty())?.let { open ->
+                    Pill(open.label, primary = false, Modifier.padding(top = 6.dp)) { openLink(open.url) }
                 }
             }
-            Marked(refused?.takeIf { it.mark is ChatMark.Pin }) { SwitchRow("Pin", isOn = marks.pinned != null) { mark(ChatMark.Pin(it)) } }
-            Marked(refused?.takeIf { it.mark is ChatMark.Mute }) { MuteRow(marks.mutedUntil, hisClock()) { mark(it) } }
-            Marked(refused?.takeIf { it.mark is ChatMark.Archive }) { SwitchRow("Archive", isOn = marks.archived) { mark(ChatMark.Archive(it)) } }
-            Marked(refused?.takeIf { it.mark == ChatMark.Read || it.mark == ChatMark.Unread }) {
-                // The open page is read: only his own mark makes it unread.
-                if (marks.markedUnread) SettingsRow("Mark as read", receiptNote(app.chats.sent(model.receipts))) { mark(ChatMark.Read) }
-                else SettingsRow("Mark as unread") { mark(ChatMark.Unread) }
+            if (isOn) {
+                chatNetworks.forEach { network ->
+                    if (network.noticeFor(app.store.settingsModel.integrations) != null) {
+                        Box(Modifier.inset.padding(vertical = 4.dp)) {
+                            NetworkNoticeRow(app, network, isReachable = true)
+                        }
+                    }
+                }
             }
+            val receipts = receiptNote(app.chats.sent(model.receipts))
+            SettingsHeading(chatInfoHeading(receipts.takeIf { isOn }))
+            if (!isOn) Box(Modifier.inset.padding(vertical = 8.dp)) { QuietNote(Chats.OUT_OF_REACH) }
+            val refused = app.chats.notSaved(model.target)
+            val network = listNetworks.firstOrNull { it.source == chat.networks.firstOrNull() }?.notify ?: "on"
+            val person = chat.personNotify
+            Column(Modifier.alpha(if (isOn) 1f else 0.5f)) {
+                Marked(refused?.takeIf { it.mark is ChatMark.Notify }) {
+                    NotifyRow("Notifications for this chat", marks.notify, person?.notify ?: network, isEnabled = isOn) { mark(ChatMark.Notify(it)) }
+                }
+                if (person != null) {
+                    val name = chat.name.substringBefore(' ')
+                    Marked(app.chats.notSavedFor(person.person)) {
+                        NotifyRow("Notifications for $name, in every chat", person.notify, network, isEnabled = isOn) { level ->
+                            if (isOn) app.store.scope.launch { app.chats.notifyPerson(model, level) }
+                        }
+                    }
+                }
+                Marked(refused?.takeIf { it.mark is ChatMark.Pin }) { SwitchRow("Pin", isOn = marks.pinned != null, isEnabled = isOn) { mark(ChatMark.Pin(it)) } }
+                Marked(refused?.takeIf { it.mark is ChatMark.Mute }) { MuteRow(marks.mutedUntil, hisClock(), isEnabled = isOn) { mark(it) } }
+                Marked(refused?.takeIf { it.mark is ChatMark.Archive }) { SwitchRow("Archive", isOn = marks.archived, isEnabled = isOn) { mark(ChatMark.Archive(it)) } }
+                Marked(refused?.takeIf { it.mark == ChatMark.Read || it.mark == ChatMark.Unread }) {
+                    // The open page is read: only his own mark makes it unread.
+                    if (marks.markedUnread) SettingsRow("Mark as read", receipts.takeIf { isOn }) { mark(ChatMark.Read) }
+                    else SettingsRow("Mark as unread") { mark(ChatMark.Unread) }
+                }
+            }
+            // View-only on this page: stays enabled even when Life is out of reach.
             SettingsHeading("On this page")
             SwitchRow("Show hidden messages", "Messages you hid in Life appear dimmed", model.showsHidden) { model.showsHidden = it }
         }
@@ -95,23 +124,25 @@ private fun Marked(refused: NotSaved?, row: @Composable () -> Unit) = Column {
 }
 
 @Composable
-private fun NotifyRow(title: String, picked: String?, default: String, pick: (String?) -> Unit) = MenuRow(title, notifyWords(picked, default) + " · when a draft is ready") { close ->
-    NotifyChoices(picked, default) {
-        close()
-        pick(it)
+private fun NotifyRow(title: String, picked: String?, default: String, isEnabled: Boolean = true, pick: (String?) -> Unit) =
+    MenuRow(title, notifyWords(picked, default) + " · when a draft is ready", isEnabled) { close ->
+        NotifyChoices(picked, default) {
+            close()
+            pick(it)
+        }
     }
-}
 
 /** A muted chat gets no draft replies, and is not in the tab's count. */
 @Composable
-private fun MuteRow(until: String?, clock: HisClock, pick: (ChatMark.Mute) -> Unit) = MenuRow("Mute", "${muteWords(until, Instant.now(), clock)} · no draft replies, unread not counted") { close ->
-    fun tap(mute: ChatMark.Mute) {
-        close()
-        pick(mute)
+private fun MuteRow(until: String?, clock: HisClock, isEnabled: Boolean = true, pick: (ChatMark.Mute) -> Unit) =
+    MenuRow("Mute", "${muteWords(until, Instant.now(), clock)} · no draft replies, unread not counted", isEnabled) { close ->
+        fun tap(mute: ChatMark.Mute) {
+            close()
+            pick(mute)
+        }
+        MuteChoices(::tap)
+        if (until != null) Choice("Unmute") { tap(ChatMark.Mute(null)) }
     }
-    MuteChoices(::tap)
-    if (until != null) Choice("Unmute") { tap(ChatMark.Mute(null)) }
-}
 
 /** "Off", "Always", "Until 21:04", with its day when that is not today. */
 internal fun muteWords(until: String?, now: Instant, clock: HisClock): String {
@@ -122,10 +153,10 @@ internal fun muteWords(until: String?, now: Instant, clock: HisClock): String {
 }
 
 @Composable
-private fun MenuRow(title: String, detail: String, choices: @Composable (close: () -> Unit) -> Unit) {
+private fun MenuRow(title: String, detail: String, isEnabled: Boolean = true, choices: @Composable (close: () -> Unit) -> Unit) {
     var isOpen by remember { mutableStateOf(false) }
     Box {
-        SettingsRow(title, detail) { isOpen = true }
-        DropdownMenu(isOpen, { isOpen = false }) { choices { isOpen = false } }
+        SettingsRow(title, detail) { if (isEnabled) isOpen = true }
+        DropdownMenu(isOpen && isEnabled, { isOpen = false }) { choices { isOpen = false } }
     }
 }

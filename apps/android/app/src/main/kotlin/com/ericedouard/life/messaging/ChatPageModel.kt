@@ -44,6 +44,9 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
     private var later by mutableStateOf<String?>(null)
     var chat by mutableStateOf<PageChat?>(null)
         private set
+    /** When the newest page was last read live from Life (null until read). */
+    var loadedAt by mutableStateOf<Instant?>(null)
+        private set
     var isStart by mutableStateOf(false)
         private set
     var isOpen = false
@@ -131,6 +134,7 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
         if (around != null && page.messages.none { it.id == around && !it.hidden }) return readAgain()
         if (around == null) fold(page) else replace(page)
         chat = page.chat
+        loadedAt = Instant.now()
         reads++
         taps.settle(saved)
         mineAtOpen = mineAtOpen ?: page.chat.merged?.mapNotNull { member -> member.mine?.let { member.ref to it } }?.toMap()
