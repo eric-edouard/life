@@ -75,9 +75,7 @@ struct SourceSheet: View {
                 choose: { choose($0, source) }
             )
             .disabled(isWriting)
-            Text(effect(now, isHidden: source.isHidden)).font(.line).foregroundStyle(Palette.muted)
-                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity)
+            SettingsNoteLine(text: effect(now, isHidden: source.isHidden))
             if let failure {
                 Text(failure).font(.line).foregroundStyle(Palette.flag).fixedSize(horizontal: false, vertical: true)
             }

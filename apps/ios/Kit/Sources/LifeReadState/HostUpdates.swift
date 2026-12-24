@@ -255,7 +255,7 @@ public final class HostUpdates {
         if needsRecoveryAttention { return "Needs attention" }
         if hasComputerUpdateAvailable || phone?.advice != nil { return "Update available" }
         if isConfirmedUpToDate { return "Up to date" }
-        return "Check"
+        return "Not checked"
     }
 
     /// Clears the completion notice once the owner saw the confirmation screen.

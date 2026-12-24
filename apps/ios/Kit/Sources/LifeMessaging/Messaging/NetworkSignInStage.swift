@@ -79,7 +79,7 @@ public struct NetworkSignInStage: Equatable, Sendable {
             self.init(
                 title: "Signing in to \(label)", lead: Self.sendingLead(source, label: label), link: .joining,
                 // The network's own page is behind him; a form isn't until the network took it.
-                lines: step.type == .cookies ? lines(.done, .now, .next) : lines(.now, .next, .next),
+                lines: takesCode && step.type != .cookies ? lines(.now, .next, .next) : lines(.done, .now, .next),
                 button: "Connecting",
                 act: .submit, isBusy: true)
         case .waiting(let step):

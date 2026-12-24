@@ -18,29 +18,40 @@ struct PillStyle: ButtonStyle {
     var isCompactWidth = false
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.isFadedAsBlock) private var isFadedAsBlock
+    @Environment(\.colorScheme) private var scheme
 
     func makeBody(configuration: Configuration) -> some View {
         let isFilled = kind != .quiet
+        // In light a faded black pill is white words on mid grey: it takes the light grey fill and keeps them legible.
+        let isOff = isFilled && !isEnabled && !isBusy && !isFadedAsBlock && scheme == .light
+        // A screen's answer at work is dimmed around a centred spinner; its words keep the size, and VoiceOver.
+        let isCentred = isBusy && size == .large
         HStack(spacing: Metrics.Spacing.s) {
-            if isBusy { Spinner() }
+            if isBusy && !isCentred { Spinner() }
             configuration.label.multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 // A long label stops at 3 lines, so the answer bar stays bounded (compact pills hold one).
                 .accessibleLineLimit(size == .compact || size == .tile ? 1 : 3)
+                .opacity(isCentred ? 0 : 1)
         }
+        .overlay { if isCentred { Spinner() } }
         .font(size == .tile ? .heading : .bodyStrong)
-        .foregroundStyle(isFilled ? Palette.on : Palette.fg)
+        .foregroundStyle(isOff ? Palette.muted : isFilled ? Palette.on : Palette.fg)
         // A compact pill sits beside others in a row: it keeps less to its sides.
         .padding(
             .horizontal, size == .tile ? Metrics.Spacing.s : size == .compact ? Metrics.Spacing.m : Metrics.Spacing.l
         )
         .padding(.vertical, Metrics.Spacing.s)
         .frame(maxWidth: isCompactWidth ? nil : .infinity, minHeight: size.rawValue)
-        .background(isFilled ? (kind == .done ? Palette.ok : Palette.fg) : Palette.tint, in: shape)
+        .background(isFilled && !isOff ? (kind == .done ? Palette.ok : Palette.fg) : Palette.tint, in: shape)
         .scaleEffect(configuration.isPressed && !isBusy ? 0.97 : 1)
         .motion(Motion.pillPress, value: configuration.isPressed)
         .motion(Motion.standard, value: kind)
         .motion(Motion.standard, value: isBusy)
-        .opacity(isBusy ? 1 : isEnabled ? (configuration.isPressed ? 0.85 : 1) : isFadedAsBlock ? 1 : 0.4)
+        .opacity(
+            isCentred
+                ? Metrics.Opacity.dim
+                : isBusy || isOff ? 1 : isEnabled ? (configuration.isPressed ? 0.85 : 1) : isFadedAsBlock ? 1 : 0.4
+        )
         .contentShape(shape)
         .allowsHitTesting(!isBusy)
     }

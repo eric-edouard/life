@@ -21,7 +21,7 @@ struct PhoneMorePage: View {
             permissions: onboarding.permissions.lines(hasNoPendant: onboarding.record.hasNoPendant),
             networks: messaging.list.read.value == nil ? nil : life.messagingNetworks, filters: filters,
             diagnostics: DiagnosticsView.summary(life: life, sync: sync, capture: capture),
-            computer: DiagnosticsView.computerLink(life), pendant: DiagnosticsView.pendantLink(capture)
+            computer: DiagnosticsView.computerLink(life), pendant: DiagnosticsView.pendantLink(capture, sync)
         )
         .task {
             async let settings: Void = life.refreshSettings()

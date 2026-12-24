@@ -113,16 +113,3 @@ func aKnownProductHasAnAssetAndReadsOnItsTile(product: KnownProduct) {
     #expect(KnownProduct(runtime: "claudeAgent", choices: choices, overview: nil) == .claude)
     #expect(KnownProduct(runtime: "x", choices: choices, overview: nil) == .claude)
 }
-
-@Test func eachColumnOfTheMapEndsAtItsLastIcon() {
-    #expect(DataSource.mapColumns(0).isEmpty)
-    #expect(DataSource.mapColumns(1) == [0] && DataSource.mapColumns(8) == Array(0..<8))
-    // 5 and 4, then 7, 7 and 6: the last column ends a row above.
-    #expect(DataSource.mapColumns(9) == [5, 6, 7, 8, 4])
-    #expect(DataSource.mapColumns(20) == [14, 15, 16, 17, 18, 19, 13])
-    for count in 1...60 {
-        let columns = DataSource.mapColumns(count)
-        #expect(columns.count <= 8 && columns.sorted() == Array(count - columns.count..<count), "\(count)")
-        #expect(columns.enumerated().allSatisfy { $1 % columns.count == $0 }, "\(count)")
-    }
-}

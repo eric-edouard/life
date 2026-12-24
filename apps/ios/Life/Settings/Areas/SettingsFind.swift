@@ -12,6 +12,11 @@ struct SettingsFind: Identifiable {
     /// Other words it is found by.
     var also: [String] = []
 
+    /// The title from its first letter or figure, so "“Hey Life” questions" sits under H.
+    private var sortWords: Substring { title.drop { !$0.isLetter && !$0.isNumber } }
+    /// The letter it is listed under.
+    var letter: String { sortWords.first.map { $0.uppercased() } ?? "" }
+
     var accessibilityID: String? { if case .setting(let key) = target { AID.settingsRow(key) } else { nil } }
 
     /// The pages no setting leads to.
@@ -75,12 +80,8 @@ struct SettingsFind: Identifiable {
                 title: setting.label, detail: home == .developer ? "Developer" : home.area.title,
                 target: .setting(setting.key))
         }
-        // One for each area he changed something in.
-        let changed = SettingsArea.allCases.filter { area in
-            view.map { !ChangedByYouPage.changed(in: area, of: $0).isEmpty } ?? false
-        }.map { page(ChangedByYouPage.title, $0, .defaults($0), ["Defaults"]) }
-        return (settings + pages + changed).sorted {
-            $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
+        return (settings + pages).sorted {
+            $0.sortWords.localizedCaseInsensitiveCompare($1.sortWords) == .orderedAscending
         }
     }
 

@@ -18,8 +18,6 @@ struct LiveSettingRow: View {
     let setting: Setting
     var look = SettingRow.Look.full
     var open: () -> Void = {}
-    /// His defaults write one instruction after the shared confirmation, before showing the optimistic pick.
-    var instruction: ((SettingValue) -> InstructionRequest?)?
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(ReadStore<SettingsView>.self) private var settings: ReadStore<SettingsView>?
@@ -55,25 +53,15 @@ struct LiveSettingRow: View {
     private func change(_ value: SettingValue) {
         let shown = value == .null ? setting.default : value
         guard shown != (pending ?? setting.value) else { return }
-        if let instruction {
-            // It replaces the line his last pick wrote, so that one has to land first.
-            guard pending == nil, let request = instruction(value) else { return }
+        door.change(setting, to: value) { confirmed in
             (pending, failure) = (shown, nil)
+            picks += 1
+            let mine = picks
             Task {
-                failure = await life.applyOwnerInstruction(request)
-                pending = nil
-            }
-        } else {
-            door.change(setting, to: value) { confirmed in
-                (pending, failure) = (shown, nil)
-                picks += 1
-                let mine = picks
-                Task {
-                    let save = await life.changeSetting(setting, to: value, confirmed: confirmed)
-                    // A newer pick is on its way: this one's end says nothing about it.
-                    guard mine == picks else { return }
-                    (pending, failure) = (nil, save.refusal)
-                }
+                let save = await life.changeSetting(setting, to: value, confirmed: confirmed)
+                // A newer pick is on its way: this one's end says nothing about it.
+                guard mine == picks else { return }
+                (pending, failure) = (nil, save.refusal)
             }
         }
     }

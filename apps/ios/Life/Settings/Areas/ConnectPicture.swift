@@ -26,7 +26,8 @@ struct ConnectPicture: View {
     }
 
     private func disc(_ product: KnownProduct, _ name: String) -> some View {
-        ProductTile(product: product, name: name, size: Metrics.Settings.connectDisc, isRound: true)
+        ProductTile(
+            product: product, name: name, size: Metrics.Settings.connectDisc, isRound: true, fill: Palette.tint)
     }
 }
 

@@ -445,16 +445,6 @@ struct UpdatesPage: View {
                     .font(.line)
                     .foregroundStyle(Palette.muted)
             }
-            if let build = installedBuild {
-                Text("iPhone build \(build)")
-                    .font(.line)
-                    .foregroundStyle(Palette.muted)
-            }
-            if let pilot = updates.phone?.pilotBuild {
-                Text("Available iPhone build \(pilot)")
-                    .font(.line)
-                    .foregroundStyle(Palette.muted)
-            }
         }
         .padding(.top, Metrics.Spacing.l)
     }

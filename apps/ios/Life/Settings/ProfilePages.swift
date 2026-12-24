@@ -11,7 +11,7 @@ import SwiftUI
 extension ProfilePart {
     var title: String {
         switch self {
-        case .called: "What Life calls you"
+        case .called: "Your name"
         case .about: "Who you are"
         case .goals: "Goals"
         case .mayKeep: "What Life may keep"

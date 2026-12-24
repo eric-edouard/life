@@ -151,10 +151,8 @@ struct ConnectAppLook: View {
                 .accessibilityValue(code.code.map(String.init).joined(separator: ", "))
                 .accessibilityIdentifier(AID.pairingCodeValue)
                 .frame(maxWidth: .infinity)
-            // Gone from the clipboard with the code, by this phone's own clock.
-            CopyButton(
-                text: code.code, label: "Copy code",
-                expiresAt: Date.now.addingTimeInterval(code.expiresAt.timeIntervalSince(now())))
+            // Gone from the clipboard when the code runs out.
+            CopyButton(text: code.code, label: "Copy code", expiresAt: code.expiresAt)
         }
         .privacySensitive()
     }

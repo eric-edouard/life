@@ -218,17 +218,9 @@ private struct WordingNotice: View {
             HStack(alignment: .top, spacing: Metrics.Spacing.row) {
                 NoticeMark()
                 VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                    // Beside the title while both fit on one line, else over it.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.row) {
-                            head
-                            name
-                        }
-                        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                            name
-                            head
-                        }
-                    }
+                    // Which kind it is, always over its title.
+                    name
+                    head
                     if kind.hasText { Text(text ?? "Usual text").font(.body15).foregroundStyle(Palette.fg) }
                 }
                 .multilineTextAlignment(.leading)
@@ -272,8 +264,6 @@ private struct WordingCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 keys
-                Text("\(WordingKind.original) stands for the usual text, so new details still come through.")
-                    .font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
         .notice(Palette.raised)

@@ -26,15 +26,6 @@ public struct DataSource: Identifiable, Equatable, Sendable {
     /// Under its name; nil when Life reads it as it should.
     public var word: String? { problem ?? (!isOn ? "Off" : isHidden ? "Hidden" : nil) }
 
-    /// The map's columns, 8 at most, in rows as even as they go: for each, the place of its last icon, where its line
-    /// starts. A shorter last row leaves the last columns ending a row above.
-    public static func mapColumns(_ count: Int) -> [Int] {
-        guard count > 0 else { return [] }
-        let rows = (count + 7) / 8
-        let across = (count + rows - 1) / rows
-        return (0..<across).map { count - 1 - (count - 1 - $0) % across }
-    }
-
     /// Every source Life offers, in its order; nil when Life couldn't say which are on.
     public static func all(in view: SettingsView?, integrations: IntegrationList?) -> [DataSource]? {
         guard let setting = view?.setting("sources"), !setting.isUnavailable, let choices = setting.choices else {

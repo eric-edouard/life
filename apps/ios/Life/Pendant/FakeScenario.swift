@@ -84,8 +84,14 @@
             default: break
             }
             // Real firmware applies a pause or resume a moment after the command, so the pending state shows.
-            let fake = FakePendantTransport(
-                recordingChangeDelay: .seconds(1.5), pageInterval: self == .firstSync ? .milliseconds(40) : .zero)
+            // A full Pendant empties at radio speed, not at once: its card stays while it does.
+            let pageInterval: Duration =
+                switch self {
+                case .firstSync: .milliseconds(40)
+                case .full: .milliseconds(500)
+                default: .zero
+                }
+            let fake = FakePendantTransport(recordingChangeDelay: .seconds(1.5), pageInterval: pageInterval)
             switch self {
             case .healthyRecording:
                 await fake.record(pages: 20)

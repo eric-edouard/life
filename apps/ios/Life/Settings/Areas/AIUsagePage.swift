@@ -138,6 +138,7 @@ struct AIAccountButton: View {
     /// Its first read has not come back: neither known nor unknown.
     var isReading = false
     let open: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let figure = share.figure
@@ -145,11 +146,14 @@ struct AIAccountButton: View {
         let pace = share.pace(now: .now)
         Button(action: open) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                // At accessibility sizes every row stacks, so two accounts never read two ways.
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top) {
-                        name.fixedSize()
-                        Spacer(minLength: Metrics.Spacing.m)
-                        amount(figure, foot: foot, alignment: .trailing)
+                    if !typeSize.isAccessibilitySize {
+                        HStack(alignment: .top) {
+                            name.fixedSize()
+                            Spacer(minLength: Metrics.Spacing.m)
+                            amount(figure, foot: foot, alignment: .trailing)
+                        }
                     }
                     VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                         name
@@ -189,12 +193,17 @@ struct AIAccountButton: View {
             Spinner(size: .small)
         } else {
             VStack(alignment: alignment, spacing: Metrics.Spacing.optical) {
-                HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.xs) {
-                    Text(figure.words).font(.settingsFigure).contentTransition(.numericText())
-                    if figure.isAmount { Text("left").font(.lineStrong) }
+                if share.left == nil, !figure.isAmount {
+                    Text(figure.words).font(.line).foregroundStyle(Palette.muted)
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.xs) {
+                        Text(figure.words).font(.settingsFigure).contentTransition(.numericText())
+                        if figure.isAmount { Text("left").font(.lineStrong) }
+                    }
+                    .foregroundStyle(share.isUsedUp ? Palette.flag : Palette.fg)
                 }
-                .foregroundStyle(share.isUsedUp ? Palette.flag : Palette.fg)
-                if let foot { Text(foot).font(.line).foregroundStyle(Palette.muted) }
+                // Used up: when it comes back is what he looks for.
+                if let foot { Text(foot).font(.line).foregroundStyle(share.isUsedUp ? Palette.flag : Palette.muted) }
             }
         }
     }

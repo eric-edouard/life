@@ -15,7 +15,9 @@ struct AIMorePage: View {
             if let view = settings.value { AIPlaceTiles(view: view) } else { ReadWait(state: settings[""]) }
         } rows: {
             if settings.value != nil {
-                NamedPlaceRest(area: .aiUsage, drawn: AIPlaceTiles.drawn)
+                // The spending limit is a row on AI usage itself: not drawn here, not listed again.
+                NamedPlaceRest(
+                    area: .aiUsage, drawn: AIPlaceTiles.drawn.union([SettingsMap.spendingLimit]), headed: "Memory")
                 AILimitsRow()
                 ChangedByYouRow(area: .aiUsage)
             }
@@ -27,7 +29,7 @@ struct AIMorePage: View {
 private struct AIPlaceTiles: View {
     /// The settings a tile draws; any other is a row under them.
     static let drawn: Set<String> = [
-        SettingsMap.spendingLimit, SettingsMap.accountDefaults, AgentScopes.key, historyAI, byMeaning,
+        SettingsMap.accountDefaults, AgentScopes.key, historyAI, byMeaning,
     ]
     private static let historyAI = "backfillEngine"
     private static let byMeaning = "search.semanticModel"
@@ -52,7 +54,6 @@ private struct AIPlaceTiles: View {
                     } ?? "Unknown",
                     act: { door.open(.aiSheet(.backup)) }
                 ) { relay(backup, overview) }
-                PlaceSettingTile(key: SettingsMap.spendingLimit) { AIPlacePicture(what: .limit(isSet: $0 != .null)) }
                 PlaceSettingTile(key: SettingsMap.accountDefaults, words: chosen) { _ in AIPlacePicture(what: .dots) }
                 PlaceSettingTile(key: AgentScopes.key, words: projects) { value in
                     ZStack {
@@ -148,7 +149,6 @@ private struct AIMarks: View {
 /// The small pictures of Accounts and models, on one 140 by 80 box.
 private struct AIPlacePicture: View {
     enum What: Equatable {
-        case limit(isSet: Bool)
         case dots, folder, months
         case meaning(isOn: Bool)
     }
@@ -158,19 +158,12 @@ private struct AIPlacePicture: View {
     var body: some View {
         PlacePicture { context in
             switch what {
-            case .limit(let isSet): Self.limit(isSet: isSet, in: context)
             case .dots: Self.dots(in: context)
             case .folder: Self.folder(in: context)
             case .months: Self.months(in: context)
             case .meaning(let isOn): Self.meaning(isOn: isOn, in: context)
             }
         }
-    }
-
-    private static func limit(isSet: Bool, in context: GraphicsContext) {
-        context.block(CGRect(x: 4, y: 30, width: 132, height: 18), radius: 9, Palette.line)
-        context.block(CGRect(x: 4, y: 30, width: isSet ? 84 : 132, height: 18), radius: 9, Palette.fg)
-        if isSet { context.block(CGRect(x: 86, y: 20, width: 4, height: 38), radius: 2, Palette.fg) }
     }
 
     private static func dots(in context: GraphicsContext) {
@@ -224,7 +217,7 @@ private struct AILimitsRow: View {
         let limits = SettingsMap.limits.compactMap { settings.value?.setting($0) }
         let own = limits.count(where: \.isChanged)
         SettingsRowButton(
-            title: "Limits", detail: own == 0 ? "As Life came" : "\(own) of \(limits.count) set by you"
+            title: "Limits", detail: own == 0 ? "Nothing changed" : "\(own) of \(limits.count) set by you"
         ) { door.openSettings(.ai(.limits)) }
         .padding(.top, Metrics.Spacing.l)
     }
