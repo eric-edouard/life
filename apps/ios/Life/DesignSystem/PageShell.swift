@@ -20,7 +20,7 @@ extension EnvironmentValues {
 ///   outgoing words or decision with destination and all answers together.
 /// - Because the view tree never swaps branches across rotation, child `@State` (including `SignInForm` and
 ///   in-progress picks) stays intact and scroll offsets map cleanly via `DuoCardLayout`.
-struct PageShell<Content: View, Actions: View, Trailing: View>: View {
+struct PageShell<Content: View, Actions: View, Trailing: View, JumpPill: View>: View {
     var trailingLabel: String?
     /// The page's first read runs with nothing to draw but what is already known: the spinner stands in the middle of
     /// the screen, over the scroll, and the sections that follow rise in (`arrivesAfterLoading`).
@@ -31,6 +31,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
     @ViewBuilder var content: () -> Content
     @ViewBuilder var actions: () -> Actions
     @ViewBuilder var trailing: () -> Trailing
+    @ViewBuilder var draftPillContent: (@escaping () -> Void) -> JumpPill
     @State private var didLoad = false
     @State private var singlePosition = ScrollPosition()
     @State private var contextPosition = ScrollPosition()
@@ -74,7 +75,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         trailingLabel: String? = nil,
         isLoading: Bool = false,
         @ViewBuilder content: @escaping () -> Content
-    ) where Actions == EmptyView, Trailing == EmptyView {
+    ) where Actions == EmptyView, Trailing == EmptyView, JumpPill == EmptyView {
         self.trailingLabel = trailingLabel
         self.isLoading = isLoading
         self.hasActionsPane = false
@@ -84,6 +85,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         self.content = content
         self.actions = { EmptyView() }
         self.trailing = { EmptyView() }
+        self.draftPillContent = { _ in EmptyView() }
     }
 
     init(
@@ -91,7 +93,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         hasTrailing: Bool = true,
         @ViewBuilder trailing: @escaping () -> Trailing,
         @ViewBuilder content: @escaping () -> Content
-    ) where Actions == EmptyView {
+    ) where Actions == EmptyView, JumpPill == EmptyView {
         self.trailingLabel = trailingLabel
         self.isLoading = false
         self.hasActionsPane = false
@@ -101,6 +103,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         self.content = content
         self.actions = { EmptyView() }
         self.trailing = trailing
+        self.draftPillContent = { _ in EmptyView() }
     }
 
     init(
@@ -112,6 +115,29 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         @ViewBuilder trailing: @escaping () -> Trailing,
         @ViewBuilder content: @escaping () -> Content,
         @ViewBuilder actions: @escaping () -> Actions
+    ) where JumpPill == EmptyView {
+        self.trailingLabel = trailingLabel
+        self.isLoading = isLoading
+        self.hasActionsPane = hasActions
+        self.hasTrailing = hasTrailing
+        self.revealsWaitingDraft = revealsWaitingDraft
+        _draftReveal = State(initialValue: PageDraftReveal(revealsDraft: revealsWaitingDraft))
+        self.content = content
+        self.actions = actions
+        self.trailing = trailing
+        self.draftPillContent = { _ in EmptyView() }
+    }
+
+    init(
+        trailingLabel: String? = nil,
+        isLoading: Bool = false,
+        hasActions: Bool = true,
+        hasTrailing: Bool = true,
+        revealsWaitingDraft: Bool = false,
+        @ViewBuilder trailing: @escaping () -> Trailing,
+        @ViewBuilder content: @escaping () -> Content,
+        @ViewBuilder actions: @escaping () -> Actions,
+        @ViewBuilder draftPill: @escaping (@escaping () -> Void) -> JumpPill
     ) {
         self.trailingLabel = trailingLabel
         self.isLoading = isLoading
@@ -122,6 +148,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         self.content = content
         self.actions = actions
         self.trailing = trailing
+        self.draftPillContent = draftPill
     }
 
     private var isSplit: Bool {
@@ -356,8 +383,8 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         )
     }
 
-    private var showsDraftPill: Bool {
-        PageDraftReveal.showsDraftPill(
+    private var showsJumpPill: Bool {
+        PageDraftReveal.showsJumpPill(
             hasWaitingDraft: revealsWaitingDraft && activeDraftGeometry != nil,
             isRestoringRotation: pendingRestore != nil,
             isAnimatingReveal: draftReveal.isAnimatingReveal,
@@ -369,15 +396,15 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
 
     private var draftPill: some View {
         GlassEffectContainer {
-            if showsDraftPill {
-                NewMessagesPill(waiting: .draft) {
+            if showsJumpPill {
+                draftPillContent {
                     jumpToWaitingDraft()
                 }
                 .padding(.bottom, Metrics.Spacing.m)
                 .appears(AnyTransition(GlassTravel(edge: .bottom)))
             }
         }
-        .motion(Motion.toast, value: showsDraftPill)
+        .motion(Motion.toast, value: showsJumpPill)
     }
 
     private func handleScrollPhase(_ phase: ScrollPhase, forSplitActions: Bool) {
@@ -599,7 +626,7 @@ extension View {
         }
     }
     /// Marks the waiting outgoing draft on a request page so `PageShell` can reveal it on arrival and offer
-    /// `NewMessagesPill(.draft)` when scrolled away.
+    /// its jump pill when scrolled away.
     func isWaitingDraftTarget(_ isTarget: Bool) -> some View {
         backgroundPreferenceValue(DraftContextEnd.self) { end in
             Color.clear.anchorPreference(key: WaitingDraftBounds.self, value: .bounds) {
