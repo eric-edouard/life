@@ -9,7 +9,7 @@ Goal: keep conversations usable through drafts, dictation and navigation, then m
 
 ## Resume here
 
-Revision 3, 24 Dec. Scope captured. Independent plan review passed. No implementation or delivery yet. Start R1. The five groups below contain 26 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
+Revision 3, 24 Dec. Scope captured. Independent plan review passed. R1 assigned to Neon in the shared checkout. Reconcile its completion and diff before editing the same files or assigning again. No delivery yet. R2 follows R1. The five groups below contain 26 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
 
 At each checkpoint update this paragraph, the affected checkbox and the log together. Record the last verified revision, open work, next action, pending design decisions and PRs. Mirror milestone status in the coordinator tasks. Before compaction or handoff save the plan with related changes. On resume read this exact file, newer owner instructions, git status and actual PR and device state before repeating an action. Never infer delivery from a checked build.
 
@@ -111,4 +111,4 @@ Compare a compact expansion with a native sheet. Include idle, compacting, offli
 
 Keep routine searches and checks local. Batch mechanical work for Helium if eligible, ordinary implementation for Neon, and cross-cutting reasoning and required independent review for Astra. Claude is permitted only for design. Pass only affected files, acceptance checks and brief results. No parallel redesigns or standing worker pool.
 
-Next: R1 investigation. Reproduce the reply failure before changing controls. Check the voice rules before iOS changes, use the mini for device proof and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.
+Next: verify R1 findings against the original evidence and synthetic checks. Reproduce the reply failure before changing controls. Check the voice rules before iOS changes, use the mini for device proof and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.
