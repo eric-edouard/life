@@ -21,6 +21,7 @@ import com.ericedouard.life.answers.canSend
 import com.ericedouard.life.answers.change
 import com.ericedouard.life.answers.createsOrganizationBySheet
 import com.ericedouard.life.answers.heldAnswerWords
+import com.ericedouard.life.answers.isHandEdited
 import com.ericedouard.life.answers.isRecipientGuessed
 import com.ericedouard.life.answers.isSend
 import com.ericedouard.life.answers.isSentInPart
@@ -30,6 +31,7 @@ import com.ericedouard.life.answers.overflowMenuOptions
 import com.ericedouard.life.answers.picked
 import com.ericedouard.life.answers.sendOutcome
 import com.ericedouard.life.answers.showsInMainRow
+import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.connector.ThreadPage
 
 /** Distinct full-page states for a card opened by ref (A110): never conflate handled, discarded, not found, and out of reach. */
@@ -118,6 +120,18 @@ fun doneTickLabel(state: ActionState?, given: AnswerRequest?, card: RequestForOw
     if (!shouldAutoReturn(state, given, card)) return null
     return if (card != null && given != null && card.isSend(given)) "✓ Sent" else "✓ Done"
 }
+
+/** Page-level completion tick: survives thread refresh settling the card mid-delay, covers own-words, never fires on doubt. */
+fun pageAutoReturnTick(
+    submittedLocally: Boolean,
+    state: ActionState?,
+    given: AnswerRequest?,
+    card: RequestForOwner?,
+): String? = if (submittedLocally) doneTickLabel(state, given, card) else null
+
+/** Active visual for this card, suppressed once the owner hand-edits the draft (mirrors Swift `RequestForOwner.activeVisual`). */
+val RequestForOwner.activeVisual: LifeBlock.Visual?
+    get() = if (isHandEdited) null else visual?.let { LifeBlock.Visual(it.html, it.fallback, it.title, it.refs) }
 
 /** Matter label for a card when attached to one or more matters. */
 fun RequestForOwner.matterLine(): String? =

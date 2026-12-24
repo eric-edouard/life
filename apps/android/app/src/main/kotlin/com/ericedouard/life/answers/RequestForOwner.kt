@@ -1,6 +1,16 @@
 package com.ericedouard.life.answers
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.buildClassSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** What a card is, for its look and what it may be answered with (`RequestForOwnerGroup`, `core/request-for-owner-group.ts`). */
 @Serializable(with = RequestForOwnerGroup.Reader::class)
@@ -125,6 +135,8 @@ enum class AnswerIcon(override val wire: String) : WireWord {
     val wroteSince: WroteSince? = null,
     val desktopSurface: DesktopSurface? = null,
     val computerHandoff: ComputerHandoff? = null,
+    /** Optional bespoke visual shown in place of dense prose; malformed/oversized payloads decode as null. */
+    @Serializable(with = LossyVisualReader::class) val visual: CardVisual? = null,
 ) {
     @Serializable data class Option(
         val id: String,
@@ -367,6 +379,46 @@ enum class AnswerIcon(override val wire: String) : WireWord {
             PENDING("pending"), SHOWN("shown"), UNKNOWN("unknown");
 
             object Reader : WireWordReader<State>("ComputerHandoff.State", entries, UNKNOWN)
+        }
+    }
+
+    /** A card's optional visual body (`visual`, matching `LifeBlock.Visual` without creating a package cycle). */
+    data class CardVisual(
+        val html: String,
+        val fallback: String,
+        val title: String? = null,
+        val refs: List<String> = emptyList(),
+    )
+
+    object LossyVisualReader : KSerializer<CardVisual?> {
+        private const val MAX_HTML_BYTES = 64_000
+        private const val MAX_FALLBACK_BYTES = 1_000
+        private const val MAX_TITLE = 120
+        private const val MAX_REFS = 20
+
+        override val descriptor: SerialDescriptor = buildClassSerialDescriptor("life.CardVisual")
+
+        override fun deserialize(decoder: Decoder): CardVisual? {
+            val element = (decoder as? JsonDecoder)?.decodeJsonElement() ?: return null
+            val o = element as? JsonObject ?: return null
+            val html = (o["html"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+                ?.takeIf { it.isNotEmpty() && it.encodeToByteArray().size <= MAX_HTML_BYTES } ?: return null
+            val fallback = (o["fallback"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+                ?.takeIf { it.isNotEmpty() && it.encodeToByteArray().size <= MAX_FALLBACK_BYTES } ?: return null
+            val title = (o["title"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.ifEmpty { null }
+                ?.also { if (it.length > MAX_TITLE) return null }
+            val refs = if ("refs" in o) {
+                val arr = o["refs"] as? JsonArray ?: return null
+                val parsed = arr.mapNotNull {
+                    (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.removePrefix("life:")?.takeIf(String::isNotEmpty)
+                }
+                parsed.takeIf { it.size == arr.size && it.size <= MAX_REFS } ?: return null
+            } else emptyList()
+            return CardVisual(html, fallback, title, refs)
+        }
+
+        override fun serialize(encoder: Encoder, value: CardVisual?) {
+            throw SerializationException("Read from Life, never written.")
         }
     }
 }

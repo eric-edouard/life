@@ -26,6 +26,7 @@ import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.UnsureSend
 import com.ericedouard.life.answers.isDiscarded
@@ -43,6 +44,7 @@ import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -60,6 +62,21 @@ data class CardPage(val ref: String) : Page {
         val isDiscarded = ask?.isDiscarded(gone) == true
         val failureReason = app.thread.problem.takeIf { page == null && !isOutOfReach }
         val phase = cardLoadPhase(ask, isOutOfReach, isDiscarded, hasLoadedThread = page != null, failureReason = failureReason)
+        // Held at page level so a thread refresh settling the card mid-delay never cancels auto-return.
+        var submittedLocally by remember(activeRef) { mutableStateOf(false) }
+        var lastSubmittedCard by remember(activeRef) { mutableStateOf<RequestForOwner?>(null) }
+        val autoReturnTick = pageAutoReturnTick(
+            submittedLocally = submittedLocally,
+            state = states[activeRef],
+            given = app.store.answers.answerGiven(activeRef),
+            card = ask?.card ?: ask?.asked ?: lastSubmittedCard,
+        )
+        LaunchedEffect(autoReturnTick) {
+            if (autoReturnTick != null) {
+                delay(CARD_AUTO_RETURN_MILLIS)
+                app.pages.back()
+            }
+        }
         // Auto-retry when Life comes back after an out-of-reach card load.
         var wasOutOfReach by remember { mutableStateOf(isOutOfReach) }
         LaunchedEffect(isOutOfReach, phase) {
@@ -76,10 +93,14 @@ data class CardPage(val ref: String) : Page {
                     CardLoadPhase.Loading -> QuietNote("Reading…")
                     CardLoadPhase.DraftDiscarded -> QuietNote("Draft discarded")
                     CardLoadPhase.AlreadyHandled -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        QuietNote("Already handled")
-                        ask?.let {
-                            val summary = closedLine(it, states[activeRef], app.store.answers.answerGiven(activeRef), hisClock())
-                            QuietNote(summary.words)
+                        if (autoReturnTick != null) {
+                            QuietNote(autoReturnTick)
+                        } else {
+                            QuietNote("Already handled")
+                            ask?.let {
+                                val summary = closedLine(it, states[activeRef], app.store.answers.answerGiven(activeRef), hisClock())
+                                QuietNote(summary.words)
+                            }
                         }
                     }
                     CardLoadPhase.OutOfReach -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -110,8 +131,12 @@ data class CardPage(val ref: String) : Page {
                             discard = { option -> shown.card?.let { app.discard(option, it) } },
                             signIns = app.store.signIns, refresh = app::refresh,
                             onSkip = { app.pages.back() },
-                            onDone = { app.pages.back() },
+                            onSubmitted = {
+                                lastSubmittedCard = shown.card
+                                submittedLocally = true
+                            },
                             contextContent = { context -> AnswerParts(app, AnswerPart.of(context), say = null) },
+                            visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
                         )
                     }
                 }
@@ -119,6 +144,8 @@ data class CardPage(val ref: String) : Page {
         }
     }
 }
+
+private const val CARD_AUTO_RETURN_MILLIS = 1_200L
 
 /** A card in a list: its title, what it asks or what became of it. A tap opens it whole: nothing is answered from here. */
 @Composable

@@ -61,6 +61,7 @@ import com.ericedouard.life.answers.needsFoot
 import com.ericedouard.life.answers.ownWordsTitle
 import com.ericedouard.life.answers.takesOwnWords
 import com.ericedouard.life.answers.whyNotSend
+import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.signin.SignInPart
 import com.ericedouard.life.signin.SiteSignIns
 import com.ericedouard.life.ui.Brand
@@ -85,6 +86,7 @@ fun RequestCard(
     ask: RequestThreadItem, answers: Answers, cardNow: () -> RequestForOwner?, check: () -> Unit, discard: (Option) -> Unit,
     signIns: SiteSignIns, refresh: () -> Unit, onSkip: (() -> Unit)? = null,
     onDone: (() -> Unit)? = null, contextContent: (@Composable (String) -> Unit)? = null,
+    onSubmitted: (() -> Unit)? = null, visualContent: (@Composable (LifeBlock.Visual) -> Unit)? = null,
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -121,6 +123,9 @@ fun RequestCard(
                     }
                 }
             }
+        }
+        card?.activeVisual?.let { visual ->
+            if (visualContent != null) visualContent(visual) else MarkdownWords(visual.fallback)
         }
         ask.context?.let { ctx -> if (contextContent != null) contextContent(ctx) else MarkdownWords(ctx) }
         // Handing over hands the agent this goal: he sees it before he does.
@@ -181,7 +186,7 @@ fun RequestCard(
             tappedId = option.id
             if (option.id == draft?.discard?.id && !option.verifiesOwner) discard(option) else card.answer(option)?.let {
                 val approval = if (option.outgoing) it.copy(approvedEdit = card.draft?.replacesMessage) else it
-                answers.answer(approval, card, DRAWN_DRAFT_FIELDS, cardNow)
+                if (answers.answer(approval, card, DRAWN_DRAFT_FIELDS, cardNow) != null) onSubmitted?.invoke()
             }
             Unit
         }
@@ -226,7 +231,7 @@ fun RequestCard(
             ) {
                 if (doneEnabled) card.answer(ticked)?.let {
                     tappedId = MULTI_SELECT_DONE_ID
-                    answers.answer(it, card, DRAWN_DRAFT_FIELDS, cardNow)
+                    if (answers.answer(it, card, DRAWN_DRAFT_FIELDS, cardNow) != null) onSubmitted?.invoke()
                 }
             }
             if (plainNos.isNotEmpty()) {
@@ -315,7 +320,10 @@ fun RequestCard(
                         val submitted = submitOwnWords(ownWords, card, isRunning) { req ->
                             answers.answer(req, card, DRAWN_DRAFT_FIELDS, cardNow) != null
                         }
-                        if (submitted) ownWords = ""
+                        if (submitted) {
+                            ownWords = ""
+                            onSubmitted?.invoke()
+                        }
                     }
                 }
             }

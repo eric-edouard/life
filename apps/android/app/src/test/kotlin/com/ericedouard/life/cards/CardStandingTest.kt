@@ -227,4 +227,68 @@ class CardStandingTest {
         val card = page(cardJson("n1", options = """[{"id":"only","label":"Only this"}]""")).card("n1")!!.card!!
         assertEquals(listOf("only"), card.offered(state = null, given = null, unsureSends = emptyMap(), isOutOfReach = false).map { it.id })
     }
+
+    @Test fun pageAutoReturnSurvivesSettlementCoversOwnWordsAndNeverFiresOnReopenOrDoubt() {
+        val agentCard = page(cardJson("own1", group = "agent question")).card("own1")!!.card!!
+        val ownReq = agentCard.answer("My reply")!!
+        val ok = ActionState.Succeeded(ActionProof.Answered(AnswerResult("own1", "answer")))
+        assertEquals("✓ Done", pageAutoReturnTick(submittedLocally = true, state = ok, given = ownReq, card = agentCard))
+        assertNull(pageAutoReturnTick(submittedLocally = false, state = ok, given = ownReq, card = agentCard))
+
+        val sendCard = page(
+            cardJson(
+                "s2",
+                options = """[{"id":"send","label":"Send","outgoing":true}]""",
+                extra = ""","draft":{"to":"Ben","channel":"whatsapp","text":"Hi"}""",
+            ),
+        ).card("s2")!!.card!!
+        val sendReq = AnswerRequest("s2", listOf("send"), "v1")
+        val sent = ActionState.Succeeded(ActionProof.Answered(AnswerResult("s2", "answer", send = AnswerResult.Send(AnswerResult.SendState.SENT))))
+        val settledDuringDelay = page(cardJson("s2", isOpen = false)).card("s2")!!
+        assertEquals(CardLoadPhase.AlreadyHandled, cardLoadPhase(settledDuringDelay, isOutOfReach = false, isDiscarded = false, hasLoadedThread = true))
+        // Page keeps `lastSubmittedCard` even after refresh removes `ask.card`.
+        assertEquals("✓ Sent", pageAutoReturnTick(submittedLocally = true, state = sent, given = sendReq, card = sendCard))
+
+        val uncertain = ActionState.Succeeded(ActionProof.Answered(AnswerResult("s2", "answer", send = AnswerResult.Send(AnswerResult.SendState.MAY_HAVE_GONE))))
+        assertNull(pageAutoReturnTick(submittedLocally = true, state = uncertain, given = sendReq, card = sendCard))
+    }
+
+    @Test fun cardVisualDecodesTolerantlyAndSuppressesWhenHandEdited() {
+        val withVisual = page(
+            cardJson(
+                "v1",
+                extra = ""","visual":{"html":"<p>Summary</p>","fallback":"Summary fallback","title":"Overview","refs":["life:matter:m1"]}""",
+            ),
+        ).card("v1")!!.card!!
+        val active = withVisual.activeVisual
+        assertNotNull(active)
+        assertEquals("<p>Summary</p>", active!!.html)
+        assertEquals("Summary fallback", active.fallback)
+        assertEquals("Overview", active.title)
+        assertEquals(listOf("matter:m1"), active.refs)
+
+        val handEditedAt = page(
+            cardJson(
+                "v2",
+                extra = ""","handEditedAt":"2026-12-24T10:00:00Z","visual":{"html":"<p>Old</p>","fallback":"Old fallback"}""",
+            ),
+        ).card("v2")!!.card!!
+        assertNull("hand-edited card must suppress stale visual", handEditedAt.activeVisual)
+
+        val editHandChanged = page(
+            cardJson(
+                "v3",
+                extra = ""","changed":["edit:hand"],"visual":{"html":"<p>Old</p>","fallback":"Old fallback"}""",
+            ),
+        ).card("v3")!!.card!!
+        assertNull("changed edit:hand must suppress stale visual", editHandChanged.activeVisual)
+
+        // Malformed/oversized visuals decode as null without dropping the card.
+        val badString = page(cardJson("v4", extra = ",\"visual\":\"not-an-object\"")).card("v4")!!.card!!
+        assertNull(badString.visual)
+        val missingFallback = page(cardJson("v5", extra = ""","visual":{"html":"<p>Hi</p>"}""")).card("v5")!!.card!!
+        assertNull(missingFallback.visual)
+        val badRefs = page(cardJson("v6", extra = ""","visual":{"html":"<p>Hi</p>","fallback":"Hi","refs":[123]}""")).card("v6")!!.card!!
+        assertNull(badRefs.visual)
+    }
 }
