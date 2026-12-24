@@ -68,18 +68,19 @@ struct PendantScreen: View {
             .refreshes { await actions.refresh() }
             .safeAreaBar(edge: .bottom) { if reading.state == .noPendant { pairButton } }
             .background(Palette.bg)
-            .toolbar {
-                // On the item: the system finds no zoom source inside one.
-                if let pageZoom {
-                    settingsItem.matchedTransitionSource(id: zoomID(zoomScope, "settings"), in: pageZoom)
-                        .sharedBackgroundVisibility(.hidden)
-                        .prefersVerticalRail()
-                } else {
-                    settingsItem.sharedBackgroundVisibility(.hidden).prefersVerticalRail()
-                }
-            }
         }
         .background(Palette.bg.ignoresSafeArea())
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // On the item: the system finds no zoom source inside one.
+            if let pageZoom {
+                settingsItem
+                    .matchedTransitionSource(id: zoomID(zoomScope, "settings"), in: pageZoom)
+                    .prefersVerticalRail()
+            } else {
+                settingsItem.prefersVerticalRail()
+            }
+        }
         .accessibilityIdentifier("pendant.sheet")
     }
 
@@ -90,11 +91,8 @@ struct PendantScreen: View {
             } label: {
                 Glyph(.settings, size: 24)
                     .foregroundStyle(Palette.fg)
-                    .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                     .contentShape(.circle)
             }
-            .buttonStyle(.plain)
-            .glassEffect(.bar.interactive(), in: .circle)
             .accessibilityLabel(GlanceCopy.settings)
             .accessibilityIdentifier("pendant.settings")
         }

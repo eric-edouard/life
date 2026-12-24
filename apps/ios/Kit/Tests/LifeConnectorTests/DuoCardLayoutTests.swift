@@ -17,6 +17,20 @@ import Testing
     #expect(DuoCardLayout.isSplit(width: 852, height: 786, minWidth: minWidth, minHeight: minHeight))
 }
 
+/// Regression case N3: single-column layouts fill the available width inside safe-area and gutter margins on both
+/// compact phones and unfolded iPhone Duo portrait (never capped at 560 pt).
+@Test func duoSingleColumnUsesFullAvailableWidthWithoutPortraitCap() {
+    // Compact phone portrait (393 pt - 2 * 16 pt margins): fills available width.
+    #expect(DuoCardLayout.singleColumnWidth(availableWidth: 361) == 361)
+    // Unfolded iPhone Duo portrait (786 pt - 2 * 16 pt margins): uses full 754 pt instead of capping at 560 pt.
+    #expect(DuoCardLayout.singleColumnWidth(availableWidth: 754) == 754)
+    // Folded landscape with rail margin: fills available width.
+    #expect(DuoCardLayout.singleColumnWidth(availableWidth: 812) == 812)
+    // Negative or zero widths clamp cleanly to zero.
+    #expect(DuoCardLayout.singleColumnWidth(availableWidth: 0) == 0)
+    #expect(DuoCardLayout.singleColumnWidth(availableWidth: -24) == 0)
+}
+
 @Test func duoScrollAnchorPreservesReadingPositionAcrossRotation() {
     let contextHeight = 420.0
     let spacing = 20.0

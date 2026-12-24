@@ -678,7 +678,6 @@ struct RootView: View {
                 dictationRun: dictationRun
             )
         }
-        .frame(maxWidth: door.topField == nil ? Metrics.cardReadingWidth : .infinity)
         .frame(maxWidth: .infinity)
         .padding(.leading, Metrics.Spacing.l)
         .padding(.trailing, sideBar == .trailing ? Metrics.Spacing.xs : Metrics.Spacing.l)

@@ -376,3 +376,36 @@ enum FakePage: TabbedPage {
     #expect(pages.messagingPath.isEmpty)
     #expect(pages.selectOrReselect(.messaging) == .none)
 }
+
+/// Regression case N4: pushing a non-composer screen from a toolbar zoom source (e.g. Pendant -> Settings) preserves
+/// each pushed page's zoom source through interactive back pops and restores the root composer on return.
+@MainActor @Test func toolbarZoomSourcesSurviveNestedPushAndInteractiveBack() {
+    let pages = Dropped().pages
+    let pendantZoom = "toolbar.pendant.life"
+    let settingsZoom = "pendant-scope/settings"
+
+    // Open Pendant from Life's root toolbar.
+    pages.open(.file, zoomFrom: pendantZoom)
+    #expect(pages.lifePath.count == 1)
+    #expect(pages.lifePath.last?.zoomFrom == pendantZoom)
+    #expect(!pages.hasLifeComposer)
+
+    // Open Settings from Pendant's toolbar: both zoom sources stay distinct on the stack.
+    pages.open(.file, zoomFrom: settingsZoom)
+    #expect(pages.lifePath.count == 2)
+    #expect(pages.lifePath[0].zoomFrom == pendantZoom)
+    #expect(pages.lifePath[1].zoomFrom == settingsZoom)
+
+    // Interactive back pops Settings and leaves Pendant with its original zoom source intact.
+    pages.lifePath.removeLast()
+    #expect(pages.lifePath.count == 1)
+    #expect(pages.lifePath.last?.zoomFrom == pendantZoom)
+    #expect(pages.isTopLayer(pages.lifePath.last?.id, in: .life))
+    #expect(!pages.hasLifeComposer)
+
+    // Interactive back pops Pendant and returns to Life's root with the composer restored.
+    pages.lifePath.removeLast()
+    #expect(pages.lifePath.isEmpty)
+    #expect(pages.isTopLayer(nil, in: .life))
+    #expect(pages.hasLifeComposer)
+}
