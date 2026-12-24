@@ -845,9 +845,6 @@
   "apps/server/src/agent-service/owner-requests/owner-request-asks.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 12
-    },
-    "unicorn/prefer-type-error": {
-      "count": 1
     }
   },
   "apps/server/src/agent-service/owner-requests/owner-request-home.ts": {
@@ -2920,9 +2917,6 @@
     }
   },
   "apps/server/src/host/http/status-reads.test.ts": {
-    "promise/no-promise-in-callback": {
-      "count": 1
-    },
     "typescript/no-unsafe-assignment": {
       "count": 1
     },
@@ -2993,9 +2987,6 @@
     }
   },
   "apps/server/src/host/http/tools/memory-read-tools.ts": {
-    "require-await": {
-      "count": 1
-    },
     "typescript/strict-boolean-expressions": {
       "count": 1
     }
@@ -11873,9 +11864,6 @@
     }
   },
   "scripts/gates/settings-complete.test.ts": {
-    "bun:test/no-conditional-expect": {
-      "count": 1
-    },
     "typescript/no-unnecessary-condition": {
       "count": 1
     },
@@ -11895,7 +11883,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 11
+      "count": 10
     }
   },
   "scripts/gates/shared-helpers.test.ts": {
