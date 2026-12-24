@@ -38,6 +38,7 @@ import { shownCardOf } from "../../memory/refs/refs";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
 import { expectWire } from "../../test-data/connector/wire-fixture";
+import { AGENT_PAGE_CHARS, agentPageOf } from "./agent-page";
 import {
   deletionThreadReads,
   itemStateOf,
@@ -1048,4 +1049,54 @@ describe("said aloud", () => {
       deletionThreadReads.holding(copyMatchOf([], ["matter_000000000001"]))
     ).toEqual([]);
   });
+});
+
+// Regression case agent-page-was-940k (#3522): an agent's first page of a busy 3 days came back whole, about 940,000
+// characters.
+it("agent-page-was-940k: an agent's page is bounded, and what it left out is one page back or counted", async () => {
+  const answer = "A made-up line about the garden fence. ".repeat(60);
+  const start = Date.now() - 3 * 3_600_000;
+  for (let i = 0; i < 200; i += 1) {
+    const at = new Date(start + i * 1000).toISOString();
+    db.run(
+      "insert into thread_entry (asked_at, words, answer, refs, answered_at) values (?, ?, ?, '[]', ?)",
+      [at, `Ask number ${i}`, answer, at]
+    );
+  }
+  const checks = Array.from({ length: 150 }, (_, i) =>
+    Object.assign(check(`name:p${i}`, "name", null), {
+      context: "Why Life asks this made-up thing. ".repeat(40),
+    })
+  );
+  spyOn(
+    await import("../open-requests/open-requests"),
+    "readOpenRequests"
+  ).mockResolvedValue(checks);
+
+  const whole = await readLifeConversation();
+  if (!("deleted" in whole)) {
+    throw new Error("no page");
+  }
+  expect(JSON.stringify(whole).length).toBeGreaterThan(700_000);
+
+  const page = agentPageOf(whole);
+  if (!("deleted" in page)) {
+    throw new Error("no page");
+  }
+  expect(JSON.stringify(page).length).toBeLessThan(AGENT_PAGE_CHARS * 1.1);
+  const entriesOn = (p: typeof whole) =>
+    p.items.flatMap((i) => (i.kind === "entry" ? [i.id] : []));
+  const shown = entriesOn(page);
+  expect(shown.at(-1)).toBe(200);
+  expect(page.openRequestsLeftOut).toBe(
+    150 - page.items.filter((i) => i.kind === "ask").length
+  );
+  const older = await readLifeConversation({
+    before: z.string().parse(page.earlier),
+  });
+  if (!("deleted" in older)) {
+    throw new Error("no page");
+  }
+  // Nothing falls between the pages.
+  expect(entriesOn(older).at(-1)).toBe(Math.min(...shown) - 1);
 });
