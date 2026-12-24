@@ -10,6 +10,7 @@ struct PreferencesPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<InstructionsView>.self) private var instructions
     @Environment(OutsideThreadDoor.self) private var door
+    @AppStorage(DeveloperPage.shownKey) private var isDeveloper = false
     @State private var isResetting = false
     @State private var failure: String?
     @State private var undoReset: [PreferenceSnapshot] = []
@@ -90,8 +91,26 @@ struct PreferencesPage: View {
                     }
                 }
             }
+            developer
         }
         .task { await life.refreshInstructions() }
+    }
+
+    /// Developer mode: its own page's row, and the pendant light's "Off" level.
+    private var developer: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+            SettingsGroupTitle(title: "For building Life")
+            Row(title: "Developer mode", isInList: true) {
+                RowSwitch(title: "Developer mode", isOn: isDeveloper) { isDeveloper = $0 }
+            }
+            .padding(.horizontal, -Metrics.Spacing.l)
+            .frame(minHeight: Metrics.Settings.row)
+            if isDeveloper {
+                SettingsRowButton(
+                    title: "Developer", detail: "Building and testing",
+                    zooming: { door.openSettings(.developer, zoom: .from($0)) })
+            }
+        }
     }
 
     private func retryRefresh() {

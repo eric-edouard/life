@@ -112,6 +112,17 @@ extension LifeStore {
             case .useSavedReset(let creditId): .useSavedReset(of: account, creditId: creditId)
             }
         guard let request else { return .failed("This account has no saved reset left.") }
+        return await send(request)
+    }
+
+    /// His "Turn on" of OpenRouter, after "Are you sure?".
+    func turnOnOpenRouter() async -> AIAccountActResult {
+        if let why = whyOutOfReach { return .failed(why) }
+        guard !isActingOnAIAccount else { return .failed("Life is still working on your last tap.") }
+        return await send(.turnOnOpenRouter)
+    }
+
+    private func send(_ request: AIAccountChangeRequest) async -> AIAccountActResult {
         isActingOnAIAccount = true
         defer { isActingOnAIAccount = false }
         let result: AIAccountActResult

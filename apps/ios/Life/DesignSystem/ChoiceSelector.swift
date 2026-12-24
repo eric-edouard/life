@@ -43,7 +43,7 @@ struct ChoiceSelector<Value: Hashable>: View {
         let widest = CGFloat(max(words, lines)) * letter + Metrics.Spacing.s
         func fits(_ columns: Int) -> Bool { widest <= Metrics.Settings.choiceRoom / CGFloat(columns) }
         if size.isAccessibilitySize || choices.isEmpty { return 1 }
-        if choices.count <= 4, fits(choices.count) { return choices.count }
+        if choices.count <= 5, fits(choices.count) { return choices.count }
         return choices.count == 4 && fits(2) ? 2 : 1
     }
 

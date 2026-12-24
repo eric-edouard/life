@@ -48,7 +48,7 @@ const baseCatalog = (overrides: Partial<AgentChoices> = {}): AgentChoices => ({
     {
       driver: "pi",
       instanceId: "pi",
-      label: "Pi",
+      label: "OpenRouter",
       models: [{ id: "pi-fast", name: "Pi Fast", options: [] }],
     },
   ],
@@ -225,9 +225,9 @@ test("case-4-explicit-hand-over-and-subsequent-setting-change: real DB handover 
     effective: "Claude",
     source: "inherited_agents",
     switch: {
-      reason: "Switch to Pi pending.",
+      reason: "Switch to OpenRouter pending.",
       status: "pending",
-      target: "Pi",
+      target: "OpenRouter",
     },
   });
   expect(afterSettingChange.agents.effective).toBe("Pi · Pi Fast");
@@ -699,7 +699,7 @@ test("with no catalog, an instance reads as the same program on his settings and
   for (const [instanceId, label] of [
     ["codex", "Codex"],
     ["claudeAgent", "Claude"],
-    ["pi", "Pi"],
+    ["pi", "OpenRouter"],
     ["codex_2", "Codex, second account"],
   ] as const) {
     expect(accountLabelOf(undefined, instanceId)).toBe(label);

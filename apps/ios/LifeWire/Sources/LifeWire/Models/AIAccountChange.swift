@@ -6,7 +6,11 @@ public struct AIAccountChangeRequest: Encodable, Sendable, Equatable {
     public enum Act: String, Encodable, Sendable {
         case useSavedReset = "use_saved_reset"
         case allowUsageAccess = "allow_usage_access"
+        case turnOn = "turn_on"
     }
+
+    /// T3's instance that runs on OpenRouter: the one account this app can turn on.
+    public static let openRouter = "pi"
 
     public let act: Act
     public let instanceId: String
@@ -26,10 +30,16 @@ public struct AIAccountChangeRequest: Encodable, Sendable, Equatable {
         Self(act: .allowUsageAccess, instanceId: account.instanceId, savedCount: nil, creditId: nil)
     }
 
+    public static let turnOnOpenRouter = Self(act: .turnOn, instanceId: openRouter, savedCount: nil, creditId: nil)
+
     /// What to say when the answer never came: it may have happened, so never "failed".
     public var unsure: AIAccountChanged {
         let what =
-            act == .useSavedReset ? "Your saved reset may have been used." : "Usage access may have been allowed."
+            switch act {
+            case .useSavedReset: "Your saved reset may have been used."
+            case .allowUsageAccess: "Usage access may have been allowed."
+            case .turnOn: "OpenRouter may be on now."
+            }
         return AIAccountChanged(result: .unsure, note: "\(what) Check this account before trying again.", usage: nil)
     }
 }
