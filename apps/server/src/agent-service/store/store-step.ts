@@ -464,6 +464,21 @@ export const STORE_STEPS: readonly StoreStep[] = [
       columnsOf(db).get("assignment")?.split(",").includes("reminder_id") !==
       true,
   },
+  {
+    // Read-only sessions keep an immutable `is_reads` marker so same-assignment `reads` reuse never lets a `reads`
+    // session be mistaken for a full one across restarts or runtime switches (the owner's yes of 24 Dec 2026).
+    change: (db) => {
+      db.run(
+        "alter table session add column is_reads integer not null default 0"
+      );
+      db.run(
+        "update session set is_reads = 1 where why_ended = 'reads' or ref like 'life-reads-%'"
+      );
+    },
+    id: "session-is-reads",
+    isBefore: (db) =>
+      hasTable(db, "session") && !hasColumn(db, "session", "is_reads"),
+  },
 ];
 
 const MIN_STORE_VERSION = 1;

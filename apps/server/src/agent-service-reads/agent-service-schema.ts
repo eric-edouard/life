@@ -56,7 +56,8 @@ create table if not exists session (
   ended_at text,
   why_ended text,
   context_at_first_call integer,
-  rules_digest text
+  rules_digest text,
+  is_reads integer not null default 0
 );
 create index if not exists session_by_ref on session (ref, runtime);
 create index if not exists session_by_agent on session (agent_id, ended_at);

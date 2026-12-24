@@ -1208,3 +1208,31 @@ it("a store already at 28 keeps its assignments, which wait for no reminder", ()
     db.close();
   }
 });
+
+it("a store already at 29 gets session.is_reads backfilled from why_ended='reads' and life-reads- refs", () => {
+  const { dir, path } = freshAt(29);
+  const seed = openWritable(path, WAIT_MS, { strict: true });
+  seed.run("alter table session drop column is_reads");
+  seed.run(
+    `insert into session (agent_id, runtime, ref, link, started_at, ended_at, why_ended) values
+      ('agt_a1', 'fake', 'ses_full', 'l1', 'x', null, null),
+      ('agt_a1', 'fake', 'ses_reads_old', 'l2', 'x', 'x', 'reads'),
+      ('agt_a1', 'fake', 'life-reads-1', 'l3', 'x', 'x', 'fresh')`
+  );
+  seed.close();
+  runStoreSteps(path, dir);
+  runStoreSteps(path, dir);
+  const db = openAgentServiceStore(path);
+  try {
+    expect(storeVersionOf(db)).toBe(STORE_VERSION);
+    expect(
+      db.query("select ref, is_reads from session order by rowid").all()
+    ).toEqual([
+      { is_reads: 0, ref: "ses_full" },
+      { is_reads: 1, ref: "ses_reads_old" },
+      { is_reads: 1, ref: "life-reads-1" },
+    ]);
+  } finally {
+    db.close();
+  }
+});

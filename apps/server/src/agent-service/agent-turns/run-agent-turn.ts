@@ -33,6 +33,7 @@ import {
 } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import {
+  bindResumedSession,
   closeOpenAssignment,
   recordSession,
   runAgentServiceTransaction,
@@ -122,7 +123,7 @@ export function claimAgentTurn(
       cause: input.cause,
       model: turnModelOf(input.agent, input.scope),
       move: input.move ?? null,
-      session: input.agent.session,
+      session: input.agent.role === "main" ? input.agent.session : null,
       startedAt,
       threadEntryId: input.threadEntryId,
     });
@@ -290,7 +291,10 @@ async function finishLaunchedTurn(
   const isAlreadyClosed = Boolean(turnOf(agentService.db, turn)?.ended_at);
   if (controller.signal.aborted || isAlreadyClosed) {
     if (dispatched.cancel === undefined) {
-      const ref = session?.ref ?? options.agent.session;
+      const ref =
+        session?.ref ??
+        turnOf(agentService.db, turn)?.session ??
+        options.agent.session;
       if (ref !== null && ref.length > 0) {
         await runtimeFor(agentService, options.agent.runtime)
           ?.stop(ref)
@@ -317,6 +321,8 @@ async function finishLaunchedTurn(
   }
   if (isFresh === true && session !== undefined) {
     startSession(agentService, options.agent, turn, session);
+  } else if (session !== undefined) {
+    bindResumedSession(agentService, options.agent, turn, session);
   }
   if (context.mode === "wake") {
     watchTurnRun(agentService, turn, run);
