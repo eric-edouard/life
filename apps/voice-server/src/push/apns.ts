@@ -94,9 +94,13 @@ export async function sendPush(
           sendPushToToken(db, pusher, pushToken, push, baseLogged)
         )
       );
-    const google = sendTo(tokens.filter((token) => GOOGLE_TOKEN.test(token)));
-    // Not waited for below when an iPhone took it: its failure then is nobody's.
-    google.catch(() => undefined);
+    // Not waited for below when an iPhone took it, so it records its own failure.
+    const google = sendTo(
+      tokens.filter((token) => GOOGLE_TOKEN.test(token))
+    ).catch((error: unknown) => {
+      record(db, "apns.failed", { ...baseLogged, error: String(error) });
+      return [{ reason: "failed", sent: false }];
+    });
     const apple = await sendTo(
       tokens.filter((token) => !GOOGLE_TOKEN.test(token))
     );
