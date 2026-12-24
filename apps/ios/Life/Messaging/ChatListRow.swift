@@ -12,11 +12,10 @@ import UIKit
 /// refused takes the second line, in `flag`.
 struct ChatListRow: View {
 
-    /// One face: a person, or a group's own picture; more: a group's members.
-    let faces: [ChatFace]
+    let avatar: ChatFace
     /// The row's networks, newest first (a merged row's four marks at most).
     var networks: [String] = []
-    let name: String
+    private var name: String { avatar.name }
     /// "08:12", "Tue", "3 Dec".
     let time: String
     /// "Ben: see you at 6", "You: thanks!", "Missed call".
@@ -34,8 +33,7 @@ struct ChatListRow: View {
     var isMuted = false
     /// Why the last mark he tapped did not hold ("Not archived: your computer isn't answering").
     var failure: String?
-    /// A group's members past the faces Life sent (its `more`).
-    var more = 0
+    var members = 0
 
     private var isUnread: Bool { unread > 0 || isMarkedUnread }
     /// What new looks like here: `unread` ink, grey on a muted chat (it asks nothing of him).
@@ -43,7 +41,7 @@ struct ChatListRow: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: Metrics.Spacing.m) {
-            face
+            avatar.badged(networks: networks)
             VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                 HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
                     HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.xs) {
@@ -78,54 +76,6 @@ struct ChatListRow: View {
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityWords)
-    }
-
-    private var face: some View {
-        let slot = Metrics.Chat.rowFace
-        return Group {
-            if faces.count > 1 {
-                // A group with no picture of its own: two members, one up-left and one down-right, in a person's square.
-                let small = slot * 0.6
-                // The rest ("+N") on the empty corner opposite the network's mark, on a ring of the page's ground.
-                ZStack {
-                    faces[0].drawn(size: small)
-                        .cutUnder(faces[1].kind, size: small, at: CGSize(width: slot - small, height: slot - small))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    faces[1].drawn(size: small)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                    if rest > 0 {
-                        Text("+\(rest)").font(.metaStrong).monospacedDigit().foregroundStyle(Palette.muted)
-                            .lineLimit(1).minimumScaleFactor(0.6)
-                            .padding(.horizontal, Metrics.Spacing.xs)
-                            .frame(minWidth: Metrics.Chat.badge + Metrics.Spacing.xs, minHeight: Metrics.Chat.badge)
-                            .pillFill(Palette.tint)
-                            .padding(Metrics.Spacing.optical).pillFill(Palette.bg)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                            .offset(x: Metrics.Spacing.xs, y: -Metrics.Spacing.optical)
-                    }
-                }
-            } else if let face = faces.first {
-                face.drawn(size: slot)
-            } else {
-                // A number no one is known by.
-                Glyph(.person, size: slot / 2).foregroundStyle(Palette.muted)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Palette.tint, in: .circle)
-            }
-        }
-        .frame(width: slot, height: slot)
-        .overlay(alignment: .bottomTrailing) {
-            // Each network's mark on a ring of the page's ground, stacked, the newest whole on top (the owner, 23 Dec 2026).
-            if !networks.isEmpty {
-                HStack(spacing: -Metrics.Chat.badgeOverlap) {
-                    ForEach(Array(networks.enumerated()), id: \.element) { place, network in
-                        NetworkMark(network: network, size: Metrics.Chat.badge)
-                            .padding(Metrics.Spacing.optical).background(Palette.bg, in: .circle)
-                            .zIndex(Double(networks.count - place))
-                    }
-                }
-                .offset(x: Metrics.Spacing.xs, y: Metrics.Spacing.optical)
-            }
-        }
     }
 
     @ViewBuilder private var second: some View {
@@ -176,13 +126,11 @@ struct ChatListRow: View {
         .motion(Motion.rise, value: isMarkedUnread)
     }
 
-    /// The members past the two faces drawn.
-    private var rest: Int { faces.count > 1 ? faces.count - 2 + more : 0 }
-
     private var accessibilityWords: String {
         let second = failure ?? typing ?? draft.map { "Draft: \($0)" } ?? preview
         let marks = [
-            rest > 0 ? "\(faces.count + more) people" : nil, isPinned ? "Pinned" : nil, isMuted ? "Muted" : nil,
+            avatar.isGroup && members > 0 ? "\(members) people" : nil, isPinned ? "Pinned" : nil,
+            isMuted ? "Muted" : nil,
             unread > 0 ? "\(unread) unread" : isMarkedUnread ? "Unread" : nil,
             networks.isEmpty ? nil : networks.map(NetworkName.name).formatted(.list(type: .and)),
         ]

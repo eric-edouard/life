@@ -668,11 +668,6 @@ struct MessageRow: View {
     }
 }
 
-extension ChatPicture {
-    /// Its one picture's id; nil for a stack.
-    fileprivate var oneID: String? { if case .one(let id) = self { id } else { nil } }
-}
-
 /// Where a message is drawn in its page, kept outside SwiftUI's state: it changes on every scroll frame, and only the
 /// long press reads it.
 @MainActor private final class DrawnAt {
