@@ -83,9 +83,11 @@ suspend fun bond(context: Context, address: String) {
                     if (state != BluetoothDevice.BOND_BONDING) trySend(Unit)
                 }
             }
-            context.registerReceiver(receiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED))
+            // The activity may be destroyed while the bond is under way.
+            val app = context.applicationContext
+            app.registerReceiver(receiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED))
             if (!device.createBond() && device.bondState != BluetoothDevice.BOND_BONDING) send(Unit)
-            awaitClose { context.unregisterReceiver(receiver) }
+            awaitClose { app.unregisterReceiver(receiver) }
         }.first()
     }
 }
