@@ -138,6 +138,7 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/sign-in/code",
     "/sign-in/matches",
     "/sign-in/1password",
+    "/admin/run",
     "/unlock/key",
     "/unlock/challenge",
     "/unlock/grant",
