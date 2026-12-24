@@ -118,8 +118,6 @@ class SettingsPictures : Pictures() {
     }
 
     @Test fun earlier() = at("settings-earlier", "Earlier instructions", "What he replaced, with its way back and the question before it.", "automation", Light, Dark) {
-        scrollTo("More")
-        tap("More")
         scrollTo("Earlier instructions")
         tap("Earlier instructions")
         tap("Restore")
@@ -162,15 +160,13 @@ class SettingsPictures : Pictures() {
     }
 
     @Test fun workingAgents() = at("settings-agents", "Settings, Agents", "Who works for him, what each is on and where it runs.", "automation", Light, LargeText) {
-        scrollTo("More")
-        tap("More")
+        scrollTo("Agents")
         tap("Agents")
         see("Active")
     }
 
     @Test fun workingAgent() = at("settings-agent-page", "Settings, one agent", "Whether it works, its AI account, model and effort.", "automation", Light, Dark, life = ::onStudio) {
-        scrollTo("More")
-        tap("More")
+        scrollTo("Agents")
         tap("Agents")
         tap("Get Gran's watch mended")
         see("Effort")
@@ -197,8 +193,7 @@ class SettingsPictures : Pictures() {
     }
 
     @Test fun aiAccounts() = at("settings-ai-accounts", "Settings, AI accounts", "Every account, whose work it does and what is left.", "ai-usage", life = { withAccounts(62) }) {
-        scrollTo("More")
-        tap("More")
+        scrollTo("AI accounts")
         tap("AI accounts")
         see("Spare")
     }
@@ -229,16 +224,12 @@ class SettingsPictures : Pictures() {
     }
 
     @Test fun chatFilters() = at("settings-chat-filters", "Settings, Chat filters", "Each filter in his words, with what it keeps out.", "phone", Light, LargeText, life = ::withChatFilters) {
-        scrollTo("More")
-        tap("More")
         scrollTo("Chat filters")
         tap("Chat filters")
         see("Football groups")
     }
 
     @Test fun chatFilter() = at("settings-chat-filter", "One chat filter", "Its words, its switch, the chats it keeps out with why, and Remove.", "phone", Light, Dark, LargeText, life = ::withChatFilters) {
-        scrollTo("More")
-        tap("More")
         scrollTo("Chat filters")
         tap("Chat filters")
         tap("Football groups")

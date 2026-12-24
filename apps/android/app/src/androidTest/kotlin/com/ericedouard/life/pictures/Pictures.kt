@@ -150,6 +150,8 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
         repeat(8) {
             if (device.wait(Until.hasObject(By.textContains(words)), 1_000)) return
             device.swipe(device.displayWidth * 3 / 4, device.displayHeight * 6 / 10, device.displayWidth * 3 / 4, device.displayHeight * 3 / 10, 40)
+            // Let the fling stop before the next check or tap.
+            SystemClock.sleep(500)
         }
         see(words)
     }

@@ -24,7 +24,7 @@ class NotificationPictures : Pictures() {
     /** The button's whole way: Android's shade, the app, the made-up Life, and the shade again. */
     @Test fun later() = shade("notification-later", "Later was tapped: when the card comes back, in its notification’s place.", "dec_made_up_boiler") {
         tap("Later")
-        see("Back tomorrow")
+        see("Back Fri 18 Dec")
     }
 
     /** The banner itself, over the app: it cuts the message to one line, so it offers no answer. */
@@ -48,7 +48,6 @@ class NotificationPictures : Pictures() {
 
     private fun shadeOf(name: String, shows: String, asks: String, later: String, opens: Boolean = true, walk: Walk.() -> Unit) {
         shell("pm grant com.ericedouard.life android.permission.POST_NOTIFICATIONS")
-        shell("appops set com.ericedouard.life POST_NOTIFICATION allow")
         at(name, "Notifications", shows, "", life = { MadeUpLife(mapOf("read_life_conversation" to asks, "answer_request_for_owner" to later)) }) {
             see("Settings")
             val store = Store.of(InstrumentationRegistry.getInstrumentation().targetContext)
@@ -85,8 +84,6 @@ class NotificationPictures : Pictures() {
     @After fun closeShade() {
         shell("cmd statusbar collapse")
         InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(NotificationManager::class.java).cancelAll()
-        // Without killing the test process (`pm revoke` does): later tests like Setup expect notifications off.
-        shell("appops set com.ericedouard.life POST_NOTIFICATION ignore")
     }
 
     private fun shell(command: String) = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).close()
