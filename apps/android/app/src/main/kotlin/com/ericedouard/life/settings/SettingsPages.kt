@@ -42,6 +42,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
         SettingsFrame(app, PrivacyPage.AboutYou.title, ask = SettingsAsk.of(SettingsArea.Privacy)) { AboutYouRows(app, it) }
     SettingsPath.Privacy(PrivacyPage.Diagnostics) ->
         SettingsFrame(app, PrivacyPage.Diagnostics.title, "What can Life’s developer see?", SettingsAsk.of(SettingsArea.Privacy)) { DiagnosticsRows(app, it) }
+    SettingsPath.Privacy(PrivacyPage.Receipts) -> ReadReceiptsContent(app)
     is SettingsPath.Privacy -> SettingsFrame(app, path.page.title, ask = SettingsAsk.of(SettingsArea.Privacy)) {
         Editors(app, it, SettingsMap.keysOn(path.page))
         SettingGroups(app, it, SettingsMap.groups(path.page, it))

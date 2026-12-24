@@ -135,6 +135,7 @@ class NetworksModel(private val api: () -> LifeAPI?, private val scope: Coroutin
     /** Each pick whose answer was lost: whether Life holds it, only its next read tells. */
     private val unknowns = mutableStateMapOf<String, DraftAlerts>()
     private val refusals = mutableStateMapOf<String, String>()
+    private val signalRefusals = mutableStateMapOf<Pair<String, ChatSignal>, String>()
     private var saves = SettingSaves()
 
     private var pairingId: String? = null
@@ -153,6 +154,7 @@ class NetworksModel(private val api: () -> LifeAPI?, private val scope: Coroutin
             picked.clear()
             unknowns.clear()
             refusals.clear()
+            signalRefusals.clear()
             saves = SettingSaves()
         }
         return api
@@ -166,6 +168,15 @@ class NetworksModel(private val api: () -> LifeAPI?, private val scope: Coroutin
 
     /** Why his last pick for `source` was not kept. */
     fun refusal(source: String): String? = refusals[source]
+
+    /** Why his last switch change for `(source, signal)` was not kept (isolated per network and signal). */
+    fun signalRefusal(source: String, signal: ChatSignal): String? = signalRefusals[source to signal]
+
+    /** Records or clears a per-`(source, signal)` refusal for the current pairing. */
+    fun setSignalRefusal(source: String, signal: ChatSignal, why: String?) {
+        val key = source to signal
+        if (why == null) signalRefusals.remove(key) else signalRefusals[key] = why
+    }
 
     /** Reads them again: when a page opens, and when the app comes forward. */
     suspend fun refresh() {

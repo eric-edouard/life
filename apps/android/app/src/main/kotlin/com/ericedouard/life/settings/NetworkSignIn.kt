@@ -41,12 +41,17 @@ private val SECRETS = setOf("password", "passcode", "token", "secret")
     @Serializable data class Field(val id: String, val name: String, val type: String? = null, val description: String? = null) {
         val kind: Kind
             get() {
-                val said = listOf(type.orEmpty().lowercase(), id.lowercase())
+                val wireType = type.orEmpty().lowercase()
+                val fieldId = id.lowercase()
+                // Secret IDs always mask even when the wire type is generic "text"; otherwise explicit wire type wins over id fallback.
                 return when {
-                    said.any { it in SECRETS } -> Kind.Secret
-                    "email" in said -> Kind.Email
-                    "phone_number" in said -> Kind.Phone
-                    "2fa_code" in said -> Kind.Code
+                    wireType in SECRETS || fieldId in SECRETS -> Kind.Secret
+                    wireType == "email" -> Kind.Email
+                    wireType == "phone_number" -> Kind.Phone
+                    wireType == "2fa_code" -> Kind.Code
+                    wireType.isEmpty() && fieldId == "email" -> Kind.Email
+                    wireType.isEmpty() && fieldId.startsWith("phone") -> Kind.Phone
+                    wireType.isEmpty() && fieldId == "2fa_code" -> Kind.Code
                     else -> Kind.Text
                 }
             }

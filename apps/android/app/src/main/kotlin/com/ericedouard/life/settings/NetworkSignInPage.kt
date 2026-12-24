@@ -113,17 +113,20 @@ private fun Form(model: NetworkSignIn, form: NetworkSignIn.Phase.Form) {
     }
 }
 
+/** Keyboard type and system autofill hint for a bridge sign-in field (matches `SignInField.swift`). */
+internal fun signInFieldInput(kind: SignInStep.Field.Kind): Pair<KeyboardType, ContentType?> = when (kind) {
+    SignInStep.Field.Kind.Secret -> KeyboardType.Password to ContentType.Password
+    SignInStep.Field.Kind.Email -> KeyboardType.Email to ContentType.EmailAddress
+    SignInStep.Field.Kind.Phone -> KeyboardType.Phone to ContentType.PhoneNumber
+    SignInStep.Field.Kind.Code -> KeyboardType.Ascii to ContentType.SmsOtpCode
+    SignInStep.Field.Kind.Text -> KeyboardType.Text to null
+}
+
 /** One thing the network asks. The keyboard neither corrects nor learns it, and a secret is never shown. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SignInField(field: SignInStep.Field, state: TextFieldState) {
-    val (keyboard, content) = when (field.kind) {
-        SignInStep.Field.Kind.Secret -> KeyboardType.Password to ContentType.Password
-        SignInStep.Field.Kind.Email -> KeyboardType.Email to ContentType.EmailAddress
-        SignInStep.Field.Kind.Phone -> KeyboardType.Phone to ContentType.PhoneNumber
-        SignInStep.Field.Kind.Code -> KeyboardType.Text to ContentType.SmsOtpCode
-        SignInStep.Field.Kind.Text -> KeyboardType.Text to null
-    }
+    val (keyboard, content) = signInFieldInput(field.kind)
     val modifier = Modifier.fillMaxWidth().inset.padding(vertical = 4.dp).semantics { content?.let { contentType = it } }
     val options = KeyboardOptions(autoCorrectEnabled = false, keyboardType = keyboard, imeAction = ImeAction.Next)
     val help: (@Composable () -> Unit)? = field.description?.takeIf { it.isNotEmpty() }?.let { words -> { Text(words) } }
