@@ -1174,7 +1174,7 @@ describe("later evidence reconciliation across Attention, wake, withdrawal and p
     }
   });
 
-  it("stop + drop withdraws obsolete challenge and respects Stop when a later receipt arrives for a factual update", async () => {
+  const checkReceipt = async (retry: boolean) => {
     cleanFiles();
     const s = setup();
     setSystemTime(T0);
@@ -1260,46 +1260,72 @@ describe("later evidence reconciliation across Attention, wake, withdrawal and p
       quote: receiptQuote,
       ref: "msg:gmail|receipt-1",
     };
-    await screenWith(
-      screenItem(
-        receiptAt,
-        "receipts@airline.example",
-        receiptRef.ref,
-        receiptQuote,
-        "gmail",
-        "Airline"
-      ),
-      [
-        {
-          action: "reopen",
-          id: matterId,
-          materialChange: "condition_changed",
-          refs: [receiptRef],
-          watch: {
-            expects: "Owner reviews the unexpected charge",
-            triggers: [{ chat: "receipts@airline.example" }],
-          },
-        },
-        {
-          action: "open",
-          delivery: "offer",
-          evidence: "strong",
-          followedFor: "money",
-          goal: "Owner knows 240 EUR was charged after dropping the booking",
-          impact: "high",
-          matterKey: "receipt:airline-240-eur",
-          nextStep: {
-            kind: "do",
-            text: "Share the unexpected 240 EUR receipt with owner",
-          },
-          people: ["person:test-kai"],
-          primary: receiptRef.ref,
-          sources: [receiptRef],
-          steps: [{ kind: "to_do", ref: receiptRef.ref }],
-          title: "Unexpected 240 EUR ticket receipt",
-        },
-      ]
+    const receiptItem = screenItem(
+      receiptAt,
+      "receipts@airline.example",
+      receiptRef.ref,
+      receiptQuote,
+      "gmail",
+      "Airline"
     );
+    const receiptAction = {
+      action: "open",
+      delivery: "offer",
+      evidence: "strong",
+      followedFor: "money",
+      goal: "Owner knows 240 EUR was charged after dropping the booking",
+      impact: "high",
+      matterKey: "receipt:airline-240-eur",
+      nextStep: {
+        kind: "do",
+        text: "Share the unexpected 240 EUR receipt with owner",
+      },
+      people: ["person:test-kai"],
+      primary: receiptRef.ref,
+      sources: [receiptRef],
+      steps: [{ kind: "to_do", ref: receiptRef.ref }],
+      title: "Unexpected 240 EUR ticket receipt",
+    };
+    const reopen = {
+      action: "reopen",
+      id: matterId,
+      materialChange: "condition_changed",
+      refs: [receiptRef],
+      watch: {
+        expects: "Owner reviews the unexpected charge",
+        triggers: [{ chat: "receipts@airline.example" }],
+      },
+    };
+    if (!retry) {
+      await screenWith(receiptItem, [reopen, receiptAction]);
+    } else {
+      let calls = 0;
+      await screenChunk([receiptItem], MATTER_LOG, (r) => r, {
+        now: clock(),
+        observerAsk: (payload) => {
+          calls++;
+          if (calls === 1) {
+            // A live evaluation supplied both refs and sources on a reopen.
+            return Promise.resolve({
+              actions: [{ ...reopen, sources: [receiptRef] }],
+            });
+          }
+          expect(payload).toMatchObject({
+            refused: [
+              {
+                part: "p1",
+                reason: "invalid_schema",
+                form: expect.stringContaining("sources"),
+              },
+            ],
+          });
+          return Promise.resolve({
+            actions: [{ ...receiptAction, part: "p1" }],
+          });
+        },
+      });
+      expect(calls).toBe(2);
+    }
 
     expect(isClosedMatterNow(readMatterById(matterId))).toBe(true);
     const receiptMatter = readMatterByKey("msg:gmail|receipt-1");
@@ -1317,5 +1343,9 @@ describe("later evidence reconciliation across Attention, wake, withdrawal and p
     expect(agentQuestionsNow().find((d) => d.id === challengeId)?.state).toBe(
       "withdrawn"
     );
-  });
+  };
+  it("stop + drop withdraws obsolete challenge and respects Stop when a later receipt arrives for a factual update", () =>
+    checkReceipt(false));
+  it("a corrected receipt after a malformed reopen leaves the stopped booking closed", () =>
+    checkReceipt(true));
 });
