@@ -50,7 +50,7 @@ export const TypedPart = z
   );
 
 /** A card as `submit_request_for_owner` takes it: an asker's, or his phone's typed card (`typed`, the connector's alone). */
-export type Card = z.infer<typeof OwnerRequestSubmission> & {
+export type OwnerRequestCard = z.infer<typeof OwnerRequestSubmission> & {
   typed?: z.infer<typeof TypedPart>;
 };
 
@@ -82,7 +82,7 @@ export interface AskCardHooks {
 export const requestSubmitterOf =
   ({ addedTo, ask, typed: askTyped }: AskCardHooks) =>
   async (
-    { keep, withdraw, why, typed, ...card }: Card,
+    { keep, withdraw, why, typed, ...card }: OwnerRequestCard,
     isRecentMailAcknowledged: boolean | undefined
   ): Promise<Record<string, unknown>> => {
     if (typed) {
@@ -110,7 +110,7 @@ export const requestSubmitterOf =
  */
 export function submitRequestAtConnector(
   { agent, isHisPhone }: Caller,
-  card: Card,
+  card: OwnerRequestCard,
   isRecentMailAcknowledged: boolean | undefined
 ): Promise<Record<string, unknown>> {
   // Taken before the ask, so its answer is past the cursor.
@@ -149,7 +149,7 @@ export const withdrawOrKeepOf = ({
   keep,
   why,
   withdraw,
-}: Pick<Card, "keep" | "why" | "withdraw">) => {
+}: Pick<OwnerRequestCard, "keep" | "why" | "withdraw">) => {
   if (keep) {
     return { keep, why };
   }

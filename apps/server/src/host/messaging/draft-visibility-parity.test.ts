@@ -14,7 +14,7 @@ import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submi
 import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
-import type { Card } from "./chat-draft-visibility";
+import type { ChatDraftCard } from "./chat-draft-visibility";
 import { cardsStampOf, readVisibleCards } from "./chat-draft-visibility";
 
 // One visibility function (plan 2026-12-18-unified-draft, decision 4): each case's reasons, and the chat page shows
@@ -40,9 +40,9 @@ const delivered = (
 const cardOf = (
   n: number,
   over: Partial<SubmittedRequestForOwner> = {}
-): Card => {
+): ChatDraftCard => {
   const id = `dec_${String(n).padStart(12, "0")}`;
-  const card: Card = {
+  const card: ChatDraftCard = {
     agent: "agt_0b0b",
     ask: "Send Noa the reply.",
     asker: "agent_service",
@@ -74,64 +74,67 @@ const cardOf = (
 };
 
 const PENDING = cardOf(2, { delivered: undefined });
-const CASES: { card: Card; hiddenBy: DraftHiddenBy["why"][]; name: string }[] =
-  [
-    { card: cardOf(1), hiddenBy: [], name: "delivered" },
-    { card: PENDING, hiddenBy: ["pending"], name: "pending" },
-    {
-      card: cardOf(3, {
-        delivered: delivered("dec_000000000003", {
-          rules: [FACE_ID_INLINE],
-          until: ahead(MIN),
-          verdict: "hold",
-        }),
-        state: "held",
+const CASES: {
+  card: ChatDraftCard;
+  hiddenBy: DraftHiddenBy["why"][];
+  name: string;
+}[] = [
+  { card: cardOf(1), hiddenBy: [], name: "delivered" },
+  { card: PENDING, hiddenBy: ["pending"], name: "pending" },
+  {
+    card: cardOf(3, {
+      delivered: delivered("dec_000000000003", {
+        rules: [FACE_ID_INLINE],
+        until: ahead(MIN),
+        verdict: "hold",
       }),
-      hiddenBy: ["held"],
-      name: "held unseen (an inline Face ID check)",
-    },
-    {
-      card: cardOf(4, {
-        delivered: delivered("dec_000000000004", {
-          rules: ["quiet"],
-          until: ahead(MIN),
-          verdict: "hold",
-        }),
+      state: "held",
+    }),
+    hiddenBy: ["held"],
+    name: "held unseen (an inline Face ID check)",
+  },
+  {
+    card: cardOf(4, {
+      delivered: delivered("dec_000000000004", {
+        rules: ["quiet"],
+        until: ahead(MIN),
+        verdict: "hold",
       }),
-      hiddenBy: [],
-      name: "visible while held",
-    },
-    {
-      card: cardOf(5, {
-        delivered: delivered("dec_000000000005", { verdict: "send_back" }),
-        state: "sent_back",
-      }),
-      hiddenBy: ["sent back"],
-      name: "sent back",
-    },
-    { card: cardOf(6), hiddenBy: ["later"], name: "later" },
-    {
-      card: cardOf(7, { state: "waiting" }),
-      hiddenBy: ["waiting"],
-      name: "waiting",
-    },
-    { card: cardOf(8), hiddenBy: ["deleted"], name: "deleted" },
-    {
-      card: cardOf(9, {
-        agent: undefined,
-        ask: undefined,
-        delivered: undefined,
-        origin: "typed",
-      }),
-      hiddenBy: [],
-      name: "his typed card",
-    },
-    {
-      card: cardOf(10, { state: "answered" }),
-      hiddenBy: ["not open"],
-      name: "answered",
-    },
-  ];
+    }),
+    hiddenBy: [],
+    name: "visible while held",
+  },
+  {
+    card: cardOf(5, {
+      delivered: delivered("dec_000000000005", { verdict: "send_back" }),
+      state: "sent_back",
+    }),
+    hiddenBy: ["sent back"],
+    name: "sent back",
+  },
+  { card: cardOf(6), hiddenBy: ["later"], name: "later" },
+  {
+    card: cardOf(7, { state: "waiting" }),
+    hiddenBy: ["waiting"],
+    name: "waiting",
+  },
+  { card: cardOf(8), hiddenBy: ["deleted"], name: "deleted" },
+  {
+    card: cardOf(9, {
+      agent: undefined,
+      ask: undefined,
+      delivered: undefined,
+      origin: "typed",
+    }),
+    hiddenBy: [],
+    name: "his typed card",
+  },
+  {
+    card: cardOf(10, { state: "answered" }),
+    hiddenBy: ["not open"],
+    name: "answered",
+  },
+];
 const LATER = "dec_000000000006";
 const DELETED = new Set(["dec_000000000008"]);
 

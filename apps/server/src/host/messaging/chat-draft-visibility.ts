@@ -24,15 +24,15 @@ const chatRefOfKey = (key: string): string => {
 };
 
 const cardWithStopped = (
-  c: Card,
+  c: ChatDraftCard,
   stopped: ReadonlyMap<string, string>
-): Card => {
+): ChatDraftCard => {
   const why = c.remainderOf && stopped.get(c.remainderOf);
   return why ? { ...c, stoppedWhy: why } : c;
 };
 
 /** Whether `c` is an agent's payment draft whose cited evidence no longer holds (`readPaymentEvidenceProblem`, at once for a card with no payment details). */
-const isUnsafeCard = (c: Card) =>
+const isUnsafeCard = (c: ChatDraftCard) =>
   !isOwnerComposedMessage(c) && readPaymentEvidenceProblem(c) !== undefined;
 
 /**
@@ -41,9 +41,9 @@ const isUnsafeCard = (c: Card) =>
  * what it keeps. The same map when none fails, so the stamp moves only on a drop.
  */
 export const withoutUnsafeCardsOf = (
-  cards: Map<string, Card[]>
-): Map<string, Card[]> => {
-  let kept: Map<string, Card[]> | undefined;
+  cards: Map<string, ChatDraftCard[]>
+): Map<string, ChatDraftCard[]> => {
+  let kept: Map<string, ChatDraftCard[]> | undefined;
   for (const [ref, list] of cards) {
     const safe = list.filter((c) => !isUnsafeCard(c));
     if (safe.length !== list.length) {
@@ -60,11 +60,11 @@ export const withoutUnsafeCardsOf = (
 
 /** Each open card the chat page shows (`draftVisibilityOf`, its `chatPage` reasons, an unsafe payment draft's included), by its chat ref (`openCardsByChat`'s key is already folded, `chatKeyOf`: a WhatsApp draft to a `@lid` lands on its phone-JID row); a remainder card carries why its original stopped. */
 const cardsByRef = (
-  cards: Card[],
+  cards: ChatDraftCard[],
   now: Date,
   deleted: ReadonlySet<string>,
-  laterOf: (c: Card) => string | undefined
-): Map<string, Card[]> => {
+  laterOf: (c: ChatDraftCard) => string | undefined
+): Map<string, ChatDraftCard[]> => {
   const stopped = new Map(
     cards.flatMap((c) =>
       c.send?.kind === "send-failed" && c.send.stopped
@@ -72,7 +72,7 @@ const cardsByRef = (
         : []
     )
   );
-  const byRef = new Map<string, Card[]>();
+  const byRef = new Map<string, ChatDraftCard[]>();
   for (const [key, list] of openCardsByChat(cards)) {
     const visible = list.filter(
       (c) =>
@@ -91,14 +91,14 @@ const cardsByRef = (
     if (visible.length > 0) {
       byRef.set(
         chatRefOfKey(key),
-        visible.map((c): Card => cardWithStopped(c, stopped))
+        visible.map((c): ChatDraftCard => cardWithStopped(c, stopped))
       );
     }
   }
   return byRef;
 };
 
-const cardTransitionsOf = (c: Card): number[] => {
+const cardTransitionsOf = (c: ChatDraftCard): number[] => {
   const transitions = deliveryTransitionsOf(c);
   // An agent's card waits behind one he asked for until that one's deadline.
   transitions.push(Date.parse(c.deadline));
@@ -116,7 +116,7 @@ const cardTransitionsOf = (c: Card): number[] => {
 
 /** Earliest future clock instant when any chat-draft card's delivery, contest or in-flight send visibility can change without a file write. */
 const cardsNextTransitionOf = (
-  cards: readonly Card[],
+  cards: readonly ChatDraftCard[],
   time: number
 ): number => {
   let until = Number.POSITIVE_INFINITY;
@@ -133,26 +133,26 @@ const cardsNextTransitionOf = (
 };
 
 /** A card as the fold keeps it: a remainder card with `stoppedWhy`, why its original's bubbles stopped (`SendFailed.stopped`). */
-export type Card = ReturnType<typeof agentQuestionsNow>[number] & {
+export type ChatDraftCard = ReturnType<typeof agentQuestionsNow>[number] & {
   stoppedWhy?: string;
 };
 
 export interface VisibleCards {
-  cards: Map<string, Card[]>;
+  cards: Map<string, ChatDraftCard[]>;
   /** Next clock instant that can change visible chat drafts without a file append. */
   cardsUntil: number;
 }
 
 // Later hides an open proposal without releasing its chat for a second one.
 export const readVisibleCards = (
-  all: Card[],
+  all: ChatDraftCard[],
   now: Date,
   deleted: ReadonlySet<string>
 ): VisibleCards => {
   let cardsUntil = cardsNextTransitionOf(all, now.getTime());
   let later: ReturnType<typeof readLaterUntil> | undefined;
   // His Later on an open agent draft, read only when one is open; its end is the next instant the page can change.
-  const laterOf = (c: Card) => {
+  const laterOf = (c: ChatDraftCard) => {
     if (c.state !== "open" || isOwnerComposedMessage(c)) {
       return undefined;
     }
@@ -169,7 +169,10 @@ export const readVisibleCards = (
 
 /** Card visibility summary appended to the fold stamp only when open cards exist. */
 export const cardsStampOf = (fold: {
-  cards: ReadonlyMap<string, readonly Pick<Card, "handEditedAt" | "id">[]>;
+  cards: ReadonlyMap<
+    string,
+    readonly Pick<ChatDraftCard, "handEditedAt" | "id">[]
+  >;
 }): unknown[] => {
   if (fold.cards.size === 0) {
     return [];

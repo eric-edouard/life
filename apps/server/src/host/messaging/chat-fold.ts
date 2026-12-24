@@ -37,7 +37,7 @@ import type {
 import { cardSendsInFlight } from "./card-sends-in-flight";
 import type { SyncState } from "./chat-changes";
 import { readSyncState } from "./chat-changes";
-import type { Card, VisibleCards } from "./chat-draft-visibility";
+import type { ChatDraftCard, VisibleCards } from "./chat-draft-visibility";
 import {
   cardsStampOf,
   readVisibleCards,
@@ -185,7 +185,7 @@ const sentKeyOf = (
  * line (`eventIdsOf`, a part's sent id read back as its message's id by its source's `messageIdOf`). A page's `sentByCard`.
  */
 export function sentByCardOf(
-  cards: readonly Card[],
+  cards: readonly ChatDraftCard[],
   sources: readonly Pick<Descriptor, "name" | "send">[]
 ) {
   return new Map(

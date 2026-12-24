@@ -12,7 +12,7 @@ import {
   isPutOffRole,
   optionRoleOf,
 } from "../../wire/answer-icon";
-import type { Card } from "./chat-draft-visibility";
+import type { ChatDraftCard } from "./chat-draft-visibility";
 import type { ChatEntry, ChatFoldNow } from "./chat-fold";
 
 interface DraftMember {
@@ -21,7 +21,7 @@ interface DraftMember {
 }
 
 /** A stored draft as a page shows it: its files by name, kind and size, in order (their bytes: `GET /files/<card>/<n>`), never their path on his Mac. */
-const shownDraftOf = (draft: NonNullable<Card["draft"]>) => {
+const shownDraftOf = (draft: NonNullable<ChatDraftCard["draft"]>) => {
   const { files, ...rest } = draft;
   return files
     ? {
@@ -36,7 +36,7 @@ const shownDraftOf = (draft: NonNullable<Card["draft"]>) => {
  * "someone wrote since" counts from), or null: while it stands, the draft may be redone ("Updating reply…").
  */
 const wroteSinceOf = (
-  card: Omit<Card, "at"> & { at?: string },
+  card: Omit<ChatDraftCard, "at"> & { at?: string },
   member: DraftMember
 ) => {
   if (card.draft?.replacesMessage !== undefined) return null;
