@@ -1100,3 +1100,27 @@ it("agent-page-was-940k: an agent's page is bounded, and what it left out is one
   // Nothing falls between the pages.
   expect(entriesOn(older).at(-1)).toBe(Math.min(...shown) - 1);
 });
+
+it("agent-page-skips-no-entry: a cut among older cards stays above the oldest entry here while more entries wait", () => {
+  const at = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, n)).toISOString();
+  const cards = Array.from({ length: 40 }, (_, i) => ({
+    at: at(i),
+    context: "A made-up closed card. ".repeat(200),
+    kind: "ask",
+    ref: `dec_${i}`,
+  }));
+  const entries = Array.from({ length: 200 }, (_, i) => ({
+    at: at(1000 + i),
+    id: 101 + i,
+    kind: "entry",
+  }));
+  const page = agentPageOf({
+    earlier: null,
+    items: [...cards, ...entries],
+    nextEntries: { before: at(1000), beforeId: 101 },
+  });
+  // Entries 1 to 100 lie just before it, so the next page finds them.
+  expect(page.earlier).toBe(at(1000));
+  expect(page.nextEntries).toBeUndefined();
+  expect(page.items).toHaveLength(200);
+});

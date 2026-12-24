@@ -240,7 +240,10 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
         isHisPhone: call.isHisPhone,
         pushId,
       });
-      return call.isHisPhone === true || !("items" in page)
+      // One pushed exchange is read whole: cut, it could lose the entry it names.
+      return call.isHisPhone === true ||
+        pushId !== undefined ||
+        !("items" in page)
         ? page
         : agentPageOf(page);
     },

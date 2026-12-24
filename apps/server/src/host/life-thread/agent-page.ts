@@ -10,7 +10,6 @@ interface Item {
   isOpen?: boolean;
   kind: string;
   ref?: string;
-  state?: string;
 }
 
 /** `items` from the first on, as many as `room` characters hold. */
@@ -34,22 +33,24 @@ const isPast = (i: Item) =>
 
 /** `page` held to `AGENT_PAGE_CHARS`. Pure. */
 export function agentPageOf<
-  P extends { earlier: string | null; items: readonly Item[] },
+  P extends {
+    earlier: string | null;
+    items: readonly Item[];
+    nextEntries?: unknown;
+  },
 >(page: P) {
-  // One he put off first: it may be listed nowhere else.
-  const open = page.items
-    .filter((i) => i.isOpen === true)
-    .toSorted(
-      (a, b) =>
-        Number(b.state === "later") - Number(a.state === "later") ||
-        b.at.localeCompare(a.at)
-    );
+  const open = page.items.filter((i) => i.isOpen === true).toReversed();
   const shownOpen = fitting(open, AGENT_PAGE_CHARS / 2);
   const past = page.items.filter(isPast).toReversed();
   const newest = past[0];
   let { kept } = fitting(past, AGENT_PAGE_CHARS - shownOpen.used);
   if (kept.length === 0 && newest) {
     kept = [newest];
+  }
+  // Older entries are still unread (`nextEntries`): a cut below the oldest one here would skip them.
+  if (kept.length < past.length && page.nextEntries) {
+    const oldest = page.items.find((i) => i.kind === "entry")?.at ?? "";
+    kept = kept.filter((i) => i.at >= oldest);
   }
   const isCut = kept.length < past.length;
   // `before` excludes its instant, so everything of the oldest instant shown is shown.
