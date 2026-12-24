@@ -1939,7 +1939,11 @@ public final class LifeThread {
             endTrace(running.key, .stopped)
             save()
             guard pairing == currentPairing else { return }
-            _ = try? await api.askLife(.stop, answerKey: running.key) { _ in }
+            do {
+                _ = try await api.askLife(.stop, answerKey: running.key) { _ in }
+            } catch {
+                // Best-effort stop for an unconfirmed local ask already marked stopped locally.
+            }
             return
         }
         stopStates[id] = .stopping
@@ -1948,7 +1952,12 @@ public final class LifeThread {
                 // Stop streams no response body.
             }
             guard pairing == currentPairing, stopStates[id] == .stopping, stoppableKey(for: id) == key else { return }
-            let parsed = try? JSONDecoder().decode(StopResponse.self, from: Data(raw.utf8))
+            let parsed: StopResponse?
+            do {
+                parsed = try JSONDecoder().decode(StopResponse.self, from: Data(raw.utf8))
+            } catch {
+                parsed = nil
+            }
             if parsed?.done != true {
                 // Likely a completion race: refresh to pull the authoritative outcome before showing failure.
                 await refreshConversation?()

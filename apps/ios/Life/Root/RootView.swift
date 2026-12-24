@@ -1176,11 +1176,14 @@ struct RootView: View {
     private func observeHardwareKeyboard() async {
         isFocusedWithoutKeyboard = false
         // ponytail: a fixed wait for the keyboard's notice; read GCKeyboard if it misfires.
-        guard isAsking, (try? await Task.sleep(for: .milliseconds(300))) != nil, !isKeyboardUp else {
+        guard isAsking else { return }
+        do {
+            try await Task.sleep(for: .milliseconds(300))
+        } catch {
             return
         }
+        guard !isKeyboardUp else { return }
         isFocusedWithoutKeyboard = true
-
     }
 
     private func reconnected() { Task { await flushOnReconnect() } }

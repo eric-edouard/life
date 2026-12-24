@@ -990,7 +990,11 @@ extension View {
         _ pair: TranslationSession.Configuration?, then done: @escaping @MainActor @Sendable () async -> Void
     ) -> some View {
         translationTask(pair) { @concurrent session in
-            try? await session.prepareTranslation()
+            do {
+                try await session.prepareTranslation()
+            } catch {
+                // Downloaded or not, `done` still runs so the caller can clear the configuration.
+            }
             await done()
         }
     }

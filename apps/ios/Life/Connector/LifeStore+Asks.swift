@@ -16,6 +16,14 @@ extension LifeStore {
             .appending(path: name.isEmpty ? "file" : name)
     }
 
+    nonisolated private static func removeTempFile(_ url: URL) {
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch {
+            // Best-effort cleanup of a stale-pairing temp file.
+        }
+    }
+
     /// Starts sending an attachment to Life's Mac, bound to the pairing active when it was picked (`target`), so a re-pair
     /// never uploads bytes to the new Mac. A chat's file then stays only on Life's Mac (SECURITY S1), and goes only if
     /// `chat` takes it; his asks' files keep a copy here for the thread.
@@ -63,39 +71,43 @@ extension LifeStore {
     /// once into its page's own files (`PageTempFiles`, deleted when the page closes), so nothing of a card or a chat outlives its page. Nil
     /// when Life has no file to give or the pairing changed mid-download.
     func fileOnPhone(_ item: FileItem, pageID: UUID) async -> URL? {
-        switch item.source {
-        case .ask(let file): return await fileOnPhone(file)
-        case .card(let card, let index):
-            guard let life = pairedLife else { return nil }
-            return try? await PageTempFiles.shared.file(
-                "\(card)/\(index)", named: item.name, page: pageID,
-                download: {
-                    let file = try await api.readCardFile(card, index: index, thumb: false, for: life.target)
-                    guard life.generation == parties.generation.current else {
-                        try? FileManager.default.removeItem(at: file)
-                        throw CancellationError()
-                    }
-                    return file
-                })
-        case .requestFile(let card, let file):
-            guard let life = pairedLife else { return nil }
-            return try? await PageTempFiles.shared.file(
-                "req:\(card)/\(file.id)", named: item.name, page: pageID,
-                download: {
-                    let downloaded = try await api.readFile(file.id, for: life.target)
-                    guard life.generation == parties.generation.current else {
-                        try? FileManager.default.removeItem(at: downloaded)
-                        throw CancellationError()
-                    }
-                    return downloaded
-                })
-        case .chat(let token):
-            let generation = parties.generation.current
-            return try? await PageTempFiles.shared.file(token, named: item.name, page: pageID) {
-                let data = try await messaging.readChatFile(token: token, form: .full)
-                guard generation == parties.generation.current else { throw CancellationError() }
-                return data
+        do {
+            switch item.source {
+            case .ask(let file): return await fileOnPhone(file)
+            case .card(let card, let index):
+                guard let life = pairedLife else { return nil }
+                return try await PageTempFiles.shared.file(
+                    "\(card)/\(index)", named: item.name, page: pageID,
+                    download: {
+                        let file = try await api.readCardFile(card, index: index, thumb: false, for: life.target)
+                        guard life.generation == parties.generation.current else {
+                            Self.removeTempFile(file)
+                            throw CancellationError()
+                        }
+                        return file
+                    })
+            case .requestFile(let card, let file):
+                guard let life = pairedLife else { return nil }
+                return try await PageTempFiles.shared.file(
+                    "req:\(card)/\(file.id)", named: item.name, page: pageID,
+                    download: {
+                        let downloaded = try await api.readFile(file.id, for: life.target)
+                        guard life.generation == parties.generation.current else {
+                            Self.removeTempFile(downloaded)
+                            throw CancellationError()
+                        }
+                        return downloaded
+                    })
+            case .chat(let token):
+                let generation = parties.generation.current
+                return try await PageTempFiles.shared.file(token, named: item.name, page: pageID) {
+                    let data = try await messaging.readChatFile(token: token, form: .full)
+                    guard generation == parties.generation.current else { throw CancellationError() }
+                    return data
+                }
             }
+        } catch {
+            return nil
         }
     }
 

@@ -907,10 +907,13 @@ struct CardFullScreenView: View {
     }
     private func returnAfterSettling() async {
         guard autoReturnToken != nil else { return }
-        try? await Task.sleep(for: .seconds(1))
+        do {
+            try await Task.sleep(for: .seconds(1))
+        } catch {
+            return
+        }
         guard !Task.isCancelled, !isConfirmingUndo, !isEditingThisDraft else { return }
         goOn()
-
     }
 
     /// True only when `ask` is an open, unqueued, unsent, undiscarded outgoing send draft waiting on the owner.
