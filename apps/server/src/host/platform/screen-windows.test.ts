@@ -29,16 +29,22 @@ test("letting go never stops a start, a stop or an update: no helper, one that i
   expect(letGoWith(process.execPath)).not.toThrow();
 });
 
-test("Windows clipboard commands run STA PowerShell with Windows modules only and never put payload in argv", () => {
+test("Windows clipboard commands run STA PowerShell with valid newline-separated if/elseif/else and stdin-only writes", () => {
   const readCmd = windowsClipboardReadCommand();
   expect(readCmd).toContain("-STA");
-  expect(readCmd.join(" ")).toContain("System.Windows.Forms");
-  expect(readCmd.join(" ")).toContain(String(CLIPBOARD_MAX_BYTES));
+  const readScript = readCmd.at(-1) ?? "";
+  expect(readScript).toContain("System.Windows.Forms");
+  expect(readScript).toContain(String(CLIPBOARD_MAX_BYTES));
+  expect(readScript).toContain("\n  elseif ");
+  expect(readScript).toContain("\n  else ");
+  expect(readScript).not.toContain("; elseif");
+  expect(readScript).not.toContain("; else");
 
   const writeCmd = windowsClipboardWriteCommand();
   expect(writeCmd).toContain("-STA");
-  expect(writeCmd.join(" ")).toContain("[Console]::In.ReadToEnd()");
-  expect(writeCmd.join(" ")).toContain("SetText");
+  const writeScript = writeCmd.at(-1) ?? "";
+  expect(writeScript).toContain("[Console]::In.ReadToEnd()");
+  expect(writeScript).toContain("SetText");
 });
 
 test("clipboard read output parsing handles text, empty, image, oversized, and malformed responses", () => {

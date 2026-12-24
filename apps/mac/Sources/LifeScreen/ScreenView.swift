@@ -90,7 +90,8 @@ import ScreenRules
         sendIfOwed()
     }
 
-    /// Polls `NSPasteboard` off the main actor with a 1 s timeout so a slow provider never stalls video or input.
+    /// Polls `NSPasteboard` off the main actor; keeps `clipboardInFlight` set until the worker returns so a slow
+    /// provider never stalls video/input or grows the queue, while a 1 s timeout bumps the generation to drop stale results.
     private func sendClipboardIfChanged() {
         guard !clipboardInFlight, !isFinished else { return }
         let previous = clipboardChangeCount
@@ -99,22 +100,15 @@ import ScreenRules
         let gen = clipboardGen
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             guard let self, self.clipboardGen == gen, self.clipboardInFlight else { return }
-            self.clipboardInFlight = false
             self.clipboardGen &+= 1
         }
         clipboardQueue.async { [weak self] in
             let count = Clipboard.changeCount
-            guard count != previous else {
-                Task { @MainActor [weak self] in
-                    guard let self, self.clipboardGen == gen else { return }
-                    self.clipboardInFlight = false
-                }
-                return
-            }
-            let preview = Clipboard.preview()
+            let preview = count == previous ? nil : Clipboard.preview()
             Task { @MainActor [weak self] in
-                guard let self, !self.isFinished, self.clipboardGen == gen else { return }
+                guard let self else { return }
                 self.clipboardInFlight = false
+                guard !self.isFinished, self.clipboardGen == gen, let preview else { return }
                 self.clipboardChangeCount = count
                 self.write(ScreenFrame.clipboard(preview))
             }

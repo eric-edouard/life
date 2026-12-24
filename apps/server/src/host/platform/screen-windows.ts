@@ -98,7 +98,7 @@ export const windowsClipboardReadCommand = (): string[] =>
       "} else {",
       '  \'{"kind":"empty"}\'',
       "}",
-    ].join("; "),
+    ].join("\n"),
     ["-STA"]
   );
 
@@ -110,7 +110,7 @@ export const windowsClipboardWriteCommand = (): string[] =>
       "Add-Type -AssemblyName System.Windows.Forms",
       "$t = [Console]::In.ReadToEnd()",
       "if ($t.Length -gt 0) { [System.Windows.Forms.Clipboard]::SetText($t) }",
-    ].join("; "),
+    ].join("\n"),
     ["-STA"]
   );
 

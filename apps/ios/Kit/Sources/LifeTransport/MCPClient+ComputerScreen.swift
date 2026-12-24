@@ -84,18 +84,17 @@ extension MCPClient {
             })
     }
 
-    static func clipboardReadTarget(view: String) -> (path: String, query: [URLQueryItem]) {
-        ("computer-screen/clipboard", [URLQueryItem(name: "view", value: view)])
-    }
-
-    func readComputerClipboard(view: String) async throws -> ComputerScreen.ClipboardContent {
-        let target = Self.clipboardReadTarget(view: view)
-        return try await files(
-            method: "GET", path: target.path, query: target.query, type: nil,
+    func readComputerClipboard(
+        view: String,
+        exchange: @escaping @Sendable (URLRequest, Duration) async throws -> (Data, HTTPURLResponse) = Self.whole
+    ) async throws -> ComputerScreen.ClipboardContent {
+        try await files(
+            method: "GET", path: "computer-screen/clipboard",
+            query: [URLQueryItem(name: "view", value: view)], type: nil,
             timeout: Self.readTimeoutSeconds, of: try await session.pairing(),
             words: { (_: ComputerScreen.ClipboardContent) in "" },
             exchange: { request in
-                let (data, answer) = try await Self.whole(request, idle: Self.inputIdle)
+                let (data, answer) = try await exchange(request, Self.inputIdle)
                 switch answer.statusCode {
                 case 200:
                     return (try JSONDecoder().decode(ComputerScreen.ClipboardContent.self, from: data), answer)

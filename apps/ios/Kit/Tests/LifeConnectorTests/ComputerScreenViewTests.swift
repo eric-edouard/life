@@ -475,12 +475,25 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
         #expect(look.view.phase == .live)
     }
 
-    @Test func clipboardReadTargetPassesViewAsQueryItemNotPath() throws {
-        let target = MCPClient.clipboardReadTarget(view: "view-1/a?b=c")
-        #expect(target.path == "computer-screen/clipboard")
-        #expect(target.query == [URLQueryItem(name: "view", value: "view-1/a?b=c")])
-        let origin = try #require(URL(string: "https://example.test"))
-        let url = origin.appending(path: target.path).appending(queryItems: target.query)
+    @Test func readComputerClipboardSendsViewAsQueryItemOnActualURLRequest() async throws {
+        let host = newHost()
+        let urlSession = Stub.session(host: host) { _ in .json("{}") }
+        let life = LifeSession(
+            store: MemoryStore(credentials(host: host, access: "access-1")),
+            oauth: LifeOAuth(session: urlSession, now: { epoch }), now: { epoch })
+        let mcp = MCPClient(session: life, urlSession: urlSession)
+        let seen = Mutex<URLRequest?>(nil)
+        let content = try await mcp.readComputerClipboard(view: "view-1/a?b=c") { request, _ in
+            seen.withLock { $0 = request }
+            let url = try #require(request.url)
+            let response = try #require(
+                HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            return (Data(#"{"kind":"text","preview":"hello","text":"hello"}"#.utf8), response)
+        }
+        #expect(content == .init(kind: .text, preview: "hello", text: "hello"))
+        let request = try #require(seen.withLock { $0 })
+        #expect(request.httpMethod == "GET")
+        let url = try #require(request.url)
         let parts = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
         #expect(parts.path == "/computer-screen/clipboard")
         #expect(parts.queryItems == [URLQueryItem(name: "view", value: "view-1/a?b=c")])
