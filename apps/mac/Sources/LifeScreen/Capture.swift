@@ -19,6 +19,11 @@ import ScreenRules
     private var pace = (longestSide: 1920, picturesASecond: 30)
     private var content: CGSize = .zero
 
+    /// Invalidates any in-flight capture start or current stream's stop callback before tearing down its display.
+    func invalidateTurn() {
+        turn += 1
+    }
+
     /// Shows `wanted`, else (nil, or a display now gone) the one with the front window.
     /// When `requireWanted` is true (e.g. a newly created virtual display), waits up to `waitLimit` seconds for that
     /// exact display ID; on timeout or capture failure calls `onFailure` instead of ending the session.
@@ -59,6 +64,8 @@ import ScreenRules
         stream = nil
         // Already stopped by the system is stopped all the same.
         try? await old?.stopCapture()
+        // Recheck generation after awaiting stopCapture so a superseded switch never publishes stale metadata.
+        guard mine == turn else { return }
         let filter = SCContentFilter(display: shown.display, excludingWindows: [])
         let scale = Double(filter.pointPixelScale)
         content = CGSize(width: filter.contentRect.width * scale, height: filter.contentRect.height * scale)
@@ -116,32 +123,46 @@ import ScreenRules
         return configuration
     }
 
-    /// The display to show, waited for while a sleeping or virtual one appears; nil once none came.
+    private struct DisplayBox: @unchecked Sendable {
+        let display: SCDisplay
+        let ids: [CGDirectDisplayID]
+    }
+
+    /// The display to show, bounded by an independent deadline so a slow `SCShareableContent` call cannot overrun it.
     private func shownDisplay(
         _ wanted: CGDirectDisplayID?, virtualDisplayID: CGDirectDisplayID?,
         requireWanted: Bool, waitLimit: Double
     ) async throws -> (display: SCDisplay, all: [ScreenFrame.Screen.Display])? {
-        let start = ProcessInfo.processInfo.systemUptime
-        repeat {
-            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-            let physical = content.displays
-                .filter { $0.displayID != virtualDisplayID }
-                .map { ScreenFrame.Screen.Display(id: $0.displayID, name: Self.name($0.displayID)) }
-            if let wanted, let exact = content.displays.first(where: { $0.displayID == wanted }) {
-                return (exact, physical)
+        let frontBounds = FrontWindow.read()?.bounds
+        let found: DisplayBox? = try await ScreenDeadline.run(seconds: waitLimit) {
+            while !Task.isCancelled {
+                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+                let ids = content.displays.map(\.displayID)
+                if let wanted, let exact = content.displays.first(where: { $0.displayID == wanted }) {
+                    return DisplayBox(display: exact, ids: ids)
+                }
+                if !requireWanted, let front = Self.frontDisplay(content.displays, frontBounds: frontBounds) {
+                    return DisplayBox(display: front, ids: ids)
+                }
+                try await Task.sleep(for: .milliseconds(150))
             }
-            if !requireWanted, let front = Self.frontDisplay(content.displays) {
-                return (front, physical)
-            }
-            try await Task.sleep(for: .milliseconds(150))
-        } while ProcessInfo.processInfo.systemUptime - start < waitLimit
-        return nil
+            return nil
+        }
+        guard let found else { return nil }
+        let physical = found.ids
+            .filter { $0 != virtualDisplayID }
+            .map { ScreenFrame.Screen.Display(id: $0, name: Self.name($0)) }
+        return (found.display, physical)
     }
 
     /// The display holding most of the front app's front window, else the main one.
     static func frontDisplay(_ displays: [SCDisplay]) -> SCDisplay? {
+        frontDisplay(displays, frontBounds: FrontWindow.read()?.bounds)
+    }
+
+    nonisolated private static func frontDisplay(_ displays: [SCDisplay], frontBounds: CGRect?) -> SCDisplay? {
         let main = displays.first { $0.displayID == CGMainDisplayID() } ?? displays.first
-        guard let bounds = FrontWindow.read()?.bounds else { return main }
+        guard let bounds = frontBounds else { return main }
         func shared(_ display: SCDisplay) -> CGFloat {
             let part = CGDisplayBounds(display.displayID).intersection(bounds)
             return part.isNull ? 0 : part.width * part.height

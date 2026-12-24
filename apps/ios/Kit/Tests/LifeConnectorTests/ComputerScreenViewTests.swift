@@ -553,4 +553,28 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
         await Task.yield()
         #expect(win.computer.batches.isEmpty)
     }
+
+    @Test func selectingCurrentPhysicalDisplayCancelsPendingPhoneScreen() async throws {
+        var parser = ComputerScreen.Parser()
+        let macJson =
+            #"{"canControl":true,"display":1,"displays":[{"id":1,"name":"Built-in"}],"height":1200,"isPhoneScreen":false,"supportsPhoneScreen":true,"width":1920}"#
+        let macScreen = try #require(try parser.take(frame(1, Data(macJson.utf8))).first)
+        let mac = Look()
+        try await mac.live(macScreen)
+
+        // Request Phone screen, then immediately tap the currently visible physical display 1 before Phone screen arrives.
+        mac.view.showPhoneScreen(width: 393, height: 852)
+        await mac.computer.took(1)
+        #expect(mac.computer.batches[0]["phoneScreen"] != nil)
+
+        // Repeated Phone screen tap with same dimensions while pending is idempotent.
+        mac.view.showPhoneScreen(width: 393, height: 852)
+        await Task.yield()
+        #expect(mac.computer.batches.count == 1)
+
+        // Selecting physical display 1 (even though screen.display is still 1) MUST send showDisplay: 1 to cancel!
+        mac.view.show(display: 1)
+        await mac.computer.took(2)
+        #expect(mac.computer.batches[1]["showDisplay"] as? Int == 1)
+    }
 }

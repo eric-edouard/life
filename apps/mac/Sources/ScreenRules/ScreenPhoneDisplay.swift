@@ -54,3 +54,98 @@ public enum ScreenPhoneDisplay {
             height: evenClamped(h, min: minHeight, max: maxHeight))
     }
 }
+
+/// Pure display-switch lifecycle state for `ScreenView`: tracks physical vs. virtual phone screen transitions,
+/// pending cancellations, and idempotent re-selection so every edge case is unit-tested.
+public struct ScreenDisplaySwitch: Sendable {
+    public enum PhysicalAction: Equatable, Sendable {
+        case noop
+        case switchTo(UInt32, tearDownVirtual: Bool)
+    }
+
+    public enum PhoneAction: Equatable, Sendable {
+        case noop
+        case create(ScreenPhoneDisplay.Spec, hadActiveVirtual: Bool)
+    }
+
+    public private(set) var activeDisplay: UInt32?
+    public private(set) var lastPhysicalDisplay: UInt32?
+    public private(set) var virtualDisplayID: UInt32?
+    public private(set) var virtualSpec: ScreenPhoneDisplay.Spec?
+    public private(set) var isPendingVirtual = false
+
+    public init() {}
+
+    /// Records that `display` is now actively streaming.
+    public mutating func didShow(_ display: UInt32) {
+        activeDisplay = display
+        if display == virtualDisplayID {
+            isPendingVirtual = false
+        } else {
+            lastPhysicalDisplay = display
+        }
+    }
+
+    /// User selected a physical display. Always cancels a pending or active virtual display even if `id == activeDisplay`.
+    public mutating func requestPhysical(_ id: UInt32) -> PhysicalAction {
+        let hasVirtual = virtualDisplayID != nil || isPendingVirtual
+        guard hasVirtual || id != activeDisplay else { return .noop }
+        virtualDisplayID = nil
+        virtualSpec = nil
+        isPendingVirtual = false
+        return .switchTo(id, tearDownVirtual: hasVirtual)
+    }
+
+    /// User selected "Phone screen". No-op if already active or pending with the same clamped spec.
+    public mutating func requestPhoneScreen(_ raw: ScreenPhoneDisplay.Spec) -> PhoneAction {
+        let spec = ScreenPhoneDisplay.clamp(width: raw.width, height: raw.height)
+        if virtualDisplayID != nil || isPendingVirtual, virtualSpec == spec {
+            return .noop
+        }
+        let hadActiveVirtual = virtualDisplayID != nil && activeDisplay == virtualDisplayID
+        virtualDisplayID = nil
+        virtualSpec = spec
+        isPendingVirtual = true
+        return .create(spec, hadActiveVirtual: hadActiveVirtual)
+    }
+
+    /// Records the newly created virtual display ID while capture waits for it to appear.
+    public mutating func didCreateVirtual(_ id: UInt32) {
+        virtualDisplayID = id
+        isPendingVirtual = true
+    }
+
+    /// Clears virtual display state on failure/timeout and returns the physical display to restore (if any).
+    public mutating func didFailVirtual() -> UInt32? {
+        virtualDisplayID = nil
+        virtualSpec = nil
+        isPendingVirtual = false
+        return lastPhysicalDisplay
+    }
+
+    /// Clears all virtual state on teardown.
+    public mutating func resetVirtual() {
+        virtualDisplayID = nil
+        virtualSpec = nil
+        isPendingVirtual = false
+    }
+}
+
+/// Races an async lookup against an independent deadline so a slow system call cannot exceed `seconds`.
+public enum ScreenDeadline {
+    @preconcurrency
+    public static func run<T: Sendable>(
+        seconds: Double,
+        operation: @escaping @Sendable () async throws -> T?
+    ) async throws -> T? {
+        try await withThrowingTaskGroup(of: T?.self) { group in
+            group.addTask { try await operation() }
+            group.addTask {
+                try await Task.sleep(for: .seconds(seconds))
+                return nil
+            }
+            defer { group.cancelAll() }
+            return try await group.next() ?? nil
+        }
+    }
+}

@@ -26,8 +26,7 @@ import ScreenRules
     private var clipboardInFlight = false
     private var clipboardGen: UInt64 = 0
     private var virtualDisplay: VirtualDisplay?
-    private var pendingVirtualDisplayID: CGDirectDisplayID?
-    private var lastPhysicalDisplay: CGDirectDisplayID?
+    private var displaySwitch = ScreenDisplaySwitch()
     private var sign: Sign?
     private var displaysChanged: (any NSObjectProtocol)?
     private var signals: [any DispatchSourceSignal] = []
@@ -67,7 +66,7 @@ import ScreenRules
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.pendingVirtualDisplayID == nil else { return }
+                guard let self, !self.displaySwitch.isPendingVirtual else { return }
                 self.perform(self.hands.letGo())
                 self.capture.show(self.capture.display, virtualDisplayID: self.virtualDisplay?.displayID)
             }
@@ -121,11 +120,8 @@ import ScreenRules
     private func shows(_ screen: ScreenFrame.Screen) {
         // A press since the switch was asked for was on the screen before: never dragged onto this one.
         perform(hands.letGo())
-        if capture.display == pendingVirtualDisplayID {
-            pendingVirtualDisplayID = nil
-        }
-        if virtualDisplay?.displayID != capture.display {
-            lastPhysicalDisplay = capture.display
+        if let shownID = capture.display {
+            displaySwitch.didShow(shownID)
         }
         newest = nil
         turn.restart()
@@ -187,10 +183,16 @@ import ScreenRules
         }
         if let requested = line.phoneScreen {
             showPhoneScreen(requested)
-        } else if let display = line.showDisplay, display != capture.display {
-            perform(hands.letGo())
-            tearDownVirtualDisplay()
-            capture.show(display)
+        } else if let display = line.showDisplay {
+            switch displaySwitch.requestPhysical(display) {
+            case .noop: break
+            case .switchTo(let target, let tearDown):
+                perform(hands.letGo())
+                // Bump capture's generation BEFORE destroying the virtual display so its old stream's stop callback
+                // cannot end the session.
+                capture.show(target)
+                if tearDown { tearDownVirtualDisplay() }
+            }
         } else if let inputs = line.inputs, !inputs.isEmpty {
             guard !Self.isLocked else {
                 finish(.locked)
@@ -206,28 +208,36 @@ import ScreenRules
     }
 
     private func showPhoneScreen(_ requested: ScreenPhoneDisplay.Spec) {
-        perform(hands.letGo())
-        let spec = ScreenPhoneDisplay.clamp(width: requested.width, height: requested.height)
-        tearDownVirtualDisplay()
-        guard let created = VirtualDisplay(spec: spec) else {
-            write(ScreenFrame.notice("Couldn’t create a phone-shaped screen."))
-            return
-        }
-        virtualDisplay = created
-        pendingVirtualDisplayID = created.displayID
-        let fallback = lastPhysicalDisplay
-        capture.show(
-            created.displayID, virtualDisplayID: created.displayID, requireWanted: true, waitLimit: 3.0
-        ) { [weak self] in
-            guard let self, !self.isFinished else { return }
-            self.tearDownVirtualDisplay()
-            self.capture.show(fallback)
-            self.write(ScreenFrame.notice("Couldn’t switch to a phone-shaped screen."))
+        switch displaySwitch.requestPhoneScreen(requested) {
+        case .noop: return
+        case .create(let spec, let hadActiveVirtual):
+            perform(hands.letGo())
+            let fallback = displaySwitch.lastPhysicalDisplay
+            // Invalidate the active virtual stream's turn BEFORE tearing it down so its stop callback cannot end the session.
+            if hadActiveVirtual { capture.invalidateTurn() }
+            tearDownVirtualDisplay()
+            guard let created = VirtualDisplay(spec: spec) else {
+                let restore = displaySwitch.didFailVirtual() ?? fallback
+                if hadActiveVirtual { capture.show(restore) }
+                write(ScreenFrame.notice("Couldn’t create a phone-shaped screen."))
+                return
+            }
+            virtualDisplay = created
+            displaySwitch.didCreateVirtual(created.displayID)
+            capture.show(
+                created.displayID, virtualDisplayID: created.displayID, requireWanted: true, waitLimit: 3.0
+            ) { [weak self] in
+                guard let self, !self.isFinished else { return }
+                let restore = self.displaySwitch.didFailVirtual() ?? fallback
+                // Switch capture before destroying virtualDisplay so old stream stop callbacks are ignored.
+                self.capture.show(restore)
+                self.tearDownVirtualDisplay()
+                self.write(ScreenFrame.notice("Couldn’t switch to a phone-shaped screen."))
+            }
         }
     }
 
     private func tearDownVirtualDisplay() {
-        pendingVirtualDisplayID = nil
         virtualDisplay?.destroy()
         virtualDisplay = nil
     }

@@ -69,6 +69,7 @@ import Observation
     @ObservationIgnored private var waiting: [ComputerScreen.Input] = []
     @ObservationIgnored private var asked: (display: UInt32?, phoneScreen: ComputerScreen.PhoneScreen?, refresh: Bool) =
         (nil, nil, false)
+    @ObservationIgnored private var pendingPhoneScreen: ComputerScreen.PhoneScreen?
     @ObservationIgnored private var drawn: UInt32?
     @ObservationIgnored private var acked: UInt32?
     @ObservationIgnored private var noticeCount = 0
@@ -153,7 +154,9 @@ import Observation
     }
 
     public func show(display: UInt32) {
-        guard phase == .live, display != screen?.display || screen?.isPhoneScreen == true else { return }
+        guard phase == .live, display != screen?.display || screen?.isPhoneScreen == true || pendingPhoneScreen != nil
+        else { return }
+        pendingPhoneScreen = nil
         asked.display = display
         asked.phoneScreen = nil
         send()
@@ -162,7 +165,10 @@ import Observation
     /// Switches to a temporary portrait virtual display matching the iPhone's shape (macOS only).
     public func showPhoneScreen(width: Double, height: Double) {
         guard phase == .live, screen?.supportsPhoneScreen == true else { return }
-        asked.phoneScreen = ComputerScreen.PhoneScreen.clamped(width: width, height: height)
+        let spec = ComputerScreen.PhoneScreen.clamped(width: width, height: height)
+        if pendingPhoneScreen == spec { return }
+        pendingPhoneScreen = spec
+        asked.phoneScreen = spec
         asked.display = nil
         send()
     }
@@ -235,6 +241,7 @@ import Observation
         case .screen(let shown):
             // What his hands did on the display before is dropped, but never a button let go: the computer may hold it.
             waiting.removeAll { $0.kind != .button || $0.isDown == true }
+            if shown.isPhoneScreen { pendingPhoneScreen = nil }
             (screen, phase, isOutOfReach) = (shown, .live, false)
             _ = draw?(heard)
             if clipboardPreview == nil { refreshClipboardPreview() }
@@ -246,6 +253,7 @@ import Observation
         case .outOfReach(let isOut): isOutOfReach = isOut
         case .clipboard(let preview): clipboardPreview = preview
         case .notice(let message):
+            pendingPhoneScreen = nil
             noticeCount += 1
             notice = Notice(id: noticeCount, message: message)
         case .ended(.expired) where drawn != nil:
@@ -273,8 +281,8 @@ import Observation
     private func stop() {
         for task in [reading, sending, ackSoon, clipboardRefresh] { task?.cancel() }
         (reading, sending, ackSoon, clipboardRefresh) = (nil, nil, nil, nil)
-        (view, batches, waiting, asked, drawn, acked, clipboardPreview, notice) = (
-            nil, 0, [], (nil, nil, false), nil, nil, nil, nil
+        (view, batches, waiting, asked, pendingPhoneScreen, drawn, acked, clipboardPreview, notice) = (
+            nil, 0, [], (nil, nil, false), nil, nil, nil, nil, nil
         )
     }
 

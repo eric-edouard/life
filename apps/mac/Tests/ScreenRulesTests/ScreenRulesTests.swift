@@ -342,4 +342,49 @@ struct ScreenPhoneDisplayTests {
         #expect(notice.prefix(5) == Data([0, 0, 0, 23, 10]))
         #expect(String(data: notice.dropFirst(5), encoding: .utf8) == #"{"message":"Fallback"}"#)
     }
+
+    @Test func displaySwitchCancelsPendingPhoneScreenAndIsIdempotentOnReselect() {
+        var sw = ScreenDisplaySwitch()
+        sw.didShow(1)
+        // Selecting current physical display with no virtual pending is a no-op.
+        #expect(sw.requestPhysical(1) == .noop)
+
+        // Request Phone screen: creates 392x852.
+        let spec = ScreenPhoneDisplay.Spec(width: 393, height: 852)
+        #expect(sw.requestPhoneScreen(spec) == .create(.init(width: 392, height: 852), hadActiveVirtual: false))
+        sw.didCreateVirtual(99)
+        // Re-selecting Phone screen while pending with same clamped dimensions is idempotent.
+        #expect(sw.requestPhoneScreen(.init(width: 392, height: 852)) == .noop)
+
+        // Selecting the ALREADY-visible physical display 1 while Phone screen is pending MUST cancel & switch back!
+        #expect(sw.requestPhysical(1) == .switchTo(1, tearDownVirtual: true))
+        #expect(!sw.isPendingVirtual)
+        #expect(sw.virtualDisplayID == nil)
+
+        // Activate Phone screen, then verify idempotent re-selection while active, then recreate + failure recovery.
+        #expect(sw.requestPhoneScreen(spec) == .create(.init(width: 392, height: 852), hadActiveVirtual: false))
+        sw.didCreateVirtual(100)
+        sw.didShow(100)
+        #expect(sw.requestPhoneScreen(spec) == .noop)
+
+        // Recreating with different dimensions notes hadActiveVirtual == true; failure restores last physical display 1.
+        #expect(
+            sw.requestPhoneScreen(.init(width: 430, height: 932))
+                == .create(.init(width: 430, height: 932), hadActiveVirtual: true))
+        #expect(sw.didFailVirtual() == 1)
+        #expect(sw.virtualDisplayID == nil && !sw.isPendingVirtual)
+    }
+
+    @Test func deadlineCancelsSlowLookupIndependently() async throws {
+        // Fast operation returns its value before the deadline.
+        let fast = try await ScreenDeadline.run(seconds: 1.0) { "ready" }
+        #expect(fast == "ready")
+
+        // Slow operation exceeding deadline returns nil at the deadline instead of waiting.
+        let slow: String? = try await ScreenDeadline.run(seconds: 0.05) {
+            try await Task.sleep(for: .seconds(5))
+            return "too-late"
+        }
+        #expect(slow == nil)
+    }
 }
