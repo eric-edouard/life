@@ -34,7 +34,7 @@ import java.time.Instant
  * hole; closed, only its newest page does, in memory, for the next time. A change reads the newest page whole and folds
  * it in, so an edit or a deletion there is never missed. Used from the main thread.
  */
-class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget) {
+class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, private val onClose: (ChatTarget) -> Unit = {}) {
     /** Oldest message first, and the cursor of what comes before it. */
     private data class Held(val messages: List<ChatMessage>, val earlier: String?)
 
@@ -191,6 +191,7 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget) {
         wanted = null
         isEarlierMissing = false
         showsHidden = false
+        onClose(target)
         if (later != null) drop()
         if (pages.size > 1) {
             isStart = false

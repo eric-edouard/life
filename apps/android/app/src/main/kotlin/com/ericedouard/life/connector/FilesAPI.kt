@@ -40,6 +40,34 @@ suspend fun LifeAPI.readFile(id: String, to: File) {
     }
 }
 
+/** The form a chat message's file is served in (`GET /chat-files/<token>?form=`, `chat-files-routes.ts`). */
+enum class ChatFileForm(val wire: String) {
+    THUMB("thumb"), FULL("full"), PLAYABLE("playable"), LOTTIE("lottie"),
+}
+
+/** A sealed chat file token (`core/chat-file-token.ts`): validated before entering a URL or cache lookup. */
+val CHAT_FILE_TOKEN = Regex("^cf_[A-Za-z0-9_-]+$")
+
+/** Reads a chat file's bytes in `form`. Rejects any token that is not a plain `cf_` base64url token. */
+suspend fun LifeAPI.readChatFileBytes(token: String, form: ChatFileForm): ByteArray {
+    if (!CHAT_FILE_TOKEN.matches(token)) throw LifeError.Failed("Life couldn’t open this file.")
+    return exchange("/chat-files/$token?form=${form.wire}", { get() }) { it.body.bytes() }
+}
+
+/** Reads a chat file in `form` into `to`, whole or not at all. Rejects any token that is not a plain `cf_` base64url token. */
+suspend fun LifeAPI.readChatFile(token: String, form: ChatFileForm, to: File) {
+    if (!CHAT_FILE_TOKEN.matches(token)) throw LifeError.Failed("Life couldn’t open this file.")
+    val part = File(to.path + ".part")
+    try {
+        exchange("/chat-files/$token?form=${form.wire}", { get() }) { answer ->
+            part.sink().buffer().use { it.writeAll(answer.body.source()) }
+        }
+        if (!part.renameTo(to)) throw LifeError.Failed("This phone could not keep the file.")
+    } finally {
+        part.delete()
+    }
+}
+
 @Serializable private class Uploaded(val id: String)
 
 private class FileBody(private val file: File, private val type: MediaType, private val sent: (Long) -> Unit) : RequestBody() {

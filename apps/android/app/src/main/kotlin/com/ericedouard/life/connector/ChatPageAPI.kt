@@ -52,15 +52,18 @@ data class ChatPageRead(
 /** How far a chat was read: `mine` by him, `theirs` of his by the other side, `delivered` to them. A merged page's members carry `mine`. */
 @Serializable data class ReadThrough(val mine: String? = null, val theirs: String? = null, val delivered: String? = null)
 
+/** A link opening a chat in its own app (`PageChat.open` / `Member.open`). */
+@Serializable data class ChatOpen(val label: String, val url: String)
+
 /** The chat of a page: who it is with, and its chats when it is several (`merged`). */
 @Serializable data class PageChat(
     val ref: String? = null, val person: String? = null, val name: String, val isGroup: Boolean = false, val members: Int = 0,
     val merged: List<Member>? = null, val partyKind: String? = null, val picture: ChatPicture? = null, val marks: ChatRow.Marks = ChatRow.Marks(),
-    val signals: Receipts? = null, val takes: Receipts? = null, val personNotify: PersonNotify? = null,
+    val signals: Receipts? = null, val takes: Receipts? = null, val personNotify: PersonNotify? = null, val open: ChatOpen? = null,
 ) {
     @Serializable data class Member(
         val ref: String, val last: ChatRow.Newest, val mine: String? = null, val lastIncoming: ChatRow.Newest? = null,
-        val signals: Receipts? = null, val takes: Receipts? = null,
+        val signals: Receipts? = null, val takes: Receipts? = null, val open: ChatOpen? = null,
     )
 
     /** A 1:1's person, and how drafts for them notify in every chat: his pick. */
@@ -70,6 +73,9 @@ data class ChatPageRead(
 
     /** Newest first, each once. */
     val networks: List<String> get() = (merged?.sortedByDescending { it.last.at }?.map { it.ref } ?: listOfNotNull(ref)).map(::sourceOf).distinct()
+
+    /** The app link for a specific chat ref on a merged or single page. */
+    fun openFor(chatRef: String): ChatOpen? = merged?.firstOrNull { it.ref == chatRef }?.open ?: open
 }
 
 /** The network a `chat:` ref names. */
@@ -80,7 +86,7 @@ fun sourceOf(chat: String): String = chat.removePrefix("chat:").substringBefore(
     val id: String, val chat: String, val at: WireInstant, val fromMe: Boolean = false, val sender: Sender? = null, val kind: String = "text",
     val text: String = "", val edited: Edited? = null, val deleted: Deleted? = null, val replyTo: ReplyTo? = null,
     val reactions: List<Reaction> = emptyList(), val files: List<File> = emptyList(), val link: Link? = null, val sticker: Sticker? = null,
-    val call: Call? = null, val delivery: String? = null, val voice: Voice? = null,
+    val call: Call? = null, val delivery: String? = null, val voice: Voice? = null, val unavailable: Unavailable? = null,
     /** He hid it in Life. */
     val hidden: Boolean = false,
 ) {
@@ -95,11 +101,39 @@ fun sourceOf(chat: String): String = chat.removePrefix("chat:").substringBefore(
     /** The message it answers; `gone`, or cut, it has no `preview`. */
     @Serializable data class ReplyTo(val id: String, val gone: Boolean = false, val senderName: String? = null, val kind: String? = null, val preview: String? = null)
     @Serializable data class Reaction(val key: String, val count: Int = 1, val names: List<String> = emptyList())
-    @Serializable data class File(val kind: String, val name: String? = null)
+    @Serializable data class File(
+        val kind: String, val name: String? = null, val token: String? = null, val mime: String = "application/octet-stream",
+        val size: Long? = null, val width: Int? = null, val height: Int? = null, val present: Boolean = true,
+    )
     @Serializable data class Link(val url: String? = null, val title: String? = null, val description: String? = null)
 
-    /** `alt`: the emoji it stands for. */
-    @Serializable data class Sticker(val alt: String? = null)
+    /** `alt`: the emoji it stands for. `format`: `image`, `video`, `lottie`, or `unknown`. */
+    @Serializable data class Sticker(
+        val alt: String? = null, val format: String = "unknown", val animated: Boolean = false, val token: String? = null,
+    )
+
+    /** What Life cannot show of a message, and why (`ChatMessage.Unavailable` in `ChatWire.swift`). */
+    @Serializable data class Unavailable(val kind: String = "unknown", val reason: String = "unknown") {
+        val line: String
+            get() {
+                val what = when (kind) {
+                    "photo" -> "Photo"
+                    "video" -> "Video"
+                    "voice" -> "Voice message"
+                    "sticker" -> "Sticker"
+                    "file" -> "File"
+                    "location" -> "Location"
+                    else -> "Message"
+                }
+                return when (reason) {
+                    "view-once" -> "View-once ${what.lowercase()}"
+                    "expired" -> "$what no longer available"
+                    "undecryptable" -> "Waiting for this message"
+                    "failed" -> "$what didn’t come through"
+                    else -> if (kind == "message" || kind == "unknown") "Life can’t show this message" else what
+                }
+            }
+    }
 
     /** `seconds` null: how long is not known. */
     @Serializable data class Call(val seconds: Int? = null, val video: Boolean = false, val missed: Boolean = false)

@@ -63,8 +63,9 @@ class MessageRowsTest {
     @Test fun everyKindOfMessageSaysSomething() {
         val messages = asking("read_messaging_chat_page_kinds") { it.readChatPage(ChatTarget(chat = "chat:whatsapp|a")) }.messages
         fun one(number: Int) = messages.single { it.id.endsWith("/$number") }
-        assertEquals("Photo · not on Android yet\nInstagram post\nhttps://www.instagram.com/p/AbC123/", one(23).words)
+        assertEquals("Instagram post\nhttps://www.instagram.com/p/AbC123/", one(23).words)
         assertEquals("Voice message · not on Android yet\nOn arrive dans 10 minutes", one(0).words)
+        assertEquals("View-once photo", one(21).unavailable!!.line)
         assertEquals("🎉", one(13).words)
         assertEquals("😊", one(3).words)
         assertEquals("Forget what I said", one(15).words)
