@@ -27,8 +27,6 @@ final class LifeStore {
     let hostUpdates = HostUpdates()
     /// Unlocking his computer from this iPhone.
     let unlock: UnlockStore
-    /// Read token captured right before the active `read_settings` fetch left the phone.
-    @ObservationIgnored private var settingsReadToken: UnlockStore.ReadToken?
 
     var hostExchange: HostUpdates.Exchange? {
         guard let connector = api as? MCPLifeAPI else { return nil }
@@ -598,18 +596,15 @@ final class LifeStore {
 
     /// The settings read again; false when Life didn't answer, so what is held may be old.
     func rereadSettings() async -> Bool {
-        await read(
+        let token = unlock.beginRead()
+        return await read(
             settingsStore,
             keep: {
                 let gate = self.cache.writeGate()
                 await gate.store($0, key: Self.settingsKey, asked: $1)
-            }
-        ) { [api, unlock] version in
-            let token = await MainActor.run { unlock.beginRead() }
-            let reply = try await api.readSettings(ifNot: version)
-            await MainActor.run { self.settingsReadToken = token }
-            return reply
-        } == .succeeded
+            },
+            received: { self.unlock.read($0, from: token) }
+        ) { [api] in try await api.readSettings(ifNot: $0) } == .succeeded
     }
 
     func refreshInstructions() async { _ = await rereadInstructions() }
@@ -657,16 +652,15 @@ final class LifeStore {
     @discardableResult
     private func read<Value: Sendable & NamesParties>(
         _ store: ReadStore<Value>, keep: (@MainActor (String, Date) async -> Void)? = nil,
+        received: @MainActor @escaping (Value) -> Void = { _ in },
         fetch: @escaping @Sendable (String?) async throws -> VersionedReadResponse<Value>
     ) async -> ReadOutcome {
         await store.read(now: now, fetch: fetch, keep: keep) { [self] event, asked in
             recordConnection(event, asked: asked)
             if case .succeeded(let value, _) = event {
+                received(value)
                 let pictures = parties.remember(value.parties, at: asked, pairing: parties.generation.current)
-                if let view = value as? SettingsView {
-                    unlock.read(view, from: settingsReadToken)
-                    appliesSettings(view)
-                }
+                if let view = value as? SettingsView { appliesSettings(view) }
                 // A face's first picture reaches the widget once it is on this phone.
                 if value is ThreadRead, let pictures {
                     Task {
@@ -698,10 +692,7 @@ final class LifeStore {
             recordConnection(event, asked: asked)
             if case .succeeded(let value, _) = event {
                 parties.remember(value.parties, at: asked, pairing: parties.generation.current)
-                if let view = value as? SettingsView {
-                    unlock.read(view, from: settingsReadToken)
-                    appliesSettings(view)
-                }
+                if let view = value as? SettingsView { appliesSettings(view) }
                 // With the page, never after: its rows draw from these.
                 if let matter = value as? Matter { cards.keep(matterChecks: matter.requestsForOwner, of: key) }
             }

@@ -268,3 +268,15 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
     passwords.forget(link)
     #expect(store.state(open) == .noPassword(again: nil))
 }
+
+@MainActor @Test func turningOffDuringAPasswordChangeWinsOverTheOlderSave() async {
+    let items = Keychain()
+    let (store, _) = phone(items)
+    #expect(await store.save("first") { nil } == .kept)
+    let result = await store.save("second") {
+        store.forget()
+        return nil
+    }
+    #expect(result == .cancelled)
+    #expect(items.password == nil && !store.memory.hasPassword)
+}

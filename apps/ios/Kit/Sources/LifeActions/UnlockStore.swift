@@ -84,9 +84,6 @@ public final class UnlockStore {
     private let device: Device
     /// Monotonic revision bumped on save, forget and pairing changes to reject pre-save stale settings reads.
     @ObservationIgnored private var revision: UInt64 = 0
-    @ObservationIgnored private var isSaving = false
-    @ObservationIgnored private var lastSavedRevision: UInt64 = 0
-    @ObservationIgnored private var confirmedOnRevision: UInt64 = 0
     /// True after a successful save until a fresh post-save settings read lands for this pairing.
     private var awaitingServerOn = false
 
@@ -120,7 +117,7 @@ public final class UnlockStore {
         defaults.set(kept.filter { $0.key == link }, forKey: Self.memoryKey)
         if self.link != link || link == nil {
             revision += 1
-            (lastSavedRevision, confirmedOnRevision, awaitingServerOn) = (0, 0, false)
+            awaitingServerOn = false
             (phase, trouble, gate) = (.idle, nil, nil)
         }
         self.link = link
@@ -159,17 +156,10 @@ public final class UnlockStore {
     /// Reads started before a save (`token`) never undo that save when they land late.
     public func read(_ view: SettingsView?, from token: ReadToken? = nil) {
         guard let view, let host = view.hostUnlock else { return }
-        if let token, token.link != link { return }
-        let isStale = isSaving || (token.map { $0.revision < lastSavedRevision } ?? false)
+        if let token, token != beginRead() { return }
         if let setting = view.setting(SettingsMap.unlockFromPhone), !setting.isUnavailable {
-            if setting.value.isOn {
-                let readRevision = token?.revision ?? revision
-                if readRevision > confirmedOnRevision { confirmedOnRevision = readRevision }
-                if readRevision >= lastSavedRevision { awaitingServerOn = false }
-            } else if !isStale {
-                awaitingServerOn = false
-                if memory.hasPassword { keep { $0.forgot(nil) } }
-            }
+            awaitingServerOn = false
+            if !setting.value.isOn && memory.hasPassword { keep { $0.forgot(nil) } }
         }
         // Only a read that says open: one that couldn't tell leaves the red card.
         guard host.isLocked == false else { return }
@@ -181,20 +171,20 @@ public final class UnlockStore {
     /// nothing is kept until the switch is on. `turnOn` answers why it wouldn't.
     public func save(_ password: String, turnOn: () async -> String?) async -> Saved {
         guard let link else { return .cancelled }
+        let requested = beginRead()
         switch await device.look("Keep your computer’s password") {
         case .passed: break
         case .cancelled: return .cancelled
         case .locked: return .biometryLocked
         }
-        revision += 1
-        let saveRevision = revision
-        isSaving = true
-        defer { isSaving = false }
+        guard requested == beginRead() else { return .cancelled }
         if let why = await turnOn() { return .refused(why) }
-        guard self.link == link, passwords.keep(password, for: link) else { return .notKept }
+        guard requested == beginRead() else { return .cancelled }
+        guard passwords.keep(password, for: link) else { return .notKept }
+        // Invalidate every read begun before the save completed, including ones started during turnOn.
+        revision += 1
         keep { $0.saved() }
-        lastSavedRevision = saveRevision
-        awaitingServerOn = confirmedOnRevision < saveRevision
+        awaitingServerOn = true
         trouble = nil
         return .kept
     }
@@ -202,7 +192,7 @@ public final class UnlockStore {
     /// His "Turn off": the one password this iPhone keeps for this computer goes, whoever kept it.
     public func forget() {
         revision += 1
-        (lastSavedRevision, confirmedOnRevision, awaitingServerOn) = (0, 0, false)
+        awaitingServerOn = false
         keep { $0.forgot(nil) }
         if let link { passwords.forget(link) }
         trouble = nil
