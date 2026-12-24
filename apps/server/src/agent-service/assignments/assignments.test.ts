@@ -210,12 +210,46 @@ it("a message two waits of one agent match is queued once, for its matter; a sec
   });
 });
 
+// A resumed deadline needs a prior turn on this matter, separate from the agent's own session.
+async function startMatter(
+  t: ReturnType<typeof setup>,
+  id: string,
+  assignment: string,
+  matter: string,
+  until: number
+) {
+  const { agentService, fake } = t;
+  writeWait(
+    agentService.db,
+    assignment,
+    { events: [], reason: "r", until: ahead(-MIN) },
+    false
+  );
+  await withMatters([matterView(matter, [])], () => wakeDue(agentService));
+  await flush();
+  expect(openTurn(agentService.db, id)?.assignment_id).toBe(assignment);
+  expect(fake.said.at(-1)?.ref).not.toBe(fake.said[0]?.ref);
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
+    events: [],
+    reason: "r",
+    until: ahead(until),
+  });
+  await t.end(id);
+  return fake.said.at(-1)?.ref;
+}
+
 // Regression: one agent's assignments wake on their own deadlines, one at a time, each wake naming its matter.
 it("an assignment whose deadline passes gets a deadline turn naming its matter, with its record and its notes only, while the agent's other assignment waits; then the other", async () => {
-  const { agentService, end, fake, waiting } = setup();
+  const t = setup();
+  const { agentService, end, fake, waiting } = t;
   const id = await waiting(3 * HOUR);
   const a = onMatter(agentService, id, "a", { until: HOUR });
+  const sessionA = await startMatter(t, id, a, "mat_a", HOUR);
   const b = onMatter(agentService, id, "b", { until: HOUR + 30 * MIN });
+  const sessionB = await startMatter(t, id, b, "mat_b", HOUR + 30 * MIN);
+  expect(fake.said.at(-1)?.message).toContain("Matter mat_b (mat_b)");
+  expect(sessionB).not.toBe(sessionA);
+  const before = fake.said.length;
   await withMatters(MATTERS, async () => {
     advance(2 * HOUR);
     await wakeDue(agentService);
@@ -226,12 +260,15 @@ it("an assignment whose deadline passes gets a deadline turn naming its matter, 
         )
         .all();
     // One turn at a time: b is due too; a's running turn is told so, and b's own turn comes once a's ends.
-    expect(turns().slice(1)).toEqual([{ assignment_id: a, cause: "deadline" }]);
+    expect(turns().slice(before)).toEqual([
+      { assignment_id: a, cause: "deadline" },
+    ]);
     await flush();
     await steerRunningTurns(agentService);
     expect(fake.steered.at(-1)?.text).toContain(
       `Assignment ${b} (matter mat_b): `
     );
+    expect(fake.said.at(-1)?.ref).toBe(sessionA);
     const wake = fake.said.at(-1)?.message ?? "";
     expect(wake).toContain("Woken by the agent service: deadline.");
     expect(wake).toContain('"id":"mat_a"');
@@ -245,8 +282,12 @@ it("an assignment whose deadline passes gets a deadline turn naming its matter, 
     });
     await end(id);
     await wakeDue(agentService);
-    expect(turns().slice(2)).toEqual([{ assignment_id: b, cause: "deadline" }]);
-    expect(fake.said.at(-1)?.message).toContain("Matter mat_b (mat_b)");
+    expect(turns().slice(before + 1)).toEqual([
+      { assignment_id: b, cause: "deadline" },
+    ]);
+    expect(fake.said.at(-1)?.ref).toBe(sessionB);
+    expect(fake.said.at(-1)?.message).toContain('"id":"mat_b"');
+    expect(fake.said.at(-1)?.message).not.toContain("mat_a");
   });
 });
 
@@ -526,8 +567,10 @@ async function deadlineWake(
 // Regression: a resumed wake showed 8 steps and counted every step of the matter as shown.
 it("a resumed wake shows the newest 8 of 12 new steps; the other 4 are listed next time", async () => {
   const t = await twoAssignments();
+  const session = await startMatter(t, t.id, t.onA().id, "mat_a", HOUR);
   const refs = Array.from({ length: 12 }, (_, i) => `obs_a${i + 1}`);
   const first = await deadlineWake(t, [matterView("mat_a", refs)]);
+  expect(t.fake.said.at(-1)?.ref).toBe(session);
   expect(first).toContain("obs_a12 (to_do)");
   expect(first).toContain("obs_a5 (to_do)");
   expect(first).not.toContain("obs_a4 (to_do)");
