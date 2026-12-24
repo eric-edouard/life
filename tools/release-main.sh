@@ -18,7 +18,7 @@ source ${0:A:h}/release-targets.zsh
 source ${0:A:h}/memory-guard.sh
 REPO=${LIFE_RELEASE_REPO:-$HOME/Work/life}
 ST=${LIFE_RELEASE_STATE:-$HOME/.local/state/life-release}; mkdir -p $ST
-LOG=$ST/release.log; LABEL=com.ericedouard.life-release
+LOG=$ST/release.log; LABEL=${LIFE_RELEASE_LABEL:-com.ericedouard.life-release}
 LANE=computer; [[ ${1:-tick} == tick && $2 == phone ]] && LANE=phone
 is_target() { (( ${RELEASE_TARGETS[(Ie)$1]} )) }
 is_live() { [[ -s $1 ]] && kill -0 $(<$1) 2>/dev/null }
