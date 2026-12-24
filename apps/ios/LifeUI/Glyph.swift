@@ -10,7 +10,8 @@ public struct Glyph: View {
             shield, copy, mail,
             settings, pinned, muted, pause, alert, archive, unarchive, reply, forward, share, trash, info, minus,
             translate,
-            playOff, phone, more, sparkle, lock, unlock, blankKey, faceID, plane, pendant, pencil, chat, hidden, key,
+            playOff, phone, phoneIncoming, phoneOutgoing, phoneMissed, video, more, sparkle, lock, unlock, blankKey,
+            faceID, plane, pendant, pencil, chat, hidden, key,
             wifi, switchModel
 
         fileprivate var path: (d: String, weight: CGFloat) {
@@ -114,6 +115,27 @@ public struct Glyph: View {
             case .playOff: ("M8 6.5 18 12 8 17.5ZM4 4l16 16", 1.8)
             case .phone:
                 ("M8.5 2.5h7a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2ZM10.5 18.5h3", 1.8)
+            // Lucide's phone-incoming, phone-outgoing, phone-missed and video (lucide-static 1.89.0).
+            case .phoneIncoming:
+                (
+                    "M16 2v6h6m0-6-6 6M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384",
+                    1.8
+                )
+            case .phoneOutgoing:
+                (
+                    "m16 8 6-6M22 8V2h-6M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384",
+                    1.8
+                )
+            case .phoneMissed:
+                (
+                    "m16 2 6 6m0-6-6 6M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384",
+                    1.8
+                )
+            case .video:
+                (
+                    "m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z",
+                    1.8
+                )
             case .more: ("M5.5 12h0M12 12h0M18.5 12h0", 3)
             case .lock:
                 (

@@ -76,14 +76,21 @@ export function nightsOf(segments: Sleep[]): SourceEvent[] {
         Date.parse(s.endAt) > Date.parse(latest) ? s.endAt : latest,
       first.endAt
     );
-    const asleepMs = durationOf(asleep);
+    // A broad sleep sample can span a more precise awake interval from another device.
+    const wakes = group.filter((s) => s.stage === "awake");
+    const awake = durationOf(wakes);
+    const sleepingMs = (parts: Sleep[]) =>
+      durationOf([...parts, ...wakes]) - awake;
+    const asleepMs = sleepingMs(asleep);
+    if (!asleepMs) {
+      return [];
+    }
     const stages = (["deep", "rem", "core"] as const).flatMap((stage) => {
-      const ms = durationOf(asleep.filter((s) => s.stage === stage));
+      const ms = sleepingMs(asleep.filter((s) => s.stage === stage));
       return ms > 0
         ? [`${stage === "rem" ? "REM" : stage} ${minutes(ms)}`]
         : [];
     });
-    const awake = durationOf(group.filter((s) => s.stage === "awake"));
     return [
       eventOf(
         `${first.id}/sleep`,

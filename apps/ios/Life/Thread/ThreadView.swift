@@ -154,6 +154,7 @@ struct ThreadView: View {
                     gap: catalog.number("thread.speakerGap"), today: calendar.startOfDay(for: life.now())
                 ) { turnView(turn, isLatest: isLatest, isLatestAsk: isLatestAsk) }
                 .equatable()
+                .environment(\.draftDestinations, turn.draftDestinations)
             }
             .padding(.top, max(0, topGap - catalog.number("thread.itemGap")))
         case .request(let ask, let day, let isDayApart):

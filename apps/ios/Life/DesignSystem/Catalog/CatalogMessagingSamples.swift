@@ -170,11 +170,21 @@ extension CatalogView {
                 // A GIF's loop from its page's file; none in the gallery, so what it says when it can't play.
                 LoopingVideo(url: URL(filePath: "/dev/null"), open: Self.whatsApp)
             },
-            Sample("CallLine", route: ("messaging", 10)) {
+            Sample("CallCard", route: ("messaging", 10)) {
+                let sampleAt = Date(timeIntervalSince1970: 1_765_314_240)
                 VStack(spacing: Metrics.Spacing.s) {
-                    CallLine(text: "Missed video call · 21:04", isMissed: true)
-                    CallLine(text: "Missed call · 18:30", isMissed: true)
-                    CallLine(text: "Call · 12 min")
+                    CallCard(
+                        call: ChatCall(seconds: 0, video: true, missed: true), at: sampleAt, look: whatsapp)
+                    CallCard(
+                        call: ChatCall(seconds: 720, video: false, missed: false), at: sampleAt, look: whatsapp,
+                        isMine: true)
+                    CallCard(
+                        call: ChatCall(seconds: 0, video: false, missed: true), at: sampleAt, look: whatsapp,
+                        isMine: true)
+                    CallCard(
+                        call: ChatCall(seconds: 0, video: false, missed: false), at: sampleAt, look: whatsapp)
+                    CallCard(
+                        call: ChatCall(seconds: nil, video: true, missed: false), at: sampleAt, look: whatsapp)
                 }
             },
             Sample("DeletedLine", route: ("messaging", 11)) {

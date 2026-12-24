@@ -49,6 +49,7 @@ struct CardFullScreenView: View {
     @Environment(ReadStore<PeopleList>.self) private var people
     @Environment(ReadStore<LifeLinkRead>.self) private var links
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(\.draftFileOpening) private var draftFileOpening
     @Environment(\.dismiss) private var dismiss
 
     private var resolution: CardViewResolution {
@@ -88,6 +89,7 @@ struct CardFullScreenView: View {
     /// `cards.readConfirmedAt` when the owner tapped a `show-on-computer` option: clears on the first refresh so a
     /// cleared wire handoff is never resurrected by a stale local answer result.
     @State private var handoffTapConfirmedAt: Date?
+    @State private var mediaZoomScope = UUID()
 
     private var isEditingThisDraft: Bool {
         guard let ref = ask?.ref ?? activeRef else { return false }
@@ -444,11 +446,7 @@ struct CardFullScreenView: View {
                 if let card, card.draft != nil {
                     if let visual = card.activeVisual {
                         if !card.question.isEmpty, card.question != title {
-                            Text(card.question)
-                                .font(.threadBody)
-                                .foregroundStyle(Palette.fg)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .textSelection(.enabled)
+                            MarkdownView(text: card.question, isAnswer: true)
                         }
                         RichVisualView(visual: visual)
                         if let target = card.chatPage {
@@ -474,17 +472,18 @@ struct CardFullScreenView: View {
                             .buttonStyle(.plain)
                         }
                         if card.hasMatterEndingOption, let why = card.leadContext(beside: title) {
-                            MarkdownView(text: why, paragraph: .threadBody, tone: Palette.fg)
+                            MarkdownView(text: why, isAnswer: true)
                         }
                     } else {
                         if let why = card.leadContext(beside: title) {
-                            MarkdownView(text: why, paragraph: .threadBody, tone: Palette.fg)
+                            MarkdownView(text: why, isAnswer: true)
                         }
                         DuoDraftContext(requestForOwner: card)
                     }
                     if let earlierDraft, ask.isAnswerable {
                         EarlierDraftRow(words: earlierDraft, face: look?.face, icon: .bubble)
                     }
+                    requestContextGallery(for: card)
                     if let look, ask.isAnswerable || isAnswered || isQueued {
                         askCardBody(requestForOwner: card, look: look)
                             .disabled(!isInteractive)
@@ -492,20 +491,17 @@ struct CardFullScreenView: View {
                 } else if let ownerRequest, ask.isAnswerable || isAnswered || isQueued {
                     if let visual = ownerRequest.activeVisual {
                         if let lead = ownerRequest.leadQuestion(beside: title, drawsPeople: true) {
-                            Text(lead)
-                                .font(.threadBody)
-                                .foregroundStyle(Palette.fg)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .textSelection(.enabled)
+                            MarkdownView(text: lead, isAnswer: true)
                         }
                         RichVisualView(visual: visual)
                         if ownerRequest.hasMatterEndingOption, let contextText = ownerRequest.leadContext(beside: title)
                         {
-                            MarkdownView(text: contextText, paragraph: .threadBody, tone: Palette.fg)
+                            MarkdownView(text: contextText, isAnswer: true)
                         }
                     } else {
                         nonDraftLead(requestForOwner: ownerRequest, title: title)
                     }
+                    requestContextGallery(for: ownerRequest)
                     if let look {
                         askCardBody(requestForOwner: ownerRequest, look: look)
                             .disabled(!isInteractive)
@@ -520,30 +516,24 @@ struct CardFullScreenView: View {
                     // Answered: what it was and what raised it, as the card showed it, its answers off.
                     if let visual = card.activeVisual {
                         if let lead = card.leadQuestion(beside: title, drawsPeople: true) {
-                            Text(lead)
-                                .font(.threadBody)
-                                .foregroundStyle(Palette.fg)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .textSelection(.enabled)
+                            MarkdownView(text: lead, isAnswer: true)
                         }
                         RichVisualView(visual: visual)
                         if card.hasMatterEndingOption, let contextText = card.leadContext(beside: title) {
-                            MarkdownView(text: contextText, paragraph: .threadBody, tone: Palette.fg)
+                            MarkdownView(text: contextText, isAnswer: true)
                         }
                     } else {
                         nonDraftLead(requestForOwner: card, title: title)
                     }
+                    requestContextGallery(for: card)
                     AskLook(requestForOwner: card).body { _ in }.disabled(true)
                 } else {
                     if !ask.question.isEmpty, ask.question != title {
-                        Text(ask.question)
-                            .font(.threadBody)
-                            .foregroundStyle(Palette.fg)
-                            .textSelection(.enabled)
+                        MarkdownView(text: ask.question, isAnswer: true)
                     }
                     // A closed card read fresh: what raised it, as he saw it when he tapped.
                     if let context = RequestForOwner.context(ask.closed?.context, beyond: [title, ask.question]) {
-                        MarkdownView(text: context, paragraph: .threadBody, tone: Palette.fg)
+                        MarkdownView(text: context, isAnswer: true)
                     }
                 }
             }
@@ -641,18 +631,43 @@ struct CardFullScreenView: View {
         .motion(Motion.standard, value: action.isRunning)
     }
 
+    /// Context-linked kept pictures (`life:file:file_<64 hex>`) on a request: cover for 1, 3-column gallery for 2+.
+    @ViewBuilder private func requestContextGallery(for card: RequestForOwner) -> some View {
+        let gallery = RequestMediaGallery.contextPictures(card: card.ref, lifeLinks: card.lifeLinks)
+        if !gallery.isEmpty {
+            RequestMediaGalleryView(
+                gallery: gallery,
+                thumbnails: life.draftThumbnails,
+                reloadToken: life.isOutOfReach ? "offline" : "online",
+                namespace: draftFileOpening?.namespace,
+                zoomPrefix: "\(mediaZoomScope)/\(card.ref)",
+                onOpen: { items, initialIndex, zoomID in
+                    let fileItems = items.compactMap { item -> FileItem? in
+                        guard case .requestFile(let requestCard, let id) = item.source else { return nil }
+                        let file = ThreadFile(id: id, name: item.name, type: "image/*")
+                        return FileItem(
+                            name: item.name,
+                            source: .requestFile(card: requestCard, file: file),
+                            preview: Thumbnails.image(item.source.thumbnailCacheKey)
+                        )
+                    }
+                    guard !fileItems.isEmpty else { return }
+                    door?.open(
+                        .file(FilePresentation(items: fileItems, initialIndex: initialIndex)),
+                        zoomFrom: zoomID)
+                }
+            )
+        }
+    }
+
     /// Lead question and supporting context for non-draft asks (never duplicates `AskLook`'s person-picker prompt).
     @ViewBuilder private func nonDraftLead(requestForOwner: RequestForOwner, title: String) -> some View {
         if let lead = requestForOwner.leadQuestion(beside: title, drawsPeople: true) {
-            Text(lead)
-                .font(.threadBody)
-                .foregroundStyle(Palette.fg)
-                .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
+            MarkdownView(text: lead, isAnswer: true)
         }
 
         if let contextText = requestForOwner.leadContext(beside: title) {
-            MarkdownView(text: contextText, paragraph: .threadBody, tone: Palette.fg)
+            MarkdownView(text: contextText, isAnswer: true)
         }
     }
 

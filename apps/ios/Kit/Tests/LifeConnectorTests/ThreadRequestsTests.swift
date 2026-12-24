@@ -1074,3 +1074,29 @@ private func openAsk(
     #expect(timeline.lines.map(\.id) == [before.id.uuidString, "ask dec_1", after.id.uuidString])
     #expect(timeline.turnID(of: before.id) == before.id)
 }
+
+@Test func onlyAdjacentDraftCardsReplaceTheirOwnInlineLinks() throws {
+    func draft(_ ref: String) throws -> RequestThreadItem {
+        let json = openAsk(ref, "agent question", waits: true).replacingOccurrences(
+            of: #""needs":[]"#, with: #""needs":[],"draft":{"to":"Nora","text":"Hello"}"#)
+        return try #require(ThreadRead.parsed(#"{"items":[\#(json)]}"#).cards.first)
+    }
+    let requests = try [draft("dec_1"), draft("dec_2"), draft("dec_3")]
+    let at = try #require(requests.first?.at)
+    var entry = ThreadEntry(id: UUID(), at: at - 5, words: "Prepare replies", key: "", phase: .answered)
+    entry.refs = ["dec_1", "dec_2"]
+    entry.answer = "[First](life:dec_1) and [second](life:dec_2)"
+    func destinations(_ entries: [ThreadEntry], _ cards: [RequestThreadItem]) -> Set<String> {
+        let timeline = ThreadTimeline(entries: entries, lateReplies: { _ in [] }, calendar: .current, requests: cards)
+        guard case .turn(let turn, _, _, _) = timeline.lines.first else { return [] }
+        return turn.draftDestinations
+    }
+    #expect(destinations([entry], requests) == ["dec_1", "dec_2"])
+    #expect(destinations([entry], []) == [])
+    let intervening = ThreadEntry(id: UUID(), at: at - 1, words: "Another topic", key: "", phase: .answered)
+    #expect(destinations([entry, intervening], requests) == [])
+    entry.phase = .sending
+    #expect(destinations([entry], requests) == [])
+    entry.phase = .stopped
+    #expect(destinations([entry], requests) == [])
+}

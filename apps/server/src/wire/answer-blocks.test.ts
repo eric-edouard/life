@@ -181,6 +181,99 @@ test("a which_person block of 2 to 4 faces is drawn on a phone of catalog 2, and
   ).toEqual({ error: "shape" });
 });
 
+describe("contact block", () => {
+  const CONTACT_CATALOG = 6;
+
+  test("normalizes single and multiple contacts on catalog 6, drops on catalog 5, and validates phone numbers and refs", () => {
+    const single = JSON.stringify({
+      kind: "organization",
+      name: "Made Up Bistro",
+      number: "+33 1 42 68 50 00",
+      ref: "organization:made_up_bistro",
+    });
+    expect(parseBlock({ json: single, kind: "contact" }, 5)).toStrictEqual({
+      error: "kind",
+    });
+    const drawnSingle = parseBlock(
+      { json: single, kind: "contact" },
+      CONTACT_CATALOG
+    );
+    expect(drawnSingle).toStrictEqual({
+      body: {
+        contacts: [
+          {
+            kind: "organization",
+            name: "Made Up Bistro",
+            number: "+33 1 42 68 50 00",
+            ref: "life:organization:made_up_bistro",
+          },
+        ],
+      },
+      kind: "contact",
+    });
+    if ("error" in drawnSingle) {
+      throw new Error(drawnSingle.error);
+    }
+    expect(blockRefsOf(drawnSingle)).toStrictEqual([
+      "organization:made_up_bistro",
+    ]);
+
+    const pair = JSON.stringify({
+      contacts: [
+        {
+          kind: "organization",
+          name: "Harbor Grill",
+          number: "+33 1 42 68 50 01",
+        },
+        {
+          kind: "person",
+          name: "Claire Moreau",
+          number: "+33 6 12 34 56 78",
+          ref: "life:person:claire_moreau",
+        },
+      ],
+    });
+    const drawnPair = parseBlock(
+      { json: pair, kind: "contact" },
+      CONTACT_CATALOG
+    );
+    expect(drawnPair).toStrictEqual({
+      body: {
+        contacts: [
+          {
+            kind: "organization",
+            name: "Harbor Grill",
+            number: "+33 1 42 68 50 01",
+          },
+          {
+            kind: "person",
+            name: "Claire Moreau",
+            number: "+33 6 12 34 56 78",
+            ref: "life:person:claire_moreau",
+          },
+        ],
+      },
+      kind: "contact",
+    });
+
+    // Rejects missing number, non-dialable text, too few digits, and URL-injection characters.
+    for (const bad of [
+      { name: "No Number" },
+      { name: "Bad Text", number: "unavailable" },
+      { name: "Too Short", number: "12345" },
+      { name: "Injected", number: "+33142685000;postd=1234" },
+      { contacts: [] },
+    ]) {
+      expect(
+        parseBlock(
+          { json: JSON.stringify(bad), kind: "contact" },
+          CONTACT_CATALOG
+        )
+      ).toStrictEqual({ error: "shape" });
+    }
+  });
+});
+
 describe("visual block", () => {
   const VISUAL_CATALOG = 5;
 

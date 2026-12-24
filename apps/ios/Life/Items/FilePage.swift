@@ -17,6 +17,8 @@ struct FileItem: Identifiable {
         case ask(ThreadFile)
         /// The `index`th file of card `card`'s draft (`GET /files/<card>/<index>`).
         case card(String, index: Int)
+        /// A kept picture linked by owner request `card` (`GET /files/<id>`), kept only for this page.
+        case requestFile(card: String, file: ThreadFile)
         /// A chat message's file by its token (`GET /chat-files/<token>?form=full`).
         case chat(String)
 
@@ -24,6 +26,7 @@ struct FileItem: Identifiable {
             switch self {
             case .ask(let file): "ask:\(file.id)"
             case .card(let card, let index): "card:\(card)/\(index)"
+            case .requestFile(let card, let file): "request-file:\(card)/\(file.id)"
             case .chat(let token): "chat:\(token)"
             }
         }

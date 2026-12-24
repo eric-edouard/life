@@ -340,13 +340,25 @@ public struct DraftView: View {
             // As each path sends it: where a caption goes apart (iMessage), each file then the words; else the words
             // on the first file, then each next file alone. On the chat page, a bubble whose message landed leaves.
             let files = draft.files ?? []
-            if isCaptionApart { fileBubbles(files[...]) }
-            // One view from Life's first step to the message: what it holds changes, never the bubble.
-            if landed < 1 {
-                copyable(drafted(draftContent, words: draft.bubbleWords.first), draft.bubbleWords.first).transition(
-                    .identity)
+            if hasDraftPhotoGallery {
+                if isCaptionApart {
+                    drafted(draftPhotoGallery).messageSide(isMine: true)
+                    fileBubbles(otherDraftFiles)
+                }
+                if landed < 1 {
+                    copyable(drafted(draftContent, words: draft.bubbleWords.first), draft.bubbleWords.first).transition(
+                        .identity)
+                }
+                if !isCaptionApart { fileBubbles(otherDraftFiles) }
+            } else {
+                if isCaptionApart { fileBubbles(indexedFiles(files[...])) }
+                // One view from Life's first step to the message: what it holds changes, never the bubble.
+                if landed < 1 {
+                    copyable(drafted(draftContent, words: draft.bubbleWords.first), draft.bubbleWords.first).transition(
+                        .identity)
+                }
+                if !isCaptionApart { fileBubbles(indexedFiles(files.dropFirst())) }
             }
-            if !isCaptionApart { fileBubbles(files.dropFirst()) }
             // Each next bubble whole, in order, as it goes: it separates from the one before, a beat later.
             ForEach(Array(draft.bubbleWords.enumerated().dropFirst(max(1, landed))), id: \.offset) { i, bubble in
                 copyable(drafted(draftBubbleText(Text(bubble), index: i), bubble: i, words: bubble), bubble)
@@ -395,12 +407,54 @@ public struct DraftView: View {
         .messageSide(isMine: line.isMine)
     }
 
-    /// One bubble of his per file, in order.
-    @ViewBuilder private func fileBubbles(_ files: ArraySlice<RequestForOwner.Draft.File>) -> some View {
-        ForEach(Array(zip(files.indices, files)), id: \.0) { index, file in
-            opens(index, file) { drafted(draftFile(index, file)) }
+    /// One bubble of his per file, in order, preserving each file's original index in `draft.files`.
+    @ViewBuilder private func fileBubbles(_ files: [(index: Int, file: RequestForOwner.Draft.File)]) -> some View {
+        ForEach(files, id: \.index) { entry in
+            opens(entry.index, entry.file) { drafted(draftFile(entry.index, entry.file)) }
                 .messageSide(isMine: true)
         }
+    }
+
+    private func indexedFiles(_ slice: ArraySlice<RequestForOwner.Draft.File>)
+        -> [(index: Int, file: RequestForOwner.Draft.File)]
+    {
+        zip(slice.indices, slice).map { (index: $0, file: $1) }
+    }
+
+    private var draftPhotos: RequestMediaGallery {
+        RequestMediaGallery.draftPhotos(card: card, files: draft.files)
+    }
+
+    private var hasDraftPhotoGallery: Bool { !draftPhotos.isEmpty }
+
+    private var otherDraftFiles: [(index: Int, file: RequestForOwner.Draft.File)] {
+        (draft.files ?? []).enumerated().compactMap { index, file in
+            file.isPhoto ? nil : (index: index, file: file)
+        }
+    }
+
+    private var draftPhotoGallery: some View {
+        RequestMediaGalleryView(
+            gallery: draftPhotos,
+            thumbnails: thumbnails,
+            namespace: opening?.namespace,
+            zoomPrefix: "\(zoomScope)/gallery",
+            onOpen: opening.map { opening in
+                { items, initialIndex, zoomID in
+                    let photoItems = items.compactMap { item -> DraftPhotoItem? in
+                        guard case .draftFile(_, let originalIndex) = item.source else { return nil }
+                        return DraftPhotoItem(index: originalIndex, name: item.name)
+                    }
+                    guard !photoItems.isEmpty else { return }
+                    if let openPhotos = opening.openPhotos {
+                        openPhotos(card, photoItems, initialIndex, zoomID)
+                    } else if photoItems.indices.contains(initialIndex) {
+                        let picked = photoItems[initialIndex]
+                        opening.open(card, picked.index, picked.name, zoomID)
+                    }
+                }
+            }
+        )
     }
 
     /// A file of the draft: a photo or a video as its thumbnail (`GET /files/<card>/<n>`), anything else its chip.
@@ -467,13 +521,17 @@ public struct DraftView: View {
         look.isCaptionApart && !(draft.files ?? []).isEmpty && !draft.bubbleWords.isEmpty
     }
 
-    /// The draft's own bubble: its subject (a new issue's title), the message it replies to, its first file, its words.
+    /// The draft's own bubble: its subject (a new issue's title), the message it replies to, its photos/first file, its words.
     private var draftContent: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             if let subject = draft.subject { Text(subject).font(.bodyBold) }
             if let quoted = draft.quoted { quote(quoted, onSent: !isDrafted) }
-            if !isCaptionApart, let file = draft.files?.first {
-                opens(0, file) { draftFile(0, file) }
+            if !isCaptionApart {
+                if hasDraftPhotoGallery {
+                    draftPhotoGallery
+                } else if let file = draft.files?.first {
+                    opens(0, file) { draftFile(0, file) }
+                }
             }
             if !draft.bubbleWords.isEmpty { draftBubbleText(words, index: 0) }
         }
@@ -586,18 +644,37 @@ public struct DraftView: View {
                         .frame(maxWidth: .infinity, alignment: .leading),
                     draft.bubbleWords.first, beside: .trailing)
             }
-            ForEach(Array((draft.files ?? []).enumerated()), id: \.offset) { index, file in
-                opens(index, file) {
-                    if file.isPhoto || file.isVideo, !card.isEmpty {
-                        draftFile(index, file)
-                    } else {
-                        Label(
-                            "\(file.name) · \(file.size.formatted(.byteCount(style: .file)))",
-                            systemImage: file.glyph
-                        )
-                        .font(.line)
-                        .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
-                        .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.control))
+            if hasDraftPhotoGallery {
+                draftPhotoGallery
+                ForEach(otherDraftFiles, id: \.index) { entry in
+                    opens(entry.index, entry.file) {
+                        if entry.file.isVideo, !card.isEmpty {
+                            draftFile(entry.index, entry.file)
+                        } else {
+                            Label(
+                                "\(entry.file.name) · \(entry.file.size.formatted(.byteCount(style: .file)))",
+                                systemImage: entry.file.glyph
+                            )
+                            .font(.line)
+                            .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
+                            .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.control))
+                        }
+                    }
+                }
+            } else {
+                ForEach(Array((draft.files ?? []).enumerated()), id: \.offset) { index, file in
+                    opens(index, file) {
+                        if file.isPhoto || file.isVideo, !card.isEmpty {
+                            draftFile(index, file)
+                        } else {
+                            Label(
+                                "\(file.name) · \(file.size.formatted(.byteCount(style: .file)))",
+                                systemImage: file.glyph
+                            )
+                            .font(.line)
+                            .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
+                            .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.control))
+                        }
                     }
                 }
             }
@@ -674,12 +751,14 @@ public struct DraftThumbnails {
     public enum Source: Hashable, Sendable {
         case chatFile(token: String)
         case draftFile(card: String, index: Int)
+        case requestFile(id: String)
 
         /// Its key in `Thumbnails`: a chat file's shares its chat bubble's.
         var key: String {
             switch self {
             case .chatFile(let token): token
             case .draftFile(let card, let index): "\(card)/\(index)"
+            case .requestFile(let id): "req-\(id)"
             }
         }
     }

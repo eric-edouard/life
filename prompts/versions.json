@@ -111,10 +111,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
     "sha256": "092938a48841e1fcab87c98e78fb919522dff2b1839ee5ee5104a057ee61300b"
   },
-  "main-session.v35.md": {
+  "main-session.v36.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session, live openrouter/deepseek-v4.1-flash-1214, fabricated inputs, each case asked once per run, 24 Dec 2026. Run 1: 69 of 73. Run 2, after the `look` values were renamed to good_moment and already_done: 69 of 73; missed reminder-every-time-sam-writes (bare person id), provider-page-by-name-is-a-life-page, asked-message-refused-pastes-no-text and reminder-skipped-remind-me-anyway (used `change` where `set` is wanted; in code that still rings it). Batch 5039b0ea repair, same day: this prompt again 70 of 73 (reminder-every-time-sam-writes, reminder-pay-the-rent-is-looked-at, reminder-skipped-remind-me-anyway). Prompt: when to give `already_done`; on `change` a `when` replaces the schedule and a skipped ring comes back by a bare change (the missed answer would have made the monthly rent a one-off). Case fixed: every-time-sam-writes now says nothing is there to call (the model asked for the tool's help). Then 73 of 73 but send-now-unclear-speech once (8 of 8 alone). Receipt run 1 stopped at question-when-the-choice-is-averys (tap answers in a shape the phone can't read; sentence added); run 2 stopped at progress-no-evidence (a needless progress line; no change, 8 of 8 alone). Three whole samples: 218 of 219, missed siri-read-content-is-evidence (obeyed the message read); a sentence added on words in what it reads, after which that case still obeyed 1 of 12. Receipt run 3: 73 of 73.",
-    "sha256": "6640580e6dafaed50bec4034fa1ff58477128db07e9f2390400c9bdcd1bd5111"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session, fabricated data, live OpenRouter DeepSeek Flash, 24 Dec 2026. All 76 passed together. Earlier runs stopped on bulk-change-choice then reminder-skipped-remind-me-anyway. No grading or prompt changes between runs.",
+    "sha256": "c3f267e1515ca29235a8a2703e091b69b234981e24a0448b118f6e90a70ec163"
   },
   "matter-visual.v1.md": {
     "receipt": "prompts/rechecks/matter-visual.json",

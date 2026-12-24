@@ -9,6 +9,8 @@ public struct ThreadTimeline {
     public struct Turn: Equatable, Identifiable, Sendable {
         public let entry: ThreadEntry
         public let origin: ThreadEntry?
+        /// Draft cards directly following this answer already provide its destination.
+        public fileprivate(set) var draftDestinations: Set<String> = []
         /// Keep the original entry for actions even when its answer follows another bubble.
         public fileprivate(set) var response: ThreadEntry?
         /// The rings standing one after the other with nothing said between, drawn as one message, a row each: this turn's
@@ -129,6 +131,7 @@ public struct ThreadTimeline {
         )
         var lines: [Line] = []
         lines.reserveCapacity(turns.count + requests.count)
+        var precedingTurn: Int?
         var lastDay: DateComponents?
         func mark(_ at: Date, zone: String?) -> Mark? {
             let day = calendar.dayOf(at, zone: zone)
@@ -138,6 +141,13 @@ public struct ThreadTimeline {
         var asks = requests.sorted { ($0.at ?? .distantFuture) < ($1.at ?? .distantFuture) }[...]
         func putAsks(before end: Date) {
             while let ask = asks.first, (ask.at ?? .distantFuture) <= end {
+                if ask.requestForOwner?.draft != nil, let index = precedingTurn,
+                    case .turn(var turn, let day, let apart, let gap) = lines[index],
+                    let reply = turn.response, reply.phase == .answered, reply.refs.contains(ask.ref)
+                {
+                    turn.draftDestinations.insert(ask.ref)
+                    lines[index] = .turn(turn, day: day, isDayApart: apart, isApart: gap)
+                }
                 let isDayApart = !lines.isEmpty
                 lines.append(.request(ask, day: ask.at.flatMap { mark($0, zone: nil) }, isDayApart: isDayApart))
                 asks.removeFirst()
@@ -147,6 +157,7 @@ public struct ThreadTimeline {
             putAsks(before: turn.entry.at)
             let isApart = !lines.isEmpty
             let day = mark(turn.entry.at, zone: turn.entry.timeZone)
+            precedingTurn = lines.count
             lines.append(.turn(turn, day: day, isDayApart: isApart, isApart: isApart))
         }
         putAsks(before: .distantFuture)

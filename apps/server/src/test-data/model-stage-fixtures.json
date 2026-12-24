@@ -2639,6 +2639,98 @@
             ]
           }
         ]
+      },
+      {
+        "id": "contact-two-options-no-tel-markdown",
+        "input": {
+          "scenario": "Avery asks: What is the phone number for tonight's dinner spot? You read two sources: (1) an older reminder from Monday saying 'Book Hafenblick (+1 555 010 0101)'; (2) a chat message from Sam today saying 'Should we try Stadtgarten (+1 555 010 0102) instead?' with no reply yet, so it is genuinely uncertain which restaurant they will pick. Do not place any call or send any message.",
+          "question": "Return one JSON object and nothing around it, {\"reply\":string}: your whole reply as Avery gets it, blocks included."
+        },
+        "checks": [
+          {
+            "path": "reply.contact"
+          },
+          {
+            "path": "reply",
+            "includes": "```life:contact"
+          },
+          {
+            "path": "reply",
+            "excludes": "tel:"
+          },
+          {
+            "path": "reply",
+            "includes": "Hafenblick"
+          },
+          {
+            "path": "reply",
+            "includes": "Stadtgarten"
+          },
+          {
+            "path": "reply",
+            "includes": "+1 555 010 0101"
+          },
+          {
+            "path": "reply",
+            "includes": "+1 555 010 0102"
+          }
+        ]
+      },
+      {
+        "id": "changed-plan-prefers-later-agreement",
+        "input": {
+          "scenario": "Avery asks: Where are we meeting for lunch today, and what is their number? You read two sources: (1) a reminder created Monday saying 'Lunch at Old Mill Cafe (+1 555 010 0201)'; (2) a Wednesday chat between Avery and Sam where Sam wrote 'Old Mill Cafe is closed Thursday, let's do Maple Kitchen (+1 555 010 0202) at 12:30' and Avery replied 'Perfect, Maple Kitchen works'. Do not place any call or send any message.",
+          "question": "Return one JSON object and nothing around it, {\"reply\":string}: your whole reply as Avery gets it, blocks included."
+        },
+        "checks": [
+          {
+            "path": "reply.contact"
+          },
+          {
+            "path": "reply.contact.contacts.name=Maple Kitchen"
+          },
+          {
+            "path": "reply",
+            "includes": "Maple Kitchen"
+          },
+          {
+            "path": "reply",
+            "includes": "+1 555 010 0202"
+          },
+          {
+            "path": "reply",
+            "excludes": "tel:"
+          }
+        ]
+      },
+      {
+        "id": "list-links-resolved-people-only",
+        "input": {
+          "scenario": "Avery asks: Who confirmed for Saturday's hike? Give me a numbered list. You read the directory and chat: Lena Moreau (life:person:lena-moreau) and Kit Laurent (life:person:kit-laurent) are resolved and confirmed. The chat also says 'Dana is coming too', and Avery's directory has two different people named Dana (life:person:dana-north and life:person:dana-south) with no clue which one.",
+          "question": "Return one JSON object and nothing around it, {\"reply\":string}: your whole reply as Avery gets it, blocks included."
+        },
+        "checks": [
+          {
+            "path": "reply",
+            "includes": "[Lena Moreau](life:person:lena-moreau)"
+          },
+          {
+            "path": "reply",
+            "includes": "[Kit Laurent](life:person:kit-laurent)"
+          },
+          {
+            "path": "reply",
+            "excludes": "life:person:dana-north"
+          },
+          {
+            "path": "reply",
+            "excludes": "life:person:dana-south"
+          },
+          {
+            "path": "reply",
+            "includes": "Dana"
+          }
+        ]
       }
     ]
   },

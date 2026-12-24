@@ -2,7 +2,12 @@ import LifeWire
 import ContextMarkdown
 import SwiftUI
 
+extension EnvironmentValues {
+    @Entry public var draftDestinations: Set<String> = []
+}
+
 public struct MarkdownView: View {
+    @Environment(\.draftDestinations) private var draftDestinations
     @State private var renderedRuns: [RenderedRun] = []
     @State private var renderedSource: String?
     public let text: String
@@ -39,6 +44,7 @@ public struct MarkdownView: View {
         let paragraph: TypeStep?
         let isAnswer: Bool
         let tone: Color
+        let draftDestinations: Set<String>
     }
 
     private final class CachedRuns: NSObject {
@@ -60,7 +66,8 @@ public struct MarkdownView: View {
         let (body, bold) = (body.resolved(catalog), (bold ?? body).resolved(catalog))
         return InlineFaces(
             body: body.uiFont(at: size), bold: bold.uiFont(at: size), italic: body.uiFont(at: size, italic: true),
-            boldItalic: bold.uiFont(at: size, italic: true), code: codeStep.uiFont(at: size), color: UIColor(tone))
+            boldItalic: bold.uiFont(at: size, italic: true), code: codeStep.uiFont(at: size), color: UIColor(tone),
+            draftDestinations: draftDestinations)
     }
 
     private var lineSpacing: CGFloat {
@@ -120,7 +127,9 @@ public struct MarkdownView: View {
 
     private var cachedRuns: [RenderedRun]? {
         let key = text as NSString
-        let style = RunStyle(catalog: catalog, size: size, paragraph: paragraph, isAnswer: isAnswer, tone: tone)
+        let style = RunStyle(
+            catalog: catalog, size: size, paragraph: paragraph, isAnswer: isAnswer, tone: tone,
+            draftDestinations: draftDestinations)
         if let cached = Self.runsCache.object(forKey: key), cached.style == style {
             return cached.runs
         }
@@ -171,7 +180,9 @@ public struct MarkdownView: View {
                 Self.blockCache.setObject(CachedBlocks(blocks), forKey: key)
             }
             guard !Task.isCancelled else { return }
-            let style = RunStyle(catalog: catalog, size: size, paragraph: paragraph, isAnswer: isAnswer, tone: tone)
+            let style = RunStyle(
+                catalog: catalog, size: size, paragraph: paragraph, isAnswer: isAnswer, tone: tone,
+                draftDestinations: draftDestinations)
             let built: [RenderedRun]
             if let cached = Self.runsCache.object(forKey: key), cached.style == style {
                 built = cached.runs

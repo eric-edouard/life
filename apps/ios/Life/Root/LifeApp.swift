@@ -52,6 +52,7 @@ struct LifeApp: App {
             case .active:
                 becameActive()
                 appDelegate.claimLocation()
+                Task { await appDelegate.appleHealth.refreshSleep(appDelegate.sync.client) }
             case .background: appDelegate.sync.wentToBackground()
             default: break
             }
@@ -577,7 +578,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     func applicationProtectedDataDidBecomeAvailable(_ application: UIApplication) {
         life.restoreProtectedCachesIfNeeded()
-        Task { await appleHealth.sync(sync.client) }
+        Task { await appleHealth.refreshSleep(sync.client) }
     }
 
     /// Kept for the runs to send (`PushToken`) until the paired server has it, and uploaded immediately on wake.

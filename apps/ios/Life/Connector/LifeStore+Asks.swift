@@ -77,6 +77,18 @@ extension LifeStore {
                     }
                     return file
                 })
+        case .requestFile(let card, let file):
+            guard let life = pairedLife else { return nil }
+            return try? await PageTempFiles.shared.file(
+                "req:\(card)/\(file.id)", named: item.name, page: pageID,
+                download: {
+                    let downloaded = try await api.readFile(file.id, for: life.target)
+                    guard life.generation == parties.generation.current else {
+                        try? FileManager.default.removeItem(at: downloaded)
+                        throw CancellationError()
+                    }
+                    return downloaded
+                })
         case .chat(let token):
             let generation = parties.generation.current
             return try? await PageTempFiles.shared.file(token, named: item.name, page: pageID) {
@@ -100,6 +112,11 @@ extension LifeStore {
                     return await ImageDecoding.image(data, maxPixels: 512)
                 case .draftFile(let card, let index):
                     let file = try await api.readCardFile(card, index: index, thumb: true, for: life.target)
+                    defer { try? FileManager.default.removeItem(at: file) }
+                    guard life.generation == parties.generation.current else { return nil }
+                    return await ImageDecoding.image(at: file, maxPixels: 512)
+                case .requestFile(let id):
+                    let file = try await api.readFile(id, for: life.target)
                     defer { try? FileManager.default.removeItem(at: file) }
                     guard life.generation == parties.generation.current else { return nil }
                     return await ImageDecoding.image(at: file, maxPixels: 512)

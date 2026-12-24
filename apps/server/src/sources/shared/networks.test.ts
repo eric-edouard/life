@@ -19,8 +19,13 @@ test("every network says how it signs in on the Mac: its bridge's login flow", (
 });
 
 test("telegramCallOf reads the pinned Telegram bridge's call notices, made up", () => {
-  expect(telegramCallOf("Call missed")).toEqual({ seconds: 0, video: false });
+  expect(telegramCallOf("Call missed")).toEqual({
+    missed: true,
+    seconds: 0,
+    video: false,
+  });
   expect(telegramCallOf("Video call rejected")).toEqual({
+    missed: true,
     seconds: 0,
     video: true,
   });
@@ -31,6 +36,7 @@ test("telegramCallOf reads the pinned Telegram bridge's call notices, made up", 
   expect(
     telegramCallOf("Video call disconnected (1 hour, 2 minutes and 3 seconds)")
   ).toEqual({ seconds: 3723, video: true });
+  // Ended without duration is 0 s, distinct from missed/rejected.
   expect(telegramCallOf("Call ended")).toEqual({ seconds: 0, video: false });
   expect(telegramCallOf("Call me later")).toBeUndefined();
   expect(telegramCallOf("Started a video chat")).toBeUndefined();

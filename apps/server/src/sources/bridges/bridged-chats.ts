@@ -315,11 +315,15 @@ function callsOf(
   const kept = new Map(withCalls(events, read).map((e) => [e.id, e.phoneCall]));
   for (const r of notices.filter((n) => read.has(n.eventId))) {
     const call = kept.get(r.eventId);
+    const notice = read.get(r.eventId);
     lines.set(
       r.eventId,
       call
         ? {
-            missed: call.seconds === 0,
+            missed: Boolean(
+              notice?.missed ??
+              (notice?.seconds === undefined && call.seconds === 0)
+            ),
             seconds: call.seconds ?? null,
             video: call.video,
           }

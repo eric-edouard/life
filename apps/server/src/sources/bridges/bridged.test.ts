@@ -168,7 +168,15 @@ test("a network's call notices are phone calls: a start takes its length from it
     seconds: 3723,
     video: false,
   });
-  expect(line.callOf("Missed video call")).toEqual({ seconds: 0, video: true });
+  expect(line.callOf("Missed video call")).toEqual({
+    missed: true,
+    seconds: 0,
+    video: true,
+  });
+  expect(line.callOf("Voice call (0s)")).toEqual({
+    seconds: 0,
+    video: false,
+  });
   expect(line.callOf("Voice call")).toBeUndefined();
 });
 
