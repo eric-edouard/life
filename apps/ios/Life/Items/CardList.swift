@@ -24,15 +24,47 @@ struct CardList: View {
     @Environment(ReadStore<Matter>.self) private var matters
     @Environment(ThreadRequests.self) private var cards
     @Environment(\.isInThread) private var isInThread
+    @Environment(\.threadRequestSpace) private var requestSpace
 
-    private var resolvedRows: [CardRow] {
-        CardRow.resolved(rows, latestRef: cards.latestRef(from:))
+    private func threadVolume(for resolved: [CardRow]) -> [String: ThreadRequestVolume.Entry] {
+        guard isInThread, !isOnTheirMatter else { return [:] }
+        var items: [ThreadRequestVolume.Item] = []
+        var otherRows = 0
+        for row in resolved {
+            switch row {
+            case .ask(let ref):
+                guard let ask = cards.ask(ref) else { continue }
+                let isDiscarded: Bool =
+                    ask.requestForOwner.map {
+                        life.isDraftDiscarded($0.ref, cardVersion: $0.cardVersion, options: $0.options)
+                    } ?? false
+                let presentation = ThreadRequestPresentation.evaluate(
+                    ask: ask,
+                    latestRef: ref,
+                    isWithdrawn: cards.isWithdrawn(ask.ref),
+                    isQueued: cards.isQueued(ask.ref),
+                    isDiscarded: isDiscarded
+                )
+                items.append(ThreadRequestVolume.Item(ask: ask, presentation: presentation))
+            case .voices, .people, .matter:
+                otherRows += 1
+            }
+        }
+        let entries = ThreadRequestVolume.plan(
+            items: items,
+            otherRowsCount: otherRows,
+            isIndependentRun: false,
+            space: requestSpace
+        )
+        return Dictionary(entries.map { ($0.ref, $0) }) { first, _ in first }
     }
 
     var body: some View {
-        if !resolvedRows.isEmpty {
+        let resolved = CardRow.resolved(rows, latestRef: cards.latestRef(from:))
+        let volumeByRef = threadVolume(for: resolved)
+        if !resolved.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                rowViews
+                rowViews(resolved, volumeByRef: volumeByRef)
                 if more > 0 {
                     Button(action: showMore) {
                         if moreLeft > more {
@@ -49,24 +81,26 @@ struct CardList: View {
                         .frame(minHeight: Metrics.tapTarget)
                 }
             }
-            .clipped()
             // A matter's row draws once its page is read, as an ask's row once the thread is.
-            .task(id: resolvedRows) { await readMatters() }
+            .task(id: resolved) { await readMatters(in: resolved) }
             .onChange(of: life.isOutOfReach) { _, isOutOfReach in
-                if !isOutOfReach { refreshMatters() }
+                if !isOutOfReach { refreshMatters(in: resolved) }
             }
         }
     }
 
-    @ViewBuilder private var rowViews: some View {
-        ForEach(resolvedRows, id: \.self) { row in
+    @ViewBuilder private func rowViews(
+        _ resolved: [CardRow],
+        volumeByRef: [String: ThreadRequestVolume.Entry]
+    ) -> some View {
+        ForEach(resolved, id: \.self) { row in
             switch row {
             case .voices: VoicesRow().appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
             case .people(let refs): PeopleRow(refs: refs).appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
             case .ask(let ref):
                 // A matter page's rows include its own checks, which the thread's read never lists.
                 if let ask = isOnTheirMatter ? cards.askOnAMatter(ref) : cards.ask(ref) {
-                    askRowView(ask)
+                    askRowView(ask, volume: volumeByRef[ask.ref])
                         .appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
                 }
             case .matter(let id):
@@ -77,23 +111,16 @@ struct CardList: View {
         }
     }
 
-    @ViewBuilder private func askRowView(_ ask: RequestThreadItem) -> some View {
-        let isDiscarded: Bool =
-            ask.requestForOwner.map {
-                life.isDraftDiscarded($0.ref, cardVersion: $0.cardVersion, options: $0.options)
-            } ?? false
-        if isInThread, !isOnTheirMatter, let card = ask.requestForOwner {
-            switch ThreadRequestPresentation.evaluate(
-                ask: ask,
-                latestRef: cards.latestRef(from: ask.ref),
-                isWithdrawn: cards.isWithdrawn(ask.ref),
-                isQueued: cards.isQueued(ask.ref),
-                isDiscarded: isDiscarded
-            ) {
+    @ViewBuilder private func askRowView(
+        _ ask: RequestThreadItem,
+        volume: ThreadRequestVolume.Entry?
+    ) -> some View {
+        if isInThread, !isOnTheirMatter, let card = ask.requestForOwner, let volume {
+            switch volume.presentation {
             case .inlineDraft(let info):
-                GroupedThreadDraftRow(ask: ask, card: card, info: info)
+                GroupedThreadDraftRow(ask: ask, card: card, info: info, plannedMode: volume.mode)
             case .inlineAction(let info):
-                GroupedThreadActionRow(ask: ask, card: card, info: info)
+                GroupedThreadActionRow(ask: ask, card: card, info: info, plannedMode: volume.mode)
             case .row:
                 ItemRow(ask: ask, isOnTheirMatter: isOnTheirMatter)
             }
@@ -103,10 +130,10 @@ struct CardList: View {
     }
 
     /// Reads each matter row's page not yet read.
-    private func readMatters() async {
-        for case .matter(let id) in resolvedRows where matters[id].value == nil {
+    private func readMatters(in resolved: [CardRow]) async {
+        for case .matter(let id) in resolved where matters[id].value == nil {
             await life.refreshMatter(id)
         }
     }
-    private func refreshMatters() { Task { await readMatters() } }
+    private func refreshMatters(in resolved: [CardRow]) { Task { await readMatters(in: resolved) } }
 }

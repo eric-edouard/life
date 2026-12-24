@@ -3,19 +3,25 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// Compact grouped row for everyday non-draft requests inside `CardList` in the Life thread (D3–D4):
-/// stays scannable while collapsed and expands in place into the shared `ThreadActionRequestBody`.
+/// Inline or compact expandable row for everyday non-draft thread requests (standalone or inside `CardList`),
+/// keeping one stable structural slot across density changes so typed notes, selections, and manual overrides survive.
 struct GroupedThreadActionRow: View {
     let ask: RequestThreadItem
     let card: RequestForOwner
     let info: ThreadRequestPresentation.InlineAction
+    var plannedMode: ThreadRequestVolume.Mode = .compact
+    var onDismiss: (() -> Void)?
 
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
     @Environment(\.isInThread) private var isInThread
     @ScaledMetric(relativeTo: .body) private var faceSize: CGFloat = 15
     @State private var row = UUID()
-    @State private var isExpanded = false
+    @State private var rowState = ThreadRequestRowState()
+    @State private var words = ""
+    @State private var tapped: String?
+    @State private var isConfirmingUndo = false
+    @State private var inProgress = AskInProgressState()
 
     private var look: AskLook { AskLook(requestForOwner: card) }
     private var heading: String { look.title(fallback: info.title) }
@@ -37,65 +43,72 @@ struct GroupedThreadActionRow: View {
         return .mark(.bubble)
     }
 
-    private var hasOnceOnlyOption: Bool {
-        card.options.contains { $0.adds == true || $0.outgoing == true }
+    private var hasLocalState: Bool {
+        !words.isEmpty || inProgress.ticked != nil || tapped != nil || isConfirmingUndo
     }
 
     var body: some View {
-        if hasOnceOnlyOption {
-            ItemRow(ask: ask)
-        } else {
-            expandableRow
-        }
-    }
+        let activity = ThreadRequestRowActivity(
+            ask: ask, liveAsk: ask, cards: cards, life: life, messaging: nil)
+        let isExpanded = rowState.isExpanded(
+            plannedMode: plannedMode, isBusy: activity.isBusy, hasLocalState: hasLocalState)
+        let showsCompactHeader = rowState.showsCompactHeader(
+            plannedMode: plannedMode, isBusy: activity.isBusy, hasLocalState: hasLocalState)
+        let requiresExpandGate = rowState.requiresExpandGate(
+            plannedMode: plannedMode, defaultGate: info.needsExpansionBeforeApproval)
 
-    private var expandableRow: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            Button {
-                Motion.animate(Motion.standard) { isExpanded.toggle() }
-            } label: {
-                HStack(alignment: .center, spacing: Metrics.Spacing.s) {
-                    ItemDisc(face: face, bare: faceSize)
-                        .frame(width: faceSize + 2)
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
-                        Text(heading)
-                            .font(.threadBody)
-                            .foregroundStyle(Palette.ai)
-                            .accessibleLineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if let subtitle, !subtitle.isEmpty {
-                            Text(subtitle)
-                                .font(.line)
-                                .foregroundStyle(Palette.muted)
-                                .accessibleLineLimit(1)
+            if showsCompactHeader {
+                ThreadRequestCompactHeader(
+                    ref: ask.ref,
+                    face: face,
+                    faceSize: faceSize,
+                    heading: heading,
+                    subtitle: subtitle,
+                    isExpanded: isExpanded,
+                    isToggleDisabled: isExpanded && activity.isBusy,
+                    onToggle: {
+                        Motion.animate(Motion.standard) {
+                            _ = rowState.toggleCompact(
+                                plannedMode: plannedMode, isBusy: activity.isBusy, hasLocalState: hasLocalState)
                         }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Glyph(.fold, size: 16)
-                        .foregroundStyle(Palette.muted)
-                        .rotationEffect(.degrees(isExpanded ? 0 : 180))
-                        .accessibilityHidden(true)
-                }
-                .padding(.vertical, Metrics.Spacing.xs)
-                .frame(minHeight: Metrics.tapTarget)
-                .contentShape(.rect)
+                    },
+                    onDismiss: onDismiss,
+                    menu: { menu }
+                )
             }
-            .buttonStyle(SpringPressStyle(pressedScale: 0.97))
-            .accessibilityValue(isExpanded ? UICopy.expanded : UICopy.collapsed)
-            .accessibilityIdentifier(AID.askRow(ask.ref))
-            .contextMenu { menu }
 
             if isExpanded {
                 ThreadActionRequestBody(
                     ask: ask,
                     card: card,
                     info: info,
-                    requiresExpandGate: false,
-                    requestButtonID: nil
+                    rowID: row,
+                    requiresExpandGate: requiresExpandGate,
+                    isBusy: activity.isBusy,
+                    rowState: $rowState,
+                    words: $words,
+                    tapped: $tapped,
+                    isConfirmingUndo: $isConfirmingUndo,
+                    inProgress: $inProgress,
+                    requestButtonID: showsCompactHeader ? nil : AID.askRow(ask.ref),
+                    onDismiss: showsCompactHeader ? nil : onDismiss
                 )
-                .padding(.top, Metrics.Spacing.xs)
-                .appears(Motion.fade)
+                .padding(.top, showsCompactHeader ? Metrics.Spacing.xs : Metrics.Spacing.zero)
             }
+        }
+        .onChange(of: plannedMode) { _, newMode in
+            rowState.syncLocalPin(plannedMode: newMode, isBusy: activity.isBusy, hasLocalState: hasLocalState)
+        }
+        .onChange(of: activity.isBusy || hasLocalState || rowState.isFullContentExpanded) { _, _ in
+            rowState.syncLocalPin(plannedMode: plannedMode, isBusy: activity.isBusy, hasLocalState: hasLocalState)
+        }
+        .onChange(of: card.cardVersion) { _, _ in
+            words = ""
+            tapped = nil
+            isConfirmingUndo = false
+            inProgress = AskInProgressState()
+            rowState.onCardVersionChanged()
         }
         .onScrollVisibilityChange(threshold: 0.5) { if isInThread { cards.show(ask.ref, row: row, isShown: $0) } }
         .onDisappear { if isInThread { cards.show(ask.ref, row: row, isShown: false) } }
@@ -103,6 +116,9 @@ struct GroupedThreadActionRow: View {
     }
 
     @ViewBuilder private var menu: some View {
+        if let onDismiss {
+            Button(PhoneCopy.hideFromThread, action: onDismiss)
+        }
         if let laterEffect = ask.rowLongPressLaterEffect(isQueued: cards.isQueued(ask.ref), now: life.now()) {
             Button {
                 let target = life.pairedLife

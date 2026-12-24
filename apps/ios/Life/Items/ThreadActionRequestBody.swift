@@ -12,27 +12,28 @@ struct ThreadActionRequestBody: View {
     let ask: RequestThreadItem
     let card: RequestForOwner
     let info: ThreadRequestPresentation.InlineAction
+    let rowID: UUID
     let requiresExpandGate: Bool
+    let isBusy: Bool
+    @Binding var rowState: ThreadRequestRowState
+    @Binding var words: String
+    @Binding var tapped: String?
+    @Binding var isConfirmingUndo: Bool
+    @Binding var inProgress: AskInProgressState
     var requestButtonID: String?
+    var onDismiss: (() -> Void)?
 
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-    @Environment(\.isInThread) private var isInThread
-    @State private var row = UUID()
-    @State private var isExpanded = false
-    @State private var words = ""
-    @State private var tapped: String?
-    @State private var isConfirmingUndo = false
-    @State private var inProgress = AskInProgressState()
 
     private var look: AskLook { AskLook(requestForOwner: card) }
     private var title: String { look.title(fallback: info.title) }
     private var action: ActionState<ActionProof> { life.state(of: .answer(ref: ask.ref)) }
-    private var showsFullBody: Bool { !requiresExpandGate || isExpanded }
+    private var showsFullBody: Bool { !requiresExpandGate }
 
     private var isInteractive: Bool {
-        ask.isAnswerable && !cards.isQueued(ask.ref) && !action.isRunning
+        ask.isAnswerable && !cards.isQueued(ask.ref) && !isBusy
     }
 
     private var face: ItemFace {
@@ -78,7 +79,7 @@ struct ThreadActionRequestBody: View {
                 label: look.label(option),
                 effect: card.effect(for: option, now: life.now()),
                 role: card.isDrop(option) ? .destructive : nil,
-                isDisabled: action.isRunning || isAnswered || isOutwardBlocked,
+                isDisabled: isBusy || isAnswered || isOutwardBlocked,
                 accessibilityID: AID.askAnswer(ask.ref, option.id)
             ) {
                 answer(option.id)
@@ -104,9 +105,11 @@ struct ThreadActionRequestBody: View {
 
             if showsFullBody {
                 expandedContent
-                if requiresExpandGate, !action.isRunning {
+                if rowState.isFullContentExpanded, !isBusy {
                     Button(PhoneCopy.showLess) {
-                        Motion.animate(Motion.standard) { isExpanded = false }
+                        Motion.animate(Motion.standard) {
+                            _ = rowState.collapseFullContent(isBusy: isBusy)
+                        }
                     }
                     .font(.line)
                     .foregroundStyle(Palette.muted)
@@ -118,20 +121,12 @@ struct ThreadActionRequestBody: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onChange(of: card.cardVersion) { _, _ in
-            tapped = nil
-            words = ""
-            isConfirmingUndo = false
-            inProgress = AskInProgressState()
-        }
-        .onScrollVisibilityChange(threshold: 0.5) { if isInThread { cards.show(ask.ref, row: row, isShown: $0) } }
-        .onDisappear { if isInThread { cards.show(ask.ref, row: row, isShown: false) } }
     }
 
     private var headerRow: some View {
         HStack(alignment: .center, spacing: Metrics.Spacing.s) {
             Button {
-                door?.open(.ask(.ref(ask.ref)), zoom: .from(zoomID(row)))
+                door?.open(.ask(.ref(ask.ref)), zoom: .from(zoomID(rowID)))
             } label: {
                 HStack(spacing: Metrics.Spacing.m) {
                     ItemDisc(face: face)
@@ -158,12 +153,15 @@ struct ThreadActionRequestBody: View {
             }
             .buttonStyle(.plain)
             .contextMenu { menu }
-            .pageZoomSource(zoomID(row))
+            .pageZoomSource(zoomID(rowID))
             .identified(requestButtonID)
 
             if showsFullBody, !overflowMenuItems.isEmpty {
                 CardMoreMenu(items: overflowMenuItems)
                     .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
+            }
+            if let onDismiss {
+                ThreadRequestDismissButton(ref: ask.ref, action: onDismiss)
             }
         }
     }
@@ -229,7 +227,7 @@ struct ThreadActionRequestBody: View {
                     .card(Palette.wash)
             }
             Button {
-                Motion.animate(Motion.standard) { isExpanded = true }
+                Motion.animate(Motion.standard) { rowState.expandFullContent() }
             } label: {
                 TintPill(title: PhoneCopy.showDetails)
             }
@@ -244,7 +242,7 @@ struct ThreadActionRequestBody: View {
         guard let option = card.options.first(where: { $0.id == id }) else { return }
         // Route once-only actions (e.g. calendar adds or outgoing) to detail so collapse/dismiss+Undo never resets re-tap guards.
         if option.adds == true || option.outgoing == true {
-            door?.open(.ask(.ref(ask.ref)), zoom: .from(zoomID(row)))
+            door?.open(.ask(.ref(ask.ref)), zoom: .from(zoomID(rowID)))
             return
         }
         let isLater = option.role == .later || option.role == .putOff
@@ -262,7 +260,7 @@ struct ThreadActionRequestBody: View {
         if ids.contains(where: { id in
             card.options.first(where: { $0.id == id }).map { $0.adds == true || $0.outgoing == true } == true
         }) {
-            door?.open(.ask(.ref(ask.ref)), zoom: .from(zoomID(row)))
+            door?.open(.ask(.ref(ask.ref)), zoom: .from(zoomID(rowID)))
             return
         }
         tap(

@@ -5,13 +5,164 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// Standalone request arrival in the Life thread (plan 2026-12-24-conversation-requests, D1–D3):
-/// independent approaches open with a subtle hairline `From Life` separator and clock time, followed by the existing
-/// reason and either the shared `DraftCard` (with optional Request and Chat links and long-draft expansion safeguard)
-/// or `ItemRow` when checks or non-draft surfaces belong on the full request screen.
+extension EnvironmentValues {
+    /// Resting unobstructed reading space of the Life thread, shared by standalone runs and grouped `CardList` blocks.
+    @Entry var threadRequestSpace: ThreadRequestSpace = .standard
+}
+
+extension DynamicTypeSize {
+    /// Relative text scale passed into `ThreadRequestSpace` so density adapts naturally to Dynamic Type.
+    var threadRequestTextScale: Double {
+        switch self {
+        case .xSmall, .small: 0.9
+        case .medium, .large: 1.0
+        case .xLarge: 1.12
+        case .xxLarge: 1.24
+        case .xxxLarge: 1.36
+        case .accessibility1: 1.5
+        case .accessibility2: 1.68
+        case .accessibility3: 1.85
+        case .accessibility4: 2.0
+        case .accessibility5: 2.15
+        @unknown default: 1.0
+        }
+    }
+}
+
+/// Single row-local check for in-flight work on a thread request (answer run, MessagingStore draft send/revise/redraft
+/// honoring Stop, queued flush, hand-back commit, or edit save), shared across collapse, Show less, dismiss, and local pin.
+@MainActor
+struct ThreadRequestRowActivity {
+    let isActionRunning: Bool
+    let isAnsweringDraft: Bool
+    let isRedrafting: Bool
+    let isBusy: Bool
+
+    init(
+        ask: RequestThreadItem,
+        liveAsk: RequestThreadItem? = nil,
+        cards: ThreadRequests,
+        life: LifeStore,
+        messaging: MessagingStore?
+    ) {
+        let live = liveAsk ?? cards.ask(cards.latestRef(from: ask.ref)) ?? ask
+        let hasOther = ask.ref != live.ref
+        let isActionRunning =
+            life.state(of: .answer(ref: live.ref)).isRunning
+            || (hasOther && life.state(of: .answer(ref: ask.ref)).isRunning)
+        let card = live.requestForOwner
+        let draftSends = card?.chatPage.flatMap { messaging?.sends($0) }
+        let chatActivity = card.flatMap {
+            draftSends?.draftActivity(
+                for: $0,
+                originalRef: hasOther ? ask.ref : nil,
+                fallbackSentChange: cards.sentChange($0.ref)
+            )
+        }
+        let isAnsweringDraft = (chatActivity?.isAnswering ?? false) || (chatActivity?.isRevising ?? false)
+        let isRedrafting: Bool =
+            if let chatActivity {
+                chatActivity.isRedrafting
+            } else if let card {
+                card.wroteSince != nil || card.change(sent: cards.sentChange(card.ref))?.state == .redoing
+            } else {
+                false
+            }
+
+        self.isActionRunning = isActionRunning
+        self.isAnsweringDraft = isAnsweringDraft
+        self.isRedrafting = isRedrafting
+        self.isBusy = !cards.canDismissIndependentAppearance(
+            ask,
+            isActionRunning: isActionRunning,
+            isAnsweringDraft: isAnsweringDraft,
+            isRedrafting: isRedrafting
+        )
+    }
+}
+
+/// Quiet per-item dismiss button shared across solo headers, expanded bodies, compact rows, and row fallbacks.
+struct ThreadRequestDismissButton: View {
+    let ref: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Glyph(.close, size: Metrics.Spacing.content)
+                .foregroundStyle(Palette.muted)
+                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .padding(.trailing, -Metrics.Spacing.s)
+        .accessibilityLabel(PhoneCopy.hideFromThread)
+        .accessibilityIdentifier(AID.fromLifeDismiss(ref))
+    }
+}
+
+/// Shared collapsible header row for compact inline drafts and actions, with optional visible per-item dismiss.
+struct ThreadRequestCompactHeader<MenuContent: View>: View {
+    let ref: String
+    let face: ItemFace
+    let faceSize: CGFloat
+    let heading: String
+    let subtitle: String?
+    let isExpanded: Bool
+    let isToggleDisabled: Bool
+    let onToggle: () -> Void
+    let onDismiss: (() -> Void)?
+    @ViewBuilder let menu: () -> MenuContent
+
+    var body: some View {
+        HStack(alignment: .center, spacing: Metrics.Spacing.s) {
+            Button(action: onToggle) {
+                HStack(alignment: .center, spacing: Metrics.Spacing.s) {
+                    ItemDisc(face: face, bare: faceSize)
+                        .frame(width: faceSize + 2)
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+                        Text(heading)
+                            .font(.threadBody)
+                            .foregroundStyle(Palette.ai)
+                            .accessibleLineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let subtitle, !subtitle.isEmpty {
+                            Text(subtitle)
+                                .font(.line)
+                                .foregroundStyle(Palette.muted)
+                                .accessibleLineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Glyph(.fold, size: 16)
+                        .foregroundStyle(Palette.muted)
+                        .rotationEffect(.degrees(isExpanded ? 0 : 180))
+                        .accessibilityHidden(true)
+                }
+                .padding(.vertical, Metrics.Spacing.xs)
+                .frame(minHeight: Metrics.tapTarget)
+                .contentShape(.rect)
+            }
+            .disabled(isToggleDisabled)
+            .buttonStyle(SpringPressStyle(pressedScale: 0.97))
+            .accessibilityValue(isExpanded ? UICopy.expanded : UICopy.collapsed)
+            .accessibilityIdentifier(AID.askRow(ref))
+            .contextMenu { menu() }
+
+            if let onDismiss {
+                ThreadRequestDismissButton(ref: ref, action: onDismiss)
+            }
+        }
+    }
+}
+
+/// Standalone request arrival in the Life thread (plan 2026-12-24-conversation-requests, D1–D4):
+/// independent approaches open with a subtle hairline `From Life` separator and clock time (shared without blanket
+/// dismissal across multi-item runs), followed by the existing reason and either the shared inline body or compact
+/// expandable row driven by `ThreadRequestVolume`, or `ItemRow` when checks or non-draft surfaces belong on detail.
 struct ThreadRequestView: View {
     let ask: RequestThreadItem
     let isIndependent: Bool
+    var volume: ThreadRequestVolume.Entry?
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
     @Environment(MessagingStore.self) private var messaging: MessagingStore?
@@ -19,36 +170,9 @@ struct ThreadRequestView: View {
 
     private var liveRef: String { cards.latestRef(from: ask.ref) }
     private var liveAsk: RequestThreadItem { cards.ask(liveRef) ?? ask }
-    private var isActionRunning: Bool { life.state(of: .answer(ref: liveAsk.ref)).isRunning }
-
-    private var draftSends: ChatSends? {
-        liveAsk.requestForOwner?.chatPage.flatMap { messaging?.sends($0) }
-    }
-
-    private var isAnsweringDraft: Bool {
-        draftSends?.answeringDrafts.contains(liveAsk.ref) == true
-            || (ask.ref != liveAsk.ref && draftSends?.answeringDrafts.contains(ask.ref) == true)
-    }
-
-    private var isRedrafting: Bool {
-        guard let card = liveAsk.requestForOwner else { return false }
-        guard draftSends?.isChangeStopped(of: card.ref, cardVersion: card.cardVersion) != true else { return false }
-        let sentChange = draftSends?.revising[card.ref] ?? cards.sentChange(card.ref)
-        return card.wroteSince != nil
-            || card.change(sent: sentChange)?.state == .redoing
-            || draftSends?.redrafting.contains(card.ref) == true
-    }
-
-    private var canDismiss: Bool {
-        cards.canDismissIndependentAppearance(
-            liveAsk,
-            isActionRunning: isActionRunning,
-            isAnsweringDraft: isAnsweringDraft,
-            isRedrafting: isRedrafting
-        )
-    }
 
     private var presentation: ThreadRequestPresentation {
+        if let volume, volume.ref == liveAsk.ref { return volume.presentation }
         let isDiscarded: Bool =
             liveAsk.requestForOwner.map {
                 life.isDraftDiscarded($0.ref, cardVersion: $0.cardVersion, options: $0.options)
@@ -62,61 +186,114 @@ struct ThreadRequestView: View {
         )
     }
 
+    private var effectiveHeader: ThreadRequestVolume.Header {
+        guard isIndependent else { return .omitted }
+        return volume?.header ?? .individual
+    }
+
+    private var effectiveMode: ThreadRequestVolume.Mode {
+        if let volume, volume.ref == liveAsk.ref { return volume.mode }
+        switch presentation {
+        case .inlineDraft(let info): return .expanded(requiresExpandGate: info.needsExpansionBeforeApproval)
+        case .inlineAction(let info): return .expanded(requiresExpandGate: info.needsExpansionBeforeApproval)
+        case .row: return .row
+        }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+        let canDismiss: Bool =
             if isIndependent {
+                !ThreadRequestRowActivity(
+                    ask: ask, liveAsk: liveAsk, cards: cards, life: life, messaging: messaging
+                ).isBusy
+            } else {
+                false
+            }
+        let perItemDismiss: (() -> Void)? =
+            isIndependent && canDismiss && effectiveHeader != .individual ? { dismissAppearance() } : nil
+
+        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            switch effectiveHeader {
+            case .individual:
                 FromLifeSeparator(
                     ref: liveAsk.ref,
                     at: liveAsk.at,
+                    label: nil,
                     onDismiss: canDismiss ? { dismissAppearance() } : nil
                 )
+            case .sharedLead(let label):
+                FromLifeSeparator(
+                    ref: liveAsk.ref,
+                    at: liveAsk.at,
+                    label: label,
+                    onDismiss: nil
+                )
+            case .omitted:
+                EmptyView()
             }
-            switch presentation {
-            case .inlineDraft(let info):
-                if let card = liveAsk.requestForOwner {
-                    ThreadDraftRequestBody(
-                        ask: liveAsk,
-                        card: card,
-                        info: info,
-                        requiresExpandGate: info.needsExpansionBeforeApproval,
-                        requestButtonID: AID.askRow(liveAsk.ref)
-                    )
-                } else {
-                    ItemRow(ask: liveAsk)
-                }
-            case .inlineAction(let info):
-                if let card = liveAsk.requestForOwner {
-                    ThreadActionRequestBody(
-                        ask: liveAsk,
-                        card: card,
-                        info: info,
-                        requiresExpandGate: info.needsExpansionBeforeApproval,
-                        requestButtonID: AID.askRow(liveAsk.ref)
-                    )
-                } else {
-                    ItemRow(ask: liveAsk)
-                }
-            case .row:
-                if isIndependent, let reason = ThreadRequestPresentation.standaloneReason(for: liveAsk) {
-                    MarkdownView(text: reason, isAnswer: true)
-                }
-                ItemRow(ask: liveAsk)
-            }
+            contentView(perItemDismiss: perItemDismiss)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .id(liveAsk.ref)
     }
 
+    @ViewBuilder private func contentView(perItemDismiss: (() -> Void)?) -> some View {
+        switch presentation {
+        case .inlineDraft(let info):
+            if let card = liveAsk.requestForOwner {
+                GroupedThreadDraftRow(
+                    ask: liveAsk,
+                    card: card,
+                    info: info,
+                    plannedMode: effectiveMode,
+                    onDismiss: perItemDismiss
+                )
+            } else {
+                rowFallback(perItemDismiss: perItemDismiss)
+            }
+        case .inlineAction(let info):
+            if let card = liveAsk.requestForOwner {
+                GroupedThreadActionRow(
+                    ask: liveAsk,
+                    card: card,
+                    info: info,
+                    plannedMode: effectiveMode,
+                    onDismiss: perItemDismiss
+                )
+            } else {
+                rowFallback(perItemDismiss: perItemDismiss)
+            }
+        case .row:
+            rowFallback(perItemDismiss: perItemDismiss)
+        }
+    }
+
+    @ViewBuilder private func rowFallback(perItemDismiss: (() -> Void)?) -> some View {
+        if effectiveHeader == .individual, let reason = ThreadRequestPresentation.standaloneReason(for: liveAsk) {
+            MarkdownView(text: reason, isAnswer: true)
+        }
+        if let perItemDismiss {
+            HStack(alignment: .center, spacing: Metrics.Spacing.s) {
+                ItemRow(ask: liveAsk)
+                ThreadRequestDismissButton(ref: liveAsk.ref, action: perItemDismiss)
+            }
+        } else {
+            ItemRow(ask: liveAsk)
+        }
+    }
+
     private func dismissAppearance() {
+        let activity = ThreadRequestRowActivity(
+            ask: ask, liveAsk: liveAsk, cards: cards, life: life, messaging: messaging)
         let ref = liveAsk.ref
         let startPairing = cards.pairing
         var didDismiss = false
         Motion.animate(Motion.standard) {
             didDismiss = cards.dismissIndependentAppearance(
                 liveAsk,
-                isActionRunning: isActionRunning,
-                isAnsweringDraft: isAnsweringDraft,
-                isRedrafting: isRedrafting
+                isActionRunning: activity.isActionRunning,
+                isAnsweringDraft: activity.isAnsweringDraft,
+                isRedrafting: activity.isRedrafting
             )
         }
         guard didDismiss else { return }
@@ -141,11 +318,12 @@ struct ThreadRequestView: View {
 }
 
 /// Distinct subtle arrival heading for independent Life approaches: quiet hairlines on either side of **From Life**
-/// and its clock time, with a quiet dismiss button to hide the thread appearance while leaving the work open.
-/// Omitted when a request directly follows an explicit answer turn.
+/// (plus an optional shared Matter/chat name across related consecutive arrivals) and its clock time, with a quiet
+/// dismiss button on solo arrivals to hide that appearance while leaving the work open.
 private struct FromLifeSeparator: View {
     let ref: String
     let at: Date?
+    let label: String?
     let onDismiss: (() -> Void)?
     @Environment(\.calendar) private var calendar
 
@@ -153,41 +331,103 @@ private struct FromLifeSeparator: View {
         at.map { $0.clock(in: calendar.timeZone) }
     }
 
+    private var trimmedLabel: String? {
+        guard let label = label?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty else { return nil }
+        return label
+    }
+
     var body: some View {
-        HStack(spacing: Metrics.Spacing.s) {
-            HStack(spacing: Metrics.Spacing.m) {
-                hairline
-                HStack(spacing: Metrics.Spacing.xs) {
-                    Text(PhoneCopy.fromLife)
-                        .font(.metaStrong)
-                        .foregroundStyle(Palette.fg.opacity(Metrics.Opacity.notSent))
-                    if let timeLabel {
-                        Text(timeLabel)
-                            .font(.monoDetail)
-                            .foregroundStyle(Palette.muted)
-                    }
+        HStack(alignment: .center, spacing: Metrics.Spacing.s) {
+            ViewThatFits(in: .horizontal) {
+                singleLineHeader
+                if let trimmedLabel {
+                    twoLineLabeledHeader(trimmedLabel)
                 }
-                .fixedSize(horizontal: true, vertical: false)
-                hairline
+                stackedHeader
             }
+            .frame(maxWidth: .infinity)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier(AID.fromLife(ref))
 
             if let onDismiss {
-                Button(action: onDismiss) {
-                    Glyph(.close, size: Metrics.Spacing.content)
-                        .foregroundStyle(Palette.muted)
-                        .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .padding(.trailing, -Metrics.Spacing.s)
-                .accessibilityLabel(PhoneCopy.hideFromThread)
-                .accessibilityIdentifier(AID.fromLifeDismiss(ref))
+                ThreadRequestDismissButton(ref: ref, action: onDismiss)
             }
         }
         .padding(.top, Metrics.Spacing.xs)
+    }
+
+    private var singleLineHeader: some View {
+        HStack(spacing: Metrics.Spacing.m) {
+            hairline.frame(minWidth: Metrics.Spacing.s)
+            HStack(spacing: Metrics.Spacing.xs) {
+                fromLifeText.accessibleLineLimit(1, accessibility: 1).fixedSize()
+                if let trimmedLabel {
+                    Text("· \(trimmedLabel)")
+                        .font(.meta)
+                        .foregroundStyle(Palette.muted)
+                        .accessibleLineLimit(1, accessibility: 1)
+                        .fixedSize()
+                }
+                if let timeLabel {
+                    timeText(timeLabel).accessibleLineLimit(1, accessibility: 1).fixedSize()
+                }
+            }
+            hairline.frame(minWidth: Metrics.Spacing.s)
+        }
+    }
+
+    private func twoLineLabeledHeader(_ label: String) -> some View {
+        VStack(spacing: Metrics.Spacing.optical) {
+            HStack(spacing: Metrics.Spacing.m) {
+                hairline.frame(minWidth: Metrics.Spacing.s)
+                HStack(spacing: Metrics.Spacing.xs) {
+                    fromLifeText.accessibleLineLimit(1, accessibility: 1).fixedSize()
+                    if let timeLabel {
+                        timeText(timeLabel).accessibleLineLimit(1, accessibility: 1).fixedSize()
+                    }
+                }
+                hairline.frame(minWidth: Metrics.Spacing.s)
+            }
+            Text(label)
+                .font(.meta)
+                .foregroundStyle(Palette.muted)
+                .multilineTextAlignment(.center)
+                .accessibleLineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var stackedHeader: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+            fromLifeText
+                .fixedSize(horizontal: false, vertical: true)
+            if let timeLabel {
+                timeText(timeLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let trimmedLabel {
+                Text(trimmedLabel)
+                    .font(.meta)
+                    .foregroundStyle(Palette.muted)
+                    .accessibleLineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            hairline
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var fromLifeText: some View {
+        Text(PhoneCopy.fromLife)
+            .font(.metaStrong)
+            .foregroundStyle(Palette.fg.opacity(Metrics.Opacity.notSent))
+    }
+
+    private func timeText(_ value: String) -> some View {
+        Text(value)
+            .font(.monoDetail)
+            .foregroundStyle(Palette.muted)
     }
 
     private var hairline: some View {
