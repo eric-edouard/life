@@ -9,7 +9,7 @@ Goal: keep conversations usable through drafts, dictation and navigation, then m
 
 ## Resume here
 
-Revision 26, 24 Dec. Use one local simulator for UI and profiling under the execution rules below. V10 visibility-only scope approved for implementation. Coordinate with H2–H4 before notification work. R1–R5 and N1–N8 have changes on main. Device verification and exact N6 target still open. H1 merged, awaiting device proof. H3/H4 merged, pending interactive proof. H2 next. V9 is in planning only with P1 static audit below. A selected for P3. Rehearse M1–M3 before any personal cutover. Verify provider behavior and decide the learning path before P5. The five groups below contain 29 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
+Revision 27, 24 Dec. Use one local simulator for UI and profiling under the execution rules below. V10 visibility-only scope approved for implementation. Coordinate with H2–H4 before notification work. R1–R5 and N1–N8 have changes on main. Device verification and exact N6 target still open. H1 merged, awaiting device proof. H3/H4 merged, pending interactive proof. H2 in progress. V1 awaiting selection. V9 is in planning only with P1 static audit below. A selected for P3. Rehearse M1–M3 before any personal cutover. Verify provider behavior and decide the learning path before P5. The five groups below contain 29 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
 
 At each checkpoint update this paragraph, the affected checkbox and the log together. Record the last verified revision, open work, next action, pending design decisions and PRs. Mirror milestone status in the coordinator tasks. Before compaction or handoff save the plan with related changes. On resume read this exact file, newer owner instructions, git status and actual PR and device state before repeating an action. Never infer delivery from a checked build.
 
@@ -218,6 +218,8 @@ Proposed P5 decision. Reuse the nightly pipeline for one bounded, tool-free pass
 - 24 Dec, revision 25. Use Gemini Helium for easy tasks in this session, including simple fixes and bounded investigations.
 
 - 24 Dec, revision 26. H3/H4 merged #5384 at 8580cb0061. Review cleared a9f85b183d after pairing guards, removal of queued notices, sheet expiry pause and persistent swipe protection. 69 focused Swift tests, 16 overlay checks, 62 design checks and Debug simulator build passed. V10 must wire actual hidden subjects. H2 four original cue candidates auditioned, trimmed and level adjusted. Device playback still open.
+
+- 24 Dec, revision 27. V1 interactive comparison presented with sample data. A expands in place (recommended), B opens a bottom sheet. Both use the same Main session settings. Await selection before app work. T3 checkout exposes provider thread contextUsage and compaction turn items. Life t3-wire.ts currently drops provider thread contextUsage. Verify embedded version and widget parity before using estimates. Save timing is a proposed interaction, still to verify.
 
 ## Execution
 
