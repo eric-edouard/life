@@ -1,4 +1,4 @@
-# Everyone drafting in one chat sees the same facts [DRAFTING]
+# Everyone drafting in one chat sees the same facts [IMPLEMENTING]
 
 Created: 2026-12-24
 Updated: 2026-12-24
@@ -24,22 +24,26 @@ about them. The main session sees what became of its cards. A chat read never lo
    (`withinBudgetOf`), so a long chat loses its newest messages. `before` then pages from the wrong place. The model
    read the same long chat again and again: the conversation grew by about 200,000 tokens in 13 minutes, and Claude
    compacted it in the middle of a later ask, which held that ask for 42 seconds.
-4. The communication style's header says to follow it when drafting. With a style that notes a usual greeting, every
-   message of a live exchange opened with that greeting, and the owner removed it by hand repeatedly.
+4. Drafts greeted in the middle of a live exchange, and the owner removed it by hand repeatedly. Replayed on the same
+   model: 6 of 6 with today's context and 8 of 8 with no style at all, so the style is not the cause.
 
 ## Changes
 
-1. `assignments/packet-records.ts`: one block, "This chat elsewhere in Life", for an assignment's chats (its reply
-   matter's key, and the chats its wait names). It holds the other open assignments on that chat (what the owner asked,
-   when), and the 5 newest cards drafted into it by anyone, open or settled: draft text, `cardOutcomeOf`, and the
-   owner's words to Life in the entry that made each. In a fresh packet and on a resumed wake. Data-tagged; deletions
-   through `visibleCardsOf` and `isGoneOf`.
-2. `main-session/main-session-prompt.ts`: cards settled or hand-edited since the last ask, with `cardOutcomeOf` and the
-   draft as it stands. Cards replaced by a newer one are left out.
-3. `memory/lookups/words.ts`: when an agent's budget applies, the page shrinks to the newest whole messages that fit,
-   and `before` names the real edge. The header counts what is shown.
-4. `communication-style-read.ts`: the header says the style is how the owner writes overall, and that the chat's latest
-   messages decide the opening, length and tone. No digest or memory prompt version changes.
+1. `assignments/chat-context.ts`: one block, "This chat elsewhere in Life", for an assignment's chats (its reply
+   matter's key, the chats its wait names, the chats its cards went to). It holds the other open assignments on that chat,
+   or on a person either waits on, with what the owner asked; the 5 newest cards others drafted into it, open or settled,
+   with their text and true state; and the owner's words in every entry of the turns that made them, steered ones
+   included. In a fresh packet and on a resumed wake.
+   - A turn at `reads` gets one line: other work or an open card is on this chat. No words, asks or drafts. The power is the
+     turn's own credential, `reads` when unknown.
+   - A card is left out whole when it, or any entry behind it, was deleted, or its source is hidden.
+2. `cardOutcomeOf` tells open, sending, sent, may have gone and not sent apart; it read all of those as lapsed or answered.
+3. `main-session/main-session-prompt.ts`: cards settled or hand-edited since the last ask, with that outcome and the draft
+   as it stands. Cards replaced by a newer one are left out.
+4. `memory/lookups/words.ts`: for a budgeted caller the page shrinks to the newest messages that fit, the whole rendered
+   text and the data tag counted, and `before` names the real edge. One message over the budget is clipped, with a note.
+5. `communication-style-read.ts`: an opening or sign-off in a style belongs to a message that starts an exchange. Replayed:
+   1 of 8 greet in the middle of one, 6 of 6 still greet after days of silence. The two tool descriptions agree.
 
 ## Decision: tell the worker, do not block it
 
@@ -50,20 +54,33 @@ already covered. No new gate, power, send path or stored field.
 ## Not changed
 
 Dictation mishearing a short name: biasing the recogniser toward it would corrupt a common English word, and the model
-resolved it each time. It is a separate measurement on recordings. Compaction in the middle of an ask stays Claude's
-own (the owner's ruling of 17 Dec 2026): change 3 makes it rarer, and compacting between asks is his choice. No prompt rule for one case: context first, a rule only if the replay still fails.
+resolved it each time. Apple's own list of expected names (`AnalysisContext`) was tried on 15 synthetic clips on macOS
+27.2: every result was identical with and without it. Not shipped; filed instead. Compaction in the middle of an ask stays Claude's
+own (the owner's ruling of 17 Dec 2026): change 4 makes it rarer, and compacting between asks is his choice. No prompt rule for one case: context first, a rule only if the replay still fails.
 
 ## Proof
 
 - Regression cases: another assignment on the chat, a card by another asker, a discarded card with the owner's words, a
-  deleted card or entry (absent), another chat's card (absent), an assignment with no chat (no block).
+  deleted card or entry (absent), another chat's card (absent), an assignment with no chat (no block), a `reads` turn
+  (no private words), a person wait, a steered follow-up's facts, each send state.
 - Main session: sent, discarded, hand-edited, withdrawn since he wrote; one settled before the last ask is absent.
-- Chat read: over budget keeps the newest message, `before` continues with no gap or repeat; under budget is unchanged.
-- Replay on private data, never committed: the drafting call with the old and the new context on the same model.
+- Chat read: over budget keeps the newest message, `before` continues with no gap or repeat; under budget is unchanged; one oversized message;
+  through the registered tool, not the function alone.
+- Replay on private data, never committed: the second worker's decision, with only what was known at its claim, same model.
+  Without the block 5 of 5 drafted a duplicate reply; with it 5 of 5 stood down and said why.
+
+## Accepted
+
+A worker in the middle of a turn does not see a card made after its packet: the draft contest still holds its own card.
+
+## Plan review
+
+Independent review of `9a6d2b897b`: reshape, five blockers (private words on a `reads` turn, card states, steered facts,
+person waits, the budget path). All five are folded in above.
 
 ## Milestones
 
-- [ ] Plan reviewed · D01
-- [ ] Built with regression cases · D02
-- [ ] Replayed · D03
+- [x] Plan reviewed · D01
+- [x] Built with regression cases · D02
+- [x] Replayed · D03
 - [ ] Reviewed and landed · D04

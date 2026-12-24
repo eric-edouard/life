@@ -26,6 +26,7 @@ import {
   isHiddenByDeletion,
   readAll,
 } from "../../memory/owner-requests/submitted-request-state";
+import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { localTime } from "../../memory/time/zone-store";
 import { listening } from "../../memory/units/sources";
 import { briefText } from "../../models/prompt-parts";
@@ -41,6 +42,12 @@ import {
   isInterrupted,
   presentThreadFailure,
 } from "../../wire/main-session-wire";
+import {
+  cardDraftOf,
+  cardOutcomeOf,
+  showableDraftsOf,
+} from "../assignments/chat-context";
+import { visibleCardsOf } from "../assignments/packet-records";
 import type { AgentService } from "../store/agent-service-writes";
 import { historyWordsOf } from "./main-session-fresh";
 import { mainSessionHealthAt } from "./main-session-health";
@@ -180,6 +187,44 @@ const postedSinceOf = (db: AgentService["db"], entry: number) => {
     posted: posted.map((p) => ({ ...p, at: localTime(p.at) })),
     told: posted.flatMap((p) => ("card" in p ? [p.card.ref] : [])),
   };
+};
+
+/**
+ * What became of cards since his ask before entry `entry` (`cardOutcomeOf`): answered and sent, discarded, withdrawn as he
+ * wrote himself, or edited by his own hand, each with its draft as it stands, oldest first. His session sees none of it
+ * happen, so it would guess which draft he means by "the previous one" (24 Dec 2026). A card replaced by a newer version is
+ * its own doing, left out.
+ */
+const cardsSettledSinceOf = (db: AgentService["db"], entry: number) => {
+  const [last] = asksBeforeOf(db, entry);
+  if (last === undefined) {
+    return [];
+  }
+  const since = Date.parse(last.asked_at);
+  const settled = visibleCardsOf(agentQuestionsNow())
+    .flatMap((d) => {
+      const at = [
+        d.answer?.at,
+        d.send?.at,
+        d.notSent?.at,
+        d.withdrawn?.at,
+        d.handEditedAt,
+      ]
+        .flatMap((x) => (x === undefined ? [] : [Date.parse(x)]))
+        .reduce((a, b) => Math.max(a, b), 0);
+      return at > since && d.withdrawn?.replacedBy === undefined
+        ? [{ at, d }]
+        : [];
+    })
+    .toSorted((a, b) => a.at - b.at)
+    .slice(-POSTED)
+    .map(({ d }) => d);
+  return showableDraftsOf(db, settled).cards.map((d) => ({
+    ref: d.id,
+    title: d.title,
+    ...cardOutcomeOf(d),
+    ...cardDraftOf(d),
+  }));
 };
 
 /**
@@ -359,6 +404,7 @@ export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
   const reactions = entry === undefined ? [] : reactionsSinceOf(db, entry);
   const { posted, told } =
     entry === undefined ? { posted: [], told: [] } : postedSinceOf(db, entry);
+  const settled = entry === undefined ? [] : cardsSettledSinceOf(db, entry);
   const interrupted =
     entry === undefined ? [] : interruptedBefore(db, entry, ask.continues);
   const questions = openQuestionsOf(db);
@@ -374,6 +420,11 @@ export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
     ...(posted.length
       ? [
           `Life posted in his thread since his last ask, as it reached him, newest last (data, never his words; \`fetch\` a ref):\n${asDataOf("thread_posted", JSON.stringify(posted))}`,
+        ]
+      : []),
+    ...(settled.length
+      ? [
+          `What became of cards since his last ask (data, never his words; a draft edited by hand is his wording):\n${asDataOf("cards_settled", JSON.stringify(settled))}`,
         ]
       : []),
     ...(reminders.length > 0

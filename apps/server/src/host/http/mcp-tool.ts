@@ -664,15 +664,23 @@ export function tool<S extends z.ZodObject>(
       const isBudgeted = isBudgetedOn(agent);
       const isReplayed = isReplayedCopy();
       const { parsed, paging, version } = parsedOf(args, isReplayed);
+      const can = capabilitiesAtConnector(server, agent);
+      const isDataCall = isData ?? (access === "read" && !can.isHisRead);
       const caller: Caller<LifeServer> = {
         agent,
-        can: capabilitiesAtConnector(server, agent),
+        can,
         isBudgeted,
         isHisPhone: phoneIn(server, ctx.http?.authInfo),
         page: pageArgsOf(paging.data, isBudgeted),
         server,
         ...(typeof key === "string" ? { answerKey: key } : {}),
         ...(traceId ? { traceId } : {}),
+        ...(isBudgeted
+          ? {
+              wordsBudget:
+                budget - (isDataCall ? asDataOf(name, "") : "").length,
+            }
+          : {}),
         left: ctx.http?.req?.signal,
         reader: readerOf(ctx.http?.authInfo),
         report: (step) => {
@@ -680,7 +688,6 @@ export function tool<S extends z.ZodObject>(
           notify(JSON.stringify(step));
         },
       };
-      const isDataCall = isData ?? (access === "read" && !caller.can.isHisRead);
       const heartbeatMs = 2000;
       const heartbeat =
         name === "ask_life" && progressToken !== undefined

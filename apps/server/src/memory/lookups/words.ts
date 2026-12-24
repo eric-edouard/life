@@ -585,12 +585,13 @@ const chatPageSpanLinesOf = (o: {
   end: Date;
   from?: string;
   isFullHistory: boolean;
+  shown: number;
   start: Date;
 }): string[] => {
   const fromLabel = o.isFullHistory
     ? (o.from ?? "From the first")
     : localDate(o.start.toISOString());
-  const head = `${fromLabel} to ${localDate(o.end.toISOString())} (the latest ${PAGE} messages)`;
+  const head = `${fromLabel} to ${localDate(o.end.toISOString())} (the latest ${o.shown} messages)`;
   if (o.from !== undefined || o.isFullHistory) {
     return [head];
   }
@@ -603,12 +604,13 @@ const chatPageSpanLinesOf = (o: {
 const readPageSlice = (
   res: ReturnType<typeof readWhoChats>,
   liveSources: readonly Descriptor[],
-  before: string | undefined
+  before: string | undefined,
+  limit = PAGE
 ): { next: string | undefined; page: SourceEvent[] } => {
   const { next, taken } = newestDays(
     res.events.toReversed(),
     (e) => e.at,
-    PAGE,
+    limit,
     before
   );
   const historicalBefore =
@@ -626,6 +628,13 @@ const readPageSlice = (
   };
 };
 
+/** What a message cut to fit a page ends with. */
+const CUT_MESSAGE = " [cut: too long for this page; `fetch` its id]";
+
+/**
+ * A page of messages: the latest 200 (`PAGE`), or the newest that fit `budget` characters whole, so a reader short of room
+ * loses the oldest, never the newest, and pages back from the true edge. The newest instant alone over it is cut to fit.
+ */
 export async function readChatsPage(
   o: {
     before?: string;
@@ -635,7 +644,8 @@ export async function readChatsPage(
     who?: string;
   },
   sources: Partial<Tables["CHATS"]> = tables().CHATS,
-  liveSources: readonly Descriptor[] = enabledSources()
+  liveSources: readonly Descriptor[] = enabledSources(),
+  budget = Number.POSITIVE_INFINITY
 ) {
   if (!(o.who || o.chat)) {
     return null;
@@ -662,31 +672,69 @@ export async function readChatsPage(
       `(${nameRefusalOf(o.who as string, people)})`,
     ]);
   }
-  const { next, page } = readPageSlice(res, liveSources, before);
   const metaSources =
     target.source === undefined
       ? [...liveSources]
       : liveSources.filter((s) => s.name === target.source);
-  return asData([
-    ...chatPageSpanLinesOf({
-      end: res.end,
-      from: o.from,
-      isFullHistory: res.person || res.titled.length > 0,
-      start: res.start,
-    }),
-    ...unread(res.failed),
-    ...(await readChatsStyleLines(
-      { chat: target.chat, source: target.source, sources: metaSources },
-      known && ref,
-      people,
-      sentDraftsNow
-    )),
-    ...(res.titled.length > 0
+  const style = await readChatsStyleLines(
+    { chat: target.chat, source: target.source, sources: metaSources },
+    known && ref,
+    people,
+    sentDraftsNow
+  );
+  const about =
+    res.titled.length > 0
       ? readTitledChatLines(res.titled, liveSources)
-      : chatTakesLinesOf(target.chat, metaSources)),
-    ...nextPageLinesOf(next, res.titled, { from: o.from, to: o.to }),
-    ...chatLinesOf(page, people),
-  ]);
+      : chatTakesLinesOf(target.chat, metaSources);
+  const textOfPage = (
+    { next, page }: ReturnType<typeof readPageSlice>,
+    isWhole = false
+  ) =>
+    asData([
+      ...chatPageSpanLinesOf({
+        end: res.end,
+        from: o.from,
+        isFullHistory: res.person || res.titled.length > 0,
+        shown: isWhole ? PAGE : page.length,
+        start: res.start,
+      }),
+      ...unread(res.failed),
+      ...style,
+      ...about,
+      ...nextPageLinesOf(next, res.titled, { from: o.from, to: o.to }),
+      ...chatLinesOf(page, people),
+    ]);
+  let slice = readPageSlice(res, liveSources, before);
+  let text = textOfPage(slice, true);
+  let limit = slice.page.length;
+  while (text.length > budget && limit > 1) {
+    limit = Math.max(
+      1,
+      Math.min(limit - 1, Math.floor((limit * budget) / text.length))
+    );
+    slice = readPageSlice(res, liveSources, before, limit);
+    text = textOfPage(slice);
+  }
+  if (text.length > budget) {
+    const { next, page } = slice;
+    const bare = textOfPage({
+      next,
+      page: page.map((e) => ({ ...e, text: "" })),
+    });
+    const room = Math.floor((budget - bare.length) / page.length);
+    text = textOfPage({
+      next,
+      page: page.map((e) =>
+        e.text.length <= room
+          ? e
+          : {
+              ...e,
+              text: `${clip(e.text, Math.max(1, room - CUT_MESSAGE.length))}${CUT_MESSAGE}`,
+            }
+      ),
+    });
+  }
+  return text;
 }
 
 /** The sources that could not be read, said in one line; nothing when none. */

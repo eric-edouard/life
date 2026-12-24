@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 
 import { z } from "zod";
 
-import { SECOND } from "../core/clock";
+import { DAY, SECOND } from "../core/clock";
 import { parseJsonWith } from "../core/json";
 import { pushIdOf } from "../core/push-id";
 import { deletionsNow } from "../memory/corrections/corrections";
@@ -73,6 +73,9 @@ const threadPageSql = (selection: string): string => `with page as (
   left join roots using (turn_id)
   left join cursor speech on speech.name = 'thread_speech_start:' || page.id
   order by page.id`;
+
+/** The cards an entry's acts name. */
+const CardActs = z.array(z.object({ requestForOwner: z.string().optional() }));
 
 /** A thread entry as the thread reads it. */
 export interface ThreadEntryRow {
@@ -607,6 +610,61 @@ export const toldOnMatterOf = (db: Database, id: string) =>
   db
     .query<{ at: string; kind: string; words: string }, [string]>(
       "select min(h.handed_at) as at, h.kind, e.words from handed_work h join assignment s on s.id = h.assignment_id join thread_entry e on e.id = h.entry_id where s.matter_id = ? and e.deleted_at is null and e.words is not null group by h.entry_id, h.kind order by min(h.handed_at), h.rowid"
+    )
+    .all(id);
+
+/**
+ * Every entry of the turns that made `cards` (asked from a day before `oldest`), oldest first, with the cards each made:
+ * a card is kept on its turn's first entry, and what he added while the turn ran is on the entries after it. A deleted one
+ * is there with its mark, so what rests on it can go too.
+ */
+export const entriesOfCards = (
+  db: Database,
+  cards: readonly string[],
+  oldest?: string
+) => {
+  if (cards.length === 0 || oldest === undefined) {
+    return [];
+  }
+  const from = new Date(Date.parse(oldest) - DAY).toISOString();
+  const wanted = new Set(cards);
+  const rows = db
+    .query<
+      Pick<ThreadEntryRow, "acts" | "asked_at" | "id" | "refs" | "words"> & {
+        deleted_at: string | null;
+        turn_id: number | null;
+      },
+      [string]
+    >(
+      "select id, asked_at, words, refs, turn_id, acts, deleted_at from thread_entry where asked_at >= ? order by id"
+    )
+    .all(from)
+    .map(({ acts, ...e }) => ({
+      ...e,
+      cards: parseJsonWith(acts, CardActs, "thread entry acts").flatMap((a) =>
+        a.requestForOwner !== undefined && wanted.has(a.requestForOwner)
+          ? [a.requestForOwner]
+          : []
+      ),
+    }));
+  const byTurn = new Map<number, string[]>();
+  for (const e of rows) {
+    if (e.turn_id !== null && e.cards.length > 0) {
+      byTurn.set(e.turn_id, [...(byTurn.get(e.turn_id) ?? []), ...e.cards]);
+    }
+  }
+  return rows.flatMap((e) => {
+    const made =
+      e.turn_id === null ? e.cards : (byTurn.get(e.turn_id) ?? e.cards);
+    return made.length > 0 ? [{ ...e, cards: made }] : [];
+  });
+};
+
+/** His words handed to assignment `id`, oldest first, each entry once: what its work was asked for. */
+export const handedWordsOfAssignment = (db: Database, id: string) =>
+  db
+    .query<Pick<ThreadEntryRow, "id" | "refs" | "words">, [string]>(
+      "select e.id, e.refs, e.words from thread_entry e where e.id in (select entry_id from handed_work where assignment_id = ?) and e.deleted_at is null and e.words is not null order by e.id"
     )
     .all(id);
 

@@ -1,0 +1,246 @@
+import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
+import { assignmentOf } from "../../agent-service-reads/agent-service-read";
+import {
+  SETTINGS,
+  readSettings,
+  setSettings,
+  writeSettings,
+} from "../../core/settings";
+import { deliveriesFileOf } from "../../memory/matters/matter-delivery";
+import { indexFileOf } from "../../memory/matters/matter-index";
+import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
+import { MATTER_LOG } from "../../memory/store/memory-paths";
+import {
+  draftCardFixture,
+  pickedFixture,
+  withdrawnFixture,
+} from "../../test-data/draft-card-fixture";
+import { seedMatterEvents } from "../../test-data/test-matters";
+import { openAgentServiceStore } from "../store/agent-service-writes";
+import { seeding } from "../test-support/test-agent-service";
+import { cardOutcomeOf, chatContextLinesOf } from "./chat-context";
+
+// What else of Life's is on an assignment's chat. Made-up people, chats and cards.
+
+const AGENT = "agt_0123456789ab";
+const MATTER = "matter_00000000c101";
+const CHAT = "!ana";
+const at = (minute: number): string =>
+  new Date(Date.UTC(2026, 11, 24, 9, minute)).toISOString();
+
+afterEach(() => {
+  setSystemTime();
+  for (const f of [
+    MATTER_LOG,
+    indexFileOf(MATTER_LOG),
+    deliveriesFileOf(MATTER_LOG),
+  ]) {
+    rmSync(f, { force: true });
+  }
+});
+
+/** The worker claimed for Ana's reply matter, `own`, on a store with nothing else. */
+const claimed = () => {
+  setSystemTime(new Date(at(30)));
+  const ref = `msg:line|line:${CHAT}/1`;
+  seedMatterEvents([
+    {
+      at: at(1),
+      goal: "The owner has answered Ana about the test boiler",
+      id: MATTER,
+      matterKey: `reply:${CHAT}`,
+      origin: "inferred",
+      people: ["person:test-ana"],
+      primary: {
+        at: at(1),
+        by: "person:test-ana",
+        channel: "line",
+        quote: "Is it on?",
+        ref,
+      },
+      steps: [{ kind: "to_do", ref }],
+    },
+  ]);
+  const db = openAgentServiceStore(
+    join(mkdtempSync(join(tmpdir(), "life-chat-context-")), "d.sqlite")
+  );
+  const { run } = seeding(db);
+  run(
+    "insert into agent (id, brief, runtime, folder, status, created_at) values (?, 'Test brief', 'fake', '/tmp', 'active', ?)",
+    [AGENT, at(0)]
+  );
+  const assignment = (
+    id: string,
+    o: { matter?: string; waits?: unknown[] } = {}
+  ): AssignmentRow => {
+    run(
+      "insert into assignment (id, agent_id, opened_at, opened_by, matter_id, wait_events, wait_until) values (?, ?, ?, 'owner', ?, ?, ?)",
+      [
+        id,
+        AGENT,
+        at(2),
+        o.matter ?? null,
+        JSON.stringify(o.waits ?? []),
+        at(59),
+      ]
+    );
+    const row = assignmentOf(db, id);
+    if (row === null) {
+      throw new Error(`no assignment ${id}`);
+    }
+    return row;
+  };
+  const entry = (
+    minute: number,
+    words: string,
+    o: { cards?: string[]; deleted?: boolean; turn?: number } = {}
+  ): number =>
+    Number(
+      run(
+        "insert into thread_entry (asked_at, words, turn_id, acts, refs, deleted_at) values (?, ?, ?, ?, '[]', ?)",
+        [
+          at(minute),
+          words,
+          o.turn ?? null,
+          JSON.stringify(
+            (o.cards ?? []).map((requestForOwner) => ({ requestForOwner }))
+          ),
+          o.deleted === true ? at(minute + 1) : null,
+        ]
+      ).lastInsertRowid
+    );
+  return {
+    assignment,
+    db,
+    entry,
+    own: assignment("asg_own", { matter: MATTER }),
+    run,
+  };
+};
+
+const card = (
+  id: string,
+  minute: number,
+  over: Partial<SubmittedRequestForOwner> = {}
+): SubmittedRequestForOwner =>
+  draftCardFixture(id, { at: at(minute), ...over });
+
+const textOf = async (
+  ...args: Parameters<typeof chatContextLinesOf>
+): Promise<string> => (await chatContextLinesOf(...args)).join("\n");
+
+// Regression case `one-chat-shared-context` (24 Dec 2026): a second worker claimed on a chat asked for facts he had just
+// given the main session, and drafted over his discarded draft.
+test("a worker sees another assignment on its chat, the card others drafted, what became of it and his words making it, steered ones too", async () => {
+  const { assignment, db, entry, own, run } = claimed();
+  assignment("asg_other", { waits: [{ chat: CHAT, type: "message.arrived" }] });
+  assignment("asg_far", { waits: [{ chat: "!far", type: "message.arrived" }] });
+  const handed = entry(3, "Follow up with Ana on the boiler");
+  const far = entry(4, "Something about the far chat");
+  for (const [asked, to] of [
+    [handed, "asg_other"],
+    [far, "asg_far"],
+  ] as const) {
+    run(
+      "insert into handed_work (ask, entry_id, assignment_id, kind, handed_at) values (?, ?, ?, 'work', ?)",
+      [`ask_${asked}`, asked, to, at(5)]
+    );
+  }
+  entry(6, "Tell Ana it leaks", { cards: ["dec_a"], turn: 1 });
+  entry(7, "It leaks at the test valve", { turn: 1 });
+  entry(8, "An ask about nothing here", { turn: 2 });
+  const discarded = card("dec_a", 8, {
+    answer: pickedFixture("dec_a", "discard", at(9)),
+  });
+  const elsewhere = card("dec_far", 9, {
+    draft: { channel: "line", chat: "!far", text: "Far draft", to: "Far" },
+  });
+  const text = await textOf(db, own, [discarded, elsewhere], "full");
+  expect(text).toContain("Follow up with Ana on the boiler");
+  expect(text).toContain("Draft of dec_a");
+  expect(text).toContain('"outcome":"discarded"');
+  expect(text).toContain("Tell Ana it leaks");
+  expect(text).toContain("It leaks at the test valve");
+  expect(text).not.toContain("far chat");
+  expect(text).not.toContain("Far draft");
+  expect(text).not.toContain("nothing here");
+});
+
+test("a turn a stranger's words started, or of unknown power, learns only that something is there", async () => {
+  const { db, entry, own } = claimed();
+  entry(6, "Tell Ana it leaks", { cards: ["dec_a"], turn: 1 });
+  const cards = [card("dec_a", 8)];
+  const reads = await textOf(db, own, cards, "reads");
+  expect(reads).toContain("already there");
+  expect(reads).not.toContain("leaks");
+  expect(reads).not.toContain("dec_a");
+  expect(await textOf(db, own, cards)).toBe(reads);
+  expect(await textOf(db, own, [], "reads")).toBe("");
+});
+
+test("a card goes whole when an entry behind it was deleted or its source is hidden", async () => {
+  const before = readSettings();
+  const { db, entry, own } = claimed();
+  entry(6, "Tell Ana it leaks", { cards: ["dec_a"], turn: 1 });
+  entry(7, "The gone secret", { deleted: true, turn: 1 });
+  expect(await textOf(db, own, [card("dec_a", 8)], "full")).toBe("");
+  try {
+    expect(await textOf(db, own, [card("dec_b", 9)], "full")).toContain(
+      "Draft of dec_b"
+    );
+    setSettings({ memory: { ...before.memory, hiddenSources: ["line"] } });
+    expect(await textOf(db, own, [card("dec_b", 9)], "full")).toBe("");
+  } finally {
+    writeSettings(SETTINGS, before);
+  }
+});
+
+test("a wait on the person a reply matter names is the same subject; an assignment about no chat gets no block", async () => {
+  const { assignment, db, own } = claimed();
+  const lone = assignment("asg_lone");
+  expect(await textOf(db, lone, [card("dec_a", 8)], "full")).toBe("");
+  expect(await textOf(db, own, [], "full")).toBe("");
+  assignment("asg_person", {
+    waits: [{ person: "test-ana", type: "message.arrived" }],
+  });
+  expect(await textOf(db, own, [], "full")).toContain('"person":"test-ana"');
+});
+
+test("each state of a card is told apart, never a send that failed as an answer", () => {
+  setSystemTime(new Date(at(30)));
+  const line = { id: "dec_a", schemaVersion: OWNER_REQUESTS_VERSION };
+  const answer = pickedFixture("dec_a", "send", at(10));
+  const failed = { ...line, at: at(11), kind: "send-failed" } as const;
+  const outcomeOf = (o: Partial<SubmittedRequestForOwner>) =>
+    cardOutcomeOf(card("dec_a", 8, o)).outcome;
+  expect(
+    outcomeOf({
+      answer,
+      send: { ...line, at: at(11), eventId: "line:!ana/2", kind: "sent" },
+    })
+  ).toBe("sent");
+  expect(
+    outcomeOf({ answer, send: { ...failed, error: "may have gone" } })
+  ).toBe("may have gone");
+  expect(
+    outcomeOf({
+      answer,
+      sendStarted: { ...line, at: at(11), kind: "send-started" },
+    })
+  ).toBe("sending");
+  expect(outcomeOf({ answer })).toBe("answered");
+  expect(outcomeOf({ withdrawn: withdrawnFixture("dec_a", at(12)) })).toBe(
+    "withdrawn"
+  );
+  expect(outcomeOf({})).toBe("open, waiting for his answer");
+  expect(outcomeOf({ notSent: { ...failed, error: "offline" } })).toBe(
+    "open again, his Send failed"
+  );
+  expect(outcomeOf({ deadline: at(20) })).toContain("lapsed");
+});

@@ -357,6 +357,7 @@ async function dispatchWake(
       : undefined;
   const session = resumedSessionOf(db, { s, session: a.session }, turn, state);
   const isFresh = session === null;
+  const power = activeTurnCredentialOf(db, turn)?.power;
   const moved = [
     ...(requestedWorkSince() === undefined
       ? movedLinesOf(agentService, move)
@@ -369,6 +370,7 @@ async function dispatchWake(
         a,
         isOwn,
         move,
+        power,
         s,
         session,
         turn,
@@ -385,7 +387,15 @@ async function dispatchWake(
   if (isFresh) {
     const packet = [
       s.reminder_id === null
-        ? await readAgentTurnContext(agentService, s, isOwnLife(), turn, events)
+        ? await readAgentTurnContext(
+            agentService,
+            s,
+            isOwnLife(),
+            turn,
+            events,
+            undefined,
+            power
+          )
         : await readReminderPacket(db, s, events),
       ...moved,
       ...sinceLineOf(since),
