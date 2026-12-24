@@ -28,9 +28,10 @@ In `wake`:
    it) of its own turn; when that is under 1.5 s, of a later turn of the same speaker label. Never an earlier turn: what
    he said before a friend's "Hey Life" proves nothing about it. None: refused (`short_greeting`).
 3. After it, words are kept unless their speaker is clearly someone else (`isClearlyNotOwner` on that speaker's longest
-   clean stretch, one sample a speaker). Unsure, short or unplaced words stay in. So one comparison, plus one for each
-   other speaker, whatever the number of turns.
-4. When any kept word is not confirmed as his, the answer says so (`isPartlyUnconfirmed`). His phone passes it with
+   clean stretch, one sample a speaker). Unsure, short or unplaced words stay in. Each clean turn under the greeting's own
+   label is compared, so his own request counts as confirmed; the others cost one comparison a speaker, whatever the
+   number of turns.
+4. When any kept word is not in a turn confirmed as his, the answer says so (`isPartlyUnconfirmed`). His phone passes it with
    the ask, and it does two things. Code holds a message that ask wants sent for his own Send (`sendHoldOf`, beside the
    request he turned away from). The prompt says the fact: some of these words may have been said by someone near him,
    and theirs give no authority.
