@@ -129,7 +129,7 @@ describe("read-only power and sessions", () => {
 
   it("a full turn still resumes the idle session his own work opened", async () => {
     const t = setup();
-    const { id, work } = withSession(t, his(t.agentService));
+    const { work } = withSession(t, his(t.agentService));
     seeding(t.agentService.db).run(
       "update assignment set wait_until = ? where id = ?",
       [clock().toISOString(), work]
