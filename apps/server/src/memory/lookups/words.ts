@@ -17,7 +17,7 @@ import {
 import { readChatsStyleLines } from "../communication-styles/record-style-wants";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
-import { isGone, messageRefOf } from "../corrections/deletions";
+import { isGone, messageRefOf, refKeyOf } from "../corrections/deletions";
 import {
   hiddenRecordWordsOf,
   isSourceHidden,
@@ -402,13 +402,25 @@ async function spokenPage(
   withLifeNames: boolean
 ) {
   if (!listening()) {
-    return { lines: [], pending: false, total: 0, unavailable: false };
+    return {
+      cutCounts: new Map<string, number>(),
+      lines: [],
+      pending: false,
+      total: 0,
+      unavailable: false,
+    };
   }
   const names = voiceNames(people.truth);
   const key = unit?.key ?? id;
   const deletions = deletionsNow();
   if (!unit && isGone(key, deletions)) {
-    return { lines: [], pending: false, total: 0, unavailable: false };
+    return {
+      cutCounts: new Map<string, number>(),
+      lines: [],
+      pending: false,
+      total: 0,
+      unavailable: false,
+    };
   }
   const read =
     span && isEmptySpan(span)
@@ -456,11 +468,23 @@ async function spokenPage(
   const said = await transcripts(shown, { withTiming: span !== null });
   // Re-read visibility & deletions after awaiting the voice server so turns deleted or cut mid-flight never reappear.
   if (isSourceHidden("voice") || !listening()) {
-    return { lines: [], pending: false, total: 0, unavailable: false };
+    return {
+      cutCounts: new Map<string, number>(),
+      lines: [],
+      pending: false,
+      total: 0,
+      unavailable: false,
+    };
   }
   const latestDeletions = deletionsNow();
   if (!unit && isGone(key, latestDeletions)) {
-    return { lines: [], pending: false, total: 0, unavailable: false };
+    return {
+      cutCounts: new Map<string, number>(),
+      lines: [],
+      pending: false,
+      total: 0,
+      unavailable: false,
+    };
   }
   const visibleTurns = shown.filter(
     (t) => !isGone(turnRef(t.jobId, t.turnIndex, t.at), latestDeletions)
@@ -477,9 +501,15 @@ async function spokenPage(
   const lines = (
     withLifeNames ? shownNames(heard, visibleTurns, people) : heard
   ).map((l) => ({ ...l, n: place.get(l.ref) }));
+  const cutCounts = new Map(
+    lines.map((l) => [
+      refKeyOf(l.ref),
+      latestDeletions.cuts.get(refKeyOf(l.ref))?.length ?? 0,
+    ])
+  );
   return !span && visibleTurns.length > 0 && lines.length === 0
     ? null
-    : { lines, pending, total: turns.length, unavailable };
+    : { cutCounts, lines, pending, total: turns.length, unavailable };
 }
 
 /** Races `p` against `deadline` and `signal` so an in-flight transcript fetch never outlives `waitSeconds` or abort. */
@@ -534,7 +564,13 @@ async function spokenPageWithWait(
   };
   const first = await readOnce();
   if (first === "aborted") {
-    return { lines: [], pending: true, total: 0, unavailable: false };
+    return {
+      cutCounts: new Map<string, number>(),
+      lines: [],
+      pending: true,
+      total: 0,
+      unavailable: false,
+    };
   }
   let read = first;
   if (
@@ -575,11 +611,22 @@ async function spokenPageWithWait(
   const key = unit?.key ?? id;
   const latestDeletions = deletionsNow();
   if (!listening() || (!unit && isGone(key, latestDeletions))) {
-    return { lines: [], pending: false, total: 0, unavailable: false };
+    return {
+      cutCounts: new Map<string, number>(),
+      lines: [],
+      pending: false,
+      total: 0,
+      unavailable: false,
+    };
   }
   return {
     ...read,
-    lines: read.lines.filter((l) => !isGone(l.ref, latestDeletions)),
+    lines: read.lines.filter(
+      (l) =>
+        !isGone(l.ref, latestDeletions) &&
+        (latestDeletions.cuts.get(refKeyOf(l.ref))?.length ?? 0) ===
+          (read.cutCounts.get(refKeyOf(l.ref)) ?? 0)
+    ),
   };
 }
 

@@ -153,6 +153,7 @@ public final class LifeThread {
         var read: String?
         var readAt: Date?
         var rowIDs: [Int: UUID]?
+        var rowInputs: [Int: MainSessionRequest.Input]?
         /// What Life's reads said he deleted: kept so a kept notification exchange never brings one back after a relaunch.
         var deletedIDs: [Int]?
         var deletedKeys: [String]?
@@ -639,6 +640,7 @@ public final class LifeThread {
     private var retried: Set<Int> = [] { didSet { invalidateTimeline() } }
     /// Stable local row IDs preserve scroll and edits when the server adopts an answer.
     private var rowIDs: [Int: UUID] { didSet { invalidateTimeline() } }
+    private var rowInputs: [Int: MainSessionRequest.Input] = [:]
     /// What changed on his phone since his last ask answered: one per key, the latest, sent with his next words.
     private var changes: [PhoneChange]
     /// The last state seen of each permission: a change is noted only when it differs; never shown.
@@ -655,7 +657,7 @@ public final class LifeThread {
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         (self.api, self.cache, self.generation, self.now) = (api, cache, generation, now)
-        (pending, wire, changes, known, rowIDs) = ([], [], [], [:], [:])
+        (pending, wire, changes, known, rowIDs, rowInputs) = ([], [], [], [:], [:], [:])
         restoreIfNeeded()
     }
 
@@ -672,6 +674,7 @@ public final class LifeThread {
         changes = (saved.changes ?? []).filter { prior in !changes.contains { $0.key == prior.key } } + changes
         known.merge(saved.known ?? [:]) { current, _ in current }
         rowIDs.merge(saved.rowIDs ?? [:]) { current, _ in current }
+        rowInputs.merge(saved.rowInputs ?? [:]) { current, _ in current }
         if keptRead == nil, let read = saved.read, let at = saved.readAt { keptRead = (read, at) }
         deletedIDs.formUnion(saved.deletedIDs ?? [])
         deletedKeys.formUnion(saved.deletedKeys ?? [])
@@ -695,9 +698,10 @@ public final class LifeThread {
         heyLife.startOver()
         for key in traces.keys { endTrace(key, .reset) }
         (
-            pending, wire, reacted, live, stopped, retried, changes, known, rowIDs, exchangeReveal, pinnedEntryID,
+            pending, wire, reacted, live, stopped, retried, changes, known, rowIDs, rowInputs, exchangeReveal,
+            pinnedEntryID,
             latestLandedAnswer, promptSuggestion, keptRead
-        ) = ([], [], [:], [:], [], [], [], [:], [:], nil, nil, nil, nil, nil)
+        ) = ([], [], [:], [:], [], [], [], [:], [:], [:], nil, nil, nil, nil, nil)
         (
             historyCursor, seededHeadCursor, contiguousHistoryIDs, hasAdvancedHistoryCursor, isLoadingEarlier,
             isAtBottom,
@@ -979,6 +983,7 @@ public final class LifeThread {
             guard let record = read.first(where: { Self.isSameAsk(ask, $0) && ($0.answer != nil || $0.error != nil) })
             else { continue }
             rowIDs[record.id] = ask.id
+            if let input = ask.input { rowInputs[record.id] = input }
             let hadBegun = live[ask.id]?.hasBegun == true
             live[ask.id] = nil
             // Tried by this launch: what ends it here is news to him, not history.
@@ -1033,7 +1038,10 @@ public final class LifeThread {
             if let receipt = record.memoryReceipt { pending[index].memoryReceipt = receipt }
         }
         for e in pending where e.phase == .answered {
-            if let number = e.entry, numbers.contains(number) { rowIDs[number] = e.id }
+            if let number = e.entry, numbers.contains(number) {
+                rowIDs[number] = e.id
+                if let input = e.input { rowInputs[number] = input }
+            }
         }
         // A read asked before Life answered can land after its answer: this phone's copy goes only once a read has it too.
         let settled = Set(refreshed.filter(Self.isSettled).map(\.id))
@@ -1069,7 +1077,7 @@ public final class LifeThread {
             phase: w.error != nil ? .failed : w.answer == nil ? .sending : .answered,
             entry: w.id, replyEntry: w.replyEntry, answer: w.answer, memoryReceipt: w.memoryReceipt, refs: w.refs,
             lifeReaction: w.reactions.last { $0.by == "life" }?.with,
-            ownerReaction: reacted[w.id] ?? Self.ownerReaction(w), why: w.error,
+            ownerReaction: reacted[w.id] ?? Self.ownerReaction(w), input: rowInputs[w.id], why: w.error,
             code: w.canContinue == true ? .interrupted : w.isBlocked == true ? .blocked : nil,
             failureAction: w.failureAction, follows: w.follows,
             handed: w.handed,
@@ -2192,10 +2200,11 @@ public final class LifeThread {
         }
         let held: Set<Int> = Set(keptWire.map(\.id))
         let keptRowIDs: [Int: UUID] = rowIDs.filter { held.contains($0.key) }
+        let keptRowInputs: [Int: MainSessionRequest.Input] = rowInputs.filter { held.contains($0.key) }
         guard let cache else { return }
         let kept = Kept(
             pending: pending, wire: keptWire, changes: changes, known: known, read: keptRead?.text,
-            readAt: keptRead?.at, rowIDs: keptRowIDs, deletedIDs: deletedIDs.sorted(),
+            readAt: keptRead?.at, rowIDs: keptRowIDs, rowInputs: keptRowInputs, deletedIDs: deletedIDs.sorted(),
             deletedKeys: deletedKeys.sorted(),
             questionPicks: questionPicks,
             questionInputs: questionInputs
@@ -2242,6 +2251,7 @@ extension LifeThread.Kept {
         read = try container.decodeIfPresent(String.self, forKey: .read)
         readAt = try container.decodeIfPresent(Date.self, forKey: .readAt)
         rowIDs = try container.decodeIfPresent([Int: UUID].self, forKey: .rowIDs)
+        rowInputs = try container.decodeIfPresent([Int: MainSessionRequest.Input].self, forKey: .rowInputs)
         deletedIDs = try container.decodeIfPresent([Int].self, forKey: .deletedIDs)
         deletedKeys = try container.decodeIfPresent([String].self, forKey: .deletedKeys)
         questionPicks = try container.decodeIfPresent([Int: [Int: String]].self, forKey: .questionPicks)

@@ -835,6 +835,20 @@ func wireEntry(
     thread.askAgain(failedID, screen: MainSessionScreen())
     try await until { thread.entries.last?.phase == .answered }
     #expect(life.askedRequests.withLock { $0.map(\.input) } == [.dictated, .dictated])
+
+    // Retrying a failed historical wire entry (adopted out of pending) also preserves dictated provenance.
+    let life2 = FakeLife()
+    life2.asked = { _ in #"{"kind":"error","what":"Failed once.","entry":42}"# }
+    let thread2 = LifeThread(api: life2)
+    let id2 = try #require(thread2.ask("Call Bram", screen: MainSessionScreen(), input: .dictated))
+    try await until { thread2.entries.last?.phase == .failed }
+    thread2.adopt([try wireEntry(42, words: "Call Bram", error: "Failed once.")])
+    #expect(id2 != UUID())
+    let historicalID = try #require(thread2.entries.first { $0.entry == 42 }?.id)
+    life2.asked = { _ in #"{"kind":"reply","entry":43,"text":"Done.","refs":[],"acts":[{"kind":"done"}]}"# }
+    thread2.askAgain(historicalID, screen: MainSessionScreen())
+    try await until { thread2.entries.last?.phase == .answered }
+    #expect(life2.askedRequests.withLock { $0.map(\.input) } == [.dictated, .dictated])
 }
 
 /// A rating answer (`answer_request_for_owner`) carries `rate` with the mark's wire word and no option, for each of the app's three
