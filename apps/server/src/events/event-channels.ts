@@ -328,16 +328,28 @@ const keepOnly = (wordsRead: WordsRead, closed: ClosedConversation[]) => {
   }
 };
 
-/** `c` with only the turns he has not deleted; none when he deleted them all: it is then no event. */
+/** `c` with only the turns he has not deleted and their span; none when he deleted them all: it is then no event. */
 function leftOf(
   c: ClosedConversation,
   hidden: Deletions,
   scope: ReturnType<typeof voiceDeletionScopeOf>
-): ClosedConversation[] {
+): (ClosedConversation & { spanEnd: string; spanStart: string })[] {
   const turns = c.turns.filter(
     (t) => !isVoiceTurnDeleted({ ...t, conversationId: c.id }, hidden, scope)
   );
-  return turns.length > 0 ? [{ ...c, turns }] : [];
+  const first = turns[0];
+  if (!first) {
+    return [];
+  }
+  if (turns.length === c.turns.length) {
+    return [{ ...c, spanEnd: c.endAt, spanStart: c.startAt }];
+  }
+  const spanStart = first.at;
+  const spanEnd = turns.reduce((max, t) => {
+    const end = t.end ?? t.at;
+    return Date.parse(end) > Date.parse(max) ? end : max;
+  }, spanStart);
+  return [{ ...c, spanEnd, spanStart, turns }];
 }
 
 /**
@@ -345,7 +357,7 @@ function leftOf(
  * ended: one whose end moved after it closed is new to who was already woken by it.
  */
 async function readRecordedChannelEvent(
-  c: ClosedConversation,
+  c: ClosedConversation & { spanEnd: string; spanStart: string },
   people: People | undefined,
   texted: EventFilter[],
   words: (c: ClosedConversation) => Promise<string>
@@ -361,12 +373,13 @@ async function readRecordedChannelEvent(
       )
     ),
   ];
+  // Original `c.endAt` stays in the event id so deleting the last turn wakes no one again.
   const matchable = {
-    at: c.startAt,
+    at: c.spanStart,
     channel: "voice",
     isNamedOnly: true,
     people: on,
-    until: c.endAt,
+    until: c.spanEnd,
   };
   // Words only for a filter whose other keys pass: never fetched for a conversation no wait could want.
   const isWanted = texted.some((f) =>
@@ -378,12 +391,12 @@ async function readRecordedChannelEvent(
     eventId: `${turn}..${c.endAt}`,
     matchable: isWanted ? { ...matchable, text: await words(c) } : matchable,
     payload: {
-      at: c.startAt,
+      at: c.spanStart,
       id: c.id,
       people: on,
       source: "voice",
       turn,
-      until: c.endAt,
+      until: c.spanEnd,
     },
     ref: turn,
   };

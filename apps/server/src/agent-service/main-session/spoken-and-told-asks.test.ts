@@ -26,6 +26,7 @@ import { ask, asksFor, readAskForRef } from "../../host/acts/asks";
 import { spokenProblemsOf } from "../../host/status/spoken-health";
 import { hear } from "../../host/watcher/hear-wake-words";
 import { readFetch } from "../../memory/lookups/words";
+import * as matterIndexReads from "../../memory/matters/matter-index-reads";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { localTime, time } from "../../memory/time/zone-store";
 import * as push from "../../phone-push/voice-server-push";
@@ -646,6 +647,54 @@ test("words told on one matter's work never move to another matter's", async () 
     )
     .all();
   expect(placed).toEqual([{ matter_id: null }]);
+});
+
+test("words told on a closed assignment follow its matter merge to the same agent's target assignment", async () => {
+  const d = agentServiceOf();
+  d.s.agentService.runtimes.claude = d.s.fake.runtime;
+  setSettings({
+    agentService: {
+      defaultSelection: { instanceId: "claude", model: "default" },
+    },
+  });
+  const { db } = d.s.agentService;
+  const agent = await d.s.waiting();
+  const target = asgOf(d.s.agentService, agent);
+  seeding(db).run(
+    "update assignment set matter_id = 'matter_three' where id = ?",
+    [target]
+  );
+  const old = openAssignment(d.s.agentService, agent, {
+    matter: "matter_one",
+    openedBy: "owner",
+  });
+  ask(
+    {
+      at: new Date().toISOString(),
+      quote: "update the merged matter",
+      ref: "tell-life:merged",
+    },
+    { agent: AGENT_SERVICE_ID, to: old },
+    "connector",
+    "his words through Tell Life to one agent"
+  );
+  closeOpenAssignment(db, old, { outcome: "merged" });
+  const spy = spyOn(matterIndexReads, "readMergedInto").mockReturnValue((id) =>
+    id === "matter_one" ? "matter_three" : id
+  );
+  try {
+    await d.receive();
+  } finally {
+    spy.mockRestore();
+  }
+  const placed = db
+    .query<{ assignment_id: string; matter_id: string | null }, []>(
+      `select e.assignment_id, s.matter_id from event e join assignment s on s.id = e.assignment_id where e.name = '${ASK_TOLD}'`
+    )
+    .all();
+  expect(placed).toEqual([
+    { assignment_id: target, matter_id: "matter_three" },
+  ]);
 });
 
 test("typed phone settings are never set on spoken words", async () => {

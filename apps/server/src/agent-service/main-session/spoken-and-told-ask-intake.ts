@@ -12,6 +12,7 @@ import { ASK_TOLD } from "../../events/events";
 import { readAskForRef } from "../../host/acts/asks";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { parseLedgerEntry } from "../../memory/ledger/read-ledger";
+import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { LEDGER } from "../../memory/store/memory-paths";
 import {
   dayNow,
@@ -78,10 +79,17 @@ function toldPlaceOf(db: AgentService["db"], to: string) {
       ? currentAssignmentOf(db, s.agent_id)
       : undefined;
   // Never another matter's work: his words there would read as about it.
-  return now?.closed_at === null &&
-    (now.matter_id === null || now.matter_id === s.matter_id)
-    ? now.id
-    : undefined;
+  if (now?.closed_at !== null) {
+    return undefined;
+  }
+  if (now.matter_id === null || now.matter_id === s.matter_id) {
+    return now.id;
+  }
+  if (s.matter_id === null) {
+    return undefined;
+  }
+  const merged = readMergedInto();
+  return merged(now.matter_id) === merged(s.matter_id) ? now.id : undefined;
 }
 
 /** A told ask's `ask.told` facts: where his words are and the assignment they were told to, never the words. */

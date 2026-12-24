@@ -227,7 +227,7 @@ test("conversation.recorded on the connector: a closed conversation with the wor
   }
 });
 
-test("a conversation he deleted is no event, and one deleted in part names only who is left", async () => {
+test("a conversation he deleted is no event, and one deleted in part names only who is left with their span and the original end id", async () => {
   setSystemTime(START + 2 * HOUR);
   const { channel, said } = lifelog();
   said("c1", "j1", 0, 10);
@@ -241,7 +241,38 @@ test("a conversation he deleted is no event, and one deleted in part names only 
     people,
     () => gone
   );
-  expect(events.map((e) => [e.ref, e.payload.people])).toEqual([
-    [`j2:0@${at(20)}`, []],
+  expect(
+    events.map((e) => [
+      e.eventId,
+      e.ref,
+      e.payload.people,
+      e.payload.at,
+      e.payload.until,
+    ])
+  ).toEqual([
+    [`j2:0@${at(20)}..${at(30)}`, `j2:0@${at(20)}`, [], at(20), at(20)],
   ]);
+  // Window after the remaining turn no longer matches even though original c2 ended at 30.
+  expect(
+    matcherOf(
+      { after: at(25), channels: ["voice"] },
+      people
+    )?.(events[0]?.matchable ?? { channel: "voice" })
+  ).toBe(false);
+  // Deleting the first turn moves `at` to the second turn while keeping the original end in eventId.
+  const firstGone = {
+    ...NO_DELETIONS,
+    refs: new Set(["j1:0", "j1:1", "j2:0"]),
+  };
+  const [afterFirst] = await channel.read(
+    START + 2 * HOUR,
+    [{ channels: ["voice"], person: "Test Ana" }],
+    people,
+    () => firstGone
+  );
+  expect([
+    afterFirst?.eventId,
+    afterFirst?.payload.at,
+    afterFirst?.payload.until,
+  ]).toEqual([`j2:1@${at(21)}..${at(30)}`, at(21), at(21)]);
 });
