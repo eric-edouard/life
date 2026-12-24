@@ -7,6 +7,7 @@ import {
   selectionOf,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
+import { readMainSessionStatus } from "../../agent-service-reads/main-session-status";
 import { MOVE_REASONS, moveOn } from "../../agent-service-reads/move-read";
 import {
   isQuestionAskKey,
@@ -19,6 +20,7 @@ import { sha256Hex } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import {
+  AGENT_SERVICE_MAIN_SESSION_STATUS,
   AGENT_SERVICE_PROMPT_SUGGESTION,
   LIFE_STATE_DIR,
 } from "../../core/paths";
@@ -685,8 +687,41 @@ async function answerNow(
           `${moved}${isFresh ? carriedOf(db, entry, message.interruptedEntries) : ""}${digest.text}${message.text}`,
           (u) => {
             heard.hear(u);
+            if (u.kind === "compacting") {
+              try {
+                const prev = readMainSessionStatus();
+                writePrivate(
+                  AGENT_SERVICE_MAIN_SESSION_STATUS,
+                  JSON.stringify({
+                    ...(prev && (session === null || prev.threadId === session)
+                      ? prev
+                      : { threadId: session ?? "pending" }),
+                    compacting: u.active,
+                    updatedAt: clock().toISOString(),
+                  })
+                );
+              } catch {
+                // Ephemeral status write never interrupts a running turn.
+              }
+            }
             if (u.kind === "compacted") {
               digest.forget();
+              try {
+                const prev = readMainSessionStatus();
+                if (prev) {
+                  writePrivate(
+                    AGENT_SERVICE_MAIN_SESSION_STATUS,
+                    JSON.stringify({
+                      ...prev,
+                      cache: { state: "unknown" },
+                      compacting: false,
+                      updatedAt: clock().toISOString(),
+                    })
+                  );
+                }
+              } catch {
+                // Ephemeral status write never interrupts a running turn.
+              }
             }
             // A step ended: what the runtime refused before may go in now (`steerIntoTurn`).
             if (

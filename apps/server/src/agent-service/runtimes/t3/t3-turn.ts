@@ -1,8 +1,16 @@
+import { rmSync } from "node:fs";
+
+import {
+  extractMainSessionSnapshot,
+  readCacheObservations,
+} from "../../../agent-service-reads/main-session-status";
 import { agentToolUrlsOf } from "../../../core/agent-tool-wire";
 import { clock } from "../../../core/clock";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import type { ModelSelection } from "../../../core/model-selection";
+import { AGENT_SERVICE_MAIN_SESSION_STATUS } from "../../../core/paths";
+import { writePrivate } from "../../../core/secret";
 import { readPreferences, settings } from "../../../core/settings";
 import { isReadingThisLife } from "../connector-reads";
 import type { Agent, Run, RunEnd, Update, Usage } from "../contract";
@@ -16,8 +24,15 @@ import { delegatedTasksOf } from "./t3-delegated-tasks";
 import { runFollowerOf, runUsageOf } from "./t3-run-events";
 import type { T3Server } from "./t3-server";
 import { whyNotKeptWarm } from "./t3-warm-session";
-import type { T3StreamItem, T3Subagent } from "./t3-wire";
-import { IS_RUN_END, T3Run, t3RowsOf } from "./t3-wire";
+import type { T3Projection, T3StreamItem, T3Subagent } from "./t3-wire";
+import {
+  IS_RUN_END,
+  T3ProviderThread,
+  T3ProviderTurn,
+  T3Run,
+  T3TurnItem,
+  t3RowsOf,
+} from "./t3-wire";
 
 // One Life turn executed on an embedded T3 thread: thread selection, host instructions, tool/recipient arming,
 // message dispatch or thread launch, run & delegated-task stream following, spending stop steering, post-turn
@@ -394,6 +409,15 @@ export async function runT3Turn(
   if (active.has(threadId)) {
     throw new SessionLive(`session ${threadId} runs a turn`);
   }
+  // The runtime has awaited the previous unload (including its delayed snapshot).
+  // A stopped or failed attempt must never inherit the previous turn's cache.
+  if (agent.isMainSession === true) {
+    try {
+      rmSync(AGENT_SERVICE_MAIN_SESSION_STATUS, { force: true });
+    } catch (error) {
+      observed("clear main session status")(error);
+    }
+  }
   // The agent's own instructions reach its thread alone, never a file another thread reads (§1 of
   // `plan/2026-12-18-finish-t3.md`): through T3's host channel, set before the prompt goes; a turn whose
   // instructions T3 did not take never starts.
@@ -658,6 +682,33 @@ export async function runT3Turn(
       waitForSuggestion,
       waitMs: deps.promptSuggestionWaitMs ?? 5000,
     });
+    const persistMainStatus = (projection: T3Projection) => {
+      if (agent.isMainSession !== true) {
+        return;
+      }
+      try {
+        const snapshot = extractMainSessionSnapshot(
+          threadId,
+          {
+            providerThreads: t3RowsOf(
+              T3ProviderThread,
+              projection.providerThreads
+            ),
+            providerTurns: t3RowsOf(T3ProviderTurn, projection.providerTurns),
+            runs: t3RowsOf(T3Run, projection.runs),
+            turnItems: t3RowsOf(T3TurnItem, projection.turnItems),
+          },
+          modelSelection,
+          { localObservations: readCacheObservations() }
+        );
+        writePrivate(
+          AGENT_SERVICE_MAIN_SESSION_STATUS,
+          JSON.stringify(snapshot)
+        );
+      } catch (error) {
+        observed("mainSessionStatus")(error);
+      }
+    };
     /** Whether the ended turn left nothing in its session that acts by itself. */
     const isLeftQuiet = async () => {
       const late = Promise.withResolvers<never>();
@@ -667,8 +718,12 @@ export async function runT3Turn(
         deps.quietReadLimitMs ?? 5000
       );
       try {
+        const projection = await Promise.race([
+          r.client.projection(threadId),
+          late.promise,
+        ]);
         const why = whyNotKeptWarm(
-          await Promise.race([r.client.projection(threadId), late.promise]),
+          projection,
           new Set(followers.flatMap((f) => f.runId ?? []))
         );
         if (why !== undefined) {
@@ -679,6 +734,7 @@ export async function runT3Turn(
             why,
           });
         }
+        if (why === undefined) persistMainStatus(projection);
         return why === undefined;
       } catch (error) {
         observed("warm session read")(error);

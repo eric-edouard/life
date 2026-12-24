@@ -83,6 +83,10 @@ struct RootView: View {
     @State private var voiceRefusalBaselineAt: Date? = nil
     /// Latest newly-arrived unverified spoken refusal surfaced in the composer instead of a ghost thread row.
     @State private var voiceRefusalNoticeID: UUID? = nil
+    /// Native header `.principal` anchor frame for the expanding main session pill.
+    @State private var sessionPillAnchor: CGRect = .zero
+    /// Whether the main session pill is expanded in place.
+    @State private var isSessionPillExpanded = false
 
     /// Read before building either tab. A tab that has not appeared cannot override the current rail.
     @Environment(\.systemRailEdge) private var sideBar
@@ -454,6 +458,13 @@ struct RootView: View {
     /// The Life tab: the thread at the root of its `NavigationStack`, Asks, Matters, Profiles and files pushed on it.
     private var lifeTab: some View {
         lifeEnvironment(lifeStack)
+            .modifier(
+                MainSessionPillHost(
+                    anchor: sessionPillAnchor,
+                    isVisible: door.isTopLayer(nil, in: .life) && !isPhraseShown && !showsDedicatedOnboarding,
+                    isExpanded: $isSessionPillExpanded
+                )
+            )
     }
 
     private var lifeStack: some View {
@@ -474,6 +485,12 @@ struct RootView: View {
             .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(isPhraseShown ? .hidden : .visible, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    MainSessionHeaderAnchor(frame: $sessionPillAnchor)
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
             .modifier(PhoneControls(scope: Self.lifeScope))
             .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                 // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.

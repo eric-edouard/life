@@ -74,8 +74,18 @@ const RunStatus = z.enum([
 
 export const T3Run = z.object({
   activeAttemptId: z.string().nullable(),
+  completedAt: z.string().nullable().optional(),
   id: z.string(),
+  modelSelection: z
+    .object({
+      model: z.string().optional(),
+      provider: z.string().optional(),
+    })
+    .passthrough()
+    .optional(),
   ordinal: z.number(),
+  providerInstanceId: z.string().nullable().optional(),
+  providerThreadId: z.string().nullable().optional(),
   startedAt: z.string().nullable(),
   status: RunStatus,
   threadId: z.string(),
@@ -94,17 +104,23 @@ const TurnTokenUsage = TokenUsage.extend({
   otherUsage: z
     .object({ inputTokens: z.number(), outputTokens: z.number() })
     .optional(),
+  usageStatus: z.enum(["complete", "partial", "unavailable"]).optional(),
 });
 
 export const T3ProviderTurn = z.object({
+  completedAt: z.string().nullable().optional(),
   id: z.string(),
   runAttemptId: z.string().nullable(),
   model: z.string().optional(),
+  promptDropped: z.literal(true).optional(),
   providerThreadId: z.string(),
   status: z.string(),
   /** One model response's tokens as it runs (Codex's `last`, Pi's current message), not the turn's: Life sums them. */
   tokenUsage: TokenUsage.extend({
+    autoCompactThreshold: z.number().optional(),
     maxTokens: z.number().nullable().optional(),
+    promptCacheExpiresAt: z.string().optional(),
+    promptCacheTtlMs: z.number().optional(),
     /** When T3 heard it: a replayed report carries the same. */
     updatedAt: z.string().optional(),
     usedTokens: z.number(),
@@ -113,8 +129,19 @@ export const T3ProviderTurn = z.object({
 });
 export type T3ProviderTurn = z.infer<typeof T3ProviderTurn>;
 
+/** A provider thread's current context window snapshot (`ThreadTokenUsageSnapshot` at the pin). */
+export const T3ContextUsage = z.object({
+  autoCompactThreshold: z.number().nullable().optional(),
+  compactsAutomatically: z.boolean().optional(),
+  maxTokens: z.number().nullable().optional(),
+  usedTokens: z.number(),
+});
+export type T3ContextUsage = z.infer<typeof T3ContextUsage>;
+
 export const T3ProviderThread = z.object({
   appThreadId: z.string().nullable(),
+  contextUsage: T3ContextUsage.nullable().optional(),
+  driver: z.string().optional(),
   id: z.string(),
   /** The runtime's own id of the thread (`OrchestrationV2ProviderRef`): Claude's session id, Codex's thread id. */
   nativeThreadRef: z
@@ -123,6 +150,7 @@ export const T3ProviderThread = z.object({
     .optional(),
   /** What its session still runs or waits for after a turn: Claude's background tasks and its scheduled wakeup. */
   pendingBackgroundTasks: z.array(z.unknown()).default([]),
+  providerInstanceId: z.string().optional(),
   providerSessionId: z.string().nullable(),
   status: z.string(),
 });

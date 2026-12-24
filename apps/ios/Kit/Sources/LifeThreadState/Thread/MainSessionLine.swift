@@ -6,6 +6,7 @@ enum MainSessionLine: Equatable {
     /// Where his ask stands before anything thinks: Life has it, or it waits behind his last ask.
     case status(LiveAnswer.Stage)
     case thinking(entry: Int?, replyEntry: Int?)
+    case compacting(Bool)
     case step(verb: String, what: String)
     case words(String)
     /// A block's opening fence just started streaming (e.g. `visual`), so the phone can reserve its in-place slot.
@@ -23,6 +24,9 @@ enum MainSessionLine: Equatable {
         case "status" where o["state"] as? String == "received": self = .status(.received)
         case "status" where o["state"] as? String == "queued": self = .status(.queued)
         case "thinking": self = .thinking(entry: o["entry"] as? Int, replyEntry: o["replyEntry"] as? Int)
+        case "compacting":
+            guard let active = o["active"] as? Bool else { return nil }
+            self = .compacting(active)
         case "step": self = .step(verb: o["verb"] as? String ?? "", what: o["what"] as? String ?? "")
         case "words": guard let text = o["text"] as? String else { return nil }; self = .words(text)
         case "reaction": guard let with = o["with"] as? String else { return nil }; self = .reaction(with)

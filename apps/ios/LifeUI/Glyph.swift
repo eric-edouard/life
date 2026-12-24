@@ -11,7 +11,7 @@ public struct Glyph: View {
             settings, pinned, muted, pause, alert, archive, unarchive, reply, forward, share, trash, info, minus,
             translate,
             playOff, phone, more, sparkle, lock, unlock, blankKey, faceID, plane, pendant, pencil, chat, hidden, key,
-            wifi
+            wifi, switchModel
 
         fileprivate var path: (d: String, weight: CGFloat) {
             switch self {
@@ -43,6 +43,8 @@ public struct Glyph: View {
             case .speak:
                 ("M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11", 1.8)
             case .wifi: ("M2.5 9a14 14 0 0 1 19 0M6 12.7a9 9 0 0 1 12 0M9.3 16.3a4 4 0 0 1 5.4 0M12 19.8h0", 2)
+            // Lucide's arrow-left-right (opposing arrows for switching models).
+            case .switchModel: ("M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4", 1.8)
             case .open: ("M8 16 16 8M9.5 8H16v6.5", 1.8)
             case .tick: ("m5 12.5 4.5 4.5L19 7.5", 2.2)
             // Lucide's copy, reply, forward and share (lucide-static 1.89.0).
