@@ -659,8 +659,19 @@ test("feed says when the answer names no one, a split voice included; a named or
     });
   // A label that only sounds like a stranger says nothing of the turn split from it.
   expect(await noOne()).toEqual([false, false]);
-  for (const kind of ["stranger", "media", "not_relevant"] as const) {
-    answer({ kind });
+  // "A stranger" is `unknown` here.
+  const noOneAnswers: Parameters<typeof assign>[1]["target"][] = [
+    { kind: "unknown" },
+    { kind: "media" },
+    { kind: "not_relevant" },
+    {
+      candidates: { people: [ana], unknown: true },
+      kind: "several",
+      personId: null,
+    },
+  ];
+  for (const target of noOneAnswers) {
+    answer(target);
     expect(await noOne()).toEqual([false, true]);
   }
   answer({ kind: "person", personId: ana });
