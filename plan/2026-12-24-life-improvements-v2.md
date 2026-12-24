@@ -9,7 +9,7 @@ Goal: keep conversations usable through drafts, dictation and navigation, then m
 
 ## Resume here
 
-Revision 15, 24 Dec. N8 and R1–R3 landed on main and await device verification. R4 and chat arrival built locally. R5 direct send-request reveal in progress. V9 is in planning only with P1 static audit below. A selected for P3. Rehearse M1–M3 before any personal cutover. Verify provider behavior and decide the learning path before P5. The five groups below contain 28 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
+Revision 16, 24 Dec. V10 reversible hiding added for design. N8 and R1–R3 landed on main and await device verification. R4 and chat arrival built locally. R5 direct send-request reveal in progress. V9 is in planning only with P1 static audit below. A selected for P3. Rehearse M1–M3 before any personal cutover. Verify provider behavior and decide the learning path before P5. The five groups below contain 29 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
 
 At each checkpoint update this paragraph, the affected checkbox and the log together. Record the last verified revision, open work, next action, pending design decisions and PRs. Mirror milestone status in the coordinator tasks. Before compaction or handoff save the plan with related changes. On resume read this exact file, newer owner instructions, git status and actual PR and device state before repeating an action. Never infer delivery from a checked build.
 
@@ -50,6 +50,7 @@ Append corrections with date, affected IDs, changed decision and reason. Keep th
   - [ ] V7 · Make resolved people tappable even in numbered answers. Check both names in the reported example and an ambiguous namesake.
   - [ ] V8 · Give each ready draft one clear destination. Avoid duplicate inline and attached links while preserving distinct drafts.
   - [ ] V9 · Inspect and edit the actual preference wording through Settings or conversation, with undo. Show the full effective voice, a good default and reset. Keep the original request and short interpretation as history. Keep reply formatting separate.
+  - [ ] V10 · Hide a person or item across Life and show it again without deleting data. See privacy playbook below.
 - [ ] Verify answers and sleep · Trace real evidence and a different case for each.
   - [ ] A1 · Reconstruct the restaurant decision, retrieval and answer. Surface the latest agreement alongside competing evidence. Offer both contacts if genuinely uncertain. Never hardcode a venue.
   - [ ] A2 · Trace Health sleep samples through sync and Life's current context. Measure wake-to-availability and total asleep excluding awake intervals and overlapping sources. Check missing, delayed, interrupted and overnight data. Distinguish last recorded sleep from confirmed wake.
@@ -100,6 +101,16 @@ Reuse the embedded T3 interface first. Match the composer cache badge estimate a
 “Change model” opens the main session selection directly in Settings. Show current choice first, then connected providers, supported models and applicable effort. Explain when changes take effect before applying. Preserve the running turn, show a pending choice separately, recover from failed saves and return to the same scroll position. Avoid a second picker.
 
 Compare a compact expansion with a native sheet. Include idle, compacting, offline, unavailable, long names and large type on both phone sizes. Verify chosen design against live state and the top scroll edge.
+
+## V10 · Hide in Life
+
+Requested outcome is a fast reversible switch. Proposed scope below, pending design selection. Keep the choice in Privacy, independent of AI preferences, skills and reset-all. No changes to live data during planning.
+
+- [ ] H1 · Trace current message hide marks, chat archive and filters, source hiding, deletion and every place people appear. Source hiding still permits capture, processing and archive access (SECURITY.md). Inventory identity links, pending commitments, active sessions and previously delivered notifications. Document exactly which surfaces can honor hiding before promising coverage.
+- [ ] H2 · Design the existing long-press and detail menus with Hide in Life, an immediate Undo and Settings → Privacy → Hidden. Show a short scope explanation on first use. Offer Show again per item and a temporary Show hidden switch that resets on background and never re-enables alerts. Keep names and counts off the parent Settings page. Compare light, dark, empty, offline and long lists using Life UI/UX. Select before building.
+- [ ] H3 · Start with a resolved person across linked direct chats. Support a single chat or Matter independently. Use stable identities and existing writers where possible. No substring matching. Keep unrelated group content visible, suppress attributed messages and linked previews, handle identity merges, splits and new linked chats. Showing a person again preserves independent hides, mute, archive and deletion. Free-form topics require separate evidence and scope decisions.
+- [ ] H4 · Apply visibility in shared reads and again before presentation. Check lists, search, contact suggestions, chat history, linked cards, recaps, attachments, deep links, widgets, badges, toasts, notifications and cached previews. Invalidate stale results and handle reconnect and other paired devices. Suppress future identifying previews. Protect pending obligations with a neutral private route. Never silently cancel work, approve or send. Keep visibility distinct from model access, capture and deletion. Existing prose, live model context and unlabeled references can still mention someone. Document those limits and design stronger exclusion separately if requested.
+- [ ] H5 · Test two linked networks, an unrelated namesake, shared group, hidden chat within hidden person, new arrivals, overdue reminder, offline toggle, restart and restore. Verify no data loss, no duplicate backlogged notifications and unchanged underlying source apps. Check the real phone with synthetic identities, no live sends. Follow stored-data rules before any conversion.
 
 ## V9 · Preferences and learned skills
 
@@ -184,6 +195,8 @@ Proposed P5 decision. Reuse the nightly pipeline for one bounded, tool-free pass
 - 24 Dec, revision 14. Owner chose A and requested a personal upgrade plan. Added M1–M5, with private read-only inventory begun. No approval to change live records implied.
 
 - 24 Dec, revision 15. Local 72ef855425 covers R4 and chat arrival. 44 focused tests and iOS build passed, no device run. Review found no blocker in changes but direct request content remains unaddressed. CardFullScreenView opens its own PageShell and the changed links only act after tapping into chat. Follow-up in progress.
+
+- 24 Dec, revision 16. Added V10 for reversible hiding. Scope and temporary reveal are proposals. Existing source hiding does not prevent model access.
 
 ## Execution
 
