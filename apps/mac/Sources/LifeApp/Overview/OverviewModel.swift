@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import LifeAppCore
 import LifeAppWire
@@ -179,7 +180,9 @@ final class OverviewModel {
             failedReads = 0
             if isFollowing, let state { follow(from: state, to: fresh) }
             isFollowing = true
-            withAnimation(.smooth(duration: 0.4)) {
+            // Reduce Motion: the mark takes its place without travelling there.
+            let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            withAnimation(still ? nil : .smooth(duration: 0.4)) {
                 state = withWebAddress(fresh)
                 if fresh.node(selected) == nil { selected = nil }
             }
