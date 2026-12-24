@@ -74,11 +74,15 @@ struct AreaChoice: View {
             picks += 1
             let mine = picks
             Task {
-                var save = await life.changeSetting(target, to: written, confirmed: confirmed)
-                // A level picked while it is off also turns it back on.
-                if !isTurningOff, save == .saved, isOff, let off {
-                    save = await life.changeSetting(off, to: .bool(false), confirmed: true)
-                }
+                // With an Off level, a brightness also turns it back on: one write, so a later tap can't land between.
+                let save =
+                    if let off, !isTurningOff {
+                        await life.changeSettings(
+                            [.init(key: setting.key, value: written), .init(key: off.key, value: .bool(false))],
+                            under: setting.key)
+                    } else {
+                        await life.changeSetting(target, to: written, confirmed: confirmed, under: setting.key)
+                    }
                 // A newer pick is on its way: this one's end says nothing about it.
                 guard mine == picks else { return }
                 (pending, failure) = (nil, save.refusal)

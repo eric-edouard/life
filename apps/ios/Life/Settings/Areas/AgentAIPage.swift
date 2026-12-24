@@ -80,7 +80,7 @@ struct AgentAIPage: View {
         } message: {
             Text("Agents you move there send your words to OpenRouter, with the key your computer already has.")
         }
-        if pick.instanceId != nil { model(pick, value: value, choices: choices) }
+        if !accounts.isEmpty, pick.instanceId != nil { model(pick, value: value, choices: choices) }
     }
 
     private func turnOnOpenRouter() async {

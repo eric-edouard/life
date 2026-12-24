@@ -12,8 +12,22 @@ import UIKit
 extension LifeStore {
     /// His pick of `setting`'s whole value (null: its default), `confirmed` once he said "Are you sure?". A pick passed
     /// by a newer one while it waited is not sent, and says so.
-    func changeSetting(_ setting: Setting, to value: SettingValue, confirmed: Bool) async -> SettingSave {
-        await settingSaves.pick(setting.key) { await sendSetting(setting.key, value, confirmed: confirmed) }
+    /// `under`: the key whose newer pick passes this one, when one control writes several.
+    func changeSetting(
+        _ setting: Setting, to value: SettingValue, confirmed: Bool, under: String? = nil
+    ) async -> SettingSave {
+        await settingSaves.pick(under ?? setting.key) {
+            await sendSetting(setting.key, value, confirmed: confirmed)
+        }
+    }
+
+    /// His one pick that writes several settings at once, all or none.
+    func changeSettings(_ changes: [SettingChangeRequest.Change], under key: String) async -> SettingSave {
+        await settingSaves.pick(key) {
+            await write({ try await $0.changeSetting(SettingChangeRequest(changes: changes, confirmed: true)) }) {
+                await self.refreshSettings()
+            }
+        }
     }
 
     /// "Screen on your phone", from where its screen would be: nil once it is on, else why not.
