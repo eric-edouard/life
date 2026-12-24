@@ -369,8 +369,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Turn off update checks (`updateChecks: false`) or remove the component to stop them.
 - To n0's public iroh relay in Singapore (`aps1-1.relay.n0.iroh.link`), from the first phone pairing on Mac or Windows, with the connector on: the Mac link's
   metadata (both devices' IP addresses, their endpoint ids, when they connect and how much moves), never content,
-  encrypted end to end between the two keys. An install that never pairs a phone sends it nothing. Off with the
-  connector (`connector.off: true`).
+  encrypted end to end between the two keys (with Unlock from iPhone on, this includes his Mac's password, sealed
+  again to the Mac's helper). An install that never pairs a phone sends it nothing. Off with the connector
+  (`connector.off: true`).
 - To Cloudflare (`1.1.1.1`), Google (`8.8.8.8`) and Quad9 (`9.9.9.9`), public name servers, from this computer and from
   his phone, iPhone or Android: the question where the relay above is, only when the network's own name servers can't
   be read or don't answer. They see the asker's IP address and the relay's name, never content, an endpoint id or a word
@@ -415,7 +416,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   as administrator. The password is written only to sudo's stdin after sudo printed that run's own random prompt
   (`run-admin-command.ts`), and reaches no worker, model, log, card, event or file on the computer. His phone keeps it in
   its Keychain only once macOS accepted it: this device only, behind the Face ID enrolled then, never synced, deleted
-  when refused, on his Delete in Saved logins, and on unpairing (`MacPassword`). The command and the last of its output
+  when refused, on his Delete in Saved logins, on Unlock's Turn off, and on unpairing (`MacPassword`; Unlock from
+  iPhone keeps its typed password in this same item before macOS has checked it). The command and the last of its output
   are kept on the card and reach the asking worker's AI provider. **This is not a sandbox:** code already running as his
   macOS user can replace Life, or imitate what it reads, and catch the password on its next use. A command a sudoers rule
   allows without a password could also read the prompt from its arguments and take the password on its input: he judges
@@ -924,19 +926,33 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   After Sleep now no tick holds again until his own keyboard or mouse input, so a dark wake stays asleep. Drag-to-Trash leaves the rule and `SleepDisabled`: `bun life settings never-sleep
   revoke` removes both. Windows needs no rule: Life changes only his active plan's lid and sleep values and puts his
   own back when he turns it off or uninstalls Life; a value it can't read holds nothing, so none is ever made up.
-- Unlock from iPhone (`host.unlockFromPhone`) is paused since 23 Dec 2026: Life unlocks nothing and adds nothing to the
-  Mac. Releases 0.15 to 0.18 could install it: a root helper (`/Library/PrivilegedHelperTools/app.life.unlock`), its
+- Unlock from iPhone (`host.unlockFromPhone`, off by default, Mac only; the owner's yes of 23 Dec 2026). His phone keeps
+  his Mac's password, typed there once, in one Keychain item behind Face ID that never leaves that phone (not iCloud,
+  not a backup), named for the one computer it is paired with: the same item "Run once" on an admin command uses, so
+  either one can use what the other kept, and Turn off forgets it for both. For one unlock it goes to the Mac over the Mac link only,
+  sealed (HPKE) to a key that `life-unlock`, a short-lived helper inside Life.app under its Accessibility permission, made
+  in memory for that try: Life's server passes on bytes it can't open. The helper types it into the lock screen's own
+  field, submits once and exits, within 30 seconds. Nothing on the Mac stores the password, a key or a hash: only the
+  switch, one `owner-changes.jsonl` line per try and a log line in fixed words. Only his paired phone app (the `phone`
+  claim) over the link (`isOverMacLink`) reaches its two routes: no agent, main session, connected app, tool, command or
+  setting unlocks.
+  **What remains:** a program that takes over his Mac account can replace Life, or copy its link key, and
+  then catch the password the next time he unlocks from his phone. With it, it can use his keychain, act as an
+  administrator and open the disk after a restart, until he changes the password. Life can't prevent this. Not turning
+  Unlock on does. Agents run in his account, so this includes a hijacked agent.
+- The old Unlock. Releases 0.15 to 0.18 could install a root helper (`/Library/PrivilegedHelperTools/app.life.unlock`), its
   sudoers lines (`/etc/sudoers.d/life-unlock`), an authorization plug-in
-  (`/Library/Security/SecurityAgentPlugins/LifeUnlock.bundle`), `/var/db/LifeUnlock` and its place in the lock screen's
-  right (`system.login.screensaver`). What is left of it is offered for removal in Computer setup, one admin prompt
-  (`REMOVE_SCRIPT`, `host/platform/unlock-mac.ts`), which needs neither that helper nor anything from Life.app. It never
-  loosens or changes a rule Life didn't write: ours leaves the right; with none left, Apple's password rule alone is
-  written; one rule left stays, without `k-of-n`; two or more stay exactly as found; where others stay and Apple's
-  password is not sure to be enough, it says so. A changed right is read back before any file goes, and put back (read
-  back too) if it reads wrong. While the rule is there the watcher asks the installed helper each minute to take it out
-  when the plug-in is gone or broken. **Our rule without its plug-in or helper, or with a repair that failed, may let
-  an empty password in:** he is notified at once and the alert is first in what needs him, on the phone and the Mac, as
-  is a right that could not be put back. (macOS takes a rule out of the right itself when its definition goes.)
+  (`/Library/Security/SecurityAgentPlugins/LifeUnlock.bundle`), `/var/db/LifeUnlock` and a place in the lock screen's
+  right (`system.login.screensaver`). Life adds none of it any more. What is left is offered for removal in Computer
+  setup, one admin prompt (`REMOVE_SCRIPT`, `host/platform/unlock-mac.ts`), which needs neither that helper nor anything
+  from Life.app; while any of it is left, Unlock refuses. It never loosens or changes a rule Life didn't write: ours
+  leaves the right; with none left, Apple's password rule alone is written; one rule left stays, without `k-of-n`; two or
+  more stay exactly as found; where others stay and Apple's password is not sure to be enough, it says so. A changed right
+  is read back before any file goes, and put back (read back too) if it reads wrong. While the rule is there the watcher
+  asks the installed helper each minute to take it out when the plug-in is gone or broken. **Our rule without its plug-in
+  or helper, or with a repair that failed, may let an empty password in:** he is notified at once and the alert is first
+  in what needs him, on the phone and the Mac, as is a right that could not be put back. (macOS takes a rule out of the
+  right itself when its definition goes.)
 - See my computer (his "full on, full disk access, full permission" of 22 Dec 2026) lets his iPhone see this Mac's screen
   and use its mouse and keyboard, whole: no app or window is held back, and no Face ID is asked (his choice). Its three routes
   take his phone's app only (the `phone` claim) and only over the Mac link, checked by the socket the link itself
@@ -1065,8 +1081,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   answer through the same guard; the line only names the card to the turn's own live stream (code, no model), and
   his phone starts the check only while its entry is on screen and the app active, and answers only that card.
 - Asks to unlock his computer (`ask_owner_to_unlock_host`, `host/owner-requests/unlock-host-ask.ts`; his "go ahead,
-  build it" and "remote unlock, yes" of 21 Dec 2026): paused with Unlock from iPhone, so every new ask is refused as
-  `unavailable`, and a card asked before answers only with why. It is an ask, never an act.
+  build it" and "remote unlock, yes" of 21 Dec 2026): a card whose Unlock runs his phone's own unlock behind Face ID,
+  then answers. Refused as `unavailable` off macOS or with Unlock off. It is an ask, never an act.
 - A worker's use of a site he signed into (`read_signed_in_site`, `agent-service/registered-agent-tools/signed-in-site-read.ts`):
   only inside a Life turn on the card's own assignment, open and at full power, while his answer to that card is its
   sign-in. The agent tool server then calls `POST /sign-in/use` on `LOCAL_PORT` (the local key, like the status reads),

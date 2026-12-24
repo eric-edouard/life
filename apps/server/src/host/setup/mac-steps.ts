@@ -38,11 +38,7 @@ import { integrationsNow } from "../integrations/integrations";
 import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { readAccessNow } from "../platform/mac-access";
-import {
-  hasUnlockToRemove,
-  readUnlock,
-  UNLOCK_PAUSED,
-} from "../platform/unlock-mac";
+import { hasUnlockToRemove, readUnlock } from "../platform/unlock-mac";
 import { clearDisplayProbes } from "../settings/display-probes";
 import type { SetupStepFact } from "./shared-setup-facts";
 import { readBackupStep, readReachStep } from "./shared-setup-facts";
@@ -227,7 +223,7 @@ export async function readMacStepStatuses(
           : "done";
       }
       case "unlock": {
-        // Paused: only what is still on this Mac is offered, for its removal, whatever the switch says.
+        // The step is the old Unlock's removal alone, listed only while something of it is here (below).
         return "needed";
       }
       case "reach": {
@@ -319,7 +315,7 @@ export async function openMacSetupStep(
   const was = (await readMacStepStatuses([step], now)).get(id);
   if (was === undefined) {
     if (id === "unlock") {
-      throw notDone(UNLOCK_PAUSED);
+      throw notDone("There is no old Unlock on this Mac.");
     }
     throw new Error(
       "Not done: no computer setup is needed for this network. Check Settings → Phone → Text and messaging → Messaging networks in Life."

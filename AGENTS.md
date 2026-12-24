@@ -144,10 +144,10 @@ doc named.
   only a card's send into its one room or, after the one-room join proof passed, `chat-sync`'s joins of invited
   portals and double puppeting per network, off again by code on a failed proof (`--fail`); a failed join skipped by code
   for that room alone, not retried while still invited; his read receipts and typing on networks
-  he switched on; taking the old Unlock off his Mac on his admin prompt (nothing unlocks it: paused); his own hands on his
-  computer from his phone's app, over the Mac link only (his "full control" of 22 Dec 2026); one command run once as
-  administrator on his Face ID and password from his phone's app, over the Mac link only (his yes of 23 Dec 2026).
-  `acts-and-sends.md`.
+  he switched on; unlocking his Mac with the password his phone keeps, on his Face ID there, over the Mac link only (his
+  yes of 23 Dec 2026); taking the old Unlock off it on his admin prompt; his own hands on his computer from his phone's
+  app, over the Mac link only (his "full control" of 22 Dec 2026); one command run once as administrator on his Face ID
+  and password from his phone's app, over the Mac link only (his yes of 23 Dec 2026). `acts-and-sends.md`.
 - **Sends: Life sends only a card's draft exactly as shown, on his answer to its outgoing option, into the one chat
   named**, once, never retried, through its own bridges, Messages.app, or Gmail via gog; a typed card is his own card,
   answered by his Send; the main session's own card asked on his explicit ask in that turn (`sendNow`) is answered at

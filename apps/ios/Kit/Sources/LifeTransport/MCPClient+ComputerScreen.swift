@@ -84,6 +84,13 @@ extension MCPClient {
             })
     }
 
+    /// One whole answer over the Mac link, its status unread.
+    static func whole(_ request: URLRequest, idle: Duration) async throws -> (Data, HTTPURLResponse) {
+        let taken = Mutex(Data())
+        let answer = try await Self.answer(to: request, idle: idle) { data in taken.withLock { $0.append(data) } }
+        return (taken.withLock { $0 }, answer)
+    }
+
     private static func exchange(
         _ request: URLRequest, idle: Duration,
         response: @escaping @Sendable (HTTPURLResponse) -> Void = { _ in /* Its status is enough. */ },

@@ -410,6 +410,7 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
   "sync.pull": upkeep("Synced your to-do list"),
   "thread.accepted": upkeep("Updated Ask Life"),
   "trigger.missed": upkeep("Noticed a change late"),
+  "unlock.try": upkeep("Tried to unlock from your iPhone"),
   "voice.write": upkeep("Updated the voice service"),
   "watch.exact_alerts": upkeep("Found a match for an alert"),
   "windows.never-sleep.restore-failed": () =>

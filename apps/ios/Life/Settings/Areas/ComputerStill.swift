@@ -10,6 +10,9 @@ import SwiftUI
 struct ComputerStill: View {
     let state: ComputerState
     var isOutOfReach = false
+    var lock = LockFace()
+    /// An unlock is on screen: the drawn lock stands in for whatever the screen read says.
+    var isUnlocking = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.isTopLayer) private var isTopLayer
     @Environment(LifeStore.self) private var life: LifeStore?
@@ -29,8 +32,8 @@ struct ComputerStill: View {
         let known = self.known
         VStack(spacing: Metrics.Spacing.s) {
             ComputerStillLook(
-                shown: stills.shown(known), picture: stills.picture, before: stills.before, isOutOfReach: isOutOfReach,
-                isWaiting: step?.status == .waiting, isBusy: isBusy
+                shown: isUnlocking ? .locked : stills.shown(known), picture: stills.picture, before: stills.before,
+                isOutOfReach: isOutOfReach, isWaiting: step?.status == .waiting, isBusy: isBusy, lock: lock
             ) { act in
                 switch act {
                 case .see: door?.open(.computerScreen)
@@ -112,6 +115,7 @@ struct ComputerStillLook: View {
     /// Its step is open on the computer.
     var isWaiting = false
     var isBusy = false
+    var lock = LockFace()
     let act: (Act) -> Void
 
     var body: some View {
@@ -120,7 +124,10 @@ struct ComputerStillLook: View {
             if let tap { act(tap) }
         } label: {
             VStack(spacing: Metrics.Spacing.m) {
-                LaptopPicture(screen: screen).overlay { onGlass }
+                LaptopPicture(screen: screen, lock: lock).overlay { onGlass }
+                    .anchorPreference(key: UnlockFlightAnchors.self, value: .bounds) {
+                        UnlockFlightAnchors.Value(laptop: $0)
+                    }
                     .padding(.horizontal, Metrics.Settings.computerSide)
                     .frame(maxWidth: Metrics.Settings.computer)
                 if let caption {

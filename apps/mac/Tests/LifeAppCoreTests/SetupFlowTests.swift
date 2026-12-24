@@ -312,6 +312,22 @@ struct SetupReplayGateway: WebAddressGateway {
         }
     }
 
+    @Test("unlock-other-rules-left: the page stays with its sentence until he goes on")
+    func otherRulesKeepThePage() async throws {
+        let replay = try Replay(paired: true)
+        defer { replay.supervisor.stop() }
+        replay.replies["settings unlock remove"] = (
+            0, #"{"declined":false,"notPutBack":false,"otherRulesLeft":true,"removed":true}"#, ""
+        )
+        let setup = replay.setup(pageID: "power")
+        await setup.refresh()
+        setup.openPage("unlock")
+        await setup.submitUnlock()
+        #expect(setup.step == .unlock && setup.keptOtherRules && setup.unlockAnswer == "Continue")
+        await setup.submitUnlock()
+        #expect(!setup.keptOtherRules && setup.closingState == .connected)
+    }
+
     @Test("setup-languages-again: the page starts from the languages he saved, never this Mac's own")
     func languagesStartFromSaved() async throws {
         let replay = try Replay(paired: true)

@@ -194,11 +194,11 @@ describe("ask_owner_to_unlock_host", () => {
     ).rejects.toThrow("an `unlocksHost` option is also `verifiesOwner`");
   });
 
-  test("unavailable, with no card asked: not macOS, or paused", async () => {
+  test("unavailable, with no card asked: not macOS, or switched off", async () => {
     const before = readAll().size;
     for (const [isMacHost, why] of [
       [false, "macOS only"],
-      [true, "Unlock is paused. Life is making it safer."],
+      [true, "Unlock from iPhone is off."],
     ] as const) {
       const res = await askOwnerToUnlockHost(
         { why: "Finish the build" },

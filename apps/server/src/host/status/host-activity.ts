@@ -105,6 +105,7 @@ const LAYER_OF_KIND: Record<LogKind, Layer | "run"> = {
   "sync.pull": "capture",
   "thread.accepted": "agents",
   "trigger.missed": "host",
+  "unlock.try": "host",
   "voice.write": "capture",
   "watch.exact_alerts": "host",
   "windows.never-sleep.restore-failed": "host",

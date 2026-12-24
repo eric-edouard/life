@@ -8,6 +8,8 @@ struct SignInField: View {
     @Binding var text: String
     let content: UITextContentType
     var isSecret = false
+    var font = TypeStep.body15
+    var isCentered = false
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -22,7 +24,8 @@ struct SignInField: View {
         .textContentType(content)
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
-        .font(.body15).foregroundStyle(Palette.fg).tint(Palette.fg)
+        .multilineTextAlignment(isCentered ? .center : .leading)
+        .font(font).foregroundStyle(Palette.fg).tint(Palette.fg)
         .padding(.horizontal, Metrics.gutter)
         .frame(minHeight: Metrics.askDisc)
         .pillFill(Palette.tint)

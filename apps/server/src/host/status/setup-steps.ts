@@ -215,7 +215,7 @@ const readFacts = async (
           : power.isGranted
             ? done(true)
             : needed(),
-    // No `unlock`: it is paused, so nothing to set up and nothing broken.
+    // No `unlock`: it is set up on the phone, which keeps the password, so nothing here is left undone or broken.
     reach: readReachStep(),
     backup: backup ?? unknown,
     how_far_back: howFarBackStepOf(current.backfillFrom),

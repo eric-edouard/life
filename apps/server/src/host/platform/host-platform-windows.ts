@@ -144,6 +144,7 @@ export const WINDOWS_HOST: HostPlatform = {
     }),
   },
   screenHelper: screenHelperOnWindows,
+  unlockHelper: () => undefined,
   sectionTitle: (id, title) => (id === "host" ? "Your computer" : title),
   // shortcut: a password typed into `life bridge link` shows in the terminal here; setup and the phone hide it. Hide it once someone links by command.
   setTerminalEcho: () => undefined,

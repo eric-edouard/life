@@ -142,6 +142,8 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/computer-screen",
     "/computer-screen/input",
     "/computer-screen/still",
+    "/unlock/start",
+    "/unlock/finish",
     "/computer-sign-in",
     "/computer-sign-in/start",
     "/computer-sign-in/finish",

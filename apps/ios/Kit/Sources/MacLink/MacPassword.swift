@@ -2,10 +2,10 @@ import Foundation
 import LocalAuthentication
 import Security
 
-/// His computer's administrator password on this phone (Vault plan, section 4; Unlock will read the same item): one
+/// His computer's password on this phone (Vault plan, section 4; Unlock from iPhone reads and keeps the same item): one
 /// generic password, this device only, never synced, behind the Face ID enrolled when it was kept
-/// (`biometryCurrentSet`), named by the paired computer's link id. Kept only once macOS accepted it. It leaves the phone
-/// only in `POST /admin/run` over the Mac link, on his tap. A phone with no Face ID or Touch ID keeps nothing.
+/// (`biometryCurrentSet`), named by the paired computer's link id. It leaves the phone only over the Mac link, on his tap:
+/// in `POST /admin/run` (kept once macOS accepted it), or sealed in `POST /unlock/finish` (kept as he typed it). A phone with no Face ID or Touch ID keeps nothing.
 @preconcurrency @MainActor public final class MacPassword {
     /// What the computer said of the password it was sent.
     public enum Verdict: Sendable, Equatable { case accepted, refused, notAsked }
@@ -17,11 +17,32 @@ import Security
         case notSent
     }
 
+    /// What a read behind Face ID gave. It holds his password, so it never writes itself out.
+    public enum Kept: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+        case read(String)
+        /// He cancelled, or Face ID failed.
+        case cancelled
+        /// Kept before and unreadable now, so it is removed: the enrolled face changed.
+        case gone
+
+        public var description: String {
+            switch self {
+            case .read: "read(redacted)"
+            case .cancelled: "cancelled"
+            case .gone: "gone"
+            }
+        }
+
+        public var debugDescription: String { description }
+        public var customMirror: Mirror { Mirror(self, children: [:]) }
+    }
+
     nonisolated static let service = "life.mac-password"
 
     nonisolated private let items: any SavedLoginItems
     private let hasBiometry: () -> Bool
     private let authenticate: @Sendable (String) async -> Bool
+    private let faces: @Sendable () -> Data?
     /// Grows at each unpairing or pairing (`sweep`): a password sent before it is never kept after it.
     private var sweeps = 0
 
@@ -30,9 +51,18 @@ import Security
         hasBiometry: @escaping () -> Bool = {
             LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
         },
-        authenticate: @escaping @Sendable (String) async -> Bool = MacPassword.deviceOwner
+        authenticate: @escaping @Sendable (String) async -> Bool = MacPassword.deviceOwner,
+        faces: @escaping @Sendable () -> Data? = MacPassword.enrolledFaces
     ) {
-        (self.items, self.hasBiometry, self.authenticate) = (items, hasBiometry, authenticate)
+        (self.items, self.hasBiometry, self.authenticate, self.faces) = (items, hasBiometry, authenticate, faces)
+    }
+
+    /// Which faces or fingers are enrolled, as iOS's own digest: it changes with them. Nil when iOS won't say, as in a
+    /// lockout.
+    nonisolated public static func enrolledFaces() -> Data? {
+        let context = LAContext()
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else { return nil }
+        return context.domainState.biometry.stateHash
     }
 
     /// Face ID, Touch ID or the passcode, on a fresh context.
@@ -61,17 +91,22 @@ import Security
             guard await authenticate(reason) else { return .notSent }
             password = typed
         } else {
-            guard let kept = await Self.read(items, link: link, reason: reason) else { return .notSent }
+            guard case .read(let kept) = await kept(for: link, reason: reason) else { return .notSent }
             password = kept
         }
         let pairing = sweeps
         let verdict = try await send(password)
         switch verdict {
-        case .accepted: if typed != nil, pairing == sweeps { keep(password, for: link) }
+        case .accepted: if typed != nil, pairing == sweeps { _ = keep(password, for: link) }
         case .refused: forget(link)
         case .notAsked: break
         }
         return .sent(verdict)
+    }
+
+    /// The kept password behind Face ID, on a fresh context.
+    public func kept(for link: String, reason: String) async -> Kept {
+        await Self.read(items, link: link, reason: reason, faces: faces)
     }
 
     public func forget(_ link: String) { _ = items.delete(Self.query(link)) }
@@ -85,10 +120,11 @@ import Security
     /// Whether this phone keeps any: Saved logins shows its one row.
     public var isKeptAny: Bool { !links().isEmpty }
 
-    private func keep(_ password: String, for link: String) {
-        guard hasBiometry(), let item = Self.newItem(link, password: password) else { return }
+    /// Replaces what is kept for `link`. False where it couldn't be kept behind Face ID.
+    public func keep(_ password: String, for link: String) -> Bool {
+        guard hasBiometry(), let item = Self.newItem(link, password: password, faces: faces()) else { return false }
         forget(link)
-        _ = items.add(item)
+        return items.add(item) == errSecSuccess
     }
 
     private func links() -> [String] {
@@ -98,19 +134,35 @@ import Security
     }
 
     /// Off the main thread: the read waits on Face ID, on a fresh context each time. One that Face ID re-enrolled left
-    /// unreadable is removed, so he types it again.
-    @concurrent nonisolated private static func read(_ items: any SavedLoginItems, link: String, reason: String) async
-        -> String?
-    {
+    /// unreadable is removed, so he types it again. Apple doesn't say `errSecAuthFailed` means only that, so on it the
+    /// item goes only when the enrolled faces differ from those it was kept with; else it was a failed look.
+    @concurrent nonisolated private static func read(
+        _ items: any SavedLoginItems, link: String, reason: String, faces: @Sendable () -> Data?
+    ) async -> Kept {
         let context = LAContext()
         context.localizedReason = reason
         let query = query(link).merging([
             kSecReturnData as String: true, kSecUseAuthenticationContext as String: context,
         ]) { $1 }
         let (status, result) = items.copyMatching(query)
+        if status == errSecAuthFailed, !isEnrolledAnew(items, link: link, faces: faces()) { return .cancelled }
         if status == errSecItemNotFound || status == errSecAuthFailed { _ = items.delete(Self.query(link)) }
-        guard status == errSecSuccess, let data = result as? Data else { return nil }
-        return String(bytes: data, encoding: .utf8)
+        switch status {
+        case errSecSuccess:
+            guard let data = result as? Data, let password = String(bytes: data, encoding: .utf8) else { return .gone }
+            return .read(password)
+        case errSecItemNotFound, errSecAuthFailed: return .gone
+        default: return .cancelled
+        }
+    }
+
+    nonisolated private static func isEnrolledAnew(
+        _ items: any SavedLoginItems, link: String, faces: Data?
+    ) -> Bool {
+        let rows = items.copyMatching(listQuery).1 as? [[String: Any]] ?? []
+        let kept = rows.first { $0[kSecAttrAccount as String] as? String == link }
+        guard let faces, let then = kept?[kSecAttrGeneric as String] as? Data else { return false }
+        return then != faces
     }
 
     // MARK: Queries
@@ -130,14 +182,16 @@ import Security
     }
 
     /// Nil when the access control can't be made: never an item without it.
-    nonisolated static func newItem(_ link: String, password: String) -> [String: Any]? {
+    nonisolated static func newItem(_ link: String, password: String, faces: Data?) -> [String: Any]? {
         guard
             let access = SecAccessControlCreateWithFlags(
                 nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .biometryCurrentSet, nil)
         else { return nil }
-        return query(link).merging([
-            kSecValueData as String: Data(password.utf8), kSecAttrAccessControl as String: access,
-            kSecAttrSynchronizable as String: false,
-        ]) { $1 }
+        return query(link).merging(
+            [
+                kSecValueData as String: Data(password.utf8), kSecAttrAccessControl as String: access,
+                kSecAttrSynchronizable as String: false,
+            ].merging(faces.map { [kSecAttrGeneric as String: $0] } ?? [:]) { $1 }
+        ) { $1 }
     }
 }

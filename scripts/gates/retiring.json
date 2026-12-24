@@ -672,5 +672,16 @@
     "issue": 4659,
     "max": 23,
     "until": "#4659's Unlock rebuild: every supported install has had the old lock-screen plug-in removed, and the removal and its alert are deleted"
+  },
+  {
+    "args": [
+      "\\b(oldUnlockThere|oldAccount)\\b",
+      "apps/server/src",
+      "apps/ios"
+    ],
+    "due": "2026-12-31",
+    "issue": 4659,
+    "max": 8,
+    "until": "#4659's Unlock rebuild: every supported install has had the old lock-screen plug-in removed, and the removal and its alert are deleted"
   }
 ]

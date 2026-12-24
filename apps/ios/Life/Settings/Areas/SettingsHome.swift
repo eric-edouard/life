@@ -1,3 +1,4 @@
+import LifeActions
 import CaptureTypes
 import Incidents
 import LifeNavigation
@@ -235,7 +236,7 @@ extension SettingsNeeds {
         let (view, integrations) = (life.settings.value, life.integrations.value)
         let alerts = SettingsAlert.inOrder(
             isOutOfReach: life.isOutOfReach, isOffline: life.isOffline, view: view, integrations: integrations,
-            isPendantFull: capture.isPendantFull, now: .now)
+            isPendantFull: capture.isPendantFull, isLeftTyped: life.unlock.memory.isLeftTyped, now: .now)
         // Out of reach, its steps can't be finished nor known.
         let setup =
             life.isOutOfReach ? nil : SetupProgress.now(in: view, phone: onboarding?.setupFacts ?? [:], alerts: alerts)
