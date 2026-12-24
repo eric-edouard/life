@@ -28,11 +28,7 @@ struct MainUpdateRow: View {
 
     var body: some View {
         Button {
-            isAsking = true
-            Task {
-                answer = await MainUpdate.ask(script)
-                isAsking = false
-            }
+            ask()
         } label: {
             VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
                 HStack(spacing: Brand.Spacing.s) {
@@ -52,5 +48,13 @@ struct MainUpdateRow: View {
         .buttonStyle(.plain)
         .disabled(isAsking)
         .menuRow()
+    }
+
+    private func ask() {
+        isAsking = true
+        Task {
+            answer = await MainUpdate.ask(script)
+            isAsking = false
+        }
     }
 }
