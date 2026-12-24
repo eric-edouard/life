@@ -275,7 +275,8 @@ struct CardFullScreenView: View {
             revealsWaitingDraft: !isEvidencePresentation,
             trailing: { CardMoreMenu(items: moreItems) },
             content: { if let ask { askContextPane(ask) } else { paneWithoutAsk } },
-            actions: { if let ask { askActionsPane(ask).arrivesAfterLoading(3) } }
+            actions: { if let ask { askActionsPane(ask).arrivesAfterLoading(3) } },
+            draftPill: { jump in NewMessagesPill(waiting: .draft, action: jump) }
         )
     }
 
