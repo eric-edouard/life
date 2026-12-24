@@ -195,7 +195,7 @@ run the hooks from T3's own process, with no shell between. The Windows proof (`
 every shell form, without PATH too. The guard is
 partial: it reads a call's text, so any other messaging app or site (their instructions alone stop a send there), a tab already open on WhatsApp, a script that builds an address or URL, `curl` to a service's API (the agent tool server's `/main-session` too, with the local key read from Life's state), `node_repl`, `javascript_tool`, full-screen computer use (it names no app), a shell the agent starts and then types into
 or another program the agent starts get past it, and the agent can edit the guard's file in a
-checkout. It also refuses a little too much: a browser or page-opening call that names WhatsApp on the web, reading included. Submitting a form, booking, paying, posting on GitHub and pushes stay its
+checkout. It also refuses a little too much: a browser or page-opening call that names WhatsApp on the web, reading included, and any shell command naming it beside a word like `open`. Submitting a form, booking, paying, posting on GitHub and pushes stay its
 instruction only, as does a one-off project's first look staying read-only on his things until he approves a preview (the owner's decision of 28 Nov 2026): the guard cannot tell a read from a change on his Mac. A turn that fails keeps the adapter's last error lines in the agent service's store; with his environment passed
 in, those lines may hold whatever the adapter printed. Its door
 is on loopback only; each managed turn receives an ephemeral revocable bearer token (`trn_…`, sent by the embedded T3's MCP gateway for the armed turn) bound to its turn, agent, assignment and subject, and revoked when the turn settles, cancels, rolls back or changes subject.

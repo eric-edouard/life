@@ -192,7 +192,26 @@ const REFUSED: [string, GuardedCall][] = [
     "npx agent-browser open https://web.whatsapp.com",
     "Start-Process https://wa.me/15550100",
     "cmd /c start https://wa.me/15550100",
+    "bash -lc open https://web.whatsapp.com",
+    "bash -lc 'open https://web.whatsapp.com'",
+    "bun x playwriter -s 1 -e 'goto(\"https://web.whatsapp.com\")'",
+    // The web-automation skill's own forms: a quoted path, and Safari's MCP fed the address.
+    `"$HOME/.bun/bin/playwriter" -s 1 -e 'goto("https://web.whatsapp.com")'`,
+    "echo https://web.whatsapp.com | /usr/bin/safaridriver --mcp",
   ].map((command): [string, GuardedCall] => [command, bash(command)]),
+  [
+    "the skill's quoted playwriter path in PowerShell",
+    {
+      tool_input: {
+        command: `& "$env:USERPROFILE\\.bun\\bin\\playwriter" -s 1 -e 'goto("https://web.whatsapp.com")'`,
+      },
+      tool_name: "PowerShell",
+    },
+  ],
+  [
+    "a Playwriter tool",
+    mcp("playwriter__execute", { code: 'goto("https://web.whatsapp.com")' }),
+  ],
 ];
 
 const LET_THROUGH: [string, GuardedCall][] = [
@@ -252,7 +271,7 @@ const LET_THROUGH: [string, GuardedCall][] = [
   // Naming WhatsApp's address opens nothing.
   ...[
     "rg -n wa.me apps",
-    'grep -rE "x|open https://web.whatsapp.com" .',
+    'grep -rn "web.whatsapp.com" apps',
     "git log -S web.whatsapp.com",
   ].map((command): [string, GuardedCall] => [command, bash(command)]),
   [

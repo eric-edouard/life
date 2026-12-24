@@ -32,12 +32,14 @@ export const SEND_FACTS_ENV = "LIFE_SEND_FACTS";
 
 /** WhatsApp's pages, never opened, and the two apps never driven (his word of 24 Dec 2026: "cut it back"). */
 export const MESSAGING_SITES = /\b(web\.whatsapp\.com|wa\.me)/i;
-/** A tool that opens a page, and a shell command that does, by the program it starts: a search naming one passes. */
-const PAGE_TOOL = /browser|chrome|playwright|navigate|fetch|computer.?use/i;
+/**
+ * A tool that opens a page, and the words by which a shell command does. Anywhere in the command, so a quoted path or a
+ * `bash -lc` wrapper counts; a search for the address alone passes.
+ */
+const PAGE_TOOL = /browser|chrome|playwri|navigate|fetch|computer.?use/i;
 const PAGE_COMMAND =
-  /(?:^\s*|[;&|(\n]\s*|\b(?:npx|bunx|sudo)\s+|\/c\s+)(?:\w+=\S*\s+)*(?:\S*[\\/])?(?:open|xdg-open|start|start-process|explorer|osascript|playwriter|agent-browser|agent-desktop)(?:\.exe|@[\w.-]+)?(?=\s|$)/i;
+  /\b(open|start|explorer|osascript|safaridriver|playwriter|agent-browser|agent-desktop)\b/i;
 export const MESSAGING_APPS = /\b(Messages|WhatsApp)\b/;
-const QUOTED = /'[^']*'|"[^"]*"/g;
 const COMPUTER_USE = /computer.?use/i;
 const AGENT_DESKTOP = /\bagent-desktop\b/;
 const SEND_TOOL = /(^|_)(send|reply|forward)(_|$)/i;
@@ -98,10 +100,10 @@ const textOf = (c: GuardedCall) => {
     : JSON.stringify(c.tool_input ?? {});
 };
 
-/** Whether the call opens a page. Quoted words are no command: `rg "a|open b"` opens nothing. */
+/** Whether the call opens a page. */
 const isPageOpen = (c: GuardedCall, text: string) =>
   c.tool_name === "Bash"
-    ? PAGE_COMMAND.test(text.replace(QUOTED, "q"))
+    ? PAGE_COMMAND.test(text)
     : PAGE_TOOL.test(c.tool_name);
 
 /** The addresses in `text` that are not his. */
@@ -479,6 +481,7 @@ const COMMANDS = /&&|\|\||[;|\n()`]|(?<!>)&(?!>)/;
 const SPACES = /\s+/;
 /** A write to a file by redirection (`>`, `>>`), never an fd duplication (`2>&1`) or `/dev/null`; quoted text is one word, never shell. */
 const FILE_REDIRECT = /(^|[^<>\d-])\d*>>?\s*(?!&|\/dev\/null\b)[^\s|;&]/;
+const QUOTED = /'[^']*'|"[^"]*"/g;
 /** How a redirection's write is named in the action log: never its path. */
 const REDIRECT_WRITE = "> file";
 const SHELL_TOOLS = new Set(["Bash", "bash"]);
