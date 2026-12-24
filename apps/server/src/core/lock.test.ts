@@ -269,7 +269,7 @@ test("lock-taken-while-taking-over: a lock taken just after its last holder rele
   let third: string | null = null;
   // The third process takes the free lock just before the second one's next step on it.
   const takeFirst = () => {
-    if (tries === 1 && !third) {
+    if (tries === 1 && third === null) {
       tries += 1;
       third = takeOwned(path);
     }
