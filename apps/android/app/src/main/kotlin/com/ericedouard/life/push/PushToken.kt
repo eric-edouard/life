@@ -64,6 +64,10 @@ class PushToken(
 
     private fun computer(): Pairing? = pairing.pairing?.takeIf { isAllowed() && pairing.load() != null }
 
+    /** Whether Google knows this phone as Life's, for the privacy page: paired, he lets Life notify and it has Play services, or a
+     * token it was asked for isn't deleted yet (offline, or the pairing can't be read right now). */
+    fun isKnownToGoogle() = computer() != null || kept != null
+
     /** Whether there is something to send or delete. Sent again once a day: his computer may have lost it. */
     fun isDue(): Boolean {
         // A pairing the phone cannot read now is not one that ended.

@@ -17,6 +17,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -69,13 +73,14 @@ internal fun mapColumns(count: Int): List<Int> {
 @Composable
 internal fun DataSharing(app: App, view: SettingsView) {
     val model = app.store.settingsModel
+    val isPushed = rememberPushed(app)
     WhileInFront {
         model.refreshIntegrations()
         app.store.agents.refresh()
     }
     val sources = DataSource.all(view, model.integrations, model::shown)
     val on = sources?.filter { it.isOn }.orEmpty()
-    val shared = DataRecipient.all(view, app.store.agents.view, model::shown)
+    val shared = DataRecipient.all(view, app.store.agents.view, isPushed, model::shown)
     SettingsHeading("Data sharing")
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         // With nothing on: some it could read, grey and without a line.
@@ -212,12 +217,13 @@ data class SharedWithPage(val id: String) : SettingsPlace {
     @Composable override fun Content(app: App) {
         val model = app.store.settingsModel
         WhileInFront { app.store.agents.refresh() }
-        val recipient = model.view?.let { DataRecipient.all(it, app.store.agents.view, model::shown) }?.recipients?.firstOrNull { it.id == id }
+        val isPushed = rememberPushed(app)
+        val recipient = model.view?.let { DataRecipient.all(it, app.store.agents.view, isPushed, model::shown) }?.recipients?.firstOrNull { it.id == id }
         SettingsFrame(app, recipient?.let { "Shared with ${it.name}" } ?: "Data sharing", ask = SettingsAsk.of(SettingsArea.Privacy)) { view ->
             when (recipient?.kind) {
                 DataRecipient.Kind.Ai -> SharedWithAi(app, view, recipient)
                 DataRecipient.Kind.Microsoft -> SharedWithMicrosoft(app, view)
-                DataRecipient.Kind.Google -> SharedWithGoogle()
+                DataRecipient.Kind.Google -> SharedWithGoogle(isPushed)
                 DataRecipient.Kind.Developer, null -> Said("Nothing is shared with it now.", isLarge = true)
             }
         }
@@ -276,10 +282,22 @@ private fun SharedWithMicrosoft(app: App, view: SettingsView) {
     DataRecipient.speechKeys.mapNotNull(view::setting).forEach { SettingLine(app, view, it) }
 }
 
+/** Read again as he comes back: he may have turned notifications off in Android's settings. */
 @Composable
-private fun SharedWithGoogle() {
-    Received(listOf("How its code scanner is used, when you scan a pairing code"), "The pairing code. The scanner reads it on this phone")
-    Said("To send nothing, open or paste the pairing link instead of scanning it.")
+private fun rememberPushed(app: App): Boolean {
+    var isPushed by remember { mutableStateOf(app.store.pushToken.isKnownToGoogle()) }
+    WhileInFront { isPushed = app.store.pushToken.isKnownToGoogle() }
+    return isPushed
+}
+
+@Composable
+private fun SharedWithGoogle(isPushed: Boolean) {
+    val (gets, never) = DataRecipient.google(isPushed)
+    Received(gets, never)
+    Said(
+        if (isPushed) "To send nothing, turn off Life’s notifications in Android’s settings, and open or paste the pairing link instead of scanning it."
+        else "To send nothing, open or paste the pairing link instead of scanning it.",
+    )
 }
 
 /** What reaches services that only carry, fetch or publish something, said once. In the order he meets them; each is SECURITY.md's. */
