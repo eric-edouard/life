@@ -228,11 +228,13 @@ export async function withdrawOpenRequests(
 export async function withdrawClosedMatterRequests(
   db: AgentService["db"],
   opts: {
+    cards?: TickCards;
     deferredMatters?: ReadonlySet<string>;
     since?: string;
   } = {}
 ): Promise<string[]> {
-  const candidates = agentQuestionsNow().filter(
+  const all = opts.cards?.all ?? readOpenSubmittedRequestsWithClosure().all;
+  const candidates = all.filter(
     (d) =>
       isWithdrawable(d) &&
       d.asker === AGENT_SERVICE_ID &&
@@ -247,7 +249,9 @@ export async function withdrawClosedMatterRequests(
   const { since } = opts;
   const sinceMs = since === undefined ? undefined : Date.parse(since);
   const owners =
-    since === undefined ? undefined : requestAssignmentsOf(db, candidates);
+    since === undefined
+      ? undefined
+      : (opts.cards?.owners ?? requestAssignmentsOf(db, candidates));
   const stale: { d: SubmittedRequestForOwner; why: string }[] = [];
   for (const d of candidates) {
     const canonical = matterNow(d.matter ?? "");
@@ -458,7 +462,7 @@ export async function submitAgentRequest(
       { askedAt, chat, matter }
     );
     if (typeof problem === "string") {
-      throw new Error(`Not done: ${problem}.`);
+      throw notDone(`${problem}.`);
     }
     return { instructions, sourceVersions };
   };
