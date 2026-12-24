@@ -19,6 +19,13 @@ import kotlinx.serialization.Serializable
     val inForce: List<Instruction> get() = groups.flatMap { it.lines }
 
     fun line(id: String): Instruction? = inForce.firstOrNull { it.id == id }
+
+    /** The line currently in force in `id`'s place: itself, else the latest that replaced it; null once ended or deleted. */
+    fun inForce(forId: String): Instruction? {
+        val lines = inForce
+        val latest = history.firstOrNull { it.id == forId }?.restoreTarget
+        return lines.firstOrNull { it.id == forId } ?: latest?.let { target -> lines.firstOrNull { it.id == target } }
+    }
 }
 
 @Serializable data class Instruction(

@@ -103,6 +103,12 @@ class ThreadModel(
     private val asks: List<ThreadEntry> get() = phone?.asks.orEmpty()
     /** The row of an ask of this phone that Life's record took over, by Life's number. */
     private var rows by mutableStateOf(emptyMap<Int, String>())
+    /** Confirmed write receipts keyed by `askKey`, kept until Life's record carries them (row A080). */
+    private var receipts by mutableStateOf(emptyMap<String, MemoryReceipt>())
+    /** Owner reactions given since the last read, by entry number (row A078). */
+    private var reacted by mutableStateOf(emptyMap<Int, String>())
+    /** Entries whose reaction the owner toggled off on screen (same emoji tapped again, row A078). */
+    private var clearedReactions by mutableStateOf(emptySet<Int>())
 
     /** The answers under way, by row. */
     val live: Map<String, LiveAnswer> get() = streams
@@ -112,7 +118,25 @@ class ThreadModel(
     val entries: List<ThreadEntry> by derivedStateOf {
         val held = asks.mapNotNull { it.entry }.toSet()
         val recorded = history.entries.filter { it.follows == null && it.id !in held && asks.none { ask -> ask.isIn(it) } && phone?.hasRetired(it) != true }
-        (recorded.map { ThreadEntry.of(it, rowOf(it.id)).copy(matter = phone?.matters?.get(it.id)) } + asks).sortedBy { it.at }
+        (recorded.map {
+            val base = ThreadEntry.of(it, rowOf(it.id))
+            val receipt = base.memoryReceipt ?: it.askKey?.let { key -> receipts[key] }
+            val owner = when {
+                it.id in reacted -> reacted[it.id]
+                it.id in clearedReactions -> null
+                else -> base.ownerReaction
+            }
+            base.copy(matter = phone?.matters?.get(it.id), memoryReceipt = receipt, ownerReaction = owner)
+        } + asks.map { ask ->
+            val owner = ask.entry?.let { num ->
+                when {
+                    num in reacted -> reacted[num]
+                    num in clearedReactions -> null
+                    else -> ask.ownerReaction
+                }
+            } ?: ask.ownerReaction
+            ask.copy(ownerReaction = owner)
+        }).sortedBy { it.at }
     }
     private val lateReplies: Map<Int, List<ThreadEntry>> by derivedStateOf {
         history.entries.filter { it.follows != null }.groupBy({ it.follows!! }) { ThreadEntry.of(it, rowOf(it.id)) }
@@ -216,7 +240,7 @@ class ThreadModel(
 
     private fun startOver() {
         page = null; problem = null; failuresInARow = 0; missedSince = null; isOffline = false
-        history = History(); rows = emptyMap()
+        history = History(); rows = emptyMap(); receipts = emptyMap(); reacted = emptyMap(); clearedReactions = emptySet()
         streams.clear(); flying.clear(); pausing.clear(); tried.clear(); held.clear()
         suggestion = null; replyingTo = null; jump = null
         asksTaken = 0; asksHeld = 0; answersBegun = 0; answersLanded = 0; asksFailed = 0
@@ -345,9 +369,20 @@ class ThreadModel(
                 !it.words.isNullOrBlank() && it.askKey !in keys
         }.maxByOrNull { it.at }?.let { go(Jump.Target.Pin(rowOf(it.id))) }
 
+        // Authoritative receipts stored on Life's records win over local ones; cache by askKey so refreshes keep them.
+        val nextReceipts = receipts.toMutableMap()
+        for (record in read) {
+            val key = record.askKey
+            val receipt = record.memoryReceipt
+            if (key != null && receipt != null) nextReceipts[key] = receipt
+        }
+        receipts = nextReceipts
+
         for (ask in asks) {
             if (ask.id in flying) continue
             val record = read.firstOrNull { it.follows == null && (ask.isIn(it) || (it.id == ask.entry && (it.askKey == null || it.askKey == ask.key))) } ?: continue
+            // Match receipt strictly by askKey (or take Life's authoritative stored receipt).
+            val adoptedReceipt = record.memoryReceipt ?: record.askKey?.let { nextReceipts[it] }
             when {
                 ask.phase == Phase.Answered -> if (record.isSettled) take(ask, record.id)
                 // Life has it after all.
@@ -367,14 +402,36 @@ class ThreadModel(
                     }
                 }
                 ask.phase == Phase.Failed && record.error != null && (record.isBlocked || record.canContinue || record.failureAction != null) ->
-                    update(ask.id) { ThreadEntry.of(record, it.id).copy(at = it.at, key = it.key, screen = it.screen, matter = it.matter, continues = it.continues) }
-                else -> update(ask.id) { it.copy(handed = record.handed) }
+                    update(ask.id) { ThreadEntry.of(record, it.id).copy(at = it.at, key = it.key, screen = it.screen, matter = it.matter, continues = it.continues, memoryReceipt = adoptedReceipt) }
+                else -> update(ask.id) { it.copy(handed = record.handed, memoryReceipt = adoptedReceipt) }
             }
         }
         save()
     }
 
     /** Life's record holds `ask` now, as its entry `entry`, in the same row. */
+    /**
+     * Owner reaction on an answer (row A078): never queued behind asks. Tapping the same emoji removes it on screen
+     * (Life keeps its copy, matching `LifeThread.react`).
+     */
+    fun react(rowId: String, emoji: String) {
+        val target = entries.firstOrNull { it.id == rowId } ?: return
+        val number = target.entry ?: return
+        val api = current() ?: return
+        val next = toggleOwnerReaction(target.ownerReaction, emoji)
+        if (next == null) {
+            reacted = reacted - number
+            clearedReactions = clearedReactions + number
+        } else {
+            clearedReactions = clearedReactions - number
+            reacted = reacted + (number to next)
+        }
+        scope.launch {
+            if (!holds(api)) return@launch
+            runCatching { api.askLife(AskRequest(react = AskRequest.Reaction(number, emoji))) }
+        }
+    }
+
     private fun take(ask: ThreadEntry, entry: Int) {
         rows = rows + (entry to ask.id)
         change { it.copy(asks = it.asks.filterNot { other -> other.id == ask.id }, matters = if (ask.matter == null) it.matters else it.matters + (entry to ask.matter)) }
@@ -656,11 +713,16 @@ class ThreadModel(
         val error = outcome.exceptionOrNull()
         when (val result = outcome.getOrNull()) {
             is AskResult.Reply -> {
+                val receipt = MemoryReceipt.of(result.acts)
+                val askKey = asks.firstOrNull { it.id == row }?.key
+                if (receipt != null && askKey != null) receipts = receipts + (askKey to receipt)
                 // Answered on its own it keeps its answer; with none, it shares the earlier ask's.
                 update(row) {
                     it.copy(
                         phase = Phase.Answered, entry = result.entry, answer = result.text, mayHaveGone = false,
                         replyEntry = if (result.text.isEmpty()) it.replyEntry else null,
+                        memoryReceipt = receipt ?: it.memoryReceipt,
+                        lifeReaction = result.reaction ?: it.lifeReaction,
                     )
                 }
                 if (result.text.isNotEmpty()) began(answer, row)
