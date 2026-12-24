@@ -114,7 +114,11 @@ data class ComputerState(
         }
 
     /** Its line under its name: how it is, or else whether it answers. */
-    fun line(isReached: Boolean?): String? = words ?: connectionWord(isReached)
+    fun line(isReached: Boolean?): String? = words ?: when (isReached) {
+        false -> "Not connected"
+        true -> "State unknown"
+        null -> null
+    }
 
     companion object {
         fun of(view: SettingsView?, isReached: Boolean?, isAsleep: Boolean): ComputerState =
@@ -167,7 +171,8 @@ private fun SleepNow(app: App) {
     }
 }
 
-/** The computer: Life's mark or a lock on its screen, or a dark screen. The words above say the same. */
+/** The computer: Life's mark, a lock, or a battery indicator on its screen; dark when asleep; quiet "?" when unknown so a
+ * drawing never claims a state nobody read. */
 @Composable
 internal fun LaptopPicture(state: ComputerState) {
     val brand = Brand.current
@@ -178,10 +183,16 @@ internal fun LaptopPicture(state: ComputerState) {
             fun bar(x: Float, y: Float, width: Float, height: Float, radius: Float, color: Color) =
                 drawRoundRect(color, Offset(x * unit, y * unit), Size(width * unit, height * unit), CornerRadius(radius * unit))
             val isAwake = state.power == ComputerState.Power.Awake
+            val isAsleep = state.power == ComputerState.Power.Asleep
             bar(18f, 0f, 164f, 112f, 11f, brand.ink.copy(alpha = 0.22f).compositeOver(brand.page))
-            bar(25f, 7f, 150f, 98f, 5f, if (isAwake) brand.page else Color.Black)
+            bar(25f, 7f, 150f, 98f, 5f, if (isAsleep) Color.Black else if (isAwake) brand.page else brand.card)
             bar(0f, 114f, 200f, 16f, 8f, brand.tint)
-            if (!isAwake) return@Canvas
+            if (isAsleep) return@Canvas
+            if (!isAwake) {
+                // Unknown: quiet dashed dot in center, never claims awake or asleep.
+                drawCircle(brand.muted.copy(alpha = 0.45f), 5f * unit, Offset(100f * unit, 56f * unit))
+                return@Canvas
+            }
             if (state.isLocked == true) {
                 bar(84f, 53f, 32f, 26f, 6f, brand.ink)
                 drawArc(
@@ -192,6 +203,18 @@ internal fun LaptopPicture(state: ComputerState) {
                 translate(left = 76f * unit, top = 32f * unit) {
                     with(mark) { draw(Size(48f * unit, 48f * unit), colorFilter = ColorFilter.tint(brand.ink)) }
                 }
+            }
+            state.battery?.let { pct ->
+                val clamped = pct.coerceIn(0, 100)
+                val fill = if (clamped < 20) brand.flag else brand.ink
+                // Battery shell in top-right of screen glass.
+                drawRoundRect(
+                    brand.muted, Offset(141f * unit, 14f * unit), Size(24f * unit, 11f * unit),
+                    CornerRadius(2.5f * unit), style = Stroke(width = 1.6f * unit),
+                )
+                bar(166f, 17f, 2.5f, 5f, 1f, brand.muted)
+                val inner = (20f * clamped / 100f).coerceAtLeast(2f)
+                bar(143f, 16f, inner, 7f, 1.5f, fill)
             }
         }
     }
@@ -345,6 +368,7 @@ internal fun SetupRows(app: App, view: SettingsView) {
     steps.forEach { StepRow(app, view, it) }
     if (permissions.isNotEmpty()) SettingsHeading(if (view.hostUnlock == null) "Permissions" else "macOS permissions")
     permissions.forEach { StepRow(app, view, it) }
+    SkipSetupStep(app, Landing.Page(SettingsPath.ComputerSetup))
 }
 
 /** How this phone reaches the computer: whether it works, his two settings for it, and what else connects. Pairing is

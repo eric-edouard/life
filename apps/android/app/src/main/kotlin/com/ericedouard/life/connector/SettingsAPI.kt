@@ -5,6 +5,7 @@ import com.ericedouard.life.settings.Integration
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.isOn
+import com.ericedouard.life.settings.with
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
@@ -31,6 +32,14 @@ suspend fun LifeAPI.readSettings(held: SettingsView? = null): SettingsView {
 /** Opens a setup step on his computer (`open_mac_setup_step`); only he finishes it there. */
 suspend fun LifeAPI.openComputerSetup(step: String) {
     call("open_mac_setup_step", buildJsonObject { put("step", step) })
+}
+
+/** Skips or brings back a setup step across every phone (`setupSkipped`). */
+suspend fun LifeAPI.changeSkippedSetupStep(id: String, isSkipped: Boolean): String {
+    val text = call("read_settings", buildJsonObject { put("key", "setupSkipped") })
+    val read = failingAsLifeError { SettingsView.of(LifeAPI.json.parseToJsonElement(text).jsonObject, readFrom = pairingId) }
+    val skipped = read.setting("setupSkipped") ?: throw LifeError.Failed("Life didn’t return setup steps.")
+    return changeSettings(mapOf("setupSkipped" to skipped.value.with(JsonPrimitive(id), isIn = isSkipped)), confirmed = true)
 }
 
 /** His tap on one of his settings, kept by Life (`change_setting`, no words: a tap); `JsonNull` resets it. `confirmed`

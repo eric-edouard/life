@@ -26,6 +26,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Area(SettingsArea.Automation) -> AutomationArea(app)
     SettingsPath.Area(SettingsArea.AiUsage) -> AiUsageArea(app)
     is SettingsPath.Area -> SettingsFrame(app, path.area.title, ask = SettingsAsk.of(path.area)) { AreaRows(app, it, path.area) }
+    SettingsPath.More(SettingsArea.Computer) -> ConnectionAndSetupPage(app)
     is SettingsPath.More -> SettingsFrame(app, path.area.placeTitle, ask = SettingsAsk.of(path.area)) { MoreRows(app, it, path.area) }
     is SettingsPath.Defaults -> SettingsFrame(app, "Defaults", path.area.title, SettingsAsk.of(path.area)) { view ->
         val changed = SettingsMap.changed(path.area, view)

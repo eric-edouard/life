@@ -244,16 +244,69 @@ internal fun SettingsModel.leave(out: WayOut, view: SettingsView, toasts: Toasts
     }
 }
 
+/** "I don’t need this", where a setup step is solved: stops offering it on every phone, with Undo (the iPhone's `SkipSetupStep`). */
+@Composable
+internal fun SkipSetupStep(app: App, place: Landing, onSkip: () -> Unit = {}) {
+    val model = app.store.settingsModel
+    val view = model.view
+    val phone = mapOf(NotificationsStep.id to NotificationsStep.isDone(app))
+    val steps = ListedSetupStep.skippable(place, view, phone)
+    if (steps.isEmpty()) return
+    var leaving by remember { mutableStateOf<String?>(null) }
+    var failure by remember { mutableStateOf<String?>(null) }
+
+    fun skip(step: ListedSetupStep) {
+        leaving = step.id
+        failure = null
+        app.viewModelScope.launch {
+            val why = model.skipSetupStep(step.id, isSkipped = true)
+            leaving = null
+            if (why != null) {
+                failure = why
+                return@launch
+            }
+            val undo = Toast.Action("Undo") {
+                app.viewModelScope.launch {
+                    val undoWhy = model.skipSetupStep(step.id, isSkipped = false)
+                    if (undoWhy != null) {
+                        app.toasts.post(Toast("Undo didn’t work", detail = undoWhy, tone = Toast.Tone.Problem))
+                    }
+                }
+            }
+            app.toasts.post(Toast("Skipped: ${step.label}", action = undo), about = "setup-${step.id}", millis = UNDO_MILLIS)
+            onSkip()
+        }
+    }
+
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (step in steps) {
+            if (steps.size > 1 || place == Landing.Page(SettingsPath.ComputerSetup)) {
+                PlainRow(step.label, step.gain)
+            }
+            Pill(if (leaving == step.id) "Skipping…" else "I don’t need this", primary = false, Modifier.inset) {
+                if (leaving != null || app.thread.outOfReachSince != null) return@Pill
+                if (step.id == BACKUP && view != null) {
+                    model.ask(
+                        view, "Go without a backup?", "If your computer breaks, everything in Life is lost.",
+                        "Go without", isDestructive = true,
+                    ) { skip(step) }
+                } else skip(step)
+            }
+        }
+        failure?.let { Said(it, isProblem = true) }
+    }
+}
+
 /** What one fix's button does, and what came of it. */
-private class Fix(private val app: App, private val landing: Landing, private val opener: StepOpener?) {
+private class Fix(private val app: App, private val landing: Landing, private val openStep: (String) -> Unit) {
     private var asked by mutableStateOf<String?>(null)
     private var isTrying = false
-    val said: String? get() = opener?.said ?: asked
-    val isRefused: Boolean get() = opener?.isRefused == true
+    val said: String? get() = asked
+    val isRefused: Boolean get() = false
 
     fun start(context: Context) {
         when (landing) {
-            is Landing.ComputerStep -> opener?.open()
+            is Landing.ComputerStep -> openStep(landing.id)
             is Landing.Page -> app.openSettings(SettingsOpening(listOf(landing.path)))
             Landing.Pendant -> app.pages.open(PendantPage)
             Landing.SyncPendant -> {
@@ -283,8 +336,13 @@ private class Fix(private val app: App, private val landing: Landing, private va
 
 @Composable
 private fun rememberFix(app: App, id: String, landing: Landing): Fix {
-    val opener = (landing as? Landing.ComputerStep)?.let { rememberOpener(app, it.id) }
-    return remember(app, id, landing, opener) { Fix(app, landing, opener) }
+    var openStepId by remember(id) { mutableStateOf<String?>(null) }
+    openStepId?.let { stepId ->
+        ComputerStepSheet(app, stepId, opensAtOnce = true, isRepair = id.startsWith("step:") || id == SettingsAlert.BackupStopped.id || id == SettingsAlert.AccessGone.id || id == SettingsAlert.MEMORY_AI) {
+            openStepId = null
+        }
+    }
+    return remember(app, id, landing) { Fix(app, landing) { openStepId = it } }
 }
 
 /** Each thing on its row with its own button. */

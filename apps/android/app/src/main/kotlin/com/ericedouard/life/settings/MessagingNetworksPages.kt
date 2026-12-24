@@ -44,6 +44,7 @@ internal fun MessagingNetworksContent(app: App) {
                 app.pages.open(MessagingNetworkPage(network.source, network.label))
             }
         }
+        SkipSetupStep(app, Landing.Page(SettingsPath.MessagingNetworks))
     }
 }
 

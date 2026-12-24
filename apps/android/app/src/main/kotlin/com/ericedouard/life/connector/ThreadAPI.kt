@@ -42,6 +42,7 @@ fun LifeAPI.Companion.parseThread(text: String): ThreadPage = failingAsLifeError
         deleted = root.orNull<List<DeletedEntry>>("deleted").orEmpty(),
         suggestion = root.orNull("promptSuggestion"),
         openQuestions = root.orNull<Set<Int>>("openQuestions").orEmpty(),
+        setupTurnedOff = root.orNull<Set<String>>("setupTurnedOff").orEmpty(),
     )
 }
 
@@ -55,6 +56,8 @@ data class ThreadPage(
     val suggestion: PromptSuggestion? = null,
     /** The entries whose question he can still tap, on whatever page they are. */
     val openQuestions: Set<Int> = emptySet(),
+    /** Setup fix refs that ended because he switched them off: the top line leaves quietly without saying "Working again". */
+    val setupTurnedOff: Set<String> = emptySet(),
 ) {
     private val byRef = cards.associateBy { it.ref }
 

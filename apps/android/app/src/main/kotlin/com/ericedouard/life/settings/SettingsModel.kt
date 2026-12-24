@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.changeSetting
+import com.ericedouard.life.connector.changeSkippedSetupStep
 import com.ericedouard.life.connector.readIntegrations
 import com.ericedouard.life.connector.readSettings
 import kotlinx.coroutines.CoroutineScope
@@ -293,6 +294,18 @@ class SettingsModel(
         // Kept, but not read back (out of reach since): his pick stays shown until the next read says.
         val isKnown = save != SettingSave.Saved || shownAfter == answered
         if (newest[key] == mine && isKnown) picked.remove(key)
+    }
+
+    /** "I don't need this": Life stops offering the step, on every phone. Null, or why it couldn't be. */
+    suspend fun skipSetupStep(id: String, isSkipped: Boolean): String? {
+        val api = current() ?: return LifeError.NotPaired.reason
+        return try {
+            api.changeSkippedSetupStep(id, isSkipped)
+            refresh()
+            null
+        } catch (e: LifeError) {
+            e.reason
+        }
     }
 
     /** Sends one value, then reads what Life holds, whatever came of it. A lost answer is settled by that read. */

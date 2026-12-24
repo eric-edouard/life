@@ -116,6 +116,14 @@ sealed class SettingsAlert(
             else -> null
         }
 
+    /** Which of his three things it is about (the iPhone's `SettingsAlert.thing`). */
+    val thing: SettingsArea
+        get() = when (this) {
+            Offline, is SignedOut -> SettingsArea.Phone
+            PendantFull -> SettingsArea.Pendant
+            else -> SettingsArea.Computer
+        }
+
     /** The setup step it is about, so setup doesn't ask for it too. */
     internal val setupStep: String?
         get() = when (this) {
@@ -129,6 +137,8 @@ sealed class SettingsAlert(
 
     companion object {
         const val MEMORY_AI = "memoryAI"
+        /** Shown before a step's usual lead when it broke again within a week of the last fix. */
+        const val DID_NOT_HOLD = "The last fix didn’t hold. "
         /** Never `OutOfReach`'s: a computer asleep each night may be put away for good, a phone it no longer knows may not go with it. */
         const val NOT_LET_IN = "notLetIn"
 

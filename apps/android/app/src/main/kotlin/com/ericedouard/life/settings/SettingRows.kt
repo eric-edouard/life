@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,15 +33,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
-import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.openComputerSetup
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 
 /** A row that opens something: its name, and what it is now. */
@@ -159,59 +154,27 @@ fun SettingGroups(app: App, view: SettingsView, groups: List<SettingsMap.Group>)
     }
 }
 
-/** Opens one setup step on his computer, where he finishes it, and what came of that. */
-class StepOpener(private val app: App, private val scope: CoroutineScope, private val step: String) {
-    var said by mutableStateOf<String?>(null)
-        private set
-    var isRefused by mutableStateOf(false)
-        private set
-    private var isOpening = false
-
-    fun open() {
-        val api = app.store.api()
-        if (api == null || isOpening) return
-        isOpening = true
-        said = "Opening it on your computer…"
-        isRefused = false
-        scope.launch {
-            try {
-                api.openComputerSetup(step)
-                said = "Open on your computer. Finish it there."
-            } catch (e: LifeError) {
-                said = e.reason
-                isRefused = true
-            } finally {
-                isOpening = false
-            }
-        }
-    }
-}
-
-@Composable
-internal fun rememberOpener(app: App, step: String): StepOpener {
-    val scope = rememberCoroutineScope()
-    return remember(app, step) { StepOpener(app, scope, step) }
-}
-
-/** A step's one button. */
+/** A step's one button: opens its stage sheet that follows the step until done. */
 @Composable
 fun OnComputer(app: App, step: String, button: String, isPrimary: Boolean) {
-    val opener = rememberOpener(app, step)
-    Pill(button, primary = isPrimary, Modifier.inset.padding(vertical = 4.dp), onClick = opener::open)
-    opener.said?.let { Said(it, isProblem = opener.isRefused) }
+    var isOpen by remember(step) { mutableStateOf(false) }
+    Pill(button, primary = isPrimary, Modifier.inset.padding(vertical = 4.dp)) { isOpen = true }
+    if (isOpen) ComputerStepSheet(app, step, opensAtOnce = true) { isOpen = false }
 }
 
-/** A step among others: what it is now, what it is for while it asks for something, and a button that opens it there. */
+/** A step among others: what it is now, what it is for while it asks for something, and a button that opens its stage sheet. */
 @Composable
 fun StepRow(app: App, view: SettingsView, step: MacStep) {
-    val opener = rememberOpener(app, step.id)
+    var isOpen by remember(step.id) { mutableStateOf(false) }
     val detail = listOfNotNull(view.word(step), step.caption.takeIf { step.needsHim }).joinToString("\n")
     val canOpen = step.needsHim || step.canOpen
     Column {
         PlainRow(
             step.label, detail.ifEmpty { null }, isFlagged = step.status == MacStep.Status.Broken,
-            trailing = if (canOpen) { { RowButton(if (step.needsHim) "Set up" else "Open", step.label, opener::open) } } else null,
+            trailing = if (canOpen) { { RowButton(if (step.needsHim) "Set up" else "Open", step.label) { isOpen = true } } } else null,
         )
-        opener.said?.let { Said(it, isProblem = opener.isRefused) }
+    }
+    if (isOpen) {
+        ComputerStepSheet(app, step.id, opensAtOnce = false, isRepair = step.status == MacStep.Status.Broken) { isOpen = false }
     }
 }
