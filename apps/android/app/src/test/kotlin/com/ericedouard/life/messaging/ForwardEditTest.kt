@@ -439,4 +439,25 @@ class ForwardEditTest {
         assertEquals("See you at 8", afterCancel.text)
         assertEquals(ComposerTarget.Reply(waMsg), afterCancel.target)
     }
+
+    @Test fun forwardSheetStatePreservesMayHaveGoneLockAcrossBackAndReselect() {
+        val newest = listOf(message(id = "msg:whatsapp|whatsapp:${wa.key}/20", text = "Latest"))
+        var sheet = ForwardSheetState().update(wa) { it.afterRefresh(Result.success(newest)) }
+
+        // While sending, Back is blocked.
+        val (started, _) = sheet.of(wa).tryBeginSend(isReachable = true)!!
+        sheet = sheet.update(wa) { started }
+        assertFalse("Back must be disabled while forward is in flight", sheet.canGoBack(wa))
+
+        // After MayHaveGone, Back is allowed, but re-selecting `wa` preserves the terminal lock.
+        val unsure = ChatAnswerEnd.Answered("dec_11", ActionState.Failed(ActionFailure.of(CallError.TimedOut)))
+        sheet = sheet.update(wa) { it.afterSend(unsure, appName = "WhatsApp").state }
+        assertTrue(sheet.canGoBack(wa))
+
+        // Navigate back to picker, pick another chat `tg` (still sendable), then re-select `wa`.
+        assertFalse(sheet.of(tg).isUnsure)
+        assertTrue("Re-selecting wa must keep isUnsure lock", sheet.of(wa).isUnsure)
+        assertFalse(sheet.of(wa).canSend(isReachable = true))
+        assertNull(sheet.of(wa).tryBeginSend(isReachable = true))
+    }
 }

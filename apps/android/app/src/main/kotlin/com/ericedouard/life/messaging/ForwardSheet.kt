@@ -153,6 +153,19 @@ internal data class ForwardSendState(
 }
 
 /**
+ * Sheet-level state keyed by target chat so navigating Back to the picker and re-selecting the same chat preserves
+ * in-flight sends and terminal `MayHaveGone` locks (never allowing a duplicate forward).
+ */
+internal data class ForwardSheetState(val byChat: Map<String, ForwardSendState> = emptyMap()) {
+    fun of(chat: ChatRef): ForwardSendState = byChat[chat.description] ?: ForwardSendState()
+
+    fun update(chat: ChatRef, transform: (ForwardSendState) -> ForwardSendState): ForwardSheetState =
+        copy(byChat = byChat + (chat.description to transform(of(chat))))
+
+    fun canGoBack(chat: ChatRef): Boolean = !of(chat).isSending
+}
+
+/**
  * Forward sheet (`ForwardSheet.swift` + `ForwardPreview.swift`): searchable chat picker, then preview showing the
  * target chat's freshly read newest message, exact outgoing bubble(s), and Send. A refusal shows verbatim and re-reads
  * the target chat's newest message before allowing another Send.
@@ -168,6 +181,7 @@ internal fun ForwardSheet(
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf<Pair<ChatRow, ChatRef>?>(null) }
+    var sheetState by remember(message.id) { mutableStateOf(ForwardSheetState()) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = brand.page) {
         val current = picked
@@ -217,15 +231,15 @@ internal fun ForwardSheet(
             }
         } else {
             val (row, into) = current
-            var sendState by remember(into) { mutableStateOf(ForwardSendState()) }
+            val sendState = sheetState.of(into)
 
             suspend fun readNewest() {
                 val result = app.chats.newestSecond(into)
-                sendState = sendState.afterRefresh(result)
+                sheetState = sheetState.update(into) { it.afterRefresh(result) }
             }
 
             LaunchedEffect(into, app.thread.outOfReachSince != null) {
-                if (sendState.newest == null && !sendState.isUnsure) readNewest()
+                if (sheetState.of(into).newest == null && !sheetState.of(into).isUnsure) readNewest()
             }
 
             val canSend = MessagingReach.canSend(
@@ -244,14 +258,14 @@ internal fun ForwardSheet(
                 refusal = sendState.refusal,
                 isSending = sendState.isSending,
                 canSend = sendState.canSend(canSend),
-                onBack = { picked = null },
+                onBack = { if (sheetState.canGoBack(into)) picked = null },
                 onSend = {
-                    val (started, seen) = sendState.tryBeginSend(canSend) ?: return@ForwardPreviewContent
-                    sendState = started
+                    val (started, seen) = sheetState.of(into).tryBeginSend(canSend) ?: return@ForwardPreviewContent
+                    sheetState = sheetState.update(into) { started }
                     scope.launch {
                         val end = app.chats.forward(message, into, seen)
-                        val outcome = sendState.afterSend(end, appName)
-                        sendState = outcome.state
+                        val outcome = sheetState.of(into).afterSend(end, appName)
+                        sheetState = sheetState.update(into) { outcome.state }
                         when {
                             outcome.shouldDismiss -> onDismiss()
                             outcome.shouldReread -> readNewest()
