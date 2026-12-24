@@ -21,6 +21,8 @@ import com.ericedouard.life.connector.submitTypedMessage
 import com.ericedouard.life.connector.hostUpdate
 import com.ericedouard.life.connector.readLifeConversation
 import com.ericedouard.life.files.PhoneFiles
+import com.ericedouard.life.home.HomeGlanceStore
+import com.ericedouard.life.home.HomeWidget
 import com.ericedouard.life.location.FixStore
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.maclink.KeystoreSeal
@@ -31,6 +33,8 @@ import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.pendant.Outbox
 import com.ericedouard.life.pendant.PendantAlerts
 import com.ericedouard.life.pendant.PendantStore
+import com.ericedouard.life.pendant.PendantRecordingTile
+import com.ericedouard.life.pendant.PendantTileState
 import com.ericedouard.life.pendant.PendantWidget
 import com.ericedouard.life.pendant.SystemPendantNotices
 import com.ericedouard.life.pendant.UploadWorker
@@ -70,6 +74,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -96,6 +102,7 @@ class Store(private val context: Context) {
     val reach = ReachStore(prefs, pairing, computerNotice, pendant::isSyncOn)
     val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), { pendant.isSyncOn && pendant.recorder != null }, pendant::kind) { settings.phone.value }
     val outbox by lazy { Outbox(context.filesDir) }
+    val homeGlance = HomeGlanceStore(File(context.filesDir, "home-glance"))
     val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }
     val files = PhoneFiles(
         File(context.filesDir, "tray"), File(context.cacheDir, "files"), isUnread = { Half.Life in pairing.status.value.unread },
@@ -113,6 +120,11 @@ class Store(private val context: Context) {
         // An alert whose level he turned off goes at once, not at the next copy.
         scope.launch(Dispatchers.IO) { settings.phone.collect { pendantAlerts.levelsChanged() } }
         scope.launch(Dispatchers.Default) { PendantWidget.follow(context, this@Store) }
+        scope.launch(Dispatchers.Default) {
+            combine(pendant.status, pendant.chosen, pendant.syncOn) { status, chosen, isSyncOn ->
+                PendantTileState.of(chosen != null, pendant.kind, status, isSyncOn)
+            }.distinctUntilChanged().collect { PendantRecordingTile.requestUpdate(context) }
+        }
     }
 
     val settingsModel by lazy { SettingsModel(::api, scope, settings::follow) }
@@ -140,6 +152,8 @@ class Store(private val context: Context) {
         computerNotice.clear()
         reads.dropOthers()
         files.dropOthers()
+        homeGlance.clear()
+        HomeWidget.refresh(context)
         settings.forgetReminders()
     }
 

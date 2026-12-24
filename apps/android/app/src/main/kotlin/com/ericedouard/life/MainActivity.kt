@@ -20,6 +20,8 @@ import com.ericedouard.life.shell.Shell
 import com.ericedouard.life.shell.Shortcuts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -45,6 +47,14 @@ class MainActivity : ComponentActivity() {
                     delay(UNREAD_MILLIS)
                     withContext(Dispatchers.IO) { app.store.pairing.look() }
                 }
+            }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                val pendant = app.store.pendant
+                combine(pendant.chosen, pendant.status, pendant.syncOn) { chosen, status, isSyncOn ->
+                    Shortcuts.plan(chosen != null, pendant.kind, status, isSyncOn)
+                }.distinctUntilChanged().collect { Shortcuts.offer(this@MainActivity) }
             }
         }
         setContent {

@@ -14,6 +14,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ericedouard.life.answers.Discards
 import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.cards.cardToAnswer
@@ -22,11 +23,14 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.openComputerSetup
 import com.ericedouard.life.connector.readDesignCatalog
+import com.ericedouard.life.connector.readNextCalendarEvent
 import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.evidence.EvidenceReads
 import com.ericedouard.life.files.FileIntake
 import com.ericedouard.life.files.FileTray
 import com.ericedouard.life.files.OPENED
+import com.ericedouard.life.home.HomeGlance
+import com.ericedouard.life.home.HomeWidget
 import com.ericedouard.life.location.LocationStep
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.matters.MatterPage
@@ -98,11 +102,24 @@ class App(application: Application) : AndroidViewModel(application) {
             .getRecommendedTimeoutMillis(Discards.UNDO_MILLIS.toInt(), AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
     val discards = Discards(store.answers, store.scope, undoTime = { delay(undoMillis) })
     val thread = ThreadModel(store::api, store.answers, viewModelScope, store.askRecords, store.reads, { store.network.isThere }) { pairingId, page ->
-        // An ask may end after he left the app, or behind a page: only the thread in front tells him.
-        if (pages.isThreadInFront && !setup.record.isOpen) withContext(Dispatchers.IO) {
-            store.told.shown(pairingId, page)
-            store.cardsTold.shown(pairingId, page)
+        val gone = discards.gone.value
+        val inFront = pages.isThreadInFront && !setup.record.isOpen
+        withContext(Dispatchers.IO) {
+            // An ask may end after he left the app, or behind a page: only the thread in front tells him.
+            if (inFront) {
+                store.told.shown(pairingId, page)
+                store.cardsTold.shown(pairingId, page)
+            }
+            val current = store.pairing.load()
+            if (current?.pairingId == pairingId) {
+                val now = System.currentTimeMillis()
+                val cards = HomeGlance.cardsOf(page, now, current.endpoint.origin, current.endpoint.clientId) { it.isDiscarded(gone) }
+                if (store.homeGlance.update(pairingId, current.endpoint.origin, current.endpoint.clientId) { it.copy(cards = cards) }) {
+                    HomeWidget.refresh(getApplication())
+                }
+            }
         }
+        refreshHomeEvent()
     }
     /** A push came: he reads it here, when his thread is in front. */
     private val showInFront: suspend () -> Boolean = {
@@ -252,6 +269,7 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** The entry a link asked for: the thread shows it once it holds it. */
     var entryToShow by mutableStateOf<EntryToShow?>(null)
+    private var homeEventReadAt = 0L
 
     var design by mutableStateOf(Design.builtIn)
         private set
@@ -291,6 +309,18 @@ class App(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch { store.savedLogins.offerOn(toasts, viewModelScope) }
         viewModelScope.launch { store.pairing.status.collect { status -> waitingLink.due(status, pairing.isUnderWay)?.let(::openLink) } }
+        viewModelScope.launch {
+            snapshotFlow { store.agents.work }.collect { work ->
+                val w = work ?: return@collect
+                withContext(Dispatchers.IO) {
+                    val current = store.pairing.load() ?: return@withContext
+                    val nextWork = HomeGlance.workOf(w, System.currentTimeMillis())
+                    if (store.homeGlance.update(current.pairingId, current.endpoint.origin, current.endpoint.clientId) { it.copy(work = nextWork) }) {
+                        HomeWidget.refresh(getApplication())
+                    }
+                }
+            }
+        }
         viewModelScope.launch { store.reply.collect { if (it != null && store.reply.compareAndSet(it, null)) replied(it) } }
         // A link nobody said yes to goes as its page closes. One he did goes on, and says how it ended.
         viewModelScope.launch {
@@ -354,6 +384,7 @@ class App(application: Application) : AndroidViewModel(application) {
         people.forget()
         matters.forget()
         entryToShow = null
+        homeEventReadAt = 0L
         design = Design.builtIn
         laterVersion.forget()
         hostUpdates.forget()
@@ -365,6 +396,25 @@ class App(application: Application) : AndroidViewModel(application) {
         withContext(Dispatchers.IO) {
             store.reads.dropOthers()
             store.files.dropOthers()
+            store.homeGlance.clear()
+            HomeWidget.refresh(getApplication())
+        }
+    }
+
+    private fun refreshHomeEvent() {
+        val asked = System.currentTimeMillis()
+        if (asked - homeEventReadAt < HomeGlance.EVENT_READS_EVERY_MILLIS) return
+        homeEventReadAt = asked
+        viewModelScope.launch {
+            val current = withContext(Dispatchers.IO) { store.pairing.load() } ?: return@launch
+            val read = runCatching { store.api()?.takeIf { it.pairingId == current.pairingId }?.readNextCalendarEvent() }.getOrNull() ?: return@launch
+            withContext(Dispatchers.IO) {
+                if (store.pairing.load()?.pairingId != current.pairingId) return@withContext
+                val event = HomeGlance.NextEvent(readAt = asked, event = HomeGlance.eventOf(read.event))
+                if (store.homeGlance.update(current.pairingId, current.endpoint.origin, current.endpoint.clientId) { it.copy(nextEvent = event) }) {
+                    HomeWidget.refresh(getApplication())
+                }
+            }
         }
     }
 
