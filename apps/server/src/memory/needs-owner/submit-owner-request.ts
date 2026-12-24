@@ -49,6 +49,7 @@ import {
   requestSubmissionProblemsOf,
   timeAndQuestionProblemsOf,
 } from "../owner-requests/owner-request-problems";
+import { sinceOf } from "../owner-requests/owner-request-send";
 import { draftVersionOf } from "../owner-requests/owner-request-version";
 import { inOwnerRequestsTurn } from "../owner-requests/owner-requests-lock";
 import {
@@ -564,7 +565,13 @@ async function submitRequestForOwner(
           ...(subject ? { subject } : {}),
           ...(typed ? { origin: "typed" as const } : {}),
           ...(seenUpTo ? { seenUpTo } : {}),
-          ...(since ? { since } : {}),
+          // A revision into the same chat also keeps what its card had seen there, not what this ask just read; the main
+          // session's, asked on his words now, counts from now.
+          ...(!mainSession && revised && isSameChat(revised, { draft })
+            ? { since: sinceOf(revised) }
+            : since
+              ? { since }
+              : {}),
           asker,
           at,
           // In UTC, so deadlines sort as strings (`requestsForOwnerOf`).

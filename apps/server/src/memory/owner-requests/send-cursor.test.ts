@@ -15,6 +15,7 @@ import {
 } from "../asks/draft";
 import { answerSubmittedRequest } from "../needs-owner/answer-submitted-request";
 import { withdrawDraftsAnsweredInChat } from "../needs-owner/answered-himself";
+import { askRevision } from "../needs-owner/owner-request-revision";
 import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import * as sourcesModule from "../units/sources";
 import { resolveDraft } from "./draft-ask";
@@ -67,13 +68,13 @@ function fakeChat(name: "imessage" | "line", chat: string) {
       send: (d: { reaction?: string; text?: string }) => {
         n += 1;
         // A bridged reaction is never a message; an iMessage tapback is a row, read as a reaction.
-        if (!d.reaction || name === "imessage") {
+        if (d.reaction === undefined || name === "imessage") {
           events.push({
             at: new Date().toISOString(),
             chat,
             fromMe: true,
             id: readIdOf(n),
-            ...(d.reaction ? { isReaction: true as const } : {}),
+            ...(d.reaction !== undefined ? { isReaction: true as const } : {}),
             sender: "me",
             source: name,
             text: d.text ?? `Liked ${d.reaction}`,
@@ -111,8 +112,16 @@ afterEach(() => {
   rmSync(OWNER_REQUESTS, { force: true });
 });
 
-const readChat = (d: MessageDraft) =>
-  Promise.resolve({ ...d, chat: d.to, to: "Mai Tran" } as StoredDraft);
+// Like `resolveDraft`, it says where its read of the chat ended.
+const readChat = (
+  d: MessageDraft,
+  now = new Date(),
+  _sources?: unknown,
+  onSeen?: (since: Cursor) => void
+) => {
+  onSeen?.(cursorAt(now));
+  return Promise.resolve({ ...d, chat: d.to, to: "Mai Tran" } as StoredDraft);
+};
 
 const typedCard = (
   name: "imessage" | "line",
@@ -139,7 +148,8 @@ const agentCard = (
   name: "imessage" | "line",
   asked = new Date(),
   part: Partial<MessageDraft> = { text: "Running late" },
-  asker = "planner"
+  asker = "planner",
+  revises?: string
 ) =>
   submitOwnerRequest(
     asker,
@@ -153,6 +163,7 @@ const agentCard = (
       ],
       question: "Tell Mai you are late?",
       title: "Answer Mai",
+      ...(revises !== undefined ? { changed: ["edit:words"], revises } : {}),
     },
     asked,
     readChat
@@ -298,6 +309,25 @@ test("an agent card's send is blocked by a message in its ask's second; after th
     error: "not sent: someone wrote in Mai Tran since this card was asked",
   });
   expect(await send(card.id)).toMatchObject({ kind: "sent" });
+});
+
+test("a revised card is still refused for what Mai wrote after the card he asked to change", async () => {
+  const { write } = useChat("line");
+  const card = await agentCard("line", new Date(Date.now() - 60_000));
+  write(clock().getTime() - T0 - 30_000, "line:mai-off");
+  await askRevision(card.id, "Warmer");
+  const revised = await agentCard(
+    "line",
+    new Date(),
+    { text: "Running a little late!" },
+    "planner",
+    card.id
+  );
+  expect(await send(revised.id)).toMatchObject({
+    error: "not sent: someone wrote in Mai Tran since this card was asked",
+  });
+  // Seen now: his next Send goes.
+  expect(await send(revised.id)).toMatchObject({ kind: "sent" });
 });
 
 test("agent-reaction-checks-chat: an agent's 👍 card is refused when Mai wrote since it was asked; only his typed acts skip the check", async () => {
