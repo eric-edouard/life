@@ -825,6 +825,8 @@ public struct SettingChangeRequest: Encodable, Sendable {
     public struct Change: Encodable, Sendable, Equatable {
         public let key: String
         public let value: SettingValue
+
+        public init(key: String, value: SettingValue) { (self.key, self.value) = (key, value) }
     }
 
     public let changes: [Change]

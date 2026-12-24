@@ -12,8 +12,22 @@ import UIKit
 extension LifeStore {
     /// His pick of `setting`'s whole value (null: its default), `confirmed` once he said "Are you sure?". A pick passed
     /// by a newer one while it waited is not sent, and says so.
-    func changeSetting(_ setting: Setting, to value: SettingValue, confirmed: Bool) async -> SettingSave {
-        await settingSaves.pick(setting.key) { await sendSetting(setting.key, value, confirmed: confirmed) }
+    /// `under`: the key whose newer pick passes this one, when one control writes several.
+    func changeSetting(
+        _ setting: Setting, to value: SettingValue, confirmed: Bool, under: String? = nil
+    ) async -> SettingSave {
+        await settingSaves.pick(under ?? setting.key) {
+            await sendSetting(setting.key, value, confirmed: confirmed)
+        }
+    }
+
+    /// His one pick that writes several settings at once, all or none.
+    func changeSettings(_ changes: [SettingChangeRequest.Change], under key: String) async -> SettingSave {
+        await settingSaves.pick(key) {
+            await write({ try await $0.changeSetting(SettingChangeRequest(changes: changes, confirmed: true)) }) {
+                await self.refreshSettings()
+            }
+        }
     }
 
     /// "Screen on your phone", from where its screen would be: nil once it is on, else why not.
@@ -112,6 +126,17 @@ extension LifeStore {
             case .useSavedReset(let creditId): .useSavedReset(of: account, creditId: creditId)
             }
         guard let request else { return .failed("This account has no saved reset left.") }
+        return await send(request)
+    }
+
+    /// His "Turn on" of OpenRouter, after "Are you sure?".
+    func turnOnOpenRouter() async -> AIAccountActResult {
+        if let why = whyOutOfReach { return .failed(why) }
+        guard !isActingOnAIAccount else { return .failed("Life is still working on your last tap.") }
+        return await send(.turnOnOpenRouter)
+    }
+
+    private func send(_ request: AIAccountChangeRequest) async -> AIAccountActResult {
         isActingOnAIAccount = true
         defer { isActingOnAIAccount = false }
         let result: AIAccountActResult

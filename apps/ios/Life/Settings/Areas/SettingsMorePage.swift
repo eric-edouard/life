@@ -112,9 +112,8 @@ struct SettingGroups: View {
     }
 }
 
-/// For building and testing Life: hidden until he turns it on, found by search either way.
+/// For building and testing Life: its row shows once developer mode is on (Preferences), and search finds it.
 struct DeveloperPage: View {
-    @AppStorage(DeveloperPage.shownKey) private var isShown = false
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
 
@@ -122,11 +121,6 @@ struct DeveloperPage: View {
 
     var body: some View {
         SettingsPageScaffold(title: "Developer", question: "For building and testing Life", ask: .computer) {
-            Row(title: "Show Developer", isInList: true) {
-                RowSwitch(title: "Show Developer", isOn: isShown) { isShown = $0 }
-            }
-            .padding(.horizontal, -Metrics.Spacing.l)
-            .frame(minHeight: Metrics.Settings.row)
             if let view = settings.value {
                 SettingGroups(groups: SettingsMap.groups(of: nil, in: view.settings))
             } else {

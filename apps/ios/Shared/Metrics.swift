@@ -414,7 +414,7 @@ public enum Metrics {
         public static let dragHandle: CGFloat = 5
         public static let dragHandleInset: CGFloat = 13
         /// An account's mark on the tile that picks it.
-        public static let accountChoiceMark: CGFloat = 60
+        public static let accountChoiceMark: CGFloat = 40
         /// From a used-up AI to its backup; an AI in a small room; an AI on Accounts and models' tiles; one agent.
         public static let relayLine: CGFloat = 64
         public static let roomMark: CGFloat = 36

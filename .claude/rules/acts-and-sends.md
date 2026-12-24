@@ -242,7 +242,8 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - `change_ai_account` (his yes of 22 Dec 2026, asking "Are you sure?" each time): his phone's app alone (the `phone`
   claim) with `confirmed`, never an agent, the main session or another paired app; on the one account its `instanceId`
   names, uses one saved limit reset or lets the embedded T3 read its usage (`runAccountAct`, `t3-provider-setup.ts`,
-  through `callProviderSetup`), asked once and never retried: a lost answer is `unsure`, never a failure; a second tap is
+  through `callProviderSetup`), or turns on T3's OpenRouter instance `pi` and no other (his ask of 24 Dec 2026; it runs on
+  the key his computer's Pi holds, never Life's memory key), asked once and never retried: a lost answer is `unsure`, never a failure; a second tap is
   refused while one runs or once the count he saw changed; one `owner-changes.jsonl` line
 - `act_in_chat` (his chat acts, above), `reconnect_messaging_network` (his decisions of 17, 19 & 23 Dec 2026: signs in to a messaging network that needs it, adding its bridge first where it isn't yet, through `reconnectMessagingNetwork`, `host/bridges/network-sign-in.ts`; phone-code, QR, 2FA password, LINE email/password + PIN, and non-persistent WebView cookie steps for Instagram, Messenger and LinkedIn; never accepts app keys, and installs nothing for a network that waits for them; never swaps a working login), and `mint_pairing_code` (his yes of 17 Dec 2026: mints one fresh 5-minute, one-use
   ordinary-app pairing code via `mintPairingCode` in `host/http/oauth.ts`, never phone authority, never an agent or another

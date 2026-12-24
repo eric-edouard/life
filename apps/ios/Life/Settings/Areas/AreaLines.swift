@@ -30,6 +30,10 @@ struct AreaSettingLine: View {
 /// kept.
 struct AreaChoice: View {
     let setting: Setting
+    /// A switch that turns the thing off altogether, offered as one more level before the others.
+    var off: Setting?
+    /// The level "Off" stands for while he picks it.
+    static let off = SettingValue.string("off")
     /// What he picked and Life hasn't kept yet, for the picture under it.
     @Binding var pending: SettingValue?
     @Environment(LifeStore.self) private var life
@@ -42,8 +46,9 @@ struct AreaChoice: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             Text(setting.label).font(.rowTitle).foregroundStyle(Palette.fg).accessibilityAddTraits(.isHeader)
             ChoiceSelector(
-                label: setting.label, choices: (setting.choices ?? []).map { ($0.value, $0.label) },
-                selection: setting.isUnavailable ? nil : pending ?? setting.value, choose: choose
+                label: setting.label,
+                choices: (off == nil ? [] : [(Self.off, "Off")]) + (setting.choices ?? []).map { ($0.value, $0.label) },
+                selection: setting.isUnavailable ? nil : selection, choose: choose
             )
             .disabled(life.isOutOfReach || setting.isUnavailable)
             if setting.isUnavailable { Text("Unknown").font(.line).foregroundStyle(Palette.muted) }
@@ -55,14 +60,29 @@ struct AreaChoice: View {
         .onChange(of: setting.value) { _, now in if now == pending { pending = nil } }
     }
 
+    private var isOff: Bool { off?.value.isOn == true }
+
+    private var selection: SettingValue { pending ?? (isOff ? Self.off : setting.value) }
+
     private func choose(_ value: SettingValue) {
-        guard value != pending ?? setting.value else { return }
-        Optional(door).change(setting, to: value) { confirmed in
+        guard value != selection else { return }
+        let isTurningOff = value == Self.off
+        let target = isTurningOff ? off ?? setting : setting
+        let written = isTurningOff ? .bool(true) : value
+        Optional(door).change(target, to: written) { confirmed in
             (pending, failure) = (value, nil)
             picks += 1
             let mine = picks
             Task {
-                let save = await life.changeSetting(setting, to: value, confirmed: confirmed)
+                // With an Off level, a brightness also turns it back on: one write, so a later tap can't land between.
+                let save =
+                    if let off, !isTurningOff {
+                        await life.changeSettings(
+                            [.init(key: setting.key, value: written), .init(key: off.key, value: .bool(false))],
+                            under: setting.key)
+                    } else {
+                        await life.changeSetting(target, to: written, confirmed: confirmed, under: setting.key)
+                    }
                 // A newer pick is on its way: this one's end says nothing about it.
                 guard mine == picks else { return }
                 (pending, failure) = (nil, save.refusal)

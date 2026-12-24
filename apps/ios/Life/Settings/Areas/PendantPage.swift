@@ -47,6 +47,7 @@ private struct PendantPageContent: View {
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @State private var pending: SettingValue?
+    @AppStorage(DeveloperPage.shownKey) private var isDeveloper = false
     /// He asked to pair one here, and hasn't said "Done" yet.
     @State private var isPairing = false
 
@@ -83,14 +84,19 @@ private struct PendantPageContent: View {
         let light = view.flatMap { view in
             view.setting(SettingsMap.light).flatMap { isVisibleSetting($0, view: view) ? $0 : nil }
         }
+        let isOff = view?.phone.isPendantLightOff == true
+        // Off is a developer's level: people nearby can no longer see that it records. Once off, it stays shown.
+        let off = view.flatMap { view in
+            isDeveloper || isOff ? view.setting(SettingsMap.lightOff) : nil
+        }
         return PicturePage(title: SettingsArea.pendant.title) {
             if let light {
-                AreaChoice(setting: light, pending: $pending)
+                AreaChoice(setting: light, off: off, pending: $pending)
             } else if view == nil {
                 ReadWait(state: settings[""])
             }
         } picture: {
-            if let light { picture(light, isOff: view?.phone.isPendantLightOff == true) }
+            if let light { picture(light, isOff: pending.map { $0 == AreaChoice.off } ?? isOff) }
         } choices: {
             if isFull { SettingsAlertCard(alert: .pendantFull, isOwn: true) }
             RemindAgain(ids: ["pendantFull"], about: "When it’s full")
@@ -122,7 +128,7 @@ private struct PendantPageContent: View {
                 }
             }
             if isOff {
-                Text("The light is fully off. Developer turns it back on.").font(.line)
+                Text("No light, even while recording. People nearby can’t tell.").font(.line)
                     .foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
