@@ -48,6 +48,12 @@ nonisolated public enum PhoneCopy {
     public static let askNoLongerWaiting: String = "This ask is no longer waiting on you."
     /// Opens the full chat from a draft card.
     public static let seeFullChat: String = "See full chat"
+    /// Subtle heading over an independent Life arrival in the thread.
+    public static let fromLife: String = "From Life"
+    /// Opens the full request page from an inline thread draft.
+    public static let viewRequest: String = "View request"
+    /// Expands a clipped long draft in place before showing send controls.
+    public static let showFullDraft: String = "Show full draft"
     /// A draft that replaced an older one.
     public static let replacesOlderDraft: String = "Replaces an older draft"
     /// A send its network didn't confirm: inspect only, never a second Send.

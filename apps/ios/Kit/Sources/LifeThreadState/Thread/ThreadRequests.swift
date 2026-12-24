@@ -409,12 +409,35 @@ public final class ThreadRequests {
 
     /// Agents' questions and drafts that wait on him: each a row in the thread at its own time until he answers it. With the
     /// broken setup of `SetupLine`, all the badge counts.
-    /// None whose answer waits for Life to be back, nor a draft he discarded (`isDiscarded`).
+    /// Resolves to one live revision per chain; drops superseded, withdrawn, queued, answered or discarded cards.
     public func threadRows(isDiscarded: (RequestForOwner) -> Bool) -> [RequestThreadItem] {
-        (read.value?.waiting ?? []).filter {
-            guard let card = $0.requestForOwner, !card.isBrokenSetup, answeredAsks[$0.ref] == nil else { return false }
-            return !isQueued($0.ref) && !isDiscarded(card)
+        var seen = Set<String>()
+        return (read.value?.waiting ?? []).compactMap { candidate in
+            let liveRef = latestRef(from: candidate.ref)
+            guard seen.insert(liveRef).inserted,
+                let live = ask(liveRef),
+                live.isAnswerable,
+                !isWithdrawn(liveRef),
+                let card = live.requestForOwner,
+                card.replacedBy == nil,
+                !card.isBrokenSetup,
+                answeredAsks[live.ref] == nil,
+                !isQueued(live.ref),
+                !isDiscarded(card)
+            else { return nil }
+            return live
         }
+    }
+
+    /// Whether `ref` is currently a live, answerable draft in the main Life thread that the persistent composer can edit.
+    public func canEditDraftInThread(_ ref: String, isDiscarded: (RequestForOwner) -> Bool) -> Bool {
+        let liveRef = latestRef(from: ref)
+        guard liveRef == ref, !isWithdrawn(ref), !isQueued(ref),
+            let live = ask(ref), live.isAnswerable,
+            let card = live.requestForOwner, card.draft != nil, card.replacedBy == nil, !card.isBrokenSetup,
+            answeredAsks[ref] == nil, !isDiscarded(card)
+        else { return false }
+        return true
     }
 
     /// Whether his answer to `ref` waits for Life to be back.

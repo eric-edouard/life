@@ -138,6 +138,9 @@ enum AID {
     static func draftMore(_ ref: String) -> String { "draft.more.\(ref)" }
     static func draftChange(_ ref: String) -> String { "draft.change.\(ref)" }
     static func draftEdit(_ ref: String) -> String { "draft.edit.\(ref)" }
+    static func draftExpand(_ ref: String) -> String { "draft.expand.\(ref)" }
+    static func draftChat(_ ref: String) -> String { "draft.chat.\(ref)" }
+    static func fromLife(_ ref: String) -> String { "thread.fromLife.\(ref)" }
     static func matterHold(_ id: String) -> String { "matter.hold.\(id)" }
     // The folded voices row and its card (`VoicesRow`)
     static let voicesRow = "voices.row"

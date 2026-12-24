@@ -138,7 +138,10 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
     /// The newest card standing in for `ref`: each hand-edit's or redraft's `replacedBy`, followed while `ask` knows it.
     public static func latestRef(from ref: String, ask: (String) -> Self?) -> String {
         var (current, seen) = (ref, Set([ref]))
-        while let next = ask(current)?.closed?.withdrawn?.replacedBy, seen.insert(next).inserted, ask(next) != nil {
+        while let item = ask(current),
+            let next = item.closed?.withdrawn?.replacedBy ?? item.requestForOwner?.replacedBy,
+            seen.insert(next).inserted, ask(next) != nil
+        {
             current = next
         }
         return current
