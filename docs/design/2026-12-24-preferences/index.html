@@ -1,0 +1,65 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Life · Preferences</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px -apple-system,BlinkMacSystemFont,system-ui,sans-serif}button,select,textarea{font:inherit;color:inherit;border:0;background:none;cursor:pointer}button{min-height:44px;font-weight:550;padding:0 12px;border-radius:32px}button:active{opacity:.65}nav,.flex,.row,.tabs{display:flex;align-items:center;justify-content:space-between;gap:6px}nav{flex-wrap:wrap;margin-bottom:10px;font-size:13px}nav button,select{background:var(--secondary,#8882);padding:0 12px;border-radius:22px;min-height:44px}option{color:CanvasText;background:Canvas}
+main{display:grid;grid-template-columns:1fr 1fr;gap:12px;color-scheme:dark;--bg:#000;--fg:#fff8ea;--soft:#141517;--well:#242527;--dim:#a09c94;--ai:#aab8f9;--ok:#78b88a;--flag:#f0896f}
+main.light{color-scheme:light;--bg:#f3f4f5;--fg:#0d0e11;--soft:#fff;--well:#e4e5e7;--dim:#605d58;--ai:#33468f;--ok:#2c7a4b;--flag:#b3412b}
+article{min-width:0;background:var(--bg);color:var(--fg);border-radius:30px;height:680px;overflow:auto;scrollbar-width:none;padding:0 18px 24px;overscroll-behavior:contain}
+header{position:sticky;top:0;padding:16px 0 10px;backdrop-filter:blur(20px);background:color-mix(in srgb,var(--bg) 78%,transparent);z-index:1;display:flex;align-items:center;justify-content:space-between}
+header button,.quiet,.tabs button.on{background:var(--well)}header button{display:flex;align-items:center;gap:5px;font-size:14px}svg{width:20px;height:20px;vertical-align:middle;flex:none}h1,h2,p{margin:0}h1{font:700 33px/1.12 'DM Sans',system-ui;letter-spacing:-1.4px;margin:10px 0 9px}h2{font-size:17px;margin:25px 0 10px;letter-spacing:-.3px}p,small{color:var(--dim);line-height:1.42}small{display:block;font-size:13px;margin-top:4px}section{border-radius:22px;background:var(--soft);padding:6px}
+.row{width:100%;text-align:left;padding:13px 10px;min-height:62px;border-radius:17px;font-size:16px;gap:10px}.row span{flex:1}.row small{font-weight:400}.row.active,.row:hover{background:var(--well)}.row svg:last-child{width:15px;color:var(--dim)}.row.active svg:last-child,.blue{color:var(--ai)}.row b{font-weight:450;font-size:13px;color:var(--dim)}.copy,textarea{display:block;width:100%;padding:16px;font-size:17px;line-height:1.48;letter-spacing:-.22px;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:20px;background:var(--soft)}textarea{height:236px;resize:vertical;cursor:text;background:var(--well)}
+.tabs{margin:18px 0 12px}.tabs button{flex:1;color:var(--dim)}.tabs .on{color:var(--fg)}.primary,.wide{width:100%;min-height:50px;margin-top:12px}.primary{background:var(--fg);color:var(--bg)}.wide{background:var(--soft)}.muted{color:var(--dim);font-size:14px}.flat{display:block;margin:10px auto 0}.note{margin:10px 3px 0;font-size:14px}.bad{color:var(--flag)}.ok{color:var(--ok)}.history{margin-top:12px;padding:14px;font-size:15px}.history p{margin-bottom:8px;font-size:13px}.history button{display:block;margin-top:10px}mark{background:none;color:var(--ai)}.spin{margin:70px auto;width:26px;height:26px;border:3px solid var(--dim);border-right-color:transparent;border-radius:50%;animation:turn .9s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.spin{animation:none}}@media(max-width:610px){main{grid-template-columns:1fr}main:not(.inside) #detail,main.inside #list{display:none}nav{font-size:12px}nav button,select{padding:0 8px}article{height:690px}}
+</style>
+<nav><select aria-label="Design" id="design"><option>A · Switch views</option><option>B · Compare inline</option></select><select id="state" aria-label="Example"><option>Example</option><option>Fresh start</option><option>Long text</option><option>Loading</option><option>Offline</option></select><button id="theme">Light</button></nav>
+<main><article id="list"></article><article id="detail"></article></main>
+<script>
+const $=s=>document.querySelector(s),main=$('main'),L=$('#list'),D=$('#detail'),esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="'+({back:'M15 5l-7 7 7 7',go:'M9 5l7 7-7 7',face:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M8 9v1m8-1v1M8 14q4 5 8 0',text:'M3 5h18M3 12h13M3 19h9',bell:'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 3 4 0',time:'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l4 2',star:'M10 3Q10 12 2 13Q10 14 10 22Q11 14 19 13Q11 12 10 3M19 2v6m-3-3h6',reset:'M4 10a9 9 0 1 1 1 7M4 4v6h6',edit:'M4 16L17 3l4 4L8 20l-5 1zM14 6l4 4'}[k])+'"/></svg>'
+const btn=(t,a,c='')=>'<button class="'+c+'" onclick="'+a+'">'+t+'</button>',head=(t,a,end='')=>'<header>'+btn(icon('back')+t,a)+end+'</header>',row=(k,t,s,a,on=false)=>btn(icon(k)+'<span>'+t+(s?'<small>'+s+'</small>':'')+'</span>'+icon('go'),a,'row '+(on?'active':'')),title=t=>'<h1>'+t+'</h1>',wrap=t=>'<section>'+t+'</section>',copy=t=>'<div class="copy">'+esc(t)+'</div>'
+let data,i,view,off,undo,root=false
+function init(){
+data=[
+['Personality','face','Be warm, curious and direct. Speak plainly. If you disagree, explain why. Own your mistakes.','Be warm, curious and direct. Be playful, even during technical work. If you disagree, explain why. Own your mistakes.'],
+['Replies','text','Lead with the answer. Keep it brief unless the details matter. Use the language I’m speaking.','Start with one sentence. Number the next steps and leave out anything I don’t need to act on.'],
+['Interruptions','bell','Tell me when waiting would cost me something or when only I can decide. Group the rest for later.'],
+['When plans change','star','When a meeting moves, check whether travel or the next appointment still works. Tell me only if something needs to change.']]
+i=0;view=0;off=false;undo=null;root=false;main.classList.remove('inside')
+if(mode()==1)data.forEach(x=>x[3]=null)
+if(mode()==2)data[0][3]+='\n\nWhen I’m working through a difficult decision, give me your best recommendation first. Say what would change your mind.\n\nWhen I’m upset, listen before trying to fix things. Save the jokes for later.\n\nKeep my messages to other people in my own voice. Ask if the audience is unclear.'
+data.forEach(x=>x[4]=x[3]?[[x[2],'Life default']]:[])
+if(mode()!=1)data[0][4].unshift(['Be curious and playful. Challenge my assumptions when they look shaky.','Earlier · In conversation'])
+draw()}
+function mode(){return $('#state').selectedIndex}
+function openItem(n,v=0){i=n;view=v;root=false;main.classList.add('inside');draw()}
+function goHome(){root=false;main.classList.remove('inside');view=0;draw()}
+function change(n,value){let x=data[n];if(value===x[2])value=null;if((x[3]||null)==value)return;x[4].unshift([x[3]||x[2],x[3]?'Previous wording':'Life default']);x[3]=value}
+function apply(value){undo=structuredClone(data);if(i===4)data.slice(0,3).forEach((_,n)=>change(n,null));else change(i,value);openItem(i===4?0:i)}
+function save(){let t=$('textarea').value.trim();if(t)apply(t);else $('textarea').focus()}
+function draw(){
+let x=data[i],num=data.slice(0,3).filter(a=>a[3]).length,skill=i===3
+L.innerHTML=root?head('Preferences','goHome()')+title('Settings')+'<p>Personalization</p><br>'+wrap(row('face','Preferences','Personality, replies and skills','goHome()')):head('Settings','root=true;draw()')+title('Preferences')+'<p>Tell Life what you prefer, or edit the words it uses here.</p>'
+if(mode()>2){D.innerHTML=head('Preferences','goHome()')+title('Personality');L.innerHTML+=mode()==3?'<div role="status" aria-label="Loading" class="spin"></div>':'<h2>Can’t reach Life</h2><p>Your preferences haven’t changed.</p>'+btn('Try again','resetExample()','wide');D.innerHTML+=mode()==3?'<div class="spin"></div>':'<p>Reconnect to see your current wording.</p>';return}
+if(!root)L.innerHTML+='<h2>How Life responds</h2>'+wrap(data.slice(0,3).map((a,n)=>row(a[1],a[0],a[3]?'Customized':'Life default','openItem('+n+')',i===n)).join(''))+'<h2>Skills</h2>'+(mode()==1?'<p>Skills will appear here as Life learns what works for you.</p>':wrap(row('star',data[3][0],off?'Off':'Learned from your feedback','openItem(3)',skill)))+(num?btn(icon('reset')+' Reset all preferences','openItem(4)','flat muted'):'')
+D.scrollTop=0;D.innerHTML=head('Preferences','goHome()',i<4&&view===0?btn(icon('edit')+' Edit','openItem(i,3)'):'')
+if(i===4){D.innerHTML+=title('Reset preferences?')+'<p>Restore the defaults for '+data.slice(0,3).filter(a=>a[3]).map(a=>a[0]).join(' and ')+'. Your skills, permissions and history stay as they are.</p>'+btn('Reset all preferences','apply(null)','primary')+btn('Cancel','goHome()','wide');return}
+D.innerHTML+=title(x[0])
+let active=x[3]||x[2],base=skill?'Original':'Default'
+if(view===3){D.innerHTML+='<p>These are the exact words Life will use.</p><br><textarea aria-label="Instruction">'+esc(active)+'</textarea>'+btn('Save changes','save()','primary')+btn('Cancel','openItem(i)','wide');return}
+if(view===4){D.innerHTML+='<h2>Restore '+base.toLowerCase()+' wording?</h2>'+copy(x[2])+'<p class="note">Your current wording stays in history.</p>'+btn('Restore '+base.toLowerCase(),'apply(null)','primary')+btn('Cancel','openItem(i)','wide');return}
+D.innerHTML+='<p>'+(skill?(off?'Off':'Used when a meeting moves'):(x[3]?'Customized by you':'Using Life’s default'))+'</p>'
+if(!$('#design').selectedIndex)D.innerHTML+='<div class="tabs">'+['Current',base,'History'].map((t,n)=>btn(t,'openItem(i,'+n+')',view===n?'on':'')).join('')+'</div>'
+else D.innerHTML+='<h2>'+(view===2?'History':'Current')+'</h2>'
+if(view===2){D.innerHTML+=x[4].length?x[4].map(([t,label],n)=>'<section class="history"><p>'+label+'</p>'+esc(t)+btn('Restore','apply(data[i][4]['+n+'][0])','quiet')+'</section>').join(''):'<p>No earlier versions yet.</p>';D.innerHTML+=btn('Back to current','openItem(i)','wide');return}
+if(view===0&&x[3]&&!skill){
+let sentences=active.split(/(?<=[.!?])(?= )/),same=sentences.some(t=>!x[2].includes(t.trim()))&&sentences.some(t=>x[2].includes(t.trim()))
+D.innerHTML+=same?'<div class="copy">'+sentences.map(t=>x[2].includes(t.trim())?esc(t):'<mark>'+esc(t)+'</mark>').join('')+'</div><p class="note blue">Your changes are highlighted.</p>':copy(active)
+}else D.innerHTML+=copy(view===1?x[2]:active)
+if($('#design').selectedIndex&&x[3])D.innerHTML+='<h2>'+base+'</h2>'+copy(x[2])
+if(skill)D.innerHTML+='<h2>Why Life learned this</h2><p>You asked twice to check travel time after a meeting moved.</p>'+btn(off?'Turn on skill':'Turn off skill','off=!off;draw()','wide')
+if(x[3])D.innerHTML+=btn(icon('reset')+' Reset to '+base.toLowerCase(),'openItem(i,4)','wide')
+if($('#design').selectedIndex)D.innerHTML+=btn(icon('time')+' View history','openItem(i,2)','flat')
+if(undo)D.innerHTML+=btn('Undo last change','data=undo;undo=null;draw()','flat blue')
+}
+function resetExample(){$('#state').selectedIndex=0;init()}
+$('#theme').onclick=e=>e.target.textContent=main.classList.toggle('light')?'Dark':'Light'
+$('#state').onchange=init;$('#design').onchange=()=>{view=0;draw()};init()
+</script></html>
