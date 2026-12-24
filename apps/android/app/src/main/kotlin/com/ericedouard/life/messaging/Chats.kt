@@ -19,6 +19,7 @@ import com.ericedouard.life.connector.PICTURES_AT_ONCE
 import com.ericedouard.life.connector.ReadReceipt
 import com.ericedouard.life.connector.ReadTo
 import com.ericedouard.life.connector.ThreadFile
+import com.ericedouard.life.connector.actInChat
 import com.ericedouard.life.connector.changeChatMarks
 import com.ericedouard.life.connector.changePersonNotify
 import com.ericedouard.life.connector.pollChatChanges
@@ -72,11 +73,62 @@ class Chats(
     /** Per-chat composer state kept in memory only, dropped on unpair/pairing change. */
     val composers = ComposerStore<ThreadFile>()
 
+    /** Messages whose unsend returned `unsure`: NEVER offered again as if it failed. */
+    val unsureUnsends = mutableStateMapOf<String, String>()
+
     /** Fire-and-forget typing indicator for a chat; silently dropped if unpaired, typed-code paired, or out of reach. */
     suspend fun setTyping(chat: ChatRef, isTyping: Boolean) {
         val api = api() ?: return
         if (isOutOfReach() || list.newest?.sendsFromHere != true) return
         runCatching { api.sendTyping(chat.description, isTyping) }
+    }
+
+    /** Sends a typed reaction card directly through `Answers` (never queued behind `ChatSends`). */
+    suspend fun react(chat: ChatRef, message: MessageRef, key: String): ChatAnswerEnd {
+        if (!canRunChatAct(list.newest?.sendsFromHere, isOutOfReach())) return ChatAnswerEnd.OutOfReach
+        val card = OwnerComposedMessage.reaction(key, chat, message)
+        return sendDoor.askAndSend(
+            card = card,
+            isReachable = {
+                MessagingReach.canSend(
+                    isLifeOutOfReach = isOutOfReach(),
+                    sendsFromHere = list.newest?.sendsFromHere,
+                    networks = list.newest?.networks.orEmpty(),
+                    source = chat.source,
+                )
+            },
+        )
+    }
+
+    /** Removes the owner's reaction via `act_in_chat`, gated on phone token + reach. */
+    suspend fun unreact(chat: ChatRef, message: MessageRef, key: String): ChatActEnd {
+        val api = api() ?: return ChatActEnd.OutOfReach
+        if (!canRunChatAct(list.newest?.sendsFromHere, isOutOfReach())) return ChatActEnd.OutOfReach
+        val end = api.actInChat(ChatAct.unreact(key, chat, message))
+        if (api()?.pairingId != api.pairingId) return ChatActEnd.OutOfReach
+        return end
+    }
+
+    /** Unsends a message for everyone via `act_in_chat` (`confirmed = true`); `unsure` sticks so it is never re-offered. */
+    suspend fun unsend(chat: ChatRef, message: MessageRef): ChatActEnd {
+        val api = api() ?: return ChatActEnd.OutOfReach
+        if (!canRunChatAct(list.newest?.sendsFromHere, isOutOfReach())) return ChatActEnd.OutOfReach
+        if (message.description in unsureUnsends) {
+            return ChatActEnd.Unsure(unsureUnsends[message.description].orEmpty())
+        }
+        val end = api.actInChat(ChatAct.unsend(chat, message))
+        if (api()?.pairingId != api.pairingId) return ChatActEnd.OutOfReach
+        if (end is ChatActEnd.Unsure) {
+            unsureUnsends[message.description] = end.reason
+        }
+        return end
+    }
+
+    /** Sets the composer reply target for `target` without touching existing draft text. */
+    fun replyTo(target: ChatTarget, message: ChatMessage) {
+        val pageTarget = target.toPageTarget() ?: return
+        val ref = MessageRef.parse(message.id) ?: return
+        composers[pageTarget] = composers[pageTarget].copy(target = ComposerTarget.Reply(ref))
     }
 
     fun page(target: ChatTarget): ChatPageModel {
@@ -351,6 +403,7 @@ class Chats(
         typing.clear()
         refused.clear()
         receiptsGone.clear()
+        unsureUnsends.clear()
         sources = null
         pickedByPerson = null
         cursor = null

@@ -5,6 +5,7 @@ import com.ericedouard.life.answers.AnswerResult
 import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.connector.ChatMessage
 import com.ericedouard.life.connector.ChatRow
+import com.ericedouard.life.connector.ChatTakes
 import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
@@ -35,9 +36,9 @@ class ChatComposerNetworkTest {
         waIncomingAt: Long,
         tgIncomingAt: Long,
         waSignals: Receipts? = Receipts(typing = true),
-        waTakes: Receipts? = Receipts(typing = true),
+        waTakes: ChatTakes? = ChatTakes(typing = true),
         tgSignals: Receipts? = Receipts(typing = false),
-        tgTakes: Receipts? = Receipts(typing = true),
+        tgTakes: ChatTakes? = ChatTakes(typing = true),
     ) = PageChat(
         person = "person:ben",
         name = "Ben",
@@ -148,7 +149,7 @@ class ChatComposerNetworkTest {
         val chat = mergedChat(waIncomingAt = 100, tgIncomingAt = 200)
         assertTrue(isTypingAllowed(chat, wa))
         assertFalse("telegram owner switch is off", isTypingAllowed(chat, tg))
-        assertFalse(isTypingAllowed(mergedChat(100, 200, waSignals = Receipts(typing = true), waTakes = Receipts(typing = false)), wa))
+        assertFalse(isTypingAllowed(mergedChat(100, 200, waSignals = Receipts(typing = true), waTakes = ChatTakes(typing = false)), wa))
         assertFalse(isTypingAllowed(null, wa))
     }
 

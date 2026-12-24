@@ -163,12 +163,12 @@ data class ChatPageDraft(
 @Serializable data class PageChat(
     val ref: String? = null, val person: String? = null, val name: String, val isGroup: Boolean = false, val members: Int = 0,
     val merged: List<Member>? = null, val partyKind: String? = null, val picture: ChatPicture? = null, val marks: ChatRow.Marks = ChatRow.Marks(),
-    val signals: Receipts? = null, val takes: Receipts? = null, val personNotify: PersonNotify? = null, val open: ChatOpen? = null,
+    val signals: Receipts? = null, val takes: ChatTakes? = null, val personNotify: PersonNotify? = null, val open: ChatOpen? = null,
     val sendVia: List<String>? = null, val networkReach: NetworkReach? = null,
 ) {
     @Serializable data class Member(
         val ref: String, val last: ChatRow.Newest, val mine: String? = null, val lastIncoming: ChatRow.Newest? = null,
-        val signals: Receipts? = null, val takes: Receipts? = null, val open: ChatOpen? = null,
+        val signals: Receipts? = null, val takes: ChatTakes? = null, val open: ChatOpen? = null,
     )
 
     /** A 1:1's person, and how drafts for them notify in every chat: his pick. */
@@ -188,8 +188,8 @@ data class ChatPageDraft(
     /** Owner's per-network signal switches (`readReceipts`, `typing`) for `chatRef`. */
     fun signalsFor(chatRef: String): Receipts? = merged?.firstOrNull { it.ref == chatRef }?.signals ?: signals
 
-    /** Whether `chatRef` itself accepts signals (`readReceipts`, `typing`). */
-    fun takesFor(chatRef: String): Receipts? = merged?.firstOrNull { it.ref == chatRef }?.takes ?: takes
+    /** Per-chat capabilities (`file`, `mentions`, `reaction`, `reply`, `typing`, `readReceipts`, `edit`, `unsend`). */
+    fun takesFor(chatRef: String): ChatTakes? = merged?.firstOrNull { it.ref == chatRef }?.takes ?: takes
 }
 
 /** The network a `chat:` ref names. */
@@ -211,7 +211,7 @@ fun sourceOf(chat: String): String = chat.removePrefix("chat:").substringBefore(
     val writer: String get() = if (fromMe) "me" else sender?.ref ?: sender?.name.orEmpty()
 
     @Serializable data class Sender(val ref: String? = null, val name: String, val partyKind: String? = null, val picture: ChatPicture? = null)
-    @Serializable data class Edited(val at: WireInstant)
+    @Serializable data class Edited(val at: WireInstant, val versions: Int = 1, val approximate: Boolean = false)
 
     /** Its sender deleted it for everyone: `text` is what Life kept. */
     @Serializable data class Deleted(val at: WireInstant)
