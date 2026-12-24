@@ -24,10 +24,15 @@ public final class ChatPageStore {
         guard let chat = chat.chatRef else { return false }
         return read.value?.chat.merged?.contains { $0.ref == chat } == true
     }
+    /// The network whose reach the page itself carries: its chat, or its first merged member.
+    public var networkReachSource: String? {
+        read.value?.chat.ref?.source ?? read.value?.chat.merged?.first?.ref.source
+    }
+
     /// The page carries reach for its first member only. A network-only update refreshes the list.
     public var networkReach: NetworkReach? {
         guard let chat = read.value?.chat else { return nil }
-        if let source = chat.ref?.source ?? chat.merged?.first?.ref.source, let listedAt = list.read.loadedAt,
+        if let source = networkReachSource, let listedAt = list.read.loadedAt,
             listedAt >= (read.loadedAt ?? .distantPast), let listed = listedReach(source)
         {
             return listed

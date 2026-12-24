@@ -427,3 +427,108 @@ extension Array {
     await store.list.refresh(isWhole: true)
     #expect(page.networkNotices.isEmpty)
 }
+
+/// R1: a person chat whose first/only member is WhatsApp carries that network's reach on the page itself, so a typed
+/// reply stays sendable with or without a prior draft (and through draft discard + refresh) even before the chat list
+/// loads or over a stale cached list; blocked cases still send nothing.
+@Test @MainActor func personWhatsAppReplyStaysSendableBeforeListAndAfterDraftDiscard() async throws {
+    func object(_ fixture: String) throws -> [String: Any] {
+        try #require(try JSONSerialization.jsonObject(with: Data(wireText(fixture).utf8)) as? [String: Any])
+    }
+    func text(_ object: [String: Any]) throws -> String {
+        try #require(String(data: try JSONSerialization.data(withJSONObject: object), encoding: .utf8))
+    }
+    func personWhatsAppPage(withDraft: Bool, reachState: String = "ready") throws -> String {
+        var page = try object("life/read_messaging_chat_page_person.json")
+        var chat = try #require(page["chat"] as? [String: Any])
+        let merged = try #require(chat["merged"] as? [[String: Any]])
+        let whatsapp = try #require(merged.first { ($0["ref"] as? String)?.hasPrefix("chat:whatsapp|") == true })
+        chat["merged"] = [whatsapp]
+        chat["sendVia"] = [ben.description]
+        chat["networkReach"] = ["state": reachState]
+        page["chat"] = chat
+        page["drafts"] = withDraft ? try object("life/read_messaging_chat_page_draft.json")["drafts"] : []
+        return try text(page)
+    }
+
+    let withDraftPage = try personWhatsAppPage(withDraft: true)
+    let cleanPage = try personWhatsAppPage(withDraft: false)
+    let downPage = try personWhatsAppPage(withDraft: false, reachState: "down")
+
+    let clock = Box(Date(timeIntervalSince1970: 100))
+    let outOfReach = Box(false)
+    let life = FakeLife()
+    life.paged = { _ in withDraftPage }
+    let store = MessagingStore(api: life, generation: PairingGeneration(), now: { clock.value })
+    store.pairedLife = { PairedLife(origin: lifeA, generation: 0) }
+    store.isOutOfReach = { outOfReach.value }
+    let sentProof = try JSONDecoder.wire.decode(
+        AnswerResult.self, from: Data(wireText("life/answer_request_for_owner_sent.json").utf8))
+    store.answer = { _, _ in .succeeded(.answered(sentProof), steps: []) }
+
+    let person = ChatPageTarget.person("person:ben")
+    let page = store.page(person)
+    await page.open()
+    #expect(page.read.value?.chat.ref == nil)
+    #expect(page.drafts.count == 1)
+
+    // Before chat list loads: both draft Send and typed reply Send must be enabled from the page's own reach.
+    let into = try #require(page.read.value?.chat.sendsThrough(begun: nil))
+    #expect(into == ben)
+    #expect(store.canSendDraft(through: "whatsapp", in: person))
+    #expect(store.canSend(in: person, through: into.source))
+
+    // Discard the draft and refresh the page; a new typed reply must remain sendable with seenUpTo.
+    let draft = try #require(page.drafts.first)
+    let taps = DraftTaps()
+    await taps.discard(draft.requestForOwner, cardVersion: draft.cardVersion, undoTime: {}, commit: { nil })
+    #expect(taps.isDiscarded(draft.requestForOwner, cardVersion: draft.cardVersion))
+    life.paged = { _ in cleanPage }
+    await page.refreshDraftState()
+    #expect(page.drafts.isEmpty)
+
+    var slot = ComposerStore<String>.Slot()
+    slot.seenUpTo = page.newest(in: into)
+    slot.text = "On my way"
+    let card = try #require(
+        slot.ownerComposedMessage(into: into, isTranslated: false, files: [], newest: page.newest(in: into)))
+    #expect(card.seenUpTo != nil)
+    #expect(store.canSend(in: person, through: into.source))
+
+    // Explicit valid send submits exactly one typed card.
+    await store.sends(person).send(card)
+    #expect(life.typedAsks.withLock { $0.count } == 1)
+
+    // Stale list loaded earlier than the page must not disable Send when the page's own reach is ready.
+    clock.value = Date(timeIntervalSince1970: 150)
+    life.listed = { _ in
+        try wireText("life/read_chat_list.json")
+            .replacingOccurrences(of: #""sendsFromHere": false"#, with: #""sendsFromHere": true"#)
+    }
+    await store.list.refresh(isWhole: true)
+    clock.value = Date(timeIntervalSince1970: 160)
+    await page.refreshDraftState()
+    #expect(store.canSend(in: person, through: into.source))
+
+    // Blocked cases: offline, down network, and unpaired phone stay blocked and send nothing.
+    outOfReach.value = true
+    #expect(store.canSend(in: person, through: into.source) == false)
+    outOfReach.value = false
+
+    clock.value = Date(timeIntervalSince1970: 200)
+    life.paged = { _ in downPage }
+    await page.refreshDraftState()
+    #expect(store.canSend(in: person, through: into.source) == false)
+    #expect(store.canSendDraft(through: "whatsapp", in: person) == false)
+    #expect(await store.answerSend(.typed(card), in: person) == .outOfReach)
+    #expect(life.typedAsks.withLock { $0.count } == 1)
+
+    life.paged = { _ in cleanPage }
+    await page.refreshDraftState()
+    life.listed = { _ in try wireText("life/read_chat_list.json") }  // sendsFromHere: false
+    await store.list.refresh(isWhole: true)
+    #expect(store.isUnpairedToSend)
+    #expect(store.canSend(in: person, through: into.source) == false)
+    #expect(await store.answerSend(.typed(card), in: person) == .outOfReach)
+    #expect(life.typedAsks.withLock { $0.count } == 1)
+}

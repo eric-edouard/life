@@ -188,7 +188,7 @@ public final class MessagingStore {
     public func canSendDraft(through channel: String?, in target: ChatPageTarget? = nil) -> Bool {
         guard !isOutOfReach() else { return false }
         guard let channel else { return true }
-        if let target, pages[target]?.read.value?.chat.ref?.source == channel {
+        if let target, pages[target]?.networkReachSource == channel {
             return canSend(in: target, through: channel)
         }
         guard let reach = list.read.value?.networkReach else { return true }
@@ -208,7 +208,7 @@ public final class MessagingStore {
 
     private func reach(through source: String?, in target: ChatPageTarget?) -> NetworkReach? {
         guard let source else { return nil }
-        if let target, let page = pages[target], page.read.value?.chat.ref?.source == source {
+        if let target, let page = pages[target], page.networkReachSource == source {
             return page.networkReach
         }
         return list.read.value?.networkReach.first { $0.source == source }?.reach
