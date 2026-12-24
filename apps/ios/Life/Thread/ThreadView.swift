@@ -152,10 +152,10 @@ struct ThreadView: View {
                 .environment(\.draftDestinations, turn.draftDestinations)
             }
             .padding(.top, max(0, topGap - catalog.number("thread.itemGap")))
-        case .request(let ask, let day, let isDayApart):
+        case .request(let ask, let day, let isDayApart, let isIndependent):
             VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
                 if let day { mark(day).padding(.top, isDayApart ? Metrics.Spacing.s : Metrics.Spacing.zero) }
-                ItemRow(ask: ask)
+                ThreadRequestView(ask: ask, isIndependent: isIndependent)
             }
             .padding(.top, max(0, catalog.number("thread.turnGap") - catalog.number("thread.itemGap")))
         case .spokenWake:
@@ -434,7 +434,10 @@ struct ThreadView: View {
 
     var body: some View {
         let hiddenIDs = hiddenUnverifiedRefusalIDs
-        let timeline = thread.timeline(calendar: calendar, hiding: hiddenIDs, requests: threadRows)
+        let rows = threadRows
+        let dismissedIndependent = cards.dismissedIndependentRefs(among: rows)
+        let timeline = thread.timeline(
+            calendar: calendar, hiding: hiddenIDs, requests: rows, dismissedIndependent: dismissedIndependent)
         let latestVisibleEntryID = thread.entries.last { !hiddenIDs.contains($0.id) }?.id
         let lines = timeline.lines
         // Answers to the questions above keep their turn where he reads it: they share its pinned room.

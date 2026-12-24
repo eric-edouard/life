@@ -22,7 +22,7 @@ public struct PlaceBlock<Opens: View>: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                     Text(name).font(.rowTitle)
-                    Text(address).font(.line).foregroundStyle(Palette.muted)
+                    if !address.isEmpty { Text(address).font(.line).foregroundStyle(Palette.muted) }
                 }
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)

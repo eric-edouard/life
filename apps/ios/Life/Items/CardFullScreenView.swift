@@ -91,6 +91,8 @@ struct CardFullScreenView: View {
     /// cleared wire handoff is never resurrected by a stale local answer result.
     @State private var handoffTapConfirmedAt: Date?
     @State private var mediaZoomScope = UUID()
+    @State private var failedReviewFileIDs: Set<String> = []
+    @State private var reviewReloadAttempt = 0
 
     private var isEditingThisDraft: Bool {
         guard let ref = ask?.ref ?? activeRef else { return false }
@@ -189,7 +191,14 @@ struct CardFullScreenView: View {
                     tapped = nil
                     handoffTapConfirmedAt = nil
                     inProgress = AskInProgressState()
+                    failedReviewFileIDs.removeAll()
                     open(latest)
+                }
+                .onChange(of: ask?.requestForOwner?.cardVersion) { old, new in
+                    guard old != nil, old != new else { return }
+                    tapped = nil
+                    inProgress = AskInProgressState()
+                    failedReviewFileIDs.removeAll()
                 }
                 .onChange(of: cards.readConfirmedAt) { _, confirmedAt in
                     if let tapAt = handoffTapConfirmedAt, tapAt != (confirmedAt ?? .distantPast) {
@@ -306,12 +315,13 @@ struct CardFullScreenView: View {
         let isAnswered = tapped != nil && tapped != AnswerPills.later && !ask.isAnswerable
         return look.overflowAnswers.map { option in
             let isOutwardBlocked = life.isOutOfReach && SendTap.isOutwardAction(option, on: card)
+            let proofWhy = card.unavailableProofReason(forOption: option.id, failedFileIDs: failedReviewFileIDs)
             return CardMoreMenu.Item(
                 id: option.id,
                 label: look.label(option),
-                effect: card.effect(for: option, now: life.now()),
+                effect: proofWhy ?? card.effect(for: option, now: life.now()),
                 role: card.isDrop(option) ? .destructive : nil,
-                isDisabled: action.isRunning || isAnswered || isOutwardBlocked,
+                isDisabled: action.isRunning || isAnswered || isOutwardBlocked || proofWhy != nil,
                 accessibilityID: AID.askAnswer(ask.ref, option.id)
             ) {
                 answer(option.id, ask: ask)
@@ -567,7 +577,8 @@ struct CardFullScreenView: View {
                 DraftCard(
                     requestForOwner: card, context: .card,
                     isAnswerable: (ask.isAnswerable || isAnswered) && !isQueued,
-                    isSent: ask.closed?.sent != nil
+                    isSent: ask.closed?.sent != nil,
+                    failedReviewFileIDs: failedReviewFileIDs
                 ) { picked in
                     // Discarded, nothing is left here: on he goes, its Undo in the toast.
                     let isDiscard: Bool = card.options.first { $0.id == picked }?.isDiscard == true
@@ -593,6 +604,7 @@ struct CardFullScreenView: View {
                     ask: ask, requestForOwner: card, action: action, tapped: tapped, words: words,
                     isRedoing: card?.change(sent: cards.sentChange(ask.ref))?.state == .redoing,
                     isEditingThisDraft: isEditingThisDraft, drawsAnswers: card?.draft == nil,
+                    failedReviewFileIDs: failedReviewFileIDs,
                     activeHandoff: activeHandoff(for: ask, card: card),
                     isRequestingHandoff: isRequestingHandoff(for: ask, card: card),
                     handoffDetailLine: handoffDetailLine(for: ask, card: card),
@@ -636,32 +648,43 @@ struct CardFullScreenView: View {
         .motion(Motion.standard, value: action.isRunning)
     }
 
-    /// Context-linked kept pictures (`life:file:file_<64 hex>`) on a request: cover for 1, 3-column gallery for 2+.
+    /// Bound review files (images and PDFs, leading with changed items) when attached, else legacy context pictures.
     @ViewBuilder private func requestContextGallery(for card: RequestForOwner) -> some View {
-        let gallery = RequestMediaGallery.contextPictures(card: card.ref, lifeLinks: card.lifeLinks)
-        if !gallery.isEmpty {
-            RequestMediaGalleryView(
-                gallery: gallery,
-                thumbnails: life.draftThumbnails,
-                reloadToken: life.isOutOfReach ? "offline" : "online",
-                namespace: draftFileOpening?.namespace,
-                zoomPrefix: "\(mediaZoomScope)/\(card.ref)",
-                onOpen: { items, initialIndex, zoomID in
-                    let fileItems = items.compactMap { item -> FileItem? in
-                        guard case .requestFile(let requestCard, let id) = item.source else { return nil }
-                        let file = ThreadFile(id: id, name: item.name, type: "image/*")
-                        return FileItem(
-                            name: item.name,
-                            source: .requestFile(card: requestCard, file: file),
-                            preview: nil
-                        )
-                    }
-                    guard !fileItems.isEmpty else { return }
-                    door?.open(
-                        .file(FilePresentation(items: fileItems, initialIndex: initialIndex)),
-                        zoom: .from(zoomID))
-                }
+        let allReview = RequestMediaGallery.reviewFiles(card: card.ref, files: card.reviewFiles)
+        if !allReview.isEmpty {
+            RequestReviewFilesView(
+                card: card,
+                allReview: allReview,
+                mediaZoomScope: mediaZoomScope,
+                failedReviewFileIDs: $failedReviewFileIDs,
+                reviewReloadAttempt: $reviewReloadAttempt
             )
+        } else {
+            let gallery = RequestMediaGallery.contextPictures(card: card.ref, lifeLinks: card.lifeLinks)
+            if !gallery.isEmpty {
+                RequestMediaGalleryView(
+                    gallery: gallery,
+                    thumbnails: life.draftThumbnails,
+                    reloadToken: life.isOutOfReach ? "offline" : "online",
+                    namespace: draftFileOpening?.namespace,
+                    zoomPrefix: "\(mediaZoomScope)/\(card.ref)",
+                    onOpen: { items, initialIndex, zoomID in
+                        let fileItems = items.compactMap { item -> FileItem? in
+                            guard case .requestFile(let requestCard, let id) = item.source else { return nil }
+                            let file = ThreadFile(id: id, name: item.name, type: "image/*")
+                            return FileItem(
+                                name: item.name,
+                                source: .requestFile(card: requestCard, file: file),
+                                preview: nil
+                            )
+                        }
+                        guard !fileItems.isEmpty else { return }
+                        door?.open(
+                            .file(FilePresentation(items: fileItems, initialIndex: initialIndex)),
+                            zoom: .from(zoomID))
+                    }
+                )
+            }
         }
     }
 
@@ -694,6 +717,10 @@ struct CardFullScreenView: View {
             Field(
                 prompt: GlanceCopy.yourWords, text: $words
             ) { if !words.trimmingCharacters(in: .whitespaces).isEmpty { answer(wordsOption.id, ask: ask) } }
+            .disabled(
+                requestForOwner.unavailableProofReason(forOption: wordsOption.id, failedFileIDs: failedReviewFileIDs)
+                    != nil
+            )
             .appears(Motion.fade)
         }
     }
@@ -740,6 +767,9 @@ struct CardFullScreenView: View {
                 let request = ownerRequest.answer(naming: .person(guess.ref))
             else { return }
             tap(request, on: ownerRequest)
+            return
+        }
+        guard ownerRequest.unavailableProofReason(forOption: id, failedFileIDs: failedReviewFileIDs) == nil else {
             return
         }
         guard let option = ownerRequest.options.first(where: { $0.id == id }) else { return }

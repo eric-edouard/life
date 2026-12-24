@@ -1,3 +1,4 @@
+import { isReviewFileReadableFast } from "../asks/review-files";
 import { matterBookStampOf } from "../matters/matters";
 import type { Fix } from "../owner-requests/fix-owner-requests";
 import { draftVersionOf } from "../owner-requests/owner-request-version";
@@ -113,6 +114,11 @@ export const ownerRequestsKeyOf = (
       d.draft ? draftVersionOf(d.draft) : "",
       d.handEditedAt ?? "",
       d.askAgainAt ?? "",
+      d.reviewFiles?.map((f) => [
+        f.id,
+        f.sha256,
+        isReviewFileReadableFast(f),
+      ]) ?? null,
     ]),
     held && [held.stamp, holders],
   ]);

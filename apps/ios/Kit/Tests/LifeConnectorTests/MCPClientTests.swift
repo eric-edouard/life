@@ -289,6 +289,9 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
         seen.withLock { $0.append(request) }
         if header(request, "authorization") == "Bearer access-1" { return Reply(status: 401) }
         if request.method == "POST" { return .json(#"{"id":"file_a","size":3}"#) }
+        if request.url.path.hasSuffix("/files/dec_000000000001/review/0") {
+            return Reply(chunks: [Data("review-pdf".utf8)])
+        }
         if request.url.path.hasSuffix("/files/dec_000000000001/1") { return Reply(chunks: [Data("pdf".utf8)]) }
         return request.url.path.hasSuffix("/files/file_a")
             ? Reply(chunks: [Data("abc".utf8)]) : Reply(status: 404)
@@ -321,6 +324,15 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
     // A tile's picture of it: a video's poster frame.
     #expect(
         try read(await mcp.readCardFile("dec_000000000001", index: 1, thumb: true, for: target)) == Data("pdf".utf8))
+    #expect(try #require(seen.withLock { $0.last }).url.query == "form=thumb")
+    // A card's bound review file, full bytes and thumbnail form.
+    #expect(
+        try read(await mcp.readReviewFile("dec_000000000001", index: 0, thumb: false, for: target))
+            == Data("review-pdf".utf8))
+    #expect(try #require(seen.withLock { $0.last }).url.query == nil)
+    #expect(
+        try read(await mcp.readReviewFile("dec_000000000001", index: 0, thumb: true, for: target))
+            == Data("review-pdf".utf8))
     #expect(try #require(seen.withLock { $0.last }).url.query == "form=thumb")
     // Life's own words when the Mac's disk is full or his chat can't take it; nothing for a minute reads as a dropped
     // connection.

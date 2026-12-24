@@ -85,13 +85,24 @@ struct AskLook {
     var guess: Party? { requestForOwner.group == .contactsCard ? requestForOwner.likelyPeople.first : nil }
 
     /// The body between the title and the answers: the card's own (`RequestCard`), with the app's people, its links as
-    /// cards and its bank app.
+    /// cards, its places as the shared `PlaceAnswer`, and its bank app.
     func body(pick: @escaping (Party) -> Void) -> some View {
         RequestCard(requestForOwner: requestForOwner) {
             people(pick: pick)
         } link: { need in
             if case .open(let url, _)? = need.rows.first?.action {
                 LinkCard(url: url, line: need.rows.first?.text)
+            } else {
+                NeedRows(rows: need.rows)
+            }
+        } place: { need in
+            if let place = need.placeBlock {
+                PlaceAnswer(
+                    place: place,
+                    googleMapsURL: need.httpsGoogleMapsURL,
+                    appleMapsURL: need.httpsAppleMapsURL,
+                    boltURL: need.httpsBoltURL
+                )
             } else {
                 NeedRows(rows: need.rows)
             }

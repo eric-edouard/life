@@ -471,7 +471,8 @@ public enum MapsApp: CaseIterable, Sendable {
     /// The place searched by its name and address in this app.
     public func url(for place: LifeBlock.Place) -> URL? {
         var parts = URLComponents(string: self == .apple ? "https://maps.apple.com/" : "comgooglemaps://")
-        parts?.queryItems = [URLQueryItem(name: "q", value: "\(place.name), \(place.address)")]
+        let query = place.address.isEmpty ? place.name : "\(place.name), \(place.address)"
+        parts?.queryItems = [URLQueryItem(name: "q", value: query)]
         return parts?.url
     }
 

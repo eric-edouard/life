@@ -37,6 +37,8 @@ struct AskActionsSection: View {
     let isEditingThisDraft: Bool
     /// A draft's answers are its `DraftAnswerBar`'s: here only Undo.
     var drawsAnswers = true
+    /// Review file ids whose proof preview failed to load on this screen: disables affected approvals until retried or revised.
+    var failedReviewFileIDs: Set<String> = []
     /// Active desktop handoff for a `show-on-computer` card (wire `computerHandoff` or live answer result).
     var activeHandoff: RequestForOwner.ComputerHandoff? = nil
     /// True while a `show-on-computer` tap is in flight waiting for the computer to acknowledge.
@@ -194,8 +196,20 @@ struct AskActionsSection: View {
             .filter { !(inProgress.isSigningIn && ask.isAnswerable && $0.signsIn == true) }
             // The admin form's own Run once stands in for the card's.
             .filter { !(inProgress.isApprovingRun && ask.isAnswerable && $0.runsAdmin == true) }
+        let tickedIDs = ticked(requestForOwner)
+        let tickedInOrder = requestForOwner.options.map(\.id).filter(tickedIDs.contains)
+        let donePicksProofReason =
+            requestForOwner.isMultiSelect
+            ? requestForOwner.unavailableProofReason(
+                forOptions: tickedInOrder, failedFileIDs: failedReviewFileIDs)
+            : nil
         let multi =
-            requestForOwner.isMultiSelect ? [AnswerPills.Answer(id: AppPillID.donePicks, label: GlanceCopy.done)] : []
+            requestForOwner.isMultiSelect
+            ? [
+                AnswerPills.Answer(
+                    id: AppPillID.donePicks, label: GlanceCopy.done,
+                    accessibilityDisabledReason: donePicksProofReason)
+            ] : []
         let signInNetwork = ask.isAnswerable && door != nil ? requestForOwner.phoneSignInNetwork : nil
         let signInHere: [AnswerPills.Answer] =
             signInNetwork == nil ? [] : [.init(id: AppPillID.signInHere, label: PhoneCopy.signInHere)]
@@ -263,8 +277,11 @@ struct AskActionsSection: View {
                     || option.id == blocked
                     || (isRedoing && option.outgoing == true)
                     || (isOutOfReach && SendTap.isOutwardAction(option, on: requestForOwner))
+                    || requestForOwner.unavailableProofReason(
+                        forOption: option.id, failedFileIDs: failedReviewFileIDs) != nil
             }.map(\.id)
-                + (requestForOwner.isMultiSelect && ticked(requestForOwner).isEmpty ? [AppPillID.donePicks] : []))
+                + (requestForOwner.isMultiSelect && (tickedIDs.isEmpty || donePicksProofReason != nil)
+                    ? [AppPillID.donePicks] : []))
 
         // His tap's pill, when it is one of these (a person picked on the card has none).
         let tappedPill = tapped.flatMap { id in
@@ -286,12 +303,15 @@ struct AskActionsSection: View {
                 + options.map { option in
                     let outOfReachWhy =
                         isOutOfReach ? SendTap.outOfReachReason(for: option, on: requestForOwner) : nil
+                    let proofWhy = requestForOwner.unavailableProofReason(
+                        forOption: option.id, failedFileIDs: failedReviewFileIDs)
                     return AnswerPills.Answer(
                         id: option.id,
                         label: label(option, look: look),
                         icon: option.role == .showOnComputer || option.showsComputer == true ? .computer : nil,
                         effect: requestForOwner.effect(for: option, now: now),
-                        disabledReason: outOfReachWhy
+                        disabledReason: proofWhy == nil ? outOfReachWhy : nil,
+                        accessibilityDisabledReason: proofWhy
                     )
                 }
                 + (requestForOwner.isAboutWho && !hasSkipOption ? [.init(id: AppPillID.skip, label: UICopy.skip)] : []),
@@ -331,8 +351,8 @@ struct AskActionsSection: View {
                     return
                 }
                 if id == AppPillID.donePicks {
-                    let all = ticked(requestForOwner)
-                    return answerPicks(requestForOwner.options.map(\.id).filter(all.contains))
+                    guard donePicksProofReason == nil else { return }
+                    return answerPicks(tickedInOrder)
                 }
                 // See my computer opens its screen and answers nothing: the card is still here when he is back.
                 if requestForOwner.options.contains(where: { $0.id == id && $0.showsComputer == true }) {

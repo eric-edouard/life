@@ -10,8 +10,9 @@ import { isOnlyWhatHeAsks } from "../../core/settings";
 import { readAdminUses } from "../asks/admin-command";
 import type { AdminUse } from "../asks/admin-command";
 import type { Cursor, StoredDraft } from "../asks/draft";
-import { isNewMessageDraft } from "../asks/draft";
+import { isNewMessageDraft, latestCursorOf } from "../asks/draft";
 import { adminNeedOf, signInNeedOf } from "../asks/needs";
+import type { ReviewFileInput, StoredReviewFile } from "../asks/review-files";
 import {
   BLANK_CONTEXT,
   readRequestRefsProblem,
@@ -31,6 +32,7 @@ import {
   hisOpenCardsOf,
   isSameAsker,
   isSameChat,
+  isSameDraftTarget,
   mergeWithdrawalsOf,
   revisionDeliveryOf,
   waitingOnOf,
@@ -51,6 +53,7 @@ import {
   requestSubmissionProblemsOf,
   timeAndQuestionProblemsOf,
 } from "../owner-requests/owner-request-problems";
+import { sinceOf } from "../owner-requests/owner-request-send";
 import { draftVersionOf } from "../owner-requests/owner-request-version";
 import { inOwnerRequestsTurn } from "../owner-requests/owner-requests-lock";
 import {
@@ -198,6 +201,8 @@ export function submitOwnerRequest(
   readChat = resolveDraft,
   held?: Partial<Held>
 ): Promise<{
+  /** Review/proof files bound to this request revision when `reviewFiles` was supplied. */
+  attachedFiles?: (StoredReviewFile & { index: number })[];
   id: string;
   shown?: string;
   /** The main session's other cards still open in that chat. */
@@ -237,6 +242,10 @@ interface Held {
    */
   mainSession: { cards: Map<string, string> };
   prefer?: string;
+  /** Resolves and authorizes `ask.reviewFiles` into stamped private `StoredReviewFile` entries (never trusted raw). */
+  resolveReviewFiles?: (
+    files: readonly ReviewFileInput[]
+  ) => Promise<StoredReviewFile[]>;
   /** The cards as its asker first read them, before any await (`cardsSeenNow`): a card it withdraws or replaces that changed since is refused in its write's turn. Taken at the submit's start when not given. */
   seen: CardsSeen;
   /** His typed card's `seenUpTo` (`Cursor`), its chat's newest message his phone showed: a new message needs it. */
@@ -452,6 +461,7 @@ async function submitRequestForOwner(
     faceIdHeldUntil,
     mainSession,
     prefer,
+    resolveReviewFiles,
     seen = cardsSeenNow(),
     seenUpTo,
     silent,
@@ -470,10 +480,22 @@ async function submitRequestForOwner(
       "`answersAsk` is for an agent's card on work he handed it; leave it out."
     );
   }
+  let reviewFiles: StoredReviewFile[] | undefined;
+  const requestedReviewFiles = ask.reviewFiles;
+  if (requestedReviewFiles !== undefined && requestedReviewFiles.length > 0) {
+    if (resolveReviewFiles === undefined) {
+      throw notDone(
+        "attaching `reviewFiles` requires an authorized full-power turn on this computer; a pasted file hash or arbitrary path grants no access."
+      );
+    }
+    reviewFiles = await resolveReviewFiles(requestedReviewFiles);
+  }
   // A step no open matter holds would never be listed: refused, so no question goes unseen. A matter's own id rides on
   // its newest step: a step outlives a re-group, a matter id doesn't.
   const reads = readsOnce();
-  const contextProblem = await readRequestRefsProblem(ask, reads, { typed });
+  const contextProblem = await readRequestRefsProblem(ask, reads, {
+    typed,
+  });
   if (contextProblem !== undefined) {
     throw notDone(`${contextProblem}.`);
   }
@@ -542,7 +564,9 @@ async function submitRequestForOwner(
   const needs = await withAdminUses(ask.needs);
   const { instructions = [], sourceVersions } = await checkAgent(draft);
   warnIfRecentOwnerMail(asker, ask, now, typed, acknowledgeRecentMail);
-  const shown = { shown: requestShownOf(ask, draft) };
+  const shown = {
+    shown: requestShownOf(ask, draft, undefined, reviewFiles),
+  };
   const isAgentsUnderOnlyAsked = assignment !== undefined && isOnlyWhatHeAsks();
   // No gate reads Life's own card or a paired agent's (its Face ID check aside: its caller waits for it): nothing here
   // shows he asked for it, so only his `interrupt` lets it push.
@@ -560,7 +584,7 @@ async function submitRequestForOwner(
       "quiet"
     ) !== true;
   const id = newId("dec");
-  const { draft: _asked, ...given } = ask; // Stored as Life resolved it.
+  const { draft: _asked, reviewFiles: _reviewInput, ...given } = ask; // Stored as Life resolved it.
   // The contest, the claim and the write in one turn across processes, the cards read again in it: a card it
   // withdraws, merges or replaces that changed since the first read (his edit, his answer, a send) refuses it, and
   // the agent reads again. The agent service's own writes (`claim`) run inside this turn, never the other way.
@@ -586,6 +610,13 @@ async function submitRequestForOwner(
       : undefined;
     const { at, claims, contests, merged, replacing, revised } =
       hisAsk ?? askContestOf(ask, asker, draft, typed, now, cardsNow);
+    const effectiveSince =
+      !hisAsk && revised && isSameDraftTarget(revised, { draft })
+        ? latestCursorOf([
+            sinceOf(revised),
+            ...(since && ask.changed?.includes("message") ? [since] : []),
+          ])
+        : since;
     refuseChangedSince(seen, [
       ...(hisAsk?.others ?? []),
       ...(merged ? [merged.held.id] : []),
@@ -604,10 +635,13 @@ async function submitRequestForOwner(
           ...(instructions.length > 0 ? { instructions } : {}),
           ...(contests ? { contests } : {}),
           ...(draft ? { draft } : {}),
+          ...(reviewFiles !== undefined && reviewFiles.length > 0
+            ? { reviewFiles }
+            : {}),
           ...(subject ? { subject } : {}),
           ...(typed ? { origin: "typed" as const } : {}),
           ...(seenUpTo ? { seenUpTo } : {}),
-          ...(since ? { since } : {}),
+          ...(effectiveSince ? { since: effectiveSince } : {}),
           asker,
           at,
           // In UTC, so deadlines sort as strings (`requestsForOwnerOf`).
@@ -636,6 +670,11 @@ async function submitRequestForOwner(
       ...(hisAsk?.yielding ?? []),
     ]);
     return {
+      ...(reviewFiles !== undefined && reviewFiles.length > 0
+        ? {
+            attachedFiles: reviewFiles.map((f, index) => ({ ...f, index })),
+          }
+        : {}),
       id,
       ...shown,
       ...(hisAsk && hisAsk.alsoOpen.length > 0

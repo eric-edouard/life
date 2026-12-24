@@ -7,6 +7,7 @@ import {
 } from "../../wire/answer-icon";
 import type { AccessStatuses } from "../asks/access";
 import { needsShownOf } from "../asks/needs";
+import { shownReviewFilesOf } from "../asks/review-files";
 import { readCachedAskVisual } from "../owner-requests/ask-visual-cache";
 import { effectiveAskAgainAtOf } from "../owner-requests/later-time";
 import { notSentOf } from "../owner-requests/owner-request-after-answer";
@@ -79,6 +80,9 @@ export const submittedRequestOf = (
   plan: d.plan ?? null,
   recommended: d.recommended ?? null,
   replaces: d.replaces ?? null,
+  ...(d.reviewFiles !== undefined && d.reviewFiles.length > 0
+    ? { reviewFiles: shownReviewFilesOf(d.reviewFiles) }
+    : {}),
   revised: revisedWordsOf(d),
   revision: revisionShownOf(d),
   visual: d.visual ?? readCachedAskVisual(d),
@@ -159,6 +163,9 @@ export const agentQuestionVersionOf = (
         ? {}
         : { closures: effectiveClosures }),
       ...(doneSeen ? { doneSeen } : {}),
+      ...(d.reviewFiles !== undefined && d.reviewFiles.length > 0
+        ? { reviewFiles: d.reviewFiles }
+        : {}),
     }
   );
 };

@@ -61,6 +61,7 @@ import com.ericedouard.life.answers.laterEffect
 import com.ericedouard.life.answers.line
 import com.ericedouard.life.answers.needsFoot
 import com.ericedouard.life.answers.ownWordsTitle
+import com.ericedouard.life.answers.requiresProofReview
 import com.ericedouard.life.answers.takesOwnWords
 import com.ericedouard.life.answers.whyNotSend
 import com.ericedouard.life.blocks.LifeBlock
@@ -189,6 +190,8 @@ fun RequestCard(
         val overflow = buttons.overflow
         if (card.options.any { it.outgoing } && !card.canSend(DRAWN_DRAFT_FIELDS)) {
             card.whyNotSend(DRAWN_DRAFT_FIELDS)?.let { Line(CardLine(it)) }
+        } else if (card.reviewFiles.isNotEmpty() && card.options.any { card.requiresProofReview(it) }) {
+            Line(CardLine("Review attached files on your iPhone or Mac"))
         } else if (!card.multiSelect && card.options.size > oneTap.size + if (signIn == null) 0 else 1) {
             Line(CardLine("More answers on your iPhone or Mac"))
         }

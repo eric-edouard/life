@@ -98,6 +98,19 @@ extension LifeStore {
                         }
                         return downloaded
                     })
+            case .reviewFile(let card, let index, let sha256):
+                guard let life = pairedLife else { return nil }
+                return try await PageTempFiles.shared.file(
+                    "review:\(card)/\(index)/\(sha256)", named: item.name, page: pageID,
+                    download: {
+                        let downloaded = try await api.readReviewFile(
+                            card, index: index, thumb: false, for: life.target)
+                        guard life.generation == parties.generation.current else {
+                            Self.removeTempFile(downloaded)
+                            throw CancellationError()
+                        }
+                        return downloaded
+                    })
             case .chat(let token):
                 let generation = parties.generation.current
                 return try await PageTempFiles.shared.file(token, named: item.name, page: pageID) {
@@ -129,7 +142,12 @@ extension LifeStore {
                     return await ImageDecoding.image(at: file, maxPixels: 512)
                 case .requestFile(let id):
                     let file = try await api.readFile(id, for: life.target)
-                    defer { try? FileManager.default.removeItem(at: file) }
+                    defer { Self.removeTempFile(file) }
+                    guard life.generation == parties.generation.current else { return nil }
+                    return await ImageDecoding.image(at: file, maxPixels: 512)
+                case .reviewFile(let card, let index, _):
+                    let file = try await api.readReviewFile(card, index: index, thumb: true, for: life.target)
+                    defer { Self.removeTempFile(file) }
                     guard life.generation == parties.generation.current else { return nil }
                     return await ImageDecoding.image(at: file, maxPixels: 512)
                 }
