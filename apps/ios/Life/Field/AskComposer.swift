@@ -70,9 +70,7 @@ struct AskComposer<Plus: View>: View {
     }
 
     /// The placeholder's ink: darker in light, where the bars' clear glass lets text behind it show through.
-    private var promptOpacity: Double {
-        colorScheme == .light ? Metrics.Opacity.promptLight : Metrics.Opacity.pending
-    }
+    private var promptOpacity: Double { colorScheme.composerPromptOpacity }
     /// His focus as the composer shows it: set in one animation on the keyboard's curve, so the glass, the words, the +
     /// and the thread's inset all reshape together, never the inner row alone inside a box that jumped.
     @State private var isFocusShown = false

@@ -85,9 +85,11 @@ enum AID {
     static let instructionsHistory = "settings.instructions.history"
     static let instructionsAdd = "settings.instructions.add"
 
-    // Unlock on the computer's page, and its sheet's one button
+    // Unlock on the computer's page, and its sheet's controls
     static let unlockNow = "host.unlock.now"
     static let unlockDone = "host.unlock.done"
+    static let unlockPassword = "host.unlock.password"
+    static let unlockSave = "host.unlock.save"
     /// "Finish at your computer"'s one button: open the window there (again), or Done.
     static let finishAct = "host.finish.act"
 

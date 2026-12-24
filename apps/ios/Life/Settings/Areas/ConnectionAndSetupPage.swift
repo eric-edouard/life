@@ -51,9 +51,11 @@ private struct ConnectionAndSetupTiles: View {
                 title: "Computer setup", words: setup.summary, isFlagged: setup.hasStopped,
                 act: { door.openSettings(.computerSetup) }
             ) { ComputerPlacePicture(what: .steps(setup.steps.map(\.mark))) }
+            let unlockState = life.unlock.state(view)
             PlaceSettingTile(
-                key: SettingsMap.unlockFromPhone, words: "With \(PhoneBiometry.current.name)",
-                missing: { _ in life.unlock.state(view).summary }
+                key: SettingsMap.unlockFromPhone,
+                words: unlockState.isOpen ? unlockState.summary : "With \(PhoneBiometry.current.name)",
+                missing: { _ in unlockState.isReady ? nil : unlockState.summary }
             ) { _ in ComputerPlacePicture(what: .unlock) }
             PlaceSettingTile(key: SettingsMap.screenOnPhone, words: "Tap and type") { _ in
                 ComputerPlacePicture(what: .screen)

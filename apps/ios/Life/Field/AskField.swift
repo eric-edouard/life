@@ -165,7 +165,7 @@ struct AskField: View {
     }
 
     var body: some View {
-        VStack(spacing: Metrics.Spacing.zero) {
+        ComposerGlass {
             if let draftEdit {
                 // Quick edits are off once he writes his own change: a tap would drop his words.
                 FieldBar(
@@ -217,12 +217,8 @@ struct AskField: View {
             .identified(
                 draftEdit.map { edit in edit.kind == .byWords ? AID.askChange(edit.ref) : AID.askHandEdit(edit.ref) }
             )
-            .font(.ownerMessage).foregroundStyle(Palette.fg)
-            .padding(.leading, isAttaching ? Metrics.Spacing.s : Metrics.Spacing.l)
-            .padding(.trailing, Metrics.Spacing.s)
+            .composerGlassRow(hasLeadingKey: isAttaching)
         }
-        // Not `.interactive()`: it takes the taps meant for the +'s menu once the field grows.
-        .barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
         .motion(Motion.keyboard, value: messageTarget)
         .motion(Motion.standard, value: attachments)
         .motion(Motion.standard, value: attachments.map(\.isUploading))

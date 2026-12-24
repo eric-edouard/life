@@ -311,6 +311,8 @@ public enum Metrics {
         public static let computer: CGFloat = 400
         public static let computerSide: CGFloat = 26
         public static let roundKey: CGFloat = 62
+        /// The column of round keys beside the computer still.
+        public static let roundKeyColumn: CGFloat = 92
         /// A round key's line of what is missing.
         public static let roundKeyNote: CGFloat = 136
         public static let sleepLaptop: CGFloat = 150
