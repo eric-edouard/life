@@ -138,6 +138,8 @@ class PlaybackQuietTest {
             }
             speaking = deadline.canSpeak
             assertTrue(speaking)
+            // Yield so the deadline coroutine registers its sleeper before advancing the fake clock.
+            repeat(5) { yield() }
 
             val renewal = CompletableDeferred<Long>()
             val save = launch {

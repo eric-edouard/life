@@ -92,7 +92,10 @@ class Store(private val context: Context) {
     val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = {
         UploadWorker.start(context, now = true, hasPaired = true)
         settlePushToken()
-    }, moved = { fixes.clear() }, left = ::left)
+    }, moved = {
+        fixes.clear()
+        playbackOrNull?.forget()
+    }, left = ::left)
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
     val setup = SetupStore(prefs)
@@ -145,7 +148,7 @@ class Store(private val context: Context) {
         reads.dropOthers()
         files.dropOthers()
         settings.forgetReminders()
-        playback.forget()
+        playbackOrNull?.forget()
     }
 
     /** Life's connector under the pairing held now; null when not paired. */
@@ -158,20 +161,25 @@ class Store(private val context: Context) {
     /** What his computer knows of his voice, under the pairing held now; null when not paired with its voice server. */
     fun ownerVoice(): OwnerVoiceAPI? = pairing.pairing?.let { OwnerVoiceAPI(it, macLink.client(it.macLink)) }
 
-    /** The app's one shared audio player, keeping out-loud playback out of the Pendant's transcription (`POST /quiet-ranges`). */
+    @Volatile private var playbackOrNull: PlaybackStore? = null
+
+    /** The app's one shared audio player, keyed on the **voice server** pairing identity (not Life's connector pairing). */
     val playback by lazy {
         PlaybackStore(
             backend = MediaPlayerBackend(context),
             routes = AndroidAudioRouteMonitor(context),
             quietWriter = { id, span, expectedPairing ->
-                val active = pairing.pairing?.takeIf { pairing.load()?.pairingId == expectedPairing } ?: return@PlaybackStore false
+                val active = pairing.pairing?.takeIf { voicePairingId(it) == expectedPairing } ?: return@PlaybackStore false
                 QuietRangesAPI(active, macLink.client(active.macLink)).put(id, span)
             },
-            pairingId = { pairing.load()?.pairingId },
+            pairingId = { pairing.pairing?.let(::voicePairingId) },
             scope = scope,
             speeds = PrefsSpeedPreference(prefs),
-        )
+        ).also { playbackOrNull = it }
     }
+
+    private fun voicePairingId(voice: com.ericedouard.life.Pairing): String =
+        "${voice.server}|${voice.macLink?.mac.orEmpty()}|${voice.token}"
 
     val pushToken by lazy {
         val manager = context.getSystemService(NotificationManager::class.java)

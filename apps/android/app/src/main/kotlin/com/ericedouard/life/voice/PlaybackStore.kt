@@ -8,6 +8,7 @@ import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.AudioRouting
 import android.media.MediaDataSource
 import android.media.MediaPlayer
 import android.os.Handler
@@ -19,8 +20,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.connector.LifeError
 import java.io.File
-import java.io.IOException
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -45,10 +46,14 @@ interface AudioBackend {
     fun seekTo(seconds: Double)
     fun setRate(rate: Float)
     fun setFocusLost(onLost: () -> Unit) {}
+    fun setSeekComplete(onLanded: (Double) -> Unit) {}
+    fun setRouteChanged(onChanged: () -> Unit) {}
+    /** The active output device(s) routed by this backend while playing, when known. */
+    fun activeOutputs(): List<OutputPort>? = null
     fun release()
 }
 
-/** Watches audio output routes (speaker, wired headphones, Bluetooth class). */
+/** Watches audio output routes selected for media speech (speaker, wired headphones, Bluetooth class). */
 interface AudioRouteMonitor {
     fun outputs(): List<OutputPort>
     fun watch(onChanged: () -> Unit): () -> Unit
@@ -60,15 +65,18 @@ interface AudioRouteMonitor {
  *
  * Guarantees:
  * - One sound at a time app-wide (transient audio focus).
- * - Out-loud playback writes its padded quiet range **before** audio starts (aborts on save failure or pairing change).
- * - Renews quiet reservations every 15 s (30 s window) and stops if the reservation expires.
- * - Closes and sends padded spans in <= 10-minute pieces with deterministic idempotent UUIDs.
- * - Pairing change stops playback immediately and clears quiet state.
+ * - Out-loud playback confirms its quiet write **before** audio starts (coalesces concurrent resumes, aborts on save
+ *   failure or voice-pairing change).
+ * - Holds a local 30 s `SpeechDeadline` renewed every 15 s; posts only elapsed padded spans (`[start-2s, now+2s]`)
+ *   to the append-only voice server so closing after 3 s never mutes 25 s of future conversation.
+ * - Splits spans into <= 10-minute pieces with deterministic idempotent UUIDs.
+ * - Voice-pairing change stops playback immediately and clears quiet state without writing to the new pairing.
  */
 class PlaybackStore(
     private val backend: AudioBackend,
     private val routes: AudioRouteMonitor,
     private val quietWriter: QuietRangeWriter,
+    /** Identity of the **voice server** pairing (NOT the Life connector pairing); null when unpaired. */
     private val pairingId: () -> String?,
     private val scope: CoroutineScope,
     private val speeds: SpeedPreference = MemorySpeedPreference(),
@@ -81,6 +89,10 @@ class PlaybackStore(
 
     /** The caller's id for the active sound; null once stopped. */
     var playingID by mutableStateOf<String?>(null)
+        private set
+
+    /** The caller's id for a start waiting on its quiet confirmation; null once started, failed, or stopped. */
+    var pendingID by mutableStateOf<String?>(null)
         private set
 
     /** Active item length in seconds when known. */
@@ -104,11 +116,18 @@ class PlaybackStore(
     /** Whether the Pendant currently hears this phone's playback. */
     val isHeardByPendant: Boolean get() = quiet.openedAt != null
 
+    /** The local replaceable quiet reservation (matches Swift's `LibraryStore` 30 s window, shortened on close). */
+    var localQuietReservation: QuietSpan? = null
+        private set
+
     private var seekStart = 0.0
     private var onEnded: (() -> Unit)? = null
     private var quiet = PlaybackQuiet()
     private var quietScopeId = ""
     private var quietPairing: String? = null
+    private var confirmedQuietUntilMs: Long? = null
+    private var confirmedQuietPairing: String? = null
+    private var pendingQuiet: PendingQuiet? = null
     private var refreshJob: Job? = null
     private var positionJob: Job? = null
     private var quietJob: Job? = null
@@ -116,8 +135,17 @@ class PlaybackStore(
     private val deadline = SpeechDeadline(scope, nowMs, sleepMs)
     private val stopWatchingRoutes: () -> Unit = routes.watch(::onRouteChanged)
 
+    private class PendingQuiet(val generation: Long, val pairing: String, val deferred: CompletableDeferred<Boolean>)
+
     init {
         backend.setFocusLost(::stop)
+        backend.setSeekComplete { landed ->
+            if (playingID != null) {
+                seekStart = landed
+                position = landed
+            }
+        }
+        backend.setRouteChanged(::onRouteChanged)
     }
 
     /** Plays in-memory audio bytes (e.g. an owner-voice WAV clip or chat voice note); nothing is written to disk. */
@@ -158,20 +186,31 @@ class PlaybackStore(
         val previousRate = rate
         stop()
         val mine = ++generation
+        pendingID = id
         val targetRate = if (isSame) previousRate else if (applyPreferredSpeed) SpeedPill.normalized(speeds.speed) else 1f
-        val outLoud = PlaybackQuiet.isOutLoud(routes.outputs())
-        // Quiet range MUST be persisted before a single sample leaves the speaker.
+        val outLoud = PlaybackQuiet.isOutLoud(currentOutputs())
+        // Quiet write MUST be confirmed before a single sample leaves the speaker.
         if (outLoud) {
-            if (!openQuietBeforeStart(mine, currentPairing)) return false
+            if (!ensureQuietConfirmed(mine, currentPairing)) {
+                if (mine == generation) pendingID = null
+                return false
+            }
+        }
+        if (mine != generation || pairingId() != currentPairing) {
+            if (mine == generation) pendingID = null
+            if (currentPairing != null && pairingId() != currentPairing) forget() else closeQuietIfOpen()
+            return false
         }
         val loaded = load(targetRate) { completeNaturally(mine) }
-        if (!loaded || mine != generation || (currentPairing != null && pairingId() != currentPairing)) {
+        if (!loaded || mine != generation || pairingId() != currentPairing) {
             if (loaded) backend.release()
-            closeQuietIfOpen()
+            if (mine == generation) pendingID = null
+            if (currentPairing != null && pairingId() != currentPairing) forget() else closeQuietIfOpen()
             return false
         }
         rate = targetRate
         playingID = id
+        pendingID = null
         duration = backend.durationSeconds
         onEnded = onEnd
         if (!backend.start()) {
@@ -179,7 +218,7 @@ class PlaybackStore(
             return false
         }
         isPlaying = true
-        if (outLoud && quiet.openedAt != null) startQuietRefresh(mine)
+        if (PlaybackQuiet.isOutLoud(currentOutputs()) && quiet.openedAt != null) startQuietRefresh(mine)
         startPositionWatch(mine)
         return true
     }
@@ -194,19 +233,27 @@ class PlaybackStore(
         refreshJob?.cancel()
         refreshJob = null
         deadline.cancel()
+        clearPendingQuiet()
         closeQuietIfOpen()
     }
 
-    /** Resumes from where `pause()` held it; if out loud, writes the quiet range before audio resumes. */
+    /** Resumes from where `pause()` held it; coalesces concurrent resumes around the quiet confirmation. */
     suspend fun resume(): Boolean {
         val id = playingID ?: return false
         if (isPlaying) return true
         val mine = generation
         val currentPairing = pairingId()
-        val outLoud = PlaybackQuiet.isOutLoud(routes.outputs())
-        if (outLoud && !openQuietBeforeStart(mine, currentPairing)) return false
+        val outLoud = PlaybackQuiet.isOutLoud(currentOutputs())
+        if (outLoud && !ensureQuietConfirmed(mine, currentPairing)) return false
         if (mine != generation || playingID != id) {
             closeQuietIfOpen()
+            return false
+        }
+        if (currentPairing != null && pairingId() != currentPairing) {
+            forget()
+            return false
+        }
+        if (PlaybackQuiet.isOutLoud(currentOutputs()) && currentPairing != null && !isQuietConfirmedFor(currentPairing)) {
             return false
         }
         if (!backend.start()) {
@@ -214,12 +261,12 @@ class PlaybackStore(
             return false
         }
         isPlaying = true
-        if (outLoud && quiet.openedAt != null) startQuietRefresh(mine)
+        if (PlaybackQuiet.isOutLoud(currentOutputs()) && quiet.openedAt != null) startQuietRefresh(mine)
         startPositionWatch(mine)
         return true
     }
 
-    /** Exact seek: updates `position` and `seekStart` before the player lands so highlighted words never jump back. */
+    /** Exact seek: updates `position` and `seekStart` before the player lands; reconciled on `onSeekComplete`. */
     fun seek(toSeconds: Double) {
         val clamped = maxOf(0.0, toSeconds)
         position = clamped
@@ -228,22 +275,24 @@ class PlaybackStore(
     }
 
     /** Sets playback speed for the active recording and saves it as the preferred speed (`playback.clipSpeed`). */
-    fun setRate(newRate: Float) {
+    fun chooseRate(newRate: Float) {
         val normalized = SpeedPill.normalized(newRate)
         speeds.speed = normalized
         rate = normalized
         if (playingID != null) backend.setRate(normalized)
     }
 
-    /** Stops playback immediately, resets state and rate, releases audio focus, and closes any open quiet span. */
+    /** Stops playback (or a pending start) immediately, resets state and rate, and closes any open quiet span. */
     fun stop() {
         generation++
+        pendingID = null
         onEnded = null
         positionJob?.cancel()
         positionJob = null
         refreshJob?.cancel()
         refreshJob = null
         deadline.cancel()
+        clearPendingQuiet()
         backend.release()
         isPlaying = false
         playingID = null
@@ -254,15 +303,27 @@ class PlaybackStore(
         closeQuietIfOpen()
     }
 
-    /** Called on pairing change or unpair: stops audio and drops quiet state without sending to the new pairing. */
+    /** Stops playback or a pending start if it belongs to `id`. */
+    fun stopIf(id: String) {
+        if (playingID == id || pendingID == id) stop()
+    }
+
+    /** Stops playback or a pending start if it belongs to any id in `ids`. */
+    fun stopAnyOf(ids: Collection<String>) {
+        if (playingID in ids || pendingID in ids) stop()
+    }
+
+    /** Called on voice-pairing change or unpair: stops audio and drops quiet state without sending to the new pairing. */
     fun forget() {
         generation++
+        pendingID = null
         onEnded = null
         positionJob?.cancel()
         positionJob = null
         refreshJob?.cancel()
         refreshJob = null
         deadline.cancel()
+        clearPendingQuiet()
         quietJob?.cancel()
         quietJob = null
         backend.release()
@@ -273,6 +334,7 @@ class PlaybackStore(
         seekStart = 0.0
         rate = 1f
         quiet.reset()
+        localQuietReservation = null
         quietPairing = null
         quietScopeId = ""
     }
@@ -286,16 +348,20 @@ class PlaybackStore(
     /** Responds immediately to route changes mid-playback (speaker <-> headphones). */
     fun onRouteChanged() {
         if (!isPlaying) return
-        val outLoud = PlaybackQuiet.isOutLoud(routes.outputs())
+        val outLoud = PlaybackQuiet.isOutLoud(currentOutputs())
         if (outLoud && quiet.openedAt == null) {
             val mine = generation
             val currentPairing = pairingId()
-            // Pause briefly until the new out-loud quiet span is confirmed on disk/server.
+            // Pause briefly until the new out-loud quiet span is confirmed on the server.
             backend.pause()
             scope.launch {
-                val ok = openQuietBeforeStart(mine, currentPairing)
+                val ok = ensureQuietConfirmed(mine, currentPairing)
                 if (mine != generation || !isPlaying) return@launch
-                if (!PlaybackQuiet.isOutLoud(routes.outputs())) {
+                if (currentPairing != null && pairingId() != currentPairing) {
+                    forget()
+                    return@launch
+                }
+                if (!PlaybackQuiet.isOutLoud(currentOutputs())) {
                     closeQuietIfOpen()
                     if (!backend.start()) stop()
                     return@launch
@@ -310,8 +376,24 @@ class PlaybackStore(
             refreshJob?.cancel()
             refreshJob = null
             deadline.cancel()
+            clearPendingQuiet()
             closeQuietIfOpen()
         }
+    }
+
+    private fun currentOutputs(): List<OutputPort> =
+        backend.activeOutputs()?.takeIf { it.isNotEmpty() } ?: routes.outputs()
+
+    private fun isQuietConfirmedFor(expectedPairing: String): Boolean {
+        val until = confirmedQuietUntilMs ?: return false
+        return quiet.openedAt != null && confirmedQuietPairing == expectedPairing && nowMs() < until
+    }
+
+    private fun clearPendingQuiet() {
+        pendingQuiet?.deferred?.complete(false)
+        pendingQuiet = null
+        confirmedQuietUntilMs = null
+        confirmedQuietPairing = null
     }
 
     private fun completeNaturally(mine: Long) {
@@ -321,24 +403,51 @@ class PlaybackStore(
         done?.invoke()
     }
 
-    private suspend fun openQuietBeforeStart(mine: Long, expectedPairing: String?): Boolean {
+    /**
+     * Ensures an unexpired quiet confirmation exists for `expectedPairing` before any sample plays out loud.
+     * Concurrent callers coalesce onto the in-flight `PendingQuiet.deferred` and never bypass an unconfirmed POST.
+     */
+    private suspend fun ensureQuietConfirmed(mine: Long, expectedPairing: String?): Boolean {
         if (expectedPairing == null) return true
-        val now = nowMs()
-        val update = quiet.update(outLoud = true, isPlaying = true, isSpeaking = false, atMs = now) ?: return true
-        val scopeId = UUID.randomUUID().toString().lowercase()
-        quietScopeId = scopeId
-        quietPairing = expectedPairing
-        val saved = writeQuietPieces(scopeId, update.span, expectedPairing)
-        if (quietScopeId != scopeId) return false
-        if (!saved || mine != generation || pairingId() != expectedPairing) {
-            quiet.reset()
-            quietPairing = null
-            quietScopeId = ""
-            return false
+        if (isQuietConfirmedFor(expectedPairing)) return true
+        val existing = pendingQuiet
+        if (existing != null && existing.generation == mine && existing.pairing == expectedPairing) {
+            val ok = existing.deferred.await()
+            return ok && mine == generation && pairingId() == expectedPairing && isQuietConfirmedFor(expectedPairing)
         }
-        val stopAt = update.span.endMs - PlaybackQuiet.PADDING_MS
-        deadline.saved(stopAt) { if (mine == generation) stop() }
-        return true
+        val deferred = CompletableDeferred<Boolean>()
+        val pending = PendingQuiet(mine, expectedPairing, deferred)
+        pendingQuiet = pending
+        var ok = false
+        try {
+            val now = nowMs()
+            val update = quiet.update(outLoud = true, isPlaying = true, isSpeaking = false, atMs = now)
+                ?: return false
+            localQuietReservation = update.span
+            val scopeId = UUID.randomUUID().toString().lowercase()
+            quietScopeId = scopeId
+            quietPairing = expectedPairing
+            // Post only the elapsed padded span to the append-only server (never the 30 s future reservation).
+            val serverSpan = PlaybackQuiet.serverSpan(update, now)
+            val saved = writeQuietPieces(scopeId, serverSpan, expectedPairing)
+            if (quietScopeId != scopeId || pendingQuiet !== pending) return false
+            if (!saved || mine != generation || pairingId() != expectedPairing) {
+                quiet.reset()
+                localQuietReservation = null
+                quietPairing = null
+                quietScopeId = ""
+                return false
+            }
+            val stopAt = update.span.endMs - PlaybackQuiet.PADDING_MS
+            confirmedQuietUntilMs = stopAt
+            confirmedQuietPairing = expectedPairing
+            deadline.saved(stopAt) { if (mine == generation) stop() }
+            ok = mine == generation && isQuietConfirmedFor(expectedPairing)
+            return ok
+        } finally {
+            if (pendingQuiet === pending) pendingQuiet = null
+            deferred.complete(ok)
+        }
     }
 
     private fun startQuietRefresh(mine: Long) {
@@ -350,10 +459,22 @@ class PlaybackStore(
                 val now = nowMs()
                 val update = quiet.update(outLoud = true, isPlaying = true, isSpeaking = false, atMs = now) ?: continue
                 val targetPairing = quietPairing ?: continue
-                val saved = writeQuietPieces(quietScopeId, update.span, targetPairing)
+                if (pairingId() != targetPairing) {
+                    forget()
+                    break
+                }
+                localQuietReservation = update.span
+                val serverSpan = PlaybackQuiet.serverSpan(update, now)
+                val saved = writeQuietPieces(quietScopeId, serverSpan, targetPairing)
                 if (mine != generation || !isPlaying || quiet.openedAt == null) break
-                if (saved && pairingId() == targetPairing) {
+                if (pairingId() != targetPairing) {
+                    forget()
+                    break
+                }
+                if (saved) {
                     val stopAt = update.span.endMs - PlaybackQuiet.PADDING_MS
+                    confirmedQuietUntilMs = stopAt
+                    confirmedQuietPairing = targetPairing
                     deadline.saved(stopAt) { if (mine == generation) stop() }
                 }
             }
@@ -361,17 +482,22 @@ class PlaybackStore(
     }
 
     private fun closeQuietIfOpen() {
-        val update = quiet.update(outLoud = false, isPlaying = false, isSpeaking = false, atMs = nowMs()) ?: return
+        val now = nowMs()
+        val update = quiet.update(outLoud = false, isPlaying = false, isSpeaking = false, atMs = now) ?: return
         val scopeId = quietScopeId
         val targetPairing = quietPairing
+        localQuietReservation = update.span
         quietScopeId = ""
         quietPairing = null
+        confirmedQuietUntilMs = null
+        confirmedQuietPairing = null
         if (targetPairing == null || scopeId.isEmpty()) return
+        val serverSpan = PlaybackQuiet.serverSpan(update, now)
         val previous = quietJob
         quietJob = scope.launch {
             previous?.join()
             if (pairingId() != targetPairing) return@launch
-            writeQuietPieces(scopeId, update.span, targetPairing)
+            writeQuietPieces(scopeId, serverSpan, targetPairing)
         }
     }
 
@@ -415,29 +541,81 @@ class PrefsSpeedPreference(private val prefs: SharedPreferences) : SpeedPreferen
         set(value) { prefs.edit().putFloat(SpeedPill.KEY, SpeedPill.normalized(value)).apply() }
 }
 
-/** Android `MediaPlayer` backend with transient speech audio focus; plays bytes from memory without touching disk. */
+private fun mediaSpeechAttributes(): AudioAttributes = AudioAttributes.Builder()
+    .setUsage(AudioAttributes.USAGE_MEDIA)
+    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+    .build()
+
+private fun outputPortOf(info: AudioDeviceInfo, bluetooth: BluetoothManager?): OutputPort {
+    val kind = when (info.type) {
+        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BLE_SPEAKER -> OutputPort.Kind.SPEAKER
+        AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> OutputPort.Kind.EARPIECE
+        AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> OutputPort.Kind.HEADPHONES
+        AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_BLE_HEADSET,
+        AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> OutputPort.Kind.HEADSET
+        AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC, AudioDeviceInfo.TYPE_HDMI_EARC -> OutputPort.Kind.HDMI
+        AudioDeviceInfo.TYPE_LINE_ANALOG, AudioDeviceInfo.TYPE_LINE_DIGITAL -> OutputPort.Kind.LINE_OUT
+        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> OutputPort.Kind.BLUETOOTH_A2DP
+        AudioDeviceInfo.TYPE_BLE_BROADCAST -> OutputPort.Kind.BLUETOOTH_LE
+        else -> OutputPort.Kind.OTHER
+    }
+    val btClass = if (kind == OutputPort.Kind.BLUETOOTH_A2DP) bluetoothClassOf(bluetooth, info.address) else null
+    return OutputPort(kind, bluetoothClass = btClass, name = info.productName?.toString().orEmpty())
+}
+
+private fun bluetoothClassOf(bluetooth: BluetoothManager?, address: String?): Int? {
+    if (address.isNullOrBlank()) return null
+    return try {
+        bluetooth?.adapter?.bondedDevices?.firstOrNull { it.address == address }?.bluetoothClass?.deviceClass
+    } catch (_: SecurityException) {
+        // Missing BLUETOOTH_CONNECT: treated as unknown -> out loud (never silently un-muted).
+        null
+    }
+}
+
+/** Android `MediaPlayer` backend with transient speech audio focus, exact seek, timestamp latency, and routing updates. */
 class MediaPlayerBackend(context: Context) : AudioBackend {
     private val audio = context.getSystemService(AudioManager::class.java)
-    private val attributes = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_MEDIA)
-        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-        .build()
+    private val bluetooth = context.getSystemService(BluetoothManager::class.java)
+    private val attributes = mediaSpeechAttributes()
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
         .setAudioAttributes(attributes)
         .setOnAudioFocusChangeListener { change -> if (change < 0) onFocusLost() }
         .build()
+    private val routingListener = AudioRouting.OnRoutingChangedListener { onRouteChanged() }
     private var player: MediaPlayer? = null
     private var pendingRate: Float = 1f
     private var onFocusLost: () -> Unit = {}
+    private var onSeekComplete: (Double) -> Unit = {}
+    private var onRouteChanged: () -> Unit = {}
 
     override fun setFocusLost(onLost: () -> Unit) {
         onFocusLost = onLost
     }
 
+    override fun setSeekComplete(onLanded: (Double) -> Unit) {
+        onSeekComplete = onLanded
+    }
+
+    override fun setRouteChanged(onChanged: () -> Unit) {
+        onRouteChanged = onChanged
+    }
+
+    override fun activeOutputs(): List<OutputPort>? =
+        player?.routedDevice?.let { listOf(outputPortOf(it, bluetooth)) }
+
     override val positionSeconds: Double get() = (player?.currentPosition ?: 0) / 1000.0
     override val durationSeconds: Double? get() = player?.duration?.takeIf { it > 0 }?.let { it / 1000.0 }
     override val isPlaying: Boolean get() = try { player?.isPlaying == true } catch (_: IllegalStateException) { false }
-    override val outputLatencySeconds: Double get() = 0.0
+    override val outputLatencySeconds: Double
+        get() {
+            val mp = player ?: return 0.0
+            val ts = try { mp.timestamp } catch (_: IllegalStateException) { null } ?: return 0.0
+            if (ts.anchorSystemNanoTime <= 0L) return 0.0
+            val ageSeconds = (System.nanoTime() - ts.anchorSystemNanoTime) / 1_000_000_000.0
+            val estimatedMedia = (ts.anchorMediaTimeUs / 1_000_000.0) + ageSeconds * ts.mediaClockRate
+            return (positionSeconds - estimatedMedia).coerceIn(0.0, 2.0)
+        }
 
     override fun loadBytes(bytes: ByteArray, rate: Float, onCompleted: () -> Unit): Boolean =
         prepare(rate, onCompleted) { it.setDataSource(ByteSource(bytes)) }
@@ -458,9 +636,11 @@ class MediaPlayerBackend(context: Context) : AudioBackend {
             mp.setAudioAttributes(attributes)
             source(mp)
             mp.setOnCompletionListener { onCompleted() }
+            mp.setOnSeekCompleteListener { onSeekComplete(it.currentPosition / 1000.0) }
             // Errors release without invoking `onCompleted` (natural completion only).
             mp.setOnErrorListener { _, _, _ -> onFocusLost(); true }
             mp.prepare()
+            mp.addOnRoutingChangedListener(routingListener, Handler(Looper.getMainLooper()))
             true
         } catch (_: Exception) {
             release()
@@ -471,7 +651,8 @@ class MediaPlayerBackend(context: Context) : AudioBackend {
     override fun start(): Boolean = try {
         val mp = player ?: return false
         mp.start()
-        if (pendingRate != 1f) applyRate(mp, pendingRate)
+        // Always apply pendingRate (including 1×) so selecting 1× while paused never resumes at 2×.
+        applyRate(mp, pendingRate)
         true
     } catch (_: IllegalStateException) {
         false
@@ -482,7 +663,10 @@ class MediaPlayerBackend(context: Context) : AudioBackend {
     }
 
     override fun seekTo(seconds: Double) {
-        try { player?.seekTo((seconds * 1000.0).toInt().coerceAtLeast(0)) } catch (_: IllegalStateException) {}
+        try {
+            player?.seekTo((seconds * 1000.0).toLong().coerceAtLeast(0L), MediaPlayer.SEEK_CLOSEST)
+        } catch (_: IllegalStateException) {
+        }
     }
 
     override fun setRate(rate: Float) {
@@ -498,7 +682,10 @@ class MediaPlayerBackend(context: Context) : AudioBackend {
     }
 
     override fun release() {
-        player?.release()
+        player?.let { mp ->
+            try { mp.removeOnRoutingChangedListener(routingListener) } catch (_: IllegalStateException) {}
+            mp.release()
+        }
         player = null
         audio.abandonAudioFocusRequest(focus)
     }
@@ -515,27 +702,17 @@ class MediaPlayerBackend(context: Context) : AudioBackend {
     }
 }
 
-/** Reads Android output routes and Bluetooth device class without adding any manifest permission (unknown -> out loud). */
+/**
+ * Reads the **selected** media speech output route (API 33+ `getAudioDevicesForAttributes`) instead of all attached
+ * outputs (`GET_DEVICES_OUTPUTS` always includes the built-in speaker even with headphones plugged in).
+ */
 class AndroidAudioRouteMonitor(private val context: Context) : AudioRouteMonitor {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val bluetooth = context.getSystemService(BluetoothManager::class.java)
+    private val attributes = mediaSpeechAttributes()
 
-    override fun outputs(): List<OutputPort> = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { info ->
-        val kind = when (info.type) {
-            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BLE_SPEAKER -> OutputPort.Kind.SPEAKER
-            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> OutputPort.Kind.EARPIECE
-            AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> OutputPort.Kind.HEADPHONES
-            AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_BLE_HEADSET,
-            AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> OutputPort.Kind.HEADSET
-            AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC, AudioDeviceInfo.TYPE_HDMI_EARC -> OutputPort.Kind.HDMI
-            AudioDeviceInfo.TYPE_LINE_ANALOG, AudioDeviceInfo.TYPE_LINE_DIGITAL -> OutputPort.Kind.LINE_OUT
-            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> OutputPort.Kind.BLUETOOTH_A2DP
-            AudioDeviceInfo.TYPE_BLE_BROADCAST -> OutputPort.Kind.BLUETOOTH_LE
-            else -> OutputPort.Kind.OTHER
-        }
-        val btClass = if (kind == OutputPort.Kind.BLUETOOTH_A2DP) bluetoothClassOf(info.address) else null
-        OutputPort(kind, bluetoothClass = btClass, name = info.productName?.toString().orEmpty())
-    }
+    override fun outputs(): List<OutputPort> =
+        audio.getAudioDevicesForAttributes(attributes).map { outputPortOf(it, bluetooth) }
 
     override fun watch(onChanged: () -> Unit): () -> Unit {
         val callback = object : AudioDeviceCallback() {
@@ -544,15 +721,5 @@ class AndroidAudioRouteMonitor(private val context: Context) : AudioRouteMonitor
         }
         audio.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
         return { audio.unregisterAudioDeviceCallback(callback) }
-    }
-
-    private fun bluetoothClassOf(address: String?): Int? {
-        if (address.isNullOrBlank()) return null
-        return try {
-            bluetooth?.adapter?.bondedDevices?.firstOrNull { it.address == address }?.bluetoothClass?.deviceClass
-        } catch (_: SecurityException) {
-            // Missing BLUETOOTH_CONNECT: treated as unknown -> out loud (never silently un-muted).
-            null
-        }
     }
 }

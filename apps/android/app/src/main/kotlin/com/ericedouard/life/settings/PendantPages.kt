@@ -305,31 +305,44 @@ internal fun VoiceRecognitionRows(app: App, view: SettingsView) {
     view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in view.listed }?.let { SpeechRow(app, it) }
 }
 
-/** Each clip to hear, then say whether it is him. What plays ends with the page. */
+/** Each clip to hear, then say whether it is him. What plays (or waits to start) ends with the page or an answer. */
 @Composable
 private fun Clips(app: App, clips: List<VoiceClip>) {
     val scope = rememberCoroutineScope()
     val player = app.store.playback
-    DisposableEffect(player, clips) {
-        onDispose { if (clips.any { it.id == player.playingID }) player.stop() }
-    }
+    var listenAttempt by remember { mutableStateOf(0L) }
     var loading by remember { mutableStateOf<String?>(null) }
     var problem by remember { mutableStateOf<Pair<String, String>?>(null) }
 
+    DisposableEffect(player, clips) {
+        onDispose {
+            listenAttempt++
+            loading = null
+            player.stopAnyOf(clips.map { it.id })
+        }
+    }
+
     fun listen(clip: VoiceClip) {
         problem = null
-        if (player.playingID == clip.id && player.isPlaying) return player.stop()
+        if ((player.playingID == clip.id && player.isPlaying) || player.pendingID == clip.id) {
+            listenAttempt++
+            loading = null
+            player.stopIf(clip.id)
+            return
+        }
         val server = app.store.ownerVoice() ?: return
+        val attempt = ++listenAttempt
         loading = clip.id
         scope.launch {
             val why = try {
                 val sound = server.sound(clip)
-                // He tapped another meanwhile.
-                if (loading != clip.id || player.playBytes(clip.id, sound)) null else "This phone can’t play it now."
+                // Answered, dismissed, replaced, or disposed while loading or waiting on quiet confirmation.
+                if (listenAttempt != attempt || loading != clip.id) return@launch
+                if (player.playBytes(clip.id, sound)) null else "This phone can’t play it now."
             } catch (e: LifeError) {
                 e.reason
             }
-            if (loading != clip.id) return@launch
+            if (listenAttempt != attempt || loading != clip.id) return@launch
             loading = null
             problem = why?.let { clip.id to it }
         }
@@ -339,7 +352,8 @@ private fun Clips(app: App, clips: List<VoiceClip>) {
             clip, isPlaying = player.playingID == clip.id && player.isPlaying, isLoading = loading == clip.id, isConfirming = app.voice.confirming == clip.id,
             listen = { listen(clip) },
         ) { isHim ->
-            if (player.playingID == clip.id) player.stop()
+            listenAttempt++
+            player.stopIf(clip.id)
             if (loading == clip.id) loading = null
             app.voice.answer(clip, isHim)
         }

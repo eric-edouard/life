@@ -82,6 +82,13 @@ class PlaybackQuiet {
         fun speechMillisRemaining(untilMs: Long, atMs: Long): Long = (untilMs - atMs) - PADDING_MS
 
         /**
+         * The span safe to post to the append-only voice server (`POST /quiet-ranges`, `ON CONFLICT DO NOTHING`):
+         * never includes the future 30 s reservation, so stopping after 3 s never mutes 25 s of real conversation.
+         */
+        fun serverSpan(update: Update, atMs: Long): QuietSpan =
+            QuietSpan(update.span.startMs, minOf(update.span.endMs, atMs + PADDING_MS))
+
+        /**
          * Whether any output plays into the room. Built-in speaker, AirPlay, HDMI, line out, car audio = out loud;
          * wired headphones, headset, earpiece = quiet; Bluetooth A2DP/LE checks device class when known, and treats
          * unknown class or missing permission as **out loud** so room audio is never transcribed by mistake.
