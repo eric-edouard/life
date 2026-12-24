@@ -34,7 +34,6 @@ import {
   trimMeaningHits,
   type MeaningHit,
 } from "../../memory/observer/meaning-waits";
-import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import type { People } from "../../memory/people/read-people";
 import type { EventFilter } from "../../records/registered-agent";
 import type { AgentService } from "../store/agent-service-writes";
@@ -200,7 +199,7 @@ export async function pollMeaningHits(
   }
   const holders = holdersOf(db, openList);
   const ownSent = rawMessages.some((m) => m.fromMe)
-    ? sentByAssignmentOf(db, openList, agentQuestionsNow())
+    ? sentByAssignmentOf(db, openList)
     : new Set<string>();
   const messages = routeOf(
     rawMessages.filter((m) => !ownSent.has(`${m.assignment}\0${m.eventId}`)),

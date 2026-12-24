@@ -58,9 +58,9 @@ export function readPeopleOnce(): ReadPeople {
 /** Sent draft ids (`eventIdsOf`, including multi-part `moreEventIds`) keyed by each open assignment that already hears `requestForOwner.answered` for that card, so its own draft send never double-wakes it. */
 export function sentByAssignmentOf(
   db: AgentService["db"],
-  assignments: { id: string; opened_at: string }[],
-  all: ReturnType<typeof agentQuestionsNow>
+  assignments: { id: string; opened_at: string }[]
 ) {
+  const all = agentQuestionsNow();
   const sent = new Set<string>();
   const openIds = new Set(assignments.map((a) => a.id));
   const oldestOpenedAt = Math.min(
@@ -171,7 +171,7 @@ export async function pollMessages(
     messageSourcesForWaits(sources, assignments)
   );
   const ownSent = read.items.some((x) => x.fromMe)
-    ? sentByAssignmentOf(db, assignments, agentQuestionsNow())
+    ? sentByAssignmentOf(db, assignments)
     : new Set<string>();
   const sendIdByMessage = new Map(
     read.items.flatMap((x) => (x.sendId ? [[x.m.id, x.sendId]] : []))
