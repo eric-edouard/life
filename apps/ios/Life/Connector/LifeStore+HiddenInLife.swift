@@ -86,14 +86,11 @@ extension LifeStore {
                 return true
             }
         }
-        if case .thread(let pushId, _, _, _)? = route, let pushId,
-            let entryId = userInfo[ThreadNotification.entryIdKey] as? Int,
-            let entry = thread.entries.first(where: { $0.id == entryId })
+        if case .thread(_, let entryId?, _, _)? = route,
+            let entry = thread.entries.first(where: { $0.entry == entryId })
         {
-            if entry.handed.contains(where: { $0.matter.map(hidden.matterIDs.contains) == true }) {
-                return true
-            }
-            _ = pushId
+            return entry.matter.map(hidden.matterIDs.contains) == true
+                || entry.handed?.contains(where: { $0.matter.map(hidden.matterIDs.contains) == true }) == true
         }
         return false
     }

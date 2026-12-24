@@ -96,7 +96,7 @@ struct HiddenInLifePage: View {
     }
 
     private func chatDetail(_ chat: SettingsView.HiddenInLife.Chat) -> String? {
-        let network = chat.source.map(NetworkName.name)
+        let network = NetworkName.name(chat.source)
         let waiting = waitingDetail(chat.waitingCount)
         let parts = [network, waiting].compactMap(\.self)
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
