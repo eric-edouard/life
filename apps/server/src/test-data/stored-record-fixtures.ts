@@ -311,6 +311,13 @@ export const HISTORICAL_STORED_LINES = [
       "B3 one kind of preference: instructions.jsonl converted once to v2 (owner's yes, 17 Dec 2026)",
   },
   {
+    line: '{"at":"2026-10-09T10:00:00.000Z","channel":"whatsapp","meaningKey":"0123456789abcdef","ref":"made-up-message","waitId":"asg_0123456789ab"}',
+    name: "MeaningHit",
+    reject:
+      '{"at":"2026-10-09T10:00:00.000Z","channel":"whatsapp","meaningKey":"0123456789abcdef","ref":"made-up-message","waitId":"asg_0123456789ab","text":"made-up words"}',
+    source: "b3aa0b0a3:first stored shape of meaning-hits.jsonl",
+  },
+  {
     line: '{"kind":"set","name":"thread.body.size","previous":"15","value":"17"}',
     name: "DesignRevision",
     reject: '{"kind":"set","previous":"15","value":"17"}',
