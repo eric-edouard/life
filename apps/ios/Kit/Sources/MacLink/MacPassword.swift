@@ -23,7 +23,7 @@ import Security
     private let hasBiometry: () -> Bool
     private let authenticate: @Sendable (String) async -> Bool
 
-    public init(
+    @preconcurrency public init(
         items: any SavedLoginItems = SystemSavedLoginItems(),
         hasBiometry: @escaping () -> Bool = {
             LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
@@ -35,7 +35,11 @@ import Security
 
     /// Face ID, Touch ID or the passcode, on a fresh context.
     @concurrent nonisolated public static func deviceOwner(_ reason: String) async -> Bool {
-        (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
+        do {
+            return try await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
+        } catch {
+            return false
+        }
     }
 
     /// Whether an accepted password can be kept here: only behind Face ID or Touch ID.

@@ -99,10 +99,10 @@ extension RequestForOwner {
             asksOther = try? c.decodeIfPresent(Bool.self, forKey: .asksOther)
             ref = try? c.decodeIfPresent(String.self, forKey: .ref)
             steps = try? c.decodeIfPresent([AccessStep].self, forKey: .steps)
-            commandLine = try? c.decodeIfPresent(String.self, forKey: .commandLine)
-            computer = try? c.decodeIfPresent(String.self, forKey: .computer)
-            affects = try? c.decodeIfPresent(String.self, forKey: .affects)
-            uses = try? c.decodeIfPresent([Use].self, forKey: .uses)
+            commandLine = try c.decodeIfPresent(String.self, forKey: .commandLine)
+            computer = try c.decodeIfPresent(String.self, forKey: .computer)
+            affects = try c.decodeIfPresent(String.self, forKey: .affects)
+            uses = try c.decodeIfPresent([Use].self, forKey: .uses)
             func link(_ key: CodingKeys) -> URL? {
                 (try? c.decodeIfPresent(String.self, forKey: key)).flatMap { $0.flatMap(URL.init(string:)) }
             }
