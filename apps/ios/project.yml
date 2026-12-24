@@ -242,6 +242,8 @@ targets:
         # Life's pushes at the level urgent (`levelOf`, owner-request-push.ts): without it iOS lowers them to active.
         com.apple.developer.usernotifications.time-sensitive: true
         com.apple.developer.healthkit: true
+        # Background delivery for sleep observer queries (`AppleHealthReader`); provisioned with HealthKit.
+        com.apple.developer.healthkit.background-delivery: true
         # App Attest proves the install for the web address (`LifeStore.proveWebAddress`). Ad hoc builds use it as
         # written (development); the relay takes both environments.
         com.apple.developer.devicecheck.appattest-environment: development

@@ -368,3 +368,284 @@ private func sampleWorkout(_ id: String) -> AppleHealthMeasurement {
     await lockedCoordinator.refreshSleep(upload: lockedUpload)
     #expect(lockedHarness.snapshot().uploads == [["sleep-after-unlock"]])
 }
+
+@Test func appleHealthSyncObserverBypassesSleepCooldownAndDefersThrottledBurstToUnlock() async {
+    let harness = SyncHarness()
+    let coordinator = AppleHealthSync(
+        isProtectedDataAvailable: { true },
+        hasAsked: { true },
+        read: { kind, from in
+            let count = harness.recordRead(kind, from: from)
+            return kind == .sleep ? [sampleSleep("sleep-\(count)")] : [sampleWorkout("walk-\(count)")]
+        },
+        syncedThrough: { harness.cursor(for: $0) },
+        setSyncedThrough: { harness.setCursor($1, for: $0) },
+        report: { _ in harness.recordError() },
+        now: { harness.now() },
+        wallClock: { start.addingTimeInterval(86_400) },
+        sleep: { harness.recordSleep($0) },
+        observerCooldown: .seconds(15)
+    )
+    let upload: AppleHealthSync.Upload = { chunk in _ = harness.recordUpload(chunk) }
+
+    // Initial full sync succeeds and stamps both lastFullSync and lastSleepCheck.
+    await coordinator.sync(upload: upload)
+    let afterInitial = harness.snapshot().reads.count
+    #expect(afterInitial == 2)
+
+    // 60s later (well under 300s sleepCooldown), HealthKit observer fires for new sleep samples:
+    // reads ONLY sleep and uploads immediately instead of waiting for the 5m cooldown or 1h timer.
+    harness.advance(by: .seconds(60))
+    await coordinator.sleepObserved(upload: upload)
+    let afterFirstObserver = harness.snapshot()
+    #expect(afterFirstObserver.reads.dropFirst(afterInitial).map(\.0) == [.sleep])
+    #expect(afterFirstObserver.uploads.last == ["sleep-3"])
+
+    // 5s later (< 15s observerCooldown), a rapid second observer ping is throttled without reading,
+    // and marks a deferred observation so the next unlock/foreground refresh catches up immediately.
+    harness.advance(by: .seconds(5))
+    await coordinator.sleepObserved(upload: upload)
+    #expect(harness.snapshot().reads.count == afterFirstObserver.reads.count)
+
+    // 5s after that (still well under 300s sleepCooldown), unlock/foreground refreshSleep bypasses
+    // sleepCooldown once to catch the deferred observation.
+    harness.advance(by: .seconds(5))
+    await coordinator.refreshSleep(upload: upload)
+    let afterDeferredRefresh = harness.snapshot()
+    #expect(afterDeferredRefresh.reads.count == afterFirstObserver.reads.count + 1)
+    #expect(afterDeferredRefresh.reads.last?.0 == .sleep)
+
+    // Once caught up, a subsequent refreshSleep within 300s is again gated by sleepCooldown.
+    harness.advance(by: .seconds(5))
+    await coordinator.refreshSleep(upload: upload)
+    #expect(harness.snapshot().reads.count == afterDeferredRefresh.reads.count)
+
+    // Once observerCooldown (15s since the last observer sync at t=60s) has elapsed, observer fires again.
+    harness.advance(by: .seconds(10))
+    await coordinator.sleepObserved(upload: upload)
+    #expect(harness.snapshot().reads.count == afterDeferredRefresh.reads.count + 1)
+    #expect(harness.snapshot().reads.last?.0 == .sleep)
+}
+
+@Test func appleHealthSyncObserverWhileLockedOrUnpairedDefersToUnlockWithoutReading() async {
+    let harness = SyncHarness()
+    let protectedBox = Mutex(true)
+    let coordinator = AppleHealthSync(
+        isProtectedDataAvailable: { protectedBox.withLock { $0 } },
+        hasAsked: { true },
+        read: { kind, from in
+            let count = harness.recordRead(kind, from: from)
+            return kind == .sleep ? [sampleSleep("sleep-\(count)")] : [sampleWorkout("walk-\(count)")]
+        },
+        syncedThrough: { harness.cursor(for: $0) },
+        setSyncedThrough: { harness.setCursor($1, for: $0) },
+        report: { _ in harness.recordError() },
+        now: { harness.now() },
+        wallClock: { start.addingTimeInterval(86_400) },
+        sleep: { harness.recordSleep($0) }
+    )
+    let upload: AppleHealthSync.Upload = { chunk in _ = harness.recordUpload(chunk) }
+
+    await coordinator.sync(upload: upload)
+    let baselineReads = harness.snapshot().reads.count
+
+    // Phone locks; observer fires while protected data is unavailable.
+    protectedBox.withLock { $0 = false }
+    harness.advance(by: .seconds(30))
+    await coordinator.sleepObserved(upload: upload)
+    #expect(harness.snapshot().reads.count == baselineReads)
+
+    // Phone unlocks 10s later (40s < 300s sleepCooldown); unlock refreshSleep catches the deferred sleep.
+    protectedBox.withLock { $0 = true }
+    harness.advance(by: .seconds(10))
+    await coordinator.refreshSleep(upload: upload)
+    let afterUnlock = harness.snapshot()
+    #expect(afterUnlock.reads.dropFirst(baselineReads).map(\.0) == [.sleep])
+    #expect(afterUnlock.uploads.last == ["sleep-3"])
+
+    // Unpaired / missing client observer ping also reads nothing and defers cleanly.
+    harness.advance(by: .seconds(20))
+    await coordinator.sleepObserved(upload: nil)
+    #expect(harness.snapshot().reads.count == afterUnlock.reads.count)
+
+    harness.advance(by: .seconds(5))
+    await coordinator.refreshSleep(upload: upload)
+    #expect(harness.snapshot().reads.count == afterUnlock.reads.count + 1)
+}
+
+@Test func appleHealthSyncObserverWaitsForInFlightSyncAndCoalescedFollowUpBeforeCompleting() async {
+    let harness = SyncHarness()
+    let started = AsyncStream<Void>.makeStream()
+    let release = AsyncStream<Void>.makeStream()
+
+    let coordinator = AppleHealthSync(
+        isProtectedDataAvailable: { true },
+        hasAsked: { true },
+        read: { kind, from in
+            let count = harness.recordRead(kind, from: from)
+            if count == 1 {
+                started.continuation.yield()
+                for await _ in release.stream { break }
+            }
+            return kind == .sleep ? [sampleSleep("sleep-\(count)")] : []
+        },
+        syncedThrough: { harness.cursor(for: $0) },
+        setSyncedThrough: { harness.setCursor($1, for: $0) },
+        report: { _ in harness.recordError() },
+        now: { harness.now() },
+        wallClock: { start.addingTimeInterval(86_400) },
+        sleep: { harness.recordSleep($0) }
+    )
+    let upload: AppleHealthSync.Upload = { chunk in _ = harness.recordUpload(chunk) }
+
+    let inFlight = Task { await coordinator.sync(upload: upload) }
+    for await _ in started.stream { break }
+
+    let completedFlag = Mutex(false)
+    let observer1 = Task {
+        await coordinator.sleepObserved(upload: upload)
+        completedFlag.withLock { $0 = true }
+    }
+    let observer2 = Task {
+        await coordinator.sleepObserved(upload: upload)
+    }
+    // Cancelling a waiting observer returns promptly without hanging or breaking the active sync.
+    let cancelledObserver = Task {
+        await coordinator.sleepObserved(upload: upload)
+    }
+
+    await Task.yield()
+    await Task.yield()
+    #expect(!completedFlag.withLock { $0 })
+    cancelledObserver.cancel()
+    await cancelledObserver.value
+    #expect(!completedFlag.withLock { $0 })
+
+    release.continuation.yield()
+    release.continuation.finish()
+    await inFlight.value
+    await observer1.value
+    await observer2.value
+
+    #expect(completedFlag.withLock { $0 })
+    let snap = harness.snapshot()
+    #expect(snap.reads.map(\.0) == [.sleep, .workout, .sleep])
+    #expect(snap.uploads == [["sleep-1"], ["sleep-3"]])
+}
+
+@Test func appleHealthSyncObserverRespectsAuthorizationAndFailureBackoff() async {
+    let unauthHarness = SyncHarness()
+    let unauthCoordinator = AppleHealthSync(
+        isProtectedDataAvailable: { true },
+        hasAsked: { false },
+        read: { kind, from in
+            _ = unauthHarness.recordRead(kind, from: from)
+            return [sampleSleep("sleep-unauth")]
+        },
+        syncedThrough: { unauthHarness.cursor(for: $0) },
+        setSyncedThrough: { unauthHarness.setCursor($1, for: $0) },
+        report: { _ in unauthHarness.recordError() },
+        now: { unauthHarness.now() },
+        wallClock: { start.addingTimeInterval(86_400) },
+        sleep: { unauthHarness.recordSleep($0) }
+    )
+    let unauthUpload: AppleHealthSync.Upload = { chunk in _ = unauthHarness.recordUpload(chunk) }
+    await unauthCoordinator.sleepObserved(upload: unauthUpload)
+    #expect(unauthHarness.snapshot().reads.isEmpty)
+    #expect(unauthHarness.snapshot().uploads.isEmpty)
+
+    let failHarness = SyncHarness(failSleepReads: 2)
+    let failCoordinator = AppleHealthSync(
+        isProtectedDataAvailable: { true },
+        hasAsked: { true },
+        read: { kind, from in
+            let count = failHarness.recordRead(kind, from: from)
+            if failHarness.consumeReadFailure(for: kind) { throw SyncTestError.readFailed }
+            return kind == .sleep ? [sampleSleep("sleep-\(count)")] : [sampleWorkout("walk-\(count)")]
+        },
+        syncedThrough: { failHarness.cursor(for: $0) },
+        setSyncedThrough: { failHarness.setCursor($1, for: $0) },
+        report: { _ in failHarness.recordError() },
+        now: { failHarness.now() },
+        wallClock: { start.addingTimeInterval(86_400) },
+        sleep: { failHarness.recordSleep($0) },
+        retryDelays: [.seconds(5)],
+        failureBackoff: .seconds(60)
+    )
+    let failUpload: AppleHealthSync.Upload = { chunk in _ = failHarness.recordUpload(chunk) }
+
+    await failCoordinator.sleepObserved(upload: failUpload)
+    let afterFail = failHarness.snapshot().reads.count
+    #expect(afterFail == 2)
+
+    // Within 60s failure backoff, another observer ping does not read.
+    failHarness.advance(by: .seconds(20))
+    await failCoordinator.sleepObserved(upload: failUpload)
+    #expect(failHarness.snapshot().reads.count == afterFail)
+
+    // After 60s failure backoff clears, refreshSleep succeeds and uploads sleep.
+    failHarness.advance(by: .seconds(40))
+    await failCoordinator.refreshSleep(upload: failUpload)
+    #expect(failHarness.snapshot().uploads.contains(["sleep-3"]))
+}
+
+@Test func appleHealthSyncObserverBurstCapPreservesTrailingObservationForUnlock() async {
+    let burstHarness = SyncHarness()
+    let burstPass1 = AsyncStream<Void>.makeStream()
+    let burstRelease1 = AsyncStream<Void>.makeStream()
+    let burstPass2 = AsyncStream<Void>.makeStream()
+    let burstRelease2 = AsyncStream<Void>.makeStream()
+
+    let burstCoordinator = AppleHealthSync(
+        isProtectedDataAvailable: { true },
+        hasAsked: { true },
+        read: { kind, from in
+            let count = burstHarness.recordRead(kind, from: from)
+            if count == 3 {
+                burstPass1.continuation.yield()
+                for await _ in burstRelease1.stream { break }
+            } else if count == 4 {
+                burstPass2.continuation.yield()
+                for await _ in burstRelease2.stream { break }
+            }
+            return kind == .sleep ? [sampleSleep("burst-\(count)")] : [sampleWorkout("walk-\(count)")]
+        },
+        syncedThrough: { burstHarness.cursor(for: $0) },
+        setSyncedThrough: { burstHarness.setCursor($1, for: $0) },
+        report: { _ in burstHarness.recordError() },
+        now: { burstHarness.now() },
+        wallClock: { start.addingTimeInterval(86_400) },
+        sleep: { burstHarness.recordSleep($0) },
+        maxFollowUpPasses: 1
+    )
+    let burstUpload: AppleHealthSync.Upload = { chunk in _ = burstHarness.recordUpload(chunk) }
+
+    // Seed lastFullSync + lastSleepCheck so the final refreshSleep proves deferred bypass of 300s sleepCooldown.
+    await burstCoordinator.sync(upload: burstUpload)
+    #expect(burstHarness.snapshot().reads.count == 2)
+    burstHarness.advance(by: .seconds(60))
+
+    let first = Task { await burstCoordinator.sleepObserved(upload: burstUpload) }
+    for await _ in burstPass1.stream { break }
+
+    let second = Task { await burstCoordinator.sleepObserved(upload: burstUpload) }
+    await Task.yield()
+    burstRelease1.continuation.yield()
+    burstRelease1.continuation.finish()
+
+    for await _ in burstPass2.stream { break }
+    let third = Task { await burstCoordinator.sleepObserved(upload: burstUpload) }
+    await Task.yield()
+    burstRelease2.continuation.yield()
+    burstRelease2.continuation.finish()
+
+    await first.value
+    await second.value
+    await third.value
+    #expect(burstHarness.snapshot().reads.count == 4)
+
+    burstHarness.advance(by: .seconds(5))
+    await burstCoordinator.refreshSleep(upload: burstUpload)
+    #expect(burstHarness.snapshot().reads.count == 5)
+    #expect(burstHarness.snapshot().reads.last?.0 == .sleep)
+}
