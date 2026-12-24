@@ -82,7 +82,7 @@ const HALF_STARTED_ROW: Integration = {
   id: "life-start",
   isHiddenInSetup: true,
   name: "Life",
-  privacy: "",
+  privacy: "Life keeps trying on its own.",
   requirements: [],
   state: "broken",
   value: { answer: "", ask: "" },

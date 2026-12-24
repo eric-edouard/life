@@ -10,4 +10,5 @@ export const noteGatewayStart = (failed: boolean): void => {
 export const hasGatewayStartFailed = (): boolean => hasFailed;
 
 /** What the Mac says about it. */
-export const HALF_STARTED = "Didn't fully start. Your iPhone can't use it yet.";
+export const HALF_STARTED =
+  "Didn't fully start. Your phone can't use it yet. It keeps trying.";
