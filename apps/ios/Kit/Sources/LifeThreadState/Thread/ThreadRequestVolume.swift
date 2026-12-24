@@ -42,17 +42,13 @@ public enum ThreadRequestVolume {
     public struct Item: Equatable, Sendable {
         public let ask: RequestThreadItem
         public let presentation: ThreadRequestPresentation
-        /// Keeps an actively edited draft or in-flight action open when siblings arrive or settle.
-        public let isPinnedOpen: Bool
 
         public init(
             ask: RequestThreadItem,
-            presentation: ThreadRequestPresentation,
-            isPinnedOpen: Bool = false
+            presentation: ThreadRequestPresentation
         ) {
             self.ask = ask
             self.presentation = presentation
-            self.isPinnedOpen = isPinnedOpen
         }
     }
 
@@ -149,14 +145,12 @@ public enum ThreadRequestVolume {
         else { return nil }
         switch shared {
         case .matter:
-            let name = cards.compactMap { $0.shownMatter?.name.trimmingCharacters(in: .whitespacesAndNewlines) }
+            return cards.compactMap { $0.shownMatter?.name.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .first { !$0.isEmpty }
-            return name
         case .chat:
-            let name = cards.compactMap {
+            return cards.compactMap {
                 ($0.head?.name ?? $0.draft?.to)?.trimmingCharacters(in: .whitespacesAndNewlines)
             }.first { !$0.isEmpty }
-            return name
         case .agent:
             return nil
         }
@@ -235,7 +229,6 @@ public enum ThreadRequestVolume {
         isWithdrawn: (String) -> Bool,
         isQueued: (String) -> Bool,
         isDiscarded: (RequestForOwner) -> Bool,
-        isPinnedOpen: (String) -> Bool = { _ in false },
         space: ThreadRequestSpace = .standard
     ) -> [String: Entry] {
         var planned: [String: Entry] = [:]
@@ -271,8 +264,7 @@ public enum ThreadRequestVolume {
                 isQueued: isQueued(liveRef),
                 isDiscarded: discarded
             )
-            let pinned = isPinnedOpen(live.ref) || (live.ref != item.ref && isPinnedOpen(item.ref))
-            runItems.append(Item(ask: live, presentation: presentation, isPinnedOpen: pinned))
+            runItems.append(Item(ask: live, presentation: presentation))
         }
         flushRun()
         return planned
@@ -307,27 +299,32 @@ public enum ThreadRequestVolume {
             return delta + (expanded.isEmpty ? 0 : expandedGap)
         }
 
-        // 1. Actively edited drafts or running actions never collapse out from under the owner.
-        for candidate in eligible where candidate.item.isPinnedOpen {
-            used += incrementalCost(for: candidate)
-            expanded.insert(candidate.index)
-            if let rel = candidate.relationship { expandedRelationships.insert(rel) }
+        // 1. Rank inline-eligible items strictly by wire urgency (deadline, important matter, existing order).
+        let ranked = eligible.sorted { $0.urgency < $1.urgency }
+
+        // Precompute per-tier remaining counts so checking whether a distinct decision exists later in the same tier
+        // stays O(1) per candidate instead of scanning the tail quadratically.
+        var tierTotal: [Int: Int] = [:]
+        var tierRelCount: [Int: [Relationship: Int]] = [:]
+        for candidate in ranked {
+            tierTotal[candidate.urgency.tier, default: 0] += 1
+            if let rel = candidate.relationship {
+                tierRelCount[candidate.urgency.tier, default: [:]][rel, default: 0] += 1
+            }
         }
 
-        // 2. Rank remaining inline-eligible items strictly by wire urgency (deadline, important matter, existing order).
-        let ranked =
-            eligible
-            .filter { !expanded.contains($0.index) }
-            .sorted { $0.urgency < $1.urgency }
-
         var deferredSameRelationship: [Candidate] = []
-        for (offset, candidate) in ranked.enumerated() {
+        for candidate in ranked {
+            let tier = candidate.urgency.tier
+            tierTotal[tier, default: 0] -= 1
+            if let rel = candidate.relationship {
+                tierRelCount[tier, default: [:]][rel, default: 0] -= 1
+            }
             let cost = incrementalCost(for: candidate)
             if let rel = candidate.relationship, expandedRelationships.contains(rel) {
-                let hasDistinctAtSameTier = ranked[(offset + 1)...].contains { other in
-                    other.urgency.tier == candidate.urgency.tier && other.relationship != rel
-                }
-                if hasDistinctAtSameTier {
+                let remainingInTier = tierTotal[tier, default: 0]
+                let remainingSameRel = tierRelCount[tier]?[rel] ?? 0
+                if remainingInTier > remainingSameRel {
                     deferredSameRelationship.append(candidate)
                     continue
                 }
@@ -339,7 +336,7 @@ public enum ThreadRequestVolume {
             }
         }
 
-        // 3. If space remains after representing distinct decisions, siblings from the same relationship can also open.
+        // 2. If space remains after representing distinct decisions, siblings from the same relationship can also open.
         for candidate in deferredSameRelationship {
             let cost = incrementalCost(for: candidate)
             if used + cost <= budget {
@@ -493,5 +490,124 @@ public enum ThreadRequestVolume {
         return trimmed.split(separator: "\n", omittingEmptySubsequences: false).reduce(0.0) { total, paragraph in
             total + max(1.0, ceil(Double(paragraph.count) / charsPerLine))
         }
+    }
+}
+
+/// Pure row-local expansion and pinning state for an inline thread request (draft or action).
+/// Keeps manual collapse/expand overrides intact across sibling changes and pins locally active work (typed notes,
+/// selections, active draft edits, opened full drafts, or in-flight actions/sends) without parent observation.
+public struct ThreadRequestRowState: Equatable, Sendable {
+    public enum ManualOverride: Equatable, Sendable {
+        case expanded
+        case collapsed
+    }
+
+    public var manualOverride: ManualOverride?
+    public var isFullContentExpanded: Bool
+    /// Latched when an expanded row survives a `.compact` flip due to local work, so finishing an edit/save does not
+    /// abruptly fold the row before the owner can tap Send or act on it.
+    public var isPinnedOpen: Bool
+
+    public init(
+        manualOverride: ManualOverride? = nil,
+        isFullContentExpanded: Bool = false,
+        isPinnedOpen: Bool = false
+    ) {
+        self.manualOverride = manualOverride
+        self.isFullContentExpanded = isFullContentExpanded
+        self.isPinnedOpen = isPinnedOpen
+    }
+
+    public func isExpanded(
+        plannedMode: ThreadRequestVolume.Mode,
+        isBusy: Bool,
+        hasLocalState: Bool
+    ) -> Bool {
+        if isBusy { return true }
+        switch manualOverride {
+        case .expanded: return true
+        case .collapsed: return false
+        case nil:
+            if hasLocalState || isFullContentExpanded || isPinnedOpen { return true }
+            if case .expanded = plannedMode { return true }
+            return false
+        }
+    }
+
+    public func showsCompactHeader(
+        plannedMode: ThreadRequestVolume.Mode,
+        isBusy: Bool,
+        hasLocalState: Bool
+    ) -> Bool {
+        if !isExpanded(plannedMode: plannedMode, isBusy: isBusy, hasLocalState: hasLocalState) {
+            return true
+        }
+        if manualOverride != nil { return true }
+        if case .compact = plannedMode {
+            return isPinnedOpen && !isBusy && !hasLocalState && !isFullContentExpanded
+        }
+        return false
+    }
+
+    /// Whether an expanded body still gates long content behind "Show full draft" / "Show details".
+    public func requiresExpandGate(
+        plannedMode: ThreadRequestVolume.Mode,
+        defaultGate: Bool
+    ) -> Bool {
+        if isFullContentExpanded || manualOverride == .expanded { return false }
+        if case .expanded(let gate) = plannedMode { return gate }
+        return defaultGate
+    }
+
+    /// Toggles the compact header row. Ignored when collapsing while busy.
+    @discardableResult
+    public mutating func toggleCompact(
+        plannedMode: ThreadRequestVolume.Mode,
+        isBusy: Bool,
+        hasLocalState: Bool
+    ) -> Bool {
+        let currentlyExpanded = isExpanded(
+            plannedMode: plannedMode, isBusy: isBusy, hasLocalState: hasLocalState)
+        if currentlyExpanded && isBusy { return false }
+        if currentlyExpanded {
+            manualOverride = .collapsed
+            isPinnedOpen = false
+        } else {
+            manualOverride = .expanded
+        }
+        return true
+    }
+
+    public mutating func expandFullContent() {
+        isFullContentExpanded = true
+    }
+
+    /// Collapses a long gated body back to its preview (or compact row if siblings folded it). Ignored while busy or editing.
+    @discardableResult
+    public mutating func collapseFullContent(isBusy: Bool, isEditing: Bool = false) -> Bool {
+        guard !isBusy, !isEditing else { return false }
+        isFullContentExpanded = false
+        isPinnedOpen = false
+        return true
+    }
+
+    /// Latches `isPinnedOpen` when local activity keeps an expanded row open through a `.compact` density change.
+    public mutating func syncLocalPin(
+        plannedMode: ThreadRequestVolume.Mode,
+        isBusy: Bool,
+        hasLocalState: Bool
+    ) {
+        guard case .compact = plannedMode else { return }
+        if (isBusy || hasLocalState || isFullContentExpanded),
+            isExpanded(plannedMode: plannedMode, isBusy: isBusy, hasLocalState: hasLocalState)
+        {
+            isPinnedOpen = true
+        }
+    }
+
+    /// A newer card version on the same ref clears a prior manual collapse so fresh revisions are not stuck hidden,
+    /// while preserving open/pinned state so a saved hand-edit never snaps shut before Send.
+    public mutating func onCardVersionChanged() {
+        if manualOverride == .collapsed { manualOverride = nil }
     }
 }

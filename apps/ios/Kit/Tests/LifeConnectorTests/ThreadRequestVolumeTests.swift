@@ -1,3 +1,4 @@
+@testable import LifeMessaging
 @testable import LifeReadState
 @testable import LifeThreadState
 @testable import LifeWire
@@ -128,11 +129,10 @@ private func parseVolItems(_ jsons: [String]) throws -> [RequestThreadItem] {
     try ThreadRead.parsed(#"{"items":[\#(jsons.joined(separator: ","))]}"#).cards
 }
 
-private func volumeItem(_ ask: RequestThreadItem, isPinnedOpen: Bool = false) -> ThreadRequestVolume.Item {
+private func volumeItem(_ ask: RequestThreadItem) -> ThreadRequestVolume.Item {
     ThreadRequestVolume.Item(
         ask: ask,
-        presentation: ThreadRequestPresentation.evaluate(ask: ask, latestRef: ask.ref),
-        isPinnedOpen: isPinnedOpen
+        presentation: ThreadRequestPresentation.evaluate(ask: ask, latestRef: ask.ref)
     )
 }
 
@@ -427,21 +427,26 @@ private func volUTCCalendar() throws -> Calendar {
     let timeline = ThreadTimeline(entries: [], lateReplies: { _ in [] }, calendar: calendar, requests: rows)
     let tightSpace = ThreadRequestSpace(availableHeight: 420, columnWidth: 360, textScale: 1.4)
 
-    // Day boundary splits [dec_2, dec_3] from [dec_4]; pinning dec_3 (active edit) keeps dec_3 open while dec_2 folds.
-    let pinnedPlan = ThreadRequestVolume.standalonePlan(
+    // Day boundary splits [dec_2, dec_3] from [dec_4]; parent standalonePlan stays pure (unaffected by typing/edits).
+    cards.beginDraftEdit(
+        .init(
+            ref: "dec_3", title: "Kit", matter: nil,
+            kind: .byHand(original: ["I can bring the dessert at seven."]), cardVersion: "v1"))
+    cards.setDraftEditWords("Updated while typing")
+    let daySplitPlan = ThreadRequestVolume.standalonePlan(
         for: timeline.lines,
         latestRef: cards.latestRef(from:),
         ask: cards.ask,
         isWithdrawn: cards.isWithdrawn,
         isQueued: cards.isQueued,
         isDiscarded: { _ in false },
-        isPinnedOpen: { $0 == "dec_3" },
         space: tightSpace
     )
-    #expect(pinnedPlan["dec_2"]?.mode == .compact)
-    #expect(pinnedPlan["dec_3"]?.mode == .expanded(requiresExpandGate: false))
-    #expect(pinnedPlan["dec_4"]?.mode == .expanded(requiresExpandGate: false))
-    #expect(pinnedPlan["dec_4"]?.header == .individual)
+    #expect(daySplitPlan["dec_2"]?.mode == .expanded(requiresExpandGate: false))
+    #expect(daySplitPlan["dec_3"]?.mode == .compact)
+    #expect(daySplitPlan["dec_4"]?.mode == .expanded(requiresExpandGate: false))
+    #expect(daySplitPlan["dec_4"]?.header == .individual)
+    cards.cancelDraftEdit()
 
     // Quietly dismissing dec_2 hides only dec_2 and promotes the last remaining Day 1 item (dec_3) to `.individual`.
     let ask2 = try #require(cards.ask("dec_2"))
@@ -470,4 +475,179 @@ private func volUTCCalendar() throws -> Calendar {
         entries: [], lateReplies: { _ in [] }, calendar: calendar, requests: rows,
         dismissedIndependent: cards.dismissedIndependentRefs(among: rows))
     #expect(afterUndo.lines.map(\.id) == ["ask dec_2", "ask dec_3", "ask dec_4"])
+}
+
+@Test func rowStatePreservesManualOverridesLocalWorkAndFullDraftAcrossDensityChanges() {
+    // 1. Manual expand and manual collapse survive sibling changes (compact <-> expanded).
+    var manual = ThreadRequestRowState()
+    #expect(!manual.isExpanded(plannedMode: .compact, isBusy: false, hasLocalState: false))
+    #expect(manual.showsCompactHeader(plannedMode: .compact, isBusy: false, hasLocalState: false))
+
+    let didExpand = manual.toggleCompact(plannedMode: .compact, isBusy: false, hasLocalState: false)
+    #expect(didExpand)
+    #expect(manual.manualOverride == .expanded)
+    #expect(manual.isExpanded(plannedMode: .compact, isBusy: false, hasLocalState: false))
+    #expect(!manual.requiresExpandGate(plannedMode: .expanded(requiresExpandGate: true), defaultGate: true))
+    #expect(manual.isExpanded(plannedMode: .expanded(requiresExpandGate: true), isBusy: false, hasLocalState: false))
+    #expect(
+        manual.showsCompactHeader(
+            plannedMode: .expanded(requiresExpandGate: false), isBusy: false, hasLocalState: false))
+
+    // Manual collapse survives a sibling settling and freeing space.
+    let didCollapse = manual.toggleCompact(
+        plannedMode: .expanded(requiresExpandGate: false), isBusy: false, hasLocalState: false)
+    #expect(didCollapse)
+    #expect(manual.manualOverride == .collapsed)
+    #expect(
+        !manual.isExpanded(
+            plannedMode: .expanded(requiresExpandGate: false), isBusy: false, hasLocalState: false))
+    #expect(
+        manual.showsCompactHeader(
+            plannedMode: .expanded(requiresExpandGate: false), isBusy: false, hasLocalState: false))
+
+    // A newer card version clears a prior manual collapse so fresh revisions resurface.
+    manual.onCardVersionChanged()
+    #expect(manual.manualOverride == nil)
+    #expect(manual.isExpanded(plannedMode: .expanded(requiresExpandGate: false), isBusy: false, hasLocalState: false))
+
+    // 2. Typed note, multi-select selection, or active draft edit pins an expanded row through `.compact` flips
+    // and keeps it open after saving so it never snaps shut before Send.
+    var active = ThreadRequestRowState()
+    #expect(active.isExpanded(plannedMode: .expanded(requiresExpandGate: false), isBusy: false, hasLocalState: true))
+    active.syncLocalPin(plannedMode: .compact, isBusy: false, hasLocalState: true)
+    #expect(active.isExpanded(plannedMode: .compact, isBusy: false, hasLocalState: true))
+    #expect(!active.showsCompactHeader(plannedMode: .compact, isBusy: false, hasLocalState: true))
+    // Edit commits (busy), then lands as v2 (idle): stays pinned open with compact toggle available.
+    active.onCardVersionChanged()
+    #expect(active.isExpanded(plannedMode: .compact, isBusy: true, hasLocalState: false))
+    #expect(active.isExpanded(plannedMode: .compact, isBusy: false, hasLocalState: false))
+    #expect(active.showsCompactHeader(plannedMode: .compact, isBusy: false, hasLocalState: false))
+    // Busy blocks collapse; idle allows manual collapse.
+    let busyToggle = active.toggleCompact(plannedMode: .compact, isBusy: true, hasLocalState: false)
+    #expect(!busyToggle)
+    let idleToggle = active.toggleCompact(plannedMode: .compact, isBusy: false, hasLocalState: false)
+    #expect(idleToggle)
+    #expect(!active.isExpanded(plannedMode: .compact, isBusy: false, hasLocalState: false))
+
+    // 3. Opened full draft / details survives a `.compact` flip without re-gating; Show less is gated on idle/not editing.
+    var longDraft = ThreadRequestRowState()
+    #expect(longDraft.requiresExpandGate(plannedMode: .expanded(requiresExpandGate: true), defaultGate: true))
+    longDraft.expandFullContent()
+    longDraft.syncLocalPin(plannedMode: .compact, isBusy: false, hasLocalState: false)
+    #expect(longDraft.isExpanded(plannedMode: .compact, isBusy: false, hasLocalState: false))
+    #expect(!longDraft.requiresExpandGate(plannedMode: .compact, defaultGate: true))
+    let busyShowLess = longDraft.collapseFullContent(isBusy: true, isEditing: false)
+    #expect(!busyShowLess)
+    let editingShowLess = longDraft.collapseFullContent(isBusy: false, isEditing: true)
+    #expect(!editingShowLess)
+    let idleShowLess = longDraft.collapseFullContent(isBusy: false, isEditing: false)
+    #expect(idleShowLess)
+    #expect(!longDraft.isExpanded(plannedMode: .compact, isBusy: false, hasLocalState: false))
+}
+
+@MainActor @Test func chatSendsDraftActivityCoversAnsweringRevisingRedraftingAndStop() async throws {
+    let cards = ThreadRequests(cache: nil)
+    let chatItemJSON = volDraftJSON(ref: "dec_chat", cardVersion: "v1", to: "Nora", chatKey: "c1")
+    let ask = try #require(parseVolItems([chatItemJSON]).first)
+    let card = try #require(ask.requestForOwner)
+    cards.read.apply(.succeeded(try ThreadRead.parsed(#"{"items":[\#(chatItemJSON)]}"#), volNow))
+
+    var releaseSend: CheckedContinuation<ChatAnswerEnd, Never>?
+    var sendStarted = false
+    let sends = ChatSends(
+        now: { volNow },
+        newest: { _ in nil },
+        answerSend: { _, _, _ in
+            sendStarted = true
+            return await withCheckedContinuation { releaseSend = $0 }
+        }
+    )
+
+    // 1. In-flight draft send marks `isAnswering` and blocks quiet dismissal/collapse.
+    let sendTask = Task { @MainActor in
+        await sends.answerDraft(
+            .card(AnswerRequest(ref: "dec_chat", options: ["send"], cardVersion: "v1")),
+            ref: "dec_chat"
+        )
+    }
+    for _ in 0..<50 where !sendStarted { try await Task.sleep(for: .milliseconds(5)) }
+    let duringSend = sends.draftActivity(for: card)
+    #expect(duringSend.isAnswering)
+    #expect(
+        !cards.canDismissIndependentAppearance(
+            ask, isAnsweringDraft: duringSend.isAnswering, isRedrafting: duringSend.isRedrafting))
+
+    // 2. Failing with `wroteSince` moves the draft into `redrafting`; Stop (`isChangeStopped`) unblocks it.
+    var wroteFailure = ActionFailure(reason: "Nora wrote since", retry: .no, mayHaveHappened: false)
+    wroteFailure.wrote = ActionFailure.Wrote(at: nil, by: "Nora", text: "Actually 8pm")
+    releaseSend?.resume(returning: .answered(ref: "dec_chat", .failed(wroteFailure, steps: [])))
+    _ = await sendTask.value
+
+    let whileRedrafting = sends.draftActivity(for: card)
+    #expect(!whileRedrafting.isAnswering)
+    #expect(whileRedrafting.isRedrafting)
+    #expect(
+        !cards.canDismissIndependentAppearance(
+            ask, isAnsweringDraft: whileRedrafting.isAnswering, isRedrafting: whileRedrafting.isRedrafting))
+
+    sends.stopChange(of: card.ref, cardVersion: card.cardVersion)
+    let afterStop = sends.draftActivity(for: card)
+    #expect(!afterStop.isRedrafting)
+    #expect(
+        cards.canDismissIndependentAppearance(
+            ask, isAnsweringDraft: afterStop.isAnswering, isRedrafting: afterStop.isRedrafting))
+
+    // 3. In-flight `reviseDraft` clears the prior stop and blocks via `isRevising` + `isAnswering` until settled.
+    sendStarted = false
+    let reviseTask = Task { @MainActor in
+        await sends.reviseDraft("dec_chat", words: "Make it warmer", cardVersion: "v1")
+    }
+    for _ in 0..<50 where !sendStarted { try await Task.sleep(for: .milliseconds(5)) }
+    let duringRevise = sends.draftActivity(for: card)
+    #expect(duringRevise.isRevising)
+    #expect(duringRevise.isAnswering)
+    #expect(duringRevise.isRedrafting)
+    #expect(
+        !cards.canDismissIndependentAppearance(
+            ask,
+            isAnsweringDraft: duringRevise.isAnswering || duringRevise.isRevising,
+            isRedrafting: duringRevise.isRedrafting
+        ))
+
+    releaseSend?.resume(returning: .answered(ref: "dec_chat", .idle))
+    _ = await reviseTask.value
+    let afterRevise = sends.draftActivity(for: card)
+    #expect(!afterRevise.isRevising)
+    #expect(!afterRevise.isAnswering)
+    #expect(!afterRevise.isRedrafting)
+}
+
+@Test func largeMixedTierBacklogKeepsDistinctRelationshipsLinearAndDeterministic() throws {
+    // 120 items: 60 on the same Matter followed by 60 distinct/unrelated items in the same urgency tier.
+    var jsons: [String] = []
+    for i in 0..<120 {
+        let hour = 10 + (i / 60)
+        let minute = String(format: "%02d", i % 60)
+        let at = "2026-12-24T\(hour):\(minute):00.000Z"
+        if i < 60 {
+            jsons.append(
+                volDraftJSON(
+                    ref: "dec_same_\(i)", at: at, to: "Guest \(i)", chatKey: "c_\(i)",
+                    matterID: "m_shared", matterName: "Shared Matter"))
+        } else {
+            jsons.append(volActionJSON(ref: "dec_other_\(i)", at: at, title: "Other \(i)"))
+        }
+    }
+    let asks = try parseVolItems(jsons)
+    let duoSpace = ThreadRequestSpace(availableHeight: 860, columnWidth: 680, textScale: 1.0)
+    let plan = ThreadRequestVolume.plan(
+        items: asks.map(volumeItem),
+        isIndependentRun: true,
+        space: duoSpace
+    )
+    #expect(plan.count == 120)
+    // First shared-matter item opens, second shared-matter item defers in favor of a distinct item at index 60.
+    #expect(plan[0].mode == .expanded(requiresExpandGate: false))
+    #expect(plan[1].mode == .compact)
+    #expect(plan[60].mode == .expanded(requiresExpandGate: false))
 }

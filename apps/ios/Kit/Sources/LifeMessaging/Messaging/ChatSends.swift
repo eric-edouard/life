@@ -266,6 +266,36 @@ public final class ChatSends {
 
     public func isChangeStopped(of ref: String, cardVersion: String) -> Bool { stoppedChanges[ref] == cardVersion }
 
+    /// Row-local draft activity in this chat for `card` (and optional `originalRef` across replacement chains),
+    /// honoring Stop so one busy check serves collapse, Show less, and quiet dismissal consistently.
+    public struct DraftActivity: Equatable, Sendable {
+        public let isAnswering: Bool
+        public let isRedrafting: Bool
+        public let isRevising: Bool
+    }
+
+    public func draftActivity(
+        for card: RequestForOwner,
+        originalRef: String? = nil,
+        fallbackSentChange: String? = nil
+    ) -> DraftActivity {
+        let hasOther = originalRef != nil && originalRef != card.ref
+        let isAnswering =
+            answeringDrafts.contains(card.ref)
+            || (hasOther && originalRef.map(answeringDrafts.contains) == true)
+        let isRevising =
+            revising[card.ref] != nil
+            || (hasOther && originalRef.flatMap { revising[$0] } != nil)
+        let sentChange = revising[card.ref] ?? fallbackSentChange
+        let isRedrafting: Bool =
+            !isChangeStopped(of: card.ref, cardVersion: card.cardVersion)
+            && (card.wroteSince != nil
+                || card.change(sent: sentChange)?.state == .redoing
+                || redrafting.contains(card.ref)
+                || (hasOther && originalRef.map(redrafting.contains) == true))
+        return DraftActivity(isAnswering: isAnswering, isRedrafting: isRedrafting, isRevising: isRevising)
+    }
+
     private var isGoing: Bool { outgoing.contains { $0.phase == .going } }
 
     /// Submit now or hold behind the active send. For an unchanged blocked draft, check for new messages since the block.

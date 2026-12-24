@@ -11,23 +11,19 @@ struct ThreadDraftRequestBody: View {
     let ask: RequestThreadItem
     let card: RequestForOwner
     let info: ThreadRequestPresentation.InlineDraft
+    let rowID: UUID
     let requiresExpandGate: Bool
+    let isBusy: Bool
+    let isEditing: Bool
+    @Binding var rowState: ThreadRequestRowState
     var requestButtonID: String?
     var onDismiss: (() -> Void)?
 
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-    @Environment(\.isInThread) private var isInThread
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var row = UUID()
-    @State private var isExpanded = false
 
-    private var showsFullDraft: Bool { !requiresExpandGate || isExpanded }
-
-    private var isEditingOrRunning: Bool {
-        cards.isEditingDraft(card.ref) || life.state(of: .answer(ref: card.ref)).isRunning
-    }
+    private var showsFullDraft: Bool { !requiresExpandGate }
 
     private var face: ItemFace {
         if let party = card.draftParty { return .party(party) }
@@ -50,9 +46,11 @@ struct ThreadDraftRequestBody: View {
                     isSent: ask.closed?.sent != nil
                 )
                 .id(ask.ref)
-                if requiresExpandGate, !isEditingOrRunning {
+                if rowState.isFullContentExpanded, !isBusy, !isEditing {
                     Button(PhoneCopy.showLess) {
-                        Motion.animate(Motion.standard) { isExpanded = false }
+                        Motion.animate(Motion.standard) {
+                            _ = rowState.collapseFullContent(isBusy: isBusy, isEditing: isEditing)
+                        }
                     }
                     .font(.line)
                     .foregroundStyle(Palette.muted)
@@ -64,44 +62,38 @@ struct ThreadDraftRequestBody: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onScrollVisibilityChange(threshold: 0.5) { if isInThread { cards.show(ask.ref, row: row, isShown: $0) } }
-        .onDisappear { if isInThread { cards.show(ask.ref, row: row, isShown: false) } }
     }
 
     @ViewBuilder private var destinationRow: some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+        if let target = info.chatTarget {
+            ViewThatFits(in: .horizontal) {
                 HStack(alignment: .center, spacing: Metrics.Spacing.s) {
-                    requestButton
-                    if let onDismiss { dismissButton(onDismiss) }
+                    requestButton(allowWrap: false, zoomTag: "req-inline")
+                        .fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: 0)
+                    chatButton(target, zoomTag: "chat-inline")
+                    if let onDismiss { ThreadRequestDismissButton(ref: ask.ref, action: onDismiss) }
                 }
-                if let target = info.chatTarget { chatButton(target) }
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    HStack(alignment: .center, spacing: Metrics.Spacing.s) {
+                        requestButton(allowWrap: true, zoomTag: "req-stack")
+                        if let onDismiss { ThreadRequestDismissButton(ref: ask.ref, action: onDismiss) }
+                    }
+                    chatButton(target, zoomTag: "chat-stack")
+                }
             }
         } else {
             HStack(alignment: .center, spacing: Metrics.Spacing.s) {
-                requestButton
-                if let target = info.chatTarget { chatButton(target) }
-                if let onDismiss { dismissButton(onDismiss) }
+                requestButton(allowWrap: true, zoomTag: "req-solo")
+                if let onDismiss { ThreadRequestDismissButton(ref: ask.ref, action: onDismiss) }
             }
         }
     }
 
-    private func dismissButton(_ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Glyph(.close, size: Metrics.Spacing.content)
-                .foregroundStyle(Palette.muted)
-                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .padding(.trailing, -Metrics.Spacing.s)
-        .accessibilityLabel(PhoneCopy.hideFromThread)
-        .accessibilityIdentifier(AID.fromLifeDismiss(ask.ref))
-    }
-
-    private var requestButton: some View {
-        Button {
-            door?.open(.ask(.ref(ask.ref)), zoom: .from(zoomID(row)))
+    private func requestButton(allowWrap: Bool, zoomTag: String) -> some View {
+        let source = zoomID(rowID, zoomTag)
+        return Button {
+            door?.open(.ask(.ref(ask.ref)), zoom: .from(source))
         } label: {
             HStack(spacing: Metrics.Spacing.m) {
                 ItemDisc(face: face)
@@ -109,30 +101,32 @@ struct ThreadDraftRequestBody: View {
                     Text(info.recipientName)
                         .font(.rowTitle)
                         .foregroundStyle(Palette.fg)
-                        .accessibleLineLimit(1)
+                        .accessibleLineLimit(allowWrap ? 2 : 1)
+                        .fixedSize(horizontal: !allowWrap, vertical: allowWrap)
                     HStack(spacing: Metrics.Spacing.xs) {
                         Text("\(info.channelName) · \(PhoneCopy.viewRequest)")
                             .font(.line)
                             .foregroundStyle(Palette.muted)
                             .accessibleLineLimit(1)
+                            .fixedSize(horizontal: !allowWrap, vertical: false)
                         Glyph(.open, size: Metrics.Chat.badge)
                             .foregroundStyle(Palette.muted)
                             .accessibilityHidden(true)
                     }
                 }
-                Spacer(minLength: 0)
+                if allowWrap { Spacer(minLength: 0) }
             }
             .frame(minHeight: Metrics.tapTarget)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .contextMenu { menu }
-        .pageZoomSource(zoomID(row))
+        .pageZoomSource(source)
         .identified(requestButtonID)
     }
 
-    private func chatButton(_ target: ChatPageTarget) -> some View {
-        let chatSource = zoomID(row, "chat")
+    private func chatButton(_ target: ChatPageTarget, zoomTag: String) -> some View {
+        let chatSource = zoomID(rowID, zoomTag)
         return Button {
             door?.open(
                 .chatPage(ChatPagePresentation(target: target, name: info.recipientName, revealsDraft: true)),
@@ -141,9 +135,11 @@ struct ThreadDraftRequestBody: View {
             HStack(spacing: Metrics.Spacing.xs) {
                 Text(PhoneCopy.seeFullChat)
                     .font(.lineStrong)
+                    .accessibleLineLimit(1, accessibility: 1)
                 Glyph(.open, size: Metrics.Chat.badge)
                     .accessibilityHidden(true)
             }
+            .fixedSize()
             .foregroundStyle(Palette.ai)
             .frame(minHeight: Metrics.tapTarget)
             .contentShape(.rect)
@@ -166,7 +162,7 @@ struct ThreadDraftRequestBody: View {
                     .card(Palette.wash)
             }
             Button {
-                Motion.animate(Motion.standard) { isExpanded = true }
+                Motion.animate(Motion.standard) { rowState.expandFullContent() }
             } label: {
                 TintPill(title: PhoneCopy.showFullDraft)
             }

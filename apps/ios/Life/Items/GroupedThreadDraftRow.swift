@@ -1,25 +1,25 @@
+import LifeMessaging
 import LifeThreadState
 import LifeUI
 import LifeWire
 import SwiftUI
 
-/// Compact grouped row for `CardList` inside the Life thread (D4): stays scannable while collapsed and expands in
-/// place into the exact same shared `ThreadDraftRequestBody` + `DraftCard` with no detour.
+/// Inline or compact expandable row for thread drafts (standalone or inside `CardList`), keeping one stable
+/// structural slot across density changes so active edits, full-draft expansions, and manual overrides survive.
 struct GroupedThreadDraftRow: View {
     let ask: RequestThreadItem
     let card: RequestForOwner
     let info: ThreadRequestPresentation.InlineDraft
-    var isCompact = true
-    var requiresExpandGate = false
+    var plannedMode: ThreadRequestVolume.Mode = .compact
     var onDismiss: (() -> Void)?
 
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
+    @Environment(MessagingStore.self) private var messaging: MessagingStore?
     @Environment(\.isInThread) private var isInThread
     @ScaledMetric(relativeTo: .body) private var faceSize: CGFloat = 15
     @State private var row = UUID()
-    @State private var isExpanded = false
-    @State private var latchedCompactExpanded = false
+    @State private var rowState = ThreadRequestRowState()
 
     private var heading: String {
         info.title.isEmpty ? info.recipientName : info.title
@@ -44,79 +44,65 @@ struct GroupedThreadDraftRow: View {
         return .mark(.bubble)
     }
 
-    private var isActionRunning: Bool { life.state(of: .answer(ref: ask.ref)).isRunning }
-
-    private var showsCompactChrome: Bool { isCompact || latchedCompactExpanded }
-
     var body: some View {
-        if !showsCompactChrome {
-            ThreadDraftRequestBody(
-                ask: ask,
-                card: card,
-                info: info,
-                requiresExpandGate: requiresExpandGate,
-                requestButtonID: AID.askRow(ask.ref),
-                onDismiss: onDismiss
-            )
-            .id(ask.ref)
-        } else {
-            compactRow
-        }
-    }
+        let activity = ThreadRequestRowActivity(
+            ask: ask, liveAsk: ask, cards: cards, life: life, messaging: messaging)
+        let isEditing = cards.isEditingDraft(card.ref)
+        let isExpanded = rowState.isExpanded(
+            plannedMode: plannedMode, isBusy: activity.isBusy, hasLocalState: isEditing)
+        let showsCompactHeader = rowState.showsCompactHeader(
+            plannedMode: plannedMode, isBusy: activity.isBusy, hasLocalState: isEditing)
+        let requiresExpandGate = rowState.requiresExpandGate(
+            plannedMode: plannedMode, defaultGate: info.needsExpansionBeforeApproval)
 
-    private var compactRow: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            Button {
-                if isExpanded, cards.isEditingDraft(card.ref) {
-                    cards.setAsideDraftEdit(card.ref)
-                }
-                Motion.animate(Motion.standard) {
-                    isExpanded.toggle()
-                    latchedCompactExpanded = isExpanded
-                }
-            } label: {
-                HStack(alignment: .center, spacing: Metrics.Spacing.s) {
-                    ItemDisc(face: face, bare: faceSize)
-                        .frame(width: faceSize + 2)
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
-                        Text(heading)
-                            .font(.threadBody)
-                            .foregroundStyle(Palette.ai)
-                            .accessibleLineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(subtitle)
-                            .font(.line)
-                            .foregroundStyle(Palette.muted)
-                            .accessibleLineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Glyph(.fold, size: 16)
-                        .foregroundStyle(Palette.muted)
-                        .rotationEffect(.degrees(isExpanded ? 0 : 180))
-                        .accessibilityHidden(true)
-                }
-                .padding(.vertical, Metrics.Spacing.xs)
-                .frame(minHeight: Metrics.tapTarget)
-                .contentShape(.rect)
+            if showsCompactHeader {
+                ThreadRequestCompactHeader(
+                    ref: ask.ref,
+                    face: face,
+                    faceSize: faceSize,
+                    heading: heading,
+                    subtitle: subtitle,
+                    isExpanded: isExpanded,
+                    isToggleDisabled: isExpanded && activity.isBusy,
+                    onToggle: {
+                        if isExpanded, !activity.isBusy, isEditing {
+                            cards.setAsideDraftEdit(card.ref)
+                        }
+                        Motion.animate(Motion.standard) {
+                            _ = rowState.toggleCompact(
+                                plannedMode: plannedMode, isBusy: activity.isBusy, hasLocalState: isEditing)
+                        }
+                    },
+                    onDismiss: onDismiss,
+                    menu: { menu }
+                )
             }
-            .disabled(isExpanded && !cards.canDismissIndependentAppearance(ask, isActionRunning: isActionRunning))
-            .buttonStyle(SpringPressStyle(pressedScale: 0.97))
-            .accessibilityValue(isExpanded ? UICopy.expanded : UICopy.collapsed)
-            .accessibilityIdentifier(AID.askRow(ask.ref))
-            .contextMenu { menu }
 
             if isExpanded {
                 ThreadDraftRequestBody(
                     ask: ask,
                     card: card,
                     info: info,
-                    requiresExpandGate: false,
-                    requestButtonID: nil,
-                    onDismiss: onDismiss
+                    rowID: row,
+                    requiresExpandGate: requiresExpandGate,
+                    isBusy: activity.isBusy,
+                    isEditing: isEditing,
+                    rowState: $rowState,
+                    requestButtonID: showsCompactHeader ? nil : AID.askRow(ask.ref),
+                    onDismiss: showsCompactHeader ? nil : onDismiss
                 )
-                .padding(.top, Metrics.Spacing.xs)
-                .appears(Motion.fade)
+                .padding(.top, showsCompactHeader ? Metrics.Spacing.xs : Metrics.Spacing.zero)
             }
+        }
+        .onChange(of: plannedMode) { _, newMode in
+            rowState.syncLocalPin(plannedMode: newMode, isBusy: activity.isBusy, hasLocalState: isEditing)
+        }
+        .onChange(of: activity.isBusy || isEditing || rowState.isFullContentExpanded) { _, _ in
+            rowState.syncLocalPin(plannedMode: plannedMode, isBusy: activity.isBusy, hasLocalState: isEditing)
+        }
+        .onChange(of: card.cardVersion) { _, _ in
+            rowState.onCardVersionChanged()
         }
         .onScrollVisibilityChange(threshold: 0.5) { if isInThread { cards.show(ask.ref, row: row, isShown: $0) } }
         .onDisappear { if isInThread { cards.show(ask.ref, row: row, isShown: false) } }

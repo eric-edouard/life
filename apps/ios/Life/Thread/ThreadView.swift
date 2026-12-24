@@ -154,7 +154,7 @@ struct ThreadView: View {
             }
             .padding(.top, max(0, topGap - catalog.number("thread.itemGap")))
         case .request(let ask, let day, let isDayApart, let isIndependent):
-            let volume = standaloneVolume[cards.latestRef(from: ask.ref)] ?? standaloneVolume[ask.ref]
+            let volume = standaloneVolume[ask.ref] ?? standaloneVolume[cards.latestRef(from: ask.ref)]
             let isCompactSibling = day == nil && volume?.header == .omitted
             let topPad =
                 isCompactSibling
@@ -463,12 +463,6 @@ struct ThreadView: View {
             isWithdrawn: cards.isWithdrawn,
             isQueued: cards.isQueued,
             isDiscarded: { life.isDraftDiscarded($0.ref, cardVersion: $0.cardVersion, options: $0.options) },
-            isPinnedOpen: { ref in
-                guard let live = cards.ask(ref) else { return false }
-                return cards.isEditingDraft(ref)
-                    || !cards.canDismissIndependentAppearance(
-                        live, isActionRunning: life.state(of: .answer(ref: ref)).isRunning)
-            },
             space: space
         )
         let latestVisibleEntryID = thread.entries.last { !hiddenIDs.contains($0.id) }?.id
