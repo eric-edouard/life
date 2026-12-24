@@ -14,10 +14,10 @@ import { oneLine } from "./draft";
 /** Private kept-files directory shared with Ask Life attachments and `keep_picture` (`<sha256>`, 0600). */
 export const ASK_FILES_DIR = join(dirname(AGENT_SERVICE_STORE), "ask-files");
 
-const ASK_FILE_ID = /^file_[0-9a-f]{64}$/;
+const ID = /^file_[0-9a-f]{64}$/;
 
 /** Whether `id` is a private kept file id (`file_<64 lowercase hex>`). */
-export const isAskFileId = (id: string) => ASK_FILE_ID.test(id);
+export const isAskFileId = (id: string) => ID.test(id);
 
 /** Path of kept file `id`'s bytes in private storage (never checks existence). */
 export const askFilePathOf = (id: string) =>
@@ -140,7 +140,7 @@ export function reviewFileNameOf(
 export const ReviewFileInput = z
   .object({
     changed: z.boolean().optional(),
-    file: z.string().regex(ASK_FILE_ID).optional(),
+    file: z.string().regex(ID).optional(),
     label: oneLine(80).optional(),
     name: oneLine(160).optional(),
     optionId: z.string().min(1).max(40).optional(),
@@ -156,7 +156,7 @@ export type ReviewFileInput = z.infer<typeof ReviewFileInput>;
 export const StoredReviewFile = z
   .object({
     changed: z.boolean().optional(),
-    id: z.string().regex(ASK_FILE_ID),
+    id: z.string().regex(ID),
     label: oneLine(80).optional(),
     mime: z.enum(REVIEW_FILE_MIMES),
     name: oneLine(160),
