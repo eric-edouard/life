@@ -6,7 +6,11 @@ import { writeJson, writeWhole } from "../core/files";
 import { AGENT_CHOICES } from "../core/paths";
 import { setSettings, settings } from "../core/settings";
 import { ZONES } from "../memory/store/memory-paths";
-import { selectionChoicesOf, type AgentChoices } from "./agent-choices";
+import {
+  accountNameOf,
+  selectionChoicesOf,
+  type AgentChoices,
+} from "./agent-choices";
 import { builtInOf, selectionOf } from "./agent-service-read";
 
 // His defaults (his words of 19 and 23 Dec 2026) for what he set none of: Claude Sonnet 5.6 at medium (Opus 5.5 where
@@ -52,6 +56,18 @@ const CLAUDE = instance("claudeAgent", "claude-sonnet-5-6", "effort");
 const OLDER_CLAUDE = instance("claudeAgent", "claude-opus-5-5", "effort");
 const CODEX = instance("codex", "gpt-6.3-astra", "reasoningEffort");
 const PI = instance("pi", "openrouter/deepseek/deepseek-v4.1-flash-1214");
+
+test("an account is called what T3 calls it, else its id in words", () => {
+  const rows = [
+    [{ displayName: "Work", instanceId: "claude_2" }, "Work"],
+    [{ displayName: "", instanceId: "codex" }, "Codex"],
+    [{ instanceId: "claude_2" }, "Claude, second account"],
+    [{ instanceId: "made_up" }, "made_up"],
+  ] as const;
+  for (const [account, name] of rows) {
+    expect(accountNameOf(account)).toBe(name);
+  }
+});
 
 test("the first of his defaults T3 lists, with its model and option, in his order", () => {
   expect(builtInOf(undefined, listing(PI, CODEX, CLAUDE))?.instanceId).toBe(

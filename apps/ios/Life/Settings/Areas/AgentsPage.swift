@@ -70,9 +70,11 @@ struct AgentLine: Identifiable {
         self.init(
             id: agent.id, name: agent.name ?? agent.title, runsOn: choices.label(of: agent.runtime),
             product: KnownProduct(runtime: agent.runtime, choices: choices, overview: overview),
-            isActive: !agent.isStopped, isWorking: !agent.isStopped && agent.status == .running,
+            isActive: !agent.isStopped, isWorking: Self.isWorking(agent),
             doing: Self.doing(agent, work: work, now: now))
     }
+
+    static func isWorking(_ agent: RegisteredAgent) -> Bool { !agent.isStopped && agent.status == .running }
 
     /// Stopped, what it waits for, or the step it said it is on. Its work names only its matter, so a step shows when
     /// one turn alone runs for that matter.

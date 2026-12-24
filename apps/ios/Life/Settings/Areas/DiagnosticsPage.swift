@@ -24,6 +24,8 @@ struct DiagnosticsLook: View {
     let computer: DiagnosticsLink
     /// Nil: this phone knows no pendant.
     let pendant: DiagnosticsLink?
+    /// The phone holds the pendant, whatever its audio does after that.
+    var isPendantConnected = false
     let version: String
     var isChecking = false
     var isCopied = false
@@ -33,7 +35,8 @@ struct DiagnosticsLook: View {
 
     var body: some View {
         PicturePage(title: "Diagnostics", subtitle: subtitle) {
-            DiagnosticsChain(computer: computer, pendant: pendant, isChecking: isChecking)
+            DiagnosticsChain(
+                computer: computer, pendant: pendant, isPendantConnected: isPendantConnected, isChecking: isChecking)
         } choices: {
             let flagged = readings.filter { $0.mark.glyph == .flag }
             LazyVGrid(
@@ -77,6 +80,7 @@ struct DiagnosticsLook: View {
 private struct DiagnosticsChain: View {
     let computer: DiagnosticsLink
     let pendant: DiagnosticsLink?
+    let isPendantConnected: Bool
     let isChecking: Bool
 
     var body: some View {
@@ -87,7 +91,7 @@ private struct DiagnosticsChain: View {
                 thing("Computer") { LaptopPicture().frame(width: Metrics.Settings.chainLaptop) }
                 if let pendant {
                     DiagnosticsLinkLine(link: pendant, isChecking: isChecking)
-                    thing("Pendant") { PendantPicture(light: pendant == .up ? 0.75 : 0) }
+                    thing("Pendant") { PendantPicture(light: isPendantConnected ? 0.75 : 0) }
                 }
             }
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -115,7 +119,9 @@ private struct DiagnosticsChain: View {
         let worn =
             switch pendant {
             case .up: "Your pendant is connected."
-            case .down: "Your pendant needs attention."
+            // Only a silent pendant server breaks this line.
+            case .down:
+                "Your pendant is \(isPendantConnected ? "" : "not ")connected. The pendant server isn’t answering."
             case .resting: "Your pendant isn’t connected now."
             case nil: ""
             }
@@ -174,7 +180,8 @@ private struct DiagnosticsLinkLine: View {
         var body: some View {
             DiagnosticsLook(
                 readings: readings, isAllWell: isAllWell, computer: computer, pendant: pendant,
-                version: "Build 1.0 (20260101.0900) · iOS 27.2", isChecking: isChecking, run: { /* made up */  },
+                isPendantConnected: pendant == .up, version: "Build 1.0 (20260101.0900) · iOS 27.2",
+                isChecking: isChecking, run: { /* made up */  },
                 copy: { /* made up */  }
             )
             .areaPreview()

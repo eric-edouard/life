@@ -45,7 +45,7 @@ struct ChangedByYouPage: View {
             if let view = settings.value {
                 let changed = Self.changed(in: area, of: view)
                 if changed.isEmpty {
-                    Text("Everything here is as Life came.").font(.titleLight).foregroundStyle(Palette.muted)
+                    Text("Nothing changed here.").font(.titleLight).foregroundStyle(Palette.muted)
                 }
                 ForEach(changed) { setting in
                     ChangedSetting(

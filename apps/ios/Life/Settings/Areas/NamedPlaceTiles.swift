@@ -164,7 +164,8 @@ struct AgentsAndAppsTiles: View {
             AppMarks.App(
                 name: read.choices.label(of: $0.runtime),
                 product: KnownProduct(
-                    runtime: $0.runtime, choices: read.choices, overview: settings.value?.aiOverview))
+                    runtime: $0.runtime, choices: read.choices, overview: settings.value?.aiOverview),
+                isWorking: AgentLine.isWorking($0))
         }
     }
 
@@ -362,6 +363,8 @@ private struct AppMarks: View {
     struct App: Hashable {
         let name: String
         let product: KnownProduct?
+        /// An agent at work: its mark is ringed.
+        var isWorking = false
     }
 
     let apps: [App]
@@ -376,7 +379,7 @@ private struct AppMarks: View {
     }
 }
 
-/// The AI each agent runs on, in a ring.
+/// The AI each agent runs on, ringed while it is at work.
 private struct AgentMarks: View {
     let on: [AppMarks.App]
 
@@ -385,7 +388,10 @@ private struct AgentMarks: View {
             if on.isEmpty { EmptyMark() }
             ForEach(Array(on.enumerated()), id: \.offset) { _, app in
                 ProductTile(product: app.product, name: app.name, size: Metrics.Settings.placeMark, isRound: true)
-                    .overlay { Circle().stroke(Palette.ai, lineWidth: Metrics.Settings.placeRing) }
+                    .overlay {
+                        Circle().stroke(
+                            app.isWorking ? Palette.ai : Palette.line, lineWidth: Metrics.Settings.placeRing)
+                    }
             }
         }
     }

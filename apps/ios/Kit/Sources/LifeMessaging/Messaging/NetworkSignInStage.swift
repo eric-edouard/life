@@ -78,7 +78,7 @@ public struct NetworkSignInStage: Equatable, Sendable {
         case .sending(let step):
             self.init(
                 title: "Signing in to \(label)", lead: Self.sendingLead(source, label: label), link: .joining,
-                // The network's own page is behind him; a form isn't until the network took it.
+                // Only a code flow's form is still step one: a password, or the network's own page, is already behind him.
                 lines: takesCode && step.type != .cookies ? lines(.now, .next, .next) : lines(.done, .now, .next),
                 button: "Connecting",
                 act: .submit, isBusy: true)

@@ -223,13 +223,9 @@ export const accountLabelOf = (
   if (known !== undefined && known !== "" && !known.includes("@")) {
     return known;
   }
-  const program = builtInProgramNameOf(instanceId);
-  if (program !== undefined) {
-    return program;
-  }
-  return instanceId !== undefined && !instanceId.includes("@")
-    ? instanceId
-    : "Your account";
+  const name =
+    instanceId === undefined ? undefined : accountNameOf({ instanceId });
+  return name !== undefined && !name.includes("@") ? name : "Your account";
 };
 
 /** The words for selection `s` among `choices`: its account's (`accountLabelOf`) and its model's name, its id when T3
