@@ -9,7 +9,7 @@ Goal: keep conversations usable through drafts, dictation and navigation, then m
 
 ## Resume here
 
-Revision 14, 24 Dec. N8 and R1–R3 landed on main and await device verification. Work on R4 and R5 together. V9 is in planning only with P1 static audit below. A selected for P3. Rehearse M1–M3 before any personal cutover. Verify provider behavior and decide the learning path before P5. The five groups below contain 28 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
+Revision 15, 24 Dec. N8 and R1–R3 landed on main and await device verification. R4 and chat arrival built locally. R5 direct send-request reveal in progress. V9 is in planning only with P1 static audit below. A selected for P3. Rehearse M1–M3 before any personal cutover. Verify provider behavior and decide the learning path before P5. The five groups below contain 28 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
 
 At each checkpoint update this paragraph, the affected checkbox and the log together. Record the last verified revision, open work, next action, pending design decisions and PRs. Mirror milestone status in the coordinator tasks. Before compaction or handoff save the plan with related changes. On resume read this exact file, newer owner instructions, git status and actual PR and device state before repeating an action. Never infer delivery from a checked build.
 
@@ -22,10 +22,10 @@ Append corrections with date, affected IDs, changed decision and reason. Keep th
   - [ ] R1 · Inspect available photo evidence and trace disabled Send through draft deletion, editing and chat switches. Prove a new valid reply enables Send with and without a prior draft. Retain recipient, approval and duplicate-send guards. No live test messages.
   - [ ] R2 · Remove sliding mic and send interactions. Keep taps, cancellation and accessibility. Test accidental drags and keyboard changes separately from the disabled state.
   - [ ] R3 · Preserve dictation, interim text and final transcript exactly once from Matter to main. Keep recipient-specific drafts scoped to their chat. Landed in #5342, awaiting interactive swipe-back and hidden mic checks.
-  - [ ] R4 · Verify drafting layout and deletion separately.
+  - [ ] R4 · Verify drafting layout and deletion separately. Local build passed, device checks outstanding.
     - [ ] Remove excess bottom space while drafting with keyboard shown and hidden.
     - [ ] Animate deletion without a jump or lost focus.
-  - [ ] R5 · On opening a send request, reveal the waiting draft using the existing jump pill. Preserve manual scrolling and handle late layout.
+  - [ ] R5 · On opening a send request, reveal the waiting draft using the existing jump pill. Preserve manual scrolling and handle late layout. Test both direct request opening and chat arrival.
 - [ ] Fix navigation and scrolling · Exercise compact and regular width.
   - [ ] N1 · Reselecting L at root goes straight to latest once. Reuse the bottom action. Preserve switching tabs and back navigation.
   - [ ] N2 · Restore main top scroll blur against Messaging list and conversation references in both themes.
@@ -183,8 +183,10 @@ Proposed P5 decision. Reuse the nightly pipeline for one bounded, tool-free pass
 
 - 24 Dec, revision 14. Owner chose A and requested a personal upgrade plan. Added M1–M5, with private read-only inventory begun. No approval to change live records implied.
 
+- 24 Dec, revision 15. Local 72ef855425 covers R4 and chat arrival. 44 focused tests and iOS build passed, no device run. Review found no blocker in changes but direct request content remains unaddressed. CardFullScreenView opens its own PageShell and the changed links only act after tapping into chat. Follow-up in progress.
+
 ## Execution
 
 Keep routine searches and checks local. Batch mechanical work for Helium if eligible, ordinary implementation for Neon, and cross-cutting reasoning and required independent review for Astra. Claude is permitted only for design. Pass only affected files, acceptance checks and brief results. No parallel redesigns or standing worker pool.
 
-Next: trace R4 drafting and deletion layout and R5 send-request navigation. Check the voice rules before iOS changes, use the mini for device proof and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.
+Next: review direct request reveal, test manual scroll and late layout, then land R4 and R5 together. Check the voice rules before iOS changes, use the mini for device proof and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.
