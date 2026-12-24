@@ -247,7 +247,8 @@ extension LifeStore {
         case .file(let presentation):
             return presentation.items.contains { item in
                 switch item.source {
-                case .card(let cardRef, _), .requestFile(card: let cardRef, _):
+                case .card(let cardRef, _), .requestFile(card: let cardRef, _),
+                    .reviewFile(card: let cardRef, _, _):
                     return hidden.hides(ref: cardRef)
                         || (cards.askOnAMatter(cardRef)?.requestForOwner.map(hidden.hides(card:)) == true)
                 case .chat:
