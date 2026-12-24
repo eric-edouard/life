@@ -44,6 +44,9 @@ public enum ScreenFrame {
     /// `still`'s one answer, when there is a picture: a small JPEG.
     public static func still(_ jpeg: Data) -> Data { frame(7, jpeg) }
 
+    /// The computer's clipboard summary, sent when it changes during a view.
+    public static func clipboard(_ preview: ScreenClipboard.Preview) -> Data { json(8, preview) }
+
     private static func json(_ kind: UInt8, _ value: some Encodable) -> Data {
         // Strings, numbers and base64: nothing here fails to encode.
         frame(kind, (try? JSONEncoder().encode(value)) ?? Data())

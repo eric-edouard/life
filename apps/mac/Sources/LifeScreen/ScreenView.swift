@@ -21,6 +21,7 @@ import ScreenRules
     private var lastPictureAt = 0.0
     private var heardAt = ProcessInfo.processInfo.systemUptime
     private var isFinished = false
+    private var clipboardChangeCount: Int?
     private var sign: Sign?
     private var displaysChanged: (any NSObjectProtocol)?
     private var signals: [any DispatchSourceSignal] = []
@@ -82,7 +83,15 @@ import ScreenRules
             return
         }
         if now - lastPictureAt > 0.9, newest != nil { turn.owe() }
+        sendClipboardIfChanged()
         sendIfOwed()
+    }
+
+    private func sendClipboardIfChanged() {
+        let count = Clipboard.changeCount
+        guard count != clipboardChangeCount else { return }
+        clipboardChangeCount = count
+        write(ScreenFrame.clipboard(Clipboard.preview()))
     }
 
     private func shows(_ screen: ScreenFrame.Screen) {
@@ -92,6 +101,7 @@ import ScreenRules
         turn.restart()
         encoder.fit(width: screen.width, height: screen.height)
         write(ScreenFrame.screen(screen))
+        sendClipboardIfChanged()
     }
 
     private func pictured(_ picture: CVPixelBuffer) {

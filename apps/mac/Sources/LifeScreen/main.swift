@@ -31,7 +31,16 @@ case "still":
     app.run()
 case "release":
     Hands.letGoOfButtonsLeftDown()
+case "clipboard-read":
+    if let data = try? JSONEncoder().encode(Clipboard.read()) {
+        FileHandle.standardOutput.write(data)
+    } else {
+        exit(1)
+    }
+case "clipboard-write":
+    exit(Clipboard.writeFromStdin())
 default:
-    FileHandle.standardError.write(Data("usage: life-screen stream|still|words|release\n".utf8))
+    FileHandle.standardError.write(
+        Data("usage: life-screen stream|still|words|release|clipboard-read|clipboard-write\n".utf8))
     exit(1)
 }

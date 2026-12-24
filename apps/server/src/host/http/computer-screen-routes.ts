@@ -4,7 +4,11 @@ import { bodyLimit } from "hono/body-limit";
 
 import { HEADERS, liftIdleLimit, text } from "../connector/connector-http";
 import type { Admitted } from "./auth";
-import { createComputerScreen, ScreenBatch } from "./computer-screen";
+import {
+  createComputerScreen,
+  ScreenBatch,
+  ScreenClipboardWrite,
+} from "./computer-screen";
 import { isOverMacLink } from "./mac-link";
 import { isHisPhone, signInJsonOf } from "./sign-in-routes";
 
@@ -18,6 +22,8 @@ const FORBIDDEN = 403;
 const CONFLICT = 409;
 const TOO_LARGE = 413;
 const INPUT_BYTES = 64 * 1024;
+/** Allows JSON escaping overhead around a 64 KB UTF-8 clipboard string; exact 64 KB UTF-8 cap is enforced after parse. */
+const CLIPBOARD_BODY_BYTES = 128 * 1024;
 
 /** Why a call is refused, or undefined for his phone over the Mac link. Asked before anything reads the body. */
 const refusalOf = (c: Context<Admitted>) =>
@@ -27,7 +33,7 @@ const refusalOf = (c: Context<Admitted>) =>
       ? undefined
       : text("over the Mac link only", FORBIDDEN);
 
-/** `GET /computer-screen`, `GET /computer-screen/still` and `POST /computer-screen/input`. */
+/** `GET /computer-screen`, `GET /computer-screen/still`, `POST /computer-screen/input`, and `/computer-screen/clipboard`. */
 export const computerScreenRoutes = (
   screen = createComputerScreen()
 ): Hono<Admitted> =>
@@ -82,5 +88,50 @@ export const computerScreenRoutes = (
         return taken === "taken" || taken === "repeated"
           ? Response.json({ taken }, { headers: HEADERS })
           : text(taken, CONFLICT);
+      }
+    )
+    .get("/computer-screen/clipboard", async (c) => {
+      const refused = refusalOf(c);
+      if (refused) {
+        return refused;
+      }
+      const view = c.req.query("view");
+      if (view === undefined || view.length === 0 || view.length > 64) {
+        return text("missing view", BAD_REQUEST);
+      }
+      const { clientId, expiresAt } = c.get("auth");
+      const result = await screen.readClipboard({ clientId, expiresAt }, view);
+      return typeof result === "string"
+        ? text(result, CONFLICT)
+        : Response.json(result, { headers: HEADERS });
+    })
+    .post(
+      "/computer-screen/clipboard",
+      async (c, next) => refusalOf(c) ?? (await next()),
+      bodyLimit({
+        maxSize: CLIPBOARD_BODY_BYTES,
+        onError: (): Response => text("too-large", TOO_LARGE),
+      }),
+      async (c) => {
+        const parsed = ScreenClipboardWrite.safeParse(await signInJsonOf(c));
+        if (!parsed.success) {
+          return text("not a clipboard write", BAD_REQUEST);
+        }
+        const { clientId, expiresAt } = c.get("auth");
+        const outcome = await screen.writeClipboard(
+          { clientId, expiresAt },
+          parsed.data.view,
+          parsed.data.text
+        );
+        if (outcome === "ok") {
+          return Response.json({ ok: true }, { headers: HEADERS });
+        }
+        if (outcome === "empty") {
+          return text("empty", BAD_REQUEST);
+        }
+        if (outcome === "too-large") {
+          return text("too-large", TOO_LARGE);
+        }
+        return text(outcome, CONFLICT);
       }
     );

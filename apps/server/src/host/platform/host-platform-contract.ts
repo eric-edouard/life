@@ -2,6 +2,7 @@ import type { LifeCommand } from "../../core/life-processes";
 import type { AccessStatus, AccessStatuses } from "../../memory/asks/access";
 import type { MacStep } from "../../wire/settings/mac-step-catalog";
 import type { SpeechMode } from "./computer-facts";
+import type { ComputerClipboardRead } from "./screen-windows";
 
 /** What the host's power reads now; null where the OS gave no answer. */
 export interface PowerNow {
@@ -180,6 +181,18 @@ export interface HostPlatform {
   };
   /** `life-screen`, the computer's screen on his phone; undefined where this install has none. */
   screenHelper: () => string | undefined;
+  /** Reads and writes the computer's clipboard for See my computer (bounded, never logged). */
+  screenClipboard: {
+    read: (
+      command: string[],
+      timeoutMs: number
+    ) => Promise<ComputerClipboardRead | "failed">;
+    write: (
+      command: string[],
+      text: string,
+      timeoutMs: number
+    ) => Promise<"empty" | "failed" | "ok" | "too-large">;
+  };
   /** `life-unlock`, one try at the lock screen for his phone; undefined where this install has none. */
   unlockHelper: () => string | undefined;
   sectionTitle: (id: string, title: string) => string;

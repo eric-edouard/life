@@ -340,6 +340,12 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         return unlockFinish
     }
     func sendComputerScreenInput(_ batch: ComputerScreen.Batch) async throws { try await computer.take(batch) }
+    func readComputerClipboard(view: String) async throws -> ComputerScreen.ClipboardContent {
+        try await computer.readClipboard(view: view)
+    }
+    func writeComputerClipboard(_ write: ComputerScreen.ClipboardWrite) async throws {
+        try await computer.writeClipboard(write)
+    }
     static var noOnePassword: VaultOnePassword.Status {
         VaultOnePassword.Status(connected: false, opFound: false, opSupported: false)
     }

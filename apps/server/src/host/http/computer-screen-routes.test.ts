@@ -65,6 +65,22 @@ const picture = (seq, bytes = 8) => {
 process.stdout.on("error", () => undefined);
 if (verb === "release") { say("release"); process.exit(0); }
 if (verb === "still") { say("still"); frame(7, Buffer.from("a small picture")); process.exit(0); }
+if (verb === "clipboard-read") {
+  if (existsSync(log + ".clip.hang")) { setInterval(() => undefined, 1000); }
+  else {
+    const raw = existsSync(log + ".clip") ? readFileSync(log + ".clip", "utf8") : '{"kind":"empty"}';
+    process.stdout.write(raw);
+    process.exit(0);
+  }
+}
+if (verb === "clipboard-write") {
+  const chunks = [];
+  for await (const c of process.stdin) { chunks.push(c); }
+  const text = Buffer.concat(chunks).toString("utf8");
+  if (!text || Buffer.byteLength(text, "utf8") > 65536) { process.exit(2); }
+  writeFileSync(log + ".clip", JSON.stringify({ kind: "text", text }));
+  process.exit(0);
+}
 const clock = () => (existsSync(log + ".now") ? Number(readFileSync(log + ".now", "utf8")) : 0);
 let heard = clock();
 say("start");
@@ -171,7 +187,7 @@ function rig(change: Partial<ComputerScreenDeps> = {}) {
   ) => {
     const payload = body === undefined ? "" : JSON.stringify(body);
     const request = Buffer.from(
-      `${method} ${path} HTTP/1.0\r\nHost: life\r\nConnection: close\r\nX-Who: ${JSON.stringify(who)}\r\nContent-Length: ${payload.length}\r\n\r\n${payload}`
+      `${method} ${path} HTTP/1.0\r\nHost: life\r\nConnection: close\r\nX-Who: ${JSON.stringify(who)}\r\nContent-Length: ${Buffer.byteLength(payload)}\r\n\r\n${payload}`
     );
     const answer = new PassThrough({ highWaterMark: 64 * 1024 * 1024 });
     let isSent = false;
@@ -238,6 +254,28 @@ function rig(change: Partial<ComputerScreenDeps> = {}) {
     }
     return Number(all.split(" ")[1]);
   };
+  const readClip = async (viewId: string, who: Extra = PHONE) => {
+    const sent = exchange(
+      "GET",
+      `/computer-screen/clipboard?view=${encodeURIComponent(viewId)}`,
+      who
+    );
+    let all = "";
+    for await (const chunk of { [Symbol.asyncIterator]: () => sent.reader }) {
+      all += String(chunk);
+    }
+    const [, body = ""] = all.split("\r\n\r\n");
+    return { body, status: Number(all.split(" ")[1]) };
+  };
+  const writeClip = async (payload: Extra, who: Extra = PHONE) => {
+    const sent = exchange("POST", "/computer-screen/clipboard", who, payload);
+    let all = "";
+    for await (const chunk of { [Symbol.asyncIterator]: () => sent.reader }) {
+      all += String(chunk);
+    }
+    const [, body = ""] = all.split("\r\n\r\n");
+    return { body, status: Number(all.split(" ")[1]) };
+  };
   /** A view opened, once its first picture came. */
   const view = async (who: Extra = PHONE) => {
     const opened = exchange("GET", "/computer-screen", who);
@@ -294,11 +332,16 @@ function rig(change: Partial<ComputerScreenDeps> = {}) {
       is ? writeFileSync(`${log}.late`, "") : rmSync(`${log}.late`),
     port,
     post,
+    readClip,
     recorded,
     screen,
+    setClip: (raw: string) => writeFileSync(`${log}.clip`, raw),
+    setClipHang: (hang: boolean) =>
+      hang ? writeFileSync(`${log}.clip.hang`, "") : rmSync(`${log}.clip.hang`),
     still,
     tick: () => check(),
     view,
+    writeClip,
   };
 }
 
@@ -328,7 +371,9 @@ test("computer-screen-callers: an agent, another paired app, and his phone's own
     for (const [method, path] of [
       ["GET", "/computer-screen"],
       ["GET", "/computer-screen/still"],
+      ["GET", "/computer-screen/clipboard?view=v1"],
       ["POST", "/computer-screen/input"],
+      ["POST", "/computer-screen/clipboard"],
     ] as const) {
       const sent = r.exchange(method, path, who, {});
       const first: IteratorResult<unknown> = await sent.reader.next();
@@ -340,8 +385,15 @@ test("computer-screen-callers: an agent, another paired app, and his phone's own
   const url = `http://127.0.0.1:${r.port}/computer-screen`;
   expect((await fetch(url, { headers })).status).toBe(403);
   expect((await fetch(`${url}/still`, { headers })).status).toBe(403);
+  expect((await fetch(`${url}/clipboard?view=v1`, { headers })).status).toBe(
+    403
+  );
   expect(
     (await fetch(`${url}/input`, { body: "{}", headers, method: "POST" }))
+      .status
+  ).toBe(403);
+  expect(
+    (await fetch(`${url}/clipboard`, { body: "{}", headers, method: "POST" }))
       .status
   ).toBe(403);
   expect(r.helper()).toEqual([""]);
@@ -713,3 +765,68 @@ test("computer-still-hung: a helper that never answers is killed at its limit, a
   command = [process.execPath, helper, join(dir, "log")];
   expect((await r.still()).status).toBe(200);
 }, 20_000);
+
+test("computer-clipboard: reads and writes UTF-8 text within 64 KB for the active view, and rejects empty, oversized, and wrong-view calls", async () => {
+  const r = rig();
+  // No active view yet: refused cleanly.
+  expect((await r.readClip("missing")).status).toBe(409);
+  expect((await r.writeClip({ text: "hi", view: "missing" })).status).toBe(409);
+
+  const view = await r.view();
+  // Empty computer clipboard.
+  const empty = await r.readClip(view.id);
+  expect(empty.status).toBe(200);
+  expect(JSON.parse(empty.body)).toEqual({ kind: "empty" });
+
+  // Non-text (image) clipboard.
+  r.setClip(JSON.stringify({ kind: "image" }));
+  expect(JSON.parse((await r.readClip(view.id)).body)).toEqual({
+    kind: "image",
+  });
+
+  // Write valid UTF-8 text and read it back.
+  expect(
+    (await r.writeClip({ text: "hello\nworld €", view: view.id })).status
+  ).toBe(200);
+  const got = await r.readClip(view.id);
+  expect(got.status).toBe(200);
+  expect(JSON.parse(got.body)).toEqual({
+    kind: "text",
+    preview: "hello world €",
+    text: "hello\nworld €",
+  });
+
+  // Reject empty text and oversized (> 64 KB UTF-8) payloads cleanly.
+  expect((await r.writeClip({ text: "", view: view.id })).status).toBe(400);
+  expect(
+    (await r.writeClip({ text: "a".repeat(65_537), view: view.id })).status
+  ).toBe(413);
+  expect(
+    (await r.writeClip({ text: "€".repeat(22_000), view: view.id })).status
+  ).toBe(413);
+
+  // Another phone or wrong view id is refused.
+  expect(
+    (await r.readClip(view.id, { ...PHONE, clientId: "other" })).status
+  ).toBe(409);
+  expect((await r.readClip("wrong-view")).status).toBe(409);
+
+  // A hung clipboard helper times out cleanly without killing or stalling the live video stream.
+  const hungRig = rig({ clipboardMs: 200 });
+  const liveView = await hungRig.view();
+  hungRig.setClipHang(true);
+  const timedOut = await hungRig.readClip(liveView.id);
+  expect(timedOut.status).toBe(409);
+  expect(timedOut.body).toContain("failed");
+  // The live view still accepts input batches!
+  expect(await hungRig.post({ batch: 1, view: liveView.id })).toBe(200);
+  expect(await hungRig.post({ batch: 2, end: true, view: liveView.id })).toBe(
+    200
+  );
+  expect(await liveView.why()).toBe("closed");
+  await helperGone(hungRig);
+
+  expect(await r.post({ batch: 1, end: true, view: view.id })).toBe(200);
+  expect(await view.why()).toBe("closed");
+  await helperGone(r);
+});
