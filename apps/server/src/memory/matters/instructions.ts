@@ -504,15 +504,12 @@ export function effectOf(
 }
 
 /**
- * What his `direct` ("answer their messages directly", his decision of 7 Dec 2026) reads as where it holds over
- * `no-direct`: its matters interrupt (`offer`, `high-impact`), its cards go at once (`interrupt`), and its events wake
- * their agent at once (`readIsDirect`, `matter-direct.ts`). Never a send: a card's draft still waits for his answer.
+ * What his `direct` ("Start work on new messages immediately", 7 Dec 2026; refined 24 Dec 2026: start immediately, let
+ * Life judge when to notify) reads as where it holds over `no-direct`: its matters surface (`offer`, `high-impact`), and
+ * its events wake their agent at once (`readIsDirect`, `matter-direct.ts`). Notifications still follow Life's normal
+ * gate and push judgment unless an explicit `interrupt` holds. Never a send: a card's draft still waits for his answer.
  */
-const DIRECT_MEANS: ReadonlySet<Effect> = new Set([
-  "interrupt",
-  "offer",
-  "high-impact",
-]);
+const DIRECT_MEANS: ReadonlySet<Effect> = new Set(["offer", "high-impact"]);
 
 /** Whether his `direct` holds among `list` (one subject's), over `no-direct` (`effectOf`). Pure. */
 export const isDirectOn = (list: readonly Ranked[]) =>
