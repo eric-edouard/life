@@ -190,6 +190,19 @@ Under it stands the reminder's row, drawn as [approved](design/2026-12-23-remind
 - "What are my reminders?" answers with a row each. No page keeps them.
 - A computer that slept through it rings once on waking and says which time it was for, unless it no longer matters; in a row, "Late, was at
   9:00" beside its useful fact.
+- One with a time, whose thing Life's records could show done ("pay the rent"), is looked at just before: if it is done,
+  that ring is skipped and its row in the chat ticks itself and says why ("Paid at 8:12, so I didn't ring"), with "Not done?"
+  to set it back. In any doubt it rings on time. An iPhone
+  that can't be reached, or has less than a minute to go, still rings.
+- It can wait for something instead of a time: "when I get to the office", "when Sam sends the quote", "when the refund
+  arrives", or "once a month at a good moment". Life looks each time something fits and tells him once, only when it is
+  what he meant, or "every time Sam writes", each time until he stops it; an event nobody saw stays set. Under the title
+  Life may add one line on what happened: "The quote came, for three windows instead of four." The row says what it waits for: "When Sam writes". An arrival is told 5
+  to 10 minutes late, a payment when the bank's list is read. These rings need the computer on and are never an alarm.
+  "Quiet" on a person or a chat doesn't stop one he asked for. When what brought it is something he marked sensitive,
+  the notification shows his own title and line alone; the rest is in the chat.
+- When Life can't check one (the AI doesn't answer, or his spending limit is reached), it says so once in the chat with
+  no push, keeps the reminder and tries again.
 - "Make it 10", "not on weekends", "stop", "put it back" and "what are my reminders?" are words, in the chat. "At 9" is 9
   where he is.
 
@@ -526,7 +539,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   In the phone's setup a network not added yet is added on his tap (`canAddFromPhone`). Only Telegram’s keys (in a build without Life's registration) and, on this
   page, installing a bridge appear as computer setup, below the network controls.
   An optional network never marks the whole Messaging section as needing a computer.
-- An agent's chat-draft card notifies as "Draft for Mai is ready", every bubble whole in its body and its expanded view,
+- An agent's chat-draft card notifies as "Draft for Mai is ready" with its network's name ("WhatsApp"), every bubble whole in its body and its expanded view,
   never a chat strip, with its recipient's picture only when Life knows exactly who it goes to and the phone already
   holds it (never a guess or a group). None shows while that chat is in front of him. Its actions are Send, Edit… (opens the chat) and Later; no Send on a card that asks who it goes to or whose draft is being redone. Send reads the draft again
   first and sends nothing if it changed ("That draft changed. Open the chat"); "Mai wrote since" stops it as Life words
@@ -612,8 +625,20 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   The paired iPhone applies the wording after reading settings. Requests keep their actual question or draft.
   A custom draft title follows the recipient’s name. Requests without previews have separate fallback wording. If iOS skips the extension, the generic Apple alert still appears.
 - A spoken ask has one notification: "heard" at once, then the answer, or what went wrong, in its place (his "Replace with
-  answer", 17 Dec 2026). A tap on an exact alert opens the message it matched. "Open in Calendar" on an appointment Life
-  can't read says why and offers to open Calendar.
+  answer", 17 Dec 2026). Held open, the answer is whole and drawn as in the chat: its Markdown, a place (a tap opens Apple
+  Maps), a phrase, people's names, a visual as its words, a question. Cards, pictures and settings are one
+  line that opens Life. An answer that asks shows the question as its banner. One question with one pick has its 2 to 4
+  answers as buttons, then Reply… when there is room (four answers: a line says his own words are in Life); several questions
+  or several picks are read and answered in Life. A tapped answer goes without opening Life, and the notification says
+  what is true: "Life has your answer", "Not sent yet" (it is kept and sent later), "That question is closed",
+  "Life couldn’t do what you asked" or "You already answered in Life".
+  A very long answer is cut at a paragraph and says "The rest is in Life.", its question kept. Once answered or failed
+  it offers Reply… and Open Life, never Stop, even when the phone couldn't read the answer in time. Deleting the exchange takes its
+  notification off his phones, and those of the asks it answered too. A tap on an exact alert opens the message it
+  matched. "Open in Calendar" on an appointment Life can't read says why and offers to open Calendar.
+- A card's notification, held open, gives its buttons to its options first (the recommended one first), then Reply…, then
+  Later. What got no button is named in one line under it ("In Life: …"), and a card with several picks says "Pick several
+  in Life".
 - What waits on him (the owner, 23 Dec 2026). No page lists it: each thing reaches him where it belongs, and "what's
   waiting on me?" always gives the whole list.
 

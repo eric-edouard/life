@@ -36,6 +36,17 @@ public enum NotificationRoute: Sendable, Equatable {
     /// The push id a card's notification carries: what `removed` names.
     public var pushId: String? { if case .requestForOwner(let id, _, _, _, _) = self { id } else { nil } }
 
+    /// Whether Life's push naming `gone` takes the notification holding `userInfo`. A thread's goes in every state: he
+    /// deleted it, or his reminder was answered elsewhere. A card's stays once it shows the result of his answer from it
+    /// (`isResult`). `pushId` above stays a card's alone: every read of the open cards removes what it does not name.
+    public static func isTaken(_ userInfo: [AnyHashable: Any], by gone: Set<String>, isResult: Bool) -> Bool {
+        switch Self(userInfo: userInfo) {
+        case .requestForOwner(let id, _, _, _, _): !isResult && gone.contains(id)
+        case .thread(let id?, _, _, _): gone.contains(id)
+        default: false
+        }
+    }
+
     /// The server sends `kind` and `pushId`, or `removed`, beside `aps`. A push that names nothing to open
     /// (`voice.waiting`, `voice.ready`) reads as nil: it opens the app as it was.
     /// `title`: the notification's, as shown.

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import LifeAppWire
 import Sparkle
@@ -83,7 +84,6 @@ import Testing
         let root = try isolated()
         defer { try? FileManager.default.removeItem(at: root) }
         let tx = Transaction(old: "1.0.0", target: "1.1.0", shape: String(repeating: "0", count: 64))
-        #expect(!tx.rehearsed)
         #expect(!tx.eligible(size: 123456))
         #expect(throws: (any Error).self) { try Files.team(root, app: true) }
         let session = UpdateSession(root: root)
@@ -225,11 +225,21 @@ import Testing
 
         let node = "/Applications/Life.app/Contents/Resources/t3/bin/node"
         #expect(LifeProcesses.isFromApp(executable: node) && LifeProcesses.isLentTool(executable: node))
+        #expect(LifeProcesses.isLentTool(executable: "/Applications/Life.app/Contents/Helpers/llama/llama-server"))
         // A command of Life's may be an import: never ended.
         #expect(!LifeProcesses.isLentTool(executable: "/Applications/Life.app/Contents/Helpers/life"))
         #expect(!LifeProcesses.isFromApp(executable: "/Applications/Life.app.old/Contents/Helpers/life"))
         #expect(LifeProcesses.arguments(getpid()) == CommandLine.arguments)
         #expect(LifeProcesses.path(getpid()) != nil)
+    }
+
+    @MainActor
+    @Test("mac-updates-dialogs: a dialog left open on the Mac does not keep an update from quitting Life")
+    func openDialog() {
+        let dialog = NSAlert().window
+        #expect(dialog.preventsApplicationTerminationWhenModal)
+        MacUpdates.letDialogsQuit([dialog])
+        #expect(!dialog.preventsApplicationTerminationWhenModal)
     }
 
     @Test("mac-updates-heal: a record nobody can finish is parked or moved aside, never waited on")

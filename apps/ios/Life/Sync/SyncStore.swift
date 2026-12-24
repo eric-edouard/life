@@ -189,7 +189,11 @@ final class SyncStore {
         // Uploads failing since about the wake are said once that held (`HeyLifeAsks.uploadsFailing`), with no page to
         // start a run by then, unless iOS suspends the app first.
         Task {
-            try? await Task.sleep(for: .seconds(HeyLifeEnd.holds + 5))
+            do {
+                try await Task.sleep(for: .seconds(HeyLifeEnd.holds + 5))
+            } catch {
+                return
+            }
             run(audio: false)
         }
         if let client {

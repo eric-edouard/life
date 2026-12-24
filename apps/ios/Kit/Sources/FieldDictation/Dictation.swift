@@ -132,6 +132,7 @@ public final class Dictation {
 
     /// Points the field at its microphone and transcriber, suspending any active run without deleting unlanded recovery
     /// audio on disk.
+    @preconcurrency
     public func configure(
         for target: Target, begin: @escaping Begin, words: @escaping Words,
         listenAhead: (@Sendable (Data) async -> Void)? = nil

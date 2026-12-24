@@ -183,11 +183,12 @@ export type QuietLine = z.infer<typeof QuietLine>;
 
 /** A registered agent's status: `active` (a turn running or waiting), `stopped` (restarts on his word only), or done with. */
 
-/** Whether an agent in `role` takes no subject but its own (no move to it, no re-point): the main session. */
+/** Whether an agent in `role` takes no subject but its own (no move to it, no re-point): any standing one. */
 export const hasFixedSubject = (role: AgentRole | null) => role !== null;
 
 /** Whether an agent in `role` is woken only by his words (the main session): never by the clock, so it holds no wait. */
-export const isWokenOnlyByHisWords = (role: AgentRole | null) => role !== null;
+export const isWokenOnlyByHisWords = (role: AgentRole | null) =>
+  role === "main";
 
 /** Who opened an assignment: he did (`owner`: his word, his Start), or the agent service did itself (`agent_service`, automatic assignment). */
 export type OpenedBy = "owner" | "agent_service";

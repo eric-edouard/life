@@ -30,6 +30,8 @@ export interface FollowUp {
   /** Settles on an answer of its own, given before the turn ends. */
   answered: PromiseWithResolvers<MainSessionAnswer>;
   isSpoken: boolean;
+  /** Its steer has not answered yet: whether the turn took these words is unknown, so the turn's end leaves its entry open. */
+  isUndecided: boolean;
   /** The runtime never said whether it took it: the turn's end alone never counts as its answer. */
   isUnsure: boolean;
 }
@@ -44,6 +46,8 @@ export interface TurnState {
   entry: number;
   /** His asks steered into it, by entry, each settled by an answer of its own (`answerFollowUp`). */
   followUps: Map<number, FollowUp>;
+  /** How the turn ended, stored with its end: for a steer that answers after it. */
+  settled?: { answer: MainSessionAnswer; storedError?: string };
   /** His Stop reached it: nothing more is published for it. */
   isStopped?: boolean;
   /** His words are what he tapped (`MainSessionAsk.tap`). */

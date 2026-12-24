@@ -254,7 +254,9 @@ test("a guess shows in fetch only: the lines the other steps read never carry it
       },
       at(0)
     );
-    const shown = await readFetch("c1", 0, 10, open);
+    // A read a model's prose may be made from shows none.
+    expect(await readFetch("c1", 0, 10, open)).not.toContain("probably");
+    const shown = await readFetch("c1", 0, 10, open, { withLifeNames: true });
     expect(shown).toContain("unknown:speaker_0 (probably me): Allo");
     expect(shown).toContain("unknown:speaker_0: Salut");
     const read = voiceLines(

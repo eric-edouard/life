@@ -123,6 +123,7 @@ test("a card's voice heard as not talking with him is still read, from its own r
   const cards = async () =>
     await harness.namingWorkOf(
       {
+        readAt: new Date(),
         parts: await readVoiceCardParts(later, harness.people, t.where, t.open),
       },
       t

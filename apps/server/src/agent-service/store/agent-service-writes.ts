@@ -275,7 +275,7 @@ export const markTurnHeard = (
 /**
  * Queues `wakes` (one event each) as `name`, each only once per agent: an event already queued for any assignment of
  * the wake's agent, consumed, dropped or closed, is never queued for another (a poll read again after a restart, or
- * after the assignment it went to closed, wakes no sibling). The one boundary every poll queues through.
+ * after the assignment it went to closed, wakes no sibling). Each reminder of his hears it on its own. The one boundary every poll queues through.
  */
 export function queue(
   db: AgentService["db"],
@@ -285,7 +285,7 @@ export function queue(
   for (const w of wakes) {
     const { changes } = runWrite(
       db,
-      "insert or ignore into event (assignment_id, event_id, name, payload, received_at) select ?1, ?2, ?3, ?4, ?5 where exists (select 1 from assignment where id = ?1 and closed_at is null) and not exists (select 1 from event e join assignment s on s.id = e.assignment_id where e.event_id = ?2 and s.agent_id = (select agent_id from assignment where id = ?1))",
+      "insert or ignore into event (assignment_id, event_id, name, payload, received_at) select ?1, ?2, ?3, ?4, ?5 where exists (select 1 from assignment where id = ?1 and closed_at is null) and ((select reminder_id from assignment where id = ?1) is not null or not exists (select 1 from event e join assignment s on s.id = e.assignment_id where e.event_id = ?2 and s.agent_id = (select agent_id from assignment where id = ?1)))",
       [
         w.assignment,
         w.eventId,
@@ -367,7 +367,7 @@ export const writeQuietLine = (
 /**
  * Ends agent `agent` (`status`, `outcome`) when it holds no open assignment and no matter it gave away by a move that
  * may still roll back to it (committed, not failed, its new holder's first turn not begun: decision 78): the one ending
- * rule, after a close or a move.
+ * rule, after a close or a move. The reserved `reminders` agent stays for his next reminder.
  */
 export const endWhenIdle = (
   db: Database,
@@ -377,7 +377,7 @@ export const endWhenIdle = (
 ) =>
   runWrite(
     db,
-    `update agent set status = ?, stopped_at = null, ended_at = ?, outcome = ? where id = ?
+    `update agent set status = ?, stopped_at = null, ended_at = ?, outcome = ? where id = ? and role is not 'reminders'
       and not exists (select 1 from assignment s where s.agent_id = agent.id and s.closed_at is null)
       and not exists (select 1 from move m join agent_change c on c.ask = m.ask where m.agent_id = agent.id
         and m.assignment_id is not null and m.moved_at is not null and c.error is null and m.failed is null

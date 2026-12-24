@@ -210,6 +210,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             guard let self else { return false }
             return await self.life.thread.actOnNotification(action, route: route, paired: self.life.pairedLife)
         }
+        life.thread.sayOfTappedAnswer = { [weak self] tap, standing in
+            await self?.capture.notifier.say(standing, of: tap)
+        }
         capture.notifier.threadArrived = { [weak self] pushId in
             await self?.life.showPushedExchange(pushId: pushId)
         }
@@ -575,7 +578,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]
     ) async -> UIBackgroundFetchResult {
         if case .removed(let gone)? = NotificationRoute(userInfo: userInfo) {
-            await LifeStore.removeNotifications(sparingResults: true) { gone.contains($0) }
+            await LifeStore.removeNotifications(named: gone)
             // The badge follows the same read: what closed no longer counts.
             await life.refreshItems(sparingResults: true)
             await syncRings()

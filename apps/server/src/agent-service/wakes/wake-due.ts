@@ -54,6 +54,11 @@ import {
 } from "../assignments/assignment-power";
 import { forwardedWordsOf } from "../assignments/forwarded-ask";
 import { resumedRecordOf } from "../assignments/packet-records";
+import {
+  followRemindersRuntime,
+  tellUnchecked,
+} from "../assignments/reminder-assignment";
+import { readReminderPacket } from "../assignments/reminder-packet";
 import { isUnaskedReplyOf } from "../assignments/reply-assignment";
 import { sessionAgentFor } from "../assignments/session-agent";
 import { movedLinesOf } from "../moves/moved-lines";
@@ -233,6 +238,11 @@ async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
       isHisAnswer: found.rank === 0,
     })
   );
+  if (s.reminder_id !== null && gate !== null && gate !== "exempt") {
+    // It can ask no card: he is told once, and it waits.
+    tellUnchecked(db, s, "spending");
+    return false;
+  }
   if (gate === "waits") {
     return false;
   }
@@ -339,7 +349,10 @@ async function dispatchWake(
   const s = assignmentForTurn(db, held);
   const isOwn = isOwnAssignmentOf(db, s);
   const since =
-    requestedWorkSince() === undefined && isOwn && cause === "deadline"
+    requestedWorkSince() === undefined &&
+    isOwn &&
+    s.reminder_id === null &&
+    cause === "deadline"
       ? lastSweptEnd(db, s.id, turn)
       : undefined;
   const session = resumedSessionOf(db, { s, session: a.session }, turn, state);
@@ -371,7 +384,9 @@ async function dispatchWake(
   });
   if (isFresh) {
     const packet = [
-      await readAgentTurnContext(agentService, s, isOwnLife(), turn, events),
+      s.reminder_id === null
+        ? await readAgentTurnContext(agentService, s, isOwnLife(), turn, events)
+        : await readReminderPacket(db, s, events),
       ...moved,
       ...sinceLineOf(since),
       ...unreadLinesOf(db, s),
@@ -400,6 +415,9 @@ async function dispatchWake(
   return { run: await runtime.send(agent, session, msg) };
 }
 
+/** How long a blocked AI may hold a reminder's turn before he is told (`tellUnchecked`): a short outage passes unsaid. */
+const UNCHECKED_AFTER_MS = 10 * MIN;
+
 /** Past the month's amount, how much later background work wakes (his `pastMonthWakeDelayMinutes`); his answers never wait. */
 export const pastMonthDelayOf = (isPassed = false) =>
   isPassed ? readPreferences().pastMonthWakeDelayMinutes * MIN : 0;
@@ -411,6 +429,7 @@ export const pastMonthDelayOf = (isPassed = false) =>
  */
 export async function wakeDue(agentService: AgentService) {
   const t = clock().getTime();
+  followRemindersRuntime(agentService.db);
   const month = monthBudgetOf();
   const slowBy = pastMonthDelayOf(month?.isPassed);
   const isHeld = readIsHeld();
@@ -436,6 +455,8 @@ export async function wakeDue(agentService: AgentService) {
     const { a } = d;
     if (!(await blockOnce(a.runtime))) {
       started += (await wake(agentService, a, d.s)) ? 1 : 0;
+    } else if (t - d.at > UNCHECKED_AFTER_MS) {
+      tellUnchecked(agentService.db, d.s, "ai");
     }
   }
 }

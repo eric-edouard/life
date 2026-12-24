@@ -62,7 +62,11 @@ export const EXCHANGE_READ_SLACK = 7 * DAY;
  * ponytail: an exchange that ran a whole week without a 6-hour pause is read from the slack's start; a longer slack if one shows.
  */
 export function readExchangeReadWork(
-  { events, failed }: Pick<WithPeople, "events" | "failed">,
+  {
+    events,
+    failed,
+    readAt,
+  }: Pick<WithPeople, "events" | "failed"> & { readAt: Date },
   directory: Pick<ChatDirectory, "failed" | "persons" | "twoWay">,
   people: People,
   now: Date,
@@ -92,7 +96,7 @@ export function readExchangeReadWork(
       for (const batch of batchesOf(unread)) {
         pending.push({
           at: batch.at(-1)?.[0]?.at ?? "",
-          call: callOf(batch, withWhom),
+          call: { ...callOf(batch, withWhom), readAt },
           read: MENTIONS_READ,
         });
       }

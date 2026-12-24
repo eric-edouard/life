@@ -7,10 +7,18 @@ import { parseJsonWith } from "../core/json";
 import { systemZone } from "../core/platform";
 import { pushIdOf } from "../core/push-id";
 import { deletionsNow } from "../memory/corrections/corrections";
+import { linkWordsOf } from "../memory/refs/refs";
 import { zoneNow } from "../memory/time/zone-store";
+import { readCursor } from "./agent-service-read";
 import { hasTable } from "./agent-service-shape";
-import { nextRingOf, ReminderSchedule } from "./reminder-schedule";
+import {
+  isEveryTime,
+  isOnEvent,
+  nextRingOf,
+  ReminderSchedule,
+} from "./reminder-schedule";
 import { repeatWordsOf } from "./reminder-words";
+import { saidOnEntry, shownEntryOf } from "./thread-reads";
 
 // His reminders (docs/glossary.md, "reminder") as the agent service's store holds them. One a deletion names is hidden here
 // before the agent service blanks it (`blankDeletedReminders`).
@@ -125,6 +133,12 @@ export const undeletedReminders = (db: Database) => readRows(db, "1");
 export const zoneOfReminder = (r: Pick<Reminder, "zone">) =>
   r.zone ?? zoneNow() ?? systemZone() ?? "UTC";
 
+/** Whether reminder `r` still waits for the event it is on: a tell writes `due_at`, a new event clears it; one for every time always does. */
+export const isAwaitingEvent = (r: Reminder) =>
+  r.state === "open" &&
+  isOnEvent(r.schedule) &&
+  (r.due_at === null || isEveryTime(r.schedule));
+
 /** Whether his Later holds reminder `r`: it rings at that moment, and its schedule waits until then. */
 export const isPutOff = (r: Pick<Reminder, "again_at" | "answered">) =>
   r.answered === "later" && r.again_at !== null;
@@ -176,6 +190,28 @@ const isRungLate = (r: Reminder) =>
   (r.ring === r.since_ring || r.again_minutes === null) &&
   Date.parse(r.rang_at) - Date.parse(r.due_at) > LATE_AFTER_MS;
 
+/** Set on a ring's entry that rests on something he marked sensitive: its notification shows his own title and line alone. */
+export const discreetCursorOf = (entry: number) => `discreet-ring:${entry}`;
+
+/** Set on a ring's entry Life skipped on proof it was done: the instant it was for, `undone` once his Undo took that back. */
+export const skipCursorOf = (entry: number) => `reminder-skip:${entry}`;
+
+/** The skip the ring standing now is, while it still is one: the instant it was for and why, in the judge's words. */
+export const skipOf = (db: Database, r: Reminder) => {
+  if (r.entry_id === null || r.answered !== "done") {
+    return undefined;
+  }
+  const due = readCursor(db, skipCursorOf(r.entry_id));
+  // None once what said why is deleted: the row says no more than Done.
+  const why =
+    due === null || due === "undone" || !shownEntryOf(db, r.entry_id)
+      ? undefined
+      : saidOnEntry(db, r.entry_id)?.said.split("\n\n").at(-1);
+  return due === null || why === undefined
+    ? undefined
+    : { due, why: linkWordsOf(why) };
+};
+
 /** One push id per reminder, so each ring's notification replaces the last and an old one opens the ring standing now. */
 export const reminderPushIdOf = (id: string) => pushIdOf(`reminder:${id}`);
 
@@ -198,6 +234,8 @@ export interface ShownReminder {
   next?: string;
   revision: number;
   ring: number;
+  /** Life skipped this ring on proof it was done: why, as the row's second line, in place of when he did it. */
+  skipped?: string;
   /** `set`: nothing to answer, it rings at `next`. `over`: a ring left behind by a new time. */
   state: "done" | "later" | "over" | "set" | "stopped" | "waiting";
   title: string;
@@ -242,19 +280,23 @@ const rowStateOf = (
   if (ring === "done" && (isNews || r.state === "done")) {
     return "done";
   }
-  return r.state === "open" && nextRingOf(r.schedule, zoneOfReminder(r), r.last)
+  return r.state === "open" &&
+    (isAwaitingEvent(r) || nextRingOf(r.schedule, zoneOfReminder(r), r.last))
     ? "set"
     : undefined;
 };
 
 const shownReminderOf = (
+  db: Database,
   r: Reminder,
   state: ShownReminder["state"]
 ): ShownReminder => {
   const next = r.state === "open" ? nextTimeOf(r) : undefined;
   const until = staleAtOf(r);
   const when = repeatWordsOf(r.schedule, r.zone);
+  const skipped = state === "done" ? skipOf(db, r)?.why : undefined;
   return {
+    ...(skipped === undefined ? {} : { skipped }),
     id: r.id,
     revision: r.revision,
     ring: r.ring,
@@ -277,10 +319,17 @@ export const reminderRingsByEntry = (
   db: Database
 ): Map<number, ShownReminder> =>
   new Map(
-    readRows(db, "entry_id is not null").map((r) => [
-      r.entry_id ?? 0,
-      shownReminderOf(r, ringStateOf(r)),
-    ])
+    readRows(db, "entry_id is not null").map((r) => {
+      const state = ringStateOf(r);
+      // A skip he took back before its time: a plain row again, still the one the chat shows.
+      const isTakenBack =
+        state === "over" &&
+        readCursor(db, skipCursorOf(r.entry_id ?? 0)) === "undone";
+      return [
+        r.entry_id ?? 0,
+        shownReminderOf(db, r, isTakenBack ? "set" : state),
+      ];
+    })
   );
 
 /**
@@ -300,7 +349,7 @@ export const remindersShown = (
     if (!(r && state)) {
       return [];
     }
-    const { undo, ...shown } = shownReminderOf(r, state);
+    const { undo, ...shown } = shownReminderOf(db, r, state);
     const isFresh =
       acted.has(id) ||
       (r.answered_at ?? "") >= since ||

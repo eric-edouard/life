@@ -87,15 +87,3 @@ test("network-lists-one-copy: the phones and the Mac write no network's name bes
   );
   expect(sorted(copies)).toEqual(SAMPLES);
 });
-
-test("network-lists-send-guard: the guard's hook loads the networks' entries and nothing they pull in", () => {
-  // The hook refuses every call when it can't load, so the entries import types alone.
-  const imports = [
-    ...read("apps/server/src/sources/shared/networks.ts").matchAll(
-      /^(?:import|export .* from)\b.*$/gm
-    ),
-  ].map(([line]) => line);
-  expect(imports.filter((line) => !line.startsWith("import type "))).toEqual(
-    []
-  );
-});

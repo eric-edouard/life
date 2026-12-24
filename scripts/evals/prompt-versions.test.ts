@@ -53,6 +53,27 @@ test("a case's `oneOf` takes any listed value and refuses the rest", () => {
   expect(casePasses(either, { acts: acts.slice(0, 1) })).toBe(false);
 });
 
+test("a case's `anyOf` takes one whole list of checks, never a mix", () => {
+  const item = {
+    checks: [
+      {
+        anyOf: [
+          [{ equals: 1, path: "a" }],
+          [
+            { equals: 2, path: "a" },
+            { equals: 2, path: "b" },
+          ],
+        ],
+        path: "",
+      },
+    ],
+    id: "any-of",
+  };
+  expect(
+    [{ a: 1 }, { a: 2, b: 2 }, { a: 2, b: 1 }].map((o) => casePasses(item, o))
+  ).toEqual([true, true, false]);
+});
+
 test("a case's `not` refuses that value alone, and passes one left out", () => {
   const item = { checks: [{ not: "none", path: "why" }], id: "not" };
   expect(
@@ -722,7 +743,7 @@ describe("registered worker composition", () => {
       cases.map(async (item): Promise<boolean> => {
         const system = await readStageSystem(
           stage,
-          "agent-service-brief.v19.md",
+          "agent-service-brief.v20.md",
           item
         );
         const isOwnLife = item.ownLife ?? false;
@@ -771,7 +792,10 @@ for (const [stage, fixture] of Object.entries(STAGES).filter(
       }
       const result: Record<string, unknown> = {};
       let block = "";
-      for (const check of item?.checks ?? []) {
+      // An `anyOf` is answered by its first list.
+      for (const check of (item?.checks ?? []).flatMap(
+        (c) => c.anyOf?.[0] ?? [c]
+      )) {
         const [reply, kind, asked = "answers"] = check.path.split(".");
         if (reply === "reply" && kind === "question") {
           const body = JSON.stringify({ [asked]: QUESTION_BODIES[asked] });

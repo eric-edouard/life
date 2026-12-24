@@ -26,6 +26,7 @@ import {
 import { readSubmittedRequestsByIds } from "../../memory/owner-requests/submitted-requests";
 import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
+import { linkWordsOf } from "../../memory/refs/refs";
 import { dayNow, dayRange } from "../../memory/time/zone-store";
 import { readLastSettingChange } from "../health/owner-changes";
 import type { AtLevels } from "./yesterday-at-levels";
@@ -259,7 +260,7 @@ export async function readOtherNotifications({
           },
           id: `thread:${e.id}`,
           result: isPushed ? "pushed" : "silent",
-          title: e.said.replaceAll(/\[([^\]]*)\]\(life:[^)]*\)/gu, "$1"),
+          title: linkWordsOf(e.said),
         };
       }),
     ];

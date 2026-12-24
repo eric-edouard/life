@@ -83,6 +83,16 @@ public enum ThreadNotificationCache {
         }
     }
 
+    /// Drops the exchanges whose notification is `pushIds`' or that hold one of `entries`: what he deleted leaves the disk.
+    public static func drop(pushIds: Set<String> = [], entries: Set<Int> = [], in defaults: UserDefaults) {
+        let existing = decodeExchanges(from: defaults)
+        let kept = existing.filter { exchange in
+            !pushIds.contains(exchange.pushId) && !exchange.entries.contains { entries.contains($0.id) }
+        }
+        guard kept.count < existing.count, let data = try? JSONEncoder().encode(kept) else { return }
+        defaults.set(data, forKey: exchangesKey)
+    }
+
     public static func clearExchanges(in defaults: UserDefaults) {
         defaults.removeObject(forKey: exchangesKey)
     }

@@ -32,7 +32,8 @@ import { readRepliesOfMonths, readRepliesOfRead } from "./read-replies";
 import { voicePersonOf } from "./who";
 
 // The voice guesses (docs/glossary.md, "voice guess"): what the voice naming stored (`memory/people/voice-naming.ts`), read as
-// a guess for each turn nobody named. A guess is only ever shown: as "probably X" when the words of a conversation are
+// a guess for each turn nobody named. A guess is only ever shown: a sure one as "named by Life" (`life-named-turns.ts`),
+// else as "probably X" when the words of a conversation are
 // opened (`fetch`, behind his `voiceGuessesShown` setting), and as a voice card's question, "Is this X?", when the voice server's
 // suggestion does not contradict it (`withVoiceGuesses`, `voiceSuggestionOf`). Nothing here names a turn: it never sets a speaker, reaches
 // the voice server, makes or folds a person or touches a line any step reads, and these files never import `forward` or the
@@ -48,6 +49,8 @@ export interface VoiceGuess {
   keys: string[];
   /** An offered person ref, `me`, `media`, `stranger`, or `unknown`. */
   person: string;
+  /** The prompt version that made it (`madeBy.prompt`). */
+  prompt: string;
   /** The voice: its recording and label (`voiceOfKey`). */
   voice: string;
   /** Why it was guessed, code's words (`whyOf`); absent on guesses made before it. */
@@ -81,6 +84,7 @@ export function voiceGuessesOf(line: ModelAnalysisResult): VoiceGuess[] {
             confidence: e.confidence,
             keys,
             person: e.person,
+            prompt: line.madeBy.prompt,
             voice: voiceOfKey(keys[0] as string),
             ...(e.why ? { why: e.why } : {}),
           },
@@ -228,7 +232,13 @@ const shownSpeaker = (
 
 /** The lines `fetch` shows of recorded turns: with his `voiceGuessesShown` setting on, an unnamed speaker followed by "probably X". Off: the lines as they are. Month-scoped when turn refs carry timestamps. */
 export function withGuessesShown<
-  L extends { from?: string; ref: string; speaker: string; voice?: string },
+  L extends {
+    from?: string;
+    noOne?: boolean;
+    ref: string;
+    speaker: string;
+    voice?: string;
+  },
 >(
   lines: L[],
   people: Pick<People, "names" | "nameOf" | "refOf">,
@@ -247,7 +257,7 @@ export function withGuessesShown<
       : voiceGuessesNow(people, where);
   return lines.map((l) => ({
     ...l,
-    speaker: shownSpeaker(l, guesses, people),
+    speaker: l.noOne ? l.speaker : shownSpeaker(l, guesses, people),
   }));
 }
 
