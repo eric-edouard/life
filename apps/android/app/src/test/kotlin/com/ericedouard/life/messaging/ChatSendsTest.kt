@@ -4,6 +4,7 @@ import com.ericedouard.life.answers.ActionFailure
 import com.ericedouard.life.answers.ActionProof
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerResult
+import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.connector.ChatMessage
 import com.ericedouard.life.connector.ChatTarget
@@ -392,5 +393,108 @@ class ChatSendsTest {
         assertNotNull(sends.refusal)
         sends.clearRefusal()
         assertNull(sends.refusal)
+    }
+
+    @Test fun streamDroppedMayHaveGoneCannotBeRetriedEvenAfterLapseAndReleasesHeld() = runBlocking {
+        val door = FakeDoor()
+        var now = 1_000L
+        val (sends, returned) = makeSends(door, nowMs = { now })
+        val first = async { sends.send(card("One")) }
+        while (door.calls.isEmpty()) yield()
+        val held = async { sends.send(card("Two")) }
+        yield()
+        // Real StreamDropped failure: isSameTap = true, isRetryAllowed = true, mayHaveHappened = false -> MayHaveGone.
+        val droppedFailure = ActionFailure.of(CallError.StreamDropped)
+        assertTrue(droppedFailure.canTryAgain)
+        door.endNext(ChatAnswerEnd.Answered("dec_1", ActionState.Failed(droppedFailure)))
+        first.await()
+        held.await()
+
+        val ended = sends.outgoing.single()
+        val failure = (ended.phase as ChatSends.Phase.Ended).failure
+        assertFalse("MayHaveGone send must never be retryable", failure.canTryAgain)
+        assertTrue(failure.mayHaveHappened)
+        assertEquals(listOf("Two"), returned.flatMap { it.bubbles.map(ComposerBubble::text) })
+
+        // Even past the 1-hour lapse, tryAgain must never submit a fresh card.
+        now += ChatSends.LAPSE_MILLIS + 1_000L
+        sends.tryAgain(ended.id)
+        assertEquals(1, door.calls.size)
+    }
+
+    @Test fun remainderRetryReplacesOutgoingWithUnsentSuffixForRestoreLandingAndSecondFailure() = runBlocking {
+        val three = OwnerComposedMessage.create(
+            chat = ben,
+            bubbles = listOf(ComposerBubble.Outgoing("One", null), ComposerBubble.Outgoing("Two", null), ComposerBubble.Outgoing("Three", null)),
+            composed = listOf(ComposerBubble("One"), ComposerBubble("Two"), ComposerBubble("Three")),
+            seenUpTo = seen,
+        )
+        // 1. Offline retry restores ONLY the unsent suffix ("Two", "Three"), never the already-sent "One".
+        run {
+            val door = FakeDoor()
+            val (sends, returned) = makeSends(door)
+            val first = async { sends.send(three) }
+            while (door.calls.isEmpty()) yield()
+            val partial = ActionFailure(
+                reason = "Stopped",
+                isRetryAllowed = true,
+                stopped = AnswerResult.Stopped(sent = 1, of = 3, remainder = "dec_rem", remainderCardVersion = "v_rem", why = "Network blip"),
+            )
+            door.endNext(ChatAnswerEnd.Answered("dec_1", ActionState.Failed(partial)))
+            first.await()
+
+            val retry = async { sends.tryAgain(sends.outgoing.single().id) }
+            while (door.calls.size < 2) yield()
+            door.endNext(ChatAnswerEnd.OutOfReach)
+            retry.await()
+            assertEquals(listOf("Two", "Three"), returned.single().bubbles.map(ComposerBubble::text))
+        }
+
+        // 2. Successful remainder retry lands when 2 messages (not 3) arrive with dec_rem.
+        run {
+            val door = FakeDoor()
+            val (sends, _) = makeSends(door)
+            val first = async { sends.send(three) }
+            while (door.calls.isEmpty()) yield()
+            val partial = ActionFailure(
+                reason = "Stopped",
+                isRetryAllowed = true,
+                stopped = AnswerResult.Stopped(sent = 1, of = 3, remainder = "dec_rem", remainderCardVersion = "v_rem", why = "Network blip"),
+            )
+            door.endNext(ChatAnswerEnd.Answered("dec_1", ActionState.Failed(partial)))
+            first.await()
+
+            val retry = async { sends.tryAgain(sends.outgoing.single().id) }
+            while (door.calls.size < 2) yield()
+            door.endNext(ChatAnswerEnd.Answered("dec_rem", sent()))
+            retry.await()
+            assertEquals(1, sends.outgoing.size)
+            sends.shown(mapOf("dec_rem" to 2))
+            assertTrue("stand-in should clear once 2 remainder messages land", sends.outgoing.isEmpty())
+        }
+
+        // 3. Second retryable failure on remainder preserves dec_rem and v_rem.
+        run {
+            val door = FakeDoor()
+            val (sends, _) = makeSends(door)
+            val first = async { sends.send(three) }
+            while (door.calls.isEmpty()) yield()
+            val partial = ActionFailure(
+                reason = "Stopped",
+                isRetryAllowed = true,
+                stopped = AnswerResult.Stopped(sent = 1, of = 3, remainder = "dec_rem", remainderCardVersion = "v_rem", why = "Network blip"),
+            )
+            door.endNext(ChatAnswerEnd.Answered("dec_1", ActionState.Failed(partial)))
+            first.await()
+
+            val retry = async { sends.tryAgain(sends.outgoing.single().id) }
+            while (door.calls.size < 2) yield()
+            door.endNext(ChatAnswerEnd.Answered("dec_rem", ActionState.Failed(ActionFailure("Not sent", isRetryAllowed = true))))
+            retry.await()
+            val entry = sends.outgoing.single()
+            assertEquals("dec_rem", entry.ref)
+            assertEquals("v_rem", entry.cardVersion)
+            assertEquals(listOf("Two", "Three"), entry.card.words)
+        }
     }
 }

@@ -127,6 +127,25 @@ data class OwnerComposedMessage(
     val words: List<String>
         get() = draft.bubbles ?: draft.text?.let { listOf(it) } ?: if (draft.files == null) emptyList() else listOf("")
 
+    /** Drops the first `sent` bubbles that already went in a partial stopped run, keeping only the unsent suffix. */
+    fun remainder(sent: Int): OwnerComposedMessage {
+        if (sent <= 0) return this
+        val leftWords = words.drop(sent)
+        val leftComposed = composed.drop(sent)
+        val leftTranslations = draft.translations?.drop(sent)?.takeIf { it.isNotEmpty() }
+        return copy(
+            draft = draft.copy(
+                text = leftWords.singleOrNull(),
+                translation = leftTranslations?.singleOrNull(),
+                bubbles = leftWords.takeIf { it.size > 1 },
+                translations = leftTranslations?.takeIf { it.size > 1 },
+                files = null,
+                onMessage = null,
+            ),
+            composed = leftComposed,
+        )
+    }
+
     val chat: ChatRef get() = ChatRef(source = draft.channel, key = draft.to)
 
     val editedMessage: MessageRef? get() = draft.replacesMessage?.let { MessageRef(source = draft.channel, id = it) }

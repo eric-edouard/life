@@ -181,11 +181,23 @@ class ChatSends(
         val remainderRef = after?.stopped?.remainder
         val remainderVersion = after?.stopped?.remainderCardVersion
         val end: ChatAnswerEnd = when {
-            remainderRef != null -> door.answerCard(
-                ref = remainderRef,
-                cardVersion = remainderVersion.orEmpty(),
-                isReachable = { isReachable(current.card.chat) },
-            )
+            remainderRef != null -> {
+                val remainderCard = current.card.remainder(after.stopped.sent)
+                replace(id) {
+                    it.copy(
+                        card = remainderCard,
+                        ref = remainderRef,
+                        cardVersion = remainderVersion,
+                        askedAtMs = nowMs(),
+                        phase = Phase.Going,
+                    )
+                }
+                door.answerCard(
+                    ref = remainderRef,
+                    cardVersion = remainderVersion.orEmpty(),
+                    isReachable = { isReachable(remainderCard.chat) },
+                )
+            }
             current.ref != null && current.cardVersion != null && !isLapsed(current) -> door.answerCard(
                 ref = current.ref,
                 cardVersion = current.cardVersion,
@@ -232,6 +244,15 @@ class ChatSends(
                         blocked = updated.copy(phase = Phase.Ended(failed))
                         movedBy = failed.wrote.by
                         giveBackAll(from = at)
+                    }
+                    delivery == DraftDelivery.MayHaveGone -> {
+                        val failure = (failed ?: ActionFailure(
+                            reason = "It wasn’t confirmed",
+                            isRetryAllowed = false,
+                            mayHaveHappened = true,
+                        )).copy(isRetryAllowed = false, mayHaveHappened = true)
+                        replace(id) { it.copy(phase = Phase.Ended(failure)) }
+                        stopHolding()
                     }
                     else -> {
                         val failure = failed ?: ActionFailure(
