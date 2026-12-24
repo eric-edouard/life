@@ -37,10 +37,13 @@ import {
 import type { MakingStep, PastNotes } from "./ota-view";
 import { archivePhone, inTreeAt } from "./phone-archive";
 import {
+  archivePhoneAway,
   archivePhoneOnGitHub,
   archiveWithFallback,
+  compileCommandOf,
   declaredEntitlements,
   ghIn,
+  NoPhoneArchive,
   verifyExportedEntitlements,
 } from "./phone-ci-archive";
 
@@ -48,6 +51,7 @@ import {
 //     [--compile-on github]
 // Builds the full Life app (Bluetooth, Watch, Widgets, notification extensions) in Release by default.
 // `--compile-on github` compiles there and signs here, or compiles here when GitHub fails or gives no Mac within 15 minutes.
+// With LIFE_PHONE_COMPILE set (.env), that flag runs the command, then GitHub, never this Mac, and exits 75 to wait.
 // Signs with ota-signing.ts and serves the page, manifest.plist and .ipa from a standing folder outside any worktree.
 
 const ROOT = join(import.meta.dir, "../..");
@@ -56,6 +60,8 @@ const IOS = join(ROOT, "apps/ios");
 const FEED_TIMEOUT_SECONDS = "10";
 const HEALTH_TIMEOUT_MS = 8000;
 const HTTPS_PORT = 443;
+/** release-main.sh waits, rather than fails the commit, on this and the PHONE_NO_MAC line. */
+const WAIT_EXIT = 75;
 const TAILNET_HOST = /^[a-z0-9.-]+\.ts\.net$/iu;
 const CONTENT_LENGTH = /^content-length:[ \t]*(?<bytes>\d+)[ \t]*$/imu;
 const HTTP_OK = "\n200";
@@ -536,10 +542,17 @@ const earlierNotesOf = (served: OtaBuild | undefined): PastNotes[] =>
       ].slice(0, KEPT_NOTES);
 
 async function main() {
-  await inHeavyLane("release");
-
   const baseBundleId: string = project.settings.base.PHONE_BUNDLE_ID;
   const opts = parseCliArgs(process.argv.slice(2));
+  const command = compileCommandOf(
+    opts.compileOnGitHub,
+    process.env.LIFE_PHONE_COMPILE
+  );
+  if (command !== undefined) {
+    process.stdout.write("PHONE_COMPILE_SET\n");
+  }
+  // After the marker: a job killed while queued for the lane is a wait too.
+  await inHeavyLane("release");
   const teamId: string = project.settings.base.DEVELOPMENT_TEAM;
   const marketingVersion: string = project.settings.base.MARKETING_VERSION;
   const otaDir = join(VOICE_SUPPORT_DIR, APP.otaDirName);
@@ -623,9 +636,35 @@ async function main() {
       onStep,
     });
   };
-  const build = opts.compileOnGitHub
-    ? await archiveWithFallback(archiveOnGitHub, archivePinnedLocally)
-    : await archiveLocally();
+  const archiveAway = async (compile: string): Promise<string> => {
+    try {
+      const away = await archivePhoneAway({
+        archivePath,
+        command: compile,
+        commit: head,
+        declared,
+        gh: ghIn(ROOT),
+        isCommittedRelease: !dirty && opts.configuration === "Release",
+        onStep,
+      });
+      process.stdout.write(`PHONE_COMPILED ${away.compiled}\n`);
+      return away.build;
+    } catch (error) {
+      if (!(error instanceof NoPhoneArchive)) {
+        throw error;
+      }
+      process.stdout.write(`PHONE_NO_MAC ${error.message}\n`);
+      return process.exit(WAIT_EXIT);
+    }
+  };
+  const archiveElsewhereOrHere = (): Promise<string> =>
+    opts.compileOnGitHub
+      ? archiveWithFallback(archiveOnGitHub, archivePinnedLocally)
+      : archiveLocally();
+  const build =
+    command === undefined
+      ? await archiveElsewhereOrHere()
+      : await archiveAway(command);
   if (opts.configuration === "Release") {
     await timedStep("dsyms", () =>
       archiveDsyms(join(archivePath, "dSYMs"), "*.dSYM", commit)

@@ -13,6 +13,7 @@ import { isOwnerComposedMessage } from "../../../memory/owner-requests/submitted
 import { readAll } from "../../../memory/owner-requests/submitted-request-state";
 import { MAX_PAGE } from "../../../memory/store/page-cursor";
 import { isoDateTime } from "../../../records/fields";
+import { agentPageOf } from "../../life-thread/agent-page";
 import { readLifeConversation } from "../../life-thread/life-thread";
 import { readPendingOwnerRequests } from "../../open-requests/open-requests";
 import {
@@ -231,20 +232,27 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
     }),
     isHisOnly: true,
     name: "read_life_conversation",
-    run: ({ beforeId, before, ifNot, pushId }, call) =>
-      readLifeConversation({
+    run: async ({ beforeId, before, ifNot, pushId }, call) => {
+      const page = await readLifeConversation({
         beforeId,
         before,
         ifNot,
         isHisPhone: call.isHisPhone,
         pushId,
-      }),
+      });
+      // One pushed exchange is read whole: cut, it could lose the entry it names.
+      return call.isHisPhone === true ||
+        pushId !== undefined ||
+        !("items" in page)
+        ? page
+        : agentPageOf(page);
+    },
     says: [
       "His thread with Life, a page of 3 days, oldest first (JSON `items`: his asks with Life's answers and the work handed on, and cards with their state); `earlier` as `before` pages back; the first page also has every open request of Life's own.",
       [
         "His thread with Life, a page of 3 days, oldest first (JSON): `items`, each `kind` `entry` (his ask to Life: `id`, `at`, `words`, Life's `answer` (Markdown with Life's blocks) or `error` (one with neither past ten minutes reads as ended unanswered), `refs` it cites, `reactions`, `answeredAt`, and `handed`, work handed on: `kind`, `since`, `estimateMs` (from `since`: its agent's eta when it gave one), `doing` (its agent's quiet line, else null), `matter` (the matter its work is",
         "on, else null), `running` (whether it still runs)) or `ask` (a card or Life's own check: `ref`, `at`, `state`, `isOpen` (whether `card` is an open one), `later` (until when his Later holds it, else null) and `card`: an open one as `read_pending_owner_requests` gives it, its `matter` and `onMatters` each with its `icon` key when it has one; a closed one the card as he was asked it (an agent's card as `read_pending_owner_requests` gives it: its `draft`, `context`, `options`…, no `matter`), with his `answer`,",
-        "`sent`, `withdrawn` (`why`, `replacedBy`: the card that took its place) and `undo` (null: none; `line`, what the other side will see when it deletes a sent message, else null)). `state`: `needs_you`, `later`, `under_way`, `waiting_on_someone`, `settled` or `outdated`. A held card is no item yet; an entry citing what he deleted is not shown. `earlier`: pass it as `before` for the page before (null: none). The first page also has every open request of Life's own, as now, and the steps of his he ended while he can undo them.",
+        "`sent`, `withdrawn` (`why`, `replacedBy`: the card that took its place) and `undo` (null: none; `line`, what the other side will see when it deletes a sent message, else null)). `state`: `needs_you`, `later`, `under_way`, `waiting_on_someone`, `settled` or `outdated`. A held card is no item yet; an entry citing what he deleted is not shown. `earlier`: pass it as `before` for the page before (null: none). The first page also has every open request of Life's own, as now, and the steps of his he ended while he can undo them. For any caller but his phone a page is held to about 80,000 characters: `earlier` then starts just before the oldest thing shown, and `openRequestsLeftOut` counts the open requests not shown (`read_pending_owner_requests` lists them).",
       ].join(" "),
     ],
     surfaces: ["connector"],

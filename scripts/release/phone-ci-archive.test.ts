@@ -172,7 +172,7 @@ describe("phone build on GitHub", () => {
           gh,
           onStep: () => Promise.resolve(),
         })
-      ).rejects.toThrow("GitHub compiled abcdef0, not 159d71e2f8");
+      ).rejects.toThrow("It compiled abcdef0, not 159d71e2f8");
     });
   });
 });
@@ -210,6 +210,7 @@ describe("phone build when GitHub fails", () => {
     expect(calls).toStrictEqual([
       "run view 12",
       "run watch 12",
+      "run view 12",
       "run cancel 12",
     ]);
   });

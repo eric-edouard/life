@@ -952,11 +952,11 @@ export function createStepsUI(ctx) {
         ? `<div class="tile"><div class="say"><b>Set a reachable HTTPS address first</b></div><div class="why">${esc(originWhy)}</div><div class="field"><label for="origin">HTTPS address (tunnel)</label><input id="origin" placeholder="https://life.example.com" value="${esc(state.origin)}" autocomplete="off"></div><div class="chips chips-start"><button type="button" class="chip" data-save-origin>Save address</button>${isPairedAtEntry ? "" : '<button type="button" class="chip quiet" data-pair-later>Pair later</button>'}</div>${whyLine(state.originWhy)}</div>`
         : `<div class="qrw">${qrBlock}</div>`;
       if (isPairedAtEntry) {
-        return `${mark()}<h2 class="q">Pair an app</h2><p class="lead">Scan with Life on your iPhone. Any other app takes the connector address, then the pairing code.</p>${connectorBlock}${scan}`;
+        return `${mark()}<h2 class="q">Pair an app</h2><p class="lead">Scan with Life on your phone. Any other app takes the connector address, then the pairing code.</p>${connectorBlock}${scan}`;
       }
       const installHelp =
         '<details class="more-opts"><summary>Need the iPhone app?</summary><div class="say">Install Life on your iPhone from TestFlight using the link or invite from the person who gave you Life, then open Life and scan the code above.</div></details>';
-      return `${mark()}<h2 class="q">Now your iPhone</h2><p class="lead">Everything else happens on your phone, with Life.</p>${scan}${originWhy ? "" : waiting}${installHelp}`;
+      return `${mark()}<h2 class="q">Now your phone</h2><p class="lead">Everything else happens on your phone, with Life.</p>${scan}${originWhy ? "" : waiting}${installHelp}`;
     },
     done() {
       const state =

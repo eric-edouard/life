@@ -116,21 +116,21 @@ again, nothing kept (`readHeyLifeRequestEnd`, `host/status/hey-life-request-end.
 
 ## resource samples
 
-`read_system_resource_samples`, his token only (an agent's is refused; the tokenless server has none): what loads his Mac,
+`read_system_resource_samples`, his token only (an agent's is refused; the tokenless server has none): what loads the computer Life runs on,
 `{hour, latest, observedAt}`. `hour` is the last hour's samples, one a minute, oldest first; `latest` the newest. Each
 is the watcher's `resource.sample` line (`sampleResources`, `host/watcher/resource-sample.ts`), his own Life only:
 
 | Field | What |
 |---|---|
 | `time` | when it was taken (UTC) |
-| `procs` | per group of Life's processes, `[cpu %, rss MB]`, the CPU % of one core over the time since the sample before (none is taken in a start's first minute; before 24 Dec 2026 it was `ps`'s momentary figure, too high for `life.watch`): `life.<command>`, `voice.<helper>`, `embedder`, `describer`, `foundation`, `homeserver`, `bridge.<network>`, `agents` (the agent service's embedded T3 server, by its bundled `bin/node`: every registered agent's runtime and every tool it runs, all agents together). A process is known by the program at the start of its command line (a bridge by `LIFE_BRIDGE`, set at launch), never by words in its arguments, and counts under its nearest named ancestor; anything else is left out. The environment is read only for the bridges (a second, targeted `ps -E`) |
-| `footprintMb` | the same groups' physical footprint in MB (`proc_pid_rusage`): what each really costs, compressed and swapped pages included, which RSS leaves out. Absent on older samples; a group none of whose processes could be read is left out. macOS only, like the sample itself: Windows takes none |
+| `procs` | per group of Life's processes, `[cpu %, rss MB]`, the CPU % of one core over the time since the sample before (none is taken in a start's first minute; before 24 Dec 2026 it was `ps`'s momentary figure, too high for `life.watch`): `life.<command>`, `voice.<helper>`, `embedder`, `describer`, `foundation`, `homeserver`, `bridge.<network>`, `agents` (the agent service's embedded T3 server, by its bundled `bin/node` (`node.exe`): every registered agent's runtime and every tool it runs, all agents together). A process is known by the program at the start of its command line (a bridge by `LIFE_BRIDGE`, set at launch), never by words in its arguments, and counts under its nearest named ancestor; anything else is left out. The environment is read only for the bridges (a second, targeted `ps -E`). Windows reads only the tree under Life's supervisor, a bridge told by its folder, and `rss` is the working set |
+| `footprintMb` | the same groups' physical footprint in MB (`proc_pid_rusage`): what each really costs, compressed and swapped pages included, which RSS leaves out. Absent on older samples; a group none of whose processes could be read is left out. On Windows, private memory (`PrivateUsage`), paged out or not |
 | `load` | 1, 5 and 15 minute load |
 | `memFree`, `swapMb`, `diskFreeGb` | free memory (%), swap used, free disk |
 | `battery`, `power` | battery %, `ac` or `battery` |
 | `thermal` | `nominal`, or the warning level |
 
-A field is null when its tool failed (or, for `battery`, there is none); never a made-up 0.
+A field is null when its tool failed (or, for `battery`, there is none); never a made-up 0. Windows reads its sample in the watcher itself (`host/platform/resource-windows.ts`, kernel32 and ntdll, no child process); `load`, `swapMb` and `thermal` are null there, `diskFreeGb` is the drive Life is installed on.
 
 It reads back from the end of today's log file (and yesterday's across midnight) until a line older than the hour,
 never a whole day. A local model's run is its own line, `model.local` (`describer`, `foundation`: duration, requests,

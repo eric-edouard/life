@@ -392,7 +392,7 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
     ofCard(line, names, (card) =>
       card ? `Withdrew a question: ${card.question}` : "Withdrew a question"
     ),
-  "resource.sample": upkeep("Measured this Mac’s load"),
+  "resource.sample": upkeep("Measured this computer’s load"),
   "run.end": (line) =>
     DONE[textOf(line.step)] ?? quietly(`Job done: ${jobOf(line.step)}`),
   "run.entered": (line) =>

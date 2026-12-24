@@ -14,7 +14,7 @@ it with the next Life.app build. The server calls it when `IDENTITY_URL` and `ID
 - **One contract, two Parakeet runtimes**, picked by the host with `SPEECH_RUNTIME` (mlx on macOS, onnx elsewhere),
   each a class with `tokens(samples)` in `PARAKEETS`. Nothing else branches on the runtime but which pinned Parakeet it downloads (`MODELS`). ONNX is fp32: every int8
   export drops up to 87% of the words (`docs/voice/research/transcription-bench.md`).
-- **Every model is pinned** to a revision in `MODELS`, loaded at startup for self-check, unloaded after `IDLE_UNLOAD_SECONDS` idle (default 300 s, `0` disables; Parakeet and VoxLingua107 stay while composer dictation was used within a day, and on a Mac Parakeet's GPU memory then stays resident, `stay_ready`: macOS takes it back within seconds, which cost each dictation about 600 ms) and reloaded on demand, or by `POST /warm` (the voice server's call when a "Hey Life" wake is marked); one worker thread runs background requests.
+- **Every model is pinned** to a revision in `MODELS`, loaded at startup for self-check, unloaded after `IDLE_UNLOAD_SECONDS` idle (default 300 s, `0` disables; Parakeet and VoxLingua107 stay while composer dictation was used within a day and the computer isn't short of memory (`short_of_memory`), and on a Mac Parakeet's GPU memory then stays resident, `stay_ready`: macOS takes it back within seconds, which cost each dictation about 600 ms) and reloaded on demand, or by `POST /warm` (the voice server's call when a "Hey Life" wake is marked); one worker thread runs background requests.
 - **Dictation goes next, nothing is cut.** `X-Priority: interactive` has one waiting place of its own and is taken
   before the ordinary queue; each priority keeps arrival order. An interactive `/transcribe` (the wake's block) runs
   beside the worker on the same models and yields to `/dictate` between model steps. Work whose caller stopped waiting or hung up never runs, and the
@@ -36,7 +36,7 @@ MODEL_DIR=/tmp/speech uv run python -m unittest -v test_app
 
 In Docker: `docker build -t speech apps/voice-identity`, then `docker run -v speech-models:/models -e IDENTITY_SECRET=…
 speech` (the first start fetches about 3 GB), and the real test with `docker run --rm -v speech-models:/models speech
-python -m unittest -v test_app`. `THREADS` caps torch's and onnxruntime's threads (all cores by default).
+python -m unittest -v test_app`. `THREADS` caps torch's and onnxruntime's threads (all cores by default; on Windows the two libraries' own default).
 
 On Windows use `SPEECH_RUNTIME=onnx` and `LIFE_SPEECH_MODEL=ultra` or `v3`.
 Windows setup runs `python app.py verify` offline for files and runtime only. Keep the service startup self-check.
