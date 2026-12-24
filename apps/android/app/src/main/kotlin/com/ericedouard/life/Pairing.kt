@@ -53,14 +53,14 @@ data class LifePairing(val origin: String, val code: String, val phoneProof: Str
 /** The voice server's half: its URL and this phone's token, which travels in every request. */
 @Serializable
 data class Pairing(val server: String, val token: String, val macLink: MacLinkAddress? = null) {
-    val host: String get() = addressWords(server)
+    val host: String get() = addressWords(server, macLink)
 }
 
-/** An address as he reads it: its host. Over the Mac link that is the loopback the computer pipes to, which means
- * nothing to him. One that names no host is an `IllegalArgumentException`. */
-fun addressWords(address: String): String =
+/** An address as he reads it: its host. Over `macLink` that is the loopback the computer pipes to, which means nothing to
+ * him. One that names no host is an `IllegalArgumentException`. */
+fun addressWords(address: String, macLink: MacLinkAddress?): String =
     requireNotNull(runCatching { URI(address).host }.getOrNull()) { "No host in the address" }
-        .let { if (it in setOf("127.0.0.1", "localhost")) "Your computer (encrypted link)" else it }
+        .let { if (macLink != null && it in setOf("127.0.0.1", "localhost")) "Your computer (encrypted link)" else it }
 
 /** The Mac's key and the relay that reaches it (iroh): the iPhone's Mac link (`MacLinkAddress.swift`). */
 @Serializable

@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import {
   existsSync,
   mkdirSync,
@@ -254,6 +255,53 @@ test("concurrent stale lock takeover across processes has exactly one winner", a
   try {
     await Promise.all([race("999999\nstale", "dead"), race("", "empty")]);
   } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("lock-taken-while-taking-over: a lock taken just after its last holder released it is never moved away", () => {
+  const dir = mkdtempSync(join(tmpdir(), "lock-race-"));
+  const path = join(dir, "memory.lock");
+  takeOwned(path);
+  const link = fs.linkSync;
+  const rename = fs.renameSync;
+  let tries = 0;
+  let third: string | null = null;
+  // The third process takes the free lock just before the second one's next step on it.
+  const takeFirst = () => {
+    if (tries === 1 && third === null) {
+      tries += 1;
+      third = takeOwned(path);
+    }
+  };
+  const links = spyOn(fs, "linkSync").mockImplementation((from, to) => {
+    if (to !== path) {
+      return link(from, to);
+    }
+    takeFirst();
+    try {
+      return link(from, to);
+    } finally {
+      // The first holder releases right after the second found it held.
+      if (tries === 0) {
+        tries = 1;
+        rmSync(path);
+      }
+    }
+  });
+  const renames = spyOn(fs, "renameSync").mockImplementation((from, to) => {
+    if (from === path) {
+      takeFirst();
+    }
+    return rename(from, to);
+  });
+  try {
+    const second = takeOwned(path);
+    expect(third).not.toBeNull();
+    expect(second).toBeNull();
+  } finally {
+    links.mockRestore();
+    renames.mockRestore();
     rmSync(dir, { force: true, recursive: true });
   }
 });

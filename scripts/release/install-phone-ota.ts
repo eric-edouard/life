@@ -542,8 +542,6 @@ const earlierNotesOf = (served: OtaBuild | undefined): PastNotes[] =>
       ].slice(0, KEPT_NOTES);
 
 async function main() {
-  await inHeavyLane("release");
-
   const baseBundleId: string = project.settings.base.PHONE_BUNDLE_ID;
   const opts = parseCliArgs(process.argv.slice(2));
   const command = compileCommandOf(
@@ -553,6 +551,8 @@ async function main() {
   if (command !== undefined) {
     process.stdout.write("PHONE_COMPILE_SET\n");
   }
+  // After the marker: a job killed while queued for the lane is a wait too.
+  await inHeavyLane("release");
   const teamId: string = project.settings.base.DEVELOPMENT_TEAM;
   const marketingVersion: string = project.settings.base.MARKETING_VERSION;
   const otaDir = join(VOICE_SUPPORT_DIR, APP.otaDirName);

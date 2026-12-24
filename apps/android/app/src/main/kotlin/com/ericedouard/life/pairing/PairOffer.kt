@@ -71,7 +71,7 @@ class PairOffer(
     val isKept get() = phase == Phase.Done && halves.all { kept[it] == true }
     val isEncryptedLink get() = (link.life?.macLink ?: link.server?.macLink) != null
 
-    fun address(half: Half) = addressWords(if (half == Half.Life) link.life!!.origin else link.server!!.server)
+    fun address(half: Half) = if (half == Half.Life) link.life!!.let { addressWords(it.origin, it.macLink) } else link.server!!.host
 
     /** How it ended, for him who looked away meanwhile. */
     fun ending(): Toast {

@@ -241,6 +241,17 @@ export interface WhatsappArchive {
   /** Whether the bridge's edit of that instant is kept. */
   hasEdit: (chat: string, id: string, editedAt: string) => boolean;
   hasExportSaying: (message: WhatsappExportSaying, within: number) => boolean;
+  /** Each copied (not exported) chat, under each name it has had, and its earliest message's instant. */
+  nativeChats: () => {
+    chat: string | null;
+    chatName: string | null;
+    first: string;
+  }[];
+  /** The copied chats holding these words from that side within `within` ms of then. */
+  nativeChatsSaying: (
+    message: { at: string; fromMe: number; text: string },
+    within: number
+  ) => (string | null)[];
   /** The earliest and newest copied (not exported) message's instant. */
   nativeSpan: () => { first?: string; last?: string };
 }
@@ -376,6 +387,27 @@ export function withWhatsappArchive<T>(
         first.get(chat, id)?.stream ?? undefined,
       hasCalls: () =>
         Boolean(db.query("select 1 from phone_calls limit 1").get()),
+      nativeChats: () =>
+        db
+          .query<
+            { chat: string | null; chatName: string | null; first: string },
+            []
+          >(
+            "select chat, chatName, min(at) as first from messages where id not like 'export:%' group by chat, chatName"
+          )
+          .all(),
+      nativeChatsSaying: (m, within) =>
+        db
+          .query<{ chat: string | null }, [string, string, number, string]>(
+            "select chat from messages where at between ? and ? and fromMe = ? and text = ? and id not like 'export:%'"
+          )
+          .all(
+            new Date(Date.parse(m.at) - within).toISOString(),
+            new Date(Date.parse(m.at) + within).toISOString(),
+            m.fromMe,
+            m.text
+          )
+          .map((row) => row.chat),
       nativeSpan: () => {
         const span = db
           .query<{ first: string | null; last: string | null }, []>(

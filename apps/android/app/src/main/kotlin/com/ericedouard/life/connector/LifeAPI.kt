@@ -23,7 +23,8 @@ class LifeAPI(private val client: MCPClient, val pairingId: String) {
     ): String = client.call(pairingId, tool, arguments, answerKey, isChange, silenceSeconds, onProgress)
 
     /** One plain request (`MCPClient.exchange`). */
-    internal suspend fun exchange(path: String, body: String? = null) = client.exchange(pairingId, path, body)
+    internal suspend fun exchange(path: String, body: String? = null, seconds: Long = MCPClient.READ_TIMEOUT_SECONDS, isSecret: Boolean = false) =
+        client.exchange(pairingId, path, body, seconds, isSecret)
 
     /** What happened of `event` past `cursor`, held up to `waitMillis` (`MCPClient.poll`). */
     internal suspend fun poll(event: String, cursor: String?, waitMillis: Long): String = client.poll(pairingId, event, cursor, waitMillis)

@@ -296,6 +296,7 @@ data object OtherServicesPage : SettingsPlace {
         "Emails to you" to "Resend delivers Life’s nightly report and alerts, if you set an address for them.",
         "Pages you publish" to "Anyone with the link can open the page, until you ask Life to take it down.",
         "Websites you sign in to" to "They get the login you agreed to use there.",
+        "1Password" to "If you connect it, your computer asks 1Password for the logins in the vault you chose.",
         "Backup" to "Your cloud folder holds an encrypted copy, if you set up backup. If you set it up from an iPhone, iCloud Keychain keeps its key, encrypted so Apple can’t read it.",
     )
 

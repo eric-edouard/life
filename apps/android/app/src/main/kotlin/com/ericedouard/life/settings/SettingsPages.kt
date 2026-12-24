@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.App
+import com.ericedouard.life.signin.SavedLoginsPage
 import com.ericedouard.life.update.UpdatesPage
 import com.ericedouard.life.update.summary
 
@@ -14,7 +15,7 @@ import com.ericedouard.life.update.summary
 val SettingsPath.isBuilt: Boolean
     get() = when (this) {
         is SettingsPath.Phone -> page != PhonePage.Diagnostics && page != PhonePage.PhoneBackup
-        SettingsPath.OwnerVoice, SettingsPath.Vault -> false
+        SettingsPath.OwnerVoice -> false
         else -> true
     }
 
@@ -57,6 +58,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.ComputerSetup ->
         SettingsFrame(app, "Computer setup", "These steps finish at the computer", SettingsAsk.of(SettingsArea.Computer)) { SetupRows(app, it) }
     SettingsPath.Updates -> UpdatesPage(app)
+    SettingsPath.Vault -> SavedLoginsPage(app)
     SettingsPath.Phone(PhonePage.Connection) -> ConnectionContent(app)
     SettingsPath.Phone(PhonePage.Permissions) -> PermissionsContent(app)
     SettingsPath.TextAndSpacing -> TextAndSpacingContent(app)
@@ -126,6 +128,7 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
                 }
                 SettingsRow(app, SettingsPath.Privacy(it), it.title, line)
             }
+            SettingsRow(app, SettingsPath.Vault, "Saved logins", "1Password")
             SettingsRow("Other services", "Connection, updates, downloads") { app.pages.open(OtherServicesPage) }
         }
         // Its rows stand under the picture of `AiUsageArea`.
