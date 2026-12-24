@@ -118,20 +118,41 @@ const runPriorityAndFailureScenario = async (
   return await readHistory(statePath);
 };
 
+const installQueueClockShim = async (statePath: string): Promise<void> => {
+  await writeFile(
+    join(statePath, "bin/date"),
+    `#!/bin/sh
+if [ "$1" = "+%s" ] && [ -f "$LIFE_TOOLS_STATE/fake-now" ]; then
+  cat "$LIFE_TOOLS_STATE/fake-now"
+  exit 0
+fi
+exec /bin/date "$@"
+`,
+    { mode: EXEC_MODE }
+  );
+};
+
 // Regression case: heavy-one-job-across-lanes (23 Dec 2026): default, sim and mac each had a lock, so three ran at once.
 const runOneHeavyJobScenario = async (
   statePath: string,
   track: (...jobs: QueuedJob[]) => void
 ): Promise<string[]> => {
+  await installQueueClockShim(statePath);
+  const baseSec = Math.floor(Date.now() / 1000);
+  const setClock = (offset: number): Promise<void> =>
+    writeFile(join(statePath, "fake-now"), `${baseSec + offset}\n`);
   // An older copy's simulator job holds only its own lane's lock.
   const older = await liveSlotHolder(statePath, "check.lock.sim");
+  await setClock(0);
   const unknown = queuedJob(statePath, "made-up");
   track(older, unknown);
   await readUntil(unknown.stderr, "lane=default, slots=1, slot=check.lock.sim");
+  await setClock(1);
   const sim = queuedJob(statePath, "sim");
   track(sim);
   await readUntil(sim.stderr, "lane=sim, slots=1, slot=check.lock.sim");
   // It joins the queue last and goes next.
+  await setClock(2);
   const mac = queuedJob(statePath, "mac");
   track(mac);
   await readUntil(mac.stderr, "lane=mac, slots=1, slot=check.lock.sim");
