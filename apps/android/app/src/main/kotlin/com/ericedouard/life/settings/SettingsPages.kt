@@ -7,12 +7,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.App
+import com.ericedouard.life.signin.SavedLoginsPage
+import com.ericedouard.life.update.UpdatesPage
+import com.ericedouard.life.update.summary
 
 /** Whether this app draws the page: until it does, no row and no search leads there. */
 val SettingsPath.isBuilt: Boolean
     get() = when (this) {
         is SettingsPath.Phone -> page != PhonePage.Diagnostics && page != PhonePage.PhoneBackup
-        SettingsPath.OwnerVoice, SettingsPath.Updates, SettingsPath.Vault -> false
+        SettingsPath.OwnerVoice -> false
         else -> true
     }
 
@@ -54,6 +57,8 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.ComputerSleep -> SettingsFrame(app, "Computer sleep", "When can it sleep?", SettingsAsk.of(SettingsArea.Computer)) { SleepRows(app, it) }
     SettingsPath.ComputerSetup ->
         SettingsFrame(app, "Computer setup", "These steps finish at the computer", SettingsAsk.of(SettingsArea.Computer)) { SetupRows(app, it) }
+    SettingsPath.Updates -> UpdatesPage(app)
+    SettingsPath.Vault -> SavedLoginsPage(app)
     SettingsPath.Phone(PhonePage.Connection) -> ConnectionContent(app)
     SettingsPath.Phone(PhonePage.Permissions) -> PermissionsContent(app)
     SettingsPath.TextAndSpacing -> TextAndSpacingContent(app)
@@ -106,7 +111,9 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
         SettingsArea.Computer -> {
             val sleep = ComputerSleep.of(view, model::shown)
             SettingsRow("Computer sleep", sleep.line, isFlagged = sleep.needsSetup) { app.pages.open(SettingsPathPage(SettingsPath.ComputerSleep)) }
-            lines(except = SettingsMap.sleep + SettingsMap.connection)
+            WhileInFront { app.hostUpdates.refresh() }
+            SettingsRow(app, SettingsPath.Updates, "Updates", app.hostUpdates.summary, isFlagged = app.hostUpdates.hasFailed)
+            lines(except = SettingsMap.sleep + SettingsMap.updates + SettingsMap.connection)
         }
         SettingsArea.Interruptions -> lines(except = listOf(SettingsMap.INTERRUPTION_LEVEL))
         // Its choice, drawn by `AutomationArea`.
@@ -121,6 +128,7 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
                 }
                 SettingsRow(app, SettingsPath.Privacy(it), it.title, line)
             }
+            SettingsRow(app, SettingsPath.Vault, "Saved logins", "1Password")
             SettingsRow("Other services", "Connection, updates, downloads") { app.pages.open(OtherServicesPage) }
         }
         // Its rows stand under the picture of `AiUsageArea`.

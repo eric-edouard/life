@@ -2842,6 +2842,10 @@
                 "type": "string",
                 "description": "What every reader calls it: the person's name, else \"Speaker N\" in its conversation, as the summaries do"
               },
+              "isNoOne": {
+                "type": "boolean",
+                "description": "The owner's answer names no one, or the voice sounds like one called a stranger: no guess may name it"
+              },
               "isOwner": {
                 "type": "boolean"
               },
@@ -2860,6 +2864,7 @@
             "required": [
               "basis",
               "displayName",
+              "isNoOne",
               "isOwner",
               "label",
               "personId",

@@ -438,18 +438,35 @@ release_phone() {
     news=$(print -r -- $titles | plain_notes $ST/phone.notes-error) ||
       say "phone notes: the plain words failed, the titles stand in: $(tail -1 $ST/phone.notes-error)"
     [[ -n $news ]] || news=$(print -r -- $titles | sed -E 's/^#[0-9]+ /- /')
-    # Two hours hold every wait inside (phone-ci-archive.ts, heavy.sh): GitHub's queue 15 min and compile 30, then the
-    # handoff 15, memory 15, this Mac's own compile 30, and signing. A shorter bound kills a fallback that would deliver.
-    out=$(child "$t" timeout -k 30 7200 bun run install:phone --delivery ota --compile-on github --notes="$news" 2>&1 | mask)
+    # 150 min hold every wait inside (phone-ci-archive.ts, heavy.sh). Unset: GitHub's queue 15 min and compile 35, the
+    # handoff 15, memory 15, this Mac's own compile 30, and signing. With the compile command (LIFE_PHONE_COMPILE): its
+    # 40, GitHub's 15, 35 and download 5, one handoff 15, then signing and export. A shorter bound kills a build that
+    # would deliver.
+    out=$(child "$t" timeout -k 30 9000 bun run install:phone --delivery ota --compile-on github --notes="$news" 2>&1 | mask)
     phone_rc=$?
     link=$(print -r -- $out | sed -n 's/^Install page: //p')
+    no_mac=$(print -r -- $out | sed -n 's/^PHONE_NO_MAC //p')
+    # Whole lines only: `bun run` echoes the notes into this output. No pipe: an early match would break it.
+    has_line() { [[ $'\n'$out$'\n' == *$'\n'$1$'\n'* ]] }
     if (( phone_rc == 0 )) && [[ -n $link ]]; then
       print $HEAD >$ST/phone.released; rm -f $ST/phone.rollbacks $ST/phone.rollback-alert
+      rm -f $ST/phone.nomac
       version=$(print -r -- $out | grep -E '^Life ' | tail -1)
-      say "phone released ${HEAD:0:9}: $version $link"
+      where=$(print -r -- $out | sed -n 's/^PHONE_COMPILED //p')
+      say "phone released ${HEAD:0:9}: $version $link${where:+; compiled $where}"
     # curl's own error means the previous download is back in place and only the check could not reach it.
     elif [[ $out == *OTA_RECOVERY_FAILED* && $out == *"curl: ("* ]] && phone_offline; then
       say "phone waits: this Mac went offline in Tailscale during the build of ${HEAD:0:9}; the previous download is back"
+    # With the compile command set, no accepted archive is no fault of the commit: it goes again after phone.at's 15 min.
+    elif { (( phone_rc == 75 )) && [[ -n $no_mac ]] } || { (( phone_rc == 124 || phone_rc == 137 )) &&
+      has_line PHONE_COMPILE_SET && ! has_line PHONE_ARCHIVE_ACCEPTED }; then
+      [[ -n $no_mac ]] || no_mac="the build ran out of time before it had an archive"
+      say "phone waits: no archive of ${HEAD:0:9}: $no_mac"
+      # One mail until the next release.
+      [[ -f $ST/phone.nomac ]] || { : >$ST/phone.nomac
+        mail "Life iPhone update is waiting for a Mac" "No iPhone build of ${HEAD:0:9} yet: $no_mac
+
+Life tries again by itself. No action is needed from you." }
     else
       local outcome=failed reason="build failed"
       [[ $out == *OTA_* ]] && reason="download verification failed"

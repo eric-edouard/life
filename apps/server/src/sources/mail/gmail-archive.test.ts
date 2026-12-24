@@ -284,13 +284,13 @@ const longGapFixture = () => {
       return copy();
     },
     searchesOf: (account: string, isLive: boolean): string[][] =>
-      g
-        .searches()
-        .filter(
-          (c: string[]): boolean =>
-            c.includes(`--account=${account}`) &&
-            LIVE_SEARCH.test(c[QUERY_ARG] ?? "") === isLive
-        ),
+      g.searches().filter(
+        (c: string[]): boolean =>
+          c.includes(`--account=${account}`) &&
+          // The daily look back for rescued mail is neither step.
+          !(c[QUERY_ARG] ?? "").startsWith("newer_than:31d") &&
+          LIVE_SEARCH.test(c[QUERY_ARG] ?? "") === isLive
+      ),
   };
 };
 

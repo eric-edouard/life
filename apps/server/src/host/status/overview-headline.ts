@@ -4,6 +4,8 @@ import { countWordsOf, listOf } from "./overview-words";
 // The window's first two lines, from its nodes alone: what is wrong first, in the order it matters, else what came in.
 
 export interface HeadlineRead {
+  /** This computer's node: broken only while Life is half started. */
+  computer?: OverviewNode;
   /** Life never reviewed a day yet. */
   isNew: boolean;
   /** Life's own watcher stopped: nothing new is noticed at all, so it comes first. */
@@ -65,6 +67,14 @@ function todayLineOf({ emails, messages, speech }: HeadlineRead["today"]) {
 export function headlineOf(
   r: HeadlineRead
 ): Pick<Overview, "detail" | "headline" | "needsHim"> {
+  // Half started, the phone reaches next to nothing: nothing else he could fix matters first.
+  if (r.computer?.health === "broken") {
+    return {
+      detail: r.computer.line,
+      headline: r.computer.status,
+      needsHim: r.computer.id,
+    };
+  }
   const nodes = inOrder(r);
   const broken = nodes.filter((n) => n.health === "broken");
   const unchecked = uncheckedLineOf(

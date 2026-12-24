@@ -198,20 +198,16 @@ const CLAUDE_HELPER = new Set(["Agent", "Task"]);
 
 /**
  * Why a provider's own way to publish, show or run something outside this computer is refused (the owner's ruling of
- * 23 Dec 2026, after an agent put a picture on a claude.ai page). Its pages alone run on the main session's own thread,
- * where the owner's words arrive: the owner may ask for that provider's, and the session judges it (`LIFE_WEB_PAGES`).
- * It says what to do instead. Undefined for any other call. Pure.
+ * 23 Dec 2026, after an agent put a picture on a claude.ai page; its pages too, on every thread, the main session's
+ * included: the owner gave them up even by name on 23 Dec 2026). It says what to do instead. Undefined for any other
+ * call. Pure.
  */
 export const providerPublishRefusalOf = (c: {
   input: unknown;
-  isSubagent: boolean;
-  threadId: string;
   toolName: string;
 }) => {
   if (PROVIDER_PAGES.test(c.toolName)) {
-    return c.threadId.startsWith(MAIN_THREAD) && !c.isSubagent
-      ? undefined
-      : "Life's send guard refused this (a provider's own page): a link to share is Life's own web page (`create_web_page_draft`). When the owner asked for this provider's own, say so in the result: the main session alone makes it.";
+    return "Life's send guard refused this (a provider's own page): a link to share is Life's own web page (`create_web_page_draft`).";
   }
   return PROVIDER_PUBLISHES.test(c.toolName) ||
     (CLAUDE_HELPER.has(c.toolName) &&

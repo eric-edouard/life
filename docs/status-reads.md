@@ -17,7 +17,11 @@ four tools are annotated read-only.
 
 ## status
 
-Is Life working, how fresh is its memory, what runs next. Four clocks, kept apart:
+Is Life working, how fresh is its memory, what runs next. The tool answers only what needs a look (`full: true` for
+the whole, which `bun life status` and the snapshot always read): `jobs` is `needLook` (those running, stuck or
+failing, their records whole), the names of those `off` and `unknown` (no record, never healthy; a source's own jobs
+count only when this install keeps the source) and a count of `ok` (the last run succeeded). `full` adds each job's
+earlier failures and every step. A run omits its `children` (`read_processing_runs` lists every step). Four clocks, kept apart:
 
 | Field | Clock | From |
 |---|---|---|
@@ -46,7 +50,7 @@ Is Life working, how fresh is its memory, what runs next. Four clocks, kept apar
   between the two if the Mac is awake and the lock is free; `why` says "retry 2 of 3 after a failure", "3 failures
   today: no more tries until tomorrow" or "today's night succeeded". Not a countdown.
 - `backup`: the backup record, or null. `okAt` is snapshot success; only `verifiedAt` and `verifiedSnapshot` prove verification. `verifyError` retains a failed check. A newer unverified snapshot never replaces the verified timestamp.
-- `jobs`: one latest record per named background operation: cadence (`every`), status timeout (`timeout`), `pid`, pending `startedAt`, independent `lastOkAt`/`lastFailedAt`/`lastError`, and consecutive failures. Read-time `state` is `off`, `running`, `stuck`, `failed` or `ok`; no record means unknown, never success. Detailed diagnostics stay on the developer read; status cards show plain approved words.
+- `jobs` (the whole answer): one latest record per named background operation: cadence (`every`), status timeout (`timeout`), `pid`, pending `startedAt`, independent `lastOkAt`/`lastFailedAt`/`lastError`, and consecutive failures. Read-time `state` is `off`, `running`, `stuck`, `failed` or `ok`; no record means unknown, never success. Detailed diagnostics stay on the developer read; status cards show plain approved words.
 - `timeZone`: the Mac's, read at each call (`systemZone`), shared by the job dates and the nightly forecast.
 
 ## runs
@@ -112,24 +116,24 @@ again, nothing kept (`readHeyLifeRequestEnd`, `host/status/hey-life-request-end.
 
 ## resource samples
 
-`read_system_resource_samples`, his token only (an agent's is refused; the tokenless server has none): what loads his Mac,
+`read_system_resource_samples`, his token only (an agent's is refused; the tokenless server has none): what loads the computer Life runs on,
 `{hour, latest, observedAt, computer}`. `hour` is the last hour's samples, one a minute, oldest first; `latest` the newest. Each
 is the watcher's `resource.sample` line (`sampleResources`, `host/watcher/resource-sample.ts`), his own Life only:
 
 | Field | What |
 |---|---|
 | `time` | when it was taken (UTC) |
-| `procs` | per group of Life's processes, `[cpu %, rss MB]`, the CPU % of one core over the time since the sample before (none is taken in a start's first minute; before 24 Dec 2026 it was `ps`'s momentary figure, too high for `life.watch`): `life.<command>`, `voice.<helper>`, `embedder`, `describer`, `foundation`, `homeserver`, `bridge.<network>`, `agents` (the agent service's embedded T3 server, by its bundled `bin/node`: every registered agent's runtime and every tool it runs, all agents together). A process is known by the program at the start of its command line (a bridge by `LIFE_BRIDGE`, set at launch), never by words in its arguments, and counts under its nearest named ancestor; anything else is left out. The environment is read only for the bridges (a second, targeted `ps -E`) |
-| `footprintMb` | the same groups' physical footprint in MB (`proc_pid_rusage`): what each really costs, compressed and swapped pages included, which RSS leaves out. Absent on older samples; a group none of whose processes could be read is left out. macOS only, like `procs`: a Windows sample holds only `cpuPct`, `memFree` and the disk |
+| `procs` | per group of Life's processes, `[cpu %, rss MB]`, the CPU % of one core over the time since the sample before (none is taken in a start's first minute; before 24 Dec 2026 it was `ps`'s momentary figure, too high for `life.watch`): `life.<command>`, `voice.<helper>`, `embedder`, `describer`, `foundation`, `homeserver`, `bridge.<network>`, `agents` (the agent service's embedded T3 server, by its bundled `bin/node` (`node.exe`): every registered agent's runtime and every tool it runs, all agents together). A process is known by the program at the start of its command line (a bridge by `LIFE_BRIDGE`, set at launch), never by words in its arguments, and counts under its nearest named ancestor; anything else is left out. The environment is read only for the bridges (a second, targeted `ps -E`). Windows reads only the tree under Life's supervisor, a bridge told by its folder, and `rss` is the working set |
+| `footprintMb` | the same groups' physical footprint in MB (`proc_pid_rusage`): what each really costs, compressed and swapped pages included, which RSS leaves out. Absent on older samples; a group none of whose processes could be read is left out. On Windows, private memory (`PrivateUsage`), paged out or not |
 | `cpuPct` | the whole computer's processor use (%) since the sample before: the change in `os.cpus()` times, never load average |
 | `load` | 1, 5 and 15 minute load |
 | `memFree`, `swapMb` | free memory (%), swap used |
 | `memPressure` | macOS's own memory pressure level (`kern.memorystatus_vm_pressure_level`: 1 fine, 2 tight, 4 critical); Windows has none |
-| `diskFreeGb`, `diskTotalGb` | free and whole size of the disk holding his files (`statfs`) |
+| `diskFreeGb`, `diskTotalGb` | free and whole size of the disk (`df -k /`; a Windows PC: the drive Life is installed on) |
 | `battery`, `power` | battery %, `ac` or `battery` |
 | `thermal` | `nominal`, or the warning level |
 
-A field is null when its tool failed (or, for `battery`, there is none); never a made-up 0.
+A field is null when its tool failed (or, for `battery`, there is none); never a made-up 0. Windows reads its sample in the watcher itself (`host/platform/resource-windows.ts`, kernel32 and ntdll, no child process); `load`, `swapMb`, `memPressure` and `thermal` are null there.
 
 `computer` is what the phone's Computer page draws (`computerLoadOf`, `host/status/computer-load.ts`; levels are worked
 out there alone): `cpu`, `memory` and `disk`, each `{percent, level}` (percent used; level `fine`, `orange` or `red`),

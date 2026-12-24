@@ -238,6 +238,7 @@ class App(application: Application) : AndroidViewModel(application) {
     val matters = Matters(store::api, viewModelScope)
     val chats = Chats(store::api, isOutOfReach = { thread.outOfReachSince != null }) { store.settings.phone.value.messagingRows == PhoneSettings.MessagingRows.Person }
     val laterVersion = LaterVersion(installedVersion(application), store::api)
+    val hostUpdates = store.hostUpdates { laterVersion.offered }
 
     /** The entry a link asked for: the thread shows it once it holds it. */
     var entryToShow by mutableStateOf<EntryToShow?>(null)
@@ -344,6 +345,7 @@ class App(application: Application) : AndroidViewModel(application) {
         entryToShow = null
         design = Design.builtIn
         laterVersion.forget()
+        hostUpdates.forget()
         look.forget()
         voice.forget()
         sleptComputer.forget()

@@ -358,6 +358,9 @@ public actor MacLinkDialer {
     private let connections = Mutex<[String: Dial]>([:])
     /// Every Mac whose link it dropped: the next request's dial for one is a redial (`maclink.redialed`).
     private let dropped = Mutex<Set<String>>([])
+    /// The dials that failed in a row, by Mac. Only the first is an event, as sending an event dials too; the dial that
+    /// ends them says how many.
+    private var failedDials: [String: Int] = [:]
     /// Where this dialer records what only it sees: the app's `appEvent` in the app.
     private let events: @Sendable (String, [String: String]) -> Void
 
@@ -504,11 +507,22 @@ public actor MacLinkDialer {
         if dropped.withLock({ $0.remove(address.mac) != nil }) {
             events("maclink.redialed", ["mac": String(address.mac.prefix(8))])
         }
+        let started = ContinuousClock.now
         do {
             let connection = try await dial.value
-            return (dial, connection, try await connection.openStream())
+            let stream = try await connection.openStream()
+            if let failed = failedDials.removeValue(forKey: address.mac) {
+                events("maclink.dial_recovered", ["mac": String(address.mac.prefix(8)), "failed": "\(failed)"])
+            }
+            return (dial, connection, stream)
         } catch {
             letGo(dial, of: address)
+            failedDials[address.mac, default: 0] += 1
+            if failedDials[address.mac] == 1 {
+                let ms = Int((ContinuousClock.now - started) / .milliseconds(1))
+                let why = (error as? URLError)?.code == .timedOut ? "timedOut" : "failed"
+                events("maclink.dial_failed", ["mac": String(address.mac.prefix(8)), "ms": "\(ms)", "why": why])
+            }
             if (try? await endpoint?.value) == nil { endpoint = nil }
             throw URLError(.cannotConnectToHost)
         }

@@ -53,7 +53,7 @@ const platformTargetsOf = (
     return { mac: true };
   }
   if (
-    /^(?:apps\/server\/src\/host\/(?:windows\/|platform\/(?:backup-windows|children|computer-windows|host-platform-windows|job-object|open-page|phone-link|power-windows|screen-windows|speech-windows|whatsapp-live)\.)|apps\/windows-screen\/|scripts\/packaging\/windows)/u.test(
+    /^(?:apps\/server\/src\/host\/(?:windows\/|platform\/(?:backup-windows|children|computer-windows|host-platform-windows|job-object|open-page|phone-link|power-windows|resource-windows|screen-windows|speech-windows|whatsapp-live)\.)|apps\/windows-screen\/|scripts\/packaging\/windows)/u.test(
       path
     )
   ) {

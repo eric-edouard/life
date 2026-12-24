@@ -252,6 +252,11 @@ const Feed = z
               .describe(
                 'What every reader calls it: the person\'s name, else "Speaker N" in its conversation, as the summaries do'
               ),
+            isNoOne: z
+              .boolean()
+              .describe(
+                "The owner's answer names no one, or the voice sounds like one called a stranger: no guess may name it"
+              ),
             isOwner: z.boolean(),
             label: z.string().nullable(),
             personId: z.uuid().nullable(),

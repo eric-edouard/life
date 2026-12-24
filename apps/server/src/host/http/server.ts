@@ -20,6 +20,7 @@ import {
 } from "../connector/connector-http";
 import { keyRefusal } from "../connector/local-key";
 import { isPairedClient } from "../connector/oauth-store";
+import { noteGatewayStart } from "../health/gateway-start";
 import {
   writeConnectorOriginPolicy,
   writeUpdateChecksPolicy,
@@ -205,6 +206,7 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
       const routes = buildFull();
       gw.promote(routes);
       isPromoted = true;
+      noteGatewayStart(false);
       stopRetryTimer();
       if (background) {
         mirrorTrustedPolicy();
@@ -217,6 +219,7 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
     } catch (error) {
       // Stay running in minimal diagnostic mode so the paired phone still sees /host-update status & recovery.
       log("run.error", { ...errorOf(error), step: "gateway.promote" });
+      noteGatewayStart(true);
       return false;
     }
   };
@@ -236,6 +239,7 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
           () => promoteNow(),
           (error: unknown) => {
             log("run.error", { ...errorOf(error), step: "gateway.admission" });
+            noteGatewayStart(true);
             return false;
           }
         )

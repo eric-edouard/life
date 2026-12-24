@@ -116,6 +116,7 @@ class AnswerWordsTest {
         fun site(url: String) = decoded<Need>("""{"kind":"signin","url":"$url","account":"work","line":"x"}""").signInSite
         assertEquals("accounts.example.com:8443", site("https://accounts.example.com:8443/login"))
         assertNull(site("http://a.example.com/"))
+        assertEquals("a look-alike shows itself", "exampie.com", site("https://exampIe.com/login"))
     }
 
     /** A card that checks him has no one-tap answer on its notification, not even "Not me" (the iPhone's has that one): he answers it

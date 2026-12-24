@@ -1,5 +1,4 @@
-import { statfs } from "node:fs/promises";
-import { cpus, freemem, homedir, totalmem } from "node:os";
+import { cpus } from "node:os";
 
 import { SECOND } from "../../core/clock";
 import { lifeProcessNamed } from "../../core/life-processes";
@@ -9,20 +8,17 @@ import { exec } from "../../core/proc";
 import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
 import { hostPlatform } from "../platform/host-platform";
+import type {
+  ProcessReading,
+  SystemReading,
+} from "../platform/host-platform-contract";
 import { readProcessFootprint } from "../platform/process-footprint";
 
-// What loads the computer, once a minute: one `resource.sample` line (the watcher's minute, his own Life only). The
-// whole computer's processor, memory and disk on both; on a Mac also CPU %, RSS and physical footprint per group of
-// Life's processes, and the system's load, memory pressure, swap, battery and heat. Metadata only.
+// What loads the computer, once a minute: one `resource.sample` line (the watcher's minute, his own Life only). Per group
+// of Life's processes, CPU %, RSS (Windows: working set) and physical footprint (Windows: private memory); the whole
+// computer's processor, load, memory, swap, disk, battery and heat, each null where it can't be read. Metadata only.
 
-interface Proc {
-  cmd: string;
-  /** Processor seconds since it started; after `cpuSince`, % of one core. */
-  cpu: number;
-  pid: number;
-  ppid: number;
-  rssKb: number;
-}
+type Proc = ProcessReading;
 
 const PS_LINE = /^\s*(\d+)\s+(\d+)\s+([\d.:]+)\s+(\d+)\s+(.*)$/;
 /** `ps`'s processor time (`461:36.80`, `7:41:36`) in seconds. */
@@ -66,6 +62,10 @@ const AT = "^(?:/(?:Application Support|[^/ ]+))*";
 /** The helper commands Life.app keeps running (`Supervisor.swift`), and the CLI's from a checkout; any other is `life.other`. */
 const commandOf = (m: RegExpMatchArray) =>
   lifeProcessNamed(m[1])?.resourceGroup ?? "life.other";
+/** A Windows command line's program: a full path, quoted when a folder has a space, or the name alone. */
+const exe = (name: string) =>
+  `^(?:"(?:[^"]*\\\\)?${name}"|(?:[^ "]*\\\\)?${name})`;
+const windows = (re: string) => new RegExp(re, "iu");
 /** Which of Life's groups a process is, first rule first; each names a fixed group. */
 const RULES: [RegExp, (m: RegExpMatchArray) => string | undefined][] = [
   [new RegExp(`${AT}/llama-server .*--embedding`), () => "embedder"],
@@ -82,6 +82,26 @@ const RULES: [RegExp, (m: RegExpMatchArray) => string | undefined][] = [
   [/^\S*bun \S*\/life-entry\.ts (\S+)/u, commandOf],
   [new RegExp(`${AT}/identity/venv/bin/python3? `), () => "voice.identity"],
   [/^\.venv\/bin\/python -m synapse\.app\.homeserver /u, () => "homeserver"],
+  // Windows (`resource-windows.ts`): the supervisor and its children are all `life.exe`.
+  [
+    windows(`${exe("life\\.exe")} .*\\\\voice-server\\\\index\\.js\\b`),
+    () => "voice.server",
+  ],
+  [windows(`${exe("life\\.exe")}(?: supervise)? *$`), () => "life.app"],
+  [windows(`${exe("life\\.exe")} (\\S+)`), commandOf],
+  [
+    windows(`${exe("python\\.exe")} .*\\\\identity\\\\app\\.py\\b`),
+    () => "voice.identity",
+  ],
+  [
+    windows(`${exe("python\\.exe")} -m synapse\\.app\\.homeserver `),
+    () => "homeserver",
+  ],
+  // A Windows bridge is told by its folder: its environment isn't read.
+  [
+    /^(?:"[^"]*|[^ "]*)\\bridges\\([a-z]+)\\bridge\.exe/iu,
+    (m) => (BRIDGES.has(m[1] ?? "") ? `bridge.${m[1]}` : undefined),
+  ],
 ];
 /** A bridge, run as `./bridge` in its folder, named at launch in its environment (`LIFE_BRIDGE`, `RUN_BRIDGES`). */
 const BRIDGE_COMMAND = "./bridge -c config.yaml";
@@ -91,7 +111,9 @@ const BRIDGES = new Set<string>(NETWORKS.map((n): Network["name"] => n.name));
  * The embedded T3 server (`runtimes/t3/t3-server.ts`: its bundled `bin/node`, the agent service's child), so every
  * registered agent's runtime and every tool it runs, all on that one server: taken only under the agent service.
  */
-const EMBEDDED_T3 = new RegExp(`${AT}/bin/node `);
+const EMBEDDED_T3 = new RegExp(
+  `${AT}/bin/node |^(?:"[^"]*|[^ "]*)\\\\bin\\\\node\\.exe"? `
+);
 
 /** Each read process's command line then its environment (`ps -E`), by pid: only those `envTargetsOf` names. */
 type Envs = ReadonlyMap<number, string>;
@@ -198,6 +220,7 @@ export function footprintGroupsOf(
 const LOAD = /([\d.]+)\s+([\d.]+)\s+([\d.]+)/;
 const FREE = /free percentage:\s*(\d+)%/;
 const SWAP_USED = /used = ([\d.]+)M/;
+const SPACES = /\s+/u;
 const BATTERY = /(\d+)%/;
 const PRESSURE_LEVEL = /^(\d+)/;
 const POWER: Record<string, string> = { false: "battery", true: "ac" };
@@ -227,15 +250,14 @@ export const cpuPctBetween = (before: CpuTimes, now: CpuTimes) => {
     : null;
 };
 
-/** The disk holding his files: free and whole size in GB, null when it couldn't be read. */
-export const readDisk = async (path = homedir()) => {
-  try {
-    const { bavail, blocks, bsize } = await statfs(path);
-    const gb = (count: number) => Math.round((count * bsize) / 1e9);
-    return { diskFreeGb: gb(bavail), diskTotalGb: gb(blocks) };
-  } catch {
-    return { diskFreeGb: null, diskTotalGb: null };
-  }
+/** The disk's whole and free size in GB from `df -k /`'s output, null when it failed. */
+export const diskOf = (df: string | null) => {
+  const columns = df?.trim().split("\n").at(-1)?.split(SPACES);
+  const gb = (column: number) => {
+    const kb = Number(columns?.[column]);
+    return Number.isNaN(kb) ? null : Math.round((kb * 1024) / 1e9);
+  };
+  return { diskFreeGb: gb(3), diskTotalGb: gb(1) };
 };
 
 const numberOf = (text: string | null, re: RegExp) => {
@@ -246,16 +268,18 @@ const numberOf = (text: string | null, re: RegExp) => {
 /** The system's side of a sample, from its tools' outputs (pure); a tool that failed (null) gives null, never a 0. */
 export function systemOf(o: {
   batt: string | null;
+  df: string | null;
   level: string | null;
   load: string | null;
   pressure: string | null;
   swap: string | null;
   therm: string | null;
-}) {
+}): SystemReading {
   const swap = numberOf(o.swap, SWAP_USED);
   const warning = numberOf(o.therm, THERMAL_WARNING);
   return {
     battery: numberOf(o.batt, BATTERY),
+    ...diskOf(o.df),
     load: o.load?.match(LOAD)?.slice(1, 4).map(Number) ?? null,
     memFree: numberOf(o.pressure, FREE),
     memPressure: numberOf(o.level, PRESSURE_LEVEL),
@@ -294,6 +318,24 @@ async function readEnvs(pids: number[]) {
 const read = (cmd: string[]) =>
   exec(cmd, { timeout: 20_000 }).then((r) => (r.code === 0 ? r.stdout : null));
 
+/** A Mac's reading, from its tools. */
+async function readMacResources() {
+  const [ps, load, pressure, level, swap, df, batt, therm] = await Promise.all([
+    read(["ps", "-axww", "-o", "pid=,ppid=,time=,rss=,command="]),
+    read(["sysctl", "-n", "vm.loadavg"]),
+    read(["memory_pressure", "-Q"]),
+    read(["sysctl", "-n", "kern.memorystatus_vm_pressure_level"]),
+    read(["sysctl", "-n", "vm.swapusage"]),
+    read(["df", "-k", "/"]),
+    read(["pmset", "-g", "batt"]),
+    read(["pmset", "-g", "therm"]),
+  ]);
+  return {
+    procs: ps === null ? null : parsePs(ps),
+    system: systemOf({ batt, df, level, load, pressure, swap, therm }),
+  };
+}
+
 let isSampling = false;
 let last: { at: number; procs: Proc[] } | undefined;
 let lastCpu: CpuTimes | undefined;
@@ -309,21 +351,9 @@ export async function sampleResources() {
   const at = performance.now();
   try {
     const cpu = cpuTimesOf();
-    // A Mac's own tools; elsewhere each answers nothing.
-    const tool = (cmd: string[]) =>
-      hostPlatform.hasMacSampleTools ? read(cmd) : Promise.resolve(null);
-    const [ps, load, pressure, level, swap, disk, batt, therm] =
-      await Promise.all([
-        tool(["ps", "-axww", "-o", "pid=,ppid=,time=,rss=,command="]),
-        tool(["sysctl", "-n", "vm.loadavg"]),
-        tool(["memory_pressure", "-Q"]),
-        tool(["sysctl", "-n", "kern.memorystatus_vm_pressure_level"]),
-        tool(["sysctl", "-n", "vm.swapusage"]),
-        readDisk(),
-        tool(["pmset", "-g", "batt"]),
-        tool(["pmset", "-g", "therm"]),
-      ]);
-    const now = ps === null ? undefined : { at, procs: parsePs(ps) };
+    const reading =
+      hostPlatform.readResources?.() ?? (await readMacResources());
+    const now = reading.procs ? { at, procs: reading.procs } : undefined;
     const before = last;
     const cpuBefore = lastCpu;
     [last, lastCpu] = [now ?? last, cpu];
@@ -335,18 +365,26 @@ export async function sampleResources() {
         ? cpuSince(now.procs, before.procs, (now.at - before.at) / SECOND)
         : null;
     const envs = procs ? await readEnvs(envTargetsOf(procs)) : undefined;
-    const system = systemOf({ batt, level, load, pressure, swap, therm });
     log("resource.sample", {
-      footprintMb: procs && footprintGroupsOf(procs, envs),
+      footprintMb:
+        procs && footprintGroupsOf(procs, envs, footprintReaderOf(procs)),
       procs: procs && resourceGroupsOf(procs, envs),
-      ...system,
-      ...disk,
+      ...reading.system,
       cpuPct: cpuPctBetween(cpuBefore, cpu),
-      memFree: hostPlatform.hasMacSampleTools
-        ? system.memFree
-        : Math.round((freemem() / totalmem()) * 100),
     });
   } finally {
     isSampling = false;
   }
 }
+
+/** Each process's footprint: the private memory its reading carries, else the Mac's own count. */
+const footprintReaderOf = (procs: Proc[]) => {
+  const carried = new Map(
+    procs.flatMap((p) =>
+      p.privateKb === undefined ? [] : [[p.pid, p.privateKb * 1024] as const]
+    )
+  );
+  return carried.size > 0
+    ? (pid: number) => carried.get(pid)
+    : readProcessFootprint;
+};

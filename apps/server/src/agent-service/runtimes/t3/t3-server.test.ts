@@ -620,6 +620,20 @@ describe("the settings Life holds", () => {
     }
   });
 
+  test("main-session-tools-off: Claude's Artifact, Workflow, ScheduleWakeup and ReportFindings are left off the main session's threads alone, whatever was stored", () => {
+    expect(
+      t3SettingsOf({ claudeDisallowedToolsOnThreads: {} })
+        .claudeDisallowedToolsOnThreads
+    ).toEqual({
+      "life-main-": [
+        "Artifact",
+        "Workflow",
+        "ScheduleWakeup",
+        "ReportFindings",
+      ],
+    });
+  });
+
   test("personal duplicate `life` MCP server is disabled while preserving other user-disabled MCP servers", () => {
     expect(
       t3SettingsOf({ disabledAgentMcpServers: ["figma", "life", 42] })

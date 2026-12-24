@@ -60,7 +60,14 @@ export const turnFixture = (
   conversationId,
   endAt: startAt,
   jobId: "job-1",
-  speaker: { basis, isOwner, personId, personName },
+  speaker: {
+    basis,
+    isNoOne: false,
+    isOwner,
+    label: null,
+    personId,
+    personName,
+  },
   startAt,
   turnIndex,
 });

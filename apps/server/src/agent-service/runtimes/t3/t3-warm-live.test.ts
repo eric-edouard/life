@@ -240,6 +240,10 @@ async function startLife(isControl: boolean) {
 const offersCron = (body: string) =>
   body.includes('"name":"CronCreate"') || body.includes("\\nCronCreate\\n");
 
+/** Whether a request offers the tool `name`: a definition, or a line of the loadable tools' names. */
+const offersTool = (body: string, name: string) =>
+  body.includes(`"name":"${name}"`) || body.includes(`\\n${name}\\n`);
+
 const isLive = BUILT !== undefined && CLAUDE !== null;
 
 test.skipIf(!isLive)(
@@ -251,6 +255,14 @@ test.skipIf(!isLive)(
       expect(first.heard.map((h) => h.method)).toContain(LISTEN);
       expect(first.unloads).toBe(1);
       expect(life.models.heard.some((h) => offersCron(h.body))).toBe(true);
+      // A thread the main session's setting does not cover is offered what that one is not, so its absence there is seen.
+      await life.turn("trn_worker", CONTEXT, null, { isMainSession: false });
+      const worker = life.models.heard.filter((h) =>
+        h.body.includes("trn_worker")
+      );
+      for (const name of ["Workflow", "ScheduleWakeup"]) {
+        expect(worker.some((h) => offersTool(h.body, name))).toBe(true);
+      }
     } finally {
       await life.stop();
     }
@@ -305,6 +317,18 @@ test.skipIf(!isLive)(
 
       // No scheduled-job tool was ever offered.
       expect(life.models.heard.some((h) => offersCron(h.body))).toBe(false);
+      // Nor, on these main-session threads, a tool Life leaves off them (`claudeDisallowedToolsOnThreads`, patch 0006).
+      const main = life.models.heard.filter(
+        (h) => !h.body.includes("trn_reads")
+      );
+      for (const name of [
+        "Artifact",
+        "Workflow",
+        "ScheduleWakeup",
+        "ReportFindings",
+      ]) {
+        expect(main.some((h) => offersTool(h.body, name))).toBe(false);
+      }
 
       // A command left in the background ends the process, by Life's unload or T3's own stop: the next turn's greets
       // the servers anew, as the first did, so nothing of this turn acts in it.

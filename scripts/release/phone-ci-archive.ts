@@ -1,17 +1,24 @@
+import { existsSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import process from "node:process";
 
 import { MIN, realTime } from "@life/server/src/core/clock";
-import { execOk } from "@life/server/src/core/proc";
+import { allowlistEnv, execOk, killGroup } from "@life/server/src/core/proc";
 import { Glob } from "bun";
 
-import { timedStep, withScratchDir } from "../shared/script-cli";
+import {
+  startScriptProcess,
+  timedStep,
+  withScratchDir,
+} from "../shared/script-cli";
 import type { OtaTargetSpec } from "./ota-signing";
 
 // The iPhone app compiled on GitHub (.github/workflows/phone-build.yml) and signed here: the certificate never leaves
 // this Mac. Xcode's export reads a bundle's entitlements from the archive's signature and an unsigned archive has none,
 // so each bundle is first signed ad hoc with the entitlements its target declares, then exported like a local archive.
+// With the owner's compile command (LIFE_PHONE_COMPILE, in .env) that command compiles first, GitHub second and this Mac
+// never. The command gets a public commit sha and none of this process's secrets; unset, it is never run.
 
 const WORKFLOW = "phone-build.yml";
 const ARTIFACT = "phone-archive";
@@ -203,6 +210,26 @@ const waitForRunner = async (
   }
 };
 
+/** No archive was accepted: the release waits and tries this commit again. */
+class NoPhoneArchive extends Error {}
+
+/** GitHub compiled the commit and the compile failed: the commit's fault. */
+class ArchiveStepFailed extends Error {}
+
+/** Only the workflow's Archive step failing is the commit's fault. An unreadable answer says nothing. */
+const hasFailedArchiveStep = async (gh: Gh, run: string): Promise<boolean> =>
+  (
+    await gh([
+      "run",
+      "view",
+      run,
+      "--json",
+      "conclusion,jobs",
+      "--jq",
+      'select(.conclusion == "failure") | .jobs[].steps[] | select(.name == "Archive") | .conclusion',
+    ]).catch((): string => "")
+  ).trim() === "failure";
+
 /** Waits for the run to succeed. One that fails or takes too long is cancelled, so it never outlives the Mac's build. */
 const finishRun = async (
   gh: Gh,
@@ -216,8 +243,11 @@ const finishRun = async (
       RUN_LIMIT
     );
   } catch (error) {
+    const isArchiveFailure = await hasFailedArchiveStep(gh, run);
     await gh(["run", "cancel", run]).catch((): string => "");
-    throw error;
+    throw isArchiveFailure
+      ? new ArchiveStepFailed(String(error), { cause: error })
+      : error;
   }
 };
 
@@ -285,69 +315,260 @@ const ghIn =
   (args: string[], timeout: number = GH_LIMIT): Promise<string> =>
     execOk(["gh", ...args], { cwd: repo, timeout });
 
-/** Compiles `commit` on GitHub and leaves its archive, signed ad hoc, at `archivePath`. Returns its build number. */
-const archivePhoneOnGitHub = async (opts: {
+interface ArchiveRequest {
   archivePath: string;
   commit: string;
   declared: Map<string, string>;
-  gh: Gh;
-  /** Told as each step begins, for the install page. */
-  onStep: (step: "download" | "sign") => Promise<unknown>;
-}): Promise<string> => {
-  const { archivePath, commit, declared, gh, onStep } = opts;
-  const run = await compileRemotely(async () => {
-    const id = runIdOf(
-      await gh([
-        "workflow",
-        "run",
-        WORKFLOW,
-        "--ref",
-        "main",
-        "--raw-field",
-        `commit=${commit}`,
-      ])
+}
+
+const unpackArchive = async (
+  tar: string,
+  archivePath: string
+): Promise<void> => {
+  await rm(archivePath, { force: true, recursive: true });
+  const parent = join(archivePath, "..");
+  await mkdir(parent, { recursive: true });
+  await execOk(["/usr/bin/tar", "-xzf", tar, "-C", parent]);
+};
+
+/**
+ * The same for every route: accepted only when the commit's stamp, every declared bundle, their dSYMs and the ad hoc
+ * signature all pass. Returns its build number.
+ */
+const acceptArchive = async ({
+  archivePath,
+  commit,
+  declared,
+}: ArchiveRequest): Promise<string> => {
+  const app = join(archivePath, APP_PATH);
+  const stamp = (await Bun.file(join(app, "build-stamp.txt")).text()).trim();
+  if (!isStampOf(stamp, commit)) {
+    throw new Error(`It compiled ${stamp}, not ${commit}`);
+  }
+  const bundles = await signedBundlesOf(app);
+  if (bundles.length !== declared.size) {
+    throw new Error(
+      `The archive has ${bundles.length} bundles, not ${declared.size}`
     );
-    process.stdout.write(`GitHub run ${id}\n`);
-    await timedStep("compile on GitHub", () => finishRun(gh, id));
-    return id;
-  });
-  return await withScratchDir("life-phone-archive-", async (dir) => {
-    await onStep("download");
+  }
+  const unnamed = bundles.filter(
+    (bundle) =>
+      !existsSync(join(archivePath, "dSYMs", `${basename(bundle)}.dSYM`))
+  );
+  if (unnamed.length > 0) {
+    throw new Error(
+      `No dSYM for ${unnamed.map((bundle) => basename(bundle)).join(", ")}`
+    );
+  }
+  await timedStep("ad hoc signature", () => signAdHoc(app, declared));
+  return await infoOf(app, "CFBundleVersion");
+};
+
+/** Dispatches `commit`'s build and waits for it. Returns the run. */
+const compileOnGitHub = async (commit: string, gh: Gh): Promise<string> => {
+  const id = runIdOf(
+    await gh([
+      "workflow",
+      "run",
+      WORKFLOW,
+      "--ref",
+      "main",
+      "--raw-field",
+      `commit=${commit}`,
+    ])
+  );
+  process.stdout.write(`GitHub run ${id}\n`);
+  await timedStep("compile on GitHub", () => finishRun(gh, id));
+  return id;
+};
+
+const downloadFromGitHub = async (
+  run: string,
+  gh: Gh,
+  archivePath: string
+): Promise<void> =>
+  await withScratchDir("life-phone-archive-", async (dir) => {
     await timedStep("download", () =>
       gh(
         ["run", "download", run, "--name", ARTIFACT, "--dir", dir],
         DOWNLOAD_LIMIT
       )
     );
-    await rm(archivePath, { force: true, recursive: true });
-    const parent = join(archivePath, "..");
-    await mkdir(parent, { recursive: true });
-    await execOk([
-      "/usr/bin/tar",
-      "-xzf",
-      join(dir, `${ARTIFACT}.tar.gz`),
-      "-C",
-      parent,
-    ]);
-    const app = join(archivePath, APP_PATH);
-    const stamp = (await Bun.file(join(app, "build-stamp.txt")).text()).trim();
-    if (!isStampOf(stamp, commit)) {
-      throw new Error(`GitHub compiled ${stamp}, not ${commit}`);
-    }
-    await onStep("sign");
-    await timedStep("ad hoc signature", () => signAdHoc(app, declared));
-    return await infoOf(app, "CFBundleVersion");
+    await unpackArchive(join(dir, `${ARTIFACT}.tar.gz`), archivePath);
   });
+
+/** Compiles `commit` on GitHub and leaves its archive, signed ad hoc, at `archivePath`. Returns its build number. */
+const archivePhoneOnGitHub = async (
+  opts: ArchiveRequest & {
+    gh: Gh;
+    /** Told as each step begins, for the install page. */
+    onStep: (step: "download" | "sign") => Promise<unknown>;
+  }
+): Promise<string> => {
+  const run = await compileRemotely(() =>
+    compileOnGitHub(opts.commit, opts.gh)
+  );
+  await opts.onStep("download");
+  await downloadFromGitHub(run, opts.gh, opts.archivePath);
+  await opts.onStep("sign");
+  return await acceptArchive(opts);
+};
+
+const COMMAND_LIMIT: number = 40 * MIN;
+const COMMAND_ENV = ["HOME", "PATH", "TMPDIR", "USER", "LOGNAME"];
+const STOP_SIGNALS = ["SIGTERM", "SIGINT", "SIGHUP"] as const;
+
+/** The command when it applies: only to a build meant to compile away from this Mac, and only when set. */
+const compileCommandOf = (
+  isCompiledAway: boolean,
+  value: string | undefined
+): string | undefined => {
+  const command = value?.trim() ?? "";
+  return isCompiledAway && command !== "" ? command : undefined;
+};
+
+/**
+ * Runs the compile command in a process group of its own with its output ignored, so a child holding a pipe can't keep
+ * Life waiting. The group ends with its leader, at the limit, or with this process.
+ */
+const runCompileCommand = async (
+  argv: string[],
+  folder: string,
+  limit: number = COMMAND_LIMIT
+): Promise<void> => {
+  const child = startScriptProcess(argv, {
+    cwd: folder,
+    detached: true,
+    env: allowlistEnv(COMMAND_ENV),
+    stderr: "ignore",
+    stdin: "ignore",
+    stdout: "ignore",
+  });
+  const end = (): boolean => killGroup(child.pid, "SIGKILL");
+  const state = { isLate: false };
+  const timer = setTimeout(() => {
+    state.isLate = true;
+    end();
+  }, limit);
+  const unlisten = (listener: (signal: NodeJS.Signals) => void): void => {
+    for (const signal of STOP_SIGNALS) {
+      process.off(signal, listener);
+    }
+  };
+  const stop = (signal: NodeJS.Signals): void => {
+    end();
+    unlisten(stop);
+    process.kill(process.pid, signal);
+  };
+  for (const signal of STOP_SIGNALS) {
+    process.on(signal, stop);
+  }
+  try {
+    const code = await child.exited;
+    if (state.isLate || code !== 0) {
+      throw new Error(`the command exited ${state.isLate ? 124 : code}`);
+    }
+  } finally {
+    clearTimeout(timer);
+    end();
+    unlisten(stop);
+  }
+};
+
+interface AwayRequest extends ArchiveRequest {
+  command: string;
+  gh: Gh;
+  /** A clean checkout's Release build: the only one another machine can compile. */
+  isCommittedRelease: boolean;
+  onStep: (step: "download" | "github" | "remote" | "sign") => Promise<unknown>;
+  accept?: typeof acceptArchive;
+}
+
+const reasonOf = (error: unknown): string =>
+  String(error).replaceAll(/\s+/gu, " ").slice(0, 300);
+
+const archiveByCommand = async (opts: AwayRequest): Promise<string> =>
+  await withScratchDir("life-phone-command-", async (dir) => {
+    const tar = join(dir, `${ARTIFACT}.tar.gz`);
+    await timedStep("compile by command", () =>
+      runCompileCommand([opts.command, opts.commit, tar], dir)
+    );
+    await unpackArchive(tar, opts.archivePath);
+    await opts.onStep("sign");
+    return await (opts.accept ?? acceptArchive)(opts);
+  });
+
+const archiveByCommandThenGitHub = async (
+  opts: AwayRequest
+): Promise<{ build: string; compiled: string }> => {
+  let refused: string;
+  try {
+    await opts.onStep("remote");
+    return { build: await archiveByCommand(opts), compiled: "by the command" };
+  } catch (error) {
+    refused = reasonOf(error);
+    process.stdout.write(`The command gave no archive: ${refused}\n`);
+  }
+  try {
+    await opts.onStep("github");
+    const run = await compileOnGitHub(opts.commit, opts.gh);
+    await opts.onStep("download");
+    await downloadFromGitHub(run, opts.gh, opts.archivePath);
+  } catch (error) {
+    if (error instanceof ArchiveStepFailed) {
+      throw error;
+    }
+    throw new NoPhoneArchive(
+      `command: ${refused}; GitHub: ${reasonOf(error)}`,
+      { cause: error }
+    );
+  }
+  await opts.onStep("sign");
+  return {
+    build: await (opts.accept ?? acceptArchive)(opts),
+    compiled: `on GitHub (command: ${refused})`,
+  };
+};
+
+/** The command, then GitHub, never this Mac. One remote release phase covers both. */
+const archivePhoneAway = async (
+  opts: AwayRequest
+): Promise<{ build: string; compiled: string }> => {
+  if (!opts.isCommittedRelease) {
+    throw new NoPhoneArchive("only a committed Release build compiles away");
+  }
+  try {
+    if (isReleaseChild) {
+      await releasePhase("remote");
+    }
+    const away = await archiveByCommandThenGitHub(opts);
+    process.stdout.write("PHONE_ARCHIVE_ACCEPTED\n");
+    if (isReleaseChild) {
+      await releasePhase("local");
+    }
+    return away;
+  } catch (error) {
+    if (error instanceof ReleaseLaneError) {
+      throw new NoPhoneArchive(reasonOf(error), { cause: error });
+    }
+    throw error;
+  }
 };
 
 export {
+  acceptArchive,
+  ArchiveStepFailed,
+  archivePhoneAway,
   archivePhoneOnGitHub,
   archiveWithFallback,
+  compileCommandOf,
   compileRemotely,
   declaredEntitlements,
   finishRun,
   ghIn,
   isStampOf,
+  NoPhoneArchive,
+  runCompileCommand,
   runIdOf,
   signAdHoc,
   signedBundlesOf,

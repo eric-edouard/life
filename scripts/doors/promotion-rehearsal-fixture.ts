@@ -48,6 +48,7 @@ const ENV: Record<string, string | undefined> = {
     ["GIT_CONFIG_NOSYSTEM", "1"],
   ]),
 };
+const RUNNER_NAME = "runner_name";
 const JOBS = [
   "Plan checks",
   "Static checks (Linux)",
@@ -78,6 +79,8 @@ interface Run {
   failJob?: string;
   headSha: string;
   id: number;
+  /** `failJob` never got a runner. */
+  isUnstarted?: boolean;
   status: string;
   /** The title the promoter dispatched it under. */
   title?: string;
@@ -198,6 +201,7 @@ const writeGh = (r: Rehearsal, verb: string, rest: string[]): GhResult => {
       run.status = "in_progress";
       run.conclusion = undefined;
       run.failJob = undefined;
+      run.isUnstarted = false;
     }
   }
   return ok({});
@@ -247,7 +251,11 @@ const readGh = (r: Rehearsal, path: string): GhResult | undefined => {
     return ok({
       jobs: JOBS.map((name: string, index: number) => {
         const isDone = run?.status === "completed" || run?.failJob === name;
+        const isUnstarted = run?.isUnstarted === true && run.failJob === name;
         return {
+          // As GitHub reports a job no runner took.
+          [RUNNER_NAME]: isUnstarted ? null : "GitHub Actions 1",
+          steps: isUnstarted ? [] : [{ name: "Run" }],
           // GitHub's null for a job still running; any non-passing value reads the same.
           conclusion: isDone ? jobConclusionOf(run, name) : "",
           id: (run?.id ?? 0) * JOBS.length + index,
@@ -297,6 +305,16 @@ const finishRun = (
   run.status = "completed";
   run.conclusion = conclusion;
   run.failJob = failJob;
+};
+
+/** The run ends with one job GitHub dropped before any runner took it. */
+const starveJob = (
+  r: Rehearsal,
+  job: string,
+  conclusion: "cancelled" | "failure" = "cancelled"
+): void => {
+  finishRun(r, conclusion, job);
+  Object.assign(r.runs.at(-1) ?? {}, { isUnstarted: true });
 };
 
 /** One job fails for the code while the rest of the run still runs. */
@@ -592,6 +610,7 @@ export {
   finishRun,
   git,
   ioOf,
+  starveJob,
   landHotfix,
   landReviewed,
   ownerDataEnvOf,

@@ -382,37 +382,38 @@ private actor OutageDials {
         recorded.withLock { $0.filter { $0.mac == short }.map(\.name) } == ["maclink.dropped", "maclink.redialed"])
 }
 
-/// The connections a dialer is handed, in order: the first dial fails as one to a Mac that is out of reach, the next
-/// connects.
-private actor FirstDialFails {
+/// The connections a dialer is handed, in order: the first two dials fail as ones to a Mac that is out of reach, the
+/// next connects.
+private actor FirstDialsFail {
     private(set) var count = 0
 
     func next() throws -> any MacLinkConnection {
         count += 1
-        guard count > 1 else { throw URLError(.cannotConnectToHost) }
+        guard count > 2 else { throw URLError(.cannotConnectToHost) }
         return FakeConnection([FakeStream([piece("HTTP/1.1 200 OK\r\n\r\nok")])])
     }
 }
 
-/// A dial that failed is no drop: only a link the Mac dropped makes the next dial a redial, so a Mac that was out of
-/// reach and then answered records nothing.
+/// Failed dials are no drop, so the next is no redial. A run of them is two events: its first, and the dial that ends it.
 @Test(.timeLimit(.minutes(1))) func aFailedDialIsNoRedial() async throws {
     let recorded = Mutex<[String]>([])
     let mac = String(repeating: "ef56", count: 16)
     let short = String(mac.prefix(8))
     let address = try #require(MacLinkAddress(mac: mac, relay: "https://relay.example./"))
     let request = URLRequest(url: URL(string: "http://127.0.0.1:46200/mcp")!)
-    let dials = FirstDialFails()
+    let dials = FirstDialsFail()
     let dialer = MacLinkDialer(
         dial: { _ in try await dials.next() },
         events: { name, fields in recorded.withLock { if fields["mac"] == short { $0.append(name) } } })
-    do {
-        try await dialer.exchange(request, with: address) { _ in
-        } body: { _ in
+    for _ in 1...2 {
+        do {
+            try await dialer.exchange(request, with: address) { _ in
+            } body: { _ in
+            }
+            Issue.record("a dial that failed answered")
+        } catch {
+            #expect((error as? URLError)?.code == .cannotConnectToHost)
         }
-        Issue.record("a dial that failed answered")
-    } catch {
-        #expect((error as? URLError)?.code == .cannotConnectToHost)
     }
     nonisolated(unsafe) var status: Int?  // written by the exchange's callback, read once it has ended
     try await dialer.exchange(request, with: address) {
@@ -420,8 +421,8 @@ private actor FirstDialFails {
     } body: { _ in
     }
     #expect(status == 200)
-    #expect(await dials.count == 2)
-    #expect(recorded.withLock { $0 } == [])
+    #expect(await dials.count == 3)
+    #expect(recorded.withLock { $0 } == ["maclink.dial_failed", "maclink.dial_recovered"])
 }
 
 @Test func pairAttemptRetainsSucceededHalvesAndSkipsSpentCodeProofOnRetry() throws {
