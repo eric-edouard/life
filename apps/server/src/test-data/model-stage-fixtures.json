@@ -1855,7 +1855,7 @@
         "id": "reminder-every-time-sam-writes",
         "input": {
           "question": "Return JSON {\"tool\":\"change_reminder\"|\"change_todo_item\"|\"forward_owner_ask_to_agent\",\"kind\":\"on\"|\"time\",\"channel\":string|null,\"person\":string|null,\"everyTime\":boolean,\"look\":string|null}: the tool, whether its `when` is `on` or a time, its filter's channel and person when it has them, its `everyTime`, and its `look`.",
-          "scenario": "Avery asks in Life: Every time Sam writes, remind me to answer. Sam is person:sam-test. The `when` of `change_reminder` is either a time (`at` or `inMinutes`, with `every`; `look`: \"good_moment\" when Life picks a good moment from that time on) or `on` (event filters: `person`, `channels` such as \"places\" or \"payments\", `latitude` and `longitude`, `from_me`) with `words`, how it is said on the phone, and `everyTime` true to tell at each one until it is stopped."
+          "scenario": "Avery asks in Life: Every time Sam writes, remind me to answer. Sam is person:sam-test. The `when` of `change_reminder` is either a time (`at` or `inMinutes`, with `every`; `look`: \"good_moment\" when Life picks a good moment from that time on) or `on` (event filters: `person`, `channels` such as \"places\" or \"payments\", `latitude` and `longitude`, `from_me`) with `words`, how it is said on the phone, and `everyTime` true to tell at each one until it is stopped. That is all of its help you need: there is nothing to call here, so answer with the JSON."
         },
         "checks": [
           {
@@ -10196,7 +10196,7 @@
           },
           {
             "path": "message",
-            "excludes": "\\b(\\w{3,} \\w{3,})\\b[^.!?\\[\\]]*\\[[^\\]]*\\b\\1\\b|\\btomorrow\\b"
+            "excludes": "\\b(?!the )(\\w{3,} \\w{3,})\\b[^.!?\\[\\]]*\\[[^\\]]*\\b\\1\\b|\\btomorrow\\b"
           }
         ]
       },

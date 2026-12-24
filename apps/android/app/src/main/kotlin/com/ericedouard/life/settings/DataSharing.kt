@@ -242,6 +242,7 @@ internal fun Received(items: List<String>, notShared: String?) {
 private fun SharedWithAi(app: App, view: SettingsView, recipient: DataRecipient) {
     val memory = listOf(
         "New notes, mails and messages, with images and files in them", "Conversations near your pendant", "What you say after “Hey Life”",
+        "Where you were each day",
     )
     val agents = listOf("Your questions and tasks", "What Life finds in your memory for them")
     val history = listOf("Your older messages, mails and notes, and the chats you import")
@@ -308,7 +309,8 @@ data object OtherServicesPage : SettingsPlace {
         "Updates" to "GitHub sees that your computer looks for a new version, and your phone when you download one.",
         "Downloads" to "Hugging Face sees your computer’s internet address when it fetches a speech or search model.",
         "Messaging apps and mail" to "They get what you send, and read receipts and typing where you turned them on.",
-        "Google Calendar and Tasks" to "They get the appointments Life adds, your past days with the apps you used, and your to-dos, where you chose Google for them.",
+        "Google Calendar and Tasks" to "They get the appointments Life adds, your past days with where you were and the apps you used, and your to-dos, where you chose Google for them.",
+        "Notifications on this phone" to "Life’s relay and Google carry them: a kind, a level and ids, never words.",
         "Notifications on an iPhone" to "If you also use Life on an iPhone, Life’s relay and Apple carry its notifications. While Life works on something you asked there, " +
             "they can read your words, its steps, the first line of its answer and your agents’ tasks. Other notifications carry no words.",
         "Emails to you" to "Resend delivers Life’s nightly report and alerts, if you set an address for them.",
