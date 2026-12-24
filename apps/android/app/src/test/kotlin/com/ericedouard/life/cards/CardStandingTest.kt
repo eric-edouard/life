@@ -1,18 +1,22 @@
 package com.ericedouard.life.cards
 
 import com.ericedouard.life.answers.ActionFailure
+import com.ericedouard.life.answers.ActionProof
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.AnswerResult
 import com.ericedouard.life.answers.CallError
+import com.ericedouard.life.answers.CardWord
+import com.ericedouard.life.answers.DraftAnswers
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.answer
+import com.ericedouard.life.answers.cardWords
 import com.ericedouard.life.answers.deadlineLine
 import com.ericedouard.life.answers.effect
 import com.ericedouard.life.answers.isAboutWho
 import com.ericedouard.life.answers.isSignIn
 import com.ericedouard.life.answers.needsFoot
-import com.ericedouard.life.answers.overflowMenuOptions
 import com.ericedouard.life.answers.takesOwnWords
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.parseThread
@@ -60,10 +64,21 @@ class CardStandingTest {
         assertEquals("b", RequestThreadItem.latestRef("a", cycle::card))
     }
 
-    @Test fun cardLoadPhaseSeparatesAlreadyHandledNotFoundAndOutOfReach() {
+    @Test fun cardLoadPhaseSeparatesAlreadyHandledDiscardedNotFoundAndOutOfReach() {
         val openAsk = page(cardJson("c1")).card("c1")!!
+        val settledAsk = page(cardJson("c2", isOpen = false)).card("c2")!!
+        val unconfirmedSend = page(
+            cardJson(
+                "c3",
+                isOpen = false,
+                options = """[{"id":"send","label":"Send","outgoing":true}]""",
+                closed = ""","answer":{"options":["send"]}""",
+            ),
+        ).card("c3")!!
         assertEquals(CardLoadPhase.Ask("c1"), cardLoadPhase(openAsk, isOutOfReach = false, isDiscarded = false, hasLoadedThread = true))
-        assertEquals(CardLoadPhase.AlreadyHandled, cardLoadPhase(openAsk, isOutOfReach = false, isDiscarded = true, hasLoadedThread = true))
+        assertEquals(CardLoadPhase.DraftDiscarded, cardLoadPhase(openAsk, isOutOfReach = false, isDiscarded = true, hasLoadedThread = true))
+        assertEquals(CardLoadPhase.AlreadyHandled, cardLoadPhase(settledAsk, isOutOfReach = false, isDiscarded = false, hasLoadedThread = true))
+        assertEquals(CardLoadPhase.Ask("c3"), cardLoadPhase(unconfirmedSend, isOutOfReach = false, isDiscarded = false, hasLoadedThread = true))
         assertEquals(CardLoadPhase.OutOfReach, cardLoadPhase(null, isOutOfReach = true, isDiscarded = false, hasLoadedThread = true))
         assertEquals(CardLoadPhase.NotFound, cardLoadPhase(null, isOutOfReach = false, isDiscarded = false, hasLoadedThread = true))
         assertEquals(CardLoadPhase.Loading, cardLoadPhase(null, isOutOfReach = false, isDiscarded = false, hasLoadedThread = false))
@@ -138,11 +153,51 @@ class CardStandingTest {
         assertFalse("must never say not sent on doubt: ${line.words}", line.words.contains("Not sent", ignoreCase = true))
     }
 
-    @Test fun aboutWhoShowsSkipInsteadOfLaterAndOverflowSeparatesDropAndNoReply() {
-        val whoCard = page(cardJson("w1", group = "guessed person")).card("w1")!!.card!!
-        assertTrue(whoCard.isAboutWho)
+    @Test fun ownWordsOnlyClearedWhenSubmissionAccepted() {
+        val agentCard = page(cardJson("q1", group = "agent question")).card("q1")!!.card!!
+        assertFalse(submitOwnWords("hello", agentCard, isRunning = true) { true })
+        assertFalse(submitOwnWords("hello", agentCard, isRunning = false) { false })
+        assertFalse(submitOwnWords("   ", agentCard, isRunning = false) { true })
+        assertTrue(submitOwnWords("hello", agentCard, isRunning = false) { true })
+    }
 
-        val draftOptions = """[{"id":"send","label":"Send","outgoing":true},{"id":"nr","label":"No reply needed","role":"no-reply"},{"id":"drop","label":"Drop","icon":"drop"}]"""
+    @Test fun completionTickAndAutoReturnNeverFireOnUncertainSend() {
+        val sendCard = page(
+            cardJson(
+                "s1",
+                options = """[{"id":"send","label":"Send","outgoing":true}]""",
+                extra = ""","draft":{"to":"Ben","channel":"whatsapp","text":"Hi"}""",
+            ),
+        ).card("s1")!!.card!!
+        val sendReq = AnswerRequest("s1", listOf("send"), "v1")
+        val confirmedSend = ActionState.Succeeded(ActionProof.Answered(AnswerResult("s1", "answer", send = AnswerResult.Send(AnswerResult.SendState.SENT))))
+        val uncertainSend = ActionState.Succeeded(ActionProof.Answered(AnswerResult("s1", "answer", send = AnswerResult.Send(AnswerResult.SendState.MAY_HAVE_GONE))))
+        assertTrue(shouldAutoReturn(confirmedSend, sendReq, sendCard))
+        assertEquals("✓ Sent", doneTickLabel(confirmedSend, sendReq, sendCard))
+        assertFalse(shouldAutoReturn(uncertainSend, sendReq, sendCard))
+        assertNull(doneTickLabel(uncertainSend, sendReq, sendCard))
+
+        val normalCard = page(cardJson("a1")).card("a1")!!.card!!
+        val normalReq = AnswerRequest("a1", listOf("yes"), "v1")
+        val normalDone = ActionState.Succeeded(ActionProof.Answered(AnswerResult("a1", "answer")))
+        assertTrue(shouldAutoReturn(normalDone, normalReq, normalCard))
+        assertEquals("✓ Done", doneTickLabel(normalDone, normalReq, normalCard))
+    }
+
+    @Test fun aboutWhoShowsSkipWithQuoteAndDraftOverflowMovesNoReplyToMenu() {
+        val whoCard = page(
+            cardJson(
+                "w1",
+                group = "guessed person",
+                extra = ""","said":{"by":"Ben","channel":"whatsapp","text":"See you soon"},"matter":{"id":"m1","name":"Trip"}""",
+            ),
+        ).card("w1")!!.card!!
+        assertTrue(whoCard.isAboutWho)
+        assertEquals("Trip", whoCard.matterLine())
+        val said = whoCard.cardWords.single() as CardWord.Said
+        assertEquals("See you soon", said.said.text)
+
+        val draftOptions = """[{"id":"send","label":"Send","outgoing":true},{"id":"nr","label":"No reply needed","role":"no-reply"},{"id":"drop","label":"Drop","icon":"drop"},{"id":"disc","label":"Discard","role":"discard"}]"""
         val draftCard = page(
             cardJson(
                 "dr1",
@@ -150,9 +205,12 @@ class CardStandingTest {
                 extra = ""","draft":{"to":"Ben","channel":"whatsapp","text":"Hi"}""",
             ),
         ).card("dr1")!!.card!!
-        val overflow = draftCard.overflowMenuOptions
-        assertEquals(listOf("nr"), overflow.map { it.id })
-        assertTrue(draftCard.mainRowOptions(draftCard.options).none { it.id == "nr" })
+        val draftAnswers = DraftAnswers(draftCard.options, draftCard.askAgainAt, draftCard.isPayment)
+        val buttons = draftCard.splitButtons(draftCard.options, draftAnswers)
+        assertEquals(listOf("nr"), buttons.overflow.map { it.id })
+        assertTrue(buttons.main.none { it.id == "nr" })
+        assertTrue(buttons.main.any { it.id == "send" })
+        assertTrue(buttons.main.any { it.id == "disc" })
     }
 
     @Test fun optionEffectComesFromWireMarksOnly() {

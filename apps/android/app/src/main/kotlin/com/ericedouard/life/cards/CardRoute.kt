@@ -29,6 +29,8 @@ import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.UnsureSend
 import com.ericedouard.life.answers.isDiscarded
+import com.ericedouard.life.blocks.AnswerPart
+import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.people.NetworkIdentityRow
@@ -52,9 +54,12 @@ data class CardPage(val ref: String) : Page {
         val activeRef = page?.let { RequestThreadItem.latestRef(ref, it::card) } ?: ref
         val ask = page?.card(activeRef)
         val gone by app.discards.gone.collectAsStateWithLifecycle()
-        val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
+        val answersOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
+        val states by app.store.answers.states.collectAsStateWithLifecycle()
+        val isOutOfReach = app.thread.outOfReachSince != null || answersOutOfReach
         val isDiscarded = ask?.isDiscarded(gone) == true
-        val phase = cardLoadPhase(ask, isOutOfReach, isDiscarded, hasLoadedThread = page != null)
+        val failureReason = app.thread.problem.takeIf { page == null && !isOutOfReach }
+        val phase = cardLoadPhase(ask, isOutOfReach, isDiscarded, hasLoadedThread = page != null, failureReason = failureReason)
         // Auto-retry when Life comes back after an out-of-reach card load.
         var wasOutOfReach by remember { mutableStateOf(isOutOfReach) }
         LaunchedEffect(isOutOfReach, phase) {
@@ -69,7 +74,14 @@ data class CardPage(val ref: String) : Page {
             ScrollingColumn(padding) {
                 when (phase) {
                     CardLoadPhase.Loading -> QuietNote("Reading…")
-                    CardLoadPhase.AlreadyHandled -> QuietNote(if (isDiscarded) "Draft discarded" else "Already handled")
+                    CardLoadPhase.DraftDiscarded -> QuietNote("Draft discarded")
+                    CardLoadPhase.AlreadyHandled -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        QuietNote("Already handled")
+                        ask?.let {
+                            val summary = closedLine(it, states[activeRef], app.store.answers.answerGiven(activeRef), hisClock())
+                            QuietNote(summary.words)
+                        }
+                    }
                     CardLoadPhase.OutOfReach -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         QuietNote("Your computer isn’t answering right now.")
                         Pill("Try again", primary = false) { app.refresh() }
@@ -97,6 +109,9 @@ data class CardPage(val ref: String) : Page {
                             check = { app.check(activeRef) },
                             discard = { option -> shown.card?.let { app.discard(option, it) } },
                             signIns = app.store.signIns, refresh = app::refresh,
+                            onSkip = { app.pages.back() },
+                            onDone = { app.pages.back() },
+                            contextContent = { context -> AnswerParts(app, AnswerPart.of(context), say = null) },
                         )
                     }
                 }

@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
+import com.ericedouard.life.answers.CardWord
 import com.ericedouard.life.answers.DraftAnswers
 import com.ericedouard.life.answers.DraftChange
 import com.ericedouard.life.answers.HisClock
@@ -42,6 +47,7 @@ import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.SendTap
 import com.ericedouard.life.answers.answer
 import com.ericedouard.life.answers.canSend
+import com.ericedouard.life.answers.cardWords
 import com.ericedouard.life.answers.change
 import com.ericedouard.life.answers.deadlineLine
 import com.ericedouard.life.answers.effect
@@ -49,8 +55,9 @@ import com.ericedouard.life.answers.isAboutWho
 import com.ericedouard.life.answers.isHandOver
 import com.ericedouard.life.answers.isPayment
 import com.ericedouard.life.answers.isSentInPart
+import com.ericedouard.life.answers.laterEffect
+import com.ericedouard.life.answers.line
 import com.ericedouard.life.answers.needsFoot
-import com.ericedouard.life.answers.overflowMenuOptions
 import com.ericedouard.life.answers.ownWordsTitle
 import com.ericedouard.life.answers.takesOwnWords
 import com.ericedouard.life.answers.whyNotSend
@@ -65,6 +72,7 @@ import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.delay
 
 /**
  * A card Life asks him: its title, why, the draft exactly as it would go (in its dashed outline), and its one-tap
@@ -76,6 +84,7 @@ import java.time.ZoneId
 fun RequestCard(
     ask: RequestThreadItem, answers: Answers, cardNow: () -> RequestForOwner?, check: () -> Unit, discard: (Option) -> Unit,
     signIns: SiteSignIns, refresh: () -> Unit, onSkip: (() -> Unit)? = null,
+    onDone: (() -> Unit)? = null, contextContent: (@Composable (String) -> Unit)? = null,
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -98,9 +107,22 @@ fun RequestCard(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         BasicText(ask.title ?: ask.question ?: ask.ref, style = heading(brand.ink))
+        card?.matterLine()?.let { BasicText(it, style = small(brand.muted)) }
         ask.question?.takeIf { it != ask.title }?.let { BasicText(it, style = body(brand.ink)) }
         card?.deadlineLine(clock)?.let { Line(CardLine(it)) }
-        ask.context?.let { MarkdownWords(it) }
+        card?.cardWords?.forEach { word ->
+            when (word) {
+                is CardWord.Sentence -> MarkdownWords(word.words)
+                is CardWord.Said -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.width(2.dp).fillMaxHeight().background(brand.muted.copy(alpha = 0.4f)))
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        BasicText(word.said.text, style = body(brand.ink))
+                        word.said.line(clock).takeIf { it.isNotEmpty() }?.let { BasicText(it, style = small(brand.muted)) }
+                    }
+                }
+            }
+        }
+        ask.context?.let { ctx -> if (contextContent != null) contextContent(ctx) else MarkdownWords(ctx) }
         // Handing over hands the agent this goal: he sees it before he does.
         card?.goal?.takeIf { card.options.any(card::isHandOver) }?.let { BasicText(it, style = body(brand.ink)) }
         ask.draft?.let { DraftBlock(it, card ?: ask.asked, clock, deliveryOf(ask, state, given, unsure)) }
@@ -115,6 +137,17 @@ fun RequestCard(
             if (ask.ref in saving) return@Column Line(CardLine("Saving…"))
             Line(CardLine("Goes when your computer is back. If anything changed by then, Life shows you again before closing."))
             Pill("Cancel", primary = false) { answers.cancelQueued(ask.ref) }
+            return@Column
+        }
+        val doneTick = doneTickLabel(state, given, card)
+        if (doneTick != null) {
+            BasicText(doneTick, style = body(brand.ok))
+            if (tappedId != null && onDone != null) {
+                LaunchedEffect(state) {
+                    delay(AUTO_RETURN_MILLIS)
+                    onDone()
+                }
+            }
             return@Column
         }
         val changing = card.changeUnderWay(state, given)
@@ -135,8 +168,9 @@ fun RequestCard(
         val signIn = card.signInHere
         val draft = card.draft?.let { DraftAnswers(card.options, card.askAgainAt, card.isPayment) }
         val offered = card.offered(state, given, unsure, isOutOfReach).let { all -> draft?.inOrder?.filter { it in all } ?: all }
-        val mainOptions = if (draft != null) offered else card.mainRowOptions(offered)
-        val overflow = if (draft != null) emptyList() else card.overflowMenuOptions.filter { it in offered }
+        val buttons = card.splitButtons(offered, draft)
+        val mainOptions = buttons.main
+        val overflow = buttons.overflow
         if (card.options.any { it.outgoing } && !card.canSend(DRAWN_DRAFT_FIELDS)) {
             card.whyNotSend(DRAWN_DRAFT_FIELDS)?.let { Line(CardLine(it)) }
         } else if (!card.multiSelect && card.options.size > oneTap.size + if (signIn == null) 0 else 1) {
@@ -182,9 +216,18 @@ fun RequestCard(
                     }
                 }
             }
+            val isDoneBusy = state?.isRunning == true && tappedId == MULTI_SELECT_DONE_ID
             val doneEnabled = ticked.isNotEmpty() && state?.isRunning != true
-            Pill("Done", primary = true, Modifier.fillMaxWidth().alpha(if (doneEnabled) 1f else 0.4f)) {
-                if (doneEnabled) card.answer(ticked)?.let { answers.answer(it, card, DRAWN_DRAFT_FIELDS, cardNow) }
+            OptionButton(
+                label = if (isDoneBusy) runningLabel(isSend = false) else "Done",
+                isPrimary = true,
+                isBusy = isDoneBusy,
+                modifier = Modifier.fillMaxWidth().alpha(if (doneEnabled || isDoneBusy) 1f else 0.4f),
+            ) {
+                if (doneEnabled) card.answer(ticked)?.let {
+                    tappedId = MULTI_SELECT_DONE_ID
+                    answers.answer(it, card, DRAWN_DRAFT_FIELDS, cardNow)
+                }
             }
             if (plainNos.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -255,22 +298,24 @@ fun RequestCard(
         }
         // Own words: never offered on a sign-in card (`card.takesOwnWords` enforces `!isSignIn`).
         if (card.takesOwnWords) {
+            val isRunning = state?.isRunning == true
+            val canSendWords = !isRunning && ownWords.trim().isNotEmpty()
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = ownWords,
                     onValueChange = { ownWords = it },
+                    enabled = !isRunning,
                     modifier = Modifier.weight(1f),
                     placeholder = { Text(card.ownWordsTitle) },
                     singleLine = false,
                     maxLines = 4,
                 )
-                Pill("Send", primary = true) {
-                    val words = ownWords.trim()
-                    if (words.isNotEmpty()) {
-                        card.answer(words)?.let {
-                            answers.answer(it, card, DRAWN_DRAFT_FIELDS, cardNow)
-                            ownWords = ""
+                Pill("Send", primary = true, Modifier.alpha(if (canSendWords) 1f else 0.4f)) {
+                    if (canSendWords) {
+                        val submitted = submitOwnWords(ownWords, card, isRunning) { req ->
+                            answers.answer(req, card, DRAWN_DRAFT_FIELDS, cardNow) != null
                         }
+                        if (submitted) ownWords = ""
                     }
                 }
             }
@@ -319,3 +364,5 @@ private fun Line(line: CardLine) {
     val brand = Brand.current
     BasicText(line.words, style = small(if (line.isProblem) brand.flag else brand.muted))
 }
+
+private const val AUTO_RETURN_MILLIS = 1_200L
