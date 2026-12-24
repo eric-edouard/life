@@ -2,13 +2,13 @@ import type { Database } from "bun:sqlite";
 
 import { readAgentChoices } from "../../agent-service-reads/agent-choices";
 import {
-  agentInRole,
   readAgentServiceStore,
   readCursor,
   selectionOf,
 } from "../../agent-service-reads/agent-service-read";
 import { estimateOf } from "../../agent-service-reads/agent-service-turn-reads";
 import { shownAskFilesOf } from "../../agent-service-reads/ask-files";
+import { readMainSessionActivity } from "../../agent-service-reads/main-session-activity";
 import { projectMainSessionForWire } from "../../agent-service-reads/main-session-status";
 import { openQuestionsOf } from "../../agent-service-reads/open-questions";
 import { readPromptSuggestion } from "../../agent-service-reads/prompt-suggestion-read";
@@ -888,24 +888,7 @@ export async function readLifeConversation(
   const mainSession =
     o.before === undefined
       ? (() => {
-          const mainRead = readAgentServiceStore(
-            (db) => {
-              const standing = agentInRole(db, "main");
-              const isRunning =
-                standing != null &&
-                db
-                  .query<{ n: number }, [string]>(
-                    "select 1 as n from turn where agent_id = ? and ended_at is null limit 1"
-                  )
-                  .get(standing.id) !== null;
-              return { isRunning, sessionId: standing?.session ?? null };
-            },
-            { isRunning: false, sessionId: null as string | null }
-          );
-          const { isRunning, sessionId } =
-            mainRead.state === "ok"
-              ? mainRead.value
-              : { isRunning: false, sessionId: null };
+          const { isRunning, sessionId } = readMainSessionActivity();
           return projectMainSessionForWire({
             isTurnRunning: isRunning,
             now,
