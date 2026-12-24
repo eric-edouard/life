@@ -485,6 +485,19 @@ test("agentsAround hides running workers on explicitly hidden matters and matter
     holdersOf: () => [],
     nameOf: (ref: string) => basePeople.partyOf(ref).name,
     refOf: (ref: string) => ref,
+    truth: {
+      ...realPeople.truth,
+      people: [
+        ...realPeople.truth.people,
+        ...basePeople.truth.people.map((p) => ({
+          ...p,
+          aliases: [],
+          handles: { email: [], phone: [], whatsapp: [] },
+          name: basePeople.partyOf(p.id).name,
+          projects: [],
+        })),
+      ],
+    },
   });
 
   try {
