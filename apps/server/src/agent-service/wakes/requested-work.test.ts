@@ -385,18 +385,33 @@ describe("requested-work-restart routing", () => {
       assignmentOf(f.t.agentService.db, f.assignment)?.closed_at
     ).toBeNull();
   });
-  it("isolates concurrent subjects and routes a reply to the active wait only", async () => {
+  async function concurrentReply(isGone: boolean) {
     const f = await restart();
     const first = await handOff(f);
+    const { said, sessions } = f.t.fake;
+    const active = said.at(-1)?.ref ?? "";
     const second = await startSecond(f);
     expect(openTurn(f.t.agentService.db, f.agent)?.assignment_id).toBe(second);
     expect(f.t.fake.steered).toHaveLength(0);
     await waitForReply(f, THIRD);
+    expect(said).toHaveLength(3);
+    expect(new Set(said.map((s) => s.ref)).size).toBe(said.length);
+    expect(sessions.has(active)).toBe(true);
+    if (isGone) {
+      sessions.delete(active);
+    }
     await reply(f.t);
     expect(openTurn(f.t.agentService.db, f.agent)?.assignment_id).toBe(first);
-    expect(new Set(f.t.fake.said.map((s) => s.ref)).size).toBe(
-      f.t.fake.said.length
-    );
+    expect(said).toHaveLength(4);
+    return { active, said };
+  }
+  it("isolates concurrent subjects and routes a reply to the active wait only", async () => {
+    const { active, said } = await concurrentReply(false);
+    expect(said.at(-1)?.ref).toBe(active);
+  });
+  it("starts fresh for the active wait when its session is gone", async () => {
+    const { said } = await concurrentReply(true);
+    expect(new Set(said.map((s) => s.ref)).size).toBe(said.length);
   });
 });
 const waitOffline = async (f: Fixture, state: string): Promise<number[]> => {
