@@ -340,16 +340,16 @@ class DiscardsTest {
         assertFalse("later read showing card open after undo elsewhere reopens it", secondDiscards.hides())
     }
 
-    /** Timeout (unsure) followed by a second tap failing before leaving (same tap key) must stay unsure, never a false refusal; a definitive refusal clears it. */
+    /** Dropped stream (unsure, repeatable) followed by a second tap failing before leaving (same tap key) must stay unsure, never a false refusal; a definitive refusal clears it. */
     @Test fun aSecondUnsentAttemptAfterTimeoutStaysUnsureUntilLifeSettlesIt() {
         val replies = buildList<suspend ((String) -> Unit) -> String> {
-            add { throw CallError.TimedOut }
+            repeat(LifeActions.TRIES) { add { throw CallError.StreamDropped } }
             repeat(LifeActions.TRIES) { add { throw CallError.Unreachable } }
             add { throw CallError.Refused("Already handled") }
         }
         val call = ScriptedCall(*replies.toTypedArray())
         val discards = discards(answers(call))
-        // Attempt 1: reaches Life and times out -> unsure.
+        // Attempt 1: reaches Life and connection drops -> unsure, tap key persisted with mayBeLost = true.
         assertTrue(discards.tap())
         undos.last().complete(Unit)
         assertEquals(1, unsures.size)
@@ -471,10 +471,10 @@ class DiscardsTest {
                 assertTrue(discards.hides())
                 releaseFirstRead.countDown()
                 first.join()
-                yield()
+                repeat(5) { yield() }
                 assertTrue("in-flight read started before discard succeeded keeps hiding it", discards.hides())
                 assertTrue(thread.refresh())
-                yield()
+                repeat(10) { yield() }
                 assertFalse("later read with identical JSON showing card open reopens it", discards.hides())
             } finally {
                 releaseFirstRead.countDown()
