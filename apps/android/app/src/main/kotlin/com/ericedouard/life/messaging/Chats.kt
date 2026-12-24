@@ -9,6 +9,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import com.ericedouard.life.ReadCache
 import com.ericedouard.life.answers.ChatAnswerEnd
+import com.ericedouard.life.answers.DraftDelivery
+import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.connector.ChatFileForm
 import com.ericedouard.life.connector.ChatList
 import com.ericedouard.life.connector.ChatMessage
@@ -101,6 +103,7 @@ class Chats(
     cache: ReadCache? = null,
     private val sendDoor: ChatSendDoor = NoSendDoor,
     unsureUnsendsFile: File? = null,
+    unsureForwardsFile: File? = null,
     private val enablePrefetch: Boolean = true,
     private val keptByPerson: () -> Boolean,
 ) {
@@ -120,6 +123,8 @@ class Chats(
 
     /** The chats he opened, the last one last: those closed keep their newest page, `PAGES_KEPT` of them. */
     private val pages = LinkedHashMap<ChatTarget, ChatPageModel>()
+    /** Message-only `msg:` opens (#5134) keyed by `around` ref so distinct iMessage links never collide on empty `ChatTarget()`. */
+    private val messagePages = mutableMapOf<String, ChatPageModel>()
     private val chatSends = mutableMapOf<ChatTarget, ChatSends>()
     /** Per-chat composer state kept in memory only, dropped on unpair/pairing change. */
     val composers = ComposerStore<ThreadFile>()
@@ -127,8 +132,11 @@ class Chats(
 
     /** Messages whose unsend returned `unsure`: persisted per pairing so restart never re-offers them. */
     private val unsureUnsendsStore = UnsureUnsendsStore(unsureUnsendsFile)
+    /** Forward `(messageId, targetChat)` keys that returned `MayHaveGone`: persisted per pairing so reopening never re-offers Send. */
+    private val unsureForwardsStore = UnsureUnsendsStore(unsureForwardsFile)
     private var unsurePairingId: String? = null
     val unsureUnsends = mutableStateMapOf<String, String>()
+    val unsureForwards = mutableStateMapOf<String, String>()
     /** Message ids with an unsend confirmation currently in flight (blocks concurrent double confirmation). */
     private val inFlightUnsends = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
@@ -136,12 +144,22 @@ class Chats(
         if (pairingId == unsurePairingId) return
         unsurePairingId = pairingId
         unsureUnsends.clear()
-        if (pairingId != null) unsureUnsends.putAll(unsureUnsendsStore.load(pairingId))
+        unsureForwards.clear()
+        if (pairingId != null) {
+            unsureUnsends.putAll(unsureUnsendsStore.load(pairingId))
+            unsureForwards.putAll(unsureForwardsStore.load(pairingId))
+        }
     }
 
-    /** Restores persisted uncertain unsends for the current pairing (called lazily and at startup). */
+    /** Restores persisted uncertain unsends and forwards for the current pairing (called lazily and at startup). */
     fun hydrateUnsureUnsends() {
         syncUnsurePairing(api()?.pairingId)
+    }
+
+    /** Persisted `MayHaveGone` reason for forwarding `messageId` into `into`; null if none. */
+    fun unsureForwardReason(messageId: String, into: ChatRef): String? {
+        syncUnsurePairing(api()?.pairingId)
+        return unsureForwards[forwardKey(messageId, into)]
     }
 
     init {
@@ -215,7 +233,10 @@ class Chats(
         val nextSeen = when {
             existing.seenUpTo == null -> null
             replyChat != null && replyChat.holds(existing.seenUpTo) -> existing.seenUpTo
-            replyChat != null -> ChatComposerRules.newestIn(replyChat, pages[target]?.messages.orEmpty(), pages[target]?.chat)
+            replyChat != null -> {
+                val page = heldPage(target)
+                ChatComposerRules.newestIn(replyChat, page?.messages.orEmpty(), page?.chat)
+            }
             else -> null
         }
         composers[pageTarget] = existing.copy(target = ComposerTarget.Reply(ref), seenUpTo = nextSeen)
@@ -245,6 +266,9 @@ class Chats(
     /** Forwards `message` into `into` using the exact digest of its text and full file bytes, seen up to `seen`. */
     suspend fun forward(message: ChatMessage, into: ChatRef, seen: List<ChatMessage>): ChatAnswerEnd {
         val startApi = api() ?: return ChatAnswerEnd.OutOfReach
+        syncUnsurePairing(startApi.pairingId)
+        val key = forwardKey(message.id, into)
+        unsureForwards[key]?.let { reason -> return ChatAnswerEnd.NotAsked(reason) }
         val canGo: () -> Boolean = {
             MessagingReach.canSend(
                 isLifeOutOfReach = isOutOfReach(),
@@ -266,10 +290,25 @@ class Chats(
         }
         if (api()?.pairingId != startApi.pairingId) return ChatAnswerEnd.OutOfReach
         val card = buildForwardCard(message, into, seen, bytes)
-        return sendDoor.askAndSend(card = card, isReachable = canGo)
+        val end = sendDoor.askAndSend(card = card, isReachable = canGo)
+        if (api()?.pairingId == startApi.pairingId && end is ChatAnswerEnd.Answered && DraftDelivery.of(end.state) == DraftDelivery.MayHaveGone) {
+            val reason = "May have gone. Check ${NetworkName.of(into.source)}."
+            unsureForwards[key] = reason
+            unsureForwardsStore.save(startApi.pairingId, unsureForwards.toMap())
+        }
+        return end
     }
 
-    fun page(target: ChatTarget): ChatPageModel {
+    private fun heldPage(target: ChatTarget): ChatPageModel? =
+        pages[target] ?: messagePages.values.firstOrNull { it.effectiveTarget == target }
+
+    fun page(target: ChatTarget, around: String? = null): ChatPageModel {
+        if (target.chat == null && target.person == null) {
+            if (around == null) return ChatPageModel(api, target) { media.dropChat(chatTempKey(it)) }
+            return messagePages.getOrPut(around) {
+                ChatPageModel(api, target) { media.dropChat(chatTempKey(it)) }
+            }
+        }
         val page = pages.remove(target) ?: ChatPageModel(api, target) { media.dropChat(chatTempKey(it)) }
         pages[target] = page
         pages.values
@@ -286,7 +325,10 @@ class Chats(
     fun sends(target: ChatTarget): ChatSends = chatSends.getOrPut(target) {
         ChatSends(
             door = sendDoor,
-            newest = { chatRef -> ChatComposerRules.newestIn(chatRef, pages[target]?.messages.orEmpty(), pages[target]?.chat) },
+            newest = { chatRef ->
+                val page = heldPage(target)
+                ChatComposerRules.newestIn(chatRef, page?.messages.orEmpty(), page?.chat)
+            },
             isReachable = { chatRef ->
                 MessagingReach.canSend(
                     isLifeOutOfReach = isOutOfReach(),
@@ -304,7 +346,7 @@ class Chats(
                 )
             },
             isLifeReachable = { !isOutOfReach() },
-            sameSecond = { ref -> ChatComposerRules.sameSecondOf(ref, pages[target]?.messages.orEmpty()) },
+            sameSecond = { ref -> ChatComposerRules.sameSecondOf(ref, heldPage(target)?.messages.orEmpty()) },
         )
     }
 
@@ -326,7 +368,7 @@ class Chats(
     }
 
     suspend fun mark(page: ChatPageModel, mark: ChatMark) =
-        put(page.target, page.readTo.ifEmpty { page.chat?.chats.orEmpty().map { ReadTo(it, null) } }, page.receipts, mark)
+        put(page.effectiveTarget, page.readTo.ifEmpty { page.chat?.chats.orEmpty().map { ReadTo(it, null) } }, page.receipts, mark)
 
     /** His tap, shown at once wherever the chat is and taken back if Life refuses it. Out of reach nothing is asked, nor kept for later. */
     private suspend fun put(target: ChatTarget, chats: List<ReadTo>, receipts: List<ReadReceipt>, mark: ChatMark) {
@@ -487,7 +529,7 @@ class Chats(
                 val api = api() ?: return@coroutineScope
                 val from = cursor
                 pages.values.filterNot { hasPage(it.target) }.forEach(ChatPageModel::close)
-                val isPageOwed = pages.values.any { it.isOpen && it.problem != null }
+                val isPageOwed = (pages.values + messagePages.values).any { it.isOpen && it.problem != null }
                 val news = try {
                     api.pollChatChanges(from, if (isListOwed || isPageOwed) 0 else HELD_MILLIS)
                 } catch (e: LifeError) {
@@ -500,7 +542,7 @@ class Chats(
                 facts.forEach { if ("typing" in it.changes && it.chat != null) types(it.chat, it.typing) }
                 val isListOld = news == null || isListOwed || facts.any { fact -> fact.changes.any { it != "typing" } }
                 // The chat he has open first.
-                val arePagesRead = pages.values.toList().map { it.follow(facts.takeUnless { news == null || from == null }) }.all { it }
+                val arePagesRead = (pages.values + messagePages.values).distinct().map { it.follow(facts.takeUnless { news == null || from == null }) }.all { it }
                 val isRead = (!isListOld || list.refresh()) && arePagesRead
                 if (isListOld && isRead && !isOutOfReach() && enablePrefetch) startPrefetch(this)
                 if (news != null) cursor = news.cursor.takeIf { isRead }
@@ -572,6 +614,8 @@ class Chats(
         voiceTranscripts.forget()
         pages.values.forEach(ChatPageModel::close)
         pages.clear()
+        messagePages.values.forEach(ChatPageModel::close)
+        messagePages.clear()
         chatSends.values.forEach(ChatSends::stopHolding)
         chatSends.clear()
         composers.startOver()
@@ -579,8 +623,10 @@ class Chats(
         refused.clear()
         receiptsGone.clear()
         unsureUnsends.clear()
+        unsureForwards.clear()
         inFlightUnsends.clear()
         unsureUnsendsStore.clear()
+        unsureForwardsStore.clear()
         unsurePairingId = null
         sources = null
         pickedByPerson = null
@@ -595,6 +641,9 @@ class Chats(
         private const val PAGES_KEPT = 8
     }
 }
+
+/** Key identifying one forwarded message into one target chat (A230). */
+internal fun forwardKey(messageId: String, targetChat: ChatRef): String = "$messageId|${targetChat.description}"
 
 private object NoSendDoor : ChatSendDoor {
     override suspend fun askAndSend(

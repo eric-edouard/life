@@ -1,5 +1,6 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.connector.ThreadFile
 import java.security.MessageDigest
 import kotlinx.serialization.Serializable
@@ -13,13 +14,33 @@ import kotlinx.serialization.json.put
 data class MessageRef(val source: String, val id: String) {
     val description: String get() = "msg:$source|$id"
 
+    /**
+     * Best-effort chat target parsed from `<source>:<chat>/<id>`. When the id carries no chat (e.g. iMessage GUIDs),
+     * returns an empty `ChatTarget()` so `read_messaging_chat_page` resolves the chat via `around` alone (#5134).
+     */
+    fun chatTargetOrEmpty(): ChatTarget {
+        val prefix = "$source:"
+        if (id.startsWith(prefix)) {
+            val rest = id.removePrefix(prefix)
+            val slash = rest.indexOf('/')
+            if (slash > 0 && slash < rest.lastIndex) {
+                val chatKey = rest.substring(0, slash)
+                if (chatKey.isNotBlank()) return ChatTarget(chat = ChatRef(source, chatKey).description)
+            }
+        }
+        return ChatTarget()
+    }
+
     companion object {
         fun parse(raw: String): MessageRef? {
             if (!raw.startsWith("msg:")) return null
             val rest = raw.removePrefix("msg:")
             val bar = rest.indexOf('|')
             if (bar <= 0 || bar == rest.lastIndex) return null
-            return MessageRef(source = rest.substring(0, bar), id = rest.substring(bar + 1))
+            val source = rest.substring(0, bar)
+            val id = rest.substring(bar + 1)
+            if (source.isBlank() || id.isBlank()) return null
+            return MessageRef(source = source, id = id)
         }
     }
 }
@@ -38,7 +59,10 @@ data class ChatRef(val source: String, val key: String) {
             val rest = raw.removePrefix("chat:")
             val bar = rest.indexOf('|')
             if (bar <= 0 || bar == rest.lastIndex) return null
-            return ChatRef(source = rest.substring(0, bar), key = rest.substring(bar + 1))
+            val source = rest.substring(0, bar)
+            val key = rest.substring(bar + 1)
+            if (source.isBlank() || key.isBlank()) return null
+            return ChatRef(source = source, key = key)
         }
     }
 }
