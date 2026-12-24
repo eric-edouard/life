@@ -2,7 +2,12 @@ import { afterEach, expect, test as it, setSystemTime } from "bun:test";
 import { rmSync } from "node:fs";
 
 import { clock, DAY, iso, MIN } from "../../core/clock";
-import { matchesOf, openWatchesOf } from "../../host/matters/matter-waits";
+import type { Matchable } from "../../events/event-match";
+import {
+  expiredWatchesOf,
+  matchesOf,
+  openWatchesOf,
+} from "../../host/matters/matter-waits";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import {
   effectOf,
@@ -133,7 +138,7 @@ it("direct-wakes-at-once: a direct person's message wakes its agent at once; oth
   expect(due()).toMatchObject({ in: DEFAULT_SETTLE_MS });
 });
 
-it("direct-watch: a direct matter's watch hears each message of its people and never closes by code", async () => {
+it("direct-watch: a direct matter respects its own wait filters (no blind person expansion) and never closes by code", async () => {
   const m = (id: string, over: Partial<MatterNow> = {}) =>
     ({
       control: "life",
@@ -143,40 +148,108 @@ it("direct-watch: a direct matter's watch hears each message of its people and n
       people: ["person:test-ana"],
       ...over,
     }) as unknown as MatterNow;
-  const ending = {
+  const ending: NonNullable<MatterNow["watch"]> = {
     ends: true,
     expects: "the key",
     since: at,
     triggers: [{ chat: "Test Ana", from_me: false, text_matches: "key" }],
-  } as never;
+  };
+  const untilOnly: NonNullable<MatterNow["watch"]> = {
+    ends: false,
+    expects: "waiting on card answer",
+    since: at,
+    triggers: [],
+    until: iso(Date.parse(at) + 10 * MIN),
+  };
+  const emptyNoUntil: NonNullable<MatterNow["watch"]> = {
+    ends: false,
+    expects: "no triggers or deadline",
+    since: at,
+    triggers: [],
+  };
   const waiting = openWatchesOf(
     [
       m("matter_000000000001"),
       m("matter_000000000002", { watch: ending }),
       m("matter_000000000003"),
+      m("matter_000000000007", { watch: untilOnly }),
+      m("matter_000000000008", { watch: emptyNoUntil }),
     ],
     await readPeople(),
     (id) => id !== "matter_000000000003"
   );
+  // Watch-less and empty-without-until direct matters synthesize no watch.
   expect(waiting.map((w) => w.id)).toEqual([
-    "matter_000000000001",
     "matter_000000000002",
+    "matter_000000000007",
   ]);
-  expect(waiting[0]).toMatchObject({
-    canCloseByCode: false,
-    since: at,
-    triggers: [{ person: "person:test-ana" }],
-  });
-  const fromAna = {
+  const offTopicFromAna: Matchable = {
     channel: "whatsapp",
-    chat: "Test Ana",
+    chat: "Family Group",
     fromMe: false,
     people: ["person:test-ana"],
     text: "ok thanks",
   };
-  expect(waiting[0]?.isMatch(fromAna as never)).toBe(true);
-  expect(waiting[1]?.canCloseByCode).toBe(false);
-  expect(waiting[1]?.triggers).toHaveLength(2);
+  const onTopicFromAna: Matchable = {
+    channel: "whatsapp",
+    chat: "Test Ana",
+    fromMe: false,
+    people: ["person:test-ana"],
+    text: "here is the key",
+  };
+  // Narrowed direct watch ignores off-topic messages from matter.people and never closes by code.
+  expect(waiting[0]?.canCloseByCode).toBe(false);
+  expect(waiting[0]?.triggers).toHaveLength(1);
+  expect(waiting[0]?.isMatch(offTopicFromAna)).toBe(false);
+  expect(waiting[0]?.isMatch(onTopicFromAna)).toBe(true);
+  // `events: []` + `until` stays compiled, ignores messages from matter.people, and still expires on deadline.
+  expect(waiting[1]?.triggers).toEqual([]);
+  expect(waiting[1]?.isMatch(offTopicFromAna)).toBe(false);
+  expect(
+    expiredWatchesOf(
+      waiting,
+      new Set(),
+      new Set(),
+      new Date(Date.parse(at) + 15 * MIN)
+    ).map((w) => w.matter)
+  ).toEqual(["matter_000000000007"]);
+  // Multi-wait direct matter keeps isDirect and canCloseByCode false on every sibling wait.
+  const multi = openWatchesOf(
+    [
+      m("matter_000000000009", {
+        waits: {
+          first: ending,
+          second: {
+            ...ending,
+            triggers: [{ person: "person:test-ana" }],
+          },
+        },
+      }),
+    ],
+    await readPeople(),
+    () => true
+  );
+  expect(multi).toHaveLength(2);
+  expect(multi.every((w) => w.isDirect && !w.canCloseByCode)).toBe(true);
+  const msg = (id: string, chat: string) => ({
+    matchable: {
+      channel: "whatsapp",
+      chat,
+      fromMe: false,
+      people: ["person:test-ana"],
+      text: "hello",
+    },
+    source: {
+      at: iso(Date.parse(at) + MIN),
+      channel: "whatsapp",
+      ref: `msg:whatsapp|${id}`,
+    },
+  });
+  expect(
+    matchesOf(multi, [msg("s1", "Chat A"), msg("s2", "Chat B")])
+      .get("matter_000000000009#second")
+      ?.map((x) => x.ref)
+  ).toEqual(["msg:whatsapp|s1", "msg:whatsapp|s2"]);
 });
 
 it("direct-watch: one without people still never closes by code; one he holds wakes nothing; one wake a look per chat, per channel", async () => {
@@ -223,6 +296,12 @@ it("direct-watch: one without people still never closes by code; one he holds wa
         m("matter_000000000005", {
           control,
           people: ["person:test-ana"],
+          watch: {
+            ends: false,
+            expects: "her reply",
+            since: at,
+            triggers: [{ person: "person:test-ana" }],
+          },
         } as never),
       ],
       people,

@@ -698,17 +698,54 @@ describe("what no standing ask covers stays asleep", () => {
     direct();
     advance(MIN);
     seed(write(2));
-    // Her `direct` makes each of her matters listen to her (`openWatchesOf`): that wake is no observer news.
-    const watched = openWatchesOf(
+    // Watch-less `direct` matters synthesize no blind person watch, and a stale `watch` wake is dropped by `isWakeStillActive`.
+    const watchedBefore = openWatchesOf(
       [readMatterById(DIVORCE)].flatMap((m) => m ?? []),
       await readPeople(),
       readIsDirect()
     );
-    expect(watched[0]?.triggers).toContainEqual({
-      from_me: false,
-      person: PARENT,
-    });
+    expect(watchedBefore).toEqual([]);
     const at = clock().toISOString();
+    const staleResult = routeMatterWakes(
+      s.agentService,
+      [
+        {
+          at,
+          eventId: `${DIVORCE}:watch:stale`,
+          matter: DIVORCE,
+          source: {
+            at,
+            channel: "line",
+            chat: "!parent",
+            sender: PARENT,
+            sourceRef: refOf(2),
+          },
+          why: "watch",
+        },
+      ],
+      {
+        isOwnerHolding: () => false,
+        matterFile: MATTER_LOG,
+        matterNow: (id) => id,
+      }
+    );
+    expect(staleResult.queued).toEqual([]);
+    expect(staleResult.unleased).toEqual([]);
+    // Even with an explicit watch, a `watch` wake never qualifies as a standing ask (`why !== "news"`).
+    appendMatterEvent(
+      {
+        at,
+        by: "code",
+        kind: "watch",
+        matterId: DIVORCE,
+        watch: {
+          ends: false,
+          expects: "reply on divorce",
+          triggers: [{ person: PARENT }],
+        },
+      },
+      MATTER_LOG
+    );
     routeMatterWakes(
       s.agentService,
       [

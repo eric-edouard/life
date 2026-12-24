@@ -32,7 +32,6 @@ import {
 import {
   isStandingAskOf,
   readFirstDirectAt,
-  readIsDirect,
 } from "../../memory/matters/matter-direct";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
@@ -238,8 +237,7 @@ const claimUnassignedMatter = (
 
 const isWakeStillActive = (
   w: MatterWake,
-  stored: MatterNow | null | undefined,
-  isDirect: (matter: string) => boolean
+  stored: MatterNow | null | undefined
 ): boolean => {
   if (stored === null || stored === undefined) {
     return true;
@@ -252,9 +250,7 @@ const isWakeStillActive = (
   }
   const active = activeWaitsOfMatter(stored);
   const found = active.find(([key]) => key === (w.waitId ?? "default"))?.[1];
-  return found === undefined
-    ? w.why === "watch" && active.length === 0 && isDirect(stored.id)
-    : w.why !== "until" || found.until === w.until;
+  return found !== undefined && (w.why !== "until" || found.until === w.until);
 };
 
 const isFreshWake = (w: MatterWake, start: string): boolean => {
@@ -280,7 +276,6 @@ export function routeMatterWakes(
   } = {}
 ) {
   const isOwnerHolding = opts.isOwnerHolding ?? readIsOwnerHolding();
-  const isDirect = readIsDirect();
   const matterNow = opts.matterNow ?? readMergedInto();
   const start = initiativeSince();
   const eligible =
@@ -311,7 +306,7 @@ export function routeMatterWakes(
       const canonical = matterNow(w.matter);
       if (
         isOwnerHolding(w.matter) ||
-        !isWakeStillActive(w, matters.of(canonical), isDirect)
+        !isWakeStillActive(w, matters.of(canonical))
       ) {
         continue;
       }
