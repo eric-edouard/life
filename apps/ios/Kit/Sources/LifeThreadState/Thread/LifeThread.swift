@@ -1016,7 +1016,7 @@ public final class LifeThread {
             live[ask.id] = nil
             // Tried by this launch: what ends it here is news to him, not history.
             if traces[ask.key] != nil {
-                if record.error != nil {
+                if record.error != nil && record.error != Self.serverStoppedMessage {
                     asksFailed += 1
                 } else if !hadBegun, record.replyEntry == nil, record.answer?.isEmpty == false {
                     answersBegun += 1
@@ -1949,9 +1949,9 @@ public final class LifeThread {
             let raw = try await api.askLife(.stop, answerKey: key) { _ in
                 // Stop streams no response body.
             }
-            guard pairing == currentPairing else { return }
+            guard pairing == currentPairing, stopStates[id] == .stopping, stoppableKey(for: id) == key else { return }
             let parsed = try? JSONDecoder().decode(StopResponse.self, from: Data(raw.utf8))
-            if parsed?.done == false {
+            if parsed?.done != true {
                 // Likely a completion race: refresh to pull the authoritative outcome before showing failure.
                 await refreshConversation?()
                 guard pairing == currentPairing else { return }
@@ -1962,7 +1962,7 @@ public final class LifeThread {
                 }
                 return
             }
-            if running != nil {
+            if let running, running.wakeStart == nil, running.spoken == nil {
                 stopped.insert(id)
             }
             // Keep `.stopping` until the stream or a conversation read delivers the authoritative outcome.
@@ -2056,7 +2056,7 @@ public final class LifeThread {
     }
 
     private func deliver(_ id: UUID, screen: MainSessionScreen, in pairing: (Int, Int), delay: Int = 1) async {
-        guard pairing == currentPairing, let e = pending.first(where: { $0.id == id }),
+        guard pairing == currentPairing, stopStates[id] != .stopping, let e = pending.first(where: { $0.id == id }),
             e.phase == .sending || e.phase == .waiting, flying.insert(id).inserted
         else {
             // An attempt already on its way ends the wait itself.
@@ -2146,7 +2146,7 @@ public final class LifeThread {
             } else {
                 reconnect(id, screen: screen, in: pairing, delay: delay)
             }
-        case .failure(.offline) where !wasStopped && answer.lineCount > 0:
+        case .failure(.offline) where !wasStopped && (answer.lineCount > 0 || stopStates[id] == .stopping):
             // Already received. The network observer resumes this row with its original key.
             answer.connection = .offline
         case .failure(.offline): update(id) { $0.phase = wasStopped ? .stopped : .waiting }
@@ -2164,7 +2164,7 @@ public final class LifeThread {
         case .success(.error(let what, let number, let code, let action)):
             update(id) {
                 ($0.phase, $0.why, $0.code, $0.entry, $0.failureAction) = (
-                    wasStopped ? .stopped : .failed, what, code, number, action
+                    wasStopped || what == Self.serverStoppedMessage ? .stopped : .failed, what, code, number, action
                 )
                 $0.isRefused = number == nil ? true : nil
             }

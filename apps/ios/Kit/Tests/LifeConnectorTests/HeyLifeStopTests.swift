@@ -237,3 +237,76 @@ private func spokenWireEntry(
     #expect(threadB.entries.first?.answer == "Already booked.")
     #expect(threadB.stopState(for: idB) == nil)
 }
+
+@MainActor @Test func spokenStopStreamCanSettleBeforeStopAcknowledgement() async throws {
+    let life = FakeLife()
+    let (answer, finishAnswer) = AsyncStream<Void>.makeStream()
+    let (ack, finishAck) = AsyncStream<Void>.makeStream()
+    let calls = Mutex(0)
+    life.asked = { progress in
+        if calls.withLock({
+            $0 += 1; return $0
+        }) == 1 {
+            progress(Data(#"{"kind":"thinking","entry":71}"#.utf8))
+            for await _ in answer {}
+            return #"{"kind":"error","entry":71,"what":"You stopped this."}"#
+        }
+        finishAnswer.finish()
+        for await _ in ack {}
+        return #"{"done":true}"#
+    }
+    let thread = LifeThread(api: life)
+    let id = try #require(thread.ask("Check the weather", screen: MainSessionScreen(), wakeStart: Date()))
+    try await until { thread.entries.first?.entry == 71 }
+    let stop = Task { await thread.stop(id) }
+    defer { finishAck.finish() }
+    try await until { thread.entries.first?.phase != .sending }
+    #expect(thread.entries.first?.phase == .stopped)
+    #expect(thread.asksFailed == 0)
+    finishAck.finish()
+    await stop.value
+    #expect(thread.stopState(for: id) == nil)
+}
+
+@MainActor @Test func spokenStopAcknowledgementAndStreamLossStillAllowStoredAnswer() async throws {
+    let life = FakeLife()
+    let (stream, hold) = AsyncStream<Void>.makeStream()
+    let calls = Mutex(0)
+    life.asked = { progress in
+        if calls.withLock({
+            $0 += 1; return $0
+        }) == 1 {
+            progress(Data(#"{"kind":"thinking","entry":72}"#.utf8))
+            for await _ in stream {}
+            throw MCPError.streamDropped
+        }
+        return #"{"done":true}"#
+    }
+    let thread = LifeThread(api: life)
+    let id = try #require(thread.ask("Check my flight", screen: MainSessionScreen(), wakeStart: Date()))
+    try await until { thread.entries.first?.entry == 72 }
+    let key = try #require(thread.entries.first?.key)
+    await thread.stop(id)
+    hold.finish()
+    try await until { thread.live[id]?.stage == .reconnecting || thread.entries.first?.phase == .stopped }
+    #expect(thread.stopState(for: id) == .stopping)
+    await thread.sendWaiting(screen: MainSessionScreen())
+    #expect(calls.withLock { $0 } == 2)
+    thread.adopt([try spokenWireEntry(72, askKey: key, answer: "On time.")])
+    #expect(thread.entries.first?.answer == "On time.")
+    #expect(thread.stopState(for: id) == nil)
+}
+
+@MainActor @Test func stopConnectorErrorLeavesSpokenAskRetryable() async throws {
+    let life = FakeLife()
+    life.asked = { _ in #"{"kind":"error","code":"agent_service_unreachable","what":"Unavailable"}"# }
+    let thread = LifeThread(api: life)
+    thread.adopt([try spokenWireEntry(73, askKey: "flight")])
+    let row = try #require(thread.entries.first)
+    await thread.stop(row.id)
+    #expect(thread.canStop(entryID: row.id))
+    guard case .failed = thread.stopState(for: row.id) else {
+        Issue.record("A connector error must not acknowledge a stop")
+        return
+    }
+}

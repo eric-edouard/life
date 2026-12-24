@@ -370,7 +370,7 @@ func aTappedAnswerAReadFindsFailedSaysSo(isHeard: Bool, standings: [ThreadNotifi
     let said = listening(thread)
     let tapping = Task { _ = try await tap("Friday", on: thread) }
     try await until { life.askedRequests.withLock { $0.count } == 1 }
-    life.asked = { _ in "{}" }
+    life.asked = { _ in #"{"done":true}"# }
     await thread.stop()
     end.finish()
     try await tapping.value
