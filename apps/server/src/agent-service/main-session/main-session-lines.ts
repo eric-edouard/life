@@ -509,6 +509,10 @@ export function hearAnswer(
   });
   return {
     hear(u: Update) {
+      if (u.kind === "compacting") {
+        say({ active: u.active, kind: "compacting" });
+        return;
+      }
       if (u.kind === "words") {
         splitter.push(u.text);
         return;

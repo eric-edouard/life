@@ -74,7 +74,6 @@
     ],
     "ChatNotify": ["off", "on", "quiet"],
     "ClosenessLevel": ["acquaintance", "faded", "inner", "regular"],
-    "ComputerLoad.Level": ["fine", "orange", "red"],
     "FileKind": ["audio", "document", "pdf", "photo", "video"],
     "Integration.Group": ["ai", "messaging", "sources", "voice"],
     "Integration.Setup": [
@@ -229,6 +228,7 @@
     ],
     "UnreadFrom": ["his reply", "life", "network"],
     "WakeLine.Broken": ["unknown_person"],
+    "ComputerLoad.Level": ["fine", "orange", "red"],
     "YesterdayNotifications.Notification.AtLevel.Result": [
       "earlier",
       "held",
@@ -242,6 +242,7 @@
     "answer",
     "block",
     "block_loading",
+    "compacting",
     "done",
     "error",
     "face_id",

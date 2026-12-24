@@ -1,0 +1,493 @@
+import { describe, expect, test } from "bun:test";
+
+import type {
+  LocalCacheObservations,
+  MainSessionProjectionInput,
+} from "./main-session-status";
+import {
+  displayCacheStatus,
+  evaluateCacheSnapshot,
+  extractMainSessionSnapshot,
+  projectMainSessionForWire,
+} from "./main-session-status";
+
+const BASE_TIME = Date.parse("2026-12-24T12:00:00.000Z");
+
+function syntheticProjection(
+  overrides: Partial<MainSessionProjectionInput> = {}
+): MainSessionProjectionInput {
+  return {
+    providerThreads: [
+      {
+        contextUsage: {
+          autoCompactThreshold: 160_000,
+          maxTokens: 200_000,
+          usedTokens: 48_000,
+        },
+        driver: "claudeAgent",
+        id: "pth_1",
+        providerInstanceId: "claude",
+        status: "idle",
+      },
+    ],
+    providerTurns: [
+      {
+        completedAt: "2026-12-24T11:58:00.000Z",
+        id: "pturn_1",
+        model: "claude-opus-4-7",
+        providerThreadId: "pth_1",
+        runAttemptId: "att_1",
+        status: "completed",
+        tokenUsage: {
+          cachedInputTokens: 45_000,
+          inputTokens: 50_000,
+          promptCacheExpiresAt: "2026-12-24T12:10:00.000Z",
+          promptCacheTtlMs: 600_000,
+          usedTokens: 48_000,
+        },
+        turnTokenUsage: {
+          cachedInputTokens: 45_000,
+          inputTokens: 50_000,
+          outputTokens: 1200,
+          usageStatus: "complete",
+        },
+      },
+    ],
+    runs: [
+      {
+        activeAttemptId: "att_1",
+        completedAt: "2026-12-24T11:58:00.000Z",
+        id: "run_1",
+        modelSelection: { model: "claude-opus-4-7", provider: "claude" },
+        ordinal: 1,
+        providerInstanceId: "claude",
+        providerThreadId: "pth_1",
+        status: "completed",
+      },
+    ],
+    turnItems: [],
+    ...overrides,
+  };
+}
+
+describe("main-session cache status parity", () => {
+  test("provider-reported expiry transitions warm -> expiring -> expired with cachedPercent", () => {
+    const proj = syntheticProjection();
+    const provider = proj.providerThreads[0];
+    const run = proj.runs[0];
+    const sel = { instanceId: "claude", model: "claude-opus-4-7" };
+
+    // 10m left (> 5m warning) -> warm
+    const warm = evaluateCacheSnapshot(proj, provider, run, sel, BASE_TIME);
+    expect(warm).toEqual({
+      cachedPercent: 90,
+      completedAt: "2026-12-24T11:58:00.000Z",
+      expiresAt: "2026-12-24T12:10:00.000Z",
+      state: "warm",
+      ttlMs: 600_000,
+    });
+
+    // 4m left (<= 5m warning) -> expiring
+    const expiring = evaluateCacheSnapshot(
+      proj,
+      provider,
+      run,
+      sel,
+      Date.parse("2026-12-24T12:06:00.000Z")
+    );
+    expect(expiring?.state).toBe("expiring");
+
+    // At expiry -> expired
+    const expired = evaluateCacheSnapshot(
+      proj,
+      provider,
+      run,
+      sel,
+      Date.parse("2026-12-24T12:10:00.000Z")
+    );
+    expect(expired?.state).toBe("expired");
+  });
+
+  test("5-minute TTL uses 1-minute expiring warning threshold", () => {
+    const proj = syntheticProjection({
+      providerTurns: [
+        {
+          completedAt: "2026-12-24T11:58:00.000Z",
+          id: "pturn_1",
+          model: "claude-opus-4-7",
+          providerThreadId: "pth_1",
+          runAttemptId: "att_1",
+          status: "completed",
+          tokenUsage: {
+            promptCacheExpiresAt: "2026-12-24T12:03:00.000Z",
+            promptCacheTtlMs: 300_000,
+            usedTokens: 48_000,
+          },
+        },
+      ],
+    });
+    const provider = proj.providerThreads[0];
+    const run = proj.runs[0];
+    const sel = { instanceId: "claude", model: "claude-opus-4-7" };
+
+    // 2m left (> 1m warning) -> warm
+    expect(
+      evaluateCacheSnapshot(
+        proj,
+        provider,
+        run,
+        sel,
+        Date.parse("2026-12-24T12:01:00.000Z")
+      )?.state
+    ).toBe("warm");
+
+    // 1m left (<= 1m warning) -> expiring
+    expect(
+      evaluateCacheSnapshot(
+        proj,
+        provider,
+        run,
+        sel,
+        Date.parse("2026-12-24T12:02:00.000Z")
+      )?.state
+    ).toBe("expiring");
+  });
+
+  test("without approved local observations, non-expiry providers return unknown", () => {
+    const proj = syntheticProjection({
+      providerThreads: [
+        {
+          contextUsage: { maxTokens: 200_000, usedTokens: 12_000 },
+          driver: "codex",
+          id: "pth_c",
+          providerInstanceId: "codex",
+          status: "idle",
+        },
+      ],
+      providerTurns: [
+        {
+          completedAt: "2026-12-24T11:59:00.000Z",
+          id: "pturn_c",
+          model: "synthetic-model-a",
+          providerThreadId: "pth_c",
+          runAttemptId: "att_c",
+          status: "completed",
+          tokenUsage: { usedTokens: 12_000 },
+        },
+      ],
+      runs: [
+        {
+          activeAttemptId: "att_c",
+          completedAt: "2026-12-24T11:59:00.000Z",
+          id: "run_c",
+          modelSelection: { model: "synthetic-model-a", provider: "codex" },
+          ordinal: 1,
+          providerInstanceId: "codex",
+          providerThreadId: "pth_c",
+          status: "completed",
+        },
+      ],
+    });
+    const status = displayCacheStatus(
+      proj,
+      proj.providerThreads[0],
+      proj.runs[0],
+      { instanceId: "codex", model: "synthetic-model-a" },
+      BASE_TIME,
+      {}
+    );
+    expect(status.state).toBe("unknown");
+
+    // With synthetic local observations, classifies likely_warm / uncertain / likely_cold.
+    const syntheticObs: LocalCacheObservations = {
+      gaps: [10, 60, Infinity],
+      observations: {
+        codex: {
+          buckets: [
+            [9, 10],
+            [4, 10],
+            [0, 10],
+          ],
+          models: ["synthetic-model-a"],
+        },
+      },
+    };
+    expect(
+      displayCacheStatus(
+        proj,
+        proj.providerThreads[0],
+        proj.runs[0],
+        { instanceId: "codex", model: "synthetic-model-a" },
+        Date.parse("2026-12-24T12:02:00.000Z"),
+        {},
+        syntheticObs
+      ).state
+    ).toBe("likely_warm");
+    expect(
+      displayCacheStatus(
+        proj,
+        proj.providerThreads[0],
+        proj.runs[0],
+        { instanceId: "codex", model: "synthetic-model-a" },
+        Date.parse("2026-12-24T12:20:00.000Z"),
+        {},
+        syntheticObs
+      ).state
+    ).toBe("uncertain");
+    expect(
+      displayCacheStatus(
+        proj,
+        proj.providerThreads[0],
+        proj.runs[0],
+        { instanceId: "codex", model: "synthetic-model-a" },
+        Date.parse("2026-12-24T14:00:00.000Z"),
+        {},
+        syntheticObs
+      ).state
+    ).toBe("likely_cold");
+  });
+
+  test("suppresses estimates on dropped prompt, failed turn, or model switch", () => {
+    const base = syntheticProjection();
+    const sel = { instanceId: "claude", model: "claude-opus-4-7" };
+
+    // Dropped prompt
+    const dropped = syntheticProjection({
+      providerTurns: [{ ...base.providerTurns[0]!, promptDropped: true }],
+    });
+    expect(
+      evaluateCacheSnapshot(
+        dropped,
+        dropped.providerThreads[0],
+        dropped.runs[0],
+        sel,
+        BASE_TIME
+      )
+    ).toBeNull();
+
+    // Failed run
+    const failedRun = syntheticProjection({
+      runs: [{ ...base.runs[0]!, status: "failed" }],
+    });
+    expect(
+      evaluateCacheSnapshot(
+        failedRun,
+        failedRun.providerThreads[0],
+        failedRun.runs[0],
+        sel,
+        BASE_TIME
+      )
+    ).toBeNull();
+
+    // Model switch
+    expect(
+      evaluateCacheSnapshot(
+        base,
+        base.providerThreads[0],
+        base.runs[0],
+        { instanceId: "claude", model: "claude-sonnet-4-6" },
+        BASE_TIME
+      )
+    ).toBeNull();
+  });
+
+  test("displayCacheStatus honors flag precedence: offline > loading > working > fresh > switching > new", () => {
+    const proj = syntheticProjection();
+    const p = proj.providerThreads[0];
+    const r = proj.runs[0];
+    const sel = { instanceId: "claude", model: "claude-opus-4-7" };
+
+    expect(
+      displayCacheStatus(proj, p, r, sel, BASE_TIME, {
+        offline: true,
+        working: true,
+      }).state
+    ).toBe("offline");
+    expect(
+      displayCacheStatus(proj, p, r, sel, BASE_TIME, {
+        loading: true,
+        working: true,
+      }).state
+    ).toBe("updating");
+    expect(
+      displayCacheStatus(proj, p, r, sel, BASE_TIME, {
+        fresh: true,
+        working: true,
+      }).state
+    ).toBe("working");
+    expect(
+      displayCacheStatus(proj, p, r, sel, BASE_TIME, { fresh: true }).state
+    ).toBe("fresh");
+    expect(
+      displayCacheStatus(proj, p, r, sel, BASE_TIME, { changed: true }).state
+    ).toBe("switching");
+    expect(
+      displayCacheStatus(proj, undefined, undefined, sel, BASE_TIME, {}).state
+    ).toBe("new");
+  });
+});
+
+describe("extractMainSessionSnapshot and wire projection", () => {
+  test("extracts real providerThread.contextUsage and never invents context from cumulative spend", () => {
+    const withContext = extractMainSessionSnapshot(
+      "thr_1",
+      syntheticProjection(),
+      { instanceId: "claude", model: "claude-opus-4-7" },
+      { now: new Date(BASE_TIME) }
+    );
+    expect(withContext.context).toEqual({
+      autoCompactThreshold: 160_000,
+      maxTokens: 200_000,
+      usedTokens: 48_000,
+    });
+    expect(withContext.compacting).toBe(false);
+
+    // Null contextUsage -> context is null even though turnTokenUsage has cumulative counts
+    const noContext = extractMainSessionSnapshot(
+      "thr_1",
+      syntheticProjection({
+        providerThreads: [
+          {
+            contextUsage: null,
+            driver: "claudeAgent",
+            id: "pth_1",
+            providerInstanceId: "claude",
+            status: "idle",
+          },
+        ],
+      }),
+      { instanceId: "claude", model: "claude-opus-4-7" },
+      { now: new Date(BASE_TIME) }
+    );
+    expect(noContext.context).toBeNull();
+  });
+
+  test("detects active compaction item and clears once settled", () => {
+    const active = extractMainSessionSnapshot(
+      "thr_1",
+      syntheticProjection({
+        turnItems: [
+          {
+            id: "cmp_1",
+            runId: "run_1",
+            status: "running",
+            type: "compaction",
+          },
+        ],
+      }),
+      { instanceId: "claude", model: "claude-opus-4-7" },
+      { now: new Date(BASE_TIME) }
+    );
+    expect(active.compacting).toBe(true);
+
+    const settled = extractMainSessionSnapshot(
+      "thr_1",
+      syntheticProjection({
+        turnItems: [
+          {
+            id: "cmp_1",
+            runId: "run_1",
+            status: "completed",
+            type: "compaction",
+          },
+        ],
+      }),
+      { instanceId: "claude", model: "claude-opus-4-7" },
+      { now: new Date(BASE_TIME) }
+    );
+    expect(settled.compacting).toBe(false);
+  });
+
+  test("projectMainSessionForWire suppresses stale snapshot on fresh session and re-evaluates expiry at read time", () => {
+    const stored = extractMainSessionSnapshot(
+      "thr_old",
+      syntheticProjection(),
+      { instanceId: "claude", model: "claude-opus-4-7" },
+      { now: new Date(BASE_TIME) }
+    );
+
+    // Matching session after expiry -> context preserved, cache re-evaluated to expired
+    const afterExpiry = projectMainSessionForWire({
+      catalog: {
+        at: "2026-12-24T12:00:00.000Z",
+        instances: [
+          {
+            driver: "claudeAgent",
+            instanceId: "claude",
+            label: "Claude",
+            models: [
+              {
+                id: "claude-opus-4-7",
+                isDefault: true,
+                name: "Opus 4.7",
+                options: [
+                  {
+                    id: "effort",
+                    label: "Thinking effort",
+                    role: "reasoning",
+                    type: "select",
+                    values: [{ id: "high", isDefault: true, label: "High" }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      desired: { instanceId: "claude", model: "claude-opus-4-7" },
+      isTurnRunning: false,
+      now: new Date("2026-12-24T12:15:00.000Z"),
+      sessionId: "thr_old",
+      standing: {
+        effectiveSelection: { instanceId: "claude", model: "claude-opus-4-7" },
+        isHandOver: false,
+        runtime: "claude",
+        status: "active",
+      },
+      stored,
+    });
+    expect(afterExpiry?.model).toBe("Opus 4.7");
+    expect(afterExpiry?.effort).toBe("High");
+    expect(afterExpiry?.context?.usedTokens).toBe(48_000);
+    expect(afterExpiry?.cache?.state).toBe("expired");
+
+    for (const sessionId of [null, "thr_old"]) {
+      const desired = {
+        instanceId: "claude",
+        model: sessionId ? "different" : "claude-opus-4-7",
+      };
+      const cleared = projectMainSessionForWire({
+        desired,
+        sessionId,
+        isTurnRunning: false,
+        stored: { ...stored, compacting: true },
+        standing: {
+          effectiveSelection: desired,
+          isHandOver: false,
+          runtime: "claude",
+          status: "active",
+        },
+      });
+      expect(cleared?.context).toBeUndefined();
+      expect(cleared?.compacting).toBe(false);
+      expect(cleared?.cache?.state).toBe(sessionId ? "unknown" : "new");
+    }
+
+    // Different session id -> stale context and cache suppressed
+    const freshSession = projectMainSessionForWire({
+      desired: { instanceId: "claude", model: "claude-opus-4-7" },
+      isTurnRunning: false,
+      now: new Date(BASE_TIME),
+      sessionId: "thr_new",
+      standing: {
+        effectiveSelection: { instanceId: "claude", model: "claude-opus-4-7" },
+        isHandOver: false,
+        runtime: "claude",
+        status: "active",
+      },
+      stored,
+    });
+    expect(freshSession?.context).toBeUndefined();
+    expect(freshSession?.cache?.state).toBe("unknown");
+  });
+});

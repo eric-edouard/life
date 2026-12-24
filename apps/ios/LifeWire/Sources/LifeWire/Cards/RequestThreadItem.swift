@@ -395,6 +395,79 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     public var reminders: [Reminder]?
 }
 
+/// Main session snapshot carried on the first page of `read_life_conversation` (`main-session-status.ts`).
+public struct MainSessionStatus: Decodable, Equatable, Sendable {
+    public struct ContextUsage: Decodable, Equatable, Sendable {
+        public let usedTokens: Int
+        public let maxTokens: Int?
+        public let autoCompactThreshold: Int?
+
+        public init(usedTokens: Int, maxTokens: Int? = nil, autoCompactThreshold: Int? = nil) {
+            self.usedTokens = usedTokens
+            self.maxTokens = maxTokens
+            self.autoCompactThreshold = autoCompactThreshold
+        }
+    }
+
+    public enum CacheState: String, UnknownTolerant, Sendable {
+        case warm, expiring, expired
+        case likelyWarm = "likely_warm"
+        case likelyCold = "likely_cold"
+        case uncertain, working, fresh, switching, new, offline, updating, multiple, unknown
+    }
+
+    public struct CacheStatus: Decodable, Equatable, Sendable {
+        public let state: CacheState
+        public let expiresAt: Date?
+        public let ttlMs: Int?
+        public let completedAt: Date?
+        public struct Estimate: Decodable, Equatable, Sendable {
+            public let minute: Int
+            public let state: CacheState
+        }
+        public let forecast: [Estimate]?
+        public let cachedPercent: Int?
+
+        public init(
+            state: CacheState, expiresAt: Date? = nil, ttlMs: Int? = nil,
+            completedAt: Date? = nil, cachedPercent: Int? = nil
+        ) {
+            self.state = state
+            self.expiresAt = expiresAt
+            self.ttlMs = ttlMs
+            self.completedAt = completedAt
+            self.forecast = nil
+            self.cachedPercent = cachedPercent
+        }
+    }
+
+    public let provider: String?
+    public let providerName: String?
+    public let model: String?
+    public let effort: String?
+    public let compacting: Bool
+    public let working: Bool
+    public let context: ContextUsage?
+    public let cache: CacheStatus?
+    public let pendingSwitch: AIAccountsOverview.SwitchState?
+
+    public init(
+        provider: String? = nil, providerName: String? = nil, model: String? = nil, effort: String? = nil,
+        compacting: Bool = false, working: Bool = false, context: ContextUsage? = nil, cache: CacheStatus? = nil,
+        pendingSwitch: AIAccountsOverview.SwitchState? = nil
+    ) {
+        self.provider = provider
+        self.providerName = providerName
+        self.model = model
+        self.effort = effort
+        self.compacting = compacting
+        self.working = working
+        self.context = context
+        self.cache = cache
+        self.pendingSwitch = pendingSwitch
+    }
+}
+
 /// One page of `read_life_conversation`: its asks and its entries.
 public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParties, VersionedRead {
     /// Cursor to continue reading older entries inside the same 3-day window (`read_life_conversation`).
@@ -426,6 +499,7 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
 
     public let deleted: [Deleted]
     public let matchedEntryId: Int?
+    public let mainSession: MainSessionStatus?
     public let promptSuggestion: PromptSuggestion?
     /// The entries whose question he can still tap, in every page he holds; none on an older page's read.
     public let openQuestions: Set<Int>?
@@ -436,7 +510,7 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
     private let byRef: [String: RequestThreadItem]
 
     private enum CodingKeys: String, CodingKey {
-        case items, earlier, nextEntries, version, matchedEntryId, deleted, promptSuggestion,
+        case items, earlier, nextEntries, version, matchedEntryId, deleted, mainSession, promptSuggestion,
             openQuestions, askJoinGapMs,
             setupTurnedOff
     }
@@ -449,6 +523,7 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
         version = try c.decodeIfPresent(String.self, forKey: .version)
         deleted = try c.decodeIfPresent([Deleted].self, forKey: .deleted) ?? []
         matchedEntryId = try c.decodeIfPresent(Int.self, forKey: .matchedEntryId)
+        mainSession = try c.decodeIfPresent(MainSessionStatus.self, forKey: .mainSession)
         promptSuggestion = try c.decodeIfPresent(PromptSuggestion.self, forKey: .promptSuggestion)
         openQuestions = try c.decodeIfPresent(Set<Int>.self, forKey: .openQuestions)
         askJoinGapMs = try c.decodeIfPresent(Int.self, forKey: .askJoinGapMs)

@@ -428,6 +428,10 @@ test("every kind of line the main session streams, and the acts its answer repor
     { block: BLOCKS.question.example, kind: "block", type: "question" },
     { kind: "reaction", with: "👀" },
     {
+      active: true,
+      kind: "compacting",
+    },
+    {
       cardVersion: "0000000000000001",
       kind: "face_id",
       ref: "dec_000000000001",

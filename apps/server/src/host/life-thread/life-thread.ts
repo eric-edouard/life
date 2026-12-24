@@ -2,12 +2,14 @@ import type { Database } from "bun:sqlite";
 
 import { readAgentChoices } from "../../agent-service-reads/agent-choices";
 import {
+  agentInRole,
   readAgentServiceStore,
   readCursor,
   selectionOf,
 } from "../../agent-service-reads/agent-service-read";
 import { estimateOf } from "../../agent-service-reads/agent-service-turn-reads";
 import { shownAskFilesOf } from "../../agent-service-reads/ask-files";
+import { projectMainSessionForWire } from "../../agent-service-reads/main-session-status";
 import { openQuestionsOf } from "../../agent-service-reads/open-questions";
 import { readPromptSuggestion } from "../../agent-service-reads/prompt-suggestion-read";
 import {
@@ -883,6 +885,34 @@ export async function readLifeConversation(
   const visibleEntries = entries.filter((e) => !isGoneOf(gone, e));
   const promptSuggestion = promptSuggestionFor(visibleEntries, o.before);
   const setupTurnedOff = o.before === undefined ? turnedOffSetupOf() : [];
+  const mainSession =
+    o.before === undefined
+      ? (() => {
+          const mainRead = readAgentServiceStore(
+            (db) => {
+              const standing = agentInRole(db, "main");
+              const isRunning =
+                standing != null &&
+                db
+                  .query<{ n: number }, [string]>(
+                    "select 1 as n from turn where agent_id = ? and ended_at is null limit 1"
+                  )
+                  .get(standing.id) !== null;
+              return { isRunning, sessionId: standing?.session ?? null };
+            },
+            { isRunning: false, sessionId: null as string | null }
+          );
+          const { isRunning, sessionId } =
+            mainRead.state === "ok"
+              ? mainRead.value
+              : { isRunning: false, sessionId: null };
+          return projectMainSessionForWire({
+            isTurnRunning: isRunning,
+            now,
+            sessionId,
+          });
+        })()
+      : undefined;
   const items = buildConversationItems({
     before: o.before,
     cards,
@@ -902,7 +932,14 @@ export async function readLifeConversation(
   // An undated request is placed at `to`, the instant of the read: in the version, no two reads would ever match.
   const version = answerVersionOf(
     JSON.stringify(
-      { items, deleted, openQuestions, promptSuggestion, setupTurnedOff },
+      {
+        items,
+        deleted,
+        mainSession,
+        openQuestions,
+        promptSuggestion,
+        setupTurnedOff,
+      },
       (key, value: unknown) => (key === "at" && value === to ? null : value)
     )
   );
@@ -929,6 +966,7 @@ export async function readLifeConversation(
     items: shownItems,
     // The first page's alone, for every page his phone holds: the entries whose question he can still tap.
     ...(o.before === undefined ? { openQuestions, setupTurnedOff } : {}),
+    ...(mainSession !== undefined ? { mainSession } : {}),
     ...(promptSuggestion ? { promptSuggestion } : {}),
     askJoinGapMs: ASK_JOIN_GAP_MS,
     version,

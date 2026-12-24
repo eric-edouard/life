@@ -128,7 +128,8 @@ private struct ServerEnums: Decodable {
     // other.
     #expect(
         server.sessionKinds == [
-            "agent", "answer", "block", "block_loading", "done", "error", "face_id", "fix", "reaction", "reply",
+            "agent", "answer", "block", "block_loading", "compacting", "done", "error", "face_id", "fix", "reaction",
+            "reply",
             "requestForOwner", "setting", "status", "step", "thinking", "words",
         ])
     // The heading a `life:` link's page leaves out, the setup interview's tab and the block catalog's version.

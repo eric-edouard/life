@@ -117,6 +117,14 @@
     "fix:signed-out/linkedin",
     "fix:broken/google"
   ],
+  "mainSession": {
+    "cache": {
+      "state": "new"
+    },
+    "compacting": false,
+    "providerName": "Claude",
+    "working": false
+  },
   "askJoinGapMs": 15000,
   "version": "fixed"
 }
