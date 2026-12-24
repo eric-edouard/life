@@ -321,7 +321,7 @@ struct RootView: View {
                     isSpokenListeningToastShown: toasts.stack.holds(.spokenListening)
                 )
             }
-            capture.notifier.presentForegroundToast = { [toasts, weak capture, cards] spec in
+            capture.notifier.presentForegroundToast = { [toasts, weak notifier = capture.notifier, cards] spec in
                 let pairing = cards.pairing
                 let mark: Glyph.Mark =
                     switch spec.kind {
@@ -335,9 +335,9 @@ struct RootView: View {
                     case .other: .life
                     }
                 let action = spec.route.map { route in
-                    Toast.Action(label: "Open") { [weak capture] in
+                    Toast.Action(label: "Open") { [weak notifier] in
                         guard cards.pairing == pairing else { return }
-                        capture?.notifier.open?(route)
+                        notifier?.open?(route)
                     }
                 }
                 let toast = Toast(
