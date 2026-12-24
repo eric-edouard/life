@@ -14,6 +14,7 @@ struct AdminForm: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var password = ""
+    @FocusState private var isTyping: Bool
     @State private var isKept = false
     @State private var isBusy = false
     @State private var said: String?
@@ -24,6 +25,7 @@ struct AdminForm: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             if !isKept {
                 SignInField(prompt: "Mac password", text: $password, content: .password, isSecret: true)
+                    .focused($isTyping)
                     .submitLabel(.go)
                     .onSubmit(run)
                     .accessibilityIdentifier(AID.adminPassword(requestForOwner.ref))
@@ -42,6 +44,8 @@ struct AdminForm: View {
             Text(note).font(.line).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        // While he types, Run once stays above the keyboard.
+        .isEditedDraft(isTyping)
         .onAppear {
             guard paired == nil else { return }
             paired = life.pairedLife
