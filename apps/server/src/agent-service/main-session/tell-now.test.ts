@@ -24,6 +24,7 @@ import {
 import { CHAT_MARKS } from "../../host/messaging/chat-marks";
 import * as ownerState from "../../host/owner-requests/owner-state";
 import { readOtherNotifications } from "../../host/owner-requests/yesterday-notifications";
+import * as memoryReads from "../../memory/index/memory-reads";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import * as indexReads from "../../memory/matters/matter-index-reads";
@@ -40,10 +41,14 @@ import * as voiceServerPush from "../../phone-push/voice-server-push";
 import { Correction } from "../../records/correction";
 import type { MatterNow } from "../../records/matter-event";
 import fixtures from "../../test-data/model-stage-fixtures.json";
-import { madeBy, said } from "../../test-data/record-fixtures";
+import {
+  madeBy,
+  said,
+  unit as unitFixture,
+} from "../../test-data/record-fixtures";
 import { matterNowFixture } from "../../test-data/test-matters";
 import type { AgentService } from "../store/agent-service-writes";
-import { openAgentServiceStore } from "../store/agent-service-writes";
+import { openAgentServiceStore, writing } from "../store/agent-service-writes";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
 import { insertThreadEntryWithFiles } from "../store/thread-writes";
 import { setup } from "../test-support/test-agent-service";
@@ -232,6 +237,9 @@ beforeEach(() => {
           todoItems: [],
         },
       })
+    ),
+    spyOn(memoryReads, "readRawUnitsByIds").mockImplementation((ids) =>
+      ids.map((id) => unitFixture({ id, key: CHAT }))
     ),
     spyOn(indexReads, "readOpenMatters").mockImplementation(() => stored),
     spyOn(ownerState, "ownerMomentNow").mockImplementation(() =>
@@ -588,11 +596,15 @@ test("tell-now-pair: an old thing named beside a new one is told once, and alone
 });
 
 const PERSON = "person:test-ana";
+/** The chat every made-up observation was read in. */
+const CHAT = "!climbers:life.test";
 const ABOUT = [
   ["quiet", PERSON],
   ["sensitive", PERSON],
   ["quiet", "channel:voice"],
   ["sensitive", "project:boat"],
+  ["quiet", `channel:${CHAT}`],
+  ["sensitive", `channel:${CHAT}`],
 ] as const;
 
 test.each(
@@ -636,6 +648,33 @@ test.each(
     await run("09:00");
     expect(told()).toHaveLength(1);
     expect(push).not.toHaveBeenCalled();
+  }
+);
+
+test.each(["quiet", "sensitive"] as const)(
+  "tell-now-chat-%s: his words on a chat hold for a matter with a step read in it, and for no other",
+  async (effect) => {
+    const read = step(NOTE, "Hand the form in");
+    book = book.map((v) => (v.id === FORM ? { ...v, steps: [read] } : v));
+    observations = [noted(NOTE, "Hand the form in")];
+    for (const [about, rings] of [
+      ["channel:!other:life.test", 1],
+      [`channel:${CHAT}`, 0],
+    ] as const) {
+      push.mockClear();
+      rmSync(INSTRUCTIONS, { force: true });
+      restored({ deadline: `2026-12-16T1${7 + rings}:00:00Z` });
+      appendOwnerInstruction({
+        about,
+        effect,
+        said: "made up",
+        scope: "made up",
+        text: "made up",
+      });
+      await run(rings === 1 ? "09:00" : "12:00");
+      expect(push).toHaveBeenCalledTimes(rings);
+    }
+    expect(told()).toHaveLength(2);
   }
 );
 
@@ -739,4 +778,41 @@ test("tell-now-shown: the call is shown his level, reminders, what was told and 
     reminders: [],
     told: [{ at: "Wednesday 2026-12-16 09:00", said: TOLD }],
   });
+  // As a wall clock where he is, however the record stores it.
+  expect(shownInput().matters).toContainEqual(
+    expect.objectContaining({ deadline: "2026-12-16 18:00" })
+  );
+});
+
+test("tell-now-rings-that-sound: a good moment is no ring, and one settled unsaid did not ring", async () => {
+  reply(null, null);
+  const id = changeReminder(
+    service.db,
+    {
+      action: "set",
+      said: "made up",
+      title: "Back up the photos",
+      when: { at: "2026-12-16T17:00", look: "good_moment" },
+    },
+    "made up",
+    null
+  ).result.id;
+  await run("09:00");
+  expect(shownInput().reminders).toEqual([]);
+  // As a `quiet` settlement leaves it: its entry and its Done at one instant.
+  writing(service.db, () => {
+    service.db
+      .query(
+        "insert into thread_entry (id, asked_at, answer, refs, answered_at, kind) values (900, ?1, '', '[]', ?1, 'reminder')"
+      )
+      .run(at("09:30").toISOString());
+    service.db
+      .query(
+        "update reminder set entry_id = 900, state = 'done', answered = 'done', answered_at = ?1, ended_at = ?1 where id = ?2"
+      )
+      .run(at("09:30").toISOString(), id);
+  });
+  restored({ deadline: "2026-12-16T19:00:00Z" });
+  await run("12:05");
+  expect(shownInput().rang).toEqual([]);
 });

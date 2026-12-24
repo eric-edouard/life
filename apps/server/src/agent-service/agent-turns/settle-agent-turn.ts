@@ -13,6 +13,8 @@ import {
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { isReadsSession } from "../../agent-service-reads/agent-service-turn-reads";
+import { reminderById } from "../../agent-service-reads/reminder-reads";
+import { isLookedBefore } from "../../agent-service-reads/reminder-schedule";
 import { HIS_WORDS } from "../../agent-service-reads/wake-policy";
 import { clock } from "../../core/clock";
 import { commitPaths } from "../../core/git";
@@ -32,6 +34,11 @@ import {
 import { readAssignmentPower } from "../assignments/assignment-power";
 import { stopOpenRun } from "../assignments/assignment-writes";
 import { isHoldingNews } from "../assignments/held-news";
+import {
+  endLookBefore,
+  lookingAt,
+  tellUnchecked,
+} from "../assignments/reminder-assignment";
 import { sessionAgentFor } from "../assignments/session-agent";
 import type { Run, RunEnd, Usage } from "../runtimes/contract";
 import { SessionLive } from "../runtimes/contract";
@@ -97,6 +104,9 @@ function commitAgentFiles(a: AgentRow, s: AssignmentRow) {
 
 const REMINDER =
   "Before you stop, call `set_assignment_wake_conditions` (what you wait for, until when) or `finish_assignment`.";
+
+const SETTLE_REMINDER =
+  "Before you stop, call `settle_reminder`: `tell`, `quiet` or `wait`.";
 
 const now = () => clock().toISOString();
 
@@ -265,7 +275,11 @@ export function closeTurnInTx(
     !closeTurn(db, {
       assignmentId: t.assignment_id,
       at,
-      maxHanded: MAX_HANDED,
+      // What one of his reminders waits for is never dropped unjudged.
+      maxHanded:
+        (assignmentOf(db, t.assignment_id)?.reminder_id ?? null) === null
+          ? MAX_HANDED
+          : Number.MAX_SAFE_INTEGER,
       outcome,
       refusedBeforeIso:
         refusedAt === null ? null : new Date(refusedAt).toISOString(),
@@ -277,6 +291,11 @@ export function closeTurnInTx(
     return false;
   }
   options?.settleInTx?.(db, t, outcome);
+  // Cut by a restart, a look before a ring has had its one go all the same.
+  const cut = outcome === "cut" ? assignmentOf(db, t.assignment_id) : null;
+  if (cut) {
+    endLookBefore(db, cut, t.started_at);
+  }
   // His asks on a turn that ended without answering them (a restart, a fence) end with it, and he is told.
   for (const entry of endUnansweredEntriesOfTurn(
     db,
@@ -296,6 +315,7 @@ export function closeTurnInTx(
 /** An assignment whose first turn failed before it began is closed, not retried, with why (`why_not_started`). */
 function endNotStarted({ db }: AgentService, t: TurnRow, why: string) {
   if (
+    assignmentOf(db, t.assignment_id)?.reminder_id !== null ||
     lastTurns(db, t.assignment_id, 2).length !== 1 ||
     t.begun_at !== null ||
     t.move !== null
@@ -379,6 +399,13 @@ function afterFailure(
 ) {
   const turns = lastTurns(db, s.id);
   const failures = failuresOf(turns);
+  if (s.reminder_id !== null) {
+    // It keeps its wait and what it was handed, and is tried again (`nextWakeOf`).
+    if (failures >= MAX_HANDED) {
+      tellUnchecked(db, s, "ai");
+    }
+    return;
+  }
   if (isWaiting(a, s) && failures >= MAX_HANDED) {
     if (
       tellAsk === undefined &&
@@ -505,7 +532,7 @@ async function tryRemind(
     const run = await decision.runtime.send(
       sessionAgent,
       decision.session,
-      REMINDER
+      decision.agent.role === "reminders" ? SETTLE_REMINDER : REMINDER
     );
     // Another finalizer (e.g. move fencing) may have closed the turn while `runtime.send` was awaiting.
     const after = turnOf(db, t.id);
@@ -580,7 +607,40 @@ export async function settleAgentTurn(
   let closed = false;
   let isNotStarted = false;
   let ended: [TurnOutcome, Usage | undefined] = ["failed", usage];
-  if (!end.ok) {
+  // A reminder's turn that settled it, or whose reminder he changed or ended meanwhile, is over however its run ended: never tried again, or it would tell twice.
+  const r =
+    s.reminder_id === null
+      ? undefined
+      : reminderById(agentService.db, s.reminder_id);
+  const isReminderOver =
+    s.reminder_id !== null &&
+    (t.outcome === "waited" ||
+      t.outcome === "finished" ||
+      s.closed_at !== null ||
+      // Nothing of it to judge now (changed to a good moment mid-look): no nudge, no retry.
+      r === undefined ||
+      lookingAt(r, clock()) === undefined ||
+      // One look a ring, however it ends: it rings all the same.
+      isLookedBefore(r.schedule));
+  if (
+    isReminderOver ||
+    (end.ok &&
+      (endsAs !== undefined ||
+        t.outcome === "waited" ||
+        t.outcome === "finished" ||
+        t.outcome === "replied"))
+  ) {
+    let outcome: TurnOutcome = endsAs ?? (t.outcome as TurnOutcome);
+    if (isReminderOver) {
+      outcome = t.outcome === "waited" ? "waited" : "finished";
+    }
+    ended = [outcome, usage];
+    closed = db.transaction(() => {
+      // Only a look before a ring has anything to end.
+      endLookBefore(db, s, t.started_at);
+      return closeTurnInTx(db, t, outcome, { options, usage });
+    })();
+  } else if (!end.ok) {
     const providerLine = options?.ownerLine ?? workerFailureLineOf(end);
     closed = db.transaction(() => {
       const ok = closeTurnInTx(db, t, "failed", { options, usage });
@@ -602,26 +662,20 @@ export async function settleAgentTurn(
       }
       return ok;
     })();
-  } else if (
-    endsAs !== undefined ||
-    t.outcome === "waited" ||
-    t.outcome === "finished" ||
-    t.outcome === "replied"
-  ) {
-    const outcome: TurnOutcome = endsAs ?? (t.outcome as TurnOutcome);
-    ended = [outcome, usage];
-    closed = db.transaction(() =>
-      closeTurnInTx(db, t, outcome, { options, usage })
-    )();
   } else {
     const reminded = await tryRemind(agentService, t, a, usage);
     if (reminded === "reminded" || reminded === "closed") {
       return false;
     }
-    ended = ["default_wait", reminded.usageRecorded ? undefined : usage];
+    ended = [
+      s.reminder_id === null ? "default_wait" : "failed",
+      reminded.usageRecorded ? undefined : usage,
+    ];
     closed = db.transaction(() => {
       const ok = closeTurnInTx(db, t, ended[0], { options, usage: ended[1] });
-      if (ok && isWaiting(a, s) && !isHoldingNews(db, s)) {
+      if (ok && s.reminder_id !== null) {
+        afterFailure(agentService, a, s);
+      } else if (ok && isWaiting(a, s) && !isHoldingNews(db, s)) {
         if (s.matter_id === null) {
           writeWait(db, s.id, defaultWaitOf(s, clock().getTime()), true);
         } else {

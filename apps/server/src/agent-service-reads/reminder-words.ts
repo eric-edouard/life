@@ -1,4 +1,9 @@
-import { zonedAt, type ReminderSchedule } from "./reminder-schedule";
+import {
+  isOnEvent,
+  type ReminderSchedule,
+  type TimedSchedule,
+  zonedAt,
+} from "./reminder-schedule";
 
 // A repeating reminder's schedule as his phone says it under its title ("Weekdays at {10:00}"): written by code from the stored
 // schedule, never by a model. Pure.
@@ -33,12 +38,21 @@ const WEEKS_OF_MONTH = [
   ["last", -7],
 ] as const;
 const DAYS_IN_WEEK = 7;
+/** Where a wall time's date ends. */
+const WALL_DATE = 10;
 
 const listOf = (words: readonly string[]) =>
   new Intl.ListFormat("en-GB").format(words);
 
 /** An hour his phone writes its own way, 12 or 24: "{09:00}". */
 const hourOf = (hm: string) => `{${hm}}`;
+
+/** "1 Dec". */
+const dayOf = (wall: string) =>
+  Temporal.PlainDate.from(wall.slice(0, WALL_DATE)).toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+  });
 
 const ordinalOf = (n: number) => {
   const suffix: Record<string, string> = { few: "rd", one: "st", two: "nd" };
@@ -71,8 +85,8 @@ const weekOfMonthOf = (monthDays: readonly number[]) =>
 
 /** The days it rings on: "Every day", "Weekdays", "Every Monday and Thursday", "Every month on the 6th". */
 function repeatOf(
-  s: ReminderSchedule,
-  every: NonNullable<ReminderSchedule["every"]>,
+  s: TimedSchedule,
+  every: NonNullable<TimedSchedule["every"]>,
   first: Temporal.PlainDate
 ): string {
   const { n, unit } = every;
@@ -124,13 +138,18 @@ function repeatOf(
   return everyOf(n, unit);
 }
 
-/** What a repeating schedule does, in a line; undefined when it rings once: his phone says that time itself. */
+/** What a schedule does, in a line: a repetition, a good moment, an event in its own words; undefined for one time that rings: his phone says that time itself. */
 export function repeatWordsOf(
   s: ReminderSchedule,
   zone: string | null
 ): string | undefined {
+  if (isOnEvent(s)) {
+    return s.words;
+  }
   if (s.every === undefined) {
-    return undefined;
+    return s.look === "good_moment"
+      ? `At a good moment, from ${dayOf(s.at)}`
+      : undefined;
   }
   const isByTheClock = s.every.unit === "minute" || s.every.unit === "hour";
   // A minute or hour schedule may start at an instant; its first day is named nowhere.
@@ -141,11 +160,10 @@ export function repeatWordsOf(
     ? s.between
       ? ` from ${hourOf(s.between.from)} to ${hourOf(s.between.to)}`
       : ""
-    : ` at ${listOf((s.times?.toSorted() ?? [s.at.slice(11, 16)]).map(hourOf))}`;
-  const until =
-    s.until === undefined
-      ? ""
-      : `, until ${Temporal.PlainDate.from(s.until.slice(0, 10)).toLocaleString("en-GB", { day: "numeric", month: "short" })}`;
+    : s.look === "good_moment"
+      ? ", at a good moment"
+      : ` at ${listOf((s.times?.toSorted() ?? [s.at.slice(11, 16)]).map(hourOf))}`;
+  const until = s.until === undefined ? "" : `, until ${dayOf(s.until)}`;
   // A time that belongs to a place says so: "Europe/Paris" is "Paris time".
   const place =
     zone === null

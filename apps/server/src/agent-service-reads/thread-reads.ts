@@ -453,6 +453,17 @@ export const hasPendingEventMatching = (
       .get(base, glob)
   );
 
+/** Every record state Life has told him now, as the entries' `ask_key` keep them. */
+export const toldNowKeys = (db: Database) =>
+  new Set(
+    db
+      .query<{ key: string }, []>(
+        "select ask_key as key from thread_entry where kind = 'told_now'"
+      )
+      .all()
+      .flatMap((r) => r.key.slice("told:".length).split("+"))
+  );
+
 /** What Life told him now since `since`, oldest first (`kind` `told_now`). */
 export const toldNowSince = (db: Database, since: string) =>
   db
@@ -460,6 +471,14 @@ export const toldNowSince = (db: Database, since: string) =>
       "select id, asked_at as at, answer as said, refs from thread_entry where kind = 'told_now' and deleted_at is null and asked_at >= ? order by asked_at, id"
     )
     .all(since);
+
+/** What entry `entry` says and since when, unless deleted. */
+export const saidOnEntry = (db: Database, entry: number) =>
+  db
+    .query<{ at: string; said: string }, [number]>(
+      "select asked_at as at, answer as said from thread_entry where id = ? and deleted_at is null and answer is not null"
+    )
+    .get(entry);
 
 /** Entry `entry` unless deleted: its words, when, what it cited and its kind. */
 export const threadEntryOf = (db: Database, entry: number) =>

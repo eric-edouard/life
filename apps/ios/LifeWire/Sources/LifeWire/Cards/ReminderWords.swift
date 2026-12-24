@@ -33,7 +33,7 @@ extension ThreadWireEntry.Reminder {
         case .waiting:
             guard late == true, let due else { return line ?? self.due.map { Self.sentence(moment($0)) } }
             return ["Late, was \(moment(due))", line].compactMap(\.self).joined(separator: " · ")
-        case .done: return answeredAt.map { "Done \(moment($0))" } ?? "Done"
+        case .done: return skipped ?? answeredAt.map { "Done \(moment($0))" } ?? "Done"
         case .later: return again.map { "Back \(moment($0))" } ?? "Later"
         case .stopped: return "Stopped"
         case .set, .over, .unknown:

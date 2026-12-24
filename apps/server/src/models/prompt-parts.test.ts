@@ -78,7 +78,8 @@ const BRIEFS = new Set([
   "move-lines.v1",
   "main-session-carried.v2",
   "main-session-steer.v2",
-  "main-session.v34",
+  "main-session.v35",
+  "reminder-judge.v1",
   "setup-interview.v3",
   "send-guard-t3-refusal.v2",
   "spending-stop.v2",
@@ -324,7 +325,7 @@ it("extract-3-pledge-not-promise: the facts prompt keeps a pledge about his beha
 });
 
 it("an agent service brief starts with who {{owner}} is and names him, filled", () => {
-  const brief = briefText("main-session.v34", [], {
+  const brief = briefText("main-session.v35", [], {
     answerFirst: "",
     blockGuide: "",
     designHelper: "",
@@ -337,8 +338,8 @@ it("an agent service brief starts with who {{owner}} is and names him, filled", 
   expect(brief).not.toContain("{{");
 });
 
-it("main-session.v34 keeps what the owner wants to know inline and gives what is to be made to a worker, while keeping authority and Matter contracts", () => {
-  const brief = briefText("main-session.v34", [], {
+it("main-session.v35 keeps what the owner wants to know inline and gives what is to be made to a worker, while keeping authority and Matter contracts", () => {
+  const brief = briefText("main-session.v35", [], {
     answerFirst: "",
     blockGuide: "",
     designHelper: "",

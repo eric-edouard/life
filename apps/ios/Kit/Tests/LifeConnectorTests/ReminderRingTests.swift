@@ -163,6 +163,9 @@ private func reminder(_ state: String, _ more: String) throws -> ThreadWireEntry
     let late = stamp("due", monday - 3600) + #","late":true"#
     #expect(try line("waiting", late) == "Late, was at 07:15 · They’re by the coffee machine.")
     #expect(try line("done", stamp("answeredAt", monday)) == "Done at 08:15")
+    // Skipped as already done: why, not when.
+    let skipped = stamp("answeredAt", monday) + #","skipped":"Paid at 8:12, so I didn’t ring""#
+    #expect(try line("done", skipped) == "Paid at 8:12, so I didn’t ring")
     #expect(try line("done", stamp("answeredAt", monday - 86_400)) == "Done 20 Sep at 08:15")
     #expect(try line("later", stamp("again", monday + 3600)) == "Back at 09:15")
     #expect(try line("later", stamp("again", tomorrow)) == "Back tomorrow at 08:15")
