@@ -11,6 +11,7 @@ import {
   agentOf,
   currentAssignmentOf,
   isFull,
+  openAssignmentsOf,
   openAssignmentOfMatter,
   ownAssignmentOf,
   readCursor,
@@ -763,8 +764,20 @@ async function followWorkerRuntimeSetting(
   if (seen === wantKey) {
     return;
   }
-  // Only active roleless workers without explicit per-agent model/options overrides follow the global Agents setting.
-  const workers = readActiveDefaultWorkersNotOnRuntime(db, want.instanceId);
+  // Every active worker follows the Agents setting: one AI for all (the owner, 24 Dec 2026). One holding work its
+  // area or project keeps from that AI stays where it is.
+  const workers = readActiveDefaultWorkersNotOnRuntime(
+    db,
+    want.instanceId
+  ).filter((w) =>
+    openAssignmentsOf(db, w.id).every(
+      (s) =>
+        scopeRefusalOf(
+          readScopeOfMatter(s.matter_id ?? undefined),
+          want.instanceId
+        ) === undefined
+    )
+  );
   const blocked =
     workers.length > 0
       ? await blockOf(agentService, want.instanceId)
@@ -810,7 +823,7 @@ async function followWorkerRuntimeSetting(
  * its standing agent is switched to its instance as by his `hand_over` (one move, `setting:<role>:<instance>:<at>`, its
  * refusal kept), so a switch of his own away from the setting is never undone; on that instance already, its model and
  * options follow the setting at its next turn (`agentSelectionOf`). First seen, it is only recorded.
- * Active roleless workers without explicit per-agent overrides also follow `defaultSelection` under the `"workers"` key.
+ * Every active roleless worker also follows `defaultSelection` under the `"workers"` key.
  */
 export async function followRuntimeSettings(agentService: AgentService) {
   const set = settings().agentService;
