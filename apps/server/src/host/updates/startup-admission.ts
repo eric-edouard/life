@@ -15,7 +15,7 @@ import {
   OWNER_DATA_DIR,
   selfCommandOf,
 } from "../../core/paths";
-import { isAppState, isPathInAppState } from "../../core/platform";
+import { isAppState, isMac, isPathInAppState } from "../../core/platform";
 import {
   migrateSettingsFile,
   needsSettingsMigration,
@@ -39,6 +39,7 @@ import {
   needsChatMarksConversion,
 } from "./convert-chat-marks";
 import { reportParkedUpdate } from "./host-update-report";
+import { checkMacLoginMigration } from "./mac-login-preflight";
 import {
   isParkedPhase,
   readActiveRecoveryTransaction,
@@ -233,6 +234,14 @@ async function runAdmissionSteps(
         },
         stateDir
       );
+    }
+
+    if (
+      isMac &&
+      active &&
+      ["installing", "preflight", "validating"].includes(active.phase)
+    ) {
+      await checkMacLoginMigration();
     }
 
     // Some stores convert after admission, in their own process (the voice server's database), so an update that stores
