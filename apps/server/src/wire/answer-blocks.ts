@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { digitsOf } from "../core/phone-digits";
 import { SETTING_DEFINITIONS } from "./settings/setting-definitions";
 
 // The main session's answer (Life v4): its Markdown, with Life's own components as fenced blocks, ```life:<kind>
@@ -13,7 +14,7 @@ const CATALOG = 6;
 /** A phone number's allowed characters; dialable when it holds 7 to 15 digits. */
 const PHONE_NUMBER = /^\+?[\d\s().-]+$/;
 const hasDialableDigits = (number: string) => {
-  const digits = number.replaceAll(/\D/g, "").length;
+  const digits = digitsOf(number).length;
   return PHONE_NUMBER.test(number) && digits >= 7 && digits <= 15;
 };
 
@@ -529,7 +530,7 @@ export function blockRefsOf(b: AnswerBlock): string[] {
   }
   if (b.kind === "contact") {
     return (contactOf(b)?.contacts ?? []).flatMap((c) =>
-      c.ref ? [c.ref.slice(LIFE.length)] : []
+      c.ref !== undefined ? [c.ref.slice(LIFE.length)] : []
     );
   }
   return [];
