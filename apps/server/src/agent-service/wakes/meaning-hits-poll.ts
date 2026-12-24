@@ -38,7 +38,10 @@ import { agentQuestionsNow } from "../../memory/owner-requests/submitted-request
 import type { People } from "../../memory/people/read-people";
 import type { EventFilter } from "../../records/registered-agent";
 import type { AgentService } from "../store/agent-service-writes";
-import { queue } from "../store/agent-service-writes";
+import {
+  queue,
+  runAgentServiceTransaction,
+} from "../store/agent-service-writes";
 import { sentByAssignmentOf } from "./agent-service-polls";
 import { routeMatterWakes } from "./arrival-route";
 import type { ReadPeople } from "./event-queue";
@@ -222,14 +225,14 @@ export async function pollMeaningHits(
       }
     }
   }
-  db.transaction(() => {
+  runAgentServiceTransaction(db, () => {
     if (messages.length > 0) {
       queue(db, MESSAGE_RECEIVED, messages);
     }
     if (voices.length > 0) {
       queue(db, CONVERSATION_RECORDED, voices);
     }
-  })();
+  });
   // Trim handled lines only so concurrent appends and unexpired unleased Matter hits stay intact.
   trimMeaningHits((h) => !handled.has(meaningHitLineKeyOf(h)), hitsPath);
   return messages.length + voices.length + queuedMatter;
