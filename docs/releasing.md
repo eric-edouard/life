@@ -77,7 +77,9 @@ persisted step at a time, at most one batch every 30 minutes while main has unve
    An approver that never answers is relaunched once, then escalates; a launch that failed outright retries next step.
 4. Dispatches all four groups of `.github/workflows/portable.yml` on a temporary `promote/v<version>` branch, its run
    titled `Promote v<version> · <n> changes`, and verifies the
-   run's workflow, event, branch, commit, repository and every job. A runner fault reruns the missing jobs once.
+   run's workflow, event, branch, commit, repository and every job. Jobs that never started
+   (no runner, no steps) are rerun alone on the same run, keeping every passed job, up to six times; the seventh such
+   fault mails and starts no new run.
 5. Runs `bun scripts/gates/check.ts --promotion` on C in a separate checkout without GitHub or Git credentials: every
    full step except those the hosted groups proved on C. Private and live steps always run.
 6. Fast-forwards production from P to C through `scripts/doors/publication.py promote`, under production's lock. C
@@ -103,7 +105,7 @@ hosted proof. A second interruption escalates without autofix or a repair coordi
 step or a failing sibling still starts ordinary repair. The preflight timeout stays at two minutes.
 
 A healthy batch makes no model call except that approval. An infrastructure failure (a dispatch that fails, a run that
-never appears, a runner fault after its rerun) retries the same snapshot, twice at most, without a model, then mails.
+never appears, a job that started and then hung or was cancelled) retries the same snapshot, twice at most, without a model, then mails.
 
 A failed check starts a **repair** (`scripts/doors/promotion-repair.ts`) and leaves production alone. The first job
 that fails for the code starts it, while the rest of the hosted run still runs; a runner fault still waits for the run. The batch stays

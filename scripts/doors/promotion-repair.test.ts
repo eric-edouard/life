@@ -25,6 +25,7 @@ import {
   rehearsalOf,
   repairs,
   SILENT_COORDINATOR_MINUTES,
+  starveJob,
   step,
   tip,
   WORKFLOW_RUNS,
@@ -42,15 +43,16 @@ import { readState, writeState } from "./promotion-state";
 setDefaultTimeout(CASE_TIMEOUT_MS);
 
 describe("promotion rehearsal: repair", () => {
-  it("retries a runner fault once, then collects evidence and launches one coordinator a duplicate cannot claim", async () => {
+  it("reruns a never-started job on its run, then collects evidence and launches one coordinator a duplicate cannot claim", async () => {
     await using r = await rehearsalOf();
     r.autofixPatch = "diff --git a/bad.md b/bad.md\n";
     await landReviewed(r, "bad.md", "bad");
     advance(r);
     await step(r);
-    // A runner fault reruns the missing jobs once, without a model.
-    finishRun(r, "cancelled", "Voice tests (Linux)");
-    expect((await step(r)).rerun).toBe(true);
+    // A never-started job reruns on the same run, without a model.
+    starveJob(r, "Voice tests (Linux)");
+    expect((await step(r)).reruns).toBe(1);
+    expect(r.runs).toHaveLength(1);
     finishRun(r, "failure", "Server & script tests (Linux)");
     const failed = await step(r);
     expect(failed.phase).toBe("repairing");
@@ -364,6 +366,41 @@ describe("promotion rehearsal: repair launches", () => {
 });
 
 describe("promotion rehearsal: repair infrastructure", () => {
+  it("reruns never-started jobs six times on one run, then mails without a new run", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "j.md", "j");
+    advance(r);
+    await step(r);
+    for (let fault = 1; fault <= 6; fault += 1) {
+      // GitHub ends an unstarted job as cancelled or as failed: neither is the code.
+      starveJob(
+        r,
+        "iOS & macOS Swift checks (macOS)",
+        fault % 2 === 0 ? "failure" : "cancelled"
+      );
+      // eslint-disable-next-line no-await-in-loop -- each step reads the run the last one reran.
+      expect(await step(r)).toMatchObject({ phase: "hosted", reruns: fault });
+    }
+    starveJob(r, "iOS & macOS Swift checks (macOS)");
+    expect((await step(r)).phase).toBe("escalated");
+    expect(r.runs).toHaveLength(1);
+    expect(r.mails).toHaveLength(1);
+    expect(r.agents).toHaveLength(0);
+  });
+
+  it("does not rerun a job that started and hung: a new run proves the same snapshot", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "j.md", "j");
+    advance(r);
+    const started = await step(r);
+    finishRun(r, "cancelled", "iOS & macOS Swift checks (macOS)");
+    const retry = await step(r);
+    expect(retry).toMatchObject({ infra: 1, phase: "approval" });
+    expect(retry.reruns).toBeUndefined();
+    expect(retry.candidate).toBe(started.candidate);
+    expect(r.runs[0]?.status).toBe("completed");
+  });
+
   it("retries infrastructure failures on the same snapshot without a model", async () => {
     await using r = await rehearsalOf();
     await landReviewed(r, "j.md", "j");

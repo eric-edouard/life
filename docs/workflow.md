@@ -131,8 +131,8 @@ stateDiagram-v2
   Escalated --> Idle: the owner runs tools/promote.sh resume promotion
 ```
 
-A healthy batch costs no model call except the verifier approval. A runner fault or a failed dispatch retries the same
-snapshot without a model, twice at most, then mails. A failed batch stops tracking main: its recheck takes its own
+A healthy batch costs no model call except the verifier approval. Jobs that never got a runner rerun alone, up to six times,
+then mail. A hung job or a failed dispatch retries the same snapshot without a model, twice at most, then mails. A failed batch stops tracking main: its recheck takes its own
 snapshot plus only its fixes, picked from main, so main's newer breakage waits for the next batch. A regression case
 whose test landed on main after the snapshot is picked the same way without a model. The details, including versions and the bootstrap, are in
 [Releasing, Promotion](releasing.md#promotion).
