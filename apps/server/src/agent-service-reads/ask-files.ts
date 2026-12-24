@@ -9,7 +9,8 @@ import {
   statSync,
   utimesSync,
 } from "node:fs";
-import { type FileHandle, open } from "node:fs/promises";
+import type { FileHandle } from "node:fs/promises";
+import { open } from "node:fs/promises";
 import { join } from "node:path";
 
 import { z } from "zod";
@@ -363,18 +364,25 @@ export function liveAskFileOf(
   return { ...found, path, size: statSync(path).size };
 }
 
-/** Per store, what its last sweep saw (deletions, the folder's last change) and when bytes it kept unclaimed come due. */
-const lastSweeps = new WeakMap<Database, { dueAt: number; seen: string }>();
+/** Per store, what its last sweep saw (deletions, the folder's last change, and request/correction stamps while any card holds reviewFiles) and when bytes it kept unclaimed come due. */
+const lastSweeps = new WeakMap<
+  Database,
+  { dueAt: number; hasReviewFiles: boolean; requestSeen: string; seen: string }
+>();
 
-/** What a sweep can act on, as one value: deleted entries, folder changes, and request/correction file stamps. */
+/** What a sweep can act on without reading files: deleted thread entries and folder changes. */
 function sweepSeenOf(db: Database) {
   const d = db
     .query<{ last: string | null; n: number }, []>(
       "select count(*) as n, max(deleted_at) as last from thread_entry where deleted_at is not null"
     )
     .get();
-  return `${d?.n} ${d?.last} ${statSync(ASK_FILES_DIR).mtimeMs} ${JSON.stringify(readFileStamp(OWNER_REQUESTS))} ${JSON.stringify(readFileStamp(CORRECTIONS))}`;
+  return `${d?.n} ${d?.last} ${statSync(ASK_FILES_DIR).mtimeMs}`;
 }
+
+/** Request/correction file stamps, checked only while the last sweep saw active cards holding `reviewFiles`. */
+const requestSeenOf = () =>
+  `${JSON.stringify(readFileStamp(OWNER_REQUESTS))} ${JSON.stringify(readFileStamp(CORRECTIONS))}`;
 
 /** Kept file ids held by live owner requests, plus deletion timestamps for files whose cards were deleted. */
 function reviewFilesStateOfRequests(): {
@@ -443,7 +451,12 @@ export function sweepAskFiles(db: Database) {
   }
   const now = clock().getTime();
   const last = lastSweeps.get(db);
-  if (last && now < last.dueAt && last.seen === sweepSeenOf(db)) {
+  if (
+    last &&
+    now < last.dueAt &&
+    last.seen === sweepSeenOf(db) &&
+    (!last.hasReviewFiles || last.requestSeen === requestSeenOf())
+  ) {
     return 0;
   }
   // His files by their rows, made pictures by the `file:<id>` an answer's `refs` keep (never blanked).
@@ -486,7 +499,13 @@ export function sweepAskFiles(db: Database) {
       dueAt = Math.min(dueAt, uploadedAt + UNCLAIMED_FOR);
     }
   }
-  lastSweeps.set(db, { dueAt, seen: sweepSeenOf(db) });
+  const hasReviewFiles = requestFiles.held.size > 0;
+  lastSweeps.set(db, {
+    dueAt,
+    hasReviewFiles,
+    requestSeen: hasReviewFiles ? requestSeenOf() : "",
+    seen: sweepSeenOf(db),
+  });
   return removed;
 }
 
