@@ -230,7 +230,7 @@ test("case-4-explicit-hand-over-and-subsequent-setting-change: real DB handover 
       target: "OpenRouter",
     },
   });
-  expect(afterSettingChange.agents.effective).toBe("Pi · Pi Fast");
+  expect(afterSettingChange.agents.effective).toBe("OpenRouter · Pi Fast");
 });
 
 test("case-5-reset-to-inherited: resetting Ask Life model restores inheritance and updates caption and overview", async () => {
