@@ -47,7 +47,9 @@ data class Need(
     @Serializable(with = Kind.Reader::class)
     enum class Kind(override val wire: String) : WireWord {
         ACCESS("access"), ACCOUNT("account"), AMOUNT("amount"), SIGNIN("signin"), APP("app"), CALL("call"), EVENT("event"),
-        LINK("link"), PLACE("place"), TEXT("text"), QR("qr"), UNKNOWN("unknown");
+        LINK("link"), PLACE("place"), TEXT("text"), QR("qr"),
+        /** A command to run as administrator on his Mac: not built here, the card shows its words. */
+        ADMIN("admin"), UNKNOWN("unknown");
 
         object Reader : WireWordReader<Kind>("Need.Kind", entries, UNKNOWN)
     }
@@ -118,7 +120,7 @@ data class Need(
                 signInSite?.let { NeedRow(NeedRow.Glyph.LINK, it) }, account?.let { NeedRow(NeedRow.Glyph.PERSON, it) },
             )
             // A call and a code are drawn as their own box; one this phone won't dial or draw is its line.
-            Kind.ACCESS, Kind.CALL, Kind.QR, Kind.UNKNOWN -> emptyList()
+            Kind.ACCESS, Kind.ADMIN, Kind.CALL, Kind.QR, Kind.UNKNOWN -> emptyList()
         }
 
     /** A call one tap makes. The phone checks the number itself, a full international one or nothing, and builds what it
