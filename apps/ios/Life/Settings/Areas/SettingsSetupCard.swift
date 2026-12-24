@@ -195,7 +195,7 @@ struct SettingsWaitingSheet: View {
                 row(words.title, words.line, id: alert.id) {
                     WaitingMark(alert: alert, size: Metrics.Settings.waitingIcon)
                 } open: {
-                    door.fix(alert, in: $repairs)
+                    door.fix(alert, in: $repairs, zoom: .system)
                 }
             }
             if let setup = needs.setup, let landing = setup.next?.landing {

@@ -440,7 +440,6 @@ struct AIModelSheet: View {
     @State private var edited: AgentMenu?
     @State private var isSaving = false
     @State private var failure: String?
-    @State private var zoomScope = UUID()
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
