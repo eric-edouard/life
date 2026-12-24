@@ -57,6 +57,10 @@ const val PICTURES_AT_ONCE = 64
     val networks: List<ListedNetwork>,
     /** Whether his receipts and messages may go from this phone, by how it was paired; null: not said. */
     val sendsFromHere: Boolean?,
+    /** Owner's known BCP 47 languages (null: unknown, nothing translated). */
+    val ownerLanguages: List<String>? = null,
+    /** Language incoming messages are translated into (BCP 47). */
+    val translateInto: String? = null,
 ) {
     /** Metadata-only copy for the offline launch cache: zero message words or draft previews ever touch disk. */
     fun withoutMessageWords(): ChatList = copy(
@@ -71,11 +75,15 @@ const val PICTURES_AT_ONCE = 64
     val archivedCount: Int = 0, val networkReach: List<ListedNetwork> = emptyList(),
     val owner: Owner = Owner(),
 ) {
-    @Serializable data class Owner(val sendsFromHere: Boolean? = null)
+    @Serializable data class Owner(
+        val sendsFromHere: Boolean? = null,
+        val languages: List<String>? = null,
+        val translateInto: String? = null,
+    )
 
     fun read() = ChatList(
         version, chats.mapNotNull { runCatching { LifeAPI.json.decodeFromJsonElement<ChatRow>(it) }.getOrNull() },
-        earlier, unreadChats, archivedCount, networkReach, owner.sendsFromHere,
+        earlier, unreadChats, archivedCount, networkReach, owner.sendsFromHere, owner.languages, owner.translateInto,
     )
 }
 
