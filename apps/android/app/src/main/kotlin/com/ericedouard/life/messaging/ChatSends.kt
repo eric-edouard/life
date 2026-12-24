@@ -11,6 +11,7 @@ import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.answers.DraftDelivery
+import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.connector.ChatMessage
 import com.ericedouard.life.connector.ChatPageDraft
 import java.util.UUID
@@ -110,6 +111,30 @@ class ChatSends(
     var revising by mutableStateOf<Map<String, String>>(emptyMap())
         private set
 
+    /** The `ThreadModel` entry of the "Draft a reply" ask started on this page, until its draft lands or ends. */
+    var draftAskID by mutableStateOf<String?>(null)
+        private set
+
+    /** The asks this page is done with (landed, stopped, let go), though Life may still be ending them. */
+    var endedAsks by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    /** Drafts that landed after Stop: they are there, never swept/announced, and never count as waiting. */
+    var lateDrafts by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    /** The bubble of each draft that landed in one already there (an ask's, or the draft it was redone from). */
+    private var slots: Map<String, String> = emptyMap()
+
+    /** Drafts Life was changing at the last read: a changed one comes as a new card in the old one's bubble. */
+    private var changing: List<String> = emptyList()
+
+    /** The version of each draft whose words this page has shown; null until its first live read. */
+    private var written: Map<String, String>? = null
+
+    /** Owner stopped the ask: a draft that lands all the same is there, never announced as new. */
+    private var isAskStopped = false
+
     private val stoppedChanges = mutableMapOf<String, String>()
 
     /** The typed card stopped by a wrote-since: its words went back to the composer. */
@@ -131,6 +156,102 @@ class ChatSends(
 
     /** True while any send or draft answer is unfinished; pins the chat in memory. */
     val hasUnfinishedWork: Boolean get() = outgoing.any { it.phase != Phase.Sent } || answeringDrafts.isNotEmpty()
+
+    // Life's drafts on this page (`ChatSends.swift`)
+
+    /** Owner asked for a draft: its bubble is this ask's until its draft lands. */
+    fun asked(id: String?) {
+        endAsk()
+        draftAskID = id
+        isAskStopped = false
+    }
+
+    /** Lets go of the ask (landed, newer message, or failure read). `isStopped`: owner's Stop. */
+    fun endAsk(isStopped: Boolean = false) {
+        val ask = draftAskID ?: return
+        endedAsks = endedAsks + ask
+        draftAskID = null
+        isAskStopped = isStopped
+    }
+
+    /** A newer incoming message arrived: any draft landing from here answers it, not the ask he stopped. */
+    fun newestChanged() {
+        isAskStopped = false
+    }
+
+    /** The bubble id a draft draws in: the draft it was redone from, the ask it answers, else its own ref. */
+    fun slot(ref: String, drafts: List<ChatPageDraft>): String {
+        slots[ref]?.let { return it }
+        val draft = drafts.firstOrNull { it.requestForOwner == ref } ?: return ref
+        return landingSlot(draft, drafts) ?: ref
+    }
+
+    private fun landingSlot(draft: ChatPageDraft, drafts: List<ChatPageDraft>): String? {
+        changed(draft, drafts)?.let { old -> return slots[old] ?: old }
+        val askId = draftAskID ?: return null
+        val landing = drafts.firstOrNull { isNew(it) && changed(it, drafts) == null }
+        return if (landing?.requestForOwner == draft.requestForOwner) slotOfAsk(askId) else null
+    }
+
+    /** The draft that left as this unseen one arrived: Life's change withdraws the old card and creates a new one. */
+    private fun changed(draft: ChatPageDraft, drafts: List<ChatPageDraft>): String? {
+        val prevWritten = written ?: return null
+        if (prevWritten[draft.requestForOwner] != null) return null
+        return changing.firstOrNull { old -> drafts.none { it.requestForOwner == old } }
+    }
+
+    /**
+     * Records the page's drafts from each live read: the first read is baseline (no sweep); a changed draft keeps the
+     * bubble it had; a draft landing after Stop counts as shown and enters `lateDrafts`.
+     */
+    fun reads(drafts: List<ChatPageDraft>) {
+        try {
+            val prevWritten = written
+            if (prevWritten == null) {
+                written = drafts.associate { it.requestForOwner to it.cardVersion }
+                return
+            }
+            for (draft in drafts) {
+                if (!isUnseen(draft)) continue
+                val ref = draft.requestForOwner
+                val old = changed(draft, drafts)
+                val targetSlot = landingSlot(draft, drafts)
+                if (targetSlot != null) {
+                    slots = slots + (ref to targetSlot)
+                    if (draftAskID?.let(::slotOfAsk) == targetSlot) endAsk()
+                }
+                val isChangeStopped = stoppedChanges.remove(old ?: ref) != null
+                if (!isAskStopped && !isChangeStopped) continue
+                if (!isChangeStopped) isAskStopped = false
+                written = written.orEmpty() + (ref to draft.cardVersion)
+                lateDrafts = lateDrafts + ref
+            }
+        } finally {
+            changing = drafts.filter { it.isRedrafting || it.revision?.state == RequestForOwner.Revision.State.REDOING }
+                .map { it.requestForOwner }
+        }
+    }
+
+    private fun isUnseen(draft: ChatPageDraft): Boolean =
+        written?.let { it[draft.requestForOwner] != draft.cardVersion } ?: false
+
+    /** Whether Life wrote this version since the page was read (never hand-edited, never stopped). */
+    fun isNew(draft: ChatPageDraft): Boolean {
+        if (!isUnseen(draft) || draft.handEditedAt != null || isAskStopped) return false
+        if (stoppedChanges.containsKey(draft.requestForOwner)) return false
+        return written?.get(draft.requestForOwner) != null || changing.none { stoppedChanges.containsKey(it) }
+    }
+
+    /** Takes the single reveal sweep for this version: true once, never on reopen or scroll back. */
+    fun takesSweep(draft: ChatPageDraft, drafts: List<ChatPageDraft>): Boolean {
+        if (!isNew(draft)) return false
+        landingSlot(draft, drafts)?.let { targetSlot ->
+            slots = slots + (draft.requestForOwner to targetSlot)
+            if (draftAskID?.let(::slotOfAsk) == targetSlot) endAsk()
+        }
+        written = written.orEmpty() + (draft.requestForOwner to draft.cardVersion)
+        return true
+    }
 
     private val isGoing: Boolean get() = outgoing.any { it.phase == Phase.Going }
 
@@ -432,6 +553,9 @@ class ChatSends(
 
         /** Keeps `draft` as a chat stand-in ONLY when sent from the chat page itself. */
         fun standIn(draft: ChatPageDraft?, isOnChatPage: Boolean): ChatPageDraft? = draft.takeIf { isOnChatPage }
+
+        /** Stable bubble slot id for a "Draft a reply" ask before its draft lands. */
+        fun slotOfAsk(askId: String): String = "ask-$askId"
 
         /** Translates raw server/wire refusals into calm, plain words so schema jargon never reaches the screen. */
         fun humanizeRefusal(raw: String, recipient: String?): RefusalCopy {

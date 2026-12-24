@@ -1,48 +1,103 @@
 package com.ericedouard.life.messaging
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
+import com.ericedouard.life.R
+import com.ericedouard.life.answers.ActionState
+import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.ChatAnswer
+import com.ericedouard.life.answers.DraftAnswers
+import com.ericedouard.life.answers.DraftBarState
+import com.ericedouard.life.answers.DraftDelivery
+import com.ericedouard.life.answers.NetworkName
+import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
+import com.ericedouard.life.cards.DraftBlock
+import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.connector.ChatPageDraft
+import com.ericedouard.life.connector.PageChat
+import com.ericedouard.life.connector.sourceOf
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.dashedOutline
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.launch
 
 /**
- * Outgoing typed-send stand-ins at the foot of a chat page (`ChatPageSends.swift` for M4):
- * dimmed while held/going, solid once sent until `sends.shown(messages)` drops them with no jump, and honest on failure
- * ("Try again" only when `canTryAgain` and reachable; never on "May have gone").
+ * Foot of a chat page (`ChatPageSends.swift`):
+ * - Outgoing typed-send stand-ins (dimmed while held/going, solid once sent, honest on failure).
+ * - Life's open drafts, active draft stand-ins, and the "Draft a reply" writing bubble, reusing `DraftBlock`,
+ *   `DraftBarState`, `DraftAnswers`, and `Discards`.
  */
 @Composable
-internal fun ChatPageSends(app: App, model: ChatPageModel, modifier: Modifier = Modifier) {
+internal fun ChatPageSends(
+    app: App,
+    model: ChatPageModel,
+    openDrafts: List<ChatPageDraft>,
+    writing: DraftReply.Writing?,
+    answerStates: Map<String, ActionState>,
+    onStopAsk: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val sends = app.chats.sends(model.target)
-    if (sends.outgoing.isEmpty()) return
+    val slots = draftFootSlots(openDrafts, sends, writing)
+    if (sends.outgoing.isEmpty() && slots.isEmpty()) return
     val brand = Brand.current
+    val clock = hisClock()
     val list = app.chats.list.newest
     val isLifeOutOfReach = app.thread.outOfReachSince != null
     val sendsFromHere = list?.sendsFromHere
-    val networks = list?.networks.orEmpty()
+    val networks = list?.networks
+    val chat = model.chat
+    val tappedByRef = remember(model.target) { mutableStateMapOf<String, String>() }
+    var revisingRef by remember(model.target) { mutableStateOf<String?>(null) }
 
     Column(
         modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.End,
     ) {
+        // Outgoing typed sends
         for (one in sends.outgoing) {
             val words = one.card.words.map { text ->
                 text.ifEmpty { one.card.draft.files?.joinToString(", ") { it.name }.orEmpty() }
@@ -51,7 +106,7 @@ internal fun ChatPageSends(app: App, model: ChatPageModel, modifier: Modifier = 
             val remaining = words.drop(landed)
             if (remaining.isEmpty()) continue
             val isPending = one.phase == ChatSends.Phase.Held || one.phase == ChatSends.Phase.Going
-            val appName = model.chat?.openFor(one.card.chat.description)?.label?.removePrefix("Open in ")
+            val appName = chat?.openFor(one.card.chat.description)?.label?.removePrefix("Open in ")
             val confirmed = outgoingConfirmedCount(one.phase, words.size)
             Column(
                 horizontalAlignment = Alignment.End,
@@ -82,7 +137,7 @@ internal fun ChatPageSends(app: App, model: ChatPageModel, modifier: Modifier = 
                     ChatSends.Phase.Held, ChatSends.Phase.Going -> BasicText("Sending…", style = small(brand.muted))
                     ChatSends.Phase.Sent -> BasicText("Sent", style = small(brand.muted))
                     is ChatSends.Phase.Ended -> {
-                        val canSendOnChannel = MessagingReach.canSend(isLifeOutOfReach, sendsFromHere, networks, one.card.draft.channel)
+                        val canSendOnChannel = MessagingReach.canSend(isLifeOutOfReach, sendsFromHere, networks.orEmpty(), one.card.draft.channel)
                         val end = outgoingEndDisplay(
                             failure = phase.failure,
                             channel = one.card.draft.channel,
@@ -97,6 +152,305 @@ internal fun ChatPageSends(app: App, model: ChatPageModel, modifier: Modifier = 
                         }
                     }
                 }
+            }
+        }
+
+        // Life's drafts and the writing bubble
+        for (slot in slots) {
+            key(slot.id) {
+                if (slot.draft == null && slot.writing != null) {
+                    WritingDraftBubble(slot.writing.step, onStopAsk)
+                } else if (slot.draft != null) {
+                    val draft = slot.draft
+                    val ref = draft.requestForOwner
+                    val actionRef = slot.active?.activeRef ?: ref
+                    val action = answerStates[actionRef] ?: ActionState.Idle
+                    val answers = DraftAnswers(draft.options, draft.askAgainAt, isDebt = draft.isPayment)
+                    val tapped = tappedByRef[ref]?.takeIf {
+                        action != ActionState.Idle || ref in sends.answeringDrafts
+                    }
+                    val barState = chatDraftBarState(slot, action, tapped, answers.send?.id, sends)
+                    val delivery = when {
+                        slot.active != null || (tapped != null && tapped == answers.send?.id) -> DraftDelivery.of(action)
+                        else -> DraftDelivery.NotSent
+                    }
+                    val stored = draft.draft
+                    if (stored != null) {
+                        val draftChannel = if (stored.isMail) null else stored.channel
+                        val whyNotSend = draft.whyNotSend(DRAWN_DRAFT_FIELDS, isLifeOutOfReach, sendsFromHere, networks)
+                        val shownCard = draft.toRequestForOwner(chat?.name.orEmpty())
+                        val appLink = draftChannel?.let { ch ->
+                            chat?.merged?.firstOrNull { sourceOf(it.ref) == ch }?.open ?: chat?.open
+                        } ?: chat?.open
+                        val appName = appLink?.label?.removePrefix("Open in ")
+                            ?: NetworkName.of(draftChannel ?: "mail")
+                        val isBusy = ref in sends.answeringDrafts || barState is DraftBarState.Busy
+                        val isRevisingOpen = revisingRef == ref && barState is DraftBarState.Open
+
+                        LaunchedEffect(ref, draft.cardVersion, slot.active == null) {
+                            if (slot.active == null) sends.takesSweep(draft, openDrafts)
+                        }
+                        var seenVersion by remember(ref) { mutableStateOf(draft.cardVersion) }
+                        LaunchedEffect(draft.cardVersion) {
+                            if (seenVersion != draft.cardVersion) {
+                                seenVersion = draft.cardVersion
+                                tappedByRef.remove(ref)
+                                revisingRef = revisingRef?.takeUnless { it == ref }
+                            }
+                        }
+                        Column(
+                            Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalAlignment = Alignment.End,
+                        ) {
+                            val shownDraft = if (slot.active != null && slot.active.words != stored.bubbleWords) {
+                                stored.copy(text = slot.active.words.singleOrNull(), bubbles = slot.active.words.takeIf { it.size > 1 })
+                            } else stored
+                            DraftBlock(shownDraft, shownCard, clock, delivery)
+
+                            if (!(slot.active != null && (barState == DraftBarState.Sending || barState == DraftBarState.Done))) {
+                                DraftControlRow(
+                                    draft = draft,
+                                    chat = chat,
+                                    answers = answers,
+                                    barState = barState,
+                                    whyNotSend = whyNotSend,
+                                    isBusy = isBusy,
+                                    isLifeOutOfReach = isLifeOutOfReach,
+                                    appName = appName,
+                                    openUrl = appLink?.url,
+                                    movedBy = sends.movedBy,
+                                    onStop = {
+                                        if (draft.revision?.state == RequestForOwner.Revision.State.REDOING) {
+                                            app.store.answers.tell(AnswerRequest.stoppingRevision(ref))
+                                        }
+                                        sends.stopChange(ref, draft.cardVersion)
+                                    },
+                                    onDiscard = { option ->
+                                        revisingRef = null
+                                        app.discard(option, shownCard) {
+                                            model.drafts.firstOrNull { it.requestForOwner == ref }?.toRequestForOwner(chat?.name.orEmpty())
+                                        }
+                                    },
+                                    onToggleChange = {
+                                        revisingRef = if (revisingRef == ref) null else ref
+                                    },
+                                    onSend = { option, isRetry ->
+                                        val base = AnswerRequest(ref, listOf(option.id), draft.cardVersion)
+                                        val request = if (isRetry) base.retriedAfter(action) else base
+                                        tappedByRef[ref] = option.id
+                                        revisingRef = null
+                                        app.store.scope.launch {
+                                            sends.answerDraft(
+                                                ChatAnswer.Card(request),
+                                                ref = ref,
+                                                shown = draft,
+                                                channel = draftChannel,
+                                                isHandEdited = draft.isHandEdited,
+                                            )
+                                        }
+                                    },
+                                )
+                            }
+
+                            if (isRevisingOpen) {
+                                ReviseInlineBar(
+                                    edits = draft.edits,
+                                    enabled = !isBusy && !isLifeOutOfReach,
+                                    onCancel = { revisingRef = null },
+                                    onSubmit = { words ->
+                                        revisingRef = null
+                                        app.store.scope.launch {
+                                            sends.reviseDraft(ref, words, draft.cardVersion)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WritingDraftBubble(step: String, onStop: () -> Unit) {
+    val brand = Brand.current
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.End,
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(0.88f)
+                .dashedOutline(brand.muted)
+                .padding(horizontal = 14.dp, vertical = 14.dp)
+                .semantics(mergeDescendants = true) { stateDescription = step },
+        ) {
+            BasicText(step, style = body(brand.muted))
+        }
+        Pill("Stop", primary = false, onClick = onStop)
+    }
+}
+
+@Composable
+private fun DraftControlRow(
+    draft: ChatPageDraft,
+    chat: PageChat?,
+    answers: DraftAnswers,
+    barState: DraftBarState,
+    whyNotSend: String?,
+    isBusy: Boolean,
+    isLifeOutOfReach: Boolean,
+    appName: String,
+    openUrl: String?,
+    movedBy: String?,
+    onStop: () -> Unit,
+    onDiscard: (RequestForOwner.Option) -> Unit,
+    onToggleChange: () -> Unit,
+    onSend: (RequestForOwner.Option, isRetry: Boolean) -> Unit,
+) {
+    val brand = Brand.current
+    val uriHandler = LocalUriHandler.current
+    val line: Pair<String, Boolean>? = when (barState) {
+        is DraftBarState.NotSent -> barState.why to true
+        is DraftBarState.Open -> barState.failure?.let { it to true } ?: whyNotSend?.let { it to false }
+        is DraftBarState.Busy -> whyNotSend?.let { it to false }
+        DraftBarState.MayHaveGone -> "May have gone. Check in $appName." to true
+        DraftBarState.Redrafting -> {
+            val who = movedBy?.takeIf { it.isNotBlank() }
+            (if (who != null) "$who wrote since. Rewriting your draft…" else "Rewriting your draft…") to false
+        }
+        DraftBarState.Writing, is DraftBarState.Later, DraftBarState.Sending, DraftBarState.Done -> null
+    }
+    line?.let { (words, isTrouble) ->
+        BasicText(
+            words,
+            Modifier.fillMaxWidth(),
+            style = small(if (isTrouble) brand.flag else brand.muted).copy(textAlign = TextAlign.End),
+        )
+    }
+    if (barState.controls.isEmpty()) return
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (control in barState.controls) {
+            when (control) {
+                DraftBarState.Control.STOP -> Pill("Stop", primary = false, onClick = onStop)
+                DraftBarState.Control.DISCARD -> answers.discard?.let { discard ->
+                    val enabled = !isBusy && !isLifeOutOfReach
+                    IconButton(
+                        onClick = { onDiscard(discard) },
+                        enabled = enabled,
+                        modifier = Modifier.size(40.dp).clip(CircleShape).background(brand.card).alpha(if (enabled) 1f else 0.45f),
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_trash),
+                            contentDescription = discard.label,
+                            modifier = Modifier.size(18.dp),
+                            tint = brand.ink,
+                        )
+                    }
+                }
+                DraftBarState.Control.CHANGE -> if (draft.canRevise) {
+                    val enabled = !isBusy && !isLifeOutOfReach
+                    IconButton(
+                        onClick = onToggleChange,
+                        enabled = enabled,
+                        modifier = Modifier.size(40.dp).clip(CircleShape).background(brand.card).alpha(if (enabled) 1f else 0.45f),
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_sparkle),
+                            contentDescription = "Ask Life to change it",
+                            modifier = Modifier.size(18.dp),
+                            tint = brand.ink,
+                        )
+                    }
+                }
+                DraftBarState.Control.SEND -> answers.send?.let { send ->
+                    val label = if (draft.draft?.replacesMessage != null) {
+                        if (draft.isRecipientGuessed) "Approve edit · ${chat?.name.orEmpty()}" else "Approve edit"
+                    } else if (draft.isRecipientGuessed && !chat?.name.isNullOrBlank()) {
+                        "Send to ${chat?.name}"
+                    } else "Send"
+                    val enabled = whyNotSend == null && !isBusy
+                    Box(Modifier.alpha(if (enabled) 1f else 0.45f)) {
+                        Pill(label, primary = true) { if (enabled) onSend(send, false) }
+                    }
+                }
+                DraftBarState.Control.TRY_AGAIN -> answers.send?.let { send ->
+                    val enabled = whyNotSend == null && !isBusy
+                    Box(Modifier.alpha(if (enabled) 1f else 0.45f)) {
+                        Pill("Try again", primary = true) { if (enabled) onSend(send, true) }
+                    }
+                }
+                DraftBarState.Control.CHECK -> if (openUrl != null) {
+                    Pill("Check in $appName", primary = false) {
+                        runCatching { uriHandler.openUri(openUrl) }
+                    }
+                }
+                // Hand editing (pencil) lands in Order M5 (A161/A162).
+                DraftBarState.Control.EDIT -> {}
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReviseInlineBar(
+    edits: List<String>,
+    enabled: Boolean,
+    onCancel: () -> Unit,
+    onSubmit: (String) -> Unit,
+) {
+    val brand = Brand.current
+    var words by remember { mutableStateOf("") }
+    Column(
+        Modifier.fillMaxWidth().background(brand.card, RoundedCornerShape(16.dp)).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (edits.isNotEmpty()) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                edits.forEach { chip ->
+                    Pill(chip, primary = false) { if (enabled) onSubmit(chip) }
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                if (words.isEmpty()) BasicText("What should Life change?", style = small(brand.muted))
+                BasicTextField(
+                    value = words,
+                    onValueChange = { words = it },
+                    textStyle = body(brand.ink),
+                    cursorBrush = SolidColor(brand.ink),
+                    maxLines = 3,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { if (enabled && words.isNotBlank()) onSubmit(words) }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            IconButton(onClick = onCancel, modifier = Modifier.size(34.dp)) {
+                Icon(painterResource(R.drawable.ic_close), contentDescription = "Cancel", modifier = Modifier.size(16.dp), tint = brand.muted)
+            }
+            val canGo = enabled && words.isNotBlank()
+            IconButton(
+                onClick = { if (canGo) onSubmit(words) },
+                enabled = canGo,
+                modifier = Modifier.size(34.dp).clip(CircleShape).background(if (canGo) brand.ink else brand.tint),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_sparkle),
+                    contentDescription = "Change draft",
+                    modifier = Modifier.size(16.dp),
+                    tint = if (canGo) brand.page else brand.muted,
+                )
             }
         }
     }
