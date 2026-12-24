@@ -4323,6 +4323,78 @@
         ]
       },
       {
+        "id": "group-follow-up-continues",
+        "input": {
+          "instructions": "Follow up when Kai asks Avery for something.",
+          "items": [
+            {
+              "at": "2026-12-02T20:00:00Z",
+              "channel": "whatsapp",
+              "chat": "synth-group@g.us",
+              "people": ["person:kai", "person:sam"],
+              "ref": "msg:whatsapp|synth-group-2",
+              "sender": "person:kai",
+              "text": "20:00 Kai: Can you check the afternoon session too, please?",
+              "earlierInGroup": [
+                "19:20 Kai: Sam, can you check what time the workshop starts?",
+                "19:29 Sam: The building opens at nine."
+              ]
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-02T20:00:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "group-follow-up-handoff",
+        "input": {
+          "instructions": "Follow up when Kai asks Avery for something.",
+          "items": [
+            {
+              "at": "2026-12-02T20:00:00Z",
+              "channel": "whatsapp",
+              "chat": "synth-group@g.us",
+              "people": ["person:kai", "person:sam"],
+              "ref": "msg:whatsapp|synth-group-2",
+              "sender": "person:kai",
+              "text": "20:00 Kai: Avery, could you check the afternoon start time and tell me instead?",
+              "earlierInGroup": [
+                "19:20 Kai: Sam, can you check what time the workshop starts?",
+                "19:29 Sam: The building opens at nine."
+              ]
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-02T20:00:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions.0.action",
+            "equals": "open"
+          },
+          {
+            "path": "actions.0.matterKey",
+            "equals": "reply:synth-group@g.us"
+          }
+        ]
+      },
+      {
         "id": "group-talk-not-addressed",
         "input": {
           "matters": [],
