@@ -15,7 +15,7 @@ Only the coordinator edits this table.
 
 | Order | Title | After | Risk | State |
 | --- | --- | --- | --- | --- |
-| F1 | One green main, true rows, short notes | | | pictures left |
+| F1 | One green main, true rows, short notes | | | done |
 | F2 | A day on a real phone | F1 | device | todo |
 | F3 | Drafts: two honest endings | #5131 | strict | todo |
 | M1 | Photos, videos, GIFs and stickers in a chat | F1 | | todo |
@@ -54,6 +54,7 @@ Only the coordinator edits this table.
 | C2 | Networks that sign in on their own page | #5120 | strict | todo |
 | C3 | Unlock the computer | iPhone's rebuild | strict, device | waits |
 | C4 | A web address for a phone that isn't Apple's | coordinator's design | strict | waits |
+| C5 | Approve a Mac admin command | F1 | strict, device | todo |
 | O1 | Location | | strict, device | landed (#5130); a real phone is in F2 |
 | O2 | Health | owner | strict, device | waits |
 | O3 | Checks, reports and crashes | F1 | strict | todo |
@@ -75,8 +76,6 @@ Coordinator only. Every PR already written lands or is closed with a reason, mai
 4. Sign-in: #5028 #5054 #5078 #5095 #5120. They need one rebase after group 1.
 5. Location: #5130 (order O1).
 6. The corrected inventories, #5230 #5231 #5232, **last**: every PR above edits rows too. Turn the rows of landed PRs into `present`, or `partial` with what the PR leaves out.
-
-**Left:** the pictures run is red. About ten screens wait for words that never show (Notification, Privacy, Settings, Setup), and the whole run passes GitHub's 45 minutes. First make its upload hold each test's result and the phone's log (two lines in `android-pictures.yml`): a test waiting for words below the fold needs `scrollTo`, and a card's field is `writeInCard`, not `writeLast`.
 
 **Stay open on purpose:** #5050 #5058 #5065 #5069 #5081 (parts for V1), #5091 (O4), #5102 (waits for #5112). #4614 is the pilot's: don't touch it.
 
@@ -382,6 +381,11 @@ the cut never re-arms it. One wake makes one ask, however many times its audio a
 
 ### C4. A web address for a phone that isn't Apple's
 **Waits for the coordinator's design.** The relay checks Apple's proof only. Play Integrity is refused. Row B57.
+
+### C5. Approve a Mac admin command
+**Outcome:** a card with an `admin` need runs its command on his Mac after a tap and a biometric. Today Android shows the command and "Run once" is refused.
+**Build** `POST /admin/run` (phone claim, Mac link only). **Look:** section 4 of `plan/2026-12-17-life-vault.md`; `AdminForm.swift`, `MacPassword.swift`.
+**Must hold:** the Mac password sits in the Keystore behind a biometric on every use, is saved only after macOS accepted it, and is deleted on refusal and on unpairing. Only a tap starts an approval, never a view appearing or being rebuilt.
 
 ## The rest
 
