@@ -1,4 +1,5 @@
 import Foundation
+import LocalAuthentication
 import Security
 import Testing
 
@@ -96,7 +97,9 @@ private func row(_ account: String) -> [String: Any] { [kSecAttrAccount as Strin
     #expect(items.deleted.compactMap { $0[kSecAttrAccount as String] as? String } == [other])
     store(items).sweep(keeping: nil)
     #expect(items.deleted.compactMap { $0[kSecAttrAccount as String] as? String } == [other, link, other])
-    #expect(MacPassword.listQuery[kSecReturnData as String] == nil)
+    let query = MacPassword.listQuery
+    #expect(query[kSecReturnData as String] == nil)
+    #expect((query[kSecUseAuthenticationContext as String] as? LAContext)?.interactionNotAllowed == true)
 }
 
 @MainActor @Test func oneThatFaceIDEnrolledAgainCannotReadIsRemoved() async {

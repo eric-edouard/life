@@ -170,7 +170,7 @@ extension LifeStore {
     }
 
     /// A Face ID check his live Ask Life answer confirms in place (`InlineFaceID`, the `face_id` line): the device-owner
-    /// check at once, then its confirming option with `ownerVerified`, sent now, never queued. True only once Life took it.
+    /// check on tap, then its confirming option with `ownerVerified`, sent now, never queued. True only once Life took it.
     func confirmInline(_ check: InlineFaceID) async -> Bool {
         guard await Self.authenticateDeviceOwner(reason: "Confirm it’s you") else { return false }
         let request = AnswerRequest(

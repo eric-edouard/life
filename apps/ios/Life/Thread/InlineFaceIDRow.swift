@@ -2,7 +2,7 @@ import LifeThreadState
 import LifeUI
 import SwiftUI
 
-/// Life's Face ID check confirmed in place on his live answer (`InlineFaceID`): the system sheet opens at once, no tap,
+/// Life's Face ID check confirmed in place on his live answer (`InlineFaceID`): the system sheet opens on tap,
 /// only while the app is active; passed, the glyph becomes a tick and the row fades; not passed, one Try again.
 struct InlineFaceIDRow: View {
     let live: LiveAnswer
@@ -37,8 +37,8 @@ private struct InlineFaceIDCheckRow: View {
                     .foregroundStyle(check.phase == .confirming ? Palette.muted : Palette.fg)
                     .contentTransition(.opacity)
                     .accessibilityIdentifier(AID.faceIDLine)
-                if check.phase == .notConfirmed {
-                    Button("Try again") { live.faceID?.retry() }
+                if check.phase == .waiting || check.phase == .notConfirmed {
+                    Button(check.phase == .waiting ? "Confirm" : "Try again") { confirmIfReady() }
                         .buttonStyle(.glass)
                         .controlSize(.small)
                         .accessibilityIdentifier(AID.faceIDTryAgain)
@@ -51,17 +51,16 @@ private struct InlineFaceIDCheckRow: View {
             .haptic(.success, trigger: check.phase) { _, new in new == .verified }
             .haptic(.error, trigger: check.phase) { _, new in new == .notConfirmed }
             .transition(Motion.fade)
-            .onAppear(perform: confirmIfReady)
             .task { method = await LifeStore.ownerCheckMethod() }
-            .onChange(of: scenePhase) { confirmIfReady() }
             .onChange(of: check.phase) { _, phase in
-                if phase == .verified { fadeSoon() } else { confirmIfReady() }
+                if phase == .verified { fadeSoon() }
             }
         }
     }
 
     private func line(_ phase: InlineFaceID.Phase) -> String {
         switch phase {
+        case .waiting: "Confirm it’s you"
         case .confirming: "Confirming it’s you"
         case .verified: "Verified"
         case .notConfirmed: "Not confirmed"
