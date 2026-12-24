@@ -7,6 +7,7 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.ListedNetwork
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.readChatList
+import com.ericedouard.life.settings.Integration
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -96,5 +97,32 @@ class ChatRowLinesTest {
         assertEquals("Telegram isn’t connected" to "New messages may be missing here", notice("down"))
         assertEquals("Telegram is read only" to "You can still read your chats", notice("down", reads = true))
         assertEquals("The WhatsApp bridge stopped.", notice("down", source = "whatsapp", why = "The WhatsApp bridge stopped.")?.second)
+    }
+
+    @Test fun chatRowDecodesOpenInItsAppLink() {
+        val row = read("read_chat_list").chats.single()
+        assertEquals("Open in WhatsApp", row.open?.label)
+        assertEquals("whatsapp", row.open?.url?.substringBefore(":"))
+    }
+
+    @Test fun reconnectActionChecksSignedOutCapabilityAccessAndPinCard() {
+        val signedOut = ListedNetwork("whatsapp", "WhatsApp", state = "signed_out")
+        val down = ListedNetwork("whatsapp", "WhatsApp", state = "down")
+        val reconnectable = Integration(
+            id = "network:whatsapp", name = "WhatsApp", group = "messaging",
+            canReconnectFromPhone = true, state = Integration.State.Broken,
+        )
+        val notFromPhone = reconnectable.copy(canReconnectFromPhone = false)
+        val needsFda = reconnectable.copy(
+            requirements = listOf(Integration.Requirement(kind = "permission", check = "full_disk_access", done = false)),
+        )
+
+        assertEquals(NetworkAction.Reconnect("whatsapp", "WhatsApp"), signedOut.reconnectAction(listOf(reconnectable), pinCardRef = null))
+        assertEquals(NetworkAction.ShowPin("fix:signed-out/whatsapp", "WhatsApp"), signedOut.reconnectAction(listOf(reconnectable), pinCardRef = "fix:signed-out/whatsapp"))
+        assertEquals(NetworkAction.NeedsAccess("WhatsApp"), signedOut.reconnectAction(listOf(needsFda), pinCardRef = "fix:signed-out/whatsapp"))
+        assertEquals("WhatsApp needs access", signedOut.noticeFor(listOf(needsFda))?.first)
+        assertNull(signedOut.reconnectAction(listOf(notFromPhone), pinCardRef = null))
+        assertNull(signedOut.reconnectAction(integrations = null, pinCardRef = null))
+        assertNull(down.reconnectAction(listOf(reconnectable), pinCardRef = null))
     }
 }

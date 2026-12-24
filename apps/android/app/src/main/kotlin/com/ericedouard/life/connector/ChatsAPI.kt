@@ -52,12 +52,19 @@ suspend fun LifeAPI.readPictures(ids: List<String>): Map<String, ByteArray> {
 const val PICTURES_AT_ONCE = 64
 
 /** `earlier`: the cursor of the next page; null at the end. The counts are over all his chats, never this page's. */
-data class ChatList(
+@Serializable data class ChatList(
     val version: String, val chats: List<ChatRow>, val earlier: String?, val unreadChats: Int, val archivedCount: Int,
     val networks: List<ListedNetwork>,
     /** Whether his receipts and messages may go from this phone, by how it was paired; null: not said. */
     val sendsFromHere: Boolean?,
-)
+) {
+    /** Metadata-only copy for the offline launch cache: zero message words or draft previews ever touch disk. */
+    fun withoutMessageWords(): ChatList = copy(
+        chats = chats.map { row ->
+            row.copy(last = row.last.copy(preview = ""), draft = null)
+        },
+    )
+}
 
 @Serializable private data class WireChatList(
     val version: String, val chats: List<JsonElement>, val earlier: String? = null, val unreadChats: Int = 0,
@@ -115,6 +122,8 @@ data class ChatList(
     val merged: List<Member>? = null,
     val unread: Int = 0,
     val draft: Draft? = null,
+    /** Deep link to open this chat in its own app (`Open in WhatsApp`, etc.). */
+    val open: ChatOpen? = null,
 ) {
     val key: String get() = ref ?: person ?: name
 

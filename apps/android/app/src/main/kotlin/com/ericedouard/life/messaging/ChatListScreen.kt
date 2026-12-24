@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -61,10 +62,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.answers.signInPINRef
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.connector.ChatPicture
 import com.ericedouard.life.connector.ChatRow
+import com.ericedouard.life.connector.ListedNetwork
 import com.ericedouard.life.connector.target
+import com.ericedouard.life.settings.SettingsOpening
+import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
@@ -131,14 +136,22 @@ internal fun ChatListScreen(
         PullToRefreshBox(isPulled, onRefresh = refresh) {
             val newest = list.newest
             val canMark = app.thread.outOfReachSince == null
+            val uriHandler = LocalUriHandler.current
             val gutter = LocalDesign.current[DesignBasic.Gutter].dp
+            val troubleKey = newest?.networks
+                ?.filter { it.state in setOf("signed_out", "connecting", "down") }
+                ?.joinToString(",") { "${it.source}:${it.state}" }
+                ?.takeIf { canMark && it.isNotEmpty() }
+            LaunchedEffect(troubleKey) { if (troubleKey != null) app.store.settingsModel.refreshIntegrations() }
             LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()), horizontalAlignment = Alignment.CenterHorizontally) {
                 val line = Modifier.widthIn(max = READING_WIDTH).fillMaxWidth().padding(horizontal = gutter)
                 // One item, there from the start: the list keeps its first row in place, and what came in over it would go unseen.
                 item("head") {
                     Column(line.padding(vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
-                        newest?.networks?.forEach { network -> network.notice?.let { (title, detail) -> Notice(title, detail) } }
-                        list.staleBecause?.takeIf { app.thread.outOfReachSince == null }?.let { Notice("These chats may be old", it) }
+                        newest?.networks?.forEach { network ->
+                            NetworkNoticeRow(app, network, isReachable = canMark)
+                        }
+                        list.staleBecause?.takeIf { canMark }?.let { Notice("These chats may be old", it) }
                     }
                 }
                 when {
@@ -168,7 +181,11 @@ internal fun ChatListScreen(
                                 row, clock.rowTime(row.last.at, now), isMuted, row.typingLine(app.chats.typingIn(row)), row.target?.let { app.chats.notSaved(it) }?.words,
                                 app.chats.pictures, openMenu = { isMenuOpen = true },
                             ) { row.target?.let { app.pages.open(ChatPage(it, row.name)) } }
-                            ChatMarksMenu(row, isMuted, canMark, receiptNote(app.chats.sent(row.receipts)), isMenuOpen, { isMenuOpen = false }, mark)
+                            ChatMarksMenu(
+                                row, isMuted, canMark, receiptNote(app.chats.sent(row.receipts)), isMenuOpen, { isMenuOpen = false },
+                                openLink = { uriHandler.openUri(it) },
+                                mark = mark,
+                            )
                         }
                     }
                 }
@@ -237,6 +254,36 @@ internal fun Notice(title: String, detail: String) = Panel {
     Column(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(2.dp)) {
         BasicText(title, style = heading(Brand.current.ink))
         BasicText(detail, style = small(Brand.current.muted))
+    }
+}
+
+/** Shared by the chat list and chat info: offers Reconnect or Show sign-in PIN when eligible (A205). */
+@Composable
+internal fun NetworkNoticeRow(app: App, network: ListedNetwork, isReachable: Boolean) {
+    val integrations = app.store.settingsModel.integrations
+    val (title, detail) = (if (isReachable) network.noticeFor(integrations) else network.notice) ?: return
+    val pinRef = if (isReachable && network.state == "signed_out") {
+        app.thread.page?.card("fix:signed-out/${network.source}")?.takeIf { it.isAnswerable }?.card?.signInPINRef(network.source)
+    } else null
+    val action = if (isReachable) network.reconnectAction(integrations, pinRef) else null
+    Panel {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(2.dp)) {
+                BasicText(title, style = heading(Brand.current.ink))
+                BasicText(detail, style = small(Brand.current.muted))
+            }
+            when (action) {
+                is NetworkAction.ShowPin -> Pill("Show PIN", primary = true) { app.openRef(action.ref) }
+                is NetworkAction.Reconnect -> Pill("Reconnect", primary = true) {
+                    app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(action.source, action.label))))
+                }
+                is NetworkAction.NeedsAccess, null -> {}
+            }
+        }
     }
 }
 
