@@ -30,6 +30,7 @@ private struct ScopeAccounts {
 
 /// AI by project: who may see each one's work, and who starts it.
 struct AIScopesSheet: View {
+    @State private var zoomScope = UUID()
     let close: () -> Void
     @State private var write = AIScopeWrite()
     @Environment(LifeStore.self) private var life
@@ -63,12 +64,14 @@ struct AIScopesSheet: View {
         if !list.isEmpty {
             VStack(spacing: Metrics.Spacing.row) {
                 ForEach(list) { scope in
+                    let scopeSource = zoomID(zoomScope, "scope-\(scope.id)")
                     Button {
-                        door.open(.aiSheet(.scope(scope.id)), zoom: .system)
+                        door.open(.aiSheet(.scope(scope.id)), zoom: .from(scopeSource))
                     } label: {
                         AIScopeCard(scope: scope, accounts: accounts)
                     }
                     .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+                    .pageZoomSource(scopeSource)
                 }
             }
         }

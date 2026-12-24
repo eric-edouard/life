@@ -9,6 +9,7 @@ struct UsageAndDiagnosticsPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(OutsideThreadDoor.self) private var door
+    @State private var zoomScope = UUID()
 
     /// Each switch in plain words, and one thing it really sends (`core/developer-reporting.ts`).
     private static let reports: [String: (detail: String, sent: String)] = [
@@ -38,8 +39,10 @@ struct UsageAndDiagnosticsPage: View {
                     }
                 }
                 SettingsAside(text: note(settings))
-                Button("Send a problem report") { door.open(.settingsAsk(.problemReport), zoom: .system) }
+                let reportSource = zoomID(zoomScope, "problemReport")
+                Button("Send a problem report") { door.open(.settingsAsk(.problemReport), zoom: .from(reportSource)) }
                     .buttonStyle(.pill(.quiet)).disabled(life.isOutOfReach)
+                    .pageZoomSource(reportSource)
             } else {
                 ReadWait(state: settingsRead[""])
             }

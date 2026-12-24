@@ -9,18 +9,21 @@ struct HistorySheet: View {
     let close: () -> Void
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
+    @State private var zoomScope = UUID()
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if let setting = settings.value?.setting(SettingsMap.history) {
                 HistoryPicker(setting: setting)
+                let askSource = zoomID(zoomScope, "askPrivacy")
                 Button {
-                    door.open(.settingsAsk(.privacy), zoom: .system)
+                    door.open(.settingsAsk(.privacy), zoom: .from(askSource))
                 } label: {
                     Text("Or just ask Life").font(.line).underline().foregroundStyle(Palette.muted)
                         .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .pageZoomSource(askSource)
             } else {
                 ReadWait(state: settings[""])
             }

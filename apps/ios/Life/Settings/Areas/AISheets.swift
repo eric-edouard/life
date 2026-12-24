@@ -88,6 +88,7 @@ struct AIAccountSheet: View {
     let close: () -> Void
     @State private var spending: ModelSpending?
     @State private var isAsking = false
+    @State private var zoomScope = UUID()
     @State private var said: AIAccountActResult?
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
@@ -200,9 +201,11 @@ struct AIAccountSheet: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
+            let useSource = zoomID(zoomScope, "use-\(creditId ?? title)")
             GlassKey(title: "Use", isDisabled: life.isOutOfReach || life.isActingOnAIAccount) {
-                door.open(.aiSheet(.reset(account, creditId: creditId)))
+                door.open(.aiSheet(.reset(account, creditId: creditId)), zoom: .from(useSource))
             }
+            .pageZoomSource(useSource)
             .accessibilityLabel("Use \(title)")
         }
     }
@@ -221,7 +224,8 @@ struct AIAccountSheet: View {
                         said = await life.actOnAIAccount(.allowUsageAccess, on: account)
                         isAsking = false
                     }
-                }))
+                }),
+            zoom: .system)
     }
 }
 
@@ -323,6 +327,7 @@ struct AIAccountsSheet: View {
     @State private var spending: ModelSpending?
     @State private var openingStepId: String?
     @State private var failure: String?
+    @State private var zoomScope = UUID()
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
@@ -378,8 +383,9 @@ struct AIAccountsSheet: View {
 
     private func accountRow(_ share: AccountShare, in overview: AIAccountsOverview) -> some View {
         let product = overview.product(ofAccount: share.id, named: share.name)
+        let source = zoomID(zoomScope, "account-\(share.id)")
         return Button {
-            door.open(.aiSheet(.account(share.id)))
+            door.open(.aiSheet(.account(share.id)), zoom: .from(source))
         } label: {
             HStack(alignment: .top, spacing: Metrics.Spacing.content) {
                 ProductTile(product: product, name: share.name, size: Metrics.Settings.accountLogo)
@@ -407,6 +413,7 @@ struct AIAccountsSheet: View {
             .contentShape(.rect)
         }
         .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+        .pageZoomSource(source)
     }
 
     private func computerAddSteps(in view: SettingsView?) -> [MacStep] {
@@ -433,6 +440,7 @@ struct AIModelSheet: View {
     @State private var edited: AgentMenu?
     @State private var isSaving = false
     @State private var failure: String?
+    @State private var zoomScope = UUID()
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door

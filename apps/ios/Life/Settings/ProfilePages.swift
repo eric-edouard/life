@@ -131,6 +131,7 @@ private struct ProfileWordsEditor: View {
 
 /// His goals in his order: tap to edit (or remove), drag to reorder, swipe to remove, plus "Add a goal".
 private struct GoalsEditor: View {
+    @State private var zoomScope = UUID()
     let goals: [ProfileSummary.Goal]
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
@@ -161,8 +162,9 @@ private struct GoalsEditor: View {
             }
             Section {
                 ForEach(Array(goals.enumerated()), id: \.element.id) { index, goal in
+                    let goalSource = zoomID(zoomScope, "goal-\(goal.id)")
                     Button {
-                        door?.openSettings(.goalEdit(goal.number), zoom: .system)
+                        door?.openSettings(.goalEdit(goal.number), zoom: .from(goalSource))
                     } label: {
                         HStack(spacing: Metrics.Spacing.content) {
                             Text("\(index + 1)").font(.settingsFigure).foregroundStyle(Palette.muted)
@@ -176,6 +178,7 @@ private struct GoalsEditor: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+                    .pageZoomSource(goalSource)
                     .listRowInsets(
                         EdgeInsets(
                             top: Metrics.Spacing.xs, leading: Metrics.gutter, bottom: Metrics.Spacing.xs,
@@ -188,8 +191,9 @@ private struct GoalsEditor: View {
                     }
                 }
                 .onMove(perform: move)
+                let addGoalSource = zoomID(zoomScope, "addGoal")
                 Button {
-                    door?.openSettings(.goalEdit(nil), zoom: .system)
+                    door?.openSettings(.goalEdit(nil), zoom: .from(addGoalSource))
                 } label: {
                     HStack(spacing: Metrics.Spacing.content) {
                         Text("+").font(.settingsFigure).foregroundStyle(Palette.muted)
@@ -201,6 +205,7 @@ private struct GoalsEditor: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+                .pageZoomSource(addGoalSource)
                 .listRowInsets(
                     EdgeInsets(
                         top: Metrics.Spacing.xs, leading: Metrics.gutter, bottom: Metrics.Spacing.xs,
@@ -342,6 +347,7 @@ private struct GoalEditPage: View {
 
 /// The languages he speaks and reads, shown by their real names, swipe to remove, plus a searchable picker.
 private struct LanguagesEditor: View {
+    @State private var zoomScope = UUID()
     let initial: [String]
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
@@ -393,8 +399,10 @@ private struct LanguagesEditor: View {
                         }
                     }
                 }
-                Button("Add a language") { door?.openSettings(.addLanguage, zoom: .system) }
+                let addLangSource = zoomID(zoomScope, "addLanguage")
+                Button("Add a language") { door?.openSettings(.addLanguage, zoom: .from(addLangSource)) }
                     .buttonStyle(.pill(.quiet))
+                    .pageZoomSource(addLangSource)
                     .listRowInsets(
                         EdgeInsets(
                             top: Metrics.Spacing.l, leading: Metrics.gutter, bottom: Metrics.Spacing.l,

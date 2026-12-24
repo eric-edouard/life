@@ -879,7 +879,7 @@ private struct ChatHead: View {
         return HStack(spacing: Metrics.Spacing.m) {
             if let openChat {
                 let button = Button {
-                    openChat(headID)
+                    openChat(opening?.namespace != nil ? headID : nil)
                 } label: {
                     who
                 }
@@ -894,7 +894,7 @@ private struct ChatHead: View {
             }
             Spacer(minLength: 0)
             if let openChat, !draft.isMail {
-                let button = Button(PhoneCopy.seeFullChat) { openChat(fullID) }
+                let button = Button(PhoneCopy.seeFullChat) { openChat(opening?.namespace != nil ? fullID : nil) }
                     .font(.metaStrong)
                     .foregroundStyle(look.accent)
                     .frame(minHeight: Metrics.tapTarget)

@@ -230,6 +230,7 @@ struct AIModelsPage: View {
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @State private var failure: String?
+    @State private var zoomScope = UUID()
 
     var body: some View {
         let setting = settings.value?.setting(SettingsMap.accountDefaults)
@@ -271,8 +272,9 @@ struct AIModelsPage: View {
         let words =
             setting.isUnavailable
             ? "Unknown" : AISelection(own)?.words(in: choices, withAccount: false) ?? "Default model"
+        let cardSource = zoomID(zoomScope, "account-\(id)")
         return Button {
-            door.open(.aiSheet(.model(.account(id, name: name))), zoom: .system)
+            door.open(.aiSheet(.model(.account(id, name: name))), zoom: .from(cardSource))
         } label: {
             VStack(alignment: .leading, spacing: Metrics.Spacing.row) {
                 ThinkingPicture(
@@ -292,6 +294,7 @@ struct AIModelsPage: View {
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+        .pageZoomSource(cardSource)
     }
 
     private func clear(_ setting: Setting) {

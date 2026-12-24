@@ -16,6 +16,7 @@ struct CustomWordsSheet: View {
     @State private var failure: String?
     /// One change at a time: the next waits for Life's word on this one.
     @State private var isSaving = false
+    @State private var zoomScope = UUID()
 
     var body: some View {
         let setting = settings.value?.setting(SettingsMap.customWords)
@@ -33,13 +34,15 @@ struct CustomWordsSheet: View {
             } else {
                 ReadWait(state: settings[""])
             }
+            let askSource = zoomID(zoomScope, "askPendant")
             Button {
-                door.open(.settingsAsk(.pendant), zoom: .system)
+                door.open(.settingsAsk(.pendant), zoom: .from(askSource))
             } label: {
                 Text("Or just ask Life").font(.line).underline().foregroundStyle(Palette.muted)
                     .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .pageZoomSource(askSource)
             .frame(maxWidth: .infinity)
         }
         .sheetScroll { SheetHeader(title: setting?.label ?? "Custom words", close: close) }

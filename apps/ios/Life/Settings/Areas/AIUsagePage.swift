@@ -6,6 +6,7 @@ import SwiftUI
 
 /// What is left on each AI account, what Life itself used month by month, and the way to every choice about both.
 struct AIUsagePage: View {
+    @State private var zoomScope = UUID()
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(OutsideThreadDoor.self) private var door
@@ -34,10 +35,12 @@ struct AIUsagePage: View {
                 if overview != nil {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
                         ForEach(shares) { share in
+                            let shareSource = zoomID(zoomScope, "account-\(share.id)")
                             AIAccountButton(
                                 share: share, product: overview?.product(ofAccount: share.id, named: share.name),
                                 isReading: !hasRead && share.left == nil && share.id == AccountShare.memoryID
-                            ) { door.open(.aiSheet(.account(share.id)), zoom: .system) }
+                            ) { door.open(.aiSheet(.account(share.id)), zoom: .from(shareSource)) }
+                            .pageZoomSource(shareSource)
                         }
                         SettingsNoteLine(text: "Whole accounts, including your own chats.")
                     }

@@ -41,7 +41,7 @@ struct ComputerSetupPage: View {
         if let alert = alerts.first(where: { $0.fix.landing == .computerStep(step.id) }) {
             door.fix(alert, in: $repairs)
         } else {
-            door.open(.setupStep(.init(id: step.id, isRepair: step.mark == .stopped)))
+            door.open(.setupStep(.init(id: step.id, isRepair: step.mark == .stopped)), zoom: .system)
         }
     }
 }

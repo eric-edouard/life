@@ -7,6 +7,7 @@ import SwiftUI
 
 /// One source: whether Life reads it, whether memory shows it and, for a messaging app, what people there see.
 struct SourceSheet: View {
+    @State private var zoomScope = UUID()
     let id: String
     let close: () -> Void
     @Environment(LifeStore.self) private var life
@@ -160,7 +161,10 @@ struct SourceSheet: View {
         let pin = life.signInCard(for: id)?.signInPINRef(for: id)
         let canReconnect = integration?.canReconnectFromPhone == true && integration?.needsFullDiskAccess == false
         if let pin {
-            Button(PhoneCopy.showSignInPIN) { door.openAsk(.ref(pin), zoom: .system) }.buttonStyle(.pill(.filled))
+            let pinSource = zoomID(zoomScope, "pin-\(id)")
+            Button(PhoneCopy.showSignInPIN) { door.openAsk(.ref(pin), zoom: .from(pinSource)) }
+                .buttonStyle(.pill(.filled))
+                .pageZoomSource(pinSource)
         } else if canReconnect, integration?.needsSignIn == true || isAbsent {
             Button("Sign in to \(source.name)") { reconnect(source) }.buttonStyle(.pill(.filled))
                 .accessibilityIdentifier(AID.reconnectNetwork(id))

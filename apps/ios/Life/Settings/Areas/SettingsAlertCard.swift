@@ -98,14 +98,14 @@ extension SettingsAlert {
 
 extension OutsideThreadDoor {
     /// Straight to `alert`'s fix, which remembers that he opened it.
-    func fix(_ alert: SettingsAlert, in repairs: Binding<SettingsRepairs>) {
+    func fix(_ alert: SettingsAlert, in repairs: Binding<SettingsRepairs>, zoom: ZoomOrigin = .system) {
         let didNotHold = repairs.wrappedValue.didNotHold(alert, now: .now)
         repairs.wrappedValue.open(alert, now: .now)
-        open(alert.fix.landing, isRepair: true, didNotHold: didNotHold)
+        open(alert.fix.landing, isRepair: true, didNotHold: didNotHold, zoom: zoom)
     }
 
     /// The place a fix lands on.
-    func open(_ landing: SettingsFix.Landing, isRepair: Bool, didNotHold: Bool = false, zoom: ZoomOrigin = .system) {
+    func open(_ landing: SettingsFix.Landing, isRepair: Bool, didNotHold: Bool = false, zoom: ZoomOrigin) {
         switch landing {
         case .page(let path): openSettings(path, zoom: zoom)
         case .computerStep(let id):
