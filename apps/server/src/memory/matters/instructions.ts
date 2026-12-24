@@ -616,10 +616,11 @@ export const readInForce = (
     StandingStep,
     "first_message" | "observer" | "person_now"
   > = "agent",
-  now = clock()
+  now = clock(),
+  { voiceInBrief = false } = {}
 ) =>
   [
-    lifeVoice(),
+    voiceInBrief ? "" : lifeVoice(),
     standingInstructionsFor({ step }, now).block,
     step === "agent" ? interruptionLevelLine() : "",
   ]

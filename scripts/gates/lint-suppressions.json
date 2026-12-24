@@ -427,9 +427,6 @@
   "apps/server/src/agent-service/assignments/packet-records.ts": {
     "typescript/no-unnecessary-condition": {
       "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 3
     }
   },
   "apps/server/src/agent-service/assignments/reply-assignment.ts": {

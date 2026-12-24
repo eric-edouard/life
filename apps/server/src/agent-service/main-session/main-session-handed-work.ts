@@ -2,6 +2,7 @@ import type { AssignmentRow } from "../../agent-service-reads/agent-service-read
 import {
   agentOf,
   assignmentOf,
+  agentWaitOf,
   openAssignmentsOf,
   openTurn,
   ownAssignmentOf,
@@ -13,7 +14,10 @@ import {
   stoppedCarrierOf,
 } from "../../agent-service-reads/matter-wake-reads";
 import { shortNameOf } from "../../agent-service-reads/move-read";
-import { currentSubjectOf } from "../../agent-service-reads/requested-work";
+import {
+  currentSubjectOf,
+  hasCurrentWait,
+} from "../../agent-service-reads/requested-work";
 import { requestedWorkSince } from "../../core/settings";
 import { entryId } from "../../host/acts/change-todo-item";
 import { conversationAroundOf } from "../../host/life-thread/life-thread";
@@ -31,6 +35,7 @@ import {
   readScopeOfMatter,
   scopeRefusalOf,
 } from "../../memory/matters/matter-scope";
+import { activeWaitsOfMatter } from "../../records/matter-event";
 import {
   openAssignment,
   tellAssignment,
@@ -379,6 +384,7 @@ export function assignmentRecordOf({ db }: AgentService, id: string) {
     s.matter_id !== null && s.matter_id !== ""
       ? readMatterById(readMergedInto()(s.matter_id))
       : undefined;
+  const direct = agentWaitOf(a, s);
   return {
     agent: shortNameOf(a),
     cards: pendingOwnerRequestsOf(db, s).map((d) => d.id),
@@ -388,7 +394,29 @@ export function assignmentRecordOf({ db }: AgentService, id: string) {
         : null,
     matter: s.matter_id,
     notes: stored ? renderMatterDocument(stored) || null : null,
-    wait: { reason: s.wait_reason, until: s.wait_until },
+    waits: [
+      ...(stored && isOpenMatter(stored)
+        ? activeWaitsOfMatter(stored).map(([id, w]) => ({
+            matter: stored.id,
+            id,
+            reason: w.expects,
+            until: w.until,
+            triggers: w.triggers,
+            since: w.since,
+            control: stored.control,
+          }))
+        : []),
+      ...(direct && !direct.isDefault && hasCurrentWait(db, s)
+        ? [
+            {
+              assignment: s.id,
+              reason: direct.reason,
+              until: direct.until,
+              triggers: direct.events,
+            },
+          ]
+        : []),
+    ],
   };
 }
 

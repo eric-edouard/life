@@ -1,12 +1,12 @@
 {
-  "agent-service-brief.v22.md": {
+  "agent-service-brief.v23.md": {
     "receipt": "prompts/rechecks/agent-service-brief.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 27/27 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs), one full run on 24 Dec 2026; v22 lets mail and messages go without a card where the owner's instructions say so.",
-    "sha256": "06bf07afa34202ecbac70236cfa3ae488b9e9ca3dd01e4f0e548bc856c11d0a3"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief, fabricated data, live OpenRouter DeepSeek Flash, 24 Dec 2026. Worker follow-through and subject tags. 27/27 passed.",
+    "sha256": "44ecace8f6be79e586a5e66bd2f29ea87f72a4e2aa66376877b271fe1280c294"
   },
   "answer-first.v3.md": {
     "receipt": "prompts/rechecks/answer-first.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage answer-first: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs); run again 24 Dec 2026, 2/2, after main-session.v35's edits changed the brief it renders",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage answer-first, fabricated data, live OpenRouter DeepSeek Flash, 24 Dec 2026. Answer ordering. 2/2 passed.",
     "sha256": "2d91eb4ac1e5acc53469bb9e8fb4b81697b294b442b9ac7c3bf6e40ab5bcbf5e"
   },
   "ask-access-page.v3.md": {
@@ -111,10 +111,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 5/5 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
     "sha256": "91618a46752dbb1b340489c5e75e8263ffccf3475bdfcd48eb2f4ebe00ab6232"
   },
-  "main-session.v36.md": {
+  "main-session.v37.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session, fabricated data, live OpenRouter DeepSeek Flash, 24 Dec 2026. All 76 passed together. Earlier runs stopped on bulk-change-choice then reminder-skipped-remind-me-anyway. No grading or prompt changes between runs.",
-    "sha256": "c3f267e1515ca29235a8a2703e091b69b234981e24a0448b118f6e90a70ec163"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session, fabricated data, live OpenRouter DeepSeek Flash, 24 Dec 2026. Independent work and verified waits. 76/76 passed.",
+    "sha256": "2699a8f1acd9f8c1a6c6fcac87e1496e6644090a49b67757d1d01bdd778f991c"
   },
   "matter-visual.v1.md": {
     "receipt": "prompts/rechecks/matter-visual.json",

@@ -93,6 +93,12 @@ jobs:
           bun -e 'console.log(Bun.which("codex"), Bun.which("claude"))'
           & "$env:RUNNER_TEMP/embedded-t3/bin/node.exe" --version
           Get-Content "$env:RUNNER_TEMP/embedded-t3/build-record.json" | Select-Object -First 8
+      - name: Check worker continuity and phone activity on Windows
+        run: >-
+          bun test --isolate
+          apps/server/src/agent-service/store/agent-work.test.ts
+          apps/server/src/agent-service/main-session/handoff-on-matter.test.ts
+          apps/server/src/agent-service/assignments/end-steps-of-work.test.ts
       - name: Run the isolation test and the warm session check
         env:
           LIFE_EMBEDDED_T3_DIR: ${{ runner.temp }}/embedded-t3

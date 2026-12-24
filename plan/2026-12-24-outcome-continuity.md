@@ -2,18 +2,18 @@
 
 Created: 2026-12-24
 Updated: 2026-12-24
-Branch: t3/ask-life-worker-thread-utility
+Branches: t3/ask-life-worker-thread-utility and t3/life-outcome-recovery
 
 Ask Life stays available. A worker can tell what it accepted, what changed, what remains and which evidence would resolve it, even after losing its session. T3 lets a developer inspect that work. No user has to organize threads.
 
 ## Milestones
 
 - [x] Trace · Follow the main brief, handoff, assignment, wake, session and completion paths at 0a40700434.
-- [ ] Baseline · Capture exactly what each role sees and measure a full outcome.
-- [ ] History · Trace every agent prompt and protect the behavior behind each consequential edit.
-- [ ] Ownership · Preserve the purpose of the handoff through waiting and recovery.
-- [ ] Context · Shorten repeated input and verify discovery and compaction.
-- [ ] Delegation · Keep each independent request alive across subsequent asks and show every active non-main task in the existing agents pill.
+- [x] Baseline · Capture exactly what each role sees and measure a full outcome.
+- [x] History · Trace every agent prompt and protect the behavior behind each consequential edit.
+- [x] Ownership · Preserve the purpose of the handoff through waiting and recovery.
+- [x] Context · Shorten repeated input and verify discovery and compaction.
+- [x] Delegation · Keep each independent request alive across subsequent asks and show every active non-main task in the existing agents pill.
 
 ## Prompt audit before edits
 
@@ -47,7 +47,7 @@ History spot checks at the baseline:
 
    Measure conversation reuse, process residency and provider cache reads separately. Workers unload after turns. Keep that boundary. Resume only eligible sessions in the same assignment through `assignmentSessionOf` with runtime, scope, power and deletion checks. A replacement assignment reconstructs from authorized durable state. Measure repeated notes before adding any incremental delivery protocol.
 
-   Main invalidates its digest on compaction. Worker `planKeeperOf` does not. Test a forced compaction and a lost session with a pending card, previous attempt, modified goal and revoked access. At wake, supply current decision-critical facts even when previously shown. Use the existing packet reads for pending and relevant earlier cards, original ask and waits. Revalidate outstanding effects before acting, including within a compacted turn. Never retry an uncertain send. Verify restart when a compaction signal was missed. Only optimize away repeated facts with evidence of safe recovery. Keep native compaction.
+   Main invalidates its digest on compaction. Worker `planKeeperOf` does not. Simulate missing provider history after compaction and a lost session with a pending card, previous attempt, modified goal and revoked access. At wake, supply current decision-critical facts even when previously shown. Use the existing packet reads for pending and relevant earlier cards, original ask and waits. Revalidate outstanding effects before acting, including within a compacted turn. Never retry an uncertain send. Verify restart when a compaction signal was missed. Only optimize away repeated facts with evidence of safe recovery. Keep native compaction.
 
 4. Owner correction. Detachment from the Ask Life turn is required. A second question never implicitly stops earlier work. Give independent asks their own completion. Use the existing independent Life worker assignment for jobs requiring durable ownership and Life tools. Allow bounded T3 children inside it with normal cleanup. Preserve the main helper refusal until a child can operate under its own authority. No inherited turn credentials. No unrelated ask should wait behind work that can continue independently.
 
@@ -61,6 +61,10 @@ Keep Stop for a shared runtime turn as the safety fence until work is independen
 
 For visibility use a disposable private snapshot per active Life turn across processes. Only project while the matching turn is open. Remove on stream end, turn close and service restart. Filter by current run before collecting T3 node id, provider and start time for pending/running rows, including native nodes without childThreadId. Track deeper children through existing followers. No raw prompt, result or progress text. Use a generic subtask label when no safe subject exists. Keep worker turn ids positive. Assign distinct negative numeric display ids per task stable for its lifetime, never use as turn references. No Matter on helpers so Android singleOrNull keeps the parent's step. Keep Live Activities on actual worker turns. Test wire decoding and detail list identity.
 
-## Review and next step
+## Review and evidence
 
-Review 0cc37a68 requested changes. The owner requires detached work to remain visible. Review revised lifecycle and visibility before implementing. First inventory all prompt callers and history. Owner approved prompt versions with regression checks on 24 Dec. Obtain separate approval for stored data migration. Preserve permission and spend limits. Revert by slice while retaining active obligations and reconciling in-flight actions. Verify privately after landing.
+Independent review cleared the visibility design and recommended retaining shared answers for corrections. The first implementation landed in #5414. No automatic attachment of direct work to a new Matter, no change to turn credentials, no new stored format. A main-session Stop still stops the entire shared runtime turn. A detached assignment survives it. Stopping an entire registered agent can affect several assignments, so forward a task-specific change to the matching assignment.
+
+The second change carries goals and agents in the changed Matter rows, shows recorded watch triggers separately from direct waits, and restores consumed quotes as data only on full-power worker turns. Recovery uses current records even without a compaction notification. Lost history is simulated. Provider compaction within a running turn still depends on T3 and the worker's context read. The model judges whether an outcome is resolved. Ending the last actionable step still closes it.
+
+Synthetic checks cover one person with two goals, one goal across chat and mail, confirmed monitoring versus a handoff, cancellation of an unrelated ask, and a reply followed by a later payment across restart. The phone test checks four active rows including a negative subtask id. See the [prompt audit](2026-12-24-agent-prompt-audit.md) for the scope of measurements. No result here implies a real-world obligation has been completed.
