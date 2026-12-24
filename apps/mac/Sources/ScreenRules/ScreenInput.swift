@@ -7,6 +7,7 @@ public struct ScreenLine: Decodable, Sendable {
     public let ack: UInt32?
     public let refresh: Bool?
     public let showDisplay: UInt32?
+    public let phoneScreen: ScreenPhoneDisplay.Spec?
     public let display: UInt32?
     public let inputs: [ScreenInput]?
     /// The server's own, never the phone's: whether the phone reaches this computer with nothing in between.

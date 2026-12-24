@@ -25,6 +25,9 @@ import ScreenRules
     private var clipboardChangeCount: Int?
     private var clipboardInFlight = false
     private var clipboardGen: UInt64 = 0
+    private var virtualDisplay: VirtualDisplay?
+    private var pendingVirtualDisplayID: CGDirectDisplayID?
+    private var lastPhysicalDisplay: CGDirectDisplayID?
     private var sign: Sign?
     private var displaysChanged: (any NSObjectProtocol)?
     private var signals: [any DispatchSourceSignal] = []
@@ -64,9 +67,9 @@ import ScreenRules
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self, self.pendingVirtualDisplayID == nil else { return }
                 self.perform(self.hands.letGo())
-                self.capture.show(self.capture.display)
+                self.capture.show(self.capture.display, virtualDisplayID: self.virtualDisplay?.displayID)
             }
         }
         let beat = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
@@ -118,6 +121,12 @@ import ScreenRules
     private func shows(_ screen: ScreenFrame.Screen) {
         // A press since the switch was asked for was on the screen before: never dragged onto this one.
         perform(hands.letGo())
+        if capture.display == pendingVirtualDisplayID {
+            pendingVirtualDisplayID = nil
+        }
+        if virtualDisplay?.displayID != capture.display {
+            lastPhysicalDisplay = capture.display
+        }
         newest = nil
         turn.restart()
         encoder.fit(width: screen.width, height: screen.height)
@@ -176,8 +185,11 @@ import ScreenRules
             turn.wantWhole()
             turn.owe()
         }
-        if let display = line.showDisplay, display != capture.display {
+        if let requested = line.phoneScreen {
+            showPhoneScreen(requested)
+        } else if let display = line.showDisplay, display != capture.display {
             perform(hands.letGo())
+            tearDownVirtualDisplay()
             capture.show(display)
         } else if let inputs = line.inputs, !inputs.isEmpty {
             guard !Self.isLocked else {
@@ -191,6 +203,33 @@ import ScreenRules
             }
         }
         sendIfOwed()
+    }
+
+    private func showPhoneScreen(_ requested: ScreenPhoneDisplay.Spec) {
+        perform(hands.letGo())
+        let spec = ScreenPhoneDisplay.clamp(width: requested.width, height: requested.height)
+        tearDownVirtualDisplay()
+        guard let created = VirtualDisplay(spec: spec) else {
+            write(ScreenFrame.notice("Couldn’t create a phone-shaped screen."))
+            return
+        }
+        virtualDisplay = created
+        pendingVirtualDisplayID = created.displayID
+        let fallback = lastPhysicalDisplay
+        capture.show(
+            created.displayID, virtualDisplayID: created.displayID, requireWanted: true, waitLimit: 3.0
+        ) { [weak self] in
+            guard let self, !self.isFinished else { return }
+            self.tearDownVirtualDisplay()
+            self.capture.show(fallback)
+            self.write(ScreenFrame.notice("Couldn’t switch to a phone-shaped screen."))
+        }
+    }
+
+    private func tearDownVirtualDisplay() {
+        pendingVirtualDisplayID = nil
+        virtualDisplay?.destroy()
+        virtualDisplay = nil
     }
 
     private func perform(_ acts: [ScreenAct]) { for act in acts { Hands.perform(act) } }
@@ -209,6 +248,7 @@ import ScreenRules
         guard !isFinished else { return }
         isFinished = true
         perform(hands.letGo())
+        tearDownVirtualDisplay()
         write(ScreenFrame.end(why))
         output.async { exit(0) }
         // A reader that takes nothing holds no one here.

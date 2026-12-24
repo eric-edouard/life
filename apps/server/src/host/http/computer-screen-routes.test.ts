@@ -996,3 +996,53 @@ test("computer-clipboard-guards: GET and POST reject locked, disabled, revoked, 
     await helperGone(r);
   }
 });
+
+test("computer-phone-screen: validates bounds, forwards on Mac, and refuses cleanly on Windows without breaking the live stream", async () => {
+  // Mac host: valid portrait spec is forwarded to life-screen; out-of-range specs are rejected (400).
+  const mac = rig({ supportsPhoneScreen: true });
+  const macView = await mac.view();
+  expect(
+    await mac.post({
+      batch: 1,
+      phoneScreen: { height: 852, width: 392 },
+      view: macView.id,
+    })
+  ).toBe(200);
+  // Out-of-bounds dimensions rejected cleanly with 400.
+  for (const bad of [
+    { height: 852, width: 100 },
+    { height: 852, width: 900 },
+    { height: 400, width: 392 },
+    { height: 2000, width: 392 },
+  ]) {
+    expect(
+      await mac.post({ batch: 2, phoneScreen: bad, view: macView.id })
+    ).toBe(400);
+  }
+  // Switching back to a physical display and closing works normally.
+  expect(await mac.post({ batch: 2, showDisplay: 1, view: macView.id })).toBe(
+    200
+  );
+  expect(await mac.post({ batch: 3, end: true, view: macView.id })).toBe(200);
+  expect(await macView.why()).toBe("closed");
+  await helperGone(mac);
+  expect(
+    mac.helper().map((l): unknown => (l.startsWith("{") ? JSON.parse(l) : l))
+  ).toContainEqual({ phoneScreen: { height: 852, width: 392 } });
+
+  // Windows host (supportsPhoneScreen: false): refuses cleanly (409) without advancing batch or breaking stream.
+  const win = rig({ supportsPhoneScreen: false });
+  const winView = await win.view();
+  expect(
+    await win.post({
+      batch: 1,
+      phoneScreen: { height: 852, width: 392 },
+      view: winView.id,
+    })
+  ).toBe(409);
+  // Live stream stays alive and batch 1 is still accepted for ordinary input.
+  expect(await win.post({ batch: 1, ack: 1, view: winView.id })).toBe(200);
+  expect(await win.post({ batch: 2, end: true, view: winView.id })).toBe(200);
+  expect(await winView.why()).toBe("closed");
+  await helperGone(win);
+});

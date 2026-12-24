@@ -110,6 +110,12 @@ const ScreenInput = z.discriminatedUnion("kind", [
 ]);
 
 const DISPLAY = z.number().int().min(0).max(0xff_ff_ff_ff);
+const PHONE_SCREEN = z
+  .object({
+    height: z.number().int().min(640).max(1440),
+    width: z.number().int().min(360).max(720),
+  })
+  .strict();
 /** One batch from his phone: numbered from 1, one in flight at a time. */
 export const ScreenBatch = z
   .object({
@@ -121,6 +127,8 @@ export const ScreenBatch = z
     /** He closed the viewer: taken whatever its number. */
     end: z.literal(true).optional(),
     inputs: z.array(ScreenInput).max(64).optional(),
+    /** Requests a temporary portrait virtual display sized for the iPhone (macOS only). */
+    phoneScreen: PHONE_SCREEN.optional(),
     /** The phone lost its picture: the next one is whole. */
     refresh: z.literal(true).optional(),
     showDisplay: DISPLAY.optional(),
@@ -129,7 +137,12 @@ export const ScreenBatch = z
   .strict();
 export type ScreenBatch = z.infer<typeof ScreenBatch>;
 /** What became of a batch: a `repeated` one acted already, one `out-of-order` never acts. */
-export type BatchTaken = "no-view" | "out-of-order" | "repeated" | "taken";
+export type BatchTaken =
+  | "no-view"
+  | "out-of-order"
+  | "repeated"
+  | "taken"
+  | "unsupported";
 
 export const ScreenClipboardWrite = z
   .object({
@@ -206,6 +219,8 @@ export interface ComputerScreenDeps {
   record: (what: string) => void;
   /** The longest one still may take: the helper is killed past it. */
   stillMs: number;
+  /** Whether this host supports temporary portrait virtual displays (macOS only). */
+  supportsPhoneScreen: boolean;
   writeClipboard?: (
     command: string[],
     text: string,
@@ -240,6 +255,7 @@ const DEPS: ComputerScreenDeps = {
       what,
     }),
   stillMs: 8000,
+  supportsPhoneScreen: hostPlatform.supportsPhoneScreen,
   writeClipboard: hostPlatform.screenClipboard.write,
 };
 
@@ -519,6 +535,9 @@ function startView(
     if (batch.end) {
       close("closed");
       return "taken";
+    }
+    if (batch.phoneScreen !== undefined && !deps.supportsPhoneScreen) {
+      return "unsupported";
     }
     if (batch.batch !== last + 1) {
       return batch.batch <= last ? "repeated" : "out-of-order";

@@ -146,6 +146,7 @@ export const WINDOWS_HOST: HostPlatform = {
     }),
   },
   screenHelper: screenHelperOnWindows,
+  supportsPhoneScreen: false,
   screenClipboard: {
     read: (_command, timeoutMs) => readClipboardOnWindows(timeoutMs),
     write: (_command, text, timeoutMs) =>

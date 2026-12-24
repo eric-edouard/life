@@ -311,3 +311,35 @@ struct ScreenClipboardTests {
         #expect(ScreenClipboard.validateWrite(over) == nil)
     }
 }
+
+struct ScreenPhoneDisplayTests {
+    @Test func clampsPortraitDimensionsPreservingAspectRatioAndEvenSides() {
+        // Typical iPhone Pro logical portrait size stays exact (even).
+        let pro = ScreenPhoneDisplay.clamp(width: 393, height: 852)
+        #expect(pro == .init(width: 392, height: 852))
+        #expect((pro.pixelWidth, pro.pixelHeight) == (784, 1704))
+
+        // Landscape input is normalized to portrait.
+        #expect(ScreenPhoneDisplay.clamp(width: 852, height: 393) == .init(width: 392, height: 852))
+
+        // Tiny input scales up to minimums.
+        let tiny = ScreenPhoneDisplay.clamp(width: 100, height: 200)
+        #expect(tiny.width >= ScreenPhoneDisplay.minWidth && tiny.height >= ScreenPhoneDisplay.minHeight)
+        #expect(tiny.width.isMultiple(of: 2) && tiny.height.isMultiple(of: 2))
+
+        // Huge input scales down to maximums.
+        let huge = ScreenPhoneDisplay.clamp(width: 2000, height: 4000)
+        #expect(huge.width <= ScreenPhoneDisplay.maxWidth && huge.height <= ScreenPhoneDisplay.maxHeight)
+        #expect(huge.width.isMultiple(of: 2) && huge.height.isMultiple(of: 2))
+    }
+
+    @Test func decodesPhoneScreenLineAndEncodesNoticeFrame() throws {
+        let line = try JSONDecoder().decode(
+            ScreenLine.self, from: Data(#"{"phoneScreen":{"width":392,"height":852}}"#.utf8))
+        #expect(line.phoneScreen == .init(width: 392, height: 852))
+
+        let notice = ScreenFrame.notice("Fallback")
+        #expect(notice.prefix(5) == Data([0, 0, 0, 23, 10]))
+        #expect(String(data: notice.dropFirst(5), encoding: .utf8) == #"{"message":"Fallback"}"#)
+    }
+}

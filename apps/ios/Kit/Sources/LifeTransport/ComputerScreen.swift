@@ -19,7 +19,62 @@ public enum ComputerScreen {
         public let canControl: Bool
         /// `windows`, whose keys have other names; a Mac says nothing.
         public let system: String?
+        /// True on macOS hosts that can create a temporary portrait virtual display.
+        public let supportsPhoneScreen: Bool
+        /// True while the currently shown display is the temporary phone-shaped virtual display.
+        public let isPhoneScreen: Bool
         public var isWindows: Bool { system == "windows" }
+
+        private enum CodingKeys: String, CodingKey {
+            case display, displays, width, height, canControl, system, supportsPhoneScreen, isPhoneScreen
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            display = try container.decode(UInt32.self, forKey: .display)
+            displays = try container.decode([Display].self, forKey: .displays)
+            width = try container.decode(Int.self, forKey: .width)
+            height = try container.decode(Int.self, forKey: .height)
+            canControl = try container.decode(Bool.self, forKey: .canControl)
+            system = try container.decodeIfPresent(String.self, forKey: .system)
+            supportsPhoneScreen = try container.decodeIfPresent(Bool.self, forKey: .supportsPhoneScreen) ?? false
+            isPhoneScreen = try container.decodeIfPresent(Bool.self, forKey: .isPhoneScreen) ?? false
+        }
+    }
+
+    /// Portrait logical dimensions sent when requesting a temporary phone-shaped virtual display on Mac.
+    public struct PhoneScreen: Encodable, Equatable, Sendable {
+        public static let minWidth = 360
+        public static let maxWidth = 720
+        public static let minHeight = 640
+        public static let maxHeight = 1440
+
+        public let width: Int
+        public let height: Int
+
+        public init(width: Int, height: Int) {
+            self.width = width
+            self.height = height
+        }
+
+        /// Clamps logical screen dimensions to a safe, even-dimensioned portrait spec matching the phone's aspect ratio.
+        public static func clamped(width: Double, height: Double) -> Self {
+            let rawW = max(1.0, min(width, height))
+            let rawH = max(1.0, max(width, height))
+            var w = rawW
+            var h = rawH
+            let minScale = max(Double(minWidth) / w, Double(minHeight) / h, 1.0)
+            w *= minScale
+            h *= minScale
+            let maxScale = min(Double(maxWidth) / w, Double(maxHeight) / h, 1.0)
+            w *= maxScale
+            h *= maxScale
+            func even(_ value: Double, lo: Int, hi: Int) -> Int {
+                let clamped = min(max(Int(value.rounded()), lo), hi)
+                return max(lo, clamped / 2 * 2)
+            }
+            return Self(width: even(w, lo: minWidth, hi: maxWidth), height: even(h, lo: minHeight, hi: maxHeight))
+        }
     }
 
     /// One HEVC picture, whole or a change from the last, as `AVSampleBufferDisplayLayer` takes it.
@@ -104,6 +159,8 @@ public enum ComputerScreen {
         case outOfReach(Bool)
         /// Summary of the computer's clipboard, pushed when it changes.
         case clipboard(ClipboardPreview)
+        /// A non-fatal status/fallback notice from the computer (never ends the view).
+        case notice(String)
         case ended(Ending)
     }
 
@@ -156,6 +213,7 @@ public enum ComputerScreen {
         private struct Format: Decodable { let sets: [Data] }
         private struct Ended: Decodable { let why: String }
         private struct Reach: Decodable { let isOutOfReach: Bool }
+        private struct Notice: Decodable { let message: String }
 
         /// A kind of a later Life is skipped.
         private static func heard(_ kind: UInt8?, _ content: Data) throws -> Heard? {
@@ -170,6 +228,7 @@ public enum ComputerScreen {
             case 5: return .ended(Ending(rawValue: try json.decode(Ended.self, from: content).why) ?? .failed)
             case 6: return .outOfReach(try json.decode(Reach.self, from: content).isOutOfReach)
             case 8: return .clipboard(try json.decode(ClipboardPreview.self, from: content))
+            case 10: return .notice(try json.decode(Notice.self, from: content).message)
             default: return nil
             }
         }
@@ -243,6 +302,7 @@ public enum ComputerScreen {
         /// The display `inputs` were made on.
         var display: UInt32?
         var showDisplay: UInt32?
+        var phoneScreen: PhoneScreen?
         var refresh: Bool?
         var end: Bool?
         var inputs: [Input]?

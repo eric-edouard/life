@@ -30,6 +30,11 @@ import Observation
         case failed(String)
     }
 
+    public struct Notice: Equatable, Sendable {
+        public let id: Int
+        public let message: String
+    }
+
     /// What draws the pictures (`ComputerScreenPicture`, the app's); false where it needs a whole one first.
     public var draw: (@MainActor (ComputerScreen.Heard) -> Bool)?
     public private(set) var phase = Phase.connecting
@@ -38,6 +43,8 @@ import Observation
     public private(set) var isOutOfReach = false
     /// Lightweight summary of what is on the computer's clipboard (updated over the stream or on read/write).
     public private(set) var clipboardPreview: ComputerScreen.ClipboardPreview?
+    /// Latest non-fatal status/fallback notice from the computer (shown via Toasts).
+    public private(set) var notice: Notice?
 
     /// Acknowledgements travel alone at most this often.
     private static let ackEvery = Duration.milliseconds(120)
@@ -60,9 +67,11 @@ import Observation
     @ObservationIgnored private var view: String?
     @ObservationIgnored private var batches = 0
     @ObservationIgnored private var waiting: [ComputerScreen.Input] = []
-    @ObservationIgnored private var asked: (display: UInt32?, refresh: Bool) = (nil, false)
+    @ObservationIgnored private var asked: (display: UInt32?, phoneScreen: ComputerScreen.PhoneScreen?, refresh: Bool) =
+        (nil, nil, false)
     @ObservationIgnored private var drawn: UInt32?
     @ObservationIgnored private var acked: UInt32?
+    @ObservationIgnored private var noticeCount = 0
 
     @preconcurrency
     public init(
@@ -144,8 +153,17 @@ import Observation
     }
 
     public func show(display: UInt32) {
-        guard phase == .live, display != screen?.display else { return }
+        guard phase == .live, display != screen?.display || screen?.isPhoneScreen == true else { return }
         asked.display = display
+        asked.phoneScreen = nil
+        send()
+    }
+
+    /// Switches to a temporary portrait virtual display matching the iPhone's shape (macOS only).
+    public func showPhoneScreen(width: Double, height: Double) {
+        guard phase == .live, screen?.supportsPhoneScreen == true else { return }
+        asked.phoneScreen = ComputerScreen.PhoneScreen.clamped(width: width, height: height)
+        asked.display = nil
         send()
     }
 
@@ -227,6 +245,9 @@ import Observation
             acknowledgeSoon()
         case .outOfReach(let isOut): isOutOfReach = isOut
         case .clipboard(let preview): clipboardPreview = preview
+        case .notice(let message):
+            noticeCount += 1
+            notice = Notice(id: noticeCount, message: message)
         case .ended(.expired) where drawn != nil:
             // Only his token ran out: the next call brings a fresh one.
             open()
@@ -252,18 +273,25 @@ import Observation
     private func stop() {
         for task in [reading, sending, ackSoon, clipboardRefresh] { task?.cancel() }
         (reading, sending, ackSoon, clipboardRefresh) = (nil, nil, nil, nil)
-        (view, batches, waiting, asked, drawn, acked, clipboardPreview) = (nil, 0, [], (nil, false), nil, nil, nil)
+        (view, batches, waiting, asked, drawn, acked, clipboardPreview, notice) = (
+            nil, 0, [], (nil, nil, false), nil, nil, nil, nil
+        )
     }
 
     // MARK: Batches
 
     /// What there is to say, or nil.
     private func next() -> ComputerScreen.Batch? {
-        guard let view, !waiting.isEmpty || asked.display != nil || asked.refresh || drawn != acked else { return nil }
+        guard
+            let view,
+            !waiting.isEmpty || asked.display != nil || asked.phoneScreen != nil || asked.refresh || drawn != acked
+        else { return nil }
         batches += 1
         var batch = ComputerScreen.Batch(view: view, batch: batches)
         if drawn != acked { (batch.ack, acked) = (drawn, drawn) }
-        if let display = asked.display {
+        if let phoneScreen = asked.phoneScreen {
+            batch.phoneScreen = phoneScreen
+        } else if let display = asked.display {
             batch.showDisplay = display
         } else if !waiting.isEmpty {
             batch.display = screen?.display
@@ -276,7 +304,7 @@ import Observation
             waiting.removeFirst(count)
         }
         if asked.refresh { batch.refresh = true }
-        asked = (nil, false)
+        asked = (nil, nil, false)
         return batch
     }
 

@@ -20,26 +20,45 @@ import ScreenRules
     private var content: CGSize = .zero
 
     /// Shows `wanted`, else (nil, or a display now gone) the one with the front window.
-    func show(_ wanted: CGDirectDisplayID?) {
+    /// When `requireWanted` is true (e.g. a newly created virtual display), waits up to `waitLimit` seconds for that
+    /// exact display ID; on timeout or capture failure calls `onFailure` instead of ending the session.
+    func show(
+        _ wanted: CGDirectDisplayID?, virtualDisplayID: CGDirectDisplayID? = nil,
+        requireWanted: Bool = false, waitLimit: Double = Capture.longestWait,
+        onFailure: (() -> Void)? = nil
+    ) {
         turn += 1
         let mine = turn
         Task {
-            do { try await start(wanted, turn: mine) } catch {
+            do {
+                try await start(
+                    wanted, virtualDisplayID: virtualDisplayID, requireWanted: requireWanted,
+                    waitLimit: waitLimit, turn: mine, onFailure: onFailure)
+            } catch {
                 guard mine == turn else { return }
-                ended(Self.end(for: error))
+                if let onFailure { onFailure() } else { ended(Self.end(for: error)) }
             }
         }
     }
 
-    private func start(_ wanted: CGDirectDisplayID?, turn mine: Int) async throws {
+    private func start(
+        _ wanted: CGDirectDisplayID?, virtualDisplayID: CGDirectDisplayID?,
+        requireWanted: Bool, waitLimit: Double, turn mine: Int, onFailure: (() -> Void)?
+    ) async throws {
+        guard
+            let shown = try await shownDisplay(
+                wanted, virtualDisplayID: virtualDisplayID, requireWanted: requireWanted, waitLimit: waitLimit),
+            mine == turn
+        else {
+            if mine == turn {
+                if let onFailure { onFailure() } else { ended(.noDisplay) }
+            }
+            return
+        }
         let old = stream
         stream = nil
         // Already stopped by the system is stopped all the same.
         try? await old?.stopCapture()
-        guard let shown = try await shownDisplay(wanted), mine == turn else {
-            if mine == turn { ended(.noDisplay) }
-            return
-        }
         let filter = SCContentFilter(display: shown.display, excludingWindows: [])
         let scale = Double(filter.pointPixelScale)
         content = CGSize(width: filter.contentRect.width * scale, height: filter.contentRect.height * scale)
@@ -61,8 +80,9 @@ import ScreenRules
         shows(
             .init(
                 display: shown.display.displayID, displays: shown.all, width: configuration.width,
-                height: configuration.height,
-                canControl: CGPreflightPostEventAccess()))
+                height: configuration.height, canControl: CGPreflightPostEventAccess(),
+                supportsPhoneScreen: true,
+                isPhoneScreen: virtualDisplayID != nil && shown.display.displayID == virtualDisplayID))
         try await stream.startCapture()
         guard mine == turn else {
             try? await stream.stopCapture()
@@ -96,19 +116,25 @@ import ScreenRules
         return configuration
     }
 
-    /// The display to show, waited for while a sleeping one wakes; nil once none came.
-    private func shownDisplay(_ wanted: CGDirectDisplayID?) async throws -> (
-        display: SCDisplay, all: [ScreenFrame.Screen.Display]
-    )? {
+    /// The display to show, waited for while a sleeping or virtual one appears; nil once none came.
+    private func shownDisplay(
+        _ wanted: CGDirectDisplayID?, virtualDisplayID: CGDirectDisplayID?,
+        requireWanted: Bool, waitLimit: Double
+    ) async throws -> (display: SCDisplay, all: [ScreenFrame.Screen.Display])? {
         let start = ProcessInfo.processInfo.systemUptime
         repeat {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-            let front = Self.frontDisplay(content.displays)
-            if let display = content.displays.first(where: { $0.displayID == wanted }) ?? front {
-                return (display, content.displays.map { .init(id: $0.displayID, name: Self.name($0.displayID)) })
+            let physical = content.displays
+                .filter { $0.displayID != virtualDisplayID }
+                .map { ScreenFrame.Screen.Display(id: $0.displayID, name: Self.name($0.displayID)) }
+            if let wanted, let exact = content.displays.first(where: { $0.displayID == wanted }) {
+                return (exact, physical)
             }
-            try await Task.sleep(for: .milliseconds(300))
-        } while ProcessInfo.processInfo.systemUptime - start < Self.longestWait
+            if !requireWanted, let front = Self.frontDisplay(content.displays) {
+                return (front, physical)
+            }
+            try await Task.sleep(for: .milliseconds(150))
+        } while ProcessInfo.processInfo.systemUptime - start < waitLimit
         return nil
     }
 

@@ -139,6 +139,7 @@ export const MAC_HOST: HostPlatform = {
     },
   },
   screenHelper: () => helperInApp("life-screen"),
+  supportsPhoneScreen: true,
   screenClipboard: {
     read: async (command, timeoutMs) => {
       try {
