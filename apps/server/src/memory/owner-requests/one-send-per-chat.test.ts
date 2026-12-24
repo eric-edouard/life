@@ -562,15 +562,13 @@ test("one send per chat: an `@lid` card and a phone-JID card are one chat: his S
   const now = new Date();
   expect(
     chatKeyOf({
-      draft: { channel: "whatsapp", chat: LID, styleDigest: "none", to: "x" },
+      draft: { channel: "whatsapp", chat: LID },
     })
   ).toBe(
     chatKeyOf({
       draft: {
         channel: "whatsapp",
         chat: PHONE_JID,
-        styleDigest: "none",
-        to: "x",
       },
     })
   );
