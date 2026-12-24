@@ -202,8 +202,8 @@ export type InstructionMatterOps = Parameters<typeof applyRuleToOpenMatters>[1];
 /**
  * Keeps his instruction `r` (`appendOwnerInstruction`), then, while it holds, applies it: words with no code effect go
  * to the model that judges which open matters they tell Life to drop (`applyRuleToOpenMatters`), and those close. No
- * model runs for a code effect; a line already ended (End: `until` now) changes nothing more. Returns the line and the
- * matters it closed.
+ * model runs for a code effect or a voice preference (`isVoiceScope`); a line already ended (End: `until` now) changes
+ * nothing more. Returns the line and the matters it closed.
  */
 export async function applyInstruction(
   r: z.input<typeof InstructionRequest>,

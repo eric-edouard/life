@@ -107,6 +107,17 @@ it("a code effect closes nothing and asks no model", async () => {
       match,
     })
   ).toEqual([]);
+  for (const scope of ["Life personality", "Life reply format"]) {
+    expect(
+      await applyRuleToOpenMatters(
+        { ...rule(), scope },
+        {
+          ...matterOpsOf(undefined, file),
+          match,
+        }
+      )
+    ).toEqual([]);
+  }
   expect(asked).toBe(false);
 });
 

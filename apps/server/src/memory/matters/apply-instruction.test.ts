@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -299,4 +299,135 @@ test("a batch or later line keeps its times and home; a batch naming none is one
       times: ["9:00"],
     })
   ).toThrow();
+});
+
+test("voice preferences never evaluate or close matters, while normal controls and ordinary instructions keep working", async () => {
+  const { file, id } = openMatterIn("Order tea from the supplier");
+  const fail = (name: string) =>
+    mock(() => {
+      throw new Error(`unexpected ${name} call`);
+    });
+  const readOpen = fail("readOpen");
+  const match = fail("match");
+  const dismiss = fail("dismiss");
+  const neverOps = { dismiss, match, readOpen };
+
+  // Intact adoption, edit, and restore for Personality.
+  const prior = appendOwnerInstruction({
+    said: "Be direct and warm.",
+    scope: "My tone",
+    text: "Be direct and warm.",
+  });
+  const adopted = await applyInstruction(
+    {
+      replaces: prior.id,
+      said: prior.said,
+      scope: "Life personality",
+      text: prior.text,
+    },
+    neverOps
+  );
+  expect(adopted.closed).toEqual([]);
+  const editedPersonality = await applyInstruction(
+    {
+      replaces: adopted.line.id,
+      said: "Be concise too.",
+      scope: "Life personality",
+      text: "Be direct, warm, and concise.",
+    },
+    neverOps
+  );
+  expect(editedPersonality.closed).toEqual([]);
+  const restoredPersonality = await applyInstruction(
+    {
+      replaces: editedPersonality.line.id,
+      restore: adopted.line.id,
+      said: "Go back to the previous tone.",
+      scope: "Life personality",
+      text: adopted.line.text,
+    },
+    neverOps
+  );
+  expect(restoredPersonality.closed).toEqual([]);
+
+  // Create, edit, end, and restore for Reply format.
+  const format = await applyInstruction(
+    {
+      said: "Use short paragraphs.",
+      scope: "Life reply format",
+      text: "Use short paragraphs.",
+    },
+    neverOps
+  );
+  expect(format.closed).toEqual([]);
+  const editedFormat = await applyInstruction(
+    {
+      replaces: format.line.id,
+      said: "Use bullet points.",
+      scope: "Life reply format",
+      text: "Use bullet points.",
+    },
+    neverOps
+  );
+  expect(editedFormat.closed).toEqual([]);
+  const endedFormat = await applyInstruction(
+    {
+      replaces: editedFormat.line.id,
+      said: "Reset reply format.",
+      scope: "Life reply format",
+      text: editedFormat.line.text,
+      until: "now",
+    },
+    neverOps
+  );
+  expect(endedFormat.closed).toEqual([]);
+  const restoredFormat = await applyInstruction(
+    {
+      replaces: endedFormat.line.id,
+      restore: format.line.id,
+      said: "Restore short paragraphs.",
+      scope: "Life reply format",
+      text: format.line.text,
+    },
+    neverOps
+  );
+  expect(restoredFormat.closed).toEqual([]);
+
+  // Normal scoped control still saves without evaluating matters.
+  const control = await applyInstruction(
+    {
+      effect: "quiet",
+      said: "Keep Sam quiet",
+      scope: "person:sam",
+      text: "Keep Sam quiet",
+    },
+    neverOps
+  );
+  expect(control.closed).toEqual([]);
+  expect(control.line.effect).toEqual({ about: "person:sam", kind: "quiet" });
+
+  expect(readOpen).not.toHaveBeenCalled();
+  expect(match).not.toHaveBeenCalled();
+  expect(dismiss).not.toHaveBeenCalled();
+  expect(
+    readUnmergedMatters(NO_DELETIONS, file).find((m) => m.id === id)?.lifecycle
+  ).toBe("open");
+
+  // Ordinary standing instruction still evaluates and closes matching open work.
+  const ordinary = await applyInstruction(
+    {
+      said,
+      scope: "the supplier's orders",
+      text: "Supplier orders: nothing",
+    },
+    {
+      ...matterOpsOf(undefined, file),
+      match: (_r, live) => Promise.resolve([...live]),
+    }
+  );
+  expect(ordinary.closed.map((c) => c.id)).toEqual([id]);
+  expect(
+    readUnmergedMatters(NO_DELETIONS, file).find((m) => m.id === id)?.closed
+      ?.ending
+  ).toBe("dropped");
 });
