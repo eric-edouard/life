@@ -37,6 +37,7 @@ describe("night voice naming", (): void => {
       spyOn(summaries, "readConversationSummaryWork").mockResolvedValue({
         counts: { conversations: 0, parts: 0 },
         parts: [],
+        readAt: new Date("2026-10-20T00:00:00.000Z"),
       }),
       spyOn(summaryWriter, "conversationSummaries").mockResolvedValue(
         undefined as never

@@ -188,6 +188,25 @@ it("the transcript: the service's words outside routed turns, MAI's inside, each
   ).toBe("und");
 });
 
+it("a mark alone keeps the speaker of the word before it", () => {
+  // The question's "?" starts in a sliver the service gave another voice.
+  const block = heard(
+    [turn(0, 5.3, "3", "en"), turn(5.4, 5.7, "9", null)],
+    [word(4, "Is"), word(4.4, "it"), word(5, "raining"), word(5.4, "?")]
+  );
+  const { transcript } = parseTranscript(transcriptOf(block, [], null));
+  expect(transcript.turns.map((t) => [t.speakerId, t.text])).toEqual([
+    ["speaker_0", "Is it raining ?"],
+  ]);
+  // Words in that sliver still open the other voice's turn.
+  const two = heard(block.turns, [word(5, "raining"), word(5.4, "Yes")]);
+  expect(
+    parseTranscript(transcriptOf(two, [], null)).transcript.turns.map(
+      (t) => t.speakerId
+    )
+  ).toEqual(["speaker_0", "speaker_1"]);
+});
+
 it("MAI's words at or past the recording's last instant stay with the turn that ends there, the whole recording's stand-in included", () => {
   // No speech service: the whole 5 s recording is the one turn MAI hears (`hearFirst`'s stand-in).
   const whole = turn(0, 5, "mai", null);

@@ -4,8 +4,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { appendJsonl } from "../../core/jsonl";
 import * as logs from "../../core/log";
-import { isObject } from "../../core/settings";
+import { isObject, setSettings, settings } from "../../core/settings";
+import { stamp } from "../../models/llm";
+import { Correction } from "../../records/correction";
 import type { MatterSeed } from "../../test-data/test-matters";
 import {
   matterNowFixture,
@@ -17,6 +20,7 @@ import { readOpenMatters } from "../matters/matter-index-reads";
 import { MARKED_WHERE, SCHEMA } from "../matters/matter-index-schema";
 import { relevantMattersOf } from "../matters/matter-subject";
 import * as runs from "../runs/run";
+import { CORRECTIONS } from "../store/memory-paths";
 import type { Built } from "../units/units";
 import {
   MAX_CHUNKS_PER_TICK,
@@ -41,6 +45,8 @@ afterEach(() => {
   }
 });
 
+/** When the evidence was read. */
+const GATHERED = new Date("2026-12-02T10:15:00.000Z");
 const anytime = () => Promise.resolve(true);
 const PEOPLE_NAMES: Record<string, string> = {
   "person:p-one": "P One",
@@ -86,7 +92,12 @@ describe("runMatterArrival (appointment shell)", () => {
     const read: number[] = [];
     const run = () =>
       runMatterArrival(
-        { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
+        {
+          at: GATHERED,
+          built: [sampleBuilt()],
+          fileEvents: [],
+          fileLines: new Map(),
+        },
         people,
         {
           mayStart: anytime,
@@ -123,12 +134,93 @@ describe("runMatterArrival (appointment shell)", () => {
     expect(read).toStrictEqual([1]);
   });
 
+  // Regression case appointment-sent-after-delete: the pass stamped its own start, not the gather's, so words he deleted
+  // between the two were still sent.
+  test("appointment-sent-after-delete: words he deletes after the gather are not sent, and stay due", async () => {
+    const dir = tempDir();
+    const seenPath = join(dir, "matter-seen.json");
+    const before = settings().appointmentsCalendar;
+    let asked = 0;
+    const step: runs.Step = {
+      ask: () => {
+        asked += 1;
+        return Promise.resolve({ agreed: false });
+      },
+      attempt: (work) => work().catch(() => undefined),
+      dir,
+      end: (counts) => ({
+        calls: 0,
+        failed: 0,
+        model: "codex/test",
+        ms: 0,
+        run: "r1",
+        ...counts,
+      }),
+      error: () => undefined,
+      keeps: () => false,
+      llm: { engine: "codex", model: "test" },
+      madeBy: (prompt) =>
+        stamp({ engine: "codex", model: "test" }, prompt, "r1"),
+      now: GATHERED,
+      run: "r1",
+      stats: { calls: 0, failed: 0 },
+      today: "2026-12-02",
+    };
+    const begin = spyOn(runs, "begin").mockResolvedValue(step);
+    const run = (at: Date) =>
+      runMatterArrival(
+        { at, built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
+        people,
+        {
+          file: join(dir, "matter-log.jsonl"),
+          mayStart: anytime,
+          now: new Date("2026-12-02T10:20:00.000Z"),
+          observerAsk: () => Promise.resolve({ actions: [] }),
+          online: anytime,
+          seenPath,
+          where: join(dir, "replies"),
+        }
+      );
+    setSettings({
+      appointmentsCalendar: { account: "a@example.com", calendar: "Life" },
+    });
+    try {
+      appendJsonl(CORRECTIONS, Correction, [
+        {
+          at: "2026-12-02T10:16:00.000Z",
+          cuts: [],
+          kind: "deleted",
+          oldHashes: [],
+          refs: ["unit_111111111111"],
+          said: "0123456789abcdef",
+          schemaVersion: 1,
+          shown: [],
+          withSources: false,
+        },
+      ]);
+      expect((await run(GATHERED)).appointmentReads).toBe(0);
+      expect(asked).toBe(0);
+      // Read again after the deletion, what is left is asked.
+      await run(new Date("2026-12-02T10:17:00.000Z"));
+      expect(asked).toBe(1);
+    } finally {
+      rmSync(CORRECTIONS, { force: true });
+      setSettings({ appointmentsCalendar: before ?? null });
+      begin.mockRestore();
+    }
+  });
+
   test("case appointment-failed-not-stamped: a failed appointment read is read again on the next pass", async () => {
     const dir = tempDir();
     const read: number[] = [];
     const run = () =>
       runMatterArrival(
-        { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
+        {
+          at: GATHERED,
+          built: [sampleBuilt()],
+          fileEvents: [],
+          fileLines: new Map(),
+        },
         people,
         {
           mayStart: anytime,
@@ -176,7 +268,7 @@ describe("runMatterArrival (appointment shell)", () => {
     ];
     const run = (night: boolean) =>
       runMatterArrival(
-        { built: [group], fileEvents: [], fileLines: new Map() },
+        { at: GATHERED, built: [group], fileEvents: [], fileLines: new Map() },
         people,
         {
           mayStart: anytime,
@@ -198,7 +290,12 @@ describe("runMatterArrival (appointment shell)", () => {
     const file = join(dir, "matter-log.jsonl");
     const seenPath = join(dir, "matter-seen.json");
     const res = await runMatterArrival(
-      { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
+      {
+        at: GATHERED,
+        built: [sampleBuilt()],
+        fileEvents: [],
+        fileLines: new Map(),
+      },
       people,
       {
         mayStart: anytime,
@@ -263,7 +360,12 @@ describe("runMatterArrival (appointment shell)", () => {
     });
     expect(readOpenMatters(NO_DELETIONS, file)).toHaveLength(1);
     const again = await runMatterArrival(
-      { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
+      {
+        at: GATHERED,
+        built: [sampleBuilt()],
+        fileEvents: [],
+        fileLines: new Map(),
+      },
       people,
       {
         mayStart: anytime,
@@ -322,7 +424,12 @@ describe("arrival ticks (findings 1, 2, 11a)", () => {
     const seenPath = join(dir, "matter-seen.json");
     let calls = 0;
     const res = await runMatterArrival(
-      { built: [manyBuilt(SIX_CHUNKS)], fileEvents: [], fileLines: new Map() },
+      {
+        at: GATHERED,
+        built: [manyBuilt(SIX_CHUNKS)],
+        fileEvents: [],
+        fileLines: new Map(),
+      },
       people,
       {
         mayStart: anytime,
@@ -402,6 +509,7 @@ describe("arrival crashes (finding 2)", () => {
       const run = (isFailing: boolean): ReturnType<typeof runMatterArrival> =>
         runMatterArrival(
           {
+            at: GATHERED,
             built: [manyBuilt(TWO_CHUNKS)],
             fileEvents: [],
             fileLines: new Map(),
@@ -448,6 +556,7 @@ describe("arrival crashes (finding 2)", () => {
     };
     const res = await runMatterArrival(
       {
+        at: GATHERED,
         built: [{ ...b, messages: [report] }],
         fileEvents: [],
         fileLines: new Map(),
@@ -833,6 +942,7 @@ describe("the reserve's gate over a whole pass", () => {
     let asked = 0;
     await runMatterArrival(
       {
+        at: GATHERED,
         built: [manyBuilt(60)],
         fileEvents: [],
         fileLines: new Map(),
