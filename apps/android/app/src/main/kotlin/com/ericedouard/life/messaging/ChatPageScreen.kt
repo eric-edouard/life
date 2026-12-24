@@ -252,8 +252,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
             when (outcome) {
                 is ReactionTap.React -> {
                     val end = app.chats.react(chatRef, msgRef, key)
-                    if (end is ChatAnswerEnd.NotAsked) app.toasts.post(Toast("Reaction not sent", detail = end.reason, tone = Toast.Tone.Problem))
-                    else if (end == ChatAnswerEnd.OutOfReach) app.toasts.say("Reaction needs your computer.")
+                    reactionFailureToast(end)?.let { why -> app.toasts.say(why) }
                 }
                 is ReactionTap.Unreact -> when (val end = app.chats.unreact(chatRef, msgRef, key)) {
                     ChatActEnd.Done -> {}
@@ -456,6 +455,13 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
             onDismiss = { emojiPickerFor = null },
         )
     }
+}
+
+/** User-facing toast copy when a reaction send fails, is uncertain, or cannot leave; null when confirmed sent. */
+internal fun reactionFailureToast(end: ChatAnswerEnd): String? = when (end) {
+    ChatAnswerEnd.OutOfReach -> "Reaction needs your computer."
+    is ChatAnswerEnd.NotAsked -> end.reason
+    is ChatAnswerEnd.Answered -> end.whyNotSent
 }
 
 @Composable

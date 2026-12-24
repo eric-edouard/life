@@ -343,7 +343,30 @@ private fun Bubble(
             if (isDeleted) {
                 BasicText("Deleted", style = small(quiet).copy(fontSize = 12.sp, lineHeight = 16.sp))
             }
+            if (!isDeleted) {
+                message.translation?.let { tr ->
+                    TranslationInset(tr, ink)
+                }
+            }
         }
+    }
+}
+
+/** Quieter translation inset inside a message bubble (`LifeUI/MessageTranslation.swift`, A233). */
+@Composable
+private fun TranslationInset(translation: ChatMessage.Translation, ink: Color) {
+    val shown = translation.text?.takeIf { it.isNotBlank() }
+        ?: if (translation.pending == true) "Translating…" else return
+    val spoken = if (translation.text.isNullOrBlank()) "Translating" else "Translation: $shown"
+    Box(
+        Modifier
+            .padding(top = 4.dp)
+            .clip(RoundedCornerShape(Brand.control))
+            .background(ink.copy(alpha = 0.06f))
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .semantics(mergeDescendants = true) { contentDescription = spoken },
+    ) {
+        BasicText(shown, style = small(ink.copy(alpha = 0.78f)))
     }
 }
 

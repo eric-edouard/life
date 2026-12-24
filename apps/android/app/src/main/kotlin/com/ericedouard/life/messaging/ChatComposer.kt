@@ -2,7 +2,9 @@ package com.ericedouard.life.messaging
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -47,9 +50,15 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.connector.ChatRow
+import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.ThreadFile
+import com.ericedouard.life.connector.adaptMessageToChatLanguage
+import com.ericedouard.life.files.AttachKey
+import com.ericedouard.life.files.AttachmentTray
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.small
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -90,10 +99,26 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     val into = netState.resolveInto(pageTarget, slot, chat, model.messages, row)
     val choices = netState.choices(slot, chat, row, into)
     var menuOpen by remember(pageTarget) { mutableStateOf(false) }
+    var sendsAsTyped by remember(pageTarget) { mutableStateOf(false) }
+    var review by remember(pageTarget) { mutableStateOf<TranslationReview?>(null) }
+    var translationJob by remember(pageTarget) { mutableStateOf<Job?>(null) }
+    var isImprovingWording by remember(pageTarget) { mutableStateOf(false) }
 
-    // Lock `begunIn` when writing starts; release when empty. Messages arriving on another network never move it.
-    LaunchedEffect(slot.isEmpty) {
-        val synced = app.chats.composers.network(pageTarget).syncedWithSlot(slot.isEmpty, into)
+    val ownerLanguages = list?.ownerLanguages
+    val chatLanguage = ChatLanguage.of(chat)
+    val isTranslatedChat = ChatLanguage.isTranslated(chatLanguage, ownerLanguages)
+    val isEditUnchanged = slot.target is ComposerTarget.EditMessage &&
+        slot.text == model.messages.firstOrNull { it.id == (slot.target as ComposerTarget.EditMessage).message.description }?.text
+    val toTranslate = if (isEditUnchanged) emptyList() else bubbleIndicesToTranslate(slot.bubbles, chatLanguage, isTranslatedChat, sendsAsTyped)
+    val goesTranslated = toTranslate.isNotEmpty()
+
+    val fileSubject = remember(pageTarget) { ChatFiles.subjectFor(pageTarget) }
+    val trayAttachments = app.tray.of(fileSubject)
+    val isComposerEmpty = slot.isEmpty && trayAttachments.isEmpty()
+
+    // Lock `begunIn` when writing or attaching starts; release only when both text slot and tray are empty.
+    LaunchedEffect(isComposerEmpty) {
+        val synced = app.chats.composers.network(pageTarget).syncedWithSlot(isComposerEmpty, into)
         if (synced != app.chats.composers.network(pageTarget)) writeNet(synced)
     }
 
@@ -113,18 +138,26 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     }
 
     // Give-back handler: preserves each returned send's original destination network (never merges across networks).
-    LaunchedEffect(sends, pageTarget) {
+    LaunchedEffect(sends, pageTarget, fileSubject) {
         sends.giveBack = { returned ->
-            giveBackReturnedSends(app.chats.composers, pageTarget, returned) { it }
+            giveBackReturnedSends(
+                app.chats.composers,
+                pageTarget,
+                returned,
+                hasTrayFiles = app.tray.of(fileSubject).isNotEmpty(),
+            ) { it }
             typing.load(app.chats.composers[pageTarget].text)
         }
     }
 
     val canSend = into != null && MessagingReach.canSend(isLifeOutOfReach, sendsFromHere, networks, into.source)
     val disabledReason = sendDisabledReason(isLifeOutOfReach, sendsFromHere, networks, into?.source)
-    val composedCard = remember(slot, into, model.messages, chat) {
-        if (into == null || slot.attachments.isNotEmpty()) null
-        else slot.ownerComposedMessage(into, isTranslated = false, files = emptyList(), newest = ChatComposerRules.newestIn(into, model.messages, chat))
+    val canAttach = ChatFiles.canAttach(chat, into)
+    val readyFiles = ChatFiles.readyFiles(trayAttachments.map { it.sent }, slot.attachments)
+    val hasFiles = trayAttachments.isNotEmpty() || slot.attachments.isNotEmpty()
+    val composedCard = remember(slot, into, model.messages, chat, readyFiles) {
+        if (into == null || readyFiles == null) null
+        else slot.ownerComposedMessage(into, isTranslated = false, files = readyFiles, newest = ChatComposerRules.newestIn(into, model.messages, chat))
     }
     val isSendReady = canSend && ChatComposerRules.canSendCard(composedCard)
 
@@ -150,13 +183,121 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
         }
     }
 
+    fun startTranslation() {
+        val targetChat = into ?: return
+        val lang = chatLanguage ?: return
+        translationJob?.cancel()
+        review = review?.copy(failure = null)
+        translationJob = app.store.scope.launch {
+            val error = translateComposerBubbles(
+                readBubbles = { app.chats.composers[pageTarget].bubbles },
+                writeBubble = { idx, updated ->
+                    val live = app.chats.composers[pageTarget]
+                    if (idx in live.bubbles.indices) {
+                        app.chats.composers[pageTarget] = live.copy(bubbles = live.bubbles.toMutableList().apply { set(idx, updated) })
+                    }
+                    review = review?.let { r ->
+                        val liveBubbles = app.chats.composers[pageTarget].bubbles
+                        if (r.indices.all { it in liveBubbles.indices }) r.copy(bubbles = r.indices.map { liveBubbles[it] }) else r
+                    }
+                },
+                readPairingId = { app.store.api()?.pairingId },
+                translate = { words ->
+                    val api = app.store.api() ?: throw LifeError.NotPaired
+                    api.adaptMessageToChatLanguage(targetChat.description, lang, words)
+                },
+            )
+            if (error != null) review = review?.copy(failure = error)
+        }
+    }
+
+    val capturedTrayIds = trayAttachments.map { it.id }
     fun sendOnce() {
         if (!isSendReady) return
+        if (goesTranslated) {
+            val lang = chatLanguage ?: return
+            val targetChat = into ?: return
+            val hisName = ChatLanguage.displayName(ownerLanguages?.firstOrNull())
+            val theirName = ChatLanguage.displayName(lang)
+            review = TranslationReview(
+                his = hisName,
+                theirs = theirName,
+                channel = targetChat.source,
+                indices = toTranslate,
+                bubbles = toTranslate.map { slot.bubbles[it] },
+                count = slot.bubbles.size,
+            )
+            startTranslation()
+            return
+        }
         val targetChat = into ?: return
-        val card = tryConsumeSendSlot(app.chats.composers, pageTarget, slot, composedCard) ?: return
+        // Always pass the captured `slot` matching `composedCard`, never a freshly read `liveSlot`.
+        val card = tryConsumeSendSlot(
+            store = app.chats.composers,
+            pageTarget = pageTarget,
+            capturedSlot = slot,
+            card = composedCard,
+            capturedTrayIds = capturedTrayIds,
+            readLiveTrayIds = { app.tray.of(fileSubject).map { it.id } },
+            consumeTray = { app.tray.asked(fileSubject) },
+        ) ?: return
         typing.stop()
         app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat))
         app.store.scope.launch { sends.send(card) }
+    }
+
+    fun confirmReview() {
+        val shown = review ?: return
+        val targetChat = into ?: return
+        val latestList = app.chats.list.newest
+        val card = consumeReviewedTranslatedSend(
+            store = app.chats.composers,
+            pageTarget = pageTarget,
+            review = shown,
+            sendsAsTyped = sendsAsTyped,
+            targetChat = targetChat,
+            isLifeOutOfReach = app.thread.outOfReachSince != null,
+            sendsFromHere = latestList?.sendsFromHere,
+            networks = latestList?.networks.orEmpty(),
+            newest = ChatComposerRules.newestIn(targetChat, model.messages, chat),
+        )
+        translationJob?.cancel()
+        review = null
+        if (card == null) return
+        typing.stop()
+        app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat))
+        app.store.scope.launch { sends.send(card) }
+    }
+
+    fun improveWording() {
+        val targetChat = into ?: return
+        val lang = chatLanguage ?: ownerLanguages?.firstOrNull() ?: return
+        val askedWords = slot.text
+        if (askedWords.isBlank() || isImprovingWording || isLifeOutOfReach) return
+        val expectedPairing = app.store.api()?.pairingId ?: return
+        isImprovingWording = true
+        app.store.scope.launch {
+            try {
+                val api = app.store.api() ?: return@launch
+                val result = api.adaptMessageToChatLanguage(targetChat.description, lang, askedWords)
+                val live = app.chats.composers[pageTarget]
+                val applied = applyBetterWording(
+                    askedWords = askedWords,
+                    expectedPairing = expectedPairing,
+                    currentPairing = app.store.api()?.pairingId,
+                    currentWords = live.text,
+                    result = result,
+                ) { updated ->
+                    val nextBubbles = if (live.bubbles.isEmpty()) listOf(updated) else live.bubbles.dropLast(1) + updated
+                    app.chats.composers[pageTarget] = live.copy(bubbles = nextBubbles)
+                }
+                if (applied) sends.clearRefusal()
+            } catch (_: LifeError) {
+                app.toasts.say("Couldn’t reword that right now.")
+            } finally {
+                isImprovingWording = false
+            }
+        }
     }
 
     val firstName = chat?.name?.substringBefore(' ').orEmpty().ifEmpty { null }
@@ -172,7 +313,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                 isWarning = true,
                 onDismiss = null,
             )
-            sends.movedBy != null && (isCurrentDraftRedrafting || !slot.isEmpty) -> ComposerNoticeBanner(
+            sends.movedBy != null && (isCurrentDraftRedrafting || !isComposerEmpty) -> ComposerNoticeBanner(
                 title = if (isCurrentDraftRedrafting) "${sends.movedBy} wrote since this draft" else "${sends.movedBy} wrote while you were typing",
                 subtitle = if (isCurrentDraftRedrafting) "Life is redrafting…" else "Your text is kept.",
                 isWarning = false,
@@ -196,7 +337,15 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                     onDismiss = { sends.endAsk() },
                 )
             }
-            disabledReason != null && !slot.isEmpty -> BasicText(disabledReason, style = small(brand.muted))
+            disabledReason != null && (!slot.isEmpty || hasFiles) -> BasicText(disabledReason, style = small(brand.muted))
+        }
+
+        // Attached files uploading via FileTray (photos, camera, files) and already-uploaded files returned on failure.
+        AttachmentTray(app.tray, fileSubject)
+        if (slot.attachments.isNotEmpty()) {
+            ReturnedFilesRow(slot.attachments) { file ->
+                writeSlot(ChatFiles.removeReturnedFile(slot, file))
+            }
         }
 
         // Reply / edit target bar with cancel.
@@ -237,13 +386,47 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
             }
         }
 
-        // Input row + Send button wearing its network badge (long-press opens picker, never sends).
+        // Translation toggle + "Better wording" chip (A248 / A249, computer translates only).
+        if ((isTranslatedChat || (slot.text.isNotBlank() && chatLanguage != null && !isLifeOutOfReach)) && !isLifeOutOfReach) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (isTranslatedChat) {
+                    val label = if (sendsAsTyped) "Send as typed" else "Translate to ${ChatLanguage.displayName(chatLanguage)}"
+                    BasicText(
+                        label,
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (sendsAsTyped) brand.card else brand.tint)
+                            .clickable { sendsAsTyped = !sendsAsTyped }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        style = small(brand.ink),
+                    )
+                }
+                if (slot.text.isNotBlank() && chatLanguage != null) {
+                    BasicText(
+                        if (isImprovingWording) "Rewording…" else "Better wording",
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(brand.card)
+                            .clickable(enabled = !isImprovingWording) { improveWording() }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        style = small(if (isImprovingWording) brand.muted else brand.ink),
+                    )
+                }
+            }
+        }
+
+        // Input row + attach (+) + Send button wearing its network badge (long-press opens picker, never sends).
         Row(
             Modifier.fillMaxWidth().background(brand.card, RoundedCornerShape(24.dp))
-                .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                .padding(start = if (canAttach) 4.dp else 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (canAttach) AttachKey(app, fileSubject)
             Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
                 if (slot.text.isEmpty()) {
                     BasicText("Message", style = body(brand.muted))
@@ -252,7 +435,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                     value = slot.text,
                     onValueChange = { words ->
                         val next = ChatComposerRules.onTextChanged(slot, words, into, model.messages, chat)
-                        applyComposerInput(app.chats.composers, pageTarget, next, into)
+                        applyComposerInput(app.chats.composers, pageTarget, next, into, hasTrayFiles = trayAttachments.isNotEmpty())
                         sends.clearRefusal()
                         typingTracker.sync(into, typingAllowed, typing::stop)
                         typing.isAllowed = typingAllowed
@@ -267,7 +450,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                 )
             }
 
-            val showSparkle = slot.isEmpty && openDrafts.isEmpty()
+            val showSparkle = isComposerEmpty && openDrafts.isEmpty()
             if (showSparkle) {
                 val canDraft = replyChat != null && !isDrafting && !isLifeOutOfReach
                 Box(
@@ -348,6 +531,17 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
             }
         }
     }
+    review?.let { shown ->
+        TranslationReviewOverlay(
+            review = shown,
+            onEdit = {
+                translationJob?.cancel()
+                review = null
+            },
+            onConfirm = ::confirmReview,
+            onRetry = ::startTranslation,
+        )
+    }
 }
 
 @Composable
@@ -393,6 +587,34 @@ private fun TargetBar(label: String, preview: String, onCancel: () -> Unit) {
         }
         IconButton(onClick = onCancel, modifier = Modifier.size(32.dp)) {
             Icon(painterResource(R.drawable.ic_close), contentDescription = "Cancel", modifier = Modifier.size(16.dp), tint = brand.muted)
+        }
+    }
+}
+
+@Composable
+private fun ReturnedFilesRow(files: List<ThreadFile>, onRemove: (ThreadFile) -> Unit) {
+    val brand = Brand.current
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (file in files) {
+            Row(
+                Modifier.background(brand.card, RoundedCornerShape(14.dp))
+                    .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                BasicText(file.name, style = small(brand.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                IconButton(onClick = { onRemove(file) }, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        painterResource(R.drawable.ic_close),
+                        contentDescription = "Remove ${file.name}",
+                        modifier = Modifier.size(14.dp),
+                        tint = brand.muted,
+                    )
+                }
+            }
         }
     }
 }

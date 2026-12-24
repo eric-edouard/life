@@ -52,6 +52,7 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 import java.io.File
+import java.util.UUID
 
 /**
  * Long-press focus dialog (`MessageFocus.swift` + `ReactionBar.swift`):
@@ -265,6 +266,24 @@ internal fun copyWordsToClipboard(context: Context, text: String) {
     cm.setPrimaryClip(ClipData.newPlainText("Message", text))
 }
 
+internal const val COPIED_PHOTOS_DIR = "opened/copied"
+
+/** Unique per-copy cache path so copied photos never collide and can be wiped cleanly on unpair. */
+internal fun copiedPhotoFile(cacheDir: File, mime: String): File {
+    val dir = File(cacheDir, COPIED_PHOTOS_DIR).apply { mkdirs() }
+    val ext = when {
+        mime.contains("png") -> "png"
+        mime.contains("webp") -> "webp"
+        else -> "jpg"
+    }
+    return File(dir, "${UUID.randomUUID()}.$ext")
+}
+
+/** Deletes all copied photos from cache on unpair or pairing change. */
+internal fun clearCopiedPhotos(cacheDir: File) {
+    File(cacheDir, COPIED_PHOTOS_DIR).deleteRecursively()
+}
+
 /** Downloads `file`'s full bytes via `ChatMedia` into cache and shares a `FileProvider` URI via `ClipData.newUri`. */
 internal suspend fun copyPhotoToClipboard(
     context: Context,
@@ -274,13 +293,7 @@ internal suspend fun copyPhotoToClipboard(
     val token = file.token ?: return false
     val bytes = media.readBytes(token, ChatFileForm.FULL) ?: return false
     return runCatching {
-        val dir = File(context.cacheDir, "opened/copied").apply { mkdirs() }
-        val ext = when {
-            file.mime.contains("png") -> "png"
-            file.mime.contains("webp") -> "webp"
-            else -> "jpg"
-        }
-        val target = File(dir, "photo.$ext").apply { writeBytes(bytes) }
+        val target = copiedPhotoFile(context.cacheDir, file.mime).apply { writeBytes(bytes) }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", target)
         val cm = context.getSystemService(ClipboardManager::class.java) ?: return@runCatching false
         cm.setPrimaryClip(ClipData.newUri(context.contentResolver, file.name ?: "Photo", uri))

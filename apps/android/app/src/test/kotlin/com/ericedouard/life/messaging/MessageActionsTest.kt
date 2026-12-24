@@ -1,7 +1,10 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.answers.ActionFailure
 import com.ericedouard.life.answers.ActionProof
 import com.ericedouard.life.answers.ActionState
+import com.ericedouard.life.answers.AnswerResult
+import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.connector.ChatMessage
 import com.ericedouard.life.connector.ChatRow
@@ -18,7 +21,13 @@ import com.ericedouard.life.connector.readChatPage
 import com.ericedouard.life.connector.readReceipt
 import com.ericedouard.life.connector.toEnd
 import java.io.File
+import java.nio.file.Files
 import java.time.Instant
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -427,5 +436,154 @@ class MessageActionsTest {
             assertTrue(person.chat.merged!!.isNotEmpty())
             assertTrue(person.chat.merged!!.any { it.takes?.reaction == ChatTakes.Reactions.Any })
         }
+    }
+
+    @Test fun copiedPhotosUseUniqueNamesAndAreClearedOnUnpair() {
+        val cacheDir = Files.createTempDirectory("copied-photos-test").toFile()
+        try {
+            val first = copiedPhotoFile(cacheDir, "image/jpeg").apply { writeText("one") }
+            val second = copiedPhotoFile(cacheDir, "image/png").apply { writeText("two") }
+            assertTrue(first.exists() && second.exists())
+            assertTrue(first.name != second.name)
+            assertTrue(first.name.endsWith(".jpg"))
+            assertTrue(second.name.endsWith(".png"))
+
+            clearCopiedPhotos(cacheDir)
+            assertFalse(first.exists())
+            assertFalse(second.exists())
+            assertFalse(File(cacheDir, COPIED_PHOTOS_DIR).exists())
+        } finally {
+            cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test fun crossNetworkReplyResetsWrongSeenUpToCursor() {
+        val chats = Chats(api = { null }) { true }
+        val target = ChatTarget(person = "person:pat")
+        val pageTarget = target.toPageTarget()!!
+        val tgMsgRef = MessageRef("telegram", "telegram:${tg.key}/5")
+
+        // Draft began on WhatsApp with WhatsApp's cursor.
+        chats.composers[pageTarget] = ComposerStore.Slot<com.ericedouard.life.connector.ThreadFile>(
+            bubbles = listOf(ComposerBubble("Keep text")),
+            seenUpTo = waMsgRef,
+        )
+
+        // Replying on Telegram clears WhatsApp's mismatched cursor (no Telegram page loaded yet).
+        chats.replyTo(target, message(id = tgMsgRef.description, chat = tg.description))
+        assertEquals("Keep text", chats.composers[pageTarget].text)
+        assertEquals(ComposerTarget.Reply(tgMsgRef), chats.composers[pageTarget].target)
+        assertNull(chats.composers[pageTarget].seenUpTo)
+
+        // Replying on the same WhatsApp chat keeps WhatsApp's cursor.
+        chats.composers[pageTarget] = chats.composers[pageTarget].copy(seenUpTo = waMsgRef)
+        chats.replyTo(target, message(id = "msg:whatsapp|whatsapp:${wa.key}/2", chat = wa.description))
+        assertEquals(waMsgRef, chats.composers[pageTarget].seenUpTo)
+    }
+
+    @Test fun unsureUnsendsPersistAcrossRestartAndClearOnPairingChange() = runBlocking {
+        val dir = Files.createTempDirectory("unsure-unsends-test").toFile()
+        val storeFile = File(dir, "unsure-unsends.json")
+        try {
+            FakeLife().use { life ->
+                val actCalls = AtomicInteger(0)
+                life.answer = { name ->
+                    when (name) {
+                        "read_chat_list" -> wireChatList(sendsFromHere = true, state = "ready")
+                        "act_in_chat" -> {
+                            actCalls.incrementAndGet()
+                            """{"unsure":"Timeout waiting for bridge"}"""
+                        }
+                        else -> """{"done":true}"""
+                    }
+                }
+                val creds = FakeLife.Memory(life.pair())
+                val client = MCPClient(creds)
+                val firstChats = Chats(
+                    api = { creds.held?.let { LifeAPI(client, it.pairingId) } },
+                    unsureUnsendsFile = storeFile,
+                ) { true }
+                firstChats.list.refresh()
+                val first = firstChats.unsend(wa, waMsgRef)
+                assertTrue(first is ChatActEnd.Unsure)
+                assertTrue(storeFile.exists())
+                assertEquals(1, actCalls.get())
+
+                // Simulate app restart with the same pairing: restored unsureUnsends blocks a second act_in_chat.
+                val restarted = Chats(
+                    api = { creds.held?.let { LifeAPI(client, it.pairingId) } },
+                    unsureUnsendsFile = storeFile,
+                ) { true }
+                restarted.list.refresh()
+                assertTrue(waMsgRef.description in restarted.unsureUnsends)
+                val afterRestart = restarted.unsend(wa, waMsgRef)
+                assertTrue(afterRestart is ChatActEnd.Unsure)
+                assertEquals(1, actCalls.get())
+
+                // Different pairing clears persisted state on load.
+                val otherPair = Chats(
+                    api = { LifeAPI(client, "other-pairing-id") },
+                    unsureUnsendsFile = storeFile,
+                ) { true }
+                assertTrue(otherPair.unsureUnsends.isEmpty())
+                assertFalse(storeFile.exists())
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun concurrentUnsendConfirmationsSendOnlyOneActInChat() = runBlocking {
+        FakeLife().use { life ->
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val actCalls = AtomicInteger(0)
+            life.answer = { name ->
+                when (name) {
+                    "read_chat_list" -> wireChatList(sendsFromHere = true, state = "ready")
+                    "act_in_chat" -> {
+                        actCalls.incrementAndGet()
+                        entered.countDown()
+                        release.await(5, TimeUnit.SECONDS)
+                        """{"done":true}"""
+                    }
+                    else -> """{"done":true}"""
+                }
+            }
+            val creds = FakeLife.Memory(life.pair())
+            val client = MCPClient(creds)
+            val chats = Chats(api = { creds.held?.let { LifeAPI(client, it.pairingId) } }) { true }
+            chats.list.refresh()
+
+            val firstJob = async(Dispatchers.Default) { chats.unsend(wa, waMsgRef) }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            val second = chats.unsend(wa, waMsgRef)
+            assertTrue("concurrent confirmation must be blocked while first is in flight", second is ChatActEnd.Unsure)
+            release.countDown()
+            assertEquals(ChatActEnd.Done, firstJob.await())
+            assertEquals(1, actCalls.get())
+        }
+    }
+
+    @Test fun reactionFailureToastSurfacesFailedAndUncertainOutcomes() {
+        assertEquals("Reaction needs your computer.", reactionFailureToast(ChatAnswerEnd.OutOfReach))
+        assertEquals("Bridge offline", reactionFailureToast(ChatAnswerEnd.NotAsked("Bridge offline")))
+
+        val confirmed = AnswerResult(
+            ref = "dec_1",
+            kind = "message",
+            send = AnswerResult.Send(state = AnswerResult.SendState.SENT),
+        )
+        assertNull(reactionFailureToast(ChatAnswerEnd.Answered("dec_1", ActionState.Succeeded(ActionProof.Answered(confirmed)))))
+        assertEquals(
+            "It wasn’t confirmed",
+            reactionFailureToast(ChatAnswerEnd.Answered("dec_1", ActionState.Succeeded(ActionProof.Recorded))),
+        )
+
+        val failed = ChatAnswerEnd.Answered("dec_2", ActionState.Failed(ActionFailure("Network down", isRetryAllowed = true)))
+        assertEquals("Network down", reactionFailureToast(failed))
+
+        val uncertain = ChatAnswerEnd.Answered("dec_3", ActionState.Failed(ActionFailure.of(CallError.TimedOut)))
+        assertNotNull(reactionFailureToast(uncertain))
     }
 }

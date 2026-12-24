@@ -109,9 +109,38 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
 
     fun holds(message: String): Boolean = messages.any { it.id == message }
 
+    /** The newest message id fetched in the background while closed (never marks read). */
+    private var prefetched: String? = null
+
+    /** True when this closed chat has not yet loaded or prefetched `newest`. */
+    fun needsPrefetch(newest: String): Boolean {
+        if (isOpen) return false
+        if (prefetched == newest) return false
+        if (pages.isNotEmpty() && later == null && held.lastOrNull()?.id == newest) return false
+        prefetched = null
+        return true
+    }
+
+    /** Seeds or refreshes a closed chat from a background prefetch page without opening it or marking anything read. */
+    fun seed(page: ChatPageRead) {
+        if (isOpen) return
+        if (pages.isEmpty()) {
+            pages = listOf(Held(page.messages.reversed(), page.earlier))
+            later = page.later
+            isStart = page.isStart
+            isLaterMissing = false
+        } else {
+            fold(page)
+        }
+        chat = page.chat
+        drafts = page.drafts
+        prefetched = page.messages.firstOrNull()?.id
+    }
+
     /** Opens at the newest, or `around` a message: what is held shows until it is read. */
     suspend fun open(around: String? = null) {
         opening++
+        prefetched = null
         if (!isOpen) {
             mineAtOpen = null
             // He may have marked it unread since.
@@ -166,7 +195,9 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
         val chats = chat?.chats ?: listOfNotNull(target.chat)
         val mine = facts?.filter { "reread" in it.changes || it.chat in chats } ?: return refresh()
         for (fact in mine) if (fact.chat != null) fact.readThrough?.let { noteReach(fact.chat, it) }
-        return if (problem != null || mine.any { fact -> fact.changes.any { it !in READS_NOTHING } }) refresh() else true
+        val shouldRead = problem != null || mine.any { fact -> fact.changes.any { it !in READS_NOTHING } }
+        if (shouldRead) prefetched = null
+        return if (shouldRead) refresh() else true
     }
 
     /** The page before the oldest held. One that failed waits for his Try again (`isAsked`). */
