@@ -451,6 +451,10 @@ test("a cold HealthKit wake restores the sleep observer synchronously after setu
   );
   expect(launch).toContain("installSleepObserverIfNeeded()");
   expect(launch).not.toContain("isProtectedDataAvailable");
+  expect(launch).toContain(
+    "UIApplication.shared.applicationState != .background"
+  );
+  expect(reader).toContain("if syncOnLaunch { await sync(client()) }");
   expect(reader).toContain(
     "UserDefaults.standard.set(asked, forKey: Self.sleepObserverKey)"
   );

@@ -66,10 +66,13 @@ final class AppleHealthReader {
         if UserDefaults.standard.bool(forKey: Self.sleepObserverKey) {
             installSleepObserverIfNeeded()
         }
+        // On a background launch the observer owns the wake until its bounded upload finishes.
+        let syncOnLaunch = UIApplication.shared.applicationState != .background
         task = Task {
+            if syncOnLaunch { await sync(client()) }
             while !Task.isCancelled {
-                await sync(client())
                 do { try await Task.sleep(for: .seconds(3600)) } catch { return }
+                await sync(client())
             }
         }
     }
