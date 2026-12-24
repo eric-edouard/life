@@ -233,11 +233,11 @@ export function appendOwnerInstruction(r: z.input<typeof InstructionRequest>) {
       const adopting =
         !current &&
         isVoiceScope(scope) &&
-        source &&
+        source !== undefined &&
         !isVoiceScope(source.scope) &&
-        !source.until &&
-        !restore &&
-        !until &&
+        source.until === undefined &&
+        restore === undefined &&
+        until === undefined &&
         source.text === text &&
         source.said === said;
       if (
@@ -245,7 +245,7 @@ export function appendOwnerInstruction(r: z.input<typeof InstructionRequest>) {
         source?.effect ||
         alsoReplaces ||
         (source && source.scope !== scope && !adopting) ||
-        (until && until !== "now" && until !== "never") ||
+        (until !== undefined && until !== "now" && until !== "never") ||
         !text.trim()
       ) {
         throw notDone(
@@ -256,7 +256,7 @@ export function appendOwnerInstruction(r: z.input<typeof InstructionRequest>) {
       if (
         (current
           ? current.id !== replaces
-          : !adopting && !restore && replaces !== undefined) ||
+          : !adopting && restore === undefined && replaces !== undefined) ||
         (!current && until === "now")
       ) {
         throw notDone(STALE);
@@ -290,7 +290,7 @@ export function appendOwnerInstruction(r: z.input<typeof InstructionRequest>) {
       said,
       ...(understood !== undefined && { understood }),
       ...(via && { via }),
-      ...(replaces && { replaces }),
+      ...(replaces !== undefined && replaces !== "" && { replaces }),
       ...(alsoReplaces && { alsoReplaces }),
       ...(effect && { effect }),
       ...(expires !== undefined && { until: expires }),

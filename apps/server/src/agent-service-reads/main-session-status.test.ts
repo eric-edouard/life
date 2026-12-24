@@ -252,8 +252,12 @@ describe("main-session cache status parity", () => {
     const sel = { instanceId: "claude", model: "claude-opus-4-7" };
 
     // Dropped prompt
+    const firstTurn = base.providerTurns[0];
+    if (!firstTurn) {
+      throw new Error("missing turn");
+    }
     const dropped = syntheticProjection({
-      providerTurns: [{ ...base.providerTurns[0]!, promptDropped: true }],
+      providerTurns: [{ ...firstTurn, promptDropped: true }],
     });
     expect(
       evaluateCacheSnapshot(
@@ -266,8 +270,12 @@ describe("main-session cache status parity", () => {
     ).toBeNull();
 
     // Failed run
+    const firstRun = base.runs[0];
+    if (!firstRun) {
+      throw new Error("missing run");
+    }
     const failedRun = syntheticProjection({
-      runs: [{ ...base.runs[0]!, status: "failed" }],
+      runs: [{ ...firstRun, status: "failed" }],
     });
     expect(
       evaluateCacheSnapshot(
@@ -454,7 +462,7 @@ describe("extractMainSessionSnapshot and wire projection", () => {
     for (const sessionId of [null, "thr_old"]) {
       const desired = {
         instanceId: "claude",
-        model: sessionId ? "different" : "claude-opus-4-7",
+        model: sessionId !== null ? "different" : "claude-opus-4-7",
       };
       const cleared = projectMainSessionForWire({
         desired,
@@ -470,7 +478,9 @@ describe("extractMainSessionSnapshot and wire projection", () => {
       });
       expect(cleared?.context).toBeUndefined();
       expect(cleared?.compacting).toBe(false);
-      expect(cleared?.cache?.state).toBe(sessionId ? "unknown" : "new");
+      expect(cleared?.cache?.state).toBe(
+        sessionId !== null ? "unknown" : "new"
+      );
     }
 
     // Different session id -> stale context and cache suppressed

@@ -3533,9 +3533,6 @@
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 9
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 11
     }
   },
   "apps/server/src/host/messaging/chat-sync.test.ts": {
@@ -5149,11 +5146,6 @@
     },
     "typescript/strict-boolean-expressions": {
       "count": 16
-    }
-  },
-  "apps/server/src/memory/matters/apply-instruction.ts": {
-    "typescript/strict-boolean-expressions": {
-      "count": 1
     }
   },
   "apps/server/src/memory/matters/close-junked-matters.test.ts": {
@@ -8402,7 +8394,7 @@
   },
   "apps/server/src/sources/shared/networks.ts": {
     "typescript/consistent-return": {
-      "count": 2
+      "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 1

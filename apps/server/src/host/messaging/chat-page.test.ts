@@ -164,13 +164,15 @@ test("group headers use the roster including silent members and distinguish part
       chatFoldReader({
         ...deps,
         chatPictures: () => (photo ? { [group.chat]: "p_group" } : {}),
-        people: async () =>
-          fakePeople(
-            { "@a": "person:ash", "@b": "person:bea" },
-            {
-              "person:ash": { name: "Ash", picture: "p_ash" },
-              "person:bea": { name: "Bea" },
-            }
+        people: () =>
+          Promise.resolve(
+            fakePeople(
+              { "@a": "person:ash", "@b": "person:bea" },
+              {
+                "person:ash": { name: "Ash", picture: "p_ash" },
+                "person:bea": { name: "Bea" },
+              }
+            )
           ),
       }),
       callSources
