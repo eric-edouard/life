@@ -384,7 +384,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View, JumpPill: View>: 
     }
 
     private var showsJumpPill: Bool {
-        PageDraftReveal.showsJumpPill(
+        PageDraftReveal.showsDraftPill(
             hasWaitingDraft: revealsWaitingDraft && activeDraftGeometry != nil,
             isRestoringRotation: pendingRestore != nil,
             isAnimatingReveal: draftReveal.isAnimatingReveal,
