@@ -2,14 +2,14 @@
 
 Created: 2026-12-24
 Updated: 2026-12-24
-Branch: t3/life-v2-composer-continuity
-PRs: #5338 (N8, merged), #5339 (R1, merged), #5340 (R2, merged)
+Branch: t3/life-v2-draft-layout
+PRs: #5338 (N8, merged), #5339 (R1, merged), #5340 (R2, merged), #5342 (R3, merged)
 
 Goal: keep conversations usable through drafts, dictation and navigation, then make status and answers easier to act on. One thread, one checklist. Check each item only with evidence. Keep private examples and screenshots in the original conversation or local source. Use synthetic reproductions in code.
 
 ## Resume here
 
-Revision 10, 24 Dec. Original plan review passed. R1 and N8 landed. Device verification outstanding. R2 landed. R3 review blocked on late sends and hidden capture. Neon fixing. V9 is in planning only. Start with P1 below. The five groups below contain 28 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
+Revision 11, 24 Dec. N8 and R1–R3 landed on main and await device verification. Work on R4 and R5 together. V9 is in planning only with P1 under read-only investigation. The five groups below contain 28 independently verifiable outcomes. Work in order unless a dependency blocks one. Continue independent items while waiting. The letter and number are permanent.
 
 At each checkpoint update this paragraph, the affected checkbox and the log together. Record the last verified revision, open work, next action, pending design decisions and PRs. Mirror milestone status in the coordinator tasks. Before compaction or handoff save the plan with related changes. On resume read this exact file, newer owner instructions, git status and actual PR and device state before repeating an action. Never infer delivery from a checked build.
 
@@ -21,7 +21,7 @@ Append corrections with date, affected IDs, changed decision and reason. Keep th
 - [ ] Restore replying and dictation · Start with the failed WhatsApp reply.
   - [ ] R1 · Inspect available photo evidence and trace disabled Send through draft deletion, editing and chat switches. Prove a new valid reply enables Send with and without a prior draft. Retain recipient, approval and duplicate-send guards. No live test messages.
   - [ ] R2 · Remove sliding mic and send interactions. Keep taps, cancellation and accessibility. Test accidental drags and keyboard changes separately from the disabled state.
-  - [ ] R3 · Preserve dictation, interim text and final transcript exactly once from Matter to main. Keep recipient-specific drafts scoped to their chat.
+  - [ ] R3 · Preserve dictation, interim text and final transcript exactly once from Matter to main. Keep recipient-specific drafts scoped to their chat. Landed in #5342, awaiting interactive swipe-back and hidden mic checks.
   - [ ] R4 · Verify drafting layout and deletion separately.
     - [ ] Remove excess bottom space while drafting with keyboard shown and hidden.
     - [ ] Animate deletion without a jump or lost focus.
@@ -144,8 +144,10 @@ Before a stored change, inventory existing user value, plan backup, upgrade and 
 
 - 24 Dec, revision 10. Review cleared P1–P3. Revised P4–P6 for scoped reads, untrusted learning and an explicit P1 evidence dependency. No assumption that a learning pass already exists.
 
+- 24 Dec, revision 11. R3 landed in #5342 at fdad61b5b9. Review found pending Send could cross destinations and hidden composers could keep recording. Rechecked live destination, single transcript claim, suspension and weak recovery capture at f7e62b5f. Focused Swift checks passed (70 dictation with one existing known issue and 20 connector), simulator build succeeded. No device run or leak profiling.
+
 ## Execution
 
 Keep routine searches and checks local. Batch mechanical work for Helium if eligible, ordinary implementation for Neon, and cross-cutting reasoning and required independent review for Astra. Claude is permitted only for design. Pass only affected files, acceptance checks and brief results. No parallel redesigns or standing worker pool.
 
-Next: trace R3 across Matter and main navigation. Check the voice rules before iOS changes, use the mini for device proof and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.
+Next: trace R4 drafting and deletion layout and R5 send-request navigation. Check the voice rules before iOS changes, use the mini for device proof and hosted CI for suites. Verify shared host behavior on Mac and Windows. Keep send authority, privacy and stored data intact. Record outcomes per slice and revert the affected change if it compromises an invariant.
