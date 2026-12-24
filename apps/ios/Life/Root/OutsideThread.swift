@@ -232,6 +232,31 @@ extension OutsideThread: TabbedPage {
         else { return nil }
         return shown.target
     }
+    /// The Ask page in front of him, nothing over it.
+    var askInFront: AskPresentation? {
+        let path = selectedTab == .life ? lifePath : messagingPath
+        guard let top = path.last, isTopLayer(top.id, in: selectedTab), case .ask(let shown) = top.what else {
+            return nil
+        }
+        return shown
+    }
+    /// Whether the Pendant screen is currently the top layer.
+    var isPendantInFront: Bool {
+        let path = selectedTab == .life ? lifePath : messagingPath
+        guard let top = path.last, isTopLayer(top.id, in: selectedTab), case .pendant = top.what else { return false }
+        return true
+    }
+    /// Whether the Settings Updates page is currently uncovered in front.
+    var isHostUpdatesInFront: Bool {
+        if let top = modals.last {
+            return top.what.modalNavigation == .settings && settingsPath.last == .updates
+        }
+        let path = selectedTab == .life ? lifePath : messagingPath
+        guard let top = path.last, isTopLayer(top.id, in: selectedTab), case .settingsPage(.updates) = top.what else {
+            return false
+        }
+        return true
+    }
     /// Which tabs show (`TabbedPages.tabsShown`).
     func tabsShown(isTabBarAtBottom: Bool, isKeyboardUp: Bool, isFieldFocused: Bool) -> TabsShown {
         pages.tabsShown(isTabBarAtBottom: isTabBarAtBottom, isKeyboardUp: isKeyboardUp, isFieldFocused: isFieldFocused)

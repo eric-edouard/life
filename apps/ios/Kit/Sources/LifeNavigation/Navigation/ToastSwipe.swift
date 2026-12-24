@@ -17,6 +17,9 @@ public enum ToastSwipe {
         return predicted.height < -upLeast ? CGSize(width: 0, height: -upOut) : nil
     }
 
+    /// Whether a swipe exit returned by `exit(to:)` is an upward dismissal.
+    public static func isUp(_ exit: CGSize) -> Bool { exit.height < 0 && exit.width == 0 }
+
     /// The finger's `velocity` along the way from `offset` to `end`, in whole ways per second, as a spring takes it:
     /// below zero when the finger was still moving away.
     public static func speed(of velocity: CGSize, from offset: CGSize, to end: CGSize) -> Double {

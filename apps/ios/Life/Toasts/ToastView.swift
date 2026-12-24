@@ -48,6 +48,11 @@ struct ToastView: View {
             .accessibilityIdentifier(toast.accessibilityID)
             .accessibilityAction { toggle() }
             .accessibilityAction(named: "Dismiss") { toasts.dismiss(entry.subject) }
+            .modifier(
+                DismissAllTransientAction(isShown: entry.isTransient && toasts.stack.transientCount > 1) {
+                    toasts.dismissAllTransient()
+                }
+            )
             .onChange(of: toast.title) { isOpen = false }
     }
 
@@ -137,7 +142,13 @@ struct ToastView: View {
             let speed = ToastSwipe.speed(of: drag.velocity, from: offset, to: end ?? .zero)
             Motion.animate(Motion.toastLetGo(speed: speed)) { offset = end ?? .zero }
         }
-        if end != nil { toasts.dismiss(entry.subject) }
+        if let end {
+            if entry.isTransient, ToastSwipe.isUp(end) {
+                toasts.dismissAllTransient()
+            } else {
+                toasts.dismiss(entry.subject)
+            }
+        }
     }
 
     private func settle() {
@@ -156,5 +167,18 @@ struct ToastView: View {
         guard case .seconds(let seconds) = entry.stay, !isHeld, !isOpen else { return }
         do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
         toasts.expire(entry)
+    }
+}
+
+private struct DismissAllTransientAction: ViewModifier {
+    let isShown: Bool
+    let dismissAll: () -> Void
+
+    func body(content: Content) -> some View {
+        if isShown {
+            content.accessibilityAction(named: "Dismiss all notices", dismissAll)
+        } else {
+            content
+        }
     }
 }

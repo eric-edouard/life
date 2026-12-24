@@ -1,6 +1,7 @@
 import AudioToolbox
 import Wire
 import CaptureTypes
+import LifeNavigation
 import LifeTransport
 import LifeUI
 import LifeWire
@@ -28,10 +29,19 @@ final class IncidentNotifier: NSObject {
     private var reducer: IncidentReducer
     private var changes: PendantChangeReducer
     private var macReach: MacReach
+    private var foregroundRouter = ForegroundNotificationRouter()
     /// Opens what a tapped notification points to. Set by the capture store.
     var open: ((NotificationRoute) -> Void)?
     /// A push of Life's cards arrived while the app is in front. Set by the capture store.
     var cardArrived: (() -> Void)?
+    /// Refreshes visible destinations for an incoming card/draft push in foreground and reports whether its chat or
+    /// card destination is already visible on screen. Set by the root view.
+    var refreshCardInFront:
+        (
+            (_ pushId: String, _ ref: String?, _ userInfo: [AnyHashable: Any]) async -> (
+                isChatVisible: Bool, isCardVisible: Bool
+            )
+        )?
     /// The cards felt as they arrived, by push id: a card pushed again is felt once.
     private var cardsFelt: Set<String> = []
     /// A thread push arrived while the app is in front: returns once the thread shows it (`PushedExchange`),
@@ -39,8 +49,13 @@ final class IncidentNotifier: NSObject {
     var threadArrived: ((_ pushId: String?) async -> Void)?
     /// Whether the main Life thread is currently visible on screen (active, no tab or overlay covering it).
     var isOnMainThread = false
-    /// Whether a chat is in front of him: a draft for it is already on his screen. Set by the root view.
-    var isChatInFront: ((ChatPageTarget) -> Bool)?
+    /// Current foreground visibility for non-thread destinations and active Hey Life toast state. Set by the root view.
+    var foregroundVisibility:
+        (() -> (isPendantVisible: Bool, isHostUpdatesVisible: Bool, isSpokenListeningToastShown: Bool))?
+    /// Presents a foreground notification as one transient `ToastHost` toast. Set by the root view.
+    var presentForegroundToast: ((ForegroundNotificationRouter.ToastSpec) -> Void)?
+    /// Whether a notification stamped with `(life, client)` belongs to the currently paired Life (or is unstamped).
+    var canHandlePairing: ((String?, String?) -> Bool)?
     /// This phone rang a reminder with the thread open: whether its row came within the wait. Set by the app delegate.
     var ringShown: ((_ reminder: String, _ rungAt: Date) async -> Bool)?
     /// Answers a card from its notification, the way its screen does, and says how it went. Set by the app delegate.
@@ -188,6 +203,7 @@ final class IncidentNotifier: NSObject {
     /// Another Mac was paired: what the last one did says nothing about it.
     func pairedAnotherMac() {
         macReach = MacReach()
+        foregroundRouter.reset()
         saveMacReach()
     }
 
@@ -292,42 +308,97 @@ final class IncidentNotifier: NSObject {
 }
 
 extension IncidentNotifier: UNUserNotificationCenterDelegate {
-    /// On the main actor, as `didReceive`: a card's push also has the thread read again, and still presents as a native
-    /// banner with sound and badge while Life is open; a thread push presents once the open thread shows it.
+    /// On the main actor, as `didReceive`: suppresses system foreground banners/lists across notifications, updates
+    /// visible destinations inline, and routes non-visible active events through `ToastHost` as one transient toast.
     func userNotificationCenter(
         _: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        // This phone's own ring: the row alone once the thread shows it, its notification whenever it does not.
-        let info = notification.request.content.userInfo
-        if LocalRing.due(in: info, delivered: notification.date) != nil,
-            let ring = ThreadNotification.reminder(in: info)
-        {
-            if isOnMainThread, await ringShown?(ring.id, notification.date) == true { return [.sound] }
-            return [.banner, .list, .sound]
+        let request = notification.request
+        let content = request.content
+        let info = content.userInfo
+        let route = NotificationRoute(userInfo: info, title: content.title)
+        let ring = ThreadNotification.reminder(in: info)
+        let isLocalRing = LocalRing.due(in: info, delivered: notification.date) != nil && ring != nil
+        let isPairingMismatched = !isPairingAllowed(userInfo: info)
+
+        var isChatVisible = false
+        var isCardVisible = false
+        var didShowInlineRing = false
+
+        if !isPairingMismatched, info[Self.resultKey] == nil {
+            if isLocalRing, let ring {
+                if isOnMainThread {
+                    didShowInlineRing = await ringShown?(ring.id, notification.date) == true
+                } else {
+                    _ = await ringShown?(ring.id, notification.date)
+                }
+            } else {
+                switch route {
+                case .thread(let pushId, _, _, _):
+                    if request.identifier != HeyLifeLocalFeedback.id {
+                        await MainActor.run { HeyLifeLocalFeedback.clear() }
+                        await threadArrived?(pushId)
+                    }
+                case .requestForOwner(let pushId, _, _, _, _):
+                    let ref = OwnerRequestNotification.shownRef(in: info)
+                    if let refreshCardInFront {
+                        let visible = await refreshCardInFront(pushId, ref, info)
+                        (isChatVisible, isCardVisible) = (visible.isChatVisible, visible.isCardVisible)
+                    } else {
+                        cardArrived?()
+                    }
+                    if isChatVisible || isCardVisible, cardsFelt.insert(pushId).inserted {
+                        Haptics.play(.light)
+                    }
+                case .appointment, .exactAlert:
+                    cardArrived?()
+                case nil, .hostUpdate, .pendant, .removed:
+                    break
+                }
+            }
         }
-        switch NotificationRoute(userInfo: notification.request.content.userInfo) {
-        case nil, .appointment, .hostUpdate, .pendant: break
-        case .thread(let pushId, _, _, _):
-            // The phone's own "Life is listening…" shows at once; Life's push waits for the open thread to show it.
-            if notification.request.identifier != HeyLifeLocalFeedback.id {
-                await MainActor.run { HeyLifeLocalFeedback.clear() }
-                await threadArrived?(pushId)
-            }
-            // Everything is already visible on the main Life thread; suppress banner/list/sound/badge while on it.
-            // A reminder still sounds: he may not be looking.
-            if isOnMainThread {
-                return ThreadNotification.reminder(in: notification.request.content.userInfo) == nil ? [] : [.sound]
-            }
-        case .requestForOwner(let pushId, _, _, _, _):
-            if cardsFelt.insert(pushId).inserted { Haptics.play(.light) }
-            cardArrived?()
-            let userInfo = notification.request.content.userInfo
-            if let chat = OwnerRequestNotification.card(in: userInfo)?.chatPage, isChatInFront?(chat) == true {
-                return []
-            }
-        default: await MainActor.run { cardArrived?() }
+
+        let visibility =
+            foregroundVisibility?()
+            ?? (isPendantVisible: false, isHostUpdatesVisible: false, isSpokenListeningToastShown: false)
+        let event = ForegroundNotificationRouter.Event(
+            identifier: request.identifier,
+            title: content.title,
+            subtitle: content.subtitle,
+            body: content.body,
+            route: route,
+            kind: info["kind"] as? String,
+            cardRef: OwnerRequestNotification.shownRef(in: info),
+            cardVersion: OwnerRequestNotification.shownVersion(in: info),
+            reminderID: ring?.id,
+            isLocalRing: isLocalRing,
+            isHeyLifeLocal: request.identifier == HeyLifeLocalFeedback.id,
+            isMacReach: request.identifier == Self.macReachKey,
+            isResultReplacement: info[Self.resultKey] != nil,
+            isDraftReady: DraftReadyNotification.isDraftReady(info),
+            isPairingMismatched: isPairingMismatched
+        )
+        let context = ForegroundNotificationRouter.Context(
+            isOnMainThread: isOnMainThread,
+            isChatDestinationVisible: isChatVisible,
+            isCardDestinationVisible: isCardVisible,
+            isPendantVisible: visibility.isPendantVisible,
+            isHostUpdatesVisible: visibility.isHostUpdatesVisible,
+            isSpokenListeningToastShown: visibility.isSpokenListeningToastShown,
+            didShowInlineRing: didShowInlineRing
+        )
+        let decision = foregroundRouter.decide(event, context: context, now: .now)
+        if let toast = decision.toast {
+            presentForegroundToast?(toast)
         }
-        return [.banner, .list, .sound, .badge]
+        return decision.shouldPlaySystemSound ? [.sound] : []
+    }
+
+    private func isPairingAllowed(userInfo: [AnyHashable: Any]) -> Bool {
+        let origin = userInfo[OwnerRequestNotification.lifeKey] as? String
+        let client = userInfo[OwnerRequestNotification.pairingKey] as? String
+        guard origin != nil || client != nil else { return true }
+        return canHandlePairing?(origin, client) ?? true
     }
 
     /// On the main actor: iOS calls this method's completion when it returns, and UIKit throws (a crash) when that

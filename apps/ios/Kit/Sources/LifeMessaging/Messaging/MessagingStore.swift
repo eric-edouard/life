@@ -436,10 +436,15 @@ public final class MessagingStore {
         await archived.show(by: list.rowsBy)  // his newest pick, had he changed it meanwhile
     }
 
-    /// A card's push came: the badge read again (Messaging, in front, is already live).
+    /// A card's push came: refresh the list so badges and draft indicators update inline.
     public func cardPushed() async {
-        guard front.isActive && front.tab != .messaging else { return }
+        guard front.isActive else { return }
         await list.refresh(isAfterChange: true)
+    }
+
+    /// Refreshes an open chat page in front when a draft-ready or card push arrives in foreground.
+    public func refreshOpenChat(_ target: ChatPageTarget) async {
+        await page(target).refreshDraftState()
     }
 
     /// A chat file's bytes in one form. Never noted in `LifeConnection`: a slow `playable` is not a sleeping Mac.
