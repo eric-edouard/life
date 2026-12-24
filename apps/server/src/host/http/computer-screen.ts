@@ -500,6 +500,8 @@ function startView(
     }
     // Before the first picture there is nothing to click.
     if (helper) {
+      // A path gone back to the relay is said before the next picture it lets through.
+      tellPath();
       const { batch: _, view: __, ...line } = batch;
       say(line);
     }

@@ -620,7 +620,10 @@ test("each piped stream says whether its phone reaches the Mac directly now, and
     }).connection,
     spy().pipeTo
   );
-  let paths: { isRelay: boolean; isSelected: boolean }[] = [];
+  let paths: { isIp: boolean; isRelay: boolean; isSelected: boolean }[] = [];
+  const relay = { isIp: false, isRelay: true, isSelected: true };
+  const ip = { isIp: true, isRelay: false, isSelected: true };
+  const unknown = { isIp: false, isRelay: false, isSelected: true };
   const asked: (() => boolean)[] = [];
   const pipeTo: typeof pipe = (_stream, _port, _connect, isDirect) => {
     if (isDirect) {
@@ -634,15 +637,15 @@ test("each piped stream says whether its phone reaches the Mac directly now, and
     pipeTo
   ).catch(() => undefined);
   const now = () => asked[0]?.();
-  expect(now()).toBe(false);
-  paths = [
-    { isRelay: true, isSelected: true },
-    { isRelay: false, isSelected: false },
-  ];
-  expect(now()).toBe(false);
-  paths = [
-    { isRelay: true, isSelected: false },
-    { isRelay: false, isSelected: true },
-  ];
-  expect(now()).toBe(true);
+  for (const [now_, isDirect] of [
+    [[], false],
+    [[relay, { ...ip, isSelected: false }], false],
+    [[{ ...relay, isSelected: false }, ip], true],
+    [[ip, relay], false],
+    [[ip, ip], false],
+    [[unknown], false],
+  ] as const) {
+    paths = [...now_];
+    expect(now()).toBe(isDirect);
+  }
 });

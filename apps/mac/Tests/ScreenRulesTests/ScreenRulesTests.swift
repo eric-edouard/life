@@ -232,6 +232,25 @@ struct PictureFlowTests {
         #expect(flow.picturesASecond == 30)
     }
 
+    @Test func aDirectRateJustOverTheRelaysComesDownWithTheRelay() {
+        var flow = PictureFlow()
+        flow.isDirect = true
+        var seq: UInt32 = 0
+        // Grown until it first passes the relay's ceiling: less than a tenth over it.
+        while flow.bitsPerSecond <= 4_000_000 {
+            let now = Double(seq) / 10
+            seq += 1
+            flow.sent(seq, bytes: flow.bitsPerSecond / 80, at: now)
+            flow.acknowledged(seq, at: now + 0.05)
+        }
+        let set = flow.bitsPerSecond
+        #expect(set < 4_400_000)
+        flow.isDirect = false
+        #expect(flow.bitsPerSecond == 4_000_000)
+        #expect(PictureFlow.isWorthSetting(flow.bitsPerSecond, over: set))
+        #expect(!PictureFlow.isWorthSetting(set, over: flow.bitsPerSecond))
+    }
+
     @Test func aStillScreenAsksNoMoreOfTheLink() {
         let flow = watched(isDirect: true, isMoving: false) { _ in 40_000_000 }.flow
         #expect(flow.bitsPerSecond == 2_000_000)

@@ -420,12 +420,17 @@ test("computer-screen-path: the helper is told when the phone's link turns direc
     r.link.isDirect = isDirect;
     r.tick();
   }
-  expect(await r.post({ batch: 1, end: true, view: view.id })).toBe(200);
+  // His phone's next batch says it too, with no second passing.
+  r.link.isDirect = true;
+  expect(await r.post({ ack: 1, batch: 1, view: view.id })).toBe(200);
+  expect(await r.post({ batch: 2, end: true, view: view.id })).toBe(200);
   await helperGone(r);
   expect(r.helper()).toEqual([
     "start",
     '{"isDirect":true}',
     '{"isDirect":false}',
+    '{"isDirect":true}',
+    '{"ack":1}',
     "let go",
   ]);
 });

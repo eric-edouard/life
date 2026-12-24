@@ -233,7 +233,7 @@ export interface MacLinkConnection {
   alpn: () => number[];
   close: (errorCode: bigint, reason: number[]) => void;
   closed: () => Promise<string>;
-  paths?: () => { isRelay: boolean; isSelected: boolean }[];
+  paths?: () => { isIp: boolean; isRelay: boolean; isSelected: boolean }[];
   remoteId: () => { toString: () => string };
 }
 
@@ -283,8 +283,12 @@ export async function handleConnection(
     connection.close(401n, [...Buffer.from("not paired")]);
     return;
   }
-  const isDirect = () =>
-    connection.paths?.().find((path) => path.isSelected)?.isRelay === false;
+  // Direct only on one selected path that is plainly an address's: anything else is taken for the relay.
+  const isDirect = () => {
+    const [path, ...others] =
+      connection.paths?.().filter((p) => p.isSelected) ?? [];
+    return others.length === 0 && path?.isIp === true && path.isRelay === false;
+  };
   while (true) {
     pipeTo(await connection.acceptBi(), PUBLIC_PORT, undefined, isDirect);
   }

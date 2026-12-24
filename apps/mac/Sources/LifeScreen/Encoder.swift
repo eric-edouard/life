@@ -1,5 +1,6 @@
 import CoreMedia
 import Foundation
+import ScreenRules
 import VideoToolbox
 
 /// Pictures to HEVC, in hardware, never ahead of or behind the one asked for.
@@ -75,7 +76,7 @@ import VideoToolbox
             picturesASecond = pace
             set(kVTCompressionPropertyKey_ExpectedFrameRate, pace as CFNumber)
         }
-        if abs(wanted - bitsPerSecond) * 10 > bitsPerSecond {
+        if PictureFlow.isWorthSetting(wanted, over: bitsPerSecond) {
             bitsPerSecond = wanted
             set(kVTCompressionPropertyKey_AverageBitRate, wanted as CFNumber)
             set(kVTCompressionPropertyKey_DataRateLimits, [wanted / 8, 1] as CFArray)

@@ -35,6 +35,11 @@ public struct PictureFlow: Sendable {
     public init() { /* A view starts with nothing on its way. */  }
 
     public var bitsPerSecond: Int { window * 2 * 8 }
+    /// Whether the encoder is told `wanted` over the rate it has: any step down, so a lower ceiling always holds, and a
+    /// step up only past a tenth.
+    public static func isWorthSetting(_ wanted: Int, over set: Int) -> Bool {
+        wanted < set || (wanted - set) * 10 > set
+    }
     /// The longest side of a picture, in pixels.
     public var longestSide: Int { isDirect && isFine ? 2560 : 1920 }
     /// 60 once the link carries twice the starting rate, so each picture keeps its share.
