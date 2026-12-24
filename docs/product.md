@@ -368,12 +368,12 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   site asks one; the site's words show under it after a refused try. Signed in, Life answers the card itself. Its Sign in
   is never a notification's one tap (his ruling D1 of 17 Dec 2026). Matching logins sit above the form, unranked: 1Password's
   ("Sign in with 1Password · <item> · <account>") and those saved on this phone for the card's exact address ("Sign in with
-  saved login · <account>"), whose tap asks Face ID, then sends through the form; cancelled, nothing is sent.
+  saved login · <account>"), whose tap asks Face ID (on Android, fingerprint, face or screen lock), then sends through the form; cancelled, nothing is sent.
 - Signed in with a password he typed, a toast says "Signed in to <host>" with "Save login" (or "Update login" when one
-  is saved for that address and account) for 8 seconds; Save keeps it in this phone's Keychain, behind Face ID, never
-  synced or restored to another device, then "Login saved". With no passcode or no account the toast has no button.
-  Settings → Privacy → More → Saved logins lists each saved login's site and account, never its password; a swipe deletes one
-  (Vault 3b, his word of 19 Dec 2026).
+  is saved for that address and account) for 8 seconds; Save keeps it in this phone's Keychain, behind Face ID (on
+  Android, sealed by a Keystore key behind the same check as above, which Save asks too), never synced or restored to another device, then "Login saved". With no passcode or no account the toast has no button.
+  Settings → Privacy → More → Saved logins lists each saved login's site and account, never its password; a swipe (on Android, Delete) deletes one
+  (Vault 3b, his word of 19 Dec 2026). They go when he removes the phone's screen lock: Android then says so there and on a card's tap.
 - A Face ID check card ("Confirm it's you", asked by `request_owner_face_id` only when he asked for it) draws no new
   visible element: its options (`It's me`, `Not me`) render like any card. `It's me` (`verifiesOwner`) is never a
   notification one-tap and never queues offline; tapping it runs Face ID (passcode fallback) in the iPhone app,

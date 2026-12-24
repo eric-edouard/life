@@ -128,7 +128,7 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
                 }
                 SettingsRow(app, SettingsPath.Privacy(it), it.title, line)
             }
-            SettingsRow(app, SettingsPath.Vault, "Saved logins", "1Password")
+            SettingsRow(app, SettingsPath.Vault, "Saved logins", "On this phone, and 1Password")
             SettingsRow("Other services", "Connection, updates, downloads") { app.pages.open(OtherServicesPage) }
         }
         // Its rows stand under the picture of `AiUsageArea`.
