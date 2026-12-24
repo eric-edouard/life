@@ -19,7 +19,7 @@ struct AIBackupSheet: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if let overview = view?.aiOverview {
                 let backup = BackupAI(overview, choices: life.agentChoices)
-                BackupPicture(backup: backup, overview: overview)
+                TakeOverPicture(backup: backup, overview: overview)
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                     Text(backup.sentence).font(.titleLight).foregroundStyle(Palette.fg)
                     Text(BackupAI.others).font(.line).foregroundStyle(Palette.muted)
@@ -73,7 +73,7 @@ struct AIBackupSheet: View {
 }
 
 /// The used-up account handing over to the one that takes over; a pause where nobody does.
-private struct BackupPicture: View {
+private struct TakeOverPicture: View {
     let backup: BackupAI
     let overview: AIAccountsOverview
 

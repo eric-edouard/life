@@ -30,7 +30,9 @@ struct UsageAndDiagnosticsPage: View {
                         if let report = Self.reports[setting.key] {
                             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                                 SettingsLiveSwitch(setting: setting, detail: report.detail)
-                                if !setting.isUnavailable { SentLine(words: report.sent, isOn: setting.value.isOn) }
+                                if !setting.isUnavailable {
+                                    SentReportLine(words: report.sent, isOn: setting.value.isOn)
+                                }
                             }
                         }
                     }
@@ -54,7 +56,7 @@ struct UsageAndDiagnosticsPage: View {
 }
 
 /// One thing a switch sends, as a quote; struck through while it is off.
-private struct SentLine: View {
+private struct SentReportLine: View {
     let words: String
     let isOn: Bool
 

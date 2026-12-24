@@ -93,7 +93,7 @@ private struct PendantPageContent: View {
         } choices: {
             if isFull { SettingsAlertCard(alert: .pendantFull, isOwn: true) }
             RemindAgain(ids: ["pendantFull"], about: "When it’s full")
-            if let view {
+            if view != nil {
                 speechToText
                 SettingsRowButton(
                     title: "Hey Life", detail: heyLife.line(isReading: isReading), isFlagged: heyLife.next.needsHim,

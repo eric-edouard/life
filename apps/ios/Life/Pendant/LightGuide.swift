@@ -55,7 +55,7 @@ struct LightGuideStage: View {
         VStack(spacing: Metrics.Spacing.l) {
             if paired == nil {
                 ChoiceSelector(
-                    label: "Which pendant?", choices: DeviceKind.allCases.map { ($0, $0.modelName) },
+                    label: "Which pendant?", choices: DeviceKind.allCases.map { ($0, $0.pickerName) },
                     selection: picked
                 ) { (picked, index) = ($0, 0) }
             }
@@ -279,7 +279,7 @@ private struct LightDot: View {
 }
 
 extension DeviceKind {
-    fileprivate var modelName: String { self == .omi ? "Omi" : "Limitless" }
+    fileprivate var pickerName: String { self == .omi ? "Omi" : "Limitless" }
 }
 
 extension PendantLight.Colour {

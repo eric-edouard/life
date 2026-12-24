@@ -118,7 +118,7 @@ private struct PendantMoreContent: View {
                     door.open(.settingDetail(SettingDetail(title: "Pendant alerts", keys: held.map(\.key))))
                 }
             ) {
-                PendantPlacePicture(what: .battery(threshold: battery)).overlay {
+                PendantPlacePicture(what: .battery(threshold: Double(battery))).overlay {
                     Glyph(.bell, size: 24).foregroundStyle(Palette.fg).offset(x: 18, y: 1)
                 }
             }

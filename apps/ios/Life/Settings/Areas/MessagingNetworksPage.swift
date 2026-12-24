@@ -151,7 +151,7 @@ struct MessagingNetworksPage: View {
 
     private func signIn(_ network: MessagingNetwork) {
         if let ref = life.signInCard(for: network.source)?.signInPINRef(for: network.source) {
-            door.openSignInCard(ref)
+            door.openAsk(.ref(ref))
         } else {
             door.open(.phoneSheet(.signIn(source: network.source, label: network.label)))
         }

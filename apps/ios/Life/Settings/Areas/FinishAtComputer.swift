@@ -247,12 +247,13 @@ extension SetupStage where Extra == EmptyView {
     init(
         title: String, lead: String, lines: [FinishLine] = [], address: Binding<String>? = nil, failure: String? = nil,
         button: String?,
-        isMain: Bool = true, isBusy: Bool = false, id: String, act: @escaping () -> Void, others: [SetupChoice] = [],
+        isMain: Bool = true, isBusy: Bool = false, canAct: Bool = true, id: String, act: @escaping () -> Void,
+        others: [SetupChoice] = [],
         @ViewBuilder picture: () -> Picture
     ) {
         self.init(
             title: title, lead: lead, lines: lines, address: address, failure: failure, button: button, isMain: isMain,
-            isBusy: isBusy,
+            isBusy: isBusy, canAct: canAct,
             id: id, act: act, others: others, picture: picture, extra: { EmptyView() })
     }
 }

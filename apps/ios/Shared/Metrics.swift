@@ -168,10 +168,10 @@ public enum Metrics {
         public static let s: CGFloat = 8
         /// Vertical room inside a flat row.
         public static let row: CGFloat = 10
-        public static let m: CGFloat = 12
+        nonisolated public static let m: CGFloat = 12
         /// Content inset inside a small card.
         public static let content: CGFloat = 14
-        public static let l: CGFloat = 16
+        nonisolated public static let l: CGFloat = 16
         public static let xl: CGFloat = 24
         public static let xxl: CGFloat = 48
     }
@@ -236,7 +236,7 @@ public enum Metrics {
         public static let laptop: CGFloat = 136
         /// An area's tile and the picture in it.
         public static let tile: CGFloat = 158
-        public static let tilePicture: CGFloat = 78
+        nonisolated public static let tilePicture: CGFloat = 78
         public static let tileRadius: CGFloat = 26
         public static let tileMark: CGFloat = 12
         /// The lock screen: its frame, its screen's corner, its notch, a notification and Life's mark in it.
@@ -334,13 +334,13 @@ public enum Metrics {
         public static let receiptColumnMost: CGFloat = 64
         public static let receiptColumnRadius: CGFloat = 16
         /// A named place: a tile's least height, and its picture's width on a tile as wide as two.
-        public static let placeTile: CGFloat = 178
-        public static let placePictureWide: CGFloat = 132
+        nonisolated public static let placeTile: CGFloat = 178
+        nonisolated public static let placePictureWide: CGFloat = 132
         /// A product's mark in a place's picture, and the ring around an agent's or an empty one.
         public static let placeMark: CGFloat = 40
         public static let placeRing: CGFloat = 3
         /// Inside a tile, from what width its picture sits beside its words: over half the Duo's column, under a phone's.
-        public static let placeTileWide: CGFloat = 240
+        nonisolated public static let placeTileWide: CGFloat = 240
         /// "Changed by you": one setting.
         public static let changedRow: CGFloat = 84
         /// "Try again": the phone, the link and the computer, and how thick the link is.
