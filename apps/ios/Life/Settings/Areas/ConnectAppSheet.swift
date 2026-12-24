@@ -144,7 +144,7 @@ struct ConnectAppLook: View {
             Color.clear.frame(width: Metrics.tapTarget, height: Metrics.Spacing.hairlineGap)
             Text(verbatim: "\(code.code.prefix(3)) \(code.code.dropFirst(3))")
                 .font(.settingsState).foregroundStyle(Palette.fg)
-                .lineLimit(1).minimumScaleFactor(0.5)
+                .multilineTextAlignment(.center)
                 .padding(.bottom, Metrics.Spacing.m)
                 .overlay(alignment: .bottom) { countdown(code) }
                 .accessibilityLabel("Code")

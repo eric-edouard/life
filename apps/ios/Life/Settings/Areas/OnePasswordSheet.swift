@@ -150,8 +150,11 @@ struct OnePasswordLook: View {
                 .focused($isTyping).onSubmit(act)
                 .padding(.horizontal, Metrics.Spacing.l)
                 .frame(minHeight: Metrics.askDisc)
-                .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block))
-                .contentShape(.rect).simultaneousGesture(TapGesture().onEnded { isTyping = true })
+                // The field's padding takes the tap too.
+                .background {
+                    RoundedRectangle(cornerRadius: Metrics.Radius.block, style: .continuous).fill(Palette.tint)
+                        .onTapGesture { isTyping = true }.accessibilityHidden(true)
+                }
                 .accessibilityIdentifier(AID.vaultToken)
         }
     }

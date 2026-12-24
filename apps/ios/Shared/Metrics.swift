@@ -217,6 +217,12 @@ public enum Metrics {
 
     /// Settings' pages and what they draw.
     public enum Settings {
+        /// The rule under a word Life spells right.
+        public static let spelledRule: CGFloat = 72
+        /// A chat as three strokes of a picture: its name, its words, and their height.
+        public static let listedName: CGFloat = 150
+        public static let listedWords: CGFloat = 94
+        public static let listedLine: CGFloat = 9
         /// A pendant light as a picture: the light, in its sunken faceplate.
         public static let lampDot: CGFloat = 10
         public static let lampPlate: CGFloat = 30

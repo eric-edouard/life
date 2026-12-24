@@ -179,7 +179,6 @@ private struct TextSizePicture: View {
 private struct SuggestionPicture: View {
     var body: some View {
         Text("Book a taxi too?").font(.line).foregroundStyle(Palette.fg.opacity(0.7))
-            .lineLimit(1).minimumScaleFactor(0.7)
             .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
             .background(Palette.frame.opacity(0.5), in: .capsule)
             .dynamicTypeSize(.large)

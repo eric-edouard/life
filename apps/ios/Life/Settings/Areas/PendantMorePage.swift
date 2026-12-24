@@ -133,8 +133,8 @@ private struct SpelledWord: View {
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.s) {
-            Text(word ?? "Abc").font(.settingsFigure).foregroundStyle(Palette.fg).lineLimit(1).minimumScaleFactor(0.5)
-            Capsule().fill(Palette.ok).frame(width: 72, height: 4)
+            Text(word ?? "Abc").font(.settingsFigure).foregroundStyle(Palette.fg)
+            Capsule().fill(Palette.ok).frame(width: Metrics.Settings.spelledRule, height: Metrics.Spacing.xs)
         }
         .dynamicTypeSize(.large)
     }

@@ -126,8 +126,11 @@ private struct ShorterListPicture: View {
                 HStack(spacing: Metrics.Spacing.m) {
                     Circle().fill(Palette.tint).frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                     VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                        Capsule().fill(Palette.tint).frame(width: 150, height: 9)
-                        Capsule().fill(Palette.tint).frame(width: 94, height: 9).opacity(Metrics.Opacity.dim)
+                        Capsule().fill(Palette.tint).frame(
+                            width: Metrics.Settings.listedName, height: Metrics.Settings.listedLine)
+                        Capsule().fill(Palette.tint).frame(
+                            width: Metrics.Settings.listedWords, height: Metrics.Settings.listedLine
+                        ).opacity(Metrics.Opacity.dim)
                     }
                 }
                 .opacity(index == 1 ? 0.28 : 1)

@@ -40,7 +40,9 @@ struct DragBar: View {
                 .onTapGesture { if isEnabled { open?() } }
                 .gesture(SidewaysDrag(began: { held = isEnabled ? value : nil }, moved: move, ended: letGo))
                 .accessibilityElement()
-                .accessibilityAddTraits(open == nil ? [] : .isButton)
+                .accessibilityAddTraits(.isButton)
+                // Without a page to open, it is only dragged.
+                .accessibilityRemoveTraits(open == nil ? .isButton : [])
                 .accessibilityLabel(setting.label)
                 .accessibilityValue(WorkLimit.words(shown, of: setting))
                 .accessibilityAdjustableAction { direction in
