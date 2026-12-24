@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -39,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -132,6 +134,11 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     val owner = LocalLifecycleOwner.current
     // In front, with nothing over it: a sheet or a menu of ours is a window of its own, and what comes in under it is not seen.
     val window = LocalWindowInfo.current
+    LaunchedEffect(state, model) {
+        snapshotFlow {
+            state.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }.toSet()
+        }.collect { ids -> model.noteSeenMessages(ids) }
+    }
     LaunchedEffect(model, owner, window) {
         owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             model.keepRead(
@@ -198,12 +205,14 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                 if (sends.outgoing.isNotEmpty()) item("outgoing") { ChatPageSends(app, model, line.padding(top = 8.dp)) }
                 if (typing.isNotEmpty()) item("typing") { TypingBubble(typing, line.padding(top = 10.dp)) }
                 if (model.isLaterMissing) item("later missing") { MissingPage("Newer messages couldn’t be read.", line) { scope.launch { model.readLater(isAsked = true) } } }
+                val newestMineId = newestOwnMessageId(model.messages)
                 itemsIndexed(rows, key = { _, row -> row.message.id }, contentType = { _, _ -> "message" }) { _, row ->
-                    Column(line) {
-                        row.newDay?.let { ChatLine(dayLine(it, now.atZone(clock.zone).toLocalDate())) }
-                        if (row.isFirstUnread) ChatLine("New messages")
+                    Column(line.animateItem()) {
+                        row.newDay?.let { ChatLine(pauseLine(it, now.atZone(clock.zone).toLocalDate(), clock.time(row.message.at))) }
+                        if (row.isPause) ChatLine(pauseLine(row.message.at.atZone(clock.zone).toLocalDate(), now.atZone(clock.zone).toLocalDate(), clock.time(row.message.at)))
+                        if (row.isFirstUnread) UnreadDivider()
                         MessageView(
-                            row, chat.isGroup, model.delivery(row.message), clock.time(row.message.at), isFlashed = flashed == row.message.id,
+                            row, chat.isGroup, if (row.message.id == newestMineId) model.delivery(row.message) else null, clock.time(row.message.at), isFlashed = flashed == row.message.id,
                             app.chats.pictures, jump = { jump(row.message, it) }, openVersions = { edited = row.message },
                             canHide = app.thread.outOfReachSince == null, hide = { hide(row.message, it) },
                             media = app.chats.media, chatKey = chatTempKey(model.target), open = chat.openFor(row.message.chat),
@@ -230,15 +239,53 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                     else if (model.isStart) ChatLine(chat.startLine(rows.last().message.at, clock), line.padding(vertical = 12.dp))
                 }
             }
-            val new = if (isAtNewest || model.hasLater) 0 else rows.indexOfFirst { it.message.id == leftAt }.coerceAtLeast(0)
-            if (new > 0) {
-                ExtendedFloatingActionButton(
-                    { isAtNewest = true; scope.launch { state.animateScrollToItem(0) } },
-                    Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 12.dp),
-                    containerColor = Brand.current.ink, contentColor = Brand.current.page,
-                ) {
-                    Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = null, Modifier.size(18.dp))
-                    Text("$new new", Modifier.padding(start = 8.dp))
+            val newCount = if (isAtNewest || model.hasLater) 0 else rows.indexOfFirst { it.message.id == leftAt }.coerceAtLeast(0)
+            val isFarUp = state.firstVisibleItemIndex >= 4
+            val pill = waitingPill(
+                newMessagesCount = newCount,
+                reactionKey = model.reactionOutOfSight?.key,
+                // Enabled once M6/M3c renders drafts at the foot of ChatPageScreen.
+                hasDraft = false,
+                showsSends = false,
+                isAtFoot = state.isAtFoot,
+                isAtNewest = isAtNewest,
+                isHeadedToFoot = false,
+                isFarUp = isFarUp,
+            )
+            if (pill != null) {
+                val onPillClick: () -> Unit = {
+                    val reactionTarget = model.reactionOutOfSight?.message
+                    if (pill is WaitingPill.Reaction && reactionTarget != null) {
+                        model.noteSeenMessages(setOf(reactionTarget))
+                        jumpTo = reactionTarget
+                    } else {
+                        isAtNewest = true
+                        scope.launch { state.animateScrollToItem(0) }
+                    }
+                }
+                val pillModifier = Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 12.dp)
+                val pillText = pill.label
+                if (pillText == null) {
+                    FloatingActionButton(
+                        onClick = onPillClick,
+                        modifier = pillModifier.semantics { contentDescription = "Scroll to bottom" },
+                        containerColor = Brand.current.ink,
+                        contentColor = Brand.current.page,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = null, Modifier.size(18.dp))
+                    }
+                } else {
+                    ExtendedFloatingActionButton(
+                        onClick = onPillClick,
+                        modifier = pillModifier.semantics { contentDescription = "$pillText. ${pill.hint}" },
+                        containerColor = Brand.current.ink,
+                        contentColor = Brand.current.page,
+                    ) {
+                        if (pill !is WaitingPill.Reaction) {
+                            Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = null, Modifier.size(18.dp))
+                        }
+                        Text(pillText, Modifier.padding(start = if (pill is WaitingPill.Reaction) 0.dp else 8.dp))
+                    }
                 }
             }
         }

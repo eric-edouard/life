@@ -49,6 +49,97 @@ fun dayLine(day: LocalDate, today: LocalDate): String = when (day) {
     else -> DateTimeFormatter.ofPattern(if (day.year == today.year) "EEE d MMM" else "EEE d MMM yyyy", Locale.ENGLISH).format(day)
 }
 
+/** Where a day begins or messages pick up after an hour of quiet: "Today 19:46" (`DateSeparator.swift`). */
+fun pauseLine(day: LocalDate, today: LocalDate, time: String): String = "${dayLine(day, today)} $time"
+
+/** Delivery caption words under the owner's newest message (`MessageCaption.swift`). */
+fun deliveryCaption(delivery: String?): String? = when (delivery) {
+    "sent" -> "Sent"
+    "delivered" -> "Delivered"
+    "read" -> "Read"
+    else -> null
+}
+
+/** The id of the owner's newest non-line message, which alone carries the delivery caption (`MessageRow.swift`). */
+fun newestOwnMessageId(messages: List<ChatMessage>): String? =
+    messages.lastOrNull { it.fromMe && !it.isLine }?.id
+
+/** What waits out of sight at a chat's foot (`NewMessagesPill.swift` / `ChatDraftReveal.waitingPill`). */
+sealed interface WaitingPill {
+    data class Messages(val count: Int) : WaitingPill
+    data class Reaction(val key: String) : WaitingPill
+    data object Draft : WaitingPill
+    data object Nothing : WaitingPill
+
+    val label: String?
+        get() = when (this) {
+            is Messages -> if (count == 1) "1 new message" else "$count new messages"
+            is Reaction -> "$key to your message"
+            Draft -> "Draft ready"
+            Nothing -> null
+        }
+
+    val hint: String
+        get() = when (this) {
+            is Reaction -> "Goes to the message"
+            Draft -> "Goes to the draft"
+            is Messages, Nothing -> "Goes to the newest"
+        }
+}
+
+fun waitingPill(
+    newMessagesCount: Int,
+    reactionKey: String?,
+    hasDraft: Boolean,
+    showsSends: Boolean,
+    isAtFoot: Boolean,
+    isAtNewest: Boolean,
+    isHeadedToFoot: Boolean,
+    isFarUp: Boolean,
+): WaitingPill? {
+    if (newMessagesCount > 0) return WaitingPill.Messages(newMessagesCount)
+    if (reactionKey != null) return WaitingPill.Reaction(reactionKey)
+    if (hasDraft && !showsSends && !isHeadedToFoot && (!isAtNewest || !isAtFoot)) return WaitingPill.Draft
+    if (isAtNewest) return null
+    return if (isFarUp) WaitingPill.Nothing else null
+}
+
+/** Detects a new reaction from someone else (ignoring the owner's own `mine` count). */
+fun newReactionKey(before: ChatMessage, after: ChatMessage): String? {
+    val prev = before.reactions.associate { it.key to (it.count - if (it.mine) 1 else 0).coerceAtLeast(0) }
+    for (r in after.reactions) {
+        val others = (r.count - if (r.mine) 1 else 0).coerceAtLeast(0)
+        if (others > (prev[r.key] ?: 0)) return r.key
+    }
+    return null
+}
+
+/** One run of message text, marking resolved `@mentions` (`ChatStrip.swift` `TextRun`). */
+data class TextRun(val text: String, val isMention: Boolean)
+
+/** Cuts `text` at each `@mention` in order without matching prefixes of longer word tokens. */
+fun mentionRuns(text: String, mentions: List<ChatMessage.Mention>): List<TextRun> {
+    if (mentions.isEmpty()) return if (text.isEmpty()) emptyList() else listOf(TextRun(text, isMention = false))
+    val runs = mutableListOf<TextRun>()
+    var from = 0
+    for (mention in mentions) {
+        val needle = "@${mention.name}"
+        var at = text.indexOf(needle, startIndex = from)
+        while (at >= 0) {
+            val end = at + needle.length
+            val followedByWord = end < text.length && (text[end].isLetterOrDigit() || text[end] == '_')
+            if (!followedByWord) break
+            at = text.indexOf(needle, startIndex = at + 1)
+        }
+        if (at < 0) break
+        if (from < at) runs += TextRun(text.substring(from, at), isMention = false)
+        runs += TextRun(text.substring(at, at + needle.length), isMention = true)
+        from = at + needle.length
+    }
+    if (from < text.length) runs += TextRun(text.substring(from), isMention = false)
+    return runs
+}
+
 /** What a kind of message is called where it is not drawn. */
 fun wordOf(kind: String?): String = when (kind) {
     "photo" -> "Photo"

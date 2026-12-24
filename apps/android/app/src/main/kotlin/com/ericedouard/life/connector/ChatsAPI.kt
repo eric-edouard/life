@@ -122,6 +122,8 @@ const val PICTURES_AT_ONCE = 64
     val merged: List<Member>? = null,
     val unread: Int = 0,
     val draft: Draft? = null,
+    /** Someone's reaction to a message of his, newer than `last`. */
+    val reaction: Reaction? = null,
     /** Deep link to open this chat in its own app (`Open in WhatsApp`, etc.). */
     val open: ChatOpen? = null,
 ) {
@@ -147,6 +149,9 @@ const val PICTURES_AT_ONCE = 64
 
     /** A message Life drafted for this chat, waiting on him. */
     @Serializable data class Draft(val preview: String)
+
+    /** Someone's reaction to a message of his, newer than `last`. */
+    @Serializable data class Reaction(val at: WireInstant, val key: String, val senderName: String? = null, val onMessage: String)
 }
 
 /** A chat's own picture (`id`), or some of its people's (`stack`) with how many `more` they are. */

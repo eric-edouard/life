@@ -1,17 +1,24 @@
 package com.ericedouard.life.messaging
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -42,6 +49,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -106,6 +114,8 @@ internal fun MessageView(
                 val press = if (hide == null) Modifier else Modifier.longPress { isMenuOpen = true }
                 MessageBody(row, delivery, time, isFlashed, jump, openVersions, media, chatKey, open, openFile, press)
                 if (hide != null) DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
+                    // Time lives on long-press instead of inside every bubble (A211).
+                    BasicText(time, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = small(Brand.current.muted))
                     Choice(if (message.hidden) "Show in Life again" else "Hide in Life", canHide, note = if (canHide) "Only in Life" else Chats.OUT_OF_REACH) {
                         isMenuOpen = false
                         hide(!message.hidden)
@@ -113,6 +123,11 @@ internal fun MessageView(
                 }
             }
             if (message.reactions.isNotEmpty()) Reactions(message.reactions)
+            val statusWord = if (message.fromMe && message.deleted == null) deliveryCaption(delivery) else null
+            val showEdited = message.edited != null && message.deleted == null
+            if (statusWord != null || showEdited) {
+                MessageCaption(statusWord, showEdited, openVersions, isMine = message.fromMe)
+            }
         }
     }
 }
@@ -158,12 +173,6 @@ private fun MessageBody(
         }
         if (showBubble) {
             Bubble(row, delivery, time, isFlashed, jump, openVersions, media, open, captioned, openFile, Modifier)
-        } else if (!hasDocumentCard) {
-            val brand = Brand.current
-            Row(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-                BasicText(time, style = small(brand.muted).copy(fontSize = 12.sp, lineHeight = 16.sp))
-                if (delivery != null) Ticks(delivery, brand.muted, brand.ink)
-            }
         }
     }
 }
@@ -216,10 +225,6 @@ private fun FileCardBubble(
         Arrangement.spacedBy(4.dp),
     ) {
         FileBubbleRow(file, ink, open)
-        Row(Modifier.align(Alignment.End), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-            BasicText(time, style = small(quiet).copy(fontSize = 12.sp, lineHeight = 16.sp))
-            if (delivery != null) Ticks(delivery, quiet, ink)
-        }
     }
 }
 
@@ -264,23 +269,18 @@ private fun Bubble(
         ) {
             message.replyTo?.takeUnless { isDeleted }?.let { Quote(it, ink, jump) }
             val words = if (isDeleted) message.words else message.bubbleWords
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), itemVerticalAlignment = Alignment.Bottom) {
-                if (words != null) {
-                    val style = body(ink).copy(fontSize = 16.sp, lineHeight = 21.sp, fontStyle = if (isDeleted) FontStyle.Italic else FontStyle.Normal)
-                    BasicText(if (isDeleted) AnnotatedString(words) else linked(words, if (isLive) ink else brand.ai), style = style)
-                }
-                Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-                    val foot = small(quiet).copy(fontSize = 12.sp, lineHeight = 16.sp)
-                    if (isDeleted) BasicText("Deleted ·", style = foot)
-                    else if (message.edited != null) {
-                        BasicText(
-                            "Edited", Modifier.clickable(onClickLabel = "Show every version", role = Role.Button, onClick = openVersions),
-                            style = foot.copy(textDecoration = TextDecoration.Underline),
-                        )
-                    }
-                    BasicText(time, style = foot)
-                    if (delivery != null && !isDeleted) Ticks(delivery, quiet, ink)
-                }
+            if (words != null) {
+                val style = body(ink).copy(fontSize = 16.sp, lineHeight = 21.sp, fontStyle = if (isDeleted) FontStyle.Italic else FontStyle.Normal)
+                val annotated = if (isDeleted) AnnotatedString(words) else linked(
+                    words = words,
+                    linkColour = if (isLive) ink else brand.ai,
+                    mentionColour = if (isLive) ink else brand.ai,
+                    mentions = message.mentions,
+                )
+                BasicText(annotated, style = style)
+            }
+            if (isDeleted) {
+                BasicText("Deleted", style = small(quiet).copy(fontSize = 12.sp, lineHeight = 16.sp))
             }
         }
     }
@@ -312,23 +312,60 @@ private fun Quote(quote: ChatMessage.ReplyTo, ink: Color, jump: (String) -> Unit
     }
 }
 
-/** One sent, two delivered, two in full ink read; said to TalkBack. */
+/** Quiet caption outside the bubble: "Edited" (opens versions) and delivery status on the owner's newest message (A214). */
 @Composable
-private fun Ticks(delivery: String, quiet: Color, read: Color) = Icon(
-    painterResource(if (delivery == "sent") R.drawable.ic_tick else R.drawable.ic_ticks),
-    contentDescription = delivery.replaceFirstChar(Char::uppercase), Modifier.size(16.dp), tint = if (delivery == "read") read else quiet.copy(alpha = 0.6f),
-)
+private fun MessageCaption(status: String?, showEdited: Boolean, openVersions: () -> Unit, isMine: Boolean) {
+    val brand = Brand.current
+    val style = small(brand.muted).copy(fontSize = 12.sp, lineHeight = 16.sp)
+    Row(
+        Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (showEdited) {
+            BasicText(
+                "Edited",
+                Modifier.clickable(onClickLabel = "Show every version", role = Role.Button, onClick = openVersions),
+                style = style,
+            )
+        }
+        if (showEdited && status != null) BasicText("·", style = style)
+        if (status != null) BasicText(status, style = style)
+    }
+}
+
+/** "New messages" on a thin line where unread messages start (`UnreadDivider.swift`). */
+@Composable
+internal fun UnreadDivider(modifier: Modifier = Modifier) {
+    val brand = Brand.current
+    Row(
+        modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp).semantics(mergeDescendants = true) { heading() },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.weight(1f).size(height = 1.dp, width = 1.dp).background(brand.ai.copy(alpha = 0.35f)))
+        BasicText("New messages", style = small(brand.ai).copy(fontWeight = FontWeight.SemiBold))
+        Box(Modifier.weight(1f).size(height = 1.dp, width = 1.dp).background(brand.ai.copy(alpha = 0.35f)))
+    }
+}
 
 @Composable
 private fun Reactions(reactions: List<ChatMessage.Reaction>) {
     Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(4.dp)) {
         reactions.forEach { reaction ->
-            BasicText(
-                if (reaction.count > 1) "${reaction.key} ${reaction.count}" else reaction.key,
-                Modifier.background(Brand.current.card, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp)
-                    .semantics { contentDescription = "${reaction.key} from ${listed(reaction.names)}" },
-                style = small(Brand.current.ink),
-            )
+            val state = remember(reaction.key) { MutableTransitionState(false).apply { targetState = true } }
+            AnimatedVisibility(
+                visibleState = state,
+                enter = scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)) + fadeIn(),
+                exit = scaleOut() + fadeOut(),
+            ) {
+                BasicText(
+                    if (reaction.count > 1) "${reaction.key} ${reaction.count}" else reaction.key,
+                    Modifier.background(Brand.current.card, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp)
+                        .semantics { contentDescription = "${reaction.key} from ${listed(reaction.names)}" },
+                    style = small(Brand.current.ink),
+                )
+            }
         }
     }
 }
@@ -352,12 +389,27 @@ internal fun TypingBubble(names: List<String>, modifier: Modifier) {
 }
 
 @Composable
-private fun linked(words: String, colour: Color): AnnotatedString {
+private fun linked(
+    words: String,
+    linkColour: Color,
+    mentionColour: Color,
+    mentions: List<ChatMessage.Mention>,
+): AnnotatedString {
     val open = LocalOpenLink.current
-    return remember(words, colour, open) {
+    return remember(words, linkColour, mentionColour, mentions, open) {
         buildAnnotatedString {
-            append(words)
-            val look = TextLinkStyles(SpanStyle(color = colour, textDecoration = TextDecoration.Underline))
+            if (mentions.isEmpty()) {
+                append(words)
+            } else {
+                for (run in mentionRuns(words, mentions)) {
+                    val start = length
+                    append(run.text)
+                    if (run.isMention) {
+                        addStyle(SpanStyle(color = mentionColour, fontWeight = FontWeight.SemiBold), start, length)
+                    }
+                }
+            }
+            val look = TextLinkStyles(SpanStyle(color = linkColour, textDecoration = TextDecoration.Underline))
             for ((at, address) in webLinks(words)) addLink(LinkAnnotation.Clickable(address, look) { open(address) }, at.first, at.last + 1)
         }
     }

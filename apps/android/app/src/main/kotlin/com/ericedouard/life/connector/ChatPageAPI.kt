@@ -191,6 +191,8 @@ fun sourceOf(chat: String): String = chat.removePrefix("chat:").substringBefore(
     val text: String = "", val edited: Edited? = null, val deleted: Deleted? = null, val replyTo: ReplyTo? = null,
     val reactions: List<Reaction> = emptyList(), val files: List<File> = emptyList(), val link: Link? = null, val sticker: Sticker? = null,
     val call: Call? = null, val delivery: String? = null, val voice: Voice? = null, val unavailable: Unavailable? = null,
+    /** Resolved `@mentions` inside `text` (`ChatWire.swift`). */
+    val mentions: List<Mention> = emptyList(),
     /** He hid it in Life. */
     val hidden: Boolean = false,
     /** The card ref that sent this message, when sent through Life. */
@@ -206,7 +208,8 @@ fun sourceOf(chat: String): String = chat.removePrefix("chat:").substringBefore(
 
     /** The message it answers; `gone`, or cut, it has no `preview`. */
     @Serializable data class ReplyTo(val id: String, val gone: Boolean = false, val senderName: String? = null, val kind: String? = null, val preview: String? = null)
-    @Serializable data class Reaction(val key: String, val count: Int = 1, val names: List<String> = emptyList())
+    @Serializable data class Reaction(val key: String, val count: Int = 1, val mine: Boolean = false, val names: List<String> = emptyList())
+    @Serializable data class Mention(val name: String)
     @Serializable data class File(
         val kind: String, val name: String? = null, val token: String? = null, val mime: String = "application/octet-stream",
         val size: Long? = null, val width: Int? = null, val height: Int? = null, val present: Boolean = true,
