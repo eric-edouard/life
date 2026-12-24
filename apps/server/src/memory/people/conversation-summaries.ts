@@ -639,11 +639,11 @@ export async function readConversationSummaryWork(
     return {
       counts: { conversations: 0, parts: 0 },
       parts: [] as SpokenPart[][],
-      readAt: now.toISOString(),
+      readAt: now,
     };
   }
   // Before the words are read: one night asks from this read for as long as its calls take.
-  const readAt = clock().toISOString();
+  const readAt = clock();
   const turns = await withCaughtUpStore(
     (store) => readSpokenTurns(store, voiceNames(people.truth)),
     open

@@ -242,6 +242,7 @@ export interface AppointmentReads {
 
 async function runAppointmentReads(
   candidates: readonly AppointmentCandidate[],
+  readAt: Date,
   where: string
 ): Promise<AppointmentReads> {
   if (candidates.length === 0 || !isOn("appointmentsCalendar")) {
@@ -262,6 +263,7 @@ async function runAppointmentReads(
           lines: c.lines,
         },
         keys: c.keys,
+        readAt,
         reads: readsOf([{ source: c.source, unit: c.unitId }]),
         starts: [0],
         unit: c.unitId,
@@ -516,6 +518,7 @@ export async function runMatterArrival(
   }
 ): Promise<ArrivalMatterResult> {
   const now = opts.now ?? clock();
+  const readAt = clock();
   const online = opts.online ?? isModelProviderReachable;
   if (!(await online())) {
     return { applied: 0, appointmentReads: 0, items: 0, reviewed: false };
@@ -580,7 +583,7 @@ export async function runMatterArrival(
   const readCandidates =
     opts.appointments ??
     ((c: AppointmentCandidate[]) =>
-      runAppointmentReads(c, opts.where ?? READ_REPLIES));
+      runAppointmentReads(c, readAt, opts.where ?? READ_REPLIES));
   const { failed, stored: appointmentReads } =
     readCandidates && settled.length > 0
       ? await readCandidates(settled)

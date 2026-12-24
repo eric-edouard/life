@@ -23,14 +23,14 @@ import { makeReplies } from "./store-reply";
 
 /**
  * The calls due now: for each long conversation (`isSummarised`) its first part with no stored summary (a part waits for the one before it,
- * whose summary it is given), except the `skipped` (a part already asked tonight), newest first up to `cap`.
+ * whose summary it is given), except the `skipped` (a part that failed tonight), newest first up to `cap`.
  */
 function pendingOf(
   conversations: SpokenPart[][],
   held: ReturnType<typeof summaryOfKeys>,
   cap: number,
   skipped: Set<string>,
-  readAt: string
+  readAt: Date
 ) {
   const asked: Asked[] = [];
   for (const parts of conversations.filter(isSummarised)) {
@@ -83,22 +83,21 @@ export async function conversationSummaries(
       { prompts: [READS.conversation_summary.prompt] },
       engine
     ));
-  // Asked once a night: a reply that is stored but hidden (words cut since `found` was read) is not asked again.
-  const asked = new Set<string>();
+  const failed = new Set<string>();
   let [calls, stored] = [0, 0];
   while (true) {
     const work = pendingOf(
       found.parts,
       summaryOfKeys(await currentSummaries(open, where)),
       cap - calls,
-      asked,
+      failed,
       found.readAt
     );
     const made = await makeReplies(work, run, where);
     calls += work.length;
     stored += made.stored;
-    for (const a of work) {
-      asked.add(turnRefOf(a.call.keys[0] as string));
+    for (const f of made.failed) {
+      failed.add(turnRefOf(f.call.keys[0] as string));
     }
     if (made.stored === 0) {
       break;
