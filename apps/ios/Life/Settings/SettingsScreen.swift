@@ -12,7 +12,6 @@ struct SettingsScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
-    @Environment(OnboardingStore.self) private var onboarding
     @Environment(OutsideThreadDoor.self) private var door
     /// Where it opened has been taken: once, after the first read on a cold cache (#2827).
     @State private var hasOpenedInitial = false
@@ -20,10 +19,6 @@ struct SettingsScreen: View {
     var body: some View {
         if isPushed {
             SettingsHome()
-        } else if initial == .ownerVoice && onboarding.record.showsFlow {
-            OwnerVoicePage()
-                .toolbar { CloseItem { dismiss() } }
-                .sheetStack()
         } else if case .reconnectNetwork(let source) = initial {
             // A card or chat opens sign-in directly. Done returns to where the owner tapped.
             NetworkReconnectPage(source: source, label: NetworkName.name(source))
@@ -51,14 +46,16 @@ struct SettingsScreen: View {
     private func openInitial() {
         guard !hasOpenedInitial, door.settingsPath.isEmpty, let initial else { return }
         switch initial {
-        case .ownerVoice: door.settingsPath = [.ownerVoice]
-        case .phone(let page): door.settingsPath = [.phone(page)]
+        case .phone(let page): door.settingsPath = SettingsLinks.pages[page.rawValue] ?? [.phone(page)]
         case .reconnectNetwork: return
         case .setting(let key):
-            guard let view = settings.value else { return }
-            guard let place = SettingsMap.place(of: key, in: view) else { break }
+            let view = settings.value
+            guard let place = SettingsMap.place(of: key, in: view) else {
+                if view == nil { return }
+                break
+            }
             door.settingsPath = place.path
-            if let setting = place.setting.flatMap(view.setting) { door.openSetting(setting) }
+            if let setting = place.setting.flatMap({ view?.setting($0) }) { door.openSetting(setting) }
         }
         hasOpenedInitial = true
     }

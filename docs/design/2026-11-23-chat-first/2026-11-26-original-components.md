@@ -1,6 +1,6 @@
 # App v4's components: how each is designed, and why
 
-> **History: Nov 26 prototype audit.** Preserved as a dated snapshot, not current design instructions. See the [current brief](../../../.claude/skills/life-design/SKILL.md) and [decision history](../philosophy.md).
+> **History: Nov 26 prototype audit.** Preserved as a dated snapshot, not current design instructions. See the [current brief](../../../.claude/skills/life-ui-ux-design/SKILL.md) and [decision history](../philosophy.md).
 
 Reference: the principles behind the owner's approved prototype, app v4, above all low cognitive load, written as
 rules a designer agent can apply to a new row, card or block; then how the prototype draws each component, folded and

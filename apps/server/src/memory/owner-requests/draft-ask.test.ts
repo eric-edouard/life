@@ -12,7 +12,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { digest } from "../../core/hash";
+import { appendJsonl } from "../../core/jsonl";
 import { OWNER_DATA_DIR } from "../../core/paths";
+import { InferredPerson } from "../../records/inferred-person";
 import { ME } from "../../records/people-file";
 import type { SourceEvent } from "../../records/source";
 import type { Outgoing, SendPath } from "../../sources/shared/chat-contract";
@@ -30,7 +32,12 @@ import {
 import { TAKES_ALL } from "../../test-data/messaging-fake";
 import { StoredDraft } from "../asks/draft";
 import { readPeople } from "../people/read-people";
-import { chatTakesLinesOf, resolveDraft } from "./draft-ask";
+import { INFERRED } from "../store/memory-paths";
+import {
+  chatTakesLinesOf,
+  resolveDraft,
+  withoutNeedlessTranslation,
+} from "./draft-ask";
 import { sendDraft } from "./draft-send";
 import { cloneToSend } from "./send-files";
 
@@ -82,6 +89,36 @@ test("a draft is refused when asked: two chats for one person, or a source that 
   await expect(
     resolveDraft({ channel: "sendnet", to: "Test Ana" }, NOW, [two])
   ).rejects.toThrow("needs `text`");
+});
+
+test("bridged-group-left-with-one: a draft into a group by its bridge's record says it is one, however few are left, and takes no member's name", async () => {
+  const sendnet: Descriptor = {
+    ...source("sendnet", [
+      draftSourceLine("!pair:life.local", "Ana, Ben"),
+      {
+        ...draftSourceLine("!kit:life.local", "Test Kit"),
+        chatName: undefined,
+      },
+    ]),
+    isPortalGroup: () => true,
+  };
+  const read = (to: string) =>
+    resolveDraft({ channel: "sendnet", text: hi, to }, NOW, [sendnet]);
+  expect(await read("!pair:life.local")).toMatchObject({
+    people: 2,
+    to: "Ana, Ben",
+  });
+  expect((await read("!kit:life.local")).to).toBe("!kit:life.local");
+  // As it is stored, and a network that tells a group by its id.
+  const byId = { ...sendnet, group: () => true, isPortalGroup: undefined };
+  for (const s of [sendnet, byId]) {
+    const draft = await resolveDraft(
+      { channel: "sendnet", text: hi, to: "!pair:life.local" },
+      NOW,
+      [s]
+    );
+    expect(StoredDraft.parse(draft).people).toBe(2);
+  }
 });
 
 // Regression case draft-1-bridge-off-copy-card.
@@ -179,7 +216,7 @@ test("the message replied or reacted to is stamped as its sender and first 300 c
   const files = [{ mime: "image/jpeg", name: "boat.jpg", ref: "x:9" }];
   const old = ana({ at: "2026-01-02T08:00:00Z", files, text: "\uFFFC" });
   expect((await react(ana().id, source("sendnet", [old]))).quoted).toEqual({
-    file: { kind: "photo", name: "boat.jpg" },
+    file: { kind: "photo", name: "Photo" },
     sender: "ana-handle",
     text: "",
   });
@@ -267,27 +304,94 @@ test("his card shows the chat's last 3 messages within 90 days before it was ask
   expect(StoredDraft.parse(old)).toEqual(old);
 });
 
-test("a mention names a sender who wrote in the chat, never him", async () => {
-  const net = source("sendnet", [
-    ana(),
-    ana({ fromMe: true, id: "m2", sender: "me" }),
+// Regression case (23 Dec 2026 review): `@Kit` over Nora's `sender` notified Nora while his card showed Kit.
+test("a mention is the name of the one it notifies: someone Life knows who wrote in the chat, by a name no other writer there has", async () => {
+  const file = join(OWNER_DATA_DIR, "truth", "people.yaml");
+  const was = readFileSync(file, "utf-8");
+  const [kit, nora, otherKit, guessed, marie, flower] = [
+    "+15550000077",
+    "+15550000078",
+    "+15550000079",
+    "+15550000080",
+    "+15550000081",
+    "+15550000082",
+  ] as const;
+  const person = (id: string, name: string, phone: string, more = "") =>
+    `  - id: ${id}\n    name: ${name}\n    handles: { phone: ["${phone}"] }\n${more}`;
+  writeFileSync(
+    file,
+    was +
+      person("test-kit", "Kit Moreau", kit, "    aliases: [Skipper]\n") +
+      person("test-nora", "Nora Lind", nora) +
+      person(
+        "test-kit-two",
+        "Kit Varga",
+        otherKit,
+        "    aliases: [Skipper]\n"
+      ) +
+      person("test-marie", "Marie maman de Paul", marie) +
+      person("test-flower", '"🌸"', flower)
+  );
+  appendJsonl(INFERRED, InferredPerson, [
+    {
+      area: null,
+      at: "2026-11-10T12:00:00.000Z",
+      confidence: 0.95,
+      evidence: [{ quote: "it's me", unit: "unit_test" }],
+      id: "inf_idris",
+      madeBy: { engine: "claude", model: "test", prompt: "test", run: "test" },
+      name: "Idris Keller",
+      namesAndHandles: [guessed],
+      person: null,
+      project: null,
+      relation: "friend",
+      schemaVersion: 1,
+    },
   ]);
-  const base = { channel: "sendnet", text: "Hi @Ana", to: "Test Ana" };
-  const ok = await resolveDraft(
-    { ...base, mentions: [{ name: "Ana", sender: "ana-handle" }] },
-    NOW,
-    [net]
-  );
-  expect(ok.mentions).toEqual([{ name: "Ana", sender: "ana-handle" }]);
-  await Promise.all(
-    ["someone-else", "me"].map((sender) =>
-      expect(
-        resolveDraft({ ...base, mentions: [{ name: "Ana", sender }] }, NOW, [
-          net,
-        ])
-      ).rejects.toThrow("never wrote in Test Ana")
-    )
-  );
+  const crew = (...senders: string[]) =>
+    source("sendnet", [
+      ...senders.map((sender) =>
+        ana({ chat: "!crew:life.local", id: `m-${sender}`, sender })
+      ),
+      ana({ chat: "!crew:life.local", fromMe: true, id: "m-me", sender: "me" }),
+    ]);
+  const all = crew(kit, nora, guessed, "stranger-handle");
+  const ask = (name: string, sender: string, net = all) =>
+    resolveDraft(
+      {
+        channel: "sendnet",
+        mentions: [{ name, sender }],
+        text: `Hi @${name}`,
+        to: "!crew:life.local",
+      },
+      NOW,
+      [net]
+    );
+  try {
+    for (const name of ["Kit", "kit moreau", "Skipper"]) {
+      expect((await ask(name, kit)).mentions).toEqual([{ name, sender: kit }]);
+    }
+    const refuses = (why: string, name: string, sender: string, net = all) =>
+      expect(ask(name, sender, net)).rejects.toThrow(why);
+    await refuses("isn't how Nora Lind's name starts", "Kit", nora);
+    await refuses("isn't how Kit Moreau's name starts", "Ki", kit);
+    // A contact's name may hold someone else's: only how it starts is theirs.
+    const family = crew(marie, flower);
+    await refuses("isn't how Marie maman de Paul's", "Paul", marie, family);
+    expect((await ask("Marie", marie, family)).mentions).toHaveLength(1);
+    expect((await ask("🌸", flower, family)).mentions).toHaveLength(1);
+    await refuses("for sure who", "Idris", guessed);
+    await refuses("for sure who", "Sam", "stranger-handle");
+    await refuses("never wrote in", "Kit", "someone-else");
+    await refuses("never wrote in", "Kit", "me");
+    const twoKits = crew(kit, otherKit);
+    await refuses("goes by Kit too", "Kit", kit, twoKits);
+    await refuses("goes by Skipper too", "Skipper", kit, twoKits);
+    expect((await ask("Kit Moreau", kit, twoKits)).mentions).toHaveLength(1);
+  } finally {
+    writeFileSync(file, was);
+    rmSync(INFERRED, { force: true });
+  }
 });
 
 // Regression case (5 Dec 2026 review): a link named link.txt was stamped "link.txt" while its target's bytes went:
@@ -580,4 +684,42 @@ test("a file still being written while its card is asked is refused, never stamp
     clearInterval(timer);
     rmSync(dir, { force: true, recursive: true });
   }
+});
+
+test("a draft in a language he reads keeps no translation, whatever its agent gave; one he can't read keeps it (regression case french-draft-translated)", async () => {
+  const kept = async (
+    words: { bubbles?: string[]; text?: string },
+    said = "Tu viens dîner avec nous demain soir ?"
+  ) => {
+    const draft = {
+      channel: "sendnet",
+      to: "Test Ana",
+      ...words,
+      ...(words.bubbles
+        ? { translations: words.bubbles.map(() => "in English") }
+        : { translation: "in English" }),
+    };
+    const recent: StoredDraft["recent"] = [
+      {
+        at: NOW.toISOString(),
+        sender: { kind: "person", name: "Test Ana", ref: "person:test-ana" },
+        text: said,
+      },
+    ];
+    const left = await withoutNeedlessTranslation(draft, recent, ["en", "fr"]);
+    return !(left.translation === undefined && left.translations === undefined);
+  };
+  expect(
+    await kept({ text: "Merci, bien vu ! Je regarde ça avec elle demain." })
+  ).toBe(false);
+  expect(
+    await kept({
+      bubbles: ["Merci, bien vu !", "Je regarde ça avec elle demain matin."],
+    })
+  ).toBe(false);
+  expect(await kept({ text: "ok" })).toBe(false);
+  expect(await kept({ text: "พรุ่งนี้ไปกินข้าวกันไหม" })).toBe(true);
+  expect(await kept({ text: "gracias" }, "¿Vienes mañana por la noche?")).toBe(
+    true
+  );
 });

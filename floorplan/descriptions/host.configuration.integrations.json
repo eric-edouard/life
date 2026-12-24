@@ -52,10 +52,6 @@
       "name": "Signed-in browser request",
       "description": "Asks the gateway, on behalf of the agent tool server, to use a request's signed-in browser."
     },
-    "apps/server/src/host/site-sign-in/site-sign-in-cdp.ts": {
-      "name": "Chrome control pipe",
-      "description": "Sends DevTools commands to Chrome over a private pipe with time limits."
-    },
     "apps/server/src/host/site-sign-in/site-sign-in.ts": {
       "name": "Isolated sign-in browser",
       "description": "Opens Chrome on a fresh profile, fills credentials only on the request's site and blocks other origins."

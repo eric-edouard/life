@@ -1,52 +1,212 @@
 package com.ericedouard.life.cards
 
+import android.text.format.Formatter
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.ericedouard.life.answers.ChatLine
 import com.ericedouard.life.answers.Draft
+import com.ericedouard.life.answers.DraftDelivery
+import com.ericedouard.life.answers.DraftDestination
+import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.NetworkName
+import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.answers.chatLines
+import com.ericedouard.life.answers.draftNote
+import com.ericedouard.life.answers.isRecipientGuessed
+import com.ericedouard.life.answers.mailSheet
+import com.ericedouard.life.answers.recipientName
+import com.ericedouard.life.answers.textRuns
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.CopyButton
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.dashedOutline
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.title
 
-/** The draft's fields `DraftBlock` draws, verbatim. A draft holding any other that goes out (files, mentions, several
- * messages, a field added later) offers no send here (`RequestForOwner.canSend`): add one only with its drawing. */
+/** The draft's fields `DraftBlock` draws, verbatim. A draft holding any other that goes out (files, whose pictures are
+ * not shown yet, or a field added later) offers no send here (`RequestForOwner.canSend`): add one only with its drawing.
+ * `mentions.sender`, whom the network notifies, is drawn as the name: Life refuses a draft whose name is not theirs
+ * (`mentionProblemOf`, `memory/owner-requests/draft-ask.ts`). */
 val DRAWN_DRAFT_FIELDS = setOf(
-    "channel", "to", "from", "cc", "subject", "text", "reaction", "quoted", "quoted.sender", "quoted.subject", "quoted.text", "quoted.file",
+    "channel", "to", "from", "cc", "subject", "text", "bubbles", "mentions", "mentions.name", "mentions.sender",
+    "reaction", "replacesMessage", "quoted", "quoted.sender", "quoted.subject", "quoted.text", "quoted.file",
 )
 
-/** A draft in its dashed outline, every field that goes out drawn as it goes: who from, to, cc, the subject, the
- * message it replies to, the words or the reaction. The translation is marked as never sent. */
+/** A draft exactly as it would go (the iPhone's `DraftView`): the chat and its last messages, then each message he
+ * sends in its own dashed bubble on his side; or a mail's fields and words in one dashed sheet. What was handed over, by
+ * `delivery`, loses its dashes. */
 @Composable
-fun DraftBlock(draft: Draft) {
+fun DraftBlock(draft: Draft, card: RequestForOwner?, clock: HisClock, delivery: DraftDelivery) {
     val brand = Brand.current
+    val isGuessed = card?.isRecipientGuessed == true
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val name = DraftDestination.shownName(card?.recipientName ?: draft.to, isGuessed)
+        val network = card?.head?.network ?: draft.channel?.let(NetworkName::of) ?: "Mail".takeIf { draft.isMail }
+        BasicText(
+            // 1 may only mean its network gave no count.
+            listOfNotNull(name, network, draft.people?.let { if (it > 1) "$it people" else "Group" }).joinToString(" · "),
+            style = small(brand.muted).copy(fontWeight = FontWeight.SemiBold),
+        )
+        if (draft.isMail) MailDraft(draft, isGuessed, card?.draftNote, clock, delivery) else ChatDraft(draft, card?.draftNote, clock, delivery)
+        draft.sendBlocked?.let { BasicText(it, style = small(brand.flag)) }
+    }
+}
+
+@Composable
+private fun ChatDraft(draft: Draft, note: String?, clock: HisClock, delivery: DraftDelivery) {
+    val brand = Brand.current
+    for (line in draft.chatLines(clock)) Received(line, clock)
+    note?.let { BasicText(it, Modifier.fillMaxWidth(), style = small(brand.muted).copy(textAlign = TextAlign.End)) }
+    val words = draft.bubbleWords
+    // A reaction alone has no bubble; files or a quote alone still have one.
+    val count = if (draft.reaction == null) maxOf(words.size, 1) else words.size
+    if (draft.reaction != null) draft.quoted?.let { Quote(draft, it) }
+    for (i in 0 until count) {
+        Bubble(
+            isMine = true, spoken = delivery.spoken(i) + if (count > 1) ", message ${i + 1} of $count" else "",
+            look(delivery.isDrafted(i)), copies = words.getOrNull(i).takeIf { draft.sendBlocked != null },
+        ) {
+            if (i == 0) {
+                draft.subject?.let { BasicText(it, style = heading(brand.ink)) }
+                if (draft.reaction == null) draft.quoted?.let { Quote(draft, it) }
+                draft.files.forEach { FileLine(it.name, it.size) }
+            }
+            words.getOrNull(i)?.let { BasicText(if (i == 0) draft.firstWords(brand.ai) else AnnotatedString(it), style = body(brand.ink)) }
+            draft.bubbleTranslations.getOrNull(i)?.let { Translation(it) }
+        }
+    }
+    draft.reaction?.let { BasicText(it, Modifier.semantics { stateDescription = "${delivery.spoken(0)}, reaction" }, style = title(brand.ink)) }
+}
+
+@Composable
+private fun MailDraft(draft: Draft, isGuessed: Boolean, note: String?, clock: HisClock, delivery: DraftDelivery) {
+    val brand = Brand.current
+    val sheet = draft.mailSheet(isGuessed) ?: return
+    sheet.thread?.let { thread ->
+        val about = listOfNotNull("Reply to ${thread.sender}", thread.at?.let(clock.at(thread.timeZone)::day), draft.quoted?.subject)
+        BasicText("${about.joinToString(" · ")}\n${thread.text.ifEmpty { draft.quoted?.file?.name.orEmpty() }}", style = small(brand.muted))
+    }
+    note?.let { BasicText(it, style = small(brand.muted)) }
     Column(
-        Modifier.fillMaxWidth().dashedOutline(brand.muted).padding(12.dp),
+        Modifier.fillMaxWidth().then(look(delivery.isDrafted(0))).padding(12.dp).semantics { stateDescription = delivery.spoken(0) },
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        listOfNotNull(draft.to, draft.channel).takeIf { it.isNotEmpty() }?.let {
-            BasicText(it.joinToString(" · "), style = small(brand.muted))
-        }
-        draft.from?.let { BasicText("From $it", style = small(brand.muted)) }
-        draft.cc?.let { BasicText("Cc $it", style = small(brand.muted)) }
-        draft.subject?.let { BasicText(it, style = heading(brand.ink)) }
-        draft.quoted?.let { quoted ->
-            val subject = quoted.subject?.let { " ($it)" }.orEmpty()
+        for (field in sheet.fields) {
             BasicText(
-                "${if (draft.reaction != null) "Reaction to" else "Reply to"} ${quoted.sender}$subject: \"${quoted.text.ifEmpty { quoted.file?.name.orEmpty() }}\"",
-                style = small(brand.muted),
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = brand.muted)) { append("${field.label}  ") }
+                    if (field.isBold) withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(field.value) } else append(field.value)
+                },
+                style = small(brand.ink),
             )
         }
-        draft.text?.let { BasicText(it, style = body(brand.ink)) }
+        draft.bubbleWords.forEachIndexed { i, words ->
+            Row {
+                BasicText(if (i == 0) draft.firstWords(brand.ai) else AnnotatedString(words), Modifier.weight(1f), style = body(brand.ink))
+                if (draft.sendBlocked != null) CopyButton(words, "Copy the message")
+            }
+        }
         draft.reaction?.let { BasicText(it, style = title(brand.ink)) }
-        draft.translation?.let { BasicText("Translation, not sent: $it", style = small(brand.muted)) }
-        draft.sendBlocked?.let { BasicText(it, style = small(brand.flag)) }
+        draft.files.forEach { FileLine(it.name, it.size) }
+    }
+    draft.bubbleTranslations.filterNotNull().forEach { Translation(it) }
+}
+
+/** Dashed while it is a draft, then the look of his own messages above it. */
+@Composable
+private fun look(isDrafted: Boolean): Modifier =
+    if (isDrafted) Modifier.dashedOutline(Brand.current.muted) else Modifier.background(Brand.current.tint, RoundedCornerShape(Brand.control))
+
+/** One of the chat's last messages, on its writer's side. */
+@Composable
+private fun Received(line: ChatLine, clock: HisClock) {
+    val brand = Brand.current
+    val there = clock.at(line.timeZone)
+    line.newDay?.let { BasicText(there.day(line.at), Modifier.fillMaxWidth(), style = small(brand.muted).copy(textAlign = TextAlign.Center)) }
+    line.sender?.let { BasicText(it, style = small(brand.muted).copy(fontWeight = FontWeight.SemiBold)) }
+    Bubble(
+        line.isMine, if (line.isMine) "You wrote" else "${line.by} wrote",
+        Modifier.background(if (line.isMine) brand.tint else brand.page, RoundedCornerShape(Brand.control)),
+    ) {
+        line.file?.let { FileLine(it.name, it.size) }
+        line.text?.let { BasicText(it, style = body(brand.ink)) }
+        BasicText(there.time(line.at), style = small(brand.muted))
+    }
+}
+
+/** A message on its side, read by TalkBack as one with whose it is; `copies`: words Life can't send, his to copy. */
+@Composable
+private fun Bubble(isMine: Boolean, spoken: String, look: Modifier, copies: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    val room = if (isLargeText || copies != null) 0.dp else 40.dp
+    Row(
+        Modifier.fillMaxWidth().padding(start = if (isMine) room else 0.dp, end = if (isMine) 0.dp else room),
+        if (isMine) Arrangement.End else Arrangement.Start, Alignment.CenterVertically,
+    ) {
+        copies?.let { CopyButton(it, "Copy the message") }
+        Column(
+            Modifier.weight(1f, fill = false).then(look).padding(12.dp).semantics(mergeDescendants = true) { stateDescription = spoken },
+            verticalArrangement = Arrangement.spacedBy(4.dp), content = content,
+        )
+    }
+}
+
+/** The message a draft answers, reacts to or edits, as Life stamped it. */
+@Composable
+private fun Quote(draft: Draft, quoted: Draft.Quoted) {
+    val brand = Brand.current
+    Column(
+        Modifier.background(brand.tint, RoundedCornerShape(Brand.control)).padding(10.dp).semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        val what = when {
+            draft.replacesMessage != null -> "Original message"
+            draft.reaction != null -> "Reaction to ${quoted.sender}"
+            else -> "Reply to ${quoted.sender}"
+        }
+        BasicText(what, style = small(brand.ink).copy(fontWeight = FontWeight.SemiBold))
+        quoted.subject?.let { BasicText(it, style = small(brand.muted)) }
+        quoted.file?.let { FileLine(it.name, it.size) }
+        if (quoted.text.isNotEmpty()) BasicText(quoted.text, style = small(brand.muted))
+    }
+}
+
+@Composable
+private fun FileLine(name: String, size: Long?) {
+    val context = LocalContext.current
+    BasicText(
+        listOfNotNull(name, size?.let { Formatter.formatShortFileSize(context, it) }).joinToString(" · "),
+        style = small(Brand.current.ink).copy(fontWeight = FontWeight.SemiBold),
+    )
+}
+
+@Composable
+private fun Translation(words: String) = BasicText("Translation, not sent: $words", style = small(Brand.current.muted))
+
+private fun Draft.firstWords(mention: Color): AnnotatedString = buildAnnotatedString {
+    for (run in textRuns) {
+        if (run.isMention) withStyle(SpanStyle(color = mention, fontWeight = FontWeight.SemiBold)) { append(run.text) } else append(run.text)
     }
 }

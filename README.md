@@ -182,7 +182,7 @@ For development, follow the [Mac source build](docs/use/install.md#from-source) 
 
 [**Product map**](https://eric-edouard.github.io/life/product.html) · what Life can do.
 [**Technical map**](https://eric-edouard.github.io/life/technical.html) · how the code does it.
-[**How it works**](https://eric-edouard.github.io/life/how.html) · 27 mechanisms, step by step: Hey Life, dictation, the private connection, security, signed releases and more.
+[**How it works**](https://eric-edouard.github.io/life/how.html) · 37 mechanisms, step by step: Hey Life, how messages arrive, how Life decides, the private connection, security and more.
 
 <a href="https://eric-edouard.github.io/life/">
   <picture>

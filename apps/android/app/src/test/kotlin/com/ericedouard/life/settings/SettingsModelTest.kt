@@ -5,6 +5,8 @@ import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.toasts.Toasts
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -33,13 +35,16 @@ import org.junit.Test
 class SettingsModelTest {
     private val life = FakeLife()
     private val store = FakeLife.Memory()
-    private val held = ConcurrentHashMap<String, JsonElement>(mapOf("look" to JsonPrimitive("auto"), "share" to JsonPrimitive(true), "backup" to JsonPrimitive(true), "words" to json("""["a","b"]""")))
+    private val held = ConcurrentHashMap<String, JsonElement>(mapOf("look" to JsonPrimitive("auto"), "share" to JsonPrimitive(true), "backup" to JsonPrimitive(true), "words" to json("""["a","b"]"""),
+        "sources" to json("""["mail","chat"]"""), NEVER to JsonPrimitive(true), KEEP to JsonPrimitive(false), LIGHT_OFF to JsonPrimitive(false)))
     @Volatile private var refusal: String? = null
     /** Life takes the change, then its answer is lost; and reads too when `isDown`. */
     @Volatile private var isAnswerLost = false
     @Volatile private var isDown = false
+    /** Runs as Life gets a change, before it answers. */
+    @Volatile private var onChange: () -> Unit = {}
     /** Each change Life got: its key, value and whether he confirmed. */
-    private val changes = mutableListOf<Triple<String, JsonElement, Boolean>>()
+    private val changes: MutableList<Triple<String, JsonElement, Boolean>> = Collections.synchronizedList(mutableListOf())
     private val followed = mutableListOf<SettingsView>()
 
     @After fun stop() = life.close()
@@ -48,8 +53,12 @@ class SettingsModelTest {
         life.mcp = { exchange, body ->
             val params = Json.parseToJsonElement(body).jsonObject["params"]!!.jsonObject
             var isError = false
-            val isChange = params["name"]!!.jsonPrimitive.content == "change_setting"
-            val text = if (isChange) {
+            val name = params["name"]!!.jsonPrimitive.content
+            val isChange = name == "change_setting"
+            if (isChange) onChange()
+            val text = if (name == "read_integrations") {
+                "[]"
+            } else if (isChange) {
                 val arguments = params["arguments"]!!.jsonObject
                 val change = arguments["changes"]!!.jsonArray.single().jsonObject
                 val (key, value) = change["key"]!!.jsonPrimitive.content to change["value"]!!
@@ -65,9 +74,10 @@ class SettingsModelTest {
     }
 
     private fun settings(): String {
-        fun row(key: String, control: String, default: String, rules: String = "") =
-            """{"key":"$key","label":"$key","section":"general","control":{"kind":"$control"},"default":$default,"value":${held[key]},"isChanged":true,"rules":[$rules]}"""
-        val rows = listOf(row("look", "pills", "\"auto\""), row("share", "switch", "false", "\"leaves\""), row("backup", "switch", "true", "\"disable\""), row("words", "list", "null"))
+        fun row(key: String, control: String, default: String, rules: String = "", more: String = "", options: String = "[]") =
+            """{"key":"$key","label":"$key","section":"general","control":{"kind":"$control","options":$options},"default":$default,"value":${held[key]},"isChanged":true,"rules":[$rules]$more}"""
+        val rows = listOf(row("look", "pills", "\"auto\""), row("share", "switch", "false", "\"leaves\""), row("backup", "switch", "true", "\"disable\""), row("words", "list", "null"), row("sources", "multi", "null", options = """["mail","chat","notes"]"""), row(LIGHT_OFF, "switch", "false", "\"confirm\"", INFO),
+            row(NEVER, "switch", "false"), row(KEEP, "switch", "false"))
         return """{"sections":[],"settings":[${rows.joinToString(",")}]}"""
     }
 
@@ -115,6 +125,15 @@ class SettingsModelTest {
         assertEquals(JsonPrimitive("dark"), model.shown(model.setting("look")))
     }
 
+    @Test fun aButtonThatSaidWhatItDoesIsHisYes() = runBlocking<Unit> {
+        val model = model()
+        model.refresh()
+        model.change(model.setting("backup"), JsonPrimitive(false), isConfirmed = true)
+        assertNull(model.question)
+        settled()
+        assertEquals(listOf(Triple("backup", JsonPrimitive(false), true)), changes)
+    }
+
     @Test fun aChangeThatNeedsHisYesGoesOnlyWithIt() = runBlocking<Unit> {
         val model = model()
         model.refresh()
@@ -130,6 +149,17 @@ class SettingsModelTest {
         model.answer(isYes = true)
         settled()
         assertEquals(listOf(Triple("backup", JsonPrimitive(false), true)), changes)
+    }
+
+    // Regression case: android-not-yet-setting-claims-effect.
+    @Test fun aQuestionNeverPromisesWhatThisAppDoesNotDoYet() = runBlocking<Unit> {
+        val model = model()
+        model.refresh()
+        model.change(model.setting(LIGHT_OFF), JsonPrimitive(true))
+        assertEquals("Not on Android yet", model.question!!.message)
+        model.answer(isYes = false)
+        settled()
+        assertTrue(changes.isEmpty())
     }
 
     @Test fun twoWordsRemovedQuicklyBothGoAndATypedOneIsClearedOnlyOnceKept() = runBlocking<Unit> {
@@ -285,6 +315,89 @@ class SettingsModelTest {
         assertEquals(SettingSave.Refused("This phone is not paired with Life."), model.save("look", JsonNull))
     }
 
+    @Test fun eachListKeepsWhyItsLastReadFailed() = runBlocking<Unit> {
+        val model = model()
+        model.refresh()
+        model.refreshIntegrations()
+        assertNull(model.failure)
+        assertNull(model.integrationsFailure)
+        isDown = true
+        model.refresh()
+        model.refreshIntegrations()
+        assertNotNull("what was read stays", model.view)
+        assertEquals(emptyList<Integration>(), model.integrations)
+        assertNotNull(model.failure)
+        assertNotNull(model.integrationsFailure)
+        isDown = false
+        model.refresh()
+        model.refreshIntegrations()
+        assertNull(model.failure)
+        assertNull(model.integrationsFailure)
+    }
+
+    private val stopChat = WayOut("sources", "chat", "Stop using Chat", "Stop using Chat?", "Life no longer reads it.", "Stop using it", "Life stopped using Chat")
+
+    @Test fun undoPutsBackHisOwnChangeAndKeepsAnotherPhones() = runBlocking<Unit> {
+        val (model, toasts) = model() to Toasts()
+        model.refresh()
+        var changed = 0
+        model.leave(stopChat, model.view!!, toasts) { changed++ }
+        assertTrue("nothing before his yes", changes.isEmpty())
+        model.answer(isYes = true)
+        settled()
+        assertEquals(json("""["mail"]"""), held["sources"])
+        val said = toasts.stack.shown.single().content
+        assertEquals("Life stopped using Chat", said.title)
+        held["sources"] = json("""["mail","notes"]""")
+        said.action!!.run()
+        settled()
+        assertEquals(setOf("mail", "chat", "notes"), held["sources"]!!.items.map { it.text }.toSet())
+        assertEquals(2, changed)
+    }
+
+    @Test fun aWayOutThatFailedNeverSaysItIsDoneAndAFailedUndoSaysSo() = runBlocking<Unit> {
+        val (model, toasts) = model() to Toasts()
+        model.refresh()
+        isDown = true
+        model.leave(stopChat, model.view!!, toasts) {}
+        model.answer(isYes = true)
+        settled()
+        assertTrue(toasts.stack.shown.isEmpty())
+        assertNotNull("said on its card", model.refusal("sources"))
+        isDown = false
+        model.refresh()
+        model.leave(stopChat, model.view!!, toasts) {}
+        model.answer(isYes = true)
+        settled()
+        val undo = toasts.stack.shown.single().content.action!!
+        isDown = true
+        undo.run()
+        settled()
+        assertTrue(toasts.stack.shown.any { it.content.title == "Undo didn’t work" })
+    }
+
+    /** Life answers after he paired another computer: nothing is said over the new pairing, and an old Undo changes nothing. */
+    @Test fun pairingAgainBeforeTheAnswerSaysNothingOfTheLastOne() = runBlocking<Unit> {
+        val (model, toasts) = model() to Toasts()
+        model.refresh()
+        model.leave(stopChat, model.view!!, toasts) {}
+        model.answer(isYes = true)
+        settled()
+        val undo = toasts.stack.shown.single().content.action!!
+        toasts.clear()
+        val (setting, next) = model.setting("sources") to life.pair()
+        onChange = { store.held = next }
+        var ended = 0
+        model.changePart(setting, isConfirmed = true, kept = { ended++ }, lost = { ended++ }) { setting.withOption(it, "mail", false) }
+        settled()
+        assertEquals(2, changes.size)
+        assertEquals(0, ended)
+        undo.run()
+        settled()
+        assertEquals(2, changes.size)
+        assertTrue(toasts.stack.shown.isEmpty())
+    }
+
     @Test fun aSettingThePhoneCarriesOutIsHandedToIt() = runBlocking<Unit> {
         val model = model()
         model.refresh()
@@ -296,5 +409,75 @@ class SettingsModelTest {
         assertEquals(listOf(JsonPrimitive("dark"), JsonPrimitive("auto")), taken)
         assertTrue(changes.isEmpty())
         assertFalse(model.isBusy("look"))
+    }
+
+    // Regression case: android-setting-standing-hides-lifes-value.
+    @Test fun whatThisPhoneStoodForNeverHidesWhatLifeHoldsLater() = runBlocking<Unit> {
+        val model = model()
+        model.refresh()
+        // Turned off on this phone: Life has it, but neither its answer nor its read arrives.
+        isAnswerLost = true
+        isDown = true
+        assertEquals(SettingSave.Unknown(SettingsModel.UNKNOWN), model.save("share", JsonPrimitive(false)))
+        assertEquals("it stands on this phone", JsonPrimitive(false), model.shown(model.setting("share")))
+        isAnswerLost = false
+        isDown = false
+        model.refresh()
+        // On again from elsewhere: it shows on, and his tap on off is sent.
+        held["share"] = JsonPrimitive(true)
+        model.refresh()
+        assertEquals(JsonPrimitive(true), model.shown(model.setting("share")))
+        changes.clear()
+        model.change(model.setting("share"), JsonPrimitive(false))
+        settled()
+        assertEquals(listOf("share" to JsonPrimitive(false)), changes.map { it.first to it.second })
+    }
+
+    private fun sleeps() = changes.filter { it.first == NEVER || it.first == KEEP }.map { it.first to it.second }
+
+    @Test fun anotherSleepChoiceIsDroppedWhileOneIsOnItsWay() = runBlocking<Unit> {
+        val model = model()
+        model.refresh()
+        val choices = SleepChoices(model, this)
+        choices.choose(ComputerSleep.Choice.WhenIdle)
+        assertEquals("shown at once", ComputerSleep.Choice.WhenIdle, choices.pending)
+        choices.choose(ComputerSleep.Choice.System)
+        settled()
+        assertNull(choices.pending)
+        assertEquals(listOf(NEVER to JsonPrimitive(false), KEEP to JsonPrimitive(true)), sleeps())
+        assertEquals(ComputerSleep.Choice.WhenIdle, ComputerSleep.of(model.view!!, model::shown).choice)
+        choices.choose(ComputerSleep.Choice.System)
+        settled()
+        assertEquals(KEEP to JsonPrimitive(false), sleeps().last())
+    }
+
+    @Test fun hisTapOnTheSwitchItselfStandsOverAChoiceOnItsWay() = runBlocking<Unit> {
+        val model = model()
+        model.refresh()
+        SleepChoices(model, this).choose(ComputerSleep.Choice.WhenIdle)
+        model.change(model.setting(KEEP), JsonPrimitive(true))
+        model.change(model.setting(KEEP), JsonPrimitive(false))
+        settled()
+        assertEquals(JsonPrimitive(false), held[KEEP])
+        assertEquals(JsonPrimitive(false), held[NEVER])
+    }
+
+    @Test fun aSleepChoiceLifeRefusesEndsThere() = runBlocking<Unit> {
+        val model = model()
+        model.refresh()
+        val choices = SleepChoices(model, this)
+        refusal = "Not now."
+        choices.choose(ComputerSleep.Choice.WhenIdle)
+        settled()
+        assertEquals("the second switch never goes", 1, sleeps().size)
+        assertEquals("Not now.", model.refusal(NEVER))
+        assertNull(choices.pending)
+    }
+
+    private companion object {
+        const val NEVER = SettingsMap.NEVER_SLEEP
+        const val KEEP = SettingsMap.KEEP_AWAKE
+        const val LIGHT_OFF = "phone.pendantLightOff"
+        const val INFO = ""","info":{"title":"Light","what":"The light.","effect":"The light goes dark.","default":"Off"}"""
     }
 }

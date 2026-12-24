@@ -2,8 +2,11 @@ package com.ericedouard.life.connector
 
 import com.ericedouard.life.PairLink
 import com.ericedouard.life.LifePairing
+import com.ericedouard.life.answers.ActionFailure
+import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.FakeLife.Companion.cutOff
+import com.ericedouard.life.settings.SettingsModel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -12,6 +15,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -77,6 +81,76 @@ class ConnectorTest {
         assertTrue(failure { api.readSettings() } is LifeError.Failed)
     }
 
+    /** Setup's one switch over Life's two reports: on only when both are, and both change in one call. */
+    @Test fun theReportsToTheDeveloperAreOneSwitch() = runBlocking {
+        val credentials = life.pair()
+        val api = LifeAPI(MCPClient(FakeLife.Memory(credentials)), credentials.pairingId)
+        fun reports(analytics: Boolean, diagnostics: Boolean) {
+            val rows = mapOf("reporting.analytics" to analytics, "reporting.diagnostics" to diagnostics).map { (key, value) ->
+                """{"key":"$key","label":"Reports","section":"privacy","value":$value,"isChanged":false}"""
+            }
+            life.answer = { """{"version":"v1","sections":[],"settings":$rows}""" }
+        }
+        reports(analytics = true, diagnostics = false)
+        assertEquals(false, api.readReporting())
+        reports(analytics = true, diagnostics = true)
+        assertEquals(true, api.readReporting())
+        api.setReporting(false)
+        val change = Json.parseToJsonElement(life.bodies.last()).jsonObject["params"]!!.jsonObject["arguments"]
+        assertEquals(
+            Json.parseToJsonElement(
+                """{"changes":[{"key":"reporting.analytics","value":false},{"key":"reporting.diagnostics","value":false}],"confirmed":true}""",
+            ),
+            change,
+        )
+    }
+
+    /** Its answer lost, Life is asked what it holds; that lost too, nobody knows. A refusal changed nothing. */
+    @Test fun aLostChangeOfTheReportsIsReadAgain() = runBlocking {
+        val credentials = life.pair()
+        val api = LifeAPI(MCPClient(FakeLife.Memory(credentials)), credentials.pairingId)
+        fun after(held: Boolean?, isRefused: Boolean = false) {
+            life.mcp = { exchange, body ->
+                val text = when {
+                    "change_setting" in body -> if (isRefused) "Not now." else null
+                    held == null -> null
+                    else -> """{"version":"v1","sections":[],"settings":[""" + listOf("analytics", "diagnostics").joinToString {
+                        """{"key":"reporting.$it","label":"Reports","section":"privacy","value":$held,"isChanged":false}"""
+                    } + "]}"
+                }
+                if (text == null) exchange.cutOff(500, """{"jsonrpc":"2.0","id":1,"res""")
+                else exchange.answer(200, """{"jsonrpc":"2.0","id":1,"result":{"isError":$isRefused,"content":[{"type":"text","text":${Json.encodeToString(text)}}]}}""")
+            }
+        }
+        after(held = false)
+        assertEquals(ReportingChange(false), api.setReporting(false))
+        after(held = true)
+        assertEquals(ReportingChange(true, SettingsModel.NOT_KEPT), api.setReporting(false))
+        after(held = null)
+        assertEquals(ReportingChange(null, SettingsModel.UNKNOWN), api.setReporting(false))
+        after(held = false, isRefused = true)
+        assertEquals(ReportingChange(true, "Not changed. Not now."), api.setReporting(false))
+    }
+
+    @Test fun aPollNamesItsEventAndNoTool() = runBlocking {
+        val credentials = life.pair()
+        val client = MCPClient(FakeLife.Memory(credentials))
+        val heads = mutableListOf<List<String?>>()
+        val news = """{"cursor":"k1","events":[]}"""
+        life.mcp = { exchange, _ ->
+            heads += listOf("mcp-method", "mcp-name").map(exchange.requestHeaders::getFirst)
+            exchange.answer(200, """{"jsonrpc":"2.0","id":1,"result":$news}""")
+        }
+        assertEquals(news, client.poll(credentials.pairingId, "chat.changed", cursor = null, waitMillis = 0))
+        client.poll(credentials.pairingId, "chat.changed", cursor = "k1", waitMillis = 50_000)
+        assertEquals(List(2) { listOf("events/poll", null) }, heads)
+        val sent = life.bodies.map { Json.parseToJsonElement(it).jsonObject }
+        assertEquals(List(2) { JsonPrimitive("events/poll") }, sent.map { it["method"] })
+        val (first, held) = sent.map { it["params"]!!.jsonObject - "_meta" }
+        assertEquals(setOf("name", "arguments"), first.keys)
+        assertEquals(JsonPrimitive("k1") to JsonPrimitive(50_000), held["cursor"] to held["wait"])
+    }
+
     @Test fun aWrongCodeIsSaid() {
         assertThrows(LifeError.WrongCode::class.java) { LifeOAuth().pair(LifePairing(life.origin, "ZZZ999")) }
     }
@@ -106,6 +180,20 @@ class ConnectorTest {
         assertEquals(LifeError.Unreachable, error)
         assertEquals("Your computer cannot be reached.", (error as LifeError).reason)
         assertEquals(2, asked)
+        assertEquals(held, store.held)
+        assertTrue(life.bodies.isEmpty())
+    }
+
+    /** Life itself answers, and fails: the computer is not out of reach, and still nothing was sent. */
+    @Test fun aRefreshAnswered500IsNoUnreachableComputer() {
+        val held = life.pair().let { it.copy(tokens = it.tokens.copy(expiresAt = 0)) }
+        val store = FakeLife.Memory(held)
+        life.token = { exchange, _ -> exchange.answer(500) }
+        val error = failure { MCPClient(store).call(held.pairingId, "answer_request_for_owner", answerKey = "tap-1") }
+        assertFalse((error as LifeError.Failed).hasGone)
+        val tap = CallError.of(error)
+        assertEquals("Life could not sign this phone in just now.", tap.reason)
+        assertTrue("the tap may go again", tap.isTransient && ActionFailure.of(tap).let { it.hasNeverLeft && it.isSameTap && it.canTryAgain })
         assertEquals(held, store.held)
         assertTrue(life.bodies.isEmpty())
     }

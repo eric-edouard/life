@@ -11,7 +11,7 @@ import * as draftSend from "../../memory/owner-requests/draft-send";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { storedCardVersionNow } from "../../test-data/card-version";
-import * as inbox from "../inbox/inbox";
+import * as openRequests from "../open-requests/open-requests";
 import { sendCardOnHisAsk } from "./send-on-his-ask";
 
 // Made-up people, chats and ids throughout. Send on his ask (the owner's ruling of 21 Dec 2026): the main session's
@@ -26,13 +26,13 @@ const readChat = () =>
     chat: "155@s.whatsapp.net",
     to: "Kit Moreau (WA) (155@s.whatsapp.net)",
   });
-const ownerCard = () =>
+const ownerCard = (replacesMessage?: string) =>
   submitOwnerRequest(
     OWNER_ASKER,
     {
       context: "He asked to tell Kit he is on his way.",
       deadline: new Date(Date.now() + DAY).toISOString(),
-      draft,
+      draft: { ...draft, replacesMessage },
       onSilence: "wait",
       options: [
         { id: "send", label: "Send", outgoing: true as const },
@@ -42,7 +42,7 @@ const ownerCard = () =>
       title: "Tell Kit",
     },
     undefined,
-    readChat,
+    async () => ({ ...(await readChat()), replacesMessage }),
     { silent: true }
   );
 /** People who know the chat's handle as Kit, settled unless `isGuess`; `resolve` sees the handle the chat holds. */
@@ -57,9 +57,9 @@ const call = {
 
 // Nothing leaves in a test: the one draft send records each call instead.
 const sends = spyOn(draftSend, "sendDraft");
-// His inbox as his app reads it, as the other answer tests read it: the open card with its stored version.
-const readOpen = inbox.readOpenRequestForOwner;
-const open = spyOn(inbox, "readOpenRequestForOwner").mockImplementation(
+// The open requests as his app reads it, as the other answer tests read it: the open card with its stored version.
+const readOpen = openRequests.readOpenRequestForOwner;
+const open = spyOn(openRequests, "readOpenRequestForOwner").mockImplementation(
   async (ref) => ({
     ...(await readOpen(ref)),
     cardVersion: storedCardVersionNow(ref),
@@ -107,6 +107,15 @@ test("his Always ask before sending on the person, read through the resolved cha
     answered: false,
     why: "he asked to approve each message here himself (Always ask before sending).",
   });
+  expect(sends).not.toHaveBeenCalled();
+  expect(readAll().get(asked.id)?.answer).toBeUndefined();
+});
+
+test("even an explicit send leaves an edit open for phone approval", async () => {
+  const asked = await ownerCard("mine");
+  expect((await sendCardOnHisAsk(asked, call, peopleOf())).answered).toBe(
+    false
+  );
   expect(sends).not.toHaveBeenCalled();
   expect(readAll().get(asked.id)?.answer).toBeUndefined();
 });

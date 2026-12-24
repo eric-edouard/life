@@ -7,6 +7,9 @@ import UIKit
 
 /// Active pendant wake-word session shown inside the composer pill while listening or confirming.
 struct PendantComposer {
+    /// One square for its mark and the spinner that takes its place.
+    static let mark: CGFloat = 16
+
     let ask: HeyLifeState
     let send: () -> Void
     let cancel: () -> Void
@@ -19,6 +22,8 @@ struct PendantComposer {
 /// as every field's (`FieldDictationRun`); its keys are Kit's rule (`Composer.keys`).
 struct AskComposer<Plus: View>: View {
     let prompt: String
+    /// `prompt` as VoiceOver says it, when it needs more words.
+    var spokenPrompt: String?
     /// Predicted follow-up prompt offered in place of `prompt` when empty and not dictating; Space fills it.
     var promptSuggestion: String?
     /// Active pendant wake-word request shown inside the composer pill while listening or confirming.
@@ -32,10 +37,12 @@ struct AskComposer<Plus: View>: View {
     let stop: () -> Void
     /// The + before the words, when this send takes files: beside them on one line, under them once he writes.
     let plus: Plus?
-    /// A merged chat's network, after the +; nil everywhere else.
+    /// A merged chat's network, on Send; nil everywhere else.
     var network: ComposerNetwork?
     /// What a chat's field holds in Send's slot while empty; nil everywhere else.
     var sparkle: ComposerSparkle?
+    /// A translated chat's switch, before the microphone; nil everywhere else.
+    var translation: ComposerTranslation?
     var act = SendKey.Act.send
     /// Changes (e.g. a re-pair or draft edit closing) cancel any in-flight dictation and drop its captured caret.
     var resetKey = ""
@@ -45,7 +52,10 @@ struct AskComposer<Plus: View>: View {
     internal var textFieldID: String = "composer"
 
     var beganComposing: (() -> Void)?
+    /// Set once to start listening with no tap, as soon as the app is in front; taken back here.
+    var startsTalking: Binding<Bool> = .constant(false)
 
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -84,13 +94,10 @@ struct AskComposer<Plus: View>: View {
             }
             // One layout keeps every piece's identity, so a press on the microphone survives the change.
             ComposerLayout(stackProgress: isStacked ? 1 : 0) {
-                HStack(spacing: Metrics.Spacing.zero) {
-                    leadingKey
-                    if let network { ComposerNetworkMenu(network: network) }
-                }
-                .padding(.vertical, Metrics.Spacing.xs)
-                .opacity(isPendantActive ? 0 : 1)
-                .allowsHitTesting(!isPendantActive)
+                leadingKey
+                    .padding(.vertical, Metrics.Spacing.xs)
+                    .opacity(isPendantActive ? 0 : 1)
+                    .allowsHitTesting(!isPendantActive)
                 // Keep the editor mounted, with only the visible surface accepting touches.
                 ZStack(alignment: isStacked ? .topLeading : .leading) {
                     TextField(
@@ -105,7 +112,7 @@ struct AskComposer<Plus: View>: View {
                     .transition(.identity)
                     .tint(Palette.fg)
                     .accessibilityLabel(
-                        offeredSuggestion.map { "\($0), Space to use" } ?? prompt
+                        offeredSuggestion.map { "\($0), Space to use" } ?? spokenPrompt ?? prompt
                     )
                     .focused(focused)
                     .lineLimit(
@@ -120,7 +127,7 @@ struct AskComposer<Plus: View>: View {
                     .motion(nil, value: hidesTextField)
                     .accessibilityHidden(hidesTextField || arrivingWords != nil)
                     .allowsHitTesting(!isDictationShown && !isPendantActive)
-                    if let arrivingWords, !showsDictationPreview, !isPendantActive {
+                    if let arrivingWords, !isPendantActive {
                         HeardWordsText(arrivingWords)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
@@ -137,14 +144,7 @@ struct AskComposer<Plus: View>: View {
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                     }
-                    if showsDictationPreview {
-                        DictationPreview(
-                            draft: run.keptCaret?.text ?? "", words: dictation.preview,
-                            isWriting: dictation.phase == .writing
-                        )
-                        .id(dictation.runStarted)
-                        .transition(.asymmetric(insertion: Motion.fade, removal: .identity))
-                    } else if isPendantActive, let pendant {
+                    if isPendantActive, let pendant {
                         let shown = HeyLifePresentation(pendant.ask)
                         DictationPreview(
                             draft: "", words: shown.words ?? "",
@@ -164,7 +164,7 @@ struct AskComposer<Plus: View>: View {
                     .leading,
                     isStacked
                         ? wordsLeadingInset
-                        : (plus != nil && network == nil ? Metrics.Spacing.xs : Metrics.Spacing.zero)
+                        : (plus != nil ? Metrics.Spacing.xs : Metrics.Spacing.zero)
                 )
                 .padding(.trailing, isStacked ? Metrics.Spacing.m : Metrics.Spacing.zero)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -173,19 +173,17 @@ struct AskComposer<Plus: View>: View {
                         pendantKeys(pendant, dictation: dictation)
                             .transition(.opacity)
                     } else {
-                        DictationKeys(
-                            dictation: dictation, hasWords: keys == .send(isLit: true), send: { send(text) },
-                            start: {
-                                Motion.animate(Motion.keyboard) {
-                                    isDictationShown = true
-                                    run.start(text: text, focused: focused)
-                                }
-                            },
-                            isCard: true,
-                            isDictating: isDictationShown,
-                            stop: keys == .stop ? stop : nil,
-                            sparkle: sparkle, act: act
-                        )
+                        HStack(spacing: Metrics.Spacing.zero) {
+                            if let translation { TranslateKey(translation: translation).transition(.opacity) }
+                            DictationKeys(
+                                dictation: dictation, hasWords: keys == .send(isLit: true), send: { send(text) },
+                                start: startDictation,
+                                isCard: true,
+                                isDictating: isDictationShown,
+                                stop: keys == .stop ? stop : nil,
+                                sparkle: sparkle, act: act, network: network
+                            )
+                        }
                         .transition(.opacity)
                     }
                 }
@@ -202,13 +200,23 @@ struct AskComposer<Plus: View>: View {
                     if isPendantActive, let pendant {
                         let shown = HeyLifePresentation(pendant.ask)
                         HStack(spacing: Metrics.Spacing.s) {
-                            if shown.glyph == .transcribing {
-                                Spinner(size: .small)
-                                    .foregroundStyle(Palette.muted)
-                            } else {
-                                HeyLifeMark(shown, size: 16)
+                            // One square for both marks, so the swap moves nothing.
+                            ZStack {
+                                if shown.glyph == .transcribing {
+                                    Spinner(size: .small)
+                                        .foregroundStyle(Palette.muted)
+                                        .transition(.opacity)
+                                } else {
+                                    HeyLifeMark(shown, size: PendantComposer.mark)
+                                        .transition(.opacity)
+                                }
                             }
+                            .frame(width: PendantComposer.mark, height: PendantComposer.mark)
+                            .animation(Motion.standard, value: shown.glyph)
                             Text(pendantStatusText(shown))
+                                // The old words fade out in place as the new fade in: opacity alone, under Reduce Motion too.
+                                .contentTransition(.opacity)
+                                .animation(Motion.standard, value: pendantStatusText(shown))
                                 .font(.line)
                                 .foregroundStyle(Palette.muted)
                                 .accessibleLineLimit()
@@ -231,6 +239,11 @@ struct AskComposer<Plus: View>: View {
                 run: run, text: $text, listens: false, focused: focused, resetKey: resetKey,
                 recoveryTarget: recoveryTarget, target: .composer, send: send)
         )
+        .onChange(of: startsTalking.wrappedValue && scenePhase == .active, initial: true) { _, isAsked in
+            guard isAsked else { return }
+            startsTalking.wrappedValue = false
+            if dictation.phase == .rest { startDictation() }
+        }
         .onChange(
             of: Composer.isComposing(isDictating: dictation.phase != .rest, isFocused: focused.wrappedValue, text: text)
         ) { _, active in
@@ -245,8 +258,6 @@ struct AskComposer<Plus: View>: View {
         }
         .onChange(of: dictation.landed) { _, landed in
             guard let landed, !landed.shouldSend(to: .composer) else { return }
-            // Live host previews already faded words in as you spoke; only sweep in non-live modes (Apple / Remote MAI).
-            guard !dictation.hasLivePreview else { return }
             let words = landed.words.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !words.isEmpty else { return }
             let previousDraft = (run.keptCaret?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -285,6 +296,13 @@ struct AskComposer<Plus: View>: View {
             if old.isEmpty, new.count > 1 {
                 run.selection = TextSelection(insertionPoint: new.endIndex)
             }
+        }
+    }
+
+    private func startDictation() {
+        Motion.animate(Motion.keyboard) {
+            isDictationShown = true
+            run.start(text: text, focused: focused)
         }
     }
 
@@ -342,25 +360,20 @@ struct AskComposer<Plus: View>: View {
         }
     }
 
-    /// Words on their own row line up with the + or the network below; with neither, the field's own leading inset holds
-    /// them.
-    private var wordsLeadingInset: CGFloat { plus != nil || network != nil ? Metrics.Spacing.m : 0 }
+    /// Words on their own row line up with the + below; without it, the field's own leading inset holds them.
+    private var wordsLeadingInset: CGFloat { plus != nil ? Metrics.Spacing.m : 0 }
 
     private var isPendantActive: Bool {
         pendant != nil && !isDictationShown && text.isEmpty
     }
 
-    private var showsDictationPreview: Bool {
-        isDictationShown && run.dictation.hasLivePreview
-    }
-
     private var hidesTextField: Bool {
-        showsDictationPreview || isPendantActive || (isDictationShown && text.isEmpty)
+        isPendantActive || (isDictationShown && text.isEmpty)
     }
 
     private var isStacked: Bool {
         isPendantActive
-            || Composer.isStacked(showsDictationPreview: showsDictationPreview, isFocused: isFocusShown, text: text)
+            || Composer.isStacked(isFocused: isFocusShown, text: text)
     }
 
     /// Clears the one-shot arrival sweep after its reveal animation finishes.

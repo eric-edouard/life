@@ -8,7 +8,7 @@ import { readOnlyNativeKept, readStoreStamp } from "../../core/sqlite";
 import {
   BRIDGES,
   OWNER,
-  bridgeDbFile,
+  bridgeStampOf,
   withBridgeDb,
 } from "../matrix/matrix-homeserver";
 import { matchesWhatsappArchive } from "./whatsapp-bridge";
@@ -83,7 +83,7 @@ export function whatsappChatKeysOf(
 
 const keptLidPhones = keptOver(
   (bridges: string, whatsapp?: string) =>
-    `${whatsapp === undefined ? "" : readStoreStamp(addressBookOf(whatsapp))}/${readStoreStamp(bridgeDbFile("whatsapp", bridges))}`,
+    `${whatsapp === undefined ? "" : readStoreStamp(addressBookOf(whatsapp))}/${bridgeStampOf("whatsapp", bridges)}`,
   (bridges: string, whatsapp?: string) =>
     new Map([
       ...(whatsapp !== undefined ? readAddressBookLidPhones(whatsapp) : []),
@@ -94,7 +94,7 @@ const keptLidPhones = keptOver(
 /**
  * The phone each `@lid` is, from WhatsApp's address book and the bridge (the bridge's word wins): the one map every
  * reader, the copy and `who.ts` take, so a `@lid` is one phone's everywhere (whatsapp-lid-one-phone). Kept until either
- * store moves (`readStoreStamp`); shared, never mutated.
+ * store moves (`bridgeStampOf`); shared, never mutated.
  */
 export const readWhatsappLidPhones = (bridges = BRIDGES, whatsapp?: string) =>
   keptLidPhones(bridges, whatsapp);
@@ -152,7 +152,7 @@ interface Portal {
 
 /** Only an owner's single login and unambiguous rooms can decorate the archive. */
 const keptWhatsappPortals = keptOver(
-  (bridges: string) => readStoreStamp(bridgeDbFile("whatsapp", bridges)),
+  (bridges: string) => bridgeStampOf("whatsapp", bridges),
   (bridges: string) => {
     const phones = readWhatsappLidPhones(bridges);
     const rows =

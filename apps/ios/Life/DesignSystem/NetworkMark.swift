@@ -1,5 +1,7 @@
 import LifeUI
+import LifeWire
 import SwiftUI
+import WidgetKit
 
 /// A network's mark (`net_mark`, `net_logo`): the app's own mark in its own colour (`Marks.xcassets`, `network.<app>`;
 /// mail through Gmail takes Gmail's), never a bubble in a brand colour; a network with none of its own (the phone, one
@@ -11,14 +13,12 @@ struct NetworkMark: View {
 
     init(network: String?, size: CGFloat = 16) { (self.network, self.size) = (network?.lowercased(), size) }
 
-    private static let ownMarks: Set = [
-        "whatsapp", "imessage", "messenger", "instagram", "linkedin", "telegram", "line",
-    ]
+    private static let ownMarks = Set(BridgedNetworks.names.keys).union(["imessage"])
 
     var body: some View {
         Group {
             if let asset {
-                Image(asset).resizable().scaledToFit()
+                Image(asset).resizable().widgetAccentedRenderingMode(.desaturated).scaledToFit()
             } else if network == "contacts" {
                 // His Contacts card: the person-in-a-card glyph.
                 Image(systemName: "person.text.rectangle").resizable().scaledToFit().foregroundStyle(Palette.fg)
@@ -31,7 +31,7 @@ struct NetworkMark: View {
         .accessibilityHidden(true)
     }
 
-    private var asset: String? {
+    var asset: String? {
         switch network {
         case "gmail", "mail": "network.gmail"
         case let app? where Self.ownMarks.contains(app): "network.\(app)"

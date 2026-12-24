@@ -70,6 +70,7 @@ class DraftCardTest {
         assertTrue(backed.hasLater)
         assertEquals(listOf(all[1]), backed.others)
         assertEquals("Back tomorrow 04:00", backed.laterEffect(now, clock24))
+        assertTrue("Later stands apart, with its time", backed.inOrder.none { it.isPutOff })
         assertEquals("Life asks again tomorrow 04:00", backed.effect(all[1], now, clock24))
         // The put-off option's own time wins over the card's.
         val own = options(send, """{"id":"later","label":"Later","role":"later","askAgainAt":"2027-01-15T09:00:00Z"}""")
@@ -167,6 +168,7 @@ class DraftCardTest {
         val chat = DraftDestination("Jonas Weber", "WhatsApp")
         assertEquals("Send to Jonas" to "To Jonas Weber on WhatsApp", chat.sendLabel to chat.sentTo)
         assertEquals("Send to group", DraftDestination("Atelier Nord", "LINE", people = 6).sendLabel)
+        assertEquals("Send to group", DraftDestination("Ana, Ben", "LINE", people = 2).sendLabel)
         assertEquals("Send to nora@example.test + 1", DraftDestination("nora@example.test", null, cc = "pierre@example.test").sendLabel)
     }
 

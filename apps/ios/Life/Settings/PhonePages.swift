@@ -31,7 +31,11 @@ extension PhonePage {
         switch self {
         case .connection: ComputerConnectionPage()
         case .diagnostics: DiagnosticsPage()
-        case .permissions: page { PermissionsPage() }
+        case .permissions:
+            page {
+                PermissionsPage()
+                SkipSetupStep(place: .page(.phone(.permissions)))
+            }
         case .phoneBackup: page { BackupView() }
         case .pair: page { PairingCard() }
         }
@@ -45,7 +49,6 @@ extension PhonePage {
 /// The setup list's rows and words (`PhoneAccess`): Allow before it was asked, Settings when limited or off. The
 /// pendant is paired from its own page.
 private struct PermissionsPage: View {
-    @State private var permissions = PermissionsStore()
     @Environment(CaptureStore.self) private var capture
     @Environment(AppleHealthReader.self) private var appleHealth
     @Environment(SyncStore.self) private var sync
@@ -53,6 +56,8 @@ private struct PermissionsPage: View {
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
+    /// The app's own, so setup hears of his Allow here.
+    private var permissions: PermissionsStore { onboarding.permissions }
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.zero) {

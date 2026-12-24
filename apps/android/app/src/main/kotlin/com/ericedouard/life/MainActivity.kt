@@ -12,9 +12,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.ericedouard.life.cards.SystemOwnerPrompt
 import com.ericedouard.life.pendant.LocalSyncSwitch
 import com.ericedouard.life.pendant.SyncSwitch
+import com.ericedouard.life.share.Shared
 import com.ericedouard.life.shell.Shell
+import com.ericedouard.life.shell.Shortcuts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -23,16 +26,18 @@ import kotlinx.coroutines.withContext
 /** Life's phone app. What it holds is `App`'s, what it shows `Shell`'s; here only what needs the activity itself. */
 class MainActivity : ComponentActivity() {
     private val app by viewModels<App>()
+    private val ownerPrompt = SystemOwnerPrompt(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        app.store.ownerPrompt.came(ownerPrompt)
         val sync = SyncSwitch.of(this, app.store)
         // The opening screen fades into the app; with animations off it just goes.
         splashScreen.setOnExitAnimationListener { it.animate().alpha(0f).withEndAction(it::remove) }
         // Made again (another text size, a restart) or reopened from Recents, its link was already followed.
         val isReopened = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (!isReopened) intent.dataString?.let(app::openLink)
+        if (!isReopened) follow(intent)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // Android's Keystore may fail for a while: he is paired as soon as it answers.
@@ -55,17 +60,38 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.dataString?.let(app::openLink)
+        follow(intent)
+    }
+
+    private fun follow(intent: Intent) {
+        when {
+            Shared.isOne(intent) -> app.share(intent)
+            intent.action == Shortcuts.ASK -> app.ask()
+            else -> intent.dataString?.let(app::openLink)
+        }
     }
 
     override fun onStart() {
         super.onStart()
+        Shortcuts.offer(this)
         app.pages.cameBack(SystemClock.elapsedRealtime())
+    }
+
+    /** Back from Android's own question too: he may just have let Life notify. */
+    override fun onResume() {
+        super.onResume()
+        app.store.settlePushToken()
     }
 
     override fun onStop() {
         super.onStop()
         app.pages.wentAway(SystemClock.elapsedRealtime())
+        app.wentAway(isLeaving = !isChangingConfigurations)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        app.store.ownerPrompt.left(ownerPrompt)
     }
 
     private companion object {

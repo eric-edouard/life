@@ -48,7 +48,7 @@ export const Option = z
     takes: z.literal("note").optional(),
     /** Internal to `ask_owner_to_unlock_host`'s card, on its `verifiesOwner` option: his iPhone app unlocks his computer (its Face ID-signed grant) before answering. Refused on `submit_request_for_owner`. */
     unlocksHost: z.literal(true).optional(),
-    /** Internal to `request_owner_face_id`'s card: answered only by his paired iPhone app after Face ID or passcode (`ownerVerified: true`). Refused on `submit_request_for_owner`; never taken on silence. */
+    /** Internal to `request_owner_face_id`'s card: answered only by his paired phone app after Face ID, a fingerprint or the phone's lock (`ownerVerified: true`). Refused on `submit_request_for_owner`; never taken on silence. */
     verifiesOwner: z.literal(true).optional(),
   })
   .strict();
@@ -81,8 +81,8 @@ export const CHANGES = [
 /** Whether `changed` says the card is a redraft (`edit:tap` or `edit:words`). */
 export const isRedraftOf = (changed: readonly string[] | undefined) =>
   changed?.some((c) => c.startsWith("edit:")) === true;
-/** Draft parts only his typed card carries, for good: a forward, an edit of his own message. */
-const TYPED_ONLY = ["forwards", "replacesMessage"] as const;
+/** Draft parts only his typed card carries, for good: a forward. */
+const TYPED_ONLY = ["forwards"] as const;
 
 /** Why a card can't carry its draft's parts (`TYPED_ONLY`), in whole words; none when it can, and never for his typed card (`isTyped`). */
 export function draftPartsRefusalOf(
@@ -197,7 +197,7 @@ export const Ask = z
       .enum(["now", "good_moment", "none"])
       .optional()
       .describe(
-        "Your call on telling him: `now` (push at once), `good_moment` (push when his moment allows), `none` (his inbox, no push). Unset: `now` when due within 12 h, else `none`. His interruption level, interrupt, quiet, batch and a bad moment still decide (`ask/push`)."
+        "Your call on telling him: `now` (push at once), `good_moment` (push when his moment allows), `none` (the open requests, no push). Unset: `now` when due within 12 h, else `none`. His interruption level, interrupt, quiet, batch and a bad moment still decide (`ask/push`)."
       ),
     question: oneLine(120),
     /** The id of the option Life recommends, drawn full width; required of a new card. */

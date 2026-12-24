@@ -18,7 +18,7 @@ struct CinematicStageElement: ViewModifier {
         if reduceMotion { return Motion.standard }
         return isPresented
             ? Motion.onboardingEnter.delay(Double(order) * 0.055)
-            : Motion.onboardingExit
+            : Motion.onboardingExit.delay(Double(order) * 0.018)
     }
 
     func body(content: Content) -> some View {

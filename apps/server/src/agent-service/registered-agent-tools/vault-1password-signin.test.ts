@@ -2,7 +2,7 @@ import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 
 import { SECRETS } from "../../core/secret";
-import { readOpenRequestForOwner } from "../../host/inbox/inbox";
+import { readOpenRequestForOwner } from "../../host/open-requests/open-requests";
 import type { OpExecResult } from "../../host/site-sign-in/one-password-op";
 import { clearOnePasswordCache } from "../../host/site-sign-in/one-password-vault";
 import {

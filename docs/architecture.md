@@ -145,7 +145,8 @@ A question like "what is my arc with this friend?" needs more than recent logist
   turning points), each line cited and attributed; a line with no new evidence in 12 months moves to History.
   Close means close personally now or once, so a dip never empties the section.
 - **Old facts can be corrected:** extraction also shows an episode the facts of the last year about the close people
-  (`priorFor`), so a newer fact can retire an older one.
+  (`priorFor`), so a newer fact can retire an older one, and the facts most like the lines' own words, whoever they are about
+  (`readRelatedFacts`): a booking's second mail never names whose it is.
 - **Arcs are assembled when asked** (the relationship section, History, paged evidence, episodes, a month timeline),
   never stored as a summary; the present is (the situation), and what keeps repeating is (the persona).
 - **Names:** misheard and other spellings resolve to the person, and the Mac's Contacts name handles Life can't place.
@@ -181,7 +182,7 @@ someone else is capped at 0.6 confidence.
   the prompt. Memory and voice restrict the exact offline Codex model entry for each call because the catalog can override disabled tools. An absent or ambiguous entry stops the call. The isolation tests inspect warmup frames too.
 - The optional backup goes where the `backup` setting says (for example iCloud Drive), encrypted by restic.
 - The connector is reached through the Mac link (the phone apps, by the Mac's key over iroh, `mac-link.ts`), the
-  owner's tailnet or a tunnel the owner controls, behind Life's OAuth; without a tunnel its origin is this Mac's loopback.
+  web address or a tunnel the owner controls, behind Life's OAuth; without a tunnel its origin is this Mac's loopback.
 - The web relay (`apps/web-relay`, `docs/plans/2026-11-30-hostedbyme-relay.md`): every install, the owner's included,
   gets a web address with nothing to set up, the Mac holds its own certificate and ends TLS itself, and the relay passes
   bytes it can't read.
@@ -216,7 +217,7 @@ Capture, tool-free memory processing and the external Life connector must work w
   >
   <img
     src="../assets/readme/stack-light.png"
-    alt="Where Life runs. On the owner: the recorder and the phone app. On the Mac: Life.app with its voice jobs, the speech models, the embedder, the bridges and the memory. Outside the Mac: the model, the assistant over Tailscale, Google for the calendars or Tasks, MAI via OpenRouter, the encrypted backup and Life's mail to the owner."
+    alt="Where Life runs. On the owner: the recorder and the phone app. On the Mac: Life.app with its voice jobs, the speech models, the embedder, the bridges and the memory. Outside the Mac: the model, the assistant at the web address, Google for the calendars or Tasks, MAI via OpenRouter, the encrypted backup and Life's mail to the owner."
   >
 </picture>
 
@@ -299,11 +300,11 @@ The repo around it is a Bun workspace:
 | `apps/voice-server`, `apps/voice-identity` | The pendant pipeline’s server and optional speech service ([pipeline rules](../apps/voice-server/AGENTS.md)) |
 | `packages/` | `voice-db/`: Voice’s database schema, migrations and connection (`@voice/db`) |
 | `fixtures/` | Shared made-up wire, audio and phone fixtures |
-| `apps/push-relay` | The push relay on Fly (`life-push`): holds the app's APNs key and forwards an install's ids-only pushes to Apple; its wire is `apps/push-relay/WIRE.md`. Also the home of the `Push` schema (`push.ts`) and the APNs request (`apns-request.ts`) that Life and the voice server import as `@life/push-relay/push` and `@life/push-relay/apns-request`, the only two it exports (`scripts/gates/relay-wire.test.ts`). Self-contained: it imports nothing outside its folder (deploy steps in `fly.toml`) |
+| `apps/push-relay` | The push relay on Fly (`life-push`): holds the app's APNs key and Google's sending key, and forwards an install's ids-only pushes to Apple, an Android phone's to Google (`fcm-request.ts`); its wire is `apps/push-relay/WIRE.md`. Also the home of the `Push` schema (`push.ts`) and the APNs request (`apns-request.ts`) that Life and the voice server import as `@life/push-relay/push` and `@life/push-relay/apns-request`, the only two it exports (`scripts/gates/relay-wire.test.ts`). Self-contained: it imports nothing outside its folder (deploy steps in `fly.toml`) |
 | `apps/web-relay` | The web relay on Fly: each install's web address (`<name>.hostedbyme.app`), routed by SNI to the Mac over iroh, TLS unopened; HTTP-01 challenges on port 80; sign-up proved by the iPhone app's App Attest; a CAA record per name naming the Mac's own ACME account. What it holds open (sign-up connections, visitors, writes, challenge asks) is counted per key and in all by one `slotsOf`, the idlest closed first at the total; its wire's shapes are `wire.ts`, its only export, which the Mac's `web-address.ts` reads. Self-contained: it imports nothing of the server (deploy steps in `fly.toml`, rollback `tools/relay-rollback.sh`) |
 | `apps/whatsapp-link` | The Windows WhatsApp linked device (Go, built into the Windows package): one supervised helper that links, syncs and unlinks his WhatsApp account and hands each message to the archive over stdin/stdout; no content logs, no history download ([its README](../apps/whatsapp-link/README.md)) |
 | `apps/windows-screen` | `life-screen` on Windows (Rust, built into the Windows package): his PC's screen on his phone and his hands on it, with the Mac helper's frames and lines; and `life-listen`, which hears his calls, with its Mac twin's frames ([its README](../apps/windows-screen/README.md)) |
-| `tools/` | The builders' shell tools on his Mac (`heavy.sh`, one default job at a time and one per other lane; `build-and-swap.sh` and `swap-life.sh`, Life.app rebuilt from main and swapped with rollback; `release-main.sh`, the two LaunchAgents that release main's merges to his Mac app and relays, and to his phone, its pure parts in `release-targets.zsh`; `sweep.sh`) |
+| `tools/` | The builders' shell tools on his Mac (`heavy.sh`, one heavy job at a time on his Mac, and `heavy-guard.pl`, the hook that refuses one outside it; `build-and-swap.sh` and `swap-life.sh`, Life.app rebuilt from main and swapped with rollback; `release-main.sh`, the two LaunchAgents that release main's merges to his Mac app and relays, and to his phone, its pure parts in `release-targets.zsh`; `sweep.sh`) |
 | `scripts/` | One folder per kind, none at the root: `packaging/` (the helper, the app, Windows, the bundled tools), `release/`, `gates/` (the check and its gates), `gen/` (generated docs and Swift), `evals/`, `bench/`, `e2e/`, `doors/` (the merge and close doors), `shared/`, `voice/` (Voice tools). Outside the zones; they import the server as the workspace package `@life/server/src/…` |
 | `prompts/`, `assets/` | The model prompts and what the pages, the app and the email show (Life's type, DM Sans, in `assets/fonts` for every app) (`LIFE_CODE_DIR`, `docs/operations.md`) |
 | `rules/` | Life's own `bun lint` rules and fixtures (`rules/lint/`), Fallow effect/import/export policies (`rules/fallow/`), Swift ast-grep syntax rules and rejection fixtures (`sgconfig.yml`); gate and probe coverage is in `docs/health/gates.md` |
@@ -330,7 +331,6 @@ At the newest its foot stays in view as it grows; above, what he reads stays sti
 an earlier page is read only within a screen of the top, never under his finger, and the message he reads stays where it is as it goes in
 (`ScrollPlace`: the offset moves by what was added in the same layout, so a fling keeps its speed). Opening a page leaves list refreshes to the held poll while it runs.
 Each chat is read by its enabled receipt act, which also records Life's read point, or by the marks writer, never both.
-`ChatSearchStore` shows loaded name matches immediately, cancels superseded searches and reads after a 150 ms pause.
 `LifeToken` caches Keychain credentials in process, invalidated on save, clear and a 401 reload.
 Only list page one persists, through encrypted `ReadCache`, protected with complete file protection and excluded
 from backup. Its key derives from the install's Keychain secret and pairing; pairing changes, edit/marks/reread facts
@@ -404,6 +404,14 @@ event. The window reads `/status/overview` every 5 seconds while it can be seen 
 Life running. Never sleep is lifted only when the owner quits Life from its menu, Cmd-Q or the Dock (`Quitting.swift`),
 never by a script, an update or a restart.
 
+At most one Life runs on a user's data, whichever copy is opened (`OneLife.swift`, `RunningLife.swift`). The running one
+holds a kernel lock on `app.lock` in Life's folder, freed however it ends. A later launch asks it to come forward, passes
+its `life-setup://` link on and quits, before it touches a job, the login item or a helper. While the running one quits,
+the later launch waits and then runs. One that gives no answer for 20 seconds (it hangs, or an update replaced its app and
+it did not quit) is ended with its helpers. A lock that can't be had never stops Life. Before
+any of this, `--version` prints the version, and a `--` word Life doesn't know (`LaunchArgument`) ends it. On Windows a second
+start opens the running supervisor's page and leaves (`activateExistingSupervisor`).
+
 Its menu bar and windows are native SwiftUI, reading the integrations and running local messaging bridge sign-ins
 against the gateway's local port (`apps/server/src/host/http/status-reads.ts` on `LOCAL_PORT` (`connector-http.ts`), behind loopback
 `Host` checks, no-`Origin` rejection, and its local key (`keyRefusal`, `local-key.ts`; `LIFE_STATE_DIR/local.key`, mode 600);
@@ -433,6 +441,12 @@ module still need a reachable HTTPS origin. In a build configured with a release
 **Later**, downloads and verifies the package only after acceptance for that version, and hands it to `Update.exe` once
 idle (`host/windows/update.ts`).
 
+The messaging bridges and their homeserver are one background job on a Mac, which outlives Life. On Windows the supervisor
+keeps the [bridge runner](glossary.md) (`life bridge run`) instead, so they stop with Life. The runner puts itself in a
+job object of its own: killed alone, it takes its programs with it and never leaves a second set. Windows won't replace a running
+program, so the runner copies each packaged bridge before it starts any. Whoever changes a bridge asks for a restart with
+the [restart stamp](glossary.md), one of the supervisor's fingerprints.
+
 ## Pages
 
 Life serves no web pages but the ones he publishes (`GET /p/<token>`, `host/http/artifact-routes.ts`) and Windows' setup
@@ -449,7 +463,7 @@ the tray's Open Life opens: the gateway's answer passed on, drawn by the page, i
 it at login, after an update or a restart. A backup key he hasn't saved comes first: while the window can be seen, one that
 is made sends its tab to setup's Backup page.
 
-The phone's component gallery (Settings → Computer → More → Developer) and named screenshot routes share one registry of made-up samples.
+The phone's component gallery (Settings → Computer → Connection and setup → Developer) and named screenshot routes share one registry of made-up samples.
 The gallery ships its answer-block metadata from the server's catalog and model guide without a runtime server call.
 
 His own apps (the iPhone app first) read Life as a client of the connector, never through a second API: paired like any
@@ -475,6 +489,6 @@ in JSON, sent once as text; it acts through the same tools (`answer_request_for_
 Everything Life shows follows Life's brand, one source in `assets/brand/tokens.css`: where each surface takes it is
 `docs/brand.md`.
 
-Messaging reads keep voice-note duration with the hearing in `FileEntry`; the chat page reads that ledger and never calls the voice server. A card stamps each recent chat message's source id; its card reads share `host/inbox/owner-request-chat-files.ts` to mint sealed chat-file tokens after version checks (`read_pending_owner_requests`, `read_matter`, `read_life_conversation`), and `/chat-files` rechecks the source and deletions when opened. Neither a token nor an attachment path is written back into the card.
+Messaging reads keep voice-note duration with the hearing in `FileEntry`; the chat page reads that ledger and never calls the voice server. A card stamps each recent chat message's source id; its card reads share `host/open-requests/owner-request-chat-files.ts` to mint sealed chat-file tokens after version checks (`read_pending_owner_requests`, `read_matter`, `read_life_conversation`), and `/chat-files` rechecks the source and deletions when opened. Neither a token nor an attachment path is written back into the card.
 
 The permissions helper checks and requests Life's permission to control Messages before the iMessage live test. Its silent status and explicit ask use Apple's Automation API; bun never requests that grant itself.

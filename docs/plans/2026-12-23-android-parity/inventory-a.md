@@ -25,7 +25,7 @@ In the same change, stop reading `pending`, "may have gone" and a stopped run as
 | Id | Feature | iPhone source | Calls; fixtures | Android today | On Android | Assumes an iPhone |
 | --- | --- | --- | --- | --- | --- | --- |
 | A001 | Three tabs: Life, Inbox, Messaging, shown only once paired and past setup | `L/Root/RootView`, `L/Root/CompactTabBar`, `K/LifeNavigation/Navigation/AppTab` | – | missing: one screen | NavigationBar (NavigationRail on wide screens) | – |
-| A002 | Count on Inbox (what waits on him, less queued answers) and on Messaging (chats with unread) | `L/Root/RootView`, `K/LifeThreadState/Thread/ThreadRequests`, `K/LifeMessaging/Messaging/ChatListStore` | read_life_conversation, read_chat_list; *read_life_conversation, read_chat_list* | missing | BadgedBox | – |
+| A002 | Count on Inbox (what waits on him, less queued answers) and on Messaging (chats with unread) | `L/Root/RootView`, `K/LifeThreadState/Thread/ThreadRequests`, `K/LifeMessaging/Messaging/ChatListStore` | read_life_conversation, read_chat_list; *read_life_conversation, read_chat_list* | present | BadgedBox | – |
 | A003 | Each tab keeps its own stack of pages; tapping the chosen tab again closes its pages | `L/Root/OutsideThread`, `K/LifeNavigation/Navigation/TabbedPages` | – | missing | Navigation Compose with saved state per tab | – |
 | A004 | Opens on Life after a cold start or 5 minutes away, else on the tab he left | `K/LifeNavigation/Navigation/LaunchTab` | – | missing | SavedStateHandle and a clock | – |
 | A005 | Tabs hide on a chat page and while he types | `L/Root/OutsideThread`, `K/LifeNavigation/Navigation/TabbedPages` | – | missing | WindowInsets.ime | – |
@@ -95,15 +95,15 @@ In the same change, stop reading `pending`, "may have gone" and a stopped run as
 | A054 | Placeholder says what the field speaks to: Ask Life, this card, this matter, who it is | `L/Field/AskField`, `L/Root/RootView` | – | missing | Placeholder | – |
 | A055 | Grows from one to eight lines | `L/Field/AskComposer` | – | partial: unverified | BasicTextField maxLines | – |
 | A056 | Unsent words stay across tabs, pages and restarts of a page | `K/LifeThreadState/Thread/ComposerOwner`, `L/Field/AskField` | – | partial: lost on failure | rememberSaveable plus store | – |
-| A057 | Attach a photo from the camera | `L/Root/OutsideThread`, `L/Field/AskAttachment` | POST /files; *files* | missing | ActivityResultContracts.TakePicture | – |
-| A058 | Attach several photos | `L/Field/AttachmentPhotos` | POST /files; *files* | missing | PickMultipleVisualMedia | – |
-| A059 | Attach any files | `L/Field/AskAttachment`, `L/Root/OutsideThread` | POST /files; *files* | missing | OpenMultipleDocuments | – |
-| A060 | Attach the current screen (developer setting) | `L/Field/AskAttachment` | POST /files; *files* | missing | PixelCopy of the app's window | – |
-| A061 | Tray shows thumbnail, upload ring, failure with retry, and remove; three upload at once; Send waits for all | `L/Field/AttachmentTray`, `K/LifeTransport/Uploads` | POST /files; *files* | missing | Coroutines with a semaphore of 3 | – |
-| A062 | Photos are shrunk to 3072 px and JPEG before upload | `L/Field/AskAttachment` | – | missing | ImageDecoder and Bitmap.compress | – |
-| A063 | Leaving the app mid-upload does not mark it failed | `K/LifeTransport/Uploads` | POST /files | missing | Foreground coroutine, resume on return | – |
-| A064 | His sent files show as tiles and open full page | `L/Field/SentFiles`, `L/Items/FilePage` | GET /files/<id>; *read_life_conversation* | missing | Coil | – |
-| A065 | Share text, links, photos or files from another app: they land in the field unsent; a draft being edited keeps its page and the share waits | `L/Field/AskField`, `K/Sharing` | POST /files | missing | ACTION_SEND and SEND_MULTIPLE activity | – |
+| A057 | Attach a photo from the camera | `L/Root/OutsideThread`, `L/Field/AskAttachment` | POST /files; *files* | done | Android's camera app through `files/AttachKey`, no camera permission | – |
+| A058 | Attach several photos | `L/Field/AttachmentPhotos` | POST /files; *files* | done | Android's photo picker, `files/AttachKey` | – |
+| A059 | Attach any files | `L/Field/AskAttachment`, `L/Root/OutsideThread` | POST /files; *files* | done | Android's file picker, `files/AttachKey` | – |
+| A060 | Attach the current screen (developer setting) | `L/Field/AskAttachment` | POST /files; *files* | done | PixelCopy of the app’s window, `files/AttachKey` | – |
+| A061 | Tray shows thumbnail, upload ring, failure with retry, and remove; three upload at once; Send waits for all | `L/Field/AttachmentTray`, `K/LifeTransport/Uploads` | POST /files; *files* | done | `files/AttachmentTray`, `files/FileTray`; on disk until sent, so the app’s end loses none | – |
+| A062 | Photos are shrunk to 3072 px and JPEG before upload | `L/Field/AskAttachment` | – | done | `files/FileIntake` | – |
+| A063 | Leaving the app mid-upload does not mark it failed | `K/LifeTransport/Uploads` | POST /files | done | `files/FileTray`: it goes again once Life answers | – |
+| A064 | His sent files show as tiles and open full page | `L/Field/SentFiles`, `L/Items/FilePage` | GET /files/<id>; *read_life_conversation* | done | Tiles: `files/AttachmentTray`; full page: `files/FilePage` | – |
+| A065 | Share text, links, photos or files from another app: they land in the field unsent; a draft being edited keeps its page and the share waits | `L/Field/AskField`, `K/Sharing` | POST /files | partial | `App.share`, `share/SharedInbox`, `files/FileTray`. No draft is edited on Android yet (P04d); notification wording half typed in Settings is lost to a share, as to a link | – |
 | A066 | Reply to an answer: a bar names it, and only the next words carry it | `L/Thread/AnswerActions`, `L/Field/AskComposer` | ask_life (`screen`) | missing | Bar over the field | – |
 | A067 | Dictate: tap to start and stop, hold to talk, hold and slide up to send | `K/FieldDictation/DictationPress`, `L/Dictation/DictationMic` | – | missing: no microphone permission | pointerInput; RECORD_AUDIO | – |
 | A068 | Live words while he speaks, a level meter, the time, and Cancel | `L/Dictation/ListeningLine`, `L/Dictation/DictationStream`, `L/Field/DictationPreview` | POST /dictation/composer (`X-Preview`) | missing | SpeechRecognizer partial results | – |
@@ -119,29 +119,26 @@ In the same change, stop reading `pending`, "may have gone" and a stopped run as
 
 | Id | Feature | iPhone source | Calls; fixtures | Android today | On Android | Assumes an iPhone |
 | --- | --- | --- | --- | --- | --- | --- |
-| A076 | Markdown: headings, lists, bold, code, tables, quotes, links | `U/MarkdownView`, `K/ContextMarkdown/ContextMarkdown` | – | missing: plain text | Port the parser to AnnotatedString; no new library needed | – |
-| A077 | Select any part of an answer; Copy the whole answer | `U/SelectableText`, `L/Thread/AnswerActions` | – | missing | SelectionContainer | – |
+| A076 | Markdown: headings, lists, bold, code, tables, quotes, links | `U/MarkdownView`, `K/ContextMarkdown/ContextMarkdown` | – | present (`ui/Markdown`, `ui/MarkdownWords`), in answers and card contexts, with the four list rules of e912f63461 | commonmark-java, a composable per block | – |
+| A077 | Select any part of an answer; Copy the whole answer | `U/SelectableText`, `L/Thread/AnswerActions` | – | present; a selection leaves out the list marks, Copy keeps them | SelectionContainer | – |
 | A078 | React to an answer from its menu; the same emoji again takes it back | `L/Thread/AnswerActions`, `L/DesignSystem/ReactionMark` | ask_life (`react`) | missing | Popup row | – |
 | A079 | Life's reaction to his words shows on his bubble | `L/Thread/ThreadTurnQuestion` | read_life_conversation, ask_life; *ask_life* | missing | Badge on the bubble | – |
-| A080 | What Life wrote on his words shows as receipts, three first, then Show more; "Saved to memory" opens to the words kept | `L/Thread/WriteReceiptRow`, `W/Thread/MemoryReceipt` | read_life_conversation; *read_life_conversation* | missing | Expandable rows | – |
-| A081 | A `life:` link to a card, matter or person opens its page; any other opens in place under the answer | `L/Thread/AnswerView`, `L/Thread/LinkUnfold`, `L/Thread/FetchedLinkBody` | fetch; *ref_kinds* | missing | LinkAnnotation, AnimatedVisibility | – |
-| A082 | A `chat:` or `msg:` link opens Messaging at that message | `L/Root/RootView`, `W/Messaging/ChatRef` | read_messaging_chat_page (`around`); *read_messaging_chat_page_around* | missing | Navigation argument | – |
+| A080 | What Life wrote on his words shows as receipts, three first, then Show more; a row opens the instruction, saved words or record it changed | `L/Thread/WriteReceiptRow`, `L/Thread/SavedWordsSheet`, `W/Thread/MemoryReceipt` | read_life_conversation; *read_life_conversation* | missing | Expandable rows | – |
+| A081 | A `life:` link to a card, matter or person opens its page; any other opens in place under the answer | `L/Thread/AnswerView`, `L/Thread/LinkUnfold`, `L/Thread/FetchedLinkBody` | fetch; *ref_kinds* | present | LinkAnnotation, AnimatedVisibility | – |
+| A082 | A `chat:` or `msg:` link opens Messaging at that message | `L/Root/RootView`, `W/Messaging/ChatRef` | read_messaging_chat_page (`around`); *read_messaging_chat_page_around* | partial: a `chat:` link opens its chat; not a `msg:` one | Navigation argument | – |
 | A083 | A cited recording plays above its words | `L/Playback/RecordingPlayer`, `L/Playback/ConversationPlayer`, `L/Playback/ClipAudio` | GET /turns/clip, /conversations/{id}, /transcripts/{id}/audio | missing | Media3 ExoPlayer | Needs more of the voice API than Android generates today |
 | A084 | A web link shows as a card with its site's name, else opens the browser | `L/Items/LinkCard`, `W/Models/LinkHost` | – | missing | Custom Tabs | – |
-| A085 | Block, list of cards and matters | `L/Thread/BlockView`, `L/Items/CardList` | ask_life; *ask_blocks* | missing: shows the fence as text | Column | – |
-| A086 | Block, faces; a tap opens the profile | `L/Items/PicturesBlock` | ask_life; *ask_blocks* | missing | FlowRow | – |
-| A087 | Block, table with a total; long-press copies it | `L/Blocks/TableBlock` | –; *ask_blocks* | missing | Custom layout with horizontal scroll | – |
-| A088 | Block, document such as an invoice | `L/Blocks/DocumentBlock` | –; *ask_blocks* | missing | Column | – |
-| A089 | Block, phrase: said aloud in its language, or shown full screen to someone with the controls hidden | `L/Blocks/PhraseBlock` | –; *ask_blocks* | missing | TextToSpeech; full-screen dialog | – |
-| A090 | Block, place: opens in the maps apps on the phone | `L/Blocks/PlaceBlock`, `L/Thread/PlaceAnswer` | –; *ask_blocks* | missing | `geo:` intent; the system asks which app | Block names Apple and Google Maps on the phone side only |
-| A091 | Block, question: tap an answer; only the latest answer's stay live | `L/Blocks/QuestionBlock` | ask_life (`tap`); *ask_blocks* | missing | Buttons | – |
-| A092 | Block, which person: a tap picks one, once | `L/Blocks/WhichPersonBlock`, `L/People/PersonCards` | ask_life (`tap`); *ask_blocks* | missing | Cards | – |
-| A093 | Block, timeline: dates, state dots, dashed or dotted lines between; events open | `L/Blocks/TimelineBlock`, `L/Blocks/TimelineDot`, `L/Blocks/TimelineSegment`, `W/Thread/LifeBlock+Timeline` | –; *ask_blocks* | missing | Canvas | – |
+| A085 | Block, list of cards and matters | `L/Thread/BlockView`, `L/Items/CardList` | ask_life; *ask_blocks* | present | Column | – |
+| A086 | Block, faces; a tap opens the profile. Also a made picture (`life:file:file_…`) as a large photo, tap for full screen | `L/Items/PicturesBlock` | ask_life; *ask_blocks* | faces present: each `ref` read, one Life has no page for left out; a made picture missing: not shown | FlowRow | – |
+| A089 | Block, phrase: said aloud in its language, or shown full screen to someone with the controls hidden | `L/Blocks/PhraseBlock` | –; *ask_blocks* | present; only a voice that is on the phone speaks. Left with A074: what it says is still in the pendant's transcription | TextToSpeech; full-screen dialog | – |
+| A090 | Block, place: opens in the maps apps on the phone | `L/Blocks/PlaceBlock`, `L/Thread/PlaceAnswer` | –; *ask_blocks* | present | `geo:` intent; the system asks which app | Block names Apple and Google Maps on the phone side only |
+| A091 | Block, question: tap an answer; it stays tappable while the chat goes on, until answered or settled | `L/Blocks/QuestionBlock` | ask_life (the question's own key); *ask_blocks* | present | Buttons for one question; several questions or picks stand as words he answers by typing | – |
+| A092 | Block, which person: a tap picks one, once | `L/Blocks/WhichPersonBlock`, `L/People/PersonCards` | ask_life (`tap`); *ask_blocks* | present | Cards | – |
 | A094 | Block, visual: a small sealed web page with no network, only tapped `life:` links leave it, plain words when it fails | `L/Blocks/RichVisualView`, `K/LifeNavigation/Navigation/RichVisualWebKit` | –; *ask_blocks* | missing | Android System WebView, `blockNetworkLoads`, no JS bridge but a message port | Host shell and CSP were written for WebKit; test on Chromium |
 | A095 | Block, settings: change a setting from the answer | `L/Settings/SettingsAnswerBlock` | read_settings, change_setting; *read_settings, change_setting* | missing | Same rows | Rows in inventory B |
 | A096 | A setting Life changed on his words applies on the phone once | `K/LifeThreadState/Thread/LifeThread` | read_settings; *change_setting* | missing | Same rule | – |
-| A097 | A Face ID check during an answer is confirmed in place, with Try again | `L/Thread/InlineFaceIDRow`, `K/LifeThreadState/Thread/InlineFaceID` | ask_life (its `face_id` line), answer_request_for_owner (`ownerVerified`); *ask_life* | missing | BiometricPrompt with device credential | Server takes `ownerVerified` from any phone token; its words and tool text say "iPhone" and "Face ID" |
-| A098 | Unknown blocks and fields are skipped, never shown as code or a failed answer | `W/Thread/AnswerBlocks`, `KT/LifeConnectorTests/LifesEnumsTests` | –; *server_enums* | missing | Tolerant decoding | – |
+| A097 | A Face ID check during an answer is confirmed in place, with Try again | `L/Thread/InlineFaceIDRow`, `K/LifeThreadState/Thread/InlineFaceID` | ask_life (its `face_id` line), answer_request_for_owner (`ownerVerified`); *ask_life* | missing | BiometricPrompt with device credential | Server takes `ownerVerified` from any phone token |
+| A098 | Unknown blocks and fields are skipped, never shown as code or a failed answer | `W/Thread/AnswerBlocks`, `KT/LifeConnectorTests/LifesEnumsTests` | –; *server_enums* | present | Tolerant decoding | – |
 | A099 | Private artifact preview: checked digest, sealed page, scripts only for HTML drafts | `L/Items/ArtifactPreviewPage`, `K/LifeNavigation/Navigation/ArtifactPreviewWebKit`, `W/Models/ArtifactPreview` | GET /artifacts/<id>/revisions/<rev>/… | missing | WebView with intercepted requests | Phone token only |
 | A100 | Search inside the thread: there is none on the iPhone (Android needs none for parity) | `L/Thread/ThreadView` | – | present: nothing to build | – | – |
 
@@ -193,7 +190,7 @@ In the same change, stop reading `pending`, "may have gone" and a stopped run as
 | A137 | New matter card: Start hands over its goal | `L/Items/AskLook`, `W/Models/RequestForOwner` | answer_request_for_owner; *answer_request_for_owner_new_matter_started* | partial: button only | Button | – |
 | A138 | Fix card: steps on the computer, Check again, Show on my computer | `L/Items/ComputerHandoffStatusView`, `L/Items/ComputerSurfacePreview` | answer_request_for_owner; *answer_request_for_owner_fix_checking, answer_request_for_owner_fix_shown_on_computer* | partial: buttons only | Rows | – |
 | A139 | See my computer: opens its screen live, answers nothing | `L/ComputerScreen/ComputerScreenPage`, `L/Items/AskActionsSection` | GET /computer-screen, POST /computer-screen/input | missing | Surface and pointer input | Phone token and Mac link; page in inventory B |
-| A140 | Confirm it's you: the phone checks him before the answer goes | `L/Connector/LifeStore+Actions` | answer_request_for_owner (`ownerVerified`) | missing: Life answers "Confirm on your iPhone." | BiometricPrompt | Wire accepts Android already; words must stop saying iPhone |
+| A140 | Confirm it's you: the phone checks him before the answer goes | `L/Connector/LifeStore+Actions` | answer_request_for_owner (`ownerVerified`) | built (P04a), in `cards/OwnerPrompt` | BiometricPrompt: fingerprint, face or screen lock | – |
 | A141 | Unlock my computer from a card | `L/Connector/LifeStore+Settings`, `L/Settings/UnlockKey`, `K/LifeTransport/HostUnlock` | POST /unlock/key, /unlock/challenge, /unlock/grant | missing | Android Keystore P-256 key with per-use biometrics; same DER signature | Named "Unlock from iPhone" across routes, settings and refusals |
 | A142 | Sign in to a site: account, password, then a code; the site's own words when refused | `L/Items/SignInForm`, `K/LifeTransport/SiteSignIn`, `L/Connector/LifeStore+SignIn` | POST /sign-in, /sign-in/code | missing | Text fields with Autofill hints; never logged or saved | – |
 | A143 | Sign in with a matching 1Password login | `L/Items/SignInForm` | POST /sign-in/matches, /sign-in/1password | missing | Buttons | – |
@@ -217,51 +214,51 @@ In the same change, stop reading `pending`, "may have gone" and a stopped run as
 
 | Id | Feature | iPhone source | Calls; fixtures | Android today | On Android | Assumes an iPhone |
 | --- | --- | --- | --- | --- | --- | --- |
-| A154 | A draft shows exactly what would go: chat, recipient, last messages, each bubble in the network's look, or a mail's fields | `U/DraftView`, `U/DraftBubble`, `L/Items/DraftCard`, `W/Models/DraftDestination` | read_life_conversation; *read_life_conversation_draft* | partial: text, reply quote and mail fields; several bubbles, files or mentions block Send | Composables by network | – |
+| A154 | A draft shows exactly what would go: chat, recipient, last messages, each bubble in the network's look, or a mail's fields | `U/DraftView`, `U/DraftBubble`, `L/Items/DraftCard`, `W/Models/DraftDestination` | read_life_conversation; *read_life_conversation_draft* | partial: all but files, which block Send (A167); in Life's own look, not each network's | Composables by network | – |
 | A155 | The same draft, with the same buttons, on its card, its matter and its chat | `L/Items/DraftCard`, `L/Items/DraftAnswerBar`, `L/Messaging/ChatPageSends` | read_messaging_chat_page; *read_messaging_chat_page_draft* | missing: one place | One composable | – |
-| A156 | Send, once: only what he saw, checked against the card's version and the chat's newest message | `K/LifeMessaging/Messaging/MessagingStore`, `K/LifeActions/LifeActions` | answer_request_for_owner; *answer_request_for_owner_sent* | partial: sends without the version, so Life refuses | Port | – |
-| A157 | Each bubble turns solid as its network confirms it | `U/DraftView`, `K/LifeMessaging/Messaging/ChatSends` | answer progress; *read_messaging_chat_page_draft_sending_1, read_messaging_chat_page_draft_sending_2* | missing | Animated state | – |
-| A158 | Not sent: why, and Try again; a stopped run sends only the rest | `W/Cards/DraftBarState`, `K/LifeActions/LifeActions` | answer_request_for_owner; *answer_request_for_owner_not_sent, answer_request_for_owner_stopped* | partial: reason only | Port | – |
-| A159 | May have gone: never a second Send, only "Check in WhatsApp" | `W/Cards/DraftBarState`, `L/Messaging/NotSentBubble` | answer_request_for_owner | missing: treated as sent | Port first | – |
-| A160 | Someone wrote since: nothing goes, Life redrafts, Send waits | `K/LifeMessaging/Messaging/ChatSends`, `W/Cards/DraftBarState` | answer_request_for_owner; *read_messaging_chat_page_draft_revising* | missing | State line | – |
+| A156 | Send, once: only what he saw, checked against the card's version and the chat's newest message | `K/LifeMessaging/Messaging/MessagingStore`, `K/LifeActions/LifeActions` | answer_request_for_owner; *answer_request_for_owner_sent* | partial: sends the version he saw, once; the chat's newest message is Life's own check | Port | – |
+| A157 | Each bubble turns solid as its network confirms it | `U/DraftView`, `K/LifeMessaging/Messaging/ChatSends` | answer progress; *read_messaging_chat_page_draft_sending_1, read_messaging_chat_page_draft_sending_2* | present: solid once handed over, spoken "Sending" until proved; not animated | Animated state | – |
+| A158 | Not sent: why, and Try again; a stopped run sends only the rest | `W/Cards/DraftBarState`, `K/LifeActions/LifeActions` | answer_request_for_owner; *answer_request_for_owner_not_sent, answer_request_for_owner_stopped* | present: why, and Try again; a stopped run says how far it went, and its rest goes from its own card | Port | – |
+| A159 | May have gone: never a second Send, only "Check in WhatsApp" | `W/Cards/DraftBarState`, `L/Messaging/NotSentBubble` | answer_request_for_owner | present: no second Send; Check reads Life again, and beside it the chat opens where Life has its web address | Port first | – |
+| A160 | Someone wrote since: nothing goes, Life redrafts, Send waits | `K/LifeMessaging/Messaging/ChatSends`, `W/Cards/DraftBarState` | answer_request_for_owner; *read_messaging_chat_page_draft_revising* | partial: a refused send says who wrote and offers Try again, as the iPhone's card does; Send waits where Life marks `wroteSince`, which only a chat's page does (it comes with Messaging) | State line | – |
 | A161 | Edit by hand: tap a bubble, the others dim, move between bubbles, Done saves without sending, ✕ restores | `L/Field/AskField`, `W/DraftEdit`, `K/LifeThreadState/Thread/ThreadRequests` | answer_request_for_owner (`edit`); *answer_request_for_owner_edited, read_messaging_chat_page_draft_edited* | missing | The field with an edit bar | – |
 | A162 | Editing holds the matter so Life does not redraft under him, and hands it back after | `K/LifeThreadState/Thread/MatterHoldLease` | correct_memory (`matter-holder`); *correct_memory* | missing | Port with its tests | – |
-| A163 | Ask for a change in words or by a quick chip (Shorter, Warmer); Stop keeps the old words | `L/DesignSystem/EditChips`, `L/Items/DraftAnswerBar` | answer_request_for_owner (`revise`, `stopRevise`); *answer_request_for_owner_revising, read_messaging_chat_page_draft_quick_edits* | missing | Chips | – |
-| A164 | Discard leaves at once with Undo for 5 s; Life hears it after, or when he leaves the app | `K/LifeMessaging/Messaging/DraftTaps`, `L/Connector/LifeStore+Actions` | answer_request_for_owner | missing | Snackbar; flush on stop | – |
-| A165 | Later and "No reply needed" on the card and matter | `L/Items/DraftAnswerBar`, `W/Cards/DraftAnswers` | answer_request_for_owner | partial: if listed | Text buttons | – |
-| A166 | A guessed recipient is marked "~" and asked beside the draft | `U/DraftView`, `W/Models/RequestForOwner` | – | missing | Text | – |
+| A163 | Ask for a change in words or by a quick chip (Shorter, Warmer); Stop keeps the old words | `L/DesignSystem/EditChips`, `L/Items/DraftAnswerBar` | answer_request_for_owner (`revise`, `stopRevise`); *answer_request_for_owner_revising, read_messaging_chat_page_draft_quick_edits* | partial: quick changes on the card, Stop and "Not changed"; in his own words through the card's Ask Life field, not a field of the draft's own (A161) | Chips | – |
+| A164 | Discard leaves at once with Undo for 5 s; Life hears it after, or when he leaves the app | `K/LifeMessaging/Messaging/DraftTaps`, `L/Connector/LifeStore+Actions` | answer_request_for_owner | present: its page closes and its row says "Draft discarded" at once, Undo in a toast, Life hears it after or as he leaves; refused, it is back with why | Snackbar; flush on stop | – |
+| A165 | Later and "No reply needed" on the card and matter | `L/Items/DraftAnswerBar`, `W/Cards/DraftAnswers` | answer_request_for_owner | partial: on the card, Later only with Life's return time; the matter's page is not built | Text buttons | – |
+| A166 | A guessed recipient is marked "~" and asked beside the draft | `U/DraftView`, `W/Models/RequestForOwner` | – | partial: marked, and why Send is off; the question itself comes with the name checks (A147-A153) | Text | – |
 | A167 | Attached photos, videos and files show and open | `U/DraftView`, `L/Items/FilePage` | GET /files/<card>/<index>?form=thumb; *read_messaging_chat_page_draft* | missing: blocks Send | Coil | – |
-| A168 | A draft in another language shows its translation, never sent | `U/DraftView`, `U/MessageTranslation` | – | partial: text drafts | Text | – |
-| A169 | A draft Life cannot send is his to copy, bubble by bubble | `U/DraftView`, `U/CopyButton` | – | partial: reason only | Copy buttons | – |
-| A170 | Send off always says why; never queued offline | `L/Items/DraftAnswerBar`, `W/SendTap`, `K/LifeMessaging/Messaging/MessagingStore` | –; *read_chat_list_draft_send* | missing | Text | – |
-| A171 | "You wrote this yourself", or what it replaces | `W/Cards/DraftProvenance`, `U/DraftView` | – | missing | Text | – |
+| A168 | A draft in another language shows its translation, never sent | `U/DraftView`, `U/MessageTranslation` | – | present | Text | – |
+| A169 | A draft Life cannot send is his to copy, bubble by bubble | `U/DraftView`, `U/CopyButton` | – | present | Copy buttons | – |
+| A170 | Send off always says why; never queued offline | `L/Items/DraftAnswerBar`, `W/SendTap`, `K/LifeMessaging/Messaging/MessagingStore` | –; *read_chat_list_draft_send* | present: the reason in the row; never queued | Text | – |
+| A171 | "You wrote this yourself", or what it replaces | `W/Cards/DraftProvenance`, `U/DraftView` | – | present | Text | – |
 | A172 | Words of a new draft sweep in once | `K/LifeMessaging/Messaging/ChatSends`, `U/DraftView` | – | missing | Optional animation | – |
 
 ## 10. Matters
 
 | Id | Feature | iPhone source | Calls; fixtures | Android today | On Android | Assumes an iPhone |
 | --- | --- | --- | --- | --- | --- | --- |
-| A173 | A matter's page: status, project, due date, goal, overview | `L/Items/MatterFullScreenView`, `W/Models/Matter` | read_matter; *read_matter, read_matter_found* | missing | Destination | – |
-| A174 | Its cards and its draft are answered there | `L/Items/MatterFullScreenView`, `L/Items/DraftCard` | read_matter, answer_request_for_owner; *read_matter* | missing | Same components | – |
-| A175 | Who moves next: "I'm handling it" or "Let Life handle it" | `L/Items/MatterControlBar`, `L/Connector/LifeStore+Actions` | correct_memory (`matter-holder`); *correct_memory* | missing | Button | – |
-| A176 | Mark matter done, or Drop it, each confirmed first | `L/Items/MatterControlBar`, `L/Root/OutsideThread` | correct_memory; *correct_memory* | missing | AlertDialog | – |
+| A173 | A matter's page: status, project, due date, goal, overview | `L/Items/MatterFullScreenView`, `W/Models/Matter` | read_matter; *read_matter, read_matter_found* | present | Destination | – |
+| A174 | Its cards and its draft are answered there | `L/Items/MatterFullScreenView`, `L/Items/DraftCard` | read_matter, answer_request_for_owner; *read_matter* | present; a card without a draft opens on its own page | Same components | – |
+| A175 | Who moves next: "I'm handling it" or "Let Life handle it" | `L/Items/MatterControlBar`, `L/Connector/LifeStore+Actions` | correct_memory (`matter-holder`); *correct_memory* | present | Button | – |
+| A176 | Mark matter done, or Drop it, each confirmed first | `L/Items/MatterControlBar`, `L/Root/OutsideThread` | correct_memory; *correct_memory* | present | AlertDialog | – |
 | A177 | Briefing as a visual, with Sources and Details | `L/Items/MatterFullScreenView`, `L/Blocks/RichVisualView` | read_matter; *read_matter* | missing | WebView | – |
-| A178 | What it waits for and since when | `L/Items/MatterWaitStrip` | read_matter; *read_matter* | missing | Row | – |
-| A179 | The agent's work: step, branch, result, link | `L/Items/MatterCodingStrip` | read_matter; *read_matter* | missing | Row | – |
-| A180 | Talk to the matter: his words go to its worker and show in its conversation | `L/Items/MatterConversationList`, `K/LifeThreadState/Thread/LifeThread` | ask_life (`matter`); *fetch_matter_thread* | missing | The field | – |
-| A181 | Steps with who does each, ticks and quotes | `L/Items/MatterStepRow` | read_matter; *read_matter* | missing | Row | – |
-| A182 | Evidence rows open or play their source | `L/Items/MatterEvidenceRow` | fetch; *read_matter* | missing | Row | – |
-| A183 | Closed matter: what proves it ended | `L/Items/MatterProof` | read_matter; *read_matters_closed* | missing | Column | – |
+| A178 | What it waits for and since when | `L/Items/MatterWaitStrip` | read_matter; *read_matter* | present | Row | – |
+| A179 | The agent's work: step, branch, result, link | `L/Items/MatterCodingStrip` | read_matter; *read_matter* | present; its program is not named | Row | – |
+| A180 | Talk to the matter: his words go to Life about it and show in its conversation | `L/Items/MatterConversationList`, `K/LifeThreadState/Thread/LifeThread` | ask_life (`matter`); *fetch_matter_thread* | present | The field | – |
+| A181 | Steps with who does each, ticks and quotes | `L/Items/MatterStepRow` | read_matter; *read_matter* | present | Row | – |
+| A182 | Evidence rows open or play their source | `L/Items/MatterEvidenceRow` | fetch; *read_matter* | opens the source in Life’s words; playing waits for A083 | Row | – |
+| A183 | Closed matter: what proves it ended | `L/Items/MatterProof` | read_matter; *read_matters_closed* | present | Column | – |
 | A184 | How Life handles this matter: his instructions, added or changed here | `L/Settings/HowLifeHandles` | read_instructions, apply_owner_instruction; *read_instructions, apply_owner_instruction* | missing | Editor | – |
 
 ## 11. People and agent work
 
 | Id | Feature | iPhone source | Calls; fixtures | Android today | On Android | Assumes an iPhone |
 | --- | --- | --- | --- | --- | --- | --- |
-| A185 | A person's page: face, line, their cards, open matters, Life's reading, details | `L/Profile/ProfileView`, `L/Profile/ProfileFullScreenView`, `W/Models/People` | read_people_and_organizations; *read_people_and_organizations_now, read_people_and_organizations_organization* | missing | Destination | – |
-| A186 | Reach them in each app they use | `L/Profile/ProfileView` | –; *read_people_and_organizations_now* | missing | View intents; package visibility queries | – |
+| A185 | A person's page: face, line, their cards, open matters, Life's reading, details | `L/Profile/ProfileView`, `L/Profile/ProfileFullScreenView`, `W/Models/People` | read_people_and_organizations; *read_people_and_organizations_now, read_people_and_organizations_organization* | present | Destination | – |
+| A186 | Reach them in each app they use | `L/Profile/ProfileView` | –; *read_people_and_organizations_now* | present; a chat Life’s Messaging holds opens in Life’s words until chats open | View intents, no visibility query: a link nothing opens says so | – |
 | A187 | How Life handles this person: his instructions | `L/Settings/HowLifeHandles` | apply_owner_instruction; *apply_owner_instruction* | missing | Editor | – |
-| A188 | Someone Life does not know yet shows as the network names them, with Open chat | `L/People/NetworkIdentityRow` | –; *read_pending_owner_requests* | missing | Row | – |
+| A188 | Someone Life does not know yet shows as the network names them, with Open chat | `L/People/NetworkIdentityRow` | –; *read_pending_owner_requests* | present; the chat opens in its app | Row | – |
 | A189 | A pill shows how many agents work now, with their provider's mark and step | `L/AgentWork/AgentWorkPill`, `L/DesignSystem/WorkRing`, `W/Models/AgentWork` | read_agent_work; *read_agent_work* | missing | Chip above the field | – |
 | A190 | "Working on": each agent's task, step, time and model; then Just finished for ten minutes; a row opens its matter | `L/AgentWork/AgentWorkPage` | read_agent_work; *read_agent_work* | missing | LazyColumn with item animations | – |
 
@@ -269,41 +266,41 @@ In the same change, stop reading `pending`, "may have gone" and a stopped run as
 
 | Id | Feature | iPhone source | Calls; fixtures | Android today | On Android | Assumes an iPhone |
 | --- | --- | --- | --- | --- | --- | --- |
-| A191 | Chats of every network in Life's order, pinned first, with face, network, name, two lines of preview, time and unread count | `L/Messaging/ChatListScreen`, `L/Messaging/ChatListRow`, `W/Messaging/ChatRowLines` | read_chat_list; *read_chat_list* | missing | LazyColumn | – |
-| A192 | More chats load as he scrolls | `K/LifeMessaging/Messaging/ChatListStore` | read_chat_list (`before`); *read_chat_list* | missing | Manual paging | – |
+| A191 | Chats of every network in Life's order, pinned first, with face, network, name, two lines of preview, time and unread count | `L/Messaging/ChatListScreen`, `L/Messaging/ChatListRow`, `W/Messaging/ChatRowLines` | read_chat_list; *read_chat_list* | present | LazyColumn | – |
+| A192 | More chats load as he scrolls | `K/LifeMessaging/Messaging/ChatListStore` | read_chat_list (`before`); *read_chat_list* | present | Manual paging | – |
 | A193 | The list is there at launch from the last read | `K/LifeMessaging/Messaging/ChatListStore`, `K/LifeCache/ReadCache` | – | missing | Cache file | – |
-| A194 | One row per person or one per app's chat | `L/Messaging/ChatRowsToggle`, `W/Messaging/MessagingRows` | read_chat_list (`merged`), change_setting; *read_chat_list_merged* | missing | Segmented button | – |
-| A195 | Filter by one or more networks; long-press for only that one | `L/Messaging/PlatformFilterBar` | read_chat_list (`sources`); *read_chat_list* | missing | FilterChip row | – |
-| A196 | Archived chats on their own page, with the count | `L/Messaging/ArchivedChats` | read_chat_list (`archived`); *read_chat_list_archived* | missing | Destination | – |
-| A197 | Swipe right for Read or Unread; left for Archive, Mute, Pin | `W/Messaging/ChatRowActs`, `L/Messaging/ChatRowCell` | change_local_chat_state; *change_local_chat_state_list* | missing | SwipeToDismissBox for the main act, the rest in the long-press menu | – |
-| A198 | Long-press: Read, Pin, Mute, Archive, notifications, open in its app | `L/Messaging/ChatRowCell` | change_local_chat_state; *change_local_chat_state_list* | missing | DropdownMenu | – |
-| A199 | Mute for 1 hour, 8 hours, a week, or until he unmutes | `W/ChatMarkTap` | change_local_chat_state; *change_local_chat_state* | missing | Submenu | – |
-| A200 | Marks are Life's own, show at once and go back with why if Life refuses | `K/LifeMessaging/Messaging/ChatMarking`, `W/Messaging/ChatMarksWire` | change_local_chat_state; *change_local_chat_state* | missing | Optimistic state | – |
-| A201 | Read also sends the network's receipt, only where he allowed it; the menu says so | `K/LifeMessaging/Messaging/ChatMarking`, `W/Messaging/ChatRow+Receipts` | act_in_chat; *act_in_chat_done, act_in_chat_skipped* | missing | Same rule | – |
-| A202 | The row shows who is typing, or his draft | `L/Messaging/ChatListRow`, `K/LifeMessaging/Messaging/ChatListStore` | events poll `chat.changed`; *events_poll_chat_changed* | missing | Row state, 15 s expiry | – |
-| A203 | Live: a held poll brings new messages, receipts and typing while Messaging is in front; the badge refreshes each minute elsewhere | `K/LifeMessaging/Messaging/MessagingStore` | events/poll; *events_poll_chat_changed, events_poll_chat_changed_reread* | missing | Coroutine bound to STARTED, 50 s hold | – |
+| A194 | One row per person or one per app's chat | `L/Messaging/ChatRowsToggle`, `W/Messaging/MessagingRows` | read_chat_list (`merged`), change_setting; *read_chat_list_merged* | present: kept for him by Life | On/off chip, first in the filter row | – |
+| A195 | Filter by one or more networks; long-press for only that one | `L/Messaging/PlatformFilterBar` | read_chat_list (`sources`); *read_chat_list* | present | Chip row, long press for only that one | – |
+| A196 | Archived chats on their own page, with the count | `L/Messaging/ArchivedChats` | read_chat_list (`archived`); *read_chat_list_archived* | present | Destination | – |
+| A197 | Swipe right for Read or Unread; left for Archive, Mute, Pin | `W/Messaging/ChatRowActs`, `L/Messaging/ChatRowCell` | change_local_chat_state; *change_local_chat_state_list* | present: right for Read or Unread, left for Archive; Mute and Pin in the long press | SwipeToDismissBox for the main act, the rest in the long-press menu | – |
+| A198 | Long-press: Read, Pin, Mute, Archive, notifications, open in its app | `L/Messaging/ChatRowCell` | change_local_chat_state; *change_local_chat_state_list* | partial: all but "Open in its app" | DropdownMenu | – |
+| A199 | Mute for 1 hour, 8 hours, a week, or until he unmutes | `W/ChatMarkTap` | change_local_chat_state; *change_local_chat_state* | present | The menu’s next choices | – |
+| A200 | Marks are Life's own, show at once and go back with why if Life refuses | `K/LifeMessaging/Messaging/ChatMarking`, `W/Messaging/ChatMarksWire` | change_local_chat_state; *change_local_chat_state* | present | Optimistic state | – |
+| A201 | Read also sends the network's receipt, only where he allowed it; the menu says so | `K/LifeMessaging/Messaging/ChatMarking`, `W/Messaging/ChatRow+Receipts` | act_in_chat; *act_in_chat_done, act_in_chat_skipped* | present | Same rule | – |
+| A202 | The row shows who is typing, or his draft | `L/Messaging/ChatListRow`, `K/LifeMessaging/Messaging/ChatListStore` | events poll `chat.changed`; *events_poll_chat_changed* | present | Row state, 15 s expiry | – |
+| A203 | Live: a held poll brings new messages, receipts and typing while Messaging is in front; the badge refreshes each minute elsewhere | `K/LifeMessaging/Messaging/MessagingStore` | events/poll; *events_poll_chat_changed, events_poll_chat_changed_reread* | partial: the list, typing and the count; receipts come with a chat's page | Coroutine bound to STARTED, 50 s hold | – |
 | A204 | Search chats by name and messages by words, matches in bold, older ones as he scrolls | `L/Messaging/ChatSearchResults`, `L/Messaging/ChatSearchRow`, `K/LifeMessaging/Messaging/ChatSearchStore` | search_chat_messages; *search_chat_messages, search_chat_messages_names* | missing | SearchBar, 150 ms pause | – |
-| A205 | A network that cannot send says so with Reconnect or its PIN | `L/Messaging/ChatListScreen`, `L/Messaging/ChatInfoSheet`, `K/LifeMessaging/Messaging/NetworkReconnectStore` | read_integrations, reconnect_messaging_network; *reconnect_messaging_network_step, reconnect_messaging_network_waiting, reconnect_messaging_network_done* | missing | Banner | – |
-| A206 | Empty states: connect your chats, nothing archived, none on this network | `L/Messaging/ChatListEmpty` | –; *read_chat_list_no_source* | missing | Empty state | – |
-| A207 | Out of reach, chats still open and read; marks are off with why | `L/Messaging/ChatListScreen`, `W/Messaging/ChatRowActs` | – | missing | Disabled menu | – |
+| A205 | A network that cannot send says so with Reconnect or its PIN | `L/Messaging/ChatListScreen`, `L/Messaging/ChatInfoSheet`, `K/LifeMessaging/Messaging/NetworkReconnectStore` | read_integrations, reconnect_messaging_network; *reconnect_messaging_network_step, reconnect_messaging_network_waiting, reconnect_messaging_network_done* | partial: says so, no Reconnect yet | Banner | – |
+| A206 | Empty states: connect your chats, nothing archived, none on this network | `L/Messaging/ChatListEmpty` | –; *read_chat_list_no_source* | present | Empty state | – |
+| A207 | Out of reach, chats still open and read; marks are off with why | `L/Messaging/ChatListScreen`, `W/Messaging/ChatRowActs` | – | partial: the list and the chats read stay, marks are off with why; no draft changes yet | Disabled menu | – |
 
 ## 13. Messaging: a chat
 
 | Id | Feature | iPhone source | Calls; fixtures | Android today | On Android | Assumes an iPhone |
 | --- | --- | --- | --- | --- | --- | --- |
-| A208 | Opens at the newest, or around a message from a search or link, which flashes | `L/Messaging/ChatPage`, `K/LifeMessaging/Messaging/ChatPageStore` | read_messaging_chat_page (`around`); *read_messaging_chat_page, read_messaging_chat_page_around* | missing | LazyColumn, scrollToItem | – |
-| A209 | Older and newer pages load at the edges with nothing moving | `K/LifeMessaging/Messaging/ChatPageStore`, `L/Messaging/ScrollPlace` | read_messaging_chat_page (`before`, `after`); *read_messaging_chat_page_remainder* | missing | Stable keys; no pixel stepping needed in Compose | – |
-| A210 | A person's chats on several networks read as one, with a mark where it changes network | `L/Messaging/MessageRow`, `K/LifeMessaging/Messaging/ChatPageStore` | read_messaging_chat_page (person); *read_messaging_chat_page_person* | missing | List items | – |
-| A211 | Bubbles in each network's colours, grouped by sender and 2 minutes; names and faces in groups | `U/MessageBubble`, `W/Messaging/ChatRuns`, `W/Models/ChatColours` | –; *read_messaging_chat_page_kinds* | missing | Shapes | – |
-| A212 | Day names, "New messages" line, start of the chat, calls and system lines | `L/Messaging/ChatDayHeader`, `L/Messaging/UnreadDivider`, `L/Messaging/CallLine` | –; *read_messaging_chat_page_kinds* | missing | stickyHeader | – |
-| A213 | Read when its newest message is on screen and the app is in front, at most every 2 s | `K/LifeMessaging/Messaging/ChatPageStore`, `K/LifeMessaging/Messaging/ChatMarking` | change_local_chat_state, act_in_chat; *change_local_chat_state, act_in_chat_done* | missing | Visible-items observer | – |
-| A214 | Sent, delivered and read ticks | `L/DesignSystem/DeliveryTicks`, `K/LifeMessaging/Messaging/ChatPageStore` | –; *read_messaging_chat_page* | missing | Icon | – |
-| A215 | "3 new" or "Draft ready" while he reads above | `L/Messaging/NewMessagesPill` | – | missing | FAB | – |
-| A216 | Someone typing shows as dots at the foot and in the head | `L/Messaging/TypingDots`, `L/Messaging/ChatPageHead` | events poll `chat.changed`; *events_poll_chat_changed* | missing | Animated dots | – |
-| A217 | Links in messages open; mentions stand out | `L/Messaging/TextBubble` | – | missing | Linkify to LinkAnnotation | – |
-| A218 | A quoted reply jumps to its message | `L/Messaging/ChatMessageParts`, `L/Messaging/ChatPage` | read_messaging_chat_page (`around`); *read_messaging_chat_page_around* | missing | scrollToItem | – |
-| A219 | Edited opens every version with when it was seen | `L/Messaging/MessageVersions` | read_message_versions; *read_message_versions* | missing | ModalBottomSheet | – |
-| A220 | A message its sender deleted keeps its words, marked Deleted | `L/Messaging/DeletedLine` | –; *read_messaging_chat_page_kinds* | missing | Text style | – |
+| A208 | Opens at the newest, or around a message from a search or link, which flashes | `L/Messaging/ChatPage`, `K/LifeMessaging/Messaging/ChatPageStore` | read_messaging_chat_page (`around`); *read_messaging_chat_page, read_messaging_chat_page_around* | present | LazyColumn, scrollToItem | – |
+| A209 | Older and newer pages load at the edges with nothing moving | `K/LifeMessaging/Messaging/ChatPageStore`, `L/Messaging/ScrollPlace` | read_messaging_chat_page (`before`, `after`); *read_messaging_chat_page_remainder* | present | Stable keys; no pixel stepping needed in Compose | – |
+| A210 | A person's chats on several networks read as one, with a mark where it changes network | `L/Messaging/MessageRow`, `K/LifeMessaging/Messaging/ChatPageStore` | read_messaging_chat_page (person); *read_messaging_chat_page_person* | present | List items | – |
+| A211 | Bubbles in each network's colours, grouped by sender and 2 minutes; names and faces in groups | `U/MessageBubble`, `W/Messaging/ChatRuns`, `W/Models/ChatColours` | –; *read_messaging_chat_page_kinds* | present | Shapes | – |
+| A212 | Day names, "New messages" line, start of the chat, calls and system lines | `L/Messaging/ChatDayHeader`, `L/Messaging/UnreadDivider`, `L/Messaging/CallLine` | –; *read_messaging_chat_page_kinds* | present | stickyHeader | – |
+| A213 | Read when its newest message is on screen and the app is in front, at most every 2 s | `K/LifeMessaging/Messaging/ChatPageStore`, `K/LifeMessaging/Messaging/ChatMarking` | change_local_chat_state, act_in_chat; *change_local_chat_state, act_in_chat_done* | present | Visible-items observer | – |
+| A214 | Sent, delivered and read ticks | `L/DesignSystem/DeliveryTicks`, `K/LifeMessaging/Messaging/ChatPageStore` | –; *read_messaging_chat_page* | present | Icon | – |
+| A215 | "3 new" or "Draft ready" while he reads above | `L/Messaging/NewMessagesPill` | – | partial: "3 new"; no "Draft ready" | FAB | – |
+| A216 | Someone typing shows as dots at the foot and in the head | `L/Messaging/TypingDots`, `L/Messaging/ChatPageHead` | events poll `chat.changed`; *events_poll_chat_changed* | present | Animated dots | – |
+| A217 | Links in messages open; mentions stand out | `L/Messaging/TextBubble` | – | partial: web links open; no mentions | Linkify to LinkAnnotation | – |
+| A218 | A quoted reply jumps to its message | `L/Messaging/ChatMessageParts`, `L/Messaging/ChatPage` | read_messaging_chat_page (`around`); *read_messaging_chat_page_around* | present | scrollToItem | – |
+| A219 | Edited opens every version with when it was seen | `L/Messaging/MessageVersions` | read_message_versions; *read_message_versions* | present | ModalBottomSheet | – |
+| A220 | A message its sender deleted keeps its words, marked Deleted | `L/Messaging/DeletedLine` | –; *read_messaging_chat_page_kinds* | present | Text style | – |
 | A221 | Photos and videos show at their size before loading, open full page, or say why not | `L/Messaging/FileBubble`, `L/Messaging/ChatMedia`, `L/Messaging/MediaFailed`, `K/LifeMessaging/Messaging/ChatTile` | GET /chat-files/<token>?form=thumb; *read_messaging_chat_page_kinds* | missing | Coil; Media3 | – |
 | A222 | GIFs loop; stickers in every format (WebP, video, Lottie), else their emoji | `L/Messaging/AnimatedImage`, `L/Messaging/LoopingVideo`, `L/Messaging/StickerView` | GET /chat-files/<token>?form=playable, `lottie`; *read_messaging_chat_page_kinds* | missing | AnimatedImageDrawable, Media3, lottie-compose | The computer converts for what iOS plays; check each form plays on Android |
 | A223 | Voice notes: play, waveform, speed, words that light as heard, tap a word | `L/Messaging/VoiceNoteBubble`, `L/Playback/PlaybackStore` | read_voice_note_transcript, GET /chat-files/<token>?form=playable; *read_voice_note_transcript* | missing | ExoPlayer from memory | – |
@@ -315,11 +312,11 @@ In the same change, stop reading `pending`, "may have gone" and a stopped run as
 | A229 | Unsend for everyone, after a confirmation that names the time limit | `L/Messaging/MessageRow`, `K/LifeMessaging/Messaging/ChatPageStore` | act_in_chat (`confirmed`); *act_in_chat_done, act_in_chat_refused, act_in_chat_unsure* | missing | AlertDialog | – |
 | A230 | Forward: pick a chat, see its last message and exactly what goes, then Send | `L/Messaging/ForwardSheet`, `L/Messaging/ForwardPreview`, `W/Messaging/ChatSendWire` | submit_request_for_owner (`forwards`); *submit_request_for_owner_typed* | missing | ModalBottomSheet; digest byte for byte as JavaScript writes it | – |
 | A231 | Copy words, copy photos | `L/Messaging/MessageRow` | GET /chat-files/<token>?form=full | missing | ClipData with a content URI | – |
-| A232 | Hide in Life and Show again; hidden messages can be shown on the page | `L/Messaging/MessageRow`, `L/Messaging/ChatInfoSheet` | change_local_chat_state; *change_local_chat_state* | missing | Menu, switch | – |
+| A232 | Hide in Life and Show again; hidden messages can be shown on the page | `L/Messaging/MessageRow`, `L/Messaging/ChatInfoSheet` | change_local_chat_state; *change_local_chat_state* | present | Menu, switch | – |
 | A233 | Translate a message or a voice note on the phone | `U/MessageTranslation`, `W/Messaging/ChatLanguage` | –; *language-rule* | missing | ML Kit Translation and Language ID, on the device | Google downloads the language models: a new line in SECURITY.md |
 | A234 | Open the same chat in its own app | `L/Messaging/ChatOpenLink`, `L/Messaging/ChatPageBar`, `W/Messaging/ChatOpen` | –; *read_messaging_chat_page_https_open* | missing | View intent with setPackage, `queries` in the manifest | Server builds the links for iPhone schemes; iMessage has no Android app |
-| A235 | Chat info: people, how drafts notify for the chat and the person, Pin, Mute, Archive, Unread | `L/Messaging/ChatInfoSheet`, `L/Messaging/ChatInfoContent` | change_local_chat_state; *change_local_chat_state* | missing | ModalBottomSheet | – |
-| A236 | Out of reach with nothing read: the last message known and "This chat opens when your computer answers" | `L/Messaging/ChatPage` | – | missing | State | – |
+| A235 | Chat info: people, how drafts notify for the chat and the person, Pin, Mute, Archive, Unread | `L/Messaging/ChatInfoSheet`, `L/Messaging/ChatInfoContent` | change_local_chat_state; *change_local_chat_state* | partial: no "How Life handles" yet | ModalBottomSheet | – |
+| A236 | Out of reach with nothing read: the last message known and "This chat opens when your computer answers" | `L/Messaging/ChatPage` | – | present | State | – |
 | A237 | Six newest chats are read ahead, without marking them read | `K/LifeMessaging/Messaging/MessagingStore` | read_messaging_chat_page | missing | Low-priority coroutine | – |
 
 ## 14. Messaging: writing and sending
@@ -346,9 +343,9 @@ In the same change, stop reading `pending`, "may have gone" and a stopped run as
 
 | Id | Feature | iPhone source | Calls; fixtures | Android today | On Android | Assumes an iPhone |
 | --- | --- | --- | --- | --- | --- | --- |
-| A253 | Photo, full page: thumbnail at once, pinch and double-tap zoom | `L/Items/FilePage` | GET /files/<id>, /files/<card>/<index>, /chat-files/<token>; *files* | missing | Transformable image | – |
-| A254 | Any other file opens in the system's viewer; "Life couldn't open this file." when it cannot | `L/Items/FilePage` | same; *files* | missing | PdfRenderer and Media3, else ACTION_VIEW through FileProvider | – |
-| A255 | A chat's or card's file leaves the phone when its page closes; files of a deleted ask leave too | `K/LifeNavigation/Navigation/PageTempFiles`, `L/Connector/LifeStore+Asks` | – | missing | Cache folder per page; a file handed to another app needs its URI grant revoked | – |
+| A253 | Photo, full page: thumbnail at once, pinch and double-tap zoom | `L/Items/FilePage` | GET /files/<id>, /files/<card>/<index>, /chat-files/<token>; *files* | partial | `files/FilePage`, his asks’ photos. A card’s and a chat’s come with their tiles | – |
+| A254 | Any other file opens in the system's viewer; "Life couldn't open this file." when it cannot | `L/Items/FilePage` | same; *files* | partial | `files/FilePage`: ACTION_VIEW through FileProvider, his asks’ files. A card’s and a chat’s come with their tiles | – |
+| A255 | A chat's or card's file leaves the phone when its page closes; files of a deleted ask leave too | `K/LifeNavigation/Navigation/PageTempFiles`, `L/Connector/LifeStore+Asks` | – | partial | Files of a deleted ask leave (`FileTray.keepSent`); the copy another app read goes with its page, its leave taken back. A card’s and a chat’s come with their tiles | – |
 
 ## Only the iPhone can do it
 
@@ -365,8 +362,8 @@ Nothing in this area. What looks Apple-only has an Android form:
 
 ## Where the server assumes an iPhone
 
-- **Words he would read.** "Confirm on your iPhone." (`apps/server/src/memory/needs-owner/answer-submitted-request.ts`), "No paired iPhone is connected" (`apps/server/src/host/owner-requests/face-id-check.ts`), "Unlock from iPhone" (`apps/server/src/host/owner-requests/unlock-host-ask.ts`, `apps/server/src/host/http/unlock-routes.ts`), "Notified your iPhone" (`apps/server/src/host/status/activity-words.ts`), the spoken-ask answers (`apps/server/src/agent-service/main-session/spoken-and-told-ask-intake.ts`). Say "your phone", or name the phone that paired.
-- **Words the model reads.** The tool help in `apps/server/src/host/http/tools/owner-request-tools.ts` speaks of the iPhone and Face ID. The Siri line in the main session's prompt needs its Assistant or widget twin (area C).
+- **Words he would read.** "Unlock from iPhone" (`apps/server/src/host/owner-requests/unlock-host-ask.ts`, `apps/server/src/host/http/unlock-routes.ts`), "Notified your iPhone" (`apps/server/src/host/status/activity-words.ts`), the spoken-ask answers (`apps/server/src/agent-service/main-session/spoken-and-told-ask-intake.ts`). Say "your phone", or name the phone that paired.
+- **Words the model reads.** The tool help in `apps/server/src/host/http/tools/owner-request-tools.ts` speaks of the iPhone for the unlock ask alone. The Siri line in the main session's prompt needs its Assistant or widget twin (area C).
 - **`phone.dictation` = `apple`.** The stored value names one maker. Rename it to the phone's own recognizer, with its migration, before Android writes it.
 - **`phoneChanges`.** The closed list of permissions is the iPhone's.
 - **Chat `open` links** use the schemes iOS apps answer. Android needs https links or a package name.
@@ -404,7 +401,7 @@ Port each with its Swift suite as the spec. Test files are in `apps/ios/Kit/Test
 ### The thread and the queue
 
 - **Files:** `K/LifeThreadState/Thread/` (`LifeThread`, `ThreadRequests`, `ThreadTimeline`, `ThreadScroll`, `Composer`, `ComposerOwner`, `InboxState`, `CardViewResolution`, `OpenedCards`, `PushedCards`, `PushedExchange`, `InlineFaceID`, `MatterHoldLease`, `HeyLifeAsks`, `MainSessionLine`).
-- **Suites:** `LifeThreadTests` (47), `ThreadRequestsTests` (37), `ThreadAdoptTests` (15), `PureChatAndInboxTests` (14), `LifeThreadHandoffTests`, `LifeThreadRoutingTests`, `ComposerAndAskScreenTests`, `InlineFaceIDTests` (4), `MemoryReceiptTests` (4), `ThreadScrollTests` (2), `AskViewResolutionTests` (2), `TimelineBlockTests` (1).
+- **Suites:** `LifeThreadTests` (47), `ThreadRequestsTests` (37), `ThreadAdoptTests` (15), `PureChatAndInboxTests` (14), `LifeThreadHandoffTests`, `LifeThreadRoutingTests`, `ComposerAndAskScreenTests`, `InlineFaceIDTests` (4), `MemoryReceiptTests` (4), `ThreadScrollTests` (2), `AskViewResolutionTests` (2), .
 - The queue flushes in order and is bound to the pairing and the Life it was written for. Expired or outdated answers leave with a word on why.
 - A dropped stream repeats the same ask with the same key, with waits that double to 30 s.
 - A steer shares the answer it steers. Stop ends the first ask not yet stopped.

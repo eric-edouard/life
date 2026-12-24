@@ -85,6 +85,12 @@ const isPromotion = Boolean(cli.promotion);
 const promotedGroups: string[] = isPromotion
   ? (checkEnvironment.LIFE_PROMOTION_GROUPS ?? "").split(",").filter(Boolean)
   : [];
+const provenByPromotion = new Set(
+  Object.entries(hostedGroups).flatMap(
+    ([group, names]: [string, string[]]): string[] =>
+      promotedGroups.includes(group) ? names : []
+  )
+);
 const fullFlag: boolean = Boolean(cli.full) || isPromotion;
 const unlessPassed = Boolean(cli["unless-passed"]);
 const full = fullFlag;
@@ -197,7 +203,10 @@ if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
         "design types",
         "naming retirement",
       ]
-        .filter((name) => hosted?.steps.has(name) !== true)
+        .filter(
+          (name) =>
+            !provenByPromotion.has(name) && hosted?.steps.has(name) !== true
+        )
         .map((name) => [name, quick[name]] as const)
         .filter((entry): entry is [string, string[]] => Boolean(entry[1]));
       const results = await Promise.all(
@@ -415,14 +424,9 @@ if (!hasProof) {
 }
 
 if (isPromotion) {
-  const proven = new Set(
-    Object.entries(hostedGroups).flatMap(
-      ([group, names]: [string, string[]]): string[] =>
-        promotedGroups.includes(group) ? names : []
-    )
-  );
   const skipped = Object.keys(steps).filter(
-    (name: string): boolean => !LIVE.includes(name) && proven.has(name)
+    (name: string): boolean =>
+      !LIVE.includes(name) && provenByPromotion.has(name)
   );
   for (const name of skipped) {
     Reflect.deleteProperty(steps, name);

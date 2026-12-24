@@ -85,6 +85,9 @@ try {
   const {
     agentActOf,
     delegationRefusalOf,
+    mainHelperRefusalOf,
+    providerAskRefusalOf,
+    providerPublishRefusalOf,
     readsRefusalOf,
     SEND_FACTS_ENV,
     sendRefusalOf,
@@ -115,6 +118,9 @@ try {
   }
   const why =
     readsRefusalOf(raw.threadId, raw.toolName) ??
+    providerAskRefusalOf(raw.threadId, raw.toolName) ??
+    providerPublishRefusalOf(raw) ??
+    mainHelperRefusalOf(raw.threadId, raw.toolName) ??
     delegationRefusalOf(
       raw.toolName,
       raw.input,

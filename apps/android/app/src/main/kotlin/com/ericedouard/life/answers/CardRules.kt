@@ -10,7 +10,6 @@ import com.ericedouard.life.answers.RequestForOwner.Option.Role
 import com.ericedouard.life.answers.RequestForOwner.Option.Takes
 import com.ericedouard.life.answers.RequestForOwnerGroup.AGENT_QUESTION
 import com.ericedouard.life.answers.RequestForOwnerGroup.NAME
-import com.ericedouard.life.answers.RequestForOwnerGroup.NEW_MATTER
 import com.ericedouard.life.answers.RequestForOwnerGroup.VOICE
 import com.ericedouard.life.answers.RequestForOwnerGroup.YOUR_MOVE
 import java.time.Instant
@@ -31,19 +30,39 @@ val RequestForOwner.isRedoing: Boolean get() = revision?.state == RequestForOwne
 fun RequestForOwner.canSend(drawn: Set<String>): Boolean =
     !isRecipientGuessed && !isRedoing && wroteSince == null && draft?.isShownWhole(drawn) != false
 
+/** Why its Send is off on a screen that draws the draft's fields `drawn`; null when it may go. */
+fun RequestForOwner.whyNotSend(drawn: Set<String>): String? = when {
+    canSend(drawn) -> null
+    // Life's own reason: the draft is his to copy, and says it.
+    draft?.sendBlocked != null -> null
+    isRedoing -> "Life is changing it. Send waits for the new words."
+    wroteSince != null -> "They wrote since. Life is redrafting it, and Send waits."
+    isRecipientGuessed -> "Life isn’t sure who this goes to. Say who on iPhone or Mac, then send."
+    else -> "Review and send on iPhone or Mac"
+}
+
 fun RequestForOwner.picked(request: AnswerRequest): List<Option> = options.filter { it.id in request.options }
 
 /** His answer sends what the card holds. Words beside the option go to the asker instead. */
 fun RequestForOwner.isSend(request: AnswerRequest): Boolean = picked(request).any { it.outgoing }
 
+/** A send of the card's version `cardVersion` that left and may have gone. `isLifesWord`: Life itself is not sure, which
+ * no read of the card settles. */
+data class UnsureSend(val cardVersion: String?, val isLifesWord: Boolean)
+
 /** Whether his answer may have gone already, so only Life's record tells and nothing offers or sends it again: this very
  * answer ended unsure (`state`, of the `given` one), or a send of this version did (`Answers.unsureSends`). */
-fun RequestForOwner.mayHaveGone(request: AnswerRequest, state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, String?>): Boolean {
-    val next = request.retried(state)
-    if (isSend(request) && next.ref in unsureSends && unsureSends[next.ref] == next.cardVersion) return true
-    if (state !is ActionState.Failed || given?.copy(ownerVerified = null) != next) return false
+fun RequestForOwner.mayHaveGone(request: AnswerRequest, state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>): Boolean {
+    if (isSend(request) && unsureSends[request.ref]?.let { it.cardVersion == request.cardVersion } == true) return true
+    if (state !is ActionState.Failed || given?.copy(ownerVerified = null) != request) return false
     return state.failure.mayHaveHappened || (isSend(request) && DraftDelivery.of(state) == DraftDelivery.MayHaveGone)
 }
+
+/** Whether his send of this version stopped partway (`state`, of the `given` answer): its first messages went, so nothing is
+ * answered here again. Life asks the unsent ones on a card of their own, whose Send shows exactly what goes. */
+fun RequestForOwner.isSentInPart(state: ActionState?, given: AnswerRequest?): Boolean =
+    state != null && given != null && given.ref == ref && given.cardVersion == cardVersion &&
+        DraftDelivery.of(state) is DraftDelivery.PartlySent
 
 fun RequestForOwner.verifiesOwner(request: AnswerRequest): Boolean = picked(request).any { it.verifiesOwner }
 
@@ -67,8 +86,11 @@ fun RequestForOwner.answer(ticked: Set<String>): AnswerRequest? =
     options.filter { it.id in ticked }.takeIf { multiSelect && it.isNotEmpty() && it.all { pick -> pick.takes == null } }
         ?.let { AnswerRequest(ref, it.map(Option::id), cardVersion) }
 
+/** Something that worked stopped, and Life could not repair it: the only fix that waits on him. */
+val RequestForOwner.isBrokenSetup: Boolean get() = group == RequestForOwnerGroup.FIX && isWaitingOnOwner
+
 /** Whether `option` starts an agent on the card's matter. */
-fun RequestForOwner.isHandOver(option: Option): Boolean = option.role == Role.START && (group == NEW_MATTER || group == YOUR_MOVE)
+fun RequestForOwner.isHandOver(option: Option): Boolean = option.role == Role.START && group == YOUR_MOVE
 
 /** His own words: with the option he picked that takes them, else a request's note. A sign-in card takes none, anywhere:
  * a password typed as words would be an ordinary answer. */

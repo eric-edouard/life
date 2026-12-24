@@ -12,7 +12,7 @@ import { and, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
 import { captureRange, OffsetInstant } from "../shared/index";
 import { logChange, logPlacedIn } from "./change-log";
 import { markDirty, pendantSources } from "./sources";
-import { computerJobs } from "./transcript-rows";
+import { ownRecorderJobs } from "./transcript-rows";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -139,13 +139,13 @@ export function quietForTurns(
     last = Math.max(last, turn.endAt.getTime());
   }
   const quiet = turns.length ? quietIn(db, [first, last + 1]) : [];
-  const computers = quiet.length
-    ? computerJobs(
+  const recorders = quiet.length
+    ? ownRecorderJobs(
         db,
         turns.map((t) => t.jobId)
       )
     : undefined;
-  return (jobId: string) => (computers?.has(jobId) === true ? [] : quiet);
+  return (jobId: string) => (isComputer(recorders?.get(jobId)) ? [] : quiet);
 }
 
 export const PHONE_DICTATION = "dictation";

@@ -28,6 +28,10 @@ import java.net.ProtocolException
 import java.net.SocketTimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 
+/** The tag of a request whose answer the computer may hold a while (a poll): given up as it waits, it says nothing of the
+ * connection, which the other requests go on using. */
+internal object HeldAnswer
+
 /**
  * One request over the Mac link, on a stream of its own (the wire in docs/architecture.md, "Mac link"): HTTP/1.0 with
  * `Connection: close`, its answer read to the end of the stream. It never goes on to OkHttp's own network, and it is
@@ -37,7 +41,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class MacLinkInterceptor(private val link: MacLink, private val address: MacLinkAddress) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val exchange = MacLinkStream(link, address, chain.call(), chain.readTimeoutMillis().toLong(), chain.writeTimeoutMillis().toLong())
+        val exchange = MacLinkStream(link, address, chain.call(), chain.readTimeoutMillis().toLong(), chain.writeTimeoutMillis().toLong(), isHeld = request.tag(HeldAnswer::class.java) != null)
         try {
             exchange.open()
             // OkHttp's own word for it: from here the computer may have the request.
@@ -151,6 +155,7 @@ internal class MacLinkStream(
     call: Call,
     private val readLimit: Long,
     private val writeLimit: Long,
+    private val isHeld: Boolean = false,
 ) {
     /** A write the computer did not take. */
     class Unwritten(cause: Throwable) : IOException(cause)
@@ -233,10 +238,10 @@ internal class MacLinkStream(
             letGo()
             throw SocketTimeoutException("Your computer did not answer in time.").apply { initCause(e) }
         } catch (e: CancellationException) {
-            if (!isAnswered) letGo()
+            if (!isAnswered && !isHeld) letGo()
             throw IOException("Canceled", e)
         } catch (e: InterruptedException) {
-            if (!isAnswered) letGo()
+            if (!isAnswered && !isHeld) letGo()
             throw InterruptedIOException("Canceled").apply { initCause(e) }
         } catch (e: IrohException) {
             val connection = opened?.connection

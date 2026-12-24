@@ -12,7 +12,7 @@ import Upload
 /// says what waits for it and the edits it refused.
 struct ConnectionPage: View {
     let connection: Connection
-    var onPair: (() -> Void)?
+    let onPair: () -> Void
     @Environment(SyncStore.self) private var sync
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
@@ -23,7 +23,7 @@ struct ConnectionPage: View {
     private var address: URL? { connection == .life ? life.pairedOrigin : sync.server }
     private var link: LinkState { connection == .life ? life.link : sync.link }
     private var outcome: CheckOutcome { connection == .life ? life.outcome : sync.outcome }
-    private var checkedAt: Date? { connection == .life ? cards.read.loadedAt : sync.feed.pulledAt }
+    private var checkedAt: Date? { connection == .life ? cards.readConfirmedAt : sync.feed.pulledAt }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
@@ -56,7 +56,8 @@ struct ConnectionPage: View {
             if address == nil {
                 Text(
                     connection == .life
-                        ? "Inbox and Matters need Life on your computer." : "Recording goes on; nothing is sent."
+                        ? "Life’s answers and matters need Life on your computer."
+                        : "Recording goes on; nothing is sent."
                 )
                 .font(.line).foregroundStyle(Palette.muted)
             } else if let reason = isChecking ? nil : ConnectionCheck.reason(connection, outcome) {
@@ -158,13 +159,7 @@ struct ConnectionPage: View {
             }
             RowGroup(surface: .sheet) {
                 Row(title: address != nil ? GlanceCopy.pairAgain : GlanceCopy.pair) {
-                    RowButton(title: GlanceCopy.pair) {
-                        if let onPair {
-                            onPair()
-                        } else {
-                            door?.open(.settings(.phone(.pair)))
-                        }
-                    }
+                    RowButton(title: GlanceCopy.pair, action: onPair)
                 }
             }
         }

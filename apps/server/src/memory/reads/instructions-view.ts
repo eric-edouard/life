@@ -225,7 +225,7 @@ export async function readInstructionsView(
   const decision = decidingIn(live);
   const needle = q.query?.trim().toLowerCase();
   const shown = (i: OwnerInstruction) => {
-    const name = i.effect ? names.get(i.effect.about) : undefined;
+    const name = names.get(i.effect?.about ?? i.scope);
     return {
       ...(i.effect ? { about: i.effect.about } : {}),
       at: i.at,
@@ -245,7 +245,7 @@ export async function readInstructionsView(
     (!q.scope || i.scope === q.scope || i.effect?.about === q.scope) &&
     (!needle ||
       [
-        (i.effect && names.get(i.effect.about)) ?? "",
+        names.get(i.effect?.about ?? i.scope) ?? "",
         i.scope,
         i.text,
         i.said,

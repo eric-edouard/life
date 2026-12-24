@@ -380,7 +380,7 @@ test("an episode and an observation of one day order by instant, in his zone", (
 });
 
 // audit-1-apple-open-loop: a plan he said aloud to no one (call the shop before buying the train) had no owner, so no
-// one nudged him. `read_day` lists it as due on its day, as a matter of one; never someone else's to-do, a sender's or
+// one nudged him. `read_day` lists it as due on its day, as an owner step; never someone else's to-do, a sender's or
 // one already ended. Up to a week late it is still listed, labelled (a missed daily review), and what he waits on, on
 // its day (#99).
 

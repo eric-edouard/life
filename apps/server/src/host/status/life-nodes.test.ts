@@ -134,13 +134,13 @@ test("AI: waiting on credit alone, with the balance unread, is unknown, never no
 });
 
 test("the phone: connected only once it reported, and outside access only when proven", () => {
-  const paired = { apps: ["Notes Helper"], isPaired: true, now };
+  const paired = { isPaired: true, now };
   expect(
     [
       phoneNodeOf({ ...paired, heardAt: ago(1), remote: "on" }),
       phoneNodeOf({ ...paired, heardAt: null }),
       phoneNodeOf({ ...paired, heardAt: ago(1), remote: "stopped" }),
-      phoneNodeOf({ apps: [], isPaired: false, now }),
+      phoneNodeOf({ isPaired: false, now }),
       phoneNodeOf({ now }),
     ].map(looks)
   ).toEqual([
@@ -153,7 +153,6 @@ test("the phone: connected only once it reported, and outside access only when p
   expect(phoneNodeOf(paired).facts).toEqual([
     { label: "Last heard from", value: "Unknown" },
     { label: "Remote access", value: "Unknown" },
-    { label: "Connected apps", value: "Notes Helper" },
   ]);
 });
 
@@ -224,6 +223,13 @@ test("AI: out of credit, out of plan, not set up or not answering is broken, unr
       ai({ accounts: plans(100) }),
       ai({ integration: { ...ok, isWaiting: true } }),
       ai({ integration: { ...ok, isOffline: true } }),
+      ai({
+        integration: {
+          ...ok,
+          isOffline: true,
+          keyRefusedWhy: "Sign in again.",
+        },
+      }),
       ai({ integration: undefined }),
     ].map((n) => looks(n).slice(0, 2))
   ).toEqual([
@@ -231,6 +237,7 @@ test("AI: out of credit, out of plan, not set up or not answering is broken, unr
     ["broken", "Used up"],
     ["broken", "Finish setup"],
     ["broken", "No answer"],
+    ["broken", "Key refused"],
     ["unknown", "Not checked"],
   ]);
 });
@@ -272,6 +279,9 @@ test("backup: checked is this snapshot's alone; late, failed, off, first and unr
       backupNodeOf({ now }),
     ].map((n) => OverviewNode.parse(n).health)
   ).toEqual(["ok", "broken", "broken", "broken", "off", "ok", "unknown"]);
+  expect(node({ error: "restic check --read-data: x" }).status).toBe(
+    "The last backup was made, but checking it failed."
+  );
   // The disk's own words stay in the log.
   expect(node({ error: "open /Volumes/Sam/x: broke" }).status).not.toContain(
     "/"

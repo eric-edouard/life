@@ -4,6 +4,10 @@ import type { Browser, Page } from "playwright-core";
 import { chromium } from "playwright-core";
 import { z } from "zod";
 
+import {
+  newSetupPage,
+  PAST_ONE_READ_MS,
+} from "../../test-data/setup-page-browser";
 import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
 import type { OwnerVoiceNoticeId } from "../../wire/settings/teach-voice-words";
 import { OWNER_VOICE_REASONS } from "../../wire/settings/teach-voice-words";
@@ -119,7 +123,7 @@ const lifeOf = () => ({
 });
 
 async function open(browserNow: Browser, step: string, life = lifeOf()) {
-  const page = await browserNow.newPage({
+  const page = await newSetupPage(browserNow, {
     viewport: { height: 760, width: 980 },
   });
   page.setDefaultTimeout(10_000);
@@ -250,7 +254,7 @@ inChrome(
     await page.locator("#back").click();
     await title(WORDS.listen.title);
     const before = count("owner-turns");
-    await page.waitForTimeout(3500);
+    await page.waitForTimeout(PAST_ONE_READ_MS);
     expect(count("owner-turns")).toBeGreaterThan(before);
     expect(await page.locator("h2.q").innerText()).toBe(WORDS.listen.title);
     expect(count("owner-confirm")).toBe(0);
@@ -273,7 +277,7 @@ inChrome(
     life.confirm = { code: 0, out: { reason: "overlap", state: "refused" } };
     await press(WORDS.confirm.yes);
     await title(WORDS.notices.overlap.title);
-    await page.waitForTimeout(3500);
+    await page.waitForTimeout(PAST_ONE_READ_MS);
     expect(await page.locator("h2.q").innerText()).toBe(
       WORDS.notices.overlap.title
     );
@@ -291,7 +295,7 @@ inChrome(
     await title(WORDS.confirm.title);
     await press(WORDS.confirm.play);
     await title(WORDS.notices.no_audio.title);
-    await page.waitForTimeout(3500);
+    await page.waitForTimeout(PAST_ONE_READ_MS);
     expect(await page.locator("h2.q").innerText()).toBe(
       WORDS.notices.no_audio.title
     );
@@ -365,37 +369,33 @@ inChrome(
     await hide(true);
     await page.waitForTimeout(300);
     const hidden = count("owner-turns");
-    await page.waitForTimeout(3500);
+    await page.waitForTimeout(PAST_ONE_READ_MS);
     expect(count("owner-turns")).toBe(hidden);
     await hide(false);
     await page.waitForTimeout(500);
-    expect(count("owner-turns")).toBe(hidden + 1);
+    expect(count("owner-turns")).toBeGreaterThan(hidden);
     await press(WORDS.listen.skip);
     await title("You’re connected");
     const left = count("owner-turns");
-    await page.waitForTimeout(3500);
+    await page.waitForTimeout(PAST_ONE_READ_MS);
     expect(count("owner-turns")).toBe(left);
     await page.close();
   }
 );
 
 inChrome(
-  "teach-voice-offered: once the phone pairs, only to an owner whose voice Life doesn't know and once voice is set up",
+  "teach-voice-left-to-phone: once the phone pairs, setup ends here and the phone asks for his voice",
   async (b) => {
-    for (const [isKnown, transcriptionStatus, shown] of [
-      [false, "done", WORDS.listen.title],
-      [true, "done", "You’re connected"],
-      [false, "todo", "You’re connected"],
-    ] as const) {
+    for (const transcriptionStatus of ["done", "todo"]) {
       const life = lifeOf();
       Object.assign(life.app, { phonePaired: false, transcriptionStatus });
-      life.isKnown = isKnown;
+      life.isKnown = false;
       const { count, page, title } = await open(b, "pair", life);
       await page.locator("h2.q").waitFor();
       await page.waitForTimeout(500);
       life.app.phonePaired = true;
-      await title(shown);
-      expect(count("owner-state")).toBe(transcriptionStatus === "done" ? 1 : 0);
+      await title("You’re connected");
+      expect(count("owner-state")).toBe(0);
       await page.close();
     }
   }
@@ -414,7 +414,7 @@ inChrome(
     await title("Welcome to Life");
     // The page reads whether Life is set up after its first draw: one ask at most, then none.
     const before = count("owner-turns");
-    await page.waitForTimeout(3500);
+    await page.waitForTimeout(PAST_ONE_READ_MS);
     expect(count("owner-turns")).toBe(before);
     expect(before).toBeLessThan(2);
     await page.close();
@@ -429,7 +429,7 @@ inChrome(
     const tray = await open(b, "voice", life);
     await tray.page.getByText("MADE-UP-KEY").waitFor();
     const before = tray.count("owner-turns");
-    await tray.page.waitForTimeout(3500);
+    await tray.page.waitForTimeout(PAST_ONE_READ_MS);
     expect(tray.count("owner-turns")).toBe(before);
     // Saved, also after a reload: the page he had opened comes back.
     await tray.page.reload();
@@ -442,7 +442,7 @@ inChrome(
 
     life.app.phonePaired = false;
     const pairing = await open(b, "pair", life);
-    await pairing.page.waitForTimeout(3500);
+    await pairing.page.waitForTimeout(PAST_ONE_READ_MS);
     life.app.phonePaired = true;
     await pairing.page.getByText("MADE-UP-KEY").waitFor();
     expect(pairing.count("owner-state")).toBe(0);

@@ -5,6 +5,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { DAY } from "@life/server/src/core/clock";
 
 import { regroupAfterCommit } from "../cut/index";
+import { warmVerifiedHeyLife } from "../naming/index";
 import type { Services } from "../services";
 import { Instant, OffsetInstant, TimelineSpan } from "../shared/index";
 import {
@@ -52,13 +53,20 @@ const PressResponse = z
   })
   .openapi("ButtonPress");
 
+// A timeline save runs in one go: past this, its event says how long this server answered nobody (a dictation's preview waits).
+const HELD_MS = 100;
+
 export function timelineRoutes({
+  config,
   db,
   rolling,
   states,
   worker,
   heyLife,
-}: Pick<Services, "db" | "heyLife" | "rolling" | "states" | "worker">) {
+}: Pick<
+  Services,
+  "config" | "db" | "heyLife" | "rolling" | "states" | "worker"
+>) {
   // What the request marked dirty (grouping.ts `markDirty`) is regrouped once it committed.
   // In the background after it: the voices read of what is still going on, and waiting reasons.
   const regroup = (sourceIds: string[]) => {
@@ -121,6 +129,10 @@ export function timelineRoutes({
           heyLife
             .marked(wake, hasActivity, { askId: ask, sourceId })
             .catch((error: unknown) => reportError(db, "heyLife", error));
+          // Not waited for either: a slow or failed load never touches the wake.
+          warmVerifiedHeyLife({ config, db }).catch((error: unknown) =>
+            reportError(db, "heyLife", error)
+          );
         }
         return c.json({ accepted }, 200);
       }
@@ -238,7 +250,9 @@ export function timelineRoutes({
       (c) => {
         const { sourceId } = c.req.valid("param");
         const body = c.req.valid("json");
+        const started = performance.now();
         const done = saveTimeline(db, sourceId, body);
+        const saved = performance.now();
         for (const fields of done.moved) {
           record(db, "job.span_moved", fields);
         }
@@ -248,6 +262,14 @@ export function timelineRoutes({
           worker.poke();
         }
         regroup([sourceId]);
+        const ended = performance.now();
+        if (ended - started > HELD_MS) {
+          record(db, "timeline.held", {
+            groupMs: Math.round(ended - saved),
+            saveMs: Math.round(saved - started),
+            spans: body.spans.length,
+          });
+        }
         return c.json(
           {
             heardThrough: done.heardThrough?.toISOString() ?? null,

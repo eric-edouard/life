@@ -261,7 +261,7 @@ import Testing
         pairedWith: sharedClientB
     ) { _ in
         readCountOnMismatch.withLock { $0 += 1 }
-        return inbox([keptCard])
+        return pendingRequests([keptCard])
     }
     #expect(mismatchedAnswer == nil && readCountOnMismatch.withLock { $0 } == 0)
 
@@ -273,7 +273,7 @@ import Testing
         pairedWith: sharedClientB
     ) { _ in
         readCountOnPartialStamp.withLock { $0 += 1 }
-        return inbox([keptCard])
+        return pendingRequests([keptCard])
     }
     #expect(partialStampAnswer == nil && readCountOnPartialStamp.withLock { $0 } == 0)
 
@@ -285,7 +285,7 @@ import Testing
         pairedWith: sharedClientB
     ) { _ in
         readCountOnFallbackMismatch.withLock { $0 += 1 }
-        return inbox([keptCard])
+        return pendingRequests([keptCard])
     }
     #expect(fallbackAnswer == nil && readCountOnFallbackMismatch.withLock { $0 } == 0)
 
@@ -297,7 +297,7 @@ import Testing
         pairedWith: sharedClientB
     ) { _ in
         readCountOnUnpaired.withLock { $0 += 1 }
-        return inbox([keptCard])
+        return pendingRequests([keptCard])
     }
     #expect(unpairedAnswer == nil && readCountOnUnpaired.withLock { $0 } == 0)
 
@@ -305,7 +305,7 @@ import Testing
     let unstampedRequest = await OwnerRequestNotification.card(
         pushId: "push-shared", kept: nil, life: nil, client: nil,
         pairedWith: sharedClientB
-    ) { _ in inbox([keptCard]) }
+    ) { _ in pendingRequests([keptCard]) }
     #expect(unstampedRequest?.pushId == "push-shared")
 
     let sharedStore = MemoryStore(
@@ -368,7 +368,7 @@ import Testing
     #expect(offlineLookup == .unreachable)
     #expect(LifeLinkRead.combineNotificationMiss(targeted: offlineLookup, thread: .unreachable) == .unreachable)
 
-    // Decoding failures (an undecodable matching card or malformed inbox JSON) never report `.notFound`; a positively
+    // Decoding failures (an undecodable matching card or malformed JSON) never report `.notFound`; a positively
     // matched undecodable card preserves `.unreadableCard` even when the parallel thread read succeeded while dropping
     // that undecodable card.
     let undecodableCard = await OwnerRequestNotification.lookup(
@@ -398,21 +398,21 @@ import Testing
         LifeLinkRead.finalizeNotificationMiss(
             targeted: .unreachable, thread: .succeeded, threadRef: nil, threadUnreadable: true)
             == .failed("Couldn’t read this card."))
-    let malformedInbox = await OwnerRequestNotification.lookup(
+    let malformedReply = await OwnerRequestNotification.lookup(
         pushId: "push-future", kept: nil, life: nil, client: nil,
         pairedWith: sharedClientB
     ) { _ in "not-json" }
-    if case .failed = malformedInbox {
+    if case .failed = malformedReply {
         #expect(
-            LifeLinkRead.combineNotificationMiss(targeted: malformedInbox, thread: .unreachable) == .unreachable)
+            LifeLinkRead.combineNotificationMiss(targeted: malformedReply, thread: .unreachable) == .unreachable)
     } else {
-        Issue.record("Expected .failed for malformed inbox reply, got \(malformedInbox)")
+        Issue.record("Expected .failed for malformed reply, got \(malformedReply)")
     }
-    let emptyInbox = await OwnerRequestNotification.lookup(
+    let emptyReply = await OwnerRequestNotification.lookup(
         pushId: "push-gone", kept: nil, life: nil, client: nil,
         pairedWith: sharedClientB
     ) { _ in #"{"requestsForOwner":[]}"# }
-    #expect(emptyInbox == .notFound)
+    #expect(emptyReply == .notFound)
 
     // Opening a kept notification for a card already withdrawn on the Mac: once the parallel thread read reconciles
     // without that card, `asks.ask(ref)` becomes nil and `asks.isWithdrawn(ref)` becomes true so the full-screen view
@@ -694,7 +694,7 @@ import Testing
     namingAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(13))
     #expect(namingAsks.naming == nil && namingAsks.namingWords.isEmpty)
 
-    // An untyped `obs_…` link opened as a card overlay, marked withdrawn by an inbox refresh, and then resolved via
+    // An untyped `obs_…` link opened as a card overlay, marked withdrawn by a refresh, and then resolved via
     // `.fetched` retains its composer target only after a successful fetch; a failed fetch leaves it cleared.
     let obsOverlayID = UUID()
     namingAsks.registerOpenedAsk(id: obsOverlayID, isCard: true)

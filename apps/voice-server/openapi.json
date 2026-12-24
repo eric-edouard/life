@@ -142,6 +142,7 @@
               "page_conflict",
               "payload_too_large",
               "search_unavailable",
+              "send_whole",
               "transcription_failed",
               "transcription_off"
             ]
@@ -594,7 +595,7 @@
           "recording",
           "recordingKnownAt"
         ],
-        "description": "The Pendant as the phone last saw it; null before any heartbeat"
+        "description": "The Pendant as the phone that last knew it saw it; null before any heartbeat"
       },
       "Heartbeat": {
         "allOf": [
@@ -602,7 +603,7 @@
             "$ref": "#/components/schemas/HeartbeatUpload"
           },
           {
-            "type": ["object", "null"],
+            "type": "object",
             "properties": {
               "receivedAt": {
                 "type": "string",
@@ -611,8 +612,7 @@
             },
             "required": ["receivedAt"]
           }
-        ],
-        "description": "The phone's last heartbeat, from whichever iPhone spoke last; null before any"
+        ]
       },
       "Pipeline": {
         "type": "object",
@@ -727,8 +727,12 @@
           "pendant": {
             "$ref": "#/components/schemas/PendantStatus"
           },
-          "phoneHeartbeat": {
-            "$ref": "#/components/schemas/Heartbeat"
+          "phoneHeartbeats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Heartbeat"
+            },
+            "description": "Each phone's last heartbeat of the last day, by model, newest first; none in a day, the last one there is"
           },
           "phones": {
             "type": "array",
@@ -756,7 +760,7 @@
               },
               "required": ["build", "model", "runningSince", "seenAt"]
             },
-            "description": "Each iPhone heard from in the last 30 days, by model, newest first"
+            "description": "Each phone heard from in the last 30 days, by model, newest first"
           },
           "pipeline": {
             "$ref": "#/components/schemas/Pipeline"
@@ -777,7 +781,7 @@
           "backup",
           "identity",
           "pendant",
-          "phoneHeartbeat",
+          "phoneHeartbeats",
           "phones",
           "pipeline",
           "transcription"
@@ -1592,15 +1596,6 @@
         },
         "required": ["durationMs", "text", "words"]
       },
-      "DictationWords": {
-        "type": "object",
-        "properties": {
-          "text": {
-            "type": "string"
-          }
-        },
-        "required": ["text"]
-      },
       "HeyLifeLiveWords": {
         "type": "object",
         "properties": {
@@ -1649,6 +1644,22 @@
               "unsure_voice",
               "held"
             ]
+          }
+        },
+        "required": ["text"]
+      },
+      "DictationWords": {
+        "type": "object",
+        "properties": {
+          "held": {
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          },
+          "unsure": {
+            "type": "boolean",
+            "enum": [true]
           }
         },
         "required": ["text"]
@@ -2831,6 +2842,10 @@
                 "type": "string",
                 "description": "What every reader calls it: the person's name, else \"Speaker N\" in its conversation, as the summaries do"
               },
+              "isNoOne": {
+                "type": "boolean",
+                "description": "The owner's answer names no one, or the voice sounds like one called a stranger: no guess may name it"
+              },
               "isOwner": {
                 "type": "boolean"
               },
@@ -2849,6 +2864,7 @@
             "required": [
               "basis",
               "displayName",
+              "isNoOne",
               "isOwner",
               "label",
               "personId",
@@ -4099,7 +4115,7 @@
     },
     "/notifications/push-token": {
       "put": {
-        "description": "The app's push token (hex), for silent pushes and alerts. A push names its kind and ids, never words. Sent by the app's sync runs until this server has it; replaces the one before.",
+        "description": "The app's push token (Apple's, hex, or Google's), for silent pushes and alerts. A push names its kind and ids, never words. Sent by the app's sync runs until this server has it; replaces the one before.",
         "requestBody": {
           "required": true,
           "content": {
@@ -4108,8 +4124,16 @@
                 "type": "object",
                 "properties": {
                   "token": {
-                    "type": "string",
-                    "pattern": "^[0-9a-f]{16,512}$"
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{16,512}$"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^[\\w-]{10,64}:[\\w-]{20,512}$"
+                      }
+                    ]
                   }
                 },
                 "required": ["token"]
@@ -4471,7 +4495,18 @@
     },
     "/notifications": {
       "post": {
-        "description": "A push to the phone that another app of the owner's asks for (Life: each card, the cards that left its inbox, an appointment it added, each voice ask it heard). Ids only, never a word, a name or a count: a `kind` from `apps/push-relay/push.ts` (Life's contract) and its `pushId`, 16 hex, which the phone routes on and rewrites the notification from; `level` is Apple's interruption level (`passive` makes no sound). Words and a badge are refused. Sent once, recorded as an `apns.*` event of kind `notice`; `stored` is true even when no push is sent; `sent` says whether Apple took it.",
+        "description": "A push to the phone that another app of the owner's asks for (Life: each card, the cards no longer open, an appointment it added, each voice ask it heard). Ids only, never a word, a name or a count: a `kind` from `apps/push-relay/push.ts` (Life's contract) and its `pushId`, 16 hex, which the phone routes on and rewrites the notification from; `level` is Apple's interruption level (`passive` makes no sound). Words and a badge are refused. `except`, a comma list of push token digests, leaves out phones that need none (`reason` `excepted` when none is left). Sent once, recorded as an `apns.*` event of kind `notice`; `stored` is true even when no push is sent; `sent` says whether Apple or Google took it.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "required": false,
+            "name": "except",
+            "in": "query"
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -4598,6 +4633,17 @@
                       "kind": {
                         "type": "string",
                         "enum": ["hostUpdate.available"]
+                      }
+                    },
+                    "required": ["kind"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["notifications.test"]
                       }
                     },
                     "required": ["kind"],
@@ -5527,75 +5573,6 @@
         "x-scope": "corrections"
       }
     },
-    "/dictation/composer/remote": {
-      "post": {
-        "description": "Life composer (Remote Microsoft MAI via OpenRouter on Azure, zero data retention, data collection denied, no redirects). Authorized only when LIFE_REMOTE_DICTATION_GRANTED=1 and OPENROUTER_API_KEY are set, independent of Pendant cloud transcription. Shares MAI slots at interactive priority. Final recording only (no live preview). Device token only.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "audio/ogg": {
-              "schema": {
-                "type": "string",
-                "format": "binary"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Its words; empty when nothing was heard",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DictationWords"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Not Ogg Opus, or longer than 10 minutes",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "Over 16 MB",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "Some of its words are missing: say it again",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Not now, nothing charged: say it again",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
-        "x-scope": "device"
-      }
-    },
     "/dictation/hey-life": {
       "post": {
         "description": "A \"Hey Life\" ask's live words while he speaks: the pendant's Ogg Opus from `from` to `to` (trimmed to the wake pre-roll through the newest frame), heard as a preview by the Mac's local Parakeet, never MAI. Any text before the matched greeting is stripped, and an absent or bare greeting withholds text (returns empty `text`). The real ask still comes the normal way; these words are only shown on his phone. Held (503 `held`) while a stretch to leave out touches it (a quiet range), and refused (503 `transcription_off`) while Hey Life or transcription is off. Nothing is kept. `words` are the pieces `text` is made of, each with its `start` and `end` in seconds from the start of this request's audio: from the greeting on, or all of them with `continuation=1`. Device token only.",
@@ -5784,7 +5761,7 @@
     },
     "/dictation/composer": {
       "post": {
-        "description": "Life composer (Mac host mode). Streaming previews (`X-Preview: 1`) always use loopback Parakeet Ultra with full voice-pipeline priority and no cloud fallback. Finals stay on it too, heard on from the last preview; only one with a stretch in a language Parakeet doesn't have follows the `hybrid` boundary when both `voice.transcriber` and `LIFE_CLOUD_SPEECH_SCOPE` are `hybrid` (MAI via OpenRouter on Azure only for identified nonlocal turns of at least one second). Device token only.",
+        "description": "A dictation the phone doubted (Ogg Opus, at most 10 minutes), heard ahead of all other work. What it sends while he speaks (`X-Preview: 1`) is heard by loopback Parakeet Ultra alone, never the cloud. A final stays on it too, heard on from the last preview, unless `voice.transcriber` and `LIFE_CLOUD_SPEECH_SCOPE` both say `hybrid` and a stretch is in a language Parakeet doesn't have (MAI through OpenRouter on Azure, zero data retention requested and data collection denied, hears only identified nonlocal turns of at least one second), or both say `mai` (MAI hears it whole). `unsure`: Parakeet kept a stretch in a language it doesn't have, so some words may be wrong. 503 when nothing was billed, 502 when MAI failed or left a turn without words. No audio or words are kept past the retry. Device token only. A request may carry only what is new: with `X-Recording` (an id for one recording), `X-Kept` (how many of its first bytes this computer holds) and `X-Sha256` (of the whole recording so far), the body is the bytes after those. A preview's `held` says how many are now kept, in memory, until the final or a minute of silence. 409 `send_whole` when what is kept doesn't match: nothing was heard, send it all.",
         "requestBody": {
           "required": true,
           "content": {
@@ -5817,67 +5794,8 @@
               }
             }
           },
-          "413": {
-            "description": "Over 16 MB",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "Some of its words are missing: say it again",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Not now, nothing billed: say it again",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
-        "x-scope": "device"
-      }
-    },
-    "/dictation/transcript": {
-      "post": {
-        "description": "A field's dictation from the phone (Ogg Opus, at most 10 minutes): its words, heard ahead of all other work. In `local` or `hybrid` mode the local speech service hears the dictation, and in `hybrid` mode MAI through OpenRouter on Azure hears identified nonlocal turns of at least one second; whole recordings go to MAI only when explicitly set to `mai`. The voice server keeps no audio and no words, only operational events (its length, route, billable seconds, turns left unheard and MAI's outcome). Requests to OpenRouter pin Microsoft MAI on Azure with zero data retention requested and data collection denied. The words are whole or not given. 503 when the speech service is busy or unavailable, transcription is off, or MAI takes nothing now or no slot frees: nothing was billed. 502 when MAI failed or left any routed turn without words: the owner says it again. The device token only.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "audio/ogg": {
-              "schema": {
-                "type": "string",
-                "format": "binary"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Its words; empty when nothing was heard",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DictationWords"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Not Ogg Opus, or longer than 10 minutes",
+          "409": {
+            "description": "`send_whole`: the earlier part isn't kept here",
             "content": {
               "application/json": {
                 "schema": {
@@ -5907,7 +5825,7 @@
             }
           },
           "503": {
-            "description": "Not now, nothing billed: say it again",
+            "description": "Not now, nothing charged: say it again",
             "content": {
               "application/json": {
                 "schema": {

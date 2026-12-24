@@ -264,7 +264,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
       toChat("158@s.whatsapp.net")
     )
   ).id;
-  // A Face ID check card: internal `verifiesOwner` mark, answered only from his paired iPhone after Face ID.
+  // A Face ID check card: internal `verifiesOwner` mark, answered only from his paired phone after it checked him.
   const faceId = (
     await submitOwnerRequest(
       "owner",
@@ -346,7 +346,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
     unlock,
     seen,
   ]);
-  // Each as the inbox holds it (the shape `read_life_conversation` gives an open ask's `card`).
+  // Each as the open requests hold it (the shape `read_life_conversation` gives an open ask's `card`).
   expectWire(
     "ask_request_parts",
     open.map((d) => ({
@@ -367,7 +367,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
       onMatters: [],
       onSilence: d.onSilence,
       ...submittedRequestOf(d),
-      openingPart: "now",
+      isWaitingOnOwner: true,
       pushId: `push-${d.id}`,
       question: d.question,
       ref: d.id,

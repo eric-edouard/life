@@ -36,6 +36,11 @@ test("a failed bridge read is never a change: it keeps the network's last good s
   expect(signInsOf([], read([]))).toEqual([
     { label: "LINE", name: "line", state: "never-linked" },
   ]);
+  // Regression (#4994): a bridge just restarted has no state yet, then connects, before it says he is out again.
+  for (const login of [{}, { state: { state_event: "CONNECTING" } }]) {
+    expect(signInsOf([signedOut], read([login]))).toEqual([signedOut]);
+    expect(signInsOf([], read([login]))).toEqual([]);
+  }
 });
 
 test("a PIN the watcher got shows at once, before the bridges' read sees LINE signed out", () => {
@@ -56,30 +61,34 @@ test("a PIN the watcher got shows at once, before the bridges' read sees LINE si
   }
 });
 
-test("turning off WhatsApp immediately hides an existing sign-in request", () => {
-  const { sources } = readSettings();
-  const stored = join(BRIDGES, "sign-ins.json");
-  mkdirSync(BRIDGES, { recursive: true });
-  writeFileSync(
-    stored,
-    JSON.stringify([
-      { label: "WhatsApp", name: "whatsapp", state: "signed-out" },
-    ])
-  );
-  const shown = () =>
-    fixesNow({ readSignIns }, "2026-12-04").some(
-      (f) => f.ref === "fix:signed-out/whatsapp"
+test.each([
+  ["whatsapp", "WhatsApp"],
+  ["telegram", "Telegram"],
+] as const)(
+  "turning off %s immediately hides an existing sign-in request",
+  (name, label) => {
+    const { sources } = readSettings();
+    const stored = join(BRIDGES, "sign-ins.json");
+    mkdirSync(BRIDGES, { recursive: true });
+    writeFileSync(
+      stored,
+      JSON.stringify([{ label, name, state: "signed-out" }])
     );
-  try {
-    setSettings({ sources: ["whatsapp"] });
-    expect(shown()).toBe(true);
-    setSettings({ sources: sources.filter((s) => s !== "whatsapp") });
-    expect(shown()).toBe(false);
-  } finally {
-    setSettings({ sources });
-    rmSync(stored, { force: true });
+    const shown = () =>
+      fixesNow({ readSignIns }, "2026-12-04").some(
+        (f) => f.ref === `fix:signed-out/${name}`
+      );
+    try {
+      setSettings({ sources: [name] });
+      expect(shown()).toBe(true);
+      setSettings({ sources: sources.filter((s) => s !== name) });
+      expect(shown()).toBe(false);
+    } finally {
+      setSettings({ sources });
+      rmSync(stored, { force: true });
+    }
   }
-});
+);
 
 test("the last good sign-in survives a restart: a failed first read keeps the stored one, and every process reads only that", async () => {
   // Regression (case sign-in-lost-on-restart): the sign-ins lived in one process's memory, so a restart's failed first read hid a needed card.
@@ -96,7 +105,9 @@ test("the last good sign-in survives a restart: a failed first read keeps the st
     stored,
     JSON.stringify([{ label: "LINE", name: "line", state: "signed-out" }])
   );
+  const { sources } = readSettings();
   try {
+    setSettings({ sources: [...new Set([...sources, "line" as const])] });
     await recordSignIns();
     expect(fixesNow({ readSignIns }, "2026-12-04").map((f) => f.ref)).toEqual([
       "fix:signed-out/line",
@@ -105,6 +116,7 @@ test("the last good sign-in survives a restart: a failed first read keeps the st
     forgetSignIn("line");
     expect(fixesNow({ readSignIns }, "2026-12-04")).toEqual([]);
   } finally {
+    setSettings({ sources });
     rmSync(stored, { force: true });
     if (kept === undefined) {
       rmSync(config, { force: true });

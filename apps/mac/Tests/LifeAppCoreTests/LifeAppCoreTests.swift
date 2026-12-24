@@ -34,36 +34,38 @@ private actor Gateway {
 }
 
 @MainActor @Suite struct NetworkSignInTests {
-    private func signIn(_ replies: [Result<SignInReply, NetworkSignInError>]) async -> (
+    private func words() throws -> MessagingWords.SignIn { try #require(try setupCatalog().messaging).signIn }
+
+    private func signIn(_ replies: [Result<SignInReply, NetworkSignInError>]) async throws -> (
         NetworkSignIn.Phase, [SignInRequest]
     ) {
         let gateway = Gateway(replies)
-        let flow = NetworkSignIn(network: "telegram") { try await gateway.answer($0) }
+        let flow = NetworkSignIn(network: "telegram", words: try words()) { try await gateway.answer($0) }
         await flow.run(.start("telegram"))
         return (flow.phase, await gateway.asked)
     }
 
     @Test func aStepWaitsForHisAnswer() async throws {
-        let (phase, asked) = await signIn([.success(.step(try step(form)))])
+        let (phase, asked) = try await signIn([.success(.step(try step(form)))])
         #expect(phase == .step(try step(form)))
         #expect(asked == [.start("telegram")])
     }
 
     @Test func aCodeShownIsAskedAgainUntilItIsDone() async throws {
         let shown = try step(qr)
-        let (phase, asked) = await signIn([.success(.step(shown)), .success(.waiting), .success(.done)])
+        let (phase, asked) = try await signIn([.success(.step(shown)), .success(.waiting), .success(.done)])
         #expect(phase == .done)
         #expect(asked.dropFirst().allSatisfy { $0 == .answering(shown, of: "telegram", with: nil) } && asked.count == 3)
     }
 
     @Test func aStepThisBuildDoesNotKnowAsksForAnUpdate() async throws {
         let newer = #"{"loginId":"L1","stepId":"s","type":"a_step_to_come"}"#
-        let (phase, _) = await signIn([.success(.step(try step(newer)))])
+        let (phase, _) = try await signIn([.success(.step(try step(newer)))])
         #expect(phase == .failed("This sign-in step needs a newer Life app. Update Life, then try again."))
     }
 
-    @Test func waitingWithNothingShownIsUnreadable() async {
-        let (phase, _) = await signIn([.success(.waiting)])
+    @Test func waitingWithNothingShownIsUnreadable() async throws {
+        let (phase, _) = try await signIn([.success(.waiting)])
         #expect(phase == .failed("Life's sign-in response couldn't be read."))
     }
 
@@ -75,28 +77,30 @@ private actor Gateway {
         (.refused("That code is wrong."), .failed("That code is wrong.")),
         (.unreachable, .failed("Life isn't answering on this Mac right now.")),
     ])
-    func aRefusalEndsInItsOwnWords(error: NetworkSignInError, ends: NetworkSignIn.Phase) async {
-        let (phase, _) = await signIn([.failure(error)])
+    func aRefusalEndsInItsOwnWords(error: NetworkSignInError, ends: NetworkSignIn.Phase) async throws {
+        let (phase, _) = try await signIn([.failure(error)])
         #expect(phase == ends)
     }
 
     @Test func aFirstSignInSaysItDownloadsTheMessagingServerUntilLifeAnswers() async throws {
         let gateway = Gateway([.success(.step(try step(form)))])
-        let flow = NetworkSignIn(network: "whatsapp", isDownloadingServer: true) { try await gateway.answer($0) }
+        let flow = NetworkSignIn(network: "whatsapp", words: try words(), isDownloadingServer: true) {
+            try await gateway.answer($0)
+        }
         #expect(
             flow.startingNote
                 == "First, Life installs Python and a private messaging server on this Mac. Then it requests sign-in. This can take several minutes."
         )
         await flow.run(.start("whatsapp"))
         #expect(flow.startingNote == nil)
-        #expect(NetworkSignIn(network: "whatsapp") { _ in .done }.startingNote == nil)
+        #expect(try NetworkSignIn(network: "whatsapp", words: words()) { _ in .done }.startingNote == nil)
     }
 
     @Test func aCodeToScanSaysWhereOnThePhoneAndAnythingElseSaysItsOwnWords() throws {
         let code =
             #"{"loginId":"L1","stepId":"pin","type":"display_and_wait","instructions":"Type it.","display":{"type":"code","data":"12"}}"#
         func said(_ network: String, _ json: String) throws -> String? {
-            NetworkSignIn(network: network) { _ in .done }.waitingInstructions(for: try step(json))
+            try NetworkSignIn(network: network, words: words()) { _ in .done }.waitingInstructions(for: try step(json))
         }
         #expect(try said("whatsapp", qr)?.hasPrefix("Open WhatsApp") == true)
         #expect(try said("telegram", qr)?.hasPrefix("Open Telegram") == true)
@@ -110,6 +114,7 @@ private actor Gateway {
         let (firstStarted, markStarted) = AsyncStream<Void>.makeStream()
         let flow = NetworkSignIn(
             network: "whatsapp",
+            words: try words(),
             isDownloadingServer: true,
             streamingCall: { _, onStage in
                 let attempt = attemptCount.withLock { count -> Int in

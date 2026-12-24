@@ -1,5 +1,6 @@
 package com.ericedouard.life.maclink
 
+import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.LifePairing
 import com.ericedouard.life.PairLink
 import com.ericedouard.life.Pairing
@@ -10,11 +11,16 @@ import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.maclink.MadeUpComputer.Companion.request
 import com.ericedouard.life.maclink.MadeUpComputer.Companion.say
+import com.ericedouard.life.pendant.LimitlessClock
 import com.ericedouard.life.pendant.Outbox
+import com.ericedouard.life.pendant.PendantStore
+import com.ericedouard.life.pendant.Presses
 import com.ericedouard.life.pendant.Uploader
 import com.ericedouard.life.pendant.record
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.MediaType
@@ -86,7 +92,7 @@ class MacLinkTest {
 
         val outbox = Outbox(folder.root)
         val voice = Pairing("${life.origin}/voice", "device-token", computer.address)
-        outbox.append((0L until 1200).map { it to record(it.toInt()) })
+        outbox.append(Uploader.SHARED_SOURCE, (0L until 1200).map { it to record(it.toInt()) })
         outbox.close()
         computer.answer = { stream ->
             val first = stream.request().decodeToString().substringAfter("/pages/").substringBefore(" ").toLong()
@@ -94,7 +100,7 @@ class MacLinkTest {
             stream.say("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\n\r\n$body")
             stream.send().finish()
         }
-        assertTrue(Uploader(voice, outbox, folder.newFolder(), client) { error("Unexpected reband") }.upload())
+        assertTrue(Uploader(voice, outbox, folder.newFolder(), client, LimitlessClock(PendantStore(FakePreferences())), Presses(FakePreferences())) { error("Unexpected reband") }.upload())
         assertEquals(0L, outbox.count)
     }
 
@@ -275,6 +281,29 @@ class MacLinkTest {
         cancelled.complete(Unit)
         assertEquals("whole", runBlocking { withTimeout(5_000) { heard.await() } })
         assertEquals(1, computer.connections.size)
+    }
+
+    /** Every other call is answered while a poll waits, and leaving the page that held it costs them no new connection. */
+    @Test fun aHeldPollIsInNobodysWay() = runBlocking {
+        val credentials = paired()
+        val asked = CompletableDeferred<Unit>()
+        computer.answer = { stream ->
+            if ("events/poll" in stream.request().decodeToString()) {
+                asked.complete(Unit)
+                awaitCancellation()
+            }
+            val result = """{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"here"}]}}"""
+            stream.say("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n\r\n$result")
+            stream.send().finish()
+        }
+        val mcp = MCPClient(FakeLife.Memory(credentials), phone::client)
+        val poll = launch { mcp.poll(credentials.pairingId, "chat.changed", cursor = "k1", waitMillis = 50_000) }
+        withTimeout(5_000) { asked.await() }
+        val connections = computer.connections.size
+        assertEquals("here", withTimeout(5_000) { mcp.call(credentials.pairingId, "read_chat_list") })
+        poll.cancelAndJoin()
+        assertEquals("here", withTimeout(5_000) { mcp.call(credentials.pairingId, "read_chat_list") })
+        assertEquals(connections, computer.connections.size)
     }
 
     /** His tap reached a computer that then says nothing: it may have run, so it is told apart from a drop, which repeats. */

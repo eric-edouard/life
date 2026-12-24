@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { mkdtemp, readdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { execOk, isAbortError, untilAnswers } from "../../core/proc";
@@ -23,7 +23,8 @@ import {
   readYaml,
 } from "../../sources/matrix/matrix-homeserver";
 import { networkNamed } from "../../sources/shared/networks";
-import { pendingKeysOf } from "./app-keys";
+import { hostPlatformFor } from "../platform/host-platform";
+import { carriedAppKeys, pendingKeysOf } from "./app-keys";
 import { ensureOwnerHomeserverToken } from "./bridge-homeserver-token";
 import {
   BRIDGES_JOB,
@@ -51,10 +52,11 @@ const AFTER_INSTALL_MS = 600_000;
 
 describe("the homeserver's install on a Mac without developer tools", () => {
   it("runs every uv call on uv's own Python only, never the system's", async () => {
-    const first = homeserverInstallStepsOf(false);
+    const mac = hostPlatformFor(false).bridgeFiles;
+    const first = homeserverInstallStepsOf(false, Bun.env, mac);
     expect(first.pip.cmd).toContain("matrix-synapse==1.164.1");
     // A venv already made (a half-done try) installs Synapse alone, the same way.
-    const again = homeserverInstallStepsOf(true);
+    const again = homeserverInstallStepsOf(true, Bun.env, mac);
     expect(
       [first.venv, first.pip, again.venv, again.pip].map((step) => [
         step?.cmd.slice(0, 2),
@@ -72,6 +74,18 @@ describe("the homeserver's install on a Mac without developer tools", () => {
       expect(pip.cmd.join(" ")).toContain("--only-binary :all:");
       expect(pip.env.UV_FIND_LINKS).toBe(join(LIFE_CODE_DIR, "synapse"));
     }
+    // Windows takes only the one Life patched, by the uv packaged beside `life.exe`: none is on its PATH.
+    const windows = homeserverInstallStepsOf(
+      false,
+      Bun.env,
+      hostPlatformFor(true).bridgeFiles
+    );
+    expect(windows.pip.cmd).toContain("matrix-synapse==1.164.1+life.1");
+    const packaged = join(dirname(process.execPath), "uv.exe");
+    expect([windows.venv?.cmd[0], windows.pip.cmd[0]]).toStrictEqual([
+      packaged,
+      packaged,
+    ]);
     // No Synapse in the test's bridges folder: a first sign-in here would download it.
     expect(await isHomeserverInstalled()).toBe(false);
   });
@@ -160,6 +174,25 @@ test("a key still the example's is pending; one he set is not; writing keys keep
     network: { api_hash: "abcdef0123", api_id: 123_456, device: "d" },
   });
   expect(example.network.api_id).toBe(1);
+});
+
+test("Life's own registration is read by config path, and only where the build carries it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-carried-keys-"));
+  try {
+    const telegram = networkNamed("telegram");
+    expect(carriedAppKeys(telegram, dir)).toBeUndefined();
+    writeFileSync(
+      join(dir, "telegram-app.json"),
+      JSON.stringify({ api_hash: "0123456789abcdef".repeat(2), api_id: 42 })
+    );
+    expect(carriedAppKeys(telegram, dir)).toEqual({
+      "network.api_hash": "0123456789abcdef".repeat(2),
+      "network.api_id": "42",
+    });
+    expect(carriedAppKeys(networkNamed("whatsapp"), dir)).toBeUndefined();
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
 });
 
 const modeOf = (path: string) => statSync(path).mode.toString(8).slice(-3);

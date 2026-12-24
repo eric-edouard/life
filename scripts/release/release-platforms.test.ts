@@ -49,7 +49,7 @@ test("select only the platforms that consume each input", () => {
   expect(
     platformsOf(["apps/server/src/host/platform/host-platform.ts"])
   ).toEqual(hosts);
-  expect(platformsOf(["apps/ios/Life/Settings/OwnerVoicePage.swift"])).toEqual({
+  expect(platformsOf(["apps/ios/Life/HeyLife/HeyLifePage.swift"])).toEqual({
     ...none,
     ios: true,
   });

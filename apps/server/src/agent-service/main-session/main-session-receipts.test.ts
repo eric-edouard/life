@@ -13,8 +13,12 @@ import { ask } from "../../host/acts/asks";
 import { isEntryHolding } from "../../host/life-thread/life-thread";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { TRUTH } from "../../memory/identity/read-truth";
+import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import { readToldLife, TOLD_LIFE } from "../../memory/units/told-life";
-import { receiptOfStored } from "../../wire/main-session-wire";
+import {
+  confirmedChangesOf,
+  receiptOfStored,
+} from "../../wire/main-session-wire";
 import { keepThreadEntryAct } from "../store/thread-writes";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
@@ -38,6 +42,7 @@ beforeEach(() => {
     agentService: { defaultSelection: { instanceId: "pi", model: "default" } },
   });
   rmSync(TOLD_LIFE, { force: true });
+  rmSync(INSTRUCTIONS, { force: true });
 });
 afterAll(() => setSettings({ agentService: null }));
 
@@ -103,8 +108,7 @@ test("a directory write quotes him verbatim, its receipt names what landed, dura
   const entry = answer.kind === "reply" ? answer.entry : -1;
   expect(actsOf(entry)).toEqual([receipt]);
   expect(historyReceiptOf(entry)).toEqual({
-    changes: ['Added area "Work"'],
-    words: [],
+    rows: [{ ref: "area:work", what: 'Added area "Work"' }],
   });
   expect(readToldLife(new Date(0))).toEqual([]);
   const gone = spyOn(
@@ -123,6 +127,48 @@ test("a directory write quotes him verbatim, its receipt names what landed, dura
   } finally {
     gone.mockRestore();
   }
+});
+
+test("each instruction write's receipt has its words, what became of it and the line it opens", async () => {
+  const ids: string[] = [];
+  const apply = async (args: object) => {
+    const reply = await call("apply_owner_instruction", {
+      said: WORDS,
+      scope: "test applicants",
+      ...args,
+    });
+    ids.push(/ins_[0-9a-f]{12}/.exec(reply)?.[0] ?? reply);
+  };
+  const { answer } = await askedOf(t, WORDS, async (r) => {
+    await apply({ text: "Clear test applicants" });
+    await apply({ replaces: ids[0], text: "Clear old test applicants" });
+    await apply({
+      replaces: ids[1],
+      text: "Clear old test applicants",
+      until: "now",
+    });
+    t.fake.hear(r, { kind: "words", text: "Done." });
+  });
+  const entry = answer.kind === "reply" ? answer.entry : -1;
+  expect(historyReceiptOf(entry)).toEqual({
+    rows: [
+      {
+        ref: ids[0],
+        savedWords: "Clear test applicants",
+        what: "New instruction",
+      },
+      {
+        ref: ids[1],
+        savedWords: "Clear old test applicants",
+        what: "Instruction changed",
+      },
+      {
+        ref: ids[2],
+        savedWords: "Clear old test applicants",
+        what: "Instruction ended",
+      },
+    ],
+  });
 });
 
 test("a reply that claims work with no write has no acts and no receipt, live or in history", async () => {
@@ -180,6 +226,15 @@ test("Continue knows that a memory write landed without repeating its contents",
   const message = t.fake.said.at(-1)?.message;
   expect(message).toContain("Saved to memory");
   expect(message).not.toContain(savedWords);
+});
+
+test("a reminder it set stays in what a returning session is told, though its row on the phone replaces the line", () => {
+  const acts = JSON.stringify([
+    { kind: "done", reminder: "rem_000000000001", what: "Reminder set" },
+    { kind: "done", savedWords: "The spare key is blue", what: "Saved" },
+  ]);
+  expect(confirmedChangesOf(acts)).toEqual(["Reminder set", "Saved"]);
+  expect(receiptOfStored(acts)?.rows.map((r) => r.what)).toEqual(["Saved"]);
 });
 
 test("Continue omits an interrupted ask and its receipt after deletion", async () => {

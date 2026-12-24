@@ -1,44 +1,46 @@
+import {
+  isAskFileId,
+  keptPictureTypeOf,
+  readKeptPictureSize,
+} from "../../agent-service-reads/ask-files";
+import { reminderById } from "../../agent-service-reads/reminder-reads";
 import { readThreadVisual } from "../../agent-service-reads/thread-reads";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { recordSpan } from "../../core/trace";
 import { readLifeConversation } from "../../host/life-thread/life-thread";
-import { readPeopleAndOrganizations } from "../../host/matters/matter-rows";
 import type { SharedReads } from "../../memory/lookups/find-refs";
 import { readRefsProblem, readsOnce } from "../../memory/lookups/find-refs";
-import { openById } from "../../memory/reads/open-by-id";
-import { lifeRefsOf, parseRef } from "../../memory/refs/refs";
+import { isReminderRef, lifeRefsOf, parseRef } from "../../memory/refs/refs";
 import type {
   AnswerBlock,
   FencedBlock,
-  TimelineBody,
   VisualBody,
 } from "../../wire/answer-blocks";
 import {
   BLOCKS,
   blockRefsOf,
-  blockSourceOf,
   blockSplitter,
   parseBlock,
-  tableLastColumnSumOf,
-  timelineOf,
-  valueProblemOf,
+  questionWordsOf,
+  unsizedRefOf,
   visualOf,
 } from "../../wire/answer-blocks";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import type { Update } from "../runtimes/contract";
 import type { AgentService } from "../store/agent-service-writes";
+import { holdThreadEntryRefs } from "../store/thread-writes";
 
 // What a main session's turn shows his phone beside its words (`main-session.ts`): a step for each tool call, written by
 // code from the tool and its arguments, and each block once it passed its checks.
 
 /**
- * The requests an `items` block may name: those his phone draws, the open requests for the owner `readLifeConversation` holds (its items and its
- * opening's), but one his Later holds. Any other ref must be a matter (philosophy.md "Items and asks").
+ * The requests an `items` block may name: those his phone draws, the open requests for the owner among `readLifeConversation`'s items, but one his
+ * Later holds. Any other ref must be a matter (philosophy.md "Items and asks").
  */
 async function readVisibleRequestsForOwner() {
   const t = await readLifeConversation();
-  const held = "items" in t ? [...t.items, ...(t.opening?.asks ?? [])] : [];
+  const held = "items" in t ? t.items : [];
   return new Set(
     held.flatMap((i) =>
       i.kind === "ask" && i.isOpen && !i.later ? [i.ref] : []
@@ -46,18 +48,7 @@ async function readVisibleRequestsForOwner() {
   );
 }
 
-type BlockCheck =
-  | { block: AnswerBlock; dropped: string[] }
-  | { fallback?: string; refs?: string[]; why: string };
-
-/** Visible fallback when a `table` or `document` block fails value grounding, so the answer never silently disappears. */
-function unverifiedFallbackOf(b: AnswerBlock, from: string): string {
-  if (b.kind === "document") {
-    const d = b.body as { title?: string };
-    return `Could not verify exact lines for "${d.title ?? "document"}" — see [the original source](life:${from}).\n`;
-  }
-  return `Could not verify all numbers in that table against [its source](life:${from}).\n`;
-}
+type BlockCheck = { block: AnswerBlock; dropped: string[] } | { why: string };
 
 /** A turn's log line for a block that failed (`block.miss`) or lost refs (`block.trim`, the `dropped` ones); none when drawn whole. */
 export function logBlockCheck(
@@ -88,11 +79,10 @@ export function logBlockCheck(
 }
 
 /**
- * What of block `f` can be drawn: the block, or `why` it can't (a ref of the wrong kind or that opens nothing, a
- * written value not in its `from`: `valueProblemOf`, over the text `fetch` shows of it — with a visible fallback
- * linking `from` — or a check that threw: `check: <error>`, so the blocks and words after it still reach him). A list
- * block (`items`, `pictures`) keeps the refs that open and names the `dropped` ones, failing only when none is left; a
- * `timeline` keeps every row, a ref that does not open taken off its row.
+ * What of block `f` can be drawn: the block, or `why` it can't (a ref of the wrong kind or that opens nothing, or a
+ * check that threw: `check: <error>`, so the blocks and words after it still reach him). A list block (`items`,
+ * `pictures`) keeps the refs that open and names the `dropped` ones, failing only when none is left; a `visual` stays,
+ * without the refs that do not open.
  */
 export const checkedBlockOf = (
   ...args: Parameters<typeof readBlockCheck>
@@ -100,6 +90,12 @@ export const checkedBlockOf = (
   readBlockCheck(...args).catch((e: unknown) => ({
     why: `check: ${errorOf(e).error}`,
   }));
+
+/** What stands in the answer for block `f` that can't be drawn: a question's words; nothing for the others. */
+const wordsInsteadOf = (f: FencedBlock): string => {
+  const words = f.kind === "question" ? questionWordsOf(f) : "";
+  return words && `\n${words}\n\n`;
+};
 
 /** A visual's body with any `ref` among `dropped` (`life:` dropped) removed from its allowed `refs`; the visual stays. */
 const visualWithoutRefsOf = (
@@ -117,24 +113,20 @@ const visualWithoutRefsOf = (
   }
   return { ...body, refs: kept };
 };
-const timelineWithoutRefsOf = (
-  body: TimelineBody,
-  dropped: string[]
-): TimelineBody => {
-  const gone = new Set(dropped);
-  return {
-    items: body.items.map((row) => {
-      if (!(row.ref && gone.has(row.ref.slice("life:".length)))) {
-        return row;
-      }
-      const { ref: _gone, ...rest } = row;
-      return rest;
-    }),
-  };
-};
+
+/**
+ * A `pictures` ref as his phone gets it: a made picture's with its true size after it (`#1536x1024`), whatever was
+ * written there, so its room in the thread is final before its bytes come.
+ */
+async function readSizedRef(written: string) {
+  const ref = unsizedRefOf(written);
+  const id = ref.slice("life:file:".length);
+  const size = isAskFileId(id) ? await readKeptPictureSize(id) : undefined;
+  return size ? `${ref}#${size.width}x${size.height}` : ref;
+}
 
 async function readBlockCheck(
-  _db: AgentService["db"],
+  db: AgentService["db"],
   f: FencedBlock,
   isOpen: boolean | undefined,
   catalog: number | undefined,
@@ -149,8 +141,13 @@ async function readBlockCheck(
   }
   const all = blockRefsOf(b);
   // An `items` ref is a request his phone draws (`readVisibleRequestsForOwner`), by the ref `read_pending_owner_requests` gives it, or a matter (never
-  // its thread: his phone draws no row for one). The thread is read only when a ref is no matter.
+  // its thread: his phone draws no row for one), or one of his reminders. The thread is read only when a ref is neither.
+  const isShownReminder = (r: string) =>
+    b.kind === "items" && isReminderRef(r) && reminderById(db, r) !== undefined;
   const isOther = (r: string) => {
+    if (isReminderRef(r)) {
+      return false;
+    }
     const ref = parseRef(r);
     return "error" in ref || ref.kind !== "matter" || Boolean(ref.thread);
   };
@@ -159,10 +156,19 @@ async function readBlockCheck(
       ? await readVisibleRequestsForOwner()
       : new Set<string>();
   const isBad = async (r: string) => {
-    if (requests.has(r)) {
+    if (requests.has(r) || isShownReminder(r)) {
       return false;
     }
     const ref = parseRef(r);
+    // A made picture is a kept file, not a record of the memory: it opens while its image is kept.
+    if (
+      b.kind === "pictures" &&
+      !("error" in ref) &&
+      ref.kind === "file" &&
+      isAskFileId(ref.file)
+    ) {
+      return keptPictureTypeOf(ref.file) === undefined;
+    }
     const wrongKind =
       b.kind === "items"
         ? isOther(r)
@@ -174,65 +180,33 @@ async function readBlockCheck(
   };
   const bad = await Promise.all(all.map(isBad));
   const isList = b.kind === "items" || b.kind === "pictures";
-  // A list fails only when none of its refs opens; a timeline or visual never fails on refs (unverified refs are dropped).
-  const isRefusedOnRefs = isList
-    ? bad.every(Boolean) && all.length > 0
-    : b.kind !== "timeline" && b.kind !== "visual" && bad.some(Boolean);
-  if (isRefusedOnRefs) {
+  // A list fails only when none of its refs opens; a visual never fails on refs (unverified refs are dropped).
+  if (isList && bad.every(Boolean)) {
     return { why: "refs" };
   }
   const dropped = all.filter((_, i) => bad[i]);
-  const timeline = timelineOf(b);
   const visual = visualOf(b);
   let block: AnswerBlock = b;
   if (isList) {
-    block = { ...b, body: (b.body as string[]).filter((_, i) => !bad[i]) };
-  } else if (timeline) {
-    block = { ...b, body: timelineWithoutRefsOf(timeline, dropped) };
+    const kept = (b.body as string[]).filter((_, i) => !bad[i]);
+    const isPictures = b.kind === "pictures";
+    block = {
+      ...b,
+      body: isPictures ? await Promise.all(kept.map(readSizedRef)) : kept,
+    };
   } else if (visual) {
     block = { ...b, body: visualWithoutRefsOf(visual, dropped) };
   }
-  const from = blockSourceOf(b);
-  if (!from) {
-    return { block, dropped };
-  }
-  const shown = await openById(
-    from,
-    undefined,
-    undefined,
-    readPeopleAndOrganizations,
-    reads
-  );
-  const source = typeof shown === "string" ? shown : JSON.stringify(shown);
-  const problem = valueProblemOf(b, source);
-  if (!problem) {
-    return { block, dropped };
-  }
-  // If only a table's `total` arithmetic was off, recompute it deterministically (or omit it) instead of dropping the table.
-  if (b.kind === "table" && problem.startsWith("its total ")) {
-    const body = b.body as {
-      columns: string[];
-      from: string;
-      rows: (string | number)[][];
-      total?: number;
-    };
-    const sum = tableLastColumnSumOf(body);
-    const { total: _badTotal, ...rest } = body;
-    const fixedBody = sum === undefined ? rest : { ...rest, total: sum };
-    return { block: { ...b, body: fixedBody }, dropped };
-  }
-  return {
-    fallback: unverifiedFallbackOf(b, from),
-    refs: [from],
-    why: "values",
-  };
+  return { block, dropped };
 }
 
 /** Only categories cross this boundary. Even a name, path or query may contain private text. */
 const ACTIVITIES = new Map<string, [string, string]>([
+  ["keep_picture", ["Preparing", "your picture"]],
   ["remove_or_restore_life_appointment", ["Updating", "your calendar"]],
   ["answer_follow_up", ["Answering", "your other question"]],
   ["change_registered_agent", ["Arranging", "the work"]],
+  ["change_reminder", ["Updating", "your reminders"]],
   ["change_todo_item", ["Updating", "your list"]],
   ["correct_memory", ["Updating", "your memory"]],
   ["read_assignment", ["Checking", "the latest update"]],
@@ -490,18 +464,19 @@ export function hearAnswer(
         }
         logBlockCheck(entry, f.kind, c, traceId);
         if ("why" in c) {
-          if (c.fallback !== undefined && c.fallback.length > 0) {
-            parts.push(c.fallback);
-            if (c.refs !== undefined) {
-              refs.push(...c.refs);
-            }
-            say({ kind: "words", text: c.fallback });
+          const words = wordsInsteadOf(f);
+          if (words) {
+            parts.push(words);
+            say({ kind: "words", text: words });
           }
           return;
         }
         const b = c.block;
         parts.push(`\`\`\`life:${b.kind}\n${JSON.stringify(b.body)}\n\`\`\`\n`);
         refs.push(...blockRefsOf(b));
+        if (b.kind === "pictures") {
+          holdThreadEntryRefs(agentService.db, entry, blockRefsOf(b));
+        }
         say({ block: b.body, kind: "block", type: b.kind });
       }),
     opening: (kind) =>
@@ -581,10 +556,7 @@ export async function checkedTextOf(db: AgentService["db"], text: string) {
       parts.push(
         checkedBlockOf(db, f, isOpen, undefined, reads).then((c) => {
           if ("why" in c) {
-            if (c.refs !== undefined) {
-              refs.push(...c.refs);
-            }
-            return c.fallback ?? "";
+            return wordsInsteadOf(f);
           }
           refs.push(...blockRefsOf(c.block));
           return `\`\`\`life:${c.block.kind}\n${JSON.stringify(c.block.body)}\n\`\`\`\n`;

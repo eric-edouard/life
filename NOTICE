@@ -37,6 +37,10 @@ https://github.com/BasedHardware/omi, licensed under the MIT License:
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 
+The Android app uses ZXing's core (com.google.zxing:core,
+https://github.com/zxing/zxing), Copyright the ZXing authors, licensed under the
+Apache License 2.0 (licenses/Apache-2.0.txt), unchanged, to draw QR codes.
+
 The iPhone app links nRF Connect Device Manager (iOSMcuManagerLibrary,
 https://github.com/NordicSemiconductor/IOS-nRF-Connect-Device-Manager),
 Copyright Nordic Semiconductor ASA, licensed under the Apache License 2.0
@@ -125,6 +129,34 @@ assets/default-skills/web-automation/), licensed under the MIT License:
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 
+The Android app links commonmark-java (https://github.com/commonmark/commonmark-java)
+and its table, task list and strikethrough extensions, unchanged, licensed under
+the BSD 2-Clause License:
+
+  Copyright (c) 2015, Robin Stocker
+  All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions are met:
+
+  * Redistributions of source code must retain the above copyright notice, this
+    list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright notice,
+    this list of conditions and the following disclaimer in the documentation
+    and/or other materials provided with the distribution.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+  FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+  SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+  CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+  OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+  OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 The iPhone app draws these marks, whose files and sources are in
 assets/marks/products/README.md:
 
@@ -162,6 +194,13 @@ Life ships Anthropic's `frontend-design` agent skill
 41bbe19d1a1a7eaab5e7bb9050a417e5c6cffc8f), unchanged, in
 assets/default-skills/frontend-design/. It is licensed under the Apache License,
 Version 2.0, whose text is its LICENSE.txt.
+
+Life for Windows carries Synapse (https://github.com/element-hq/synapse), Copyright
+2014-2017 OpenMarket Ltd, 2017 Vector Creations Ltd, 2017-2025 New Vector Ltd and
+2025 Element Creations Ltd, changed by Life, under the GNU Affero General Public
+License v3. Its complete changed source, that license's text and a notice of the
+change are in resources/synapse, with the Rust libraries compiled into it and
+their licenses in its RUST-LICENSES.
 
 Life for Windows' helpers (life-screen.exe and life-listen.exe) link these Rust
 crates, unchanged, and Rust's standard library (https://github.com/rust-lang/rust):

@@ -1,133 +1,200 @@
 package com.ericedouard.life.connector
 
+import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
+import com.ericedouard.life.answers.WireInstant
+import com.ericedouard.life.answers.WireWord
+import com.ericedouard.life.answers.WireWordReader
+import com.ericedouard.life.answers.isBrokenSetup
+import com.ericedouard.life.answers.orNull
+import com.ericedouard.life.answers.wireJson
 import java.time.Instant
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
-import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+
+/** A page of his thread as Life wrote it, for a phone that keeps it: the newest, or the one before `before`. */
+suspend fun LifeAPI.readLifeConversationText(before: HistoryCursor? = null): String =
+    call("read_life_conversation", buildJsonObject {
+        before?.let { put("before", it.before) }
+        before?.beforeId?.let { put("beforeId", it) }
+    })
 
 /** The newest page of his thread. */
 suspend fun LifeAPI.readLifeConversation(): ThreadPage = LifeAPI.parseThread(readLifeConversationText())
 
-/** The same as Life wrote it, for a phone that keeps it to show before the next read. */
-suspend fun LifeAPI.readLifeConversationText(): String = call("read_life_conversation")
-
-/** Where he asked from: the tab, and the thing open with its title, which Life reads as "About <title>: ", never his words. */
-@Serializable data class AskedFrom(val open: String? = null, val tab: String? = null, val title: String? = null)
-
-/** Ask Life (`ask_life`): his words; each line it streams goes to `onLine`, the call ends on its answer. */
-suspend fun LifeAPI.askLife(words: String, answerKey: String, from: AskedFrom? = null, onLine: (MainSessionLine) -> Unit): AskResult {
-    val arguments = buildJsonObject {
-        put("words", words)
-        put("wroteAt", Instant.now().toString())
-        from?.let { put("screen", LifeAPI.json.encodeToJsonElement(it)) }
-    }
-    val text = call("ask_life", arguments, answerKey) { line ->
-        MainSessionLine.parse(line)?.let(onLine)
-    }
-    return AskResult.parse(text)
-}
-
 fun LifeAPI.Companion.parseThread(text: String): ThreadPage = failingAsLifeError {
-    val root = json.parseToJsonElement(text).jsonObject
-    val items = (root["items"] as? JsonArray).orEmpty().mapNotNull { element ->
-        val item = element as? JsonObject ?: return@mapNotNull null
-        runCatching {
-            when (item["kind"]?.jsonPrimitive?.contentOrNull) {
-                "entry" -> json.decodeFromJsonElement<ThreadItem.Entry>(item)
-                "ask" -> RequestThreadItem.of(item)?.let(ThreadItem::OwnerRequest)
-                else -> null
-            }
-        }.getOrNull()
+    val root = wireJson.parseToJsonElement(text).jsonObject
+    // Without its list it is no page: damaged, never an empty thread.
+    val items = requireNotNull(root["items"]).jsonArray.filterIsInstance<JsonObject>()
+    fun of(kind: String) = items.filter { (it["kind"] as? JsonPrimitive)?.contentOrNull == kind }
+    ThreadPage(
+        // An entry in a form this app does not know is left out, never a failed page.
+        entries = of("entry").mapNotNull { runCatching { wireJson.decodeFromJsonElement<WireEntry>(it) }.getOrNull() },
+        cards = of("ask").mapNotNull { runCatching { RequestThreadItem.of(it) }.getOrNull() },
+        earlier = root.orNull<HistoryCursor>("nextEntries") ?: root.orNull<String>("earlier")?.let { HistoryCursor(it) },
+        deleted = root.orNull<List<DeletedEntry>>("deleted").orEmpty(),
+        suggestion = root.orNull("promptSuggestion"),
+        openQuestions = root.orNull<Set<Int>>("openQuestions").orEmpty(),
+    )
+}
+
+/** One page of `read_life_conversation`: his thread's entries and the cards Life asks him, the newest with every open one. */
+data class ThreadPage(
+    val entries: List<WireEntry>,
+    val cards: List<RequestThreadItem> = emptyList(),
+    /** Where the page before this one starts; null: nothing is older. */
+    val earlier: HistoryCursor? = null,
+    val deleted: List<DeletedEntry> = emptyList(),
+    val suggestion: PromptSuggestion? = null,
+    /** The entries whose question he can still tap, on whatever page they are. */
+    val openQuestions: Set<Int> = emptySet(),
+) {
+    private val byRef = cards.associateBy { it.ref }
+
+    fun card(ref: String): RequestThreadItem? = byRef[ref]
+
+    /** What waits on him right now, still answerable: the badge's count, never every open card. */
+    val waiting: List<RequestThreadItem> get() = cards.filter { it.isAnswerable && it.card?.isWaitingOnOwner == true }
+
+    /** What Life needs and can't do without him, put off or not: only its fix takes it away. */
+    val brokenSetup: List<RequestForOwner> get() = cards.mapNotNull { it.card }.filter { it.isBrokenSetup }
+}
+
+@Serializable data class HistoryCursor(val before: String, val beforeId: Int? = null)
+
+/** What he deleted: gone here too, by its number or by the key of the ask it was. */
+@Serializable data class DeletedEntry(val id: Int, val askKey: String? = null)
+
+/** What he may want to say after the answer of entry `entry`. */
+@Serializable data class PromptSuggestion(val entry: Int, val text: String)
+
+/** One exchange in Life's record: his words and Life's answer to them (`answer` null while Life is on it). With no words
+ * of his, what came later: on his ask `follows`, or a notice of Life's own when that is null too. */
+@Serializable
+data class WireEntry(
+    val id: Int,
+    val at: WireInstant,
+    val timeZone: String? = null,
+    val words: String? = null,
+    val files: List<ThreadFile> = emptyList(),
+    val answer: String? = null,
+    val answeredAt: WireInstant? = null,
+    val error: String? = null,
+    val follows: Int? = null,
+    /** The earlier entry whose answer answers this one too. */
+    val replyEntry: Int? = null,
+    /** The key of the ask it was, when an app sent it. */
+    val askKey: String? = null,
+    val canContinue: Boolean = false,
+    val isBlocked: Boolean = false,
+    val failureAction: String? = null,
+    val handed: List<Handed> = emptyList(),
+    val progress: Progress? = null,
+    val spoken: Spoken? = null,
+    val wakeStart: WireInstant? = null,
+    /** The reminder this entry rings. */
+    val reminder: Reminder? = null,
+) {
+    val isSettled: Boolean get() = answeredAt != null || answer != null || error != null
+
+    /** The last step Life took on an ask still running. */
+    @Serializable data class Progress(val verb: String, val what: String, val at: WireInstant? = null)
+
+    /** Said to the pendant: the whole capture is in `words`, its opening here when Life knows it. */
+    @Serializable data class Spoken(val opening: String? = null)
+}
+
+/** One ring of a reminder he asked for (`reminderRingsByEntry`, `agent-service-reads/reminder-reads.ts`). */
+@Serializable data class Reminder(
+    val id: String,
+    val revision: Int,
+    val ring: Int,
+    val state: State = State.UNKNOWN,
+    val title: String,
+    /** When it rings again after his Later. */
+    val again: WireInstant? = null,
+    /** Unanswered past this, it no longer matters and leaves the thread. */
+    val until: WireInstant? = null,
+) {
+    /** `OVER`: stopped, or its time was changed: this ring takes no answer. */
+    @Serializable(with = State.Reader::class)
+    enum class State(override val wire: String) : WireWord {
+        WAITING("waiting"), DONE("done"), LATER("later"), OVER("over"), UNKNOWN("unknown");
+
+        object Reader : WireWordReader<State>("Reminder.State", entries, UNKNOWN)
     }
-    val opening = (root["opening"] as? JsonObject)?.let { json.decodeFromJsonElement<Opening>(it) }
-    // The cards the opening names that this page does not reach.
-    val further = ((root["opening"] as? JsonObject)?.get("asks") as? JsonArray).orEmpty()
-        .mapNotNull { (it as? JsonObject)?.let(RequestThreadItem::of) }
-    ThreadPage(items, opening, further)
+
+    fun isOver(now: Instant): Boolean = state == State.WAITING && until != null && until <= now
 }
 
-data class ThreadPage(val items: List<ThreadItem>, val opening: Opening?, private val further: List<RequestThreadItem> = emptyList()) {
-    private val cards = (further + items.filterIsInstance<ThreadItem.OwnerRequest>().map { it.item }).associateBy { it.ref }
+/** Work an agent took over from an entry. */
+@Serializable
+data class Handed(
+    val kind: String = "",
+    val running: Boolean = false,
+    /** What its agent says it does now. */
+    val doing: String? = null,
+    /** The matter it works on: the page its row opens. */
+    val matter: String? = null,
+    val matterStatus: String? = null,
+    val activity: String? = null,
+    val since: WireInstant? = null,
+    /** How long Life thinks it takes in all. */
+    val estimateMs: Long? = null,
+) {
+    /** What is being done: its agent's words, else its kind's, never his ask again. */
+    val title: String
+        get() = if (!running) when (kind) {
+            "booking" -> "Booking"
+            "lookup" -> "Lookup"
+            "research" -> "Research"
+            "reply" -> "Reply"
+            "redraft" -> "Redraft"
+            "project" -> "Project"
+            else -> "Agent task"
+        } else doing?.trim()?.ifEmpty { null } ?: when (kind) {
+            "booking" -> "Booking it"
+            "lookup" -> "Looking it up"
+            "research" -> "Researching it"
+            "reply" -> "Writing the reply"
+            "redraft" -> "Redrafting the message"
+            "project" -> "Working on the project"
+            else -> "An agent is on it"
+        }
 
-    fun card(ref: String): RequestThreadItem? = cards[ref]
-
-    /** What waits on him right now, still answerable: Inbox's count, never every open card. */
-    val waiting: List<RequestThreadItem>
-        get() = opening?.parts?.firstOrNull { it.part == "now" }?.refs.orEmpty().mapNotNull(::card).filter { it.isAnswerable }
-}
-
-@Serializable data class Opening(val greeting: String = "", val subtitle: String? = null, val parts: List<Part> = emptyList()) {
-    /** What waits on him, by kind (`now`, `questions`, `done`), Life's order. */
-    @Serializable data class Part(val part: String = "", val refs: List<String> = emptyList(), val says: String = "")
-}
-
-sealed interface ThreadItem {
-    val at: String
-
-    /** His words and Life's answer to them (`answer` null while Life is on it). With no words of his, what came later:
-     * on his ask `follows`, or a notice of its own when that is null too. */
-    @Serializable data class Entry(
-        val id: Int,
-        override val at: String,
-        val words: String? = null,
-        val answer: String? = null,
-        val error: String? = null,
-        val follows: Int? = null,
-    ) : ThreadItem
-
-    /** A card Life asks him, open or closed. */
-    data class OwnerRequest(val item: RequestThreadItem) : ThreadItem {
-        override val at: String get() = item.at?.toString().orEmpty()
+    /** How far along it is and what is left, by Life's estimate: never done before Life says so, never under a minute. */
+    fun left(now: Instant): Left? {
+        if (!running || since == null || estimateMs == null || estimateMs <= 0) return null
+        val leftMs = estimateMs - (now.toEpochMilli() - since.toEpochMilli())
+        val minutes = (maxOf(leftMs, 60_000) + 59_999) / 60_000
+        val done = (1 - leftMs.toFloat() / estimateMs).coerceIn(0f, 0.9f)
+        return Left(done, if (done < 0.1f) "About $minutes min" else "About $minutes min left")
     }
-}
 
-/** A line the session streams before its answer (`MainSessionWire.swift`). */
-sealed interface MainSessionLine {
-    data class Status(val state: String) : MainSessionLine
-    data object Thinking : MainSessionLine
-    data class Step(val verb: String, val what: String) : MainSessionLine
-    data class Words(val text: String) : MainSessionLine
+    data class Left(val done: Float, val words: String)
 
-    companion object {
-        fun parse(text: String): MainSessionLine? {
-            val o = runCatching { LifeAPI.json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
-            fun field(name: String) = o[name]?.jsonPrimitive?.contentOrNull
-            return when (field("kind")) {
-                "status" -> field("state")?.let(::Status)
-                "thinking" -> Thinking
-                "step" -> Step(field("verb").orEmpty(), field("what").orEmpty())
-                "words" -> field("text")?.let(::Words)
-                else -> null
+    /** Where it stands, in a few words; null: its outcome came as a reply of its own, and it has no row. */
+    val standing: String?
+        get() = when {
+            running -> "Under way"
+            activity == "reported" -> null
+            activity == "failed" -> "Agent run failed"
+            else -> when (val status = matterStatus?.trim()?.ifEmpty { null }) {
+                null -> if (activity == "unknown") "Outcome unknown" else "Assigned"
+                "waiting_on_someone" -> "Waiting on someone"
+                "done", "closed", "settled" -> "Matter closed"
+                "closing" -> "Wrapping up"
+                "stuck" -> "Needs attention"
+                "moving" -> "Assigned"
+                "dormant" -> "Quiet"
+                else -> status.replace('_', ' ').replaceFirstChar(Char::uppercase)
             }
         }
-    }
-}
-
-/** The ask's end: Life's reply, still working (a replayed key), or why it failed. */
-sealed interface AskResult {
-    data class Reply(val entry: Int, val text: String) : AskResult
-    data object Working : AskResult
-    data class Error(val what: String) : AskResult
-
-    companion object {
-        fun parse(text: String): AskResult {
-            val o = runCatching { LifeAPI.json.parseToJsonElement(text).jsonObject }.getOrNull()
-                ?: return Error("Life did not say why.")
-            val kind = o["kind"]?.jsonPrimitive?.contentOrNull
-            val entry = o["entry"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
-            return when {
-                kind == null && entry != null -> Working
-                kind == "reply" && entry != null -> Reply(entry, o["text"]?.jsonPrimitive?.contentOrNull.orEmpty())
-                else -> Error(o["what"]?.jsonPrimitive?.contentOrNull ?: "Life did not say why.")
-            }
-        }
-    }
 }

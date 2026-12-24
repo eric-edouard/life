@@ -100,6 +100,8 @@ private func progress(_ token: String, _ message: String) -> String {
         #"{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"too small at words"}],"isError":true,"_meta":{"life/refusal":"invalid_arguments"}}}"#
     let mcp = client(host: newHost()) { _ in .json(reply) }
     await #expect(throws: MCPError.invalidArguments("too small at words")) { try await mcp.call("ask_life") }
+    let gone = client(host: newHost()) { _ in .json(reply.replacing("invalid_arguments", with: "already_removed")) }
+    await #expect(throws: MCPError.alreadyRemoved) { try await gone.call("delete_from_memory") }
 }
 
 @Test func aServerErrorOrAJSONRPCErrorFails() async throws {
@@ -153,8 +155,8 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
     #expect(!Stub.requested(host))
 }
 
-/// A large inbox arriving in 16 KB chunks must use the whole-body read, never the per-byte progress loop.
-@Test func aBigInboxReadsOneWholeBody() async throws {
+/// A large reply arriving in 16 KB chunks must use the whole-body read, never the per-byte progress loop.
+@Test func aBigReplyReadsOneWholeBody() async throws {
     let card =
         #"{"ref":"dec_000000000001","group":"agent question","title":"t","question":"q","asker":"a","options":[],"context":"> \#(String(repeating: "word ", count: 120))\n\n*someone*\n\n\#(String(repeating: "more ", count: 200))"}"#
     let text =

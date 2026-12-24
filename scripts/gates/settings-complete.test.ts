@@ -87,6 +87,7 @@ const MUST_LEAVE = [
   "mail",
   "openrouter.speed",
   "pastCalendar",
+  "portraitEngine",
   "reposFolder",
   "search.semanticModel",
   "sources",
@@ -253,13 +254,13 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   appearance: "local cache of phone.appearance for first paint",
   "apple-health.syncedThrough.\\(kind.rawValue)":
     "per-kind Health import cursor",
-  "dictation.mode": "local cache of phone.dictation, followed by PhoneSettings",
   "playback.clipSpeed":
     "the speed he last picked under a voice clip's Play (SpeedPill), a player's state, not a setting",
   e2eAwayLimit: "debug end-to-end launch argument, not a production preference",
   e2eClock: "debug end-to-end launch argument, not a production preference",
   e2eDir: "debug end-to-end launch argument, not a production preference",
   e2eFixtures: "debug end-to-end launch argument, not a production preference",
+  e2eHeyLife: "debug end-to-end launch argument, not a production preference",
   e2eKeepAnimations:
     "debug end-to-end launch argument, not a production preference",
   e2eOpenURL: "debug end-to-end launch argument, not a production preference",
@@ -278,6 +279,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   lastLibrarySwitch: "last library export/import result shown locally",
   lastPairedVoiceServerID:
     "last Voice server identity; preserves upload state when reconnecting",
+  "life.hostPlatform":
+    "whether the paired computer is a Mac or Windows, as it last said; pictures its own window while out of reach",
   "life.hostUpdateAttempt":
     "expected host version after an approved update tap so confirmation survives launch",
   "life.hostUpdatePhoneHandoff":
@@ -287,6 +290,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
     "last brightness applied to this pendant; phone.pendantLight owns the setting",
   macReach: "last connector reachability state",
   haptics: "local cache of phone.haptics, followed by PhoneSettings",
+  "settings.reminders":
+    "until when he put a first-screen card off with its ✕; it changes no setting and stays on this phone",
   "settings.developer.shown":
     "whether Settings lists Developer on this phone; its settings live in Life",
   "messaging.rows":
@@ -314,10 +319,12 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
     "timestamp of last APNs registration acknowledgment for bounded 6 h refresh",
   recordingGlance: "Watch cache of current recording status",
   watchGlanceSequence: "monotonic Watch relay cursor",
-  "voiceSetup.skippedServers":
-    "voice-setup invitation offers the owner dismissed, hashed per paired server id",
   webAddressDone: "pairings whose one-time web-address setup completed",
   webAddressTried: "retry timing for one-time web-address setup",
+  reminderAnswers: "his reminder answers waiting to reach Life",
+  reminderPlan: "reminder rings no longer set, for a Later after one sounded",
+  reminderPlanToSet: "the reminder rings this phone is to have set",
+  reminderAlarms: "which reminder alarms this phone set",
 };
 
 const PHONE_DEFAULTS_KEY = /^.*\bforKey:\s*(.+?)\s*$/s;

@@ -4,6 +4,7 @@ import {
   AGENT_SERVICE_STORE,
   CHAT_CHANGES,
   LIFE_STATE_DIR,
+  MESSAGE_TRANSLATIONS,
 } from "@life/server/src/core/paths";
 import { slashed } from "@life/server/src/core/platform";
 import { DERIVED_STORES } from "@life/server/src/memory/derived-stores";
@@ -31,6 +32,7 @@ export const hostStores = () => [
     AGENT_SERVICE_STORE,
     CHAT_CHANGES,
     DESCRIPTIONS,
+    MESSAGE_TRANSLATIONS,
     storeFiles().file,
     copyPathOf(WATCH),
   ].map((file) => ({

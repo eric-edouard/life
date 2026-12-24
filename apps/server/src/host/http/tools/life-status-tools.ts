@@ -12,7 +12,7 @@ import {
   HeyLifeLines,
   readHeyLifeRequestEnd,
 } from "../../status/hey-life-request-end";
-import { lifeStatus } from "../../status/life";
+import { readStatusAnswer } from "../../status/life";
 import { connectorTool } from "../mcp-tool";
 
 const optionalFilter = z.string().optional();
@@ -33,10 +33,17 @@ const page = {
 export const LIFE_STATUS_TOOLS = [
   connectorTool({
     access: "read",
-    input: z.object({}),
+    input: z.object({
+      full: z
+        .boolean()
+        .optional()
+        .describe(
+          "Also each job's record, with earlier failures, and each run's steps"
+        ),
+    }),
     name: "read_life_status",
-    run: () => lifeStatus(),
-    says: "When something seems missing or stale: is Life working, how fresh is its memory, what runs next (JSON). Capture, extraction, consolidation and the index are separate clocks; a missing record is `unknown`.",
+    run: ({ full }) => readStatusAnswer(full),
+    says: "When something seems missing or stale: is Life working, how fresh is its memory, what runs next (JSON). Capture, extraction, consolidation and the index are separate clocks; a missing record is `unknown`. `jobs` names those running, stuck or failing (`needLook`), off, or never recorded (`unknown`), and counts in `ok` those whose last run succeeded; `full` adds earlier failures and every step.",
     surfaces: ["connector", "reads"],
   }),
   connectorTool({
@@ -99,7 +106,7 @@ export const LIFE_STATUS_TOOLS = [
       "What he can turn on and where each stands, for setup and onboarding (JSON array): group, name, privacy, requirements, `state`, `why`, and AI `howFarBack` choices.",
       [
         "What he can turn on and where each stands, for his app's setup and onboarding (JSON array): `id` (`ai`, `voice`, `pendant`, `source:<name>`, `network:<name>`), `group` (`ai`, `voice`, `sources`, `messaging`, `phone`), `name`, `icon` (an asset name both apps ship), `value` (`ask` and `answer`: one example), `privacy` (what leaves the computer, to whom, how to turn it off), `requirements` in the order he meets them, each with `done` (`permission` `check`;",
-        "`sign_in` `with`; `key` `name`, `opens` the page where it is made; `credits` `with`, `isUnread` when the balance couldn’t be read; `install` `what`; `device` `what`), `state` (`off`, `waiting_on_user`, `connecting`, `working`, `broken`) and `why` (plain words, for waiting_on_user and broken); a source's `holds` (what it holds, as one line) and `backfill` (how far its backfill reads, or that its import is paused); the AI's `howFarBack` (`choices`, each a `from` day, a `label`, its `tokens`, `hours` and `usd` when billed,",
+        "`sign_in` `with`; `key` `name`, `opens` the page where it is made; `credits` `with`, `isUnread` when the balance couldn’t be read; `install` `what`; `device` `what`), `state` (`off`, `waiting_on_user`, `connecting`, `working`, `broken`) and `why` (plain words, for waiting_on_user and broken); a source's `holds` (what it holds, as one line) and `backfill` (how far its backfill reads, or that its import is paused); the AI's `howFarBack` (`choices`, each a `from` day, a `label`, its `tokens`, `hours` and `usd` when billed, none while a source just turned on is still counted,",
         "and the `picked` day, written with `change_setting`'s `backfillFrom`).",
       ].join(" "),
     ],
@@ -112,7 +119,7 @@ export const LIFE_STATUS_TOOLS = [
     name: "read_hey_life_readiness",
     run: () => readHeyLifeReadiness(),
     says: [
-      "Hey Life readiness and missed wake turns for his phone (JSON): 7-day wake counts, provider times, voice reachability, and 30-day refs.",
+      "Hey Life readiness and missed wake turns for his phone (JSON): 7-day wake counts, provider times, voice reachability, 30-day refs.",
       "Hey Life readiness for his phone, local and deterministic (JSON): `observedAt`; `wakes` (`verified`, `refusedForVoice`, `windowDays` 7, deduplicated by wake start); `provider` (`lastAnswerAt`, `lastFailureAt` from main-session run ends); `voiceServerReachable`; and `missedWakeTurns` (`{jobId, turnIndex, at}[]` over 30 days, continuations and superseded ends dropped, no words).",
     ],
     surfaces: ["connector"],

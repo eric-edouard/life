@@ -1,0 +1,1 @@
+CREATE INDEX `timeline_spans_source_end` ON `timeline_spans` (`source_id`,`end_at`);

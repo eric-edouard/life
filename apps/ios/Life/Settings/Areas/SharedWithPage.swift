@@ -20,11 +20,13 @@ struct SharedWithPage: View {
         SettingsPageScaffold(title: recipient.map { "Shared with \($0.name)" } ?? "Data sharing", ask: .privacy) {
             if let view, let recipient {
                 switch recipient.kind {
-                case .ai, .someAgents: ai(recipient, view)
+                case .ai, .someAgents, .memoryAndSomeAgents: ai(recipient, view)
                 case .microsoft: microsoft(view)
                 case .apple: apple(view)
                 case .developer: EmptyView()
                 }
+            } else if view != nil, agentsRead.value == nil {
+                ReadWait(state: agentsRead[""])
             } else if view != nil {
                 Text("Nothing is shared with it now.").font(.titleLight).foregroundStyle(Palette.muted)
             } else {
@@ -56,7 +58,7 @@ struct SharedWithPage: View {
                 door.openSettings(.ai(.memory))
             }
         }
-        if recipient.kind == .someAgents {
+        if recipient.kind == .someAgents || recipient.kind == .memoryAndSomeAgents {
             if let scopes = view.setting("agentService.scopes") {
                 SettingsRowButton(title: scopes.label) { door.openSetting(scopes) }
             }

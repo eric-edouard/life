@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Life in the top row of Android's share sheet: the shortcut of this category (`Shortcuts`) takes what `MainActivity` takes. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <share-target android:targetClass="com.ericedouard.life.MainActivity">
+        <data android:mimeType="*/*" />
+        <category android:name="com.ericedouard.life.ASK" />
+    </share-target>
+</shortcuts>

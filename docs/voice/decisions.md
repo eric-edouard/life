@@ -207,14 +207,11 @@ reverse it, change its entry here in the same commit.
   clock measured late, audio buffered under an older clock, a clock with no measurement). The phone posts the stretch
   as a quiet range (source `dictation`) only so a reinstalled phone gets it back from the feed; the server's processing
   never reads it, so another source's audio at that instant stays eligible. Android gets no phone dictation for now.
-- **Dictation after stop (14 Dec 2026; updated 21 Dec 2026).** Apple on-device speech is the default. In host mode,
-  composer streaming previews stay local on Parakeet Ultra; finals and other fields use the same `hybrid` language
-  boundary when both `voice.transcriber` and `LIFE_CLOUD_SPEECH_SCOPE` are `hybrid` (otherwise composer finals stay
-  local), with interactive priority. No automatic second paid attempt on a lost response.
-- **Apple dictation falls back to the paired computer (21 Dec 2026, the owner's ruling).** When Apple can't hear a
-  recording (its error, nothing, or mean confidence below 0.5: a language other than the phone's comes back as
-  sound-alikes, not an error), that recording goes once to `/dictation/transcript`, so the host's own `transcriber`
-  switch decides how it is heard. It replaces "fail explicitly, no host fallback". No fallback to Apple's servers.
+- **Dictation without a choice (23 Dec 2026, the owner's ruling).** The iPhone hears it, in several languages at once,
+  and asks the paired computer only when its words are doubtful; the computer uses MAI only as `voice.transcriber`
+  allows. It replaced three engines he had to choose between, and their live words. No language detector: word
+  confidence and the voice left without words tell. No automatic second paid attempt on a lost response, and no
+  fallback to Apple's servers.
 
 ## People, places and search
 
@@ -279,7 +276,10 @@ reverse it, change its entry here in the same commit.
   reads them in time order.
   The phone's own outages are its events: `life.call.failed` (a call that streams no progress, with its tool and kind),
   `maclink.dropped` and `maclink.redialed` (a Mac link the Mac dropped, then the dial the next request made for it, by
-  the Mac's id prefix): `bun run events maclink`, `bun run events life.call`. A card's push the notification extension
+  the Mac's id prefix) and `maclink.dial_failed` (the first dial of an outage that opened no stream, after how
+  many ms), then `maclink.dial_recovered` (how many failed before one worked): `bun run events maclink`, `bun run events
+  life.call`. The Mac logs its own side as `mac-link.relay_changed` (its connection to the
+  relay changed: a burst is a cut). A card's push the notification extension
   showed as it came is `notification.fallback` (`timedOut` or `unread`, after how many ms); the extension's events wait
   in the app group and go with the app's next start in the foreground, each with its own `at`. Each ask of Life ends with
   one `life.ask`: what the phone saw of it (seconds to the first status, step, words and the end, tries, reconnects).

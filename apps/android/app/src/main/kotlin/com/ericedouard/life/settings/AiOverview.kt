@@ -1,0 +1,223 @@
+package com.ericedouard.life.settings
+
+import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.WireInstant
+import java.time.Duration
+import java.time.Instant
+import kotlinx.serialization.Serializable
+
+/** The AI accounts Life runs on, `read_settings`' `aiOverview`. */
+@Serializable data class AiOverview(
+    val memory: Memory,
+    val askLife: User,
+    val agents: User,
+    /** The agents' second account, by its name, for when the first runs out. */
+    val backup: String? = null,
+    /** Each signed-in account's plan; null before it was read. */
+    val accounts: List<AiAccount>? = null,
+) {
+    @Serializable data class Memory(val provider: String, val engine: String? = null, val status: String? = null, val usage: Usage? = null) {
+        /** The memory's own login's reading, never one of `accounts`. */
+        @Serializable data class Usage(val usedPercent: Double, val resetsAt: WireInstant? = null)
+    }
+
+    /** Ask Life or the agents: `instanceId` is the row of `accounts` it runs on, `effective` its name and model. */
+    @Serializable data class User(val effective: String, val instanceId: String? = null, val status: String? = null, val switch: Switch? = null) {
+        /** A move to another account, under way or failed. */
+        @Serializable data class Switch(val status: String? = null, val target: String, val reason: String)
+
+        /** The same, as one sentence's part. */
+        val words: String get() = effective.replace(" · ", ", ")
+    }
+
+    fun account(id: String): AiAccount? = accounts?.firstOrNull { it.instanceId == id }
+
+    internal val users: List<Pair<AccountShare.Job, User>> get() = listOf(AccountShare.Job.AskLife to askLife, AccountShare.Job.Agents to agents)
+}
+
+/** One AI account's plan as T3 last read it. Two accounts of one provider are two rows, told apart by `instanceId` alone. */
+@Serializable data class AiAccount(
+    val instanceId: String,
+    val driver: String,
+    val label: String,
+    val windows: List<Window> = emptyList(),
+    val savedResets: SavedResets? = null,
+    /** When T3 last read it. */
+    val checkedAt: WireInstant? = null,
+    /** T3 may not read this account's plan until he allows it. */
+    val needsUsageAccess: Boolean = false,
+) {
+    @Serializable data class Window(
+        val id: String,
+        val label: String,
+        /** The models it counts; none: all of them. */
+        val modelIds: List<String>? = null,
+        val resetsAt: WireInstant? = null,
+        /** Null once its reset has passed: unknown until it is read again. */
+        val usedPercent: Double? = null,
+        val windowDurationMins: Long? = null,
+    ) {
+        val left: Double? get() = usedPercent?.let(AccountShare::room)
+
+        /** Null when its use, reset or length is unknown, once it has reset, and once it is used up: never a guess. */
+        fun pace(now: Instant): UsagePace? {
+            val used = usedPercent?.takeIf { it <= 99 } ?: return null
+            val end = resetsAt?.takeIf { it > now } ?: return null
+            val whole = windowDurationMins?.takeIf { it > 0 }?.let { it * 60.0 } ?: return null
+            val gone = ((whole - Duration.between(now, end).seconds) / whole).coerceIn(0.0, 1.0)
+            val lead = used - gone * 100
+            return UsagePace(if (lead > 5) UsagePace.State.Ahead else if (lead < -5) UsagePace.State.Under else UsagePace.State.On, 1 - gone)
+        }
+    }
+
+    /** Resets his plan saved for him to use. */
+    @Serializable data class SavedResets(val count: Int, val nextExpiresAt: WireInstant? = null, val options: List<Option>? = null) {
+        @Serializable data class Option(val creditId: String, val count: Int, val label: String, val description: String = "", val expiresAt: WireInstant? = null)
+    }
+}
+
+/** How a window's use compares with the time gone by in it: within 5 points of an even use is on pace. `evenLeft`: what an
+ * even use would leave now, from 0 to 1. */
+data class UsagePace(val state: State, val evenLeft: Double) {
+    enum class State { Ahead, On, Under }
+
+    /** Where its mark sits on a bar of what is left: inside it at both ends. */
+    val place: Double get() = evenLeft.coerceIn(0.02, 0.98)
+
+    val words: String
+        get() = when (state) {
+            State.Ahead -> "Ahead of pace"
+            State.On -> "On pace"
+            State.Under -> "Under pace"
+        }
+
+    /** The same for TalkBack, with what the mark shows. */
+    val spoken: String
+        get() = words + when (state) {
+            State.Ahead -> ": it is being used faster than the time passes."
+            State.On -> ": it lasts until it resets."
+            State.Under -> ": some will be left when it resets."
+        }
+}
+
+/** What is left on one AI account: one bar. A share Life doesn't know is null, never a full or an empty account. */
+data class AccountShare(
+    val id: String,
+    val name: String,
+    val jobs: List<Job>,
+    /** From 0 to 1. */
+    val left: Double?,
+    /** What is left of an account paid by credit. */
+    val credit: Money? = null,
+    val resetsAt: Instant? = null,
+    /** The window `left` and `resetsAt` are of; null for the memory's own reading, whose length Life isn't told. */
+    val window: AiAccount.Window? = null,
+    val needsAccess: Boolean = false,
+) {
+    enum class Job { Memory, AskLife, Agents }
+
+    val isUsedUp: Boolean get() = left != null && left < 0.01
+
+    /** "Ask Life and agents". */
+    val jobWords: String get() = wordsOf(jobs) ?: "Not in use"
+
+    /** What is left: "62% left", "$14.20 left", "Used up", "Unknown". */
+    val figure: String get() = if (isUsedUp) "Used up" else credit?.let { "${it.words} left" } ?: left?.let { "${percent(it)}% left" } ?: "Unknown"
+
+    /** Its row among all accounts: "Agents. 62% left". */
+    val summary: String get() = "$jobWords. ${if (needsAccess) "Permission needed" else if (left == null && credit == null) "Usage unknown" else figure}"
+
+    fun foot(now: Instant, clock: HisClock): String? =
+        if (credit != null) "Pay as you go" else if (needsAccess) "Permission needed" else clock.reset(resetsAt, now)
+
+    companion object {
+        /** The memory's row: its own login, never one of the agents' accounts. */
+        const val MEMORY = "memory"
+
+        internal fun room(usedPercent: Double) = (1 - usedPercent / 100).coerceIn(0.0, 1.0)
+        fun percent(left: Double): Long = Math.round(left * 100)
+
+        /** The memory's account first, then Ask Life's and the agents', one row when they share it. `choices` are Agent AI's,
+         * which tell a model's id from its name. */
+        fun of(overview: AiOverview, spending: ModelSpending?, choices: List<Setting.Choice>): List<AccountShare> {
+            val memory = overview.memory
+            val router = spending?.openRouter.takeIf { memory.provider == "OpenRouter" }
+            // A credit's bar is what is left of what is left and spent this month together.
+            val credit = router?.let { used -> used.creditLeft?.amount?.let { if (it > 0) it / (it + used.memoryAndVoice.meteredUsageCost.amount) else 0.0 } }
+            val own = AccountShare(
+                MEMORY, memory.provider, listOf(Job.Memory), memory.usage?.usedPercent?.let(::room) ?: credit, router?.creditLeft, memory.usage?.resetsAt,
+            )
+            return listOf(own) + overview.users.mapNotNull { (_, user) -> user.instanceId?.let { of(it, overview, choices, user.effective) } }.distinctBy { it.id }
+        }
+
+        /** Every account Life can tell of: those it runs on, then the signed-in ones it doesn't. */
+        fun all(overview: AiOverview, spending: ModelSpending?, choices: List<Setting.Choice>): List<AccountShare> {
+            val used = of(overview, spending, choices)
+            return used + overview.accounts.orEmpty().filter { account -> used.none { it.id == account.instanceId } }.map { of(it.instanceId, overview, choices, it.label) }
+        }
+
+        private fun of(id: String, overview: AiOverview, choices: List<Setting.Choice>, named: String): AccountShare {
+            val account = overview.account(id)
+            val models = ModelsInUse(id, overview, choices)
+            val window = account?.windows?.filter { it.usedPercent != null && models.isCounted(it) == true }?.maxByOrNull { it.usedPercent!! }
+            return AccountShare(
+                id, account?.label ?: named.substringBefore(" · "), overview.users.filter { it.second.instanceId == id }.map { it.first },
+                window?.left, null, window?.resetsAt, window, account?.needsUsageAccess == true,
+            )
+        }
+
+        private fun wordsOf(jobs: List<Job>): String? {
+            val names = jobs.mapIndexed { index, job ->
+                when (job) {
+                    Job.Memory -> if (index == 0) "Memory" else "memory"
+                    Job.AskLife -> "Ask Life"
+                    Job.Agents -> if (index == 0) "Agents" else "agents"
+                }
+            }
+            return if (names.size < 2) names.firstOrNull() else names.dropLast(1).joinToString(", ") + " and " + names.last()
+        }
+
+        /** What a used-up account stops: "Ask Life and agents are paused, not memory." Null when none is used up. With a backup
+         * the agents go on. */
+        fun paused(shares: List<AccountShare>, backup: String?): String? {
+            val dry = shares.filter { it.isUsedUp }.flatMap { it.jobs }
+            val stopped = if (backup == null) dry else dry.filter { it == Job.Memory }
+            val goesOn = if (stopped == dry) null else "Agents use your backup, $backup."
+            val who = wordsOf(stopped) ?: return goesOn
+            val verb = if (stopped.size > 1 || stopped == listOf(Job.Agents)) "are" else "is"
+            val isMemoryFine = Job.Memory !in stopped && shares.any { it.jobs == listOf(Job.Memory) && (it.left ?: 0.0) > 0 }
+            return listOfNotNull("$who $verb paused${if (isMemoryFine) ", not memory" else ""}.", goesOn).joinToString(" ")
+        }
+
+        /** The account to offer once the agents' is used up: one they can run on, known to have room; his backup first, then the
+         * one with most left. */
+        fun offer(shares: List<AccountShare>, overview: AiOverview, choices: List<Setting.Choice>): AccountShare? {
+            if (shares.none { it.isUsedUp && Job.Agents in it.jobs }) return null
+            return all(overview, null, choices)
+                .filter { share -> (share.left ?: 0.0) > 0.01 && share.id != MEMORY && share.id != overview.agents.instanceId && choices.any { it.agent?.instanceId == share.id } }
+                .maxByOrNull { if (overview.backup?.startsWith(it.name) == true) 2.0 else it.left!! }
+        }
+    }
+}
+
+/** The models Ask Life and the agents run on at account `id`, to tell the windows that count them. */
+class ModelsInUse(id: String, overview: AiOverview, choices: List<Setting.Choice>) {
+    private val effective = overview.users.filter { it.second.instanceId == id }.map { it.second.effective }
+    private val ids = choices.mapNotNull { it.agent }.filter { it.instanceId == id && "${it.account} · ${it.modelName}" in effective }.map { it.modelId }.toSet()
+
+    /** Whether `window` counts a model in use; null when Life can't tell which model that is. */
+    fun isCounted(window: AiAccount.Window): Boolean? {
+        val models = window.modelIds.orEmpty()
+        if (models.isEmpty() || models.any { model -> ids.any { model in it || it in model } || effective.any { model in it } }) return true
+        return if (ids.isEmpty()) null else false
+    }
+}
+
+/** How an account is paid; null when Life doesn't know. By a memory AI's stored value, or the driver of an agents' account. */
+fun priceOf(provider: String?): String? = when (provider) {
+    "openrouter", "allmodels", "pi" -> PAY_AS_YOU_GO
+    "claude", "codex", "claudeAgent" -> "Included in your plan"
+    else -> null
+}
+
+internal const val PAY_AS_YOU_GO = "Pay as you go"

@@ -11,6 +11,7 @@ import com.ericedouard.life.settings.SettingsPath.Phone
 import com.ericedouard.life.settings.SettingsPath.Privacy
 import com.ericedouard.life.settings.SettingsPath.Section
 import com.ericedouard.life.settings.SettingsPath.SpeechToText
+import com.ericedouard.life.settings.SettingsPath.Updates
 import com.ericedouard.life.settings.SettingsPath.Value
 import java.io.File
 import kotlinx.serialization.Serializable
@@ -86,7 +87,7 @@ class SettingsMapTest {
     @Test fun aComputerSettingOpensWhereItIsDrawn() {
         val view = view(
             "host.neverSleep" to "host", "backup" to "host", "openAtLogin" to "host", "connector.origin" to "devicesAndPairing",
-            "brandNew" to "host", "host.screenOnPhone" to "host", "screen.excludedApps" to "host",
+            "brandNew" to "host", "host.screenOnPhone" to "host", "screen.excludedApps" to "host", "updateChecks" to "host",
         )
         val computer = Area(SettingsArea.Computer)
         assertEquals(Place(listOf(computer, ComputerSleep)), SettingsMap.place("host.neverSleep", view))
@@ -95,6 +96,8 @@ class SettingsMapTest {
             SettingsMap.place("connector.origin", view),
         )
         assertEquals(Place(listOf(computer), "backup"), SettingsMap.place("backup", view))
+        assertEquals(Place(listOf(computer, Updates)), SettingsMap.place("updateChecks", view))
+        assertEquals(SettingsOpening(listOf(computer, Updates)), SettingsMap.openingOfFound("updateChecks", view))
         assertEquals(Place(listOf(computer)), SettingsMap.place("host.screenOnPhone", view))
         assertEquals(
             Place(listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.Sources)), "screen.excludedApps"),
@@ -106,10 +109,10 @@ class SettingsMapTest {
     }
 
     @Test fun speechAndAiSettingsOpenOnTheirOwnPages() {
-        val view = view("voice.transcriber" to "developer", "phone.dictation" to "general", "engine" to "ai", "memoryTier" to "ai", SettingsMap.limits[1] to "ai")
+        val view = view("voice.transcriber" to "developer", "transcription" to "pendant", "engine" to "ai", "memoryTier" to "ai", SettingsMap.limits[1] to "ai")
         val speech = listOf(Area(SettingsArea.Pendant), SpeechToText)
         assertEquals(Place(speech), SettingsMap.place("voice.transcriber", view))
-        assertEquals(Place(speech, "phone.dictation"), SettingsMap.place("phone.dictation", view))
+        assertEquals(Place(speech, "transcription"), SettingsMap.place("transcription", view))
         val ai = Area(SettingsArea.AiUsage)
         assertEquals(Place(listOf(ai, Ai(AiPage.Memory))), SettingsMap.place("engine", view))
         assertEquals(Place(listOf(ai, Ai(AiPage.Memory)), "memoryTier"), SettingsMap.place("memoryTier", view))
@@ -168,6 +171,7 @@ class SettingsMapTest {
         fun titles(words: String) = SettingsFind.matching(words, view).map { it.title }
         assertTrue("New to-dos" in titles("to-dos i mention"))
         assertTrue("Saved logins" in titles("1password"))
+        assertTrue("found, and its page is there", SettingsFind.matching("1password", view).single().isBuilt)
         assertTrue("Developer settings are found hidden or not", "Hey Life sensitivity" in titles("sensitivity"))
         val all = SettingsFind.all(view, withDeveloper = false)
         assertFalse(all.any { it.detail == "Developer" })
@@ -175,5 +179,20 @@ class SettingsMapTest {
         assertTrue(all.all { it.openingIn(view) != null })
         // Before Settings was ever read, its pages are still there.
         assertTrue(SettingsFind.all(null, withDeveloper = false).any { it.title == "Permissions" })
+    }
+
+    /** Until a page is drawn no row, search or link to a setting may end on it. */
+    @Test fun everySettingOpensOnAPageThisAppDraws() {
+        val view = view(*rows.map { it.key to it.section }.toTypedArray())
+        for (setting in view.listed) {
+            val openings = listOfNotNull(
+                SettingsMap.openingOf(setting), SettingsMap.openingOfFound(setting.key, view), SettingsMap.openingOfLink(setting.key, view),
+            )
+            assertEquals(3, openings.size)
+            openings.forEach { opening -> assertTrue("${setting.key}: ${opening.path}", opening.path.all { it.isBuilt }) }
+        }
+        // A page that changes settings in place never sends him to itself.
+        for (page in AiPage.entries) assertTrue(SettingsMap.keysOn(page).isNotEmpty())
+        assertEquals(listOf("sources", SettingsMap.HIDDEN_SOURCES), SettingsMap.keysOn(PrivacyPage.Sources))
     }
 }

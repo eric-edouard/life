@@ -28,6 +28,10 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
 - A follow-up is his speech after a wake whose words already went. It names that wake as `wakeStart` and its own start
   as `speechStart`. Life matches a first send by its wake, and a follow-up only by its own start and span, so one never
   passes for the other. A cancelled wake refuses its follow-ups too.
+- After his words went, the thread's working line says "Still listening" exactly while a follow-up is taken
+  (`LifeThread.isStillListening`, read from the ask itself, no timer of its own). It goes with that window, and at once on
+  ×, Stop, a close, a new "Hey Life", a lost pendant or Hey Life switched off; a dictation, sound this phone plays out loud or a paused pendant hides it.
+  The Live Activity never says it: iOS can suspend the app and draw the end late.
 - × while his phone shows no request sent yet cancels the whole wake. Once it shows one, sent by him or from the
   recording, × drops only the rest: what he said from the end of that request to the ×. The request keeps running and
   keeps its answer. The computer keeps a mark for that span alone, so neither a late follow-up nor a recording asks those
@@ -36,7 +40,8 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
   earlier is asked whole, dropped words and all.
 - Two rules end an ask, side by side. Quiet cuts it, and he may speak on: that is a follow-up. Two readings of the request
   end in a row, from two previews, that name the same line with words after it **close** it at that line's end. No answer,
-  null, a late one or no network closes nothing. A follow-up is never read this way.
+  null, a late one or no network closes nothing. A follow-up is never read this way: Life gets it whole
+  and is told it may hold words for someone near him (`ASIDE`), so nothing he said is dropped before Life judges it.
 - A line's borders are where earlier previews' audio ended, so a line heard twice is the same stretch of time even when its
   words were corrected.
 - Nothing said after a close is Life's: no follow-up, no live words, nothing from the recording. That includes a condition
@@ -52,6 +57,12 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
   message on its card too: that tap sends his words to Life, not the message.
 - `closed` travels with the speech end: the phone's ask, the marked job, `hey_life_ask`, the feed, Life's voice store. Test
   that mark, never `windowClosed`: that one is also true when the listening time runs out.
+- Sound lost inside a request refuses the send by itself. A live page is placed where its first packet plays, as the
+  timeline places it, never where the page opened: a recording's first page often opens a second before its audio. Between
+  pages whose indexes follow each other, the pendant's uptime says whether sound is missing (`lostMillis`), since a clock
+  set moves only their stamps. A missing index is measured by both, and a restart refuses (`pendant_restarted`).
+- An accepted wake loads the voice check's models at once, on the paired computer, while he still talks
+  (`warmVerifiedHeyLife`; `hey_life.warmed` says how long it took): idle ones would else load inside the 12 s his phone waits.
 - The voice check judges the packets up to the cut only (1 s more after quiet). The model never says whose words they are.
 - The request starts at the first greeting with Life's own name ("ey Life" counts). "Hey Life" said again is part of it.
   One rule, `core/wake-words.ts`.

@@ -1,6 +1,7 @@
 package com.ericedouard.life.pictures
 
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ericedouard.life.Pairing
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.LifeEndpoint
 import com.ericedouard.life.connector.LifeTokens
@@ -14,20 +15,53 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import okio.Buffer
 import java.io.IOException
 import java.net.InetAddress
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * A made-up Life on the phone's own loopback. A tool answers `says`' words for it, else the server's own shared fixture
- * of that name (`fixtures/wire/life/<tool>.json`), else a refusal.
+ * of that name (`fixtures/wire/life/<tool>.json`), else a refusal; the archived chats are `ARCHIVED_CHATS`, and `fetch <id>` is what one ref opens. `voice` is its voice
+ * server's answers by path; none: the phone is not paired with one.
  */
-class MadeUpLife(private val says: Map<String, String> = mapOf("read_life_conversation" to MadeUpDay.thread)) : AutoCloseable {
+class MadeUpLife(
+    private val says: Map<String, String> = mapOf("read_life_conversation" to MadeUpDay.thread),
+    private val voice: Map<String, String> = emptyMap(),
+    /** What Life answers to a plain request, by path. */
+    private val plain: Map<String, String> = emptyMap(),
+    /** The page of his thread before the newest one, given after a while. */
+    private val older: String? = null,
+    /** Why it takes no file; null: it takes each one. */
+    private val refusesFiles: String? = null,
+) : AutoCloseable {
+    /** The arguments of each answer he gave to a card. */
+    val answers = CopyOnWriteArrayList<String>()
+
+    private val closing = CountDownLatch(1)
     private val server = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                (voice + plain)[request.url.encodedPath]?.let {
+                    return MockResponse.Builder().addHeader("content-type", "application/json").addHeader("Life-Protocol", "1-1").body(it).build()
+                }
+                if (request.headers["mcp-method"] == "events/poll") return poll(isHeld = "\"wait\"" in request.body?.utf8().orEmpty())
+                if (request.url.encodedPath.startsWith("/files")) return when {
+                    request.method == "GET" -> MockResponse.Builder().addHeader("content-type", "image/jpeg").body(Buffer().write(MadeUpFiles.photo)).build()
+                    refusesFiles != null -> MockResponse.Builder().code(507).addHeader("content-type", "text/plain").body(refusesFiles).build()
+                    else -> MockResponse.Builder().addHeader("content-type", "application/json")
+                        .body("""{"id":"file_${request.body!!.sha256().hex()}","size":${request.bodySize}}""").build()
+                }
                 val tool = request.headers["mcp-name"] ?: return MockResponse(code = 404)
-                val text = says[tool] ?: fixture(tool)
+                if (tool == "answer_request_for_owner") answers += request.body?.utf8().orEmpty()
+                val isOlder = older != null && tool == "read_life_conversation" && "\"before\"" in request.body?.utf8().orEmpty()
+                if (isOlder) Thread.sleep(OLDER_MILLIS)
+                val isArchived = tool == "read_chat_list" && "\"archived\":true" in request.body?.utf8().orEmpty()
+                val fetched = if (tool == "fetch") says.entries.firstOrNull { (key) -> key.startsWith("fetch ") && "\"${key.removePrefix("fetch ")}\"" in request.body?.utf8().orEmpty() }?.value else null
+                val text = if (isOlder) older else if (isArchived) says[ARCHIVED_CHATS] else fetched ?: says[tool] ?: fixture(tool)
                 val answer = buildJsonObject {
                     put("jsonrpc", "2.0")
                     put("id", 1)
@@ -42,6 +76,13 @@ class MadeUpLife(private val says: Map<String, String> = mapOf("read_life_conver
         start(InetAddress.getByName("127.0.0.1"), 0)
     }
 
+    /** What happened in his chats (`CHAT_CHANGES`, else nothing), told once; a held poll then waits, as Life's does. */
+    private fun poll(isHeld: Boolean): MockResponse {
+        if (isHeld) closing.await(1, TimeUnit.MINUTES)
+        val news = says[CHAT_CHANGES].takeIf { !isHeld } ?: """{"cursor":"made-up","events":[]}"""
+        return MockResponse.Builder().addHeader("content-type", "application/json").body("""{"jsonrpc":"2.0","id":1,"result":$news}""").build()
+    }
+
     /** The phone paired with it, as a pairing that went through leaves it. */
     val credentials: LifeCredentials
         get() {
@@ -52,10 +93,19 @@ class MadeUpLife(private val says: Map<String, String> = mapOf("read_life_conver
             )
         }
 
+    val voicePairing: Pairing? get() = if (voice.isEmpty()) null else Pairing("http://127.0.0.1:${server.port}", "made-up-token-0001")
+
     /** The computer goes out of reach. */
-    override fun close() = server.close()
+    override fun close() {
+        closing.countDown()
+        server.close()
+    }
 
     companion object {
+        const val OLDER_MILLIS = 8_000L
+        const val ARCHIVED_CHATS = "read_chat_list, archived"
+        const val CHAT_CHANGES = "events/poll, chat.changed"
+
         fun fixture(name: String): String? = try {
             InstrumentationRegistry.getInstrumentation().context.assets.open("$name.json").use { it.readBytes().decodeToString() }
         } catch (_: IOException) {

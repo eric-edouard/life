@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { existsSync } from "node:fs";
 
 import { LIFE_STATE_DIR } from "../../core/paths";
@@ -15,6 +15,7 @@ import { WHATSAPP } from "../../sources/whatsapp/whatsapp-lids";
 import { chatDays } from "../../test-data/closeness-oracle";
 import {
   enabledSources,
+  isDirect,
   readySources,
   SOURCES,
   sourceOf,
@@ -118,6 +119,7 @@ test("only the sources he turned on are read, and one not set up yet is left out
     label: "Ready",
     name: "notes",
     read: () => [],
+    onMap: false,
     silentAfter: 1,
   } as Descriptor;
   const notYet = {
@@ -181,4 +183,12 @@ test("WhatsApp has its own bridge archive: one source, which can send and open a
   expect(named[0]?.store?.app).toBeUndefined();
   expect(named[0]?.storeAbsent).toBeUndefined();
   expect(named[0]?.send?.opens).toBeDefined();
+});
+
+test("bridged-group-left-with-one: a room its bridge records as a group is never 1:1, whoever is left to write in it", () => {
+  const record = spyOn(sourceOf("line"), "isPortalGroup").mockReturnValue(true);
+  expect(isDirect("line", "!room", 1)).toBe(false);
+  record.mockReturnValue(false);
+  expect(isDirect("line", "!room", 1)).toBe(true);
+  record.mockRestore();
 });

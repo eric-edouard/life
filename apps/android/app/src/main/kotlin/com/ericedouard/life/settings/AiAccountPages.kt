@@ -1,0 +1,148 @@
+package com.ericedouard.life.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.ericedouard.life.App
+import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.Pill
+import java.time.Instant
+
+/** Every AI account Life can tell of, and the sign-ins only his computer takes. */
+data object AiAccountsPage : SettingsPlace {
+    @Composable override fun Content(app: App) {
+        val spending = app.store.spending
+        WhileInFront { spending.refresh() }
+        SettingsFrame(app, "AI accounts", ask = SettingsAsk.of(SettingsArea.AiUsage)) { view ->
+            val shares = app.shares(view, all = true)
+            if (shares.isEmpty()) Said("Accounts unknown.", isLarge = true)
+            shares.forEach { SettingsRow(it.name, it.summary) { app.pages.open(AiAccountPage(it.id)) } }
+            view.macSteps.filter { it.section == "ai" || it.section == "agents" }.forEach { StepRow(app, view, it) }
+            Said("Sign in to more accounts on your computer.")
+        }
+    }
+}
+
+/** One account: each of its limits, the permission to read them, and its saved resets. */
+data class AiAccountPage(val id: String) : SettingsPlace {
+    @Composable override fun Content(app: App) {
+        val spending = app.store.spending
+        WhileInFront { spending.refresh() }
+        val share = app.store.settingsModel.view?.let { app.shares(it, all = true) }?.firstOrNull { it.id == id }
+        SettingsFrame(app, share?.name ?: "AI account", ask = SettingsAsk.of(SettingsArea.AiUsage)) { view ->
+            val overview = view.aiOverview
+            val account = overview?.account(id)
+            val price = priceOf(if (id == AccountShare.MEMORY) view.setting(SettingsMap.MEMORY_AI)?.value?.text else account?.driver)
+            listOfNotNull(share?.jobWords, price).joinToString(" ") { "$it." }.ifEmpty { null }?.let { Said(it, isLarge = true) }
+            when {
+                overview == null -> Said("Usage unknown.", isLarge = true)
+                id == AccountShare.MEMORY -> MemoryUse(overview.memory, spending)
+                account != null -> Limits(app, account, view.setting(SettingsMap.AGENT_AI)?.readFrom, ModelsInUse(id, overview, view.setting(SettingsMap.AGENT_AI)?.choices.orEmpty()))
+                else -> Said("Usage unknown.", isLarge = true)
+            }
+        }
+    }
+
+    @Composable
+    private fun MemoryUse(memory: AiOverview.Memory, spending: SpendingModel) {
+        val usage = memory.usage
+        if (memory.engine == "openrouter") {
+            val router = spending.now?.openRouter
+            val unknown = if (spending.hasRead) "Unknown" else "Reading"
+            PlainRow("Credit left", router?.creditLeft?.words ?: unknown)
+            PlainRow("Spent this month", router?.memoryAndVoice?.meteredUsageCost?.words ?: unknown)
+        } else if (usage != null) {
+            LimitUse("Plan", null, AccountShare.room(usage.usedPercent), usage.resetsAt, null, Brand.current.ink)
+        } else {
+            Said("Usage unknown.", isLarge = true)
+        }
+        memory.status?.let { Said(it) }
+    }
+
+    @Composable
+    private fun Limits(app: App, account: AiAccount, readFrom: String?, models: ModelsInUse) {
+        val acts = app.store.aiAccounts
+        val unsure = acts.unsure(account)
+        // What he is asked about, as he saw it: that is what is sent.
+        var asked by remember { mutableStateOf<Question?>(null) }
+        if (account.needsUsageAccess) {
+            Said("T3 needs your permission to read this account’s usage.", isLarge = true)
+            if (acts.busy == id) Said("Waiting for your computer")
+            else if (unsure == null) Pill("Allow on your computer", primary = true, Modifier.inset.padding(vertical = 8.dp)) {
+                asked = Question("Are you sure?", "Your computer lets T3 read how much of ${account.label} is left.", "Allow", account, AiAccountAct.AllowUsageAccess)
+            }
+        } else if (account.windows.isEmpty()) {
+            Said("Usage unknown.", isLarge = true)
+        } else {
+            account.windows.forEach { window ->
+                val isInUse = models.isCounted(window) != false
+                val color = Brand.current.ai.let { if (isInUse) it else it.copy(alpha = 0.5f) }
+                LimitUse(window.label, "Not the model in use".takeIf { !isInUse }, window.left, window.resetsAt, window.pace(Instant.now()), color)
+            }
+        }
+        unsure?.let {
+            Said(it, isLarge = true)
+            TryAgain(app, "Check again")
+        }
+        acts.refusal(id)?.let { Said(it, isProblem = true) }
+        account.savedResets?.takeIf { it.count > 0 }?.let { saved ->
+            Resets(saved, canUse = unsure == null && acts.busy == null) { creditId ->
+                val count = if (saved.count == 1) "1 saved reset" else "${saved.count} saved resets"
+                asked = Question(
+                    "Use a saved reset?", "${account.label} starts full again now. You have $count, and this uses one.", "Use it", account,
+                    AiAccountAct.UseSavedReset(saved.count, creditId),
+                )
+            }
+            if (acts.busy == id) Said("Waiting for your computer")
+        }
+        asked?.let { question ->
+            AreYouSure(question.title, question.message, question.action, isDestructive = false) { isYes ->
+                asked = null
+                if (isYes) acts.act(question.account, question.act, readFrom)
+            }
+        }
+    }
+
+    private data class Question(val title: String, val message: String, val action: String, val account: AiAccount, val act: AiAccountAct)
+
+    /** The saved resets, each kind on its row when the plan has several. */
+    @Composable
+    private fun Resets(saved: AiAccount.SavedResets, canUse: Boolean, use: (creditId: String?) -> Unit) {
+        val clock = hisClock()
+        val options = saved.options.orEmpty()
+
+        @Composable
+        fun row(title: String, until: Instant?, detail: String, creditId: String?) = PlainRow(
+            title, until?.let { "Use before ${clock.wholeDay(it)}" } ?: detail,
+            trailing = if (canUse) { { RowButton("Use", title) { use(creditId) } } } else null,
+        )
+        SettingsHeading("Saved resets")
+        if (options.size > 1) options.forEach { row(if (it.count > 1) "${it.count} ${it.label}" else it.label, it.expiresAt, it.description, it.creditId) }
+        else row(if (saved.count == 1) "1 saved reset" else "${saved.count} saved resets", saved.nextExpiresAt, "Fills your limits again", null)
+    }
+
+    /** One limit: what is left, and when it is full again. */
+    @Composable
+    private fun LimitUse(name: String, under: String?, left: Double?, resetsAt: Instant?, pace: UsagePace?, color: Color) {
+        val figure = left?.let { "${AccountShare.percent(it)}% left" } ?: "Unknown"
+        val foot = hisClock().reset(resetsAt, Instant.now()) ?: "Reset time unknown"
+        val spoken = listOfNotNull(name, under, figure, foot, pace?.spoken).joinToString(", ")
+        Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = spoken }.inset.padding(vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
+            Beside(name, under, figure, foot, Brand.current.ink)
+            UsageBar(left, color, pace)
+            pace?.let { PaceWords(it) }
+        }
+    }
+}

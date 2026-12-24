@@ -133,8 +133,9 @@ export {
   upsert,
 } from "./grouping";
 export {
-  latestHeartbeat,
   latestHeartbeatPerPhone,
+  latestHeartbeats,
+  pendantHeartbeat,
   pendantRecording,
   pendantRecords,
   refreshOwnerTimeZone,
@@ -386,7 +387,7 @@ export {
   readTurn,
   RECENT_TURNS,
   storedTranscript,
-  computerJobs,
+  ownRecorderJobs,
   turnsIn,
 } from "./transcript-rows";
 export {

@@ -5,7 +5,7 @@ import { ARCHIVE, newestArchived, readArchived } from "../archive/archived";
 import type { Descriptor, Newest } from "../shared/contract";
 import { sourceFile } from "../shared/normalize";
 import type { NoteFile } from "./notes-copy";
-import { copyNotes } from "./notes-copy";
+import { copyNotes, hasCopiedNotes } from "./notes-copy";
 
 // Apple Notes' archived versions read back for memory: notes are memory only, never his words for actions.
 
@@ -123,6 +123,14 @@ export const notesSource: Descriptor = {
   },
   kind: "own_writing",
   label: "Notes",
+  onMap: {
+    about: "Your Apple Notes.",
+    group: 2,
+    noun: "note",
+    order: 5,
+  },
+  settingsLabel: "Apple Notes",
+  activity: { saved: "note" },
   macOnly: true,
   name: "notes",
   newest: newestNote,
@@ -133,5 +141,6 @@ export const notesSource: Descriptor = {
     copies: "versions",
     copy: () => ({ chatRows: 0, messages: copyNotes() }),
     deleted: {},
+    hasFirstCopy: () => hasCopiedNotes(),
   },
 };

@@ -119,6 +119,7 @@ export const chatSource = (list: SourceEvent[]) =>
     label: "WhatsApp",
     name: "whatsapp",
     read: (since: Date) => list.filter((e) => e.at >= since.toISOString()),
+    onMap: false,
     silentAfter: 0,
   }) as ListenedSource;
 
@@ -572,7 +573,7 @@ export async function agentToolRpcOf(
 }
 
 /** The result of an MCP response's `data:` line. */
-const resultOf = (text: string) =>
+export const resultOf = (text: string) =>
   JSON.parse(
     text
       .split("\n")

@@ -116,17 +116,18 @@ class AnswerWordsTest {
         fun site(url: String) = decoded<Need>("""{"kind":"signin","url":"$url","account":"work","line":"x"}""").signInSite
         assertEquals("accounts.example.com:8443", site("https://accounts.example.com:8443/login"))
         assertNull(site("http://a.example.com/"))
+        assertEquals("a look-alike shows itself", "exampie.com", site("https://exampIe.com/login"))
     }
 
-    /** A check of him is never a notification's tap, never queued, and only a check that passed puts `ownerVerified` on
-     * the wire. */
+    /** A card that checks him has no one-tap answer on its notification, not even "Not me" (the iPhone's has that one): he answers it
+     * on the card. The check is never queued, and only one that passed puts `ownerVerified` on the wire. */
     @Test fun aFaceIdOptionIsNotOneTapAndEncodesOwnerVerified() = runBlocking {
         val card = card(
             """[{"id":"confirm","label":"It's me","verifiesOwner":true},{"id":"decline","label":"Not me","icon":"no"}]""",
             """"recommended":"confirm"""",
         )
         val (confirm, decline) = card.options
-        assertEquals(listOf(false, true), card.options.map { CardNotification.isOneTap(it, card) })
+        assertEquals(listOf(false, false), card.options.map { CardNotification.isOneTap(it, card) })
         assertFalse(CardNotification.actions(card).any { it.id == "option:confirm" })
         assertNull(CardNotification.answer("option:confirm", null, card))
         assertEquals("Confirming needs your computer.", SendTap.outOfReachReason(confirm, card))
@@ -135,8 +136,7 @@ class AnswerWordsTest {
         assertEquals(DeliveryMode.SEND_NOW, SendTap.delivery(request, card))
         assertFalse(card.verifiesOwner(card.answer(decline)!!))
         assertNull(request.arguments["ownerVerified"])
-        assertNull(OwnerProof.from({ false }, "why"))
-        val verified = request.copy(ownerVerified = OwnerProof.from({ true }, "why"))
+        val verified = request.copy(ownerVerified = OwnerProof.from(passed()))
         assertEquals(JsonPrimitive(true), verified.arguments["ownerVerified"])
         // Never read back: no stored or received text makes one.
         assertTrue(runCatching { decoded<AnswerRequest>(verified.arguments.toString()) }.isFailure)

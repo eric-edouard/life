@@ -20,7 +20,6 @@ import { firstOf } from "../health/card";
 import { crashCard } from "../health/crash-card";
 import { safe } from "../health/safe-read";
 import { readWatcherHealth } from "../health/watcher-health";
-import { readInboxRequestsForOwner } from "../inbox/inbox";
 import type { IntegrationHealth } from "../integrations/integration-health";
 import { integrationHealthOf } from "../integrations/integration-health";
 import {
@@ -28,6 +27,7 @@ import {
   readIntegrationReads,
   readPayments,
 } from "../integrations/integrations";
+import { readListedRequests } from "../open-requests/open-requests";
 import { EMAIL_STEP, mailedTo } from "../outputs/report";
 import { readFullDiskAccess } from "../platform/mac-access";
 import { agentServiceCard } from "./agent-service-status";
@@ -45,7 +45,7 @@ import { spokenHealthCards } from "./spoken-health";
 
 /** Open requests for the owner still to answer. */
 const pendingRequestsLeft = () =>
-  safe(async () => (await readInboxRequestsForOwner()).length);
+  safe(async () => (await readListedRequests()).length);
 
 /** truth/: whether the code accepts it. */
 async function truthState() {

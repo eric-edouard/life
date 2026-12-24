@@ -100,6 +100,8 @@ describe("release-now-mac", () => {
     expect(result.read("mac.released")).not.toBe(result.head);
     const asked = await result.run("now", "mac");
     expect(asked.code).toBe(0);
+    // Life's menu shows the first line alone.
+    expect(asked.stdout).toStartWith("Updating to ");
     expect(result.read("mac.now")).toBe(result.head);
     expect(result.callsNow()).toContain("launchctl kickstart gui/");
     expect(result.callsNow()).not.toContain("kickstart -k");
@@ -110,6 +112,20 @@ describe("release-now-mac", () => {
     await result.run("tick");
     expect(result.read("mac.now")).toBe("");
     expect((await result.run("now", "mac")).stdout).toContain("already has");
+  });
+
+  it.concurrent("release-now-mac: landings that leave the Mac app alone promise no update", async () => {
+    // regression case: mac-update-from-its-menu
+    const result = await release({
+      diverged: false,
+      macEnds: "SWAP_OK",
+    });
+    expect(result.read("mac.released")).toBe(result.head);
+    await result.land("made-up.md");
+    const asked = await result.run("now", "mac");
+    expect(asked.code).toBe(0);
+    expect(asked.stdout).toContain("already has");
+    expect(result.read("mac.now")).toBe("");
   });
 
   it.concurrent("release-now-mac: at most one asked swap every 15 min, and a busy turn keeps the request", async () => {

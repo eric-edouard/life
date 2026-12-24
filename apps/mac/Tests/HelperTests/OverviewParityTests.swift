@@ -30,7 +30,9 @@ internal struct OverviewParityTests {
             let value = raw as? String
             #expect(value == node.line)
         }
-        for node in state.sources + state.life {
+        #expect(
+            drawn.part("node.computer")?.accessibilityLabel?() == "\(state.computer.name), \(state.computer.status)")
+        for node in [state.computer] + state.sources + state.life {
             fake.model.selected = node.id
             await drawn.settle()
             let panel = try #require(drawn.part("panel.\(node.id)"), "\(node.id) does not open")
@@ -41,6 +43,21 @@ internal struct OverviewParityTests {
             if let title = node.recentTitle, !node.recent.isEmpty { expected.append(title) }
             expected += node.recent.flatMap { [$0.words, $0.when] }
             if let privacy = node.privacy { expected.append(privacy) }
+            for control in node.controls {
+                expected.append(control.label)
+                if let detail = control.detail { expected.append(detail) }
+                if let fix = control.fix {
+                    #expect(drawn.button(fix.words, in: panel) != nil, "\(control.id) has no \(fix.words) button")
+                }
+                switch control.look {
+                case .pills: expected += control.choices.map(\.label)
+                case .button: expected += control.choices.map { "\($0.label) \(control.label)" }
+                case .menu: expected += control.choices.filter { $0.id == control.now }.map(\.label)
+                case .switch:
+                    let isOn = drawn.isOn(control.label, in: panel)
+                    #expect(isOn == (control.now == "on"), "\(control.id) is \(control.now ?? "unset")")
+                }
+            }
             for word in expected where !words.contains(word) { Issue.record("\(node.id) does not say: \(word)") }
             // An account is one element: its bar means nothing read alone.
             for account in node.accounts {
@@ -67,7 +84,7 @@ internal struct OverviewParityTests {
     @Test("overview-icons: every icon the host names is drawn, none as a letter", arguments: FakeOverview.states)
     internal func knowsEveryIcon(fixture: String) throws {
         let state: OverviewState = try FakeOverview.fixture(fixture)
-        for node in state.sources + state.life {
+        for node in [state.computer] + state.sources + state.life {
             #expect(
                 OverviewIcon.isDrawn(node.icon)
                     || Integration.iconImage(
@@ -126,7 +143,7 @@ internal struct OverviewParityTests {
         func rows() -> [String] {
             RenderedSetupHarness.accessibilityTree(of: drawn.view)
                 .compactMap { element -> String? in element.accessibilityIdentifier?() }
-                .filter { $0.hasPrefix("node.") }
+                .filter { $0.hasPrefix("node.") && $0 != "node.computer" }
         }
         #expect(rows() == (state.sources + state.life).map { "node.\($0.id)" })
         fake.model.selected = state.sources[0].id

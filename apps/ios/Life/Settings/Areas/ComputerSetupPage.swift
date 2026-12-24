@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeReadState
 import LifeTransport
 import LifeUI
@@ -14,17 +15,21 @@ struct ComputerSetupPage: View {
     static func summary(of steps: [MacStep]) -> String {
         if steps.isEmpty || steps.contains(where: { $0.status == .unknown }) { return "Unknown" }
         let left = steps.count { $0.status != .done }
-        return left == 0 ? "Done" : left == 1 ? "1 step left" : "\(left) steps left"
+        return left == 0 ? "All set" : left == 1 ? "1 step left" : "\(left) steps left"
     }
 
     var body: some View {
         SettingsPageScaffold(
-            title: "Computer setup", question: "These steps finish at the computer", ask: .computer
+            title: "Computer setup", question: "What your computer still needs", ask: .computer
         ) {
             if let view = settings.value {
+                RemindAgain(
+                    ids: [SettingsReminders.setup, "access", "step:messaging"] + view.macSteps.map { "step:\($0.id)" },
+                    about: "When a step here is not done, or stops")
                 ComputerSteps(
                     steps: view.macSteps, isWindows: hostUpdates.status?.platform == .windows
                 ) { ComputerStepRow(step: $0) }
+                SkipSetupStep(place: .page(.computerSetup))
             } else {
                 ReadWait(state: settings[""])
             }
@@ -56,6 +61,7 @@ struct ComputerStepRow: View {
     let step: MacStep
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var isOpening = false
     @State private var failure: String?
 
@@ -66,6 +72,10 @@ struct ComputerStepRow: View {
     }
 
     private func open() {
+        if step.signsInHere, let door {
+            door.open(.setupStep(step.signInOpening))
+            return
+        }
         (isOpening, failure) = (true, nil)
         Task {
             failure = await life.openMacSetupStep(step.id)
@@ -84,20 +94,22 @@ private struct ComputerStepLine: View {
 
     var body: some View {
         let needsHim = step.status.needsHim
+        let isRemoval = step.removesUnlock && needsHim
         let now = step.status == .waiting ? "Waiting for your computer" : word ?? "Unknown"
         SettingsFactRow(
             title: step.label,
             // What it is for shows only while it asks for something.
-            detail: [now, needsHim ? step.caption : nil].compactMap(\.self).joined(separator: "\n"),
+            detail: [isRemoval ? nil : now, needsHim ? step.caption : nil].compactMap(\.self).joined(separator: "\n"),
             isFlagged: step.status == .broken
         ) {
             if needsHim || step.canOpen {
                 GlassKey(
-                    title: isOpening ? "Opening" : needsHim ? "Set up" : "Open", isDisabled: isOpening || isOutOfReach,
+                    title: isOpening ? "Opening" : isRemoval ? "Remove" : needsHim ? "Set up" : "Open",
+                    isDisabled: isOpening || isOutOfReach,
                     action: open
                 )
-                .accessibilityLabel(needsHim ? "Set up \(step.label)" : "Open \(step.label)")
-                .accessibilityHint("Opens on your computer")
+                .accessibilityLabel(isRemoval ? step.label : needsHim ? "Set up \(step.label)" : "Open \(step.label)")
+                .accessibilityHint(step.signsInHere ? "Signs in on this iPhone" : "Opens on your computer")
                 .accessibilityIdentifier(AID.macStep(step.id))
             }
         }

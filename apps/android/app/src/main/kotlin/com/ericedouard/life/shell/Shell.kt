@@ -31,13 +31,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -47,14 +50,20 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
 import com.ericedouard.life.App
+import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.R
-import com.ericedouard.life.inbox.InboxRoute
+import com.ericedouard.life.messaging.KeepChatsUpToDate
 import com.ericedouard.life.messaging.MessagingRoute
+import com.ericedouard.life.onboarding.SetupScreen
+import com.ericedouard.life.settings.FollowAppearance
+import com.ericedouard.life.settings.SettingsQuestion
+import com.ericedouard.life.thread.PhoneNotes
 import com.ericedouard.life.thread.ThreadRoute
 import com.ericedouard.life.toasts.ToastHost
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LifeTheme
 import com.ericedouard.life.ui.LocalOpenLink
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -65,18 +74,25 @@ import kotlinx.coroutines.launch
 @Composable
 fun Shell(app: App, cameForward: suspend () -> Unit) {
     val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
+    val gone by app.discards.gone.collectAsStateWithLifecycle()
     KeepUpToDate(app, pairing.life, cameForward)
+    KeepChatsUpToDate(app, pairing.life)
+    FollowAppearance(app)
     LifeTheme(app.design, hasHaptics = { app.store.settings.phone.value.isHapticsOn != false }) {
         val haptics = LocalHapticFeedback.current
         val adaptive = NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfoV2())
         val isBar = adaptive == NavigationSuiteType.ShortNavigationBarCompact || adaptive == NavigationSuiteType.ShortNavigationBarMedium
         // A rail stands beside the page and takes none of its height: only a bar makes room.
         val makesRoom = isBar && (WindowInsets.isImeVisible || app.pages.top.page?.hidesTabs == true)
-        val type = if (pairing.life == null || makesRoom) NavigationSuiteType.None else adaptive
+        val isInSetup = app.isInSetup(pairing)
+        val type = if (pairing.life == null || isInSetup || makesRoom) NavigationSuiteType.None else adaptive
         NavigationSuiteScaffold(
             navigationItems = {
                 Tab.entries.forEach { tab ->
-                    val waiting = if (tab == Tab.Inbox) app.thread.page?.waiting?.size ?: 0 else 0
+                    val (waiting, what) = when (tab) {
+                        Tab.Life -> (app.thread.page?.waiting?.count { !it.isDiscarded(gone) } ?: 0) to "waiting on you"
+                        Tab.Messaging -> app.chats.list.unreadChats to "unread"
+                    }
                     NavigationSuiteItem(
                         selected = app.pages.selected == tab,
                         onClick = {
@@ -84,10 +100,10 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
                             app.pages.tap(tab)
                         },
                         icon = { Icon(painterResource(tab.icon), contentDescription = null) },
-                        label = { Text(tab.name) },
+                        label = { TabWords { Text(tab.name, maxLines = 1) } },
                         navigationSuiteType = type,
                         badge = if (waiting == 0) null else {
-                            { Badge(Modifier.semantics { contentDescription = "$waiting waiting on you" }) { Text("$waiting") } }
+                            { TabWords { Badge(Modifier.semantics { contentDescription = "$waiting $what" }) { Text("$waiting") } } }
                         },
                     )
                 }
@@ -96,7 +112,7 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
             containerColor = Brand.current.page,
         ) {
             Box(Modifier.fillMaxSize()) {
-                CompositionLocalProvider(LocalOpenLink provides opener(app)) { Pages(app) }
+                CompositionLocalProvider(LocalOpenLink provides opener(app)) { if (isInSetup) SetupScreen(app) else Pages(app) }
                 // Under the top bar, so it never covers the way back.
                 ToastHost(
                     app.toasts,
@@ -105,18 +121,27 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
             }
         }
         News(app)
+        SettingsQuestion(app)
+        PhoneNotes(app)
     }
+}
+
+/** A tab's words grow with his text size, up to what tabs side by side can hold. */
+@Composable
+private fun TabWords(content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.5f)), content)
 }
 
 private val Tab.icon
     get() = when (this) {
         Tab.Life -> R.drawable.ic_mark
-        Tab.Inbox -> R.drawable.ic_inbox
         Tab.Messaging -> R.drawable.ic_chat
     }
 
 /** The pages of the tab he is on, over Life's: back from another tab's root is Life. On a wide window a tab's root
- * stays beside its page. Every tab keeps its pages' state (their scroll, a field's words) while another is shown. */
+ * stays beside its page. Every tab keeps its pages' state (their scroll, a field's words) while another is shown;
+ * only his chats come back no further down than the newest page of them. */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 private fun Pages(app: App) {
@@ -124,12 +149,13 @@ private fun Pages(app: App) {
         val stack = app.pages.stack(tab).toList()
         rememberDecoratedNavEntries(
             remember(stack) {
-                stack.map { shown ->
+                val list = listBeside(stack)
+                stack.mapIndexed { index, shown ->
                     val pane = when {
-                        // Alone, the root takes the whole window.
-                        stack.size == 1 -> emptyMap()
-                        shown.page == null -> ListDetailSceneStrategy.listPane(tab)
-                        else -> ListDetailSceneStrategy.detailPane(tab)
+                        // Alone, or under the list, it takes the whole window.
+                        list < 0 || index < list -> emptyMap()
+                        index == list -> ListDetailSceneStrategy.listPane(stack[list].id)
+                        else -> ListDetailSceneStrategy.detailPane(stack[list].id)
                     }
                     NavEntry(shown, contentKey = shown.id, metadata = pane) { if (it.page != null) it.page.Content(app) else Root(app, tab) }
                 }
@@ -151,7 +177,6 @@ private fun Pages(app: App) {
 @Composable
 private fun Root(app: App, tab: Tab) = when (tab) {
     Tab.Life -> ThreadRoute(app)
-    Tab.Inbox -> InboxRoute(app)
     Tab.Messaging -> MessagingRoute(app)
 }
 
@@ -172,30 +197,47 @@ private fun opener(app: App): (String) -> Unit {
     }
 }
 
-/** The thread read again while the app is in front: every 30 seconds, sooner after a read that failed, and at once when
- * the thread is uncovered, so an answer read behind a page counts as told now that he sees it. */
+/** The thread read again while the app is in front: every 30 seconds, sooner after a read that failed or while Life works
+ * on something this phone does not hear, and at once when the thread is uncovered, so an answer read behind a page counts
+ * as told now that he sees it, and when the phone gets another network. */
 @Composable
 private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Unit) {
     val owner = LocalLifecycleOwner.current
     val came by rememberUpdatedState(cameForward)
+    // What setup asks may have been allowed in Android's Settings meanwhile.
+    LifecycleResumeEffect(app) {
+        app.setup.refresh()
+        onPauseOrDispose {}
+    }
     LaunchedEffect(owner, life) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            launch { came() }
-            // An answer that ended changed its card.
-            launch { app.store.answers.settled.collect { app.thread.refresh() } }
-            app.readLook()
+            app.thread.isInFront = true
+            try {
+                launch { came() }
+                // An answer that ended changed its card.
+                launch { app.store.answers.settled.collect { app.thread.refresh() } }
+                launch { app.laterVersion.read() }
+                app.readLook()
+                awaitCancellation()
+            } finally {
+                app.thread.isInFront = false
+            }
         }
     }
-    LaunchedEffect(owner, life, app.pages.isThreadOnTop) {
+    val network by app.store.network.network.collectAsStateWithLifecycle()
+    LaunchedEffect(owner, life, app.pages.isThreadOnTop, network) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (network == null) app.thread.lostNetwork()
             var failures = 0
             while (true) {
                 failures = if (app.thread.refresh()) 0 else failures + 1
-                delay(nextReadMillis(failures))
+                delay(if (failures == 0 && app.thread.isFollowing) FOLLOWED_MILLIS else nextReadMillis(failures))
             }
         }
     }
 }
+
+private const val FOLLOWED_MILLIS = 10_000L
 
 /** 1, 2, 4, 8, 16 seconds after the failures in a row, then every 30, as after a read that worked. */
 internal fun nextReadMillis(failures: Int): Long = if (failures in 1..5) 1_000L shl (failures - 1) else 30_000L

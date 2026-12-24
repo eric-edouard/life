@@ -8,6 +8,7 @@ import { readSystemResourceSamples } from "../../memory/runs/run-log";
 import { readProcessFootprint } from "../platform/process-footprint";
 import { voiceServerLaunchOf } from "../processes/voice";
 import {
+  cpuSince,
   envTargetsOf,
   footprintGroupsOf,
   parseEnvs,
@@ -92,6 +93,23 @@ test("resource-sample-footprint: each group's real footprint beside its RSS; a p
     "bridge.whatsapp": 25,
     "life.watch": 930,
   });
+});
+
+test("resource-sample-cpu: CPU is the time spent since the last sample, never ps's own moment; a new process or a reused pid counts all of its own", () => {
+  const before = parsePs(`
+  101 1 461:36.80 1000 life watch
+  102 1   9:00.00 1000 git status`);
+  const now = parsePs(`
+  101 1 461:42.80 1000 life watch
+  102 1   0:03.00 1000 git log
+  103 1 1:00:30.00 1000 life archive`);
+  expect(
+    cpuSince(now, before, 60).map((p) => [p.pid, Math.round(p.cpu)])
+  ).toEqual([
+    [101, 10],
+    [102, 5],
+    [103, 6050],
+  ]);
 });
 
 test("a live process's footprint is read on macOS; a pid with no process, or another system, gives undefined", () => {

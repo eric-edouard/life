@@ -12,7 +12,12 @@ export const EMBEDDING_DIMENSIONS = 192;
 // Why a call can't be answered now.
 export type Unanswered =
   | { error: "identity_busy"; retryAfter: string }
-  | { error: "invalid_audio" | "identity_unavailable"; message: string };
+  | {
+      error: "invalid_audio" | "identity_unavailable";
+      message: string;
+      /** Nothing listened, so the service never saw this audio. */
+      unreached?: true;
+    };
 
 const Ranges = z.object({
   embeddings: z.array(
@@ -55,11 +60,20 @@ export const Heard = z.object({
 });
 export type Heard = z.infer<typeof Heard>;
 
-// Fast composer dictation answer from POST /dictate: Parakeet Ultra words, plus on finals the top language of each stretch.
+const Phrase = z.object({
+  language: z.string(),
+  /** Its probability of each language. */
+  scores: z.record(z.string(), z.number()),
+  /** Whether Parakeet wrote words for it. */
+  worded: z.boolean(),
+});
+export type Phrase = z.infer<typeof Phrase>;
+
+// Fast composer dictation answer from POST /dictate: Parakeet Ultra words, plus on finals what VoxLingua107 says of each phrase.
 export const Dictated = z.object({
   durationSeconds: z.number().nonnegative(),
-  languages: z.array(z.string()),
   models: z.record(z.string(), z.string()),
+  phrases: z.array(Phrase),
   words: z.array(
     z.object({ end: z.number(), start: z.number(), text: z.string() })
   ),
@@ -158,7 +172,15 @@ async function post<T>(
       ]),
     });
   } catch (error) {
-    return { error: "identity_unavailable", message: String(error) };
+    return {
+      error: "identity_unavailable",
+      message: String(error),
+      // Bun 1.4 names it "ConnectionRefused", 1.5 "ECONNREFUSED".
+      ...(error instanceof Error &&
+        "code" in error &&
+        (error.code === "ConnectionRefused" ||
+          error.code === "ECONNREFUSED") && { unreached: true }),
+    };
   }
   return await parseSpeechServiceAnswer(res, schema);
 }
@@ -196,6 +218,11 @@ async function parseSpeechServiceAnswer<T>(
 // one, measured on the Mac, 11 Nov 2026), and a call must end within the service's 120 s.
 const RANGES_PER_CALL = 25;
 
+// `early` work (a "Hey Life" heard while he still talks) waits its turn in the service as ordinary work does, but
+// isn't held off by the live words of that same ask. Marked `X-Early`, its voices are kept for the check that follows
+// and no language is judged.
+type SpeechPriority = Priority | "early";
+
 // One embedding per `[start, end]` range (seconds) of an Ogg Opus file, in order; null for a range
 // the service could not use (past the end of the audio, or under half a second). `isHeld` is asked
 // before each call, as the audio leaves: null when it held one back.
@@ -204,7 +231,7 @@ export async function embedRanges(
   ogg: Uint8Array,
   ranges: [number, number][],
   isHeld: () => boolean,
-  priority: Priority = "ordinary",
+  priority: SpeechPriority = "ordinary",
   {
     localOnly = false,
     signal,
@@ -240,6 +267,7 @@ export async function embedRanges(
     const said = await post(config, "/embed-ranges", ogg, Ranges, {
       headers: {
         ...(priority === "interactive" && { "X-Priority": "interactive" }),
+        ...(priority === "early" && { "X-Early": "1" }),
         "X-Ranges": JSON.stringify(ranges.slice(i, i + RANGES_PER_CALL)),
       },
       proxy: false,
@@ -261,18 +289,32 @@ export async function transcribeBlock(
   config: TranscriptionConfig,
   ogg: Uint8Array,
   signal?: AbortSignal,
-  priority: Priority = "ordinary"
+  priority: SpeechPriority = "ordinary"
 ): Promise<{ heard: Heard } | Unanswered> {
   if (priority === "ordinary" && isDictationPriorityActive()) {
     return { error: "identity_busy", retryAfter: "2" };
   }
   const said = await post(config, "/transcribe", ogg, Heard, {
     // The owner waiting at a field: the service's own waiting place, ahead of every other request.
-    headers: priority === "interactive" ? { "X-Priority": "interactive" } : {},
+    headers: {
+      ...(priority === "interactive" && { "X-Priority": "interactive" }),
+      ...(priority === "early" && { "X-Early": "1" }),
+    },
     signal,
   });
   return "answer" in said ? { heard: said.answer } : said;
 }
+
+// Loads the models a wake's `/transcribe` and `/embed-ranges` use, where an idle stretch unloaded them. No audio goes.
+export const warmSpeechService = async (
+  config: IdentityConfig
+): Promise<{ answer: unknown } | Unanswered> =>
+  await post(
+    config,
+    "/warm",
+    new Uint8Array(),
+    z.object({ ok: z.literal(true) })
+  );
 
 export const isLocalSpeechService = (config: IdentityConfig): boolean =>
   isSpeechServiceTranscribing(config) &&

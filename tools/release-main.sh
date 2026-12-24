@@ -29,7 +29,7 @@ lane_stop() {
   for t in ${=LANE_TARGETS[$1]}; do [[ -s $ST/$t.recovery ]] && { print -r -- "held: $(<$ST/$t.recovery)"; return }; done
   return 1
 }
-start_lane() { launchctl kickstart gui/$UID/$LABEL >/dev/null 2>&1 || print "its LaunchAgent did not start: run install" }
+start_lane() { launchctl kickstart gui/$UID/$LABEL >/dev/null 2>&1 || print "The update job on this Mac did not start: run tools/release-main.sh install." }
 # The repair builder's launcher is the promoter's private one (tools/promote.sh): $1 title, $2 role, the brief on stdin;
 # it prints the started thread. Without an executable launcher there, a failure only mails.
 : ${LIFE_RELEASE_AGENT:=$HOME/.local/state/life-local/promotion-agent.sh}
@@ -120,11 +120,15 @@ now)
   [[ -n $why ]] && { print -r -- "The Mac will not update: $why"; exit 1 }
   [[ $(cat $ST/mac.failed 2>/dev/null) == $sha ]] && { print "The Mac's update to ${sha:0:9} failed; it goes again at main's next commit."; exit 1 }
   git -C $REPO merge-base --is-ancestor $sha $(cat $ST/mac.released 2>/dev/null) 2>/dev/null && { print "The Mac already has ${sha:0:9}."; exit 0 }
+  # Landings that change nothing in the Mac app never restart Life: no update is promised for them.
+  files=$(git -C $REPO diff --no-renames --name-only "$(cat $ST/mac.released 2>/dev/null)" $sha 2>/dev/null) && [[ ! -e $ST/mac.again ]] &&
+    { [[ -z $files ]] || ! touches mac <<<"$files" } && { print "The Mac already has the newest Life."; exit 0 }
   print $sha >$ST/mac.now; say "mac update asked at ${sha:0:9}"
   wait=$(( $(cat $ST/mac.swap-at 2>/dev/null || print 0) + 900 - $(date +%s) ))
-  if (( wait > 0 )); then print "Asked for ${sha:0:9}: it goes in $(( wait / 60 + 1 )) min, 15 min after the last swap."
-  else print "Asked for ${sha:0:9}: the release checks, then the build, then the swap once no agent turn is open."; fi
+  # Life's menu shows the first line alone, so a job that did not start says so first.
   start_lane
+  if (( wait > 0 )); then print "Updating to ${sha:0:9}. It starts in $(( wait / 60 + 1 )) min, then Life restarts by itself."
+  else print "Updating to ${sha:0:9}. Life restarts by itself once it is built and no agent is working."; fi
   print "Follow it with tools/release-main.sh status."
   exit 0 ;;
 hold)
@@ -282,7 +286,7 @@ for t in ${=LANE_TARGETS[$LANE]}; do
   (( again )) || { [[ -n $files ]] && touches $t <<<"$files" } || { print $HEAD >$ST/$t.released; continue }
   [[ $(cat $ST/$t.failed 2>/dev/null) == $HEAD ]] && continue
   if [[ $t == mac && -s $ST/mac.busy-at ]] && (( NOW - $(<$ST/mac.busy-at) < 900 )); then
-    HELD+=("mac waits for open agent turns"); continue
+    HELD+=("mac waits for open agent turns or the running heavy job"); continue
   fi
   if [[ $t == phone && -s $ST/phone.at ]] && (( NOW - $(<$ST/phone.at) < 900 )); then
     HELD+=("phone waits 15 min since the last phone build"); continue
@@ -399,13 +403,18 @@ release_mac() {
     [[ ${(M)${(f)"$(security find-identity -v -p codesigning)"}:#*$LIFE_SIGN_IDENTITY*} == *"Developer ID"* ]] && { fail mac "build failed" "LIFE_SIGN_IDENTITY in .env is the Developer ID"; return }
     # A hung build (bun install, scripts/packaging/app.ts) would hold $ST/lock: bounded, and a timeout fails like any non-swap.
     swap_rc=0
+    local build_log=${LIFE_TOOLS_STATE:-/private/tmp/life-tools}/build.log
     for i in 1 2; do
-      swap_rc=0
+      swap_rc=0; rm -f "$build_log"
       out=$(child "$t" timeout -k 30 45m zsh tools/build-and-swap.sh "$HEAD" 2>&1 | mask) || swap_rc=$?
       [[ $out == *BUILD_BAD* ]] || break
     done
     # An open agent turn holds the swap: nothing changed, so it is tried again after 15 min, never marked failed.
     [[ $out == *DRAIN_BUSY* ]] && { date +%s >$ST/mac.busy-at; say "mac waits for open agent turns (${HEAD:0:9})"; return }
+    # The time ran out in heavy.sh's queue, before the build's first step: nothing was built, so the same wait.
+    if (( swap_rc == 124 )) && grep -qF '[heavy] waiting' "$build_log" 2>/dev/null && ! grep -qE '^\[[0-9.]+s\] ' "$build_log"; then
+      date +%s >$ST/mac.busy-at; say "mac waits for the Mac's heavy job (${HEAD:0:9})"; return
+    fi
     # Held during the build: nothing was swapped.
     [[ $out == *SWAP_HELD* ]] && { say "mac waits: held during the build of ${HEAD:0:9}"; return }
     # Another agent's pull moved the checkout during this pass, so nothing was built: the next tick takes the new head.
@@ -418,7 +427,7 @@ release_mac() {
       [[ $out == *SWAP_ROLLBACK_OK* ]] && outcome=restored
       [[ $out == *SWAP_RECOVERY_FAILED* ]] && outcome=recovery
       [[ $out == *SWAP_STOPPED* ]] && outcome=stopped
-      [[ $out == *BUILD_BAD* ]] && out+=$'\n'"$(tail -200 "${LIFE_TOOLS_STATE:-/private/tmp/life-tools}/build.log" 2>/dev/null | mask)"
+      [[ $out == *BUILD_BAD* ]] && out+=$'\n'"$(tail -200 "$build_log" 2>/dev/null | mask)"
       fail mac "$reason" "$(excerpt $out)" "$outcome" "$(print -r -- $out | sed -n 's/^SWAP_ROLLBACK_OK previous //p')"
     fi
 }
@@ -429,18 +438,35 @@ release_phone() {
     news=$(print -r -- $titles | plain_notes $ST/phone.notes-error) ||
       say "phone notes: the plain words failed, the titles stand in: $(tail -1 $ST/phone.notes-error)"
     [[ -n $news ]] || news=$(print -r -- $titles | sed -E 's/^#[0-9]+ /- /')
-    # Two hours hold every wait inside (phone-ci-archive.ts, heavy.sh): GitHub's queue 15 min and compile 30, then the
-    # handoff 15, memory 15, this Mac's own compile 30, and signing. A shorter bound kills a fallback that would deliver.
-    out=$(child "$t" timeout -k 30 7200 bun run install:phone --delivery ota --compile-on github --notes="$news" 2>&1 | mask)
+    # 150 min hold every wait inside (phone-ci-archive.ts, heavy.sh). Unset: GitHub's queue 15 min and compile 35, the
+    # handoff 15, memory 15, this Mac's own compile 30, and signing. With the compile command (LIFE_PHONE_COMPILE): its
+    # 40, GitHub's 15, 35 and download 5, one handoff 15, then signing and export. A shorter bound kills a build that
+    # would deliver.
+    out=$(child "$t" timeout -k 30 9000 bun run install:phone --delivery ota --compile-on github --notes="$news" 2>&1 | mask)
     phone_rc=$?
     link=$(print -r -- $out | sed -n 's/^Install page: //p')
+    no_mac=$(print -r -- $out | sed -n 's/^PHONE_NO_MAC //p')
+    # Whole lines only: `bun run` echoes the notes into this output. No pipe: an early match would break it.
+    has_line() { [[ $'\n'$out$'\n' == *$'\n'$1$'\n'* ]] }
     if (( phone_rc == 0 )) && [[ -n $link ]]; then
       print $HEAD >$ST/phone.released; rm -f $ST/phone.rollbacks $ST/phone.rollback-alert
+      rm -f $ST/phone.nomac
       version=$(print -r -- $out | grep -E '^Life ' | tail -1)
-      say "phone released ${HEAD:0:9}: $version $link"
+      where=$(print -r -- $out | sed -n 's/^PHONE_COMPILED //p')
+      say "phone released ${HEAD:0:9}: $version $link${where:+; compiled $where}"
     # curl's own error means the previous download is back in place and only the check could not reach it.
     elif [[ $out == *OTA_RECOVERY_FAILED* && $out == *"curl: ("* ]] && phone_offline; then
       say "phone waits: this Mac went offline in Tailscale during the build of ${HEAD:0:9}; the previous download is back"
+    # With the compile command set, no accepted archive is no fault of the commit: it goes again after phone.at's 15 min.
+    elif { (( phone_rc == 75 )) && [[ -n $no_mac ]] } || { (( phone_rc == 124 || phone_rc == 137 )) &&
+      has_line PHONE_COMPILE_SET && ! has_line PHONE_ARCHIVE_ACCEPTED }; then
+      [[ -n $no_mac ]] || no_mac="the build ran out of time before it had an archive"
+      say "phone waits: no archive of ${HEAD:0:9}: $no_mac"
+      # One mail until the next release.
+      [[ -f $ST/phone.nomac ]] || { : >$ST/phone.nomac
+        mail "Life iPhone update is waiting for a Mac" "No iPhone build of ${HEAD:0:9} yet: $no_mac
+
+Life tries again by itself. No action is needed from you." }
     else
       local outcome=failed reason="build failed"
       [[ $out == *OTA_* ]] && reason="download verification failed"

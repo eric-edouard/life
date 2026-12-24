@@ -1,13 +1,10 @@
 package com.ericedouard.life.ui
 
 import androidx.compose.ui.graphics.toArgb
-import com.ericedouard.life.connector.LifeAPI
-import kotlinx.serialization.json.float
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -18,21 +15,27 @@ class LookTest {
         fun token(name: String) = Regex("--$name: light-dark\\(#([0-9a-f]{6}), #([0-9a-f]{6})\\)").find(tokens)!!.groupValues.drop(1)
         val (light, dark) = Brand(dark = false) to Brand(dark = true)
         val copies = mapOf(
-            "bg" to Brand::page, "card" to Brand::card, "fg" to Brand::ink, "muted" to Brand::muted,
+            "bg" to Brand::page, "fg" to Brand::ink, "muted" to Brand::muted,
             "flag" to Brand::flag, "ai" to Brand::ai, "ok" to Brand::ok,
         )
         copies.forEach { (name, colour) ->
             assertEquals(name, token(name), listOf(light, dark).map { "%06x".format(colour(it).toArgb() and 0xFFFFFF) })
         }
+        assertEquals(listOf(token("card")[0], token("raised")[1]), listOf(light, dark).map { "%06x".format(it.card.toArgb() and 0xFFFFFF) })
+        val hues = listOf("rose", "amber", "sand", "sage", "teal", "sky", "orchid", "silver").map { token("face-$it") }
+        assertEquals(hues, light.faces.zip(dark.faces) { l, d -> listOf(l, d).map { "%06x".format(it.toArgb() and 0xFFFFFF) } })
     }
 
-    @Test fun theDesignBasicsAreTheSharedOnes() {
-        val shared = LifeAPI.json.parseToJsonElement(
-            File("../../ios/LifeWire/Sources/LifeWire/Resources/design-basics.json").readText(),
-        ).jsonObject
+    @Test fun aFaceWithNoPictureShowsAnInitialNeverADigit() {
+        assertEquals(listOf("M", "I", "É", null, null), listOf("Marc Delmas", "~ idris B.", "élodie", "+66 81 234 5678", "").map(::initialOf))
+        assertTrue(listOf("Ben", "Cleo", "東京").all { hueOf(it, 8) in 0..7 })
+    }
+
+    @Test fun everyBasicThisAppDrawsIsOneOfTheSharedOnes() {
+        assertEquals(17f, Design.builtIn[DesignBasic.AnswerSize])
         for (basic in DesignBasic.entries) {
-            val (default, min, max) = listOf("default", "min", "max").map { shared.getValue(basic.key).jsonObject.getValue(it).jsonPrimitive.float }
-            assertEquals(basic.key, listOf(default, min, max), listOf(basic.default, basic.min, basic.max))
+            val shared = Design.definitions.getValue(basic.key)
+            assertTrue(basic.key, Design.builtIn[basic] in shared.min!!..shared.max!!)
         }
     }
 

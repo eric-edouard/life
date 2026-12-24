@@ -1,4 +1,3 @@
-import FieldDictation
 import Glance
 import LifeCache
 import LifeActions
@@ -25,9 +24,6 @@ final class LifeStore {
     /// The thread's cards and his part in them.
     let cards: ThreadRequests
     let hostUpdates = HostUpdates()
-    var inboxWaitingCount: Int {
-        (cards.waitingCount ?? 0) + hostUpdates.inboxWaitingCount
-    }
 
     var hostExchange: HostUpdates.Exchange? {
         guard let connector = api as? MCPLifeAPI else { return nil }
@@ -96,6 +92,8 @@ final class LifeStore {
     @ObservationIgnored let settingSaves = SettingSaves()
     /// His act on an AI account is on its way: no second one starts, wherever he tries.
     var isActingOnAIAccount = false
+    /// What the Home Screen widget draws.
+    @ObservationIgnored let homeGlance = HomeGlancePublisher()
     /// Everyone the reads name, and their pictures.
     let parties: PartyBook
     /// The Messaging tab's reads, noted in this store's one `LifeConnection` through the reach seam.
@@ -221,6 +219,9 @@ final class LifeStore {
             guard file.id.wholeMatch(of: /file_[a-f0-9]{64}/) != nil,
                 ![".", ".."].contains((file.name as NSString).lastPathComponent)
             else { return }
+            // Decoded too: an attached photo's key, and a made picture's.
+            Thumbnails.drop(file.id)
+            Thumbnails.drop("made-\(file.id)")
             do {
                 try FileManager.default.removeItem(at: LifeStore.keptFile(file))
             } catch {
@@ -249,9 +250,9 @@ final class LifeStore {
         if let kept = thread.keptRead, let value = try? ThreadRead.parsed(kept.text) {
             parties.remember(value.parties, at: kept.at, pairing: parties.generation.current)
             cards.read.apply(.succeeded(value, kept.at))
-            cards.syncInbox(value)
             thread.seedCachedHistoryCursor(from: value)
             thread.setPromptSuggestion(value.promptSuggestion)
+            thread.setOpenQuestions(value.openQuestions)
         }
         thread.refreshConversation = { [weak self] in await self?.refreshItems() }
         thread.onSpokenWakeSettled = {
@@ -284,6 +285,7 @@ final class LifeStore {
     }
 
     var isPaired: Bool { pairedOrigin != nil }
+    var pairedComputer: String? { tokens.load()?.endpoint.computer }
     /// Whether the phone has a network path at all; back, the reads are made again.
     var hasPath: Bool { path.network != .none }
     /// Why Life cannot be reached now (no internet, or the newest read found the Mac out of reach), nil when it can.
@@ -321,8 +323,10 @@ final class LifeStore {
         Task { await refreshDesignCatalog() }
         // His settings may have changed on the Mac or by his words: the phone carries out its own.
         Task { await refreshSettings() }
+        Task { await refreshNextEvent() }
         // A read kept from the last launch is not one of this launch: Life may be gone since, and only a read says so.
-        if hasReadSinceLaunch, let read = cards.read.loadedAt, now().timeIntervalSince(read) < Self.foregroundReadsAfter
+        if hasReadSinceLaunch, let read = cards.readConfirmedAt,
+            now().timeIntervalSince(read) < Self.foregroundReadsAfter
         {
             return
         }
@@ -357,11 +361,11 @@ final class LifeStore {
     private var tapReads = 0
 
     /// Records an on-device "Hey Life" wake in both memory and AppGroup so tapping "Life is listening…" (even on cold launch)
-    /// opens straight to its live state. With Life out of reach a while already (`HeyLifeEnd.holds`), it says Life will
-    /// hear it once back; a shorter loss is left to the next reads, as for any ask (`recordConnection`).
+    /// opens straight to its live state. With no network path a while already
+    /// (`HeyLifeEnd.holds`), it says at once that Life will hear it once back.
     func noteSpokenWake(start: Date, end: Date) {
         thread.noteSpokenWake(start: start, end: end)
-        if isOutOfReach, let since = outOfReachSince { thread.outOfReach(isOffline: isOffline, since: since) }
+        tellAskOutOfReach(triedAt: connection.asked)
         // Kept even out of reach: a delay, so a cold tap restores it and its entry still moves it on.
         if let endpoint = tokens.load()?.endpoint {
             ThreadNotificationCache.keepPendingWake(
@@ -422,6 +426,21 @@ final class LifeStore {
         }
     }
 
+    /// This phone rang reminder `id` itself with the thread open: whether its row came within the wait a push gets.
+    func showOwnRing(of id: String, rungAt: Date) async -> Bool {
+        // Half a minute of difference between the two clocks.
+        let since = rungAt.addingTimeInterval(-30)
+        await PushedExchange.show(pushId: nil, adoptKept: { [] }) { [weak self] in
+            // Life rings it a moment after this phone may: looked for until the wait ends.
+            for _ in 0..<6 {
+                await self?.refreshItems()
+                if self?.thread.showsRing(of: id, since: since) != false { return }
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            }
+        }
+        return thread.showsRing(of: id, since: since)
+    }
+
     /// A tapped notification that opens the thread: fetches the exact exchange (by `pushId` when present,
     /// including exchanges older than the 3-day window) alongside the full thread read, revealing it cleanly.
     func readForTap(pushId: String?, entryId: Int?, calendar: Calendar) async {
@@ -460,24 +479,23 @@ final class LifeStore {
         if onlyNews, cards.read.loadedAt == heldSince { return outcome }
         updateBadge()
         // Only a whole read that succeeded says what is no longer open: a cached or failed one does not.
-        if outcome == .succeeded, let asked = cards.read.loadedAt, let read = cards.read.value {
+        if outcome == .succeeded, let asked = cards.readConfirmedAt, let read = cards.read.value {
             cards.reconcile(read, asked: asked)
             thread.seedHistoryCursor(from: read)
             if let gap = read.askJoinGapMs { thread.askJoinGap = TimeInterval(gap) / 1000 }
             thread.adopt(read.entries)
             thread.setPromptSuggestion(read.promptSuggestion)
+            publishHomeCards()
+            thread.setOpenQuestions(read.openQuestions)
             let open = Set(read.cards.compactMap(\.openPushId))
-            await Self.removeNotifications(deliveredBefore: asked, sparingResults: sparingResults) {
+            // Nor does any read while he is out of the app: an answer from a notification or the widget reads the cards
+            // too, and he hasn't seen its result.
+            let isSparing = sparingResults || UIApplication.shared.applicationState == .background
+            await Self.removeNotifications(deliveredBefore: asked, sparingResults: isSparing) {
                 !open.contains($0)
             }
         }
         return outcome
-    }
-
-    /// Explicit pull-to-refresh on the Inbox tab: refreshes the latest read and clears retained settled rows.
-    func refreshInbox() async {
-        _ = await refreshItemsChecked()
-        if let read = cards.read.value { cards.refreshInbox(read) }
     }
 
     /// A card answered anywhere (here, in another app, withdrawn) leaves his notifications too: on a read, only one
@@ -547,8 +565,13 @@ final class LifeStore {
         } == .succeeded
     }
 
-    func refreshInstructions() async {
-        await read(instructionsStore) { [api] in try await api.readInstructions(history: true, ifNot: $0) }
+    func refreshInstructions() async { _ = await rereadInstructions() }
+
+    /// The instructions read again; false when Life didn't answer, so what is held may be old.
+    func rereadInstructions() async -> Bool {
+        await read(instructionsStore) { [api] in
+            try await api.readInstructions(history: true, ifNot: $0)
+        } == .succeeded
     }
 
     func refreshRegisteredAgents() async {
@@ -556,7 +579,9 @@ final class LifeStore {
     }
 
     func refreshAgentWork() async {
-        await read(agentWorkStore) { [api] in try await api.readAgentWork(ifNot: $0) }
+        if await read(agentWorkStore, fetch: { [api] in try await api.readAgentWork(ifNot: $0) }) == .succeeded {
+            publishHomeWork()
+        }
     }
 
     /// Reads the thread again while it waits on what no push brings (`LifeThread.rereadsEvery`, looked at
@@ -590,8 +615,15 @@ final class LifeStore {
         await store.read(now: now, fetch: fetch, keep: keep) { [self] event, asked in
             recordConnection(event, asked: asked)
             if case .succeeded(let value, _) = event {
-                parties.remember(value.parties, at: asked, pairing: parties.generation.current)
+                let pictures = parties.remember(value.parties, at: asked, pairing: parties.generation.current)
                 if let view = value as? SettingsView { appliesSettings(view) }
+                // A face's first picture reaches the widget once it is on this phone.
+                if value is ThreadRead, let pictures {
+                    Task {
+                        await pictures.value
+                        publishHomeCards()
+                    }
+                }
             }
             if case .failed(.notPaired) = event { forgetPairing() }
         }
@@ -652,13 +684,32 @@ final class LifeStore {
             lostSince = lost == nil ? nil : lostSince ?? asked
             noteReach()
         }
-        // Life out of reach a while (`HeyLifeAsks.outOfReachHolds`, each settled read checks) while a "Hey Life" ask
-        // waits on it: its words reach Life only once Life is back.
-        if isOutOfReach, let since = outOfReachSince { thread.outOfReach(isOffline: isOffline, since: since) }
+        tellAskOutOfReach(triedAt: connection.asked)
+    }
+
+    /// The post of the "Hey Life" wake at `start` failed: with Life out of reach already, it still is. As for a read
+    /// (`LifeConnection.note`), an answer, a cancel or a 5xx says nothing of that; nor does it of a newer wake.
+    func wakeNotPosted(_ error: any Error, start: Date) {
+        switch MCPError.of(error) {
+        case .unreachable, .offline: tellAskOutOfReach(triedAt: start)
+        default: return
+        }
+    }
+
+    /// Life out of reach a while (`HeyLifeEnd.holds`) while a "Hey Life" ask waits on it: its words reach Life only once
+    /// Life is back. `triedAt`: the newest try; no network path is known without one.
+    private func tellAskOutOfReach(triedAt: Date) {
+        guard isOutOfReach, let since = outOfReachSince else { return }
+        thread.outOfReach(isOffline: isOffline, since: since, triedAt: hasPath ? triedAt : now())
     }
 
     /// The count of cards waiting on him, once a read says it.
-    func updateBadge() { if let count = cards.waitingCount { setBadge(count) } }
+    func updateBadge() {
+        let isDiscarded = { [self] (card: RequestForOwner) in
+            isDraftDiscarded(card.ref, cardVersion: card.cardVersion, options: card.options)
+        }
+        if let count = cards.waitingCount(isDiscarded: isDiscarded) { setBadge(count) }
+    }
 
     // MARK: Pairing
 
@@ -707,6 +758,7 @@ final class LifeStore {
     /// keys), and every read or action of it still under way applies nothing (`PairingGeneration`).
     private func startOver() {
         hostUpdates.reset()
+        homeGlance.clear()
         cache.clear()
         ThreadNotificationCache.clearExchanges(in: AppGroup.defaults)
         ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults)
@@ -739,15 +791,13 @@ final class LifeStore {
         guard tokens.save(credentials) else { throw Pairing.NotKept() }
         pairedOrigin = credentials.endpoint.origin
         pairedClientID = credentials.endpoint.clientID
-        PhoneDictationMode.noteLifePaired(
-            origin: credentials.endpoint.origin.absoluteString,
-            clientID: credentials.endpoint.clientID,
-            retainedVoiceServerID: DeviceToken.app.pinned?.serverID)
         // Another Life may be this one: nothing of the last one stays.
         unsentActivityTokens = []
         startOver()
         onStep(.reading)
         await refresh()
+        // The last pairing's reminders left this phone: these are set now, not at the next contact.
+        thread.remindersMoved?()
         await refreshDesignCatalog()
         Task { await proveWebAddress() }
         if let startToken = lastLiveActivityStartToken {

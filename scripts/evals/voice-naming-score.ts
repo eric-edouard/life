@@ -2,7 +2,8 @@
 // the voices he answered; `bun scripts/evals/voice-naming-score.ts --hidden --trial <folder> [--from YYYY-MM-DD] [--run]` asks the naming
 // again with his answered voices shown as unnamed, into a trial folder outside his data, and scores that (docs/operations.md,
 // "Measuring"). Counts only: no name and no line of text is printed. Without `--run` the hidden mode asks nothing: it
-// prints how many parts and voices it would ask. `--trial <folder>` alone scores that folder; `--days odd|even` scores one half.
+// prints how many parts and voices it would ask. `--by-sound` hides who the sound named instead, and checks against that
+// (`--most` parts a person, `--unlisted`: those people not offered). `--trial <folder>` alone scores that folder; `--days odd|even` scores one half.
 
 import { mkdirSync, realpathSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
@@ -13,6 +14,7 @@ import { OWNER_DATA_DIR, real } from "@life/server/src/core/paths";
 import { spendGuard } from "@life/server/src/host/health/spending";
 import { shownClipsOf } from "@life/server/src/memory/needs-owner/voice-owner-requests";
 import { readConversationSummaryWork } from "@life/server/src/memory/people/conversation-summaries";
+import type { NamingInput } from "@life/server/src/memory/people/naming-evidence";
 import { readPeople } from "@life/server/src/memory/people/read-people";
 import {
   READS,
@@ -23,8 +25,11 @@ import {
   voiceGroupConsensusOf,
   voiceGuessesOf,
 } from "@life/server/src/memory/people/voice-guesses";
+import type { Hiding } from "@life/server/src/memory/people/voice-naming";
 import {
+  hideAnswered,
   readVoiceNamingWork,
+  recordingJobOf,
   voiceNaming,
 } from "@life/server/src/memory/people/voice-naming";
 import { voicePersonOf } from "@life/server/src/memory/people/who";
@@ -351,12 +356,57 @@ export const isOnDays = (key: string, days?: string) =>
 
 const WORD = /\S+/gu;
 
+/** Whether a voice is one person's by its sound alone: named, not by his answer, and mixing no one. */
+const isBySound = (v: VoiceRow) =>
+  v.basis !== "owner" && v.personId !== null && !v.mixed;
+
+/**
+ * Hides everyone the sound named but him (`owners`) on the voices asked about, with all the sound says of those voices:
+ * the guess is checked against it, for many more people than he answered. Briefs still count turns the sound named.
+ */
+export const hideBySound =
+  (owners: ReadonlySet<string>): Hiding =>
+  (rows) => {
+    const isHidden = (v: VoiceRow) =>
+      isBySound(v) && !owners.has(v.personId ?? "");
+    return {
+      hidden: new Set(
+        rows.filter(isHidden).map((v) => voiceKey(v.jobId, v.speakerLabel))
+      ),
+      rows: rows.map((v) =>
+        isHidden(v)
+          ? { ...v, basis: null, likeness: [], personId: null, status: null }
+          : v
+      ),
+    };
+  };
+
+/** At most `most` items for each of their labels, newest first: one frequent person never fills a trial. An item counts for all its labels, and stays while any of them has room. */
+export function spread<T extends { at: string; labels: readonly string[] }>(
+  items: readonly T[],
+  most: number
+) {
+  const had = new Map<string, number>();
+  return items
+    .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    .filter(({ labels }) => {
+      if (!labels.some((l) => (had.get(l) ?? 0) < most)) {
+        return false;
+      }
+      for (const l of labels) {
+        had.set(l, (had.get(l) ?? 0) + 1);
+      }
+      return true;
+    });
+}
+
 /**
  * Each stored guess of `lines` with what the voice server says of its voice now (`GET /speakers/voices` over the line's span, one
  * read a line). He answered a voice after a guess when it is his answer now: a guess is made only for a voice no one had
- * answered, so an answer there is since (the voice server gives no date). A failed read throws.
+ * answered, so an answer there is since (the voice server gives no date). With `isSound` the answer is who the sound
+ * named instead (`hideBySound`). A failed read throws.
  */
-async function gather(lines: ModelAnalysisResult[]) {
+async function gather(lines: ModelAnalysisResult[], isSound = false) {
   const people = await readPeople();
   let parts = 0;
   const per = [] as {
@@ -410,6 +460,11 @@ async function gather(lines: ModelAnalysisResult[]) {
   };
   const unplaced = new Set<string>();
   const answerOf = (row?: VoiceRow) => {
+    if (isSound) {
+      return row && isBySound(row) && !owners.has(row.personId ?? "")
+        ? person(row.personId)
+        : null;
+    }
     const own = ownAnswerOf(row);
     if (own?.kind === "person") {
       return owners.has(own.personId) ? "me" : person(own.personId);
@@ -436,7 +491,7 @@ async function gather(lines: ModelAnalysisResult[]) {
     let apart: Guessed["apart"];
     if (row?.mixed) {
       apart = "mixed";
-    } else if (store.has(g.voice)) {
+    } else if (!isSound && store.has(g.voice)) {
       apart = "turn";
     }
     return {
@@ -469,14 +524,83 @@ async function gather(lines: ModelAnalysisResult[]) {
   return { guessed, unplaced: unplaced.size };
 }
 
+/** What one call of the naming shows. */
+const inputOf = (a: { call: { input: unknown } }) =>
+  a.call.input as NamingInput;
+
+/** The parts of each person a sound trial asks, unless told otherwise (`--most`). */
+const SOUND_MOST = 15;
+
+/**
+ * The calls of a trial checked by the sound (`hideBySound`), at most `most` for each person. `isUnlisted`: whoever is
+ * hidden is not offered either, so any person named there is wrong. Messages, calls and briefs still name them.
+ */
+async function readSoundTrial(
+  read: (hiding: Hiding) => ReturnType<typeof readVoiceNamingWork>,
+  people: Awaited<ReturnType<typeof readPeople>>,
+  { isUnlisted, most }: { isUnlisted: boolean; most: number }
+) {
+  const { names, owners } = await withStore(
+    (s) => ({
+      names: voiceNamesOf(speakerTurns(s, new Date(0))),
+      owners: ownerPersonIdsOf(s),
+    }),
+    openStore
+  );
+  const hide = hideBySound(owners);
+  const byJob = new Map<string, Set<string>>();
+  const { asked } = await read((rows) => {
+    const done = hide(rows);
+    for (const v of rows) {
+      const ref = voicePersonOf(
+        people.resolve,
+        v.personId,
+        names.get(v.personId ?? "")
+      );
+      if (
+        typeof ref === "string" &&
+        done.hidden.has(voiceKey(v.jobId, v.speakerLabel))
+      ) {
+        byJob.set(v.jobId, (byJob.get(v.jobId) ?? new Set()).add(ref));
+      }
+    }
+    return done;
+  });
+  const chosen = spread(
+    asked.map((a) => ({
+      a,
+      at: a.at,
+      labels: [
+        ...new Set(
+          a.call.keys.flatMap((k) => [...(byJob.get(recordingJobOf(k)) ?? [])])
+        ),
+      ],
+    })),
+    most
+  );
+  if (isUnlisted) {
+    for (const { a, labels } of chosen) {
+      const input = inputOf(a);
+      input.people = input.people.filter((p) => !labels.includes(p.ref));
+    }
+  }
+  return {
+    asked: chosen.map(({ a }) => a),
+    counts: { calls: chosen.length, parts: chosen.length },
+  };
+}
+
 if (import.meta.main) {
   const { values } = parseScriptArgs({
     options: {
+      "by-sound": { type: "boolean" },
       days: { type: "string" },
       from: { type: "string" },
       hidden: { type: "boolean" },
+      most: { type: "string" },
       run: { type: "boolean" },
       trial: { type: "string" },
+      unlisted: { type: "boolean" },
     },
   });
   if (values.days !== undefined && !["odd", "even"].includes(values.days)) {
@@ -492,17 +616,24 @@ if (import.meta.main) {
     }
     where = prepareTrial(values.trial);
     const people = await readPeople();
-    const work = await readVoiceNamingWork(
-      await readConversationSummaryWork(clock(), people, { from: values.from }),
-      people,
-      { hiding: true, shownClipsOf },
-      where,
-      openStore
-    );
-    const voices = work.asked.reduce(
-      (n, a) => n + (a.call.input as { voices: unknown[] }).voices.length,
-      0
-    );
+    const read = async (hiding: Hiding) =>
+      await readVoiceNamingWork(
+        await readConversationSummaryWork(clock(), people, {
+          from: values.from,
+        }),
+        people,
+        { hiding, shownClipsOf },
+        where,
+        openStore
+      );
+    const work =
+      values["by-sound"] === true
+        ? await readSoundTrial(read, people, {
+            isUnlisted: values.unlisted ?? false,
+            most: Number(values.most ?? SOUND_MOST),
+          })
+        : await read(hideAnswered);
+    const voices = work.asked.reduce((n, a) => n + inputOf(a).voices.length, 0);
     console.table([
       { calls: work.counts.calls, parts: work.counts.parts, voices },
     ]);
@@ -527,7 +658,7 @@ if (import.meta.main) {
         isOnDays(l.messages[0] ?? "", values.days) &&
         isPromptVersion(l.madeBy.prompt, READS.voice_naming.prompt)
     );
-  const { guessed, unplaced } = await gather(lines);
+  const { guessed, unplaced } = await gather(lines, values["by-sound"]);
   console.log(
     [
       ...reportOf(scoreOf(guessed)),

@@ -1,13 +1,16 @@
 package com.ericedouard.life.pictures
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import androidx.core.net.toUri
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -42,20 +45,30 @@ abstract class Pictures {
     private val folder = File(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: error("Run it with Gradle"))
 
     /**
-     * One picture per look: the app opened (by `link`, else from its icon), paired with `life` (null: not paired), after
+     * One picture per look: the app opened (by `link`, by words `shared` or `files` from another app, else from its icon), paired with `life` (null: not paired), after
      * `walk` got to the place. `shows` says in plain words what to look at.
      */
     fun picture(
         name: String, screen: String, shows: String, vararg looks: Look = arrayOf(Look.Light),
-        life: () -> MadeUpLife? = { MadeUpLife() }, link: String? = null, walk: Walk.() -> Unit,
+        life: () -> MadeUpLife? = { MadeUpLife() }, link: String? = null, shared: String? = null,
+        files: (Context) -> List<Uri> = { emptyList() }, walk: Walk.() -> Unit,
     ) {
         val missed = looks.mapNotNull { look ->
             life().use { paired ->
                 set(look)
                 val pairing = Store.of(context).pairing
+                // What the last picture shared and nobody took.
+                File(context.filesDir, "shares").deleteRecursively()
                 if (paired == null) pairing.forget(Half.Life) else pairing.save(paired.credentials)
-                context.startActivity(
+                pairing.pairing = paired?.voicePairing
+                // Waits for this screen: a tap never lands on the last picture's.
+                instrumentation.startActivitySync(
                     Intent(context, MainActivity::class.java).setData(link?.toUri())
+                        .apply { shared?.let { setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, it) } }
+                        .apply {
+                            val uris = files(context)
+                            if (uris.isNotEmpty()) setAction(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                        }
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
                 )
                 val miss = runCatching { Walk(device, paired).walk() }.exceptionOrNull()
@@ -66,6 +79,10 @@ abstract class Pictures {
         }
         missed.firstOrNull()?.let { throw it }
     }
+
+    /** At `place` in Settings, as a link to it opens it; empty is Settings' home. */
+    fun at(name: String, screen: String, shows: String, place: String, vararg looks: Look = arrayOf(Look.Light), life: () -> MadeUpLife? = { MadeUpLife() }, walk: Walk.() -> Unit) =
+        picture(name, screen, shows, *looks, life = life, link = "life://open?screen=settings" + if (place.isEmpty()) "" else "/$place", walk = walk)
 
     private fun keep(name: String, screen: String, shows: String, look: Look) {
         val shot = instrumentation.uiAutomation.takeScreenshot()
@@ -114,18 +131,113 @@ abstract class Pictures {
 
 /** The way to a place, as he would go: by what is on screen. Each step waits for it. */
 class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
-    fun see(words: String) { find(By.textContains(words), words) }
-    fun tap(words: String) = find(By.text(words), words).click()
+    fun see(words: String, within: Long = WAIT_MILLIS) { find(By.textContains(words), words, within) }
+    /** In what a row or a drawing says as one, when spoken. */
+    fun seeSpoken(words: String) { find(By.descContains(words), words) }
+    fun seeNo(words: String) = check(!device.hasObject(By.text(words))) { "“$words” is on screen" }
+    fun tap(words: String) = click(By.text(words), words)
 
     /** An icon, by its spoken name. */
-    fun tapIcon(name: String) = find(By.desc(name), name).click()
+    fun tapIcon(name: String) = click(By.desc(name), name)
+
+    /** A row that is spoken as one: by how its words begin. */
+    fun tapSpoken(start: String) = click(By.descStartsWith(start), start)
+
+    /** Down the page, already on screen, until these words show. */
+    fun scrollTo(words: String) {
+        repeat(8) {
+            if (device.wait(Until.hasObject(By.textContains(words)), 1_000)) return
+            device.swipe(device.displayWidth * 3 / 4, device.displayHeight * 6 / 10, device.displayWidth * 3 / 4, device.displayHeight * 3 / 10, 40)
+        }
+        see(words)
+    }
+
+    /** Twice, as fast as a finger can, on the place it was the first time. */
+    fun tapTwice(words: String) = find(By.text(words), words).visibleCenter.let { device.click(it.x, it.y); device.click(it.x, it.y) }
+
+    fun write(words: String) { find(By.clazz("android.widget.EditText"), "the field").text = words }
+
+    /** Into the last field on screen, as the first is not always the one. */
+    fun writeLast(words: String) {
+        find(By.clazz("android.widget.EditText"), "the field")
+        device.findObjects(By.clazz("android.widget.EditText")).last().text = words
+    }
+
+    fun scrollUp() { device.run { swipe(displayWidth / 2, displayHeight / 3, displayWidth / 2, displayHeight * 2 / 3, 10) } }
+
+    fun seeIcon(name: String) { find(By.desc(name), name) }
+
+    fun waitFor(what: String, isSo: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + WAIT_MILLIS
+        while (!isSo()) {
+            check(SystemClock.elapsedRealtime() < end) { "$what never came" }
+            SystemClock.sleep(100)
+        }
+    }
+
+    fun waitUntilUnsaid(words: String) = check(device.wait(Until.gone(By.textContains(words)), WAIT_MILLIS)) { "“$words” never went" }
+    fun openShade() { check(device.openNotification()) { "the shade never opened" } }
+
+    fun waitUntilGone(name: String) = check(device.wait(Until.gone(By.desc(name)), WAIT_MILLIS)) { "“$name” never went" }
+
+    /** How far down the screen these words are. */
+    fun heightOf(words: String): Int = find(By.textContains(words), words).visibleBounds.top
+
+    fun seeNoKeyboard() = check("mInputShown=true" !in device.executeShellCommand("dumpsys input_method")) { "the keyboard is open" }
+
+    fun seeKeyboard() = waitFor("the keyboard") { "mInputShown=true" in device.executeShellCommand("dumpsys input_method") }
 
     fun loseTheComputer() = life!!.close()
 
-    private fun find(what: BySelector, words: String): UiObject2 =
-        device.wait(Until.findObject(what), WAIT_MILLIS) ?: error("“$words” never showed")
+    /** What he answered to cards, as the computer got it. */
+    val answers: List<String> get() = life!!.answers
+
+    /** The phone has a screen lock while `then` runs. */
+    fun withScreenLock(then: () -> Unit) {
+        device.executeShellCommand("locksettings set-pin $PIN")
+        try { then() } finally { device.executeShellCommand("locksettings clear --old $PIN") }
+    }
+
+    /** In Android's own prompt, once it is up. */
+    fun enterPin() {
+        find(By.clazz("android.widget.EditText").pkg(SYSTEM), "Android’s field for the PIN")
+        device.executeShellCommand("input text $PIN")
+        device.pressEnter()
+    }
+
+    fun cancelPrompt() {
+        find(By.clazz("android.widget.EditText").pkg(SYSTEM), "Android’s field for the PIN")
+        device.pressBack()
+        // The first back may only have put the keyboard away.
+        if (!device.wait(Until.gone(By.pkg(SYSTEM).clazz("android.widget.EditText")), 2_000)) device.pressBack()
+    }
+
+    /** A row said in one breath has no words of its own on screen: what TalkBack reads of it. */
+    fun tapRow(words: String) = click(By.textStartsWith(words), words)
+
+    /** The same row, held until its menu opens. */
+    fun holdRow(words: String) = find(By.textStartsWith(words), words).longClick()
+
+    fun back() { device.pressBack() }
+
+    /** Drawn again between found and tapped, it is found again. */
+    private fun click(what: BySelector, words: String) {
+        repeat(TRIES) {
+            try {
+                return find(what, words).click()
+            } catch (e: StaleObjectException) {
+                if (it == TRIES - 1) throw e
+            }
+        }
+    }
+
+    private fun find(what: BySelector, words: String, within: Long = WAIT_MILLIS): UiObject2 =
+        device.wait(Until.findObject(what), within) ?: error("“$words” never showed")
 
     private companion object {
         const val WAIT_MILLIS = 15_000L
+        const val TRIES = 3
+        const val PIN = "1234"
+        const val SYSTEM = "com.android.systemui"
     }
 }

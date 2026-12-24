@@ -68,6 +68,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     /// What `read_settings` answers (the design's by default): a test turns a switch, or fails it.
     var settingsRead: @Sendable () throws -> String = { try designText("read_settings") }
     func readYesterdayNotifications() async throws -> YesterdayNotifications? { nil }
+    /// `setupSkipped` as Life holds it.
+    let skippedSteps = Mutex(SettingValue.null)
+    func readSkippedSetupSteps() async throws -> SettingValue { skippedSteps.withLock { $0 } }
     func readAIAccounts() async throws -> AIAccountsOverview? { nil }
     func readModelSpending(month _: String?) async throws -> ModelSpending { ModelSpending(openRouter: nil) }
     func readSettings(ifNot _: String?) async throws -> VersionedReadResponse<SettingsView> {
@@ -85,7 +88,12 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         added.withLock { $0.append(item) }
         return try toldAnswer()
     }
-    func changeSetting(_: SettingChangeRequest) -> String { "[]" }
+    func changeSetting(_ request: SettingChangeRequest) -> String {
+        for change in request.changes where change.key == "setupSkipped" {
+            skippedSteps.withLock { $0 = change.value }
+        }
+        return "[]"
+    }
     func readInstructions(history _: Bool, ifNot _: String?) async throws -> VersionedReadResponse<InstructionsView> {
         try await VersionedReadResponse.decoded(try designText("read_instructions"), parse: InstructionsView.parsed)
     }
@@ -108,8 +116,10 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readAgentWork(ifNot _: String?) async throws -> VersionedReadResponse<AgentWorkNow> {
         try await VersionedReadResponse.decoded(#"{"running":[],"finished":[]}"#, parse: AgentWorkNow.parsed)
     }
+    func readNextCalendarEvent() throws -> NextCalendarEvent { NextCalendarEvent(event: nil) }
     func changeRegisteredAgent(_: AgentSettingChange) -> String { "{}" }
     func deleteInstruction(_: String, said _: String) -> String { "{}" }
+    func removeSavedLine(_: String, said _: String, confirm _: String?) -> SavedLineAnswer { .removed }
     var matterOrigins: [URL?] = []
     func readMatter(_: String, for target: PairingTarget) throws -> String {
         matterOrigins.append(target.origin)
@@ -182,7 +192,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
             of: #""state": "unknown""#, with: #""state": "ready""#)
     }
     func readMessagingChatPage(
-        _ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?
+        _ target: ChatPageTarget?, before: String?, after: String?, around: MessageRef?, limit: Int?
     )
         async throws -> ChatPage
     {
@@ -190,16 +200,6 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         pageAsks.withLock { $0.append(ask) }
 
         return try await decodeWire(try await paged(ask), as: ChatPage.self)
-    }
-    /// Each `search_chat_messages` asked (its words and cursor), and what it answers (the fixture by default).
-    let searches = Mutex<[(q: String, before: String?)]>([])
-    var searched: @Sendable (String, String?) async throws -> String = { _, _ in
-        try wireText("life/search_chat_messages.json")
-    }
-    func searchChatMessages(q: String, before: String?, sources _: [String]?) async throws -> ChatSearch {
-        searches.withLock { $0.append((q, before)) }
-
-        return try await decodeWire(try await searched(q, before), as: ChatSearch.self)
     }
     func readMessageVersions(message _: MessageRef) async throws -> VersionedReadResponse<MessageVersions> {
         try await VersionedReadResponse.decoded(
@@ -305,11 +305,18 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readOnePasswordStatus() -> VaultOnePassword.Status { Self.noOnePassword }
     func connectOnePassword(_: VaultOnePassword.Connect) -> VaultOnePassword.Status { Self.noOnePassword }
     func disconnectOnePassword() -> VaultOnePassword.Status { Self.noOnePassword }
+    func readHostBackup() -> HostBackup { HostBackup(folders: []) }
+    func startHostBackup(_: String) -> String { "made-up" }
+    func saidBackupKeyKept() { /* nothing to answer */  }
+    func readComputerSignIn() -> ComputerSignInOffer { ComputerSignInOffer(accounts: []) }
+    func startComputerSignIn(_: [String: String]) -> ComputerSignInStart { ComputerSignInStart(atComputer: true) }
+    func finishComputerSignIn(flow _: String, callback _: String) { /* nothing to answer */  }
+    func cancelComputerSignIn(flow _: String) { /* nothing to answer */  }
+    func sendTestNotification() -> Bool { true }
     func reportToDeveloper(_: PhoneReport) {}
     func setLiveActivityToken(_: String, askId _: UUID?) {
         // Test double: live activity registration is verified separately.
     }
-    func sendUnlockKey(_: HostUnlock.Key) -> HostUnlock.KeyKept { HostUnlock.KeyKept(code: "4821-77") }
     func readUnlockChallenge() -> HostUnlock.Challenge {
         HostUnlock.Challenge(host: String(repeating: "ab", count: 16), nonce: String(repeating: "cd", count: 32))
     }
@@ -327,6 +334,28 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     /// A push's read falls back to the ordinary thread read.
     var notifiedRead: ThreadRead?
     let notifiedStops = Mutex<[String]>([])
+    let reminderAnswers = Mutex<[ReminderAnswer]>([])
+    /// What Life says back to each tap, in order; none left: out of reach.
+    let reminderReplies = Mutex<[ReminderAnswered]>([])
+    let reminderRefusal = Mutex<MCPError?>(nil)
+    let ringingRefusal = Mutex<MCPError?>(nil)
+    func answerReminder(_ answer: ReminderAnswer, for _: PairingTarget) async throws -> ReminderAnswered {
+        reminderAnswers.withLock { $0.append(answer) }
+        if let why = reminderRefusal.withLock({ $0 }) { throw why }
+        guard let reply = reminderReplies.withLock({ $0.isEmpty ? nil : $0.removeFirst() }) else {
+            throw URLError(.cannotConnectToHost)
+        }
+        return reply
+    }
+    /// What each `ringing` asked, and Life's plan (nil: out of reach).
+    let ringings = Mutex<[PhoneRinging]>([])
+    let rings = Mutex<PhoneRings?>(nil)
+    func ringing(_ ringing: PhoneRinging, for _: PairingTarget) async throws -> PhoneRings {
+        ringings.withLock { $0.append(ringing) }
+        if let why = ringingRefusal.withLock({ $0 }) { throw why }
+        guard let plan = rings.withLock({ $0 }) else { throw URLError(.cannotConnectToHost) }
+        return plan
+    }
     func stopNotifiedAsk(key: String, for _: PairingTarget) async throws -> Bool {
         notifiedStops.withLock { $0.append(key) }
         return true
@@ -354,7 +383,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
 
 /// One `read_messaging_chat_page` as asked.
 struct ChatPageAsk: Sendable, Equatable {
-    var target: ChatPageTarget
+    var target: ChatPageTarget?
     var before: String?
     var after: String?
     var around: MessageRef?
@@ -758,19 +787,19 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
     #expect(page.earlier == "2026-11-20" && page.version == "v1")
 }
 
-// His opening screen in three parts (4 Dec 2026): Life says which asks wait on him now; the badge counts those still open,
-// his steps resolved from `opening.cards`, never the thread.
-@Test func whatWaitsOnHimIsTheNowPartStillOpen() throws {
-    func card(_ ref: String, _ group: String, state: String = "needs_you") -> String {
-        #"{"kind":"ask","ref":"\#(ref)","state":"\#(state)","isOpen":\#(state != "settled"),"requestForOwner":{"ref":"\#(ref)","cardVersion":"0000000000000000","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
+// The badge: an agent's question and broken setup, still open. A step of his and a settled card never count.
+@Test func whatWaitsOnHimIsWhatLifeSaysAndStillOpen() throws {
+    func card(_ ref: String, _ group: String, waits: Bool, state: String = "needs_you") -> String {
+        #"{"kind":"ask","ref":"\#(ref)","state":"\#(state)","isOpen":\#(state != "settled"),"requestForOwner":{"ref":"\#(ref)","cardVersion":"0000000000000000","isWaitingOnOwner":\#(waits),"group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
     }
-    let page = try ThreadRead.parsed(
-        #"{"items":[\#(card("fix:signed-out/chat", "fix")),\#(card("dec_1", "agent question", state: "settled"))],"#
-            + #""opening":{"greeting":"Hi Kit!","asks":[\#(card("move:m1", "your move"))],"#
-            + #""parts":[{"part":"now","says":"S","refs":["fix:signed-out/chat","dec_1","move:m1"]}]}}"#)
-    #expect(page.cards.map(\.ref) == ["fix:signed-out/chat", "dec_1", "move:m1"])
-    #expect(page.opening?.greeting == "Hi Kit!" && page.ask("move:m1")?.requestForOwner?.group == .yourMove)
-    #expect(page.nowAsks.map(\.ref) == ["fix:signed-out/chat", "move:m1"])
+    let cards = [
+        card("fix:signed-out/chat", "fix", waits: true), card("dec_1", "agent question", waits: true, state: "settled"),
+        card("dec_2", "agent question", waits: true), card("move:m1", "your move", waits: false),
+    ]
+    let page = try ThreadRead.parsed(#"{"items":[\#(cards.joined(separator: ","))]}"#)
+    #expect(page.waiting.map(\.ref) == ["fix:signed-out/chat", "dec_2"])
+    // What doesn't count is still there to open.
+    #expect(page.ask("move:m1")?.requestForOwner?.group == .yourMove)
 }
 
 /// Case `bubble-run-stop-retries-remainder`: a run stopped after bubble 1 of 3 with its remainder is 1 sent and the rest
@@ -826,4 +855,13 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
     #expect(DraftDelivery(state) == .handed(bubbles: 2) && DraftDelivery(state).isDrafted(bubble: 2))
     state.apply(.passed("confirmed", at: at.addingTimeInterval(3), detail: ["part": "3", "of": "3"]))
     #expect(DraftDelivery(state) == .sent)
+}
+
+@Test func undoingOneSkipKeepsTheOthers() async throws {
+    let life = FakeLife()
+    _ = try await life.changeSkippedSetupStep("power", isSkipped: true)
+    _ = try await life.changeSkippedSetupStep("reach", isSkipped: true)
+    // The first one's Undo, tapped after the second skip.
+    _ = try await life.changeSkippedSetupStep("power", isSkipped: false)
+    #expect(try await life.readSkippedSetupSteps() == .list([.string("reach")]))
 }

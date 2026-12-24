@@ -4,7 +4,6 @@ import Incidents
 import LifeReadState
 import LifeUI
 import LifeWire
-import OwnerSettings
 import PendantProtocol
 import ServerAPI
 import SourceStore
@@ -16,18 +15,15 @@ struct PendantScreen: View {
     /// What the voice server heard last, `nil` until it answered (`PendantView`).
     var latest: LatestTurns?
     var journey: SoundJourney?
-    /// Local Hey Life readiness (`read_hey_life_readiness`); `nil` hides the card on older hosts.
-    var readiness: HeyLifeReadiness?
+    /// Where Hey Life stands (`PendantView`); nil draws no row.
+    var heyLife: HeyLifeSetup?
+    var isReadingHeyLife = false
     /// Live reachability of the paired computer's voice server (`PendantView.health`).
     var isVoiceServerReachable = true
-    var isAIAccountExpired = false
-    var isReadinessActionBusy = false
-    var onReadinessAction: ((HeyLifeReadinessModel.Blocker) -> Void)?
     /// Optional overrides for synthetic poses and previews; live screens use `SyncStore.client`.
     var loadCandidates: (@Sendable ([OwnerVoiceTurnInput]) async throws -> OwnerVoiceExactCandidates)?
     var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation)?
     let actions: PendantActions
-    var offersVoiceSetup = false
     var firmwareBusy = false
 
     @Environment(\.dismiss) private var dismiss
@@ -38,35 +34,17 @@ struct PendantScreen: View {
     @State private var recovered = RowState.known
     /// The row he reads at the top of the page, which stays put when new speech lands above it.
     @State private var readRow: String?
+    @State private var zoomScope: UUID = .init()
 
     var body: some View {
         TimelineView(.explicit(capture.boundaries(after: .now))) { timeline in
             let now = timeline.date
-            let settings = Settings.shared.alerts
-            let reading = PendantReading(
-                status: capture.status, context: capture.context, recordingSince: capture.recordingSince,
-                lowBatteryPercent: settings.lowBattery ? settings.lowBatteryPercent : nil, now: now)
-            let isOmiResting = if case .resting = capture.status.connection { true } else { false }
-            let isPendantDisconnected =
-                (reading.state == .notConnected && !isOmiResting) || reading.state == .outOfRange
-            let readinessModel = HeyLifeReadinessModel(
-                readiness: readiness,
-                isPendantDisconnected: isPendantDisconnected,
-                isAIAccountExpired: isAIAccountExpired
-            )
+            let reading = capture.reading(at: now)
             ScrollView {
                 VStack(alignment: .leading, spacing: Metrics.gutter) {
-                    status(reading, readinessModel: readinessModel, now: now)
+                    status(reading, now: now)
                     if reading.state != .noPendant {
                         boxes(reading)
-                        if let readinessModel, !readinessModel.isReady {
-                            HeyLifeReadinessCard(
-                                model: readinessModel,
-                                isActionBusy: isReadinessActionBusy,
-                                onAction: onReadinessAction
-                            )
-                        }
-                        if offersVoiceSetup && !firmwareBusy { OwnerVoiceInvitation() }
                         if let journey { SoundJourneyView(journey: journey, reading: reading) }
                         if capture.pairedKind == .omi { firmware }
                         OmiUpdateSection(startsFolded: !isLetGo)
@@ -91,34 +69,42 @@ struct PendantScreen: View {
             .safeAreaBar(edge: .bottom) { if reading.state == .noPendant { pairButton } }
             .background(Palette.bg)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        door?.open(.settings(nil), zoomFrom: "toolbar.settings")
-                    } label: {
-                        Glyph(.settings, size: 24)
-                            .foregroundStyle(Palette.fg)
-                            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                            .contentShape(.circle)
-                    }
-                    .buttonStyle(.plain)
-                    .glassEffect(.bar.interactive(), in: .circle)
-                    .pageZoomSource("toolbar.settings")
-                    .accessibilityLabel(GlanceCopy.settings)
-                    .accessibilityIdentifier("pendant.settings")
+                // On the item: the system finds no zoom source inside one.
+                if let pageZoom {
+                    settingsItem.matchedTransitionSource(id: zoomID(zoomScope, "settings"), in: pageZoom)
+                        .sharedBackgroundVisibility(.hidden)
+                        .prefersVerticalRail()
+                } else {
+                    settingsItem.sharedBackgroundVisibility(.hidden).prefersVerticalRail()
                 }
-                .sharedBackgroundVisibility(.hidden)
-                .prefersVerticalRail()
             }
         }
         .background(Palette.bg.ignoresSafeArea())
         .accessibilityIdentifier("pendant.sheet")
     }
 
+    private var settingsItem: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                door?.open(.settings(nil), zoomFrom: zoomID(zoomScope, "settings"))
+            } label: {
+                Glyph(.settings, size: 24)
+                    .foregroundStyle(Palette.fg)
+                    .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.bar.interactive(), in: .circle)
+            .accessibilityLabel(GlanceCopy.settings)
+            .accessibilityIdentifier("pendant.settings")
+        }
+    }
+
     // MARK: Status
 
     /// The pendant's page, like a profile (the lab's D): its light as a round face, its name, one line; pause at the
     /// end while it is fine; when it needs him, only the fix: why, and the answer that does it.
-    private func status(_ reading: PendantReading, readinessModel: HeyLifeReadinessModel?, now: Date) -> some View {
+    private func status(_ reading: PendantReading, now: Date) -> some View {
         VStack(spacing: Metrics.Spacing.m) {
             let isOn = (reading.state == .recording || reading.state == .syncing) && !reading.isFlag
             Circle().fill(Palette.tint).frame(width: Metrics.Tile.light, height: Metrics.Tile.light)
@@ -145,7 +131,7 @@ struct PendantScreen: View {
             }
             if reading.state != .noPendant {
                 Button {
-                    door?.open(.settingsPage(.area(.pendant)))
+                    door?.openSettings(.area(.pendant), zoomFrom: zoomID(zoomScope, "pendant"))
                 } label: {
                     HStack(spacing: Metrics.Spacing.xs) {
                         Glyph(.settings, size: 13)
@@ -159,6 +145,7 @@ struct PendantScreen: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .pageZoomSource(zoomID(zoomScope, "pendant"))
                 .accessibilityIdentifier("pendant.settings.section")
             }
             if capture.pairedKind == .omi, capture.status.completedBatchAt != nil, !reading.isFlag, !firmwareBusy {
@@ -169,8 +156,8 @@ struct PendantScreen: View {
             if reading.lowBattery != nil { Text("Charge it soon.").font(.bodyStrong).foregroundStyle(Palette.flag) }
             let showsRecordSwitch =
                 reading.conditions.isEmpty && (reading.state == .recording || reading.pausedAt != nil)
-            let showsHeyLifeReady = reading.state != .noPendant && readinessModel?.isReady == true
-            if showsRecordSwitch || showsHeyLifeReady {
+            let heyLife = heyLife(reading)
+            if showsRecordSwitch || heyLife != nil {
                 SettingsBlock {
                     VStack(spacing: Metrics.Spacing.zero) {
                         if showsRecordSwitch {
@@ -178,23 +165,15 @@ struct PendantScreen: View {
                                 Task { await actions.setPaused(!records) }
                             }
                         }
-                        if showsRecordSwitch && showsHeyLifeReady {
+                        if showsRecordSwitch, heyLife != nil {
                             Divider()
                         }
-                        if showsHeyLifeReady {
-                            Button {
-                                door?.open(.settings(.ownerVoice))
-                            } label: {
-                                Row(title: "“Hey Life”") {
-                                    HStack(spacing: Metrics.Spacing.xs) {
-                                        Circle().fill(Palette.ok).frame(width: 7, height: 7)
-                                        Text("Ready").font(.line).foregroundStyle(Palette.muted)
-                                        RowValue()
-                                    }
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("heyLife.readiness.headline")
+                        if let heyLife {
+                            SettingsRowButton(
+                                title: "Hey Life", detail: heyLife.line(isReading: isReadingHeyLife),
+                                isFlagged: heyLife.next.needsHim, id: AID.heyLifeRow
+                            ) { door?.openSettings(.ownerVoice, zoomFrom: zoomID(zoomScope, "voice")) }
+                            .pageZoomSource(zoomID(zoomScope, "voice"))
                         }
                     }
                 }
@@ -236,6 +215,13 @@ struct PendantScreen: View {
         .motion(Motion.standard, value: reading.conditions.map(\.means))
         // "Still not fixed" holds only while the conditions it was about do.
         .onChange(of: reading.conditions.map(\.means)) { if case .refused = recovered { recovered = .known } }
+    }
+
+    /// Its true state and the step still missing, once a pendant is there; its firmware updating has the pendant alone.
+    private func heyLife(_ reading: PendantReading) -> HeyLifeSetup? {
+        guard reading.state != .noPendant, !firmwareBusy, var setup = heyLife else { return nil }
+        setup.isPendantAway = capture.isAway(reading)
+        return setup
     }
 
     /// The state in one line: since when it records, since when it does not.

@@ -64,18 +64,15 @@ async function calendarSignal(now: Date): Promise<Signal | null> {
     : null;
 }
 
-/** The phone's last report, when fresh: a Focus on, a call connected. */
+/** Each phone's last report, when fresh: a Focus on, a call connected, on any of them. */
 async function phoneSignals(now: Date): Promise<Signal[]> {
-  const beat = (await readVoiceServerStatus()).phoneHeartbeat;
-  if (
-    !beat?.observedAt ||
-    now.getTime() - Date.parse(beat.observedAt) > PHONE_FRESH
-  ) {
-    return [];
-  }
+  const beats = ((await readVoiceServerStatus()).phoneHeartbeats ?? []).filter(
+    (b) =>
+      b.observedAt && now.getTime() - Date.parse(b.observedAt) <= PHONE_FRESH
+  );
   const badUntil = now.getTime() + READ_AGAIN;
   return [
-    ...(beat.focus
+    ...(beats.some((b) => b.focus === true)
       ? [
           {
             badUntil,
@@ -83,7 +80,9 @@ async function phoneSignals(now: Date): Promise<Signal[]> {
           },
         ]
       : []),
-    ...(beat.onCall ? [{ badUntil, line: "on a phone call" }] : []),
+    ...(beats.some((b) => b.onCall === true)
+      ? [{ badUntil, line: "on a phone call" }]
+      : []),
   ];
 }
 

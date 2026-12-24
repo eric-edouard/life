@@ -443,6 +443,8 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     public let settings: [Setting]
     public let macSteps: [MacStep]
     public let macStepWords: MacStepWords?
+    /// Nil from a narrowed read.
+    public let setupSteps: [ListedSetupStep]?
     public let pairedApps: [PairedApp]
     /// Where an assistant (Claude, ChatGPT, any MCP client) adds Life: the connector's `/mcp` on its web address. Nil
     /// while only his computer reaches it, or outside Devices and pairing.
@@ -478,7 +480,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
 
     private enum CodingKeys: String, CodingKey {
         case version, aiOverview, sections, settings, macSteps, macStepWords, pairedApps, connectorAddress, profile,
-            hostPower, hostUnlock, automation, yesterday
+            hostPower, hostUnlock, automation, yesterday, setupSteps
     }
 
     public init(from decoder: any Decoder) throws {
@@ -489,6 +491,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         yesterday = try c.decodeIfPresent(YesterdayNotifications.self, forKey: .yesterday)
         sections = try c.decode([Section].self, forKey: .sections)
         macSteps = try c.decodeIfPresent([MacStep].self, forKey: .macSteps) ?? []
+        setupSteps = try c.decodeIfPresent([ListedSetupStep].self, forKey: .setupSteps)
         macStepWords = try c.decodeIfPresent(MacStepWords.self, forKey: .macStepWords)
         pairedApps = try c.decodeIfPresent([PairedApp].self, forKey: .pairedApps) ?? []
         connectorAddress = try c.decodeIfPresent(String.self, forKey: .connectorAddress).flatMap(URL.init(string:))
@@ -561,10 +564,8 @@ public struct SettingChangeRequest: Encodable, Sendable {
 /// The settings the phone itself carries out (`phone.*`); nil when Life holds no value.
 public struct PhoneSettingValues: Equatable, Sendable {
     public enum Appearance: String, Sendable { case auto, dark, light }
-    public enum Dictation: String, Sendable { case appleOnDevice = "apple", pairedHost = "host", remote = "remote" }
 
     public let appearance: Appearance?
-    public let dictation: Dictation?
     public let messagingRows: MessagingRows?
     public let pendantLight: Int?
     public let pendantBatteryWarning: Int?
@@ -577,11 +578,11 @@ public struct PhoneSettingValues: Equatable, Sendable {
     public let isHapticsOn: Bool?
 
     public init(
-        appearance: Appearance? = nil, dictation: Dictation? = nil, messagingRows: MessagingRows? = nil,
+        appearance: Appearance? = nil, messagingRows: MessagingRows? = nil,
         pendantLight: Int? = nil, pendantBatteryWarning: Int? = nil, pendantStorageWarning: Int? = nil,
         hasNoPendant: Bool? = nil, isPendantLightOff: Bool? = nil, isHapticsOn: Bool? = nil
     ) {
-        (self.appearance, self.dictation, self.messagingRows) = (appearance, dictation, messagingRows)
+        (self.appearance, self.messagingRows) = (appearance, messagingRows)
         (self.pendantLight, self.hasNoPendant) = (pendantLight, hasNoPendant)
         (self.isPendantLightOff, self.isHapticsOn) = (isPendantLightOff, isHapticsOn)
         (self.pendantBatteryWarning, self.pendantStorageWarning) = (pendantBatteryWarning, pendantStorageWarning)
@@ -589,7 +590,6 @@ public struct PhoneSettingValues: Equatable, Sendable {
 
     enum Key {
         static let appearance = "phone.appearance"
-        static let dictation = "phone.dictation"
         static let messagingRows = "phone.messagingRows"
         static let pendantLight = "phone.pendantLight"
         static let pendantBatteryWarning = "phone.pendantBatteryWarning"
@@ -607,7 +607,7 @@ public struct PhoneSettingValues: Equatable, Sendable {
     public func only(_ keys: Set<String>) -> PhoneSettingValues {
         func kept<T>(_ value: T?, _ key: String) -> T? { keys.contains(key) ? value : nil }
         return PhoneSettingValues(
-            appearance: kept(appearance, Key.appearance), dictation: kept(dictation, Key.dictation),
+            appearance: kept(appearance, Key.appearance),
             messagingRows: kept(messagingRows, Key.messagingRows), pendantLight: kept(pendantLight, Key.pendantLight),
             pendantBatteryWarning: kept(pendantBatteryWarning, Key.pendantBatteryWarning),
             pendantStorageWarning: kept(pendantStorageWarning, Key.pendantStorageWarning),
@@ -617,7 +617,6 @@ public struct PhoneSettingValues: Equatable, Sendable {
     fileprivate var byKey: [(key: String, value: SettingValue?)] {
         [
             (Key.appearance, appearance.map { .string($0.rawValue) }),
-            (Key.dictation, dictation.map { .string($0.rawValue) }),
             (Key.messagingRows, messagingRows.map { .string($0.rawValue) }),
             (Key.pendantLight, pendantLight.map { .number(Double($0)) }),
             (Key.pendantBatteryWarning, pendantBatteryWarning.map { .number(Double($0)) }),
@@ -633,7 +632,6 @@ extension SettingsView {
         func value(_ key: String) -> SettingValue? { setting(key).map(\.value).flatMap { $0 == .null ? nil : $0 } }
         return PhoneSettingValues(
             appearance: value(Key.appearance)?.text.flatMap(PhoneSettingValues.Appearance.init),
-            dictation: value(Key.dictation)?.text.flatMap(PhoneSettingValues.Dictation.init(rawValue:)),
             messagingRows: value(Key.messagingRows)?.text.flatMap(MessagingRows.init),
             pendantLight: value(Key.pendantLight)?.number,
             pendantBatteryWarning: value(Key.pendantBatteryWarning)?.number,

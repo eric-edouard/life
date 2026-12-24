@@ -12,6 +12,9 @@ import { IS_COMPILED_HELPER } from "./helper-environment";
  */
 export const LIFE_CODE_DIR =
   process.env.LIFE_CODE_DIR ?? join(import.meta.dir, "..", "..", "..", "..");
+/** The file of a skill Life ships for its agents. */
+export const lifeSkillFileOf = (name: "frontend-design" | "web-automation") =>
+  join(LIFE_CODE_DIR, "assets", "default-skills", name, "SKILL.md");
 /** Life's entry in a checkout (`bun life`): the compiled exe carries its own. */
 const LIFE_ENTRY = join(
   LIFE_CODE_DIR,
@@ -104,7 +107,7 @@ export const AGENT_CHOICES = agentServicePath("agent-choices.json");
 export const MEMORY_QUOTA_STATE = stateFile("memory-quota.json");
 /** What Life would say first when he opens the app, or that it would say nothing (`host/life-thread/first-message.ts`). Rebuildable, never exported. */
 export const FIRST_MESSAGE_STATE = stateFile("first-message.json");
-/** Rebuildable host-local folder for generated visuals (`visuals/asks/`, `visuals/matters/`; `KEPT_OUT`, `.claude/rules/derived.md`). */
+/** Rebuildable host-local folder for generated visuals (`visuals/asks/`, `visuals/matters/`, `visuals/people/`; `KEPT_OUT`, `.claude/rules/derived.md`). */
 export const VISUALS_STATE_DIR = stateFile("visuals");
 /** Why the agent service's helper last parked: the store step's error and when (`agent-service.ts`); the Agents card reads it against the helper's start. */
 export const AGENT_SERVICE_PARKED = agentServicePath("parked.json");
@@ -118,6 +121,12 @@ export const CHAT_CHANGES = stateFile("chat-changes.sqlite");
 export const CHAT_CHANGES_WRITTEN = stateFile("chat-changes.stamp");
 /** What a model made of each chat against his chat filters (`host/messaging/chat-filters.ts`); rebuildable, never exported. */
 export const CHAT_FILTER_READINGS = stateFile("chat-filter-readings.json");
+/** Received messages in his language (`host/messaging/message-translations.ts`): kept translations and those still to make; rebuildable, never exported. */
+export const MESSAGE_TRANSLATIONS = stateFile("message-translations.sqlite");
+/** Rewritten after a commit to `MESSAGE_TRANSLATIONS` that its worker or `chat-sync` must hear. No content. */
+export const MESSAGE_TRANSLATIONS_WRITTEN = stateFile(
+  "message-translations.stamp"
+);
 /** The chats his phone has open now: `{<chat ref>: <until ms>}`, a 60 s lease each `read_messaging_chat_page {watch: true}` takes (`host/messaging/chat-leases.ts`, the gateway its one writer), read by `chat-sync` for iMessage typing. Rebuildable. */
 export const CHAT_LEASES = stateFile("chat-leases.json");
 /** Agents' acts beyond reading, one line each (`core/agent-acts.ts`). */

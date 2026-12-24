@@ -13,13 +13,16 @@ extension EnvironmentValues {
 
 struct FillAsk {
     let fill: @MainActor (String) -> Void
-    /// His next words reply to this answer; the words already in the field stay.
-    let reply: @MainActor (ThreadEntry) -> Void
+    /// His next words reply to this answer, with the picture of its visual he replied to, made at his tap; the words
+    /// already in the field stay.
+    let reply: @MainActor (ThreadEntry, (@MainActor () async throws -> AskAttachment)?) async -> Void
+    /// His next words answer that question of the answer.
+    let answer: @MainActor (ThreadEntry, Int) -> Void
     @MainActor func callAsFunction(_ words: String) { fill(words) }
 }
 
 extension ComposerOwner {
-    /// Life's field's owner, from the active Life or Inbox tab's pages only (never Messaging's).
+    /// Life's field's owner, from Life's pages only (never Messaging's).
     @MainActor static func current(
         door: OutsideThreadDoor, cards: ThreadRequests, matters: ReadStore<Matter>, people: ReadStore<PersonNow>
     ) -> Self {
@@ -82,10 +85,14 @@ struct AskField: View {
     var canAttach = true
     /// The main chat's field, in front of everything: it takes what he shared from another app.
     var canTakeShares = false
+    /// Set once to start listening with no tap; the composer takes it back as it starts.
+    var startsTalking: Binding<Bool> = .constant(false)
     let isWorking: Bool
     var isFocused: FocusState<Bool>.Binding
     /// Context-aware placeholder when an Ask, Matter, or Profile overlay is open.
     var contextPrompt: String?
+    /// The placeholder as VoiceOver says it, when the screen alone says what it is about.
+    var spokenPrompt: String?
     /// Predicted follow-up prompt offered when the main Life thread composer is empty and idle.
     var promptSuggestion: String?
     /// Active pendant wake-word request shown inside the composer pill while listening or confirming.
@@ -104,10 +111,14 @@ struct AskField: View {
     var cancelMessageTarget: () -> Void = {}
     /// False while what Send would send may not go yet (a chat's bubble still translating, too many bubbles): muted.
     var isSendReady = true
-    /// A merged chat's network, inside the field.
+    /// A merged chat's network, on Send.
     var network: ComposerNetwork?
     /// A chat's sparkle, in Send's slot while the field is empty.
     var sparkle: ComposerSparkle?
+    /// A translated chat's switch, inside the field.
+    var translation: ComposerTranslation?
+    /// His Send opens the review of its translation first.
+    var reviewsFirst = false
     /// A tap on one of the open draft's quick edits ("Shorter"), shown as chips while he says what to change.
     var pickQuickEdit: (String) -> Void = { _ in /* no draft, no chips */ }
 
@@ -125,11 +136,12 @@ struct AskField: View {
     @State private var dictationResetToken = 0
     private var isAttaching: Bool { canAttach && draftEdit == nil }
 
-    private var act: SendKey.Act { draftEdit.map { $0.isByHand ? .save : .askLife } ?? .send }
+    private var act: SendKey.Act {
+        if reviewsFirst { return .review }
+        return draftEdit.map { $0.isByHand ? .save : .askLife } ?? .send
+    }
     /// What he writes about in the draft: one of its messages, or what to change.
     private var draftKey: String? { draftEdit.map { "\($0.ref):\($0.isByHand ? "\($0.bubble)" : "change")" } }
-
-    private var hasBar: Bool { draftEdit != nil || messageTarget != nil }
 
     private var prompt: String {
         switch draftEdit?.kind {
@@ -174,7 +186,8 @@ struct AskField: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
             AskComposer(
-                prompt: prompt, promptSuggestion: canOfferPromptSuggestion ? promptSuggestion : nil,
+                prompt: prompt, spokenPrompt: spokenPrompt,
+                promptSuggestion: canOfferPromptSuggestion ? promptSuggestion : nil,
                 pendant: draftEdit == nil ? pendant : nil,
                 pendantNotice: pendantNotice,
                 text: $text, focused: isFocused,
@@ -184,7 +197,7 @@ struct AskField: View {
                     filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching,
                     canSend: owner.canSend && !isDraftEditBusy && isSendReady),
                 send: send, stop: stop, plus: isAttaching ? attachMenu : nil, network: network,
-                sparkle: sparkle, act: act,
+                sparkle: sparkle, translation: translation, act: act,
                 resetKey: "\(cards.pairing):\(draftKey ?? ""):\(dictationResetToken)",
                 recoveryTarget: draftKey.map { "composer:draft:\($0)" } ?? owner.recoveryTargetKey,
                 textFieldID: draftEdit?.ref ?? "composer",
@@ -195,20 +208,19 @@ struct AskField: View {
                     }
                     guard draftEdit == nil, !isWorking, life.isPaired else { return }
                     keepThreadWarmWhileComposing()
-                }
+                },
+                startsTalking: startsTalking
             )
             .identified(
                 draftEdit.map { edit in edit.kind == .byWords ? AID.askChange(edit.ref) : AID.askHandEdit(edit.ref) }
             )
             .font(.ownerMessage).foregroundStyle(Palette.fg)
-            .padding(.leading, isAttaching || network != nil ? Metrics.Spacing.s : Metrics.Spacing.l)
+            .padding(.leading, isAttaching ? Metrics.Spacing.s : Metrics.Spacing.l)
             .padding(.trailing, Metrics.Spacing.s)
-            .background(hasBar ? Palette.tint : .clear, in: .rect(cornerRadius: Metrics.Radius.sheet))
-            .padding(.horizontal, hasBar ? Metrics.Spacing.xs : Metrics.Spacing.zero)
-            .padding(.bottom, hasBar ? Metrics.Spacing.xs : Metrics.Spacing.zero)
         }
         // Not `.interactive()`: it takes the taps meant for the +'s menu once the field grows.
         .barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
+        .motion(Motion.keyboard, value: messageTarget)
         .motion(Motion.standard, value: attachments)
         .motion(Motion.standard, value: attachments.map(\.isUploading))
         .motion(Motion.standard, value: pendantNotice?.id)

@@ -38,6 +38,7 @@ enum class RatingMark(override val wire: String) : WireWord {
     val stopRevise: Boolean? = null,
     /** Only a check of his that passed on this phone makes one (`OwnerProof`). */
     val ownerVerified: OwnerProof? = null,
+    val approvedEdit: String? = null,
 ) {
     /** His hand edit: every bubble he changed, by its index (a one-text draft's is 0). */
     @Serializable data class Edit(val bubbles: List<Bubble>) {
@@ -55,14 +56,6 @@ enum class RatingMark(override val wire: String) : WireWord {
     /** Of the words he sees now, so never kept to land on others later. */
     val changesDraft: Boolean get() = edit != null || revises
 
-    /** This answer tapped again after `state`: on a run of messages that stopped with its remainder, the card holding the
-     * unsent ones, never the card whose first messages went; any other answer as it is. */
-    fun retried(after: ActionState?): AnswerRequest {
-        val stopped = (after as? ActionState.Failed)?.failure?.stopped
-        return if (stopped?.remainder == null || leavesOpen) this
-        else copy(ref = stopped.remainder, cardVersion = stopped.remainderCardVersion)
-    }
-
     companion object {
         const val LATER = "later"
 
@@ -79,7 +72,7 @@ enum class RatingMark(override val wire: String) : WireWord {
 }
 
 /**
- * Proof that he was here: made by a check that passed (`OwnerCheck.proof`), or by his unlock of his computer from this
+ * Proof that he was here: made of a check that passed (`OwnerCheck.Outcome.Passed`), or of his unlock of his computer from this
  * phone (`HostUnlock.Outcome.Unlocked`), and by nothing else. It goes as `ownerVerified: true` and is never read back
  * from storage or the wire, so an answer kept for later can never carry one.
  */
@@ -91,8 +84,8 @@ class OwnerProof private constructor() {
     override fun toString() = "OwnerProof"
 
     companion object {
-        /** Runs his check (`check`, the system's prompt): a proof only when it passed, null on anything else. */
-        suspend fun from(check: OwnerCheck, reason: String): OwnerProof? = if (check.passes(reason)) OwnerProof() else null
+        /** The system's prompt said it is him. */
+        fun from(@Suppress("UNUSED_PARAMETER") passed: OwnerCheck.Outcome.Passed): OwnerProof = OwnerProof()
 
         /** His computer unlocked: signing Life's challenge with this phone's key was itself his check. */
         fun from(@Suppress("UNUSED_PARAMETER") unlocked: HostUnlock.Outcome.Unlocked): OwnerProof = OwnerProof()
@@ -105,17 +98,29 @@ class OwnerProof private constructor() {
     }
 }
 
-/** His face, finger or the phone's own screen lock, checked by the system's prompt with `BIOMETRIC_STRONG or
- * DEVICE_CREDENTIAL`, never a weaker class. True only once it passed: a cancel, a lockout, a phone with no lock and an
- * error are all false. */
-fun interface OwnerCheck { suspend fun passes(reason: String): Boolean }
+/** Only what the system itself told may say it is him: making a pass is an error anywhere that does not opt in, which the
+ * check alone does (`SystemOwnerPrompt`). */
+@RequiresOptIn("Only the check that it is him makes this.", RequiresOptIn.Level.ERROR)
+@Target(AnnotationTarget.CONSTRUCTOR)
+annotation class SaysItIsHim
+
+/** His face, finger or the phone's own screen lock, checked by the system's prompt, `reason` its title (`OwnerPrompt`). */
+fun interface OwnerCheck {
+    suspend fun check(reason: String): Outcome
+
+    sealed interface Outcome {
+        class Passed @SaysItIsHim constructor() : Outcome
+        /** A cancel, a lockout, a phone with no screen lock or an error: `why` in words for him. */
+        data class NotPassed(val why: String) : Outcome
+    }
+}
 
 /** His computer unlocked from this phone by a key only a strong biometric opens. */
 fun interface HostUnlock {
     suspend fun unlock(): Outcome
 
     sealed interface Outcome {
-        data object Unlocked : Outcome
+        class Unlocked @SaysItIsHim constructor() : Outcome
         data object Cancelled : Outcome
         data class Failed(val why: String) : Outcome
     }

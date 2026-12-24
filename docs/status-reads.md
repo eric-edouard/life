@@ -17,7 +17,11 @@ four tools are annotated read-only.
 
 ## status
 
-Is Life working, how fresh is its memory, what runs next. Four clocks, kept apart:
+Is Life working, how fresh is its memory, what runs next. The tool answers only what needs a look (`full: true` for
+the whole, which `bun life status` and the snapshot always read): `jobs` is `needLook` (those running, stuck or
+failing, their records whole), the names of those `off` and `unknown` (no record, never healthy; a source's own jobs
+count only when this install keeps the source) and a count of `ok` (the last run succeeded). `full` adds each job's
+earlier failures and every step. A run omits its `children` (`read_processing_runs` lists every step). Four clocks, kept apart:
 
 | Field | Clock | From |
 |---|---|---|
@@ -26,19 +30,19 @@ Is Life working, how fresh is its memory, what runs next. Four clocks, kept apar
 | `capture.lastTriage` | the last run that judged units (the episodes step since 18 Oct, its counts per source under `sources`; the key keeps its name) | derived/log |
 | `extraction` | nightly | derived/log, `memory.extract` |
 | `consolidation` | pages: nightly (or a hand run) | derived/log, `memory.pages` |
-| `capture.phone` | the phone's newest heartbeat, as the voice server holds it | voice server `/status/live` |
+| `capture.phones` | each phone's newest heartbeat, as the voice server holds it | voice server `/status/live` |
 | `indexBuiltAt` | last written: by the watcher on any voice server change (its units' rows) or newer input (the whole index), and by each processing run: **not new memory** | index file time |
 
 - `watcher.state`: `ok` (a good poll in the last 15 min), `not-polling`, `off` (no voice source), or `unknown` (no
   health file).
 - `extraction`, `consolidation`, `nightly` each give `latest`, `lastOk`, `lastFailed` (whole run records, see
   `read_processing_runs`) within the last `lookbackDays` (7) of logs; null means none recorded in that time, not success.
-- `capture.phone`: `observedAt` (when the phone reported), `backlog.pages` (Pendant pages the phone still holds) and
+- `capture.phones`, newest first, each phone heard from in the last day (none: the last one there is): `model`, `observedAt` (when it reported), `backlog.pages` (Pendant pages the phone still holds) and
   `uploads`, why speech may be late, as the phone counted it: `unsentSeconds` (kept speech the server doesn't have),
   `failing` and `lastErrorStatus` (the server's HTTP status; absent when the phone itself failed), `heardThrough` against
   `storedThrough` (how far analysis reaches in the audio stored on the phone), `failedJobs` (analysis given up until the
   app's next launch) and `heavyWorkAllowed` (false while Low Power Mode or heat holds analysis and uploads). Passed on
-  as data, judged by the reader. Null before any heartbeat; `{error}` when the voice server can't be read or isn't set up.
+  as data, judged by the reader. Empty before any heartbeat; `{error}` when the voice server can't be read or isn't set up.
 - `processing`: `running` while a run holds the lock (`since`, the `processingRun` and the step in progress as `processingStep`), else
   `idle`.
 - `nightly.state`: the guard's record (`date` in the Mac's current zone, `status`, `attempts` of `maxAttempts`, `okAt`).
@@ -46,7 +50,7 @@ Is Life working, how fresh is its memory, what runs next. Four clocks, kept apar
   between the two if the Mac is awake and the lock is free; `why` says "retry 2 of 3 after a failure", "3 failures
   today: no more tries until tomorrow" or "today's night succeeded". Not a countdown.
 - `backup`: the backup record, or null. `okAt` is snapshot success; only `verifiedAt` and `verifiedSnapshot` prove verification. `verifyError` retains a failed check. A newer unverified snapshot never replaces the verified timestamp.
-- `jobs`: one latest record per named background operation: cadence (`every`), status timeout (`timeout`), `pid`, pending `startedAt`, independent `lastOkAt`/`lastFailedAt`/`lastError`, and consecutive failures. Read-time `state` is `off`, `running`, `stuck`, `failed` or `ok`; no record means unknown, never success. Detailed diagnostics stay on the developer read; status cards show plain approved words.
+- `jobs` (the whole answer): one latest record per named background operation: cadence (`every`), status timeout (`timeout`), `pid`, pending `startedAt`, independent `lastOkAt`/`lastFailedAt`/`lastError`, and consecutive failures. Read-time `state` is `off`, `running`, `stuck`, `failed` or `ok`; no record means unknown, never success. Detailed diagnostics stay on the developer read; status cards show plain approved words.
 - `timeZone`: the Mac's, read at each call (`systemZone`), shared by the job dates and the nightly forecast.
 
 ## runs
@@ -119,7 +123,7 @@ is the watcher's `resource.sample` line (`sampleResources`, `host/watcher/resour
 | Field | What |
 |---|---|
 | `time` | when it was taken (UTC) |
-| `procs` | per group of Life's processes, `[cpu %, rss MB]`: `life.<command>`, `voice.<helper>`, `embedder`, `describer`, `foundation`, `homeserver`, `bridge.<network>`, `agents` (the agent service's embedded T3 server, by its bundled `bin/node`: every registered agent's runtime and every tool it runs, all agents together). A process is known by the program at the start of its command line (a bridge by `LIFE_BRIDGE`, set at launch), never by words in its arguments, and counts under its nearest named ancestor; anything else is left out. The environment is read only for the bridges (a second, targeted `ps -E`) |
+| `procs` | per group of Life's processes, `[cpu %, rss MB]`, the CPU % of one core over the time since the sample before (none is taken in a start's first minute; before 24 Dec 2026 it was `ps`'s momentary figure, too high for `life.watch`): `life.<command>`, `voice.<helper>`, `embedder`, `describer`, `foundation`, `homeserver`, `bridge.<network>`, `agents` (the agent service's embedded T3 server, by its bundled `bin/node`: every registered agent's runtime and every tool it runs, all agents together). A process is known by the program at the start of its command line (a bridge by `LIFE_BRIDGE`, set at launch), never by words in its arguments, and counts under its nearest named ancestor; anything else is left out. The environment is read only for the bridges (a second, targeted `ps -E`) |
 | `footprintMb` | the same groups' physical footprint in MB (`proc_pid_rusage`): what each really costs, compressed and swapped pages included, which RSS leaves out. Absent on older samples; a group none of whose processes could be read is left out. macOS only, like the sample itself: Windows takes none |
 | `load` | 1, 5 and 15 minute load |
 | `memFree`, `swapMb`, `diskFreeGb` | free memory (%), swap used, free disk |
@@ -316,4 +320,4 @@ What Life's own window shows, on a Mac and on Windows (`wire/overview.ts`, `host
 - Every `LogKind` has words or is marked `NOT_SHOWN` in `activity-words.ts`: a new one does not compile until someone decided.
 - A task, a question or a person is named as it may be shown now, through the readers that leave out what he deleted and hid. `words` and `detail` never hold an address, a number, a path, an id or an error's own words; `raw` is the log's line as written.
 - On Windows, the window is a page and can't call this port (no `Origin` passes): the setup server passes `/status/overview`, `/status/overview/activity` and `/status/overview/words` on to it, and nothing else (`host/windows/overview/overview-page.ts`).
-- A messaging network shows on Windows only as this PC can read it: WhatsApp by its linked device (not linked, linked, stopped answering or signed out, `readWhatsappLink`), and one only a bridge reads (`HostPlatform.bridges`) solely while it still holds something saved, off and with no button.
+- On Windows a messaging network shows as on a Mac, by its bridge; WhatsApp by its old linked device while that still reads (linked, stopped answering or signed out, `readWhatsappLink`).

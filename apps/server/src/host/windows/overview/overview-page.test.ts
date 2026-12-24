@@ -8,6 +8,7 @@ import type { Browser, Locator, Page } from "playwright-core";
 import { chromium } from "playwright-core";
 import { z } from "zod";
 
+import { WINDOWS } from "../../../core/platform";
 import { settings } from "../../../core/settings";
 import type { OverviewAction } from "../../../wire/overview";
 import {
@@ -154,8 +155,11 @@ const post = (path: string, body: BodyInit, headers = {}) =>
     headers: { authorization, origin, ...headers },
     method: "POST",
   });
-const press = async (does: OverviewAction | object): Promise<unknown> => {
-  const answer = await post("/overview/press", JSON.stringify(does));
+const press = async (
+  does: OverviewAction | object,
+  asked = ""
+): Promise<unknown> => {
+  const answer = await post(`/overview/press${asked}`, JSON.stringify(does));
   return answer.ok ? await answer.json() : answer.status;
 };
 const NOT_HERE = { why: "Life can’t do this on Windows." };
@@ -239,12 +243,16 @@ test("every action does what Windows already has for it, and refuses the rest in
   expect(await press({ kind: "page", page: "backup" })).toEqual({
     page: "backup",
   });
-  expect(await press({ kind: "older_chats" })).toEqual({ page: "sources" });
+  for (const does of [
+    { kind: "older_chats" },
+    { kind: "page", page: "messaging" },
+    { account: null, kind: "sign_in", with: "whatsapp" },
+    { account: null, kind: "sign_in", with: "linkedin" },
+  ]) {
+    expect(await press(does)).toEqual({ page: "messaging" });
+  }
   expect(
     await press({ account: null, kind: "sign_in", with: "google" })
-  ).toEqual({ page: "sources" });
-  expect(
-    await press({ account: null, kind: "sign_in", with: "whatsapp" })
   ).toEqual({ page: "sources" });
   expect(host.ran).toEqual([]);
 
@@ -293,14 +301,33 @@ test("every action does what Windows already has for it, and refuses the rest in
     why: "Life couldn’t start this again.",
   });
 
+  // A network switched off is turned on again as on a Mac.
+  // Elsewhere, the tests read the Mac's WhatsApp source.
+  for (const network of ["telegram", ...(WINDOWS ? ["whatsapp"] : [])]) {
+    const integration = `network:${network}`;
+    expect(await press({ integration, kind: "turn_on" })).toEqual({});
+    const [, set, name, sources = "[]"] = host.ran.at(-1) ?? [];
+    expect([set, name]).toEqual(["set", "sources"]);
+    expect(JSON.parse(sources)).toContain(network);
+  }
+
+  // A choice goes by the host's own names; the yes to its question only when the page had one.
+  const choice = { choice: "off", control: "updates", kind: "choose" };
+  expect(await press(choice)).toEqual({});
+  expect(host.ran.at(-1)).toEqual(["settings", "choose", "updates", "off"]);
+  expect(await press(choice, "?confirmed")).toEqual({});
+  expect(host.ran.at(-1)?.at(-1)).toBe("--confirmed");
+  host.run = () =>
+    Promise.resolve({ code: 2, error: "Not done: Life doesn’t have this." });
+  expect(await press(choice)).toEqual({ why: "Life doesn’t have this." });
+  host.run = undefined;
+
   const ran = host.ran.length;
   for (const does of [
     { kind: "permission", permission: "full_disk_access" },
+    { kind: "permission", permission: "screen_recording" },
     { kind: "import_recordings" },
-    { account: null, kind: "sign_in", with: "linkedin" },
-    { integration: "network:telegram", kind: "turn_on" },
     { integration: "source:notes", kind: "turn_on" },
-    { kind: "page", page: "messaging" },
   ]) {
     expect(await press(does)).toEqual(NOT_HERE);
   }
@@ -496,6 +523,24 @@ const panelDrawn = () => {
       words: all(one, ".pair > *").map((el) => el.textContent),
     })),
     action: words(".press button"),
+    controls: all(panel, ".control").map((one) => {
+      const menu = one.querySelector("select");
+      return {
+        detail: one.querySelector(".small span")?.textContent ?? "",
+        fix: all(one, ".small button").map((el) => el.textContent),
+        id: one.dataset.control,
+        label: one.querySelector(".pair > span")?.textContent,
+        look: one.dataset.look,
+        now:
+          menu?.value ??
+          one.querySelector("[aria-pressed=true]")?.textContent ??
+          one.querySelector("[role=switch]")?.getAttribute("aria-checked") ??
+          null,
+        offered: menu
+          ? [...menu.options].map((el) => el.textContent)
+          : all(one, ".pair:not(.small) button").map((el) => el.textContent),
+      };
+    }),
     facts: all(panel, ".fact").map((one) => [
       one.querySelector("dt")?.textContent,
       one.querySelector("dd")?.textContent,
@@ -531,6 +576,9 @@ for (const name of STATES) {
       expect(page.url()).toBe(`${origin}/overview`);
       const nodes = [...overview.sources, ...overview.life];
       expect(await page.locator(".node").count()).toBe(nodes.length);
+      expect(await nodeIn(page, "computer").getAttribute("aria-label")).toBe(
+        `${overview.computer.name}. ${overview.computer.status}`
+      );
       const needs = nodes.find((n) => n.id === overview.needsHim);
       expect(await wordsOf(page.locator(".first button"))).toEqual(
         needs?.action ? [needs.action.words] : []
@@ -547,7 +595,7 @@ for (const name of STATES) {
           spoken: `${n.name}${n.line === "" ? "" : `, ${n.line}`}. ${n.status}`,
         }))
       );
-      for (const node of nodes) {
+      for (const node of [overview.computer, ...nodes]) {
         await nodeIn(page, node.id).focus();
         await page.keyboard.press("Enter");
         const isRecent = node.recentTitle !== null && node.recent.length > 0;
@@ -559,6 +607,24 @@ for (const name of STATES) {
             words: [one.name, one.left, one.use, one.words],
           })),
           action: node.action ? [node.action.words] : [],
+          controls: node.controls.map((one) => {
+            const now = one.choices.find((c) => c.id === one.now);
+            const labels = one.choices.map((c) => c.label);
+            return {
+              detail: one.detail ?? "",
+              fix: one.fix ? [one.fix.words] : [],
+              id: one.id,
+              label: one.label,
+              look: one.look,
+              now: {
+                button: null,
+                menu: one.now,
+                pills: now?.label ?? null,
+                switch: String(one.now === "on"),
+              }[one.look],
+              offered: one.look === "switch" ? [""] : labels,
+            };
+          }),
           facts: node.facts.map((fact) => [fact.label, fact.value]),
           isBad: node.health === "broken",
           name: node.name,
@@ -665,6 +731,91 @@ inBrowser(
 );
 
 inBrowser(
+  "a control shows what is being saved, asks before what needs it, and goes back when refused",
+  async () => {
+    const before = stateOf("everything");
+    host.overview = before;
+    let end: (said: { code: number; error?: string }) => void = () => undefined;
+    host.run = () =>
+      new Promise((done) => {
+        end = done;
+      });
+    const page = await drawn(await windowOf());
+    const panel = page.locator(".panel");
+    const dialog = page.locator("dialog");
+    const saving = panel.getByText("Saving…");
+
+    await nodeIn(page, "computer").click();
+    await capture(page, "everything-computer");
+    const login = panel.getByRole("switch", { name: "Open at login" });
+    // One under the other, none over its neighbour.
+    const tops = await panel.locator(".control").evaluateAll((all) =>
+      all.map((el) => {
+        const { bottom, top } = el.getBoundingClientRect();
+        return { bottom, top };
+      })
+    );
+    for (const [i, { top }] of tops.entries()) {
+      expect(top).toBeGreaterThanOrEqual(tops[i - 1]?.bottom ?? 0);
+    }
+    await login.click();
+    await saving.waitFor();
+    // His choice, not the old one, and nothing else is pressed meanwhile.
+    expect(await login.getAttribute("aria-checked")).toBe("false");
+    expect(await login.isDisabled()).toBe(true);
+    expect(host.ran).toEqual([["settings", "choose", "login", "off"]]);
+    const saved = structuredClone(before);
+    for (const one of saved.computer.controls) {
+      if (one.id === "login") {
+        one.now = "off";
+      }
+    }
+    host.overview = saved;
+    end({ code: 0 });
+    await saving.waitFor({ state: "detached" });
+    expect(await login.getAttribute("aria-checked")).toBe("false");
+    await page.keyboard.press("Escape");
+    await nodeIn(page, "messenger").click();
+    await capture(page, "everything-messenger");
+    await page.keyboard.press("Escape");
+    await nodeIn(page, "phone-app").click();
+    await capture(page, "everything-phone-app");
+    await page.keyboard.press("Escape");
+
+    await nodeIn(page, "ai").click();
+    await capture(page, "everything-ai");
+    const limit = panel.getByRole("combobox", { name: "Monthly limit" });
+    await limit.selectOption("none");
+    await dialog.getByText("Remove the monthly limit?").waitFor();
+    await capture(page, "everything-ai-asks");
+    // Reads go on behind the question and take nothing from it.
+    await page.waitForTimeout(400);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    expect(await panel.isVisible()).toBe(true);
+    expect(await limit.inputValue()).toBe("25");
+    expect(host.ran).toHaveLength(1);
+
+    await limit.selectOption("none");
+    await dialog.getByRole("button", { name: "Remove the limit" }).click();
+    await saving.waitFor();
+    expect(host.ran.at(-1)).toEqual([
+      "settings",
+      "choose",
+      "limit",
+      "none",
+      "--confirmed",
+    ]);
+    end({ code: 2, error: "Not done: Life couldn’t do that." });
+    await panel.getByText("Life couldn’t do that.").waitFor();
+    expect(await limit.inputValue()).toBe("25");
+    expect(errors).toEqual([]);
+    await page.close();
+  },
+  30_000
+);
+
+inBrowser(
   "an export is dropped, looked at, and read only once he chooses Import",
   async () => {
     const overview = stateOf("all-good");
@@ -722,7 +873,11 @@ inBrowser(
       }
       await panel.getByText("Drop your export here").waitFor();
     }
-    expect(host.ran.every((args) => args.includes("--dry"))).toBe(true);
+    // Imports alone: the setup page the test before left may still ask for its own commands (`pair --link`).
+    const imports = host.ran.filter(([command]) => command === "import");
+    expect(imports.map((args) => args.includes("--dry"))).toEqual(
+      previews.map(() => true)
+    );
 
     host.preview = previews[0];
     await choose();

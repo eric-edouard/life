@@ -1,0 +1,84 @@
+package com.ericedouard.life.cards
+
+import android.app.Activity
+import android.app.KeyguardManager
+import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
+import android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+import android.hardware.biometrics.BiometricPrompt
+import android.os.CancellationSignal
+import com.ericedouard.life.answers.OwnerCheck
+import com.ericedouard.life.answers.OwnerCheck.Outcome
+import com.ericedouard.life.answers.SaysItIsHim
+import kotlinx.coroutines.CompletableDeferred
+
+/**
+ * Android's own prompt that it is him, over the screen in front. Each check has one prompt and hears only that one: a
+ * success that comes after it ended (cancelled, the screen made again) counts for nothing. Used from the main thread.
+ */
+class OwnerPrompt : OwnerCheck {
+    /** Where a prompt can open. `ask` opens one, says how it `ended`, and gives what closes it. */
+    fun interface Screen { fun ask(reason: String, ended: (Outcome) -> Unit): () -> Unit }
+
+    private var screen: Screen? = null
+    private var asking: CompletableDeferred<Outcome>? = null
+
+    fun came(screen: Screen) { this.screen = screen }
+
+    /** The screen is gone or made again: its prompt ends with it. */
+    fun left(screen: Screen) {
+        if (this.screen !== screen) return
+        this.screen = null
+        asking?.complete(stopped)
+    }
+
+    override suspend fun check(reason: String): Outcome {
+        val screen = screen
+        if (screen == null || asking != null) return stopped
+        val ended = CompletableDeferred<Outcome>()
+        asking = ended
+        var close = {}
+        try {
+            close = screen.ask(reason) { ended.complete(it) }
+            return ended.await()
+        } finally {
+            asking = null
+            close()
+        }
+    }
+
+    companion object {
+        val stopped = Outcome.NotPassed("The check was closed. Nothing was sent from this phone.")
+        val noScreenLock = Outcome.NotPassed("Set a screen lock on this phone to confirm it’s you. Nothing was sent from this phone.")
+
+        /** Why the prompt ended without him, by Android's `BiometricPrompt.BIOMETRIC_ERROR_…`. */
+        fun failed(code: Int): Outcome.NotPassed = when (code) {
+            BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED -> Outcome.NotPassed("You cancelled. Nothing was sent from this phone.")
+            BiometricPrompt.BIOMETRIC_ERROR_CANCELED -> stopped
+            BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL -> noScreenLock
+            BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT, BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT ->
+                Outcome.NotPassed("Too many tries. Lock this phone, open it with your screen lock, then try again. Nothing was sent.")
+            else -> Outcome.NotPassed("This phone couldn’t check it’s you. Try again. Nothing was sent.")
+        }
+    }
+}
+
+/** The prompt over `activity`: a strong fingerprint or face, or the phone's screen lock, never a weaker class. */
+class SystemOwnerPrompt(private val activity: Activity) : OwnerPrompt.Screen {
+    override fun ask(reason: String, ended: (Outcome) -> Unit): () -> Unit {
+        if (!activity.getSystemService(KeyguardManager::class.java).isDeviceSecure) {
+            ended(OwnerPrompt.noScreenLock)
+            return {}
+        }
+        val signal = CancellationSignal()
+        BiometricPrompt.Builder(activity).setTitle(reason).setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL).build().authenticate(
+            signal, activity.mainExecutor,
+            // A finger it did not know (`onAuthenticationFailed`) ends nothing: the prompt stays up.
+            object : BiometricPrompt.AuthenticationCallback() {
+                @OptIn(SaysItIsHim::class)
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) = ended(Outcome.Passed())
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) = ended(OwnerPrompt.failed(errorCode))
+            },
+        )
+        return signal::cancel
+    }
+}

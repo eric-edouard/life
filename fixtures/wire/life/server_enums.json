@@ -76,6 +76,15 @@
     "ClosenessLevel": ["acquaintance", "faded", "inner", "regular"],
     "FileKind": ["audio", "document", "pdf", "photo", "video"],
     "Integration.Group": ["ai", "messaging", "sources", "voice"],
+    "Integration.Setup": [
+      "connected",
+      "finish",
+      "needs_keys",
+      "off",
+      "offered",
+      "sign_in_again",
+      "unknown"
+    ],
     "Integration.State": [
       "broken",
       "connecting",
@@ -84,14 +93,13 @@
       "working"
     ],
     "LatestPage.Item.Said.By": ["him", "them"],
-    "LifeBlock.Timeline.State": ["cancelled", "failure", "success", "waiting"],
-    "LifeBlock.Timeline.Stretch": ["expected", "unclear"],
     "MacStep.Status": ["broken", "done", "needed", "waiting"],
     "MainSessionErrorCode": [
       "agent_service_off",
       "agent_service_unreachable",
       "blocked",
       "interrupted",
+      "question_closed",
       "wake_already_asked"
     ],
     "MainSessionFailureAction": [
@@ -126,9 +134,9 @@
       "signed_out",
       "unknown"
     ],
-    "OpeningPart": ["done", "now", "questions"],
     "Party.Kind": ["organization", "person"],
     "PersonNow.Detail.Kind": ["birthday", "family", "handles", "home", "work"],
+    "PersonNow.Top.Row.Kind": ["coming", "open", "todo"],
     "ProjectStatus": ["active", "done", "dropped", "parked", "waiting"],
     "RegisteredAgent.Role": ["main"],
     "RegisteredAgent.RuntimeSwitch.Phase": [
@@ -191,7 +199,6 @@
       "fix",
       "guessed person",
       "name",
-      "new matter",
       "same person",
       "voice",
       "your move"
@@ -245,5 +252,79 @@
     "step",
     "thinking",
     "words"
+  ],
+  "setupSteps": [
+    {
+      "id": "full_disk_access",
+      "isSkippable": true
+    },
+    {
+      "id": "ai",
+      "isSkippable": false
+    },
+    {
+      "id": "power",
+      "isSkippable": true
+    },
+    {
+      "id": "unlock",
+      "isSkippable": true
+    },
+    {
+      "id": "reach",
+      "isSkippable": true
+    },
+    {
+      "id": "backup",
+      "isSkippable": true
+    },
+    {
+      "id": "how_far_back",
+      "isSkippable": true
+    },
+    {
+      "id": "agents",
+      "isSkippable": true
+    },
+    {
+      "id": "health",
+      "isSkippable": true
+    },
+    {
+      "id": "notifications",
+      "isSkippable": true
+    },
+    {
+      "id": "google",
+      "isSkippable": true
+    },
+    {
+      "id": "location",
+      "isSkippable": true
+    },
+    {
+      "id": "pendant",
+      "isSkippable": true
+    },
+    {
+      "id": "transcription",
+      "isSkippable": true
+    },
+    {
+      "id": "owner_voice",
+      "isSkippable": true
+    },
+    {
+      "id": "messaging",
+      "isSkippable": true
+    },
+    {
+      "id": "computer_screen",
+      "isSkippable": true
+    },
+    {
+      "id": "interview",
+      "isSkippable": true
+    }
   ]
 }

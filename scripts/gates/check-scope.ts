@@ -78,6 +78,7 @@ const RELEASE_FILES = new Set([
   "scripts/doors/merge-pr.ts",
   "scripts/doors/door-helpers.ts",
   "scripts/doors/merge-trace.ts",
+  "scripts/doors/commit-credits.ts",
   "scripts/gates/baselines.ts",
   "scripts/gates/check-trees.ts",
   "scripts/gates/exemptions.ts",
@@ -198,7 +199,7 @@ export const isPhoneFile = (f: string) =>
   f.startsWith("apps/ios/") && !APP_GUIDE.test(f);
 
 /** Life's own skills; the rest of `.claude/skills/` is vendored upstream text, never scrubbed. */
-export const OWN_SKILLS = ["life-design", "score-borrowed"];
+export const OWN_SKILLS = ["life-ui-ux-design", "score-borrowed"];
 export const isVendoredSkill = (f: string) =>
   f.startsWith(".claude/skills/") &&
   !OWN_SKILLS.some((skill) => f.startsWith(`.claude/skills/${skill}/`));
@@ -269,6 +270,7 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
     "./scripts/gates/heavy-lane-push.test.ts",
     "./scripts/gates/heavy-lane-memory.test.ts",
   ],
+  "tools/heavy-guard.pl": ["./scripts/gates/heavy-guard.test.ts"],
   "tools/memory-guard.sh": ["./scripts/gates/memory-guard.test.ts"],
   "scripts/doors/publication_test.py": publicationTests,
   "scripts/doors/publication.py": publicationTests,

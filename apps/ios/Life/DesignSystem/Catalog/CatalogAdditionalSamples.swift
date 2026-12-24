@@ -105,11 +105,6 @@ extension CatalogView {
             Sample("CloseItem") {
                 SheetRouter { Color.clear.toolbar { CloseItem {} } }.frame(height: Metrics.CatalogFrame.toolbar)
             },
-            Sample("BarSearchField") {
-                BarSearchField(prompt: "Search chats and messages", words: .constant("")).allowsHitTesting(false)
-                BarSearchField(prompt: "Search chats and messages", words: .constant("Lunch")).allowsHitTesting(
-                    false)
-            },
             Sample("TintPill") { TintPill(title: "Later") },
             Sample("DurationText") {
                 ForEach([40, 3480, 7080], id: \.self) { seconds in
@@ -117,18 +112,23 @@ extension CatalogView {
                 }
             },
             Sample("WriteReceiptRow") {
-                WriteReceiptRow(receipt: MemoryReceipt(words: [], changes: [#"Added project "Tidy cards""#]))
+                WriteReceiptRow(
+                    receipt: MemoryReceipt(rows: [
+                        .init(
+                            what: "Instruction changed",
+                            savedWords: "Only tell me about a parcel on the day it arrives",
+                            ref: "ins_000000000001"),
+                        .init(
+                            what: "Saved to memory", savedWords: "I like a window seat",
+                            ref: "msg:told-life|told-life:2026-11-18T10:00:00.000Z"),
+                        .init(what: #"Added project "Tidy cards""#, ref: "project:tidy-cards"),
+                    ]))
                 WriteReceiptRow(
                     receipt: MemoryReceipt(
-                        words: ["Prefers window seat"],
-                        changes: [#"Added to-do "Milk""#, "Dropped a matter"]))
-                WriteReceiptRow(
-                    receipt: MemoryReceipt(
-                        words: [],
-                        changes: [
-                            #"Added area "Work""#, #"Added to-do "Milk""#, "Closed a matter as done",
-                            "Changed Theme", "Reordered your goals",
-                        ]))
+                        rows: [
+                            #"Added to-do "Milk""#, "Marked a fact as no longer true", "Changed Theme",
+                            "Reordered your goals",
+                        ].map { .init(what: $0) }))
             },
         ]
     }
@@ -157,34 +157,6 @@ extension CatalogView {
                 ActionPill(isCompact: false, title: "Allow", state: .loading) {}
                 ActionPill(isCompact: false, title: "Allow", state: .approved) {}
             },
-            Sample("NumberedSteps") { NumberedSteps(steps: ["Open Settings", "Allow location"]) },
-            Sample("ChoiceCards") {
-                ForEach([-1, 0], id: \.self) { chosen in
-                    OptionCardGroup(
-                        options: [
-                            ("On your computer", "Words appear when you pause."),
-                            ("Instant", "Words appear as you speak."),
-                        ],
-                        chosen: chosen
-                    ) { _ in }
-                }
-            },
-            Sample("SetupExample") {
-                ForEach(PhoneAccess.allCases, id: \.self) { PermissionPreviewCard(access: $0) }
-            },
-            Sample("SetupDismissButton") { SetupDismissButton(label: "Dismiss") {} },
-            Sample("AllSetInlineCard") { AllSetInlineCard {} },
-            Sample("AirySetupRow") {
-                Row(
-                    access: .notifications,
-                    subtitle: "Get a tap when something needs you",
-                    isFlagged: false,
-                    isApproved: false,
-                    onToggle: {}
-                ) {
-                    ActionPill(title: "Allow") {}
-                }
-            },
             Sample("SpringPressStyle") {
                 Button("Press") {}.buttonStyle(SpringPressStyle())
             },
@@ -194,31 +166,14 @@ extension CatalogView {
             Sample("OnboardingAmbientGlow") {
                 OnboardingAmbientGlow().frame(height: Metrics.CatalogFrame.glow)
             },
-            Sample("OnboardingHeroMark") {
-                HStack(spacing: Metrics.Spacing.l) {
-                    OnboardingHeroMark(kind: .pair)
-                    OnboardingHeroMark(kind: .access(.notifications))
-                    OnboardingHeroMark(kind: .access(.microphone))
-                }
-            },
-            Sample("AllSetCelebrationMark") { AllSetCelebrationMark(isPresented: true) },
             Sample("OnboardingQuietButton") {
                 QuietChip(title: "Not yet") {}
                 QuietChip(title: "Other options", look: .pill) {}
             },
-            Sample("OnboardingProgressIndicator") {
-                OnboardingProgressIndicator(currentIndex: 2, totalCount: 6)
-            },
-            Sample("PairMenuBarInstruction") { PairMenuBarInstruction() },
             Sample("OnboardingPairStage") {
-                OnboardingPairStage(scannerState: .notAsked, errorMessage: nil) { Color.clear }
+                OnboardingPairStage(scannerState: .notAsked) { Color.clear }
             },
             Sample("PairOtherOptionsSheet") { PairOtherOptionsSheet {} },
-            Sample("OnboardingCompactPreview") {
-                ForEach([PhoneAccess.notifications, .location, .microphone, .health], id: \.self) {
-                    PermissionPreviewCard(access: $0)
-                }
-            },
             Sample("OptionCard") {
                 OptionCard(title: "Omi", subtitle: "Worn as a necklace", isSelected: true, badge: nil) {}
                 OptionCard(

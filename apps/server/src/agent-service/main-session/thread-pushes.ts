@@ -1,4 +1,10 @@
 import {
+  isRingOver,
+  reminderOfEntry,
+  reminderPushIdOf,
+} from "../../agent-service-reads/reminder-reads";
+import { tokensRungFor } from "../../agent-service-reads/reminder-ringing";
+import {
   isEntryOpen,
   threadEntryOf,
 } from "../../agent-service-reads/thread-reads";
@@ -6,6 +12,7 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pushIdOf } from "../../core/push-id";
+import { isOnlyWhatHeAsks } from "../../core/settings";
 import { isGoneOf } from "../../host/life-thread/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { notifyPhone } from "../../phone-push/voice-server-push";
@@ -31,9 +38,16 @@ export const threadPushIdOf = (entryId: number): string =>
 type ThreadPush = UnsentThreadPush["kind"] | "thread.heard";
 
 // Apple accepting the push says nothing about whether the phone displayed it.
-async function pushThread(stage: ThreadPush, entryId: number) {
-  const pushId = threadPushIdOf(entryId);
-  const accepted = await notifyPhone({ kind: stage, pushId });
+async function pushThread(
+  stage: ThreadPush,
+  entryId: number,
+  pushId = threadPushIdOf(entryId),
+  except?: string[]
+) {
+  const push = { kind: stage, pushId };
+  const accepted = await (except !== undefined && except.length > 0
+    ? notifyPhone(push, except)
+    : notifyPhone(push));
   if (accepted) {
     log("thread.accepted", { entryId, stage });
   }
@@ -88,9 +102,18 @@ function sendOutcome(db: Store, id: number) {
       return;
     }
     const row = threadEntryOf(db, id);
+    const reminder = reminderOfEntry(db, id);
     if (
       !row ||
       isGoneOf(deletionsNow().refs, row) ||
+      // He chose Only what I ask after Life wrote it: the entry stays, nothing rings.
+      (row.kind === "told_now" && isOnlyWhatHeAsks()) ||
+      // The chance it was for has closed.
+      (item.until !== undefined && now >= Date.parse(item.until)) ||
+      (reminder &&
+        (reminder.answered !== null ||
+          reminder.state !== "open" ||
+          isRingOver(reminder, clock()))) ||
       now - Date.parse(item.at) >= UNSENT_THREAD_PUSH_FOR_MS
     ) {
       replaceUnsentThreadPush(db, item);
@@ -102,7 +125,13 @@ function sendOutcome(db: Store, id: number) {
       replaceUnsentThreadPush(
         db,
         item,
-        (await pushThread(item.kind, id))
+        (await pushThread(
+          item.kind,
+          id,
+          reminder && reminderPushIdOf(reminder.id),
+          // A phone that set this ring itself has rung it.
+          reminder && tokensRungFor(id)
+        ))
           ? undefined
           : { ...item, attempts, nextAt }
       );

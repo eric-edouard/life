@@ -1,4 +1,3 @@
-import FieldDictation
 import LifeNavigation
 import LifeReadState
 import LocalAuthentication
@@ -13,10 +12,7 @@ extension LifeStore {
     /// His pick of `setting`'s whole value (null: its default), `confirmed` once he said "Are you sure?". A pick passed
     /// by a newer one while it waited is not sent, and says so.
     func changeSetting(_ setting: Setting, to value: SettingValue, confirmed: Bool) async -> SettingSave {
-        PhoneDictationMode.applyOwnerSelection(
-            settingKey: setting.key, value: value,
-            lifeOrigin: pairedOrigin?.absoluteString, lifeClientID: pairedClientID)
-        return await settingSaves.pick(setting.key) { await sendSetting(setting.key, value, confirmed: confirmed) }
+        await settingSaves.pick(setting.key) { await sendSetting(setting.key, value, confirmed: confirmed) }
     }
 
     /// "Screen on your phone", from where its screen would be: nil once it is on, else why not.
@@ -46,6 +42,13 @@ extension LifeStore {
         await write({
             try await $0.changeSetting(SettingChangeRequest(key: key, value: value, confirmed: confirmed))
         }) {
+            await self.refreshSettings()
+        }
+    }
+
+    /// One setup step he doesn't need, or needs again.
+    func changeSkippedSetupStep(_ id: String, isSkipped: Bool) async -> String? {
+        await write({ try await $0.changeSkippedSetupStep(id, isSkipped: isSkipped) }) {
             await self.refreshSettings()
         }
     }
@@ -184,38 +187,12 @@ extension LifeStore {
         }
     }
 
-    /// His one tap in Unlock's sheet, or its Set up again: up to the computer's own password prompt, which shows the same
-    /// short code (`UnlockSetUp`). Nil when it opened, else what failed and why.
-    func setUpUnlock(again: Bool) async -> String? {
-        if let why = whyOutOfReach { return why }
-        return await UnlockSetUp(
-            state: { UnlockState.now(self.settings.value) }, reread: rereadUnlock, turnOn: turnOnUnlock,
-            makeKey: { try UnlockKey.make(held: self.settings.value?.hostUnlock) },
-            sendKey: {
-                _ = try await self.api.sendUnlockKey(.init(publicKey: HostUnlock.hexOf(UnlockKey.publicKeyOf($0))))
-            },
-            openOnComputer: { await self.openMacSetupStep("unlock") }, reason: { MCPError.of($0).reason }
-        ).run(again: again)
-    }
-
     /// Where the computer stands with this iPhone's keys, read now; the ones it has left behind go. False when it didn't
     /// answer, and then nothing goes.
     func rereadUnlock() async -> Bool {
         guard await rereadSettings() else { return false }
         UnlockKey.dropSuperseded(trusted: settings.value?.hostUnlock?.trustedCode)
         return true
-    }
-
-    private func turnOnUnlock() async -> String? {
-        guard let setting = settings.value?.setting(SettingsMap.unlockFromPhone) else { return "Try again." }
-        return await changeSetting(setting, to: .bool(true), confirmed: false).refusal
-    }
-
-    /// His tap on Unlock now: the locked Mac's challenge, signed after Face ID, handed to its lock screen. Nil when
-    /// the Mac unlocked or he cancelled Face ID, else why not.
-    func unlockHost() async -> String? {
-        if case .failed(let why) = await unlockHostOutcome() { return why }
-        return nil
     }
 
     /// How his unlock ended: unlocked, cancelled at Face ID (nothing to say), or failed with why. A card's Unlock
@@ -242,8 +219,11 @@ extension LifeStore {
             if UnlockKey.codes.count != 1 || trustedUnlockKey == nil, !(await rereadUnlock()) {
                 return .failed("Your computer didn’t answer. Try again.")
             }
+            if case .paused = UnlockState.of(settings.value) {
+                return .failed("Unlock is paused. Life is making it safer.")
+            }
             guard let trusted = trustedUnlockKey else {
-                return .failed("Your computer doesn’t trust this iPhone’s key. Set up Unlock in Settings, Computer.")
+                return .failed("Your computer doesn’t trust this iPhone’s key.")
             }
             let challenge = try await api.readUnlockChallenge()
             guard let message = HostUnlock.messageOf(challenge) else {
@@ -255,12 +235,8 @@ extension LifeStore {
             } catch let error as LAError where error.code == .userCancel || error.code == .appCancel {
                 return .cancelled
             } catch {
-                // Never drops the key: a missed face, a lockout or a call coming in look the same here, and setting up
-                // again needs his Mac. Set up again in Unlock's sheet is his way to a new key.
-                let way =
-                    " If Face ID changed on this iPhone, unlock at the computer, then choose Set up again in Settings, Computer, Unlock."
-                let isOffered = UnlockState.now(settings.value).offersSetUpAgain
-                return .failed("Face ID didn’t work. Try again.\(isOffered ? way : "")")
+                // Never drops the key: a missed face, a lockout or a call coming in look the same here.
+                return .failed("Face ID didn’t work. Try again.")
             }
             let done = try await api.unlockHost(.init(signature: HostUnlock.hexOf(signature)))
             await refreshSettings()

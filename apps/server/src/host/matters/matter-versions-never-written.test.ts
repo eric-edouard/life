@@ -6,7 +6,7 @@ import { writeJson } from "../../core/files";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import {
   deliveriesFileOf,
-  recordInboxDelivered,
+  recordShownWithoutAgents,
 } from "../../memory/matters/matter-delivery";
 import { MATTER_INDEX } from "../../memory/matters/matter-index";
 import { readOpenMatters } from "../../memory/matters/matter-index-reads";
@@ -57,8 +57,10 @@ test("matter-versions-never-written: opening, delivery mark, wait, his controls 
   const [opened] = readOpenMatters();
   expect(opened?.title).toBe("Signed contract");
 
-  // The inbox's delivery mark, a wait (`set_assignment_wake_conditions`'s event), its `until` passing, his take and his drop.
-  expect(recordInboxDelivered(new Date("2026-12-02T10:30:00.000Z"))).toBe(1);
+  // The open requests's delivery mark, a wait (`set_assignment_wake_conditions`'s event), its `until` passing, his take and his drop.
+  expect(recordShownWithoutAgents(new Date("2026-12-02T10:30:00.000Z"))).toBe(
+    1
+  );
   appendMatterEvent({
     at: "2026-12-02T11:00:00.000Z",
     by: "code",

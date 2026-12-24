@@ -6,7 +6,7 @@
     },
     "apps/ios/Kit/Sources/LifeNavigation/Navigation/AppTab.swift": {
       "name": "Main app tabs",
-      "description": "Defines the three tabs: Life, Inbox and Messaging."
+      "description": "Defines the two tabs: Life and Messaging."
     },
     "apps/ios/Kit/Sources/LifeNavigation/Navigation/ArtifactPreviewWebKit.swift": {
       "name": "Artifact web view lockdown",
@@ -91,10 +91,6 @@
     "apps/ios/Life/DesignSystem/Catalog/CatalogSample.swift": {
       "name": "Gallery sample entry",
       "description": "Defines one named sample in the component gallery."
-    },
-    "apps/ios/Life/DesignSystem/Catalog/CatalogView+Timeline.swift": {
-      "name": "Timeline samples",
-      "description": "Adds gallery samples of the timeline block with made-up events."
     },
     "apps/ios/Life/DesignSystem/CheckLine.swift": {
       "name": "Progress check line",

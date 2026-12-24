@@ -38,11 +38,8 @@ export const COMPILE_FLAGS = [
   "--no-compile-autoload-dotenv",
   "--no-compile-autoload-bunfig",
 ];
-/** Life's own bundles the helper runs as separate processes: the send guard's hook and the embedded T3's tool bridge. */
-export const BUNDLES = [
-  "agent-service/runtimes/send-guard-hook",
-  "agent-service/runtimes/t3/t3-tool-shim",
-];
+/** Life's own bundles the helper runs as separate processes: the send guard's hook. */
+export const BUNDLES = ["agent-service/runtimes/send-guard-hook"];
 
 /**
  * The files `LIFE_CODE_DIR` holds, into `resources`: the bundle above (built for bun), prompts, assets and skills.

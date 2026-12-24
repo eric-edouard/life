@@ -102,7 +102,11 @@ export const style = () => Promise.resolve({ digest: "s1", lines: [SHORT] });
 export const translate: TranslateDeps = {
   ask: (input) => {
     translated.push(input);
-    return Promise.resolve({ text: "ส่งให้แล้วนะครับ" });
+    return Promise.resolve({
+      back: "I have sent it to you",
+      differs: "Thai makes you sound a little more polite here.",
+      text: "ส่งให้แล้วนะครับ",
+    });
   },
   chat: chatNow,
   style,

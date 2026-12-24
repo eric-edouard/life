@@ -642,7 +642,7 @@ export function foldVisibleMatterEvents(
   return fold;
 }
 
-/** The log's events a deletion takes by id (`isReached` or holding deleted words). */
+/** The log's events a deletion takes (`isReached` or holding deleted words). */
 export const matterEventsReachedOf = (
   isReached: (ref: string) => boolean,
   holdsWords: (
@@ -652,16 +652,14 @@ export const matterEventsReachedOf = (
   ) => boolean,
   file = MATTER_LOG
 ) =>
-  readMatterLog(file)
-    .filter((e) => {
-      const refs = "refs" in e ? e.refs : [];
-      const quotes = refs.flatMap((r) => (r.quote ? [r.quote] : []));
-      if (e.kind === "opened" && e.primary.quote) {
-        quotes.push(e.primary.quote);
-      }
-      return (
-        citedOfEvent(e).some(isReached) ||
-        holdsWords([...wordsOfEvent(e), ...quotes, e.said ?? null], [], e)
-      );
-    })
-    .map((e) => e.id);
+  readMatterLog(file).filter((e) => {
+    const refs = "refs" in e ? e.refs : [];
+    const quotes = refs.flatMap((r) => (r.quote ? [r.quote] : []));
+    if (e.kind === "opened" && e.primary.quote) {
+      quotes.push(e.primary.quote);
+    }
+    return (
+      citedOfEvent(e).some(isReached) ||
+      holdsWords([...wordsOfEvent(e), ...quotes, e.said ?? null], [], e)
+    );
+  });

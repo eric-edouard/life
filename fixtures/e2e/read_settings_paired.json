@@ -67,12 +67,12 @@
     }
   ],
   "macStepWords": {
-    "button": "On your Mac",
-    "buttonCaption": "Opens on your Mac",
+    "button": "On your computer",
+    "buttonCaption": "Opens on your computer",
     "statuses": {
       "done": "Done",
       "needed": "Not set up",
-      "waiting": "Waiting for your Mac",
+      "waiting": "Waiting for your computer",
       "broken": "Stopped working"
     }
   },
@@ -173,7 +173,7 @@
       "control": { "kind": "switch" },
       "default": true,
       "info": {
-        "default": "On, so your iPhone can reach Life whenever your Mac is awake.",
+        "default": "On, so your phone can reach Life whenever your Mac is awake.",
         "effect": "Turning it off immediately cuts off all phones and paired apps until you re-enable it directly on your Mac.",
         "title": "Connector",
         "what": "The server on your Mac that lets this phone and paired apps talk to Life."

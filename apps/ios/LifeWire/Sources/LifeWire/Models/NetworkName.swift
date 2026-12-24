@@ -10,10 +10,8 @@ public enum NetworkName {
     /// Whether `source` is a network Life knows by name (a `channel:` scope on a network, not one chat).
     public static func isNetwork(_ source: String) -> Bool { names[source] != nil }
 
-    private static let names = [
-        "whatsapp": "WhatsApp", "imessage": "iMessage", "messenger": "Messenger", "instagram": "Instagram",
-        "linkedin": "LinkedIn", "telegram": "Telegram", "line": "LINE", "gmail": "Mail", "mail": "Mail",
-    ]
+    private static let names = BridgedNetworks.names.merging(
+        ["imessage": "iMessage", "gmail": "Mail", "mail": "Mail"]) { _, own in own }
 
     /// The app a network's chat opens in, from its name ("iMessage" opens in Messages; every other in its own).
     public static func app(_ network: String) -> String { network.lowercased() == "imessage" ? "Messages" : network }

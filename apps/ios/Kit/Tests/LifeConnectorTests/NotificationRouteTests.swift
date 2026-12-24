@@ -12,7 +12,7 @@ import Wire
         NotificationRoute(userInfo: ["aps": ["alert": ["title": "Open Life", "body": "Audio waiting."]]]) == nil)
 }
 
-@Test func aNewCardOpensItsCardAndSeveralOpenTheInbox() {
+@Test func aNewCardOpensItsCard() {
     // As `apns.ts` sends it: the kind, the card's id, and no count (the badge is the phone's own read).
     let one: [AnyHashable: Any] = [
         "aps": [
@@ -34,7 +34,7 @@ import Wire
     #expect(NotificationRoute(userInfo: ["aps": ["thread-id": "life-requests-for-owner"]]) == nil)
 }
 
-@Test func cardsThatLeftTheInboxAreRemoved() {
+@Test func cardsNoLongerOpenAreRemoved() {
     let gone: [AnyHashable: Any] = [
         "aps": ["content-available": 1], "kind": "requestsForOwner.removed",
         "removed": ["9f2c41d07ab35e68", "0123456789abcdef"],
@@ -141,6 +141,7 @@ import Wire
         "calendar.added": .appointment("0123456789abcdef", kept: nil),
         "exactAlert.matched": .exactAlert(pushId: "0123456789abcdef", life: nil, client: nil),
         "hostUpdate.available": .hostUpdate,
+        "notifications.test": nil,
         "requestForOwner.new": .requestForOwner("9f2c41d07ab35e68", requestForOwner: nil, life: nil),
         "requestsForOwner.removed": .removed(["9f2c41d07ab35e68", "0123456789abcdef"]),
         "thread.answered": .thread(pushId: "0123456789abcdef", entryId: nil, life: nil, client: nil),

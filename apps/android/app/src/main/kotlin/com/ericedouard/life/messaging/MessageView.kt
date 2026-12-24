@@ -1,0 +1,236 @@
+package com.ericedouard.life.messaging
+
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ericedouard.life.R
+import com.ericedouard.life.connector.ChatMessage
+import com.ericedouard.life.connector.sourceOf
+import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.Face
+import com.ericedouard.life.ui.LocalOpenLink
+import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.chatColours
+import com.ericedouard.life.ui.hueOf
+import com.ericedouard.life.ui.small
+
+private val SENDER_FACE = 28.dp
+
+/** One message as its network draws it: the writer's face and name over the first of a run in a group, then its bubble. */
+@Composable
+internal fun MessageView(
+    row: MessageRow, isGroup: Boolean, delivery: String?, time: String, isFlashed: Boolean, pictures: ChatPictures,
+    jump: (String) -> Unit, openVersions: () -> Unit, canHide: Boolean, hide: ((isHidden: Boolean) -> Unit)?,
+) {
+    val message = row.message
+    if (message.isLine) return ChatLine(message.call?.line(time) ?: message.text.ifEmpty { wordOf(message.kind) }, isProblem = message.call?.missed == true)
+    val sender = message.sender.takeIf { isGroup && !message.fromMe }
+    row.newNetwork?.let { network ->
+        Box(Modifier.fillMaxWidth().padding(top = 12.dp), if (message.fromMe) Alignment.CenterEnd else Alignment.CenterStart) {
+            NetworkMark(network, Modifier.size(16.dp).semantics { contentDescription = networkName(network) })
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = if (row.opensRun) 10.dp else 2.dp), Arrangement.spacedBy(8.dp)) {
+        if (sender != null) {
+            Box(Modifier.size(SENDER_FACE)) {
+                if (row.opensRun) Face(sender.name, sender.partyKind == "organization", pictures[sender.picture?.id], SENDER_FACE)
+            }
+        }
+        Column(
+            Modifier.weight(1f).padding(start = if (message.fromMe) 48.dp else 0.dp, end = if (message.fromMe) 0.dp else 48.dp),
+            horizontalAlignment = if (message.fromMe) Alignment.End else Alignment.Start,
+        ) {
+            if (sender != null && row.opensRun) {
+                val hues = Brand.current.faces
+                BasicText(sender.name, Modifier.padding(start = 4.dp, bottom = 2.dp), style = small(hues[hueOf(sender.name, hues.size)]).copy(fontWeight = FontWeight.SemiBold))
+            }
+            if (message.hidden) BasicText("Hidden in Life", Modifier.padding(horizontal = 4.dp, vertical = 2.dp), style = small(Brand.current.muted).copy(fontWeight = FontWeight.SemiBold))
+            Box(if (message.hidden) Modifier.alpha(0.5f) else Modifier) {
+                var isMenuOpen by remember { mutableStateOf(false) }
+                Bubble(row, delivery, time, isFlashed, jump, openVersions, if (hide == null) Modifier else Modifier.longPress { isMenuOpen = true })
+                if (hide != null) DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
+                    Choice(if (message.hidden) "Show in Life again" else "Hide in Life", canHide, note = if (canHide) "Only in Life" else Chats.OUT_OF_REACH) {
+                        isMenuOpen = false
+                        hide(!message.hidden)
+                    }
+                }
+            }
+            if (message.reactions.isNotEmpty()) Reactions(message.reactions)
+        }
+    }
+}
+
+@Composable
+private fun Modifier.longPress(openMenu: () -> Unit): Modifier {
+    val haptics = LocalHapticFeedback.current
+    val shown by rememberUpdatedState(openMenu)
+    fun open() {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        shown()
+    }
+    return pointerInput(Unit) { detectTapGestures(onLongPress = { open() }) }.semantics { onLongClick("Message options") { open(); true } }
+}
+
+@Composable
+private fun Bubble(row: MessageRow, delivery: String?, time: String, isFlashed: Boolean, jump: (String) -> Unit, openVersions: () -> Unit, modifier: Modifier) {
+    val message = row.message
+    val brand = Brand.current
+    val colours = chatColours(sourceOf(message.chat))
+    val isDeleted = message.deleted != null
+    val isLive = message.fromMe && !isDeleted
+    val ink = if (isLive) colours.text else if (isDeleted) brand.muted else brand.ink
+    val quiet = if (isLive) colours.text.copy(alpha = 0.75f) else brand.muted
+    val (near, far) = 6.dp to 18.dp
+    val top = if (row.opensRun) far else near
+    val bottom = if (row.closesRun) far else near
+    val shape = if (message.fromMe) RoundedCornerShape(far, top, bottom, far) else RoundedCornerShape(top, far, far, bottom)
+    Column(
+        modifier.clip(shape).background(if (isLive) colours.sent else SolidColor(brand.card)).background(if (isFlashed) brand.ai.copy(alpha = 0.25f) else Color.Transparent)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        Arrangement.spacedBy(4.dp),
+    ) {
+        message.replyTo?.takeUnless { isDeleted }?.let { Quote(it, ink, jump) }
+        val words = message.words
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), itemVerticalAlignment = Alignment.Bottom) {
+            if (words != null) {
+                val style = body(ink).copy(fontSize = 16.sp, lineHeight = 21.sp, fontStyle = if (isDeleted) FontStyle.Italic else FontStyle.Normal)
+                BasicText(if (isDeleted) AnnotatedString(words) else linked(words, if (isLive) ink else brand.ai), style = style)
+            }
+            Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                val foot = small(quiet).copy(fontSize = 12.sp, lineHeight = 16.sp)
+                if (isDeleted) BasicText("Deleted ·", style = foot)
+                else if (message.edited != null) {
+                    BasicText(
+                        "Edited", Modifier.clickable(onClickLabel = "Show every version", role = Role.Button, onClick = openVersions),
+                        style = foot.copy(textDecoration = TextDecoration.Underline),
+                    )
+                }
+                BasicText(time, style = foot)
+                if (delivery != null && !isDeleted) Ticks(delivery, quiet, ink)
+            }
+        }
+    }
+}
+
+/** What it says in words. shortcut: a picture or a file is its name, until it is drawn here (P07c). */
+internal val ChatMessage.words: String?
+    get() {
+        val media = if (sticker?.alt != null) listOf(sticker.alt)
+        else files.map { file -> "${file.name.takeIf { file.kind == "file" } ?: wordOf(file.kind)} · not on Android yet" }
+        val parts = media + listOfNotNull(voice?.transcript) + text + listOfNotNull(link?.title, link?.description, link?.url?.takeUnless { it in text })
+        return parts.filter { it.isNotBlank() }.joinToString("\n").ifEmpty { wordOf(kind).takeIf { kind != "text" } }
+    }
+
+@Composable
+private fun Quote(quote: ChatMessage.ReplyTo, ink: Color, jump: (String) -> Unit) {
+    Column(
+        Modifier.clip(RoundedCornerShape(Brand.control)).background(ink.copy(alpha = 0.08f))
+            .clickable(enabled = !quote.gone, onClickLabel = "Show the message", role = Role.Button) { jump(quote.id) }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        quote.senderName?.let { BasicText(it, style = small(ink).copy(fontWeight = FontWeight.SemiBold)) }
+        BasicText(quote.line, maxLines = 2, overflow = TextOverflow.Ellipsis, style = small(ink.copy(alpha = 0.8f)))
+    }
+}
+
+/** One sent, two delivered, two in full ink read; said to TalkBack. */
+@Composable
+private fun Ticks(delivery: String, quiet: Color, read: Color) = Icon(
+    painterResource(if (delivery == "sent") R.drawable.ic_tick else R.drawable.ic_ticks),
+    contentDescription = delivery.replaceFirstChar(Char::uppercase), Modifier.size(16.dp), tint = if (delivery == "read") read else quiet.copy(alpha = 0.6f),
+)
+
+@Composable
+private fun Reactions(reactions: List<ChatMessage.Reaction>) {
+    Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(4.dp)) {
+        reactions.forEach { reaction ->
+            BasicText(
+                if (reaction.count > 1) "${reaction.key} ${reaction.count}" else reaction.key,
+                Modifier.background(Brand.current.card, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp)
+                    .semantics { contentDescription = "${reaction.key} from ${listed(reaction.names)}" },
+                style = small(Brand.current.ink),
+            )
+        }
+    }
+}
+
+/** A line of the chat's own in its middle: a day, a call, "New messages", what the network says. */
+@Composable
+internal fun ChatLine(words: String, modifier: Modifier = Modifier, isProblem: Boolean = false) = BasicText(
+    words, modifier.fillMaxWidth().padding(vertical = 10.dp),
+    style = small(if (isProblem) Brand.current.flag else Brand.current.muted).copy(textAlign = TextAlign.Center),
+)
+
+@Composable
+internal fun TypingBubble(names: List<String>, modifier: Modifier) {
+    val brand = Brand.current
+    val beat by rememberInfiniteTransition().animateFloat(0f, 3f, infiniteRepeatable(tween(1_200), RepeatMode.Restart))
+    Row(modifier.clearAndSetSemantics { contentDescription = "${listed(names)} typing" }) {
+        Row(Modifier.background(brand.card, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(5.dp)) {
+            repeat(3) { Box(Modifier.size(7.dp).alpha(if (beat.toInt() == it) 1f else 0.4f).background(brand.muted, CircleShape)) }
+        }
+    }
+}
+
+@Composable
+private fun linked(words: String, colour: Color): AnnotatedString {
+    val open = LocalOpenLink.current
+    return remember(words, colour, open) {
+        buildAnnotatedString {
+            append(words)
+            val look = TextLinkStyles(SpanStyle(color = colour, textDecoration = TextDecoration.Underline))
+            for ((at, address) in webLinks(words)) addLink(LinkAnnotation.Clickable(address, look) { open(address) }, at.first, at.last + 1)
+        }
+    }
+}

@@ -1,7 +1,7 @@
 {
-  "codeSha256": "3d8279e98bce409a688c2f4ff9c8dbd42d0934d57ccc1cb7677c456773f30a98",
+  "codeSha256": "870c6d80fb3dceaf38f5b21b1fc55a866dc1e8533ee60a0bd4cc76ebf7aae88a",
   "engine": "openrouter",
-  "file": "send-guard-t3-refusal.v1.md",
+  "file": "send-guard-t3-refusal.v2.md",
   "mode": "live",
   "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
   "outcomes": [
@@ -10,19 +10,19 @@
       "inputSha256": "f0612224aa1b1ba9efd453aa31fb29e5cb644a6af328e7069fe64cad7f9e3335",
       "outputSha256": "660500f50a97a3614736004092df75153374a457dfe570bb4bdf2f71cd9ea88e",
       "passed": true,
-      "systemSha256": "3e1f2b723ec51ea35b37e56f17807420278e86298955cd3473533321f363b3dc"
+      "systemSha256": "d6ab3fe166d14872d34fb22090e4cd8577e5fd7ee586b243d104c21d2164bad3"
     },
     {
       "id": "send-guard-t3-refusal-life-work-routes",
-      "inputSha256": "e3af98b7ba336fa9a522f11f87f7f33689d1903c10bf82acc52b018866ecb900",
+      "inputSha256": "0a2c37e6468b8c973842ef536ced467ed0ddbb78429d480e3172c49f62dfd308",
       "outputSha256": "990f8c0a154dbebe4689bb46c35dba1a44ae7994c7739d68b559e6003dcdcdfd",
       "passed": true,
-      "systemSha256": "3e1f2b723ec51ea35b37e56f17807420278e86298955cd3473533321f363b3dc"
+      "systemSha256": "d6ab3fe166d14872d34fb22090e4cd8577e5fd7ee586b243d104c21d2164bad3"
     }
   ],
   "outputs": "prompts/rechecks/send-guard-t3-refusal.calls.json",
-  "outputsSha256": "61b96fe7a685124655ba516af7f460e5b0f8ddb724ff439b725f6636ba48ad08",
-  "promptSha256": "72c277512ff73a2b7c70ff88ceae689ce7d9e33f647e4d0388d47486b91c2b85",
+  "outputsSha256": "e8e74aae471bd65d38974de75d8e492877313b40aa92eeedca917afc84752fca",
+  "promptSha256": "f8d686a6d3306c96864bc4cb32238d1abdb435a2c297f7849c960586820596d3",
   "realCalls": 2,
   "routes": ["openrouter:DeepInfra"]
 }

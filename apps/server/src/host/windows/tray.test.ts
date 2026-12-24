@@ -7,7 +7,6 @@ import type { OverviewAction } from "../../wire/overview";
 import type { IntegrationState } from "../integrations/integration-health";
 import {
   archiveWhyOf,
-  GOOGLE_UNCHECKED_WHY,
   PHONE_SILENT_WHY,
 } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
@@ -126,7 +125,7 @@ const fixInWindow = (
   const nodes = [
     ...sourceNodesOf(
       {
-        bridges: { checking: [], down: [] },
+        bridges: { checking: [], down: [], linked: [] },
         engine,
         google: {
           accounts: [{ address: "me@example.com", valid: true }],
@@ -238,14 +237,16 @@ test.each<
     "an unreadable WhatsApp archive",
     "whatsapp",
     [whatsapp("broken", { why: archiveWhyOf("network:whatsapp") })],
-    { bridges: { checking: [], down: ["whatsapp"] } },
+    { bridges: { checking: [], down: ["whatsapp"], linked: [] } },
     { kind: "retry", part: "archive" },
   ],
   [
     "WhatsApp's connection down",
     "whatsapp",
     [whatsapp("broken")],
-    { bridges: { checking: [], down: ["whatsapp"] } },
+    {
+      bridges: { checking: [], down: ["whatsapp"], linked: ["whatsapp"] },
+    },
     { kind: "retry", part: "whatsapp" },
   ],
   [
@@ -328,13 +329,6 @@ test("a row Life's window can't fix opens nothing, nor does one that works", () 
   expect(opens(needing("google", "waiting_on_user"), gmail("off"))).toBe(
     undefined
   );
-  // Life checks Google's permissions again by itself.
-  expect(
-    opens(
-      needing("google", "waiting_on_user", { why: GOOGLE_UNCHECKED_WHY }),
-      gmail("working")
-    )
-  ).toBeUndefined();
   expect(opens(whatsapp("working"))).toBeUndefined();
   expect(opens(needing("ai", "connecting"))).toBeUndefined();
   const script = readFileSync(join(import.meta.dir, "tray.ps1"), "utf-8");

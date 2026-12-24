@@ -92,7 +92,7 @@ function actProblemOf(
   return refused !== undefined && refusals[refused];
 }
 
-/** What a pick refuses before anything else: an option not on the card, then a sign-in card's own rules (its `signsIn` option is picked by his sign-in form alone, once the site shows him signed in (`isSignedIn`), and it takes no words), then a Face ID check's (`verifiesOwner` is picked only from his paired iPhone after Face ID, `isOwnerVerified`, with no words). */
+/** What a pick refuses before anything else: an option not on the card, then a sign-in card's own rules (its `signsIn` option is picked by his sign-in form alone, once the site shows him signed in (`isSignedIn`), and it takes no words), then a Face ID check's (`verifiesOwner` is picked only from his paired phone after it checked him, `isOwnerVerified`, with no words). */
 const pickProblemOf = (
   d: Omit<SubmittedRequestForOwner, "state">,
   options: string[],
@@ -113,7 +113,7 @@ const pickProblemOf = (
   }
   if (picked.some((o) => o.verifiesOwner)) {
     if (!isOwnerVerified) {
-      return "Confirm on your iPhone.";
+      return "Confirm on your phone.";
     }
     if (note !== undefined) {
       return "a Face ID confirmation takes no words.";
@@ -143,7 +143,7 @@ function answerProblemOf(
     canAdd: boolean;
     canEnd: boolean;
     canLook: boolean;
-    /** His paired iPhone app confirmed Face ID or device passcode (`isHisPhone` and `ownerVerified: true`). */
+    /** His paired phone app checked him: Face ID, a fingerprint or the phone's lock (`isHisPhone` and `ownerVerified: true`). */
     isOwnerVerified?: boolean;
     /** His card's own sign-in form signed in on the site (`signInByHisWord`): its `signsIn` option is his answer. */
     isSignedIn?: boolean;
@@ -177,6 +177,10 @@ function answerProblemOf(
     (acts.includes("send") &&
       isRevisingOf(d, now) &&
       "he asked to change its draft: the new one comes first.") ||
+    (acts.includes("send") &&
+      d.draft?.replacesMessage !== undefined &&
+      via !== "connector" &&
+      "An edit needs his approval in Life on his phone.") ||
     actProblemOf(acts, via, { canAdd, canEnd, canLook }) ||
     (wordless && `${wordless.id} takes his words: give them as \`note\`.`)
   );
@@ -258,7 +262,7 @@ async function settleOnAnswer(
 
 /**
  * His Send of a new message (`isNewMessageDraft`, an agent's card or his typed one) withdraws every other card into its chat,
- * open or waiting (the one it `replaces`, any other a contest opened), but another message he asked for
+ * open or waiting (the one it `replaces`, any other a contest opened), but of two messages of his neither
  * (`isReplacedBySendOf`). A
  * reaction or edit, typed or an agent's, contests nothing. His typed card's words in their place: he answered himself, as in the chat (`withdrawDraftsAnsweredInChat`),
  * so each withdrawn card's matter becomes his (`take`); his pick of one agent's draft over another's is no answer of his own.
@@ -390,7 +394,7 @@ export async function answerSubmittedRequest(
     end?: EndByHisWord;
     freshen?: Freshen;
     heldNow?: HeldNow;
-    /** Only from his paired iPhone app after Face ID or passcode passed (`isHisPhone` and `ownerVerified: true`). */
+    /** Only from his paired phone app after Face ID, a fingerprint or the phone's lock passed (`isHisPhone` and `ownerVerified: true`). */
     isOwnerVerified?: true;
     look?: LookForDone;
     now?: Date;
@@ -444,7 +448,7 @@ export async function answerSubmittedRequest(
     }
     // His Send of another new message into its chat, answered after this card was asked and not ended `not sent:` (that
     // voids its answer): running, it holds the chat; sent or may have gone, it supersedes this card, withdrawn or not yet
-    // (`preemptChatAfter`), unless both are messages he asked for (`isReplacedBySendOf`).
+    // (`preemptChatAfter`), unless both are messages of his (`isReplacedBySendOf`).
     const newer =
       actOf(card, options, note) === "send"
         ? agentQuestionsNow(now, { includeOwnerComposedMessages: true }).find(

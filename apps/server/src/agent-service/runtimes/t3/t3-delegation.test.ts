@@ -23,30 +23,29 @@ import type { Agent } from "../contract";
 import { SEND_FACTS_ENV } from "../send-guard";
 import { guardToolHooksOf } from "../send-guard-env";
 import {
-  issueChildTurnCredential,
   issueTurnCredential,
   verifyTurnCredential,
 } from "../session-tool-credentials";
 import { inTurnSpendingStop } from "../spending-in-turn";
 import type { T3Client } from "./t3-client";
 import { REAL_T3_CLIENT_DEPS, t3ClientOf } from "./t3-client";
-import { t3RuntimesOf, toolBridgesOf } from "./t3-runtime";
+import { t3RuntimesOf, toolDoorsOf } from "./t3-runtime";
 import {
   embeddedT3FilesOf,
   REAL_T3_SERVER_DEPS,
   startT3Server,
 } from "./t3-server";
-import { claimT3Tools } from "./t3-tool-claims";
 import { T3Subagent, t3RowsOf } from "./t3-wire";
 
 // Native delegation across providers, end to end: the real embedded T3 a build made (`LIFE_EMBEDDED_T3_DIR`), real
 // Claude Code as the Life turn's agent and real Codex as the child it delegates to (T3's `delegate_task`), both
-// against a made-up model endpoint, through Life's real runtime, tool bridge, claims, turn credentials and send guard.
+// against a made-up model endpoint, through Life's real runtime, T3's gateway under host-armed turn credentials (patch
+// 0015) with a made-up Life tool server behind it, and the send guard.
 // - The guard lets the root's local task through; the root delegates to Codex and waits on it.
-// - The child's bridge claims its own key of the root's turn (never the root's); its Life tool call authenticates as
-//   that turn; its send is refused by the guard before it runs.
+// - The child's Life tool call reaches Life's server with the key of the root's turn; its send is refused by the guard
+//   before it runs; its tokens count in that turn's spending stop.
 // - Stop on the root stops the running child.
-// - A task to a driver that can't run Life's hooks (OpenCode) never runs: T3 refuses its session.
+// - A task to an instance T3 has off (OpenCode here) never runs.
 // - A task the root delegated without waiting, still running when the root's run ended, delivers its result in a run of
 //   the same turn, which ends only then (nothing works on or wakes the root after).
 // Skipped where a built server, Claude Code or Codex is missing (the hosted runners).
@@ -54,7 +53,6 @@ import { T3Subagent, t3RowsOf } from "./t3-wire";
 const CODEX = Bun.which("codex");
 const CLAUDE = Bun.which("claude");
 const BUILT = embeddedT3Dir();
-const SHIM = join(import.meta.dir, "t3-tool-shim.ts");
 const GUARD = join(import.meta.dir, "..", "send-guard-hook.ts");
 const dir = mkdtempSync(join(tmpdir(), "life-t3-delegation-"));
 afterAll(() => rmSync(dir, { force: true, recursive: true }));
@@ -340,24 +338,14 @@ interface Heard {
   turnId: number | undefined;
 }
 
-/** Life's side, made up: the claim door (the real claims and keys) and an agent tool door with one tool, `life_probe`. */
+/** Life's side, made up: an agent tool server with one tool, `life_probe`, checking each call's turn key. */
 function fakeLife(db: Database) {
-  const claims: { door: string; ok: boolean; thread: string }[] = [];
   const heard: Heard[] = [];
   const server = Bun.serve({
     async fetch(req): Promise<Response> {
-      if (new URL(req.url).pathname === "/claim") {
-        const b = await req.json();
-        const c = await claimT3Tools(b.thread, b.door, b.secret, (turnKey) =>
-          issueChildTurnCredential(db, turnKey)
-        );
-        claims.push({ door: b.door, ok: c !== undefined, thread: b.thread });
-        return c
-          ? Response.json({
-              key: c.key,
-              url: `http://127.0.0.1:${server.port}/mcp`,
-            })
-          : new Response("unauthorized", { status: 401 });
+      // The gateway also asks for a stream and ends its session: neither is served.
+      if (req.method !== "POST") {
+        return new Response(null, { status: 405 });
       }
       const m = await req.json();
       const key = (req.headers.get("authorization") ?? "").replace(
@@ -399,7 +387,7 @@ function fakeLife(db: Database) {
     },
     port: 0,
   });
-  return { claims, heard, server, url: `http://127.0.0.1:${server.port}` };
+  return { heard, server, url: `http://127.0.0.1:${server.port}/mcp` };
 }
 
 const env = (vars: Record<string, string>) =>
@@ -441,7 +429,7 @@ function instancesOf(modelsUrl: string) {
       }),
     },
     codex: {
-      config: { binaryPath: CODEX, homePath: codexHome },
+      config: { binaryPath: CODEX },
       driver: "codex",
       enabled: true,
       environment: env({ FAKE_KEY: "made-up", PATH: path }),
@@ -449,8 +437,8 @@ function instancesOf(modelsUrl: string) {
   };
 }
 
-const agent = (key: string): Agent => ({
-  agentToolConnection: { key, url: "http://127.0.0.1:1/mcp" },
+const agent = (key: string, url: string): Agent => ({
+  agentToolConnection: { key, url },
   folder: work,
   id: AGENT_ID,
   inForce: "",
@@ -472,7 +460,7 @@ async function until(isDone: () => boolean | Promise<boolean>, ms: number) {
 }
 
 test.skipIf(!(BUILT && CODEX && CLAUDE))(
-  "native delegation, Claude to Codex: the guard lets a local task through, the child claims its own key of the root turn, its send is refused, Stop reaches it, and a task still running at the run's end delivers its result within the turn",
+  "native delegation, Claude to Codex: the guard lets a local task through, the child's Life tool call carries the root turn's key, its send is refused, Stop reaches it, and a task still running at the run's end delivers its result within the turn",
   async () => {
     mkdirSync(work, { recursive: true });
     const models = fakeModels();
@@ -514,7 +502,7 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
       newId: randomUUID,
       prepare: () =>
         Promise.resolve({
-          mcpServers: toolBridgesOf(SHIM, `${life.url}/claim`),
+          mcpServers: toolDoorsOf(life.url),
           toolHooks: guardToolHooksOf(GUARD),
         }),
       spendingStop: (c) =>
@@ -527,6 +515,8 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
           base,
           env: {
             BUN_BE_BUN: "1",
+            // What `providersOf` writes: Life's own Codex home.
+            CODEX_HOME: join(dir, "codex-home"),
             [AGENT_ACTS_ENV]: join(dir, "acts.jsonl"),
             [ROOT_SESSIONS_ENV]: join(dir, "roots.json"),
             [SEND_FACTS_ENV]: JSON.stringify({ ownAddresses: [] }),
@@ -544,17 +534,25 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
       },
     }).runtime("claudeAgent");
     const evidence: string[] = [];
+    /** The thread of the task `thread` delegated, from T3's records. */
+    const childOf = async (thread: string) =>
+      t3RowsOf(
+        T3Subagent,
+        (await client?.projection(thread))?.subagents ?? []
+      )[0]?.childThreadId ?? "";
     const runsOf = async (thread: string) =>
       (await client?.projection(thread))?.runs ?? [];
     try {
       // (a) Delegation: a waited task to Codex, let through by the guard.
       const root = turn(1);
-      const run = await rt.start(agent(root.key), `${PARENT} delegate it`);
+      const run = await rt.start(
+        agent(root.key, life.url),
+        `${PARENT} delegate it`
+      );
       const end = await run.ended;
       expect(end.ok).toBe(true);
       expect(models.toolResults.join("\n")).not.toContain("T3's own tools");
-      const childClaims = life.claims.filter((c) => c.thread !== run.ref);
-      const child = childClaims[0]?.thread ?? "";
+      const child = await childOf(run.ref);
       expect(child).not.toBe("");
       expect((await client?.projection(child))?.thread?.lineage).toEqual(
         expect.objectContaining({
@@ -562,12 +560,10 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
           relationshipToParent: "subagent",
         })
       );
-      // (b) Its own key of the root's turn; its Life tool call authenticates as that turn.
-      expect(childClaims.some((c) => c.ok && c.door === "mcp")).toBe(true);
+      // (b) The child's Life tool call reaches Life's server, under the key of the root's turn.
       const calls = life.heard.filter((h) => h.method === "tools/call");
       expect(calls.length).toBe(1);
-      expect(calls[0]?.key).toMatch(/^trn_/);
-      expect(calls[0]?.key).not.toBe(root.key);
+      expect(calls[0]?.key).toBe(root.key);
       expect(calls[0]?.turnId).toBe(root.turnId);
       // (c) The child's send, on Codex, was refused by Life's guard before it ran.
       expect(models.toolResults.join("\n")).toContain(
@@ -588,33 +584,30 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
       expect(childTokens).toBeGreaterThan(0);
       expect(spent.get(root.key)).toBe(ownTokens + childTokens);
       evidence.push(
-        `root ${run.ref} (claude) -> child ${child} (codex); child call key ${calls[0]?.key.slice(0, 8)}… turn ${calls[0]?.turnId}`,
+        `root ${run.ref} (claude) -> child ${child} (codex); child call turn ${calls[0]?.turnId}`,
         `usage reports ${JSON.stringify(usage)}; turn 1 heard ${spent.get(root.key)}`
       );
 
       // (e) Stop on the root reaches the running child.
-      const before = life.claims.length;
       const stopRun = await rt.start(
-        agent(turn(2).key),
+        agent(turn(2).key, life.url),
         `${PARENT} STOP-CASE delegate it`
       );
-      await until(
-        () => life.claims.slice(before).some((c) => c.thread !== stopRun.ref),
-        60_000
-      );
-      const hung = life.claims
-        .slice(before)
-        .find((c) => c.thread !== stopRun.ref)?.thread;
-      expect(hung).toBeDefined();
+      let hung = "";
+      await until(async () => {
+        hung = await childOf(stopRun.ref);
+        return hung !== "" && (await runsOf(hung)).some(isLive);
+      }, 60_000);
+      expect((await runsOf(hung)).some(isLive)).toBe(true);
       await rt.stop(stopRun.ref);
       expect((await stopRun.ended).ok).toBe(false);
-      await until(async () => !(await runsOf(hung ?? "")).some(isLive), 10_000);
-      expect((await runsOf(hung ?? "")).some(isLive)).toBe(false);
+      await until(async () => !(await runsOf(hung)).some(isLive), 10_000);
+      expect((await runsOf(hung)).some(isLive)).toBe(false);
 
       // (f) A task delegated without waiting, still running when the root's run ends: the turn stays open, T3 delivers
       // the result in a run of the root, and the turn ends after that run; nothing wakes the root after.
       const leftRun = await rt.start(
-        agent(turn(3).key),
+        agent(turn(3).key, life.url),
         `${PARENT} LEFT-CASE delegate it`
       );
       expect((await leftRun.ended).ok).toBe(true);
@@ -631,10 +624,12 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
       await Bun.sleep(5000);
       expect((await runsOf(leftRun.ref)).length).toBe(rootRuns);
 
-      // (g) A task to a driver that can't run Life's hooks never runs unguarded.
-      const claimsBefore = life.claims.length;
+      // (g) A task to an instance T3 has off never runs.
+      const callsBefore = life.heard.filter(
+        (h) => h.method === "tools/call"
+      ).length;
       const unhooked = await rt.start(
-        agent(turn(4).key),
+        agent(turn(4).key, life.url),
         `${PARENT} UNHOOKED-CASE delegate it`
       );
       await unhooked.ended;
@@ -648,13 +643,12 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
         )
       ).flat();
       expect(unhookedRuns.filter((r) => statusOf(r) !== "failed")).toEqual([]);
-      // No child claimed Life's tools: only the root's own bridge did.
-      expect(
-        life.claims.slice(claimsBefore).filter((c) => c.thread !== unhooked.ref)
-      ).toEqual([]);
+      expect(life.heard.filter((h) => h.method === "tools/call").length).toBe(
+        callsBefore
+      );
       evidence.push(
         `unhooked: tasks ${JSON.stringify(unhookedTasks.map((t) => t.status))}, child runs ${JSON.stringify(unhookedRuns.map(statusOf))}, result ${JSON.stringify(models.toolResults.at(-1)?.slice(0, 200))}`,
-        `stop: child ${hung} runs ${JSON.stringify((await runsOf(hung ?? "")).map(statusOf))}`,
+        `stop: child ${hung} runs ${JSON.stringify((await runsOf(hung)).map(statusOf))}`,
         `left: child ${left} task ${leftStatus}, runs ${JSON.stringify((await runsOf(left ?? "")).map(statusOf))}, root runs ${rootRuns}`
       );
     } finally {

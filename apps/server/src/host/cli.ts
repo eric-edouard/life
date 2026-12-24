@@ -62,7 +62,6 @@ import { gateway } from "./gateway";
 import { waitForEvents } from "./http/event-poll";
 import { macLinkAddress } from "./http/mac-link";
 import { pair } from "./http/oauth";
-import { connect } from "./http/tailscale";
 import { askLifeMainSession } from "./http/tools/agent-tools";
 import { duration } from "./outputs/report";
 import { hostPlatform } from "./platform/host-platform";
@@ -435,18 +434,6 @@ export function buildProgram(
       return done.result === "failed" ? 1 : 0;
     },
     { options: ["--check"] }
-  );
-
-  addSub(
-    program,
-    "connect",
-    slot,
-    async (opts: { public?: boolean }) => {
-      const origin = await connect(Boolean(opts.public));
-      console.log(`Life: ${origin}/mcp`);
-      return 0;
-    },
-    { options: ["--public"] }
   );
 
   addSub(program, "connect-google <address>", slot, async (address: string) => {

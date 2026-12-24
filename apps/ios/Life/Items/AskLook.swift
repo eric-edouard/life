@@ -8,11 +8,11 @@ import SwiftUI
 struct AskLook {
     let requestForOwner: RequestForOwner
 
-    /// A yes/no question to him (a guessed person, a done step, a new matter): its answers share one row. A voice card
+    /// A yes/no question to him (a guessed person, a done step): its answers share one row. A voice card
     /// only while it offers its Yes: else its four answers would be squeezed into one row.
     var isYesNo: Bool {
         if requestForOwner.group == .voice { return requestForOwner.suggestedParty != nil }
-        return [.samePerson, .contactsCard, .atOrganization, .ending, .newMatter].contains(requestForOwner.group)
+        return [.samePerson, .contactsCard, .atOrganization, .ending].contains(requestForOwner.group)
     }
 
     /// The row's title: the question a card of Life's puts, as a person's own sentence; else Life's title as written.
@@ -45,7 +45,7 @@ struct AskLook {
         }
         // A draft's chat as Life resolved it: who it goes to, never a guessed recipient.
         if requestForOwner.draft != nil {
-            return requestForOwner.isRecipientGuessed ? nil : requestForOwner.networkIdentity?.party.map { .party($0) }
+            return requestForOwner.draftParty.map { .party($0) }
         }
         return forWhom.map { .party($0) }
     }
@@ -115,7 +115,7 @@ struct AskLook {
         case .guessedPerson:
             // Who it is, as their network shows them; the message the guess rests on is the card's words.
             if let identity = requestForOwner.networkIdentity { NetworkIdentityRow(identity: identity) }
-        case .newMatter, .ending:
+        case .ending:
             EmptyView()
         default:
             // An answer that takes a person: the people it may be, as cards in the thread.

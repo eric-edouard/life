@@ -10,7 +10,6 @@ import com.ericedouard.life.answers.RequestForOwnerGroup.ENDING
 import com.ericedouard.life.answers.RequestForOwnerGroup.FIX
 import com.ericedouard.life.answers.RequestForOwnerGroup.GUESSED_PERSON
 import com.ericedouard.life.answers.RequestForOwnerGroup.NAME
-import com.ericedouard.life.answers.RequestForOwnerGroup.NEW_MATTER
 import com.ericedouard.life.answers.RequestForOwnerGroup.SAME_PERSON
 import com.ericedouard.life.answers.RequestForOwnerGroup.UNKNOWN
 import com.ericedouard.life.answers.RequestForOwnerGroup.VOICE
@@ -65,8 +64,8 @@ class CardRulesTest {
         assertEquals("Kit Moreau", answer("sent").send?.to)
         assertEquals("on_its_next_poll", answer("sent").asker?.told)
         assertEquals(AnswerResult.SendState.NOT_SENT to true, answer("not_sent").send?.let { it.state to it.canRetry })
-        assertEquals(AgentChangeResult.State.STARTED, answer("new_matter_started").start?.state)
-        assertEquals(3, answer("new_matter_started").start?.stages?.size)
+        assertEquals(AgentChangeResult.State.STARTED, answer("handed_over").start?.state)
+        assertEquals(3, answer("handed_over").start?.stages?.size)
         // "I've paid": a look that saw nothing sure leaves the ask open, so his tap on it is not confirmed.
         for ((name, state) in listOf("done_seen" to RequestForOwner.DoneSeen.State.SEEN, "not_found" to RequestForOwner.DoneSeen.State.NOT_FOUND)) {
             val look = answer(name)
@@ -100,7 +99,7 @@ class CardRulesTest {
         assertEquals("Why Kit?", guess.copy(likelyPeople = listOf(Party("person:kit", "Kit", Party.Kind.PERSON))).contextLinkTitle)
         for (card in everyKind.filter { it.contextLinkTitle != null && it.draft == null }) when (card.group) {
             ENDING -> assertEquals("Why done?", card.contextLinkTitle)
-            NEW_MATTER, YOUR_MOVE -> assertEquals("What Life saw", card.contextLinkTitle)
+            YOUR_MOVE -> assertEquals("What Life saw", card.contextLinkTitle)
             AGENT_QUESTION -> assertEquals("Why it asks", card.contextLinkTitle)
             else -> assertTrue(card.ref, card.contextLinkTitle!!.endsWith("?"))
         }
@@ -122,12 +121,7 @@ class CardRulesTest {
         val same = kind(SAME_PERSON)
         assertEquals(listOf(same.asks("same-person"), same.asks("not-this-person")), same.options.mapNotNull { same.answer(it) })
 
-        val found = kind(NEW_MATTER)
-        assertEquals(listOf("start", "dismiss"), found.options.map { it.id })
-        assertEquals(found.asks("start", note = found.goal), found.answer(found.options[0]))
-        assertTrue(found.answer(words = "Framed") == null && !found.takesOwnWords)
-
-        // Mark step done ends his step; Hand over hands over the goal shown, as Start does.
+        // Mark step done ends his step; Hand over hands over the goal shown.
         val move = kind(YOUR_MOVE)
         assertEquals(listOf("done", "start", "not-yet", "drop"), move.options.map { it.id })
         assertEquals("done", move.filled?.id)
@@ -138,7 +132,7 @@ class CardRulesTest {
         assertFalse(move.takesOwnWords)
         assertEquals(move.asks("drop"), move.answer(move.options[3]))
         // A hand-over hands the goal only the card shows: never a notification's button.
-        for (card in listOf(move, found)) assertFalse(CardNotification.actions(card).any { it.id == "option:start" })
+        assertFalse(CardNotification.actions(move).any { it.id == "option:start" })
 
         for (card in listOf(kind(NAME), kind(CONTACTS_CARD))) {
             val only = card.namingOption!!

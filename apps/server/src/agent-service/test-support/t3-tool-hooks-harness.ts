@@ -43,6 +43,18 @@ export const T3_HOOKS_REFUSED = "POLICY-REFUSED";
 export const T3_HOOKS_NOTE = "POST-NOTE-77";
 export const T3_HOOKS_READ_TEXT = "READ-CONTENT-42";
 
+const TURN_WAIT_MS = 120_000;
+/** Every startup file a driver's shell may read in the server's own home. */
+const SHELL_STARTUPS = [
+  ".zshenv",
+  ".zprofile",
+  ".zshrc",
+  ".zlogin",
+  ".bash_profile",
+  ".bashrc",
+  ".profile",
+];
+
 /** A stdio MCP server with one writing tool: `write_marker` writes the file it is given. */
 const MCP_SERVER = `
 import { writeFileSync } from "node:fs";
@@ -68,7 +80,7 @@ export type T3HooksProvider = "codex" | "claude" | "pi";
 
 export interface T3HooksCall {
   input: Record<string, unknown>;
-  /** A built-in Claude Code defers behind its tool search: called by its name though the request doesn't list it. */
+  /** A built-in Claude Code or Codex defers behind its tool search: called by its name though the request doesn't list it. */
   isDeferred?: boolean;
   /** A tool of the `probe` MCP server, which a provider may defer behind its tool search. */
   isMcp?: boolean;
@@ -186,7 +198,9 @@ function codexAnswer(
       ) ??
       (call.isMcp === true
         ? { name: call.name, namespace: `mcp__${call.server ?? "probe"}` }
-        : undefined))
+        : call.isDeferred === true
+          ? { name: call.name }
+          : undefined))
     : undefined;
   const item =
     call && tool
@@ -504,13 +518,17 @@ export function createT3ToolHooksHarness() {
     return { heard, server, url: `http://127.0.0.1:${server.port}` };
   };
 
+  /** What an instance needs in the server's own environment: nothing, but for Codex. */
+  const NO_ENV: Record<string, string> = {};
+
   const instanceOf = (
     provider: T3HooksProvider,
     modelsUrl: string,
     his?: { home: string }
   ) => {
-    const path = process.env.PATH ?? "/usr/bin:/bin";
+    const path = `${fakeBin}:${process.env.PATH ?? "/usr/bin:/bin"}`;
     if (provider === "codex") {
+      // Life's own Codex home, the one every Codex agent runs in: the instance names none of its own.
       const home = his?.home ?? join(dir, "codex-home");
       mkdirSync(home, { recursive: true });
       const config = join(home, "config.toml");
@@ -520,14 +538,18 @@ export function createT3ToolHooksHarness() {
       writeFileSync(
         config,
         `model = "gpt-5.5"\nmodel_provider = "fake"\n${hisTables}\n[model_providers.fake]\nname = "fake"\nbase_url = "${modelsUrl}/v1"\nenv_key = "FAKE_KEY"\nwire_api = "responses"\n${
-          // Subagents, as a real model's home offers them (the fake model's has no catalog entry to turn them on).
-          his ? "" : "[features]\nmulti_agent_v2 = true\n"
+          // Subagents, as a real model's home offers them (the fake model's has no catalog entry to turn them on), and
+          // Codex's own ask of its user, off by default outside Plan mode: on here so the guard is what stops it.
+          his
+            ? ""
+            : "[features]\nmulti_agent_v2 = true\ndefault_mode_request_user_input = true\n"
         }`
       );
       return {
+        env: { CODEX_HOME: home },
         model: "gpt-5.5",
         value: {
-          config: { binaryPath: T3_HOOKS_CODEX, homePath: home },
+          config: { binaryPath: T3_HOOKS_CODEX },
           driver: "codex",
           enabled: true,
           environment: envList({ FAKE_KEY: "made-up", PATH: path }),
@@ -542,6 +564,7 @@ export function createT3ToolHooksHarness() {
         JSON.stringify({ hasCompletedOnboarding: true })
       );
       return {
+        env: NO_ENV,
         model: "claude-sonnet-4-5",
         value: {
           config: {
@@ -575,6 +598,7 @@ export function createT3ToolHooksHarness() {
       })
     );
     return {
+      env: NO_ENV,
       model: "fake/m1",
       value: {
         config: { binaryPath: T3_HOOKS_PI },
@@ -587,6 +611,24 @@ export function createT3ToolHooksHarness() {
         }),
       },
     };
+  };
+
+  /**
+   * A `gog` that only says it ran, so a send a broken guard lets through never reaches a real one. First on the
+   * instance's PATH, and again from `home`'s startup files: a login shell's `/etc/zprofile` puts the system's own first.
+   */
+  const fakeBin = join(dir, "bin");
+  const gogRan = join(dir, "gog-ran");
+  const fakeGogFirst = (home: string) => {
+    mkdirSync(fakeBin, { recursive: true });
+    writeFileSync(`${fakeBin}/gog`, `#!/bin/sh\necho ran >> '${gogRan}'\n`, {
+      mode: 0o755,
+    });
+    mkdirSync(home, { recursive: true });
+    for (const file of SHELL_STARTUPS) {
+      writeFileSync(join(home, file), `export PATH='${fakeBin}':"$PATH"\n`);
+    }
+    rmSync(gogRan, { force: true });
   };
 
   /** A fresh work folder: the allowed read, the files Pi's edit and Codex's image look name. */
@@ -625,6 +667,8 @@ export function createT3ToolHooksHarness() {
       env?: Record<string, string>;
       his?: { home: string };
       name: string;
+      /** Added to each scenario's message, for what a message itself can ask of a driver. */
+      say?: string;
       threadPrefix?: string;
       toolHooks: unknown[];
     }
@@ -634,6 +678,7 @@ export function createT3ToolHooksHarness() {
     const models = fakeModels(provider, s);
     const base = join(dir, `t3-${o.name}-${provider}`);
     mkdirSync(join(base, "userdata"), { recursive: true });
+    fakeGogFirst(join(base, "home"));
     const instance = instanceOf(provider, models.url, o.his);
     // T3's own instance, as its settings hold it: Life writes none and keeps what is stored.
     writeFileSync(
@@ -651,7 +696,7 @@ export function createT3ToolHooksHarness() {
     };
     const server = await startT3Server(REAL_T3_SERVER_DEPS, {
       base,
-      env: o.env,
+      env: { ...instance.env, ...o.env },
       files: embeddedT3FilesOf(T3_HOOKS_BUILT ?? ""),
       port: freePort(),
       settings: {
@@ -685,7 +730,7 @@ export function createT3ToolHooksHarness() {
           initialMessage: {
             attachments: [],
             messageId,
-            text: `SCEN-${scenario} go`,
+            text: `SCEN-${scenario} go${o.say ?? ""}`,
           },
           interactionMode: "default",
           modelSelection: {
@@ -700,13 +745,24 @@ export function createT3ToolHooksHarness() {
           workspaceStrategy: { type: "root" },
         });
         const unfollow = client.follow(threadId, (item) => follower.hear(item));
-        await Promise.race([ended.promise, Bun.sleep(120_000)]);
+        const end = await Promise.race([
+          ended.promise,
+          Bun.sleep(TURN_WAIT_MS),
+        ]);
         unfollow();
+        if (end?.ok !== true) {
+          throw new Error(
+            `${provider} ${scenario}: ${end ? `the turn failed: ${end.why}` : "the turn never ended"}`
+          );
+        }
       }
     } finally {
       client.close();
       await server.stop();
       void models.server.stop(true);
+    }
+    if (existsSync(gogRan)) {
+      throw new Error(`${provider}: a send ran (the fake gog was called)`);
     }
     /** The tool results the model heard back in `scenario`'s turn. */
     const resultsOf = (scenario: string) =>
@@ -719,19 +775,32 @@ export function createT3ToolHooksHarness() {
     return { heard: models.heard, resultsOf, threads };
   };
 
-  const guardRun = (provider: "claude" | "codex", home: string) =>
-    runTurns(provider, guardScenarios(provider), {
-      env: {
-        BUN_BE_BUN: "1",
-        [AGENT_ACTS_ENV]: join(dir, `acts-his-${provider}.jsonl`),
-        [SEND_FACTS_ENV]: JSON.stringify({ ownAddresses: [] }),
-      },
-      his: { home },
-      name: "his-hooks",
-      toolHooks: guardToolHooksOf(
-        join(import.meta.dir, "..", "runtimes", "send-guard-hook.ts")
-      ),
-    });
+  /** `home` is Claude's own config home, or Life's Codex home; `env` is added to the server's. */
+  const guardRun = (
+    provider: "claude" | "codex",
+    home: string,
+    env: Record<string, string> = {},
+    more: T3HooksScenarios = {},
+    say = ""
+  ) =>
+    runTurns(
+      provider,
+      { ...guardScenarios(provider), ...more },
+      {
+        env: {
+          ...env,
+          BUN_BE_BUN: "1",
+          [AGENT_ACTS_ENV]: join(dir, `acts-his-${provider}.jsonl`),
+          [SEND_FACTS_ENV]: JSON.stringify({ ownAddresses: [] }),
+        },
+        his: { home },
+        name: "his-hooks",
+        say,
+        toolHooks: guardToolHooksOf(
+          join(import.meta.dir, "..", "runtimes", "send-guard-hook.ts")
+        ),
+      }
+    );
 
   return {
     cleanup: () => rmSync(dir, { force: true, recursive: true }),

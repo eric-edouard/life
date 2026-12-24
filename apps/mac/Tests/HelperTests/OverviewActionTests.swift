@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import LifeAppCore
 import LifeAppWire
@@ -38,14 +39,17 @@ internal struct OverviewActionTests {
         var kinds: Set<String> = []
         for name in FakeOverview.states {
             let state: OverviewState = try FakeOverview.fixture(name)
-            for action in (state.sources + state.life).compactMap(\.action?.does) {
+            let nodes = [state.computer] + state.sources + state.life
+            let controls = nodes.flatMap(\.controls)
+            let pressed = (nodes.map(\.action) + controls.map(\.fix)).compactMap { $0?.does }
+            for action in pressed + controls.flatMap(\.choices).map(\.does) {
                 kinds.insert(String(describing: action).prefix { $0 != "(" }.description)
             }
         }
         #expect(
             kinds == [
                 "signIn", "turnOn", "permission", "importExport", "continueImport", "importRecordings", "olderChats",
-                "retry", "activity", "page",
+                "retry", "activity", "page", "choose",
             ])
     }
 
@@ -191,6 +195,93 @@ internal struct OverviewActionTests {
         ])
     internal func opensAPage(id: String, fixture: String, page: String) async throws {
         try await press(id, in: fixture) { #expect($0.shown == [page]) }
+    }
+
+    // MARK: - Controls
+
+    /// A node's panel in a drawn window, and one of its controls.
+    private func open(_ id: String, _ control: String, in fixture: String) async throws
+        -> (FakeOverview, DrawnOverview, OverviewState.Node, OverviewState.Control)
+    {
+        let fake = try FakeOverview(fixture)
+        await fake.model.read()
+        fake.model.selected = id
+        let drawn = DrawnOverview(fake.model)
+        await drawn.settle()
+        let node = try #require(fake.model.state?.node(id))
+        return (fake, drawn, node, try #require(node.controls.first { $0.id == control }))
+    }
+
+    @Test("overview-choose: a choice is saved by the host's own names, and the panel shows it until the answer does")
+    internal func savesAChoice() async throws {
+        let (fake, drawn, _, _) = try await open("computer", "login", in: "everything")
+        defer { drawn.close() }
+        let panel = try #require(drawn.part("panel.computer"))
+        try drawn.press("Open at login", in: panel)
+        #expect(fake.model.busy["computer"] == "Saving…")
+        #expect(fake.model.chosen["computer"] == .choose(control: "login", choice: "off"))
+        await FakeOverview.eventually("it is saved") { fake.model.busy.isEmpty }
+        #expect(fake.ran == ["settings choose login off"])
+        #expect(fake.model.chosen.isEmpty && fake.model.pressProblem == nil && fake.reads >= 2)
+    }
+
+    @Test("overview-choose-asks: a choice that asks first runs nothing before his yes, and nothing at all without it")
+    internal func asksBeforeAChoice() async throws {
+        let (fake, drawn, node, limit) = try await open("ai", "limit", in: "everything")
+        defer { drawn.close() }
+        let none = try #require(limit.choices.first { $0.id == "none" })
+        fake.model.choose(none, on: node)
+        #expect(fake.model.asking?.confirm.title == "Remove the monthly limit?")
+        #expect(fake.ran.isEmpty && fake.model.busy.isEmpty)
+        fake.model.dropQuestion()
+        #expect(fake.model.asking == nil && fake.ran.isEmpty)
+
+        fake.model.choose(none, on: node)
+        fake.model.confirm(try #require(fake.model.asking))
+        await FakeOverview.eventually("it is saved") { fake.ran == ["settings choose limit none --confirmed"] }
+        await FakeOverview.eventually("it is over") { fake.model.busy.isEmpty }
+
+        // Left while it asks: the question goes with the panel.
+        fake.model.choose(none, on: node)
+        fake.model.selected = nil
+        #expect(fake.model.asking == nil)
+    }
+
+    @Test(
+        "overview-choose-refused: the panel says why, and shows what is still saved",
+        arguments: [
+            ("Not done: this AI isn’t ready.\n", Int32(2), "this AI isn’t ready."),
+            ("a stack trace", 1, "Life couldn’t save this. Try again."),
+        ])
+    internal func saysWhyAChoiceFailed(err: String, code: Int32, why: String) async throws {
+        let (fake, drawn, node, limit) = try await open("ai", "limit", in: "everything")
+        defer { drawn.close() }
+        fake.replies["settings choose limit 50"] = (code, "", err)
+        fake.model.choose(try #require(limit.choices.first { $0.id == "50" }), on: node)
+        await FakeOverview.eventually("the failure is told") { fake.model.problem(on: node) == why }
+        #expect(fake.model.busy.isEmpty && fake.model.chosen.isEmpty)
+    }
+
+    @Test("overview-control-fix: Allow asks macOS for the screen, and changes no setting")
+    internal func asksMacOSForTheScreen() async throws {
+        let (fake, drawn, _, _) = try await open("computer", "screen-on-phone", in: "everything")
+        defer { drawn.close() }
+        try drawn.press("Allow", in: try #require(drawn.part("panel.computer")))
+        await FakeOverview.eventually("macOS is asked") { fake.model.busy.isEmpty && !fake.ran.isEmpty }
+        #expect(fake.ran == ["computer-screen ask screen_recording"])
+    }
+
+    @Test("overview-this-mac: the middle of the map opens this Mac's own panel")
+    internal func opensThisMac() async throws {
+        let fake = try FakeOverview("all-good")
+        await fake.model.read()
+        let drawn = DrawnOverview(fake.model)
+        defer { drawn.close() }
+        await drawn.settle()
+        #expect(drawn.part("node.computer")?.accessibilityPerformPress?() == true)
+        #expect(fake.model.selected == "computer")
+        await drawn.settle()
+        #expect(drawn.part("panel.computer") != nil)
     }
 
     /// The names P1's host answers with, pressed on their node whatever the fixture says.

@@ -22,7 +22,7 @@ const OLD_SWIFT_TYPE =
   /\b(?:struct|class|enum|actor|protocol|typealias)\s+((?:Thread)?Ask(?:s|Row|List|FullScreenView)|ThreadAsk)\b/g;
 const OLD_REQUEST_BINDING =
   /\b(?:let|var|func)\s+(?<name>decision(?:s|[A-Z]\w*)?)\b/gu;
-const DECISION_CONTEXT = /decision|inbox/i;
+const DECISION_CONTEXT = /decision|open-requests/i;
 const CHECK_NAME = /check/i;
 const TODO_CHECK_IMPORT = /import \{ checks \} from "[^"\n]*todo-list\//;
 const HEALTH_FILES =

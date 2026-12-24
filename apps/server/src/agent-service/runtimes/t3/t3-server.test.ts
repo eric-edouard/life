@@ -12,8 +12,10 @@ import {
 import { tmpdir } from "node:os";
 import { join, win32 } from "node:path";
 
+import { memoryCodexHome } from "../../../core/codex-login";
 import { held, takeOwned } from "../../../core/lock";
 import { PI_FLASH } from "../../../core/model-selection";
+import { agentEnvOf } from "../send-guard-env";
 import type { T3Launch, T3ServerDeps } from "./t3-server";
 import {
   bootstrapTokenOf,
@@ -140,10 +142,14 @@ describe("the launch", () => {
     expect(launch.args.join(" ")).not.toContain(secrets.bootstrapSecret);
     const allowed = new Set<string>([
       ...T3_ENV_KEYS,
+      "CLAUDE_CODE_AUTO_COMPACT_WINDOW",
+      "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
       "CLAUDE_CODE_DISABLE_CRON",
+      "CLAUDE_CODE_ENABLE_TODO_TOOLS",
       "DO_NOT_TRACK",
       "HOME",
       "MCP_CONNECTION_NONBLOCKING",
+      "ORT_DISABLE_TELEMETRY",
       "PATH",
       "PLAYWRITER_TELEMETRY",
       "T3CODE_LAN",
@@ -153,10 +159,15 @@ describe("the launch", () => {
     expect(Object.keys(launch.env).filter((k) => !allowed.has(k))).toEqual([]);
     expect(launch.env.HOME).toBe("/state/t3/home");
     expect(launch.env.DO_NOT_TRACK).toBe("1");
+    expect(launch.env.ORT_DISABLE_TELEMETRY).toBe("1");
     expect(launch.env.PLAYWRITER_TELEMETRY).toBe("0");
     expect(launch.env.T3CODE_TELEMETRY_ENABLED).toBe("false");
     expect(launch.env.T3CODE_LAN).toBe("false");
-    // A resumed Claude session boots without waiting on his own MCP servers (T3 blocks on them unless told).
+    // His settings file is no longer read: the window it set is held here, and Claude keeps no memory of its own.
+    expect(launch.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe("400000");
+    expect(launch.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe("1");
+    expect(launch.env.CLAUDE_CODE_ENABLE_TODO_TOOLS).toBe("1");
+    // A resumed Claude session boots without waiting on MCP servers (T3 blocks on them unless told).
     expect(launch.env.MCP_CONNECTION_NONBLOCKING).toBe("1");
     // A kept Claude process holds no scheduled job of its own.
     expect(launch.env.CLAUDE_CODE_DISABLE_CRON).toBe("1");
@@ -216,7 +227,7 @@ describe("the launch", () => {
       HOME: "/Users/someone",
       LIFE_AGENT_SERVICE_AGENT: "1",
       LIFE_BUN: "/Applications/Life.app/Contents/Helpers/life",
-      LIFE_CODEX_PRIMARY_HOME: "/state/Life/codex",
+      CODEX_HOME: "/state/Life/codex",
       LIFE_SEND_FACTS: "{}",
       PATH: "/opt/someone/bin:/usr/bin",
       TMPDIR: "/private/tmp/someone",
@@ -234,7 +245,6 @@ describe("the launch", () => {
       T3CODE_TELEMETRY_ENABLED: "false",
       TMPDIR: "/state/t3/tmp",
     });
-    expect(launch.env.CODEX_HOME).toBeUndefined();
     const win = t3LaunchOf(
       {
         agentEnv: {
@@ -256,6 +266,7 @@ describe("the launch", () => {
       "C:\\Users\\someone\\.bun\\bin",
       "C:\\Life app\\tools\\git\\usr\\bin",
     ]);
+    expect(win.env.ORT_DISABLE_TELEMETRY).toBe("1");
     expect(win.env.PLAYWRITER_TELEMETRY).toBe("0");
     expect(win.env.USERPROFILE).toBe("C:\\Users\\someone");
   });
@@ -609,6 +620,20 @@ describe("the settings Life holds", () => {
     }
   });
 
+  test("main-session-tools-off: Claude's Artifact, Workflow, ScheduleWakeup and ReportFindings are left off the main session's threads alone, whatever was stored", () => {
+    expect(
+      t3SettingsOf({ claudeDisallowedToolsOnThreads: {} })
+        .claudeDisallowedToolsOnThreads
+    ).toEqual({
+      "life-main-": [
+        "Artifact",
+        "Workflow",
+        "ScheduleWakeup",
+        "ReportFindings",
+      ],
+    });
+  });
+
   test("personal duplicate `life` MCP server is disabled while preserving other user-disabled MCP servers", () => {
     expect(
       t3SettingsOf({ disabledAgentMcpServers: ["figma", "life", 42] })
@@ -725,5 +750,19 @@ test("embedded startup converts the OpenRouter backup once, preserving its accou
     ).toEqual(own);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the agents' environment puts Codex in Life's home, whatever home his shell exports", () => {
+  const before = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = "/made-up/his-codex";
+  try {
+    expect(agentEnvOf().CODEX_HOME).toBe(memoryCodexHome);
+  } finally {
+    if (before === undefined) {
+      delete process.env.CODEX_HOME;
+    } else {
+      process.env.CODEX_HOME = before;
+    }
   }
 });

@@ -248,7 +248,7 @@ const planPullRequestMatrix = (
 
 // What a Windows host runs or packs: a branch run touching these gets the Windows install proof (windows-codex.yml).
 const WINDOWS_PATHS =
-  /^(?:apps\/server\/src\/host\/(?:windows|platform|health|connector|updates|status)\/|apps\/server\/src\/host\/http\/(?:(?:channel-events|computer-screen|event|owner-request-events)[^/]*|mac-link\.ts)$|apps\/server\/src\/core\/(?:chrome|windows-powershell|platform|helper-environment|paths|lock|process-start)\.ts$|apps\/server\/src\/agent-service\/runtimes\/(?:send-guard|t3\/)|apps\/server\/src\/models\/providers\/codex\/codex-|apps\/(?:voice-identity|whatsapp-link|windows-screen)\/|scripts\/packaging\/(?:windows|check-windows-)|scripts\/e2e\/(?:fake-models\.ts$|windows-)|\.github\/workflows\/windows-codex\.yml$|bun\.lock$)/u;
+  /^(?:apps\/server\/src\/host\/(?:windows|bridges|platform|health|connector|updates|status)\/|apps\/server\/src\/host\/http\/(?:(?:channel-events|computer-screen|event|owner-request-events)[^/]*|mac-link\.ts)$|apps\/server\/src\/core\/(?:chrome|windows-powershell|platform|helper-environment|paths|lock|process-start)\.ts$|apps\/server\/src\/agent-service\/runtimes\/(?:send-guard|t3\/)|apps\/server\/src\/models\/providers\/codex\/codex-|apps\/(?:voice-identity|whatsapp-link|windows-screen)\/|apps\/server\/src\/sources\/shared\/networks\.ts$|scripts\/packaging\/(?:bundled-tools|telegram-app|windows|check-windows-)|scripts\/e2e\/(?:fake-models\.ts$|windows-)|\.github\/workflows\/windows-(?:codex|t3-stage)\.yml$|bun\.lock$)/u;
 
 const dispatchGroupOf = (dispatchGroup?: string): string => {
   const trimmed = dispatchGroup?.trim();
@@ -280,7 +280,7 @@ const isWindowsCheckPlanned = ({
 // What a Mac packaged build or onboarding change touches: promotion always runs `mac-packaged`, and scoped
 // branch dispatches touching these paths run it too without slowing main landings.
 const MAC_PACKAGED_PATHS =
-  /^(?:apps\/mac\/|apps\/server\/src\/host\/(?:platform|health|connector|updates|processes|bridges|messaging|setup|status)\/|apps\/server\/src\/host\/http\/(?:(?:channel-events|event|owner-request-events)[^/]*|(?:mac-link|status-reads)\.ts)$|apps\/server\/src\/core\/(?:git|helper-environment|paths|pinned|platform|lock|proc)\.ts$|apps\/server\/src\/models\/providers\/codex\/codex-|apps\/voice-server\/scripts\/build-server\.ts$|scripts\/packaging\/(?:app|bundled-tools|embedded-t3|google-client|helper|reporting-flags|rollback-shape)|scripts\/release\/(?:release|check-mac-)|scripts\/e2e\/(?:clean-env|packaged-homeserver|packaged-onboarding|pair-fixture)\.ts$|\.github\/workflows\/(?:portable|release)\.yml$|bun\.lock$)/u;
+  /^(?:apps\/mac\/|apps\/server\/src\/host\/(?:platform|health|connector|updates|processes|bridges|messaging|setup|status)\/|apps\/server\/src\/host\/http\/(?:(?:channel-events|event|owner-request-events)[^/]*|(?:mac-link|status-reads)\.ts)$|apps\/server\/src\/core\/(?:git|helper-environment|paths|pinned|platform|lock|proc)\.ts$|apps\/server\/src\/models\/providers\/codex\/codex-|apps\/voice-server\/scripts\/build-server\.ts$|scripts\/packaging\/(?:app|bundled-tools|embedded-t3|google-client|helper|reporting-flags|rollback-shape|telegram-app)|scripts\/release\/(?:release|check-mac-)|scripts\/e2e\/(?:clean-env|packaged-homeserver|packaged-onboarding|pair-fixture)\.ts$|\.github\/workflows\/(?:portable|release)\.yml$|bun\.lock$)/u;
 
 /** Whether this Life CI dispatch runs the Mac packaged onboarding & Codex proof (`mac-packaged` job):
  * promotion and full runs always, `mac-e2e` dispatch always, scoped branch runs only when Mac packaging/onboarding
@@ -556,10 +556,12 @@ const writePlanOutput = async (
     return;
   }
   const macPackaged = isMacPackagedPlanned(planInput);
-  const macPackagedConcurrency = macConcurrencyGroupOf({
+  const slot = macConcurrencyGroupOf({
     ref: planInput.ref,
     runner: "macos-15",
   });
+  // A promotion's packaged job takes the next free Mac: in the Swift checks' slot, one starved job starved both.
+  const macPackagedConcurrency = slot === MAC_PROMOTE_SLOT_GROUP ? "" : slot;
   await appendFile(
     outputPath,
     `matrix=${JSON.stringify(matrix)}\nhas_jobs=${matrix.length > 0 ? "true" : "false"}\nwindows=${isWindowsCheckPlanned(planInput)}\nmac_packaged=${macPackaged}\nmac_packaged_concurrency=${macPackagedConcurrency}\n`

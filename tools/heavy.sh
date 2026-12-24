@@ -1,17 +1,18 @@
 #!/bin/bash
 # heavy.sh <cmd...>: run heavy local jobs (check, tests, xcodebuild, simulator) across the Mac:
-# one default job at a time, one per other lane (land, sim, light, release, mac, push).
-# First come, first served in the default queue (HEAVY_PRIORITY=1 jumps ahead, backwards-compatible with sort -n).
-# A default slot starts whenever memory/swap are safe and no release build or landing is running (never gated on vm.loadavg,
+# one heavy job at a time, whether default, sim or mac (the owner's Mac, 23 Dec: three at once), and one per other lane
+# (land, light, release, push) beside it.
+# First come, first served in that one queue (HEAVY_PRIORITY=1 jumps ahead, backwards-compatible with sort -n).
+# A default or sim job starts whenever memory/swap are safe and no release build or landing is running (never gated on vm.loadavg,
 # which a booted iOS Simulator inflates to 300+).
 # Fast commands (bun check, bun lint, or bun test on 1-10 explicit test files) auto-route to light when HEAVY_LANE is unset;
 # plain `git push` serializes pushes separately (use HEAVY_LANE=land to land).
 # push leaves HEAVY_HELD unset so pre-push's `bun run check` still queues in default or light instead of bypassing the gate.
-# Never hold HEAVY_LANE=sim across LLM turns with sleep loops: wrap only the actual simulator command so sim stays free.
+# Never hold HEAVY_LANE=sim across LLM turns with sleep loops: it holds every heavy job. Wrap only the simulator command.
 # HEAVY_LANE=land: a landing run; its own lane, one at a time.
-# HEAVY_LANE=release: the phone install; starts at once and pauses queued default jobs.
-# HEAVY_LANE=mac: a Life.app build, the same but never behind a phone build, which can hold `release` for an hour.
-# HEAVY_LANE=sim: iOS Simulator jobs (e2e:phone, e2e:demo, mock screenshots); serializes e2e-1 without blocking checks.
+# HEAVY_LANE=release: the phone install; starts at once and pauses queued default and sim jobs.
+# HEAVY_LANE=mac: a Life.app build: next in the queue, and never behind a phone build, which can hold `release` for an hour.
+# HEAVY_LANE=sim: iOS Simulator jobs (e2e:phone, e2e:demo, mock screenshots); queues like default, under its own lock name.
 # HEAVY_LANE=light: a job under a minute (one test file, one bun check, already-passed check); its own lane, one at a time.
 # The locks are shared by every session's builders, and by any repo on the Mac: run this script by its absolute path.
 # A job already inside a slot (HEAVY_HELD) runs at once: waiting would deadlock on its own parent's lock (28 Nov: a
@@ -66,8 +67,15 @@ if [ -z "${HEAVY_LANE:-}" ]; then
 fi
 # Swift and Xcode compile on every core, so they are never light; non-simulator swift test/build never uses sim.
 case "${HEAVY_LANE:-} $*" in
-  "light swift "*|light*"swift test"*|light*"swift build"*|light*xcodebuild*) HEAVY_LANE="" ;;
+  "light swift "*|light*"swift test"*|light*"swift build"*|light*xcodebuild*|light*gradlew*) HEAVY_LANE="" ;;
   "sim swift "*|sim*"swift test"*|sim*"swift build"*) HEAVY_LANE="" ;;
+esac
+# These lanes run beside the heavy job. Any other name queues for the one heavy slot, so a made-up lane never skips it.
+is_side_lane=0
+case "${HEAVY_LANE:-}" in
+  release|land|push|light) is_side_lane=1 ;;
+  sim|mac) ;;
+  *) HEAVY_LANE="" ;;
 esac
 L=""
 queued_at=$(date +%s)
@@ -123,7 +131,7 @@ slot_active() {
     kill -0 "$p" 2>/dev/null
     return $?
   fi
-  age=$(( $(date +%s) - $(stat -f %m "$d" 2>/dev/null || echo 0) ))
+  age=$(( $(date +%s) - $(mtime "$d") ))
   [ "$age" -lt 10 ]
 }
 release_lock() {
@@ -138,7 +146,6 @@ is_land_or_release_active() {
     owner=$(cat "$D/check.lock.release/pid" 2>/dev/null)
     [ -n "$owner" ] && [ -f "$D/check.lock.release/remote.$owner" ] || return 0
   fi
-  slot_active "$D/check.lock.mac" && return 0
   slot_active "$D/check.lock.land" && return 0
   local lf
   for lf in "$D"/land.waiting.*; do
@@ -155,8 +162,18 @@ release_priority_waiting() {
   done
   return 1
 }
-default_blocked() {
-  is_land_or_release_active || slot_active "${legacy_slots[0]}" || slot_active "${legacy_slots[1]}"
+# default, sim and mac keep their own lock names, so older copies still see them, but exclude each other.
+heavy_slots=("$D/check.lock" "$D/check.lock.sim" "$D/check.lock.mac" "${legacy_slots[@]}")
+heavy_holder() {
+  local d
+  for d in "${heavy_slots[@]}"; do
+    [ "$d" != "$L" ] && slot_active "$d" && { echo "$d"; return 0; }
+  done
+  return 1
+}
+heavy_blocked() {
+  heavy_holder >/dev/null && return 0
+  [ "${HEAVY_LANE:-}" != mac ] && is_land_or_release_active
 }
 waited=0
 # How often a waiting job looks again; its test (scripts/gates/heavy-lane-wait.test.ts) shortens it.
@@ -193,7 +210,7 @@ if [[ ${1:-} = --release-remote || ${1:-} = --release-local || ${1:-} = --releas
   echo "Release lock lost during resume" >&2
   exit 1
 fi
-if [ -n "${HEAVY_LANE:-}" ]; then
+if [ "$is_side_lane" -eq 1 ]; then
   poll=$POLL; [ "$HEAVY_LANE" = "light" ] && [ -z "${LIFE_HEAVY_POLL:-}" ] && poll=1
   lw=""
   rp=""
@@ -238,7 +255,11 @@ if [ -n "${HEAVY_LANE:-}" ]; then
     rm -f "$lw"
   fi
 else
-  if [ "${HEAVY_PRIORITY:-0}" = "1" ]; then
+  own="$D/check.lock${HEAVY_LANE:+.$HEAVY_LANE}"
+  # A Life.app build is always next: a head paused by a release, a landing or low memory must not hold it.
+  if [ "${HEAVY_LANE:-}" = mac ]; then
+    me="$Q/0.0.$(date +%s).$$"
+  elif [ "${HEAVY_PRIORITY:-0}" = "1" ]; then
     me="$Q/0.$(date +%s).$$"
   else
     me="$Q/$(date +%s).$$"
@@ -251,12 +272,12 @@ else
       kill -0 "${f##*.}" 2>/dev/null && { first="$Q/$f"; break; } || rm -f "$Q/$f"
     done
     if [ "$first" = "$me" ]; then
-      # Crash guard (his ask, 21 Nov): no new heavy job while memory is short or swap is large.
+      # Crash guard (his ask, 21 Nov): no new default or sim job while memory is short or swap is large.
       read_memory_guard
-      if ! is_memory_blocked && ! default_blocked && take "$D/check.lock"; then
-        L="$D/check.lock"
-        # A landing may have started between the guard and mkdir. Yield if it won the race.
-        if default_blocked; then
+      if { [ "${HEAVY_LANE:-}" = mac ] || ! is_memory_blocked; } && ! heavy_blocked && take "$own"; then
+        L="$own"
+        # A landing or a job that jumped the queue may have started between the guard and mkdir. Yield if it won the race.
+        if heavy_blocked; then
           release_lock
           L=""
         fi
@@ -265,16 +286,13 @@ else
     if [ -z "$L" ]; then
       if [ "$waited" -eq 0 ]; then
         waited=1
-        holder_slot=""
-        for d in "$D/check.lock" "${legacy_slots[@]}"; do
-          slot_active "$d" && { holder_slot="$d"; break; }
-        done
+        holder_slot=$(heavy_holder)
         if [ -n "$holder_slot" ]; then
-          echo "[heavy] waiting (lane=default, slots=1, slot=$(basename "$holder_slot"), holder=$(holder_info "$holder_slot"))" >&2
+          echo "[heavy] waiting (lane=${HEAVY_LANE:-default}, slots=1, slot=$(basename "$holder_slot"), holder=$(holder_info "$holder_slot"))" >&2
         elif [ -n "$first" ] && [ "$first" != "$me" ]; then
-          echo "[heavy] waiting (lane=default, ahead=pid ${first##*.})" >&2
+          echo "[heavy] waiting (lane=${HEAVY_LANE:-default}, ahead=pid ${first##*.})" >&2
         else
-          echo "[heavy] waiting (lane=default, guard=mem/swap/release/land)" >&2
+          echo "[heavy] waiting (lane=${HEAVY_LANE:-default}, guard=mem/swap/release/land)" >&2
         fi
       fi
       sleep "$POLL"

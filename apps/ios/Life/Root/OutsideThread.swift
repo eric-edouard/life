@@ -25,17 +25,25 @@ enum OutsideThread {
     case settingInfo(Setting.Info)
     /// Over Settings: one setting, or a few read as one, changed in place.
     case settingDetail(SettingDetail)
-    /// Over Computer: putting it to sleep, `slept` once it went; its backup; its updates; setting up Unlock.
+    /// Over Computer: putting it to sleep, `slept` once it went; its backup; its updates; why Unlock is paused.
     case computerSleepNow(slept: () -> Void)
     case computerBackup, computerUpdates, computerUnlock
+    /// What only the computer can finish, its window opening there at once (`FinishAtComputer`).
+    case finishAtComputer(FinishStep)
+    /// Over Settings' first screen: everything that waits for him, one step of setup, and when to be reminded of one.
+    case settingsWaiting, setupStep(SetupStepOpening), putAway(PutAway)
+    /// Over Settings: the computer asked again, then what to check there.
+    case reachComputer
     /// Over AI usage: an account, a saved reset, a limit, a model (`AISheetView`).
     case aiSheet(AISheet)
     /// An exception or an instruction in his own words, read, changed or added.
     case ownWords(OwnWords)
+    /// Words he told Life to remember, from the reply that saved them, and the line Remove takes.
+    case savedWords(String, ref: String?)
     /// Over a page of Privacy: one source, one connected app, a new one, or the other services.
     case privacySheet(PrivacySheet)
-    /// Over Settings: how one kind of notification reads, and part of the thread's text and spacing.
-    case notificationWording(WordingKind), textPart(TextPart)
+    /// Over Settings: part of the thread's text and spacing.
+    case textPart(TextPart)
     /// "Ask for any change", zoomed out of its pill.
     case settingsAsk(SettingsAsk)
     /// Full-screen Ask view (pushed from a chat link, or opened immediately from a push notification).
@@ -68,7 +76,8 @@ enum OutsideThread {
     case archivedChats
     /// A chat page, pushed on Messaging from a chat row or a `chat:` link (`ChatPage`).
     case chatPage(ChatPagePresentation)
-    /// A draft-ready notification's tap while its read resolves (`DraftLandingPage`): then its chat page, or the card.
+    /// A draft-ready notification's or a `msg:` ref's tap while its read resolves (`DraftLandingPage`): then its chat
+    /// page, else the card or the message's evidence.
     case draftLanding(DraftLandingPresentation)
     /// A chat's info, a sheet over its page from a tap on its head (`ChatInfoSheet`).
     case chatInfo(ChatPageTarget)
@@ -78,10 +87,23 @@ enum OutsideThread {
     case forward(ForwardPresentation)
     /// Alternative pairing options sheet (iPhone Camera app or paste pairing link).
     case pairOtherOptions
-    /// The component gallery, as its own screen (Settings → Computer → More → Developer).
+    /// The component gallery, as its own screen (Settings → Computer → Connection and setup → Developer).
     case gallery
     /// "Working on": what his agents are doing now, zoomed out of the agents' pill (`AgentWorkPage`).
     case agentWork
+
+    struct SetupStepOpening {
+        /// `MacStep.id`.
+        let id: String
+        /// It worked before: said as a fix, never as a first setup.
+        var isRepair = false
+    }
+
+    /// "Remind me tomorrow", "in a week" or "never", of one thing that needs him.
+    struct PutAway {
+        let title: String
+        let choose: (SettingsReminders.Choice) -> Void
+    }
 
     struct Confirmation {
         let title: String
@@ -109,7 +131,7 @@ extension OutsideThread: TabbedPage {
     var tab: AppTab? {
         switch self {
         case .archivedChats, .chatPage: .messaging
-        case .draftLanding(let landing): landing.name == nil ? nil : .messaging
+        case .draftLanding(let landing): landing.isOnMessaging ? .messaging : nil
         default: nil
         }
     }
@@ -128,9 +150,10 @@ extension OutsideThread: TabbedPage {
     /// draft edit untouched below it.
     var isFieldPage: Bool {
         switch self {
-        case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .settingsAsk,
-            .privacySheet, .computerSleepNow, .computerBackup, .computerUpdates, .computerUnlock, .notificationWording,
-            .textPart:
+        case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .savedWords,
+            .settingsAsk, .privacySheet, .computerSleepNow, .computerBackup, .computerUpdates, .computerUnlock,
+            .finishAtComputer,
+            .settingsWaiting, .setupStep, .putAway, .reachComputer, .textPart:
             false
         default: true
         }
@@ -144,7 +167,7 @@ extension OutsideThread: TabbedPage {
     var hidesTabs: Bool {
         switch self {
         case .chatPage: true
-        case .draftLanding(let landing): landing.name != nil
+        case .draftLanding(let landing): landing.isOnMessaging
         default: false
         }
     }
@@ -157,6 +180,9 @@ extension OutsideThread: TabbedPage {
     typealias Shown = TabbedPages<OutsideThread>.Shown
 
     private let pages = TabbedPages<OutsideThread>()
+    /// How many times he asked for setup's questions from Settings: the thread asks them after his last words
+    /// (`ThreadView`). Zero once he said "Later".
+    var interviewAsks = 0
     var settingsPath: [SettingsPath] {
         get { pages.settingsPath }
         set { pages.settingsPath = newValue }
@@ -186,26 +212,21 @@ extension OutsideThread: TabbedPage {
         get { pages.lifePath }
         set { pages.lifePath = newValue }
     }
-    /// Inbox's `NavigationStack` path (`InboxTab`).
-    var inboxPath: [Shown] {
-        get { pages.inboxPath }
-        set { pages.inboxPath = newValue }
-    }
     /// Messaging's `NavigationStack` path (`MessagingTab`).
     var messagingPath: [Shown] {
         get { pages.messagingPath }
         set { pages.messagingPath = newValue }
     }
-    /// The Ask/Matter/Profile pages `AskField` speaks to on the active Life or Inbox tab.
+    /// The Ask/Matter/Profile pages `AskField` speaks to on Life's tab.
     var fieldPages: [Shown] { pages.fieldPages }
-    /// All mounted Ask/Matter/Profile pages across both Life and Inbox stacks (stable across tab switches).
-    var allFieldPages: [Shown] { pages.allFieldPages }
     var askPages: [UUID] { pages.askPages }
     /// The top Life page (Ask, Matter, or Profile) `AskField` speaks to.
     var topField: OutsideThread? { pages.topField }
 
     func isTopLayer(_ page: UUID?, in tab: AppTab) -> Bool { pages.isTopLayer(page, in: tab) }
     func isUncovered(_ path: SettingsPath) -> Bool { pages.isUncovered(path) }
+    /// Nothing over Settings' pages: no modal, or only the Settings sheet holding them.
+    var isSettingsUncovered: Bool { modals.last.map { $0.what.modalNavigation == .settings } ?? true }
     /// The chat in front of him, nothing over it.
     var chatInFront: ChatPageTarget? {
         guard let top = messagingPath.last, isTopLayer(top.id, in: .messaging), case .chatPage(let shown) = top.what
@@ -222,15 +243,20 @@ extension OutsideThread: TabbedPage {
         animate(animated) { pages.open(what, zoomFrom: zoomFrom, closed: closed) }
     }
 
-    /// Leave Settings or chat info, keeping the current tab and its conversation underneath the PIN card.
-    func openSignInCard(_ ref: String) {
+    /// Leave Settings or chat info for a request's page, keeping the current tab and its conversation underneath.
+    func openAsk(_ ask: AskPresentation) {
         pages.closeModal(from: 0)
-        open(.ask(.ref(ref)))
+        open(.ask(ask))
     }
 
     /// External deep links and pushes: opens `what` in place of what its tab shows, with zero animation.
     func replace(with what: OutsideThread) {
         animate(false) { pages.replace(with: what) }
+    }
+
+    /// `what` in place of the page `id`, on its tab, with zero animation; nothing once that page has gone.
+    func swap(_ id: UUID?, for what: OutsideThread) {
+        animate(false) { pages.swap(id, for: what) }
     }
 
     /// Pops the selected tab's pages.
@@ -298,8 +324,11 @@ struct OverlayPage: View {
             default: EmptyView()
             }
         }
+        // A link puts a page in another's place: under the old one's identity it would never read.
+        .id(page.id)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.bg.ignoresSafeArea())
+        .toastsUnderHeader()
         .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))
         .environment(\.pageID, page.id)
         // Not over their own pages, nor a file's or web page's, whose bar is its own.
@@ -329,6 +358,10 @@ private struct ModalLevel: ViewModifier {
         if case .confirm(let c)? = top?.what { c } else { nil }
     }
 
+    private var putAway: OutsideThread.PutAway? {
+        if case .putAway(let p)? = top?.what { p } else { nil }
+    }
+
     private var files: (types: [UTType], picked: (Result<[URL], any Error>) -> Void)? {
         if case .filesPicker(let types, let picked)? = top?.what { (types, picked) } else { nil }
     }
@@ -344,7 +377,7 @@ private struct ModalLevel: ViewModifier {
     private var sheet: OutsideThreadDoor.Shown? {
         guard let top else { return nil }
         switch top.what {
-        case .camera, .computerScreen, .confirm, .filesPicker: return nil
+        case .camera, .computerScreen, .confirm, .putAway, .filesPicker: return nil
         default: return top
         }
     }
@@ -388,6 +421,15 @@ private struct ModalLevel: ViewModifier {
             } message: { c in
                 Text(c.message)
             }
+            .confirmationDialog(
+                putAway?.title ?? "", isPresented: isShown(putAway != nil), titleVisibility: .visible,
+                presenting: putAway
+            ) { p in
+                ForEach(SettingsReminders.Choice.allCases, id: \.self) { choice in
+                    Button(choice.words) { p.choose(choice) }.accessibilityIdentifier(AID.settingsPutAway("\(choice)"))
+                }
+                Button(PhoneCopy.cancel, role: .cancel) { /* the system closes it */  }
+            }
             .fileImporter(
                 isPresented: isShown(files != nil), allowedContentTypes: files?.types ?? [],
                 allowsMultipleSelection: files?.types != [.folder]
@@ -408,11 +450,15 @@ private struct ModalLevel: ViewModifier {
         case .computerBackup: BackupSheet { door.closeModal(from: level) }
         case .computerUpdates: UpdatesSheet { door.closeModal(from: level) }
         case .computerUnlock: UnlockSheet { door.closeModal(from: level) }
+        case .finishAtComputer(let step): FinishAtComputerSheet(step: step) { door.closeModal(from: level) }
+        case .settingsWaiting: SettingsWaitingSheet { door.closeModal(from: level) }
+        case .reachComputer: ReachSheet { door.closeModal(from: level) }
+        case .setupStep(let opening): SetupStepSheet(opening: opening) { door.closeModal(from: level) }
         case .aiSheet(let sheet): AISheetView(sheet: sheet) { door.closeModal(from: level) }
         case .ownWords(let own): OwnWordsSheet(own: own) { door.closeModal(from: level) }
+        case .savedWords(let words, let ref):
+            SavedWordsSheet(words: words, ref: ref, api: life.api) { door.closeModal(from: level) }
         case .privacySheet(let sheet): PrivacySheetView(sheet: sheet) { door.closeModal(from: level) }
-        case .notificationWording(let kind):
-            NotificationWordingSheet(kind: kind) { door.closeModal(from: level) }
         case .textPart(let part): TextPartSheet(part: part) { door.closeModal(from: level) }
         case .settingsAsk(let ask):
             SettingsAskScreen(ask: ask) { door.closeModal(from: level) }
@@ -444,7 +490,7 @@ private struct ModalLevel: ViewModifier {
         case .forward(let presentation):
             ForwardSheet(presentation: presentation) { door.closeModal(from: level) }
         case .ask, .matter, .profile, .file, .artifact, .archivedChats, .chatPage, .draftLanding, .agentWork, .pendant,
-            .settingsPage, .confirm, .filesPicker, .photos:
+            .settingsPage, .confirm, .putAway, .filesPicker, .photos:
             EmptyView()
         case .gallery: CatalogView { door.closeModal(from: level) }
         }

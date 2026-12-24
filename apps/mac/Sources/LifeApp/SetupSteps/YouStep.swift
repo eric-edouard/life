@@ -78,7 +78,7 @@ struct YouStep: View {
             Part(at: 4) {
                 Tile {
                     Toggle("Keep this Mac always on", isOn: $setup.keepsAwake)
-                        .toggleStyle(AlwaysOnSwitchStyle())
+                        .toggleStyle(LifeSwitchStyle())
                         .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
                     Text(alwaysOnExplanation)
                         .font(Brand.sans(Brand.TextSize.line))
@@ -99,34 +99,5 @@ struct YouStep: View {
                 }
             }
         }
-    }
-}
-
-/// Brand-tinted switch so the enabled track stays unmistakably sage in dark setup windows (including inactive ones).
-private struct AlwaysOnSwitchStyle: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Button {
-            configuration.isOn.toggle()
-        } label: {
-            HStack(alignment: .center, spacing: Brand.Spacing.row) {
-                configuration.label
-                    .foregroundStyle(Brand.fg)
-                Spacer(minLength: Brand.Spacing.row)
-                Capsule()
-                    .fill(configuration.isOn ? Brand.ok : Brand.glass)
-                    .frame(width: Brand.Size.languagePill, height: Brand.Size.stepRow)
-                    .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                        Circle()
-                            .fill(Brand.fg)
-                            .frame(width: Brand.Spacing.l, height: Brand.Spacing.l)
-                            .padding(Brand.Spacing.tight)
-                    }
-                    .animation(Brand.Motion.rowHover, value: configuration.isOn)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityValue(configuration.isOn ? "On" : "Off")
-        .accessibilityAddTraits(.isToggle)
     }
 }

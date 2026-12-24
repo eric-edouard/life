@@ -1,6 +1,6 @@
 // Nightly full regression and E2E sweep (`bun scripts/e2e/nightly-qa.ts [run|status|install|release-check <sha>]`):
 // Runs `bun run check --full`, `bun run e2e:phone`, and (when phone, agent service, or host code changed since the last green
-// demo) `bun run e2e:demo`, both its scenarios, in a clean temporary worktree of `origin/main`. Logs each run to
+// demo) `bun run e2e:demo`, in a clean temporary worktree of `origin/main`. Logs each run to
 // `derived/check/nightly-qa.jsonl` and delivers a failure report through Life's `sendReport` only on failure.
 
 import {
@@ -354,10 +354,7 @@ const buildNightlyPlan = (
   ["check --full", ["bun", "run", "check", "--full"]],
   ["e2e:phone", ["bun", "run", "e2e:phone"]],
   ...(shouldRunDemoSteps
-    ? ([
-        ["e2e:demo", ["bun", "run", "e2e:demo"]],
-        ["e2e:demo onboarding", ["bun", "run", "e2e:demo", "onboarding"]],
-      ] as [string, string[]][])
+    ? ([["e2e:demo", ["bun", "run", "e2e:demo"]]] as [string, string[]][])
     : []),
 ];
 
@@ -400,8 +397,7 @@ async function runNightly(repo: string) {
         failureTail = res.output.trim().split("\n").slice(-30).join("\n");
         break;
       }
-      // Green once both scenarios passed.
-      if (name === "e2e:demo onboarding") {
+      if (name === "e2e:demo") {
         demoSha = sha;
       }
     }

@@ -383,7 +383,6 @@
       "paths": [
         "apps/server/src/host/http/mac-link.ts",
         "apps/server/src/host/http/web-address*.ts",
-        "apps/server/src/host/http/tailscale.ts",
         "apps/web-relay/**"
       ]
     },
@@ -463,7 +462,7 @@
       "parent": "host.sources",
       "label": "Activity",
       "kind": "feature",
-      "summary": "Reads photos, screen time, sleep and workouts. It can keep the words on the Mac’s screen; this is off by default.",
+      "summary": "Reads photos, screen time, sleep and workouts. It can keep the words on the computer’s screen; this is off by default.",
       "paths": [
         "apps/server/src/sources/photos/**",
         "apps/server/src/sources/screen/**",
@@ -711,7 +710,7 @@
         "apps/server/src/memory/needs-owner/**",
         "apps/server/src/memory/owner-requests/**",
         "apps/server/src/memory/asks/**",
-        "apps/server/src/host/inbox/**",
+        "apps/server/src/host/open-requests/**",
         "apps/server/src/memory/lookups/payment-evidence.ts"
       ]
     },

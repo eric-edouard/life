@@ -1,5 +1,7 @@
 package com.ericedouard.life.shell
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,55 +21,69 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.pendant.PendantPage
-import com.ericedouard.life.pendant.recorderTone
+import com.ericedouard.life.pendant.pendantInShort
 import com.ericedouard.life.settings.SettingsPage
+import com.ericedouard.life.toasts.ToastRoom
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.DesignBasic
+import com.ericedouard.life.ui.LocalDesign
+import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.small
 
 /**
  * Every page of the app: its title with the way back (a tab's root: Pendant and Settings), its content, and the field
- * it keeps at the bottom. The content is given the room left inside the bars, the cutouts and the keyboard.
+ * it keeps at the bottom. `under`: a line under the title. `about`: what a tap on the title opens, in words, and how. The content is given the room left inside the bars, the cutouts and the keyboard.
  */
 @Composable
 fun PageFrame(
-    app: App, title: String, isRoot: Boolean = false, field: (@Composable () -> Unit)? = null,
+    app: App, title: String, isRoot: Boolean = false, under: String? = null, about: Pair<String, () -> Unit>? = null, field: (@Composable () -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val brand = Brand.current
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    if (!isRoot) {
-                        IconButton(app.pages::back) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back") }
-                    }
-                },
-                actions = { if (isRoot) PhoneActions(app) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = brand.page, scrolledContainerColor = brand.page),
-            )
+            Column {
+                TopAppBar(
+                    title = {
+                        Column(if (about == null) Modifier else Modifier.clickable(onClickLabel = about.first, role = Role.Button, onClick = about.second)) {
+                            Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = if (under == null) LocalTextStyle.current else heading(brand.ink))
+                            if (under != null) Text(under, maxLines = 1, overflow = TextOverflow.Ellipsis, style = small(brand.muted))
+                        }
+                    },
+                    navigationIcon = {
+                        if (!isRoot) {
+                            IconButton(app.pages::back) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back") }
+                        }
+                    },
+                    actions = { if (isRoot) PhoneActions(app) },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = brand.page, scrolledContainerColor = brand.page),
+                )
+                ToastRoom(app.toasts)
+            }
         },
         bottomBar = {
             if (field != null) {
                 Box(
-                    Modifier.fillMaxWidth()
+                    // Filled: the page scrolls behind it.
+                    Modifier.fillMaxWidth().background(brand.page)
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
                     contentAlignment = Alignment.Center,
                 ) { Box(Modifier.widthIn(max = READING_WIDTH)) { field() } }
@@ -81,14 +97,10 @@ fun PageFrame(
 @Composable
 private fun PhoneActions(app: App) {
     val brand = Brand.current
-    val pendant by app.store.pendant.status.collectAsStateWithLifecycle()
-    val state = when {
-        pendant.uploadError != null -> "Needs you"
-        pendant.syncing -> "Syncing"
-        else -> "Sync off"
-    }
-    IconButton({ app.pages.open(PendantPage) }, Modifier.semantics { stateDescription = state }) {
-        Icon(painterResource(R.drawable.ic_pendant), contentDescription = "Pendant", tint = recorderTone(pendant, brand))
+    val pendant = pendantInShort(app)
+    val tone = if (pendant.needsHim) brand.flag else if (pendant.isOn) brand.ok else brand.muted
+    IconButton({ app.pages.open(PendantPage) }, Modifier.semantics { stateDescription = pendant.words }) {
+        Icon(painterResource(R.drawable.ic_pendant), contentDescription = "Pendant", tint = tone)
     }
     IconButton({ app.pages.open(SettingsPage) }) {
         Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings", tint = brand.ink)
@@ -100,7 +112,7 @@ private fun PhoneActions(app: App) {
 fun ScrollingColumn(padding: PaddingValues, content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding), contentAlignment = Alignment.TopCenter) {
         Column(
-            Modifier.widthIn(max = READING_WIDTH).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+            Modifier.widthIn(max = READING_WIDTH).fillMaxWidth().padding(horizontal = LocalDesign.current[DesignBasic.Gutter].dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp), content = content,
         )
     }

@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -107,6 +108,10 @@ test("screen-words-left-out: password managers, Life itself, an app of his own a
       { app: "app.life" },
       { app: "com.apple.ScreenContinuity" },
       { app: "com.example.vault", appName: "Bitwarden" },
+      { app: "KeePass.exe", appName: "KeePass" },
+      { app: "Bitwarden.exe", appName: "Password manager" },
+      { app: "life.exe", appName: "Life" },
+      { app: "PhoneExperienceHost.exe", appName: "Phone Link" },
       { app: "" },
     ]) {
       expect(keep(dir, look(["Zebra-Quartz-9931"], o)), o.app).toBe(false);
@@ -119,6 +124,56 @@ test("screen-words-left-out: password managers, Life itself, an app of his own a
       })
     ).toBe(false);
     expect(readdirSync(dir)).toEqual([]);
+  });
+});
+
+test("screen-words-own-pages: Life's own pages in any browser leave no words; each says it is Life's in its title", () => {
+  const src = join(import.meta.dir, "../..");
+  const pages = [
+    "host/http/oauth.ts",
+    "host/windows/overview/overview-page.html",
+    "host/windows/setup/index.html",
+    "../../voice-server/src/voices/index.html",
+  ].map(
+    (f) =>
+      /<title>(.*?)<\/title>/u.exec(readFileSync(join(src, f), "utf8"))?.[1]
+  );
+  inTemp((dir) => {
+    for (const page of [...pages, "Nothing needs you · Life"]) {
+      for (const tail of [
+        "",
+        " - Google Chrome",
+        " - Google Chrome (Incognito)",
+        " - Personal - Microsoft\u200B Edge",
+        " and 1 more page - Personal - Microsoft\u200B Edge",
+        " et 2 pages de plus - Personnel - Microsoft\u200B Edge",
+        " und 3 weitere Seiten – Persönlich – Microsoft\u200B Edge",
+        " 외 페이지 3개 - 개인 - Microsoft\u200B Edge",
+        " and 3 more pages - Personal - Microsoft\u200B Edge Beta",
+        "\u200E - Personal - Microsoft\u200B Edge",
+        " and 3 more pages - Personal - Microsoft\u200B Edge",
+        " — Mozilla Firefox",
+        " — Mozilla Firefox Private Browsing",
+        " — Private Browsing",
+      ]) {
+        const title = `${page}${tail}`;
+        expect(
+          keep(dir, look(["Heron"], { app: "msedge.exe", title })),
+          title
+        ).toBe(false);
+      }
+    }
+    for (const [at, title] of [
+      "Still · Lifeboats - Chrome",
+      "Set up Life360 on a new phone - Google Chrome",
+      "Set up Life360 on 2 new phones - Personal - Microsoft\u200B Edge",
+      "Set up Life insurance - Allianz - Google Chrome",
+      "Opinion · Life & Style — Mozilla Firefox",
+    ].entries()) {
+      expect(keep(dir, look([`Heron ${title}`], { title }), at), title).toBe(
+        true
+      );
+    }
   });
 });
 

@@ -185,11 +185,11 @@ export const isKeyUnread = (S) => {
  * @param {unknown} S */
 export const isBackupSet = (S) => {
   const { backupKey, busy, settings } =
-    /** @type {{ backupKey: string | null, busy: unknown, settings?: { backup?: unknown } | null }} */ (
+    /** @type {{ backupKey: string | null, busy: unknown, settings?: { backup?: { repository?: string } } | null }} */ (
       S
     );
   return (
-    Boolean(settings?.backup) &&
+    settings?.backup?.repository !== undefined &&
     (backupKey ?? "") === "" &&
     busy === null &&
     !isKeyUnread(S)
@@ -589,6 +589,7 @@ export function createStepsUI(ctx) {
     computerScreenPage,
     hasEnabledSources,
     integrationWithId,
+    messagingPage,
     phoneOriginProblem,
     picked,
     provider,
@@ -688,6 +689,7 @@ export function createStepsUI(ctx) {
   };
   return {
     /** The voice step keeps its own state (`setup-voice.js`). */
+    messaging: () => /** @type {() => string} */ (messagingPage)(),
     voice: () => /** @type {() => string} */ (voicePage)(),
     agents: () => agentsPage(S, memoryControls(true)),
     ai: () =>
@@ -765,10 +767,11 @@ export function createStepsUI(ctx) {
         /** @type {{ choices: { from: string, hours: number, label: string, pick?: boolean, usd?: number }[] } | undefined} */ (
           /** @type {unknown} */ (aiIntegration()?.howFarBack)
         );
-      if (far) {
+      const isCounted = far !== undefined && far.choices.length > 0;
+      if (isCounted) {
         S.farSince = undefined;
       }
-      if (!far) {
+      if (!isCounted) {
         S.farSince ??= pageNow();
         const isCheckingFar =
           /** @type {{ checkingFar?: boolean }} */ (S).checkingFar === true;
@@ -1079,7 +1082,7 @@ export function createStepsUI(ctx) {
                   : null;
       const heading = isPaired ? "You’re connected" : "Almost ready";
       const lead = isPaired
-        ? "Life is running on this PC and connected to your iPhone."
+        ? "Life is running on this PC. Go on with your iPhone."
         : "Life is running on this PC, and your iPhone isn’t paired yet.";
       const phoneRow = isPaired
         ? ""
@@ -1134,7 +1137,8 @@ export function createStepsUI(ctx) {
         /** @type {unknown} */ (S)
       );
       const google = integrationWithId("google")?.state;
-      const googleConnected = google === "working";
+      // "connecting": signed in, and Google couldn't be checked just now.
+      const googleConnected = google === "working" || google === "connecting";
       const retryGoogle = google === "broken" || google === "waiting_on_user";
       const googleDisclosure =
         '<div class="priv">Life reads Gmail and requests permission to send mail, plus Google Calendar, Tasks and Contacts. It uses Google Calendar and Tasks if you haven’t chosen others. Connecting sends nothing. If you use Google Workspace, your admin may need to allow Life.</div>';

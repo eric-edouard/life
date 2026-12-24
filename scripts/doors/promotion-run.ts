@@ -25,6 +25,7 @@ const WORKFLOW_RUNS = "workflow_runs";
 const CREATED_AT = "created_at";
 /** A run created this long before the recorded dispatch is an earlier dispatch's (clock skew allowance). */
 const DISPATCH_SKEW_MS = 60_000;
+const RUNNER_NAME = "runner_name";
 const RUNNER_FAULTS = ["cancelled", "timed_out", "startup_failure"];
 const PASSED = ["success", "skipped"];
 
@@ -42,7 +43,11 @@ const runSchema = z.object({
 /** GitHub's jobs as the hosted proof reads them, with each job's id: an early repair reads a failed job's own log. */
 const promotionJobsSchema = z.object({
   jobs: z.array(
-    jobsResponseSchema.shape.jobs.element.extend({ id: z.number() })
+    jobsResponseSchema.shape.jobs.element.extend({
+      id: z.number(),
+      [RUNNER_NAME]: z.string().nullish(),
+      steps: z.array(z.unknown()).nullish(),
+    })
   ),
 });
 type JobRecord = z.infer<typeof promotionJobsSchema>["jobs"][number];
@@ -222,13 +227,23 @@ const startRunOn = (
     : dispatched.stderr.trim() || "could not dispatch";
 };
 
+/** No runner took it and no step ran, whatever GitHub concluded: a missing runner, never the code or a hang. */
+const isNeverStarted = (j: JobRecord): boolean =>
+  j.status === "completed" &&
+  !PASSED.includes(j.conclusion ?? "") &&
+  (j[RUNNER_NAME] ?? "") === "" &&
+  j.steps?.length === 0;
+
+const isRunnerEnded = (j: JobRecord): boolean =>
+  RUNNER_FAULTS.includes(j.conclusion ?? "") || isNeverStarted(j);
+
 /** Jobs already failed for the code (not the runner): repair starts on the first, without waiting for the whole run. */
 const failedJobsOf = (jobs: JobRecord[]): JobRecord[] =>
   jobs.filter(
     (j: JobRecord): boolean =>
       j.status === "completed" &&
       !PASSED.includes(j.conclusion ?? "") &&
-      !RUNNER_FAULTS.includes(j.conclusion ?? "")
+      !isRunnerEnded(j)
   );
 
 const identityProblemsOf = (
@@ -268,13 +283,19 @@ const provenGroupsOf = (run: RunRecord, jobs: JobRecord[]): string[] => {
 
 /**
  * Verifies the run is exactly this candidate's unfiltered dispatch and every group passed. Pure. Returns the problems,
- * the proven groups and whether the failure looks like a runner fault (cancelled or never started, nothing failed).
+ * the proven groups, whether the failure looks like a runner fault (cancelled or never started, nothing failed) and
+ * whether every unpassed job never started, so rerunning just those on the same run can still prove the candidate.
  */
 const verifyRunOf = (
   run: RunRecord,
   jobs: JobRecord[],
   expected: { branch: string; candidate: string; repository: string }
-): { groups: string[]; isRunnerFault: boolean; problems: string[] } => {
+): {
+  groups: string[];
+  isRunnerFault: boolean;
+  isUnstarted: boolean;
+  problems: string[];
+} => {
   const identity = identityProblemsOf(run, expected);
   const groups = provenGroupsOf(run, jobs);
   const unfinished = jobs.filter(
@@ -293,13 +314,10 @@ const verifyRunOf = (
       (j: JobRecord): string => `job "${j.name}" ${j.status}/${j.conclusion}`
     ),
   ];
-  const isRunnerFault =
-    identity.length === 0 &&
-    unfinished.length > 0 &&
-    unfinished.every((j: JobRecord): boolean =>
-      RUNNER_FAULTS.includes(j.conclusion ?? "")
-    );
-  return { groups, isRunnerFault, problems };
+  const isOurs = identity.length === 0 && unfinished.length > 0;
+  const isRunnerFault = isOurs && unfinished.every(isRunnerEnded);
+  const isUnstarted = isOurs && unfinished.every(isNeverStarted);
+  return { groups, isRunnerFault, isUnstarted, problems };
 };
 
 /**

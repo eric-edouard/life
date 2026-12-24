@@ -73,7 +73,7 @@ describe("model and runtime boundaries", () => {
     expect(
       importsT3(
         "made-up.ts",
-        'const entry = "agent-service/runtimes/t3/t3-tool-shim";'
+        'const entry = "agent-service/runtimes/t3/t3-server";'
       )
     ).toBe(false);
   });

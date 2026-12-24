@@ -284,20 +284,23 @@ export function fakeMai() {
 // /transcribe answers `heard` (500 while `failing`, a 200 cut off mid-body while `cutOff`), after
 // `meanwhile` settles; `blocks` counts its calls.
 // One language per turn: the service judges each phrase, and sound left without words (its own contract test has both).
-const handleDictate = (
+const handleDictate = async (
   fake: {
+    audio: Uint8Array[];
     blocks: number;
     dictates: number;
     failing: boolean;
     heard: Heard;
     meanwhile: () => void;
+    phrases: ReturnType<typeof spokenPhrase>[] | null;
     previews: boolean[];
     /** Each /dictate's `X-Resumable`. */
     resumables: boolean[];
     priorities: string[];
   },
   req: Request
-): Response => {
+): Promise<Response> => {
+  fake.audio.push(new Uint8Array(await req.arrayBuffer()));
   fake.blocks += 1;
   fake.dictates += 1;
   const isPreview = req.headers.get("X-Preview") === "1";
@@ -310,22 +313,27 @@ const handleDictate = (
   }
   return Response.json({
     durationSeconds: fake.heard.durationSeconds,
-    languages: isPreview
-      ? []
-      : fake.heard.turns.length > 0
-        ? fake.heard.turns.flatMap((t) =>
-            t.language === null ? [] : [t.language]
-          )
-        : ["und"],
     models: fake.heard.models,
+    phrases: isPreview
+      ? []
+      : (fake.phrases ??
+        (fake.heard.turns.length > 0
+          ? fake.heard.turns.flatMap((t) =>
+              t.language === null ? [] : [spokenPhrase(t.language)]
+            )
+          : [spokenPhrase("und")])),
     words: fake.heard.words,
   });
 };
 
 export function fakeSpeechService() {
   const fake: {
+    /** What each /dictate was given. */
+    audio: Uint8Array[];
     blocks: number;
     dictates: number;
+    /** What /dictate says of a final's phrases, instead of what `heard`'s turns give. */
+    phrases: ReturnType<typeof spokenPhrase>[] | null;
     previews: boolean[];
     /** Each /dictate's `X-Resumable`. */
     resumables: boolean[];
@@ -342,9 +350,13 @@ export function fakeSpeechService() {
     priorities: string[];
     rangePriorities: string[];
     ranges: [number, number][][];
+    /** The calls to load its models (`/warm`), answered as `/transcribe` is. */
+    warms: number;
   } = {
+    audio: [],
     blocks: 0,
     dictates: 0,
+    phrases: null,
     previews: [],
     resumables: [],
     busy: false,
@@ -359,6 +371,7 @@ export function fakeSpeechService() {
     priorities: [],
     rangePriorities: [],
     ranges: [],
+    warms: 0,
   };
   const server = Bun.serve({
     fetch: async (req) => {
@@ -370,6 +383,13 @@ export function fakeSpeechService() {
       }
       if (new URL(req.url).pathname === "/dictate") {
         return handleDictate(fake, req);
+      }
+      if (new URL(req.url).pathname === "/warm") {
+        fake.warms += 1;
+        await fake.meanwhile();
+        return fake.failing
+          ? new Response("RuntimeError", { status: 500 })
+          : Response.json({ ok: true });
       }
       if (new URL(req.url).pathname === "/transcribe") {
         fake.blocks += 1;
@@ -441,6 +461,13 @@ export const spokenTurn = (
   speaker: language === "th" ? "1" : "0",
   start,
 });
+/** A dictated phrase the language check is sure of, unless `scores` says otherwise. */
+export const spokenPhrase = (
+  language: string,
+  scores: Record<string, number> = { [language]: 0.98 },
+  worded = true
+) => ({ language, scores, worded });
+
 export const spokenWord = (start: number, text: string) => ({
   end: start + 0.3,
   start,

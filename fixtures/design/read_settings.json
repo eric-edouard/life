@@ -62,35 +62,6 @@
     {
       "choices": [
         {
-          "label": "On your phone",
-          "value": "apple"
-        },
-        {
-          "label": "On your computer",
-          "value": "host"
-        }
-      ],
-      "control": {
-        "kind": "pills"
-      },
-      "default": "apple",
-      "info": {
-        "default": "On your phone, fast and private unless it can't hear you.",
-        "effect": "On your phone transcribes with Apple's on-device speech; when it can't hear you, the recording goes once to your computer. On your computer sends recorded dictation there instead.",
-        "note": "Switching to Mac sends field dictation audio to your Mac after you stop speaking.",
-        "title": "Dictation",
-        "what": "Chooses how Life turns spoken field dictation into text after you stop speaking."
-      },
-      "isChanged": false,
-      "key": "phone.dictation",
-      "label": "Dictation",
-      "rules": ["typed"],
-      "section": "general",
-      "value": "apple"
-    },
-    {
-      "choices": [
-        {
           "label": "Only what I ask",
           "value": "asked"
         },
@@ -173,7 +144,7 @@
       "default": 15,
       "info": {
         "default": "15 min, catching stalled uploads early without nagging during short recordings.",
-        "effect": "If iOS pauses background uploads for longer than this window, you get a gentle nudge so recordings keep syncing.",
+        "effect": "If your phone pauses background uploads for longer than this window, you get a gentle nudge so recordings keep syncing.",
         "title": "Open Life reminder",
         "what": "Reminds you to open Life if pendant audio has been waiting to upload."
       },
@@ -370,7 +341,7 @@
       "default": true,
       "info": {
         "default": "On, so you feel what you start and when Life answers.",
-        "effect": "Turn it off and Life's screens stay still under your finger. Notifications and your iPhone's own controls keep following your phone's settings. Your choice is saved on your Mac so a new phone feels the same.",
+        "effect": "Turn it off and Life's screens stay still under your finger. Notifications and your phone's own controls keep following its settings. Your choice is saved on your Mac so a new phone feels the same.",
         "title": "Haptics",
         "what": "The small taps you feel from Life on this phone, like when you press the microphone or an answer starts."
       },
@@ -1027,6 +998,36 @@
       "value": null
     },
     {
+      "choices": [
+        {
+          "label": "Same as AI",
+          "value": null
+        },
+        {
+          "label": "Claude",
+          "value": "claude"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": null,
+      "hasLiveDefault": true,
+      "info": {
+        "default": "Same as AI, so portraits are drawn only when your memory provider is Claude.",
+        "effect": "Only Claude draws portraits, with its strongest model and your Claude plan, whatever Subscription memory says. It stops at your plan’s reserve.",
+        "note": "Claude reads the monthly summaries, quotes, story and description Life holds of each person it draws.",
+        "title": "Portrait provider",
+        "what": "The AI that draws the portrait on a person’s page: one picture, what they are like with you, and your years."
+      },
+      "isChanged": false,
+      "key": "portraitEngine",
+      "label": "Portrait provider",
+      "rules": ["leaves"],
+      "section": "ai",
+      "value": null
+    },
+    {
       "control": {
         "kind": "text"
       },
@@ -1391,7 +1392,7 @@
       },
       "default": true,
       "info": {
-        "default": "On, so your iPhone can reach Life whenever your Mac is awake.",
+        "default": "On, so your phone can reach Life whenever your Mac is awake.",
         "effect": "Turning it off immediately cuts off all phones and paired apps until you re-enable it directly on your Mac.",
         "title": "Connector",
         "what": "The server on your Mac that lets this phone and paired apps talk to Life."

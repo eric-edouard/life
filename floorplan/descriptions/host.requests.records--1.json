@@ -1,10 +1,10 @@
 {
   "files": {
-    "apps/server/src/host/inbox/inbox.ts": {
+    "apps/server/src/host/open-requests/open-requests.ts": {
       "name": "Open owner requests",
       "description": "Lists the open owner requests with the agents holding them, for every reader."
     },
-    "apps/server/src/host/inbox/owner-request-chat-files.ts": {
+    "apps/server/src/host/open-requests/owner-request-chat-files.ts": {
       "name": "Request attachment links",
       "description": "Adds tokens for archived chat files attached to a request and tidies their names."
     },
@@ -24,9 +24,9 @@
       "name": "Request need types",
       "description": "Defines each kind of thing needed to finish a request, with its wording and help page."
     },
-    "apps/server/src/memory/asks/opening-part.ts": {
-      "name": "Home screen grouping",
-      "description": "Decides whether an open request is urgent now, a question or probably done."
+    "apps/server/src/memory/asks/what-waits.ts": {
+      "name": "What waits on the owner",
+      "description": "Decides which open requests wait on the owner, their order and the badge count."
     },
     "apps/server/src/memory/asks/payment-card-prose.ts": {
       "name": "Payment detail redaction",

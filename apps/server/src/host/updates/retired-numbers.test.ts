@@ -29,6 +29,7 @@ const Frozen = z.object({
   settings: z.object({
     withOptionalFields: z.looseObject({
       agentService: z.record(z.string(), z.unknown()),
+      phone: z.record(z.string(), z.unknown()),
       preferences: z.record(z.string(), z.unknown()),
     }),
   }),
@@ -420,7 +421,7 @@ const FOLDERS = {
 
 for (const { kept, version, written } of PUBLIC_VERSIONS) {
   for (const [host, { agents, repos }] of Object.entries(FOLDERS)) {
-    test(`settings-from-a-public-version: ${version} on ${host} keeps every choice but the eight numbers and Everything, once`, async () => {
+    test(`settings-from-a-public-version: ${version} on ${host} keeps every choice but the eight numbers and Everything, and the dictation engine, once`, async () => {
       const on = (whole: typeof written, preferences: object) => ({
         ...whole,
         agentService: { ...whole.agentService, agentsRepo: agents },
@@ -437,8 +438,8 @@ for (const { kept, version, written } of PUBLIC_VERSIONS) {
         expect((await life.admit()).settingsMigrated).toBe(true);
         expect(() => readSettings(life.settings)).not.toThrow();
         const after = text();
-        expect(JSON.parse(after)).toEqual(
-          on(kept, {
+        expect(JSON.parse(after)).toEqual({
+          ...on(kept, {
             calendarReminderMinutes: 10,
             callsPastSpendingStop: 2,
             cardDeadlineMarginHours: 4,
@@ -446,8 +447,10 @@ for (const { kept, version, written } of PUBLIC_VERSIONS) {
             minInterruptImpact: level === "high" ? "high" : "medium",
             pastMonthWakeDelayMinutes: 30,
             workSpendingStopPercent: 20,
-          })
-        );
+          }),
+          // Dictation has no engine to choose since 23 Dec 2026.
+          phone: without(V0_17.phone, "dictation"),
+        });
         const [line] = life.instructions();
         expect(line?.text).toContain("at most 5 to-dos a day");
         expect(life.backups()).toEqual([before]);

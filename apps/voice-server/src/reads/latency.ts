@@ -7,7 +7,7 @@ import type { Db } from "@voice/db";
 import type { Nudge } from "../push/index";
 import {
   completedJobTimes,
-  latestHeartbeat,
+  latestHeartbeats,
   pendantRecords,
   phoneHeardThrough,
   switches,
@@ -51,7 +51,7 @@ const BEHIND_MS = 5 * 60_000;
 // The server's tick (index.ts): reconcile, the sweeps and `askForUploads`.
 export const TICK_MS = 5 * 60_000;
 
-// Asks the phone for its speech (a silent push, `ready: "upload"`) while the latest heartbeat says
+// Asks the phone for its speech (a silent push, `ready: "upload"`) while the heartbeats say
 // the Pendant records and the Pendant's heard-through is more than 5 minutes behind. The 5-minute
 // tick calls it, so at most one push every 5 minutes. Behind by more than the owner's delay
 // (`openAppAfterMinutes`, Settings; 0 is off), it also asks him to open the app (`ready: "open"`, a
@@ -59,7 +59,7 @@ export const TICK_MS = 5 * 60_000;
 // ponytail: a tick missed in that window (a deploy) skips that episode's alert. Before the
 // handover no source has a heard-through, and nothing is asked.
 export async function askForUploads(db: Db, nudge: Nudge, now = clock()) {
-  if (!pendantRecords(latestHeartbeat(db))) {
+  if (!pendantRecords(latestHeartbeats(db, now))) {
     return false;
   }
   // The iPhone's sources only: the push wakes the iPhone, and a raw-page source's heard-through

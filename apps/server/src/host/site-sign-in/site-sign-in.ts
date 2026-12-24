@@ -8,10 +8,10 @@ import { z } from "zod";
 
 import { chromeEnvOf, findChrome, verifyChrome } from "../../core/chrome";
 import { clock } from "../../core/clock";
+import { attachToPage, pipeOf } from "../platform/browser-pipe";
+import type { Listen, Send } from "../platform/browser-pipe";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
-import type { Send, SignedInPage } from "./signed-in-page";
-import type { Listen } from "./site-sign-in-cdp";
-import { pipeOf } from "./site-sign-in-cdp";
+import type { SignedInPage } from "./signed-in-page";
 
 // A card's site sign-in (the Vault plan, "Sign-in"; his rulings D1 and D2 of 17 Dec 2026): Chrome in a fresh profile of
 // its own, driven over a pipe (`--remote-debugging-pipe`), never a port, so no other process on the Mac can attach. It
@@ -143,10 +143,6 @@ type PageState = z.infer<typeof PageState>;
 const Evaluated = z.object({ result: z.object({ value: PageState }) });
 const NodeId = z.object({ nodeId: z.number() });
 const DocumentRoot = z.object({ root: NodeId });
-const Targets = z.object({
-  targetInfos: z.array(z.object({ targetId: z.string(), type: z.string() })),
-});
-const Attached = z.object({ sessionId: z.string() });
 const Navigated = z.object({ errorText: z.string().optional() });
 const Paused = z.object({
   frameId: z.string().optional(),
@@ -327,27 +323,6 @@ const settleOutcome = async (
     };
   }
   return { outcome: "signedIn", why: "the site's sign-in form is gone" };
-};
-
-/** Attaches to Chrome's one page over its pipe: its session and its main frame's id. */
-const attach = async (
-  send: Send
-): Promise<{ frameId: string; sessionId: string }> => {
-  const { targetInfos } = Targets.parse(await send("Target.getTargets", {}));
-  const page = targetInfos.find(
-    (t: { type: string }): boolean => t.type === "page"
-  );
-  if (!page) {
-    throw new Error("Chrome opened no page");
-  }
-  const { sessionId } = Attached.parse(
-    await send("Target.attachToTarget", {
-      flatten: true,
-      targetId: page.targetId,
-    })
-  );
-  await send("Page.enable", {}, sessionId);
-  return { frameId: page.targetId, sessionId };
 };
 
 /** The exact origin of `url`, or undefined when it is no URL: a request Life can't read is refused. */
@@ -560,7 +535,7 @@ const launch = async (
       started.once("error", gone);
     });
     const { listen, send } = pipeOf(started, (): boolean => isGone);
-    const { frameId, sessionId } = await attach(send);
+    const { frameId, sessionId } = await attachToPage(send);
     const b: Browser = {
       close,
       guard: { hasOwnSubmit: false, topFrames: new Set() },

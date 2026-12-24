@@ -46,7 +46,8 @@ public struct SetupSettings: Decodable, Sendable {
     }
 
     public struct Backup: Decodable, Sendable {
-        public let repository: String
+        /// None when he chose to go without a backup he never set up.
+        public let repository: String?
     }
 
     public struct Host: Decodable, Sendable {
@@ -131,6 +132,8 @@ public struct SetupCatalog: Codable, Equatable, Sendable {
     public let automationActs: [Act]
     /// The voice step's words; none from a made-up catalog.
     public let teachVoice: TeachVoiceWords?
+    /// The Messaging step's words; none from a made-up catalog.
+    public let messaging: MessagingWords?
 
     public func initialLanguage(for code: String?) -> String? {
         (languages.first { $0.code != nil && $0.code == code } ?? languages.first { $0.code == "en" })?.name

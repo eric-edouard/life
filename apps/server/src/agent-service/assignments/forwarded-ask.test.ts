@@ -16,9 +16,9 @@ test("screenOf parses valid screen JSON and omits absent values", () => {
   expect(screenOf(undefined)).toEqual({});
   expect(screenOf("")).toEqual({});
   expect(
-    screenOf(JSON.stringify({ open: "matter:mat_x", tab: "inbox" }))
+    screenOf(JSON.stringify({ open: "matter:mat_x", tab: "messaging" }))
   ).toEqual({
-    screen: { open: "matter:mat_x", tab: "inbox" },
+    screen: { open: "matter:mat_x", tab: "messaging" },
   });
 });
 
@@ -36,7 +36,7 @@ test("store reads return ask receipt, handed entry id, and entry screen", () => 
     [ASK_TOLD]
   );
   db.run(
-    "insert into thread_entry (id, asked_at, words, screen) values (7, '2026-12-20T00:00:00Z', 'check this', '{\"tab\":\"inbox\"}')"
+    "insert into thread_entry (id, asked_at, words, screen) values (7, '2026-12-20T00:00:00Z', 'check this', '{\"tab\":\"messaging\"}')"
   );
   db.run(
     "insert into handed_work (ask, entry_id, assignment_id, kind, handed_at) values ('ask_0', 7, 'asg_1', 'other', '2026-12-20T00:01:00Z')"
@@ -49,7 +49,7 @@ test("store reads return ask receipt, handed entry id, and entry screen", () => 
   expect(forwardedAskReceiptOf(db, "ask_missing")).toBeNull();
   expect(handedEntryOfAsk(db, "asg_1", "2026-12-20T00:01:00Z")).toBe(7);
   expect(handedEntryOfAsk(db, "asg_1", "2026-12-20T00:02:00Z")).toBeUndefined();
-  expect(threadEntryScreenOf(db, 7)).toBe('{"tab":"inbox"}');
+  expect(threadEntryScreenOf(db, 7)).toBe('{"tab":"messaging"}');
   expect(threadEntryScreenOf(db, 99)).toBeUndefined();
 });
 

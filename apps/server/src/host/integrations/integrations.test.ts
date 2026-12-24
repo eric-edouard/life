@@ -1,12 +1,22 @@
 import { describe, expect, it, spyOn, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { forgetCached } from "../../core/cached";
 import { Engine } from "../../core/engine";
-import { writeJson } from "../../core/files";
+import { FLASH_MODEL } from "../../core/model-selection";
+import { WINDOWS } from "../../core/platform";
+import { SECRETS, writeSignInKey } from "../../core/secret";
+import { readSettings, setSettings } from "../../core/settings";
+import { readsOf } from "../../memory/runs/run";
+import { registeredSourcesOf } from "../../memory/units/source-registry";
 import { appHere, SOURCES } from "../../memory/units/sources";
-import { providerOf } from "../../models/llm";
-import { archiveCheckpointPath } from "../../sources/archive/archived";
+import { askOnce, providerOf, readEngineCheck } from "../../models/llm";
+import { writeCopierCheckpoint } from "../../sources/archive/archive-checkpoints";
+import { hasCopiedGmail } from "../../sources/mail/gmail-copy";
+import { hasCopiedNotes } from "../../sources/notes/notes-copy";
+import { hasCopiedPhone } from "../../sources/phone/phone-copy";
 import type {
   Descriptor,
   Holding,
@@ -15,6 +25,7 @@ import type {
 import { NETWORKS } from "../../sources/shared/networks";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import type { IntegrationTerms } from "../../wire/integration";
+import { isLinkedDevice } from "../bridges/bridge-check";
 import { networkReachOf } from "../messaging/network-reach";
 import type { HoldingSource } from "./backfill-estimate";
 import { googleMissingOf, integrationHealthOf } from "./integration-health";
@@ -31,8 +42,10 @@ import {
   isHiddenInSetupOf,
   networkIntegrationsOf,
   offHoldingsOf,
+  pickedAloneOf,
   requirementsOf,
   sourceIntegrationsOf,
+  uncopiedSourcesOf,
 } from "./integrations";
 
 // The integration read's own rules, on made-up data: no network call, no read of this Mac.
@@ -81,10 +94,12 @@ test("every source but Told Life and Agents carries its terms, a bridged one's i
     }
     terms.push(d.integration);
   }
-  // Every network is one source's bridge.
-  expect(SOURCES.filter((d) => d.bridge).map((d) => d.bridge)).toEqual(
-    expect.arrayContaining([...NETWORKS])
-  );
+  // Every network is one source's bridge on a Mac.
+  expect(
+    registeredSourcesOf(false)
+      .filter((d) => d.bridge)
+      .map((d) => d.bridge)
+  ).toEqual(expect.arrayContaining([...NETWORKS]));
   for (const engine of Engine.options) {
     terms.push(providerOf(engine).integration);
   }
@@ -471,6 +486,48 @@ test("OpenRouter works with its own key even when a separate optional key is mis
   expect(integrationHealthOf(facts).state).toBe("working");
 });
 
+test("portraits on Claude beside another engine: the AI's row says what goes there and what Claude still needs, and keeps its own state", async () => {
+  const before = readSettings();
+  let isClaudeReady = false;
+  const aiRow = async () => {
+    const rows = await integrationsNow(new Date("2026-12-14T00:00:00.000Z"), {
+      readEngineCheck: (engine) =>
+        Promise.resolve({
+          credits: 5,
+          host: "example.com",
+          installed: engine !== "claude" || isClaudeReady,
+          keys: [],
+          online: true,
+          signedIn: engine !== "claude" || isClaudeReady,
+        }),
+      voiceStatus: () => Promise.resolve({ line: "Off" }),
+    });
+    return rows.find((row) => row.group === "ai");
+  };
+  try {
+    setSettings({ engine: "openrouter", portraitEngine: null });
+    const alone = await aiRow();
+    expect(alone?.privacy).not.toContain("portraits");
+
+    setSettings({ portraitEngine: "claude" });
+    const both = await aiRow();
+    expect(both?.state).toBe(alone?.state);
+    expect(both?.privacy).toContain("portraits");
+    expect(both?.privacy).toContain(providerOf("claude").label);
+    const added = both?.requirements.slice(alone?.requirements.length) ?? [];
+    expect(added.length).toBeGreaterThan(0);
+    expect(added.every((r) => !r.done)).toBe(true);
+
+    isClaudeReady = true;
+    expect((await aiRow())?.requirements).toEqual(alone?.requirements ?? []);
+  } finally {
+    setSettings({
+      engine: before.engine ?? null,
+      portraitEngine: before.portraitEngine ?? null,
+    });
+  }
+});
+
 test("retired sources (git, github) are marked retired so new installs never see them in setup", () => {
   expect(sourceOf("git").retired).toBe(true);
   expect(sourceOf("github").retired).toBe(true);
@@ -646,6 +703,100 @@ test("openrouter-zero-vs-unknown-credits: unset key or online null/zero credits 
   expect(isUnread({ credits: 0, keySet: true, online: true })).toBe(false);
 });
 
+test("ai-key-refused: a 401 says the key is refused; a 403, a 5xx or a timeout says nothing of it", async () => {
+  const terms = providerOf("openrouter").integration;
+  const was = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "sk-or-made-up";
+  const fetched = spyOn(globalThis, "fetch");
+  const readWith = async (status: number | "timeout") => {
+    fetched.mockImplementation(
+      Object.assign(
+        () =>
+          status === "timeout"
+            ? Promise.reject(new DOMException("made up", "TimeoutError"))
+            : Promise.resolve(new Response("{}", { status })),
+        { preconnect: fetch.preconnect }
+      )
+    );
+    const check = await readEngineCheck("openrouter");
+    const facts = aiFactsOf({ ...check, online: true }, terms);
+    const isUnread = facts.requirements.some((r) => r.isUnread === true);
+    return { isUnread, state: integrationHealthOf(facts).state };
+  };
+  try {
+    expect(await readWith(401)).toEqual({ isUnread: false, state: "broken" });
+    // A 403 is a key that works and may not read the balance: an organisation's.
+    for (const status of [403, 500, 503, "timeout"] as const) {
+      expect(await readWith(status)).toEqual({
+        isUnread: true,
+        state: "waiting_on_user",
+      });
+    }
+  } finally {
+    fetched.mockRestore();
+    if (was === undefined) {
+      delete process.env.OPENROUTER_API_KEY;
+    } else {
+      process.env.OPENROUTER_API_KEY = was;
+    }
+  }
+});
+
+test("ai-key-signed-in-again: a newer saved key is the one checked and called with, over the key Life started with", async () => {
+  const terms = providerOf("openrouter").integration;
+  const was = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "sk-or-stale";
+  const calledWith: (string | null)[] = [];
+  const fetched = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      (url: string | URL | Request, init?: RequestInit) => {
+        const key = new Headers(init?.headers).get("authorization");
+        if (typeof url === "string" && url.endsWith("/chat/completions")) {
+          calledWith.push(key);
+        }
+        return Promise.resolve(
+          key === "Bearer sk-or-stale"
+            ? new Response("{}", { status: 401 })
+            : Response.json({ data: { total_credits: 10, total_usage: 1 } })
+        );
+      },
+      { preconnect: fetch.preconnect }
+    )
+  );
+  const stateNow = async () =>
+    integrationHealthOf(aiFactsOf(await readEngineCheck("openrouter"), terms))
+      .state;
+  const call = () =>
+    askOnce({
+      dir: mkdtempSync(join(tmpdir(), "life-key-")),
+      input: {},
+      llm: { engine: "openrouter", model: `${FLASH_MODEL}@deepinfra/fp8` },
+      prompt: "eval-judge.v4",
+      reads: readsOf([{ source: "memory", unit: "x" }]),
+      run: "r",
+    }).catch(() => undefined);
+  try {
+    expect(await stateNow()).toBe("broken");
+    await call();
+    writeSignInKey("OPENROUTER_API_KEY", "sk-or-new");
+    expect(await stateNow()).toBe("working");
+    await call();
+    expect(calledWith[0]).toBe("Bearer sk-or-stale");
+    expect(calledWith.at(-1)).toBe("Bearer sk-or-new");
+    // Saved alone, with none in the environment, it is set too.
+    delete process.env.OPENROUTER_API_KEY;
+    expect(await stateNow()).toBe("working");
+  } finally {
+    fetched.mockRestore();
+    rmSync(SECRETS.signInKeys, { force: true });
+    if (was === undefined) {
+      delete process.env.OPENROUTER_API_KEY;
+    } else {
+      process.env.OPENROUTER_API_KEY = was;
+    }
+  }
+});
+
 test("WhatsApp needs a link for both reading and sending, with phone recovery after installation", async () => {
   const { readBridgeCheck } = await import("../bridges/bridge-check");
   const { matrixService } = await import("../../sources/matrix/matrix-service");
@@ -661,7 +812,7 @@ test("WhatsApp needs a link for both reading and sending, with phone recovery af
   try {
     addedSpy.mockReturnValue(false);
     expect(await readBridgeCheck(wa)).toMatchObject({
-      text: "Link WhatsApp in Messaging on your Mac.",
+      text: "Link WhatsApp in Messaging on your computer.",
       needsSignIn: true,
       signedIn: false,
     });
@@ -717,22 +868,7 @@ test("WhatsApp needs a link for both reading and sending, with phone recovery af
     expect(waIntegration?.canReconnectFromPhone).toBe(true);
     expect(waIntegration?.needsSignIn).toBe(true);
 
-    // When connected, a capture issue from the source's store surfaces on the bridge check.
-    const issueFile = archiveCheckpointPath("whatsapp-bridge-issue");
     loginsSpy.mockResolvedValue([{ state: { state_event: "CONNECTED" } }]);
-    writeJson(issueFile, {
-      reason: "Link the WhatsApp account used by this archive.",
-    });
-    try {
-      expect(await readBridgeCheck(wa)).toMatchObject({
-        isAdded: true,
-        ok: false,
-        signedIn: true,
-        text: "Link the WhatsApp account used by this archive.",
-      });
-    } finally {
-      rmSync(issueFile, { force: true });
-    }
     expect(await readBridgeCheck(wa)).toMatchObject({
       isAdded: true,
       ok: true,
@@ -755,6 +891,7 @@ test("WhatsApp needs a link for both reading and sending, with phone recovery af
   }
 });
 
+// Life.app's fixture: a Mac's rows, Apple's Notes among them. Never skipped: it writes the app's wire fixture.
 test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app decodes them (its LifeAppWireTests read this fixture)", () => {
   const terms = providerOf("openrouter").integration;
   const ai = integrationOf({
@@ -826,6 +963,108 @@ test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app d
   ]);
 });
 
+test("setup-counts-first-copy: a source just turned on is still to be counted, never priced as empty", () => {
+  const since = new Map<string, number>();
+  const uncopied = (
+    over: Partial<IntegrationReads>,
+    name = "notes",
+    isCopied = false
+  ) =>
+    uncopiedSourcesOf(
+      [sourceOf(name)],
+      reads({ fullDiskAccess: "done", ...over }),
+      since,
+      () => isCopied
+    );
+  const { t } = reads({});
+  expect(uncopied({})).toEqual(["notes"]);
+  // Copied, not allowed or its copy failing: nothing more is coming, so no price waits for it.
+  expect(uncopied({}, "notes", true)).toEqual([]);
+  expect(uncopied({ fullDiskAccess: "missing" })).toEqual([]);
+  expect(
+    uncopied({
+      failingStores: new Map([
+        [
+          "notes",
+          {
+            at: "2026-11-28T08:00:00.000Z",
+            error: "disk",
+            kind: "run.error",
+            step: "notes",
+          },
+        ],
+      ]),
+    })
+  ).toEqual([]);
+  // A messaging app waits on its own sign-in.
+  expect(uncopied({}, "telegram")).toEqual([]);
+  // A copy that never ends holds the ranges back three minutes from when it could start, then no more.
+  expect(uncopied({ t })).toEqual(["notes"]);
+  expect(uncopied({ t: t + 2 * 60_000 })).toEqual(["notes"]);
+  expect(uncopied({ t: t + 3 * 60_000 })).toEqual([]);
+  expect(uncopied({ t: t + 60 * 60_000 })).toEqual([]);
+  // Turned off, then on again: a new wait.
+  uncopiedSourcesOf([], reads({}), since);
+  expect(uncopied({ t: t + 61 * 60_000 })).toEqual(["notes"]);
+});
+
+test("setup-counts-first-copy-records: each copier's own record says when its first copy is done", () => {
+  const dir = mkdtempSync(join(tmpdir(), "first-copy-"));
+  expect(hasCopiedNotes(join(dir, "none"), dir)).toBe(true);
+  writeFileSync(join(dir, "NoteStore.sqlite"), "");
+  expect(hasCopiedNotes(dir, dir)).toBe(false);
+  // A first slice is archived, more is to come: no stamp yet.
+  writeCopierCheckpoint("notes", dir, { fresh: 0 });
+  expect(hasCopiedNotes(dir, dir)).toBe(false);
+  writeCopierCheckpoint("notes", dir, { fresh: 0, stamp: "a" });
+  expect(hasCopiedNotes(dir, dir)).toBe(true);
+  expect(hasCopiedPhone(dir)).toBe(false);
+  writeCopierCheckpoint("phone", dir, { fresh: 100 });
+  expect(hasCopiedPhone(dir)).toBe(false);
+  writeCopierCheckpoint("phone", dir, { fresh: 140, stamp: "b" });
+  expect(hasCopiedPhone(dir)).toBe(true);
+  const gmail = join(dir, "gmail.json");
+  expect(hasCopiedGmail(gmail)).toBe(false);
+  writeFileSync(
+    gmail,
+    JSON.stringify({ "ana@example.test": { firstPassDone: false } })
+  );
+  expect(hasCopiedGmail(gmail)).toBe(false);
+  writeFileSync(
+    gmail,
+    JSON.stringify({ "ana@example.test": { firstPassDone: true } })
+  );
+  expect(hasCopiedGmail(gmail)).toBe(true);
+});
+
+test("setup-keeps-the-pick-while-counting: a day picked stays picked while a new source is counted", () => {
+  expect(pickedAloneOf("2026-01-01")).toEqual({
+    choices: [],
+    picked: "2026-01-01",
+  });
+  expect(pickedAloneOf(undefined)).toBeUndefined();
+});
+
+test("network-setup-served: each messaging row says what its setup asks next, and only where it can be linked", () => {
+  const setupOf = (
+    rows: ReturnType<typeof networkIntegrationsOf>,
+    id: string
+  ) => rows.find((i) => i.id === id)?.setup;
+  const rows = networkIntegrationsOf(reads({ on: new Set() }));
+  expect(setupOf(rows, "network:whatsapp")).toBe("offered");
+  const canAdd = (from: ReturnType<typeof networkIntegrationsOf>) =>
+    from.filter((i) => i.canAddFromPhone).map((i) => i.id);
+  expect(canAdd(rows).includes("network:whatsapp")).toBe(!WINDOWS);
+  expect(canAdd(rows)).not.toContain("network:telegram");
+  expect(setupOf(rows, "network:telegram")).toBeUndefined();
+  const windows = networkIntegrationsOf(
+    reads({ on: new Set() }),
+    undefined,
+    registeredSourcesOf(true)
+  );
+  expect(canAdd(windows)).toEqual(canAdd(rows));
+});
+
 describe("a first messaging sign-in", () => {
   it("is marked on each messaging integration while the homeserver isn't installed, so the Mac says it downloads it", () => {
     const missingOf = (isHomeserverMissing: true | undefined): unknown[] =>
@@ -858,9 +1097,15 @@ describe("google-revoked-second-account", () => {
 });
 
 test("each messaging network reads the source of its own name: Your data hides it by that name", () => {
-  for (const n of NETWORKS) {
-    const bridged = SOURCES.filter((d) => d.bridge === n);
-    expect(bridged.map((d) => d.name)).toEqual([n.name]);
+  for (const windows of [false, true]) {
+    const sources = registeredSourcesOf(windows);
+    for (const n of NETWORKS) {
+      // WhatsApp on Windows is a linked device, under the same name.
+      const reading = sources.filter(
+        (d) => d.bridge === n || (isLinkedDevice(d) && d.name === n.name)
+      );
+      expect(reading.map((d) => d.name)).toEqual([n.name]);
+    }
   }
 });
 

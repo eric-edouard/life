@@ -1,16 +1,18 @@
 import LifeUI
 import SwiftUI
 
-/// A day's name between a chat's messages, sticky at the top while its day scrolls (§10.4): plain muted words, centred in
-/// their own band.
+/// Where a day begins in a chat, or its messages pick up after an hour or more: "Yesterday 19:46", quiet words between the
+/// messages that scroll with them and never stick (the owner, 23 Dec 2026).
 struct DateSeparator: View {
     /// "Today", "Tue 3 Dec".
     let day: String
+    /// "19:46".
+    let time: String
 
     var body: some View {
-        Text(day).font(.metaStrong).foregroundStyle(Palette.muted)
+        Text("\(day) \(time)").font(.meta).foregroundStyle(Palette.muted)
             .frame(maxWidth: .infinity)
-            .padding(.top, Metrics.Spacing.m).padding(.bottom, Metrics.Spacing.xs)
+            .padding(.top, Metrics.Spacing.xl).padding(.bottom, Metrics.Spacing.s)
             .accessibilityAddTraits(.isHeader)
     }
 }

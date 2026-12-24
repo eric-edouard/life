@@ -77,7 +77,7 @@ export function keyed(parent, items, keyOf, make, seen = (item) => item) {
   drawn.set(parent, now);
 }
 
-const FOCUSABLE = "button, [tabindex], input, summary";
+const FOCUSABLE = "button, [tabindex], input, select, summary";
 /** Which of `el`'s controls has the focus; -1 for none. @param {HTMLElement} el */
 const focusIn = (el) =>
   [el, ...el.querySelectorAll(FOCUSABLE)].indexOf(
@@ -114,6 +114,8 @@ const STROKES = {
     "M10 4c.6 4.6 1.9 5.9 6.5 6.5-4.6.6-5.9 1.9-6.5 6.5-.6-4.6-1.9-5.9-6.5-6.5C8.1 9.9 9.4 8.6 10 4ZM18 14.5c.3 2.2.9 2.8 3 3-2.1.3-2.7.9-3 3-.3-2.1-.9-2.7-3-3 2.1-.2 2.7-.8 3-3Z",
   brain:
     "M12 5.5a3 3 0 0 0-5.8-.8 3.2 3.2 0 0 0-2.5 4.5A3.6 3.6 0 0 0 4 15.2a3.5 3.5 0 0 0 4.7 3.9A2.8 2.8 0 0 0 12 17.5ZM12 5.5a3 3 0 0 1 5.8-.8 3.2 3.2 0 0 1 2.5 4.5 3.6 3.6 0 0 1-.3 6 3.5 3.5 0 0 1-4.7 3.9 2.8 2.8 0 0 1-3.3-1.6M7.5 9.5c.3 1.3 1.2 2 2.5 2M16.5 9.5c-.3 1.3-1.2 2-2.5 2",
+  computer:
+    "M5.5 5h13A1.5 1.5 0 0 1 20 6.5V16H4V6.5A1.5 1.5 0 0 1 5.5 5ZM2.5 19h19",
   drive:
     "M3.5 13.5 6 6.7A2 2 0 0 1 7.9 5.5h8.2A2 2 0 0 1 18 6.7l2.5 6.8M5.5 13h13a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2ZM16.5 16h.01",
   heart:

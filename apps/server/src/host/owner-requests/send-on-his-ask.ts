@@ -21,7 +21,7 @@ import {
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
-import { readOpenRequestForOwner } from "../inbox/inbox";
+import { readOpenRequestForOwner } from "../open-requests/open-requests";
 import { answerWithResult } from "./answer-result";
 import { readOwnerRequestResult } from "./answer-result-view";
 
@@ -44,6 +44,10 @@ export function sendNowProblemOf(
   if (stateOf(d, clock()) !== "open" || !isSendable(draft)) {
     return { why: "this card has no draft Life can send from this Mac now." };
   }
+  if (draft.replacesMessage !== undefined)
+    return {
+      why: "Every edit needs approval on the card in Life on his phone.",
+    };
   const outgoing = d.options.filter((o) => o.outgoing);
   const [only] = outgoing;
   if (
@@ -144,7 +148,7 @@ export async function sendCardOnHisAsk(
   if ("why" in problem) {
     return held(problem.why);
   }
-  // The card as the answer door reads it (his inbox's), so the version it checks is the one named, and its `confirm`
+  // The card as the answer door reads it (the open requests'), so the version it checks is the one named, and its `confirm`
   // (a recipient Life only guesses, `withDraftConfirms`) holds it for him too.
   const open = await readOpenRequestForOwner(asked.id);
   if (open.confirm.length > 0) {

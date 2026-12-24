@@ -6,14 +6,11 @@ import Foundation
 public struct DictationRecoveryStore: Sendable {
     public struct PendingRecording: Codable, Equatable, Sendable {
         public let id: UUID
-        public let mode: String
         public let target: String
-        public let pairingScope: String?
         public let createdAt: Date
 
-        public init(id: UUID, mode: String, target: String, pairingScope: String?, createdAt: Date) {
-            (self.id, self.mode, self.target, self.pairingScope, self.createdAt) =
-                (id, mode, target, pairingScope, createdAt)
+        public init(id: UUID, target: String, createdAt: Date) {
+            (self.id, self.target, self.createdAt) = (id, target, createdAt)
         }
     }
 
@@ -35,12 +32,11 @@ public struct DictationRecoveryStore: Sendable {
     /// Creates the recovery directory (excluded from iCloud backup), writes atomic metadata, and returns the `.pcm`
     /// journal URL for progressive capture.
     public func begin(
-        mode: PhoneDictationMode, target: String, pairingScope: String?, createdAt: Date, id: UUID = UUID()
+        target: String, createdAt: Date, id: UUID = UUID()
     ) throws -> (recording: PendingRecording, pcmURL: URL) {
         let fileManager = FileManager()
         try ensureDirectory(using: fileManager)
-        let entry = PendingRecording(
-            id: id, mode: mode.rawValue, target: target, pairingScope: pairingScope, createdAt: createdAt)
+        let entry = PendingRecording(id: id, target: target, createdAt: createdAt)
         let meta: Data = try PropertyListEncoder().encode(entry)
         try meta.write(to: metaURL(for: id), options: .atomic)
         let pcm: URL = pcmURL(for: id)
@@ -50,7 +46,7 @@ public struct DictationRecoveryStore: Sendable {
         return (entry, pcm)
     }
 
-    /// How long an unlanded recording waits to be tried again. Past it, it is deleted: one in a mode, pairing or chat
+    /// How long an unlanded recording waits to be tried again. Past it, it is deleted: one in a chat
     /// he left is never offered again, and each holds up to ~19 MB of his voice.
     public static let keptFor: TimeInterval = 7 * 86_400
 
@@ -78,17 +74,8 @@ public struct DictationRecoveryStore: Sendable {
         return entries.sorted { lhs, rhs in lhs.createdAt > rhs.createdAt }
     }
 
-    /// Most recent unlanded recording with audio for `target` whose stored `mode` and `pairingScope` match the
-    /// caller's current destination. Never returns a recording from another chat, mode, or paired computer.
-    public func latestPending(
-        forTarget target: String, matchingMode mode: PhoneDictationMode? = nil, pairingScope: String? = nil
-    ) -> PendingRecording? {
-        pending(forTarget: target).first { entry in
-            if let mode, entry.mode != mode.rawValue { return false }
-            if let mode, mode != .appleOnDevice, entry.pairingScope != pairingScope { return false }
-            return true
-        }
-    }
+    /// Most recent unlanded recording with audio for `target`. Never returns another chat's.
+    public func latestPending(forTarget target: String) -> PendingRecording? { pending(forTarget: target).first }
 
     /// Loads raw 16 kHz mono Int16 PCM bytes for a pending recording.
     public func loadPCM(id: UUID) throws -> Data {
@@ -103,17 +90,9 @@ public struct DictationRecoveryStore: Sendable {
         do { try fileManager.removeItem(at: metaURL(for: id)) } catch { /* ignore missing file */  }
     }
 
-    /// Deletes pending recovery recordings matching the exact destination (`target`, `mode`, and `pairingScope`) so an
-    /// explicit discard or fresh dictation clears stale ghosts for this destination without touching unrelated modes
-    /// or paired computers.
-    public func deleteAll(
-        forTarget target: String, matchingMode mode: PhoneDictationMode? = nil, pairingScope: String? = nil
-    ) {
-        for entry in pending(forTarget: target) {
-            if let mode, entry.mode != mode.rawValue { continue }
-            if let mode, mode != .appleOnDevice, entry.pairingScope != pairingScope { continue }
-            delete(id: entry.id)
-        }
+    /// Deletes every pending recording of `target`, so an explicit discard clears its stale ghosts and no other chat's.
+    public func deleteAll(forTarget target: String) {
+        for entry in pending(forTarget: target) { delete(id: entry.id) }
     }
 
     private func pcmURL(for id: UUID) -> URL {

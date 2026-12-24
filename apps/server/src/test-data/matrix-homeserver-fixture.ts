@@ -163,6 +163,13 @@ export function lineHomeserver() {
   bridge.run("create table if not exists user_login (id text)");
   bridge.run("delete from user_login");
   bridge.run("insert into user_login values ('uMe')");
+  // Its portals, none yet: a bridge's database always has these.
+  bridge.run(
+    "create table if not exists portal (bridge_id text, id text, mxid text, other_user_id text)"
+  );
+  bridge.run(
+    "create table if not exists ghost (bridge_id text, id text, identifiers text)"
+  );
   bridge.close();
   const synapse = join(
     mkdtempSync(join(tmpdir(), "synapse-")),
@@ -172,6 +179,10 @@ export function lineHomeserver() {
   hs.run(`create table events (stream_ordering integer primary key, event_id text, room_id text, type text,
     sender text, origin_server_ts integer, rejection_reason text, outlier integer default 0)`);
   hs.run("create table event_json (event_id text, json text)");
+  hs.run(
+    "create table stream_positions (stream_name text, instance_name text, stream_id integer)"
+  );
+  hs.run("insert into stream_positions values ('events', 'master', 0)");
   hs.run("create table rooms (room_id text)");
   hs.run("insert into rooms values (?)", [ROOM]);
   hs.run(`create table room_memberships (room_id text, user_id text, membership text, display_name text,
@@ -212,6 +223,7 @@ export function lineHomeserver() {
       id,
       JSON.stringify({ content, ...extra }),
     ]);
+    hs.run("update stream_positions set stream_id = ?", [n]);
     return id;
   };
   return { event, hs, synapse };

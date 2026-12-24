@@ -163,7 +163,7 @@ extension ActionFailure {
     /// possibly run, so it is repeated as the same tap; what Life refused is final.
     public init(_ error: MCPError, step: String? = nil) {
         switch error {
-        case .refused, .invalidArguments, .notPaired, .wrongCode:
+        case .refused, .invalidArguments, .alreadyRemoved, .notPaired, .wrongCode:
             self.init(step: step, reason: error.reason, retry: .no)
         case .timedOut:
             // The tap's key stays (`isSameTap`); no button repeats it.

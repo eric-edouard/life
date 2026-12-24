@@ -10,6 +10,9 @@ data class SettingsFind(
     /** Other words it is found by. */
     private val also: List<String> = emptyList(),
 ) {
+    /** False for a page this app doesn't draw yet: a search says so, and nothing leads there. */
+    val isBuilt: Boolean get() = path?.isBuilt != false
+
     fun openingIn(view: SettingsView?): SettingsOpening? =
         if (path != null) SettingsOpening(listOf(path)) else view?.let { SettingsMap.openingOfFound(key!!, it) }
 
@@ -61,18 +64,37 @@ data class SettingsFind(
 }
 
 /** "Ask for any change" on a page: his words go to Life as an ordinary ask, with `screen` as what was on his screen. */
-data class SettingsAsk(val screen: String, val examples: List<String>) {
+data class SettingsAsk(
+    val screen: String, val examples: List<String>, val title: String = PROMPT, val prompt: String = PROMPT,
+    /** What to say, and what comes of it; null when the prompt says enough. */
+    val lead: String? = null,
+    /** Typing also finds settings, by any of their names. */
+    val findsSettings: Boolean = true,
+) {
     companion object {
         const val PROMPT = "Ask for any change"
 
         val home = SettingsAsk(
-            "settings", listOf("Leave me alone at dinner", "Never spend more than $10", "Make the pendant light dimmer"),
+            "settings", listOf("Leave me alone at dinner", "Never spend more than $10", "Only use my computer for transcription"),
+        )
+
+        /** An exception to when Life notifies him, in his words. */
+        val exception = SettingsAsk(
+            "settings/interruptions",
+            listOf("Quiet at dinner", "Quiet until I’m back from my run, unless it’s about the wedding", "When I say goblin, no notifications about Robin until I say castle"),
+            title = "Add exception", prompt = "When should Life act differently?", lead = "Say it in your own words.", findsSettings = false,
+        )
+
+        /** Life drafts the report as a card he sends himself: nothing goes from here. */
+        val problemReport = SettingsAsk(
+            "settings/privacy", listOf("Report to Life’s developer that sync keeps failing"), title = "Report a problem", prompt = "Report a problem",
+            lead = "Say what went wrong. Your words go to Ask Life’s AI, which writes the mail to Life’s developer. You read it before you send it.", findsSettings = false,
         )
 
         fun of(area: SettingsArea) = SettingsAsk(
             "settings/${area.id}",
             when (area) {
-                SettingsArea.Pendant -> listOf("Make the pendant light dimmer", "Only use my computer for transcription")
+                SettingsArea.Pendant -> listOf("Only use my computer for transcription", "Don’t suggest speaker names")
                 SettingsArea.Phone -> listOf("Use dark mode", "Make your answers a little bigger")
                 SettingsArea.Computer -> listOf("Let it sleep at night", "Turn off my backups")
                 SettingsArea.Interruptions ->

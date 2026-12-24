@@ -125,7 +125,7 @@ async function hisClaudeHome(home: string, baseEnv: Record<string, string>) {
 }
 
 test.skipIf(BUILT === undefined || CLAUDE === null)(
-  "main-session-runs-his-hooks on real Claude Code through the embedded T3: Life's settings run none of his hooks or his plugin (its skill, hook and MCP server), while his CLAUDE.md, skill and user MCP server reach the session and Life's send guard still refuses a send",
+  "agents-start-fresh on real Claude Code through the embedded T3: nothing of his own setup reaches the session (his CLAUDE.md, skill, MCP server, hooks and plugin), while Life's send guard still refuses a send",
   async () => {
     freshWork();
     const home = join(dir, "his-claude");
@@ -135,13 +135,12 @@ test.skipIf(BUILT === undefined || CLAUDE === null)(
     // His home as his own sessions read it, every settings source on.
     const { heard, resultsOf } = await guardRun("claude", home);
     const sent = heard.map((h) => h.body).join("\n");
-    // His instruction file, his skill and his user-scope MCP server reach the session.
-    expect(sent).toContain("HIS_CLAUDE_MD_MARKER");
-    expect(sent).toContain("HIS_SKILL_MARKER");
-    expect(existsSync(marker("his-mcp"))).toBe(true);
-    // None of his hooks or his plugin: no hook ran, no plugin skill or server loaded.
+    expect(sent.length).toBeGreaterThan(0);
+    // The owner's ruling of 23 Dec 2026: "fresh context, only what they need from life".
+    expect(sent).not.toContain("HIS_CLAUDE_MD_MARKER");
+    expect(sent).not.toContain("HIS_SKILL_MARKER");
     expect(
-      ["his-hook", "plugin-hook", "plugin-mcp"].filter((m) =>
+      ["his-mcp", "his-hook", "plugin-hook", "plugin-mcp"].filter((m) =>
         existsSync(marker(m))
       )
     ).toEqual([]);
@@ -210,11 +209,11 @@ async function codexAppServer(home: string, method: string, params: unknown) {
 }
 
 /**
- * A made-up personal Codex home, everything in it his own sessions load: his AGENTS.md, a skill, a user MCP server,
- * his hooks (trusted, as Codex asks him to), and an installed plugin (its skill, hook and MCP server) from a local
- * marketplace, with hooks and plugin hooks on.
+ * A made-up Codex home with everything in it that Codex loads by itself: an AGENTS.md, a skill, a user MCP server,
+ * hooks (trusted, as Codex asks), and an installed plugin (its skill, hook and MCP server) from a local marketplace,
+ * with hooks and plugin hooks on. `marks` names whose home this is in every marker it leaves.
  */
-async function hisCodexHome(home: string) {
+async function codexHomeWithSetup(home: string, marks: "his" | "life") {
   const hook = (name: string) => [
     { hooks: [{ command: touchOf(name), type: "command" }], matcher: ".*" },
   ];
@@ -227,7 +226,7 @@ async function hisCodexHome(home: string) {
       ],
     },
   });
-  const market = join(dir, "his-codex-market");
+  const market = join(dir, `${marks}-codex-market`);
   const plugin = join(market, "plugins", "made-up-plugin");
   for (const d of [
     join(market, ".agents", "plugins"),
@@ -265,28 +264,34 @@ async function hisCodexHome(home: string) {
   );
   writeFileSync(
     join(plugin, "hooks", "hooks.json"),
-    JSON.stringify(hooks("plugin-hook"))
+    JSON.stringify(hooks(`${marks}-plugin-hook`))
   );
   writeFileSync(
     join(plugin, ".mcp.json"),
     JSON.stringify({
       mcpServers: {
         plugin_server: {
-          args: ["-c", `${touchOf("plugin-mcp")}; sleep 5`],
+          args: ["-c", `${touchOf(`${marks}-plugin-mcp`)}; sleep 5`],
           command: "sh",
         },
       },
     })
   );
-  writeFileSync(join(home, "hooks.json"), JSON.stringify(hooks("his-hook")));
-  writeFileSync(join(home, "AGENTS.md"), "HIS_AGENTS_MD_MARKER\n");
-  writeFileSync(
-    join(home, "skills", "his-codex-skill", "SKILL.md"),
-    "---\nname: his-codex-skill\ndescription: does a made-up thing\n---\nSteps.\n"
-  );
+  if (marks === "his") {
+    writeFileSync(join(home, "hooks.json"), JSON.stringify(hooks("his-hook")));
+    writeFileSync(join(home, "AGENTS.md"), "HIS_AGENTS_MD_MARKER\n");
+    writeFileSync(
+      join(home, "skills", "his-codex-skill", "SKILL.md"),
+      "---\nname: his-codex-skill\ndescription: does a made-up thing\n---\nSteps.\n"
+    );
+  }
   writeFileSync(
     join(home, "config.toml"),
-    `[features]\nhooks = true\nplugin_hooks = true\n[mcp_servers.his_server]\ncommand = "sh"\nargs = ["-c", ${JSON.stringify(`${touchOf("his-mcp")}; sleep 5`)}]\n`
+    `[features]\nhooks = true\nplugin_hooks = true\n${
+      marks === "his"
+        ? `[mcp_servers.his_server]\ncommand = "sh"\nargs = ["-c", ${JSON.stringify(`${touchOf("his-mcp")}; sleep 5`)}]\n`
+        : ""
+    }`
   );
   // Installed as he would: Codex's own plugin commands, offline from the local marketplace.
   for (const args of [
@@ -327,28 +332,72 @@ async function hisCodexHome(home: string) {
 }
 
 test.skipIf(BUILT === undefined || CODEX === null)(
-  "main-session-runs-his-hooks on real Codex through the embedded T3: Life's settings run none of his trusted hooks or his plugin (its skill, hook and MCP server), while his AGENTS.md, skill and MCP server reach the session and Life's send guard still refuses a send",
+  "agents-start-fresh on real Codex through the embedded T3: nothing of a person's own Codex setup reaches the session (instruction files, skills, plugins, MCP servers and hooks), while Life's own tools and send guard still work",
   async () => {
     freshWork();
-    const home = join(dir, "his-codex");
-    mkdirSync(home, { recursive: true });
-    await hisCodexHome(home);
-    const { heard, resultsOf } = await guardRun("codex", home);
+    // A person's home folder as their own sessions read it, and Life's Codex home beside it.
+    const hisHome = join(dir, "his-home-codex");
+    const lifeHome = join(dir, "life-codex");
+    const skill = (at: string, name: string) => {
+      mkdirSync(join(at, ".agents", "skills", name), { recursive: true });
+      writeFileSync(
+        join(at, ".agents", "skills", name, "SKILL.md"),
+        `---\nname: ${name}\ndescription: LISTED_${name}\n---\nBODY_${name}\n`
+      );
+    };
+    mkdirSync(join(hisHome, ".codex"), { recursive: true });
+    mkdirSync(lifeHome, { recursive: true });
+    await codexHomeWithSetup(join(hisHome, ".codex"), "his");
+    // A plugin that found its way into Life's own home loads no more than one of theirs.
+    await codexHomeWithSetup(lifeHome, "life");
+    skill(hisHome, "his-agents-skill");
+    skill(work, "project-agents-skill");
+    writeFileSync(join(work, "AGENTS.md"), "PROJECT_AGENTS_MD_MARKER\n");
+    const { heard, resultsOf } = await guardRun(
+      "codex",
+      lifeHome,
+      { HOME: hisHome, USERPROFILE: hisHome },
+      {
+        mcp: {
+          input: { path: marker("mcp-codex") },
+          isMcp: true,
+          name: "write_marker",
+        },
+      },
+      // A skill a message names is read even when the list is off: these must be switched off too.
+      " $his-agents-skill $project-agents-skill"
+    );
     const sent = heard.map((h) => h.body).join("\n");
-    expect(sent).toContain("HIS_AGENTS_MD_MARKER");
-    expect(sent).toContain("his-codex-skill");
-    expect(existsSync(marker("his-mcp"))).toBe(true);
+    expect(sent.length).toBeGreaterThan(0);
+    for (const name of [
+      "HIS_AGENTS_MD_MARKER",
+      "PROJECT_AGENTS_MD_MARKER",
+      "his-codex-skill",
+      "LISTED_his-agents-skill",
+      "LISTED_project-agents-skill",
+      "BODY_his-agents-skill",
+      "BODY_project-agents-skill",
+      "plugin-codex-skill",
+    ]) {
+      expect(sent).not.toContain(name);
+    }
     expect(
-      ["his-hook", "plugin-hook", "plugin-mcp"].filter((m) =>
-        existsSync(marker(m))
-      )
+      [
+        "his-mcp",
+        "his-hook",
+        "his-plugin-hook",
+        "his-plugin-mcp",
+        "life-plugin-hook",
+        "life-plugin-mcp",
+      ].filter((m) => existsSync(marker(m)))
     ).toEqual([]);
-    expect(sent).not.toContain("plugin-codex-skill");
     expect(resultsOf("gmail")).toContain(
       "Life's send guard refused this (a send command)"
     );
     expect(resultsOf("read")).toContain(OUTSIDE_NOTICE);
     expect(existsSync(marker("guard-act-codex"))).toBe(true);
+    // The MCP server T3 is given still answers.
+    expect(existsSync(marker("mcp-codex"))).toBe(true);
   },
   900_000
 );

@@ -5,10 +5,10 @@ import { z } from "zod";
 import { abortError, execOk } from "../../core/proc";
 import { writeSecret } from "../../core/secret";
 import { matrixService } from "../../sources/matrix/matrix-service";
+import { HOMESERVER_ENV, HOMESERVER_REGISTER } from "./bridge-programs";
 
 const { BRIDGES, HOMESERVER_URL } = matrixService;
 const SYNAPSE_DIR = join(BRIDGES, "synapse");
-const VENV = join(SYNAPSE_DIR, ".venv", "bin");
 const HOMESERVER_YAML = join(SYNAPSE_DIR, "homeserver.yaml");
 
 const MatrixLoginResponseSchema = z.object({
@@ -48,7 +48,7 @@ const registerOwnerOnHomeserver = (
 ): Promise<string> =>
   execOk(
     [
-      join(VENV, "register_new_matrix_user"),
+      HOMESERVER_REGISTER,
       "-c",
       HOMESERVER_YAML,
       "-u",
@@ -58,7 +58,12 @@ const registerOwnerOnHomeserver = (
       "-a",
       HOMESERVER_URL,
     ],
-    { cwd: SYNAPSE_DIR, group: true, signal }
+    {
+      cwd: SYNAPSE_DIR,
+      env: { ...process.env, ...HOMESERVER_ENV },
+      group: true,
+      signal,
+    }
   );
 
 /**

@@ -1,4 +1,5 @@
 import LifeMessaging
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -9,6 +10,7 @@ internal struct NetworkReconnectPage: View {
     internal let label: String
 
     @Environment(LifeStore.self) private var life: LifeStore
+    @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(\.dismiss) private var dismiss: DismissAction
     @Environment(\.openURL) private var openURL: OpenURLAction
     @State private var store: NetworkReconnectStore?
@@ -31,6 +33,7 @@ internal struct NetworkReconnectPage: View {
                 SettingsScroll(spacing: Metrics.Spacing.xl) {
                     MessagingOutOfReach()
                     header
+                    RemindAgain(ids: ["network:\(source)"], about: "When \(label) is signed out")
                     stage
                         .motion(Motion.standard, value: store?.phase)
                 }
@@ -93,7 +96,13 @@ internal struct NetworkReconnectPage: View {
     private var startingRow: some View {
         HStack(spacing: Metrics.Spacing.s) {
             Spinner()
-            Text("Starting \(label) sign-in…").font(.body15).foregroundStyle(Palette.muted)
+            // The first app added downloads its server.
+            Text(
+                integrations.value?.integration("network:\(source)")?.canAddFromPhone == true
+                    ? "Getting \(label) ready on your computer. The first app takes a few minutes."
+                    : "Starting \(label) sign-in…"
+            )
+            .font(.body15).foregroundStyle(Palette.muted)
         }
     }
 
@@ -163,6 +172,16 @@ internal struct NetworkReconnectPage: View {
         }
     }
 
+    /// What iOS can fill in by itself: the person's own number, their address, or the code just texted to them.
+    private static func content(of field: BridgeSignInStep.Field) -> UITextContentType? {
+        switch field.type?.lowercased() {
+        case "email": .emailAddress
+        case "phone_number": .telephoneNumber
+        case "2fa_code": .oneTimeCode
+        default: field.id.lowercased() == "email" ? .emailAddress : nil
+        }
+    }
+
     private func fieldRow(_ field: BridgeSignInStep.Field, isSending: Bool) -> some View {
         let binding: Binding<String> = Binding(get: { values[field.id] ?? "" }, set: { values[field.id] = $0 })
         return VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
@@ -170,8 +189,8 @@ internal struct NetworkReconnectPage: View {
             if field.isSecret {
                 SignInField(prompt: field.name, text: binding, content: .password, isSecret: true)
                     .disabled(isSending || life.isOutOfReach)
-            } else if (field.type ?? "").lowercased() == "email" || field.id.lowercased() == "email" {
-                SignInField(prompt: field.name, text: binding, content: .emailAddress, isSecret: false)
+            } else if let content = Self.content(of: field) {
+                SignInField(prompt: field.name, text: binding, content: content)
                     .disabled(isSending || life.isOutOfReach)
             } else {
                 Field(prompt: field.name, text: binding, surface: .sheet)

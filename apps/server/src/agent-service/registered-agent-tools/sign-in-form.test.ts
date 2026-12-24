@@ -10,7 +10,7 @@ import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { DAY } from "../../core/clock";
 import type { Admitted } from "../../host/http/auth";
 import { signInRoutes } from "../../host/http/sign-in-routes";
-import { readOpenRequestForOwner } from "../../host/inbox/inbox";
+import { readOpenRequestForOwner } from "../../host/open-requests/open-requests";
 import { undoAnswer } from "../../host/owner-requests/answer-undo";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";

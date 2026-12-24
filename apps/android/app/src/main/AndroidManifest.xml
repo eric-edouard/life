@@ -19,6 +19,16 @@
     <!-- The Mac link starts again on each new network. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Android's own prompt that it is him (`OwnerPrompt`): the app hears yes or no, never a fingerprint or a face. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
+    <!-- The phone's own speech, which says a phrase aloud (`PhraseVoice`), and the messengers a sign-in code is typed in (`appOf`): whether each is on this phone, to open it. It is told to nobody. -->
+    <queries>
+        <package android:name="com.whatsapp" />
+        <package android:name="org.telegram.messenger" />
+        <package android:name="jp.naver.line.android" />
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+    </queries>
 
     <!-- The device token and the outbox stay on the phone: no cloud backup, no device transfer. -->
     <application
@@ -52,7 +62,51 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="life" android:host="open" />
             </intent-filter>
+            <!-- What another app shares, words and files: it lands in the thread's field, unsent (`App.share`). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- The camera app writes the photo he takes for Life through this, and the app he opens a file in reads it: each on a
+             leave given for that one file. -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shared_files" />
+        </provider>
+
+        <!-- "Sync now" on the app's icon (`Shortcuts`): it shows nothing. -->
+        <activity android:name=".shell.SyncNowActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <!-- The buttons of a card's notification. -->
+        <receiver android:name=".cards.CardTapReceiver" android:exported="false" />
+        <!-- The buttons of a reminder's notification, and the words he types on one of the thread's: never another app's to call. -->
+        <receiver android:name=".thread.ReminderTapReceiver" android:exported="false" />
+        <activity android:name=".thread.ReplyActivity" android:exported="false" android:theme="@android:style/Theme.NoDisplay"
+            android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true" />
+
+        <!-- Google's push (`push/`). The sender checks are Google's own; no other app may call it. -->
+        <service android:name=".push.PushService" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- He let Life notify, or no longer does. -->
+        <receiver android:name=".push.NotificationsSwitchReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.app.action.APP_BLOCK_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <!-- Google hears nothing of this phone until `PushToken` asks for a token, and gets no statistics after (SECURITY.md). -->
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <meta-data android:name="firebase_data_collection_default_enabled" android:value="false" />
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+        <meta-data android:name="delivery_metrics_exported_to_big_query_enabled" android:value="false" />
 
         <service android:name=".pendant.SyncService" android:exported="false"
             android:foregroundServiceType="connectedDevice" />
@@ -63,6 +117,14 @@
                 <action android:name="android.companion.CompanionDeviceService" />
             </intent-filter>
         </service>
+
+        <!-- The pendant on the home screen. -->
+        <receiver android:name=".pendant.PendantWidget" android:exported="false" android:label="Pendant">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/pendant_widget" />
+        </receiver>
 
         <!-- Starts sync again after a reboot or an update of the app, only when the owner left it on (`PendantStore.isSyncOn`). -->
         <receiver android:name=".pendant.BootReceiver" android:exported="true">

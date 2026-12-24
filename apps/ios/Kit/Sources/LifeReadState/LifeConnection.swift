@@ -7,7 +7,7 @@ public struct LifeConnection: Sendable, Equatable {
     /// How the newest settled read found no way to Life (`.offline` or `.unreachable`); nil once Life answered one.
     public private(set) var lost: MCPError?
     /// When that read was asked: reads of different kinds overlap, so an older one landing late changes nothing.
-    private var asked = Date.distantPast
+    public private(set) var asked = Date.distantPast
 
     public init() {}
 
@@ -19,7 +19,7 @@ public struct LifeConnection: Sendable, Equatable {
         switch event {
         case .failed(.unreachable): lost = .unreachable
         case .failed(.offline): lost = .offline
-        case .succeeded, .failed(.refused), .failed(.invalidArguments): lost = nil
+        case .succeeded, .failed(.refused), .failed(.invalidArguments), .failed(.alreadyRemoved): lost = nil
         default: return
         }
         self.asked = asked

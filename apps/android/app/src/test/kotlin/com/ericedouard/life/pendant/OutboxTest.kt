@@ -6,6 +6,7 @@ import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.pairing.FlipSeal
 import com.ericedouard.life.pairing.PairingStore
 import com.sun.net.httpserver.HttpServer
+import java.io.File
 import java.io.IOException
 import java.net.InetSocketAddress
 import kotlinx.coroutines.runBlocking
@@ -38,7 +39,7 @@ class OutboxTest {
         }
         server.start()
         try {
-            val uploader = Uploader(Pairing("http://127.0.0.1:${server.address.port}", "test"), outbox, folder.root, LifeOAuth.defaultHttp) {
+            val uploader = Uploader(Pairing("http://127.0.0.1:${server.address.port}", "test"), outbox, folder.root, LifeOAuth.defaultHttp, NO_CLOCK, Presses(FakePreferences())) {
                 error("Unexpected reband")
             }
             repeat(3) {
@@ -55,7 +56,7 @@ class OutboxTest {
 
     @Test fun eachDrainIsItsOwnFileInOrder() {
         val outbox = Outbox(folder.root)
-        outbox.append((0L..2).map(::page))
+        outbox.append(SOURCE, (0L..2).map(::page))
         assertEquals("not sent while it is written to", 0, outbox.files().size)
         outbox.put(page(3))
         outbox.put(page(9))
@@ -66,12 +67,30 @@ class OutboxTest {
 
     @Test fun aRecordIsStoredOnceAndOtherBytesAtItsPageAreRefused() {
         val outbox = Outbox(folder.root)
-        assertEquals(2, outbox.append(listOf(page(1), page(2))))
-        assertEquals(3, outbox.append(listOf(page(1), page(2), page(3))))
-        assertEquals("up to the clash", 1, outbox.append(listOf(page(3), 2L to record(9), page(4))))
+        assertEquals(2, outbox.append(SOURCE, listOf(page(1), page(2))))
+        assertEquals(3, outbox.append(SOURCE, listOf(page(1), page(2), page(3))))
+        assertEquals("up to the clash", 1, outbox.append(SOURCE, listOf(page(3), 2L to record(9), page(4))))
         outbox.close()
         assertEquals(listOf(listOf(1L, 2L, 3L)), pages(outbox))
         assertEquals(3L, outbox.count)
+    }
+
+    /** Killed between writing and fsync, the app finds the file whole in the phone's memory: the pendant's copy may still be the only one. */
+    @Test fun whatAKilledAppLeftIsForcedToDiskBeforeItCountsAsDurable() {
+        Outbox(folder.root).put(page(1), page(2))
+        val forced = mutableListOf<File>()
+        var fails = true
+        val outbox = Outbox(folder.root) { file, _ ->
+            if (fails) throw IOException("I/O error")
+            forced.add(file)
+        }
+        assertEquals("counted on the page meanwhile", 2L, outbox.count)
+        assertThrows(IOException::class.java) { outbox.append(SOURCE, listOf(page(1))) }
+        fails = false
+        assertEquals(2, outbox.append(SOURCE, listOf(page(1), page(2))))
+        assertEquals(outbox.files(), forced)
+        outbox.append(SOURCE, listOf(page(1)))
+        assertEquals("once", 1, forced.size)
     }
 
     /** Files written before records were checked: a drain that broke off left the same ones twice. */
@@ -90,8 +109,86 @@ class OutboxTest {
         assertEquals(listOf(0L), Outbox.records(file).map { it.first }.toList())
     }
 
+    /** Two Omis on one phone, and what waited before each had its source: each file goes to its own. */
+    @Test fun aFileGoesToItsOmisSource() = runBlocking {
+        Outbox(folder.root).put(page(1))
+        Outbox(folder.root).files().single().run { assertTrue(renameTo(File(parentFile, "7.bin"))) }
+        val outbox = Outbox(folder.root)
+        outbox.append(SOURCE, listOf(page(Band.base(1))))
+        outbox.append(OTHER, listOf(page(Band.base(2))))
+        outbox.close()
+        val got = mutableSetOf<String>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            exchange.requestBody.readBytes()
+            val (_, source, _, page) = exchange.requestURI.path.trim('/').split('/')
+            got += "$source ${Band.of(page.toLong())}"
+            val body = """{"highestPage":$page,"labeledUntil":null}""".toByteArray()
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            Uploader(Pairing("http://127.0.0.1:${server.address.port}", "test"), outbox, folder.root, LifeOAuth.defaultHttp, NO_CLOCK, Presses(FakePreferences())) { error("Unexpected reband") }.upload()
+        } finally {
+            server.stop(0)
+        }
+        // Two files of the same millisecond have no order between them.
+        assertEquals(setOf("android-omi 0", "android-omi-c0ffee000001 1", "android-omi-c0ffee000002 2"), got)
+        assertEquals(0L, outbox.count)
+    }
+
+    /** A Limitless page is as long as it is, and goes with its own codec and the time this phone knows for it. */
+    @Test fun limitlessPagesKeepTheirLengthAndSayWhenTheyWereRecorded() = runBlocking {
+        val pages = (1L..3).map { it to limitlessPage(it, openedAt = it * 1_000) }
+        var fails = false
+        val outbox = Outbox(folder.newFolder()) { file, _ ->
+            if (fails) { file.appendBytes(ByteArray(7)); throw IOException("No space left") }
+        }
+        assertEquals(1, outbox.append(Uploader.LIMITLESS_SOURCE, pages.take(1)))
+        fails = true
+        assertThrows(IOException::class.java) { outbox.append(Uploader.LIMITLESS_SOURCE, pages.drop(1)) }
+        fails = false
+        assertEquals("the torn end is gone, what landed is known", 3, outbox.append(Uploader.LIMITLESS_SOURCE, pages))
+        assertEquals("other bytes at a page held", 0, outbox.append(Uploader.LIMITLESS_SOURCE, listOf(2L to limitlessPage(2, session = 9))))
+        outbox.close()
+        assertEquals(pages.map { it.second.toList() }, Outbox.records(outbox.files().single()).map { it.second.toList() }.toList())
+        assertEquals(3L, outbox.count)
+
+        val store = PendantStore(FakePreferences())
+        val got = mutableListOf<Pair<String, String>>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            got += exchange.requestURI.path to exchange.requestBody.readBytes().toString(Charsets.ISO_8859_1)
+            val body = """{"highestPage":3,"labeledUntil":null}""".toByteArray()
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            suspend fun upload() = Uploader(
+                Pairing("http://127.0.0.1:${server.address.port}", "test"), outbox, folder.root, LifeOAuth.defaultHttp, LimitlessClock(store), store.presses,
+            ) { error("Unexpected reband") }.upload()
+            store.pendantBoot = 3
+            store.lifeOmi = "A"
+            store.recorder = "A"
+            assertEquals("its clock is not known yet", false, upload())
+            store.clockAnchors = listOf(ClockAnchor(page = 4, boot = 3, uptime = 4_000, openedAt = RECORDED_AT + 4_000))
+            assertEquals(true, upload())
+        } finally {
+            server.stop(0)
+        }
+        val (path, body) = got.single()
+        assertEquals("/sources/android-limitless/pages/1", path)
+        assertTrue("codec", "\"codec\":\"limitless\"" in body)
+        for (page in 1..3) assertTrue("page $page", "\"startMs\":${RECORDED_AT + page * 1_000}" in body)
+        assertEquals(0L, outbox.count)
+    }
+
     private fun Outbox.put(vararg records: Pair<Long, ByteArray>) {
-        append(records.toList())
+        append(SOURCE, records.toList())
         close()
     }
 
@@ -106,13 +203,13 @@ class OutboxTest {
                 throw IOException("No space left")
             }
         }
-        outbox.append(listOf(page(0)))
+        outbox.append(SOURCE, listOf(page(0)))
         failures = 1
         val run = (1000L until 1100).map(::page)
-        assertThrows(IOException::class.java) { outbox.append(run) }
+        assertThrows(IOException::class.java) { outbox.append(SOURCE, run) }
         assertEquals("whole records landed", 101L, outbox.count)
         // The drain's last flush, or the next drain, brings them again.
-        assertEquals(100, outbox.append(run))
+        assertEquals(100, outbox.append(SOURCE, run))
         outbox.put(page(1))
         assertEquals(listOf(listOf(0L) + run.map { it.first } + 1L), pages(outbox))
         Outbox.records(outbox.files().single()).forEach { (page, record) -> assertArrayEquals(record(page.toInt()), record) }
@@ -126,9 +223,9 @@ class OutboxTest {
                 throw IOException("No space left")
             }
         }
-        outbox.append(listOf(page(0)))
+        outbox.append(SOURCE, listOf(page(0)))
         isReadOnly = true
-        assertThrows(IOException::class.java) { outbox.append(listOf(page(5))) }
+        assertThrows(IOException::class.java) { outbox.append(SOURCE, listOf(page(5))) }
         isReadOnly = false
         val file = outbox.files().single()
         // The superuser writes a read-only file all the same.
@@ -161,7 +258,7 @@ class OutboxTest {
         val old = computer("old")
         val new = computer("new")
         try {
-            suspend fun upload() = Uploader(pairings.pairing!!, outbox, folder.root, LifeOAuth.defaultHttp) { error("Unexpected reband") }.upload()
+            suspend fun upload() = Uploader(pairings.pairing!!, outbox, folder.root, LifeOAuth.defaultHttp, NO_CLOCK, Presses(FakePreferences())) { error("Unexpected reband") }.upload()
             pairings.pairing = Pairing("http://127.0.0.1:${old.address.port}", "old-token")
             asked = {
                 asked = {}
@@ -206,5 +303,11 @@ class OutboxTest {
     @Test fun batchesStopAtGapsAndFiveHundredPages() {
         val pages = (0L until 600).map { it to ByteArray(0) } + (700L to ByteArray(0))
         assertEquals(listOf(500, 100, 1), Uploader.batches(pages.asSequence()).map { it.size }.toList())
+    }
+
+    private companion object {
+        val SOURCE = Uploader.sourceOf("C0:FF:EE:00:00:01")
+        val NO_CLOCK = LimitlessClock(PendantStore(FakePreferences()))
+        val OTHER = Uploader.sourceOf("C0:FF:EE:00:00:02")
     }
 }

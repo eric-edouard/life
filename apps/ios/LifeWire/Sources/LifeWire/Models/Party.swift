@@ -11,6 +11,12 @@ public struct Party: Decodable, Sendable, Equatable {
     /// A picture they show, fetched by its id (`read_people_and_organization_pictures`).
     public struct Picture: Decodable, Sendable, Equatable {
         public let id: String
+
+        /// An id is its bytes' digest, 32 hex digits: never a path.
+        public static func isID(_ id: String) -> Bool { id.count == 32 && id.allSatisfy(\.isHexDigit) }
+
+        /// Where the phone keeps the picture `id` names, in `directory` (`PictureCache`).
+        public static func file(_ id: String, in directory: URL) -> URL { directory.appending(path: id + ".jpg") }
     }
 
     public let ref: String
@@ -19,6 +25,17 @@ public struct Party: Decodable, Sendable, Equatable {
     /// What they are to him, one line, when Life knows it.
     public let line: String?
     public let picture: Picture?
+
+    /// The first words of `line`, for the top of a page someone beside him may read: his note may go on to private
+    /// things.
+    public var shortLine: String? {
+        guard let line else { return nil }
+        let end = line.firstMatch(of: #/[,;:.\/()\[\]\n—]| [-–] /#)?.range.lowerBound
+        let first = line[..<(end ?? line.endIndex)].trimmingCharacters(in: .whitespaces)
+        return first.isEmpty ? nil : first
+    }
+    /// The whole `line`, when its first words leave some of it out: it stands lower down.
+    public var lineBelow: String? { line == shortLine ? nil : line }
 
     /// The same party showing another of their pictures (none: their initials), as his picture sheet draws each.
     public func showing(_ pictureID: String?) -> Self {
@@ -71,7 +88,7 @@ private struct Unchanged: Decodable {
     let version: String
 }
 
-extension Inbox: ParsedRead, VersionedRead {}
+extension PendingOwnerRequests: ParsedRead, VersionedRead {}
 extension Matter: ParsedRead {}
 extension RegisteredAgents: ParsedRead {}
 extension PeopleList: ParsedRead {}
@@ -79,11 +96,12 @@ extension PersonNow: ParsedRead {}
 
 extension RequestForOwner: NamesParties {
     public var parties: [Party] {
-        namingSuggestions + [networkIdentity?.party].compactMap(\.self) + (confirm ?? []).flatMap(\.parties)
+        namingSuggestions + [networkIdentity?.party, mailParty, matter?.onlyParty].compactMap(\.self)
+            + (confirm ?? []).flatMap(\.parties)
     }
 }
 
-extension Inbox: NamesParties {
+extension PendingOwnerRequests: NamesParties {
     public var parties: [Party] { requestsForOwner.flatMap(\.parties) }
 }
 

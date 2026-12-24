@@ -80,6 +80,10 @@
       "name": "Bundled tools build",
       "description": "Builds pinned git, Google tool, messaging bridges and homeserver for Macs that lack them."
     },
+    "scripts/packaging/check-windows-bridges.ts": {
+      "name": "Windows bridges check",
+      "description": "Scans, starts and restarts every packaged messaging bridge on Windows with made-up data."
+    },
     "scripts/packaging/check-windows-install.ps1": {
       "name": "Windows fault test",
       "description": "Tests a fresh Windows install, including the encrypted link to the phone, busy locks and killed processes."
@@ -123,6 +127,10 @@
     "scripts/packaging/rollback-shape.ts": {
       "name": "Stored format fingerprint",
       "description": "Fingerprints every stored data format so an update knows whether rollback is safe."
+    },
+    "scripts/packaging/windows-bridges.ts": {
+      "name": "Windows messaging bridges",
+      "description": "Builds the messaging bridges for Windows with pinned tools and adds their licences."
     },
     "scripts/packaging/windows-feed.ts": {
       "name": "Windows update feed notes",

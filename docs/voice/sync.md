@@ -27,7 +27,9 @@ minutes, and during talk a run is asked for every 1.5 s, so after a run that rea
 run, feed pulls were a median 113 s apart in talk, 11.5 s without it). Each run logs `run.done` (its milliseconds and
 the process's CPU milliseconds, each step's as wall/CPU) and each fragment `upload.sent` (pages, audio, milliseconds to render and send, and milliseconds since its
 last kept second), read with `bun run events run` and `bun run events upload`; an uploader pass of 3 s or more also
-logs `upload.pass`, each of its parts' milliseconds (scan, presses, speech, timeline). A "Hey Life" wake cancels a run
+logs `upload.pass`, each of its parts' milliseconds (scan, presses, speech and how much of it went on sending, timeline).
+A "Hey Life" voice check logs `builtMs` (its speech end's cut to the request leaving) and `askedMs` (until the answer;
+missing when the phone stopped waiting first) on `hey_life.auto_sent` and `hey_life.auto_send_skipped`. A "Hey Life" wake cancels a run
 going on for over 3 s (`sync.preempted`) and starts a new one at once, and for 25 s the uploader sends fragments back
 to back, without the background rest after each. With a simulated Pendant in the simulator the run
 has no capture half: only the outbox and the feed go. In the foreground that same task then long-polls the feed
@@ -86,8 +88,10 @@ concatenated in index order, and `metadata`, a JSON `PageBatch` (`fixtures/wire/
 - A Limitless page's `startMs` is the capture time it opened at, corrected as Kit's `ClockModel` does from the phone's
   own clock sets. Send it whenever the phone can place the page: the first copy stored wins, and without it the server
   trusts the page's own stamp, or leaves out audio stamped before the clock was set.
-- A thin phone's source id is its own (`android-omi`), never the iPhone's: the server writes a raw-page source's
-  progress itself.
+- A thin phone's source id is its own (`android-omi-<the Omi's address>`), never the iPhone's: the server writes a
+  raw-page source's progress itself.
+- One Omi moved between an iPhone and an Android phone is two sources: what one phone stored and had not freed on the
+  Omi yet, the other copies too, so those words come twice. One window of the copy, about 50 seconds at most.
 - A bad hash, lengths that don't add up or a gap inside the batch: 400. The audio store down: 503 with `Retry-After`.
 - The bytes go to the audio store (`pages/<sourceId>/<firstPage>-<sha256>.bin`) before the one transaction that
   records the pages (`raw_pages`).

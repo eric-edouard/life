@@ -2,63 +2,19 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { AnswerBlock } from "./answer-blocks";
 import {
   BLOCKS,
   blockRefsOf,
   blockSplitter,
   PHONE_PAGES,
   parseBlock,
-  valueProblemOf,
 } from "./answer-blocks";
 
 const PHONE_PAGE_ENUM = /enum PhonePage\b[^}]*}/;
 const PHONE_PAGE_CASES = /^\s*case ([^\n]+)/gm;
 const GUIDE_PAGES = /a page of his phone \(([^)]+)\)/;
 
-// The answer's blocks: a written value must be in its source whole, and no `life:` fence reaches his phone as words.
-// Made-up receipts.
-
-const SOURCE =
-  "Bead House, 2026-11-20. Tila 19 bags, Half Tila 14 bags. Total 14,820 baht.";
-const table = (rows: (string | number)[][]): AnswerBlock => ({
-  body: { columns: ["Bead", "Bags"], from: "life:obs_000000000001", rows },
-  kind: "table",
-});
-
-test('a number is matched whole: 820, 11 from a date, and "4,820" as text are not in a source that writes 14,820', () => {
-  expect(valueProblemOf(table([["Tila", 19]]), SOURCE)).toBeUndefined();
-  expect(valueProblemOf(table([["Total", 14_820]]), SOURCE)).toBeUndefined();
-  expect(valueProblemOf(table([["Total", "14,820"]]), SOURCE)).toBeUndefined();
-  expect(valueProblemOf(table([["Total", 820]]), SOURCE)).toBeDefined();
-  expect(valueProblemOf(table([["Total", "4,820"]]), SOURCE)).toBeDefined();
-  expect(valueProblemOf(table([["Day", 11]]), SOURCE)).toBeDefined();
-  // A number keeps its sign: money in is never money out.
-  expect(valueProblemOf(table([["Refund", "-4,820"]]), SOURCE)).toBeDefined();
-  expect(valueProblemOf(table([["Refund", -14_820]]), SOURCE)).toBeDefined();
-  expect(
-    valueProblemOf(table([["Refund", -3]]), "Refund (-3 bags)")
-  ).toBeUndefined();
-  expect(
-    valueProblemOf(table([["Bags", 3]]), "Refund (-3 bags)")
-  ).toBeDefined();
-  // Table string labels are relaxed (clear readable/translated labels pass); document keeps strict whole-word grounding.
-  expect(valueProblemOf(table([["Half Tila", 14]]), SOURCE)).toBeUndefined();
-  expect(
-    valueProblemOf(table([["Coffee & Beads", 14]]), SOURCE)
-  ).toBeUndefined();
-  const doc = (lines: (string | number)[]): AnswerBlock => ({
-    body: {
-      from: "life:obs_000000000001",
-      kind: "receipt",
-      lines,
-      title: "Bead House",
-    },
-    kind: "document",
-  });
-  expect(valueProblemOf(doc(["Half Tila 14 bags"]), SOURCE)).toBeUndefined();
-  expect(valueProblemOf(doc(["alf Til 14"]), SOURCE)).toBeDefined();
-});
+// The answer's blocks: no `life:` fence reaches his phone as words, and a body off its shape is not drawn. Made-up words.
 
 /** What a splitter hears of `chunks`: its words and its blocks' kinds. */
 function split(chunks: string[]) {
@@ -102,12 +58,12 @@ test("every `life:` fence is a block, never words: indented (its space a chunk o
     split([`Look:\n> \`\`\`life:question\n> ${body}\n> \`\`\`\nDone.`])
   ).toEqual({ blocks: ["question"], words: "Look:\nDone." });
   // A marker split across chunks mid-line is still seen whole: its line is dropped, the words before it stream.
-  expect(split(["Here ``", "`li", "fe:table\n", "Next."])).toEqual({
+  expect(split(["Here ``", "`li", "fe:items\n", "Next."])).toEqual({
     blocks: [],
     words: "Here Next.",
   });
   // A marker that is no fence (mid-line) is dropped from the words; ordinary code stays.
-  expect(split(["See ```life:table here\n```js\nx\n```\n"])).toEqual({
+  expect(split(["See ```life:items here\n```js\nx\n```\n"])).toEqual({
     blocks: [],
     words: "```js\nx\n```\n",
   });
@@ -223,122 +179,6 @@ test("a which_person block of 2 to 4 faces is drawn on a phone of catalog 2, and
       2
     )
   ).toEqual({ error: "shape" });
-});
-
-/** The first catalog that draws a timeline, and the one before it. */
-const TIMELINE_CATALOG = 4;
-const BEFORE_TIMELINE = 3;
-
-describe("timeline block", () => {
-  test("a timeline of 2 to 20 dated rows is drawn on a phone of catalog 4 with its refs as life: refs, its states and stretches kept, and dropped on one of catalog 3", () => {
-    const json = JSON.stringify({
-      items: [
-        { title: "Lease signed", when: "2026-10-01" },
-        {
-          ref: "msg:whatsapp|7",
-          state: "waiting",
-          stretch: "expected",
-          title: "Deposit transfer",
-          when: "2026-11-12T09:30",
-        },
-      ],
-    });
-    const drawn = parseBlock({ json, kind: "timeline" }, TIMELINE_CATALOG);
-    expect(drawn).toStrictEqual({
-      body: {
-        items: [
-          { title: "Lease signed", when: "2026-10-01" },
-          {
-            ref: "life:msg:whatsapp|7",
-            state: "waiting",
-            stretch: "expected",
-            title: "Deposit transfer",
-            when: "2026-11-12T09:30",
-          },
-        ],
-      },
-      kind: "timeline",
-    });
-    expect("error" in drawn ? [] : blockRefsOf(drawn)).toStrictEqual([
-      "msg:whatsapp|7",
-    ]);
-    expect(
-      parseBlock({ json, kind: "timeline" }, BEFORE_TIMELINE)
-    ).toStrictEqual({ error: "kind" });
-    // Newest first is still drawn: the phone puts the rows in time order.
-    const reversed = JSON.stringify({
-      items: [
-        { title: "Second", when: "2026-11-02" },
-        { title: "First", when: "2026-11-01" },
-      ],
-    });
-    expect(
-      parseBlock({ json: reversed, kind: "timeline" }, TIMELINE_CATALOG)
-    ).toMatchObject({ kind: "timeline" });
-  });
-});
-
-describe("timeline block's rows", () => {
-  test("a timeline's `when` is his wall time, a date or a date and a minute: an instant, a bad date, one row, an unknown state or field is refused", () => {
-    const withRow = (
-      row: Record<string, unknown>
-    ): ReturnType<typeof parseBlock> =>
-      parseBlock(
-        {
-          json: JSON.stringify({
-            items: [{ title: "Lease signed", when: "2026-10-01" }, row],
-          }),
-          kind: "timeline",
-        },
-        TIMELINE_CATALOG
-      );
-    for (const when of [
-      "2026-11-12T09:30:00Z",
-      "2026-11-12T09:30+07:00",
-      "2026-13-01",
-      "2026-11-12T24:00",
-      "12 Nov",
-    ]) {
-      expect(withRow({ title: "Paid", when }), when).toStrictEqual({
-        error: "shape",
-      });
-    }
-    for (const state of ["success", "failure", "waiting", "cancelled"]) {
-      expect(
-        withRow({ state, title: "Paid", when: "2026-11-12" }),
-        state
-      ).toMatchObject({ kind: "timeline" });
-    }
-    for (const stretch of ["expected", "unclear"]) {
-      expect(
-        withRow({ stretch, title: "Paid", when: "2026-11-12" }),
-        stretch
-      ).toMatchObject({ kind: "timeline" });
-    }
-    // The retired `done`, a word outside the set, and a look instead of a meaning.
-    for (const odd of [
-      { state: "done" },
-      { state: "late" },
-      { stretch: "dashed" },
-    ]) {
-      expect(
-        withRow({ ...odd, title: "Paid", when: "2026-11-12" }),
-        JSON.stringify(odd)
-      ).toStrictEqual({ error: "shape" });
-    }
-    expect(
-      withRow({ icon: "pin", title: "Paid", when: "2026-11-12" })
-    ).toStrictEqual({ error: "shape" });
-    expect(
-      parseBlock(
-        {
-          json: '{"items":[{"title":"Alone","when":"2026-11-12"}]}',
-          kind: "timeline",
-        },
-        TIMELINE_CATALOG
-      )
-    ).toStrictEqual({ error: "shape" });
-  });
 });
 
 describe("visual block", () => {
@@ -570,4 +410,126 @@ describe("visual block", () => {
       "words:Just a plain answer.",
     ]);
   });
+});
+
+test("a question asks, settles older ones, or both; never neither", () => {
+  const isValid = (body: unknown) =>
+    !("error" in parseBlock({ json: JSON.stringify(body), kind: "question" }));
+  const answers = ["Train", "Car"];
+  const settles = [{ entry: 812, how: "You bought the ticket" }];
+  for (const ok of [
+    { answers },
+    { settles },
+    { settles: [{ entry: 812 }] },
+    { answers, recommended: "Car", settles },
+  ]) {
+    expect(isValid(ok)).toBe(true);
+  }
+  for (const bad of [
+    {},
+    { recommended: "Car" },
+    { recommended: "Car", settles },
+    { settles: [] },
+    { settles: [812] },
+    { settles: [{ entry: 812, why: "x" }] },
+  ]) {
+    expect(isValid(bad)).toBe(false);
+  }
+});
+
+test("a question block explains answers or asks up to 4 questions, each told apart by its name", () => {
+  const isValid = (body: unknown) =>
+    !("error" in parseBlock({ json: JSON.stringify(body), kind: "question" }));
+  const answers = [
+    { answer: "16:40", why: "Arrives 19:05." },
+    { answer: "18:40" },
+  ];
+  const train = { answers, name: "Train", question: "Which train?" };
+  const hotel = { ...train, name: "Hotel", question: "Where to sleep?" };
+  for (const ok of [
+    { questions: [{ answers }] },
+    { questions: [{ answers, recommended: "16:40", several: true }] },
+    { questions: [train, hotel], settles: [{ entry: 8, name: "Car" }] },
+  ]) {
+    expect(isValid(ok)).toBe(true);
+  }
+  for (const bad of [
+    { questions: [] },
+    { questions: [train, train] },
+    { questions: [train, { ...hotel, name: "train" }] },
+    { questions: [train, { answers }] },
+    { questions: [{ ...train, name: "Train: Friday" }] },
+    { questions: [{ answers, recommended: "9:00" }] },
+    { questions: [{ answers: answers.slice(1) }] },
+    {
+      questions: ["a", "b", "c", "d", "e"].map((name) => ({ ...train, name })),
+    },
+    { answers: ["Yes", "No"], questions: [train] },
+    { questions: [train], recommended: "16:40" },
+  ]) {
+    expect(isValid(bad)).toBe(false);
+  }
+});
+
+test("one answer written twice is no choice", () => {
+  for (const body of [
+    { answers: ["Yes", "Yes"] },
+    {
+      questions: [
+        { answers: [{ answer: "Yes" }, { answer: "Yes", why: "Sure." }] },
+      ],
+    },
+  ]) {
+    expect(
+      parseBlock({ json: JSON.stringify(body), kind: "question" })
+    ).toHaveProperty("error");
+  }
+});
+
+// Regression case question-named-plain-refused (23 Dec 2026): a live run wrote one plain question with its `name` and
+// `question`, which says exactly what it means; refusing it drew words where the taps belonged.
+test("an unambiguous spelling of a question is read into the shape the phone draws, and no looser", () => {
+  const read = (body: unknown) =>
+    parseBlock({ json: JSON.stringify(body), kind: "question" });
+  const asked = "Which one should I go with for Friday?";
+  const answers = ["Hafenblick, by the harbor", "Stadtgarten, by the park"];
+  const tappable = answers.map((answer) => ({ answer }));
+  expect(read({ answers, name: "Hotel", question: asked })).toEqual({
+    body: {
+      questions: [{ answers: tappable, name: "Hotel", question: asked }],
+    },
+    kind: "question",
+  });
+  expect(
+    read({
+      answers,
+      recommended: answers[1],
+      settles: [{ entry: 8 }],
+      several: true,
+    })
+  ).toEqual({
+    body: {
+      questions: [
+        { answers: tappable, recommended: answers[1], several: true },
+      ],
+      settles: [{ entry: 8 }],
+    },
+    kind: "question",
+  });
+  expect(
+    read({ questions: [{ answers: [answers[0], { answer: answers[1] }] }] })
+  ).toEqual({
+    body: { questions: [{ answers: tappable }] },
+    kind: "question",
+  });
+  for (const bad of [
+    { answers, name: "Hotel", questions: [{ answers }] },
+    { answers, name: "Hotel", recommended: "Neither" },
+    { answers, name: "Hotel", why: "x" },
+    { answers: answers.slice(1), question: asked },
+    { name: "Hotel", question: asked },
+    { questions: [{ answers: [1, 2] }] },
+  ]) {
+    expect(read(bad)).toHaveProperty("error");
+  }
 });

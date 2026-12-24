@@ -10,7 +10,7 @@ import { openNativeStore, readStoreStamp } from "../../core/sqlite";
 import type { WhatsappArchive } from "../archive/archive-store";
 import { withWhatsappArchive } from "../archive/archive-store";
 import { ARCHIVE, archiveCheckpointPath, archiveDb } from "../archive/archived";
-import { BRIDGES, bridgeDbFile } from "../matrix/matrix-homeserver";
+import { BRIDGES, bridgeStampOf } from "../matrix/matrix-homeserver";
 import type { Copied } from "../shared/contract";
 import { fromAppleS, toAppleS } from "../shared/normalize";
 import { readCallHistory } from "./whatsapp";
@@ -80,7 +80,7 @@ function whatsappCopyStampOf(source: string, bridges: string) {
     chatStamp,
     readStoreStamp(join(source, "CallHistory.sqlite")),
     readStoreStamp(join(source, "ContactsV2.sqlite")),
-    readStoreStamp(bridgeDbFile("whatsapp", bridges)),
+    bridgeStampOf("whatsapp", bridges),
   ].join("\n");
 }
 

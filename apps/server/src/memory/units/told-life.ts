@@ -97,12 +97,28 @@ export function readToldLife(since: Date, before?: Date): SourceEvent[] {
   });
 }
 
+/** The ref of the line he told Life at `at`, and of the question it answers, as a deletion and an act name them. */
+export const savedLineRefOf = (at: string) => `msg:told-life|told-life:${at}`;
+/** Whether `ref` names a line he told Life: deleted alone and whole, by his phone's app (`planDeletion`). */
+export const isSavedLineRef = (ref: string) => ref.startsWith("msg:told-life|");
+const questionRefOf = (at: string) => `${savedLineRefOf(at)}#asked`;
+
+/** Every line he told Life, each with its refs, for the deletion of one (`deletion-targets.ts`): gone ones included. */
+export const readSavedLines = () =>
+  readAll().map((t) => ({
+    ...t,
+    questionRef: t.asked === undefined ? undefined : questionRefOf(t.at),
+    ref: savedLineRefOf(t.at),
+  }));
+
 // What he told Life in a chat with ChatGPT or Claude (`save_owner_words_to_memory`): his words marked, a question as the assistant's.
 export const toldLifeSource: Descriptor = {
   defaultOn: true,
   holding: readToldLifeHolding,
   kind: "chat",
   label: "Told Life",
+  onMap: false,
+  activity: { name: "what you told Life" },
   name: "told-life",
   newest: newestToldLife,
   read: readToldLife,

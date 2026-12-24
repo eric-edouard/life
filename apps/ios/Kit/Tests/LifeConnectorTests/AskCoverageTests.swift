@@ -23,8 +23,10 @@ private func keys(in value: Any) -> Set<String> {
 }
 
 /// Keys the phone leaves unread on purpose: a done line's internals (`via`, `schemaVersion`, `seenAt`, and
-/// `draftVersion`, the server's own send check: the result's own fields say the outcome).
-private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "draftVersion"]
+/// `draftVersion`, the server's own send check: the result's own fields say the outcome), a started worker's own id
+/// (`assignment`, for the main session's follow-ups), and `pushLevel`, for a phone that notifies from its own read
+/// (Android): this one is told by push.
+private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "draftVersion", "assignment", "pushLevel"]
 
 /// A fixture the server wrote holds a key no Kit type names: the phone would drop what Life sent.
 @Test func noAskFixtureKeyIsDroppedByTheKit() throws {
@@ -91,8 +93,7 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "draftVe
 }
 
 /// An ask missing `isOpen` is read as open, never dropped (5 Dec 2026: a build that required it showed his thread
-/// empty). Every thread fixture of `fixtures/` (the server's `wire/life/`, the E2E's `e2e/`), its opening's asks
-/// included: `ThreadRead` drops an item it can't read.
+/// empty). Every thread fixture of `fixtures/` (the server's `wire/life/`, the E2E's `e2e/`): `ThreadRead` drops an item it can't read.
 @Test func everyRequestThreadItemDecodesWithOrWithoutIsOpen() throws {
     let root = lifeFixtures.deletingLastPathComponent().deletingLastPathComponent()
     let paths = try ["wire/life", "e2e"].flatMap { dir in
@@ -111,10 +112,6 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "draftVe
             let read = try? JSONDecoder.wire.decode(ThreadRead.self, from: Data(text.utf8))
         else { continue }
         object["items"] = withoutIsOpen(items)
-        if var opening = object["opening"] as? [String: Any] {
-            opening["asks"] = withoutIsOpen(opening["asks"])
-            object["opening"] = opening
-        }
         let old = try JSONDecoder.wire.decode(
             ThreadRead.self, from: JSONSerialization.data(withJSONObject: object))
         #expect(read.cards.count >= items.filter { $0["kind"] as? String == "ask" }.count, "\(path)")

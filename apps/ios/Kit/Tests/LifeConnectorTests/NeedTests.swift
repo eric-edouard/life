@@ -153,7 +153,7 @@ func aCallThisPhoneWontDialIsItsLineAlone(number: String) throws {
     #expect(
         result.changed?.askAgainLine(locale: Locale(identifier: "en_GB"), timeZone: .gmt)
             == "Life asks again Tue 24 Nov.")
-    // Held in the Inbox, its card gone, the toast says the same — never "Snoozed".
+    // Held, its card gone, the toast says the same — never "Snoozed".
     let held = ActionState<ActionProof>.succeeded(.answered(result), steps: [])
     let said = try #require(held.heldAnswerWords(as: "Not yet"))
     #expect(said.words == result.changed?.askAgainLine() && said.isDone)
@@ -234,7 +234,7 @@ func aLinkIsAKindOnlyByItsOwnHost(link: String, entry: String, expected: Bool) t
         let party = #"{"ref":"person:paul","name":"Paul Garnier","kind":"person","line":null,"picture":null}"#
         let need = #"{"kind":"account","line":"x","number":"FR76 3000","holder":"\#(holder)"}"#
         let json = """
-            {"ref":"c1","cardVersion":"0000000000000000","group":"agent question","title":"t","question":"q","asker":"Codex","openingPart":"now",
+            {"ref":"c1","cardVersion":"0000000000000000","group":"agent question","title":"t","question":"q","asker":"Codex",
              "options":[],"clips":[],"likelyPeople":[\(party)],"links":[],"needs":[\(need)],
              "deadline":"2026-11-19T18:00:00Z"}
             """

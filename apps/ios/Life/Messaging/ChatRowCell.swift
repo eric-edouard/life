@@ -146,8 +146,8 @@ struct ChatRowCell: View {
     private func tap(_ mark: ChatMarkTap) { Task { await list.mark(row, mark) } }
 
     /// Its faces, and a group's members past them.
-    private var faces: [ChatFace] { ChatFace.of(row.picture, name: row.name).faces }
-    private var more: Int { ChatFace.of(row.picture, name: row.name).more }
+    private var faces: [ChatFace] { ChatFace.of(row.picture, name: row.name, kind: row.partyKind).faces }
+    private var more: Int { ChatFace.of(row.picture, name: row.name, kind: row.partyKind).more }
 
     private var typing: String? {
         let names = list.typing(in: row)
@@ -157,7 +157,8 @@ struct ChatRowCell: View {
     }
 
     private var previewMark: Glyph.Mark? {
-        switch row.last.kind {
+        guard row.reaction == nil else { return nil }
+        return switch row.last.kind {
         case .photo, .gif: .photo
         case .video: .camera
         case .voice: .wave

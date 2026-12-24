@@ -51,6 +51,8 @@ runs.
 The worker reads queued jobs oldest first and checks the transcription switch and quiet ranges again at dispatch.
 The local speech service supplies turns, language labels and words. See [Who transcribes](processing.md#who-transcribes)
 for the boundary between local and paid work. Interactive dictation has priority over waiting requests.
+While nothing listens for the speech service (down, restarting or still installing), a job stays queued and no attempt is
+counted. A service that answers with an error or too late gets three tries, then the job fails.
 
 On Windows and Macs without local speech support, an existing voice archive keeps the server available
 for transcripts, audio and spending even without cloud permission. Without an authorized provider or
@@ -96,7 +98,7 @@ its words (`completed_at`). Beside it, the seconds from a chapter's end to its f
 ## The pipeline
 
 `GET /status/live` is the cheap part, for polling every 30 s (readers included): `pipeline`,
-`backup`, `mac`, `pendant`, `phoneHeartbeat`, `phones` (each iPhone's newest build), `switches`, a few small queries. `GET /status`
+`backup`, `mac`, `pendant`, `phoneHeartbeats` (each phone's newest), `phones` (each phone's build), `switches`, a few small queries. `GET /status`
 is the same, on demand, plus the scans of the last day (the archive's invariants, latency, chain steps, problems).
 `pipeline` holds:
 
@@ -123,7 +125,7 @@ The server runs on the owner's Mac, inside Life.app (`apps/server/src/host/proce
 binary, the SQLite file and the audio folder under `~/Library/Application Support/Life/voice`, listening on 127.0.0.1
 only. Phones
 reach it through Life's origin over the Mac link (iroh, by the Mac's key in the pairing link), or wherever Life's
-connector is served (`bun life connect` puts it on the owner's tailnet, `--public` too for ChatGPT and Claude.ai).
+connector is served (its web address, for ChatGPT and Claude.ai).
 
 - `bun run --cwd apps/voice-server build:server [out]` writes `voice-server`, one file with its migrations inside; it needs
   no Bun or checkout, and migrates its file at boot. `bun scripts/packaging/app.ts` puts it in the app.

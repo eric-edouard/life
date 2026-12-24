@@ -1,6 +1,9 @@
 package com.ericedouard.life.thread
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,53 +13,129 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.SuggestionChipDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
+import com.ericedouard.life.R
 import com.ericedouard.life.connector.AskedFrom
+import com.ericedouard.life.files.AttachKey
+import com.ericedouard.life.files.AttachmentTray
 import com.ericedouard.life.ui.Brand
-import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
 
-/** Ask Life, the one field under the thread, Inbox and a card: his words, sent with the button or not at all. On a card
- * it says what it speaks about. Its words are kept while he looks elsewhere, and until Life is free to take them. */
+/** Ask Life, the one field under the thread and a card: his words, sent with the button or not at all. `prompt`
+ * says what it speaks about, `matter` is the one Life reads them about; `sent` runs once they left the field. Its words are kept while he looks elsewhere; sent
+ * while Life answers, they steer it. Each key has a place of its own, so a second tap never lands on another one. */
 @Composable
-fun AskField(app: App, from: AskedFrom) {
+fun AskField(app: App, from: AskedFrom, prompt: String = "Ask Life anything", matter: String? = null, sent: () -> Unit = {}) {
     val brand = Brand.current
     val haptics = LocalHapticFeedback.current
+    val thread = app.thread
+    val isThreads = from.open == null
     val subject = from.open.orEmpty()
     val draft = app.draft(subject)
+    val attached = app.tray.of(subject)
     val words = draft.text
-    val isFree = app.thread.asking.let { it == null || it.failure != null }
+    val replying = thread.replyingTo.takeIf { isThreads }
+    val offered = if (isThreads && replying == null) Composer.offered(thread.offeredSuggestion, words) else null
+    val shownPrompt = if (isLargeText) "Ask Life…" else prompt
+
+    val focus = remember { FocusRequester() }
+    val interaction = remember { MutableInteractionSource() }
+    val isFocused by interaction.collectIsFocusedAsState()
+    LaunchedEffect(app.wantsField) {
+        if (!app.wantsField || !isThreads) return@LaunchedEffect
+        focus.requestFocus()
+        app.wantsField = false
+    }
+    // He began to write: Life warms up. Sending never waits for it.
+    val isWriting = isFocused && words.isNotEmpty()
+    LaunchedEffect(isWriting) { if (isWriting && !thread.isWorking) thread.keepWarm() }
+
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-        from.title?.let { BasicText("About $it", Modifier.padding(start = 18.dp, bottom = 6.dp), style = small(brand.muted), maxLines = 1) }
-        Row(
-            Modifier.fillMaxWidth().background(brand.tint, RoundedCornerShape(Brand.panel)).padding(start = 18.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
-                if (words.isEmpty()) BasicText("Ask Life", style = body(brand.muted))
-                BasicTextField(
-                    draft, Modifier.fillMaxWidth().semantics { contentDescription = "Ask Life" },
-                    textStyle = body(brand.ink), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6), cursorBrush = SolidColor(brand.ink),
-                )
-            }
-            if (words.isNotBlank() && isFree) {
-                Pill("Send", primary = true) {
+        // It fills the field and leaves the keyboard down: nothing moves under a second tap, and nothing is sent.
+        if (offered != null) {
+            SuggestionChip(
+                { draft.setTextAndPlaceCursorAtEnd(offered) },
+                { Text(offered, Modifier.padding(vertical = 8.dp), maxLines = 3, overflow = TextOverflow.Ellipsis) },
+                Modifier.padding(bottom = 4.dp).semantics { onClick("Put it in the field", null) },
+                // The brand draws no borders: filled and round, as `Pill` is.
+                shape = RoundedCornerShape(50), border = null,
+                colors = SuggestionChipDefaults.suggestionChipColors(containerColor = brand.tint, labelColor = brand.ink),
+            )
+        }
+        Column(Modifier.fillMaxWidth().background(brand.tint, RoundedCornerShape(Brand.panel))) {
+            if (replying != null) ReplyBar(replying) { thread.replyingTo = null }
+            AttachmentTray(app.tray, subject)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
+                AttachKey(app, subject)
+                Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
+                    if (words.isEmpty()) BasicText(shownPrompt, style = body(brand.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    BasicTextField(
+                        draft, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = shownPrompt },
+                        textStyle = body(brand.ink), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
+                        cursorBrush = SolidColor(brand.ink), interactionSource = interaction,
+                    )
+                }
+                if (thread.canStop) FieldKey(R.drawable.ic_stop, "Stop") {
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                    app.thread.ask(words.trim().toString(), from)
-                    draft.clearText()
+                    thread.stop()
+                }
+                FieldKey(R.drawable.ic_send, "Send", isOn = (words.isNotBlank() || attached.isNotEmpty()) && attached.all { it.sent != null }) {
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    if (thread.ask(draft.text.toString(), from, matter, files = attached.mapNotNull { it.sent }) != null) {
+                        app.tray.asked(subject)
+                        app.sent(draft)
+                        sent()
+                    }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun FieldKey(icon: Int, says: String, isOn: Boolean = true, onClick: () -> Unit) =
+    FilledIconButton(onClick, Modifier.padding(vertical = 2.dp), enabled = isOn) { Icon(painterResource(icon), contentDescription = says) }
+
+/** What his next words answer, with the way out of it. */
+@Composable
+private fun ReplyBar(to: ThreadEntry, drop: () -> Unit) {
+    val brand = Brand.current
+    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}.padding(vertical = 6.dp)) {
+            BasicText("Replying to Life", style = small(brand.ink))
+            BasicText(
+                to.answer.orEmpty().replace(BLANKS, " ").trim().ifEmpty { "Life’s answer" }, style = small(brand.muted),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(drop) { Icon(painterResource(R.drawable.ic_close), contentDescription = "Don’t reply to it", tint = brand.muted) }
+    }
+}
+
+private val BLANKS = Regex("\\s+")

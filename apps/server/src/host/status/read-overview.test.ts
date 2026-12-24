@@ -1,17 +1,17 @@
 import { expect, spyOn, test } from "bun:test";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { forgetCached } from "../../core/cached";
 import * as logs from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import {
+  readSettings,
+  SETTINGS,
+  setSettings,
+  writeSettings,
+} from "../../core/settings";
 import { INDEX, OUT } from "../../memory/store/memory-paths";
 import { registeredSourcesOf } from "../../memory/units/source-registry";
 import { SOURCES, withArchive } from "../../memory/units/sources";
@@ -21,7 +21,10 @@ import type { OverviewAction } from "../../wire/overview";
 import { Overview } from "../../wire/overview";
 import { bridgeChecksNow } from "../bridges/bridge-check";
 import { integrationHealthOf } from "../integrations/integration-health";
-import type { IntegrationReads } from "../integrations/integrations";
+import type {
+  Integration,
+  IntegrationReads,
+} from "../integrations/integrations";
 import {
   aiFactsOf,
   missingOf,
@@ -53,12 +56,13 @@ const ago = (hours: number) =>
 const well: OverviewReads = {
   accounts: () => undefined,
   backup: () => ({ isOn: true, okAt: ago(5), snapshot: "ab" }),
-  bridges: () => Promise.resolve({ checking: [], down: [] }),
+  bridges: () => Promise.resolve({ checking: [], down: [], linked: [] }),
   changes: () =>
     Promise.resolve([
       { changedAt: ago(1), id: "matter_1", title: "Plan the lake weekend" },
     ]),
   credits: () => Promise.resolve(undefined),
+  engines: () => Promise.resolve(["claude"]),
   google: () => Promise.resolve({ accounts: [], short: [] }),
   holdings: () => Promise.resolve({ held: new Map(), uncounted: [] }),
   imports: () => new Map(),
@@ -79,12 +83,23 @@ const well: OverviewReads = {
     Promise.resolve({
       isVoiceRead: true,
       nights: { failedAt: null, nextAt: ago(-9), okAt: ago(7) },
-      phone: null,
+      phones: [],
       watcher: "ok",
     }),
   origin: () => ({ at: undefined }),
-  paired: () => [],
+  paired: () => ({ apps: [], hasPhone: false }),
   people: () => Promise.resolve(12),
+  power: () =>
+    Promise.resolve({
+      battery: 80,
+      idleSeconds: 1,
+      isGranted: true,
+      isHeld: true,
+      isHeldByLife: true,
+      isHot: false,
+      isOnBattery: false,
+    }),
+  screenAccess: () => Promise.resolve(true),
   spending: () => undefined,
   today: () =>
     Promise.resolve({
@@ -256,6 +271,29 @@ test("OpenRouter's balance that can't be read is not checked, never ready nor us
   });
 });
 
+test("a key OpenRouter refuses reaches the overview as refused, never as an outage", async () => {
+  const o = await read({
+    integrations: async () =>
+      (await well.integrations())?.map((i) => ({
+        ...i,
+        requirements: [
+          {
+            done: false,
+            kind: "key" as const,
+            name: "OPENROUTER_API_KEY",
+            opens: "https://openrouter.ai",
+          },
+        ],
+        state: "broken" as const,
+        why: "OpenRouter refused the key",
+      })),
+  });
+  expect(o.life.find((n) => n.id === "ai")).toMatchObject({
+    health: "broken",
+    line: "Key refused",
+  });
+});
+
 test("two broken nodes: counted, both red, the first one named", async () => {
   const o = await read({
     backup: () => ({ error: "no space left", isOn: true, okAt: ago(30) }),
@@ -287,7 +325,7 @@ test("one health check the voice server missed is not a stop while Life still re
       integrations: () =>
         Promise.resolve([row("pendant", "working"), row("voice", "broken")]),
       jobs: () =>
-        Promise.resolve({ isVoiceRead, nights, phone: null, watcher: "ok" }),
+        Promise.resolve({ isVoiceRead, nights, phones: [], watcher: "ok" }),
     });
     return [healthOf(o, "voice"), o.needsHim];
   };
@@ -389,7 +427,8 @@ test("a memory index that can't be read leaves its own sources uncounted; one ne
   if (inMemory === undefined) {
     throw new Error("no source kept in memory alone");
   }
-  expect(existsSync(INDEX)).toBe(false);
+  // Another test file run before this one may have built the made-up index.
+  rmSync(INDEX, { force: true });
   forgetCached("holding:memory");
   try {
     expect((await OVERVIEW_READS.holdings()).uncounted).not.toContain(inMemory);
@@ -455,7 +494,6 @@ async function windowsOverview({
     choice: join(dir, "live.json"),
     health: join(dir, "health.json"),
   };
-  const { bridges } = hostPlatformFor(true);
   const sources = registeredSourcesOf(true).map(withArchive);
   const now = new Date();
   try {
@@ -464,7 +502,6 @@ async function windowsOverview({
     }
     publishLinkFailure(failure, files.health, now.getTime());
     const checks = await bridgeChecksNow({
-      bridges,
       enabled: sources.filter((s) => on.includes(s.name)),
       readLink: () => readWhatsappLink({ ...files, now: now.getTime() }),
     });
@@ -496,7 +533,7 @@ async function windowsOverview({
         turn: { ok: true, value: null },
       },
       (d) => (held.includes(d.name) ? { holds: "1,200 messages" } : {}),
-      { bridges, sources }
+      sources
     );
     const overview = await createOverview(
       ADDRESS,
@@ -597,21 +634,24 @@ test.each<
   ).toBe("WhatsApp not archived yet");
   const { nodes, rows } = await windowsOverview(made);
   expect(
-    nodes.map((n) => [
-      n.id,
-      n.health,
-      n.status,
-      n.action?.words,
-      n.action?.does,
-    ])
-  ).toEqual([["whatsapp", ...expected]]);
-  // Nothing of a bridge is asked for, or said to be downloaded.
-  expect(rows.map((r) => [r.isHomeserverMissing, r.requirements])).toEqual([
-    [undefined, [expect.objectContaining({ kind: "sign_in" })]],
+    nodes
+      .filter((n) => n.id === "whatsapp")
+      .map((n) => [n.health, n.status, n.action?.words, n.action?.does])
+  ).toEqual([expected]);
+  // While the old link reads it, no bridge's download is announced: only once he connects it anew.
+  expect(
+    rows
+      .filter((r) => r.id === "network:whatsapp")
+      .map((r) => [r.isHomeserverMissing, r.requirements])
+  ).toEqual([
+    [
+      expected[0] === "off" ? true : undefined,
+      [expect.objectContaining({ kind: "sign_in" })],
+    ],
   ]);
 });
 
-test("on Windows a network only a bridge reads is absent, on or off, unless Life saved some of it: then it has no button", async () => {
+test("on Windows a network a bridge reads is there as on a Mac, on or off, with its button", async () => {
   const { nodes } = await windowsOverview({
     held: ["line", "telegram"],
     on: ["line", "instagram"],
@@ -620,12 +660,20 @@ test("on Windows a network only a bridge reads is absent, on or off, unless Life
     nodes.map((n) => [n.id, n.health, n.status, n.action !== null])
   ).toEqual([
     ["whatsapp", "off", "Not connected", true],
-    ["line", "off", "Off. What it saved is still here.", false],
-    ["telegram", "off", "Off. What it saved is still here.", false],
+    ["instagram", "off", "Sign in to Instagram to finish.", true],
+    [
+      "line",
+      "broken",
+      "LINE signed Life out. New messages come in once you sign in again.",
+      true,
+    ],
+    ["messenger", "off", "Not connected", true],
+    ["linkedin", "off", "Not connected", true],
+    ["telegram", "off", "Off. What it saved is still here.", true],
   ]);
 });
 
-test("on Windows, integrations that can't be read list WhatsApp unchecked and no bridged network", async () => {
+test("on Windows, integrations that can't be read list each messaging network unchecked", async () => {
   const overview = await answered(
     createOverview(
       ADDRESS,
@@ -638,9 +686,124 @@ test("on Windows, integrations that can't be read list WhatsApp unchecked and no
     )
   );
   const chats = overview.sources.filter((n) => n.group === 0);
-  expect(chats.map((n) => [n.id, n.health])).toContainEqual([
-    "whatsapp",
-    "unknown",
-  ]);
-  expect(chats.map((n) => n.id)).not.toContain("line");
+  for (const id of ["whatsapp", "line"]) {
+    expect(chats.map((n) => [n.id, n.health])).toContainEqual([id, "unknown"]);
+  }
 });
+
+test("overview-press-then-read: a window already open shows what was just saved, never the facts it kept", async () => {
+  const before = readSettings();
+  try {
+    writeSettings(SETTINGS, {
+      ...before,
+      backup: { repository: "/Volumes/Made up" },
+      openAtLogin: true,
+      sources: ["gmail"],
+    });
+    let canSee = true;
+    const gmail: Integration = {
+      group: "sources",
+      icon: "gmail",
+      id: "source:gmail",
+      name: "Gmail",
+      privacy: "",
+      requirements: [],
+      source: "gmail",
+      state: "working",
+      value: { answer: "", ask: "" },
+    };
+    let apps = [{ client: "c1", name: "Claude", usedAt: new Date() }];
+    const ask = createOverview(
+      ADDRESS,
+      {
+        ...well,
+        integrations: async () => [
+          ...((await well.integrations()) ?? []),
+          gmail,
+        ],
+        paired: () => ({ apps, hasPhone: false }),
+        screenAccess: () => canSee,
+      },
+      { host: hostPlatformFor(false), waitMs: 40 }
+    );
+    const nowOf = async () => {
+      const overview = await answered(ask);
+      const nodes = [overview.computer, ...overview.sources, ...overview.life];
+      return {
+        backup: healthOf(overview, "backup"),
+        fix: overview.computer.controls.find((c) => c.id === "screen-on-phone")
+          ?.fix?.words,
+        now: Object.fromEntries(
+          nodes.flatMap((n) => n.controls.map((c) => [c.id, c.now]))
+        ),
+      };
+    };
+    const first = await nowOf();
+    expect(first).toMatchObject({
+      backup: "ok",
+      now: { backup: "on", login: "on", "source:gmail": "shown" },
+    });
+    expect(first.now).toHaveProperty(["app:Claude"]);
+
+    setSettings({
+      backup: { off: true, repository: "/Volumes/Made up" },
+      host: { screenOnPhone: true },
+      memory: { hiddenSources: ["gmail"] },
+      openAtLogin: false,
+    });
+    apps = [];
+    canSee = false;
+    const after = await nowOf();
+    expect(after).toMatchObject({
+      backup: "off",
+      fix: "Allow",
+      now: { backup: "off", login: "off", "source:gmail": "hidden" },
+    });
+    expect(after.now).not.toHaveProperty(["app:Claude"]);
+  } finally {
+    writeSettings(SETTINGS, before);
+  }
+});
+
+test.skipIf(process.platform === "win32")(
+  "google-offline: an account Google couldn’t be asked about is unchecked, never signed out",
+  async () => {
+    const bin = mkdtempSync(join(tmpdir(), "gog-offline-"));
+    const unreachable = JSON.stringify({
+      accounts: [
+        {
+          email: "ana@example.test",
+          error: "dial tcp: lookup oauth2.googleapis.com: no such host",
+          valid: false,
+        },
+      ],
+    });
+    writeFileSync(join(bin, "gog"), `#!/bin/sh\necho '${unreachable}'\n`, {
+      mode: 0o755,
+    });
+    const before = {
+      password: process.env.GOG_KEYRING_PASSWORD,
+      path: process.env.PATH,
+    };
+    process.env.GOG_KEYRING_PASSWORD = "made-up";
+    process.env.PATH = `${bin}:${before.path}`;
+    forgetCached("gog accounts");
+    try {
+      expect(await OVERVIEW_READS.google()).toEqual({
+        accounts: [
+          { address: "ana@example.test", isUnchecked: true, valid: false },
+        ],
+        short: [],
+      });
+    } finally {
+      process.env.PATH = before.path;
+      if (before.password === undefined) {
+        delete process.env.GOG_KEYRING_PASSWORD;
+      } else {
+        process.env.GOG_KEYRING_PASSWORD = before.password;
+      }
+      forgetCached("gog accounts");
+      rmSync(bin, { force: true, recursive: true });
+    }
+  }
+);

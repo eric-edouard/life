@@ -13,13 +13,13 @@ import LifeWire
             })
         let flow = OnboardingFlowMachine(timings: timings, sleep: { beat in beats.withLock { $0.append(beat) } })
         var effects = 0
-        flow.transition(to: .access(.location), direction: 1)
+        flow.transition(to: .page(.place), direction: 1)
         flow.whenSettled { effects += 1 }
         flow.whenSettled { effects += 100 }
         #expect(effects == 0)
         await flow.settled()
         #expect(effects == 1)
-        #expect(flow.stage == .access(.location))
+        #expect(flow.stage == .page(.place))
         #expect(beats.withLock { $0 } == [.milliseconds(1), .milliseconds(2), .milliseconds(3)])
         #expect(!flow.isTransitioning)
     }
@@ -28,7 +28,7 @@ import LifeWire
         let flow = OnboardingFlowMachine(
             timings: Dictionary(uniqueKeysWithValues: OnboardingBeat.allCases.map { ($0, .zero) }), sleep: { _ in })
         var effects = 0
-        flow.transition(to: .allSet, direction: 1)
+        flow.transition(to: .day, direction: 1)
         flow.whenSettled { effects += 1 }
         flow.reset(to: .pair)
         await flow.settled()

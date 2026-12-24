@@ -12,7 +12,7 @@ import kotlinx.serialization.json.jsonArray
 /**
  * Life's answer to `read_settings`: the sections in its order, every setting, and what the home and the rows read beside
  * them. Each part is absent from an older computer's answer or a read narrowed past it. The parts only one area draws
- * (his profile, paired apps, AI accounts, yesterday's notifications) are for that area to add.
+ * (yesterday's notifications) are for that area to add.
  */
 data class SettingsView(
     val version: String? = null,
@@ -20,18 +20,40 @@ data class SettingsView(
     val settings: List<Setting>,
     val macSteps: List<MacStep> = emptyList(),
     val automation: Automation? = null,
+    /** What each step's state is called; `Waiting` is this app's own. */
+    val stepWords: Map<String, String> = emptyMap(),
+    /** Where an assistant adds Life; null: no web address yet. */
+    val connectorAddress: String? = null,
     val hostPower: HostPower? = null,
+    val aiOverview: AiOverview? = null,
+    /** Null on a Windows computer. */
+    val hostUnlock: HostUnlock? = null,
     /** How many of its rows and parts this app could not read: left out, and said (`unreadLine`). */
     val unread: Int = 0,
+    /** Every app and phone paired with his Life. */
+    val pairedApps: List<PairedApp> = emptyList(),
+    /** The pairing it was read under. */
+    val readFrom: String = "",
+    /** What a person sets up once, in Life's order; null: the computer doesn't say it. */
+    val setupSteps: List<ListedSetupStep>? = null,
+    /** Null: Life couldn't say, or this app couldn't read it. */
+    val profile: Profile? = null,
 ) {
     @Serializable data class Section(val id: String, val title: String)
 
     /** What never sleep is doing on his computer now: `needsGrant` waits for the computer's own password step. */
-    @Serializable data class HostPower(val state: String)
+    @Serializable data class HostPower(val state: String, val battery: Int? = null, val isHeld: Boolean = false)
+
+    @Serializable data class HostUnlock(val isLocked: Boolean? = null)
 
     /** How much Life does without being asked: four settings under one name. */
-    @Serializable data class Automation(val level: String, val levels: List<Level> = emptyList()) {
-        @Serializable data class Level(val id: String, val label: String)
+    @Serializable data class Automation(
+        val level: String, val levels: List<Level> = emptyList(),
+        /** No to-do app: adding to-dos counts for no level until he adds one. */
+        val needsTodoApp: Boolean = false,
+    ) {
+        /** `needsConfirm`: choosing it now asks "Are you sure?" first. `parts`: what it sets, by setting key. */
+        @Serializable data class Level(val id: String, val label: String, val needsConfirm: Boolean = true, val parts: Map<String, Boolean> = emptyMap())
 
         /** Null for a level this app can't name. */
         val title: String? get() = if (level == "custom") "Custom" else levels.firstOrNull { it.id == level }?.label
@@ -47,6 +69,10 @@ data class SettingsView(
         }
 
     fun macStep(id: String): MacStep? = macSteps.firstOrNull { it.id == id }
+    fun setupStep(id: String): ListedSetupStep? = setupSteps?.firstOrNull { it.id == id }
+
+    /** The steps the computer should know and doesn't; the phone answers for its own. */
+    val unreadSteps: List<ListedSetupStep>? get() = setupSteps?.filter { it.state == ListedSetupStep.State.Unknown && it.landing != null && it.id !in ListedSetupStep.phones }
 
     /** The settings this phone lists: a pendant's only with one, and none of `NOT_LISTED`. */
     val listed: List<Setting>
@@ -55,9 +81,18 @@ data class SettingsView(
             return settings.filter { it.key !in NOT_LISTED && (it.needs != "pendant" || hasPendant) }
         }
 
-    /** The step at the computer that a switch he turned on still waits for: until then it does nothing. */
-    fun missingStep(setting: Setting): MacStep? =
-        SettingsMap.setupStep(setting.key)?.takeIf { setting.value.isOn }?.let(::macStep)
+    /** What `step` is now, in a word; null when that isn't known. */
+    fun word(step: MacStep): String? = when (step.status) {
+        MacStep.Status.Waiting -> "Waiting for your computer"
+        MacStep.Status.Done -> stepWords["done"]
+        MacStep.Status.Needed -> stepWords["needed"]
+        MacStep.Status.Broken -> stepWords["broken"]
+        MacStep.Status.Unknown -> null
+    }
+
+    /** The step at the computer that a switch `shown` on still waits for: until then it does nothing. */
+    fun missingStep(setting: Setting, shown: JsonElement?): MacStep? =
+        SettingsMap.setupStep(setting.key)?.takeIf { shown?.isOn == true }?.let(::macStep)
             ?.takeIf { it.needsHim || it.status == MacStep.Status.Waiting }
 
     companion object {
@@ -73,20 +108,76 @@ data class SettingsView(
             }
             fun list(name: String) = requireNotNull(answer[name]) { "$name is missing" }.jsonArray
             fun part(name: String): JsonElement? = answer[name]?.takeIf { it != JsonNull }
+            fun rows(name: String) = part(name)?.let { rows -> reading { rows.jsonArray } }.orEmpty()
             val sections = list("sections").mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<Section>(it) } }
             val settings = list("settings").mapNotNull {
                 reading { LifeAPI.json.decodeFromJsonElement<Setting>(it).copy(readFrom = readFrom) }
             }
-            val macSteps = part("macSteps")?.let { steps -> reading { steps.jsonArray } }.orEmpty()
-                .mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<MacStep>(it) } }
+            val pairedApps = rows("pairedApps").mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<PairedApp>(it) } }
+            val macSteps = rows("macSteps").mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<MacStep>(it) } }
             val automation = part("automation")?.let { reading { LifeAPI.json.decodeFromJsonElement<Automation>(it) } }
+            val aiOverview = part("aiOverview")?.let { reading { LifeAPI.json.decodeFromJsonElement<AiOverview>(it) } }
+            val profile = part("profile")?.let { reading { LifeAPI.json.decodeFromJsonElement<Profile>(it) } }
+            val setupSteps = part("setupSteps")?.let { steps -> reading { steps.jsonArray } }
+                ?.mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<ListedSetupStep>(it) } }
             val hostPower = part("hostPower")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostPower>(it) } }
-            return SettingsView(answer["version"]?.text, sections, settings, macSteps, automation, hostPower, unread)
+            val hostUnlock = part("hostUnlock")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostUnlock>(it) } }
+            val stepWords = part("macStepWords")?.parts?.get("statuses")?.parts.orEmpty()
+                .mapNotNull { (status, word) -> word.text?.let { status to it } }.toMap()
+            return SettingsView(
+                answer["version"]?.text, sections, settings, macSteps, automation, stepWords, part("connectorAddress")?.text,
+                hostPower, aiOverview, hostUnlock, unread, pairedApps, readFrom, setupSteps, profile,
+            )
         }
 
         /** How chats are grouped is picked in the chat list. Siri is the iPhone's: this phone has none to turn off, as the
          * iPhone leaves out this phone's pendant sync. */
         private val NOT_LISTED = setOf(PhoneSettings.MESSAGING_ROWS, "phone.siri")
+    }
+}
+
+/** An app paired with his Life; `agent` when it is an agent's pairing. */
+@Serializable data class PairedApp(val client: String, val name: String, val agent: String? = null, val isPhone: Boolean = false)
+
+/** One thing a person sets up once for Life to work whole (`setupSteps`): at the computer, on the phone or by Life. */
+@Serializable data class ListedSetupStep(
+    val id: String,
+    val label: String,
+    /** What he gets. */
+    val gain: String,
+    val state: State = State.Unknown,
+    /** Its step at the computer. */
+    val macStep: String? = null,
+    /** Why it is needed or broken, when Life knows. */
+    val reason: String? = null,
+) {
+    /** `Waiting`: opened at the computer. `Broken`: it worked before. */
+    @Serializable enum class State {
+        @SerialName("broken") Broken,
+        @SerialName("done") Done,
+        @SerialName("needed") Needed,
+        @SerialName("skipped") Skipped,
+        @SerialName("unknown") Unknown,
+        @SerialName("waiting") Waiting,
+        @SerialName("working") Working,
+    }
+
+    /** Where it is done; null for one this app doesn't know or Android doesn't have. */
+    val landing: Landing?
+        get() = if (macStep != null) Landing.ComputerStep(macStep) else when (id) {
+            "full_disk_access" -> Landing.ComputerStep("permission:full_disk_access")
+            "ai", "power", "unlock", "reach", "backup", "agents", "google", "transcription", "computer_screen" -> Landing.ComputerStep(id)
+            "how_far_back" -> Landing.Page(SettingsPath.Value("backfillFrom"))
+            "notifications" -> Landing.Page(SettingsPath.Phone(PhonePage.Permissions))
+            "pendant" -> Landing.Pendant
+            "owner_voice" -> Landing.Page(SettingsPath.OwnerVoice)
+            "messaging" -> Landing.Page(SettingsPath.MessagingNetworks)
+            else -> null
+        }
+
+    companion object {
+        /** The steps only a phone can tell of. */
+        val phones = setOf("health", "notifications", "location", "interview")
     }
 }
 
@@ -109,4 +200,16 @@ data class SettingsView(
 
     /** Not set up, or stopped working. */
     val needsHim: Boolean get() = status == Status.Needed || status == Status.Broken
+
+    companion object {
+        /** "2 steps left", in a row's second line; null when one isn't known. */
+        fun summary(steps: List<MacStep>): String? {
+            if (steps.isEmpty() || steps.any { it.status == Status.Unknown }) return null
+            return when (val left = steps.count { it.status != Status.Done }) {
+                0 -> "Done"
+                1 -> "1 step left"
+                else -> "$left steps left"
+            }
+        }
+    }
 }

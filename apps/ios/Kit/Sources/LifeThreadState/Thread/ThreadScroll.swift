@@ -6,6 +6,8 @@ import Foundation
 public struct ThreadScroll: Equatable, Sendable {
     public enum Target: Equatable, Sendable {
         case bottom
+        /// Life's first message came in under a pinned turn, which keeps its room until this jump takes it.
+        case firstMessage
         case pin(UUID)
         case entry(UUID)
     }
@@ -21,11 +23,19 @@ public struct ThreadScroll: Equatable, Sendable {
     }
 
     public private(set) var jump: Jump?
+    /// How many jumps and drags of his began.
+    public private(set) var moves = 0
 
     public init() {}
 
     public mutating func go(_ target: Target) {
         jump = Jump(target: target)
+        moves += 1
+    }
+
+    public mutating func dragged() {
+        jump = nil
+        moves += 1
     }
 
     public mutating func clear(_ token: UUID) {
@@ -55,17 +65,27 @@ public struct ThreadScrollState: Equatable, Sendable {
     /// streaming text, late-rendering rich visuals) so the viewport never jumps.
     public var anchorsBottomOnSizeChanges: Bool { mode == .bottom }
 
-    /// The pinned turn ID if and only if `mode == .pinned(id)` and `lastTurnID == id`.
-    public func pinnedTurnID(lastTurnID: UUID?) -> UUID? {
-        guard case .pinned(let id) = mode, lastTurnID == id else { return nil }
+    /// The pinned turn of `timeline` (`pinnedTurnID(lastTurnID:jump:)`). A spoken wake at its end draws nothing, so it
+    /// is no turn: his new words leave the pin (#6, #7).
+    public func pinnedTurnID(in timeline: ThreadTimeline, jump: ThreadScroll.Target? = nil) -> UUID? {
+        pinnedTurnID(lastTurnID: timeline.lastRead.map { timeline.lines[$0].turnID }, jump: jump)
+    }
+
+    /// The pinned turn ID while it is the last turn, or until `jump` to Life's first message under it begins.
+    func pinnedTurnID(lastTurnID: UUID?, jump: ThreadScroll.Target? = nil) -> UUID? {
+        guard case .pinned(let id) = mode, lastTurnID == id || jump == .firstMessage else { return nil }
         return id
     }
 
-    /// Geometry reports facts only; it never breaks an active `.pinned(id)`.
-    public mutating func applyGeometry(isAtBottom: Bool) {
+    /// Geometry reports facts only; it never breaks an active `.pinned(id)`. `isHisScroll`: his finger or its fling took
+    /// him there, so he reads from the moment he leaves the bottom: still held to it, older turns drawn above a fling
+    /// would throw him to their top.
+    public mutating func applyGeometry(isAtBottom: Bool, isHisScroll: Bool = false) {
         self.isAtBottom = isAtBottom
         if isAtBottom, mode == .reading {
             mode = .bottom
+        } else if !isAtBottom, isHisScroll, mode == .bottom {
+            mode = .reading
         }
     }
 
@@ -88,7 +108,7 @@ public struct ThreadScrollState: Equatable, Sendable {
     /// Applies an explicit `ThreadScroll.Target` jump.
     public mutating func applyJump(_ target: ThreadScroll.Target) {
         switch target {
-        case .bottom:
+        case .bottom, .firstMessage:
             mode = .bottom
         case .pin(let id):
             mode = .pinned(id)

@@ -401,6 +401,15 @@ extension Array {
     let windows = try detector.windows(start: start, millis: Int64(samples.count / 16))
     #expect(windows.prefix(3).allSatisfy { $0.activity == .speech })
     #expect(windows.suffix(3).allSatisfy { $0.activity == .silence })
+
+    // Leave both recurrent state and an incomplete frame behind before the next file.
+    try detector.append(Array(samples.prefix(777)))
+    try detector.reset()
+    let fresh = try SileroDetector()
+    let next = Array(samples.prefix(4096))
+    try detector.append(next)
+    try fresh.append(next)
+    #expect(detector.probabilities == fresh.probabilities)
 }
 
 @Test func manifestFollowsSidecarWritesAndRemovals() throws {
@@ -691,4 +700,19 @@ extension Array {
     _ = try await store.persist(page(0, packets: packets, offsets: offsets))
     let start = CaptureInstant(millis: base)
     #expect(try await sample.audio(in: start..<start.advanced(by: 1200)) == nil)
+}
+
+/// Send carries only what the computer doesn't hold, which it can only while a preview and the final are the same
+/// bytes until their last page.
+@Test func theFinalAndItsPreviewsShareAllButTheLastSeconds() throws {
+    let recording = try DictationRecording(encoding: .oggOpus)
+    let samples = signal(seconds: 90)
+    try recording.append(Array(samples.prefix(89 * 16_000)))
+    let preview = try #require(try recording.previewAudio())
+    try recording.append(Array(samples.dropFirst(89 * 16_000)))
+    let final = try recording.finish()
+    let shared = zip(preview, final).prefix { $0 == $1 }.count
+    // 24 kbit/s: a second is about 3 kB, a page at most a second.
+    #expect(preview.count > 200_000 && preview.count - shared < 4_000)
+    #expect(final.count - shared < 8_000)
 }

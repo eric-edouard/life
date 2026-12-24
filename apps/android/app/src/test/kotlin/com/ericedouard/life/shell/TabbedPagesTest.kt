@@ -33,9 +33,24 @@ class TabbedPagesTest {
         Tab.entries.forEach { assertEquals(emptyList<String>(), open(it)) }
     }
 
+    /** Paired again from Settings: the last pairing's pages close, Settings says how it goes. */
+    @Test fun aPageKeptIsOpenedAgainOnlyIfItWasOpen() {
+        val settings = Fake("settings")
+        pages.open(Fake("card"))
+        pages.closeAll(kept = settings)
+        assertEquals(emptyList<String>(), open(Tab.Life))
+        pages.tap(Tab.Messaging)
+        pages.open(settings)
+        pages.open(chat)
+        pages.closeAll(kept = settings)
+        assertEquals(listOf("settings"), open(Tab.Life))
+        assertEquals(Tab.Life, pages.selected)
+        assertEquals(emptyList<String>(), open(Tab.Messaging))
+    }
+
     @Test fun aSecondTapOnTheTabHeIsOnClosesItsPages() {
         pages.open(Fake("card"))
-        pages.tap(Tab.Inbox)
+        pages.tap(Tab.Messaging)
         assertEquals(listOf("card"), open(Tab.Life))
         pages.tap(Tab.Life)
         assertEquals(listOf("card"), open(Tab.Life))
@@ -44,10 +59,10 @@ class TabbedPagesTest {
     }
 
     @Test fun backClosesThePageOnTopThenComesBackToLife() {
-        pages.tap(Tab.Inbox)
+        pages.tap(Tab.Messaging)
         pages.open(Fake("card"))
         pages.back()
-        assertEquals(Tab.Inbox, pages.selected)
+        assertEquals(Tab.Messaging, pages.selected)
         assertEquals(null, pages.top.page)
         pages.back()
         assertEquals(Tab.Life, pages.selected)
@@ -94,10 +109,8 @@ class TabbedPagesTest {
         assertEquals(false, pages.isThreadInFront)
         pages.back()
         assertEquals(true, pages.isThreadInFront)
-        for (tab in listOf(Tab.Inbox, Tab.Messaging)) {
-            pages.tap(tab)
-            assertEquals(false, pages.isThreadInFront)
-        }
+        pages.tap(Tab.Messaging)
+        assertEquals(false, pages.isThreadInFront)
         pages.back()
         assertEquals(true, pages.isThreadInFront)
         pages.wentAway(0)
@@ -120,4 +133,19 @@ class TabbedPagesTest {
 
     @Test fun aReadThatFailsIsTriedSoonerThenEveryThirtySeconds() =
         assertEquals(listOf(30L, 1, 2, 4, 8, 16, 30, 30), (0..7).map { nextReadMillis(it) / 1_000 })
+
+    @Test fun onAWideWindowTheLastListStaysBesideThePageOverIt() {
+        class Sheet(override val isList: Boolean) : Page {
+            @androidx.compose.runtime.Composable override fun Content(app: com.ericedouard.life.App) {}
+        }
+        val pages = TabbedPages()
+        fun beside() = listBeside(pages.stack(Tab.Life))
+        assertEquals("the root alone", -1, beside())
+        pages.open(Sheet(isList = true))
+        assertEquals("the list itself opens beside the root", 0, beside())
+        pages.open(Sheet(isList = false))
+        assertEquals(1, beside())
+        pages.open(Sheet(isList = false))
+        assertEquals(1, beside())
+    }
 }

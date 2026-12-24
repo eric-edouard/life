@@ -338,8 +338,6 @@ const CODEX_WAIT_TEXT = {
   installing: "Installing Codex…",
   reused: "Using your signed-in ChatGPT account",
   "signing-in": "Waiting for sign-in…",
-  "signing-in-again":
-    "One more ChatGPT sign-in for Life’s private memory home. Your personal Codex settings stay untouched.",
 };
 
 /** @param {CodexCtx} ctx

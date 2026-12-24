@@ -103,6 +103,7 @@ struct MessagingNetworksPage: View {
                 }
             }
             NetworkRows(networks: networks) { door.openSettings(.messagingNetwork($0.source)) }
+            SkipSetupStep(place: .page(.messagingNetworks))
         }
         .refreshes { await life.refreshNetworks() }
         .task { await life.refreshNetworks() }
@@ -141,6 +142,7 @@ struct MessagingNetworkPage: View {
                 MessagingOutOfReach()
                 if let network {
                     connection(network)
+                    RemindAgain(ids: ["network:\(source)"], about: "When \(network.label) is signed out")
                     if let reach = network.reach { choices(reach, notify: network.notify ?? .on) }
                 } else if list.read.value == nil {
                     ReadWait(state: list.read)
@@ -158,7 +160,7 @@ struct MessagingNetworkPage: View {
                 if network.canSignInHere {
                     if let ref = life.signInCard(for: source)?.signInPINRef(for: source) {
                         GlassKey(title: PhoneCopy.showSignInPIN, isDisabled: life.isOutOfReach) {
-                            door.openSignInCard(ref)
+                            door.openAsk(.ref(ref))
                         }
                     } else {
                         GlassKey(

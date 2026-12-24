@@ -1,0 +1,145 @@
+package com.ericedouard.life.pictures
+
+import com.ericedouard.life.pictures.Look.Dark
+import com.ericedouard.life.pictures.Look.LargeText
+import com.ericedouard.life.pictures.Look.Light
+import com.ericedouard.life.pictures.Look.Wide
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import org.junit.Test
+
+class PrivacyPictures : Pictures() {
+    @Test fun map() = at("settings-privacy", "Settings, Privacy", "What Life reads, where it is kept, and who receives some of it.", "privacy", Light, Dark, LargeText, Wide) {
+        see("Memory stored here")
+    }
+
+    @Test fun sharedWithAi() = at("settings-shared-ai", "Settings, Privacy, the memory's AI", "What it gets, how long it keeps it, and its setting.", "privacy", Light, LargeText) {
+        tap("New messages, notes, talks")
+        see("Data kept")
+    }
+
+    @Test fun sharedWithGoogle() = at("settings-shared-google", "Settings, Privacy, Google", "The code scanner, as SECURITY.md says it.", "privacy") {
+        tap("Use of its code scanner")
+        see("Not shared")
+    }
+
+    @Test fun diagnostics() = at("settings-diagnostics", "Settings, Usage and diagnostics", "The three switches, what goes now and what never does.", "privacy", Light, Dark, LargeText) {
+        scrollTo("Usage and diagnostics")
+        tap("Usage and diagnostics")
+        see("Not shared")
+    }
+
+    @Test fun problemReport() = at("settings-problem-report", "Settings, Report a problem", "His words go to Life, which drafts the report for him to read.", "privacy", Light, LargeText) {
+        scrollTo("Usage and diagnostics")
+        tap("Usage and diagnostics")
+        scrollTo("Send a problem report")
+        tap("Send a problem report")
+        see("Say what went wrong")
+    }
+
+    @Test fun aboutYou() = at("settings-about-you", "Settings, About you", "What he told Life of himself, then what Life writes.", "privacy", Light, LargeText, life = ::withProfile) {
+        scrollTo("About you")
+        tap("About you")
+        see("2 goals")
+    }
+
+    @Test fun calledPage() = at("settings-called", "Settings, What Life calls you", "One line of his words, and Save.", "privacy", life = ::withProfile) {
+        openPart("What Life calls you")
+        see("Your name")
+    }
+
+    @Test fun goals() = at("settings-goals", "Settings, Goals", "His goals in his order, one open to reword or remove.", "privacy", Light, Dark, LargeText, life = ::withProfile) {
+        openPart("Goals")
+        tap("Run a half marathon")
+        see("Remove")
+    }
+
+    @Test fun languages() = at("settings-languages", "Settings, Languages", "The languages he reads, each with its Remove.", "privacy", life = ::withProfile) {
+        openPart("Languages")
+        see("Language code")
+    }
+
+    private fun Walk.openPart(title: String) {
+        scrollTo("About you")
+        tap("About you")
+        tap(title)
+    }
+
+    private fun withProfile(): MadeUpLife {
+        val settings = Json.parseToJsonElement(MadeUpLife.fixture("read_settings")!!).jsonObject
+        val profile = """{"called":"Sam","about":"Teaches pottery, lives by the river.","mayKeep":"Nothing about my health.","languages":["en","fr"],
+            "goals":[{"number":1,"text":"Run a half marathon","projects":[]},{"number":2,"text":"Open the pottery studio","projects":["studio"]}]}"""
+        return MadeUpLife(
+            mapOf(
+                "read_life_conversation" to MadeUpDay.thread,
+                "read_settings" to JsonObject(settings + ("profile" to Json.parseToJsonElement(profile))).toString(),
+            ),
+        )
+    }
+
+    @Test fun sources() = at("settings-sources", "Settings, Data sources", "What Life reads now, each with its state, then what else it could.", "privacy", Light, Dark, LargeText) {
+        scrollTo("Data sources")
+        tap("Data sources")
+        see("Pendant")
+    }
+
+    @Test fun source() = at("settings-source", "Settings, one data source", "In memory, hidden or off, and what that means.", "privacy", Light, LargeText) {
+        scrollTo("Data sources")
+        tap("Data sources")
+        tap("WhatsApp")
+        see("Hidden from memory")
+    }
+
+    @Test fun hide() = at("settings-source-hide", "Settings, hiding a data source", "What hiding does, before anything changes.", "privacy") {
+        scrollTo("Data sources")
+        tap("Data sources")
+        tap("WhatsApp")
+        tap("Hidden from memory")
+        see("Hide WhatsApp from memory?")
+    }
+
+    @Test fun apps() = at("settings-apps", "Settings, Connected apps", "Everything paired with Life, one row for each app.", "privacy", Light, LargeText, life = ::withApps) {
+        scrollTo("Connected apps")
+        tap("Connected apps")
+        see("Lumio notes")
+    }
+
+    @Test fun app() = at("settings-app", "Settings, one connected app", "What it can reach, and Revoke for each pairing.", "privacy", life = ::withApps) {
+        scrollTo("Connected apps")
+        tap("Connected apps")
+        tap("Claude")
+        see("Pairing 2")
+    }
+
+    @Test fun thisPhone() = at("settings-app-this-phone", "Settings, revoking this phone", "Which pairing is the phone in his hand, and what ending it does.", "privacy", life = ::withApps) {
+        scrollTo("Connected apps")
+        tap("Connected apps")
+        tap("Life for Android")
+        see("This phone")
+        tapIcon("Revoke, Life for Android, This phone")
+        see("This phone loses Life")
+    }
+
+    @Test fun connect() = at("settings-connect-app", "Settings, Connect an app", "The address to add and a code that works once.", "privacy", Light, LargeText, life = ::withApps) {
+        scrollTo("Connected apps")
+        tap("Connected apps")
+        tap("Connect an app")
+        tap("Get a pairing code")
+        see("ABC234")
+    }
+
+    private fun withApps(): MadeUpLife {
+        val settings = Json.parseToJsonElement(MadeUpLife.fixture("read_settings")!!).jsonObject
+        val apps = """[{"client":"a","name":"Life for iPhone","isPhone":true},{"client":"b","name":"Claude","isPhone":false},
+            {"client":"made-up-app","name":"Life for Android","isPhone":true},{"client":"e","name":"Life for Android","isPhone":true},
+            {"client":"c","name":"Claude","isPhone":false},{"client":"d","name":"Lumio notes","agent":"codex","isPhone":false}]"""
+        return MadeUpLife(
+            mapOf(
+                "read_life_conversation" to MadeUpDay.thread,
+                "read_settings" to JsonObject(settings + ("pairedApps" to Json.parseToJsonElement(apps))).toString(),
+                "mint_pairing_code" to """{"code":"ABC234","expiresAt":"2099-01-01T00:00:00.000Z"}""",
+            ),
+        )
+    }
+}

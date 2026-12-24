@@ -15,7 +15,6 @@ import { readJson, writeJson } from "../../core/files";
 import { oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
 import { isOn } from "../../core/outputs";
-import { LIFE_STATE_DIR } from "../../core/paths";
 import { HOME, MACHINE_DIR } from "../../core/platform";
 import { exec } from "../../core/proc";
 import {
@@ -32,6 +31,8 @@ import {
 import { SECRETS, writeSecret } from "../../core/secret";
 import { expand, setSettings, settings } from "../../core/settings";
 import { localTime } from "../../memory/time/zone-store";
+import type { BackupStatus } from "../health/backup-status";
+import { BACKUP_STATUS, readBackup } from "../health/backup-status";
 import { supervisedJob } from "../health/job-status";
 import { recordOwnerChange } from "../health/owner-changes";
 import { readBackupTarget } from "../platform/backup-target";
@@ -44,26 +45,11 @@ import { stage } from "./export";
 // the nightly's tick (`afterNightDue`). Without the setting there is no backup, and the report says it is off.
 const BACKUP_STAGING = join(MACHINE_DIR, "backup-staging");
 const BACKUP_LOCK = join(MACHINE_DIR, "backup.lock");
-const STATUS = join(LIFE_STATE_DIR, "backup.json");
 /** There from the moment a key is minted until he says he saved it (`saidKeySaved`). On this computer only: no export or
  * restore carries it, and a backup made before it, or a key he typed back in, never asks. */
 const KEY_UNSAVED = join(MACHINE_DIR, "backup-key-unsaved");
 const inBackupTurn = oneAtATimeAcross(BACKUP_LOCK);
 
-/** The last good snapshot (when, its size, its id) and what went wrong in the last run. */
-interface Status {
-  bytes?: number;
-  error?: string;
-  okAt?: string;
-  /** A project's files the last staging left out (the manifest's `projectFilesLeftOut`): a warning, never a failure. */
-  projectFilesLeftOut?: string[];
-  snapshot?: string;
-  verifiedAt?: string;
-  verifiedSnapshot?: string;
-  verifyError?: string;
-}
-
-const readBackup = (read: typeof readJson = readJson) => read<Status>(STATUS);
 const backupSize = (s = readBackup()): string =>
   `${((s?.bytes ?? 0) / 1e9).toFixed(1)} GB`;
 
@@ -126,6 +112,21 @@ const backupSettingsOf = (folder: string) => ({
   repository: join(folder, "Life backup", "restic"),
 });
 
+/**
+ * Where a phone may start the backup: a folder with no Life backup in it yet; while a key still waits to be saved, only
+ * the one that backup is in, for its key to be told again; none once a backup is set and its key saved.
+ */
+function foldersToOffer<F extends { path: string }>(folders: F[]): F[] {
+  const repository = settings().backup?.repository;
+  const repositoryIn = (f: F) => backupSettingsOf(resolve(f.path)).repository;
+  if (repository === undefined) {
+    return folders.filter((f) => !existsSync(repositoryIn(f)));
+  }
+  return isBackupKeyUnsaved()
+    ? folders.filter((f) => repositoryIn(f) === repository)
+    : [];
+}
+
 /** What restic is told of the password: the file, for a setting Life made; the command an older setting stored, elsewhere. */
 const passwordOf = (target: { password?: string }) =>
   typeof target.password === "string" && target.password.length > 0
@@ -136,7 +137,10 @@ const passwordOf = (target: { password?: string }) =>
  * `bun life backup start <folder>` (setup's Backups step): a new backup in `folder`, its password minted here and printed,
  * and voice's daily snapshot into it too (automatic). Setup shows the key until he says he saved it (`KEY_UNSAVED`).
  */
-function startBackup(folder: string): string {
+function startBackup(
+  folder: string,
+  from: "tap" | "terminal" = "terminal"
+): string {
   const dir = resolve(folder);
   const { repository } = backupSettingsOf(dir);
   const isFolder =
@@ -145,7 +149,7 @@ function startBackup(folder: string): string {
   if (!isFolder) {
     throw new Error(`backup: needs a folder with no Life backup in it: ${dir}`);
   }
-  if (settings().backup) {
+  if (settings().backup?.repository !== undefined) {
     throw new Error("backup: a backup is already set");
   }
   const key = randomBytes(32).toString("base64url");
@@ -155,8 +159,8 @@ function startBackup(folder: string): string {
   setSettings({ backup: backupSettingsOf(dir) });
   recordOwnerChange({
     act: "setting",
-    allowedBy: `backup start ${folder}`,
-    from: "terminal",
+    allowedBy: from === "tap" ? "his tap in his app" : `backup start ${folder}`,
+    from,
     ref: "backup",
     what: `backup configured at ${repository}`,
   });
@@ -166,7 +170,7 @@ function startBackup(folder: string): string {
 /** Whether his backup's key was minted here and he hasn't said he saved it: the one time setup shows it again. */
 const isBackupKeyUnsaved = (): boolean =>
   existsSync(KEY_UNSAVED) &&
-  settings().backup !== undefined &&
+  settings().backup?.repository !== undefined &&
   existsSync(SECRETS.backupKey);
 
 /** The key he hasn't saved yet, for setup's window on this computer alone; refused once he said he saved it. */
@@ -392,7 +396,10 @@ const stageForBackup = async (
     };
   } catch (e) {
     const error = `staging: ${(e as Error).message}`;
-    writeJson(STATUS, { ...readJson<Status>(STATUS), error });
+    writeJson(BACKUP_STATUS, {
+      ...readJson<BackupStatus>(BACKUP_STATUS),
+      error,
+    });
     rmSync(staging, { force: true, recursive: true });
     return { error };
   }
@@ -405,7 +412,8 @@ const stageForBackup = async (
  */
 function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
   const target = settings().backup;
-  if (!(isOn("backup") && target)) {
+  const repository = target?.repository;
+  if (!isOn("backup") || target === undefined || repository === undefined) {
     return Promise.resolve({ state: "off" });
   }
   return inBackupTurn(async () => {
@@ -416,7 +424,7 @@ function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
     const env = {
       ...process.env,
       ...passwordOf(target),
-      RESTIC_REPOSITORY: expand(target.repository),
+      RESTIC_REPOSITORY: expand(repository),
     };
     const missed: string[] = [];
     const run = async (cmd: string[]) => {
@@ -448,8 +456,8 @@ function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
     const verification = completeSummary
       ? await verifySnapshot(completeSummary.snapshot_id, run)
       : {};
-    const status: Status = {
-      ...readJson<Status>(STATUS),
+    const status: BackupStatus = {
+      ...readJson<BackupStatus>(BACKUP_STATUS),
       ...verification,
       ...(completeSummary && {
         bytes: completeSummary.total_bytes_processed,
@@ -459,7 +467,7 @@ function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
       error: missed.join("; ") || undefined,
       projectFilesLeftOut: leftOut.length > 0 ? leftOut : undefined,
     };
-    writeJson(STATUS, status);
+    writeJson(BACKUP_STATUS, status);
     if (missed.length === 0) {
       // A failure is its job's `run.error`.
       log("run.end", {
@@ -482,7 +490,9 @@ type BackupResult =
 async function verifySnapshot(
   snapshot: string,
   run: (args: string[]) => Promise<{ code: number; stderr: string }>
-): Promise<Pick<Status, "verifyError" | "verifiedAt" | "verifiedSnapshot">> {
+): Promise<
+  Pick<BackupStatus, "verifyError" | "verifiedAt" | "verifiedSnapshot">
+> {
   const result = await run(["restic", ...RESTIC_CHECK_ARGS]);
   return result.code === 0
     ? {
@@ -520,11 +530,11 @@ export {
   backupSettingsOf,
   backupSize,
   cloudFoldersOf,
+  foldersToOffer,
   isBackupKeyUnsaved,
   isBackupReady,
   isLocalRepository,
   passwordOf,
-  readBackup,
   readUnsavedKey,
   saidKeySaved,
   startBackup,

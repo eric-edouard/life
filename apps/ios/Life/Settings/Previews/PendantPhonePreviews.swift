@@ -57,11 +57,6 @@
                 ]), #""local""#
             ),
             (
-                "phone.dictation", "Dictation", "general",
-                pills([("On your phone", #""apple""#), ("On your computer", #""host""#), ("Cloud", #""remote""#)]),
-                #""apple""#
-            ),
-            (
                 "voice.heyLifeTranscriber", "Transcribe “Hey Life” with", "pendant",
                 pills([("On your computer", #""host""#), ("Cloud", #""mai""#)]), #""host""#
             ),

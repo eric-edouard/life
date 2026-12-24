@@ -13,6 +13,14 @@ with full 1-1 parity fully autonomous, with intent verifier loop at the end only
 Success: every row of the inventory is on main and shown working, or is iOS-only with the reason Android cannot do it.
 An independent check against main agrees.
 
+## What is left, and how to do it
+
+Since 24 December the work goes by these three pages, not by the milestones below, which stay as the record of the first cut:
+
+- [The work orders](2026-12-23-android-parity/work-orders.md): what is left, in order, and its state
+- [How to work](2026-12-23-android-parity/finish.md): for whoever builds one
+- [Coordinating and reviewing](2026-12-23-android-parity/coordinate.md): for whoever hands them out, reviews and lands
+
 ## Inventory
 
 One file per area, one row per behaviour, each with its state on Android:
@@ -27,8 +35,8 @@ One file per area, one row per behaviour, each with its state on Android:
   fixed two tests that had). A hosted Linux build comes first.
 - The Mac link needs no Rust build: `computer.iroh:iroh-android:1.2.0` is on Maven Central, the version Life's server
   and iPhone use, for arm64, arm, x86 and x86_64, from API 24.
-- An Android phone gets no push: `apps/push-relay` and the voice server's token registration speak Apple only (#4637).
-  The sync service's local notifications (#4652) are the only path today, one drain cycle late at best.
+- An Android phone got no push: `apps/push-relay` and the voice server's token registration spoke Apple only (#4637). Built since: `apps/android` `push/`.
+  The sync service's local notifications (#4652) were the only path, one drain cycle late at best; they stay for a phone without Google Play services.
 - The Limitless Pendant is not ported. The Omi drain has an open field report (#4635).
 
 - The server already gives a paired Android phone the owner's phone powers: they follow the QR's secret, not the platform.
@@ -102,8 +110,8 @@ Every inventory row has exactly one home. One PR each, or several where an area 
 - [ ] iroh proved on a real phone · P02a
 - [ ] The Mac link and pairing · P02b · B01-B20 B41-B44 B49 B54 C51 C56 C57
 - [ ] Connection states, offline reads and queued edits · P02c · B45-B48 B50-B53 B55 B56 C52-C55
-- [ ] Shell: tabs, routes, links, toasts, theme, accessibility · P03a · A001-A020 B211-B217 C157 (built; left: A016 with the first faces, A019 with P04e; partial: chat counts of A002 with P07a, A007 until a matter, a person and a loading page have the field, A008 until each kind has its page, A012 until P02c, A013 until each new read keeps its last answer)
-- [ ] Onboarding's frame, each later feature adding its own step · P03b · B21-B40
+- [ ] Shell: tabs, routes, links, toasts, theme, accessibility · P03a · A001-A020 B211-B217 C157 (built; left: A016 with the first faces, A019 with P04e; partial: A007 until a matter, a person and a loading page have the field, A008 until each kind has its page, A012 until P02c, A013 until each new read keeps its last answer)
+- [ ] Onboarding's frame, each later feature adding its own step · P03b · B21-B40 (built; left: B27 with P12c, B28 with P10b, B29 with P12d, B33 with P13, B40 once a report can name an Android phone; partial: B26's focus choice with P12d, B30 and B31 for the Limitless with P09, B35's voice lesson with P10a)
 - [ ] The answer machine, with biometric confirmation · P04a · A109-A125 A127-A146
 - [ ] The thread and asking · P04b · A021-A056 A066
 - [ ] Inbox and voices to name · P04c · A101-A108 A147-A153
@@ -116,7 +124,7 @@ Every inventory row has exactly one home. One PR each, or several where an area 
 - [ ] Settings: phone, computer, pendant and voice · P06b · B85-B105 B197-B207
 - [ ] Settings: privacy, backup, diagnostics, crash reports · P06c · B141-B159 B208-B210 C156
 - [ ] Settings: interruptions, AI accounts, networks · P06d · B169-B196
-- [ ] Messaging: the list · P07a · A191-A207
+- [ ] Messaging: the list · P07a · A191-A207 (built: reading it and the archived one; left: A193-A195, A197-A204, A205's Reconnect)
 - [ ] Messaging: reading a chat, media included · P07b · A208-A237
 - [ ] Messaging: writing, sending, message acts · P07c · A238-A252
 - [ ] Push from the server, with his yes, and its receipt on the phone · P08a · B57 C100-C103 C110 C117-C123

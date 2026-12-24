@@ -31,7 +31,7 @@ import {
   openRouterRouteFor,
   openrouter,
 } from "./providers/api-engines";
-import { MAX_TOKENS } from "./providers/api-routes";
+import { MAX_TOKENS, readRouterKey } from "./providers/api-routes";
 import { claude, readClaudeLoginDir } from "./providers/claude";
 import { codex, CODEX_HOME } from "./providers/codex/codex";
 import type { LocalPhotoCall } from "./providers/local-photo";
@@ -81,11 +81,23 @@ const EFFORTS = new Set([
   "max",
 ]);
 
-/** Read once at the start of a run, so the engine cannot change halfway through it. */
-export function llmFor(tier: Tier, engine = readEngine()): Llm {
+/** The engine a person's portrait is drawn on (`portraitEngine`), else his main one. Only Claude draws (`host/matters/person-portrait-inputs.ts`). */
+export const readPortraitEngine = (from = settings()): Engine =>
+  from.portraitEngine ?? readEngine(from);
+
+/**
+ * Read once at the start of a run, so the engine cannot change halfway through it. `isTierPinned`: a step that is worth
+ * nothing below its tier keeps it, whatever `memoryTier` says of the others.
+ */
+export function llmFor(
+  tier: Tier,
+  engine = readEngine(),
+  { isTierPinned = false }: { isTierPinned?: boolean } = {}
+): Llm {
   const p = PROVIDERS[engine];
   let resolvedTier = tier;
   if (
+    !isTierPinned &&
     (engine === "claude" || engine === "codex") &&
     tier !== "judge" &&
     tier !== "instant"
@@ -104,6 +116,29 @@ export function llmFor(tier: Tier, engine = readEngine()): Llm {
       model,
     }
   );
+}
+
+/** The T3 instances whose provider Life can also call by itself, and the engine that does. */
+const ENGINE_OF_INSTANCE = new Map<string, Engine>([
+  ["claudeAgent", "claude"],
+  ["codex", "codex"],
+]);
+
+/**
+ * The main session's own model for a single call outside it, so what he reads at once (a chat's translation) is as good as
+ * Ask Life without being a turn of it (his ask of 23 Dec 2026). A main session on a provider Life can't call by itself
+ * leaves his engine's judge, its strongest one.
+ */
+export function mainSessionLlm(service = settings().agentService): Llm {
+  const picked = service?.roleSelections?.main ?? service?.defaultSelection;
+  const engine = ENGINE_OF_INSTANCE.get(picked?.instanceId ?? "");
+  const model =
+    picked?.model ??
+    service?.instanceDefaults?.[picked?.instanceId ?? ""]?.model;
+  const judge = llmFor("judge", engine);
+  return engine && model !== undefined && !llmOverride()
+    ? { ...judge, model }
+    : judge;
 }
 
 /** Recorded on everything a model made; the engine stays out of the cache key, so switching engines re-runs nothing. */
@@ -267,10 +302,12 @@ export async function readEngineCheck(engine = readEngine()) {
     credits: met?.credits ?? null,
     host,
     installed: met?.installed ?? true,
+    ...(met?.isKeyRefused === true && { isKeyRefused: true as const }),
+    ...(met?.isUnread === true && { isUnread: true as const }),
     // Each key it takes, the page where it is made, and whether it is set.
     keys: PROVIDERS[engine].keys.map((k) => ({
       ...k,
-      set: Boolean(process.env[k.name]),
+      set: readRouterKey(k.name) !== undefined,
     })),
     online: await isModelProviderReachable(engine),
     signedIn: met?.signedIn ?? true,

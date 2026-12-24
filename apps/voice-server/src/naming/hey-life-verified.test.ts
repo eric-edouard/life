@@ -10,10 +10,12 @@ import {
   testDb,
 } from "../test-support/testing";
 import type { Heard } from "../transcribe/index";
+import { withDictationPriority } from "../transcribe/speech-service";
 import {
   hearVerifiedHeyLife,
   heyLifeCandidatesOf,
   heyLifeOwnerTextOf,
+  prepareVerifiedHeyLife,
 } from "./hey-life-verified";
 
 // Made-up voices: unit vectors on one axis each (192 dims, the identity service's).
@@ -195,6 +197,45 @@ describe("hey-life-verified: candidate turns and boundary jitter", () => {
       why: "no_speech",
     });
   });
+
+  it("ignores a lone mark no turn holds, and still refuses a word there, whoever's it may be", () => {
+    const tail = (...after: Heard["words"]) =>
+      heyLifeCandidatesOf(
+        heardOf([turn("0", 0, 4)], [...said(0, "Hey Life, add milk"), ...after])
+      );
+    const mark = { end: 5, start: 5, text: "?" };
+    const kept = tail(mark);
+    expect("words" in kept && kept.words.map((w) => w.text)).toEqual([
+      "Hey",
+      "Life,",
+      "add",
+      "milk",
+    ]);
+    // Someone else's short word in the quiet after him, with or without a mark after it.
+    const theirs = { end: 4.9, start: 4.7, text: "no" };
+    expect(tail(theirs)).toEqual({ why: "words_outside_turns" });
+    expect(tail(theirs, mark)).toEqual({ why: "words_outside_turns" });
+  });
+
+  it.each(["%", "€", "+", "&", "👍"])(
+    "never leaves out a spoken %p: outside every turn or between two voices, it refuses",
+    (text) => {
+      const words = said(0, "Hey Life, set heating to 50");
+      expect(
+        heyLifeCandidatesOf(
+          heardOf([turn("0", 0, 3)], [...words, { end: 3.9, start: 3.5, text }])
+        )
+      ).toEqual({ why: "words_outside_turns" });
+      expect(
+        heyLifeCandidatesOf(
+          heardOf(
+            [turn("0", 0, 3), turn("1", 3.2, 6)],
+            [...words, { end: 3.3, start: 2.9, text }]
+          )
+        )
+      ).toEqual({ why: "words_outside_turns" });
+    }
+  );
 
   it("absorbs 180 ms Parakeet-vs-Sortformer boundary jitter and expands the ECAPA sample range to verify it", () => {
     // Leading "Hey" ends 180 ms before Sortformer's turn onset (live observed jitter).
@@ -818,6 +859,10 @@ describe("hey-life-verified: heard on this computer", () => {
     // Logs carry a verdict, counts and times, never words.
     expect(events).toHaveLength(1);
     expect(events[0]?.data).not.toMatch(/oat|milk|Life/i);
+    expect(JSON.parse(events[0]?.data ?? "{}")).toMatchObject({
+      from: FROM,
+      to: FROM + 4000,
+    });
   });
 
   it("never takes a bystander's Hey Life", async () => {
@@ -974,5 +1019,195 @@ describe("hey-life-verified: heard on this computer", () => {
       () => voices("him")
     );
     expect(answer).toEqual({ why: "no_speech_service" });
+  });
+});
+
+describe("hey-life-verified: comparing voices while he still talks", () => {
+  const FROM = Date.parse("2026-01-05T10:00:00Z");
+  const soFar = heardOf(
+    [turn("0", 0, 6), turn("0", 8, 14)],
+    [...said(0, "Hey Life, add oat milk"), ...said(8, "and the bread")]
+  );
+  const world = () => {
+    const env = testDb();
+    setSwitches(env.db, { heyLife: true });
+    const speech = fakeSpeechService();
+    speech.heard = soFar;
+    const config = testConfig("http://localhost:1", {
+      IDENTITY_SECRET: "speech-test-secret",
+      IDENTITY_URL: `http://localhost:${speech.server.port}`,
+    });
+    const at = { config, db: env.db };
+    const check = (cut: (range: [number, number]) => number[]) => {
+      speech.cut = (range) => ({
+        durationSeconds: range[1] - range[0],
+        embedding: cut(range),
+      });
+      return hearVerifiedHeyLife(
+        at,
+        pendantOgg(20),
+        [FROM, FROM + 20_000],
+        undefined,
+        () => voices("him and clara")
+      );
+    };
+    return { at, check, env, speech };
+  };
+
+  it("compares each finished turn once enough is heard, behind dictation, and leaves the one under way", async () => {
+    const { at, speech } = world();
+    try {
+      // Too short to be worth it.
+      await prepareVerifiedHeyLife(at, pendantOgg(5), [FROM, FROM + 5000], 5);
+      expect(speech.blocks).toBe(0);
+      // The live words hold dictation's priority; the early work still goes, as ordinary.
+      await withDictationPriority(() =>
+        prepareVerifiedHeyLife(at, pendantOgg(14), [FROM, FROM + 14_000], 14)
+      );
+      expect(speech.priorities).toEqual(["ordinary"]);
+      expect(speech.rangePriorities).toEqual(["ordinary"]);
+      expect(speech.ranges).toEqual([[[0, 6]]]);
+      // Not again before there is much more of it.
+      await prepareVerifiedHeyLife(
+        at,
+        pendantOgg(18),
+        [FROM, FROM + 18_000],
+        18
+      );
+      expect(speech.blocks).toBe(1);
+    } finally {
+      await speech.server.stop(true);
+    }
+  });
+
+  it("refuses a second voice in the last second, whatever was compared before", async () => {
+    const { at, check, env, speech } = world();
+    try {
+      const from = FROM + 1;
+      await prepareVerifiedHeyLife(
+        at,
+        pendantOgg(14),
+        [from, from + 14_000],
+        14
+      );
+      speech.heard = heardOf(
+        [...soFar.turns, turn("1", 18, 19.8)],
+        [...soFar.words, ...said(18.2, "no don't")]
+      );
+      const answer = await check(([start]) =>
+        start >= 18 ? axis(11).map((v, i) => (i === 5 ? 0.45 : v)) : HIS
+      );
+      expect(answer).toEqual({ why: "unsure_voice" });
+      // The check asked for every turn itself, the last one included.
+      expect(speech.ranges.at(-1)).toHaveLength(3);
+      const logged = env.db.$client
+        .query<{ data: string }, []>(
+          "select fields as data from events where name = 'hey_life.verified'"
+        )
+        .all();
+      expect(logged[0]?.data).toMatch(/"embedMs":\d+/);
+      expect(logged[0]?.data).toMatch(/"hearingMs":\d+/);
+    } finally {
+      await speech.server.stop(true);
+    }
+  });
+
+  it("is dropped by the check at his speech end, which never waits for it", async () => {
+    const { at, check, speech } = world();
+    try {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      speech.meanwhile = () => (speech.blocks === 1 ? held : undefined);
+      const from = FROM + 2;
+      const preparing = prepareVerifiedHeyLife(
+        at,
+        pendantOgg(14),
+        [from, from + 14_000],
+        14
+      );
+      // Under way at the service before he stops.
+      while (speech.blocks === 0) {
+        await Bun.sleep(5);
+      }
+      expect(await check(() => HIS)).toEqual({
+        text: "Hey Life, add oat milk and the bread",
+      });
+      await preparing;
+      release();
+      // Only the check's own comparison.
+      expect(speech.ranges).toHaveLength(1);
+    } finally {
+      await speech.server.stop(true);
+    }
+  });
+
+  it("says a failed or busy early run, stops there, and leaves the check as it was", async () => {
+    const { at, check, env, speech } = world();
+    const prepared = () =>
+      env.db.$client
+        .query<{ data: string }, []>(
+          "select fields as data from events where name = 'hey_life.prepared' order by rowid desc limit 1"
+        )
+        .all()[0]?.data ?? "";
+    try {
+      speech.failing = true;
+      await prepareVerifiedHeyLife(
+        at,
+        pendantOgg(14),
+        [FROM + 3, FROM + 14_003],
+        14
+      );
+      expect(prepared()).toMatch(/"error":"identity_unavailable"/);
+      speech.failing = false;
+      speech.busy = true;
+      await prepareVerifiedHeyLife(
+        at,
+        pendantOgg(14),
+        [FROM + 4, FROM + 14_004],
+        14
+      );
+      expect(prepared()).toMatch(/"error":"identity_busy"/);
+      expect(speech.ranges).toEqual([]);
+      speech.busy = false;
+      expect(await check(() => HIS)).toEqual({
+        text: "Hey Life, add oat milk and the bread",
+      });
+    } finally {
+      await speech.server.stop(true);
+    }
+  });
+
+  it("starts nothing beside a check under way, and hears no ask again early for another in between", async () => {
+    const { at, check, speech } = world();
+    try {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      speech.meanwhile = () => held;
+      const checking = check(() => HIS);
+      await prepareVerifiedHeyLife(
+        at,
+        pendantOgg(14),
+        [FROM + 5, FROM + 14_005],
+        14
+      );
+      release();
+      await checking;
+      expect(speech.blocks).toBe(1);
+      for (const from of [FROM + 6, FROM + 7, FROM + 6]) {
+        await prepareVerifiedHeyLife(
+          at,
+          pendantOgg(14),
+          [from, from + 14_000],
+          14
+        );
+      }
+      expect(speech.blocks).toBe(3);
+    } finally {
+      await speech.server.stop(true);
+    }
   });
 });

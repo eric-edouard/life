@@ -1,12 +1,12 @@
 {
   "name": "life",
-  "version": "3.0.2",
+  "version": "3.0.3",
   "description": "Life on this Mac: its connector and its skills.",
   "userConfig": {
     "connector_url": {
       "type": "string",
       "title": "Life's address",
-      "description": "The address `bun life connect` prints, ending in /mcp."
+      "description": "Your web address, ending in /mcp (the iPhone shows it: Settings, Devices and pairing)."
     }
   }
 }

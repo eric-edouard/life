@@ -15,6 +15,7 @@ import type {
 import type { AIAccountChanged } from "../host/http/tools/ai-account-tools";
 import type { IntegrationState } from "../host/integrations/integration-health";
 import type { Integration } from "../host/integrations/integrations";
+import type { NetworkSetup } from "../host/integrations/network-setup";
 import type { ChatChange } from "../host/messaging/chat-changes";
 import type { UnreadFrom } from "../host/messaging/chat-fold";
 import type { ChatRow } from "../host/messaging/chat-list";
@@ -29,7 +30,6 @@ import {
 } from "../host/settings/ai-accounts-overview";
 import type { RequestNeed } from "../memory/asks/needs";
 import { NEED_KINDS } from "../memory/asks/needs";
-import type { OpeningPart } from "../memory/asks/opening-part";
 import { Party } from "../memory/identity/party";
 import type {
   MatterReading,
@@ -43,6 +43,7 @@ import type {
   RequestForOwner,
 } from "../memory/owner-requests/requests-for-owner";
 import { DoneSeen } from "../memory/owner-requests/submitted-request-events";
+import type { PersonNow } from "../memory/pages/person-now-pass";
 import type { DetailLine } from "../memory/people/details";
 import type { LatestExchange } from "../memory/reads/person-now";
 import type { RefKind } from "../memory/refs/refs";
@@ -59,7 +60,6 @@ import {
 import { Project } from "../records/project";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import type { ProjectedAgentStatus } from "../wire/agent-status";
-import type { TimelineBody } from "../wire/answer-blocks";
 import { BLOCKS } from "../wire/answer-blocks";
 import { ANSWER_ICONS } from "../wire/answer-icon";
 import type { ChatMessage } from "../wire/chat-message";
@@ -76,6 +76,7 @@ import type {
   controlOf,
   SettingRule,
 } from "../wire/settings/setting-definitions";
+import { SETUP_STEPS } from "../wire/settings/setup-step-catalog";
 import { SETUP_INTERVIEW } from "./main-session/main-session-prompt";
 
 // Every closed list of words his phone decodes, as the server's own code has it: one fixture, `server_enums.json`,
@@ -95,7 +96,6 @@ type AgentChangeState = Awaited<
 type SendState = NonNullable<
   Awaited<ReturnType<typeof readOwnerRequestResult>>["send"]
 >["state"];
-type TimelineItem = TimelineBody["items"][number];
 
 const ENUMS: Record<string, readonly string[]> = {
   "AIAccountChanged.Result": valuesOf<AIAccountChanged["result"]>({
@@ -172,6 +172,15 @@ const ENUMS: Record<string, readonly string[]> = {
     sources: true,
     voice: true,
   }),
+  "Integration.Setup": valuesOf<NetworkSetup>({
+    connected: true,
+    finish: true,
+    needs_keys: true,
+    off: true,
+    offered: true,
+    sign_in_again: true,
+    unknown: true,
+  }),
   "Integration.State": valuesOf<IntegrationState>({
     broken: true,
     connecting: true,
@@ -183,22 +192,13 @@ const ENUMS: Record<string, readonly string[]> = {
     him: true,
     them: true,
   }),
-  "LifeBlock.Timeline.State": valuesOf<NonNullable<TimelineItem["state"]>>({
-    cancelled: true,
-    failure: true,
-    success: true,
-    waiting: true,
-  }),
-  "LifeBlock.Timeline.Stretch": valuesOf<NonNullable<TimelineItem["stretch"]>>({
-    expected: true,
-    unclear: true,
-  }),
   "MacStep.Status": MAC_STEP_STATUSES,
   MainSessionErrorCode: valuesOf<NonNullable<Failed["code"]>>({
     agent_service_off: true,
     agent_service_unreachable: true,
     blocked: true,
     interrupted: true,
+    question_closed: true,
     wake_already_asked: true,
   }),
   MainSessionFailureAction: FAILURE_ACTIONS,
@@ -234,11 +234,6 @@ const ENUMS: Record<string, readonly string[]> = {
     signed_out: true,
     unknown: true,
   }),
-  OpeningPart: valuesOf<OpeningPart>({
-    done: true,
-    now: true,
-    questions: true,
-  }),
   "Party.Kind": Party.shape.kind.options,
   "PersonNow.Detail.Kind": valuesOf<DetailLine["kind"]>({
     birthday: true,
@@ -246,6 +241,11 @@ const ENUMS: Record<string, readonly string[]> = {
     handles: true,
     home: true,
     work: true,
+  }),
+  "PersonNow.Top.Row.Kind": valuesOf<PersonNow["rows"][number]["kind"]>({
+    coming: true,
+    open: true,
+    todo: true,
   }),
   ProjectStatus: Project.shape.status.options,
   "RegisteredAgent.Role": AgentRole.options,
@@ -375,5 +375,7 @@ test("the words his phone decodes are the server's", () => {
         ...valuesOf<MainSessionAnswer["kind"]>({ error: true, reply: true }),
       ]),
     ].toSorted(),
+    // Each step the phone must have a place for, and whether Life can do without it.
+    setupSteps: SETUP_STEPS.map(({ id, isSkippable }) => ({ id, isSkippable })),
   });
 });

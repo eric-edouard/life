@@ -100,22 +100,14 @@ public final class Setup {
     public internal(set) var selectedCodexModel: String?
     /// Managed Codex operation currently running, if any.
     public internal(set) var codexAction: CodexAction?
-    /// Live progress line for a streaming Codex operation such as explicit linking.
-    public internal(set) var codexProgress: String?
     /// Whether the active Codex operation can still be cancelled (false once restarting services).
     public internal(set) var canCancelCodexAction = true
-    /// Latest confirmation message from a Codex update, removal, link or model pick.
+    /// Latest confirmation message from a Codex update, removal or model pick.
     public internal(set) var codexStatus: String?
     /// Latest error or cancellation message from a Codex operation.
     public internal(set) var codexWhy: String?
-    /// Which Codex action produced the current status or error message.
-    public internal(set) var lastCodexFeedbackAction: CodexAction?
     /// Most recent failed or cancelled Codex operation offered for retry.
     public internal(set) var lastFailedCodexAction: CodexAction?
-    /// Whether Life's memory ChatGPT login is linked with the primary Codex account (`sign-in codex scope`).
-    public internal(set) var codexScope: CodexScope = .unknown
-    /// Remembers that ChatGPT was picked during initial setup so retries keep using `sign-in codex setup`.
-    internal var codexUsesInitialSetup = false
     internal var flowTasks: [String: Task<Void, Never>] = [:]
     internal var codexTask: Task<Void, Never>?
     internal var backupInFlightTask: Task<Void, Never>? { didSet { holdUpdates() } }
@@ -170,7 +162,8 @@ public final class Setup {
     public var returnFromAgents: SetupStep?
     /// Whether the pre-activation DeepSeek memory-only & cost disclosure is currently shown on `AIStep`.
     public var confirmingDeepSeek = false
-    /// Unlock from iPhone: his phone's switch, and whether its admin prompt is up.
+    /// Unlock from iPhone: whether its page installs (never while it is paused: it only removes), and whether its admin
+    /// prompt is up.
     public internal(set) var unlockWanted = false
     public internal(set) var changingUnlock = false
     // Step 8: the copy.
@@ -379,7 +372,6 @@ public final class Setup {
             if !icloud.isEmpty { suggestedEmail = icloud }
         }
         await readSettings()
-        if supervisor.info?.started == true { await readCodexScope() }
         await readVoiceKey()
     }
 
@@ -395,7 +387,6 @@ public final class Setup {
         flowTasks.removeAll()
         codexTask?.cancel()
         codexTask = nil
-        codexUsesInitialSetup = false
         address.stop()
         voice.stop()
         supervisor.clearSetupFailures()
@@ -459,7 +450,6 @@ public final class Setup {
             host.defaults.removeObject(forKey: Self.keptNeverSleep)
         }
         neverSleepAnswered = read.host?.neverSleep
-        unlockWanted = read.host?.unlockFromPhone == true
         screenOnPhone = read.host?.screenOnPhone
         listensToCalls = read.voice?.listensToCalls
         remembersWords = read.screen?.remembersWords

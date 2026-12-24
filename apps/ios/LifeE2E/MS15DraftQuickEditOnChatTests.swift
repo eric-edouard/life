@@ -21,7 +21,13 @@ import XCTest
         appears(element(AID.chatPage), "the chat page")
         let sparkle: XCUIElement = element(AID.draftChange(Self.card))
         appears(sparkle, "the sparkle, with a draft open")
-        appears(element(AID.draftEdit(Self.card)), "the pencil, under the draft")
+        let pencil: XCUIElement = element(AID.draftEdit(Self.card))
+        appears(pencil, "the pencil, under the draft")
+        // A chat shorter than its screen: the draft and its keys stand clear of the composer, untouched.
+        let composer: XCUIElement = app.textFields.matching(identifier: AID.chatComposer).firstMatch
+        poll("the draft's keys, over the composer") { pencil.frame.maxY <= composer.frame.minY }
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertLessThanOrEqual(pencil.frame.maxY, composer.frame.minY, "still there once the page has settled")
         XCTAssertFalse(app.buttons["Shorter"].exists, "the quick edits wait behind the sparkle")
         shot("chat page with a draft")
         // His Send doesn't go: the draft stays, open, with why.
@@ -50,14 +56,14 @@ import XCTest
         XCTAssertFalse(text("Sending").exists, "a change is never shown as a send")
         // The card that revised it takes its place.
         step(2)
-        appears(app.staticTexts["See you at 8!"], "the revised draft, on its chat page")
+        appears(saying("See you at 8!"), "the revised draft, on its chat page")
         appears(element(AID.askAnswer(Self.revised, "send")), "the revised draft's Send")
         XCTAssertFalse(stop.exists, "no longer redoing")
         shot("chat page after the revise")
         // In his own words: the composer asks what to change, and the draft stays in view meanwhile.
         tap(AID.draftChange(Self.revised))
         appears(text("Life changes the draft"), "the composer, saying what to change")
-        XCTAssertTrue(app.staticTexts["See you at 8!"].exists, "the draft stays in view while he says what to change")
+        XCTAssertTrue(saying("See you at 8!").exists, "the draft stays in view while he says what to change")
         // The composer's send is the one primary meanwhile: the draft's own Send is dimmed or out of view.
         let draftSend: XCUIElement = element(AID.askAnswer(Self.revised, "send"))
         XCTAssertFalse(draftSend.exists && draftSend.isEnabled, "one primary while he changes it")

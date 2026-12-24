@@ -59,9 +59,11 @@ export const parseThreadEntryRef = (ref: string) => {
   const n = THREAD_ENTRY.exec(ref)?.[1];
   return n ? Number(n) : undefined;
 };
+/** Whether a ref is a reminder's: its id, as its rings on the thread and a deletion name it. */
+export const isReminderRef = (ref: string) => /^rem_[0-9a-f]+$/u.test(ref);
 /**
  * Screen words (glossary) as `fetch` and a deletion name them: one row (`screen-words:12`), or all between two instants
- * (`screen-words:<from>/<to>`, `to` left out), of one app by its bundle id (`…/com.example.app`) or of every one.
+ * (`screen-words:<from>/<to>`, `to` left out), of one app by its bundle id or Windows program (`…/com.example.app`) or of every one.
  */
 const SCREEN_WORDS = "screen-words:";
 const SCREEN_ROW = /^[1-9]\d*$/;
@@ -317,8 +319,8 @@ export function deepLinkOf(ref: string): string | null {
 }
 
 /**
- * Full `life://open?kind=requestForOwner&ref=…` deep link for any inbox ask/card ref (`dec_…`, `fix:…`, `move:…`, `obs_…`,
- * `person:inf_…`, `matter_…` new-matter card): stamps `kind=requestForOwner` so the phone always routes it to `.ask` even on
+ * Full `life://open?kind=requestForOwner&ref=…` deep link for any ask or card ref (`dec_…`, `fix:…`, `move:…`, `obs_…`,
+ * `person:inf_…`, a `matter_…` "looks done" check): stamps `kind=requestForOwner` so the phone always routes it to `.ask` even on
  * a cold launch before `ThreadRequests` has loaded. Pure.
  */
 export function askDeepLinkOf(ref: string): string {

@@ -340,7 +340,7 @@ export async function runArchive(
     : hostPlatform.listenForWhatsapp(() =>
         touch(MESSAGES_ARRIVED, "archive.messages_arrived")
       );
-  // Beside the copies: this process is the archive's one writer, and a child of Life.app, whose Screen Recording it needs.
+  // Beside the copies: this process is the archive's one writer, and on a Mac a child of Life.app, whose Screen Recording it needs.
   const readingScreen = once ? undefined : screenWords().run(stop.signal);
   let isStopped = false;
   try {
@@ -381,12 +381,13 @@ function readSourceExports(
     return;
   }
   try {
-    const { added, failed } = drain({
+    const { added, failed, left } = drain({
       atWallOf: wallClockAt,
       ownerNames,
     });
-    if (added > 0) {
+    if (added > 0 || left > 0) {
       log("run.end", {
+        leftToLiveCopy: left,
         messages: added,
         step: `archive.${source.name}-export`,
       });

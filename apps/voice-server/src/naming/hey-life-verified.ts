@@ -34,6 +34,7 @@ import {
   routeIn,
   isSpeechServiceTranscribing,
   transcribeBlock,
+  warmSpeechService,
 } from "../transcribe/index";
 
 /** Why the words are not verified as his. Never his words: a reason, for his phone's event and the server's. */
@@ -70,6 +71,8 @@ const LEAD_IN_S = 1;
 const QUIET_SLACK_MS = 1000;
 
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+/** Nothing but sentence marks. Never "%", "€" or "+": those are said, and leaving one out changes his request. */
+const SENTENCE_MARKS = /^[.,?!;:…。，、？！]+$/u;
 
 /** Whether all words spanning `[matchStart, matchEnd)` belong to one speaker with no pause over `WAKE_WORD_GAP_S`. */
 function isContiguousWake(
@@ -206,10 +209,6 @@ export function heyLifeCandidatesOf(
   heard: Pick<Heard, "turns" | "words">,
   { continuation = false }: { continuation?: boolean } = {}
 ): HeyLifeCandidates | { why: NotVerified } {
-  const words = heard.words.filter((w) => w.text.trim() !== "");
-  if (words.length === 0) {
-    return { why: "no_speech" };
-  }
   const turnsOf = (w: { end: number; start: number }): number[] => {
     const within = (slack: number) =>
       heard.turns.flatMap((t, i) =>
@@ -221,6 +220,16 @@ export function heyLifeCandidatesOf(
     const speakers = new Set(near.map((i) => heard.turns[i]?.speaker));
     return speakers.size === 1 ? near : [];
   };
+  // A sentence mark alone that no turn holds is not a word anyone said: the local model can end quiet audio with a "."
+  // or "?" of no length, which refused his whole request (23 Dec 2026).
+  const words = heard.words.filter(
+    (w) =>
+      w.text.trim() !== "" &&
+      (!SENTENCE_MARKS.test(w.text.trim()) || turnsOf(w).length > 0)
+  );
+  if (words.length === 0) {
+    return { why: "no_speech" };
+  }
 
   const touching = words.map((w) => turnsOf(w));
   const owners = touching.map((t) => t.at(-1) ?? null);
@@ -493,7 +502,8 @@ function outsideStatsOf(heard: Pick<Heard, "turns" | "words">): {
   let outsideCount = 0;
   let maxGapS = 0;
   for (const w of heard.words) {
-    if (w.text.trim() === "") continue;
+    const text = w.text.trim();
+    if (text === "" || SENTENCE_MARKS.test(text)) continue;
     let overlaps = 0;
     let nearest = Number.POSITIVE_INFINITY;
     for (const t of heard.turns) {
@@ -513,12 +523,140 @@ function outsideStatsOf(heard: Pick<Heard, "turns" | "words">): {
   return { maxGapMs: Math.round(maxGapS * 1000), outsideCount };
 }
 
+/** Whether this computer can check whose words they are: its own speech service hears words, and he chose it over MAI. */
+const isVoiceCheckLocal = (
+  config: IdentityConfig & TranscriptionConfig
+): boolean =>
+  effectiveTranscriber(config) !== "mai" && isSpeechServiceTranscribing(config);
+
+/**
+ * At his wake: loads the models `hearVerifiedHeyLife` uses while he still talks. Unloaded after 5 idle minutes, they would
+ * else load once he stops, inside the few seconds his phone waits for the verdict. Logs how long it took.
+ */
+export async function warmVerifiedHeyLife({
+  config,
+  db,
+}: {
+  config: IdentityConfig & TranscriptionConfig;
+  db: Db;
+}): Promise<void> {
+  if (!isVoiceCheckLocal(config)) {
+    return;
+  }
+  const start = performance.now();
+  const said = await warmSpeechService(config);
+  record(db, "hey_life.warmed", {
+    ...("error" in said && { error: said.error }),
+    ms: Math.round(performance.now() - start),
+  });
+}
+
+/** Least audio worth comparing early, and least new audio before the same ask is heard again (seconds). */
+const EARLY_S = 10;
+
+let early: AbortController | null = null;
+/** Checks at a speech end under way: nothing early starts beside one. */
+let finalChecks = 0;
+/** How much of each of the last few asks was heard early, by its `from`. */
+const earlyHeard = new Map<number, number>();
+const EARLY_ASKS_KEPT = 4;
+
+/**
+ * While he still talks: hears the ask so far and compares the voices of its finished turns, which the speech service
+ * remembers by their exact audio, so the check at his speech end has only what is new left to compare. It decides
+ * nothing: that check hears everything again. One at a time; skipped, dropped or failing, the check is as before.
+ */
+export async function prepareVerifiedHeyLife(
+  { config, db }: { config: IdentityConfig & TranscriptionConfig; db: Db },
+  bytes: Uint8Array,
+  [from, to]: [number, number],
+  seconds: number,
+  { continuation = false }: { continuation?: boolean } = {}
+): Promise<void> {
+  const isHeld = () => quietIn(db, [from - QUIET_SLACK_MS, to]).length > 0;
+  if (
+    early ||
+    finalChecks > 0 ||
+    !isVoiceCheckLocal(config) ||
+    seconds < (earlyHeard.get(from) ?? 0) + EARLY_S ||
+    isHeld()
+  ) {
+    return;
+  }
+  const running = new AbortController();
+  early = running;
+  earlyHeard.delete(from);
+  earlyHeard.set(from, seconds);
+  for (const ask of [...earlyHeard.keys()].slice(0, -EARLY_ASKS_KEPT)) {
+    earlyHeard.delete(ask);
+  }
+  const start = performance.now();
+  let turns = 0;
+  // Counts and an error code only. A check that dropped it says so as `dropped`.
+  const told = (error?: string) =>
+    record(db, "hey_life.prepared", {
+      ...(error !== undefined && {
+        error: running.signal.aborted ? "dropped" : error,
+      }),
+      ms: Math.round(performance.now() - start),
+      turns,
+    });
+  try {
+    const { signal } = running;
+    const said = await transcribeBlock(config, bytes, signal, "early");
+    if ("error" in said) {
+      told(said.error);
+      return;
+    }
+    const sampled = heyLifeCandidatesOf(said.heard, { continuation });
+    for (const { range, turnIndex } of "why" in sampled
+      ? []
+      : sampled.candidates) {
+      // A turn he is still in gets longer, so its sample changes: left to the end.
+      const turn = said.heard.turns[turnIndex];
+      if (!turn || turn.end > seconds - 1) {
+        continue;
+      }
+      // One sample a call: the check at his speech end waits for one at most.
+      const embedded = await embedRanges(
+        config,
+        bytes,
+        [range],
+        isHeld,
+        "early",
+        { signal }
+      );
+      if (embedded === null || "error" in embedded) {
+        told(embedded?.error ?? "held");
+        return;
+      }
+      turns += 1;
+    }
+    told();
+  } finally {
+    early = null;
+  }
+}
+
 /**
  * His words from the pendant's `from`..`to` (epoch ms), heard and checked on this computer alone, at interactive
  * priority; never MAI. `{ text }` only when verified as his. Quiet ranges are checked again before any voice
  * leaves for the identity service (`quietIn`). Logs carry counts, a reason and times, never words.
  */
 export async function hearVerifiedHeyLife(
+  ...check: Parameters<typeof checkVerifiedHeyLife>
+): ReturnType<typeof checkVerifiedHeyLife> {
+  finalChecks += 1;
+  // Whatever is still being compared early is left: this check compares what it needs itself.
+  early?.abort();
+  try {
+    return await checkVerifiedHeyLife(...check);
+  } finally {
+    finalChecks -= 1;
+  }
+}
+
+async function checkVerifiedHeyLife(
   { config, db }: { config: IdentityConfig & TranscriptionConfig; db: Db },
   bytes: Uint8Array,
   [from, to]: [number, number],
@@ -539,16 +677,20 @@ export async function hearVerifiedHeyLife(
           ? { verified: false, why: answer.why }
           : { error: answer.error, verified: false }),
       ...extra,
+      // The stretch checked, to set beside his wake and speech end: a clipped greeting or a long tail shows here.
+      from,
       ms: Math.round(performance.now() - start),
+      to,
       turns,
     });
     return answer;
   };
   const mode = effectiveTranscriber(config);
-  if (mode === "mai" || !isSpeechServiceTranscribing(config)) {
+  if (!isVoiceCheckLocal(config)) {
     return told({ why: "no_speech_service" }, 0);
   }
   const said = await transcribeBlock(config, bytes, signal, "interactive");
+  const hearingMs = Math.round(performance.now() - start);
   if ("error" in said) {
     return told(said, 0);
   }
@@ -561,6 +703,7 @@ export async function hearVerifiedHeyLife(
       sampled.why === "words_outside_turns" ? outsideStatsOf(said.heard) : {}
     );
   }
+  const embeddingFrom = performance.now();
   const embedded = await embedRanges(
     config,
     bytes,
@@ -568,11 +711,15 @@ export async function hearVerifiedHeyLife(
     () => quietIn(db, [from - QUIET_SLACK_MS, to]).length > 0,
     "interactive"
   );
+  const parts = {
+    embedMs: Math.round(performance.now() - embeddingFrom),
+    hearingMs,
+  };
   if (embedded === null) {
-    return told({ why: "held" }, turns);
+    return told({ why: "held" }, turns, parts);
   }
   if ("error" in embedded) {
-    return told(embedded, turns);
+    return told(embedded, turns, parts);
   }
   return told(
     heyLifeOwnerTextOf(
@@ -582,6 +729,7 @@ export async function hearVerifiedHeyLife(
       profilesOf(db),
       { continuation, mode }
     ),
-    turns
+    turns,
+    parts
   );
 }

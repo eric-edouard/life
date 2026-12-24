@@ -8,13 +8,13 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
 import type { Caller } from "../../host/connector/tool-call";
-import { readOpenRequestForOwner } from "../../host/inbox/inbox";
+import { readOpenRequestForOwner } from "../../host/open-requests/open-requests";
 import { answerWithResult } from "../../host/owner-requests/answer-result";
 import {
   FACE_ID_INLINE_GRACE_MS,
   requestOwnerFaceId,
 } from "../../host/owner-requests/face-id-check";
-import { askOwnerToUnlockHost } from "../../host/owner-requests/unlock-host-ask";
+import { UNLOCK_ASK } from "../../host/owner-requests/unlock-host-ask";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
@@ -139,7 +139,7 @@ test("verified inline inside the grace: never delivered, so never pushed", async
   const { caller, lines } = mainCallerOf(true);
   const fake = fakeClock();
   let isAnswered = false;
-  let isInInbox: boolean | undefined;
+  let isListed: boolean | undefined;
   const result = await requestOwnerFaceId({ why: "Read my passport" }, caller, {
     hasPhone: () => true,
     now: fake.now,
@@ -149,8 +149,8 @@ test("verified inline inside the grace: never delivered, so never pushed", async
       const line = lines.find((l) => l.kind === "face_id");
       if (!isAnswered && line?.kind === "face_id") {
         isAnswered = true;
-        // Held off his inbox: the phone answers with the line's own card version.
-        isInInbox = await readOpenRequestForOwner(line.ref).then(
+        // Held off the open requests: the phone answers with the line's own card version.
+        isListed = await readOpenRequestForOwner(line.ref).then(
           () => true,
           () => false
         );
@@ -172,7 +172,7 @@ test("verified inline inside the grace: never delivered, so never pushed", async
     waitMs: FACE_ID_INLINE_GRACE_MS + 5000,
   });
   expect(result.status).toBe("verified");
-  expect(isInInbox).toBe(false);
+  expect(isListed).toBe(false);
   expect(lines).toHaveLength(1);
   const d = readSubmittedRequestById(result.ref ?? "", fake.now());
   expect(d?.delivered?.verdict).toBe("hold");
@@ -249,24 +249,18 @@ test("the held card refuses every answer but his iPhone's verified one", async (
       )
   );
   for (const answer of answers) {
-    await expect(answer()).rejects.toThrow("Confirm on your iPhone.");
+    await expect(answer()).rejects.toThrow("Confirm on your phone.");
   }
   expect(readSubmittedRequestById(ref, fake.now())?.state).toBe("held");
 });
 
 test("an unlock ask on a phone Ask Life turn is never held inline: no face_id line, delivered at once", async () => {
   const { caller, lines } = mainCallerOf(true);
-  const result = await askOwnerToUnlockHost(
+  const result = await requestOwnerFaceId(
     { why: "Finish the build" },
     caller,
-    {
-      hasPhone: () => true,
-      isMacHost: true,
-      isSwitchOn: () => true,
-      readLock: () => Promise.resolve({ isInstalled: true, isLocked: true }),
-      sleep: () => Promise.resolve(),
-      waitMs: 0,
-    }
+    { hasPhone: () => true, sleep: () => Promise.resolve(), waitMs: 0 },
+    UNLOCK_ASK
   );
   expect(result.status).toBe("pending");
   expect(lines).toEqual([]);

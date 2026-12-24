@@ -54,6 +54,7 @@ test("the demo's new matter is his, so the hand-out takes it (the one `bun run e
       },
     }
   );
+  expect(decisions.stderr.toString()).toBe("");
   expect(decisions.stdout.toString()).toContain("[your move] move:matter_");
   expect(decisions.stdout.toString()).not.toContain("Start an agent on this?");
 });

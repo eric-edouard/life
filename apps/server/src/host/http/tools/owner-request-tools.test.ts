@@ -595,9 +595,9 @@ const saysOfTool = (name: string): readonly [string, string | undefined] => {
 describe("connector-answer-says-names-card-version", () => {
   it("names `cardVersion` in answer_request_for_owner's line and both tools' pages", () => {
     const [answerLine, answerPage] = saysOfTool("answer_request_for_owner");
-    const [, inboxPage] = saysOfTool("read_pending_owner_requests");
+    const [, pendingPage] = saysOfTool("read_pending_owner_requests");
     expect(
-      [answerLine, answerPage, inboxPage].map((t) =>
+      [answerLine, answerPage, pendingPage].map((t) =>
         t?.includes("`cardVersion`")
       )
     ).toStrictEqual([true, true, true]);
@@ -621,4 +621,50 @@ describe("connector-answer-says-names-card-version", () => {
     );
     expect(sent.isError).toBe(false);
   });
+});
+
+test("only the paired phone approving the exact edit may send it, once, without displacing another draft", async () => {
+  const propose = (draft: MessageDraft) =>
+    submitOwnerRequest("planner", {
+      context: "A made-up reason to ask.",
+      deadline: new Date(clocks.clock().getTime() + DAY).toISOString(),
+      draft,
+      options: [
+        { id: "send", label: "Approve edit", outgoing: true },
+        { id: "wait", label: "Wait" },
+      ],
+      question: "Correct the time?",
+      title: "Correct the time",
+    });
+  const other = await propose({ ...typedDraft, styleDigest: "none" });
+  const card = await propose({
+    ...typedDraft,
+    text: "At seven",
+    replacesMessage: "mine",
+    styleDigest: "none",
+  });
+  const asked = agentQuestionsNow(new Date()).find((d) => d.id === card.id);
+  if (!asked) throw new Error("Missing proposal");
+  const args = {
+    ref: card.id,
+    cardVersion: await readSubmittedRequestVersion(asked),
+    options: ["send"],
+  };
+  const approve = { ...args, approvedEdit: "mine" };
+  for (const [payload, claims] of [
+    [approve, PLAIN],
+    [args, PHONE],
+    [{ ...args, approvedEdit: "other" }, PHONE],
+  ] as const) {
+    const result = await call("answer_request_for_owner", payload, claims);
+    expect(result.content[0]?.text).toContain("approve this edit");
+  }
+  expect(sends).not.toHaveBeenCalled();
+  const result = await call("answer_request_for_owner", approve, PHONE);
+  expect(result.isError, result.content[0]?.text).toBe(false);
+  await call("answer_request_for_owner", approve, PHONE);
+  expect(sends).toHaveBeenCalledTimes(1);
+  expect(
+    agentQuestionsNow(new Date()).find((d) => d.id === other.id)?.state
+  ).toBe("open");
 });

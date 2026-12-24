@@ -1,11 +1,12 @@
 // Pushes to the phone: background pushes when processing has news, and alerts (a card, an appointment, a voice ask
 // heard). Each one is composed from what a push may say (`apns-request.ts`, over `@life/push-relay/push`) and sent
 // through `pusherFor`: the app's own .p8 key when this install holds it, signs and sends itself; every other install
-// sends through the push relay, which holds that key.
+// sends through the push relay, which holds that key. An Android phone's go through the relay from every install.
 
 import type { Pusher, Transport } from "@life/push-relay/apns-request";
-import { apnsPusherFrom } from "@life/push-relay/apns-request";
+import { apnsPusherFrom, pushTokenDigest } from "@life/push-relay/apns-request";
 import type { Push } from "@life/push-relay/push";
+import { GOOGLE_TOKEN, isForGoogle } from "@life/push-relay/push";
 import type { Db } from "@voice/db";
 
 import type { Fields } from "../store/index";
@@ -24,7 +25,8 @@ const RELAY_TIMEOUT_MS = 20_000;
  * Sends one push through the push relay (`life-push.fly.dev`) instead of to Apple: what leaves this Mac for it is the
  * phone's push token and the push itself (a kind, a level, opaque push ids, never a word of the owner's or Life's); it
  * signs them with the app's key and forwards them to Apple's push service, keeping none (SECURITY.md, "What leaves the
- * Mac"). It stops when no phone app is paired, or when the app is removed: Apple refuses its token, which is dropped.
+ * Mac"). An Android phone's go on to Google's push service instead, ids only. It stops when no phone app is paired, or
+ * when the app is removed: its push service refuses its token, which is dropped.
  */
 export const pushRelayPusher =
   (url: string): Pusher =>
@@ -42,46 +44,69 @@ export const pushRelayPusher =
     };
   };
 
-// With the app's own key (the developer's install only, never a user's) it signs and sends its pushes itself; otherwise
-// through the push relay. `transport` is the test's way to see the direct request.
+// With the app's own key (the developer's install only, never a user's) it signs and sends its pushes to Apple itself;
+// otherwise, and always for Google, whose key the relay alone holds, through the push relay. `transport` is the test's way to see the direct request.
 export function pusherFor(config: PushConfig, transport?: Transport): Pusher {
   const { APNS_ENVIRONMENT, APNS_TOPIC, pushRelayUrl } = config;
-  return (
-    apnsPusherFrom(config, APNS_ENVIRONMENT, APNS_TOPIC, transport) ??
-    pushRelayPusher(pushRelayUrl)
-  );
+  const relay = pushRelayPusher(pushRelayUrl);
+  const apple =
+    apnsPusherFrom(config, APNS_ENVIRONMENT, APNS_TOPIC, transport) ?? relay;
+  return (token, push) =>
+    (GOOGLE_TOKEN.test(token) ? relay : apple)(token, push);
 }
 
-// Sends one push to every registered phone token and records each answer: `apns.sent` with what it was for,
+// Sends one push to every registered phone token (an Android one only what it takes, `isForGoogle`) and records each answer: `apns.sent` with what it was for,
 // the push's own kind and Life's push id when it has one (a card's: so a push Life accepted is
 // traced to Apple's answer; null for a nudge or `requestsForOwner.removed`), APNs' status, id and reason, the host that
 // answered and its number of requests, and the token's first characters;
 // `apns.failed` when no answer came; `apns.skipped` without a token, so it sends nothing. A
 // token APNs calls dead (410: the app was removed; or BadDeviceToken) is dropped independently,
-// without disturbing the owner's other paired devices. Never throws. What reached Apple's yes on
-// at least one device: `sent`, else the reason it didn't (`no_token`, Apple's, or `failed`).
+// without disturbing the owner's other paired devices. Never throws. `sent` once every iPhone's push is answered and one was
+// taken, Google's still going (Life waits 2 s for a `thread.heard`, sent before its answer, which must come after it on the
+// iPhone too); with no yes from Apple, Google's counts; else the reason none was (`no_token`, `not_for_android` when only Android phones are paired and none takes this kind, Apple's
+// or Google's, or `failed`).
 export async function sendPush(
   db: Db,
   pusher: Pusher,
   about: string,
   push: Push,
-  fields: Fields = {}
+  fields: Fields = {},
+  except: string[] = []
 ): Promise<{ reason?: string; sent: boolean }> {
   const baseLogged: Fields = { about, kind: push.kind, ...fields };
   try {
-    const tokens = listPushTokens(db);
-    if (tokens.length === 0) {
-      record(db, "apns.skipped", {
-        ...baseLogged,
-        reason: "no_token",
-      });
-      return { reason: "no_token", sent: false };
-    }
-    const results = await Promise.all(
-      tokens.map((pushToken) =>
-        sendPushToToken(db, pusher, pushToken, push, baseLogged)
-      )
+    const paired = listPushTokens(db);
+    const takers = paired.filter(
+      (token) => isForGoogle(push) || !GOOGLE_TOKEN.test(token)
     );
+    if (takers.length === 0) {
+      const reason = paired.length === 0 ? "no_token" : "not_for_android";
+      record(db, "apns.skipped", { ...baseLogged, reason });
+      return { reason, sent: false };
+    }
+    const tokens = takers.filter((t) => !except.includes(pushTokenDigest(t)));
+    if (tokens.length === 0) {
+      return { reason: "excepted", sent: false };
+    }
+    const sendTo = (some: string[]) =>
+      Promise.all(
+        some.map((pushToken) =>
+          sendPushToToken(db, pusher, pushToken, push, baseLogged)
+        )
+      );
+    // Not waited for below when an iPhone took it, so it records its own failure.
+    const google = sendTo(
+      tokens.filter((token) => GOOGLE_TOKEN.test(token))
+    ).catch((error: unknown) => {
+      record(db, "apns.failed", { ...baseLogged, error: String(error) });
+      return [{ reason: "failed", sent: false }];
+    });
+    const apple = await sendTo(
+      tokens.filter((token) => !GOOGLE_TOKEN.test(token))
+    );
+    const results = apple.some((r) => r.sent)
+      ? apple
+      : [...apple, ...(await google)];
     if (results.some((r) => r.sent)) {
       return { sent: true };
     }
@@ -139,9 +164,10 @@ function reasonOf(body: string) {
 }
 
 // A notice another app of the owner's asks for (Life: each card, an appointment it added, each voice ask it heard, the
-// cards that left its inbox), recorded with `about: "notice"`. Never throws.
-export const phoneNotice = (db: Db, pusher: Pusher) => (notice: Push) =>
-  sendPush(db, pusher, "notice", notice);
+// cards no longer open), recorded with `about: "notice"`. Never throws.
+export const phoneNotice =
+  (db: Db, pusher: Pusher) => (notice: Push, except?: string[]) =>
+    sendPush(db, pusher, "notice", notice, {}, except);
 
 export type Notice = ReturnType<typeof phoneNotice>;
 

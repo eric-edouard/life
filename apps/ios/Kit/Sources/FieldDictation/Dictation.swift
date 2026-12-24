@@ -2,46 +2,66 @@ import Foundation
 import Observation
 import ServerAPI
 
-/// One microphone run. Closing it returns the complete PCM or Ogg Opus recording.
+/// One microphone run. Closing it returns the complete recording: 16 kHz mono Int16 PCM.
 public struct DictationRun: Sendable {
     public let level: @MainActor () -> Float
     public let finish: @MainActor () async throws -> Data
-    public let previewAudio: (@MainActor () throws -> Data?)?
+    public let audioSoFar: (@MainActor () throws -> Data?)?
     public let recoveryID: UUID?
 
     public init(
         level: @escaping @MainActor () -> Float,
-        previewAudio: (@MainActor () throws -> Data?)? = nil,
+        audioSoFar: (@MainActor () throws -> Data?)? = nil,
         recoveryID: UUID? = nil,
         finish: @escaping @MainActor () async throws -> Data
     ) {
-        (self.level, self.finish, self.previewAudio, self.recoveryID) = (
-            level, finish, previewAudio, recoveryID
+        (self.level, self.finish, self.audioSoFar, self.recoveryID) = (
+            level, finish, audioSoFar, recoveryID
         )
     }
 }
 
-/// One recording per run. Composer previews stay separate from the complete transcript at pause.
+/// One recording per run. Its words come once, at pause.
 /// Recovery audio stays on disk until `confirmLanded(_:)` confirms insertion into the destination draft or the user
 /// explicitly cancels/discards.
 @MainActor @Observable
 public final class Dictation {
     public enum Phase: Equatable { case rest, starting, listening, writing }
 
+    /// Which field it is in: only a composer keeps a recording that brought no words.
+    public enum Target: Sendable { case composer, field }
+
+    /// What a recording says, and who heard it.
+    public struct Written: Equatable, Sendable {
+        public let text: String
+        public let isUnsure: Bool
+        public let isFromHost: Bool
+
+        public init(text: String, isUnsure: Bool = false, isFromHost: Bool = false) {
+            (self.text, self.isUnsure, self.isFromHost) = (text, isUnsure, isFromHost)
+        }
+    }
+
+    /// Transcribes a finished recording into final text.
+    public typealias Words = @Sendable (Data) async throws -> Written
+
     /// Words that came back, once each: the field puts them at its caret, then sends when the run was paused by a
     /// Send (the field's Send, or a hold slid up from its microphone).
     public struct Landed: Equatable {
         public let id = UUID()
         public let words: String
+        /// They may be another language's sound-alikes: they fill the field and never send by themselves.
+        public let isUnsure: Bool
         public let recoveryID: UUID?
         internal let sends: Bool
 
-        internal init(words: String, sends: Bool, recoveryID: UUID?) {
-            (self.words, self.recoveryID, self.sends) = (words, recoveryID, sends)
+        internal init(_ written: Written, sends: Bool, recoveryID: UUID?) {
+            (words, isUnsure) = (written.text, written.isUnsure)
+            (self.recoveryID, self.sends) = (recoveryID, sends && !written.isUnsure)
         }
 
         /// Empty composer dictation must never submit an existing draft.
-        public func shouldSend(to target: ServerClient.DictationTarget) -> Bool {
+        public func shouldSend(to target: Target) -> Bool {
             sends && (target == .field || !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
     }
@@ -57,6 +77,8 @@ public final class Dictation {
     static let samplesKept: Int = 120
     /// A run he stops sooner than this holds no word: it closes at once, with nothing to transcribe.
     static let shortest: TimeInterval = 0.5
+    /// A composer's recording under this with no word in it (half a second of PCM) ends without an alarm.
+    private static let quietlyDroppedBytes: Int = 16_000
 
     /// Current microphone or transcription state.
     public internal(set) var phase: Phase = .rest
@@ -64,13 +86,9 @@ public final class Dictation {
     public private(set) var problem: Problem?
     /// Last completed result, identified separately even when words repeat.
     public private(set) var landed: Landed?
-    /// Display only. The draft, selection, typing indicators and Send never read provisional words.
-    public internal(set) var preview = ""
-    /// Whether the active dictation mode and target provide live streaming preview text.
-    public var hasLivePreview: Bool = false
-    var previewEvery: Duration = .milliseconds(300)
-    var previewing: Task<Void, Never>?
-    var target = ServerClient.DictationTarget.field
+    var aheadEvery: Duration = .seconds(4)
+    var listeningAhead: Task<Void, Never>?
+    public private(set) var target = Target.field
     /// The run's loudness, 0 to 1, one per `sampleEvery`, newest last; `sampledAt` is the newest's time.
     public internal(set) var levels: [Double] = []
     /// Time of the last microphone sample.
@@ -85,21 +103,15 @@ public final class Dictation {
     public private(set) var activeRecoveryID: UUID?
 
     /// Opens the microphone, asking for it the first time; the field sets it once its environment is known.
-    public var begin: Begin
+    public private(set) var begin: Begin
     /// Transcribes a completed run's audio into final text; the field sets it with `begin`.
-    public var words: @Sendable (Data) async throws -> String
-    /// Transcribes streaming preview windows/chunks; defaults to `words`.
-    public var previewWords: (@Sendable (Data) async throws -> String)?
-    /// True when `words` runs on-device Apple Speech first (its host fallback reports as `AppleThenHost.HostFailure`).
-    public var isLocal: Bool = false
+    public private(set) var words: Words
+    /// Told the recording so far while he speaks, to have a doubtful one nearly written when he stops.
+    public private(set) var listenAhead: (@Sendable (Data) async -> Void)?
     /// Optional crash-safe on-disk recovery store; called only on confirmed insertion or explicit discard.
     public var recoveryStore: DictationRecoveryStore?
-    /// Destination key, mode, and pairing scope so explicit discard/completion clears only matching ghosts.
+    /// Destination key, so an explicit discard clears only its own ghosts.
     public var recoveryTarget: String?
-    public var recoveryMode: PhoneDictationMode?
-    public var recoveryPairingScope: String?
-    /// Converts raw 16 kHz mono PCM from a recovered journal into the current destination's audio bytes.
-    public var prepareRecoveredAudio: (@Sendable (Data) throws -> Data)?
     private let refused: @MainActor () -> Bool
     /// The current run; a task of any other changes nothing.
     var run: Int = 0
@@ -111,11 +123,21 @@ public final class Dictation {
 
     /// `words` uses the selected transcriber; `refused` reads whether the microphone was refused.
     public init(
-        begin: @escaping Begin, words: @escaping @Sendable (Data) async throws -> String,
+        begin: @escaping Begin, words: @escaping Words,
         refused: @escaping @MainActor () -> Bool
     ) {
         (self.begin, self.words, self.refused) = (begin, words, refused)
         isRefused = refused()
+    }
+
+    /// Points the field at its microphone and transcriber, suspending any active run without deleting unlanded recovery
+    /// audio on disk.
+    public func configure(
+        for target: Target, begin: @escaping Begin, words: @escaping Words,
+        listenAhead: (@Sendable (Data) async -> Void)? = nil
+    ) {
+        suspend(clearProblem: true)
+        (self.target, self.begin, self.words, self.listenAhead) = (target, begin, words, listenAhead)
     }
 
     /// A tap: starts a run at rest, pauses the one under way; nothing while its words are written.
@@ -133,7 +155,6 @@ public final class Dictation {
         run += 1
         let current = run
         (problem, levels, runStarted, sampledAt, isRefused, isSending) = (nil, [], .now, .now, refused(), false)
-        preview = ""
         guard !isRefused else {
             problem = .refused
             return
@@ -158,7 +179,7 @@ public final class Dictation {
                 if phase == .starting {
                     phase = .listening
                     sample()
-                    startPreviewIfEnabled(run, current: current)
+                    listenAheadWhileListening(run, current: current)
                 }
             } catch {
                 guard run == current else { return }
@@ -187,9 +208,9 @@ public final class Dictation {
         guard phase == .starting || phase == .listening else { return }
         let current = run
         phase = .writing
-        // Nobody reads a preview once he stopped: the final goes at once, and the Mac drops one it hasn't begun.
-        previewing?.cancel()
-        previewing = nil
+        // The final goes at once: whatever is still heard ahead of it only stands in its way.
+        listeningAhead?.cancel()
+        listeningAhead = nil
         sampling?.cancel()
         let starting = starting
         writing = Task {
@@ -236,8 +257,7 @@ public final class Dictation {
             activeRecoveryID = nil
         }
         if let recoveryTarget {
-            recoveryStore?.deleteAll(
-                forTarget: recoveryTarget, matchingMode: recoveryMode, pairingScope: recoveryPairingScope)
+            recoveryStore?.deleteAll(forTarget: recoveryTarget)
         }
         problem = nil
         stopTasks()
@@ -253,9 +273,8 @@ public final class Dictation {
     }
 
     private func stopTasks() {
-        previewing?.cancel()
-        previewing = nil
-        preview = ""
+        listeningAhead?.cancel()
+        listeningAhead = nil
         guard phase != .rest else { return }
         run += 1
         sampling?.cancel()
@@ -284,6 +303,12 @@ public final class Dictation {
         problem = .notWrittenRetry(pcm)
     }
 
+    /// The unsure words in the field are his now: he changed or sent them.
+    public func clearUnsure() { if problem == .unsure { problem = nil } }
+
+    /// The unsure words are in the field: its top line says to look at them.
+    public func markUnsure() { if phase == .rest { problem = .unsure } }
+
     /// The problem line's link.
     public func fix(openSettings: () -> Void) {
         switch problem {
@@ -294,55 +319,48 @@ public final class Dictation {
             let current = run
             (problem, phase) = (nil, .writing)
             writing = Task {
-                let payload: Data = preparedRecoveryAudio() ?? audio
-                await write(payload, current, isRetry: true)
+                await write(audio, current, isRetry: true)
             }
         case .notWritten: start()
         case .refused: openSettings()
-        case .busy, .notStarted, .unsupportedDevice, .unsupportedLanguage, nil: break
+        case .busy, .notStarted, .unsupportedDevice, .unsupportedLanguage, .unsure, nil: break
         }
     }
 
     private func write(_ audio: Data, _ current: Int, isRetry: Bool = false) async {
         guard run == current, !Task.isCancelled else { return }
         let words = words
-        let localRun: Bool = isLocal
         do {
-            let text = try await bounded { try await words(audio) }
+            let written = try await bounded { try await words(audio) }
             guard run == current, !Task.isCancelled else { return }
-            land(text, audio: audio, isLocal: localRun, isRetry: isRetry)
+            land(written, audio: audio, isRetry: isRetry)
         } catch {
             guard run == current, !Task.isCancelled else { return }
-            fail(Problem.forFailure(error, audio: audio, isLocal: localRun))
+            fail(Problem.forFailure(error, audio: audio))
         }
     }
 
-    func land(_ words: String, audio: Data, isLocal: Bool = false, isRetry: Bool = false) {
-        let isComposer: Bool = target == .composer || target == .composerRemote
-        guard !isComposer || !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            let minBytes: Int = isLocal ? 16_000 : 2_000
-            if !isRetry, audio.count < minBytes, preview.isEmpty {
+    func land(_ written: Written, audio: Data, isRetry: Bool = false) {
+        guard target == .field || !written.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            if !isRetry, audio.count < Self.quietlyDroppedBytes {
                 // Accidental quick stop with nothing heard: quietly return to rest instead of alarming.
                 if let recoveryID = activeRecoveryID {
                     recoveryStore?.delete(id: recoveryID)
                     activeRecoveryID = nil
                 }
-                preview = ""
                 (phase, isSending) = (.rest, false)
                 return
             }
             fail(audio.isEmpty ? .notWritten : .notWrittenRetry(audio))
             return
         }
-        preview = ""
         let recoveryID: UUID? = activeRecoveryID
         (phase, landed, isSending) = (
-            .rest, Landed(words: words, sends: isSending, recoveryID: recoveryID), false
+            .rest, Landed(written, sends: isSending, recoveryID: recoveryID), false
         )
     }
 
     func fail(_ problem: Problem) {
-        preview = ""
         (self.problem, phase, isSending) = (problem, .rest, false)
     }
 }

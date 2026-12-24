@@ -10,23 +10,30 @@ import { ME } from "../../records/people-file";
 import type { SourceEvent, SourceFile } from "../../records/source";
 import { isPhoneNumber, shownChatNameOf } from "../../sources/archive/archived";
 import type { SendPath } from "../../sources/shared/chat-contract";
-import { takesWordsOf, windowProblemOf } from "../../sources/shared/chat-takes";
+import { takesWordsOf } from "../../sources/shared/chat-takes";
 import type { Descriptor, SentMail } from "../../sources/shared/contract";
 import { isMailAddress, messageIdOfMail } from "../../sources/shared/normalize";
 import type { Cursor, RecentMessage, StoredDraft } from "../asks/draft";
 import {
+  bubblesOf,
   cursorAt,
   draftProblemOf,
   forwardDigestOf,
   MessageDraft,
   refuseGoneTarget,
-  refuseNotHisMessage,
   secondOf,
   shownRecentFileNameOf,
 } from "../asks/draft";
+import { readOwnerLanguages } from "../identity/languages";
+import {
+  isForeignChat,
+  loadReadability,
+} from "../identity/message-readability";
+import { holdsName, nameKey } from "../identity/unit-names";
 import { directOf } from "../people/closeness";
 import type { People } from "../people/read-people";
-import { readPeople } from "../people/read-people";
+import { nameable, readPeople } from "../people/read-people";
+import { namedLike } from "../people/who";
 import { parseRef } from "../refs/refs";
 import { findMessageIn } from "../units/message-by-id";
 import { fileKindOf, messageWordsOf } from "../units/read-files";
@@ -34,6 +41,7 @@ import { enabledSources, sourceOf } from "../units/sources";
 import { oneLineOf, speakerOf, UNKNOWN } from "../units/units";
 import type { Sending } from "./draft-send-parts";
 import { isSending, readPathRefusal, readRaw } from "./draft-send-parts";
+import { readEditOriginal } from "./edit-original";
 
 // A card's draft as it is asked (.claude/rules/acts-and-sends.md, "Life sends only…"): which chat it names and what of it
 // the chat takes, checked and stamped when the card is asked (`resolveDraft`), and what the card shows beside it. The
@@ -139,6 +147,10 @@ async function stampFile(path: string) {
   };
 }
 
+/** Whether a chat is a group by its own id (WhatsApp, iMessage) or its bridge's record, however few are left in it. */
+const isRecordedGroup = (s: Descriptor, chat: string) =>
+  s.group?.(chat) ?? s.isPortalGroup?.(chat) === true;
+
 /** A 1:1 chat with no real stored name (absent, or only a phone number / handle) by the known person there, never its key; none for a group or a chat he alone wrote in. */
 function oneToOneNameOf(
   chat: string | undefined,
@@ -162,7 +174,7 @@ function oneToOneNameOf(
       return party.name;
     }
   }
-  if (send.people?.(chat) !== 2) {
+  if (isRecordedGroup(s, chat) || send.people?.(chat) !== 2) {
     return undefined;
   }
   const parties = events
@@ -249,6 +261,60 @@ async function resolveDraftChat(
 }
 
 /**
+ * Why a draft's mention may not go. Its `@name` is all his card shows of who the network notifies (its `sender`), so it
+ * must be how that writer's own name starts ("Marie maman de Paul" is no @Paul) or another name of theirs, as his word,
+ * his directory or his Contacts give it (never a guess), and no part of another writer's of the chat (`there`).
+ * shortcut: a member who never wrote there, or whom Life can't place, has no name here, so a namesake among them goes
+ * unsaid; read the network's member list if one bites.
+ */
+function mentionProblemOf(
+  { name, sender }: NonNullable<MessageDraft["mentions"]>[number],
+  there: SourceEvent[],
+  chatName: string,
+  people: People
+): string | undefined {
+  const theirs = there.filter((e) => !e.fromMe);
+  const who = people.readingNow(
+    sender,
+    theirs.find((e) => e.sender === sender)?.source
+  );
+  if (!who || who.by === "guess") {
+    return `Life doesn't know for sure who ${sender} is, so his card can't show who @${name} notifies: write the name without the mention.`;
+  }
+  const named = people.readingNow(name);
+  /** Everyone it is a whole name or an alias of: a nickname two people share reads as no one (`readingNow`). */
+  const called = new Set(
+    namedLike(name, nameable(people)).map((p) => people.refOf(`person:${p.id}`))
+  );
+  if (named && named.by !== "guess") {
+    called.add(named.ref);
+  }
+  const own = people.nameOf(who.ref);
+  // An emoji alone has no key: only the very same name is theirs.
+  const isOwn =
+    own === name ||
+    (nameKey(name) !== "" &&
+      `${nameKey(own)} `.startsWith(`${nameKey(name)} `));
+  if (!(isOwn || called.has(who.ref))) {
+    return `@${name} isn't how ${own}'s name starts, nor another name of theirs (${sender} is whom that mention notifies): his card could show the wrong person.`;
+  }
+  const isShared = [
+    ...new Map(theirs.map((e) => [`${e.source}|${e.sender}`, e])).values(),
+  ]
+    .map((e) => speakerOf(e.source, e, people.resolve))
+    .some(
+      (ref) =>
+        ref !== who.ref &&
+        (called.has(ref) ||
+          people.nameOf(ref) === name ||
+          holdsName(people.nameOf(ref), [name]))
+    );
+  return isShared
+    ? `someone else who writes in ${chatName} goes by ${name} too: mention ${own} by a fuller name, or without the mention.`
+    : undefined;
+}
+
+/**
  * Where a draft goes and the message it answers: a chat's (`resolveDraftChat`), or a mail's, which has no chat (`to` is
  * addresses) and reads the source only for the message a reply quotes. `there` are the events a mention may name.
  */
@@ -256,7 +322,8 @@ async function readWhere(
   draft: MessageDraft,
   s: Sending,
   send: SendPath,
-  now: Date
+  now: Date,
+  origin: "typed" | "proposal" = "proposal"
 ) {
   const mail = s.kind === "mail";
   const people = await readPeople();
@@ -279,9 +346,17 @@ async function readWhere(
     );
   }
   refuseGoneTarget(found, name, now);
-  refuseNotHisMessage(draft.replacesMessage, there, name, (at) =>
-    windowProblemOf(send.takes(chat ?? ""), "edit", at, now)
-  );
+  let original: string | undefined;
+  if (draft.replacesMessage !== undefined && chat !== undefined) {
+    try {
+      original = readEditOriginal(s, chat, draft.replacesMessage, now);
+    } catch (error) {
+      throw notAsked(error instanceof Error ? error.message : String(error));
+    }
+    if (origin === "typed") original = undefined;
+    else if (redact(original) !== original)
+      throw notAsked("Life can't show the full original text for approval.");
+  }
   const stranger = draft.mentions?.find(
     (m) => !there.some((e) => !e.fromMe && e.sender === m.sender)
   );
@@ -289,6 +364,12 @@ async function readWhere(
     throw notDone(
       `${stranger.sender} never wrote in ${name}: \`mentions\` takes the \`sender\` of a message there.`
     );
+  }
+  for (const mention of draft.mentions ?? []) {
+    const problem = mentionProblemOf(mention, there, name, people);
+    if (problem !== undefined) {
+      throw notDone(problem);
+    }
   }
   // His own message is `me` (a mail's `sender` stays his address: never read it when `fromMe`); anyone else's is the
   // name his card shows elsewhere (`recent`), never a raw handle.
@@ -317,7 +398,13 @@ async function readWhere(
         Date.parse(e.at) <= now.getTime()
     )
     .map((e) => e.id);
-  return { chat, name, quoted, recent, since };
+  return {
+    chat,
+    name,
+    quoted: original !== undefined ? { sender: ME, text: original } : quoted,
+    recent,
+    since,
+  };
 }
 
 /**
@@ -363,7 +450,10 @@ async function readStoredDraftCopy(
     archiveOnlyOf(send),
     now
   );
-  const { files: _none, ...fields } = draft;
+  const { files: _none, ...fields } = await withoutNeedlessTranslation(
+    draft,
+    recent
+  );
   return {
     ...fields,
     channel: s.name,
@@ -372,6 +462,38 @@ async function readStoredDraftCopy(
     sendBlocked: block,
     to: name,
   };
+}
+
+/**
+ * A draft without the translation its agent gave one written in a language he reads (`readOwnerLanguages`): only what he
+ * can't read is translated for him, whatever the agent judged. One too short to tell is read as its chat's last messages are.
+ */
+export async function withoutNeedlessTranslation(
+  draft: MessageDraft,
+  recent: StoredDraft["recent"],
+  languages = readOwnerLanguages()
+): Promise<MessageDraft> {
+  const isTranslated =
+    draft.translation !== undefined || draft.translations !== undefined;
+  if (!(isTranslated && languages)) {
+    return draft;
+  }
+  const readabilityOf = await loadReadability();
+  const text = bubblesOf(draft).join("\n");
+  const told = readabilityOf(text, languages);
+  const isForeign =
+    told === "foreign" ||
+    (told === "unsure" &&
+      isForeignChat(
+        (recent ?? []).map((m) => ({ text: m.text ?? "" })),
+        languages,
+        readabilityOf
+      ));
+  if (isForeign) {
+    return draft;
+  }
+  const { translation: _one, translations: _each, ...rest } = draft;
+  return rest;
 }
 
 /**
@@ -389,7 +511,7 @@ function forwardedOf(
     (x) => x.name === message?.source && x.kind === "chat"
   );
   const found = s && message && findMessageIn(s, message.message);
-  if (!found?.found || found.event.deleted) {
+  if (!s || !found?.found || found.event.deleted) {
     throw notAsked("that message was deleted.");
   }
   const files = found.event.files ?? [];
@@ -399,7 +521,10 @@ function forwardedOf(
       `that message's file ${away.name ?? away.ref} isn't on this Mac.`
     );
   }
-  const text = messageWordsOf(found.event.text);
+  // As the chat page shows it: the preview's digest is of those words.
+  const text = messageWordsOf(
+    s.shownTextOf?.(found.event.text) ?? found.event.text
+  );
   if (!(text || files.length)) {
     throw notAsked("that message has no words or files to forward.");
   }
@@ -437,7 +562,8 @@ export async function resolveDraft(
   asked: MessageDraft,
   now = clock(),
   sources = enabledSources(),
-  onSeen?: (since: Cursor) => void
+  onSeen?: (since: Cursor) => void,
+  origin: "typed" | "proposal" = "proposal"
 ): Promise<StoredDraft> {
   const sending = sources.filter(
     (x): x is Sending => Boolean(x.send) && isSending(x)
@@ -463,10 +589,14 @@ export async function resolveDraft(
     draft,
     s,
     s.send,
-    now
+    now,
+    origin
   );
   onSeen?.(since);
-  const { files: paths, ...fields } = draft;
+  const { files: paths, ...fields } = await withoutNeedlessTranslation(
+    draft,
+    recent
+  );
   const files: Awaited<ReturnType<typeof stampFile>>[] = [];
   for (const path of paths ?? []) {
     files.push(await stampFile(path));
@@ -475,12 +605,17 @@ export async function resolveDraft(
     draft,
     files.map((f) => f.sha256)
   );
+  // Kept on a group's draft only, so a phone reads any count as "Send to group": over 2 with him, or a group by its
+  // id or its bridge's record, however few are left.
   const people = chat ? (s.send.people?.(chat) ?? 0) : 0;
+  const isGroup =
+    people > 2 ||
+    (chat !== undefined && chat !== "" && isRecordedGroup(s, chat));
   const stored: StoredDraft = {
     ...fields,
     channel: s.name,
     ...(chat ? { chat } : {}),
-    ...(people > 2 ? { people } : {}),
+    ...(isGroup ? { people: Math.max(people, 1) } : {}),
     ...(files.length > 0 ? { files } : {}),
     ...(quoted ? { quoted } : {}),
     recent,

@@ -1,0 +1,193 @@
+{
+  "id": "messages-in",
+  "label": "How messages arrive",
+  "summary": "How messages from WhatsApp, LINE, iMessage, Gmail and others reach Life, and why a message its sender deleted can still be read.",
+  "details": "The owner signs in to each messaging network once. From then on, Life receives the messages by itself and keeps them on the owner's computer. A message that its sender later edits or deletes keeps its earlier text there.\n\nThe networks offer no common way to read a person's messages, so Life uses three. For WhatsApp, LINE, Instagram, Messenger, Telegram and LinkedIn, a bridge on the Mac connects like one more linked device. iMessage and Apple Mail are read in the files that Apple already keeps on the Mac. Gmail is copied through the owner's Google sign-in.\n\nThe main difficulty is time: a deleted message can only be kept if a copy existed before. So a small message server on the Mac receives everything first and does not erase deleted messages. A second program copies it into Life's own archive every 5 seconds. The server runs outside the Life app and continues when Life is closed.\n\nBridges, iMessage and Apple Mail exist only on a Mac. On Windows, Life can receive WhatsApp texts and Gmail. A message that was deleted before it reached the computer cannot be recovered.",
+  "product": ["capture.messages", "capture.documents", "capture.archive", "messaging.networks"],
+  "technical": ["host.sources.chats", "host.sources.mail", "host.sources.archive", "host.messaging.networks"],
+  "steps": [
+    {
+      "id": "sign-in",
+      "label": "Sign-in to a network",
+      "runs": "computer",
+      "summary": "The owner adds a network on the Mac. The bridge asks for one step at a time: a QR code, a code, a form or a web page.",
+      "details": "Every network signs in differently, but Life handles all of them with one exchange: the bridge names the next step, the owner answers it, and the bridge names the following one. The first network also installs the local message server, which takes some minutes. Telegram needs two keys that the owner creates on Telegram's website.\n\nThe iPhone can repeat the sign-in for a network that was already added, over the private link to the Mac. It cannot add a new one.\n\nThe answers go only to the bridge and are not stored by Life. LINE is the exception: Life keeps its email and password in a private file, to sign in again. A new WhatsApp link also asks for some history: at most 50 chats with 200 messages each.",
+      "code": [
+        "apps/server/src/host/bridges/network-sign-in.ts",
+        "apps/server/src/sources/shared/networks.ts",
+        "apps/server/src/host/bridges/bridges.ts",
+        "apps/server/src/sources/matrix/matrix-login.ts"
+      ]
+    },
+    {
+      "id": "network",
+      "label": "Messaging network",
+      "runs": "outside",
+      "summary": "WhatsApp, LINE, Instagram, Messenger, Telegram or LinkedIn delivers each message to every signed-in device.",
+      "details": "The network treats the bridge as another device or web session of the owner. It therefore delivers new messages, edits and deletions, and also what the owner writes on the phone.\n\nLife depends on what the network delivers. A photo that can be viewed only once is not handed over. Life then stores that something was sent, but not its content.",
+      "code": [
+        "apps/server/src/sources/shared/networks.ts",
+        "apps/server/src/sources/whatsapp/whatsapp-bridge-copy.ts"
+      ]
+    },
+    {
+      "id": "bridges",
+      "label": "One bridge per network",
+      "runs": "computer",
+      "summary": "Each bridge connects to one network and turns its messages into one common format. A stopped bridge starts again after 10 seconds.",
+      "details": "The bridges are existing open-source programs, most of them from the mautrix project. Life includes a fixed version of each and updates them with the app. The common format is Matrix, an open standard for chat, so the rest of Life needs to understand only one format.\n\nAll bridges and the local server run in one background job of macOS, not inside the Life app. Closing Life does not stop them.\n\nAfter an interruption, a bridge asks its network for what it missed, up to 500 messages in each chat.",
+      "code": [
+        "apps/server/src/host/bridges/bridges.ts",
+        "apps/server/src/sources/shared/networks.ts",
+        "apps/server/src/host/bridges/bridge-check.ts"
+      ]
+    },
+    {
+      "id": "server",
+      "label": "Local message server",
+      "runs": "stored",
+      "summary": "A Matrix server on the Mac stores every event it receives. A deletion is added as a new event and removes nothing.",
+      "details": "The server is Synapse, normally used to run a public chat service. Here it accepts connections only from the same Mac and is not connected to other servers.\n\nSynapse normally erases the content of a deleted message after some days. Life turns this off. The original and its deletion therefore both wait for the archive, even if Life was closed for a long time.",
+      "code": [
+        "apps/server/src/host/bridges/bridges.ts",
+        "apps/server/src/sources/matrix/matrix-homeserver.ts"
+      ]
+    },
+    {
+      "id": "notice",
+      "label": "Notice of a new message",
+      "runs": "computer",
+      "summary": "A second program waits at the local server and asks for a copy at once, instead of waiting for the next 5 seconds.",
+      "details": "The program keeps one request open, which the server answers as soon as something happens. It then touches a small empty file named after the network. The archive sees the change and copies only that network, at most once a second.\n\nThe notice holds no message text. If it fails, nothing is lost, because the regular copy still comes. It covers the chats that Life's local account has joined.\n\nThe same program tells the iPhone which chats changed and who is typing. It also watches the iMessage database for changes. It runs only on a Mac.",
+      "code": [
+        "apps/server/src/host/messaging/chat-sync.ts",
+        "apps/server/src/host/processes/archive.ts"
+      ]
+    },
+    {
+      "id": "copy",
+      "label": "Copy every 5 seconds",
+      "runs": "computer",
+      "summary": "Reads the events after the last copied one and stores them with the new position, so a crash neither skips nor repeats any.",
+      "details": "The local server numbers its events. The archive program remembers the last number it copied and asks for what follows, up to 5,000 events in one pass, or 500 for WhatsApp.\n\nFor most networks, the messages and the new number are saved in one database transaction: either both exist or neither does. WhatsApp's position is kept in a separate file. After a crash, Life first checks whether the last group of messages was saved, and only then continues.\n\nOne event that cannot be read is logged and passed over, so that it cannot stop all later messages. The networks are copied separately: a slow or broken one does not hold up the others. For WhatsApp, Life also checks that the same account is linked as before, so that two accounts are never mixed.",
+      "code": [
+        "apps/server/src/host/processes/archive.ts",
+        "apps/server/src/sources/bridges/bridged-copy.ts",
+        "apps/server/src/sources/whatsapp/whatsapp-bridge-copy.ts",
+        "apps/server/src/sources/archive/archive-store.ts"
+      ]
+    },
+    {
+      "id": "versions",
+      "label": "Archive with every version",
+      "runs": "stored",
+      "summary": "An edit or a deletion adds a new version of the message. The earlier text stays in a database on the computer.",
+      "details": "Each source has its own database file. A message has one row for each version: the original, every edit, and a mark that it was deleted.\n\nReaders receive the last version that still has text, with a mark if the sender deleted it. The owner can therefore read a deleted message and see that it was deleted.\n\nAfter the network and the owner's phone removed a message, this may be the only place where it exists. Life's code never deletes from it. When the owner deletes something from Life, another rule applies, which hides the words at every reading.",
+      "code": [
+        "apps/server/src/sources/archive/archive-store.ts",
+        "apps/server/src/sources/archive/archived.ts",
+        "apps/server/src/sources/bridges/bridged-reads.ts"
+      ],
+      "see": "deletion"
+    },
+    {
+      "id": "apple",
+      "label": "iMessage and Apple Mail",
+      "runs": "computer",
+      "summary": "Reads Apple's own files on the Mac without changing them. Life makes no copy of these messages in the archive.",
+      "details": "Apple already stores both on the Mac, so no bridge is needed. The owner must give Life access to these files in the macOS settings (Full Disk Access). In Apple Mail, Life skips junk, trash and drafts, and any Google account that Life already copies.\n\nThe price is that Life has no earlier versions here. When somebody unsends an iMessage, Life has only what Apple's file still contains.\n\nThis source gives no arrival signal to the archive. The chat list notices a change in the iMessage file within about a second; the day's material is read again every 5 minutes.",
+      "code": [
+        "apps/server/src/sources/imessage/imessage.ts",
+        "apps/server/src/sources/imessage/imessage-source.ts",
+        "apps/server/src/sources/mail/mail.ts",
+        "apps/server/src/sources/mail/mail-sources.ts"
+      ]
+    },
+    {
+      "id": "gmail",
+      "label": "Gmail copy",
+      "runs": "computer",
+      "summary": "Asks Gmail once a minute for new mail, and then copies one page of older mail until the whole mailbox is stored.",
+      "details": "New mail comes first: up to 200 messages for each account in one pass. When it is complete, the same pass copies 50 older ones. A large mailbox therefore fills slowly and never delays today's mail. Drafts and spam are left out.\n\nA mail that is later deleted in Gmail stays in the archive. Life stores the text and the names of the attached files, and downloads a file only when it must be read.\n\nIf Google refuses or cannot be reached, only that account pauses: one minute at first, then twice as long each time, up to 15 minutes. The search for new mail starts one day before the last complete pass, so mail that Google shows late is still found.",
+      "code": [
+        "apps/server/src/sources/mail/gmail-copy.ts",
+        "apps/server/src/sources/mail/gmail-archive.ts",
+        "apps/server/src/core/gog.ts"
+      ]
+    },
+    {
+      "id": "windows",
+      "label": "WhatsApp on Windows",
+      "runs": "computer",
+      "summary": "A small program is linked like WhatsApp Web. It confirms a message to WhatsApp only after Life has saved it.",
+      "details": "A Windows PC has no local message server that could hold messages until they are copied. So the order is reversed: the program passes one message to the archive and waits. Only when the archive answers “saved” does WhatsApp receive its confirmation. If Life stops in between, the message is offered again later, and the archive ignores one it already has.\n\nThis way is much smaller than the bridge. It receives texts only: no files, no edits, no deletions and no older messages. A text that its sender deletes later stays unmarked. After a lost connection it tries again after 5 seconds, then less often, at most one minute apart.",
+      "code": [
+        "apps/whatsapp-link/main.go",
+        "apps/server/src/host/platform/whatsapp-live.ts",
+        "apps/server/src/sources/whatsapp/whatsapp-linked.ts"
+      ]
+    },
+    {
+      "id": "signed-out",
+      "label": "Signed out by the network",
+      "runs": "owner",
+      "summary": "Life checks the sign-ins every 5 minutes and asks the owner to sign in again when a network ended one.",
+      "details": "A network can end the session of a linked device at any time. Life then says so in one line at the top of the chat, such as “Instagram is signed out”. If a check fails, Life keeps the last known state, so that a short fault neither shows nor hides a request.\n\nFor LINE, Life starts the sign-in itself with the stored email and password. The owner only enters the number shown by Life in the LINE app. Without an answer, Life tries again after 3 hours. A password that LINE refuses is forgotten.\n\nWhen the network is connected again, the bridge collects the missed messages, up to 500 in each chat. A message that was deleted in the meantime may be missing.",
+      "code": [
+        "apps/server/src/host/health/networks-to-sign-in.ts",
+        "apps/server/src/sources/matrix/matrix-remembered-sign-in.ts",
+        "apps/server/src/memory/owner-requests/fix-owner-requests.ts"
+      ]
+    },
+    {
+      "id": "failing",
+      "label": "Copy that keeps failing",
+      "runs": "computer",
+      "summary": "The first failed copy is recorded. After one hour, Life shows the source as broken; it continues to try every 5 seconds.",
+      "details": "One failed pass means little, because a database can be busy for a moment. A long failure matters, because messages deleted meanwhile may be lost. So Life records when a failure began and when it ended, and shows it as a problem only after one hour. The nightly report lists it too.\n\nThe record survives a restart of Life. A failure is therefore not forgotten because the program started again.",
+      "code": [
+        "apps/server/src/host/processes/archive.ts",
+        "apps/server/src/host/integrations/integration-health.ts",
+        "apps/server/src/host/night/nightly.ts"
+      ]
+    },
+    {
+      "id": "arrived",
+      "label": "Signal to the rest of Life",
+      "runs": "computer",
+      "summary": "After a copy with new messages, one signal starts the programs that need them. Without it, they still look on their own timers.",
+      "details": "The signal is another empty file that the archive touches. Life then adds the messages to the day's material after a pause of 5 seconds, so that ten quick messages cause one update. It also withdraws a draft if the owner already answered in the chat, and checks what agents wait for.\n\nOnly new messages give this signal. A reaction updates the chat on the iPhone, but does not start this work. Imported old messages do not count as arrivals either.",
+      "code": [
+        "apps/server/src/host/watcher/watch.ts",
+        "apps/server/src/sources/archive/archived.ts",
+        "apps/server/src/host/http/event-poll.ts"
+      ],
+      "see": "attention"
+    }
+  ],
+  "lines": [
+    { "from": "sign-in", "to": "bridges", "label": "signed-in account" },
+    { "from": "network", "to": "bridges", "label": "messages and deletions" },
+    { "from": "network", "to": "windows", "label": "WhatsApp texts" },
+    { "from": "bridges", "to": "server", "label": "one event per message" },
+    { "from": "bridges", "to": "signed-out", "label": "sign-in ended" },
+    { "from": "signed-out", "to": "bridges", "label": "signed in again" },
+    { "from": "server", "to": "notice", "label": "something happened" },
+    { "from": "server", "to": "copy", "label": "events after the last copy" },
+    { "from": "notice", "to": "copy", "label": "copy this network now" },
+    { "from": "copy", "to": "versions", "label": "messages and position" },
+    { "from": "copy", "to": "failing", "label": "copy failed" },
+    { "from": "gmail", "to": "versions", "label": "new and older mail" },
+    { "from": "windows", "to": "versions", "label": "text to save" },
+    { "from": "versions", "to": "arrived", "label": "new messages stored" },
+    { "from": "apple", "to": "arrived", "label": "messages read in place" }
+  ],
+  "walk": [
+    { "step": "network", "note": "Tom writes to Mia on WhatsApp: “The spare key is under the blue pot.”" },
+    { "step": "bridges", "note": "The bridge on Mia's Mac receives the message like a linked device and turns it into a common event. The Life app is closed at that moment." },
+    { "step": "server", "note": "The local server stores the event. A minute later Tom deletes the message for everybody. The deletion becomes a second event." },
+    { "step": "copy", "note": "Mia opens Life. The archive continues after its last position and reads both events, the text first and the deletion after it." },
+    { "step": "versions", "note": "The archive now holds two versions: the text about the blue pot, and the mark that Tom deleted it." },
+    { "step": "arrived", "note": "Life adds the message to the day's material. When Mia asks what Tom wrote, the answer can show the text and say that it was deleted." }
+  ]
+}

@@ -1,6 +1,6 @@
 import Foundation
 
-/// What a chat page says in words, read off the chat wire alone: its head's subline, its first line, its day pills, a
+/// What a chat page says in words, read off the chat wire alone: its head's subline, its first line, its day lines, a
 /// call's line and a message's time. The page draws them as they are.
 extension ChatPageChat {
     /// The capabilities of the message's or composer's own chat, including a member of a merged page.
@@ -62,7 +62,7 @@ public func chatTimeOf(_ date: Date, calendar: Calendar, locale: Locale = .autou
     date.formatted(style(calendar, locale).hour().minute())
 }
 
-/// A day's pill between a chat's messages: "Today", "Yesterday", "Tue 3 Dec", with its year before this one (as the
+/// A day's line between a chat's messages: "Today", "Yesterday", "Tue 3 Dec", with its year before this one (as the
 /// locale writes it).
 public func chatDayOf(_ day: Date, now: Date, calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> String {
     let today = calendar.startOfDay(for: now)

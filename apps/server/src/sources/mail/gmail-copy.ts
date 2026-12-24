@@ -46,6 +46,11 @@ const liveQueryOf = (newest: string | undefined) => {
     : "newer_than:2d";
   return `${start} ${BACKFILL_QUERY}`;
 };
+/**
+ * Mail taken out of Spam or Trash keeps its old date, behind the newer-mail search: once a day, every id of the last 31
+ * days by that date, so what was rescued is copied. Older mail trashed later and then restored is not seen.
+ */
+const RESCUE_QUERY = `newer_than:31d ${BACKFILL_QUERY}`;
 /** gog's words for a message gone between its search and its get: skipped, never a failure. */
 const GONE = /not found|404/i;
 /** Ids a pass: a full page of the live step, a smaller one of the backfill so a backlog drains without flooding. */
@@ -260,6 +265,14 @@ function writeAccountCheckpoint(
   writeJson(path, { ...current, [account]: checkpoint });
 }
 
+/** Whether an account's newer mail was copied once; its older mail fills in for days (`AppStore.hasFirstCopy`). */
+export const hasCopiedGmail = (
+  path = archiveCheckpointPath("gmail", ARCHIVE)
+) =>
+  Object.values(readJson<GmailCheckpoints>(path) ?? {}).some(
+    (c) => c.firstPassDone
+  );
+
 /** Undated messages remembered per copier so an unreadable date is not re-fetched every minute. */
 const UNDATED_CACHE_MAX = 1000;
 
@@ -346,6 +359,9 @@ export function gmailCopier({
   const live = new Map<string, Pause>();
   const backfill = new Map<string, Pause>();
   const undated = new BoundedCache<string, true>(UNDATED_CACHE_MAX);
+  const rescue = new Map<string, Pause>();
+  /** Each account's look back under way: its next page, and when the next one starts. */
+  const rescues = new Map<string, { due: number; page: string }>();
   /** gog's answer to a Gmail read, never a write (`--readonly`). */
   const read = <T = Page>(account: string, args: string[]): Promise<T> =>
     gogJson<T>("gmail", account, [...args, "--readonly"], run, GMAIL_CALL_MS);
@@ -461,6 +477,32 @@ export function gmailCopier({
     db.saveCursor(account, token, done);
     return added;
   };
+  /** One page a pass of `RESCUE_QUERY`; a restart or a failure starts it over. */
+  const copyRescued = async (
+    db: GmailArchive,
+    account: string,
+    get: (id: string) => Promise<GmailMessage>,
+    now: number
+  ): Promise<number> => {
+    const { due, page } = rescues.get(account) ?? { due: 0, page: "" };
+    if (now < due) {
+      return 0;
+    }
+    rescues.delete(account);
+    const found = await searchIds(account, RESCUE_QUERY, LIVE_MAX, page);
+    const added = await insertNew(db, account, found.ids, {
+      get,
+      isExport: false,
+      undated,
+    });
+    rescues.set(
+      account,
+      found.next !== "" && found.next !== page
+        ? { due, page: found.next }
+        : { due: now + DAY, page: "" }
+    );
+    return added;
+  };
   // A bad backfill token must never hold up newer mail.
   const copyInTurn = async <T>(
     pauses: Map<string, Pause>,
@@ -498,11 +540,19 @@ export function gmailCopier({
     const older = await copyInTurn(backfill, account, now, () =>
       copyBackfill(db, account, get)
     );
-    return newer.added + (older ?? 0);
+    // Only once the mailbox is whole: before that, an unknown old id is just mail the backfill has not reached.
+    const rescued =
+      (db.readCursor(account)?.done ?? 0) > 0
+        ? await copyInTurn(rescue, account, now, () =>
+            copyRescued(db, account, get, now)
+          )
+        : 0;
+    return newer.added + (older ?? 0) + (rescued ?? 0);
   };
   const reportFailure = (): void => {
-    const failure =
-      live.values().next().value ?? backfill.values().next().value;
+    const failure = [live, backfill, rescue]
+      .flatMap((pauses) => [...pauses.values()])
+      .at(0);
     if (failure) {
       throw failure.error;
     }
@@ -516,13 +566,18 @@ export function gmailCopier({
     next = now + POLL_MS;
     const list = await accounts();
     // An account no longer listed (signed out, its token revoked) keeps no pause nor error: its incident ends.
-    const paused = new Set([...live.keys(), ...backfill.keys()]);
+    const paused = new Set([
+      ...live.keys(),
+      ...backfill.keys(),
+      ...rescue.keys(),
+    ]);
     for (const account of list) {
       paused.delete(account);
     }
     for (const account of paused) {
       live.delete(account);
       backfill.delete(account);
+      rescue.delete(account);
     }
     // Made before any account is: the reads find a store, empty until someone signs in.
     const added = await withGmailArchive(archive, async (db) => {

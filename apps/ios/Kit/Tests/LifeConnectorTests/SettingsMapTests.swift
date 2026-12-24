@@ -80,7 +80,7 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
             == SettingsMap.Place(path: [.area(.computer), .computerSleep]))
     #expect(
         SettingsMap.place(of: "connector.origin", in: view)
-            == SettingsMap.Place(path: [.area(.computer), .more(.computer), .phone(.connection)]))
+            == SettingsMap.Place(path: [.area(.computer), .connectionAndSetup, .phone(.connection)]))
     #expect(
         SettingsMap.place(of: "backup", in: view) == SettingsMap.Place(path: [.area(.computer)], setting: "backup"))
     let rows = SettingsMap.groups(of: .computer, in: view.settings).flatMap(\.entries).flatMap(\.keys)
@@ -93,13 +93,15 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
         ("screen.excludedApps", "host", "null"),
     ])
     #expect(
-        SettingsMap.place(of: "host.screenOnPhone", in: view) == SettingsMap.Place(path: [.area(.computer)]))
+        SettingsMap.place(of: "host.screenOnPhone", in: view)
+            == SettingsMap.Place(path: [.area(.computer), .connectionAndSetup], setting: "host.screenOnPhone"))
     for key in ["screen.remembersWords", "screen.excludedApps"] {
         #expect(
             SettingsMap.place(of: key, in: view)
                 == SettingsMap.Place(path: [.area(.privacy), .privacy(.sources)], setting: key))
     }
-    #expect(SettingsMap.groups(of: .computer, in: view.settings).isEmpty, "nothing falls under Other")
+    let rows = SettingsMap.groups(of: .computer, in: view.settings).flatMap(\.entries).flatMap(\.keys)
+    #expect(rows == ["host.screenOnPhone"], "nothing falls under Other")
 }
 
 @Test func aSwitchThatNeedsTheComputersPermissionNamesItsStep() throws {
@@ -110,12 +112,12 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
 }
 
 @Test func theTranscriptionSettingsOpenOnTheirOwnPage() throws {
-    let view = try view([("voice.transcriber", "developer", "null"), ("phone.dictation", "general", #""apple""#)])
+    let view = try view([("voice.transcriber", "developer", "null"), ("transcription", "pendant", "true")])
     let page: [SettingsPath] = [.area(.pendant), .speechToText]
     #expect(SettingsMap.place(of: "voice.transcriber", in: view) == SettingsMap.Place(path: page, setting: nil))
     #expect(
-        SettingsMap.place(of: "phone.dictation", in: view)
-            == SettingsMap.Place(path: page, setting: "phone.dictation"))
+        SettingsMap.place(of: "transcription", in: view)
+            == SettingsMap.Place(path: page, setting: "transcription"))
 }
 
 @Test func aLinkToASectionOrAnAreaStillOpensItsPage() throws {
@@ -125,7 +127,7 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
     #expect(SettingsMap.place(of: "host", in: view)?.path == [.area(.computer)])
     #expect(
         SettingsMap.place(of: "devicesAndPairing", in: view)?.path
-            == [.area(.computer), .more(.computer), .phone(.connection)])
+            == [.area(.computer), .connectionAndSetup, .phone(.connection)])
     #expect(SettingsMap.place(of: "pendant", in: view)?.path == [.area(.pendant)])
     #expect(SettingsMap.place(of: "appearance", in: view)?.path == [.area(.phone)])
     #expect(
@@ -139,6 +141,40 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
     }
 }
 
+/// The page names Life's agents are given (`wire/settings/settings-links.json`).
+private struct LinkNames: Decodable {
+    let pages: [String]
+    let listed: [String]
+}
+
+@Test func everyPageAnAgentCanLinkToOpens() throws {
+    var root = URL(filePath: #filePath)
+    for _ in 0..<5 { root.deleteLastPathComponent() }
+    let names = try JSONDecoder().decode(
+        LinkNames.self, from: Data(contentsOf: root.appending(path: "server/src/wire/settings/settings-links.json")))
+    #expect(Set(names.pages) == Set(SettingsLinks.pages.keys))
+    #expect(Set(names.listed) == Set(SettingsLinks.listed.keys))
+    #expect(Set(names.pages).isSuperset(of: PhonePage.allCases.map(\.rawValue)))
+    // A page's name never hides a setting.
+    #expect(Set(try SettingDefinition.all().map(\.key)).isDisjoint(with: names.pages))
+    let view = try view([])
+    #expect(
+        SettingsMap.place(of: "ai-usage/limits", in: view)?.path == [.area(.aiUsage), .more(.aiUsage), .ai(.limits)])
+    #expect(
+        SettingsMap.place(of: "automation/agents/writer", in: view)?.path
+            == [.area(.automation), .more(.automation), .agents, .agent("writer")])
+    #expect(
+        SettingsMap.place(of: "privacy/shared-with/maker", in: view)?.path
+            == [.area(.privacy), .privacy(.sharedWith("maker"))])
+    #expect(SettingsMap.place(of: "automation/agents/", in: view) == nil)
+    #expect(
+        SettingsMap.place(of: "phone/chat-filters/new", in: view)?.path
+            == [.area(.phone), .more(.phone), .chatFilters, .chatFilter(id: nil)])
+    // A page opens with no read of the settings; a setting's key waits for one.
+    #expect(SettingsMap.place(of: "privacy", in: nil)?.path == [.area(.privacy)])
+    #expect(SettingsMap.place(of: "voice.transcriber", in: nil) == nil)
+}
+
 @Test func theExampleFollowsTheFourPartsAndIsNeverGuessed() throws {
     func parts(_ on: [Bool?], app: Bool = true) -> AutomationParts? {
         let known = zip(AutomationParts.keys, on).compactMap { key, isOn in isOn.map { (key, $0) } }
@@ -146,6 +182,15 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
     }
     let custom = try #require(parts([true, true, true, true]))
     #expect(custom.sentence == "Works only when asked, drafts replies, adds to-dos.")
+    #expect(try #require(parts([false, true, false, false])).sentence == "Automatic work is off.")
+    let off = try #require(parts([false, true, true, true]))
+    #expect(off.sentence == "Automatic work is off.")
+    #expect(off.examples.map(\.share) == [0, 0, 0])
+    #expect(off.examples.map(\.you) == ["You write it", "You add it", "You do it"])
+    // Only when asked, with New to-dos off: the sentence and the picture say the same.
+    let asked = try #require(parts([true, true, true, false]))
+    #expect(asked.sentence == "Works only when asked, drafts replies, adds no to-dos.")
+    #expect(asked.examples[1].you == "You add it")
     #expect(custom.examples.map(\.share) == [0.66, 1, 0])
     #expect(parts([true, nil, true, false]) == nil)
     // Without a to-do app New to-dos can't be on, whatever is stored.

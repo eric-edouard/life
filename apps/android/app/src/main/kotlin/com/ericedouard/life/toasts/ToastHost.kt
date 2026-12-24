@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -30,11 +33,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -51,22 +55,34 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Every toast, under the top bar, newest first: over the page, never pushing it, and a touch beside one reaches the page. */
+/** Every toast, under the top bar: a standing one in the room the page leaves it (`ToastRoom`), news under it over the
+ * page, newest first. A touch beside one reaches the page. */
 @Composable
 fun ToastHost(toasts: Toasts, modifier: Modifier = Modifier) {
     Column(
-        modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier.padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        toasts.stack.shown.forEach { entry -> key(entry.id) { ToastView(entry, toasts) } }
+        toasts.stack.drawn.forEach { entry ->
+            key(entry.id) {
+                Box(Modifier.onSizeChanged { toasts.drawn(entry.subject, it.height) }.padding(bottom = 8.dp)) { ToastView(entry, toasts) }
+            }
+        }
     }
+}
+
+/** The room a page leaves under its top bar for the toasts that stand. */
+@Composable
+fun ToastRoom(toasts: Toasts) {
+    val height = with(LocalDensity.current) { toasts.room.toDp() }
+    // Filled: the page scrolls behind it.
+    Spacer(Modifier.fillMaxWidth().height(height).background(Brand.current.page))
 }
 
 /** One toast: a tap opens its second line; a swipe up or sideways puts it away; news goes by itself, its time stopped
  * while he holds it or reads its second line, and longer when his accessibility settings ask for more. */
 @Composable
 private fun ToastView(entry: ToastStack.Entry<Toast>, toasts: Toasts) {
-    val brand = Brand.current
+    val brand = Brand.inverse
     val toast = entry.content
     val haptics = LocalHapticFeedback.current
     val accessibility = LocalAccessibilityManager.current
@@ -114,7 +130,7 @@ private fun ToastView(entry: ToastStack.Entry<Toast>, toasts: Toasts) {
             }
             .widthIn(max = 560.dp)
             .clip(RoundedCornerShape(Brand.panel))
-            .background(brand.tint.compositeOver(brand.page))
+            .background(brand.page)
             .then(if (toast.more != null) Modifier.clickable { isOpen = !isOpen } else Modifier)
             .heightIn(min = 48.dp)
             .padding(horizontal = 18.dp, vertical = 12.dp),

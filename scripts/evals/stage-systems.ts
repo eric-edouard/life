@@ -17,6 +17,8 @@ export interface StageCase {
     /** A pattern the text must not hold, letter case aside. */
     excludes?: string;
     includes?: string;
+    /** Several right wordings: the text holds at least one. */
+    includesOneOf?: string[];
     /** A value it must not be; left out passes. */
     not?: string;
     oneOf?: unknown[];
@@ -89,6 +91,10 @@ const readAgentStageSystem = async (
         { ownAddresses: [], owner: readOwnerName() }
       ) ?? ""
     );
+  }
+  if (stage === "host-access") {
+    const { briefText } = await import("@life/server/src/models/prompt-parts");
+    return briefText("host-access.v1", [], { host: "macOS" });
   }
   if (stage === "spending-stop-waiting") {
     const { spendingStopWaitingMessage } =

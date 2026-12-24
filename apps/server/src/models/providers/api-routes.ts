@@ -8,6 +8,7 @@ import { MIN } from "../../core/clock";
 import { linesFrom } from "../../core/line-stream";
 import { log } from "../../core/log";
 import { FLASH_MODEL } from "../../core/model-selection";
+import { readOpenRouterKey } from "../../core/secret";
 import type { OpenRouterSpeed } from "../../core/settings";
 import { OpenRouterSpeed as OpenRouterSpeedSchema } from "../../core/settings";
 import type { Answer, ModelCall, Tokens } from "../model-call";
@@ -69,6 +70,17 @@ export const ROUTERS = {
   },
 };
 export type Router = keyof typeof ROUTERS;
+/** A router's key by its name, as it is now: OpenRouter's newest sign-in counts at once, without a restart. */
+export const readRouterKey = (
+  name: string,
+  env: Record<string, string | undefined> = process.env
+): string | undefined => {
+  if (name === ROUTERS.openrouter.key) {
+    return readOpenRouterKey(undefined, env);
+  }
+  const key = env[name]?.trim();
+  return key === "" ? undefined : key;
+};
 const isRouter = (r: string): r is Router => Object.hasOwn(ROUTERS, r);
 /**
  * The routing every OpenRouter request of Life's carries (the router's `provider` field): only `hosts`, in order, never
@@ -220,9 +232,10 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
         );
       }
       answer = answerOf(route, reply);
-      // A stream that ends unfinished, with an error, or not JSON: another host may do better.
+      // A stream that ends unfinished, with an error, without a word, or not JSON: another host may do better.
       isForAnother =
         [undefined, "error"].includes(reply.finish) ||
+        (answer.failure === "stopped" && reply.finish === "stop") ||
         answer.failure === "not_json";
     } catch (e) {
       answer = {
@@ -315,7 +328,7 @@ async function askHost(
   deadline: AbortSignal
 ) {
   const { key, url } = ROUTERS[router];
-  const secret = process.env[key];
+  const secret = readRouterKey(key);
   if (!secret) {
     throw failureOf("no_key", `${router} needs ${key}`);
   }

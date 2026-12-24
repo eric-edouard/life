@@ -36,7 +36,8 @@ What a reader needs from a page:
     or an owner's edit can still reopen it, and the row comes again.
   - `retired: { successorId }`: merged or undone away. Drop what was built from it; the successor holds its words.
 - **Turns**: keyed by `jobId` and `turnIndex`, with `conversationId` (the live conversation it falls in), `startAt`,
-  `endAt`, `text`, timed `words` and `speaker`: `{ personId, personName, isOwner, displayName, label }`. Text never
+  `endAt`, `text`, timed `words` and `speaker`: `{ personId, personName, isOwner, isNoOne, basis, displayName, label }`. `isNoOne`: the
+  owner's answer names no one, or the voice sounds like one called a stranger. Text never
   holds dictation or media. A renamed voice sends its turns again.
 - **Chapters**: `id` (stable per conversation and start), `conversationId`, `startAt`, `endAt`, `title`, `summary`.
 - **Jobs**: one recording each, `id`, `durationSeconds` (seconds of speech), `state`, and `endedOnSilence`: true when
@@ -92,7 +93,7 @@ The page carries more for the phone (`edits`, `quietRanges`, `mac`, `switches`, 
 - **Life's token** also opens the routes that teach the owner's voice from the computer: `GET /owner-voice`,
   `POST /owner-voice/candidates`, `GET /owner-voice/clip` and `POST /owner-voice/confirm` (`docs/voice/processing.md`, "Speakers").
 - **status**: `GET /status` and `GET /status/live` (its cheap part, for 30 s polling). `pendant` (`connection`,
-  `recording`, `recordingKnownAt`, `batteryPercent`, `charging`, `knownAt`), `phoneHeartbeat` (the last report from whichever
-  iPhone spoke last, `backlog.pages` among it), `phones` (each iPhone heard from in 30 days, by model identifier: its
+  `recording`, `recordingKnownAt`, `batteryPercent`, `charging`, `knownAt`), `phoneHeartbeats` (each phone's
+  newest report of the last day, newest first, `backlog.pages` among it; `pendant` is from the phone that knew last whether it records), `phones` (each phone heard from in 30 days, by model identifier: its
   build, last report and since when it runs that build), `pipeline` (where audio and summaries are, `docs/voice/transcription-server.md`) and `backup` are
   typed; the rest of `/status` is for the owner's own sessions and may change.

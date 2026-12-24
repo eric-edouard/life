@@ -88,7 +88,9 @@ extension FilePage {
     @concurrent nonisolated static func photo(at url: URL) async -> UIImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
             let identifier = CGImageSourceGetType(source) as String?,
-            let type = UTType(identifier), type.conforms(to: .image), !type.conforms(to: .gif)
+            let type = UTType(identifier), type.conforms(to: .image),
+            // A made picture's name has no extension Quick Look could read: its GIF is drawn still.
+            !type.conforms(to: .gif) || url.pathExtension.isEmpty
         else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,

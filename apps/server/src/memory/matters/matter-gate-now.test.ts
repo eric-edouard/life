@@ -32,7 +32,7 @@ import {
   matterGateOf,
   readGateMatters,
   readMatterDeliveries,
-  recordInboxDelivered,
+  recordShownWithoutAgents,
   recordMatterDelivered,
   shouldInterrupt,
   sourceVersionsOfMatter,
@@ -205,14 +205,14 @@ test("delivery-mark-outside-memory: recording delivery leaves matter-log.jsonl u
   const s = setup();
   s.open(A);
   const before = readFileSync(s.file, "utf8");
-  expect(recordInboxDelivered(new Date(NOW), s.file)).toBe(1);
+  expect(recordShownWithoutAgents(new Date(NOW), s.file)).toBe(1);
   expect(readFileSync(s.file, "utf8")).toBe(before);
   expect(readMatterDeliveries(s.file)?.[A]).toEqual({
     at: NOW,
     deadline: null,
     versions: sourceVersionsOfMatter(s.current(A)),
   });
-  expect(recordInboxDelivered(new Date(NOW), s.file)).toBe(0);
+  expect(recordShownWithoutAgents(new Date(NOW), s.file)).toBe(0);
   // A closed matter's mark goes with the next write: a reopen would count it as none anyway.
   s.add({ at: CLOSE, ending: "done", kind: "closed", matterId: A, refs: [] });
   s.open(B);
@@ -230,22 +230,22 @@ test("missing-marks-file-baselines-now: missing marks file baselines open matter
     now: new Date(NOW),
   });
   expect(gated.every((m) => !shouldInterrupt(m, new Date(NOW)))).toBe(true);
-  expect(recordInboxDelivered(new Date(NOW), s.file)).toBe(0);
+  expect(recordShownWithoutAgents(new Date(NOW), s.file)).toBe(0);
   expect(Object.keys(readMatterDeliveries(s.file) ?? {}).toSorted()).toEqual([
     A,
     B,
   ]);
   // A new matter opened after the baseline has no mark and pushes once.
   s.open(C, { at: NOW });
-  expect(recordInboxDelivered(new Date(NOW), s.file)).toBe(1);
-  expect(recordInboxDelivered(new Date(NOW), s.file)).toBe(0);
+  expect(recordShownWithoutAgents(new Date(NOW), s.file)).toBe(1);
+  expect(recordShownWithoutAgents(new Date(NOW), s.file)).toBe(0);
 });
 
 // Regression case: snooze-and-later-consumed-by-mark (#2881, PR 1): the gate spends his snooze and Later against marks.
 test("snooze-and-later-consumed-by-mark: a snoozed or Later matter re-pushes once and only once after its time", () => {
   const s = setup();
   const at = (h: number) => new Date(Date.parse(AT) + h * 3_600_000);
-  const pushes = (when: Date) => recordInboxDelivered(when, s.file);
+  const pushes = (when: Date) => recordShownWithoutAgents(when, s.file);
   s.open(A);
   s.open(B);
   expect(pushes(at(1))).toBe(2);

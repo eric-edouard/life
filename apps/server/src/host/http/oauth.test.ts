@@ -2,6 +2,12 @@ import { expect, spyOn, test } from "bun:test";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 
+import { Hono } from "hono";
+
+import {
+  isPhoneRinging,
+  recordRinging,
+} from "../../agent-service-reads/reminder-ringing";
 import { clock, DAY } from "../../core/clock";
 import { SECRETS, writeSecret } from "../../core/secret";
 import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
@@ -15,7 +21,9 @@ import {
   revokePairedApp,
 } from "../connector/oauth-store";
 import * as macSteps from "../setup/mac-steps";
+import type { Admitted } from "./auth";
 import { admittedPort, ownerTokens } from "./auth";
+import { hostUpdateRoutes } from "./host-update-routes";
 import { createMcp } from "./mcp";
 import {
   createIssuer,
@@ -436,6 +444,39 @@ const phoneOf = async (access: string) => {
   return "extra" in auth ? auth.extra?.phone === true : false;
 };
 
+// What `LifeOAuth.kt` sends: its name, its address and the QR's proof. Its token opens the phone's own routes.
+test("Life for Android, paired by the QR, may read and answer the computer's updates; by a typed code it may not", async () => {
+  const back = "http://127.0.0.1/life-app";
+  const app = new Hono<Admitted>()
+    .use(async (c, next) => {
+      const auth = await verify(c.req.header("authorization") ?? "");
+      if ("refusal" in auth) {
+        return c.text("unauthorized", 401);
+      }
+      c.set("auth", auth);
+      return await next();
+    })
+    .route("/", hostUpdateRoutes());
+  const statusOf = async (proof?: string) => {
+    const client = await registered("Life for Android", back);
+    const code = pair(undefined, undefined, PHONE_PROOF);
+    const signedIn = await signIn(client, code, back, proof);
+    const headers = {
+      authorization: "access_token" in signedIn ? signedIn.access_token : "",
+    };
+    const read = await app.request("/host-update", { headers });
+    const answer = await app.request("/host-update", {
+      body: JSON.stringify({ action: "check" }),
+      headers,
+      method: "POST",
+    });
+    return [read.status, answer.status];
+  };
+  // Nothing to update: 204 to the read, and 409 to a check no updater offered. Both got past the phone's door.
+  expect(await statusOf(PHONE_PROOF)).toEqual([204, 409]);
+  expect(await statusOf()).toEqual([403, 403]);
+});
+
 // typed-card-only-from-his-app: the claim comes from the pairing a Mac-link phone proved, and lives on its client alone.
 test("the `phone` claim: set by a Mac-link-proved pairing on a new or a stored client, kept through a refresh, never by a browser or agent pairing", async () => {
   const id = phoneId("claim-phone");
@@ -505,11 +546,15 @@ test("revoke-paired-app-ends-its-tokens: his revoke ends an app's tokens and its
     name: "Life for iPhone",
   });
 
+  // Regression case `reminder-lost-phone-kept-holding`: a revoked phone still counted as ringing his reminders.
+  recordRinging(phone, { isAllowed: true });
+  expect(isPhoneRinging()).toBe(true);
   expect(revokePairedApp(phone, "Revoke my old phone", "tap")).toEqual({
     client: phone,
     name: "Life for iPhone",
     revoked: true,
   });
+  expect(isPhoneRinging()).toBe(false);
   // Its access token is refused from the next call, its refresh token never trades again, its phone's link is gone.
   expect(await verify(phoneTokens.access_token)).toMatchObject({
     refusal: "invalid",

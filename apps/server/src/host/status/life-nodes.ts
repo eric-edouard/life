@@ -1,6 +1,7 @@
 import { HOUR } from "../../core/clock";
 import { formatLocalReset, isActiveReset } from "../../wire/main-session-wire";
 import type { OverviewNode } from "../../wire/overview";
+import { backupProblemOf } from "../health/backup-status";
 import type { AIAccountsOverview } from "../settings/ai-accounts-overview";
 import {
   clockOf,
@@ -15,7 +16,7 @@ import {
 // The right side of the overview: what Life does with what comes in. Pure, from facts already read: an absent one could
 // not be read, and is "Unknown" or left out.
 
-/** A review or a backup older than this is late: one runs each night. */
+/** A review older than this is late: one runs each night. */
 const LATE_MS = 48 * HOUR;
 
 const seeAll = (layer: "agents" | "memory") => ({
@@ -280,8 +281,6 @@ export function agentsNodeOf(r: AgentsRead): OverviewNode {
 // ── phone ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface PhoneRead {
-  /** The names of the apps he connected, his phone aside. */
-  apps?: readonly string[];
   /** When the phone last reported; null before it ever did; absent when it could not be read. */
   heardAt?: string | null;
   isPaired?: boolean;
@@ -303,14 +302,6 @@ export function phoneNodeOf(r: PhoneRead): OverviewNode {
           ? [unknownFact("Last heard from", undefined)]
           : []),
       unknownFact("Remote access", r.remote && REMOTE[r.remote]),
-      ...(r.apps === undefined
-        ? []
-        : [
-            {
-              label: "Connected apps",
-              value: r.apps.length === 0 ? "None" : r.apps.join(", "),
-            },
-          ]),
     ],
     group: 1,
     icon: "iphone",
@@ -369,6 +360,8 @@ export interface AIRead {
     isWaiting: boolean;
     /** It waits on nothing but its credit: with an unread balance, that proves nothing. */
     isWaitingOnCredit?: boolean;
+    /** Its key stopped being accepted: what to do about it, in its card's words. */
+    keyRefusedWhy?: string;
   };
   /** Whether Life read anything yet: before, nothing is said of money. */
   isNew: boolean;
@@ -519,6 +512,9 @@ function aiProblemOf(
   accounts: readonly Account[]
 ): Pick<OverviewNode, "line" | "status"> | undefined {
   const { label } = r.engine;
+  if (r.integration?.keyRefusedWhy !== undefined) {
+    return { line: "Key refused", status: r.integration.keyRefusedWhy };
+  }
   if (r.creditUsd !== undefined && r.creditUsd <= 0) {
     return {
       line: "Used up",
@@ -614,12 +610,10 @@ export interface BackupRead {
     verifiedSnapshot?: string;
     verifyError?: string;
   };
+  /** He switched it off and kept its disk: never "choose a disk". */
+  isPaused?: boolean;
   now: Date;
 }
-
-const FULL = /no space left|disk is full|disk full|enospc/i;
-const GONE =
-  /no such file|not mounted|does not exist|unable to open config|enoent|can't be reached/i;
 
 const sizeOf = (bytes: number) =>
   bytes >= 1e10
@@ -647,6 +641,14 @@ export function backupNodeOf(r: BackupRead): OverviewNode {
     id: "backup",
     name: "Backup",
   };
+  if (r.isPaused === true) {
+    return overviewNodeOf({
+      ...base,
+      health: "off",
+      line: "Paused",
+      status: "Paused. What’s new is only on this Mac.",
+    });
+  }
   if (b === undefined) {
     return overviewNodeOf({
       ...base,
@@ -665,21 +667,30 @@ export function backupNodeOf(r: BackupRead): OverviewNode {
     });
   }
   const last = b.okAt === undefined ? "Stopped" : shortMomentOf(b.okAt, r.now);
+  const problem = backupProblemOf(b, r.now);
+  if (problem === "unchecked") {
+    return overviewNodeOf({
+      ...base,
+      health: "broken",
+      line: "Not checked",
+      status: "The last backup was made, but checking it failed.",
+    });
+  }
   if (b.error !== undefined) {
-    const isFull = FULL.test(b.error);
     return overviewNodeOf({
       ...base,
       action:
-        isFull || GONE.test(b.error)
-          ? page("Choose another disk", "backup")
-          : settings,
+        problem === "unfinished"
+          ? settings
+          : page("Choose another disk", "backup"),
       health: "broken",
       line: last,
-      status: isFull
-        ? "The disk for your backup is full. Your memory is safe on this Mac."
-        : GONE.test(b.error)
-          ? "Life couldn’t find the disk for your backup. Your memory is safe on this Mac."
-          : "The last backup didn’t finish. Your memory is safe on this Mac.",
+      status:
+        problem === "full"
+          ? "The disk for your backup is full. Your memory is safe on this Mac."
+          : problem === "gone"
+            ? "Life couldn’t find the disk for your backup. Your memory is safe on this Mac."
+            : "The last backup didn’t finish. Your memory is safe on this Mac.",
     });
   }
   if (b.okAt === undefined) {
@@ -690,20 +701,12 @@ export function backupNodeOf(r: BackupRead): OverviewNode {
       status: "First backup tonight",
     });
   }
-  if (r.now.getTime() - Date.parse(b.okAt) > LATE_MS) {
+  if (problem === "late") {
     return overviewNodeOf({
       ...base,
       health: "broken",
       line: last,
       status: `The last backup is from ${dayWordsOf(b.okAt, r.now)}.`,
-    });
-  }
-  if (b.verifyError !== undefined) {
-    return overviewNodeOf({
-      ...base,
-      health: "broken",
-      line: "Not checked",
-      status: "The last backup was made, but checking it failed.",
     });
   }
   // "Checked" is this very snapshot's: the state keeps its short id, the check its whole one.

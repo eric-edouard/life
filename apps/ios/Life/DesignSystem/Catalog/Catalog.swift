@@ -88,6 +88,10 @@ struct CatalogView: View {
         }
     }
 
+    static let organization: Party = fixture(
+        #"{"ref":"organization:north-sails","kind":"organization","name":"North Sails","line":"Sail repairs"}"#
+    )
+
     static let people: [Party] = fixture(
         #"[{"ref":"person:lena","kind":"person","name":"Lena Moreau","line":"From climbing"},{"ref":"person:sara","kind":"person","name":"Sara","line":"Next door"}]"#
     )
@@ -195,7 +199,12 @@ struct CatalogView: View {
                 }
             },
             Sample("ShimmerText") { ShimmerText(text: Text("Looking at your calendar")) },
-            Sample("Face") { Face(party: Self.people[0], size: Metrics.profileFace) },
+            Sample("Face") {
+                HStack(spacing: Metrics.Spacing.l) {
+                    Face(party: Self.people[0], size: Metrics.profileFace)
+                    Face(party: Self.organization, size: Metrics.profileFace)
+                }
+            },
             Sample("FlowLayout") {
                 FlowLayout(spacing: Metrics.Spacing.s) {
                     ForEach(["Sunday", "Saturday", "Neither"], id: \.self) { Text($0) }
@@ -338,6 +347,11 @@ struct CatalogView: View {
                     StepsLine(stage: .queued)
                     StepsLine()
                 }
+                section("After Hey Life: still listening, his voice again, closed") {
+                    HearingLine(line: StepsLine(), isOn: true, level: nil)
+                    HearingLine(line: StepsLine(), isOn: true, level: 0.8)
+                    HearingLine(line: StepsLine(), isOn: false, level: nil)
+                }
                 section("Interrupted") {
                     StepsLine(stage: .reconnecting)
                     StepsLine(stage: .offline)
@@ -360,6 +374,21 @@ struct CatalogView: View {
         ]
     }
 
+    private var trainQuestion: LifeBlock.Question {
+        .init(
+            name: "Train", question: "Which train on Friday?",
+            answers: [
+                .init(answer: "16:40", why: "Arrives 19:55."), .init(answer: "18:40", why: "Arrives 21:55, 24 € less."),
+            ], recommended: "16:40")
+    }
+
+    private var choresQuestion: LifeBlock.Question {
+        .init(
+            name: "Help", question: "What should I take care of?",
+            answers: [.init(answer: "Guest list"), .init(answer: "Cake", why: "Two bakeries can still do Friday.")],
+            isSeveral: true)
+    }
+
     var answerBlockSamples: [Sample] {
         [
             Sample("AskList", model: .items) { items },
@@ -368,13 +397,18 @@ struct CatalogView: View {
                 QuestionBlock(answers: ["Sunday", "Saturday", "Neither"], recommended: "Sunday")
                 QuestionBlock(answers: ["Thanks", "Does the background setting work now?"])
             },
-            Sample("DocumentBlock", route: ("asks", 5), model: .document) {
-                DocumentBlock(title: "Reservation", lines: ["Sunday at 10:00"])
-                DocumentBlock(title: "Invoice 214", lines: ["Physio, 3 sessions"], total: "180 €")
-            },
-            Sample("TableBlock", route: ("asks", 6), model: .table) {
-                TableBlock(columns: ["Day", "Time"], rows: [["Sunday", "10:00"]])
-                TableBlock(columns: ["Bags", "Seed"], rows: [["#420", "3"], ["#455", "4"]], total: "7")
+            Sample("QuestionsBlock", route: ("asks", 2), model: .question) {
+                QuestionsBlock(turn: QuestionTurn(asked: [AskedQuestion(id: 0, question: trainQuestion)]))
+                QuestionsBlock(
+                    turn: QuestionTurn(asked: [
+                        AskedQuestion(id: 0, question: trainQuestion, state: .answered("16:40"), isAlone: false),
+                        AskedQuestion(id: 1, question: choresQuestion, isAlone: false),
+                    ]))
+                QuestionsBlock(
+                    turn: QuestionTurn(asked: [
+                        AskedQuestion(
+                            id: 0, question: trainQuestion, state: .settled(how: "You bought the ticket"))
+                    ]))
             },
             Sample("PhraseBlock", route: ("asks", 7), model: .phrase) {
                 PhraseBlock(text: "Où est la gare ?", mine: "Where is the station?", lang: "fr")
@@ -386,7 +420,6 @@ struct CatalogView: View {
                 PlaceAnswer(place: place).environment(\.isEveryAppInstalled, false)
             },
             Sample("WhichPersonBlock", model: .which_person) { WhichPersonBlock(people: Self.people) },
-            Sample("TimelineBlock", model: .timeline) { timelineSamples },
             Sample("RichVisualView", model: .visual) {
                 RichVisualView(
                     visual: LifeBlock.Visual(
@@ -486,7 +519,7 @@ struct CatalogView: View {
             Sample("AskFoot") { AskFoot(text: "Yes: I move the booking to Sunday.") },
             Sample("SaidMessage") { SaidMessage(text: "Les papiers du chat sont prêts.", line: "LINE, Thu 8 Oct") },
             Sample("MessageTranslation") {
-                MessageTranslation(text: "สวัสดีครับ วันนี้เป็นอย่างไรบ้าง", languages: ["en", "fr"], translateInto: "en")
+                TranslationInset(ink: Palette.fg) { Text("Hello, how is it going today?") }
             },
             Sample("PersonCards") { PersonCards(people: Self.people) },
             Sample("PersonChips") { PersonChips(people: Self.people + [.owner]) },

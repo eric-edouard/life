@@ -159,6 +159,13 @@ const answer = async (page: Page, label: RegExp | string): Promise<void> => {
   await go.click();
 };
 
+/** Messaging comes after Sources: no network is connected here, so its own answer moves on. */
+const passMessaging = async (page: Page): Promise<void> => {
+  await heading(page, "Any messaging apps?");
+  await settle(page, "6-messaging");
+  await answer(page, /^(?:Continue|Skip for now)$/u);
+};
+
 /** A line that runs long shows it runs: a spinner and a clock that counts. A line that failed at once ran no long
  * step: said, and nothing to check. */
 const expectProgressLine = async (page: Page, where: string): Promise<void> => {
@@ -538,6 +545,7 @@ try {
       .locator("#go:enabled", { hasText: "Connect Google" })
       .waitFor({ timeout: STEP_MS });
     await tab.click("[data-skip-sources]");
+    await passMessaging(tab);
     await heading(tab, closingHeading);
     await openClosingStep(tab, '[data-open-step="sources"]');
     await heading(tab, "What should Life read?");
@@ -565,6 +573,7 @@ try {
     .locator("#go", { hasText: continueSources })
     .waitFor({ state: "visible", timeout: STEP_MS });
   await answer(tab, continueSources);
+  await passMessaging(tab);
 
   await heading(tab, "How far back should Life read?");
   await tab.waitForFunction(

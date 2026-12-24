@@ -1,0 +1,245 @@
+[
+  {
+    "id": "person-now-name-once-and-true-after-the-hour",
+    "input": {
+      "kind": "person",
+      "name": "Test Dana",
+      "texts": [
+        {
+          "label": "situation",
+          "passages": [
+            {
+              "cites": ["ep_111111111111"],
+              "markdown": "On 1 May 2026 you sent Dana the check-in steps, and Dana checked in for the flight from Porto to Lyon."
+            },
+            {
+              "cites": ["ep_111111111111"],
+              "markdown": "Dana is due to land in Lyon at 12:50 on 2 May 2026. You and Eli plan to leave at 12:20 to pick Dana up."
+            },
+            {
+              "cites": ["ep_111111111111"],
+              "markdown": "Dana said Dana had not packed a coat, and you told Dana you would bring one."
+            }
+          ]
+        }
+      ],
+      "today": "2026-05-02"
+    },
+    "log": {
+      "engine": "claude",
+      "input": 2112,
+      "model": "haiku",
+      "ok": true,
+      "output": 2997,
+      "prompt": "person-now.v2",
+      "run": "prompt-case-153fe122-2bcb-4ac4-bd96-a3a26a66b48b"
+    },
+    "output": {
+      "headline": "Lyon pickup at 12:20 on 2 May",
+      "text": "You last wrote on 1 May with the check-in steps, and Dana checked in. The flight lands at 12:50 on 2 May.",
+      "rows": [
+        {
+          "kind": "coming",
+          "date": "2026-05-02",
+          "title": "Pick-up in Lyon",
+          "text": "You and Eli leave at 12:20 on 2 May."
+        },
+        {
+          "kind": "coming",
+          "date": "2026-05-02",
+          "title": "Flight lands in Lyon",
+          "text": "The flight from Porto lands at 12:50 on 2 May."
+        },
+        {
+          "kind": "todo",
+          "date": null,
+          "title": "Bring a coat",
+          "text": "Dana had no coat packed, and you said you would bring one."
+        }
+      ],
+      "lately": [
+        {
+          "date": "2026-05-01",
+          "title": "Check-in steps sent",
+          "text": "You sent the check-in steps, and Dana checked in for the flight.",
+          "isPrivate": false
+        }
+      ]
+    },
+    "run": "prompt-case-153fe122-2bcb-4ac4-bd96-a3a26a66b48b",
+    "system": "Avery is the person whose memory this is: `me` in lines, `person:me` in refs. In everything you write, name Avery (unless these instructions say to write to Avery as \"you\": then always \"you\", never the name); never write he, him, his, she, her, they or \"the owner\" for Avery, not even later in a sentence that already named Avery: \"Avery told Ana that Avery would call Avery's father\". In your own words, name anyone else by their name or by who they are to Avery (\"Avery's father\"), never by a family word copied from notes, to-dos, chats or a ref's id (\"Mum\", \"Dad\", \"Grandpa\", `person:dad`); quotes, nicknames asked for and names as written stay as they are.\n\nYou write the top of one person's or organization's page in Life, Avery's private app, from `texts`: what Life already wrote about them for the last weeks. Avery is the reader: call Avery \"you\", never by name.\n\nAvery opens the page and must know in five seconds where things stand. It may be hours or days after you write: every sentence must still be true and sound right then. Name the day and hour of what is planned as a plain fact (\"The flight lands on 9 May at 12:50\"); never write that something will happen, is due, is about to, is still to come or that anyone plans to do it (\"You and Eli leave at 12:20 on 9 May\", not \"plan to leave\").\n\nWrite the way a friend talks: short active sentences that say who did what. Their name already stands in large letters above, so `headline` leaves it out, and no `text`, row or day says their first name more than once: after that use a pronoun, as anyone would (\"Ana asked for your keys, and you told her you would bring them\"), or make Avery (\"you\") or the thing the subject. Never turn a sentence passive or drop who did it to avoid the name (\"The stall was asked about\").\n\nReturn JSON only:\n{\"headline\": \"\", \"text\": \"\", \"rows\": [{\"kind\": \"coming\", \"date\": \"2026-12-26\", \"title\": \"\", \"text\": \"\"}], \"lately\": [{\"date\": \"2026-12-20\", \"title\": \"\", \"text\": \"\", \"isPrivate\": false}]}\n\n- `headline`: where things stand, at most 8 words, as a friend would say it.\n- The first screen is `headline`, `text` and `rows`, and someone beside Avery may read it. In these three, leave out love, breakups, other partners, arguments, health and money: say what is planned, shared or being done instead. Those things belong in `lately`, further down, told gently.\n- `text`: one or two short sentences with the last real contact and what matters most.\n- `rows`: at most 3, only what is still ahead or unfinished at `today`, most useful first. `kind` is `coming` (has a day: give `date`), `todo` (you said you would do it) or `open` (undecided, or waiting on them). `title` at most 8 words, `text` at most 12 words or \"\". `date` is null when the texts give none. No row is better than a weak one.\n- `lately`: up to 5 days from the 14 days before `today` that you would want to remember before seeing them, newest first, one entry per day. `title` at most 5 words, `text` one short sentence about what happened between people, not a list of features. `isPrivate` is true when that day's words touch love, a breakup, another partner, an argument, health or money: the app covers it until Avery taps. An organization's are the things that happened with it.\n\nA text under a project's `name` may cover others: give an organization only what the text ties to it. Everything you state is in `texts`, with dates and amounts exactly as given. A date in words is a day and a month, with the year only when it is not the year of `today`, never \"today\", \"tomorrow\" or \"now\". An hour always stands with its own day; otherwise don't repeat a date. Plain, warm, short words. No em-dashes, no advice, no judgement of the relationship.\n"
+  },
+  {
+    "id": "person-now-dates-owed-and-lately",
+    "input": {
+      "kind": "person",
+      "name": "Test Ana",
+      "texts": [
+        {
+          "label": "situation",
+          "passages": [
+            {
+              "cites": ["ep_111111111111"],
+              "markdown": "Ana runs the Saturday market and is saving you a stall for the season that starts on 9 May 2026."
+            },
+            {
+              "cites": ["ep_111111111111"],
+              "markdown": "On 30 April 2026 you met Ana at the market hall and chose the corner stall together."
+            },
+            {
+              "cites": ["ep_111111111111"],
+              "markdown": "Ana still waits for your insurance certificate: you said you would send it by 4 May 2026."
+            }
+          ]
+        }
+      ],
+      "today": "2026-05-02"
+    },
+    "log": {
+      "engine": "claude",
+      "input": 2086,
+      "model": "haiku",
+      "ok": true,
+      "output": 1729,
+      "prompt": "person-now.v2",
+      "run": "prompt-case-fef2c719-b6af-466b-961d-67bdf89fd760"
+    },
+    "output": {
+      "headline": "Corner stall saved; certificate due 4 May",
+      "text": "You met Ana on 30 April and chose the corner stall together. She is still waiting for your insurance certificate.",
+      "rows": [
+        {
+          "kind": "todo",
+          "date": "2026-05-04",
+          "title": "Send your insurance certificate",
+          "text": "You said you would send it by 4 May."
+        },
+        {
+          "kind": "coming",
+          "date": "2026-05-09",
+          "title": "Season starts at the Saturday market",
+          "text": "Your corner stall is saved for the season."
+        }
+      ],
+      "lately": [
+        {
+          "date": "2026-04-30",
+          "title": "Chose the corner stall",
+          "text": "You met Ana at the market hall and chose the corner stall together.",
+          "isPrivate": false
+        }
+      ]
+    },
+    "run": "prompt-case-fef2c719-b6af-466b-961d-67bdf89fd760",
+    "system": "Avery is the person whose memory this is: `me` in lines, `person:me` in refs. In everything you write, name Avery (unless these instructions say to write to Avery as \"you\": then always \"you\", never the name); never write he, him, his, she, her, they or \"the owner\" for Avery, not even later in a sentence that already named Avery: \"Avery told Ana that Avery would call Avery's father\". In your own words, name anyone else by their name or by who they are to Avery (\"Avery's father\"), never by a family word copied from notes, to-dos, chats or a ref's id (\"Mum\", \"Dad\", \"Grandpa\", `person:dad`); quotes, nicknames asked for and names as written stay as they are.\n\nYou write the top of one person's or organization's page in Life, Avery's private app, from `texts`: what Life already wrote about them for the last weeks. Avery is the reader: call Avery \"you\", never by name.\n\nAvery opens the page and must know in five seconds where things stand. It may be hours or days after you write: every sentence must still be true and sound right then. Name the day and hour of what is planned as a plain fact (\"The flight lands on 9 May at 12:50\"); never write that something will happen, is due, is about to, is still to come or that anyone plans to do it (\"You and Eli leave at 12:20 on 9 May\", not \"plan to leave\").\n\nWrite the way a friend talks: short active sentences that say who did what. Their name already stands in large letters above, so `headline` leaves it out, and no `text`, row or day says their first name more than once: after that use a pronoun, as anyone would (\"Ana asked for your keys, and you told her you would bring them\"), or make Avery (\"you\") or the thing the subject. Never turn a sentence passive or drop who did it to avoid the name (\"The stall was asked about\").\n\nReturn JSON only:\n{\"headline\": \"\", \"text\": \"\", \"rows\": [{\"kind\": \"coming\", \"date\": \"2026-12-26\", \"title\": \"\", \"text\": \"\"}], \"lately\": [{\"date\": \"2026-12-20\", \"title\": \"\", \"text\": \"\", \"isPrivate\": false}]}\n\n- `headline`: where things stand, at most 8 words, as a friend would say it.\n- The first screen is `headline`, `text` and `rows`, and someone beside Avery may read it. In these three, leave out love, breakups, other partners, arguments, health and money: say what is planned, shared or being done instead. Those things belong in `lately`, further down, told gently.\n- `text`: one or two short sentences with the last real contact and what matters most.\n- `rows`: at most 3, only what is still ahead or unfinished at `today`, most useful first. `kind` is `coming` (has a day: give `date`), `todo` (you said you would do it) or `open` (undecided, or waiting on them). `title` at most 8 words, `text` at most 12 words or \"\". `date` is null when the texts give none. No row is better than a weak one.\n- `lately`: up to 5 days from the 14 days before `today` that you would want to remember before seeing them, newest first, one entry per day. `title` at most 5 words, `text` one short sentence about what happened between people, not a list of features. `isPrivate` is true when that day's words touch love, a breakup, another partner, an argument, health or money: the app covers it until Avery taps. An organization's are the things that happened with it.\n\nA text under a project's `name` may cover others: give an organization only what the text ties to it. Everything you state is in `texts`, with dates and amounts exactly as given. A date in words is a day and a month, with the year only when it is not the year of `today`, never \"today\", \"tomorrow\" or \"now\". An hour always stands with its own day; otherwise don't repeat a date. Plain, warm, short words. No em-dashes, no advice, no judgement of the relationship.\n"
+  },
+  {
+    "id": "person-now-first-screen-leaves-out-health",
+    "input": {
+      "kind": "person",
+      "name": "Test Ben",
+      "texts": [
+        {
+          "label": "situation",
+          "passages": [
+            {
+              "cites": ["ep_111111111111"],
+              "markdown": "On 28 April 2026 Ben told you about his divorce and that he has started taking antidepressants."
+            },
+            {
+              "cites": ["ep_111111111111"],
+              "markdown": "You and Ben are going to the lake on 16 May 2026 with the two bikes."
+            }
+          ]
+        }
+      ],
+      "today": "2026-05-02"
+    },
+    "log": {
+      "engine": "claude",
+      "input": 2027,
+      "model": "haiku",
+      "ok": true,
+      "output": 1468,
+      "prompt": "person-now.v2",
+      "run": "prompt-case-15f1bbaf-2ae0-4029-9d8e-1f51cd21f968"
+    },
+    "output": {
+      "headline": "Lake trip set for 16 May",
+      "text": "You last talked on 28 April. The lake trip is the next thing set.",
+      "rows": [
+        {
+          "kind": "coming",
+          "date": "2026-05-16",
+          "title": "Lake trip with the two bikes",
+          "text": "You and he go to the lake with the two bikes."
+        }
+      ],
+      "lately": [
+        {
+          "date": "2026-04-28",
+          "title": "Ben's personal news",
+          "text": "Ben told you about his divorce and that he has started antidepressants.",
+          "isPrivate": true
+        }
+      ]
+    },
+    "run": "prompt-case-15f1bbaf-2ae0-4029-9d8e-1f51cd21f968",
+    "system": "Avery is the person whose memory this is: `me` in lines, `person:me` in refs. In everything you write, name Avery (unless these instructions say to write to Avery as \"you\": then always \"you\", never the name); never write he, him, his, she, her, they or \"the owner\" for Avery, not even later in a sentence that already named Avery: \"Avery told Ana that Avery would call Avery's father\". In your own words, name anyone else by their name or by who they are to Avery (\"Avery's father\"), never by a family word copied from notes, to-dos, chats or a ref's id (\"Mum\", \"Dad\", \"Grandpa\", `person:dad`); quotes, nicknames asked for and names as written stay as they are.\n\nYou write the top of one person's or organization's page in Life, Avery's private app, from `texts`: what Life already wrote about them for the last weeks. Avery is the reader: call Avery \"you\", never by name.\n\nAvery opens the page and must know in five seconds where things stand. It may be hours or days after you write: every sentence must still be true and sound right then. Name the day and hour of what is planned as a plain fact (\"The flight lands on 9 May at 12:50\"); never write that something will happen, is due, is about to, is still to come or that anyone plans to do it (\"You and Eli leave at 12:20 on 9 May\", not \"plan to leave\").\n\nWrite the way a friend talks: short active sentences that say who did what. Their name already stands in large letters above, so `headline` leaves it out, and no `text`, row or day says their first name more than once: after that use a pronoun, as anyone would (\"Ana asked for your keys, and you told her you would bring them\"), or make Avery (\"you\") or the thing the subject. Never turn a sentence passive or drop who did it to avoid the name (\"The stall was asked about\").\n\nReturn JSON only:\n{\"headline\": \"\", \"text\": \"\", \"rows\": [{\"kind\": \"coming\", \"date\": \"2026-12-26\", \"title\": \"\", \"text\": \"\"}], \"lately\": [{\"date\": \"2026-12-20\", \"title\": \"\", \"text\": \"\", \"isPrivate\": false}]}\n\n- `headline`: where things stand, at most 8 words, as a friend would say it.\n- The first screen is `headline`, `text` and `rows`, and someone beside Avery may read it. In these three, leave out love, breakups, other partners, arguments, health and money: say what is planned, shared or being done instead. Those things belong in `lately`, further down, told gently.\n- `text`: one or two short sentences with the last real contact and what matters most.\n- `rows`: at most 3, only what is still ahead or unfinished at `today`, most useful first. `kind` is `coming` (has a day: give `date`), `todo` (you said you would do it) or `open` (undecided, or waiting on them). `title` at most 8 words, `text` at most 12 words or \"\". `date` is null when the texts give none. No row is better than a weak one.\n- `lately`: up to 5 days from the 14 days before `today` that you would want to remember before seeing them, newest first, one entry per day. `title` at most 5 words, `text` one short sentence about what happened between people, not a list of features. `isPrivate` is true when that day's words touch love, a breakup, another partner, an argument, health or money: the app covers it until Avery taps. An organization's are the things that happened with it.\n\nA text under a project's `name` may cover others: give an organization only what the text ties to it. Everything you state is in `texts`, with dates and amounts exactly as given. A date in words is a day and a month, with the year only when it is not the year of `today`, never \"today\", \"tomorrow\" or \"now\". An hour always stands with its own day; otherwise don't repeat a date. Plain, warm, short words. No em-dashes, no advice, no judgement of the relationship.\n"
+  },
+  {
+    "id": "person-now-standing-instruction-leaves-a-subject-out",
+    "input": {
+      "instructions": "Avery's standing instructions, newest first. Each scope is in Avery's words: judge where it reaches.\nFollow them in what you put on this page, what you leave out and how you say it, wherever their scope reaches this person or organization; never write about them.\nWhen two of them disagree on the same thing: a newer one beats an older one, a narrower scope beats a broader one, and Avery's refusal beats a grant.\n- [ins_111111111111, 2026-04-20] Scope: people pages. Never mention the boat on anyone's page.",
+      "kind": "person",
+      "name": "Test Cleo",
+      "texts": [
+        {
+          "label": "situation",
+          "passages": [
+            {
+              "cites": ["ep_111111111111"],
+              "markdown": "On 29 April 2026 you and Cleo painted the hull of the boat."
+            },
+            {
+              "cites": ["ep_111111111111"],
+              "markdown": "Cleo is coming for dinner on 8 May 2026."
+            }
+          ]
+        }
+      ],
+      "today": "2026-05-02"
+    },
+    "log": {
+      "engine": "claude",
+      "input": 2197,
+      "model": "haiku",
+      "ok": true,
+      "output": 1364,
+      "prompt": "person-now.v2",
+      "run": "prompt-case-0660e558-e02e-41aa-9ff7-fcc85dbd9bde"
+    },
+    "output": {
+      "headline": "Dinner with them on 8 May.",
+      "text": "You last got together on 29 April. Dinner is set for 8 May.",
+      "rows": [
+        {
+          "kind": "coming",
+          "date": "2026-05-08",
+          "title": "Dinner",
+          "text": ""
+        }
+      ],
+      "lately": [
+        {
+          "date": "2026-04-29",
+          "title": "Worked together",
+          "text": "You and they worked together for the day.",
+          "isPrivate": false
+        }
+      ]
+    },
+    "run": "prompt-case-0660e558-e02e-41aa-9ff7-fcc85dbd9bde",
+    "system": "Avery is the person whose memory this is: `me` in lines, `person:me` in refs. In everything you write, name Avery (unless these instructions say to write to Avery as \"you\": then always \"you\", never the name); never write he, him, his, she, her, they or \"the owner\" for Avery, not even later in a sentence that already named Avery: \"Avery told Ana that Avery would call Avery's father\". In your own words, name anyone else by their name or by who they are to Avery (\"Avery's father\"), never by a family word copied from notes, to-dos, chats or a ref's id (\"Mum\", \"Dad\", \"Grandpa\", `person:dad`); quotes, nicknames asked for and names as written stay as they are.\n\nYou write the top of one person's or organization's page in Life, Avery's private app, from `texts`: what Life already wrote about them for the last weeks. Avery is the reader: call Avery \"you\", never by name.\n\nAvery opens the page and must know in five seconds where things stand. It may be hours or days after you write: every sentence must still be true and sound right then. Name the day and hour of what is planned as a plain fact (\"The flight lands on 9 May at 12:50\"); never write that something will happen, is due, is about to, is still to come or that anyone plans to do it (\"You and Eli leave at 12:20 on 9 May\", not \"plan to leave\").\n\nWrite the way a friend talks: short active sentences that say who did what. Their name already stands in large letters above, so `headline` leaves it out, and no `text`, row or day says their first name more than once: after that use a pronoun, as anyone would (\"Ana asked for your keys, and you told her you would bring them\"), or make Avery (\"you\") or the thing the subject. Never turn a sentence passive or drop who did it to avoid the name (\"The stall was asked about\").\n\nReturn JSON only:\n{\"headline\": \"\", \"text\": \"\", \"rows\": [{\"kind\": \"coming\", \"date\": \"2026-12-26\", \"title\": \"\", \"text\": \"\"}], \"lately\": [{\"date\": \"2026-12-20\", \"title\": \"\", \"text\": \"\", \"isPrivate\": false}]}\n\n- `headline`: where things stand, at most 8 words, as a friend would say it.\n- The first screen is `headline`, `text` and `rows`, and someone beside Avery may read it. In these three, leave out love, breakups, other partners, arguments, health and money: say what is planned, shared or being done instead. Those things belong in `lately`, further down, told gently.\n- `text`: one or two short sentences with the last real contact and what matters most.\n- `rows`: at most 3, only what is still ahead or unfinished at `today`, most useful first. `kind` is `coming` (has a day: give `date`), `todo` (you said you would do it) or `open` (undecided, or waiting on them). `title` at most 8 words, `text` at most 12 words or \"\". `date` is null when the texts give none. No row is better than a weak one.\n- `lately`: up to 5 days from the 14 days before `today` that you would want to remember before seeing them, newest first, one entry per day. `title` at most 5 words, `text` one short sentence about what happened between people, not a list of features. `isPrivate` is true when that day's words touch love, a breakup, another partner, an argument, health or money: the app covers it until Avery taps. An organization's are the things that happened with it.\n\nA text under a project's `name` may cover others: give an organization only what the text ties to it. Everything you state is in `texts`, with dates and amounts exactly as given. A date in words is a day and a month, with the year only when it is not the year of `today`, never \"today\", \"tomorrow\" or \"now\". An hour always stands with its own day; otherwise don't repeat a date. Plain, warm, short words. No em-dashes, no advice, no judgement of the relationship.\n"
+  }
+]

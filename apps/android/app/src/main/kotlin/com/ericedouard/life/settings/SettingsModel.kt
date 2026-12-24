@@ -1,6 +1,7 @@
 package com.ericedouard.life.settings
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -10,6 +11,7 @@ import com.ericedouard.life.connector.changeSetting
 import com.ericedouard.life.connector.readIntegrations
 import com.ericedouard.life.connector.readSettings
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -34,9 +36,13 @@ class SettingsModel(
     var view by mutableStateOf<SettingsView?>(null)
         private set
     /** Why the last read failed; `view` may then be old. */
-    var problem by mutableStateOf<String?>(null)
+    var failure by mutableStateOf<LifeError?>(null)
         private set
+    val problem: String? get() = failure?.reason
     var integrations by mutableStateOf<List<Integration>?>(null)
+        private set
+    /** Why their last read failed; `integrations` may then be old. */
+    var integrationsFailure by mutableStateOf<LifeError?>(null)
         private set
     /** Waiting for his yes or no (`answer`). */
     var question by mutableStateOf<SettingQuestion?>(null)
@@ -56,7 +62,11 @@ class SettingsModel(
     /** The pairing what is held belongs to. */
     private var pairingId: String? = null
     private var asked = 0
-    private var landed = 0
+    private var integrationsAsked = 0
+    private var integrationsLanded = 0
+    /** The read `view` came from: another number, and Life has answered since. */
+    var landed by mutableIntStateOf(0)
+        private set
     /** The changes Life has answered, and how many of them `view` was read after. */
     private var answered = 0
     private var shownAfter = 0
@@ -66,8 +76,9 @@ class SettingsModel(
         if (api?.pairingId != pairingId) {
             pairingId = api?.pairingId
             view = null
-            problem = null
+            failure = null
             integrations = null
+            integrationsFailure = null
             question = null
             picked.clear()
             standing.clear()
@@ -78,6 +89,9 @@ class SettingsModel(
         }
         return api
     }
+
+    /** Life, for a change about what `asked` shows; null once that pairing ended. */
+    internal fun apiOf(asked: SettingsView): LifeAPI? = current()?.takeIf { it.pairingId == asked.readFrom }
 
     private fun holds(api: LifeAPI) = current()?.pairingId == api.pairingId
 
@@ -91,6 +105,20 @@ class SettingsModel(
 
     fun isBusy(key: String): Boolean = saves.isBusy(key)
 
+    /** A change of several settings under one name (the automation level): `send`, once, then what Life holds after it, null
+     * when it can't be told. Null altogether once another Life is paired. */
+    suspend fun <T> changeTogether(send: suspend (LifeAPI) -> T): Pair<Result<T>, SettingsView?>? {
+        val api = current() ?: return null
+        val sent = try {
+            Result.success(send(api))
+        } catch (e: LifeError) {
+            Result.failure(e)
+        }
+        if (!holds(api)) return null
+        answered++
+        return sent to read(api)
+    }
+
     /** Reads the settings again: when a page opens, and when the app comes forward. What Life holds now, or null when it
      * can't be told: Life didn't answer, or a change went meanwhile and its own read is still to come. */
     suspend fun refresh(): SettingsView? {
@@ -100,15 +128,21 @@ class SettingsModel(
         return view.takeIf { shownAfter == answered }
     }
 
-    /** What he connected, for the one problem on Settings' home. */
+    /** What he connected, for what needs him on Settings' home. */
     suspend fun refreshIntegrations() {
         val api = current() ?: return
-        try {
-            val read = api.readIntegrations()
-            if (holds(api)) integrations = read
-        } catch (_: LifeError) {
-            // What is held stays; the home says "All good" only once this was read.
+        val mine = ++integrationsAsked
+        val (read, why) = try {
+            api.readIntegrations() to null
+        } catch (e: LifeError) {
+            null to e
         }
+        // One asked later already ended.
+        if (!holds(api) || mine < integrationsLanded) return
+        integrationsLanded = mine
+        // What is held stays, as old as it is.
+        if (read != null) integrations = read
+        integrationsFailure = why
     }
 
     private suspend fun read(api: LifeAPI): SettingsView? {
@@ -118,7 +152,7 @@ class SettingsModel(
         val read = try {
             api.readSettings(held)
         } catch (e: LifeError) {
-            if (holds(api)) problem = e.reason
+            if (holds(api) && mine > landed) failure = e
             return null
         }
         if (!holds(api)) return null
@@ -127,8 +161,10 @@ class SettingsModel(
             landed = mine
             shownAfter = after
             view = read
-            problem = null
+            failure = null
             picked.keys.removeAll { !saves.isBusy(it) }
+            // Life has it, however that was learned: from here on Life's own value shows.
+            standing.keys.removeAll { read.setting(it)?.value == standing[it] }
             for ((key, sent) in unknowns) {
                 val row = read.setting(key)
                 if (saves.isBusy(key) || row == null) continue
@@ -147,31 +183,49 @@ class SettingsModel(
         return { carriedOut.remove(key, change) }
     }
 
-    /** His pick of `setting`'s whole value; `JsonNull` resets it to its default. */
-    fun change(setting: Setting, to: JsonElement) {
-        val api = lifeOf(setting) ?: return
-        val key = setting.key
+    /** His pick of `setting`'s whole value; `JsonNull` resets it to its default. `isConfirmed` when the button he tapped said
+     * what it does, so nothing asks again. */
+    fun change(setting: Setting, to: JsonElement, isConfirmed: Boolean = false) {
+        if (lifeOf(setting) == null) return
         val next = if (to == JsonNull) setting.default else to
         if (next == shown(setting) && (to != JsonNull || !setting.isChanged)) return
-        carriedOut[key]?.let { return it(next) }
-        confirming(api, setting, { to }) { confirmed ->
-            val mine = picks(key, next)
-            val saves = saves
-            scope.launch {
-                val save = saves.pick(key) { send(api, key, to, confirmed) }
-                // A newer pick is on its way: this one's end says nothing about it.
-                if (newest[key] == mine) end(api, key, mine, save)
-            }
+        carriedOut[setting.key]?.let { return it(next) }
+        // At once: it shows before anything is sent.
+        fun write(confirmed: Boolean) {
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { sent(setting, to, confirmed) }
         }
+        if (isConfirmed) write(true) else asking(setting, to, ::write)
     }
 
+    /** `write` with whether he confirmed: after his yes where the change needs one, never after a no. */
+    fun asking(setting: Setting, to: JsonElement, write: (confirmed: Boolean) -> Unit) {
+        lifeOf(setting)?.let { confirming(it, setting, { to }, write) }
+    }
+
+    /** `change` with its question behind it: shown at once, and what came of it. */
+    suspend fun sent(setting: Setting, to: JsonElement, confirmed: Boolean): SettingSave {
+        val api = lifeOf(setting) ?: return SettingSave.Refused(LifeError.NotPaired.reason)
+        val key = setting.key
+        val mine = picks(key, if (to == JsonNull) setting.default else to)
+        val save = saves.pick(key) { send(api, key, to, confirmed) }
+        // A newer pick is on its way: this one's end says nothing about it.
+        if (newest[key] == mine) end(api, key, mine, save)
+        return save
+    }
+
+    /** How often `key` was changed here: another number, and he has changed it since. */
+    fun picksOf(key: String): Int = newest[key] ?: 0
+
     /** His change of one part of a value that holds several (a source, a word, an account's start): `by` turns what Life
-     * holds when it is sent into what it should hold, so two quick ones never undo each other. `kept` runs once Life took
-     * it: what he typed stays in its field until then. */
-    fun changePart(setting: Setting, kept: () -> Unit = {}, by: (JsonElement) -> JsonElement) {
+     * holds when it is sent into what it should hold, so two quick ones never undo each other. `isConfirmed` when the
+     * button he tapped said what it does, so nothing asks again. `kept` runs once Life took it: what he typed stays in its
+     * field until then. `lost` when it didn't, with why, where no row of the setting shows its `refusal`. */
+    fun changePart(
+        setting: Setting, isConfirmed: Boolean = false, kept: () -> Unit = {}, lost: (String) -> Unit = {}, by: (JsonElement) -> JsonElement,
+    ) {
         val api = lifeOf(setting) ?: return
         val key = setting.key
-        confirming(api, setting, by) { confirmed ->
+        fun write(confirmed: Boolean) {
             val mine = picks(key, by(shown(setting) ?: unknowns[key] ?: setting.value))
             val saves = saves
             scope.launch {
@@ -180,9 +234,17 @@ class SettingsModel(
                     send = { send(api, key, it, confirmed) },
                 )
                 end(api, key, mine, save)
-                if (save == SettingSave.Saved) kept()
+                // Paired again meanwhile: how the last computer's change ended is said to nobody.
+                if (!holds(api)) return@launch
+                when (save) {
+                    SettingSave.Saved -> kept()
+                    is SettingSave.Refused -> lost(save.why)
+                    is SettingSave.Unknown -> lost(save.why)
+                    SettingSave.Passed -> {}
+                }
             }
         }
+        if (isConfirmed) write(true) else confirming(api, setting, by, ::write)
     }
 
     /** What already stands on this phone, found by it or set by him outside Settings: saved with no question, and shown
@@ -195,6 +257,17 @@ class SettingsModel(
         if (newest[key] == mine) end(api, key, mine, save)
         if (save == SettingSave.Saved && holds(api) && standing[key] == value) standing.remove(key)
         return save
+    }
+
+    /** One still open is never replaced under his finger: a later one goes unasked, and nothing of it is sent. */
+    private fun show(asked: SettingQuestion) {
+        if (question == null) question = asked
+    }
+
+    /** A question in a page's own words, about what `asked` shows; his yes runs `yes`, under that pairing alone. */
+    fun ask(asked: SettingsView, title: String, message: String, action: String, isDestructive: Boolean, yes: (LifeAPI) -> Unit) {
+        val api = apiOf(asked) ?: return
+        show(SettingQuestion(title, message, action, isDestructive) { if (holds(api)) yes(api) })
     }
 
     /** His answer to `question`: only a yes sends anything. */
@@ -230,7 +303,7 @@ class SettingsModel(
         } catch (e: LifeError) {
             e
         }
-        val isLost = failure is LifeError.StreamDropped || failure is LifeError.TimedOut || failure is LifeError.Failed
+        val isLost = failure?.isLost == true
         if (!holds(api)) return failure?.let { SettingSave.Refused(it.reason) } ?: SettingSave.Saved
         answered++
         // Before the read: whatever lands from here on was asked after it.
@@ -255,7 +328,7 @@ class SettingsModel(
             .map { held.copy(value = it) to by(it) }.firstOrNull { (setting, to) -> setting.needsConfirm(to) }
             ?: return write(false)
         val change = setting.destructiveChange(to)
-        val effect = setting.info?.effect ?: setting.label
+        val effect = setting.notYet ?: setting.about?.effect ?: setting.label
         val shown = setting.words(if (to == JsonNull) setting.default else to) ?: Setting.NOT_SET
         val (title, message, action) = when (change) {
             Setting.Destructive.Reset -> Triple(
@@ -270,9 +343,7 @@ class SettingsModel(
             Setting.Destructive.TurnOff -> Triple("Turn off ${setting.label}?", effect, "Turn off")
             null -> Triple("Are you sure?", effect, shown)
         }
-        question = SettingQuestion(title, message, action, isDestructive = change != null) {
-            if (holds(api)) write(true)
-        }
+        show(SettingQuestion(title, message, action, isDestructive = change != null) { if (holds(api)) write(true) })
     }
 
     companion object {

@@ -7,16 +7,15 @@ import { matrixService } from "../../sources/matrix/matrix-service";
 import type { Descriptor } from "../../sources/shared/contract";
 import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
-import { hostPlatform } from "../platform/host-platform";
 import { readWhatsappLink } from "../platform/whatsapp-link-health";
-import { needsAppKeys } from "./app-keys";
+import { carriedAppKeys, carriedKeysFor, pendingAppKeys } from "./app-keys";
 
 /**
  * One network's bridge, as last checked: what it found, the command that fixes it, whether it waits on his keys or a
  * sign-in (`needsSignIn`), whether it can reconnect from his phone (`canReconnectFromPhone`), and whether he is signed
  * in (its bridge has an active login); none when the check itself failed.
  */
-interface BridgeCheck {
+export interface BridgeCheck {
   canReconnectFromPhone?: true;
   command?: string;
   isAdded?: true;
@@ -28,7 +27,10 @@ interface BridgeCheck {
 }
 
 /** What a network's bridge says now; the CLI's words go to `command`, alone. */
-export async function readBridgeCheck(n: Network): Promise<BridgeCheck> {
+export async function readBridgeCheck(
+  n: Network,
+  readKeys = { carried: carriedAppKeys, pending: pendingAppKeys }
+): Promise<BridgeCheck> {
   if (!matrixService.isBridgeAdded(n.name)) {
     return {
       command: `bun life bridge add ${n.name}`,
@@ -36,11 +38,26 @@ export async function readBridgeCheck(n: Network): Promise<BridgeCheck> {
       ok: false,
       signedIn: false,
       text: n.hasOwnArchive
-        ? `Link ${n.label} in Messaging on your Mac.`
+        ? `Link ${n.label} in Messaging on your computer.`
         : "no bridge",
     };
   }
-  if (!matrixService.isBridgeLinked(n.name) && (await needsAppKeys(n))) {
+  const pending = matrixService.isBridgeLinked(n.name)
+    ? []
+    : await readKeys.pending(n);
+  // Its sign-in puts Life's own keys in first (`bringUpBridge`), from his phone too.
+  if (carriedKeysFor(n, pending, readKeys.carried)) {
+    return {
+      canReconnectFromPhone: true,
+      command: `bun life bridge link ${n.name}`,
+      isAdded: true,
+      needsSignIn: true,
+      ok: false,
+      signedIn: false,
+      text: "not signed in",
+    };
+  }
+  if (pending.length > 0) {
     return {
       command: `bun life bridge link ${n.name}`,
       isAdded: true,
@@ -79,20 +96,29 @@ export async function readBridgeCheck(n: Network): Promise<BridgeCheck> {
   }
 }
 
-/** The checks of a host that runs no bridge: its one linked device, once he linked it (`Descriptor.linked`). */
+/** Whether the source has an old text-only link beside its bridge (WhatsApp on Windows). */
+export const isLinkedDevice = (d: Descriptor) => d.linked !== undefined;
+
+/** Whether that old link still reads it: its check stands until its bridge is added and signed in. */
+export const isReadByOldLink = (
+  d: Descriptor,
+  found: BridgeCheck | undefined
+) => isLinkedDevice(d) && found !== undefined && found.isAdded !== true;
+
+/** The old text-only link's check, once he linked it (`isLinkedDevice`). */
 function linkedDeviceChecksOf(
   sources: readonly Descriptor[],
   link: ReturnType<typeof readWhatsappLink>
 ) {
   const checks = new Map<string, BridgeCheck>();
-  const source = sources.find((s) => s.linked !== undefined);
+  const source = sources.find(isLinkedDevice);
   if (source === undefined || link === undefined) {
     return checks;
   }
   const text = {
     down: `${source.label} stopped answering.`,
     linked: "linked",
-    signed_out: `${source.label} ended the link. Link it again.`,
+    signed_out: `${source.label} ended the link. Connect it again in Messaging.`,
   }[link];
   return checks.set(source.name, {
     ...(link === "signed_out" ? { needsSignIn: true as const } : {}),
@@ -104,25 +130,43 @@ function linkedDeviceChecksOf(
 
 /** Every network with something to check: its source is on, or its bridge is added. The options are a test's. */
 export async function bridgeChecksNow({
-  bridges: runsBridges = hostPlatform.bridges,
   enabled = enabledSources(),
+  isAdded = matrixService.isBridgeAdded,
+  isLinked = matrixService.isBridgeLinked,
   readLink = readWhatsappLink,
 }: {
-  bridges?: boolean;
   enabled?: readonly Descriptor[];
+  isAdded?: (network: string) => boolean;
+  isLinked?: (network: string) => boolean;
   readLink?: typeof readWhatsappLink;
 } = {}): Promise<Map<string, BridgeCheck>> {
-  if (!runsBridges) {
-    return linkedDeviceChecksOf(enabled, readLink());
-  }
+  const link = readLink();
+  const linkChecks = linkedDeviceChecksOf(enabled, link);
+  // A network the old link still reads is that link's until its bridge is signed in. An import alone is no link to check.
+  const importedOnly = new Set<string>(
+    enabled
+      .filter((d) => isLinkedDevice(d) && !linkChecks.has(d.name))
+      .map((d) => d.name)
+  );
+  // No old link, nothing to ask: a Mac's bridges are read once, by their own check.
+  const linkCheckOf = (name: string) => {
+    const old = linkChecks.get(name);
+    return old === undefined ||
+      isLinked(name) ||
+      (link === "signed_out" && isAdded(name))
+      ? undefined
+      : old;
+  };
+  const checkOf = async (n: Network) =>
+    linkCheckOf(n.name) ?? (await readBridgeCheck(n));
   const on = new Set(enabled.map((d) => d.name as string));
   const networks = NETWORKS.filter(
-    (n) => on.has(n.name) || matrixService.isBridgeAdded(n.name)
+    (n) => isAdded(n.name) || (on.has(n.name) && !importedOnly.has(n.name))
   );
   const found = await Promise.all(
     networks.map(async (n) => ({
       // One network's failing check never freezes the others'.
-      check: await readBridgeCheck(n).catch((error: unknown): BridgeCheck => ({
+      check: await checkOf(n).catch((error: unknown): BridgeCheck => ({
         ok: false,
         text: error instanceof Error ? error.message : String(error),
       })),

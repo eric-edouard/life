@@ -1,3 +1,4 @@
+import LifeMessaging
 import LifeNavigation
 import LifeThreadState
 import LifeUI
@@ -47,6 +48,7 @@ struct AnswerView: View {
 
     @Environment(\.designCatalog) private var catalog
     @Environment(\.openURL) private var openURL
+    @Environment(MessagingStore.self) private var messaging: MessagingStore?
     @Environment(ThreadRequests.self) private var cards: ThreadRequests?
     /// An unrecognized `life:` link tapped in a part unfolds as plain text under it.
     @State private var unfolded: [Int: String] = [:]
@@ -108,7 +110,7 @@ struct AnswerView: View {
                         }
                     case .visual(let slotState, _):
                         if RichVisualWebKit.shouldRenderVisual(allowsVisual: allowsVisual, failed: false) {
-                            RichVisualView(state: slotState)
+                            VisualWithActions(state: slotState)
                                 .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
                                 .appears(Motion.fade)
                             if let ref = unfolded[i] {
@@ -117,14 +119,6 @@ struct AnswerView: View {
                         } else if let visual = slotState.visual {
                             MarkdownView(text: visual.fallback, isAnswer: true)
                                 .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
-                        }
-                    case .block(.timeline(let timeline)):
-                        // A row's ref opens through the same router as a link in the words; only here, so other
-                        // blocks keep the openURL they had.
-                        BlockView(block: .timeline(timeline), actions: actions)
-                            .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
-                        if let ref = unfolded[i] {
-                            LinkUnfold(ref: ref, allowsVisual: allowsVisual).id(ref).transition(Motion.appears)
                         }
                     case .block(let block): BlockView(block: block, actions: actions)
                     }
@@ -135,8 +129,8 @@ struct AnswerView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Routes asks, matters, and people straight to `RootView` (full-screen views); any other `life:` link unfolds as
-    /// compact text under its paragraph.
+    /// Routes asks, matters, and people straight to `RootView` (full-screen views) and a message to its chat page; any
+    /// other `life:` link, a message with no chat page included, unfolds as compact text under its paragraph.
     private func handleLink(_ url: URL, in part: Int) -> OpenURLAction.Result {
         guard let ref = URL.lifeRef(url) else {
             openURL(url)
@@ -144,7 +138,8 @@ struct AnswerView: View {
         }
         // Resolve destination once: whole matters, profiles, held asks, and card refs (`dec_…`, even before
         // the thread refresh lands) open full-screen; evidence unfolds inline.
-        if LifeRefPage.opensFullScreenFromAnswer(ref, hasHeldAsk: cards?.ask(ref) != nil) {
+        let hasChatPage = MessageRef(ref).map { messaging?.hasChatPage(for: $0) == true } == true
+        if hasChatPage || LifeRefPage.opensFullScreenFromAnswer(ref, hasHeldAsk: cards?.ask(ref) != nil) {
             openURL(url)
             return .handled
         }

@@ -8,7 +8,8 @@ public struct Glyph: View {
             person, undo, back, arrowDown,
             stop, clock, card, wave, life, bank, speak, full, paintbrush, bell, heart, camera, moon, pulse, play,
             shield, copy, mail,
-            settings, pinned, muted, pause, alert, archive, unarchive, reply, forward, trash, info, minus, translate,
+            settings, pinned, muted, pause, alert, archive, unarchive, reply, forward, share, trash, info, minus,
+            translate,
             playOff, phone, more, sparkle, lock, unlock, plane, pendant, pencil, chat, hidden
 
         fileprivate var path: (d: String, weight: CGFloat) {
@@ -42,7 +43,16 @@ public struct Glyph: View {
                 ("M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11", 1.8)
             case .open: ("M8 16 16 8M9.5 8H16v6.5", 1.8)
             case .tick: ("m5 12.5 4.5 4.5L19 7.5", 2.2)
-            case .copy: ("M9 9h11v11H9zM15 9V4H4v11h5", 1.8)
+            // Lucide's copy, reply, forward and share (lucide-static 1.89.0).
+            case .copy:
+                (
+                    "M10 8H20A2 2 0 0 1 22 10V20A2 2 0 0 1 20 22H10A2 2 0 0 1 8 20V10A2 2 0 0 1 10 8ZM4 16C2.9 16 2 15.1 2 14V4C2 2.9 2.9 2 4 2H14C15.1 2 16 2.9 16 4",
+                    1.8
+                )
+            case .reply: ("M20 18V16A4 4 0 0 0 16 12H4M9 17L4 12 9 7", 1.8)
+            case .forward: ("M15 17L20 12 15 7M4 18V16A4 4 0 0 1 8 12H20", 1.8)
+            case .share:
+                ("M12 2V15M16 6L12 2 8 6M4 12V20A2 2 0 0 0 6 22H18A2 2 0 0 0 20 20V12", 1.8)
             case .bubble: ("M4 5.5h16v10H9l-5 4z", 1.8)
             // A round bubble: a messaging app beside iMessage's square one.
             case .chat: ("M20.5 11.5a8.5 8.5 0 0 1-12.4 7.6L3.5 20.5l1.4-4.6A8.5 8.5 0 1 1 20.5 11.5Z", 1.8)
@@ -124,8 +134,6 @@ public struct Glyph: View {
                     "M3.5 4.5h17v4h-17zM5 8.5V18a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18V8.5M12 17v-5.5M9.5 14l2.5-2.5 2.5 2.5",
                     1.8
                 )
-            case .reply: ("M9 4 4 9l5 5M4 9h10a6 6 0 0 1 6 6v5", 2)
-            case .forward: ("M15 4l5 5-5 5M20 9H10a6 6 0 0 0-6 6v5", 2)
             case .trash:
                 (
                     "M4 6.5h16M9.5 6.5V4h5v2.5M6 6.5l1 12.5A1.5 1.5 0 0 0 8.5 20.5h7A1.5 1.5 0 0 0 17 19l1-12.5M10 10.5v6M14 10.5v6",

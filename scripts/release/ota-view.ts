@@ -580,14 +580,15 @@ const makingViewOf = (
   if (!making) {
     return undefined;
   }
-  const isOnMac = making.step === "mac";
   const steps = ["github", "download", "sign", "publish"];
-  const done = isOnMac ? 0 : steps.indexOf(making.step);
+  // A compile that isn't GitHub's (this Mac's, or the owner's command) is the first step too.
+  const done = Math.max(0, steps.indexOf(making.step));
   const names = {
     download: "Downloading from GitHub",
     github: "Compiling on GitHub",
     mac: "Compiling on your Mac",
     publish: "Putting it on this page",
+    remote: "Compiling",
     sign: "Signing on your Mac",
   };
   const name = names[making.step];

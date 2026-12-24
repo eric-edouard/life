@@ -160,6 +160,7 @@ const kitChat = (
       send: async () => ["$sent"],
       takes: () => TAKES_ALL,
     },
+    onMap: false,
     silentAfter: 0,
   } satisfies Descriptor as Descriptor;
 };

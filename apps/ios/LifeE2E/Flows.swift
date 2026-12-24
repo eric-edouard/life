@@ -9,7 +9,7 @@ import XCTest
         launch("S1", paired: nil, open: Self.link("a", code: "ABC234"))
         appears(element(AID.pairConfirm), "the pairing turn")
         tap(AID.pairConfirm)
-        // Paired moves on by itself.
+        tap(AID.pairDone)
         appears(field, "the thread")
         let steps = calls().compactMap { ($0["authorize"] ?? $0["token"] ?? $0["tool"]) as? String }
         // Signed in, the thread is the first read (the catalog's and integrations' follow it).
@@ -57,17 +57,42 @@ import XCTest
     }
 }
 
-/// MS2: a `msg:` link in an answer still opens the message as evidence (one `fetch`), on Life: never Messaging's chat page
-/// (spec §9.1).
-@MainActor final class MS2MessageLinkKeepsEvidenceTests: FlowTest {
-    func testAMessageLinkOpensEvidence() {
+/// SL1: what is broken is one line at the top of the chat, also when it was known before the line was on screen (#4994).
+@MainActor final class SL1BrokenSetupLineTests: FlowTest {
+    func testTheLineShowsAndIsThereAtTheNextLaunch() {
+        launch("OP1Broken")
+        appears(app.buttons["2 things need you"], "the line")
+        launch("OP1Broken", reset: false)
+        appears(app.buttons["2 things need you"], "the line, from the kept read")
+        tap(AID.setupLine)
+        vanishes(field, "the thread, under Settings")
+    }
+}
+
+/// MS2: a `msg:` link in an answer opens its chat page on the message, in Messaging (once its list is read, which names
+/// the sources with chat pages); a mail's is still evidence (one `fetch`), on Life, with no chat read.
+@MainActor final class MS2MessageLinkOpensItsChatTests: FlowTest {
+    func testAMessageLinkOpensItsChat() {
         launch("MS2")
+        poll("the list read") { self.calls().contains { $0["tool"] as? String == "read_chat_list" } }
         askLife()
         let link = app.links["in her message"]
         appears(link, "the message's link")
         link.tap()
+        appears(element(AID.chatPage), "the chat page")
+        XCTAssertFalse(calls().contains { $0["tool"] as? String == "fetch" }, "never read as evidence")
+    }
+
+    func testAMailLinkOpensEvidence() {
+        launch("MS2")
+        poll("the list read") { self.calls().contains { $0["tool"] as? String == "read_chat_list" } }
+        askLife()
+        let link = app.links["by mail"]
+        appears(link, "the mail's link")
+        link.tap()
         poll("the message read") { self.calls().contains { $0["tool"] as? String == "fetch" } }
-        XCTAssertFalse(element(AID.messagingList).exists, "Messaging, not shown")
+        XCTAssertFalse(element(AID.chatPage).exists, "no chat page")
+        XCTAssertFalse(calls().contains { $0["tool"] as? String == "read_messaging_chat_page" }, "no chat read")
         XCTAssertTrue(answers().isEmpty)
     }
 }
@@ -117,12 +142,8 @@ import XCTest
 
     func testAChatLinkInACardOpensTheChat() {
         launch("MS3")
-        tap(AID.inboxTab)
-        let row = element(AID.askRow("dec_000000000019"))
-        if !row.waitForExistence(timeout: 2), app.buttons["Show 2 more"].exists {
-            app.buttons["Show 2 more"].tap()
-        }
-        tap(AID.askRow("dec_000000000019"))
+        appears(field, "the thread")
+        openCard("dec_000000000019")
         let source = app.buttons["Ben, WhatsApp, 9 Dec"]
         appears(source, "the quote's source, a button that opens the chat")
         source.tap()
@@ -255,8 +276,7 @@ import XCTest
         launch("C1")
         appears(field, "the thread")
         step(1)
-        tap(AID.inboxTab)
-        tap(AID.askRow(Self.ask))
+        openCard()
         let send = element(AID.askAnswer(Self.ask, "send"))
         appears(send, "Send")
         let row = [element(AID.draftEdit(Self.ask)), element(AID.draftChange(Self.ask)), send]
@@ -403,13 +423,8 @@ import XCTest
 @MainActor final class Q1QuoteSourceTests: FlowTest {
     func testAQuoteSaysWhereItCameFrom() {
         launch("Q1")
-        tap(AID.inboxTab)
-        let row = element(AID.askRow("dec_000000000019"))
-        if !row.waitForExistence(timeout: 2), app.buttons["Show 2 more"].exists {
-            app.buttons["Show 2 more"].tap()
-        }
-        appears(row, "the card in Inbox")
-        row.tap()
+        appears(field, "the thread")
+        openCard("dec_000000000019")
         let source = app.buttons["Relay Co, Mail, 7 Dec"]
         appears(source, "the quote's source, a button that opens the message")
         let fetches = { self.calls().filter { $0["tool"] as? String == "fetch" }.count }
@@ -424,10 +439,8 @@ import XCTest
 @MainActor final class C16OutdatedWhileOpenTests: FlowTest {
     func testOutdatedWhileOpen() {
         launch("C16")
-        tap(AID.inboxTab)
-        let row = element(AID.askRow(Self.ask))
-        appears(row, "the ask in Inbox")
-        row.tap()
+        appears(field, "the thread")
+        openCard()
         appears(element(AID.askAnswer(Self.ask, "send")), "Send")
         step(1)
         vanishes(element(AID.askAnswer(Self.ask, "send")), "Send gone once the ask is outdated")
@@ -584,8 +597,7 @@ import XCTest
         launch("U2")
         appears(field, "the thread")
         step(1)
-        tap(AID.inboxTab)
-        tap(AID.askRow(Self.ask))
+        openCard()
         let chip = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "made-up-quote.pdf")).firstMatch
         appears(chip, "the draft's file")
         chip.tap()
@@ -724,7 +736,7 @@ import XCTest
 }
 
 @MainActor final class ComponentGalleryTests: FlowTest {
-    /// The gallery opens from Settings → Computer → More → Developer, never from the thread's top bar.
+    /// The gallery opens from Settings → Computer → Connection and setup → Developer, never from the thread's top bar.
     func testOpenAndCloseFromDeveloper() {
         // Developer has no link of its own: one of its settings opens it.
         launch("P1", open: "life://open?screen=settings/phone.composerScreenCapture")
@@ -835,8 +847,8 @@ import XCTest
 @MainActor final class V1NamingAVoiceTests: FlowTest {
     func testNamingAVoice() {
         launch("V1")
-        tap(AID.inboxTab)
-        tap(AID.voicesRow)
+        appears(field, "the thread")
+        openLink("life://open?screen=voices")
         // The list: every waiting voice, nothing answered from it, and nothing auto-plays on appear (Rule 10).
         appears(element(AID.voicesListRow("dec_000000000042")), "the list of voices")
         appears(app.buttons["Play Clara Hart?"], "Play control on the voices list")

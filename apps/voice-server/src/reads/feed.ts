@@ -6,7 +6,7 @@
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import { isComputer, isSettled, ownerEdits, people } from "@voice/db/schema";
+import { isOwnRecorder, isSettled, ownerEdits, people } from "@voice/db/schema";
 
 import { latestSummary, latestValid, rendererFor } from "../intelligence/index";
 import { placeName } from "../phone/index";
@@ -15,7 +15,7 @@ import type { ChangeKind } from "../store/index";
 import {
   assignmentsByJob,
   changePage,
-  computerJobs,
+  ownRecorderJobs,
   conversationsByIds,
   feedOwner,
   feedTurns,
@@ -263,12 +263,12 @@ function edgesOf(
   };
 }
 
-// The live conversation each turn starts in ([start, end), of its own computer or of none: `holdsTurn`), from one read
+// The live conversation each turn starts in ([start, end), of its own recorder or of none: `holdsTurn`), from one read
 // of those around them.
 function holdersOf(db: Db, turns: { jobId: string; startAt: Date }[]) {
   const instants = turns.map((t) => t.startAt.getTime());
   const rows = holdersAroundInstants(db, maxOf(instants), minOf(instants));
-  const computers = computerJobs(
+  const recorders = ownRecorderJobs(
     db,
     turns.map((t) => t.jobId)
   );
@@ -277,8 +277,8 @@ function holdersOf(db: Db, turns: { jobId: string; startAt: Date }[]) {
       (r) =>
         r.start <= t.startAt &&
         t.startAt < r.end &&
-        (isComputer(r.sourceId) ? r.sourceId : undefined) ===
-          computers.get(t.jobId)
+        (isOwnRecorder(r.sourceId) ? r.sourceId : undefined) ===
+          recorders.get(t.jobId)
     )?.id ?? null;
 }
 
@@ -321,6 +321,14 @@ function loadFeedTurns(
         t.turnIndex
       );
       const person = personOf(speaker);
+      // A split voice has its own rows, so an answer on the whole voice is read from the label's row too.
+      // The label's sound match says nothing of a split turn; only the owner's answer on the label does.
+      const isNoOne =
+        !person &&
+        (speaker?.status === "stranger" ||
+          [speaker, speakerOf(byJob.get(t.jobId), t.speakerLabel, null)].some(
+            isOwnersNoOne
+          ));
       const conversationId = holder(t);
       const voices = names.get(conversationId ?? "");
       return {
@@ -331,6 +339,7 @@ function loadFeedTurns(
         speaker: {
           basis: person ? (speaker?.source ?? null) : null,
           displayName: displayName(person, voices, t),
+          isNoOne,
           isOwner: person?.id === ownerPersonId,
           label: t.speakerLabel,
           personId: person?.id ?? null,
@@ -343,6 +352,10 @@ function loadFeedTurns(
     }),
   };
 }
+
+// The owner's answer that names no one: a stranger, media, not relevant, several people.
+const isOwnersNoOne = (a?: { source: string; status: string }) =>
+  a?.source === "owner" && a.status !== "person";
 
 // The turn's speaker as its conversation's transcript names it: the person, else its voice there.
 const displayName = (

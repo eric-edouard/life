@@ -42,6 +42,47 @@ public struct PhoneChange: Codable, Sendable, Equatable {
     }
 }
 
+/// His tap on a reminder, as the phone showed it (`ReminderAnswer`, `wire/main-session-wire.ts`): safe to send again, and a
+/// late one changes no newer ring. A Later with no moment is an hour.
+public struct ReminderAnswer: Codable, Sendable, Equatable {
+    public enum Word: String, Codable, Sendable { case done, later, stop, undo }
+    public let answer: Word
+    /// The answer an Undo saw (Life never takes back a newer one), or when he said a Later.
+    public let answeredAt: String?
+    /// When a Later rings again (ISO).
+    public let at: String?
+    /// The time the ring was for, when this phone rang it by itself: Life may not have rung it yet.
+    public let due: String?
+    public let id: String
+    public let revision: Int
+    public let ring: Int
+
+    public init(
+        _ answer: Word, to reminder: ThreadWireEntry.Reminder, at: Date? = nil, due: Date? = nil, saidAt: Date = .now
+    ) {
+        self.at = at?.ISO8601Format()
+        self.due = due?.formatted(.wire)
+        // A Later says when he said it: kept on his phone, it reaches Life after its moment and still counts.
+        answeredAt =
+            switch answer {
+            case .undo: reminder.answeredAt?.formatted(.wire)
+            case .later where at != nil: saidAt.formatted(.wire)
+            case .done, .later, .stop: nil
+            }
+        (self.answer, id, revision, ring) = (answer, reminder.id, reminder.revision, reminder.ring)
+    }
+}
+
+/// What Life says back to his tap: whether it stands, and the reminder as it now is; none, it is gone.
+public struct ReminderAnswered: Decodable, Sendable {
+    public let done: Bool
+    public let reminder: ThreadWireEntry.Reminder?
+    public init(done: Bool, reminder: ThreadWireEntry.Reminder?) { (self.done, self.reminder) = (done, reminder) }
+    public static func parsed(_ text: String) throws -> Self {
+        try JSONDecoder.wire.decode(Self.self, from: Data(text.utf8))
+    }
+}
+
 /// One call to `ask_life`: his words, or his Stop, or his reaction to one of Life's entries, or (none of them)
 /// his presence on the screen; or that he opened the app on the thread.
 public struct MainSessionRequest: Encodable, Sendable, Equatable {
@@ -64,11 +105,15 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     /// What changed on his phone since his last ask: only with his words.
     public var phoneChanges: [PhoneChange]?
     public var react: Reaction?
+    /// His tap on a reminder, alone.
+    public var reminder: ReminderAnswer?
+    /// This phone asking what to ring by itself, alone.
+    public var ringing: PhoneRinging?
     public var screen: MainSessionScreen?
     /// Siri wrote the words down (`phone.siri`): his ask like any, its answer spoken.
     public var siri: Bool?
     public var stop: Bool?
-    /// His words are what he tapped (a quick edit's label, a question's answer, an offer), so a redraft on them is `edit:tap`.
+    /// His words are what he tapped (a quick edit's label, an offer), so a redraft on them is `edit:tap`.
     public var tap: Bool?
     /// Captured audio start of a tapped or verified "Hey Life" ask (may precede `wakeStart` by pre-roll).
     public var speechStart: String?
@@ -113,14 +158,16 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
             wroteAt: Self.instant(at))
     }
     public static func react(entry: Int, with: String) -> Self { Self(react: Reaction(entry: entry, with: with)) }
+    public static func reminder(_ answer: ReminderAnswer) -> Self { Self(reminder: answer) }
+    public static func ringing(_ ringing: PhoneRinging) -> Self { Self(ringing: ringing) }
     public static let present = Self()
     public static let opened = Self(opened: true)
 }
 
 /// What the main session did on a turn, as its door recorded it (`MainSessionAct`, `records/main-session-wire.ts`).
 public enum MainSessionAct: Equatable, Sendable {
-    /// A confirmed change: a memory append carries the words that were kept; `what` is its writer's own line of it.
-    case done(matter: String?, savedWords: String? = nil, what: String? = nil)
+    /// A confirmed change: `savedWords`, his words it kept; `what`, its writer's own line of it; `ref`, what it opens.
+    case done(matter: String?, savedWords: String? = nil, what: String? = nil, ref: String? = nil)
     /// His word about an agent, or his words to it.
     case agent(name: String, told: String)
     /// A request asked as his own.
@@ -134,7 +181,8 @@ public enum MainSessionAct: Equatable, Sendable {
         switch o["kind"] as? String {
         case "done":
             self = .done(
-                matter: o["matter"] as? String, savedWords: o["savedWords"] as? String, what: o["what"] as? String)
+                matter: o["matter"] as? String, savedWords: o["savedWords"] as? String, what: o["what"] as? String,
+                ref: o["ref"] as? String)
         case "agent":
             guard let name = o["agent"] as? String, let told = o["told"] as? String else { return nil }
             self = .agent(name: name, told: told)
@@ -156,6 +204,8 @@ public enum MainSessionErrorCode: String, Codable, Sendable, UnknownTolerant {
     case interrupted, blocked, unknown
     /// His tap on a "Hey Life" bubble's Send for a wake Life already has an entry for (an earlier tap, or the spoken ask).
     case wakeAlreadyAsked = "wake_already_asked"
+    /// His tap in a notification on an answer to a question of Life's that is no longer open.
+    case questionClosed = "question_closed"
 }
 
 /// Fixed next action for a classified Ask Life pre-prompt refusal (`FAILURE_ACTIONS`, `wire/main-session-wire.ts`).

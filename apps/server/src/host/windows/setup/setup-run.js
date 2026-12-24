@@ -32,7 +32,8 @@ const flushChunkLines = (buffer, keep) => {
   return tail;
 };
 
-const readStreamLines = async (body, onLine) => {
+/** A streamed answer's lines, each to `onLine` as it comes. */
+export const readStreamLines = async (body, onLine) => {
   const lines = [];
   const reader = body.getReader();
   const decoder = new TextDecoder();

@@ -1,6 +1,8 @@
 package com.ericedouard.life.connector
 
+import com.ericedouard.life.BuildConfig
 import com.ericedouard.life.MacLinkAddress
+import com.ericedouard.life.maclink.HeldAnswer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -10,6 +12,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -21,6 +25,8 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.Call
 import okhttp3.EventListener
+import okhttp3.Headers
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -55,6 +61,9 @@ class MCPClient(
     private val oauth: LifeOAuth = LifeOAuth(http),
     private val now: () -> Long = System::currentTimeMillis,
     private val actionIdleMillis: Long = ACTION_IDLE_TIMEOUT_MILLIS,
+    /** A made-up Life on this phone may be given secrets with no Mac link. Never in the app he uses: any other app may
+     * listen there. */
+    private val trustsLoopback: Boolean = BuildConfig.DEBUG,
 ) {
     private val refreshing = Mutex()
 
@@ -63,6 +72,7 @@ class MCPClient(
      * paired again, the call is refused, not sent. `onProgress` gets each progress message of the stream. `answerKey`
      * is the one key of one tap of his, the same on every repeat of it: Life answers a repeat with the first answer's
      * result. `isChange`: once it went, no answer is `StreamDropped`, never proof that it did not run.
+     * `silenceSeconds`: how long Life may take before each word; null, the usual for a call with progress or without.
      */
     suspend fun call(
         pairingId: String,
@@ -70,19 +80,33 @@ class MCPClient(
         arguments: JsonObject = JsonObject(emptyMap()),
         answerKey: String? = null,
         isChange: Boolean = answerKey != null,
+        silenceSeconds: Long? = null,
         onProgress: ((String) -> Unit)? = null,
+    ): String {
+        val progressToken = onProgress?.let { UUID.randomUUID().toString() }
+        // A read gives up after its silence; a call with progress after an idle stretch: its progress keeps it alive.
+        val silence = silenceSeconds?.let { it * 1000 } ?: if (onProgress == null) READ_TIMEOUT_SECONDS * 1000 else actionIdleMillis
+        return post(pairingId, envelope(tool, arguments, progressToken, answerKey), tool, silence, progressToken, isTap = answerKey != null, isChange, onProgress)
+    }
+
+    /** One `events/poll` of event `name` past `cursor` (null: from now), its result as JSON: at once on news, else once
+     * `waitMillis` passed (0: at once either way). A quiet poll is no sleeping computer, so its silence may last as long. */
+    suspend fun poll(pairingId: String, name: String, cursor: String?, waitMillis: Long): String =
+        post(pairingId, pollEnvelope(name, cursor, waitMillis), tool = null, silenceMillis = waitMillis + POLL_MARGIN_MILLIS)
+
+    /** The one request path to `/mcp`: `tool` null for a poll. */
+    private suspend fun post(
+        pairingId: String, body: String, tool: String?, silenceMillis: Long, progressToken: String? = null, isTap: Boolean = false,
+        isChange: Boolean = false, onProgress: ((String) -> Unit)? = null,
     ): String = withContext(Dispatchers.IO) {
         failingAsLifeError {
-            val progressToken = onProgress?.let { UUID.randomUUID().toString() }
-            val body = envelope(tool, arguments, progressToken, answerKey)
             val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
             var bearer = bearer(pairingId, rejected = null)
             // Whether Life may have the call: once its first byte is written, no answer is no proof that a tap of his did not run.
             var hasGone = false
-            // A read gives up after its silence; a call with progress after an idle stretch: its progress keeps it alive.
             val client = http(pairing.macLink).newBuilder()
                 .callTimeout(0, TimeUnit.SECONDS)
-                .readTimeout(if (onProgress == null) READ_TIMEOUT_SECONDS * 1000 else actionIdleMillis, TimeUnit.MILLISECONDS)
+                .readTimeout(silenceMillis, TimeUnit.MILLISECONDS)
                 .eventListener(object : EventListener() {
                     override fun requestHeadersStart(call: Call) { hasGone = true }
                 })
@@ -94,8 +118,8 @@ class MCPClient(
                     .header("authorization", "Bearer $bearer")
                     .header("accept", "application/json, text/event-stream")
                     .header("mcp-protocol-version", PROTOCOL_VERSION)
-                    .header("mcp-method", "tools/call")
-                    .header("mcp-name", tool)
+                    .header("mcp-method", if (tool == null) "events/poll" else "tools/call")
+                    .apply { if (tool != null) header("mcp-name", tool) else tag(HeldAnswer::class.java, HeldAnswer) }
                     .build()
                 val exchange = {
                     val response = try {
@@ -103,9 +127,9 @@ class MCPClient(
                     } catch (e: IOException) {
                         // A phone the computer refused ran nothing, though its first bytes may have left before the refusal came.
                         val known = LifeError.of(e)
-                        throw if (hasGone && isChange && known != LifeError.UnknownPhone) cut(e, isTap = answerKey != null) else known
+                        throw if (hasGone && isChange && known != LifeError.UnknownPhone) cut(e, isTap) else known
                     }
-                    response.use { read(it, progressToken, isTap = answerKey != null, onProgress) }
+                    response.use { read(it, progressToken, isTap, onProgress) }
                 }
                 // A read ends with the screen that asked; a tap of his or a change goes on, so it is never cut half sent.
                 val result = if (isChange) exchange() else try {
@@ -123,6 +147,88 @@ class MCPClient(
         }
     }
 
+    /** What Life answered to a plain request. */
+    class Reply(val code: Int, val text: String, private val headers: Headers) {
+        fun header(name: String): String? = headers[name]
+    }
+
+    /** One plain request to Life at `path`: a read or, with `body`, his answer. Sent once: neither a redirect nor a refused
+     * token repeats it, and a refusal ends nothing, as the next call finds out why. `seconds`: how long it may take.
+     * `isSecret`: it leaves this phone over the Mac link alone, encrypted to his computer. */
+    suspend fun exchange(
+        pairingId: String, path: String, body: String? = null, seconds: Long = READ_TIMEOUT_SECONDS, isSecret: Boolean = false,
+    ): Reply = withContext(Dispatchers.IO) {
+        failingAsLifeError {
+            val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
+            val url = "${pairing.origin}$path".toHttpUrl()
+            if (isSecret && pairing.macLink == null && !(trustsLoopback && url.host == "127.0.0.1")) throw LifeError.Failed(NOT_ENCRYPTED, hasGone = false)
+            val request = Request.Builder().url(url).header("authorization", "Bearer ${bearer(pairingId, rejected = null)}")
+                .apply { body?.let { post(it.toRequestBody("application/json".toMediaType())) } }.build()
+            val client = http(pairing.macLink).newBuilder().callTimeout(seconds, TimeUnit.SECONDS).readTimeout(seconds, TimeUnit.SECONDS).build()
+            val send = {
+                client.newCall(request).execute().use { answer ->
+                    val source = answer.body.source()
+                    if (source.request(MAX_PLAIN_BYTES + 1)) throw LifeError.Failed("Life's answer is too long.")
+                    Reply(answer.code, source.readUtf8(), answer.headers)
+                }
+            }
+            // His answer goes on when its screen closes, so it is never cut half sent.
+            if (body != null) send() else runInterruptible { send() }
+        }
+    }
+
+    /**
+     * One HTTP request at `path` under this pairing, outside the tools: a file sent or read. `read` gets Life's yes. It
+     * has no limit in all, only on how long no byte moves; asked once more after a 401, its body written again. Life's
+     * reason for a no is `Failed`'s; a proxy's for a computer it cannot reach, `Unreachable`. Stopped, it is cut.
+     */
+    suspend fun <T> exchange(pairingId: String, path: String, ask: Request.Builder.() -> Request.Builder, read: (Response) -> T): T = withContext(Dispatchers.IO) {
+        failingAsLifeError {
+            val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
+            var hasGone = false
+            val client = http(pairing.macLink).newBuilder()
+                .callTimeout(0, TimeUnit.SECONDS).readTimeout(FILE_IDLE_SECONDS, TimeUnit.SECONDS).writeTimeout(FILE_IDLE_SECONDS, TimeUnit.SECONDS)
+                .eventListener(object : EventListener() {
+                    override fun requestHeadersStart(call: Call) { hasGone = true }
+                })
+                .build()
+            var bearer = bearer(pairingId, rejected = null)
+            for (attempt in 0..1) {
+                hasGone = false
+                val request = Request.Builder().url("${pairing.origin}$path").ask().header("authorization", "Bearer $bearer").build()
+                val answer = try {
+                    runInterruptible {
+                        client.newCall(request).execute().use {
+                            when {
+                                it.code == 401 -> null
+                                it.code !in 200..299 -> throw refusal(it)
+                                else -> Answered(read(it))
+                            }
+                        }
+                    }
+                } catch (e: IOException) {
+                    currentCoroutineContext().ensureActive()
+                    val known = LifeError.of(e)
+                    throw if (hasGone && known == LifeError.Unreachable) LifeError.StreamDropped else known
+                }
+                if (answer != null) return@failingAsLifeError answer.value
+                if (attempt == 0) bearer = bearer(pairingId, rejected = bearer)
+            }
+            throw LifeError.NotPaired
+        }
+    }
+
+    private class Answered<T>(val value: T)
+
+    /** Why Life would not: its own few words, never a proxy's page. */
+    private fun refusal(response: Response): LifeError {
+        val status = LifeError.Failed("Life answered ${response.code}.", response.code)
+        if (status.isGateways) return LifeError.Unreachable
+        val words = response.peekBody(MOST_WORDS + 1).string().trim()
+        val isPlain = response.header("content-type")?.startsWith("text/plain") == true
+        return if (isPlain && words.isNotEmpty() && words.length <= MOST_WORDS) LifeError.Failed(words, response.code) else status
+    }
+
     /** Why a call that went has no answer: it may have run. A tap of his that Life left in silence is told apart from a
      * connection that broke, on every client alike (`SocketTimeoutException`): only a break is worth repeating. */
     private fun cut(error: IOException, isTap: Boolean): LifeError =
@@ -131,7 +237,7 @@ class MCPClient(
     /** The answer's result; null for a 401. */
     private fun read(response: Response, progressToken: String?, isTap: Boolean, onProgress: ((String) -> Unit)?): String? {
         if (response.code == 401) return null
-        if (response.code !in 200..299) throw LifeError.Failed("Life answered ${response.code}.")
+        if (response.code !in 200..299) throw LifeError.Failed("Life answered ${response.code}.", response.code)
         val isStream = response.header("content-type")?.contains("text/event-stream") == true
         try {
             val source = response.body.source()
@@ -163,9 +269,9 @@ class MCPClient(
         } catch (e: LifeError.NotPaired) {
             store.swap(pairingId, null)
             throw e
-        } catch (_: LifeError.Failed) {
+        } catch (e: LifeError.Failed) {
             // The call itself never left: nothing of his may have gone.
-            throw LifeError.Unreachable
+            throw if (e.isGateways) LifeError.Unreachable else LifeError.Failed(NOT_SIGNED_IN, hasGone = false)
         }
         if (!store.swap(pairingId, held.copy(tokens = tokens))) throw LifeError.NotPaired
         tokens.access
@@ -174,8 +280,16 @@ class MCPClient(
     companion object {
         const val PROTOCOL_VERSION = "2026-07-28"
         const val READ_TIMEOUT_SECONDS = 10L
+        const val FILE_IDLE_SECONDS = 60L
+        private const val MOST_WORDS = 400L
         const val ACTION_IDLE_TIMEOUT_MILLIS = 15_000L
+        const val NOT_ENCRYPTED = "Passwords leave this phone only over Life’s encrypted link. Pair it again by scanning the code on your computer."
+        /** His computer answered, but gave no new token. Never that nothing was sent: an earlier try may have gone. */
+        const val NOT_SIGNED_IN = "Life could not sign this phone in just now."
+        private const val MAX_PLAIN_BYTES = 32_768L
         private const val MARGIN_MILLIS = 60_000L
+        /** How long past its wait a held poll may take before the computer counts as out of reach. */
+        private const val POLL_MARGIN_MILLIS = 15_000L
         private val json = Json { ignoreUnknownKeys = true }
 
         fun envelope(tool: String, arguments: JsonObject, progressToken: String?, answerKey: String?): String =
@@ -187,19 +301,37 @@ class MCPClient(
                     put("name", tool)
                     put("arguments", arguments)
                     putJsonObject("_meta") {
-                        putJsonObject("io.modelcontextprotocol/clientCapabilities") {}
-                        putJsonObject("io.modelcontextprotocol/clientInfo") {
-                            put("name", "Life for Android")
-                            put("version", "1")
-                        }
-                        put("io.modelcontextprotocol/protocolVersion", PROTOCOL_VERSION)
+                        client()
                         progressToken?.let { put("progressToken", it) }
                         answerKey?.let { put("life/answerKey", it) }
                     }
                 }
             }.toString()
 
-        /** One JSON-RPC message: a progress of ours goes to `onProgress`; the result gives the tool's text. Null: neither. */
+        private fun pollEnvelope(name: String, cursor: String?, waitMillis: Long): String = buildJsonObject {
+            put("jsonrpc", "2.0")
+            put("id", 1)
+            put("method", "events/poll")
+            putJsonObject("params") {
+                put("name", name)
+                putJsonObject("arguments") {}
+                cursor?.let { put("cursor", it) }
+                if (waitMillis > 0) put("wait", waitMillis)
+                putJsonObject("_meta") { client() }
+            }
+        }.toString()
+
+        private fun JsonObjectBuilder.client() {
+            putJsonObject("io.modelcontextprotocol/clientCapabilities") {}
+            putJsonObject("io.modelcontextprotocol/clientInfo") {
+                put("name", "Life for Android")
+                put("version", "1")
+            }
+            put("io.modelcontextprotocol/protocolVersion", PROTOCOL_VERSION)
+        }
+
+        /** One JSON-RPC message: a progress of ours goes to `onProgress`; the result gives the tool's text, or a
+         * poll's answer whole. Null: neither. */
         fun message(text: String, progressToken: String?, onProgress: ((String) -> Unit)?): String? = failingAsLifeError {
             val message = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
                 ?: throw LifeError.Failed("Life's answer is not JSON-RPC.")
@@ -216,9 +348,14 @@ class MCPClient(
             }
             val result = message["result"] as? JsonObject ?: return null
             if (message["id"]?.jsonPrimitive?.intOrNull != 1) return null
+            if ("events" in result) return result.toString()
             val content = result["content"]?.jsonArray?.firstOrNull() as? JsonObject
             val text = content?.get("text")?.jsonPrimitive?.contentOrNull ?: return null
-            if (result["isError"]?.jsonPrimitive?.booleanOrNull == true) throw LifeError.Refused(text)
+            if (result["isError"]?.jsonPrimitive?.booleanOrNull == true) {
+                // The refusal's kind is read here, never from its words.
+                val kind = ((result["_meta"] as? JsonObject)?.get("life/refusal") as? JsonPrimitive)?.contentOrNull
+                throw LifeError.Refused(text, isInvalid = kind == "invalid_arguments")
+            }
             return text
         }
     }

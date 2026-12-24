@@ -334,6 +334,59 @@ public struct MCPClient: Sendable {
         return try JSONDecoder.json().decode(Answer.self, from: data)
     }
 
+    /// Backup from the phone (`GET /backup`, `backup-routes.ts`): his phone's app only.
+    func readHostBackup() async throws -> HostBackup {
+        try JSONDecoder.json().decode(
+            HostBackup.self, from: try await files(method: "GET", path: "backup", body: nil, type: nil))
+    }
+
+    func startHostBackup(_ folder: String) async throws -> String {
+        struct Started: Decodable { let key: String }
+        return try await post("backup/start", ["folder": folder], as: Started.self).key
+    }
+
+    func saidBackupKeyKept() async throws {
+        struct Kept: Decodable { let isKeyUnsaved: Bool }
+        _ = try await post("backup/key-saved", [:], as: Kept.self)
+    }
+
+    /// The computer's sign-ins finished on this phone (`computer-sign-in-routes.ts`): his phone's app only.
+    func readComputerSignIn() async throws -> ComputerSignInOffer {
+        try JSONDecoder.json().decode(
+            ComputerSignInOffer.self,
+            from: try await files(method: "GET", path: "computer-sign-in", body: nil, type: nil, timeout: 30))
+    }
+
+    func startComputerSignIn(_ body: [String: String]) async throws -> ComputerSignInStart {
+        try await post("computer-sign-in/start", body, as: ComputerSignInStart.self, timeout: 90)
+    }
+
+    /// The computer finishes the sign-in before it answers, which can take a while.
+    func finishComputerSignIn(flow: String, callback: String) async throws {
+        _ = try await post(
+            "computer-sign-in/finish", ["callback": callback, "flow": flow], as: Done.self, timeout: 180)
+    }
+
+    func cancelComputerSignIn(flow: String) async throws {
+        _ = try await post("computer-sign-in/cancel", ["flow": flow], as: Done.self)
+    }
+
+    private struct Done: Decodable { let done: Bool }
+
+    func sendTestNotification() async throws -> Bool {
+        struct Sent: Decodable { let sent: Bool }
+        return try await post("notifications-test", [:], as: Sent.self).sent
+    }
+
+    private func post<Answer: Decodable>(
+        _ path: String, _ body: [String: String], as _: Answer.Type, timeout: TimeInterval = 30
+    ) async throws -> Answer {
+        let data = try await files(
+            method: "POST", path: path, body: try JSONEncoder().encode(body), type: "application/json",
+            timeout: timeout)
+        return try JSONDecoder.json().decode(Answer.self, from: data)
+    }
+
     /// One onboarding or pendant pairing step for Life's developer (`POST /reporting/phone`).
     func reportToDeveloper(_ report: PhoneReport) async throws {
         _ = try await files(
@@ -406,9 +459,11 @@ public struct MCPClient: Sendable {
                 guard attempt == 0 else { throw MCPError.notPaired }
                 bearer = try await session.refreshed(rejecting: bearer, of: pairing)
             // His sign-in, vault and unlock refusals are Life's own words (`sign-in-routes.ts`, `vault-routes.ts`,
-            // `unlock-routes.ts`): never secrets.
+            // `unlock-routes.ts`, `backup-routes.ts`, `computer-sign-in-routes.ts`): never secrets.
             case let status
-            where (path.hasPrefix("sign-in") || path.hasPrefix("vault/") || path.hasPrefix("unlock/"))
+            where
+                (path.hasPrefix("sign-in") || path.hasPrefix("vault/") || path.hasPrefix("unlock/")
+                || path.hasPrefix("backup") || path.hasPrefix("computer-sign-in"))
                 && [400, 403, 409, 413].contains(status):
                 throw MCPError.failed(words(data))
             // The Mac's disk is full, or his chat can't take the file, in Life's own words.
@@ -438,7 +493,7 @@ public struct MCPClient: Sendable {
     private func send(
         _ request: URLRequest, progressToken: String?, isToolCall: Bool, onProgress: (@Sendable (Data) -> Void)?
     ) async throws -> String {
-        // A call with no progress to give is one JSON body: read whole (`AsyncBytes` is slow byte by byte, and the inbox is large).
+        // A call with no progress to give is one JSON body: read whole (`AsyncBytes` is slow byte by byte, and some reads are large).
         guard let onProgress else {
             let (data, answer) = try await readBody(request)
             try Self.check(answer)
@@ -508,7 +563,11 @@ public struct MCPClient: Sendable {
         }
         guard let text = result.content?.first?.text else { return nil }
         if result.isError == true {
-            throw result.meta?.refusal == "invalid_arguments" ? MCPError.invalidArguments(text) : MCPError.refused(text)
+            switch result.meta?.refusal {
+            case "invalid_arguments": throw MCPError.invalidArguments(text)
+            case "already_removed": throw MCPError.alreadyRemoved
+            default: throw MCPError.refused(text)
+            }
         }
         return text
     }

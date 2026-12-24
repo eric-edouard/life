@@ -1,6 +1,7 @@
 package com.ericedouard.life.toasts
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
@@ -22,6 +23,16 @@ data class Toast(
 class Toasts {
     var stack by mutableStateOf(ToastStack<Toast>())
         private set
+
+    /** Each toast's height with the gap under it, in pixels, by its subject. */
+    private val heights = mutableStateMapOf<String, Int>()
+
+    /** What the pages leave free at their top, in pixels: a standing toast may last for hours, and hides nothing. */
+    val room: Int get() = stack.shown.filter { it.millis == null }.sumOf { heights[it.subject] ?: 0 }
+
+    fun drawn(subject: String, height: Int) {
+        heights[subject] = height
+    }
 
     /** Said for a few seconds. */
     fun post(toast: Toast, about: String = toast.title, millis: Long = 4_000) {

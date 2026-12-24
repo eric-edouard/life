@@ -74,7 +74,7 @@ Give Life's agents one shared, strictly isolated HTML/CSS/SVG/JS rendering engin
 - **`SECURITY.md`**: Document `RichVisualView`'s local isolated WebKit rendering, zero-network invariant, per-visual ephemeral store, and read-only `life:` ref handoff.
 
 ### 4. Follow-up Phases (out of PR 1 scope, reusing `RichVisualView`)
-- **PR 2 (Block retirement)**: Read-only inventory of stored `table`/`document`/`timeline` usage, owner sign-off on replacing `table`/`document` arithmetic grounding, then nuke `table`, `document`, `timeline` across `answer-blocks.ts`, `AnswerBlocks.swift`, `BlockView.swift`, `AnswerView.swift`, `ComponentLinkView.swift`, `LifeBlock.Timeline+Item.swift`, `CatalogView+Timeline.swift`, `scripts/gates/swift-enums.test.ts`, `apps/design/`, and E2E `TL1`/`TL2`/`H1`/`MS14`, followed by a fresh incremental iPhone check.
+- **PR 2 (Block retirement)**: Remove `table`, `document` and `timeline` everywhere, with a one-time store step (`retired-answer-blocks`) that turns the stored answers holding one into Markdown. Lands on the owner's yes to that conversion and to losing the `table`/`document` value check.
 - **Phase 2 (Requests to You)**: Optional `visual` on `Ask` (`request-submission.ts`) rendered in `CardFullScreenView.swift` above native `DraftCard`, `SignInForm`, Face ID, and `AskActionsSection`.
 - **Phase 3 (Inbox Tab)** & **Phase 4 (Matter Pages)**: Async-generated cached HTML in `InboxTab.swift` (with deterministic flat "All open" escape hatch) and `MatterFullScreenView.swift` (above native `MatterControlBar` and closure controls).
 

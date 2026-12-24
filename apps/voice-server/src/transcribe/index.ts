@@ -7,8 +7,7 @@ export type {
 export { effectiveTranscriber } from "./config";
 export {
   composerDictation,
-  composerRemoteDictation,
-  fieldDictation,
+  heldRecordings,
   type HeardWord,
   type Said,
 } from "./field-dictation";
@@ -23,6 +22,7 @@ export {
   speechServiceSet,
   transcribeBlock,
   type Unanswered,
+  warmSpeechService,
 } from "./speech-service";
 export {
   captureMillis,

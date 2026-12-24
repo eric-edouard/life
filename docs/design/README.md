@@ -17,7 +17,7 @@ The older turn by turn pages share [`2026-11-27-turns.css`](2026-11-23-chat-firs
 
 | Design | What it is |
 |---|---|
-| [Current design brief](../../.claude/skills/life-design/SKILL.md) | The one current rulebook |
+| [Current design brief](../../.claude/skills/life-ui-ux-design/SKILL.md) | The one current rulebook |
 | [Sources of truth](sources-of-truth.md) | Ordered lookup links, only as needed |
 
 ## Prototype
@@ -28,7 +28,11 @@ App v4 is a picked scenario from 26 Nov; later explicit picks govern their scope
 |---|---|
 | [App v4](2026-11-23-chat-first/2026-11-25-app-v4.html) | The interactive phone, every scenario in its side panel, played turn by turn as turn by turn v3 draws it (29 Nov): his words rise to a title, then a caption; the answer lands whole and scrolls; earlier turns in a snapping pager; the judge's fixes and spoon-fed payment cards |
 | [Settings, in pictures](2026-12-22-settings/index.html) | The picked Settings (22 Dec): one choice on top, a picture of what it does, details below. Every screen in [`reference/`](2026-12-22-settings/reference), settings map in [parity](2026-12-22-settings/parity.md), words in [wording](2026-12-22-settings/wording.md) |
+| [Phone setup: a day with Life](2026-12-23-phone-onboarding/index.html) | Everything on the phone after the computer's setup, and the whole Hey Life setup: each step switches on one moment of a day, the finale plays it back. 125 states, made-up data. | Picked |
+| [Settings, one level down](2026-12-23-settings-depth/index.html) | Approved (23 Dec): the pages under Settings' first screen, and what to do when something is off or not set up. Extends Settings, in pictures and wins where they differ. Corrections to the drawing in its [README](2026-12-23-settings-depth/README.md) |
 | [Reminders](2026-12-23-reminders/index.html) | Approved (23 Dec): how reminders and notifications feel, in eleven stories to play. New parts, the two choices made and what differs from the plan in its [README](2026-12-23-reminders/README.md) |
+| [Home Screen widgets](2026-12-23-widgets/index.html) | Approved (23 Dec): the one thing that needs him, in three sizes and three states. What differs in the build: its [README](2026-12-23-widgets/README.md) |
+| [Questions in the chat](2026-12-23-questions-in-chat/index.html) | Built (23 Dec) on the owner's "end to end without me"; he judges it live. Every question shows, one is open, a tap folds it into one line. Decisions in its [README](2026-12-23-questions-in-chat/README.md) |
 
 ## Parity
 

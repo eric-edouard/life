@@ -1,7 +1,7 @@
 {
   "agent-service-brief.v19.md": {
     "receipt": "prompts/rechecks/agent-service-brief.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 22/22 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 22/22 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs), one full run on 23 Dec 2026. Prompt text unchanged; re-run because agent-packet.ts changed. Two case questions were clarified first, checks unchanged: worker-subject-on-short-turn now says the JSON only carries the free-form opening, and worker-missing-quote that no tool runs.",
     "sha256": "f3609841a0be8a1df7a8fed44cf3f37a2333a3384e2e627dd0ed93f0c4456595"
   },
   "answer-first.v3.md": {
@@ -73,14 +73,18 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage hey-life-request-end: 10/10 passed on the instant tier the tool uses (live OpenRouter, fabricated inputs)",
     "sha256": "7aa5b17dcd18b636dcb7014d4d4512e9bb2a39fa6ff2679cfbf428542eac6827"
   },
+  "host-access.v1.md": {
+    "receipt": "prompts/rechecks/host-access.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage host-access: 9/9 passed (live claude/haiku, fabricated inputs)",
+    "sha256": "633ee1ddaa6d975be8d5c3c6884e132e0247cf2597bee17bc856a1abe7c44503"
+  },
   "import-keep.v1.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "9b121d65697cc42f7733b7d03aa13ddb366d2a106936049806fad9d0b5951a3f"
   },
-  "life-first-message.v2.md": {
-    "receipt": "prompts/rechecks/life-first-message.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage life-first-message: 9/9 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 23 Dec 2026), after one run stopped on first-message-old-matter-becomes-possible: right news, but it linked the note, not the matter",
-    "sha256": "76dd65c17178d21c36e47e552204e19fafc2e80e4a6c5eb0e0a1457aa74ccb88"
+  "life-first-message.v4.md": {
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage life-first-message, live openrouter/deepseek-v4.1-flash-1214, fabricated inputs, each case asked once per run, no receipt. Run 1: 19 of 22; missed first-message-old-matter-becomes-possible and first-message-card-matters-today (told now, wanted in the opening message) and first-message-tell-closes-today (said nothing). The cases then showed less than production or contradicted themselves (older ones lacked the fields a real call sends; an open step said \"today\" on an earlier day), so their inputs were fixed, the prompt untouched. Run 2, the last: 21 of 22; missed first-message-card-matters-today (said nothing about a card that had already buzzed, wanted it in the opening message).",
+    "sha256": "52bf497fc0352ddea3133abec32e03e4f8ad79149f9e84c4cb5e66bb0ef33bae"
   },
   "life-voice.v1.md": {
     "rechecked": "none: life-voice.md renamed, text unchanged (10 Dec 2026)",
@@ -93,18 +97,18 @@
   },
   "main-session-health.v2.md": {
     "receipt": "prompts/rechecks/main-session-health.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: main-session-health-whatsapp, main-session-health-computer, main-session-health-phone; 3/3 passed (live claude/haiku, fabricated inputs)",
-    "sha256": "9eafe00d04a5398a83830f7cb6be4e2d7f08e4a4e7d9bc7f3b11271f2ede2f2a"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
+    "sha256": "b5843e67864f8ae1b1eca390eb0a5ab34c6aaa85038fc1fff046657f53424b88"
   },
   "main-session-steer.v2.md": {
     "receipt": "prompts/rechecks/main-session-steer.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: main-session-steer-slots-compose, main-session-steer-standing-contract-kept; 2/2 passed (live claude/sonnet, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
     "sha256": "092938a48841e1fcab87c98e78fb919522dff2b1839ee5ee5104a057ee61300b"
   },
-  "main-session.v26.md": {
+  "main-session.v34.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 41/41 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
-    "sha256": "d6f2ac1b35aabf236b549ca3611e8a46e0881f9072af3967c878e38be26c545f"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 65/65 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
+    "sha256": "5cfa07ea765cd242c4d6bf1b9c31b93a5fb1e5247995f0a94aa641d30c632403"
   },
   "matter-visual.v1.md": {
     "receipt": "prompts/rechecks/matter-visual.json",
@@ -218,9 +222,15 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage messaging-chat-filters: 10/10 passed on the fast model the job uses (live Claude, Haiku)",
     "sha256": "0224eca28f2e80233578a574dea926402cdda161ffd4c90da1376e57fb72c8ff"
   },
-  "messaging-translate.v1.md": {
-    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
-    "sha256": "26af92bfdfda4daa7f228229bcd20666be88d25813dd787087cae96749f8bec6"
+  "messaging-translate-received.v1.md": {
+    "receipt": "prompts/rechecks/messaging-translate-received.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage messaging-translate-received: 5/5 passed (live claude/sonnet, fabricated inputs)",
+    "sha256": "a770104e5ffe7fa08c745e3f759ae378c7ec9f16c80d16ea1fa6c1447f7d4614"
+  },
+  "messaging-translate.v2.md": {
+    "receipt": "prompts/rechecks/messaging-translate.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage messaging-translate: 5/5 passed (live claude/sonnet, fabricated inputs)",
+    "sha256": "0651cf1bf79d125d42a7f7307f81aba30a357d7806e50b19aa08a9be8bcb53dd"
   },
   "move-lines.v1.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
@@ -228,30 +238,40 @@
   },
   "owner-request-rules.v7.md": {
     "receipt": "prompts/rechecks/owner-request-rules.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: 2/2 passed (live claude/sonnet, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
     "sha256": "c23ec6704558e1b88e1887f6b07e7c656d1ab140d93fd9d217162b05efe78eb5"
   },
   "owner-request-self-check.v2.md": {
     "receipt": "prompts/rechecks/owner-request-self-check.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-self-check: 2/2 passed (live claude/sonnet, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-self-check: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
     "sha256": "f419b3fee68fe03438c655712a64a07fb4f1615ee6b38dab35beedd15bd144c4"
   },
   "owner-rule.v1.md": {
     "rechecked": "none: moved out of code, text unchanged (10 Dec 2026)",
     "sha256": "09cf5c3a1321be6b1087c122f04af8fcbd49f6c199091f613749c35347a7f6d9"
   },
+  "person-now.v2.md": {
+    "receipt": "prompts/rechecks/person-now.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage person-now: 4/4 passed (live claude/haiku, fabricated inputs, 23 Dec 2026)",
+    "sha256": "8782664c8c1af9587009432c1b51ac6bcb1391c056092f444aa0d58736196ca1"
+  },
+  "person-portrait.v2.md": {
+    "receipt": "prompts/rechecks/person-portrait.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage person-portrait: 2/2 passed (live claude/opus, fabricated inputs, 23 Dec 2026)",
+    "sha256": "677b115dbee08f6dcb0ea29afdeaa7081eee4548d3b071c7b2e03f3307f4125a"
+  },
   "photo-description.v2.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "f653c1c18fa29525e8f0c88f06657ccf27f924bc1306231d74036b279e9ee19e"
   },
-  "send-guard-t3-refusal.v1.md": {
+  "send-guard-t3-refusal.v2.md": {
     "receipt": "prompts/rechecks/send-guard-t3-refusal.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage send-guard-t3-refusal: send-guard-t3-refusal-personal-t3-cli, send-guard-t3-refusal-life-work-routes; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
-    "sha256": "72c277512ff73a2b7c70ff88ceae689ce7d9e33f647e4d0388d47486b91c2b85"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage send-guard-t3-refusal: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
+    "sha256": "f8d686a6d3306c96864bc4cb32238d1abdb435a2c297f7849c960586820596d3"
   },
   "setup-interview.v3.md": {
     "receipt": "prompts/rechecks/setup-interview.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: setup-interview-slots-compose, setup-interview-standing-contract-kept; 2/2 passed (live claude/sonnet, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
     "sha256": "4c15a2a78e11e6950365116c0656dde4a21cae701f60a905dc6736fd1908b090"
   },
   "spending-stop-waiting.v2.md": {

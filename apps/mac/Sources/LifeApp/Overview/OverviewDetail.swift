@@ -7,11 +7,14 @@ struct OverviewDetail: View {
     let node: OverviewState.Node
     /// What is under way on it, in words.
     let busy: String?
+    /// The choice being saved.
+    let chosen: OverviewState.Action?
     /// Why his last press did not work.
     let problem: String?
     /// What his last import left to say, though it worked.
     let note: String?
     let act: (OverviewState.Press) -> Void
+    let choose: (OverviewState.Control.Choice) -> Void
     let close: () -> Void
 
     var body: some View {
@@ -82,6 +85,17 @@ struct OverviewDetail: View {
                 .font(Brand.sans(Brand.TextSize.line))
                 .padding(.top, Brand.Spacing.xl)
             }
+            // What fixes it comes before what tunes it.
+            if let action = node.action, leads(action) { button(action) }
+            if !node.controls.isEmpty {
+                VStack(spacing: Brand.Spacing.l) {
+                    ForEach(node.controls) { control in
+                        OverviewControl(control: control, chosen: chosen, act: act, choose: choose)
+                    }
+                }
+                .disabled(busy != nil)
+                .padding(.top, Brand.Spacing.xl)
+            }
             if let title = node.recentTitle, !node.recent.isEmpty {
                 VStack(alignment: .leading, spacing: Brand.Spacing.m) {
                     Text(title).font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
@@ -97,16 +111,7 @@ struct OverviewDetail: View {
                 }
                 .padding(.top, Brand.Spacing.xl)
             }
-            if let action = node.action {
-                Group {
-                    if action.does.isQuiet {
-                        Chip(words: action.words, small: false) { act(action) }
-                    } else {
-                        Button(action.words) { act(action) }.buttonStyle(CreamButton()).disabled(busy != nil)
-                    }
-                }
-                .padding(.top, Brand.Spacing.xl)
-            }
+            if let action = node.action, !leads(action) { button(action) }
             Spacer(minLength: Brand.Spacing.l)
             if let privacy = node.privacy {
                 Text("Privacy").font(Brand.sans(Brand.FontSize.caption, Brand.Weight.semibold))
@@ -117,6 +122,20 @@ struct OverviewDetail: View {
         }
         .padding(Brand.Spacing.xl)
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    /// The main button, and any on a broken thing, goes above its controls.
+    private func leads(_ action: OverviewState.Press) -> Bool { !action.does.isQuiet || node.health == .broken }
+
+    @ViewBuilder private func button(_ action: OverviewState.Press) -> some View {
+        Group {
+            if action.does.isQuiet {
+                Chip(words: action.words, small: false) { act(action) }
+            } else {
+                Button(action.words) { act(action) }.buttonStyle(CreamButton()).disabled(busy != nil)
+            }
+        }
+        .padding(.top, Brand.Spacing.xl)
     }
 }
 

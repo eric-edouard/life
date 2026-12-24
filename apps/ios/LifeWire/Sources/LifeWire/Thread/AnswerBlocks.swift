@@ -7,11 +7,6 @@ import Foundation
 /// shapes it draws and drops any other: an unknown kind, a kind newer than `catalog`, bad JSON. Nothing in a block acts
 /// but Life's own items.
 public enum LifeBlock: Equatable, Sendable {
-    public struct Document: Equatable, Sendable {
-        public let from, kind, title: String
-        public let lines: [String]
-        public let total: String?
-    }
     public struct Phrase: Equatable, Sendable, Identifiable {
         public var id: String { text }
         public let lang, mine, text: String
@@ -22,18 +17,59 @@ public enum LifeBlock: Equatable, Sendable {
 
         public init(address: String, name: String) { (self.address, self.name) = (address, name) }
     }
+    /// One of the 1 to 4 questions a `question` block asks.
     public struct Question: Equatable, Sendable {
-        public let answers: [String]
+        public struct Answer: Equatable, Sendable {
+            public let answer: String
+            /// What it means for him, one sentence.
+            public let why: String?
+            public init(answer: String, why: String? = nil) { (self.answer, self.why) = (answer, why) }
+        }
+        /// What it is called on its answered line and in his reply; one alone may have none.
+        public let name: String?
+        /// Its words; one alone may be asked in the words before the block.
+        public let question: String?
+        /// Life's own pick first.
+        public let answers: [Answer]
         public let recommended: String?
+        public let isSeveral: Bool
+        /// Bare answers, drawn as two buttons.
+        public let isPlain: Bool
+
+        public init(
+            name: String? = nil, question: String? = nil, answers: [Answer], recommended: String? = nil,
+            isSeveral: Bool = false, isPlain: Bool = false
+        ) {
+            (self.name, self.question, self.recommended) = (name, question, recommended)
+            // One answer written twice is one row.
+            let once = answers.enumerated().filter { at, answer in
+                !answers[..<at].contains { $0.answer == answer.answer }
+            }.map(\.element)
+            self.answers = once.filter { $0.answer == recommended } + once.filter { $0.answer != recommended }
+            (self.isSeveral, self.isPlain) = (isSeveral, isPlain)
+        }
+
+        /// Several ticked answers as his one answer (`ticked(in:)` reads it back).
+        public func words(ticked: Set<String>) -> String {
+            answers.map(\.answer).filter(ticked.contains).joined(separator: ", ")
+        }
+
+        /// Which answers `words` ticked, whatever commas they hold; none when they are his own.
+        public func ticked(in words: String) -> Set<String> {
+            (1..<(1 << answers.count)).map { bits in
+                Set(answers.indices.filter { bits & (1 << $0) != 0 }.map { answers[$0].answer })
+            }
+            .filter { self.words(ticked: $0) == words }.min { $0.count < $1.count } ?? []
+        }
+    }
+    /// An older question Life closed itself: all of entry `entry`'s, or the one of them named; `how` Life knows.
+    public struct SettledQuestion: Equatable, Sendable {
+        public let entry: Int
+        public let name, how: String?
     }
     /// One setting offered where it helps: `key` the setting, `label` the question, sent as his words on a tap.
     public struct Offer: Equatable, Sendable {
         public let key, label: String
-    }
-    public struct Table: Equatable, Sendable {
-        public let columns: [String]
-        public let rows: [[String]]
-        public let total: String?
     }
     public struct Visual: Equatable, Sendable {
         public static let maxHTMLBytes = 64_000
@@ -112,15 +148,12 @@ public enum LifeBlock: Equatable, Sendable {
             )
         }
     }
-    case document(Document)
     case items([String])
     case phrase(Phrase)
     case pictures([String])
     case place(Place)
-    case question(Question)
+    case questions([Question])
     case settings(keys: [String]?, offer: Offer?)
-    case table(Table)
-    case timeline(Timeline)
     case visual(Visual)
     /// Several people a name could be, drawn as face tiles; a tap sends the tile's words, `<name> (<line>)`, as his words.
     case whichPerson([Party])
@@ -152,26 +185,11 @@ public enum LifeBlock: Equatable, Sendable {
             guard let lang = string("lang"), let mine = string("mine"), let text = string("text") else { return nil }
             self = .phrase(Phrase(lang: lang, mine: mine, text: text, to: string("to")))
         case "question":
-            guard let answers = strings(o["answers"]), answers.count >= 2 else { return nil }
-            self = .question(Question(answers: answers, recommended: string("recommended")))
-        case "table":
-            guard let columns = strings(o["columns"]), let rows = o["rows"] as? [[Any]] else { return nil }
-            self = .table(
-                Table(columns: columns, rows: rows.map { $0.map(Self.cell) }, total: (o["total"]).map(Self.cell)))
-        case "document":
-            guard let from = string("from"), let kind = string("kind"), let title = string("title"),
-                let lines = o["lines"] as? [Any]
-            else { return nil }
-            self = .document(
-                Document(
-                    from: from, kind: kind, title: title, lines: lines.map(Self.cell), total: o["total"].map(Self.cell))
-            )
+            guard let questions = Self.questions(o) else { return nil }
+            self = .questions(questions)
         case "which_person":
             guard let people = Self.people(o["people"]) else { return nil }
             self = .whichPerson(people)
-        case "timeline":
-            guard let timeline = Timeline(rows: o["items"]) else { return nil }
-            self = .timeline(timeline)
         case "visual":
             guard let rawHTML = string("html")?.trimmingCharacters(in: .whitespacesAndNewlines),
                 !rawHTML.isEmpty,
@@ -196,6 +214,43 @@ public enum LifeBlock: Equatable, Sendable {
         if case .pictures(let refs) = self, refs.isEmpty { return nil }
     }
 
+    /// A `question` body's questions; nil when it asks none (it only settles older ones) or one does not read whole.
+    private static func questions(_ body: [String: Any]) -> [Question]? {
+        if let answers = (body["answers"] as? [Any])?.compactMap({ $0 as? String }), Set(answers).count >= 2 {
+            return [
+                Question(
+                    answers: answers.map { .init(answer: $0) }, recommended: body["recommended"] as? String,
+                    isPlain: true)
+            ]
+        }
+        guard let items = body["questions"] as? [[String: Any]], !items.isEmpty else { return nil }
+        let questions = items.compactMap { item -> Question? in
+            let answers = (item["answers"] as? [[String: Any]] ?? []).compactMap { answer in
+                (answer["answer"] as? String).map { Question.Answer(answer: $0, why: answer["why"] as? String) }
+            }
+            let (name, question) = (item["name"] as? String, item["question"] as? String)
+            guard Set(answers.map(\.answer)).count >= 2, items.count == 1 || (name != nil && question != nil) else {
+                return nil
+            }
+            return Question(
+                name: name, question: question, answers: answers, recommended: item["recommended"] as? String,
+                isSeveral: item["several"] as? Bool ?? false)
+        }
+        return questions.count == items.count ? questions : nil
+    }
+
+    /// The older questions `answer`'s blocks settle; the blocks themselves draw nothing for it.
+    public static func settledQuestions(in answer: String) -> [SettledQuestion] {
+        guard answer.contains("\"settles\"") else { return [] }
+        return AnswerPart.bodies(of: "question", in: answer).flatMap { body in
+            (body["settles"] as? [[String: Any]] ?? []).compactMap { settled in
+                (settled["entry"] as? Int).map {
+                    SettledQuestion(entry: $0, name: settled["name"] as? String, how: settled["how"] as? String)
+                }
+            }
+        }
+    }
+
     /// A `which_person` body's people: each a `Party` with an `unknown:` ref, two at least. A tile may name someone Life
     /// does not hold (a contact), so its ref is `unknown:` plus its words, `<name> (<line>)` (`whichPersonWords`). Nil
     /// when any of them is missing, so a block that does not read whole is dropped; a name twice is the server's to
@@ -215,13 +270,22 @@ public enum LifeBlock: Equatable, Sendable {
 
     /// What a `which_person` tile's tap sends as his words: `<name> (<line>)`, its ref without the `unknown:`.
     public static func whichPersonWords(of party: Party) -> String { "\(party.name) (\(party.line ?? ""))" }
+}
 
-    /// A cell as it reads: a number without a needless ".0".
-    private static func cell(_ value: Any) -> String {
-        if let n = value as? NSNumber, !(value is String) {
-            return n.doubleValue == n.doubleValue.rounded() ? String(n.intValue) : String(n.doubleValue)
-        }
-        return value as? String ?? ""
+extension ThreadFile {
+    /// The file a `pictures` ref names when it is a picture an agent made (`keep_picture`), under the one name it has on
+    /// Life's computer and here; nil for any other ref.
+    public static func madePicture(_ ref: String) -> ThreadFile? {
+        guard let match = ref.wholeMatch(of: /(?:life:)?file:(file_[0-9a-f]{64})(?:#.*)?/) else { return nil }
+        return ThreadFile(id: String(match.1), name: "picture", type: "image/*")
+    }
+
+    /// The size Life wrote after a made picture's ref (`#1536x1024`), so its room is final before its bytes come.
+    public static func pictureSize(_ ref: String) -> (width: Int, height: Int)? {
+        guard let match = ref.firstMatch(of: /#(\d{1,6})x(\d{1,6})$/), let width = Int(match.1),
+            let height = Int(match.2), width > 0, height > 0
+        else { return nil }
+        return (width, height)
     }
 }
 
@@ -232,8 +296,18 @@ public enum AnswerPart: Equatable, Sendable {
 
     /// An answer's parts in order. A fence of any indent, with ``` or ~~~, whose first word is `life:<kind>`, is a block
     /// (shown when it reads, dropped when it does not), never Markdown. Life requests every block of an answer before it
-    /// sends it (`checkedBlockOf`), so each one that reads is drawn.
+    /// sends it (`checkedBlockOf`), so each one that reads is drawn; of blocks that ask, the first alone
+    /// (`openQuestionsOf` on the server).
     public static func parts(of text: String) -> [AnswerPart] {
+        var hasAsked = false
+        return read(text).filter { part in
+            guard case .block(.questions) = part else { return true }
+            defer { hasAsked = true }
+            return !hasAsked
+        }
+    }
+
+    private static func read(_ text: String) -> [AnswerPart] {
         scan(text).compactMap { piece in
             switch piece {
             case .prose(let text): return .markdown(text)
@@ -242,6 +316,14 @@ public enum AnswerPart: Equatable, Sendable {
                 if kind == "visual", !isClosed { return nil }
                 return LifeBlock(kind: kind, json: json).map(AnswerPart.block)
             }
+        }
+    }
+
+    /// The bodies of `text`'s closed blocks of `kind`.
+    fileprivate static func bodies(of kind: String, in text: String) -> [[String: Any]] {
+        scan(text).compactMap { piece in
+            guard case .fence(kind, let json, true) = piece else { return nil }
+            return try? JSONSerialization.jsonObject(with: json) as? [String: Any]
         }
     }
 

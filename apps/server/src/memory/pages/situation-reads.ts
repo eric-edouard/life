@@ -8,6 +8,7 @@ import { SITUATIONS, situationPath } from "../store/memory-paths";
 import { localTime } from "../time/zone-store";
 import {
   partsCitingOnly,
+  promptNameNow,
   readSituation,
   SITUATION_PROMPT,
   situationPartsNow,
@@ -96,6 +97,9 @@ const readSituationRefs = async () =>
     .filter((f) => f.endsWith(".json"))
     .map((f) => `person:${f.slice(0, -".json".length)}`)
     .toSorted();
+
+/** The stored name of the prompt a person's situation is written with now. */
+export const situationPromptNow = () => promptNameNow(SITUATION_PROMPT);
 
 export {
   citedOf,

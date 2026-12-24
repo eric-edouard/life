@@ -1,4 +1,5 @@
 import type { Engine } from "../../core/engine";
+import { SOURCES } from "../../memory/units/sources";
 import type { Holding } from "../../sources/shared/contract";
 import type { OverviewAction, OverviewNode } from "../../wire/overview";
 import {
@@ -27,7 +28,7 @@ type UnfinishedImportNow = NonNullable<ReturnType<typeof assistantImportNow>>;
 export type OverviewHost = Pick<
   HostPlatform,
   | "asksFullDiskAccess"
-  | "bridges"
+  | "callListener"
   | "computerWord"
   | "importsRecordings"
   | "keepsVoice"
@@ -40,7 +41,12 @@ export interface SourcesRead {
     unreadable: readonly string[];
   };
   /** Networks whose last check says their connection is down, and the ones not checked yet. */
-  bridges: { checking: readonly string[]; down: readonly string[] };
+  /** `linked`: those Life reads as a device it linked itself, with no bridge. */
+  bridges: {
+    checking: readonly string[];
+    down: readonly string[];
+    linked: readonly string[];
+  };
   engine: { id: Engine; label: string };
   /** The Google accounts signed in; absent when they could not be read. */
   google?: {
@@ -78,118 +84,11 @@ interface MapSource {
   noun: string;
 }
 
-const chat = (id: string, name: string, about: string): MapSource => ({
-  about,
-  group: 0,
-  icon: id,
-  id,
-  name,
-  noun: "message",
-});
-const CHATS = "Your chats, sent and received.";
-const DIRECT = "Your direct messages, sent and received.";
-
-/** Every source on the map, in the order he sees them. A source of `SOURCES` in neither list fails `source-nodes.test.ts`. */
-export const MAP_SOURCES: readonly MapSource[] = [
-  chat("whatsapp", "WhatsApp", CHATS),
-  chat("imessage", "iMessage", "Your messages, sent and received."),
-  chat("instagram", "Instagram", DIRECT),
-  chat("line", "LINE", CHATS),
-  chat("messenger", "Messenger", CHATS),
-  chat("linkedin", "LinkedIn", DIRECT),
-  chat("telegram", "Telegram", CHATS),
-  {
-    about: "Your Gmail accounts, sent and received.",
-    group: 1,
-    icon: "gmail",
-    id: "gmail",
-    name: "Gmail",
-    noun: "email",
-  },
-  {
-    about: "The accounts in Apple Mail.",
-    group: 1,
-    icon: "mail",
-    id: "mail",
-    name: "Mail",
-    noun: "email",
-  },
-  {
-    about: "Your issues and pull requests.",
-    group: 1,
-    icon: "github",
-    id: "github",
-    name: "GitHub",
-    noun: "update",
-  },
-  {
-    about: "What your pendant records, turned into text.",
-    group: 2,
-    icon: "waveform",
-    id: "voice",
-    name: "Pendant",
-    noun: "conversation",
-  },
-  {
-    about: "Who you called and for how long. Never what was said.",
-    group: 2,
-    icon: "phone",
-    id: "phone",
-    name: "Calls",
-    noun: "call",
-  },
-  {
-    about: "What your photos show, described on this Mac.",
-    group: 2,
-    icon: "photos",
-    id: "photos",
-    name: "Photos",
-    noun: "photo",
-  },
-  {
-    about:
-      "Which apps and sites you use, on all your devices. Never what’s in them.",
-    group: 2,
-    icon: "screen",
-    id: "screen",
-    name: "Screen Time",
-    noun: "event",
-  },
-  {
-    about: "Your Apple Notes.",
-    group: 2,
-    icon: "notes",
-    id: "notes",
-    name: "Notes",
-    noun: "note",
-  },
-  {
-    about: "Sleep, steps and heart, from your iPhone.",
-    group: 2,
-    icon: "heart",
-    id: "apple-health",
-    name: "Health",
-    noun: "reading",
-  },
-  {
-    about: "Your past conversations with ChatGPT.",
-    group: 3,
-    icon: "chatgpt",
-    id: "chatgpt",
-    name: "ChatGPT",
-    noun: "conversation",
-  },
-  {
-    about: "Your past conversations with Claude.",
-    group: 3,
-    icon: "claude",
-    id: "claude",
-    name: "Claude",
-    noun: "conversation",
-  },
-];
-/** Integrations with no node: a repository's commits are imported by hand and shown nowhere he connects from. */
-export const NOT_ON_MAP = ["git"] as const;
+/** Every source on the map (`Descriptor.onMap`), in the order he sees them. */
+export const MAP_SOURCES: readonly MapSource[] = SOURCES.flatMap(
+  ({ label, name: id, onMap }) =>
+    onMap === false ? [] : [{ icon: id, id, name: label, ...onMap }]
+).toSorted((a, b) => a.group - b.group || a.order - b.order);
 
 const IMPORTED = new Set(["chatgpt", "claude"]);
 /** Its count means nothing to him: Screen Time's stints, Health's readings. */
@@ -206,10 +105,12 @@ const button = (words: string, does: OverviewAction) => ({ does, words });
 const page = (words: string, name: string) =>
   button(words, { kind: "page", page: name });
 
-/** The supervisor's name of the part that reads each kind of source. Windows runs no bridge: its one connection is WhatsApp's linked device. */
+/** The supervisor's name of the part that reads each kind of source. */
 export const PARTS = {
   archive: () => "archive",
-  bridges: (host: OverviewHost) => (host.bridges ? "chat-sync" : "whatsapp"),
+  bridges: () => "chat-sync",
+  /** WhatsApp's own device, linked with no bridge (Windows). */
+  linkedDevice: () => "whatsapp",
   speech: (host: OverviewHost) =>
     host.keepsVoice === "supervisor" ? "voice run server" : "voiceRefresh",
   watcher: () => "watch",
@@ -263,10 +164,6 @@ function offStateOf({ i, isHeld, r, s }: One): State {
     r.google?.accounts.some((a) => a.valid || a.isUnchecked === true) !== true
   ) {
     return { ...was, action: page("Connect", "sources") };
-  }
-  // A network this computer can't link, kept for what it saved.
-  if (i.group === "messaging" && i.bridgeLinked === undefined) {
-    return { ...was, action: null };
   }
   if (i.group === "messaging" && i.bridgeLinked !== true) {
     return {
@@ -437,7 +334,13 @@ function brokenStateOf({ i, r, s }: One): State {
   const isBridge =
     r.bridges.down.includes(s.id) && i.why !== archiveWhyOf(i.name);
   return {
-    action: tryAgain(isBridge ? PARTS.bridges(r.host) : PARTS.archive()),
+    action: tryAgain(
+      isBridge
+        ? r.bridges.linked.includes(s.id)
+          ? PARTS.linkedDevice()
+          : PARTS.bridges()
+        : PARTS.archive()
+    ),
     health: "broken",
     line: "Stopped",
     status: isBridge

@@ -36,6 +36,7 @@ import { scriptedWatch } from "../../test-data/file-trigger-test-watch";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { CHAT_MARKS } from "../messaging/chat-marks";
 import {
+  cardPushLevelsNow,
   OWNER_REQUESTS_TRIGGER,
   pushLevelOf,
   pushNewRequestsForOwner,
@@ -58,7 +59,7 @@ const card = (
     ref: `dec_${n}`,
     subject: null,
     title: "It is due.",
-  }) as checks.InboxRequestForOwner;
+  }) as checks.OpenRequestForOwner;
 const cards = (
   n: number,
   kind?: "agent question" | "voice" | "person" | "name"
@@ -119,7 +120,7 @@ describe("an accepted push's log line", () => {
   });
 });
 
-test("migrated history keeps a whole inbox quiet and pushes a new request only once", async () => {
+test("migrated history keeps every open request quiet and pushes a new request only once", async () => {
   open = cards(1);
   files.writeJson(SEEN, {
     open: [card(1).pushId],
@@ -220,7 +221,7 @@ test("a delivered card's push: time-sensitive within 3 hours of its deadline, un
   expect(pushLevelOf({ deadline: null }, [], now)).toBe("active");
 });
 
-test("a card that left the inbox (answered, withdrawn, lapsed) is removed from his phone; nothing changed is nothing", async () => {
+test("a card that left the open requests (answered, withdrawn, lapsed) is removed from his phone; nothing changed is nothing", async () => {
   open = cards(3);
   await pushNewRequestsForOwner();
   open = cards(2);
@@ -280,7 +281,7 @@ const forget = async () => {
   held.mockReturnValue(false);
 };
 
-test("the watcher's minute reads the inbox (`readRequestsForOwner` decides whether to read it again), never while a run holds the lock", async () => {
+test("the watcher's minute reads the open requests (`readRequestsForOwner` decides whether to read it again), never while a run holds the lock", async () => {
   await forget();
   await pushNewRequestsIfChanged();
   held.mockReturnValue(true);
@@ -294,10 +295,10 @@ test("the watcher's minute reads the inbox (`readRequestsForOwner` decides wheth
 test("requests-push-fails-out-loud: a look that fails reaches the job that runs it, never only the log", async () => {
   await forget();
   look.mockImplementationOnce(() => {
-    throw new Error("made-up inbox failure");
+    throw new Error("made-up read failure");
   });
   await expect(pushNewRequestsIfChanged()).rejects.toThrow(
-    "made-up inbox failure"
+    "made-up read failure"
   );
 });
 
@@ -327,7 +328,7 @@ test("while a run holds the lock a new request still pushes, from its own lines 
       pushId: pushIdOf(id),
       ref: id,
     },
-  ] as checks.InboxRequestForOwner[];
+  ] as checks.OpenRequestForOwner[];
   held.mockReturnValue(false);
   await pushNewRequestsIfChanged();
   expect(push).toHaveBeenCalledTimes(1);
@@ -382,7 +383,7 @@ test("typed-card-never-pushes: his typed card is asked and silently delivered in
   held.mockReturnValue(false);
   await pushNewRequestsIfChanged();
   expect(push).not.toHaveBeenCalled();
-  // Every default reader (Ask Life's prompt, read_life_conversation, his inbox, the push) reads `agentQuestionsNow` as is.
+  // Every default reader (Ask Life's prompt, read_life_conversation, the open requests, the push) reads `agentQuestionsNow` as is.
   expect(agentQuestionsNow().map((d) => d.id)).not.toContain(id);
   expect(
     agentQuestionsNow(clock(), { includeOwnerComposedMessages: true }).find(
@@ -496,7 +497,7 @@ test("an agent's card pushes once the gate delivered it, never before, and never
       ...card(9),
       pushId: pushIdOf(id),
       ref: id,
-    }) as checks.InboxRequestForOwner;
+    }) as checks.OpenRequestForOwner;
   open = [...cards(1), shown(a.id), shown(b.id)];
   await pushNewRequestsForOwner();
   expect(push).not.toHaveBeenCalled();
@@ -506,6 +507,83 @@ test("an agent's card pushes once the gate delivered it, never before, and never
   expect(
     push.mock.calls.map(([p]) => ("pushId" in p ? p.pushId : null))
   ).toEqual([pushIdOf(a.id)]);
+});
+
+test("card-push-level: a phone that notifies from its own read gets the push's own rule: none before the gate, put off or of Life's own, `none` when silent or of a muted chat", async () => {
+  rmSync(CHAT_MARKS, { force: true });
+  const asked = async (chat: string, verdict?: { silent?: true }) => {
+    const { id } = await chatCard(`${chat}@s.whatsapp.net`);
+    recordDelivered(
+      id,
+      verdict
+        ? { ...verdict, verdict: "deliver" }
+        : { until: later(1).toISOString(), verdict: "hold" }
+    );
+    return {
+      ...card(9),
+      draft: {
+        channel: "whatsapp",
+        chat: `${chat}@s.whatsapp.net`,
+        text: "Friday works",
+        to: "Kit",
+      },
+      pushId: pushIdOf(id),
+      ref: id,
+    } as checks.OpenRequestForOwner;
+  };
+  marked({
+    "chat:whatsapp|155@s.whatsapp.net": { notify: "off" },
+    "chat:whatsapp|157@s.whatsapp.net": { notify: "quiet" },
+  });
+  const [heldNow, silent, off, quiet, rings, putAway] = [
+    await asked("158"),
+    await asked("159", { silent: true }),
+    await asked("155", {}),
+    await asked("157", {}),
+    await asked("160", {}),
+    await asked("161", {}),
+  ];
+  putOff(putAway.ref);
+  try {
+    expect(
+      await cardPushLevelsNow(
+        [card(1, "voice"), heldNow, silent, off, quiet, rings, putAway],
+        clock()
+      )
+    ).toEqual(
+      new Map([
+        [silent.ref, "none"],
+        [off.ref, "none"],
+        [quiet.ref, "passive"],
+        [rings.ref, "active"],
+      ])
+    );
+  } finally {
+    rmSync(CHAT_MARKS, { force: true });
+  }
+});
+
+test("card-push-level-changes: a card edited by hand stays quiet, a deleted or an answered one says nothing, and one near its deadline is urgent", async () => {
+  const id = await deliveredDraftCard();
+  const shown = { ...card(9), pushId: pushIdOf(id), ref: id };
+  const levelAt = async (now: Date) =>
+    (await cardPushLevelsNow([shown], now)).get(id);
+  expect(await levelAt(clock())).toBe("active");
+  const due = Date.parse(shown.deadline ?? "");
+  expect(await levelAt(new Date(due - 3 * HOUR - 1))).toBe("active");
+  expect(await levelAt(new Date(due - 3 * HOUR))).toBe("time-sensitive");
+  await editDraftByHand(id, { bubbles: [{ i: 0, text: "See you at eight" }] });
+  expect(await levelAt(clock())).toBe("none");
+  const gone = spyOn(corrections, "deletionsNow").mockReturnValue({
+    ...NO_DELETIONS,
+    refs: new Set([id]),
+  });
+  expect(await levelAt(clock())).toBeUndefined();
+  gone.mockRestore();
+  // The thread's cards are read before the gate: one no longer open there has no level.
+  expect(
+    await cardPushLevelsNow([{ ...shown, ref: "req_answered" }], clock())
+  ).toEqual(new Map());
 });
 
 /** A delivered draft card into the made-up climbing group, as the gate leaves it: not silent. */
@@ -543,8 +621,8 @@ async function deliveredDraftCard() {
   return id;
 }
 
-/** `id` as the inbox shows it, beside `cards(1)`. */
-const shownWith = (id: string): checks.InboxRequestForOwner[] => [
+/** `id` as the open requests show it, beside `cards(1)`. */
+const shownWith = (id: string): checks.OpenRequestForOwner[] => [
   ...cards(1),
   { ...card(9), pushId: pushIdOf(id), ref: id },
 ];
@@ -638,7 +716,7 @@ test('a project\'s "never push" reaches the push of a card on a matter of that p
     {
       ...card(7),
       matter: { id: "matter_00000000c701" },
-    } as checks.InboxRequestForOwner,
+    } as checks.OpenRequestForOwner,
   ];
   await pushNewRequestsForOwner();
   expect(push.mock.calls.map(([p]) => p)).toEqual([
@@ -705,7 +783,7 @@ const marked = (
     sources: {},
   });
 
-// draft-ready-off-for-muted-chat: an agent's draft into a chat he set to `off` (or muted in Life) stays in his inbox and
+// draft-ready-off-for-muted-chat: an agent's draft into a chat he set to `off` (or muted in Life) stays in the open requests and
 // never pushes; a `quiet` chat's pushes passive. Both card paths: the whole look and, while a run holds the lock, the
 // requests’ own lines.
 for (const lock of ["free", "held"] as const) {

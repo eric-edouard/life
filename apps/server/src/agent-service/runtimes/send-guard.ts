@@ -11,6 +11,7 @@ import { isOtherOpenRouterModel } from "../../core/model-selection";
 import { changesOf } from "../../core/session-exchanges";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
 import { briefText } from "../../models/prompt-parts";
+import { NETWORKS } from "../../sources/shared/networks";
 import { AGENT_TOOL_PREFIX, CONNECTOR_TOOL } from "./tool-results";
 
 /** A tool call as the guard reads it (`send-guard-hook.ts` maps T3's call to it): a shell's is `Bash`. */
@@ -30,10 +31,20 @@ export interface SendFacts {
 /** The environment variable that carries `SendFacts` to the guard outside the agent service's process (the hook). */
 export const SEND_FACTS_ENV = "LIFE_SEND_FACTS";
 
-const MESSAGING_SITES =
-  /\b(web\.whatsapp\.com|wa\.me|messenger\.com|instagram\.com\/direct|mail\.google\.com|linkedin\.com\/messaging|web\.telegram\.org|line\.me|chat\.line\.biz)/i;
-const MESSAGING_APPS =
-  /\b(Messages|WhatsApp|Mail|Telegram|LINE|Beeper|Signal|Messenger)\b/;
+const GUARDED = NETWORKS.map((n) => n.guard);
+/** The message pages and the apps an agent never opens or drives: each network's own (`NETWORKS`), then the rest. */
+export const MESSAGING_SITES = new RegExp(
+  `\\b(${[
+    ...GUARDED.flatMap((g): readonly string[] => g.sites),
+    "mail.google.com",
+  ]
+    .map((site) => site.replaceAll(".", "\\."))
+    .join("|")})`,
+  "i"
+);
+export const MESSAGING_APPS = new RegExp(
+  `\\b(${[...GUARDED.flatMap((g): readonly string[] => g.apps), "Messages", "Mail", "Beeper", "Signal"].join("|")})\\b`
+);
 const COMPUTER_USE = /computer.?use/i;
 const AGENT_DESKTOP = /\bagent-desktop\b/;
 const SEND_TOOL = /(^|_)(send|reply|forward)(_|$)/i;
@@ -126,6 +137,85 @@ export const readsRefusalOf = (threadId: string, toolName: string) =>
     ? `Life's send guard refused this (a read-only turn): this turn may use only Life's tools (\`${AGENT_TOOL_PREFIX}*\`, \`${CONNECTOR_TOOL}*\`) and your provider's tool-schema lookup; answer from them.`
     : undefined;
 
+/** The start of the main session's T3 thread ids, the only threads whose answers reach the owner's thread as written. */
+export const MAIN_THREAD = "life-main-";
+
+/** What hands work to a helper inside the turn: T3's task tool, Claude Code's and Codex's own. */
+const TURN_HELPERS = new Set([
+  "delegate_task",
+  "Agent",
+  "Task",
+  "Workflow",
+  "spawn_agent",
+]);
+
+/**
+ * Why the main session starts no helper inside its turn: the turn stays open until the helper ends, so the owner's
+ * next words wait behind it, and nothing shows it at work (his words of 23 Dec 2026). A worker does both. Undefined on
+ * any other thread. Pure.
+ */
+export const mainHelperRefusalOf = (threadId: string, toolName: string) =>
+  threadId.startsWith(MAIN_THREAD) &&
+  TURN_HELPERS.has(toolName.split(/\.|__/u).at(-1) ?? "")
+    ? "Life's send guard refused this: a helper inside this turn holds the conversation until it ends, unseen. Start a worker (`change_registered_agent` `start`; `runtime`, `model`, `options` for a program, model or speed he wants) or pass the ask to one (`forward_owner_ask_to_agent`), then end the turn."
+    : undefined;
+
+/** A provider's own ask of its user, by exact name: Claude Code's, Codex's two, and the name Pi's extensions give theirs. */
+const PROVIDER_ASKS = new Set([
+  "AskUserQuestion",
+  "request_user_input",
+  "request_user_input_async",
+  "ask_user_question",
+]);
+
+/**
+ * Why a provider's own ask of its user is refused, on every thread: it holds the turn until someone answers it in the
+ * provider's dialog, which Life never shows. It says what asks him instead. Undefined for any other tool. Pure.
+ */
+export const providerAskRefusalOf = (threadId: string, toolName: string) => {
+  // Codex may name it under a namespace (`message_user.request_user_input`).
+  if (!PROVIDER_ASKS.has(toolName.split(/\.|__/u).at(-1) ?? "")) {
+    return undefined;
+  }
+  return `Life's send guard refused this (a provider's own question): nobody sees it, and a turn waits on its answer forever. ${
+    threadId.startsWith(MAIN_THREAD)
+      ? "Ask in your answer instead, with a `life:question` block: nothing waits on it, and an answer may come at any time."
+      : "Ask on a request card instead (`submit_request_for_owner`), or in your result when you have no such tool, and go on with what doesn't depend on it."
+  }`;
+};
+
+/** Claude Code's own pages and docs on claude.ai: a tool or a server, by every name its own pattern gives them. */
+const PROVIDER_PAGES =
+  /^(?:mcp__(?:claude_ai_)?(?:claude-artifacts|Claude_Pages|Claude_Docs)(?:-[0-9a-f]{8})*__\w+|Artifact\w*)$/;
+/**
+ * A provider's other tools that put content on its servers or show it in its apps, by the names Claude Code gives them:
+ * a design, a cloud agent, a claude.ai project, a plugin, a file or notice in the provider's own app.
+ */
+const PROVIDER_PUBLISHES =
+  /^(?:DesignSync|PublishPlugin|PushNotification|RemoteTrigger|SavePlugin|SendToProject\w*|SendUserFile|ShareOnboardingGuide)$/;
+/** Claude Code's helper tool, by its two names: `isolation: "remote"` runs the helper on the provider's machine. */
+const CLAUDE_HELPER = new Set(["Agent", "Task"]);
+
+/**
+ * Why a provider's own way to publish, show or run something outside this computer is refused (the owner's ruling of
+ * 23 Dec 2026, after an agent put a picture on a claude.ai page; its pages too, on every thread, the main session's
+ * included: the owner gave them up even by name on 23 Dec 2026). It says what to do instead. Undefined for any other
+ * call. Pure.
+ */
+export const providerPublishRefusalOf = (c: {
+  input: unknown;
+  toolName: string;
+}) => {
+  if (PROVIDER_PAGES.test(c.toolName)) {
+    return "Life's send guard refused this (a provider's own page): a link to share is Life's own web page (`create_web_page_draft`).";
+  }
+  return PROVIDER_PUBLISHES.test(c.toolName) ||
+    (CLAUDE_HELPER.has(c.toolName) &&
+      fieldOf(c.input, "isolation") === "remote")
+    ? "Life's send guard refused this (outside this computer): work runs here. Show things in the answer or result, a drawing as `life:visual`; a link to share is Life's own web page (`create_web_page_draft`)."
+    : undefined;
+};
+
 /**
  * T3's task tools, the one part of its servers an agent uses (native delegation, any provider on this Mac: the owner's
  * ruling of 18 Dec 2026). Life stops what is left when the turn ends (`t3-runtime.ts`).
@@ -200,8 +290,12 @@ export function delegationRefusalOf(
 
 /** Why an embedded T3 tool call `c` is refused: any but a task tool, or a task in another environment. */
 function t3RefusalOf(c: GuardedCall, f: SendFacts) {
+  // 23 Dec 2026: refused here with the thread tools' words, the main session ended its turn and its render died with it.
+  if (c.tool_name.endsWith("__t3_background_wait")) {
+    return "This wait does nothing here: background commands stop when your turn ends. Stay in the turn until the command is done and its result delivered, or hand the work on. For a reply or a date, use Life's own wait if you have one.";
+  }
   if (!T3_TASK_TOOL.test(c.tool_name)) {
-    return briefText("send-guard-t3-refusal.v1", [], {
+    return briefText("send-guard-t3-refusal.v2", [], {
       owner: f.owner ?? "the owner",
     });
   }

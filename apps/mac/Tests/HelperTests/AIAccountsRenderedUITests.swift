@@ -20,11 +20,10 @@ internal struct AIAccountsRenderedUITests {
         ]
         """
 
-    private static func replyFor(args: [String], scope: String) -> SetupHost.Ran {
+    private static func replyFor(args: [String]) -> SetupHost.Ran {
         switch args {
         case ["settings"]: (0, #"{"engine":"codex","sources":[]}"#, "")
         case ["backup", "check"]: (0, #"{"ready":false}"#, "")
-        case ["sign-in", "codex", "scope"]: (0, scope, "")
         case ["agent-service", "providers"]: (0, Self.accountsFixtureJSON, "")
         default: (0, "{}", "")
         }
@@ -52,8 +51,8 @@ internal struct AIAccountsRenderedUITests {
         #expect(RenderedSetupHarness.findButton(named: "Agent accounts…", in: hosting) == nil)
     }
 
-    @Test("rendered-unified-ai-accounts-explicit-link-and-sign-out-scope")
-    internal func renderedUnifiedAIAccountsCoversOldLinkExplicitLinkAndSignOutScope() async throws {
+    @Test("rendered-unified-ai-accounts-one-login-and-sign-out-scope")
+    internal func renderedUnifiedAIAccountsCoversOneLoginAndSignOutScope() async throws {
         _ = RenderedSetupHarness.launchAppOnce
         let suiteName: String = "test.rendered.ai-accounts.\(UUID().uuidString)"
         let defaults: UserDefaults = try #require(UserDefaults(suiteName: suiteName))
@@ -63,24 +62,18 @@ internal struct AIAccountsRenderedUITests {
         let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [])
         defer { supervisor.stop() }
 
-        var currentScope: String = "separate\n"
         var ranCommands: [[String]] = []
         var streamedCommands: [[String]] = []
         let host: SetupHost = RenderedSetupHarness.makeHost(
             defaults: defaults,
             sleep: { duration in try await Task.sleep(for: duration >= .seconds(1) ? .seconds(60) : duration) },
-            stream: { args, onLine in
+            stream: { args, _ in
                 streamedCommands.append(args)
-                if args == ["sign-in", "codex", "link"] {
-                    onLine("signing-in")
-                    onLine("linked")
-                    currentScope = "linked\n"
-                }
                 return 0
             },
             run: { args, _ in
                 ranCommands.append(args)
-                return Self.replyFor(args: args, scope: currentScope)
+                return Self.replyFor(args: args)
             })
 
         let setup: Setup = .init(supervisor: supervisor, host: host, pageID: "ai")
@@ -96,10 +89,9 @@ internal struct AIAccountsRenderedUITests {
         defer { window.orderOut(nil) }
         window.contentView = hosting
         window.orderBack(nil)
-        await pumpUntil(hosting) { setup.agents != nil && setup.codexScope == .separate }
+        await pumpUntil(hosting) { setup.agents != nil }
 
-        verifyInitialSeparateScreen(hosting: hosting, ranCommands: ranCommands, streamedCommands: streamedCommands)
-        try await verifyExplicitLink(hosting: hosting, setup: setup) { streamedCommands }
+        verifyInitialScreen(hosting: hosting, ranCommands: ranCommands, streamedCommands: streamedCommands)
         try await verifySignOutConfirmations(hosting: hosting)
     }
 
@@ -133,10 +125,9 @@ internal struct AIAccountsRenderedUITests {
         let text: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(text.contains("Which AI should Life use for memory?"))
         #expect(!text.contains("Agent accounts"))
-        #expect(RenderedSetupHarness.findButton(named: "Link ChatGPT login", in: hosting) == nil)
     }
 
-    private func verifyInitialSeparateScreen(
+    private func verifyInitialScreen(
         hosting: NSView, ranCommands: [[String]], streamedCommands: [[String]]
     ) {
         #expect(streamedCommands.isEmpty)
@@ -150,30 +141,6 @@ internal struct AIAccountsRenderedUITests {
         #expect(RenderedSetupHarness.findButton(named: "Add another account", in: hosting) != nil)
         #expect(RenderedSetupHarness.findButton(named: "Remove", in: hosting) != nil)
         #expect(RenderedSetupHarness.findButton(named: "Done", in: hosting) != nil)
-    }
-
-    private func verifyExplicitLink(
-        hosting: NSView, setup: Setup, streamedCommands: () -> [[String]]
-    ) async throws {
-        let linkButton: AnyObject = try #require(
-            RenderedSetupHarness.findButton(named: "Link ChatGPT login", in: hosting))
-        #expect(linkButton.accessibilityPerformPress?() == true)
-        await RenderedSetupHarness.pump(hosting)
-        #expect(streamedCommands().isEmpty)
-        let confirmText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(confirmText.contains("without your personal Codex instructions, skills, or settings"))
-        #expect(confirmText.contains("Existing chats will continue in new sessions with context passed along"))
-        #expect(confirmText.contains("Signing out of the linked account signs out all three uses"))
-        #expect(confirmText.contains("Your personal Codex CLI and added accounts stay unchanged"))
-
-        let confirmButton: AnyObject = try #require(
-            RenderedSetupHarness.findButton(named: "Link account", in: hosting))
-        #expect(confirmButton.accessibilityPerformPress?() == true)
-        await pumpUntil(hosting) { setup.codexScope == .linked && !setup.isCodexBusy }
-        #expect(streamedCommands() == [["sign-in", "codex", "link"]])
-        let linkedText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(linkedText.contains("share one ChatGPT login"))
-        #expect(linkedText.contains("Not signed in"))
         #expect(RenderedSetupHarness.findButton(named: "Link ChatGPT login", in: hosting) == nil)
         #expect(RenderedSetupHarness.findButton(named: "Sign in for voice summaries", in: hosting) == nil)
     }
@@ -261,7 +228,7 @@ internal struct AIAccountsRenderedUITests {
                     }
                     return (0, rowsJSON(), "")
                 }
-                return Self.replyFor(args: args, scope: "separate\n")
+                return Self.replyFor(args: args)
             })
 
         let setup: Setup = .init(supervisor: supervisor, host: host, pageID: "ai")
@@ -360,7 +327,7 @@ internal struct AIAccountsRenderedUITests {
         let host: SetupHost = RenderedSetupHarness.makeHost(
             defaults: defaults,
             sleep: { duration in try await Task.sleep(for: duration >= .seconds(1) ? .seconds(60) : duration) },
-            run: { args, _ in Self.replyFor(args: args, scope: "separate\n") })
+            run: { args, _ in Self.replyFor(args: args) })
         let setup: Setup = .init(supervisor: supervisor, host: host, pageID: "ai")
         defer { setup.pause() }
         await setup.refresh()

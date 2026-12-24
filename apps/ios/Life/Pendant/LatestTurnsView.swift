@@ -274,7 +274,7 @@ private struct VoiceFace: View {
     var body: some View {
         ZStack {
             if let name = speaker.name {
-                Face(name: name, size: Self.size)
+                Face(name: name, kind: .person, size: Self.size)
                     .opacity(speaker.state == .guess ? Metrics.Opacity.pending : 1).appears(Motion.lands)
             } else {
                 let hue = speaker.state == .pending ? Palette.muted : hue

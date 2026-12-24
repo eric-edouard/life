@@ -1,0 +1,375 @@
+package com.ericedouard.life.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewModelScope
+import com.ericedouard.life.App
+import com.ericedouard.life.R
+import com.ericedouard.life.connection.ConnectionRows
+import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.sleepHost
+import com.ericedouard.life.pairing.Half
+import com.ericedouard.life.shell.PageFrame
+import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.small
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+
+/** Whether Life answers this phone; null until it was asked. */
+internal val App.isLifeReached: Boolean?
+    get() = when {
+        thread.outOfReachSince != null || store.settingsModel.problem != null -> false
+        store.settingsModel.view != null -> true
+        else -> null
+    }
+
+internal val App.connectionWord: String? get() = connectionWord(isLifeReached)
+
+private fun connectionWord(isReached: Boolean?) = when (isReached) { true -> "Connected"; false -> "Not connected"; null -> null }
+
+/** His computer as every screen says it now. */
+internal val App.computerState: ComputerState get() = ComputerState.of(store.settingsModel.view, isLifeReached, sleptComputer.isAsleep)
+
+/**
+ * Whether his computer sleeps since his Sleep now: until its settings are read again, so what is said next is how it woke. It
+ * still answers while it goes to sleep, and those answers don't count. `answers` is another number after each read.
+ */
+class SleptComputer(private val scope: CoroutineScope, private val goingMillis: Long = 10_000, private val answers: () -> Int) {
+    private var sleptAt by mutableStateOf<Int?>(null)
+    private var isGoing by mutableStateOf(false)
+    private var going: Job? = null
+
+    val isAsleep: Boolean get() = sleptAt != null && (isGoing || sleptAt == answers())
+
+    fun slept() {
+        forget()
+        sleptAt = answers()
+        isGoing = true
+        going = scope.launch {
+            delay(goingMillis)
+            sleptAt = answers()
+            isGoing = false
+        }
+    }
+
+    fun forget() {
+        going?.cancel()
+        sleptAt = null
+        isGoing = false
+    }
+}
+
+/** What the phone knows of his computer now, never guessed. */
+data class ComputerState(
+    val power: Power = Power.Unknown,
+    /** Null where Life can't tell: Windows, or nothing read yet. */
+    val isLocked: Boolean? = null,
+    val battery: Int? = null,
+) {
+    enum class Power { Awake, Asleep, Unknown }
+
+    /** Null when Life didn't say. */
+    val words: String?
+        get() = when (power) {
+            Power.Asleep -> "Asleep"
+            Power.Unknown -> null
+            Power.Awake -> "Awake" + when (isLocked) { true -> " and locked"; false -> " and unlocked"; null -> "" } +
+                (battery?.let { ", $it% battery" } ?: "")
+        }
+
+    /** Its line under its name: how it is, or else whether it answers. */
+    fun line(isReached: Boolean?): String? = words ?: connectionWord(isReached)
+
+    companion object {
+        fun of(view: SettingsView?, isReached: Boolean?, isAsleep: Boolean): ComputerState =
+            if (isAsleep) ComputerState(Power.Asleep)
+            else if (view == null || isReached != true) ComputerState()
+            else ComputerState(Power.Awake, view.hostUnlock?.isLocked, view.hostPower?.battery)
+    }
+}
+
+/** His computer: how it is, putting it to sleep, then its settings. */
+@Composable
+internal fun ComputerArea(app: App) {
+    val state = app.computerState
+    SettingsFrame(app, SettingsArea.Computer.title, state.line(app.isLifeReached), SettingsAsk.of(SettingsArea.Computer)) { view ->
+        LaptopPicture(state)
+        when (state.power) {
+            ComputerState.Power.Awake -> SleepNow(app)
+            ComputerState.Power.Asleep -> Said("Wake it at the computer.")
+            ComputerState.Power.Unknown -> if (app.isLifeReached == false) Said("This phone can’t reach your computer.")
+        }
+        AreaRows(app, view, SettingsArea.Computer)
+    }
+}
+
+/** Asked once more before it goes: only someone at the computer can wake it. */
+@Composable
+private fun SleepNow(app: App) {
+    var isAsking by rememberSaveable { mutableStateOf(false) }
+    var isSending by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    Pill(if (isSending) "Going to sleep…" else "Sleep now", primary = false, Modifier.inset.padding(vertical = 4.dp)) { if (!isSending) isAsking = true }
+    failure?.let { Said(it, isProblem = true) }
+    if (!isAsking) return
+    AreYouSure("Put your computer to sleep?", "Life is paused until someone wakes it at the computer.", "Sleep", isDestructive = false) { isYes ->
+        isAsking = false
+        val api = app.store.api()
+        if (!isYes || api == null) return@AreYouSure
+        isSending = true
+        failure = null
+        app.viewModelScope.launch {
+            try {
+                api.sleepHost()
+                app.sleptComputer.slept()
+            } catch (e: LifeError) {
+                failure = e.reason
+            } finally {
+                isSending = false
+            }
+        }
+    }
+}
+
+/** The computer: Life's mark or a lock on its screen, or a dark screen. The words above say the same. */
+@Composable
+internal fun LaptopPicture(state: ComputerState) {
+    val brand = Brand.current
+    val mark = painterResource(R.drawable.ic_mark)
+    Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), Alignment.Center) {
+        Canvas(Modifier.widthIn(max = 240.dp).fillMaxWidth().aspectRatio(200f / 132f)) {
+            val unit = size.width / 200f
+            fun bar(x: Float, y: Float, width: Float, height: Float, radius: Float, color: Color) =
+                drawRoundRect(color, Offset(x * unit, y * unit), Size(width * unit, height * unit), CornerRadius(radius * unit))
+            val isAwake = state.power == ComputerState.Power.Awake
+            bar(18f, 0f, 164f, 112f, 11f, brand.ink.copy(alpha = 0.22f).compositeOver(brand.page))
+            bar(25f, 7f, 150f, 98f, 5f, if (isAwake) brand.page else Color.Black)
+            bar(0f, 114f, 200f, 16f, 8f, brand.tint)
+            if (!isAwake) return@Canvas
+            if (state.isLocked == true) {
+                bar(84f, 53f, 32f, 26f, 6f, brand.ink)
+                drawArc(
+                    brand.ink, startAngle = 180f, sweepAngle = 180f, useCenter = false, topLeft = Offset(90f * unit, 38f * unit),
+                    size = Size(20f * unit, 30f * unit), style = Stroke(width = 5f * unit),
+                )
+            } else {
+                translate(left = 76f * unit, top = 32f * unit) {
+                    with(mark) { draw(Size(48f * unit, 48f * unit), colorFilter = ColorFilter.tint(brand.ink)) }
+                }
+            }
+        }
+    }
+}
+
+/** When his computer may sleep: his two switches read as one choice, and what holds now. */
+data class ComputerSleep(
+    /** Null when Life couldn't read it. */
+    val choice: Choice?,
+    /** Never is on and the computer hasn't let Life do it yet. */
+    val needsSetup: Boolean = false,
+    /** That setup is open on the computer. */
+    val isWaiting: Boolean = false,
+    /** Keep awake while agents work, which holds while Never doesn't. */
+    val keepsAwake: Boolean = false,
+    /** What the computer does now against his choice, in words. */
+    val exception: String? = null,
+) {
+    /** `asleep`: the hours of a made-up day it sleeps. */
+    enum class Choice(val title: String, val asleep: Set<Int>) {
+        Never("Never", emptySet()),
+        WhenIdle("When no agent works", (1..5).toSet()),
+        System("System default", (0..6).toSet() + setOf(13, 14, 23)),
+    }
+
+    val line: String? get() = if (needsSetup) "Setup not finished" else choice?.title
+
+    /** What really holds: Never does nothing until its setup is done. */
+    val inEffect: Choice? get() = if (needsSetup) (if (keepsAwake) Choice.WhenIdle else Choice.System) else choice
+
+    companion object {
+        fun of(view: SettingsView, shown: (Setting) -> JsonElement?): ComputerSleep {
+            fun isOn(key: String): Boolean? = view.setting(key)?.let { setting -> shown(setting)?.takeIf(setting::isKnown)?.isOn }
+            val never = isOn(SettingsMap.NEVER_SLEEP) ?: return ComputerSleep(null)
+            // A computer without this setting sleeps as its system says; one that couldn't read it is not guessed at.
+            val keep = if (view.setting(SettingsMap.KEEP_AWAKE) == null) false else isOn(SettingsMap.KEEP_AWAKE)
+            val power = view.hostPower
+            val needsSetup = never && power?.state == "needsGrant"
+            return ComputerSleep(
+                choice = when {
+                    never -> Choice.Never
+                    keep == null -> null
+                    keep -> Choice.WhenIdle
+                    else -> Choice.System
+                },
+                needsSetup = needsSetup,
+                isWaiting = needsSetup && view.macStep("power")?.status == MacStep.Status.Waiting,
+                keepsAwake = keep == true,
+                exception = when (power?.state) {
+                    "battery" -> "The battery is low, so it can sleep for now."
+                    "heat" -> "It’s too hot, so it can sleep for now."
+                    "on", null -> null
+                    else -> if (power.isHeld) "Another app keeps it awake now." else null
+                },
+            )
+        }
+    }
+}
+
+/** His choice of when the computer sleeps, on its way: it stands for two switches, so one goes at a time and a tap on
+ * another meanwhile does nothing. In the app's scope: leaving the page never leaves it half done. */
+class SleepChoices(private val model: SettingsModel, private val scope: CoroutineScope) {
+    var pending by mutableStateOf<ComputerSleep.Choice?>(null)
+        private set
+
+    fun choose(choice: ComputerSleep.Choice) {
+        val view = model.view ?: return
+        val never = view.setting(SettingsMap.NEVER_SLEEP) ?: return
+        if (pending != null || choice == ComputerSleep.of(view, model::shown).choice) return
+        val isNever = JsonPrimitive(choice == ComputerSleep.Choice.Never)
+        fun send(confirmed: Boolean) {
+            pending = choice
+            val picks = model.picksOf(SettingsMap.KEEP_AWAKE)
+            scope.launch {
+                try {
+                    if (model.shown(never) != isNever && model.sent(never, isNever, confirmed) != SettingSave.Saved) return@launch
+                    if (choice == ComputerSleep.Choice.Never) return@launch
+                    // From the read after the first change, of the same Life. His own tap on this switch meanwhile stands.
+                    val keep = model.view?.setting(SettingsMap.KEEP_AWAKE)?.takeIf { it.readFrom == never.readFrom } ?: return@launch
+                    val isKept = JsonPrimitive(choice == ComputerSleep.Choice.WhenIdle)
+                    if (model.picksOf(keep.key) == picks && model.shown(keep) != isKept) model.sent(keep, isKept, confirmed = false)
+                } finally {
+                    pending = null
+                }
+            }
+        }
+        if (model.shown(never) == isNever) send(confirmed = false) else model.asking(never, isNever, ::send)
+    }
+}
+
+@Composable
+internal fun SleepRows(app: App, view: SettingsView) {
+    val model = app.store.settingsModel
+    val choices = app.store.sleepChoices
+    val sleep = ComputerSleep.of(view, model::shown)
+    if (sleep.choice == null) {
+        Said(Setting.CANT_TELL)
+        TryAgain(app, "Check again")
+    }
+    Column(Modifier.selectableGroup()) {
+        ComputerSleep.Choice.entries.forEach { ChoiceRow(it.title, it == (choices.pending ?: sleep.choice)) { choices.choose(it) } }
+    }
+    sleep.exception?.let { Said(it) }
+    if (sleep.needsSetup) {
+        Said("Setup not finished. Until then it can still sleep.", isProblem = true)
+        if (sleep.isWaiting) Said("Waiting for your computer") else OnComputer(app, "power", "Finish setup", isPrimary = true)
+    }
+    (choices.pending ?: sleep.inEffect)?.let { DayExample(it, isNow = choices.pending == null && sleep.needsSetup) }
+    view.setting(SettingsMap.NEVER_SLEEP)?.let {
+        SettingLine(app, view, it, if (sleep.needsSetup) "Setup not finished" else "Even with the lid closed")
+    }
+    view.setting(SettingsMap.KEEP_AWAKE)?.let {
+        SettingLine(app, view, it, if (sleep.inEffect == ComputerSleep.Choice.Never) "Already covered by Never sleep" else null)
+    }
+}
+
+/** A made-up day in 24 bars, the hours asleep low and grey. */
+@Composable
+private fun DayExample(choice: ComputerSleep.Choice, isNow: Boolean) {
+    val brand = Brand.current
+    Column(Modifier.inset.padding(vertical = 16.dp), Arrangement.spacedBy(8.dp)) {
+        BasicText(if (isNow) "In effect now" else "Example", style = small(brand.muted))
+        BasicText("Available ${24 - choice.asleep.size} of 24 hours", style = heading(brand.ink))
+        Row(Modifier.fillMaxWidth().height(56.dp), Arrangement.spacedBy(3.dp), Alignment.Bottom) {
+            repeat(24) { hour ->
+                val isAsleep = hour in choice.asleep
+                Box(
+                    Modifier.weight(1f).height(if (isAsleep) 8.dp else 56.dp)
+                        .background(if (isAsleep) brand.tint else brand.ink, RoundedCornerShape(3.dp)),
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            listOf("Midnight", "Noon", "Midnight").forEach { BasicText(it, style = small(brand.muted)) }
+        }
+        if (choice != ComputerSleep.Choice.Never) {
+            BasicText("While asleep, Life can’t listen, answer or remind you.", style = small(brand.muted))
+        }
+    }
+}
+
+/** Every step that finishes at the computer, its permissions last, and what each is now. */
+@Composable
+internal fun SetupRows(app: App, view: SettingsView) {
+    val (permissions, steps) = view.macSteps.partition { it.id.startsWith("permission:") }
+    RemindAgain(
+        app, "When a step here is not done, or stops", SettingsReminders.SETUP, SettingsAlert.AccessGone.id,
+        *(view.setupSteps.orEmpty().map { "step:${it.id}" }.toTypedArray()),
+    )
+    if (view.macSteps.isEmpty()) Said("Unknown right now")
+    steps.forEach { StepRow(app, view, it) }
+    if (permissions.isNotEmpty()) SettingsHeading(if (view.hostUnlock == null) "Permissions" else "macOS permissions")
+    permissions.forEach { StepRow(app, view, it) }
+}
+
+/** How this phone reaches the computer: whether it works, his two settings for it, and what else connects. Pairing is
+ * there whether Life answers or not. */
+@Composable
+internal fun ConnectionContent(app: App) {
+    val model = app.store.settingsModel
+    WhileInFront { model.refresh() }
+    PageFrame(app, "Connection", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Computer)) }) { padding ->
+        SettingsColumn(padding) {
+            Said("How this phone reaches Life", isLarge = true)
+            RemindAgain(app, "When it can’t be reached", SettingsAlert.OutOfReach.id, SettingsAlert.Offline.id, SettingsAlert.NOT_LET_IN)
+            Half.entries.forEach { ConnectionRows(app, it) }
+            SettingsRow("Pairing", "What this phone is paired with") { app.pages.open(PairPage) }
+            model.view?.let { ConnectionSettings(app, it) }
+        }
+    }
+}
+
+@Composable
+private fun ConnectionSettings(app: App, view: SettingsView) {
+    val (origin, connector) = SettingsMap.connection.map(view::setting)
+    origin?.let { SettingLine(app, view, it) }
+    connector?.let { SettingLine(app, view, it, "Turning it off disconnects this phone too") }
+    view.macSteps.filter { it.section == "devicesAndPairing" }.forEach { StepRow(app, view, it) }
+    SettingsHeading("Connect an assistant")
+    AssistantAddress(app, view)
+}

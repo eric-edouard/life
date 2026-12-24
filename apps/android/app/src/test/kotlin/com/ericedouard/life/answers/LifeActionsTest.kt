@@ -1,5 +1,6 @@
 package com.ericedouard.life.answers
 
+import com.ericedouard.life.connector.LifeError
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -110,6 +111,39 @@ class LifeActionsTest {
         assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(cut))
     }
 
+    /** Life gave no new token: no try left the phone, and a cut one among them still may have gone. */
+    @Test fun aSignInThatFailsSaysSoAndNothingWent() {
+        val unsent = CallError.Unsent("No sign-in.")
+        val state = run(ScriptedCall({ throw unsent }, { throw unsent }, { throw unsent }))
+        assertEquals("No sign-in.", failure(state).reason)
+        assertEquals(DraftDelivery.NotSent, DraftDelivery.of(state))
+        val cut = run(ScriptedCall({ throw CallError.StreamDropped }, { throw unsent }, { throw unsent }))
+        assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(cut))
+    }
+
+    /** The refusal is of the repeat: the try that was cut off before it may have run. */
+    @Test fun aRefusalAfterATryThatWasCutOffDoesNotSayNothingWent() {
+        for (error in listOf(CallError.Refused("Not done: it is no longer open."), CallError.NotPaired)) {
+            val state = run(ScriptedCall({ throw CallError.StreamDropped }, { throw error }))
+            assertEquals(error.reason, failure(state).reason)
+            assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(state))
+            assertEquals(DraftDelivery.NotSent, DraftDelivery.of(run(ScriptedCall({ throw CallError.Unreachable }, { throw error }))))
+        }
+    }
+
+    /** The Mac link's own refusals: nothing of his left, so his send reads "Not sent", unless an earlier try was cut off. */
+    @Test fun aSendTheMacLinkNeverLetGoIsNotSent() {
+        for ((error, mayAnswerAgain) in listOf(LifeError.UnknownPhone to false, LifeError.KeyUnusable to true)) {
+            val call = ScriptedCall({ throw error })
+            val state = run(call)
+            assertEquals(error.reason, failure(state).reason)
+            assertEquals(DraftDelivery.NotSent, DraftDelivery.of(state))
+            assertEquals(1, call.keys.size)
+            assertEquals(mayAnswerAgain, failure(state).canTryAgain)
+            assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(run(ScriptedCall({ throw CallError.StreamDropped }, { throw error }))))
+        }
+    }
+
     @Test fun whatLifeRefusesIsFinalAndNotRepeated() {
         val call = ScriptedCall({ throw CallError.Refused("Not done: no open check dec_x.") })
         val failure = failure(run(call))
@@ -172,27 +206,19 @@ class LifeActionsTest {
         assertNull(ask("null").undoLine)
     }
 
-    /** A run stopped after bubble 1 of 3 with its remainder is 1 sent and the rest not, and Try again answers the
-     * remainder alone; with no remainder it may have gone and nothing is offered again. */
-    @Test fun bubbleRunStopRetriesRemainder() {
+    /** A run stopped after bubble 1 of 3 with its remainder is 1 sent and the rest not; with no remainder the next may have gone. */
+    @Test fun aRunThatStoppedSaysHowFarItWent() {
         val text = fixture("answer_request_for_owner_stopped.json")
         val state = run(ScriptedCall({ text }))
-        val failure = failure(state)
-        val remainder = failure.stopped!!.remainder!!
         val delivery = DraftDelivery.of(state)
         assertEquals(DraftDelivery.PartlySent(1, 3), delivery)
         assertTrue(!delivery.isDrafted(0) && delivery.isDrafted(1))
-        assertTrue(failure.canTryAgain)
-        assertEquals(AnswerRequest(remainder, listOf("send"), failure.stopped.remainderCardVersion), request.retried(state))
-        // After any other failure, it stays as it is.
-        assertEquals(request, request.retried(ActionState.Failed(ActionFailure("x", isRetryAllowed = true))))
 
-        val unsure = text.replace("\"remainder\": \"$remainder\"", "\"remainder\": null")
+        val unsure = text.replace("\"remainder\": \"dec_000000000002\"", "\"remainder\": null")
         assertNotEquals(text, unsure)
         val gone = run(ScriptedCall({ unsure }))
         assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(gone))
         assertFalse(failure(gone).canTryAgain)
-        assertEquals(request, request.retried(gone))
     }
 
     /** A run's `confirmed` of a bubble before its last is never sent: only the last one's is. */

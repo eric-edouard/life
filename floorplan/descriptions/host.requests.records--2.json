@@ -6,7 +6,7 @@
     },
     "apps/server/src/memory/owner-requests/owner-request-text.ts": {
       "name": "Request list for the terminal",
-      "description": "Formats the counts and rows of waiting owner requests, in inbox order, for the command line."
+      "description": "Formats the counts and rows of waiting owner requests, in order, for the command line."
     },
     "apps/server/src/memory/owner-requests/owner-request-version.ts": {
       "name": "Request version digests",

@@ -1,11 +1,17 @@
 import LifeUI
 import SwiftUI
 
-/// Where every toast shows: floating at the top of the app, just under the top bars (never over Back or a bar's
-/// buttons), newest first, each its own glass capsule. A pure overlay: it pushes no content and masks nothing, and a
+/// Where every toast shows: floating at the top of the app, just under the header of the page in front, whatever its
+/// height (`toastsUnderHeader`; never over Back, a chat's name or a bar's buttons), newest first, each its own glass capsule. A pure overlay: it pushes no content and masks nothing, and a
 /// touch beside a toast reaches the page. `RootView` places it, alone; a sheet covers it.
 struct ToastHost: View {
     @Environment(Toasts.self) private var toasts
+    /// Where the app's safe area begins, from the top of the screen.
+    @State private var top: CGFloat = 0
+
+    private var header: CGFloat {
+        toasts.headerFoot.map { max($0 - top, 0) + Metrics.Spacing.xs } ?? Metrics.tapTarget + Metrics.Spacing.s
+    }
 
     var body: some View {
         // One container, so the capsules bend the same light; its spacing is their gap, so at rest none pulls another.
@@ -17,7 +23,12 @@ struct ToastHost: View {
             }
             .frame(maxWidth: .infinity)
         }
-        .padding(.top, Metrics.tapTarget + Metrics.Spacing.s)
+        .padding(.top, header)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.frame(in: .global).minY
+        } action: {
+            top = $0
+        }
         // Each toast is felt and, with VoiceOver, heard as it lands.
         .haptic(trigger: toasts.arrival) { _, arrival in
             arrival?.toast.isDone == true ? .success : .impact(weight: .light)

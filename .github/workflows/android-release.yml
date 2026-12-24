@@ -1,0 +1,103 @@
+# Life's Android app, signed on GitHub alone (docs/releasing.md, "The Android app"). On a public release's tag the file
+# joins that release, as `release.yml` calls it there; run by hand on `production` it stays with the run, for a tester.
+name: Sign Life for Android
+run-name: "Sign Life for Android · ${{ github.ref_name }}"
+on:
+  workflow_call: {}
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build, unsigned
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read Life's version
+        id: version
+        run: |
+          tags=$(git tag --merged HEAD --list 'v*' --sort=-v:refname)
+          tag=${tags%%$'\n'*}
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$GITHUB_REF_TYPE" != tag || "$GITHUB_REF_NAME" = "$tag" ]]
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+      # No cache: another branch's run may have written it. No secret either: the plugins that build see none.
+      - name: Build
+        working-directory: apps/android
+        env:
+          LIFE_VERSION: ${{ steps.version.outputs.version }}
+          # Not a secret: it is readable in every Life.apk.
+          LIFE_FIREBASE_KEY: ${{ vars.LIFE_FIREBASE_KEY }}
+        run: |
+          [ -n "$LIFE_FIREBASE_KEY" ] || { echo "Refused: no LIFE_FIREBASE_KEY, so no phone would get a push" >&2; exit 1; }
+          ./gradlew :app:assembleRelease --no-build-cache --console=plain
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-unsigned
+          path: apps/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    name: Sign, and check the signer
+    needs: build
+    environment: ${{ github.ref_type == 'tag' && 'release-tags' || 'release-manual' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: android-unsigned
+      - name: Sign
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          LIFE_VERSION: ${{ needs.build.outputs.version }}
+        # Named, it runs with pipefail: a file refused fails the job through `tee` too, and nothing is uploaded.
+        shell: bash
+        run: apps/android/release/sign.sh app-release-unsigned.apk Life.apk "$LIFE_VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Life-android-${{ needs.build.outputs.version }}
+          path: Life.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Attest, and add to the release
+    if: github.ref_type == 'tag'
+    needs: [build, sign]
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      LIFE_VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: Life-android-${{ needs.build.outputs.version }}
+      - run: apps/android/release/check.sh Life.apk "$LIFE_VERSION"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: Life.apk
+      # One name for every version: `releases/latest/download/Life.apk` is always the newest. Never replaces a file.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" Life.apk --repo "$GITHUB_REPOSITORY"

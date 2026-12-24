@@ -18,17 +18,10 @@ public enum OnboardingStep: String, Codable, CaseIterable, Sendable {
         case .setupInterview: "Just talk. I’ll remember and help."
         }
     }
-
-    /// What the thread says once he left it.
-    public var leftTitle: String {
-        switch self {
-        case .setupInterview: "Tell Life what’s going on"
-        }
-    }
 }
 
 /// One row of "Set up your phone" (docs/design/2026-11-29-setup-permissions), in its order, and of Settings' "This phone
-/// allows": what it says in each status, why, its example's words, its choice, and how to change it in iOS Settings.
+/// allows": what it says in each status and its choice.
 public enum PhoneAccess: String, Codable, CaseIterable, Sendable {
     case notifications, pendant, location, microphone, health
 
@@ -63,48 +56,6 @@ public enum PhoneAccess: String, Codable, CaseIterable, Sendable {
         case .location: "Location, always"
         case .microphone: "Microphone"
         case .health: "Apple Health"
-        }
-    }
-
-    /// The setup page's heading: the row's title, but location's says only "Location" (its choices say Always).
-    public var setupTitle: String { self == .location ? "Location" : title }
-
-    /// The setup page's line under its heading.
-    public var setupLead: String {
-        switch self {
-        case .notifications: "Only for things that need you:\na reply, a payment, or when to leave."
-        case .pendant: "Pick yours to pair over Bluetooth."
-        case .location: "Tags conversations with where\nthey happened."
-        case .microphone: "Hold the mic in the bar to talk.\nOnly your words are kept."
-        case .health: "Sleep and workouts, read only.\nLife never writes to Health."
-        }
-    }
-
-    /// The setup page's button, before, while and once it is asked; `pendant`, the one picked (`pendantName`).
-    public func setupButton(pendant: String) -> String {
-        switch self {
-        case .notifications: "Allow notifications"
-        case .pendant: "Pair \(pendant)"
-        case .location: "Allow location"
-        case .microphone: "Allow microphone"
-        case .health: "Connect Apple Health"
-        }
-    }
-
-    public func setupBusy(pendant: String) -> String {
-        switch self {
-        case .pendant: "Looking for \(pendant)…"
-        case .health: "Connecting…"
-        default: "Allowing…"
-        }
-    }
-
-    public func setupDone(pendant: String) -> String {
-        switch self {
-        case .pendant: "\(pendant) paired"
-        case .health: "Connected"
-        case .location: "Location allowed"
-        default: "Allowed"
         }
     }
 
@@ -154,17 +105,9 @@ public enum PhoneAccess: String, Codable, CaseIterable, Sendable {
     /// Whether this access still needs setup: not asked, half done, limited, or off.
     public static func isPending(_ status: Status) -> Bool { isWaiting(status) || needsSettings(status) }
 
-    /// Whether this access still shows on the post-flow setup card: pending, except Location's provisional Always (`half`).
-    public func isShownInCard(_ status: Status) -> Bool {
+    /// Whether this access is still left to do once the first run ended (Settings' setup): pending, except Location's provisional Always (`half`).
+    public func isLeftToDo(_ status: Status) -> Bool {
         Self.isPending(status) && !(self == .location && status == .half)
-    }
-
-    /// What is still left on the setup card: shown there, and not `done` (approved this sitting). The one count both the
-    /// folded row ("2 things left") and the open card read, so the row never opens on "You're all set".
-    public static func left(
-        _ accesses: [PhoneAccess], status: (PhoneAccess) -> Status, done: Set<PhoneAccess>
-    ) -> [PhoneAccess] {
-        accesses.filter { $0.isShownInCard(status($0)) && !done.contains($0) }
     }
 
     /// The line under the title. `paired`: what the pendant says once paired ("battery 92%").
@@ -190,30 +133,6 @@ public enum PhoneAccess: String, Codable, CaseIterable, Sendable {
         case (.health, .notAsked): "Sleep and workouts"
         case (.health, .off), (.health, .limited): "Nothing came last night · check in Settings"
         case (.health, _): "Asked · first read tomorrow morning"
-        }
-    }
-
-    /// Concise single-line subtitle for compact setup layouts.
-    public func shortLine(_ status: Status, paired: String? = nil) -> String {
-        switch (self, status) {
-        case (.notifications, .notAsked): "Only when something needs you"
-        case (.pendant, .notAsked), (.pendant, .half): "Records your day over Bluetooth"
-        case (.location, .notAsked): "Places for your conversations"
-        case (.microphone, .notAsked): "Hold the mic to talk"
-        case (.health, .notAsked): "Sleep and workouts"
-        default: line(status, paired: paired)
-        }
-    }
-
-    /// What Life does with it, the first line under Why?.
-    public var why: String {
-        switch self {
-        case .notifications: "I buzz only for what needs you: a reply, a payment, a time to leave. The rest waits here."
-        case .pendant: "A pendant hears your day, so you never take notes. Your phone reaches it over Bluetooth."
-        case .location: "Each conversation gets the place it happened, and “where was I on Tuesday?” has an answer."
-        case .microphone:
-            "Hold the mic in the field below, talk, let go: I write what you say. Only the words are kept."
-        case .health: "Sleep and workouts tell me how your days really go. Read only: I never write to Health."
         }
     }
 
@@ -252,31 +171,6 @@ public enum PhoneAccess: String, Codable, CaseIterable, Sendable {
     public static let noPendant = "I don’t have one"
     public static let noPendantIndex = pendant.choices?.options.firstIndex { $0.title == noPendant } ?? 0
 
-    /// Location's two iPhone prompts, what to tap on each.
-    public static let twice = [
-        "First, now: **Allow While Using App**", "Then, when it asks again: **Change to Always Allow**",
-    ]
-
-    /// Health's note before it is asked.
-    public var note: String? {
-        self == .health ? "The iPhone never tells an app what you refused, so I’ll know tomorrow morning." : nil
-    }
-
-    /// How to change it from iOS Settings, after "Tap Settings on the row".
-    public func fix(_ status: Status) -> [String] {
-        let steps: [String] =
-            switch (self, status) {
-            case (.notifications, _):
-                ["Tap **Notifications**", "Turn on **Allow Notifications**, **Lock Screen** and **Banners**"]
-            case (.pendant, _): ["Turn on **Bluetooth**"]
-            case (.location, .limited(.approximate)): ["Tap **Location**", "Turn on **Precise Location**"]
-            case (.location, _): ["Tap **Location**", "Choose **Always**"]
-            case (.microphone, _): ["Turn on **Microphone**"]
-            case (.health, _): ["Tap **Health**, then **Data Access**", "Tap **Life**, then **Turn On All**"]
-            }
-        return ["Tap **Settings** on the row"] + steps
-    }
-
     /// The pendant's row: paired, Bluetooth refused, skipped, or not asked yet.
     public static func pendant(hasPendant: Bool, bluetooth: Status, hasNone: Bool) -> Status {
         if hasPendant { return .allowed }
@@ -299,6 +193,12 @@ public struct Onboarding: Codable, Equatable, Sendable {
     public var hasNoPendant = false
     /// Phone accesses explicitly dismissed/skipped by the owner (still editable anytime in Settings).
     public var skippedAccesses: Set<PhoneAccess> = []
+    /// The setup pages he left for later, by name. Optional, like all that follows: a record from before them still reads.
+    public var laterPages: [String]?
+    /// The setup page he was on, to come back to.
+    public var page: String?
+    /// The computer it was set up with: its key, or its address where it has none.
+    public var computer: String?
 
     public init() {}
 
@@ -309,13 +209,12 @@ public struct Onboarding: Codable, Equatable, Sendable {
     /// (`apps/server/src/agent-service/main-session/main-session.ts`, the source). Words sent with it answer the setup interview.
     public static let setupInterviewTab = "setup interview"
 
-    /// `screen` as the step asking now takes it: on its own tab while the setup interview asks and the opening screen
-    /// shows, else as it was. The question is drawn on the opening screen (`ThreadView.openingRows`), so words answer it
-    /// only while that screen shows.
+    /// `screen` as the step asking now takes it: on its own tab while the setup interview asks and its question is on
+    /// screen (`ThreadView`), else as it was: words answer only the question he sees.
     public static func screen(
-        _ screen: MainSessionScreen, asking next: OnboardingStep?, isOpeningShown: Bool
+        _ screen: MainSessionScreen, asking next: OnboardingStep?, isQuestionShown: Bool
     ) -> MainSessionScreen {
-        guard next == .setupInterview, isOpeningShown else { return screen }
+        guard next == .setupInterview, isQuestionShown else { return screen }
         return MainSessionScreen(open: screen.open, tab: setupInterviewTab, visible: screen.visible)
     }
 
@@ -334,13 +233,41 @@ public struct Onboarding: Codable, Equatable, Sendable {
     /// unmounted earlier by what the permissions say.
     public var showsFlow: Bool { isBegun && !hasCompletedFlow }
 
-    /// A first pairing began it.
-    public mutating func begin() { isBegun = true }
+    /// A pairing with `computer` began it. Once finished it never runs again for the same computer, nor for one an older
+    /// record doesn't name; another computer knows nothing of him, so it starts over.
+    public mutating func begin(on computer: String? = nil) {
+        // One kept by its address and now naming its key can't be told apart: the same one.
+        if let known = self.computer, let computer, known != computer,
+            known.contains("://") == computer.contains("://")
+        {
+            let hasNoPendant = hasNoPendant
+            self = Onboarding()
+            self.hasNoPendant = hasNoPendant
+        }
+        isBegun = true
+        self.computer = computer ?? self.computer
+    }
+
+    /// A "Not now" from the setup before this one is a page left for later: offered at the end of the day, and asked as
+    /// any other there.
+    public mutating func leaveSkippedForLater() {
+        for (access, page) in [
+            (PhoneAccess.health, SetupPage.health), (.notifications, .notifications), (.location, .place),
+        ] where skippedAccesses.remove(access) != nil {
+            laterPages = (laterPages ?? []) + [page.rawValue]
+        }
+    }
 
     /// The step to ask now: the first he has not answered and the phone has no answer for; none before it begins.
     public func next(known: Set<OnboardingStep> = []) -> OnboardingStep? {
         guard isBegun else { return nil }
         return OnboardingStep.allCases.first { !answered.contains($0) && !known.contains($0) }
+    }
+
+    /// Whether the thread asks the setup interview: by itself while nothing was said yet, and after his last words when he
+    /// asked for it from Settings.
+    public func asksInterview(isThreadEmpty: Bool, isAskedFor: Bool) -> Bool {
+        next() == .setupInterview && (isThreadEmpty || isAskedFor)
     }
 
     /// His answer to `step`: Later or Not now is `isLeft`.
@@ -352,48 +279,4 @@ public struct Onboarding: Codable, Equatable, Sendable {
             left.removeAll { $0 == step }
         }
     }
-
-    /// Asks `step` again now, as if he had not answered it.
-    public mutating func ask(again step: OnboardingStep) {
-        answered.removeAll { $0 == step }
-        left.removeAll { $0 == step }
-    }
-
-    /// The ones he left that the phone still has no answer for, in the order he met them.
-    public func shownLeft(known: Set<OnboardingStep> = []) -> [OnboardingStep] {
-        OnboardingStep.allCases.filter { left.contains($0) && !known.contains($0) }
-    }
-
-    /// Steps still unfinished: not known by the phone and either unasked or deferred with Later.
-    public func pendingSteps(known: Set<OnboardingStep> = []) -> [OnboardingStep] {
-        guard isBegun else { return [] }
-        return OnboardingStep.allCases.filter {
-            !known.contains($0) && (!answered.contains($0) || left.contains($0))
-        }
-    }
-
-    /// What he reads first: what Life already reads on his computer, at most three names in his order.
-    public static func introduction(reading sources: [String]) -> String {
-        let names = sources.prefix(3).map { $0.lowercased() }
-        guard let first = names.first else { return "I’m on your computer now." }
-        let joined =
-            switch names.count {
-            case 1: first
-            case 2: "\(first) and \(names[1])"
-            default: names.dropLast().joined(separator: ", ") + " and " + (names.last ?? first)
-            }
-        return "I’m on your computer now, reading your \(joined)."
-    }
-
-    /// "Five things so I can help; leave any of them.": the setup list's count, spelled.
-    public static func leaveAny(_ count: Int) -> String {
-        let spell = NumberFormatter()
-        spell.numberStyle = .spellOut
-        spell.locale = Locale(identifier: "en")
-        let word = (spell.string(from: count as NSNumber) ?? "\(count)").capitalized
-        return "\(word) \(count == 1 ? "thing" : "things") so I can help; leave any of them."
-    }
-    public static let setUpPhone = "Set up your phone"
-    public static let allOnPhone = "That’s all I need on your phone."
-    public static let leftLine = "From setup · Later"
 }

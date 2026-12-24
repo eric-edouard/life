@@ -103,6 +103,7 @@ private func opens(_ url: URL) -> ScreenLink? {
 
 @Test func anEntryLinkIsOnlyAPositiveIdAndOtherScreensStillParse() {
     #expect(ScreenLink("entry/42") == .entry(42))
+    #expect(ScreenLink("talk") == .talk)
     #expect(ScreenLink("entry/0") == nil)
     #expect(ScreenLink("entry/x") == nil)
     #expect(ScreenLink("entry/") == nil)
@@ -258,26 +259,42 @@ private func opens(_ url: URL) -> ScreenLink? {
         unsent.uploadsFailing(sentThrough: sentThrough, since: since, now: held)
         #expect(unsent.shown?.phase == .ended(.uploadFailed))
     }
-    // Failing a while before the wake: said at once.
-    var already = HeyLifeAsks()
-    already.heard(wake(60), joinGap: 15)
-    already.uploadsFailing(sentThrough: t0, since: since, now: t0.addingTimeInterval(61))
-    #expect(already.shown?.phase == .ended(.uploadFailed))
+}
+
+/// 23 Dec 2026: his computer restarted, came back, and a wake 33 s after the last failed read stopped listening at once.
+@Test func aFailureFromBeforeTheWakeNeverStopsItsListening() {
+    let before = t0.addingTimeInterval(-33)
+    var reach = HeyLifeAsks()
+    reach.heard(wake(0), joinGap: 15)
+    // However late it is asked about, a try from before the wake says nothing of it.
+    reach.outOfReach(isOffline: false, since: before, triedAt: before, now: t0.addingTimeInterval(25))
+    #expect(reach.shown?.phase == .listening)
+    // Tried again since, and still out of reach: said at once.
+    reach.outOfReach(
+        isOffline: false, since: before, triedAt: t0.addingTimeInterval(2), now: t0.addingTimeInterval(2))
+    #expect(reach.shown?.phase == .ended(.macNotAnswering))
+
+    var uploads = HeyLifeAsks()
+    uploads.heard(wake(0), joinGap: 15)
+    uploads.uploadsFailing(sentThrough: nil, since: before, now: t0.addingTimeInterval(HeyLifeEnd.holds - 1))
+    #expect(uploads.shown?.phase == .listening)
+    uploads.uploadsFailing(sentThrough: nil, since: before, now: t0.addingTimeInterval(HeyLifeEnd.holds))
+    #expect(uploads.shown?.phase == .ended(.uploadFailed))
 }
 
 @Test func lifeOutOfReachEndsAnAskOnlyOnceItLasted() {
     var asks = HeyLifeAsks()
     asks.heard(wake(0), joinGap: 15)
     let since = t0.addingTimeInterval(3)
-    asks.outOfReach(isOffline: false, since: since, now: since)
-    asks.outOfReach(isOffline: false, since: since, now: since.addingTimeInterval(HeyLifeEnd.holds - 1))
+    asks.outOfReach(isOffline: false, since: since, triedAt: since, now: since)
+    asks.outOfReach(isOffline: false, since: since, triedAt: since, now: since.addingTimeInterval(HeyLifeEnd.holds - 1))
     #expect(asks.shown?.phase == .listening)
-    asks.outOfReach(isOffline: false, since: since, now: since.addingTimeInterval(HeyLifeEnd.holds))
+    asks.outOfReach(isOffline: false, since: since, triedAt: since, now: since.addingTimeInterval(HeyLifeEnd.holds))
     #expect(asks.shown?.phase == .ended(.macNotAnswering))
 
     var offline = HeyLifeAsks()
     offline.heard(wake(0), joinGap: 15)
-    offline.outOfReach(isOffline: true, since: since, now: since.addingTimeInterval(60))
+    offline.outOfReach(isOffline: true, since: since, triedAt: since, now: since.addingTimeInterval(60))
     #expect(offline.shown?.phase == .ended(.offline))
 }
 
@@ -880,4 +897,149 @@ func aSendSaysWhetherItsRequestClosed(turnedAway: Bool, byTap: Bool) async throw
     asks.heard(level: 0.9, at: t0.addingTimeInterval(10), joinGap: 15)
     #expect(asks.shown?.isContinuation == true)
     #expect(asks.cancel(ask: ask) == HeyLifeCancel(wakeStart: t0, rest: t0.addingTimeInterval(8)))
+}
+
+// MARK: Still listening
+
+/// His request sent by the phone at 3 s, Life at work on it: what the thread's working line then says.
+@MainActor private final class StillListening {
+    private let clock = Mutex(t0.addingTimeInterval(3))
+    var time: Date {
+        get { clock.withLock { $0 } }
+        set { clock.withLock { $0 = newValue } }
+    }
+    let life = FakeLife()
+    private(set) lazy var thread = LifeThread(api: life, cache: nil, now: { [self] in clock.withLock { $0 } })
+    let isHeld = Mutex(true)
+
+    init(
+        answer: Result<String, any Error> = .success(#"{"kind":"reply","entry":9,"text":"Added.","refs":[],"acts":[]}"#)
+    ) {
+        life.asked = { [self] _ in
+            while isHeld.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(2)) }
+            return try answer.get()
+        }
+    }
+
+    func send(closed: Bool = false) throws {
+        thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+        let ask = try #require(thread.heyLife.shown?.id)
+        thread.heardWords("Hey Life, add test oat milk", start: t0, end: time, ask: ask)
+        #expect(!isShown, "before his words went")
+        thread.speechEnded(wakeStart: t0, at: time, request: closed ? "Hey Life, add test oat milk" : nil)
+        #expect(!isShown, "while his words are checked")
+        try #require(thread.sendHeyLifeWords("Hey Life, add test oat milk", ask: ask, speechEnd: time) != nil)
+    }
+
+    var isShown: Bool { thread.entries.contains { thread.isStillListening(on: $0) } }
+    func letGo() { isHeld.withLock { $0 = false } }
+}
+
+@MainActor @Test func itSaysStillListeningExactlyWhileAFollowUpIsTaken() async throws {
+    let world = StillListening()
+    try world.send()
+    #expect(world.isShown && world.thread.stillListeningLevel == nil)
+    let until = try #require(world.thread.heyLife.shown?.joinsUntil)
+    // One instant before the window closes a follow-up is taken; at its end none is, and the line is gone.
+    world.time = until.addingTimeInterval(-0.1)
+    #expect(world.isShown)
+    world.time = until
+    #expect(!world.isShown)
+    world.thread.heardLevel(0.9, at: until)
+    #expect(world.thread.heyLife.shown?.phase != .listening)
+    // Its row keeps the room, so nothing moves.
+    #expect(world.thread.entries.allSatisfy { world.thread.isHeyLifeRow($0) })
+    world.letGo()
+}
+
+@MainActor @Test func hisVoiceWakesTheBarsThenHisWordsTakeOver() throws {
+    let world = StillListening()
+    try world.send()
+    world.time = t0.addingTimeInterval(6)
+    world.thread.heardLevel(0.8, at: world.time)
+    #expect(world.isShown && world.thread.stillListeningLevel == 0.8)
+    // His words show in the composer: one place says it listens, not two.
+    let ask = try #require(world.thread.heyLife.shown?.id)
+    world.thread.heardWords("and test bread", start: t0.addingTimeInterval(5), end: world.time, ask: ask)
+    #expect(world.thread.heyLifeBubble?.words == "and test bread" && !world.isShown)
+    // The follow-up went: he can add to it again.
+    world.thread.speechEnded(wakeStart: t0, at: world.time)
+    #expect(world.thread.sendHeyLifeWords("and test bread", ask: ask, speechEnd: world.time) != nil)
+    #expect(world.isShown)
+    world.letGo()
+}
+
+/// A cough after his request: no words, no news. The window still closes on time, once.
+@MainActor @Test func aSoundWithNoWordsStillLetsTheWindowCloseOnTime() throws {
+    let world = StillListening()
+    try world.send()
+    world.time = t0.addingTimeInterval(6)
+    world.thread.heardLevel(0.8, at: world.time)
+    world.time = t0.addingTimeInterval(7.5)
+    world.thread.speechEnded(wakeStart: t0, at: world.time)
+    var asks = world.thread.heyLife
+    let until = try #require(asks.shown?.joinsUntil)
+    #expect(world.isShown && asks.shown?.phase == .transcribing && asks.nextChange == until)
+    asks.advance(to: until)
+    #expect(asks.shown?.acceptsContinuation == false)
+    #expect(asks.nextChange == until.addingTimeInterval(HeyLifeState.noNewsAfter))
+    world.letGo()
+}
+
+@MainActor @Test(arguments: ["cancel", "stop", "new wake", "pendant lost", "switched off"])
+func itGoesAtOnce(on event: String) async throws {
+    let world = StillListening()
+    try world.send()
+    #expect(world.isShown)
+    let thread = world.thread
+    world.time = t0.addingTimeInterval(6)
+    switch event {
+    case "cancel":
+        thread.heardLevel(0.8, at: world.time)
+        thread.cancelHeyLife(ask: try #require(thread.heyLife.shown?.id))
+    case "stop":
+        // Before Life answers the Stop.
+        let stopping = Task { await thread.stop() }
+        await Task.yield()
+        #expect(!world.isShown)
+        world.letGo()
+        await stopping.value
+    case "new wake": thread.noteSpokenWake(start: world.time, end: world.time.addingTimeInterval(1))
+    case "pendant lost": thread.interruptSpokenWake(.pendantDropped)
+    default: thread.stopSayingStillListening()
+    }
+    #expect(!world.isShown)
+    world.letGo()
+}
+
+@MainActor @Test func aClosedRequestAWaitingOneAndATypedOneNeverSayIt() async throws {
+    let closed = StillListening()
+    try closed.send(closed: true)
+    #expect(!closed.isShown)
+    closed.letGo()
+
+    let offline = StillListening(answer: .failure(MCPError.offline))
+    offline.letGo()
+    try offline.send()
+    try await until { offline.thread.entries.first?.phase == .waiting }
+    #expect(!offline.isShown)
+
+    let typed = StillListening()
+    try typed.send()
+    typed.thread.ask("A typed test ask", screen: MainSessionScreen())
+    let row = try #require(typed.thread.entries.last)
+    #expect(!typed.thread.isStillListening(on: row) && !typed.thread.isHeyLifeRow(row))
+    typed.letGo()
+}
+
+/// Read back from the computer, its row has no wake of its own: the ask knows it by its number.
+@MainActor @Test func anAskHeardByTheRecordingSaysItToo() throws {
+    var time = t0.addingTimeInterval(3)
+    let thread = LifeThread(api: FakeLife(), cache: nil, now: { time })
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    thread.adopt([try entry(4, at: 2, wakeStart: 0)])
+    let row = try #require(thread.entries.first)
+    #expect(thread.isStillListening(on: row))
+    time = t0.addingTimeInterval(16)
+    #expect(!thread.isStillListening(on: row))
 }

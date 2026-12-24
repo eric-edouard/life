@@ -19,7 +19,7 @@ import { laterUntilOf } from "../owner-requests/defer-owner-request";
 import { laterOf } from "../owner-requests/later-time";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { answerRequestForOwner, liftLaterOf } from "./answer-owner-request";
-import type { InboxRequestForOwner } from "./owner-request-model";
+import type { OpenRequestForOwner } from "./owner-request-model";
 
 // His Not now on a matter's card (plan step 3): defer when it carries no time of its own, snooze when it does.
 
@@ -53,7 +53,7 @@ const moveOf = (id: string, due?: string, askAgainAt?: string) =>
     matter: { id, name: "Data agreement" },
     options: [{ id: "not-yet" }],
     subject: "obs_000000000091",
-  }) as unknown as InboxRequestForOwner;
+  }) as unknown as OpenRequestForOwner;
 
 test("Later with no time of its own defers the matter (no lapse brings it back) and holds the card to its private recheck; with a deadline or askAgainAt it snoozes", async () => {
   seedMatterEvents([matter("matter_000000000091")]);
@@ -125,7 +125,7 @@ test("Later with no time of its own defers the matter (no lapse brings it back) 
     group: "agent question",
     kind: "agent question",
     ref: "dec_000000000094",
-  } as unknown as InboxRequestForOwner;
+  } as unknown as OpenRequestForOwner;
   await answerRequestForOwner(
     ownerRequest,
     { options: ["later"], until: his },
@@ -186,7 +186,7 @@ test("later-undo-folded-matter: Undo of a Later on a matter folded since lifts t
     group: "agent question",
     kind: "agent question",
     ref: "dec_000000000095",
-  } as unknown as InboxRequestForOwner;
+  } as unknown as OpenRequestForOwner;
   await answerRequestForOwner(
     ownerRequest,
     { options: ["later"], until: his },

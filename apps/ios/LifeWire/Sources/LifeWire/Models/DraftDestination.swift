@@ -31,7 +31,8 @@ public struct DraftDestination: Sendable, Equatable {
     /// A recipient's name as every draft line shows it: "~ " before a guessed one.
     public static func shownName(_ name: String, isGuessed: Bool) -> String { isGuessed ? "~ " + name : name }
 
-    private var isGroup: Bool { (people ?? 0) > 2 }
+    /// The server keeps `people` on a group's draft only, however few are left in it.
+    private var isGroup: Bool { people != nil }
 
     /// The line under "✓ Sent".
     public var sentTo: String { network.map { "To \(name) on \($0)" } ?? "To \(name)" }
@@ -48,6 +49,7 @@ public struct DraftDestination: Sendable, Equatable {
 extension RequestForOwner.Draft {
     /// A draft of words alone (a draft-ready push without its card): who it goes to, on which network, its bubbles.
     public init(to: String, channel: String?, words: [String]) {
+        self.replacesMessage = nil
         (self.to, self.channel, self.text, self.translation) = (to, channel, nil, nil)
         (self.bubbles, self.translations, self.reaction, self.files, self.quoted, self.mentions) = (
             words, nil, nil, nil, nil, nil
@@ -63,6 +65,7 @@ extension RequestForOwner.Draft {
     /// The same, each message with its translation: one he left as it was keeps the draft's.
     public init(_ draft: Self, edited: [ComposerBubble.Outgoing]) {
         let (old, was) = (draft.bubbleWords, draft.bubbleTranslations)
+        self.replacesMessage = draft.replacesMessage
         (self.to, self.channel, self.text, self.translation) = (draft.to, draft.channel, nil, nil)
         (self.bubbles, self.translations, self.reaction, self.files, self.quoted, self.mentions) = (
             edited.map(\.text),
