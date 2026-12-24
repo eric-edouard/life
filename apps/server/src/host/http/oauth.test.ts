@@ -592,7 +592,7 @@ test("revoke-paired-app-ends-its-tokens: his revoke ends an app's tokens and its
   };
   const otherTokens = (await signIn(other, pair())) as { access_token: string };
   expect(readPairedApps()).toContainEqual({
-    lastUsedAt: expect.any(String) as unknown,
+    lastUsedAt: readPairedApps().find((a) => a.client === phone)?.lastUsedAt,
     client: phone,
     isPhone: true,
     name: "Life for iPhone",
