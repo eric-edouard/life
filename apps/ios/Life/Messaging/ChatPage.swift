@@ -214,8 +214,8 @@ struct ChatPage: View {
                             $0.frame(in: .named(ScrollPlace.content))
                         } action: { [place] frame in
                             place.frames[item.id] = frame
-                            if place.pendingPaginationAnchor?.id == item.id
-                                || (!page.isAtNewest && !Self.isHis(phase) && place.readingAnchor?.id == item.id)
+                            if phase == .idle, !page.isAtNewest, !isHeadedToFoot, focus == nil,
+                                place.readingAnchor?.id == item.id
                             {
                                 place.restoreAnchorIfNeeded(validIDs: shownIDs)
                             }
@@ -264,7 +264,7 @@ struct ChatPage: View {
         .onChange(of: page.isAtNewest) { _, isAtNewest in
             // With later pages still to read, what they bring is not new.
             leftAt = isAtNewest || page.hasLater ? nil : page.shown.last?.message.id
-            if isAtNewest { place.clearAnchors() } else { place.captureAnchor(validIDs: shownIDs) }
+            if isAtNewest { place.clearAnchors() }
         }
         .onScrollPhaseChange { _, phase in
             self.phase = phase
@@ -318,7 +318,7 @@ struct ChatPage: View {
                     isHeadedToFoot: isHeadedToFoot, isFocusedOnMessage: focus != nil)
             {
                 place.moveToFoot(over: now[0])
-            } else if !page.isAtNewest, !Self.isHis(phase), !isHeadedToFoot, focus == nil {
+            } else if !page.isAtNewest, phase == .idle, !isHeadedToFoot, focus == nil {
                 place.restoreAnchorIfNeeded(validIDs: shownIDs)
             }
             revealDraftIfNeeded()
@@ -522,6 +522,7 @@ struct ChatPage: View {
     private func land(on message: MessageRef) async {
         try? await Task.sleep(for: .milliseconds(80))
         isHeadedToFoot = false
+        place.clearAnchors()
         page.isAtNewest = false  // a jump leaves the foot; near it, the page says so once it rests
         Motion.animate(Motion.standard) { position.scrollTo(id: message, anchor: .center) }
         try? await Task.sleep(for: .milliseconds(300))

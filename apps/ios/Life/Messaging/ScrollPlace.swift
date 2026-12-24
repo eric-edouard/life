@@ -13,9 +13,6 @@ import UIKit
     var frames: [MessageRef: CGRect] = [:]
     /// Topmost visible message held while reading above the foot (media load, keyboard change, incoming messages).
     var readingAnchor: ChatScrollAnchor.Anchor?
-    /// One-shot anchor held across an earlier-page prepend until SwiftUI commits the new row geometry.
-    var pendingPaginationAnchor: ChatScrollAnchor.Anchor?
-
     private var visibleTop: Double? {
         guard let scroll else { return nil }
         return Double(scroll.contentOffset.y + scroll.adjustedContentInset.top)
@@ -34,27 +31,11 @@ import UIKit
     /// Clears held anchors when returning to the bottom or replacing the list.
     func clearAnchors() {
         readingAnchor = nil
-        pendingPaginationAnchor = nil
     }
 
     /// Compensates `contentOffset.y` so the anchored message stays at the same Y in the viewport after layout changes.
     func restoreAnchorIfNeeded(validIDs: Set<MessageRef>) {
         guard let scroll, let top = visibleTop else { return }
-        if let pending = pendingPaginationAnchor {
-            guard validIDs.contains(pending.id) else {
-                pendingPaginationAnchor = nil
-                return
-            }
-            if let rect = frames[pending.id],
-                let delta = ChatScrollAnchor.compensationDelta(
-                    anchor: pending, currentMinY: Double(rect.minY), visibleTop: top)
-            {
-                scroll.contentOffset.y += CGFloat(delta)
-            }
-            pendingPaginationAnchor = nil
-            readingAnchor = pending
-            return
-        }
         guard let anchor = readingAnchor else { return }
         guard validIDs.contains(anchor.id) else {
             captureAnchor(validIDs: validIDs)
@@ -86,27 +67,18 @@ import UIKit
 
     /// `change` puts older messages in above; `order`: every message held, asked again once it has.
     func keep(through change: () async -> Void, order: () -> [MessageRef]) async {
-        let beforeIDs = Set(order())
-        let oldest = order().first
-        captureAnchor(validIDs: beforeIDs)
-        let heldAnchor = readingAnchor
+        let before = order()
         await change()
-        // Nothing came in above (a read that failed): keep existing frames untouched.
-        let afterOrder = order()
-        guard let scroll, afterOrder.first != oldest, let heldAnchor else { return }
-        pendingPaginationAnchor = heldAnchor
+        guard let scroll, order().first != before.first else { return }
+        // The finger or a fling can move while history loads. Use the viewport at commit time.
+        captureAnchor(validIDs: Set(before))
+        guard let anchor = readingAnchor else { return }
+        // Never undo the estimated height adjustment with the pre-insertion frame.
+        frames[anchor.id] = nil
         let height = scroll.contentSize.height
         scroll.window?.layoutIfNeeded()
-        let grew = scroll.contentSize.height - height
-        if grew > 0.5 {
-            scroll.contentOffset.y += grew
-            if let top = visibleTop, let now = frames[heldAnchor.id],
-                let off = ChatScrollAnchor.compensationDelta(
-                    anchor: heldAnchor, currentMinY: Double(now.minY), visibleTop: top)
-            {
-                scroll.contentOffset.y += CGFloat(off)
-                pendingPaginationAnchor = nil
-            }
+        if frames[anchor.id] == nil {
+            scroll.contentOffset.y += max(0, scroll.contentSize.height - height)
         }
     }
 }
