@@ -19,7 +19,12 @@ import type {
   WhatsappExportMessage,
 } from "../archive/archive-store";
 import { withWhatsappArchive } from "../archive/archive-store";
-import { ARCHIVE, archiveDb, shownChatNameOf } from "../archive/archived";
+import {
+  ARCHIVE,
+  archiveDb,
+  isPhoneNumber,
+  whatsappExportNameOf,
+} from "../archive/archived";
 import { isInstagramExport, SAME_WITHIN } from "../instagram/instagram-export";
 import type { ExportContext, ExportDoor } from "../shared/contract";
 import { stripDirectionMarks } from "../shared/normalize";
@@ -32,6 +37,7 @@ import {
   whatsappCopiesDir,
   whatsappCopyOf,
 } from "./whatsapp-export-files";
+import { whatsappJidOf } from "./whatsapp-lids";
 
 // WhatsApp's own export of a chat ("Export chat", from the phone): a `.txt` of lines, without or with media. A line
 // is a message (`[DD/MM/YYYY, HH:MM:SS] Name: text` on an iPhone, `DD/MM/YYYY, HH:MM - Name: text` on Android, a 12h
@@ -411,8 +417,17 @@ const cutOf = (
   const chats = db.nativeChats();
   const held = new Set<string | null>();
   let name: string | undefined;
+  let phoneKey: string | undefined;
   scanExport(scanFile(path), o, (m, chatName) => {
-    name ??= shownChatNameOf(chatName)?.toLowerCase();
+    if (name === undefined && chatName !== null) {
+      const normalized = whatsappExportNameOf(chatName);
+      if (normalized !== null) {
+        name = normalized;
+        if (isPhoneNumber(normalized)) {
+          phoneKey = whatsappJidOf(normalized);
+        }
+      }
+    }
     if (m.text.length >= TELLING_CHARS) {
       for (const chat of db.nativeChatsSaying(
         { at: m.at, fromMe: m.fromMe ? 1 : 0, text: m.text },
@@ -425,8 +440,8 @@ const cutOf = (
   });
   for (const c of chats) {
     if (
-      name !== undefined &&
-      shownChatNameOf(c.chatName)?.toLowerCase() === name
+      (phoneKey !== undefined && c.chat === phoneKey) ||
+      (name !== undefined && whatsappExportNameOf(c.chatName) === name)
     ) {
       held.add(c.chat);
     }

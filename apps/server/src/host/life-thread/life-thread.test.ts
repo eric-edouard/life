@@ -1101,7 +1101,7 @@ it("agent-page-was-940k: an agent's page is bounded, and what it left out is one
   // Nothing falls between the pages.
   expect(entriesOn(older).at(-1)).toBe(Math.min(...shown) - 1);
 
-  // Through the tool: the bound is an agent's and any other app's, never his phone's.
+  // Through the tool: the bound is any other app's, never his phone's (an empty pushId reads the whole page, so it is bounded too).
   const lengthFor = async (claims: Record<string, unknown>) =>
     JSON.stringify(
       (
@@ -1117,7 +1117,25 @@ it("agent-page-was-940k: an agent's page is bounded, and what it left out is one
   expect(await lengthFor({ agent: undefined })).toBeLessThan(
     AGENT_PAGE_CHARS * 1.5
   );
-  expect(await lengthFor({})).toBeLessThan(AGENT_PAGE_CHARS * 1.5);
+  const emptyPush = z
+    .object({
+      result: z.object({
+        content: z.array(z.object({ text: z.string() })),
+        isError: z.boolean().optional(),
+      }),
+    })
+    .parse(
+      (
+        await rpc(await token({ agent: undefined }), "tools/call", {
+          arguments: { pushId: "" },
+          name: "read_life_conversation",
+        })
+      ).json
+    ).result;
+  expect(emptyPush.isError).not.toBe(true);
+  expect(emptyPush.content[0]?.text.length).toBeLessThan(
+    AGENT_PAGE_CHARS * 1.5
+  );
 });
 
 it("agent-page-skips-no-entry: a cut among older cards stays above the oldest entry here while more entries wait", () => {
@@ -1139,8 +1157,46 @@ it("agent-page-skips-no-entry: a cut among older cards stays above the oldest en
     nextEntries: { before: at(1000), beforeId: 101 },
   };
   const page = agentPageOf(whole);
-  // Entries 1 to 100 lie just before it, so the next page finds them.
-  expect(page.earlier).toBe(at(1000));
+  // Cuts strictly above at(1000) so any unread entry sharing at(1000) is read whole on the next page.
+  expect(page.earlier).toBe(at(1001));
   expect(page.nextEntries).toBeUndefined();
-  expect(page.items).toHaveLength(200);
+  expect(page.items).toHaveLength(199);
+
+  // 300 entries (100 unread + 101 loaded at at(1000), 99 at at(1001)..at(1099)) and 40 older cards.
+  const sharedLoaded = [
+    ...Array.from({ length: 101 }, (_, i) => ({
+      at: at(1000),
+      id: 101 + i,
+      kind: "entry",
+    })),
+    ...Array.from({ length: 99 }, (_, i) => ({
+      at: at(1001 + i),
+      id: 202 + i,
+      kind: "entry",
+    })),
+  ];
+  const first = agentPageOf({
+    earlier: null,
+    items: [...cards, ...sharedLoaded],
+    nextEntries: { before: at(1001), beforeId: 101 },
+  });
+  expect(first.earlier).toBe(at(1001));
+  expect(first.nextEntries).toBeUndefined();
+  expect(first.items).toHaveLength(99);
+
+  // When >200 entries share one instant (all 200 loaded at at(1000), 1 unread at at(1000)), nothing is strictly
+  // newer: keep the loaded entries and preserve nextEntries so the 201st entry is still reachable and paging ends.
+  const allAtOne = Array.from({ length: 200 }, (_, i) => ({
+    at: at(1000),
+    id: 2 + i,
+    kind: "entry",
+  }));
+  const overflow = agentPageOf({
+    earlier: null,
+    items: [...cards, ...allAtOne],
+    nextEntries: { before: at(1001), beforeId: 2 },
+  });
+  expect(overflow.earlier).toBe(at(1000));
+  expect(overflow.nextEntries).toEqual({ before: at(1001), beforeId: 2 });
+  expect(overflow.items).toHaveLength(200);
 });

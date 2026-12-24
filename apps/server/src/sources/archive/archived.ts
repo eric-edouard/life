@@ -119,6 +119,8 @@ const NAME_NOISE = new RegExp(
   `\\s*\\((?:${["WA", "Signal", ...NETWORKS.map((n) => n.label)].join("|")}|[^()\\s]+@[^()\\s]+)\\)`,
   "g"
 );
+/** WhatsApp's own tag ("(WA)") and an account id in parentheses ("(123@s.whatsapp.net)"); never another network's tag. */
+const WA_NAME_NOISE = /\s*\((?:WA|[^()\s]+@[^()\s]+)\)/g;
 
 /** ITU codes of one digit (1, 7) and of two; every other country code has three. */
 const TWO_DIGIT_CODES =
@@ -170,6 +172,18 @@ export const chatNameOf = (name: string | null | undefined) =>
 export const shownChatNameOf = (name: string | null | undefined) => {
   const clean = chatNameOf(name)?.replace(NAME_NOISE, "").trim();
   return clean ? shownPhoneOf(clean) : null;
+};
+
+/**
+ * A WhatsApp chat's name for matching an export: direction marks, "(WA)" and an account id in parentheses stripped,
+ * a bare "+" number grouped, lowercased; none when that leaves nothing. Other networks' tags stay so "Ana (LINE)"
+ * never matches "Ana".
+ */
+export const whatsappExportNameOf = (name: string | null | undefined) => {
+  const clean = chatNameOf(name)?.replace(WA_NAME_NOISE, "").trim();
+  return clean !== undefined && clean !== ""
+    ? shownPhoneOf(clean).toLowerCase()
+    : null;
 };
 
 interface ProvenTitleHit {

@@ -47,10 +47,17 @@ export function agentPageOf<
   if (kept.length === 0 && newest) {
     kept = [newest];
   }
-  // Older entries are still unread (`nextEntries`): a cut below the oldest one here would skip them.
+  // Older entries are still unread (`nextEntries`): a cut at `oldest` would skip any unread entry sharing it.
+  let isCutAtOldest = false;
   if (kept.length < past.length && page.nextEntries !== undefined) {
     const oldest = page.items.find((i) => i.kind === "entry")?.at ?? "";
-    kept = kept.filter((i) => i.at >= oldest);
+    const newer = kept.filter((i) => i.at > oldest);
+    if (newer.length > 0) {
+      kept = newer;
+    } else {
+      kept = kept.filter((i) => i.at >= oldest);
+      isCutAtOldest = true;
+    }
   }
   const isCut = kept.length < past.length;
   // `before` excludes its instant, so everything of the oldest instant shown is shown.
@@ -59,7 +66,12 @@ export function agentPageOf<
   const openRequestsLeftOut = open.length - shownOpen.kept.length;
   return {
     ...page,
-    ...(isCut ? { earlier: from, nextEntries: undefined } : {}),
+    ...(isCut
+      ? {
+          earlier: from,
+          ...(isCutAtOldest ? {} : { nextEntries: undefined }),
+        }
+      : {}),
     items: page.items.filter(
       (i) => shown.has(i) || (isPast(i) ? i.at === from : i.isOpen !== true)
     ),

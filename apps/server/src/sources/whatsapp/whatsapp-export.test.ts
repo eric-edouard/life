@@ -286,6 +286,126 @@ it("whatsapp-export-bridge-tag: a chat the bridge named with its tag is the expo
   ).toMatchObject({ added: 0, left: 4 });
 });
 
+it("whatsapp-export-other-network-tag: a chat named Ana (LINE) never matches an export named Ana", async () => {
+  const dir = tmp("wa-other-tag-");
+  const copies = join(dir, "imports", "whatsapp");
+  const file = join(dir, "WhatsApp Chat with Ana.txt");
+  await writeFile(
+    file,
+    `[10/03/2025, 09:05:00] ${ME}: Hey\n[10/03/2025, 09:06:00] Ana: Hi\n`
+  );
+  copyWhatsappExport(file, copies);
+  const archive = join(dir, "archive");
+  const db = openWhatsapp(archive);
+  db.run(
+    "insert into messages values ('S9', '66800000001@s.whatsapp.net', 'Ana (LINE)', '+66800000001', 'Ana', 0, '2025-03-01T09:00:00.000Z', 0, 'ok', '', '2025-03-10T09:07:00.000Z')"
+  );
+  db.close();
+
+  expect(
+    importWhatsappExports(new Set<string>(), {
+      archive,
+      atWallOf,
+      copies,
+      windows: false,
+      ownerNames,
+    })
+  ).toMatchObject({ added: 2, left: 0 });
+});
+
+it("whatsapp-export-phone-tag: +66800000000 (WA) still matches +66 80 000 0000", async () => {
+  const dir = tmp("wa-phone-tag-");
+  const copies = join(dir, "imports", "whatsapp");
+  const file = join(dir, "WhatsApp Chat with +66 80 000 0000.txt");
+  await writeFile(
+    file,
+    `[10/03/2025, 09:05:00] ${ME}: Hey\n[10/03/2025, 09:06:00] +66 80 000 0000: Hi\n`
+  );
+  copyWhatsappExport(file, copies);
+  const archive = join(dir, "archive");
+  const db = openWhatsapp(archive);
+  db.run(
+    "insert into messages values ('S9', '999@lid', '+66800000000 (WA)', '+66800000000', 'Peer', 0, '2025-03-01T09:00:00.000Z', 0, 'ok', '', '2025-03-10T09:07:00.000Z')"
+  );
+  db.close();
+
+  expect(
+    importWhatsappExports(new Set<string>(), {
+      archive,
+      atWallOf,
+      copies,
+      windows: false,
+      ownerNames,
+    })
+  ).toMatchObject({ added: 0, left: 2 });
+});
+
+it("whatsapp-export-phone-jid: a phone-named export matches a copied chat keyed by that JID even when renamed", async () => {
+  const dir = tmp("wa-phone-jid-");
+  const copies = join(dir, "imports", "whatsapp");
+  const file = join(dir, "WhatsApp Chat with +66 80 000 0000.txt");
+  await writeFile(
+    file,
+    `[10/03/2025, 09:05:00] ${ME}: Hey\n[10/03/2025, 09:06:00] +66 80 000 0000: Hi\n`
+  );
+  copyWhatsappExport(file, copies);
+  const archive = join(dir, "archive");
+  const db = openWhatsapp(archive);
+  db.run(
+    "insert into messages values ('S9', '66800000000@s.whatsapp.net', 'Saved Person', '+66800000000', 'Saved Person', 0, '2025-03-01T09:00:00.000Z', 0, 'ok', '', '2025-03-10T09:07:00.000Z')"
+  );
+  db.close();
+
+  expect(
+    importWhatsappExports(new Set<string>(), {
+      archive,
+      atWallOf,
+      copies,
+      windows: false,
+      ownerNames,
+    })
+  ).toMatchObject({ added: 0, left: 2 });
+});
+
+it("whatsapp-export-direction-marks-dedupe: two exports of one number-named chat with invisible direction marks are imported once", async () => {
+  const dir = tmp("wa-dir-marks-");
+  const copies = join(dir, "imports", "whatsapp");
+  const archive = join(dir, "archive");
+  const plain = join(dir, "WhatsApp Chat with +66 80 000 0000.txt");
+  const marked = join(
+    dir,
+    "WhatsApp Chat with \u202a+66 80 000 0000\u202c.txt"
+  );
+  await writeFile(
+    plain,
+    `[10/03/2025, 09:05:00] ${ME}: Hello\n[10/03/2025, 09:06:00] +66 80 000 0000: Hi\n`
+  );
+  await writeFile(
+    marked,
+    `[10/03/2025, 09:05:00] ${ME}: Hello\n[10/03/2025, 09:06:00] +66 80 000 0000: Hi\n[10/03/2025, 09:07:00] ${ME}: Follow up\n`
+  );
+  copyWhatsappExport(plain, copies);
+  expect(
+    importWhatsappExports(new Set<string>(), {
+      archive,
+      atWallOf,
+      copies,
+      windows: false,
+      ownerNames,
+    }).added
+  ).toBe(2);
+  copyWhatsappExport(marked, copies);
+  expect(
+    importWhatsappExports(new Set<string>(), {
+      archive,
+      atWallOf,
+      copies,
+      windows: false,
+      ownerNames,
+    }).added
+  ).toBe(1);
+});
+
 it("whatsapp-export-renamed-chat: a held chat under another name is known by its words, and only its earlier lines come", async () => {
   const dir = tmp("wa-renamed-");
   const copies = join(dir, "imports", "whatsapp");

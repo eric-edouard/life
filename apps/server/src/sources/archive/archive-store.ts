@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync } from "node:fs";
 
 import { backUpDb, openWritable } from "../../core/sqlite";
-import { ARCHIVE, archiveDb } from "./archived";
+import { ARCHIVE, archiveDb, whatsappExportNameOf } from "./archived";
 
 // Single persistence layer for every archive SQLite store (`archive/<source>.sqlite`): schemas, openers, and
 // version-deduped append operations. Copiers own external-store parsing and sync policy; this module owns all archive
@@ -357,7 +357,7 @@ export function withWhatsappArchive<T>(
           versions
         ),
       hasExportSaying: (m, within) => {
-        const key = m.chatName?.trim().toLowerCase();
+        const key = whatsappExportNameOf(m.chatName);
         if (!key) {
           return false;
         }
@@ -379,7 +379,7 @@ export function withWhatsappArchive<T>(
         let isHeld = false;
         // Drain the cached statement before reuse; each row is discarded immediately.
         for (const row of matches) {
-          isHeld ||= row.chatName?.trim().toLowerCase() === key;
+          isHeld ||= whatsappExportNameOf(row.chatName) === key;
         }
         return isHeld;
       },

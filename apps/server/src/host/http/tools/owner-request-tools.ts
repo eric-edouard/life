@@ -241,9 +241,7 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
         pushId,
       });
       // One pushed exchange is read whole: cut, it could lose the entry it names.
-      return call.isHisPhone === true ||
-        pushId !== undefined ||
-        !("items" in page)
+      return call.isHisPhone === true || Boolean(pushId) || !("items" in page)
         ? page
         : agentPageOf(page);
     },
