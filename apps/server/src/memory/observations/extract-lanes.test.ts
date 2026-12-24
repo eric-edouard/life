@@ -11,6 +11,7 @@ import { join } from "node:path";
 
 import { iso } from "../../core/clock";
 import { readSettings, setSettings } from "../../core/settings";
+import type { LocalPhotoCall } from "../../models/providers/local-photo";
 import type { ModelAnalysisResult } from "../../records/model-analysis-result";
 import { madeBy, unit, verdict } from "../../test-data/record-fixtures";
 import { loadTruth } from "../identity/read-truth";
@@ -591,7 +592,11 @@ test("prospective v12: settled v11 units make zero calls and keep their retireme
     units: string[];
   }[] = [];
   const llm = await import("../../models/llm");
-  using ask = spyOn(llm, "askOnce").mockImplementation((o) => {
+  // Overloaded as `askOnce` is, so the mock needs no assertion.
+  type Options = Parameters<typeof llm.askOnce>[0];
+  function answer(o: LocalPhotoCall): Promise<string>;
+  function answer(o: Options): Promise<unknown>;
+  function answer(o: Options | LocalPhotoCall): Promise<unknown> {
     const raw =
       typeof o.input === "object" && o.input !== null
         ? new Map(Object.entries(o.input))
@@ -643,7 +648,8 @@ test("prospective v12: settled v11 units make zero calls and keep their retireme
       });
     }
     return Promise.resolve({ observations: [] });
-  });
+  }
+  using ask = spyOn(llm, "askOnce").mockImplementation(answer);
   try {
     setSettings({ sources: [] });
     mkdirSync(UNITS, { recursive: true });
@@ -787,7 +793,7 @@ test("prospective v12: settled v11 units make zero calls and keep their retireme
         priorFromDay: "2026-10-01",
         priorSubjects: [],
         recentFromDay: "2026-10-01",
-        unitIds: [oldUnit.id, grownV11After.unit.id],
+        unitIds: [oldUnit.unit.id, grownV11After.unit.id],
       }
     );
     expect(afterGrown.statusInputs.retired.get(obsOld.id)?.by).not.toBe(
