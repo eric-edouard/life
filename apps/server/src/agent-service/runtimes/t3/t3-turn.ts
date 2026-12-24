@@ -1,3 +1,5 @@
+import { rmSync } from "node:fs";
+
 import {
   extractMainSessionSnapshot,
   readCacheObservations,
@@ -407,6 +409,15 @@ export async function runT3Turn(
   if (active.has(threadId)) {
     throw new SessionLive(`session ${threadId} runs a turn`);
   }
+  // The runtime has awaited the previous unload (including its delayed snapshot).
+  // A stopped or failed attempt must never inherit the previous turn's cache.
+  if (agent.isMainSession === true) {
+    try {
+      rmSync(AGENT_SERVICE_MAIN_SESSION_STATUS, { force: true });
+    } catch (error) {
+      observed("clear main session status")(error);
+    }
+  }
   // The agent's own instructions reach its thread alone, never a file another thread reads (§1 of
   // `plan/2026-12-18-finish-t3.md`): through T3's host channel, set before the prompt goes; a turn whose
   // instructions T3 did not take never starts.
@@ -711,7 +722,6 @@ export async function runT3Turn(
           r.client.projection(threadId),
           late.promise,
         ]);
-        persistMainStatus(projection);
         const why = whyNotKeptWarm(
           projection,
           new Set(followers.flatMap((f) => f.runId ?? []))
@@ -724,6 +734,7 @@ export async function runT3Turn(
             why,
           });
         }
+        if (why === undefined) persistMainStatus(projection);
         return why === undefined;
       } catch (error) {
         observed("warm session read")(error);

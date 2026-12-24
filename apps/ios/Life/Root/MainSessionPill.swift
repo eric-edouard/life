@@ -122,6 +122,17 @@ struct MainSessionPill: View {
             )
             pillSurface(model)
         }
+        // T3 publishes its final projection after the answer, sometimes after
+        // the phone's last thread refresh. Reuse the conditional conversation read.
+        .task(id: isExpanded) {
+            guard isExpanded else { return }
+            while !Task.isCancelled {
+                if !life.isOutOfReach {
+                    _ = await life.refreshItemsChecked(sparingResults: true, onlyNews: true)
+                }
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            }
+        }
     }
 
     private func pillSurface(_ model: MainSessionPillPresentation) -> some View {

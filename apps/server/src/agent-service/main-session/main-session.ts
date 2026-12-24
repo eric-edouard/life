@@ -681,9 +681,6 @@ async function answerNow(
         );
         // Any new main-session ask supersedes the previous turn's ephemeral prompt suggestion.
         rmSync(AGENT_SERVICE_PROMPT_SUGGESTION, { force: true });
-        if (isFresh) {
-          rmSync(AGENT_SERVICE_MAIN_SESSION_STATUS, { force: true });
-        }
         const run = await runtime.talk(
           agent,
           session,
