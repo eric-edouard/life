@@ -74,6 +74,7 @@ const CORE_USED_BY_VOICE_SCRIPTS = [
   "clock",
   "hash",
   "helper-environment",
+  "path-inside",
   "paths",
   "platform",
   "proc",

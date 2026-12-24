@@ -184,6 +184,24 @@ test("mayDefaultOwnerDataDirOf allows compiled helpers, CLI, search worker, repo
     mayDefaultOwnerDataDirOf({
       codeDir: macRepo,
       isCompiledHelper: false,
+      isMainThread: true,
+      main: `${macRepo}/apps/server/src/agent-service/runtimes/send-guard-hook.ts`,
+      paths: posix,
+    })
+  ).toBe(true);
+  expect(
+    mayDefaultOwnerDataDirOf({
+      codeDir: "/Applications/Life.app/Contents/Resources",
+      isCompiledHelper: false,
+      isMainThread: true,
+      main: "/Applications/Life.app/Contents/Resources/apps/server/src/agent-service/runtimes/send-guard-hook.js",
+      paths: posix,
+    })
+  ).toBe(true);
+  expect(
+    mayDefaultOwnerDataDirOf({
+      codeDir: macRepo,
+      isCompiledHelper: false,
       isMainThread: false,
       main: `${macRepo}/apps/server/src/host/search/search-worker.ts`,
       paths: posix,
