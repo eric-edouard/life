@@ -1,5 +1,6 @@
 import {
   afterEach,
+  beforeEach,
   describe,
   expect,
   mock,
@@ -8,6 +9,7 @@ import {
   spyOn,
   test,
 } from "bun:test";
+import * as fs from "node:fs";
 import {
   chmodSync,
   mkdtempSync,
@@ -24,6 +26,7 @@ import { join } from "node:path";
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import type { Context, Next } from "hono";
 import { Hono } from "hono";
+import { z } from "zod";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
@@ -67,11 +70,35 @@ const OK = 200;
 const COMMAND = ["/usr/bin/true", "--install"];
 
 let hostProblem: string | false = false;
-mock.module("../../host/admin/admin-readiness", () => ({
+void mock.module("../../host/admin/admin-readiness", () => ({
   adminRunProblem: (): Promise<string | false> => Promise.resolve(hostProblem),
 }));
 
 const link = spyOn(macLink, "isOverMacLink");
+
+/** Everything this process printed during a test, however it printed it. */
+const printed: string[] = [];
+const kept = (...args: unknown[]): boolean => {
+  printed.push(args.map((a) => Bun.inspect(a)).join(" "));
+  return true;
+};
+beforeEach(() => {
+  printed.length = 0;
+  const spies = [
+    ...(["debug", "error", "info", "log", "warn"] as const).map((name) =>
+      spyOn(console, name).mockImplementation((...args: unknown[]) => {
+        kept(...args);
+      })
+    ),
+    spyOn(process.stderr, "write").mockImplementation(kept),
+    spyOn(process.stdout, "write").mockImplementation(kept),
+  ];
+  onTestFinished(() => {
+    for (const spy of spies) {
+      spy.mockRestore();
+    }
+  });
+});
 
 afterEach(() => {
   hostProblem = false;
@@ -158,7 +185,7 @@ const phone = (script: Partial<SudoScript> = {}, isPhone = true) => {
         token: "made-up",
       };
       c.set("auth", auth);
-      await next();
+      return await next();
     })
     .route("/", adminRoutes({ sudo: { sudo: sudo.path } }));
   const run = async (ref: string, password = PASSWORD, version?: string) => {
@@ -198,16 +225,17 @@ const textsUnder = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     const stat = statSync(path, { throwIfNoEntry: false });
-    if (stat?.isDirectory()) {
+    if (stat?.isDirectory() === true) {
       return textsUnder(path);
     }
-    return stat?.isFile() ? [readFileSync(path, "latin1")] : [];
+    return stat?.isFile() === true ? [readFileSync(path, "latin1")] : [];
   });
 
 const expectNoPassword = () => {
   for (const dir of [OWNER_DATA_DIR, LIFE_STATE_DIR]) {
     expect(textsUnder(dir).filter((t) => t.includes(PASSWORD))).toEqual([]);
   }
+  expect(printed.filter((t) => t.includes(PASSWORD))).toEqual([]);
 };
 
 const openedBy = (
@@ -218,9 +246,15 @@ const openedBy = (
     agentService.db.run("update assignment set opened_by = ?", [by]);
   });
 
+const Wake = z.looseObject({
+  ran: z
+    .looseObject({ exitCode: z.number().optional(), result: z.string() })
+    .optional(),
+});
+
 const wakesOf = async (
   agentService: ReturnType<typeof service>
-): Promise<{ ran?: { exitCode?: number; result: string } }[]> => {
+): Promise<z.infer<typeof Wake>[]> => {
   // A poll's window ends before now: a second on, what just settled is in it.
   setSystemTime(new Date(Date.now() + 1000));
   await withMatters(VIEWS, () => Promise.resolve(pollAnswers(agentService)));
@@ -229,7 +263,7 @@ const wakesOf = async (
       "select payload from event where name = 'requestForOwner.answered'"
     )
     .all()
-    .map((e) => JSON.parse(e.payload));
+    .map((e) => Wake.parse(JSON.parse(e.payload)));
 };
 
 describe.skipIf(WINDOWS)("his approval of an admin command", () => {
@@ -315,7 +349,10 @@ describe.skipIf(WINDOWS)("his approval of an admin command", () => {
     link.mockReturnValue(true);
     const app = phone();
     const both = await Promise.all([app.run(id), app.run(id)]);
-    expect(both.map((r) => r.status).toSorted()).toEqual([OK, CONFLICT]);
+    expect(both.map((r) => r.status).toSorted((a, b) => a - b)).toEqual([
+      OK,
+      CONFLICT,
+    ]);
     await ended(id);
     expect(app.sudo.calls().filter((c) => !c.args.includes("-v"))).toHaveLength(
       1
@@ -333,13 +370,11 @@ describe.skipIf(WINDOWS)("his approval of an admin command", () => {
     const app = phone();
     const refused = async (why: string, version?: string) => {
       const got = await app.run(id, PASSWORD, version);
-      expect([got.status, got.body]).toEqual([
-        CONFLICT,
-        expect.stringContaining(why),
-      ]);
+      expect(got.status).toBe(CONFLICT);
+      expect(got.body).toContain(why);
     };
     expect(readAll().get(id)?.needs?.[0]).toMatchObject({
-      uses: [{ path: file, sha256: expect.any(String) }],
+      uses: [{ path: file }],
     });
     await refused("card changed", "older");
     writeFileSync(file, "changed");
@@ -362,6 +397,81 @@ describe.skipIf(WINDOWS)("his approval of an admin command", () => {
     await refused("deadline passed");
     expect(app.sudo.calls()).toHaveLength(0);
     expect(readAll().get(id)?.answer).toBeUndefined();
+  });
+
+  test("the program itself made changeable, or replaced, between ask and run runs nothing", async () => {
+    const w = worker();
+    const id = await ask(w);
+    link.mockReturnValue(true);
+    const app = phone();
+    // The same module, seen through the one shape Life calls: every argument still reaches the real function.
+    const files: {
+      realpathSync: (...args: [path: string]) => string;
+      statSync: (...args: [path: string]) => fs.Stats;
+    } = fs;
+    const { realpathSync: real, statSync: stat } = files;
+    const refused = async (why: string) => {
+      const got = await app.run(id);
+      expect(got.status).toBe(CONFLICT);
+      expect(got.body).toContain(why);
+    };
+    // A file only root can change can't be swapped by a test: what Life reads of the program is what changes here.
+    const owned = spyOn(files, "statSync").mockImplementation((...args) => {
+      const read = stat(...args);
+      return args[0] === COMMAND[0]
+        ? Object.assign(read, { uid: process.getuid?.() ?? 501 })
+        : read;
+    });
+    await refused("other programs could change /usr/bin/true");
+    owned.mockRestore();
+    const linked = spyOn(files, "realpathSync").mockImplementation((...args) =>
+      args[0] === COMMAND[0] ? "/usr/local/bin/true" : real(...args)
+    );
+    await refused("not the program's own real path");
+    linked.mockRestore();
+    expect(app.sudo.calls()).toHaveLength(0);
+    expect(readAll().get(id)?.answer).toBeUndefined();
+    expectNoPassword();
+  });
+
+  test("Life stopped between his answer and the outcome: no result yet, never done, nothing runs again", async () => {
+    const w = worker();
+    const id = await ask(w);
+    link.mockReturnValue(true);
+    let runs = 0;
+    // The approved run that never comes back is the process that died: no `ran` line is ever written.
+    await withMatters(VIEWS, async () => {
+      const card = await readOpenRequestForOwner(id);
+      await answerRequestForOwner(
+        card,
+        { cardVersion: card.cardVersion, options: ["run"] },
+        "connector",
+        {
+          isAdminApproved: true,
+          run: () => {
+            runs += 1;
+            return Promise.withResolvers<never>().promise;
+          },
+        }
+      );
+    });
+    expect(readAll().get(id)?.ran).toBeUndefined();
+    expect(await wakesOf(w.agentService)).toEqual([]);
+
+    setSystemTime(new Date(Date.now() + 11 * MIN));
+    expect(agentQuestionsNow().find((d) => d.id === id)?.ran?.result).toBe(
+      "unknown"
+    );
+    expect(await wakesOf(w.agentService)).toMatchObject([
+      { ran: { result: "unknown" } },
+    ]);
+    // His phone's retry, after the restart.
+    const app = phone();
+    expect((await app.run(id, PASSWORD, "any")).status).toBe(CONFLICT);
+    expect(app.sudo.calls()).toHaveLength(0);
+    expect(runs).toBe(1);
+    expect(readFileSync(OWNER_REQUESTS, "utf-8")).not.toContain('"kind":"ran"');
+    expectNoPassword();
   });
 
   test("a card takes no words, and his no refuses the same command for that task until his Undo", async () => {

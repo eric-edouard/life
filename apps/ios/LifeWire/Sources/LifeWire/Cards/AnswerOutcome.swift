@@ -7,6 +7,9 @@ public struct AnswerOutcome: Sendable, Equatable {
 
     public let state: State
     public let line: String
+    /// An admin command that did not end well, drawn as visibly as a done one: what happened, then why.
+    public var title: String?
+    public var detail: String?
 
     /// Nil while the answer neither looks for a step done nor ended with something to say.
     public static func of(
@@ -70,6 +73,12 @@ public struct AnswerOutcome: Sendable, Equatable {
         return of(added: closed?.added, doneSeen: seen, needs: asked?.needs)
     }
 
+    /// He approved an admin command that Life has not written as done: his pick shows without the success colour.
+    public static func isRunNotDone(closed: RequestThreadItem.Closed?) -> Bool {
+        guard let run = run(closed: closed, asked: nil) else { return false }
+        return run.state != .settled
+    }
+
     /// An admin command he approved: running until Life wrote how it ended. Never "it ran" for an error: sudo's own
     /// refusal of a command looks the same.
     private static func run(closed: RequestThreadItem.Closed?, asked: RequestForOwner?) -> Self? {
@@ -82,17 +91,16 @@ public struct AnswerOutcome: Sendable, Equatable {
         guard let ran = closed?.ran else { return Self(state: .looking, line: "Running on \(computer)") }
         return switch ran.result {
         case .done: Self(state: .settled, line: "Done on \(computer)")
-        case .failed:
-            Self(
-                state: .waitingOnSomeone,
-                line: ["It ended with an error", ran.lastLine?.wordsOrNil].compactMap(\.self).joined(separator: ": "))
-        case .nothing:
-            Self(
-                state: .waitingOnSomeone,
-                line: ["Nothing ran", ran.error?.wordsOrNil].compactMap(\.self).joined(separator: ": "))
-        case .unknown:
-            Self(state: .waitingOnSomeone, line: "No result yet: it may still be running, or Life stopped")
+        case .failed: trouble("It ended with an error", ran.lastLine?.wordsOrNil)
+        case .nothing: trouble("Nothing ran", ran.error?.wordsOrNil)
+        case .unknown: trouble("No result yet", "It may still be running, or Life stopped")
         }
+    }
+
+    private static func trouble(_ title: String, _ detail: String?) -> Self {
+        Self(
+            state: .waitingOnSomeone, line: [title, detail].compactMap(\.self).joined(separator: ": "),
+            title: title, detail: detail)
     }
 
     private static func of(

@@ -9,6 +9,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 // A made-up sudo for tests and the phone proof, answering as sudo 1.9.17 on macOS 27 did (the hosted probe of
 // 23 Dec 2026): the prompt on stderr with no newline, three tries, `sudo: no password was provided` once stdin closes.
 // It runs nothing as root: what the command "does" is what its script says. It records every call's arguments,
@@ -33,12 +35,13 @@ export interface SudoScript {
 }
 
 /** One call: the arguments after `sudo`, the environment, the folder, and every byte of stdin. */
-export interface SudoCall {
-  args: string[];
-  cwd: string;
-  env: Record<string, string>;
-  stdin: string;
-}
+const SudoCall = z.object({
+  args: z.array(z.string()),
+  cwd: z.string(),
+  env: z.record(z.string(), z.string()),
+  stdin: z.string(),
+});
+export type SudoCall = z.infer<typeof SudoCall>;
 
 const source = (script: SudoScript, log: string) => `#!${process.execPath}
 const fs = require("node:fs");
@@ -121,7 +124,7 @@ export const fakeSudo = (script: SudoScript) => {
         ? readFileSync(log, "utf-8")
             .split("\n")
             .filter(Boolean)
-            .map((l) => JSON.parse(l) as SudoCall)
+            .map((l) => SudoCall.parse(JSON.parse(l)))
         : [],
     dir,
     path,

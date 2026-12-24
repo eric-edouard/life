@@ -429,7 +429,7 @@ struct CardFullScreenView: View {
             AskHeader(
                 requestForOwner: card, keptRequest: keptRequest, look: look, title: title, state: state,
                 line: stateBadgeLine(of: ask, look: look, outcome: outcome),
-                ended: endedBlock(of: ask, outcome: outcome)
+                ended: endedBlock(of: ask, outcome: outcome), trouble: outcome
             )
             .arrivesAfterLoading(1)
 

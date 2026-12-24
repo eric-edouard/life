@@ -316,6 +316,7 @@ struct AskActionsSection: View {
                     label: isUnsent ? option.map(look.label) ?? GlanceCopy.done : option?.doneLabel ?? GlanceCopy.done
                 )
             },
+            isUnproven: AnswerOutcome.isRunNotDone(closed: ask.closed),
             disabled: disabled,
             identify: { id in
                 id == AppPillID.donePicks || id == AppPillID.signInHere || options.contains { $0.id == id }

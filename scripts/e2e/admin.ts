@@ -17,8 +17,8 @@ import { readAdminUses } from "../../apps/server/src/memory/asks/admin-command";
 
 const password = process.env.LIFE_E2E_ADMIN_PASSWORD ?? "";
 if (process.env.LIFE_E2E_ADMIN_THROWAWAY_MACHINE !== "yes" || password === "") {
-  console.error(
-    "Refused: set LIFE_E2E_ADMIN_THROWAWAY_MACHINE=yes and LIFE_E2E_ADMIN_PASSWORD, on a machine to be thrown away."
+  process.stderr.write(
+    "Refused: set LIFE_E2E_ADMIN_THROWAWAY_MACHINE=yes and LIFE_E2E_ADMIN_PASSWORD, on a machine to be thrown away.\n"
   );
   process.exit(2);
 }
@@ -26,7 +26,7 @@ delete process.env.LIFE_E2E_ADMIN_PASSWORD;
 
 let failures = 0;
 const check = (what: string, isTrue: boolean) => {
-  console.log(`${isTrue ? "ok  " : "FAIL"} ${what}`);
+  process.stdout.write(`${isTrue ? "ok  " : "FAIL"} ${what}\n`);
   failures += isTrue ? 0 : 1;
 };
 /** A path only root can make, read back apart from what sudo said. */
@@ -34,7 +34,7 @@ const mark = () => `/Library/life-e2e-${randomBytes(6).toString("hex")}`;
 const sudoNeedsPassword = () =>
   spawnSync("/usr/bin/sudo", ["-n", "/usr/bin/true"], { env: {} }).status !== 0;
 
-console.log(`as ${userInfo().username}`);
+process.stdout.write(`as ${userInfo().username}\n`);
 check("`sudo -n` is refused before anything", sudoNeedsPassword());
 
 const wrong = `not-${randomBytes(6).toString("hex")}`;
@@ -84,5 +84,7 @@ check(
   !isDeepStrictEqual(await readAdminUses(command), asked)
 );
 
-console.log(failures === 0 ? "all passed" : `${failures} failed`);
+process.stdout.write(
+  `${failures === 0 ? "all passed" : `${failures} failed`}\n`
+);
 process.exit(failures === 0 ? 0 : 1);
