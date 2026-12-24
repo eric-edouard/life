@@ -806,7 +806,8 @@ private struct EntryView: View {
                 case .status(let label): (.needsYou, label)
                 }
             ThreadItemRow(
-                title: work.title, state: style.state, icon: icon(of: work), line: style.line,
+                title: work.title, state: style.state, icon: icon(of: work),
+                face: work.provider.map { .provider($0) }, line: style.line,
                 canFold: false, isInteractive: work.matter != nil,
                 toggle: { open(work, from: offset) }, detail: { EmptyView() }
             ).pageZoomSource(zoomID(zoomScope, "\(offset)"))

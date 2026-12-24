@@ -201,6 +201,14 @@ export const latestTurnOfAgent = (db: Database, id: string) =>
     )
     .get(id) ?? undefined;
 
+/** Assignment `id`'s last turn, open or not. */
+export const latestTurnOfAssignment = (db: Database, id: string) =>
+  db
+    .query<TurnRow, [string]>(
+      `select * from turn where assignment_id = ? and ${AGENT_SERVICE_RUN} order by id desc limit 1`
+    )
+    .get(id) ?? undefined;
+
 /** The newest `limit` stopped agents. */
 export const stoppedAgents = (db: Database, limit: number) =>
   db
