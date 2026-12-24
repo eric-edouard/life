@@ -478,7 +478,11 @@ export const BLANK_CONTEXT =
   "`context` is required, in Markdown: why you ask, why you drafted this, what you tried, with links";
 
 /** Why a card's context can't be shown: blank, or its first `life:` link that opens nothing; none when it can. */
-export function contextProblemOf(context: string, reads: SharedReads) {
+export function contextProblemOf(
+  context: string,
+  reads: SharedReads,
+  allowedFileIds?: ReadonlySet<string>
+) {
   if (context.trim() === "") {
     return Promise.resolve(BLANK_CONTEXT);
   }
@@ -486,7 +490,8 @@ export function contextProblemOf(context: string, reads: SharedReads) {
     lifeRefsOf(context),
     reads,
     (id) => `the link life:${id}`,
-    "a `life:` link"
+    "a `life:` link",
+    allowedFileIds
   );
 }
 
@@ -498,10 +503,13 @@ export async function readRequestRefsProblem(
     visual?: { refs?: readonly string[] };
   },
   reads: SharedReads,
-  { typed }: { typed?: true } = {}
+  {
+    allowedFileIds,
+    typed,
+  }: { allowedFileIds?: ReadonlySet<string>; typed?: true } = {}
 ) {
   return (
-    (await contextProblemOf(ask.context, reads)) ??
+    (await contextProblemOf(ask.context, reads, allowedFileIds)) ??
     (await readRefsProblem(
       needRefsOf(ask.needs),
       reads,
@@ -514,7 +522,8 @@ export async function readRequestRefsProblem(
       ),
       reads,
       (id) => `the visual's \`refs\` entry life:${id}`,
-      "a visual's `refs` entry"
+      "a visual's `refs` entry",
+      allowedFileIds
     )) ??
     (typed ? undefined : readPaymentEvidenceProblem(ask))
   );
@@ -525,10 +534,18 @@ export async function readRefsProblem(
   ids: readonly string[],
   reads: SharedReads,
   named: (id: string) => string,
-  what: string
+  what: string,
+  allowedFileIds?: ReadonlySet<string>
 ): Promise<string | undefined> {
   for (const id of ids) {
     const ref = parseRef(id);
+    if (
+      !("error" in ref) &&
+      ref.kind === "file" &&
+      allowedFileIds?.has(ref.file) === true
+    ) {
+      continue;
+    }
     const found = "error" in ref ? miss(ref.error) : await findRef(ref, reads);
     if (!found.found) {
       // A place or an arrival has no ref of its own: say where and when in words.

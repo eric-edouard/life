@@ -14,6 +14,11 @@ import {
 } from "../../core/refused";
 import { isNewMessageDraft } from "../asks/draft";
 import { adminNeedOf, signInNeedOf } from "../asks/needs";
+import type { StoredReviewFile } from "../asks/review-files";
+import {
+  isReviewFileReadableFast,
+  readBrokenReviewFile,
+} from "../asks/review-files";
 import {
   isPending,
   isReplacedBySendOf,
@@ -52,6 +57,7 @@ import {
   actDueOf,
   actOf,
   actOfOption,
+  isDiscardOf,
   isPlainNoOf,
   isRevisingOf,
   readAll,
@@ -140,6 +146,42 @@ const pickProblemOf = (
     "a sign-in card takes no words: pick one of its options."
   );
 };
+
+/** Review files that must be intact before accepting `options`/`note` on card `d` (never blocks declines, drops, or correction notes). */
+function requiredReviewFilesFor(
+  d: Pick<SubmittedRequestForOwner, "options" | "reviewFiles">,
+  options: readonly string[],
+  note: string | undefined
+): StoredReviewFile[] {
+  if (d.reviewFiles === undefined || d.reviewFiles.length === 0) {
+    return [];
+  }
+  if (options.length === 0 && (note ?? "").trim() !== "") {
+    return [];
+  }
+  const picked = d.options.filter((o) => options.includes(o.id));
+  if (picked.length === 0) {
+    return [];
+  }
+  const isNonApproval = (o: SubmittedRequestForOwner["options"][number]) =>
+    isPlainNoOf(o) ||
+    isDiscardOf(o) ||
+    o.showsComputer === true ||
+    o.icon === "later";
+  if (picked.every(isNonApproval)) {
+    return [];
+  }
+  const approving = new Set(
+    picked.filter((o) => !isNonApproval(o)).map((o) => o.id)
+  );
+  return d.reviewFiles.filter(
+    (f) => f.optionId === undefined || approving.has(f.optionId)
+  );
+}
+
+/** Human-readable refusal when a required review/proof file is missing or its bytes changed since submission. */
+const brokenReviewFileMessage = (file: StoredReviewFile) =>
+  `required proof "${file.name}" is unavailable or changed since this request was prepared; retry loading it or ask for a revised file.`;
 
 /** What makes an answer to `d` refused, in words; false when nothing does. An act (`actOfOption`) is his own app's alone: a send `via` the connector, an end or a look only where host gives `end` or `look` (`canEnd`, `canLook`). */
 function answerProblemOf(
@@ -469,6 +511,21 @@ export async function answerSubmittedRequest(
   if (version && version.named !== version.shown) {
     throw cardMoved(STALE_WORDS);
   }
+  // Cryptographically verify any required proof files for still-open cards before acquiring the lock (never await I/O under the lock).
+  const preCheck = readAll().get(id);
+  if (
+    preCheck !== undefined &&
+    preCheck.withdrawn === undefined &&
+    preCheck.answer === undefined &&
+    preCheck.reviewFiles !== undefined &&
+    preCheck.reviewFiles.length > 0
+  ) {
+    const required = requiredReviewFilesFor(preCheck, options, note);
+    const broken = await readBrokenReviewFile(required);
+    if (broken !== undefined) {
+      throw notDone(brokenReviewFileMessage(broken));
+    }
+  }
   // Read, check and append in one turn across processes: no hand edit, replacement or other answer lands between
   // the card his answer names and his `answered` line.
   const { d, line, stored } = await inOwnerRequestsTurn(() => {
@@ -489,6 +546,12 @@ export async function answerSubmittedRequest(
       agentQuestionVersionOf(card, version.closures) !== version.named
     ) {
       throw cardMoved(STALE_WORDS);
+    }
+    const missingNow = requiredReviewFilesFor(card, options, note).find(
+      (f) => !isReviewFileReadableFast(f)
+    );
+    if (missingNow !== undefined) {
+      throw notDone(brokenReviewFileMessage(missingNow));
     }
     const problem = answerProblemOf(card, options, note, {
       canAdd: Boolean(add),

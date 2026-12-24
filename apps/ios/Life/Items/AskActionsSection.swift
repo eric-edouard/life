@@ -37,6 +37,8 @@ struct AskActionsSection: View {
     let isEditingThisDraft: Bool
     /// A draft's answers are its `DraftAnswerBar`'s: here only Undo.
     var drawsAnswers = true
+    /// Review file ids whose proof preview failed to load on this screen: disables affected approvals until retried or revised.
+    var failedReviewFileIDs: Set<String> = []
     /// Active desktop handoff for a `show-on-computer` card (wire `computerHandoff` or live answer result).
     var activeHandoff: RequestForOwner.ComputerHandoff? = nil
     /// True while a `show-on-computer` tap is in flight waiting for the computer to acknowledge.
@@ -263,6 +265,8 @@ struct AskActionsSection: View {
                     || option.id == blocked
                     || (isRedoing && option.outgoing == true)
                     || (isOutOfReach && SendTap.isOutwardAction(option, on: requestForOwner))
+                    || requestForOwner.unavailableProofReason(
+                        forOption: option.id, failedFileIDs: failedReviewFileIDs) != nil
             }.map(\.id)
                 + (requestForOwner.isMultiSelect && ticked(requestForOwner).isEmpty ? [AppPillID.donePicks] : []))
 
@@ -286,12 +290,14 @@ struct AskActionsSection: View {
                 + options.map { option in
                     let outOfReachWhy =
                         isOutOfReach ? SendTap.outOfReachReason(for: option, on: requestForOwner) : nil
+                    let proofWhy = requestForOwner.unavailableProofReason(
+                        forOption: option.id, failedFileIDs: failedReviewFileIDs)
                     return AnswerPills.Answer(
                         id: option.id,
                         label: label(option, look: look),
                         icon: option.role == .showOnComputer || option.showsComputer == true ? .computer : nil,
                         effect: requestForOwner.effect(for: option, now: now),
-                        disabledReason: outOfReachWhy
+                        disabledReason: proofWhy ?? outOfReachWhy
                     )
                 }
                 + (requestForOwner.isAboutWho && !hasSkipOption ? [.init(id: AppPillID.skip, label: UICopy.skip)] : []),

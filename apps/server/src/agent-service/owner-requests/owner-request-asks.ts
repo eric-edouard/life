@@ -48,6 +48,7 @@ import { lastToldAtOf } from "../store/forwarded-ask-reads";
 import { owedNow } from "../store/handed-results";
 import { answeredAskProblemOf } from "./answered-ask";
 import { readOwnerRequestHome } from "./owner-request-home";
+import { resolveReviewFilesForTurn } from "./owner-request-review-files";
 import { recordSpendingStopRequest, spendingStopTurnOf } from "./spending-stop";
 
 // An assignment's cards: which are its, asking one (`submit_request_for_owner`), reading one in a contest with its own
@@ -383,6 +384,13 @@ export async function submitAgentRequest(
       claim,
       checkAgent,
       prefer: matter,
+      resolveReviewFiles: (files) =>
+        resolveReviewFilesForTurn(
+          db,
+          files,
+          { agent: home.agent_id, assignment: home.id },
+          home
+        ),
       seen,
       ...(options?.verifiesOwner ? { verifiesOwner: true as const } : {}),
     }

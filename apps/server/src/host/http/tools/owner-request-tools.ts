@@ -44,7 +44,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
   access: "reversible",
   connector: {
     fields: { draft: ConnectorDraft.optional() },
-    omit: ["said", "sendNow"],
+    omit: ["reviewFiles", "said", "sendNow"],
   },
   // His phone's typed card is the connector's alone (`submitRequestAtConnector`); the agent tool server's `submitRequestForOwner` refuses one forced in.
   agentTool: { omit: ["typed"] },

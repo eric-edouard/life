@@ -340,6 +340,9 @@ export function editReplacesOf(
 /** Why a card its asker's redraft took the place of was withdrawn: its own act, so it hears no withdrawal. */
 export const CHANGED_DRAFT = "he changed its draft";
 
+/** Why a non-draft card replaced by a newer work revision (`revises`) was withdrawn. */
+export const REPLACED_WORK_REVISION = "replaced by a newer revision";
+
 /** Why another asker's card gave way to the one he asked Life for: its asker hears it (`isWithdrawnForIt`). */
 const ASKED_LIFE_INSTEAD = "he asked Life for a message into its chat instead";
 
@@ -365,8 +368,11 @@ export function heldNowOf(
 }
 
 /**
- * The card a revision (`revises`) by `asker` takes the place of: its own open card he asked to change (`revision`; the
- * agent service's agent tool server checks the assignment, `submitAgentRequest`), the new one saying it (`edit:words`). Throws otherwise.
+ * The card a revision (`revises`) by `asker` takes the place of:
+ * - For a draft card: its own open card he asked to change (`revision`, with `changed: ["edit:words"]`).
+ * - For a non-draft card (e.g., work-inspection approval when deliverable changes): its own open card (never Face ID,
+ *   sign-in or admin) with non-empty `changed`, replacing the previous decision atomically.
+ * The agent service's `claim` checks assignment ownership (`isMine`). Throws otherwise.
  */
 function revisedOf(
   list: SubmittedRequestForOwner[],
@@ -387,6 +393,20 @@ function revisedOf(
   }
   if (d?.options.some((o) => o.verifiesOwner === true) === true) {
     throw notDone(`${id} is a Face ID check and cannot be revised.`);
+  }
+  const isWorkRevision =
+    d !== undefined &&
+    isOwn &&
+    d.state === "open" &&
+    d.draft === undefined &&
+    !d.options.some((o) => o.signsIn === true || o.runsAdmin === true);
+  if (isWorkRevision) {
+    if (changed === undefined || changed.length === 0) {
+      throw notDone(
+        'a revision says what changed in `changed` (e.g. `["condition"]`, `["option"]`, or `["edit:words"]`).'
+      );
+    }
+    return d;
   }
   if (!(d && isOwn && d.state === "open" && d.revision)) {
     throw notDone(
@@ -448,8 +468,8 @@ export function contestOfAskIn(
     merging.push(revised.id);
   }
   return {
-    // A revision keeps its card's place: "someone wrote since" still counts from the card he asked to change.
-    at: revised?.at ?? now.toISOString(),
+    // A draft revision keeps its card's place ("someone wrote since" still counts from it); a non-draft work revision stamps now.
+    at: revised?.revision !== undefined ? revised.at : now.toISOString(),
     claims: merged?.held.id ?? revised?.id,
     contests: heldChatOf(
       all,
@@ -667,7 +687,12 @@ export const mergeWithdrawalsOf = (
       ]
     : []),
   ...replacing.map((x) =>
-    withdrawnOf(x.id, now, CHANGED_DRAFT, { replacedBy: id })
+    withdrawnOf(
+      x.id,
+      now,
+      x.draft === undefined ? REPLACED_WORK_REVISION : CHANGED_DRAFT,
+      { replacedBy: id }
+    )
   ),
   ...yielding.map((x) =>
     withdrawnOf(x.id, now, ASKED_LIFE_INSTEAD, { replacedBy: id })

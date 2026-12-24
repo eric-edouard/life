@@ -205,6 +205,7 @@ export function requestSubmissionProblemsOf(
     planProblemOf(ask),
     ...timeAndQuestionProblemsOf(ask, now),
     multiSelectProblemOf(ask),
+    reviewFilesProblemOf(ask),
     ...optionRulesProblemsOf(ask),
     loadProblemOf(ask),
   ].filter((p): p is string => typeof p === "string" && p !== "");
@@ -278,6 +279,21 @@ function multiSelectProblemOf(ask: z.infer<typeof Ask>) {
       ask.plan !== undefined ||
       ask.options.some((o) => markCountOf(o) > 0)) &&
     'a `multiSelect` card has no `draft`, no `plan` and no option mark, and its `recommended` is never its plain no: ask those on a card of their own (fetch("ask/options"))'
+  );
+}
+
+/** What breaks `reviewFiles` rules: any `optionId` must name one of the card's options. */
+function reviewFilesProblemOf(ask: z.infer<typeof Ask>) {
+  if (ask.reviewFiles === undefined || ask.reviewFiles.length === 0) {
+    return false;
+  }
+  const ids = new Set(ask.options.map((o) => o.id));
+  const bad = ask.reviewFiles.find(
+    (f) => f.optionId !== undefined && !ids.has(f.optionId)
+  );
+  return (
+    bad !== undefined &&
+    `reviewFiles optionId "${bad.optionId}" is not one of the card's options`
   );
 }
 

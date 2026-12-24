@@ -229,6 +229,13 @@ public struct MCPClient: Sendable {
             "files/\(card)/\(index)", query: thumb ? [URLQueryItem(name: "form", value: "thumb")] : [], for: target)
     }
 
+    /// The `index`th review/proof file of card `card` (`GET /files/<card>/review/<index>`), verified against its stamped sha256.
+    func readReviewFile(_ card: String, index: Int, thumb: Bool, for target: PairingTarget) async throws -> URL {
+        try await download(
+            "files/\(card)/review/\(index)",
+            query: thumb ? [URLQueryItem(name: "form", value: "thumb")] : [], for: target)
+    }
+
     private func download(
         _ path: String, query: [URLQueryItem] = [], for target: PairingTarget
     ) async throws -> URL {

@@ -37,6 +37,7 @@ import {
   sendHoldOf,
 } from "../main-session/main-session-turn-state";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
+import { resolveReviewFilesForTurn } from "../owner-requests/owner-request-review-files";
 import type { AgentService } from "../store/agent-service-writes";
 import { agentToolCapabilitiesOf } from "./registered-agent-tool";
 
@@ -112,7 +113,16 @@ export function agentToolCallerOf(
       },
       undefined,
       undefined,
-      { mainSession: { cards }, ...more }
+      {
+        mainSession: { cards },
+        resolveReviewFiles: (files) =>
+          resolveReviewFilesForTurn(agentService.db, files, {
+            agent: a?.id ?? s.agent_id,
+            assignment: s.id,
+            isMain: true,
+          }),
+        ...more,
+      }
     );
   return {
     ...call,

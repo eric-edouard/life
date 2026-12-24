@@ -139,3 +139,65 @@ private func makeLifeLink(_ ref: String, kind: String = "file") throws -> Reques
             item: item, index: 11, total: 13, overflowCount: 1, isOverflowTile: true, state: .failed)
             == "Couldn’t load Menu.jpg, photo 12 of 13, plus 1 more")
 }
+
+@Test func reviewFilesLeadWithChangedPreserveIndicesSupportPDFsVariantsAndProofGuards() throws {
+    let cardID = "dec_000000000009"
+    let sha1 = String(repeating: "1", count: 64)
+    let sha2 = String(repeating: "2", count: 64)
+    let sha3 = String(repeating: "3", count: 64)
+    let json = """
+        {
+          "ref": "\(cardID)",
+          "cardVersion": "0123456789abcdef",
+          "group": "agent question",
+          "title": "Revised flyer and terms",
+          "question": "Approve print?",
+          "asker": "agent_service",
+          "options": [
+            {"id": "opt_a", "label": "Terracotta"},
+            {"id": "opt_b", "label": "Deep navy"},
+            {"id": "drop", "label": "Drop", "icon": "drop", "plainNo": true}
+          ],
+          "reviewFiles": [
+            {"index": 0, "id": "file_\(sha1)", "name": "front-v1.png", "mime": "image/png", "size": 100, "sha256": "\(sha1)", "label": "Front unchanged", "changed": false, "available": true},
+            {"index": 1, "id": "file_\(sha2)", "name": "back-v2.png", "mime": "image/png", "size": 200, "sha256": "\(sha2)", "label": "Back v2", "changed": true, "optionId": "opt_a", "available": false},
+            {"index": 2, "id": "file_\(sha3)", "name": "terms-v2.pdf", "mime": "application/pdf", "size": 300, "sha256": "\(sha3)", "label": "Page 3 revised", "changed": true, "optionId": "opt_b", "available": true}
+          ],
+          "clips": [],
+          "likelyPeople": [],
+          "links": []
+        }
+        """
+    let card = try JSONDecoder().decode(RequestForOwner.self, from: Data(json.utf8))
+    let all = RequestMediaGallery.reviewFiles(card: card.ref, files: card.reviewFiles)
+
+    // Changed items lead (indices 1 and 2), unchanged follows (index 0), preserving exact server indices.
+    #expect(all.items.map(\.name) == ["back-v2.png", "terms-v2.pdf", "front-v1.png"])
+    #expect(
+        all.items.map(\.source) == [
+            .reviewFile(card: cardID, index: 1, sha256: sha2, mime: "image/png"),
+            .reviewFile(card: cardID, index: 2, sha256: sha3, mime: "application/pdf"),
+            .reviewFile(card: cardID, index: 0, sha256: sha1, mime: "image/png"),
+        ])
+    // Never uses a shared thumbnail cache key so deleted/tampered bytes recheck live.
+    #expect(all.items.allSatisfy { $0.source.thumbnailCacheKey == nil })
+    // Photo vs PDF split preserves changed-first order.
+    let photos = RequestMediaGallery.reviewPhotos(card: card.ref, files: card.reviewFiles)
+    let docs = RequestMediaGallery.reviewDocuments(card: card.ref, files: card.reviewFiles)
+    #expect(photos.items.map(\.name) == ["back-v2.png", "front-v1.png"])
+    #expect(docs.map(\.name) == ["terms-v2.pdf"])
+    // VoiceOver label includes updated + change label.
+    #expect(
+        RequestMediaGallery.tileAccessibilityLabel(
+            item: all.items[0], index: 0, total: 2, overflowCount: 0, isOverflowTile: false, state: .loaded)
+            == "back-v2.png, updated, Back v2, photo 1 of 2")
+
+    // Proof guard: opt_a is blocked (its bound file is unavailable), opt_b is allowed (its PDF + card-wide front are intact),
+    // and Drop is always allowed!
+    #expect(card.unavailableProofReason(forOption: "opt_a") != nil)
+    #expect(card.unavailableProofReason(forOption: "opt_b") == nil)
+    #expect(card.unavailableProofReason(forOption: "drop") == nil)
+    // Live failed load of card-wide front blocks opt_b too, while Drop stays available.
+    #expect(card.unavailableProofReason(forOption: "opt_b", failedFileIDs: ["file_\(sha1)"]) != nil)
+    #expect(card.unavailableProofReason(forOption: "drop", failedFileIDs: ["file_\(sha1)"]) == nil)
+}
