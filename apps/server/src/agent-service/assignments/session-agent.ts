@@ -221,7 +221,9 @@ export function sessionAgentFor(
     ),
     folder: a.folder,
     id: a.id,
-    inForce: readInForce(standingStepOf(a.role)),
+    inForce: readInForce(standingStepOf(a.role), undefined, {
+      voiceInBrief: a.role === null,
+    }),
     // The turn's power, read as it was claimed (`readAssignmentPower`); a keep call has no turn grant and arms no tools.
     power: powerOfSession(a, grant),
     rules:

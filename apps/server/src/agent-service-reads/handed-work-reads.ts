@@ -56,7 +56,7 @@ export const handedRecordName = (entry: number, ask: string): string =>
 const handedRowsOf = (
   db: Database,
   assignment: string,
-  { after, isRead }: { after: number; isRead: boolean }
+  { after, events }: { after: number; events: "any" | "read" | "consumed" }
 ): HandedRow[] =>
   db
     .query<
@@ -68,9 +68,11 @@ const handedRowsOf = (
         join cursor c on c.name = 'work:' || h.entry_id || ':' || h.ask
         where h.assignment_id = ?1 and h.rowid > ?2 and (?3 = '' or julianday(h.handed_at) >= julianday(?3))
         ${
-          isRead
-            ? `and exists (select 1 from event where assignment_id = ?1 and name = ?4 and event_id = json_extract(c.value, '$.ask') and (consumed_at is not null or dropped_at is not null or ${handedCountOf("event")} > 0))`
-            : "and ?4 <> ''"
+          events === "consumed"
+            ? "and exists (select 1 from event where assignment_id = ?1 and name = ?4 and event_id = json_extract(c.value, '$.ask') and consumed_at is not null)"
+            : events === "read"
+              ? `and exists (select 1 from event where assignment_id = ?1 and name = ?4 and event_id = json_extract(c.value, '$.ask') and (consumed_at is not null or dropped_at is not null or ${handedCountOf("event")} > 0))`
+              : "and ?4 <> ''"
         }
         order by h.handed_at, h.rowid`
     )
@@ -82,7 +84,11 @@ export const handedAsksOf = (
   db: Database,
   assignment: string,
   after = 0
-): HandedRow[] => handedRowsOf(db, assignment, { after, isRead: false });
+): HandedRow[] => handedRowsOf(db, assignment, { after, events: "any" });
+
+/** Only earlier completed turns' inputs, excluding queued, dropped and in-flight asks. */
+export const consumedAsksOf = (db: Database, assignment: string, after = 0) =>
+  handedRowsOf(db, assignment, { after, events: "consumed" });
 
 /** The handed asks a turn of `assignment` was given whose result is still owed. One never given to a turn goes to another worker instead. */
 export const owedWorkOf = (
@@ -90,7 +96,7 @@ export const owedWorkOf = (
   assignment: string,
   after = 0
 ): HandedRow[] =>
-  handedRowsOf(db, assignment, { after, isRead: true }).filter(
+  handedRowsOf(db, assignment, { after, events: "read" }).filter(
     (r) => r.record.deliveredAt === undefined
   );
 
@@ -169,9 +175,7 @@ export const reportingWorkOf = (
   from: string,
   to: string
 ): HandedRow[] =>
-  handedRowsOf(db, from, { after: 0, isRead: false }).filter(
-    (r) => r.record.reportsTo === to
-  );
+  handedAsksOf(db, from).filter((r) => r.record.reportsTo === to);
 
 /** Whether a result of `from` came for assignment `to` and waits to be read. */
 export const hasUnreadResult = (

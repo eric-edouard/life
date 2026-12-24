@@ -1,3 +1,4 @@
+import { openAssignments } from "../../agent-service-reads/agent-service-read";
 import { sliceWellFormedOf } from "../../core/clip-words";
 import { asDataOf } from "../../core/data-tag";
 import { log } from "../../core/log";
@@ -88,6 +89,11 @@ export const digestLineOf = (m: RunningMatter): string =>
   JSON.stringify({
     id: m.id,
     name: clipped(m.name),
+    goal:
+      m.goal?.text === m.name || m.goal?.text === m.nextStep?.text
+        ? undefined
+        : clipped(m.goal?.text),
+    agent: m.agent,
     status: m.status,
     needsOwner: m.needsYou || undefined,
     next: clipped(m.nextStep?.text),
@@ -201,7 +207,22 @@ export async function mainSessionDigest(
     Promise.race([readLatestMessages(agentService, before?.chats), late]),
   ]);
   const page = situation && situationDigestOf(situation, before?.situation);
-  const digest = rows && digestOf(rows.matters, before?.lines);
+  const agentByMatter = rows
+    ? new Map(
+        openAssignments(db).flatMap((s) =>
+          s.matter_id !== null ? ([[s.matter_id, s.agent_id]] as const) : []
+        )
+      )
+    : undefined;
+  const digest =
+    rows &&
+    digestOf(
+      rows.matters.map((m) => ({
+        ...m,
+        agent: m.agent ?? agentByMatter?.get(m.id),
+      })),
+      before?.lines
+    );
   const latestText = latest
     ? latestMessagesTextOf(latest, before?.chats !== undefined)
     : "";

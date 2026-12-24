@@ -5,7 +5,6 @@ import type {
 } from "../../agent-service-reads/agent-service-read";
 import {
   agentOf,
-  agentWaitOf,
   intentionOf,
   queuedEvents,
 } from "../../agent-service-reads/agent-service-read";
@@ -40,10 +39,13 @@ import type { AgentService } from "../store/agent-service-writes";
 import { eventsDataOf } from "../wakes/wake-rule";
 import { chatContextLinesOf } from "./chat-context";
 import { firstTurnOf } from "./first-turns";
-import { forwardedWordsOf } from "./forwarded-ask";
+import { forwardedWordsOf, priorAsksOf } from "./forwarded-ask";
 import { MAIN_BRIEF_PROMPT } from "./main-brief-prompt";
 import {
   handStepsTo,
+  pendingCardsOf,
+  waitLinesOf,
+  saidLineOf,
   intentionLineOf,
   readPacketRecords,
 } from "./packet-records";
@@ -52,13 +54,13 @@ import {
 // hold (`rulesOf`): its brief, then the agent tool contract.
 
 /**
- * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v22.md`): the
+ * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v23.md`): the
  * agent tool contract, his one gate (what waits on his yes), Life's voice for its cards, where it may write and how it
  * waits; on his own Life, the send guard (`send-guard.ts`).
  */
 function contractOf(id: string, isOwn: boolean) {
   return briefText(
-    "agent-service-brief.v22",
+    "agent-service-brief.v23",
     [isOwn ? "ownLife" : "otherLife", "workerSubject"],
     {
       id,
@@ -257,15 +259,6 @@ function subjectLineOf(
   return `## Your matter, as read now\n\`read_matter\` with ${matter?.id ?? steps[0] ?? "its step"} reads it whole, every field.\n${body}`;
 }
 
-/** His starting words on a matter assignment when they differ from the matter's own goal. */
-const saidLineOf = (
-  s: Pick<AssignmentRow, "matter_id" | "said">,
-  goalText?: string
-) =>
-  s.said !== null && s.matter_id !== null && s.said !== goalText
-    ? [`## His words starting this work\n${JSON.stringify(s.said)}`]
-    : [];
-
 /**
  * `read_agent_turn_context`: what a fresh session starts from: its one matter as read now (`oneMatter`: where it stands, its goal and
  * next step, its steps so far); then each of its projects' context (`projectContextOf`), the brief, the
@@ -286,7 +279,7 @@ export async function readAgentTurnContext(
   if (a === null) {
     return "";
   }
-  const held = agentWaitOf(a, s);
+
   const queued = selectedEvents ?? queuedEvents(db, s.id);
   const intention = s.matter_id === null ? intentionOf(db, s.id) : undefined;
   const subject = s.matter_id ?? intention;
@@ -326,19 +319,11 @@ export async function readAgentTurnContext(
     ...(hasPinnedRules ? [] : [rulesOf(a, isOwn)]),
     `## Your first turn\n${firstTurnOf(s).trim()}`,
     `## Working document\n${workingDocument ? asDataOf("notes", workingDocument) : "(none yet)"}`,
-    ...(held
-      ? [
-          [
-            `## Your wait${held.isDefault ? " (the default: the agent service set it, replace it with set_assignment_wake_conditions)" : ""}`,
-            `Reason: ${JSON.stringify(held.reason)}`,
-            `Until: ${held.until}`,
-            `Wakes on: ${held.events.length > 0 ? JSON.stringify(held.events) : "nothing but the time"}`,
-          ].join("\n"),
-        ]
-      : []),
+    ...waitLinesOf(a, s),
+    ...(power === "full" ? priorAsksOf(agentService, s) : []),
     `## Events waiting\n${eventsDataOf(queued)[0] ?? "(none)"}`,
     ...forwardedWordsOf(agentService, s, queued),
-    `## Your pending requests for the owner\n${pending.length ? asDataOf("pending_cards", JSON.stringify(pending.map(({ id, at, question }) => ({ id, asked: at, question })))) : "none"}`,
+    `## Your pending requests for the owner\n${pendingCardsOf(pending) ?? "none"}`,
     ...hidden,
     ...earlier,
     ...chat,
