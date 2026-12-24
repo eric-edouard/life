@@ -414,6 +414,13 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Briefs",
     when: "When the send guard refuses a non-task call on Life's embedded `t3-code` MCP server (`t3RefusalOf`, `agent-service/runtimes/send-guard.ts`).",
   },
+  "reminder-judge": {
+    frame: "brief",
+    input:
+      "The session's standing text; its first message holds the `reminder`, what came (the events' facts) and now with his moment (`reminderPacketOf`, `agent-service/assignments/reminder-packet.ts`).",
+    subgroup: "Briefs",
+    when: "A turn of the reserved `reminders` agent: something his reminder waits for came, or its time to look (`wakeDue`). It ends with `settle_reminder`.",
+  },
   "setup-interview": {
     frame: "brief",
     subgroup: "Briefs",

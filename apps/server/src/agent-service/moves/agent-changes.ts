@@ -19,7 +19,6 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { holderOfMatter } from "../../agent-service-reads/move-read";
 import { ASSIGNMENT_RESUMED } from "../../agent-service-reads/wake-policy";
-import { AgentRole } from "../../core/agent-role";
 import { clock, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { log } from "../../core/log";
@@ -362,6 +361,10 @@ function apply(
 ): { error: string } | { id: string } {
   const { db } = agentService;
   const id = c.agent ?? "";
+  // Life's own, on none of his lists: his words change the reminder, never the agent that judges it.
+  if (agentOf(db, id)?.role === "reminders") {
+    return { error: `no registered agent ${id}` };
+  }
   const refusal = (allowed: string[]) =>
     statusRefusal(agentService, c.agent, allowed);
   /** The agent active again, the assignment it works on due now. */
@@ -647,7 +650,7 @@ export async function applyAgentChanges(agentService: AgentService) {
 
 function commitRoleRuntimeSetting(
   agentService: AgentService,
-  role: AgentRole,
+  role: "main",
   wantKey: string,
   switchTo: { agentId: string; instanceId: string } | undefined,
   blocked: string | undefined
@@ -688,7 +691,7 @@ function commitRoleRuntimeSetting(
 
 const hasExplicitRoleSelection = (
   set: ReturnType<typeof settings>["agentService"],
-  role: AgentRole
+  role: "main"
 ): boolean =>
   (set?.roleSelections?.[role] ??
     set?.defaultSelection ??
@@ -696,7 +699,7 @@ const hasExplicitRoleSelection = (
 
 const roleSwitchTargetOf = (
   db: AgentService["db"],
-  role: AgentRole,
+  role: "main",
   want: ReturnType<typeof selectionOf>,
   seen: string | undefined
 ): { agentId: string; instanceId: string } | undefined => {
@@ -713,7 +716,7 @@ const roleSwitchTargetOf = (
 
 async function followRoleRuntimeSetting(
   agentService: AgentService,
-  role: AgentRole,
+  role: "main",
   set: ReturnType<typeof settings>["agentService"]
 ) {
   const { db } = agentService;
@@ -811,8 +814,6 @@ async function followWorkerRuntimeSetting(
  */
 export async function followRuntimeSettings(agentService: AgentService) {
   const set = settings().agentService;
-  for (const role of AgentRole.options) {
-    await followRoleRuntimeSetting(agentService, role, set);
-  }
+  await followRoleRuntimeSetting(agentService, "main", set);
   await followWorkerRuntimeSetting(agentService, set);
 }

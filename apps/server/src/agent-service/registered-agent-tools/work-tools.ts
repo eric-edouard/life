@@ -34,6 +34,10 @@ import {
 } from "../main-session/main-questions";
 import { readAssignmentOriginConversation } from "../main-session/main-session-handed-work";
 import { checkedTextOf } from "../main-session/main-session-lines";
+import {
+  ReminderSettlement,
+  settleReminder,
+} from "../main-session/settle-reminder";
 import { readContestedRequest } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
 import {
@@ -89,6 +93,14 @@ export function workToolsOf(
     agentToolCapabilitiesOf(agentOf(agentService.db, s.agent_id))
       .writesQuietLine && writeQuietLine(agentService.db, s.id, line, at);
   return [
+    registeredAgentTool({
+      access: "write",
+      allowedAgentRoles: ["reminders"],
+      input: ReminderSettlement,
+      name: "settle_reminder",
+      run: (c, s, turn) => settleReminder(agentService, s, turn, c),
+      says: "Ends your turn on the owner's reminder: `tell` it now, let it go `quiet`, or `wait`. Life tells it under the reminder's own title, with your line on what `happened` if you give one. Once a turn.",
+    }),
     registeredAgentTool({
       access: "write",
       allowedAgentRoles: ["reader", "worker"],

@@ -358,3 +358,7 @@ export function isDerivedRefOf(id: string): boolean {
   }
   return DERIVED_KINDS.has(ref.kind);
 }
+
+/** `text` with each link to a record down to its words, for where no link can be drawn. */
+export const linkWordsOf = (text: string) =>
+  text.replaceAll(/\[([^\]]*)\]\(life:[^)]*\)/gu, "$1");

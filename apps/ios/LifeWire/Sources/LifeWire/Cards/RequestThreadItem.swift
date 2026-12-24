@@ -355,6 +355,8 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         public let next: Date?
         public var revision: Int
         public let ring: Int
+        /// Life skipped this ring on proof it was done: why, as the row's second line.
+        public let skipped: String?
         public var state: State
         public let title: String
         /// His newest change or answer can be taken back.

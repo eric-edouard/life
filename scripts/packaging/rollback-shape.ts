@@ -8,6 +8,7 @@ import { sha256Hex } from "../../apps/server/src/core/hash";
 const server = [
   "agent-service-reads/agent-service-schema.ts",
   "agent-service-reads/agent-service-shape.ts",
+  "agent-service-reads/reminder-schedule.ts",
   "agent-service-reads/store-copies.ts",
   "agent-service/store/*.ts",
   "core/{agent-role,developer-reporting,engine,model-selection,preferences,settings,source-name,sqlite}.ts",
