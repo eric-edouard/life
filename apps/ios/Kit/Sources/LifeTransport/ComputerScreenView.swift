@@ -219,8 +219,11 @@ import Observation
     private func refreshClipboardPreview() {
         guard clipboardRefresh == nil, let view else { return }
         clipboardRefresh = Task { [weak self, api] in
-            if let content = try? await api.readComputerClipboard(view: view), !Task.isCancelled {
-                self?.clipboardPreview = content.summary
+            do {
+                let content = try await api.readComputerClipboard(view: view)
+                if !Task.isCancelled { self?.clipboardPreview = content.summary }
+            } catch {
+                // Best-effort preview refresh; leave the current preview untouched on error.
             }
         }
     }
