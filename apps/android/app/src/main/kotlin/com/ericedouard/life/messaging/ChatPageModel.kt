@@ -134,7 +134,7 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
         if (around != null && page.messages.none { it.id == around && !it.hidden }) return readAgain()
         if (around == null) fold(page) else replace(page)
         chat = page.chat
-        loadedAt = now()
+        loadedAt = Instant.now()
         reads++
         taps.settle(saved)
         mineAtOpen = mineAtOpen ?: page.chat.merged?.mapNotNull { member -> member.mine?.let { member.ref to it } }?.toMap()
