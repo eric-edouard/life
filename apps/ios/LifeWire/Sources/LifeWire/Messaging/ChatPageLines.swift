@@ -116,10 +116,28 @@ private func style(_ calendar: Calendar, _ locale: Locale) -> Date.FormatStyle {
     Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
 }
 
-extension ChatPicture {
-    /// A stack contains participants, even when only one person has a photo.
-    public var headerPicture: ChatPicture? {
-        if case .one = self { return self }
-        return nil
+/// The same conversation identity on a row, page, info sheet and forwarding destination.
+/// A stack contains participants, even when only one person has a photo.
+public struct ChatFace: Hashable, Sendable {
+    public let name: String
+    public let kind: Party.Kind?
+    public let pictureID: String?
+    public let isGroup: Bool
+
+    public init(name: String, kind: Party.Kind? = nil, picture: ChatPicture? = nil, isGroup: Bool = false) {
+        self.name = name
+        self.isGroup = isGroup
+        self.kind = isGroup ? nil : kind
+        pictureID = picture?.oneID
     }
+
+    public func typingLine(_ names: [String]) -> String? {
+        guard let first = names.first else { return nil }
+        guard isGroup else { return "typing…" }
+        return names.count == 1 ? "\(first) is typing…" : "\(names.formatted(.list(type: .and))) are typing…"
+    }
+}
+
+extension ChatPageChat {
+    public var face: ChatFace { ChatFace(name: name, kind: partyKind, picture: picture, isGroup: isGroup) }
 }

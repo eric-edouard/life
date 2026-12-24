@@ -43,11 +43,10 @@ struct ChatInfoSheet: View {
     }
 
     private func content(_ chat: ChatPageChat) -> some View {
-        let (faces, more) = ChatFace.of(chat.picture, name: chat.name, kind: chat.partyKind)
         let personDefault = networkNotify(chat.networks.first)
         let person = person(of: chat)
         return ChatInfoContent(
-            faces: faces, more: more, name: chat.name, subline: chat.subline, networks: chat.networks, open: chat.open,
+            avatar: chat.face, subline: chat.subline, networks: chat.networks, open: chat.open,
             networkNotices: page.networkNotices.map {
                 ChatNetworkNotice(
                     title: $0.title, message: PhoneCopy.everythingBelowWorks, source: $0.source, reach: $0.reach)

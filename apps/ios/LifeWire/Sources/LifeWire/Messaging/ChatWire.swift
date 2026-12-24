@@ -13,6 +13,9 @@ public enum ChatPicture: Decodable, Sendable, Equatable {
     case one(String)
     case stack([String], more: Int)
 
+    /// A participant stack never identifies the conversation itself.
+    public var oneID: String? { if case .one(let id) = self { id } else { nil } }
+
     private enum Keys: String, CodingKey { case id, stack, more }
 
     public init(from decoder: any Decoder) throws {

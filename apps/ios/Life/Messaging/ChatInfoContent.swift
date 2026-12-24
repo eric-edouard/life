@@ -2,7 +2,7 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
-/// A chat's info (`.chatInfo`, §8.3 "The chat info sheet"), opened from its page's head: its faces and name over its
+/// A chat's info (`.chatInfo`, §8.3 "The chat info sheet"), opened from its page's head: its face and name over its
 /// network and who is in it, its network's trouble when it can't send (silence while it can), then everything Life
 /// alone keeps about it, under PhoneCopy.onlyInLife: how a draft ready here notifies, for this chat and, on a 1:1, for its
 /// person (Default with what it comes to, On, Quiet, Off), Pin, Mute (until when) and Archive as their state, Mark as
@@ -34,9 +34,8 @@ struct ChatInfoContent: View {
         let text: String
     }
 
-    let faces: [ChatFace]
-    var more = 0
-    let name: String
+    let avatar: ChatFace
+    private var name: String { avatar.name }
     /// "WhatsApp · 7 people".
     let subline: String
     /// Its networks, newest first: one, or a merged chat's, marked beside its subline.
@@ -91,11 +90,7 @@ struct ChatInfoContent: View {
 
     private var identity: some View {
         VStack(spacing: Metrics.Spacing.s) {
-            if faces.count > 1 {
-                StackedFaces(faces: faces, size: Metrics.Chat.rowFace, more: more)
-            } else {
-                (faces.first ?? ChatFace(name: name, kind: nil)).drawn(size: Metrics.profileFace)
-            }
+            avatar.drawn(size: Metrics.profileFace)
             Text(name).font(.profileName).foregroundStyle(Palette.fg).multilineTextAlignment(.center)
                 .padding(.top, Metrics.Spacing.xs)
             HStack(spacing: Metrics.Spacing.xs) {

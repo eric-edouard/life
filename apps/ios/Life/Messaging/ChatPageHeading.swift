@@ -25,19 +25,17 @@ struct ChatPageHeading: ViewModifier {
         }
         guard let chat = page.read.value?.chat else {
             guard let row = messaging.heldRow(target) else {
-                return ChatPageHead(faces: [], name: name ?? "", subline: "", hasPage: party != nil, tap: tap)
+                return ChatPageHead(avatar: ChatFace(name: name ?? ""), subline: "", hasPage: party != nil, tap: tap)
             }
             return ChatPageHead(
-                faces: ChatFace.of(row.picture?.headerPicture, name: row.name, kind: row.partyKind).faces,
-                name: row.name,
+                avatar: row.face,
                 subline: chatSublineOf(networks: row.networks, isGroup: row.isGroup, members: row.members),
-                isGroup: row.isGroup, opens: row.networkOpens, hasPage: party != nil, tap: tap)
+                opens: row.networkOpens, hasPage: party != nil, tap: tap)
         }
         return ChatPageHead(
-            faces: ChatFace.of(chat.picture?.headerPicture, name: chat.name, kind: chat.partyKind).faces,
-            name: chat.name,
-            subline: chat.subline, isGroup: chat.isGroup, memberNames: chat.memberNames ?? [],
-            isTyping: !page.typing.isEmpty, typingNames: chat.isGroup ? page.typing : [], opens: chat.networkOpens,
+            avatar: chat.face,
+            subline: chat.subline, memberNames: chat.memberNames ?? [],
+            isTyping: !page.typing.isEmpty, typingNames: page.typing, opens: chat.networkOpens,
             hasPage: party != nil, tap: tap)
     }
 }

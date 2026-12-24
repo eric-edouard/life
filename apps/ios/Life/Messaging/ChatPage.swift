@@ -546,16 +546,8 @@ struct ChatPage: View {
     /// The pictures the page shows: the chat's own or its people's, and each group sender's.
     private var pictureIDs: [String] {
         guard let chat else { return [] }
-        let senders = page.messages.compactMap { message -> String? in
-            if case .one(let id)? = message.sender?.picture { return id }
-            return nil
-        }
-        let shown: [String] =
-            switch chat.picture {
-            case .one(let id)?: [id]
-            case .stack(let ids, _)?: ids
-            case nil: []
-            }
+        let senders = page.messages.compactMap { $0.sender?.picture?.oneID }
+        let shown = chat.face.pictureID.map { [$0] } ?? []
         return Set(shown + (chat.isGroup ? senders : [])).sorted()
     }
 

@@ -117,7 +117,7 @@ private struct NamedHead: ViewModifier {
         if let name {
             content
                 .chatPageHead(
-                    ChatPageHead(faces: ChatFace.of(nil, name: name, kind: nil).faces, name: name, subline: ""))
+                    ChatPageHead(avatar: ChatFace(name: name), subline: ""))
         } else {
             content
         }

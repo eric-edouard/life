@@ -21,7 +21,31 @@ private func list(_ name: String) throws -> ChatList {
 @Test func aRowNamesEveryPictureItsFaceShows() throws {
     let merged = try list("read_chat_list_merged").chats
     #expect(merged.first?.pictureIDs == ["p_ben"])
-    #expect(merged.last?.pictureIDs == ["p_ben", "p_cleo"])
+    let group = try #require(merged.last)
+    #expect(group.picture == .stack(["p_ben", "p_cleo"], more: 0))
+    #expect(group.face.isGroup && group.face.pictureID == nil)
+    #expect(group.pictureIDs.isEmpty)
+}
+
+@Test func listAndPageAgreeOnTheGroupEvenWithOneMemberPhoto() throws {
+    let row = try #require(try list("read_chat_list_merged").chats.last)
+    for picture in [["stack": ["member"]] as [String: Any], ["id": "team"], [:]] {
+        let page = try ChatPage.parsed(
+            edited("read_messaging_chat_page") { page in
+                var chat = try #require(page["chat"] as? [String: Any])
+                chat["name"] = row.name
+                chat["isGroup"] = true
+                chat["picture"] = picture.isEmpty ? nil : picture
+                page["chat"] = chat
+            }
+        ).chat
+        #expect(page.face.isGroup)
+        if picture["id"] != nil {
+            #expect(page.face.pictureID == "team")
+        } else {
+            #expect(page.face == row.face)
+        }
+    }
 }
 
 @Test func aRowsTimeIsTheHourTodayTheWeekdayThisWeekThenTheDay() throws {

@@ -21,14 +21,9 @@ extension ChatRow {
         return who.map { "\($0): \(last.preview)" } ?? last.preview
     }
 
-    /// The pictures its face shows: a person's, a group's own, or its members'.
-    public var pictureIDs: [String] {
-        switch picture {
-        case .one(let id): [id]
-        case .stack(let ids, _): ids
-        case nil: []
-        }
-    }
+    public var face: ChatFace { ChatFace(name: name, kind: partyKind, picture: picture, isGroup: isGroup) }
+
+    public var pictureIDs: [String] { face.pictureID.map { [$0] } ?? [] }
 }
 
 /// A chat row's time: "08:12" today, "Tue" within the week, "3 Dec" this year, "3 Dec 2025" before.

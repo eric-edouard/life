@@ -5,12 +5,10 @@ import SwiftUI
 /// A direct chat fits its name. A group adds a single line of members or who is typing.
 /// The button opens their profile or the group's chat info.
 struct ChatPageHead: View {
-    let faces: [ChatFace]
-    let name: String
+    let avatar: ChatFace
+    private var name: String { avatar.name }
     /// "Telegram · 7 people": said by VoiceOver, never drawn.
     let subline: String
-    /// Only a network-owned image represents a group. A stack may contain just one participant.
-    var isGroup = false
     var memberNames: [String] = []
     private var roster: String { memberNames.filter { !$0.isEmpty }.joined(separator: ", ") }
     var isTyping = false
@@ -35,23 +33,15 @@ struct ChatPageHead: View {
 
     /// An organization's logo is square: the glass takes its corners, out by the gap between them, in place of the bar's
     /// capsule (the owner, 23 Dec 2026).
-    var followsLogo: Bool { faces.count == 1 && faces[0].kind == .organization }
+    var followsLogo: Bool { avatar.kind == .organization }
     private static let logoCorner = face * Metrics.organizationCorner + inset
 
-    private var typingText: String {
-        guard !typingNames.isEmpty else { return Self.typing }
-        if typingNames.count == 1 { return "\(typingNames[0]) is typing…" }
-        return "\(typingNames.formatted(.list(type: .and))) are typing…"
-    }
+    private var typingText: String { avatar.typingLine(typingNames) ?? Self.typing }
 
     var body: some View {
         Button(action: tap) {
             HStack(spacing: Metrics.Spacing.s) {
-                if isGroup {
-                    Face(name: name, kind: nil, pictureID: faces.first?.pictureID, size: Self.face, isGroup: true)
-                } else {
-                    (faces.first ?? ChatFace(name: name, kind: nil)).drawn(size: Self.face)
-                }
+                avatar.drawn(size: Self.face)
                 words
                     // The bar proposes the item next to no width: it takes its name's own, up to a cap.
                     .frame(maxWidth: wordsRoom, alignment: .leading)
@@ -79,7 +69,7 @@ struct ChatPageHead: View {
 
     /// The name, in the middle; it rises to let the typing line in, in the height the capsule always has.
     @ViewBuilder private var words: some View {
-        if isGroup && !roster.isEmpty {
+        if avatar.isGroup && !roster.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 Text(name).font(.rowTitle).foregroundStyle(Palette.fg)
                 Text(isTyping ? typingText : roster).font(.meta)
