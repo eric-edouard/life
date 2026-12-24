@@ -1312,7 +1312,7 @@
   },
   "apps/server/src/agent-service/wakes/direct.test.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 7
+      "count": 5
     }
   },
   "apps/server/src/agent-service/wakes/event-queue.ts": {

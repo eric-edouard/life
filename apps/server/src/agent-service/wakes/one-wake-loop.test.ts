@@ -157,10 +157,10 @@ it("agent-service-one-wake-per-message: a leased matter's agent, its own assignm
   ).toEqual([m]);
 });
 
-it("agent-service-one-wake-per-message: a leased matter he handles directly hears its person's message once, though its wait names another chat", async () => {
+it("agent-service-one-wake-per-message: a leased matter he handles directly with an explicit watch hears its person's message once, though its assignment wait names another chat", async () => {
   const t = setup();
   const matter = "matter_00000000e102";
-  seedOpenMatter(matter, ["person:test-ana"]);
+  seedOpenMatter(matter, ["person:test-ana"], [{ person: "person:test-ana" }]);
   appendOwnerInstruction({
     effect: "direct",
     said: "answer Test Ana directly",
@@ -393,15 +393,13 @@ it("one-wake-path: expandWatchTriggersOf applies incoming-only default and honor
   const { expandWatchTriggersOf } =
     await import("../../memory/matters/matter-direct");
   expect(
-    expandWatchTriggersOf(
-      [{ person: "person:test-ben" }, { chat: "chat-1", from_me: true }],
-      ["person:test-ana"],
-      true
-    )
+    expandWatchTriggersOf([
+      { person: "person:test-ben" },
+      { chat: "chat-1", from_me: true },
+    ])
   ).toEqual([
     { from_me: false, person: "person:test-ben" },
     { chat: "chat-1", from_me: true },
-    { from_me: false, person: "person:test-ana" },
   ]);
 });
 
