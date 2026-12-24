@@ -2,7 +2,11 @@ import { rmSync } from "node:fs";
 
 import {
   extractMainSessionSnapshot,
+  type MainSessionProjectionInput,
   readCacheObservations,
+  readMainSessionStatus,
+  sameSessionStatusForTurnStart,
+  type StoredMainSessionStatus,
 } from "../../../agent-service-reads/main-session-status";
 import { agentToolUrlsOf } from "../../../core/agent-tool-wire";
 import { clock } from "../../../core/clock";
@@ -410,10 +414,24 @@ export async function runT3Turn(
     throw new SessionLive(`session ${threadId} runs a turn`);
   }
   // The runtime has awaited the previous unload (including its delayed snapshot).
-  // A stopped or failed attempt must never inherit the previous turn's cache.
+  // Preserve trustworthy same-session context while clearing prior-turn cache; drop stale state across resets/switches.
+  let lastTrustedStatus: StoredMainSessionStatus | null = null;
   if (agent.isMainSession === true) {
     try {
-      rmSync(AGENT_SERVICE_MAIN_SESSION_STATUS, { force: true });
+      const preserved = sameSessionStatusForTurnStart(readMainSessionStatus(), {
+        isNew,
+        modelSelection,
+        threadId,
+      });
+      if (preserved !== null) {
+        lastTrustedStatus = preserved;
+        writePrivate(
+          AGENT_SERVICE_MAIN_SESSION_STATUS,
+          JSON.stringify(preserved)
+        );
+      } else {
+        rmSync(AGENT_SERVICE_MAIN_SESSION_STATUS, { force: true });
+      }
     } catch (error) {
       observed("clear main session status")(error);
     }
@@ -644,6 +662,57 @@ export async function runT3Turn(
   });
 
   let sawUnexpectedPostTurnRun = false;
+  // Live projection accumulator for the main session so status is fresh during compaction/usage updates and settled
+  // synchronously before `ended.resolve` or post-turn `stopLeftTasks` (`thread.stop`) can mark the run interrupted.
+  const liveProviderThreads = new Map<string, T3ProviderThread>();
+  const liveProviderTurns = new Map<string, T3ProviderTurn>();
+  const liveRuns = new Map<string, T3Run>();
+  const liveTurnItems = new Map<string, T3TurnItem>();
+  const completedRunIds = new Set<string>();
+  let lastLiveDigest: string | undefined;
+
+  const persistMainStatus = (
+    projection: MainSessionProjectionInput,
+    opts: {
+      completed?: ReadonlySet<string>;
+      dedupe?: boolean;
+      working?: boolean;
+    } = {}
+  ) => {
+    if (agent.isMainSession !== true) {
+      return;
+    }
+    try {
+      const snapshot = extractMainSessionSnapshot(
+        threadId,
+        projection,
+        modelSelection,
+        {
+          ...(opts.completed ? { completedRunIds: opts.completed } : {}),
+          ...(opts.working ? { flags: { working: true } } : {}),
+          localObservations: readCacheObservations(),
+          previous: lastTrustedStatus,
+        }
+      );
+      lastTrustedStatus = snapshot;
+      const digest = JSON.stringify({ ...snapshot, updatedAt: "" });
+      if (opts.dedupe === true && digest === lastLiveDigest) {
+        return;
+      }
+      lastLiveDigest = digest;
+      writePrivate(AGENT_SERVICE_MAIN_SESSION_STATUS, JSON.stringify(snapshot));
+    } catch (error) {
+      observed("mainSessionStatus")(error);
+    }
+  };
+
+  const liveProjectionOf = (): MainSessionProjectionInput => ({
+    providerThreads: [...liveProviderThreads.values()],
+    providerTurns: [...liveProviderTurns.values()],
+    runs: [...liveRuns.values()],
+    turnItems: [...liveTurnItems.values()],
+  });
+
   const finish = (end: RunEnd) => {
     if (isEnded) {
       return;
@@ -655,6 +724,17 @@ export async function runT3Turn(
       new Error(end.why ?? "the run ended before its model answered")
     );
     const completedRunId = followers.at(-1)?.runId;
+    if (end.ok && completedRunId !== undefined) {
+      completedRunIds.add(completedRunId);
+    }
+    const settledCompleted = end.ok ? completedRunIds : undefined;
+    // Persist synchronously before `ended.resolve` so the very next read after a turn finishes sees fresh context and cache.
+    if (
+      agent.isMainSession === true &&
+      (liveRuns.size > 0 || liveProviderThreads.size > 0)
+    ) {
+      persistMainStatus(liveProjectionOf(), { completed: settledCompleted });
+    }
     // Only completed non-continuation main-session turns wait briefly for T3's prompt suggestion;
     // continuation runs emit no Claude suggestion and non-main turns never sample (patch 0010).
     const waitForSuggestion =
@@ -683,32 +763,19 @@ export async function runT3Turn(
       waitForSuggestion,
       waitMs: deps.promptSuggestionWaitMs ?? 5000,
     });
-    const persistMainStatus = (projection: T3Projection) => {
-      if (agent.isMainSession !== true) {
-        return;
-      }
-      try {
-        const snapshot = extractMainSessionSnapshot(
-          threadId,
-          {
-            providerThreads: t3RowsOf(
-              T3ProviderThread,
-              projection.providerThreads
-            ),
-            providerTurns: t3RowsOf(T3ProviderTurn, projection.providerTurns),
-            runs: t3RowsOf(T3Run, projection.runs),
-            turnItems: t3RowsOf(T3TurnItem, projection.turnItems),
-          },
-          modelSelection,
-          { localObservations: readCacheObservations() }
-        );
-        writePrivate(
-          AGENT_SERVICE_MAIN_SESSION_STATUS,
-          JSON.stringify(snapshot)
-        );
-      } catch (error) {
-        observed("mainSessionStatus")(error);
-      }
+    const persistProjection = (projection: T3Projection) => {
+      persistMainStatus(
+        {
+          providerThreads: t3RowsOf(
+            T3ProviderThread,
+            projection.providerThreads
+          ),
+          providerTurns: t3RowsOf(T3ProviderTurn, projection.providerTurns),
+          runs: t3RowsOf(T3Run, projection.runs),
+          turnItems: t3RowsOf(T3TurnItem, projection.turnItems),
+        },
+        { completed: settledCompleted }
+      );
     };
     /** Whether the ended turn left nothing in its session that acts by itself. */
     const isLeftQuiet = async () => {
@@ -735,7 +802,7 @@ export async function runT3Turn(
             why,
           });
         }
-        if (why === undefined) persistMainStatus(projection);
+        if (why === undefined) persistProjection(projection);
         return why === undefined;
       } catch (error) {
         observed("warm session read")(error);
@@ -976,6 +1043,67 @@ export async function runT3Turn(
     isHearingRoot = true;
     isHearingSnapshot = item.kind === "snapshot";
     try {
+      if (agent.isMainSession === true) {
+        if (item.kind === "snapshot") {
+          liveProviderThreads.clear();
+          liveProviderTurns.clear();
+          liveRuns.clear();
+          liveTurnItems.clear();
+          for (const t of t3RowsOf(
+            T3ProviderThread,
+            item.projection.providerThreads
+          )) {
+            liveProviderThreads.set(t.id, t);
+          }
+          for (const t of t3RowsOf(
+            T3ProviderTurn,
+            item.projection.providerTurns
+          )) {
+            liveProviderTurns.set(t.id, t);
+          }
+          for (const run of t3RowsOf(T3Run, item.projection.runs)) {
+            liveRuns.set(run.id, run);
+            if (run.status === "completed") completedRunIds.add(run.id);
+          }
+          for (const ti of t3RowsOf(T3TurnItem, item.projection.turnItems)) {
+            liveTurnItems.set(ti.id, ti);
+          }
+          persistMainStatus(liveProjectionOf(), {
+            dedupe: true,
+            working: true,
+          });
+        } else if (item.kind === "event") {
+          const e = item.event;
+          if (e.type === "run.updated") {
+            liveRuns.set(e.payload.id, e.payload);
+            if (e.payload.status === "completed") {
+              completedRunIds.add(e.payload.id);
+            }
+          } else if (e.type === "provider-thread.updated") {
+            liveProviderThreads.set(e.payload.id, e.payload);
+            persistMainStatus(liveProjectionOf(), {
+              dedupe: true,
+              working: true,
+            });
+          } else if (e.type === "provider-turn.updated") {
+            liveProviderTurns.set(e.payload.id, e.payload);
+            if (e.payload.tokenUsage !== undefined) {
+              persistMainStatus(liveProjectionOf(), {
+                dedupe: true,
+                working: true,
+              });
+            }
+          } else if (e.type === "turn-item.updated") {
+            liveTurnItems.set(e.payload.id, e.payload);
+            if (e.payload.type === "compaction") {
+              persistMainStatus(liveProjectionOf(), {
+                dedupe: true,
+                working: true,
+              });
+            }
+          }
+        }
+      }
       // Its tasks first, so a run's end in the same snapshot is judged on their latest rows.
       const itemRuns =
         item.kind === "snapshot"

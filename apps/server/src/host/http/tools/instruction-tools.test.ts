@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test as it, spyOn } from "bun:test";
-import { rmSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 
 import { z } from "zod";
 
+import { appendJsonl } from "../../../core/jsonl";
 import {
   deletionsNow,
   readCorrections,
@@ -17,9 +18,15 @@ import {
 } from "../../../memory/matters/instructions";
 import { matterOpsOf } from "../../../memory/matters/matter-controls";
 import { readUnmergedMatters } from "../../../memory/matters/matter-index-reads";
-import { CORRECTIONS, MATTER_LOG } from "../../../memory/store/memory-paths";
+import {
+  CORRECTIONS,
+  LEARNED_SKILLS,
+  MATTER_LOG,
+} from "../../../memory/store/memory-paths";
+import { LearnedSkillEvent } from "../../../records/learned-skill";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
+import { madeBy } from "../../../test-data/record-fixtures";
 import type { MatterSeed } from "../../../test-data/test-matters";
 import { seedMatterEvents } from "../../../test-data/test-matters";
 import { isOwnerWriteOf } from "../../cli";
@@ -30,6 +37,7 @@ import { buildInstructionsCommand } from "../../commands/instructions-command";
 // (`bun life instructions`). Made-up people and words; scopes no open matter falls under, so no model is asked.
 
 afterEach(() => {
+  rmSync(LEARNED_SKILLS, { force: true });
   rmSync(INSTRUCTIONS, { force: true });
   rmSync(CORRECTIONS, { force: true });
   rmSync(MATTER_LOG, { force: true });
@@ -766,4 +774,91 @@ it("Settings and sessions resolve one voice revision without changing unrelated 
   expect((await read()).preferences[0]).toEqual(tone);
   expect(readInForce("main")).not.toContain(change.text);
   expect(readInForce("main")).toContain("Mute all");
+});
+
+it("only the owner's phone can amend situational skills, without changing instructions", async () => {
+  const id = "lsk_111111111111";
+  const at = "2026-12-01T10:00:00.000Z";
+  appendJsonl(LEARNED_SKILLS, LearnedSkillEvent, [
+    {
+      id,
+      at,
+      schemaVersion: 1,
+      kind: "learned",
+      description: "When scheduling",
+      reason: "Shorter replies",
+      refs: ["dec_111111111111"],
+      madeBy,
+      text: "Suggest one time.",
+    },
+  ]);
+  const SkillRow = z.object({
+    at: z.string(),
+    status: z.string(),
+    text: z.string(),
+  });
+  const SkillsView = z.object({ skills: z.array(SkillRow).optional() });
+  const SuggestionView = z.object({ suggestion: z.unknown() });
+  const phone = await his();
+  const readSkill = async () => {
+    const parsed = SkillsView.parse(
+      JSON.parse(
+        (await call(phone, "read_instructions", { history: true })).text
+      )
+    );
+    const first = parsed.skills?.[0];
+    if (!first) {
+      throw new Error("Expected a learned skill");
+    }
+    return first;
+  };
+  const write = (
+    bearer: string,
+    revision: string,
+    kind: string,
+    text?: string
+  ) =>
+    call(bearer, "apply_owner_instruction", {
+      via: "tap",
+      scope: id,
+      said: "Manage skill",
+      text: "When scheduling",
+      skillChange: { id, revision, kind, text },
+    });
+  const other = await token({
+    agent: undefined,
+    client_id: "desktop",
+    phone: false,
+  });
+  expect((await write(other, at, "disabled")).isError).toBeTruthy();
+  expect((await readSkill()).at).toBe(at);
+  await write(phone, at, "edited", "Offer two times.");
+  expect((await readSkill()).text).toBe("Offer two times.");
+  expect((await write(phone, at, "removed")).isError).toBeTruthy();
+  for (const kind of ["disabled", "enabled", "removed", "enabled"]) {
+    await write(phone, (await readSkill()).at, kind);
+    expect((await readSkill()).status).toBe(
+      kind === "enabled" ? "active" : kind
+    );
+    const result = await call(phone, "read_instructions", { skill: id });
+    expect(
+      Boolean(SuggestionView.parse(JSON.parse(result.text)).suggestion)
+    ).toBe(kind === "enabled");
+  }
+  expect(instructionsNow()).toEqual([]);
+
+  // Workers cannot browse arbitrary unscoped learned skills via read_instructions({skill}).
+  const agentRead = await call(await token(), "read_instructions", {
+    skill: id,
+  });
+  expect(agentRead.isError).toBe(false);
+  expect(SuggestionView.parse(JSON.parse(agentRead.text))).toMatchObject({
+    suggestion: null,
+  });
+
+  // Corrupt learned-skills.jsonl never breaks read_instructions for the phone.
+  writeFileSync(LEARNED_SKILLS, "{corrupt jsonl\n");
+  const safeView = await call(phone, "read_instructions", { history: true });
+  expect(safeView.isError).toBe(false);
+  expect(SkillsView.parse(JSON.parse(safeView.text)).skills).toBeUndefined();
 });

@@ -21,6 +21,7 @@ const MEMORY_NIGHT_STEPS = new Set([
   "gather",
   "histories",
   "index",
+  "learned-skills",
   "mentions",
   "pages",
   "personas",

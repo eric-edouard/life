@@ -58,6 +58,7 @@ public enum SettingsPath: Hashable, Sendable {
     case preferences
     /// One preference's detail view, by its server key (`personality`, `format`).
     case preference(String)
+    case learnedSkill(String)
     case vault
     case updates
     case ownerVoice

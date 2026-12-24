@@ -9,6 +9,7 @@ import {
   evaluateCacheSnapshot,
   extractMainSessionSnapshot,
   projectMainSessionForWire,
+  sameSessionStatusForTurnStart,
 } from "./main-session-status";
 
 const BASE_TIME = Date.parse("2026-12-24T12:00:00.000Z");
@@ -336,7 +337,7 @@ describe("main-session cache status parity", () => {
 });
 
 describe("extractMainSessionSnapshot and wire projection", () => {
-  test("extracts real providerThread.contextUsage and never invents context from cumulative spend", () => {
+  test("extracts real context from live tokenUsage or providerThread.contextUsage and never invents context from cumulative spend", () => {
     const withContext = extractMainSessionSnapshot(
       "thr_1",
       syntheticProjection(),
@@ -350,7 +351,40 @@ describe("extractMainSessionSnapshot and wire projection", () => {
     });
     expect(withContext.compacting).toBe(false);
 
-    // Null contextUsage -> context is null even though turnTokenUsage has cumulative counts
+    // Newer live providerTurn.tokenUsage supersedes older providerThread.contextUsage (e.g. Codex run 14 vs run 13).
+    const newerTurnUsage = extractMainSessionSnapshot(
+      "thr_1",
+      syntheticProjection({
+        providerThreads: [
+          {
+            contextUsage: { maxTokens: 258_400, usedTokens: 93_735 },
+            driver: "codex",
+            id: "pth_1",
+            providerInstanceId: "codex",
+            status: "idle",
+            updatedAt: "2026-12-24T11:50:00.000Z",
+          },
+        ],
+        providerTurns: [
+          {
+            ...syntheticProjection().providerTurns[0]!,
+            tokenUsage: {
+              maxTokens: 258_400,
+              updatedAt: "2026-12-24T11:58:00.000Z",
+              usedTokens: 110_523,
+            },
+          },
+        ],
+      }),
+      { instanceId: "codex", model: "synthetic-model-a" },
+      { now: new Date(BASE_TIME) }
+    );
+    expect(newerTurnUsage.context).toEqual({
+      maxTokens: 258_400,
+      usedTokens: 110_523,
+    });
+
+    // Null contextUsage and absent tokenUsage -> context is null even though turnTokenUsage has cumulative counts.
     const noContext = extractMainSessionSnapshot(
       "thr_1",
       syntheticProjection({
@@ -363,11 +397,249 @@ describe("extractMainSessionSnapshot and wire projection", () => {
             status: "idle",
           },
         ],
+        providerTurns: [
+          {
+            ...syntheticProjection().providerTurns[0]!,
+            tokenUsage: undefined,
+          },
+        ],
       }),
       { instanceId: "claude", model: "claude-opus-4-7" },
       { now: new Date(BASE_TIME) }
     );
     expect(noContext.context).toBeNull();
+  });
+
+  test("native compaction updates context from afterTokenCount or clears stale pre-compaction usage until post-compaction usage arrives", () => {
+    const base = syntheticProjection();
+    const sel = { instanceId: "claude", model: "claude-opus-4-7" };
+    const prev = extractMainSessionSnapshot("thr_1", base, sel, {
+      now: new Date(BASE_TIME),
+    });
+
+    // Completed compaction newer than last usage with afterTokenCount -> replaces pre-compaction count.
+    const withAfterCount = extractMainSessionSnapshot(
+      "thr_1",
+      syntheticProjection({
+        providerTurns: [
+          {
+            ...base.providerTurns[0]!,
+            tokenUsage: {
+              ...base.providerTurns[0]!.tokenUsage!,
+              maxTokens: 200_000,
+              updatedAt: "2026-12-24T11:58:00.000Z",
+              usedTokens: 180_000,
+            },
+          },
+        ],
+        turnItems: [
+          {
+            afterTokenCount: 24_000,
+            completedAt: "2026-12-24T11:59:00.000Z",
+            id: "cmp_1",
+            providerThreadId: "pth_1",
+            runId: "run_1",
+            status: "completed",
+            type: "compaction",
+          },
+        ],
+      }),
+      sel,
+      { now: new Date(BASE_TIME), previous: prev }
+    );
+    expect(withAfterCount.context).toEqual({
+      maxTokens: 200_000,
+      usedTokens: 24_000,
+    });
+
+    // Completed compaction without afterTokenCount -> clears context (never falls back to previous pre-compaction count).
+    const withoutAfterCount = extractMainSessionSnapshot(
+      "thr_1",
+      syntheticProjection({
+        providerTurns: [
+          {
+            ...base.providerTurns[0]!,
+            tokenUsage: {
+              ...base.providerTurns[0]!.tokenUsage!,
+              updatedAt: "2026-12-24T11:58:00.000Z",
+              usedTokens: 180_000,
+            },
+          },
+        ],
+        turnItems: [
+          {
+            completedAt: "2026-12-24T11:59:00.000Z",
+            id: "cmp_1",
+            providerThreadId: "pth_1",
+            runId: "run_1",
+            status: "completed",
+            type: "compaction",
+          },
+        ],
+      }),
+      sel,
+      { now: new Date(BASE_TIME), previous: prev }
+    );
+    expect(withoutAfterCount.context).toBeNull();
+
+    // Post-compaction usage at or after compactedAt supersedes the compaction item.
+    const afterUsage = extractMainSessionSnapshot(
+      "thr_1",
+      syntheticProjection({
+        providerTurns: [
+          {
+            ...base.providerTurns[0]!,
+            tokenUsage: {
+              ...base.providerTurns[0]!.tokenUsage!,
+              maxTokens: 200_000,
+              updatedAt: "2026-12-24T11:59:05.000Z",
+              usedTokens: 28_500,
+            },
+          },
+        ],
+        turnItems: [
+          {
+            completedAt: "2026-12-24T11:59:00.000Z",
+            id: "cmp_1",
+            providerThreadId: "pth_1",
+            runId: "run_1",
+            status: "completed",
+            type: "compaction",
+          },
+        ],
+      }),
+      sel,
+      { now: new Date(BASE_TIME), previous: prev }
+    );
+    expect(afterUsage.context).toEqual({
+      autoCompactThreshold: 160_000,
+      maxTokens: 200_000,
+      usedTokens: 28_500,
+    });
+  });
+
+  test("preserves trustworthy same-session context across turn start and intermittent missing usage, but clears on reset or switch", () => {
+    const base = syntheticProjection();
+    const sel = { instanceId: "claude", model: "claude-opus-4-7" };
+    const prev = extractMainSessionSnapshot("thr_1", base, sel, {
+      now: new Date(BASE_TIME),
+    });
+
+    // Turn start on same session preserves context while clearing prior-turn cache.
+    const atTurnStart = sameSessionStatusForTurnStart(prev, {
+      modelSelection: sel,
+      now: new Date(BASE_TIME + 1000),
+      threadId: "thr_1",
+    });
+    expect(atTurnStart?.context).toEqual(prev.context);
+    expect(atTurnStart?.cache).toEqual({ state: "unknown" });
+    expect(atTurnStart?.compacting).toBe(false);
+
+    // Reset, different thread, different provider, or different model returns null (never leaks stale context).
+    expect(
+      sameSessionStatusForTurnStart(prev, {
+        isNew: true,
+        modelSelection: sel,
+        threadId: "thr_1",
+      })
+    ).toBeNull();
+    expect(
+      sameSessionStatusForTurnStart(prev, {
+        modelSelection: sel,
+        threadId: "thr_2",
+      })
+    ).toBeNull();
+    expect(
+      sameSessionStatusForTurnStart(prev, {
+        modelSelection: { instanceId: "codex", model: "synthetic-model-a" },
+        threadId: "thr_1",
+      })
+    ).toBeNull();
+    expect(
+      sameSessionStatusForTurnStart(prev, {
+        modelSelection: { instanceId: "claude", model: "claude-sonnet-4-6" },
+        threadId: "thr_1",
+      })
+    ).toBeNull();
+
+    // Intermittent missing usage on the same providerThread preserves previous context.
+    const intermittent = extractMainSessionSnapshot(
+      "thr_1",
+      syntheticProjection({
+        providerThreads: [
+          {
+            contextUsage: null,
+            driver: "claudeAgent",
+            id: "pth_1",
+            providerInstanceId: "claude",
+            status: "idle",
+          },
+        ],
+        providerTurns: [{ ...base.providerTurns[0]!, tokenUsage: undefined }],
+      }),
+      sel,
+      { now: new Date(BASE_TIME), previous: prev }
+    );
+    expect(intermittent.context).toEqual(prev.context);
+
+    // Different providerThreadId (e.g. provider handoff on same thread) does NOT inherit old context.
+    const newProviderThread = extractMainSessionSnapshot(
+      "thr_1",
+      syntheticProjection({
+        providerThreads: [
+          {
+            contextUsage: null,
+            driver: "claudeAgent",
+            id: "pth_2",
+            providerInstanceId: "claude",
+            status: "idle",
+          },
+        ],
+        providerTurns: [
+          {
+            ...base.providerTurns[0]!,
+            providerThreadId: "pth_2",
+            tokenUsage: undefined,
+          },
+        ],
+        runs: [{ ...base.runs[0]!, providerThreadId: "pth_2" }],
+      }),
+      sel,
+      { now: new Date(BASE_TIME), previous: prev }
+    );
+    expect(newProviderThread.context).toBeNull();
+  });
+
+  test("post-turn thread.stop marking a completed run interrupted preserves cache warmth only for confirmed completed runs", () => {
+    const base = syntheticProjection({
+      runs: [{ ...syntheticProjection().runs[0]!, status: "interrupted" }],
+    });
+    const sel = { instanceId: "claude", model: "claude-opus-4-7" };
+
+    // Without completedRunIds, an interrupted run is ineligible (unknown).
+    expect(
+      extractMainSessionSnapshot("thr_1", base, sel, {
+        now: new Date(BASE_TIME),
+      }).cache?.state
+    ).toBe("unknown");
+
+    // With completedRunIds confirming the run settled completed before post-turn cleanup, cache warmth is preserved.
+    expect(
+      extractMainSessionSnapshot("thr_1", base, sel, {
+        completedRunIds: new Set(["run_1"]),
+        now: new Date(BASE_TIME),
+      }).cache?.state
+    ).toBe("warm");
+
+    // Default model selection ("default") resolves against the run's concrete model without mismatching.
+    expect(
+      extractMainSessionSnapshot(
+        "thr_1",
+        base,
+        { instanceId: "claude", model: "default" },
+        { completedRunIds: new Set(["run_1"]), now: new Date(BASE_TIME) }
+      ).cache?.state
+    ).toBe("warm");
   });
 
   test("detects active compaction item and clears once settled", () => {

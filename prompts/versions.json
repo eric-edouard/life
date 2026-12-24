@@ -174,6 +174,11 @@
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "61eb467b9f493977ab5052cb64f543751a21f5eeb0fe5ea027551d09195d3f8f"
   },
+  "memory-learned-skills.v1.md": {
+    "receipt": "prompts/rechecks/memory-learned-skills.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-learned-skills: 4/4 passed (live OpenRouter, fabricated inputs)",
+    "sha256": "b4d1c8fb5db9d80f3f3986d0742fb8eaa33b67be4dac466e155bd85c1e0f7938"
+  },
   "memory-matter-observer.v22.md": {
     "receipt": "prompts/rechecks/memory-matter-observer.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: 54/54 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
@@ -192,6 +197,11 @@
   "memory-mentions.v2.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "c7536abd868692334212602d7d25a797865fb5634d8cd50e3319de12926a041d"
+  },
+  "memory-owner-situation.v1.md": {
+    "receipt": "prompts/rechecks/memory-owner-situation.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-owner-situation: 2/2 passed (live OpenRouter, fabricated inputs)",
+    "sha256": "43939af80a2ccaa17367455acec13e5eff63fe6340e42e6c197e6ee623001e5a"
   },
   "memory-owner-step-look.v1.md": {
     "receipt": "prompts/rechecks/memory-owner-step-look.json",
@@ -215,11 +225,6 @@
     "receipt": "prompts/rechecks/memory-rule-matches.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-rule-matches: rule-match-keeps-explicit-scope, rule-match-refuses-unrelated-instruction; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)",
     "sha256": "c7e2ebbac0f37ec236f08c66a1ab6cdb53a130a7b11062c1969c368de966cf46"
-  },
-  "memory-owner-situation.v1.md": {
-    "receipt": "prompts/rechecks/memory-owner-situation.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-owner-situation: 2/2 passed (live OpenRouter, fabricated inputs)",
-    "sha256": "43939af80a2ccaa17367455acec13e5eff63fe6340e42e6c197e6ee623001e5a"
   },
   "memory-situation.v6.md": {
     "receipt": "prompts/rechecks/memory-situation.json",

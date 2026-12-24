@@ -175,3 +175,135 @@ test("a main session turn leaves no scheduled job behind: one that planned its o
 test("a worker's session is never kept, however quiet", async () => {
   expect(await unloadsAfter({}, { isMainSession: false })).toBe(1);
 });
+
+test("main-session status settles immediately on turn end, survives post-turn stop interrupt, preserves same-session context on next send, and clears on fresh session", async () => {
+  const f = fakeT3Runtime();
+  const { clientOf } = f.deps;
+  const completedAt = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + 600_000).toISOString();
+  const providerThread = {
+    ...THREAD,
+    contextUsage: { maxTokens: 200_000, usedTokens: 48_000 },
+    driver: "codex",
+    pendingBackgroundTasks: [],
+    providerInstanceId: "codex",
+  };
+  const providerTurn = {
+    completedAt,
+    id: "pturn_1",
+    model: "gpt-test",
+    providerThreadId: "pt_1",
+    runAttemptId: "att_1",
+    status: "completed",
+    tokenUsage: {
+      promptCacheExpiresAt: expiresAt,
+      promptCacheTtlMs: 600_000,
+      updatedAt: completedAt,
+      usedTokens: 52_000,
+    },
+    turnTokenUsage: {
+      cachedInputTokens: 45_000,
+      inputTokens: 50_000,
+      outputTokens: 500,
+      usageStatus: "complete" as const,
+    },
+  };
+  const completedRun = {
+    ...RUN,
+    activeAttemptId: "att_1",
+    completedAt,
+    modelSelection: { model: "gpt-test", provider: "codex" },
+    providerInstanceId: "codex",
+    providerThreadId: "pt_1",
+    status: "completed" as const,
+  };
+  let projectionRelease = Promise.withResolvers<void>();
+  f.deps.clientOf = (endpoint) => {
+    const client = clientOf(endpoint);
+    return {
+      ...client,
+      armMcpDoors: () => Promise.resolve(),
+      disarmMcpDoors: () =>
+        Promise.resolve({ hadStrayWhileDisarmed: false, inFlightAtDisarm: 0 }),
+      projection: async () => {
+        await projectionRelease.promise;
+        // Simulate post-turn `thread.stop` flipping the just-completed run to `interrupted` in T3's projection.
+        return {
+          messages: [],
+          providerThreads: [providerThread],
+          providerTurns: [providerTurn],
+          runs: [{ ...completedRun, status: "interrupted" }],
+          subagents: [],
+          turnItems: [item({ toolName: "Read" })],
+        };
+      },
+      unloadThread: () => Promise.resolve(),
+    };
+  };
+
+  const rt = t3RuntimeOf(f.deps);
+  const first = await rt.talk(t3TestAgent(), null, "Hi", () => undefined);
+  f.play(first.ref, {
+    event: { payload: providerThread, type: "provider-thread.updated" },
+    kind: "event",
+    sequence: 1,
+  });
+  f.play(first.ref, {
+    event: { payload: providerTurn, type: "provider-turn.updated" },
+    kind: "event",
+    sequence: 2,
+  });
+  f.play(first.ref, {
+    event: {
+      payload: { ...completedRun, threadId: first.ref },
+      type: "run.updated",
+    },
+    kind: "event",
+    sequence: 3,
+  });
+  await first.ended;
+
+  // Immediately after first.ended — before isLeftQuiet's delayed projection even resolves — status is already settled.
+  const immediate = readMainSessionStatus();
+  expect(immediate?.threadId).toBe(first.ref);
+  expect(immediate?.context).toEqual({
+    maxTokens: 200_000,
+    usedTokens: 52_000,
+  });
+  expect(immediate?.cache?.state).toBe("warm");
+  expect(immediate?.cache?.cachedPercent).toBe(90);
+
+  // Release delayed projection (where thread.stop flipped run.status to "interrupted"): warmth stays intact.
+  projectionRelease.resolve();
+  const second = await rt.talk(
+    t3TestAgent(),
+    first.ref,
+    "Next",
+    () => undefined
+  );
+  const duringSecond = readMainSessionStatus();
+  expect(duringSecond?.threadId).toBe(first.ref);
+  expect(duringSecond?.context).toEqual({
+    maxTokens: 200_000,
+    usedTokens: 52_000,
+  });
+  expect(duringSecond?.cache?.state).toBe("unknown");
+
+  // Starting a fresh session clears stale context immediately.
+  projectionRelease = Promise.withResolvers<void>();
+  projectionRelease.resolve();
+  const secondMsgId = String(
+    t3Dispatched(f, "message.dispatch").at(-1)?.messageId
+  );
+  f.run(second.ref, secondMsgId, "completed", 2);
+  await second.ended;
+  await rt.talk(
+    t3TestAgent(),
+    first.ref,
+    "Fresh",
+    () => undefined,
+    undefined,
+    true
+  );
+  expect(readMainSessionStatus()).toBeNull();
+});

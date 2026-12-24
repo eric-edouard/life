@@ -166,8 +166,8 @@ test("the system tab bar is RootView's alone, and the Messaging tab layers only 
   ).toEqual([
     // Its search field and its filters, over the list's top (`clear-nav-glass`, the owner, 17 Dec 2026).
     ".safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {",
-    ".safeAreaBar(edge: .bottom, spacing: 0) { CompactTabsSlot() }",
-    "OverlayPage(door: door, page: page).safeAreaBar(edge: .bottom, spacing: 0) { CompactTabsSlot() }",
+    ".safeAreaBar(edge: .bottom, spacing: 0) {",
+    "OverlayPage(door: door, page: page).safeAreaBar(edge: .bottom, spacing: 0) {",
   ]);
 });
 

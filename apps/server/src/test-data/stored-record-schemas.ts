@@ -29,6 +29,7 @@ import { History } from "../records/history";
 import { IconPick } from "../records/icon-pick";
 import { Imported } from "../records/imported";
 import { InferredPerson } from "../records/inferred-person";
+import { LearnedSkillEvent } from "../records/learned-skill";
 import { LedgerEntry } from "../records/ledger-entry";
 import { MatterEvent } from "../records/matter-event";
 import { MemoryLabel } from "../records/memory-label";
@@ -465,6 +466,25 @@ export const ROWS: Row[] = [
       schemaVersion: 1,
     },
     "appointment"
+  ),
+  row(
+    "LearnedSkillEvent",
+    LearnedSkillEvent,
+    {
+      at: AT,
+      description:
+        "Keep scheduling replies to Sam short with one concrete time.",
+      id: "lsk_0123456789ab",
+      kind: "learned",
+      madeBy: { ...madeBy, prompt: "memory-learned-skills.v1" },
+      reason: "Avery shortened multi-option scheduling drafts to Sam.",
+      refs: ["dec_0123456789ab"],
+      schemaVersion: 1,
+      scope: { channel: "whatsapp", person: "person:sam" },
+      sources: ["whatsapp"],
+      text: "Propose one concrete time in one or two short lines.",
+    },
+    "refs"
   ),
   row("LedgerEntry", LedgerEntry, action(), "target"),
   row(

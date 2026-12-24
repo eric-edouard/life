@@ -98,6 +98,17 @@ extension ToolbarContent {
     }
 }
 
+extension View {
+    /// Keeps the native navigation bar stationary and visible across scroll direction changes on iOS 27+.
+    @ViewBuilder func stationaryNavigationBar() -> some View {
+        if #available(iOS 27.0, *) {
+            toolbarMinimizationBehavior(.never, for: .navigationBar)
+        } else {
+            self
+        }
+    }
+}
+
 private struct FittedSheet: ViewModifier {
     var expands = false
     @State private var height: CGFloat = 0

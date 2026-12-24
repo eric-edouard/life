@@ -16,17 +16,22 @@ struct MessagingTab: View {
             ChatListScreen(list: messaging.list)
                 .toastsUnderHeader()
                 .environment(\.isTopLayer, door.isTopLayer(nil, in: .messaging))
-                // Always in place: the title and the pills rest at the same height on every visit.
+                // Always in place: the title and the pills rest at the same height on every visit. Omit the bar view
+                // completely when no filter shows so a zero-height bar never cancels the native top `.soft` blur.
                 .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
-                    VStack(spacing: Metrics.Spacing.zero) { if hasFilter { filterRow.appears(Motion.fade) } }
-                        .motion(Motion.standard, value: hasFilter)
+                    if hasFilter {
+                        filterRow.appears(Motion.fade)
+                    }
                 }
                 .navigationTitle(GlanceCopy.messaging)
-                // Small in every state. A large one folds, which changes the bar's height over the pills, and the list trembled
-                // between the two on a slow stop near its top (iPhone 17, 23 Dec 2026).
+                // Small and stationary in every state: never expands into a large title or minimizes on scroll.
                 .navigationBarTitleDisplayMode(.inline)
+                .toolbarTitleDisplayMode(.inline)
+                .stationaryNavigationBar()
                 .modifier(PhoneControls(scope: "messaging"))
-                .safeAreaBar(edge: .bottom, spacing: 0) { CompactTabsSlot() }
+                .safeAreaBar(edge: .bottom, spacing: 0) {
+                    CompactTabsSlot().padding(.top, Metrics.Spacing.l)
+                }
                 .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                     // Each page takes the bar itself, as on Life; pages that hide tabs (`ChatPage`, `DraftLandingPage`)
                     // own their own bottom `safeAreaBar` so an outer zero-height bar never cancels the native `.soft`
@@ -34,7 +39,9 @@ struct MessagingTab: View {
                     if page.what.hidesTabs {
                         OverlayPage(door: door, page: page)
                     } else {
-                        OverlayPage(door: door, page: page).safeAreaBar(edge: .bottom, spacing: 0) { CompactTabsSlot() }
+                        OverlayPage(door: door, page: page).safeAreaBar(edge: .bottom, spacing: 0) {
+                            CompactTabsSlot().padding(.top, Metrics.Spacing.l)
+                        }
                     }
                 }
         }

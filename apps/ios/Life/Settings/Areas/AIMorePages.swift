@@ -274,7 +274,7 @@ struct AIModelsPage: View {
             ? "Unknown" : AISelection(own)?.words(in: choices, withAccount: false) ?? "Default model"
         let cardSource = zoomID(zoomScope, "account-\(id)")
         return Button {
-            door.open(.aiSheet(.model(.account(id, name: name))), zoom: .from(cardSource))
+            door.open(.aiSheet(.model(id, name: name)), zoom: .from(cardSource))
         } label: {
             VStack(alignment: .leading, spacing: Metrics.Spacing.row) {
                 ThinkingPicture(

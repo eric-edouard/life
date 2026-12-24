@@ -37,6 +37,23 @@ struct PreferencesPage: View {
                     }
                 }
 
+                if !view.skills.isEmpty {
+                    SettingsGroupTitle(title: "Learned skills")
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                        ForEach(view.skills.filter { $0.status != .removed }) { skill in
+                            skillRow(skill)
+                        }
+                    }
+                    let removed: [InstructionsView.LearnedSkill] = view.skills.filter { $0.status == .removed }
+                    if !removed.isEmpty {
+                        DisclosureGroup("Removed skills") {
+                            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                                ForEach(removed) { skill in skillRow(skill) }
+                            }
+                        }
+                    }
+                }
+
                 let resettable = view.resettableCustomizedPreferences
                 if !resettable.isEmpty {
                     Button {
@@ -79,6 +96,16 @@ struct PreferencesPage: View {
 
     private func retryRefresh() {
         Task { await life.refreshInstructions() }
+    }
+
+    private func skillRow(_ skill: InstructionsView.LearnedSkill) -> some View {
+        SettingsRowButton(
+            title: skill.description,
+            detail: skill.status == .active ? "On" : skill.status == .disabled ? "Off" : "Removed",
+            id: "settings.skill." + skill.id
+        ) { source in
+            door.openSettings(.learnedSkill(skill.id), zoom: .from(source))
+        }
     }
 
     private func confirmResetAll(_ targets: [InstructionsView.Preference]) {

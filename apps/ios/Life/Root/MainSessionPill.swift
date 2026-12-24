@@ -50,8 +50,7 @@ struct MainSessionPillHost: ViewModifier {
                             expandedWidth: expandedWidth,
                             openModelSettings: {
                                 Motion.animate(Motion.toast) { isExpanded = false }
-                                // Inside `GlassEffectContainer`, so no `pageZoomSource` (apps/ios/AGENTS.md).
-                                door.open(.aiSheet(.model(.askLife)), zoom: .system)
+                                door.openSettings(.ai(.agents), zoom: .system)
                             }
                         )
                         .frame(height: isExpanded ? nil : Metrics.tapTarget)
@@ -195,25 +194,24 @@ struct MainSessionPill: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            if let context = model.context {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                    HStack(spacing: Metrics.Spacing.s) {
-                        Text("Context")
-                            .font(.line)
-                            .foregroundStyle(Palette.muted)
-                        Spacer(minLength: Metrics.Spacing.s)
-                        Text(context.summary)
-                            .font(.lineStrong)
-                            .monospacedDigit()
-                            .foregroundStyle(Palette.fg)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    if let fraction = context.fraction {
-                        ProgressBar(value: fraction)
-                    }
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                HStack(spacing: Metrics.Spacing.s) {
+                    Text("Context")
+                        .font(.line)
+                        .foregroundStyle(Palette.muted)
+                    Spacer(minLength: Metrics.Spacing.s)
+                    Text(model.contextText)
+                        .font(.lineStrong)
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.fg)
+                        .multilineTextAlignment(.trailing)
                 }
-                .accessibilityElement(children: .combine)
+                // Keep the row height stable while T3 refreshes its measurements.
+                ProgressBar(value: model.context?.fraction ?? 0)
+                    .opacity(model.context?.fraction == nil ? 0 : 1)
+                    .accessibilityHidden(model.context?.fraction == nil)
             }
+            .accessibilityElement(children: .combine)
 
             HStack(spacing: Metrics.Spacing.s) {
                 Text("Cache")

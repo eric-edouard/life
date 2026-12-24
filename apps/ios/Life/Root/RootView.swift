@@ -87,6 +87,8 @@ struct RootView: View {
     @State private var settingsCenterY: CGFloat?
     /// Whether the main session pill is expanded in place.
     @State private var isSessionPillExpanded = false
+    /// Active setup-line notice, observed without mounting a zero-height top `safeAreaBar`.
+    @State private var setupLine: SetupLine?
 
     /// Read before building either tab. A tab that has not appeared cannot override the current rail.
     @Environment(\.systemRailEdge) private var sideBar
@@ -212,6 +214,7 @@ struct RootView: View {
             cards.reconcileMountedAskPages(mountedIDs: mountedIDs, mountedRefs: mountedRefs)
         }
         .environment(\.designCatalog, designs.value ?? .builtIn)
+        .environment(\.draftFileOpening, draftFileOpening)
         .environment(\.pageZoom, pageZoom)
         .outsideThreadDoor(door)
         // Around the door, so its sheets and covers read it too: their Close is the system's on that rail.
@@ -485,15 +488,48 @@ struct RootView: View {
             .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(isPhraseShown ? .hidden : .visible, for: .navigationBar)
+            .stationaryNavigationBar()
+            .modifier(SetupLineObserver(shown: $setupLine))
             .modifier(
                 PhoneControls(scope: Self.lifeScope, isRailOnly: isSessionPillExpanded, centerY: $settingsCenterY)
             )
             .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                 // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
-                OverlayPage(door: door, page: page)
-                    .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page.what) }
+                if page.what.hidesTabs {
+                    OverlayPage(door: door, page: page)
+                } else {
+                    OverlayPage(door: door, page: page)
+                        .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page.what) }
+                }
             }
         }
+    }
+
+    /// Drafts open the same viewer from either navigation stack.
+    private var draftFileOpening: DraftFileOpening {
+        DraftFileOpening(
+            open: { card, index, name, zoomFrom in
+                door.open(
+                    .file(FilePresentation(name: name, source: .card(card, index: index))),
+                    zoom: .of(zoomFrom))
+            },
+            namespace: pageZoom,
+            openChat: { token, name, zoomFrom in
+                door.open(.file(FilePresentation(name: name, source: .chat(token))), zoom: .of(zoomFrom))
+            },
+            openPhotos: { card, items, initialIndex, zoomFrom in
+                let fileItems = items.map { item in
+                    FileItem(
+                        name: item.name,
+                        source: .card(card, index: item.index),
+                        preview: Thumbnails.image("\(card)/\(item.index)")
+                    )
+                }
+                door.open(
+                    .file(FilePresentation(items: fileItems, initialIndex: initialIndex)),
+                    zoom: .of(zoomFrom))
+            }
+        )
     }
 
     /// On Life's stack, so the thread and every page pushed on it take them.
@@ -501,32 +537,6 @@ struct RootView: View {
         stack
             .environment(\.fillAsk, FillAsk(fill: fillAsk, reply: replyToAnswer, answer: answerInOwnWords))
             .environment(\.messageTranslationOwner, messaging.list.read.value?.owner)
-            .environment(
-                \.draftFileOpening,
-                DraftFileOpening(
-                    open: { card, index, name, zoomFrom in
-                        door.open(
-                            .file(FilePresentation(name: name, source: .card(card, index: index))),
-                            zoom: .of(zoomFrom))
-                    },
-                    namespace: pageZoom,
-                    openChat: { token, name, zoomFrom in
-                        door.open(.file(FilePresentation(name: name, source: .chat(token))), zoom: .of(zoomFrom))
-                    },
-                    openPhotos: { card, items, initialIndex, zoomFrom in
-                        let fileItems = items.map { item in
-                            FileItem(
-                                name: item.name,
-                                source: .card(card, index: item.index),
-                                preview: Thumbnails.image("\(card)/\(item.index)")
-                            )
-                        }
-                        door.open(
-                            .file(FilePresentation(items: fileItems, initialIndex: initialIndex)),
-                            zoom: .of(zoomFrom))
-                    }
-                )
-            )
             .selectionMenu { words in
                 [
                     UIAction(title: "Ask Life about this") { _ in
@@ -537,10 +547,19 @@ struct RootView: View {
     }
 
     @ViewBuilder private var topControls: some View {
-        if !isPhraseShown {
-            SetupLineView()
-                .padding(.horizontal, Metrics.Spacing.l)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        if !isPhraseShown, setupLine != nil || sideBar != nil {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                if sideBar != nil {
+                    // On Duo's vertical rail the nav bar has no horizontal items; reserve the session pill's room so
+                    // iOS renders the native `.soft` top scroll edge blur behind it.
+                    Color.clear.frame(height: Metrics.tapTarget + Metrics.Spacing.s)
+                }
+                if let setupLine {
+                    SetupLineView(shown: setupLine)
+                        .padding(.horizontal, Metrics.Spacing.l)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

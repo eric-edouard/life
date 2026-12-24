@@ -242,3 +242,18 @@ private let sampleReadInstructionsJSON = #"""
         ])
     #expect(diff.removedFromDefault == ["Speak plainly."])
 }
+
+@Test internal func learnedSkillTapCarriesRevisionAndNoPermission() throws {
+    let source: String =
+        #"{"id":"lsk_111111111111","at":"2026-12-01T10:00:00.000Z","description":"When scheduling","reason":"Short replies","text":"One time","status":"disabled","refs":["dec_111111111111"]}"#
+    let skill: InstructionsView.LearnedSkill = try JSONDecoder().decode(
+        InstructionsView.LearnedSkill.self,
+        from: Data(source.utf8)
+    )
+    #expect(skill.status == .disabled)
+    let request: InstructionRequest = skill.request(.edited, text: "Two times")
+    #expect(request.skillChange?.revision == skill.at)
+    #expect(request.skillChange?.text == "Two times")
+    #expect(request.effect == nil && request.about == nil && request.replaces == nil)
+    #expect(skill.request(.removed).skillChange?.kind == .removed)
+}

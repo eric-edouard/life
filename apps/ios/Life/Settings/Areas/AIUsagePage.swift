@@ -118,11 +118,7 @@ struct AIUsagePage: View {
 extension SettingsView {
     /// "Claude, Opus, high effort", then Ask Life's when it has its own.
     fileprivate var agentAIWords: String {
-        let choices = setting(SettingsMap.agentAI)?.choices ?? []
-        let agents = setting(SettingsMap.agentAI).flatMap { AISelection($0.value) }
-        let ask = setting(SettingsMap.askLifeAI).flatMap { AISelection($0.value) }
-        let usual = agents?.words(in: choices) ?? aiOverview.map { $0.agents.effectiveWords } ?? "Unknown"
-        return ask == nil || ask == agents ? usual : "\(usual). Ask Life: \(ask?.words(in: choices) ?? "")"
+        AgentModelSummary(settings: self).rowSummary
     }
 
     /// Whether anything Life runs on is paid by use; nil when unknown.

@@ -1,15 +1,23 @@
 import { z } from "zod";
 
+import { notDone } from "../../../core/refused";
+import {
+  changeLearnedSkill,
+  SkillChange,
+} from "../../../memory/learned-skills/change-learned-skill";
 import { applyInstruction } from "../../../memory/matters/apply-instruction";
 import { InstructionRequest } from "../../../memory/matters/instructions";
 import { matterOpsOf } from "../../../memory/matters/matter-controls";
 import { readInstructionsView } from "../../../memory/reads/instructions-view";
+import { readLearnedSkillsCatalog } from "../../../memory/reads/learned-skills";
+import { readSkillDetail } from "../../../memory/reads/skill-guidance";
 import { recordToldLife } from "../../../memory/units/record-told-life";
 import { enabledSources } from "../../../memory/units/sources";
 import {
   SaveOwnerWordsToMemoryInput,
   savedLineRefOf,
 } from "../../../memory/units/told-life";
+import { LearnedSkillId } from "../../../records/learned-skill";
 import { hostObserverReaders } from "../../matters/observer-readers";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";
@@ -22,6 +30,9 @@ import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 export const READ_INSTRUCTIONS = connectorTool({
   access: "read",
   input: z.object({
+    skill: LearnedSkillId.optional().describe(
+      "Read a learned suggestion from the current catalog. It never grants permission."
+    ),
     history: z
       .boolean()
       .optional()
@@ -35,7 +46,40 @@ export const READ_INSTRUCTIONS = connectorTool({
   name: "read_instructions",
   paged: "history",
   pagesInRun: true,
-  run: (q, caller) => readInstructionsView(q, undefined, caller.page),
+  run: async ({ skill, ...q }, caller) => {
+    if (skill === undefined) {
+      const view = await readInstructionsView(q, undefined, caller.page);
+      if (
+        caller.isHisPhone !== true ||
+        q.history !== true ||
+        (q.query !== undefined && q.query !== "")
+      ) {
+        return view;
+      }
+      try {
+        const skills = readLearnedSkillsCatalog()
+          .filter((s) => s.status !== "retired")
+          .map(
+            ({ id, description, at, reason, text, status, refs, scope }) => ({
+              id,
+              description,
+              at,
+              reason,
+              text,
+              status,
+              refs,
+              scope,
+            })
+          );
+        return skills.length ? { ...view, skills } : view;
+      } catch {
+        return view;
+      }
+    }
+    const allowed =
+      caller.can.isHisRead || caller.server.isMainSession === true;
+    return { suggestion: allowed ? (readSkillDetail(skill) ?? null) : null };
+  },
   says: [
     "How he told Life to behave, in force now, grouped by scope (JSON); `history` adds the lines replaced or ended.",
     "How he told Life to behave, in force now (JSON `groups` by what a code effect is about: Everything (words alone too), People and organizations, Projects, Matters, Chats, an empty one left out). " +
@@ -53,12 +97,23 @@ export const READ_INSTRUCTIONS = connectorTool({
 export const APPLY_OWNER_INSTRUCTION = sharedWrite({
   // Undone by a line that replaces or ends it, a matter it closed by his Undo: not destructive.
   access: "reversible",
-  agentTool: { omit: ["via"] },
+  agentTool: { omit: ["via", "skillChange"] },
   allowedAgentRoles: ["main"],
-  input: InstructionRequest,
+  input: InstructionRequest.safeExtend({ skillChange: SkillChange.optional() }),
   isHisOnly: true,
   name: "apply_owner_instruction",
-  run: async ({ said, ...r }, caller) => {
+  run: async ({ said, skillChange, ...r }, caller) => {
+    if (skillChange) {
+      writeAuthorizationOf(caller);
+      if (
+        r.via !== "tap" ||
+        r.scope !== skillChange.id ||
+        Object.keys(r).some((k) => !["via", "scope", "text"].includes(k))
+      ) {
+        throw notDone("Manage this skill from Preferences.");
+      }
+      return await changeLearnedSkill(skillChange);
+    }
     if (r.via === "tap") {
       writeAuthorizationOf(caller);
     }

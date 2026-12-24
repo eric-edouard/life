@@ -106,6 +106,17 @@
                  "agent":{"account":"\(label)","instanceId":"\(account)","model":"\(model)","modelId":"\(model.lowercased())","effort":"\(effort)"}}
                 """
             }
+            func askOption(_ account: String, _ label: String, _ model: String, _ effort: String) -> String {
+                """
+                {"label":"\(label) · \(model) · \(effort)",
+                 "value":{"main":{"instanceId":"\(account)","model":"\(model.lowercased())","options":[{"id":"effort","value":"\(effort.lowercased())"}]}},
+                 "agent":{"account":"\(label)","instanceId":"\(account)","model":"\(model)","modelId":"\(model.lowercased())","effort":"\(effort)"}}
+                """
+            }
+            let askOptions = [
+                askOption("claude", claude, "Opus", "High"), askOption("claude", claude, "Opus", "Medium"),
+                askOption("claude", claude, "Sonnet", "Medium"), askOption("chatgpt", "ChatGPT", "Example", "High"),
+            ].joined(separator: ",")
             let options = [
                 option("claude", claude, "Opus", "High"), option("claude", claude, "Opus", "Medium"),
                 option("claude", claude, "Sonnet", "Medium"), option("chatgpt", "ChatGPT", "Example", "High"),
@@ -143,7 +154,7 @@
                     """, isChanged: true),
                 row(
                     SettingsMap.askLifeAI, "agents", #"{"kind":"page"}"#,
-                    #""default":null,"value":null,"choices":[{"label":"Use Agent AI","value":null}]"#),
+                    #""default":null,"value":null,"choices":[{"label":"Use Agent AI","value":null},\#(askOptions)]"#),
                 row(
                     SettingsMap.accountDefaults, "agents", #"{"kind":"page"}"#,
                     """

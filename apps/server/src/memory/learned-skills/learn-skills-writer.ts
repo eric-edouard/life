@@ -1,0 +1,316 @@
+import { join } from "node:path";
+
+import { z } from "zod";
+
+import { clock } from "../../core/clock";
+import { readJson, writeJson } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
+import type { LearnedSkillEvent } from "../../records/learned-skill";
+import {
+  LearnedSkillEvent as LearnedSkillEventSchema,
+  LearnedSkillId,
+  learnedSkillIdOf,
+  LearnedSkillScope,
+  mergeNonWeakeningSkillScope,
+  normalizeSkillScope,
+} from "../../records/learned-skill";
+import { deletionsNow } from "../corrections/corrections";
+import { hiddenSourcesNow } from "../corrections/hidden-sources";
+import { readLearnedSkillsCatalog } from "../reads/learned-skills";
+import { begin, readsOf } from "../runs/run";
+import { LEARNED_SKILLS, LEARNED_SKILLS_STATE } from "../store/memory-paths";
+import type { LearnedSkillsCursor } from "./learned-skills-feedback";
+import { collectLearnedSkillFeedback } from "./learned-skills-feedback";
+
+// Single bounded nightly tool-free learning writer (`memory/learned-skills.jsonl`).
+// Only runs on new owner feedback, respects host provider & quota, keeps private provenance, never writes
+// owner instructions or permissions, and advances its cursor only after a successful pass.
+
+export const LEARNED_SKILLS_PROMPT = "memory-learned-skills.v1";
+
+const MAX_WRITES_PER_RUN = 10;
+
+const CursorSchema = z
+  .object({
+    lastFeedbackAt: z.string().optional(),
+    lastInputDigest: z.string().optional(),
+    lastRequestEpoch: z.string().optional(),
+    lastRequestSeq: z.number().int().nonnegative().optional(),
+    lastRunAt: z.string().optional(),
+  })
+  .strict();
+
+const LearnedItemOutput = z
+  .object({
+    description: z.string().trim().min(1).max(200),
+    reason: z.string().trim().min(1).max(400),
+    refs: z.array(z.string().min(1)).min(1).max(20),
+    scope: LearnedSkillScope.optional(),
+    text: z.string().trim().min(1).max(2000),
+  })
+  .strict();
+
+const UpdatedItemOutput = LearnedItemOutput.extend({
+  id: LearnedSkillId,
+}).strict();
+
+const RetiredItemOutput = z
+  .object({
+    id: LearnedSkillId,
+    reason: z.string().trim().min(1).max(400),
+    refs: z.array(z.string().min(1)).min(1).max(20),
+  })
+  .strict();
+
+const ModelReplySchema = z
+  .object({
+    learn: z.array(LearnedItemOutput).max(MAX_WRITES_PER_RUN).default([]),
+    retire: z.array(RetiredItemOutput).max(MAX_WRITES_PER_RUN).default([]),
+    update: z.array(UpdatedItemOutput).max(MAX_WRITES_PER_RUN).default([]),
+  })
+  .strict();
+
+const readCursor = (statePath: string): LearnedSkillsCursor => {
+  const raw = readJson<unknown>(statePath);
+  const parsed = CursorSchema.safeParse(raw);
+  return parsed.success ? parsed.data : {};
+};
+
+const normalizedKeyOf = (
+  description: string,
+  scope?: z.infer<typeof LearnedSkillScope>
+) =>
+  JSON.stringify([
+    description.trim().toLowerCase().replaceAll(/\s+/g, " "),
+    scope?.person ?? "",
+    scope?.project ?? "",
+    scope?.channel ?? "",
+    scope?.chat ?? "",
+  ]);
+
+const sourcesForRefs = (
+  refs: readonly string[],
+  refSources: ReadonlyMap<string, string[]>,
+  scope?: z.infer<typeof LearnedSkillScope>
+): string[] | undefined => {
+  const channels = new Set<string>();
+  if (scope?.channel !== undefined && scope.channel !== "") {
+    channels.add(scope.channel);
+  }
+  for (const ref of refs) {
+    for (const source of refSources.get(ref) ?? []) {
+      channels.add(source);
+    }
+  }
+  return channels.size > 0 ? [...channels] : undefined;
+};
+
+export interface LearnSkillsResult {
+  calls: number;
+  failed: number;
+  learned: number;
+  retired: number;
+  updated: number;
+}
+
+/**
+ * Runs one bounded, tool-free nightly review over new owner feedback since the last successful cursor.
+ * Returns immediately with 0 calls when no new feedback (or reversal candidate) exists or input is unchanged.
+ */
+export async function learnSkills(opts?: {
+  now?: Date;
+  since?: string;
+}): Promise<LearnSkillsResult> {
+  const now = opts?.now ?? clock();
+  const cursor = readCursor(LEARNED_SKILLS_STATE);
+  const deletions = deletionsNow();
+  const hiddenSources = hiddenSourcesNow();
+  const existing = readLearnedSkillsCatalog({ deletions, hiddenSources });
+
+  const batch = collectLearnedSkillFeedback({
+    cursor,
+    deletions,
+    existing,
+    hiddenSources,
+    now,
+    since: opts?.since,
+  });
+
+  const hasActiveSkill = existing.some((s) => s.status === "active");
+  const hasNewReversal =
+    hasActiveSkill && batch.instructions.some((i) => i.isNew);
+  if (batch.feedback.length === 0 && !hasNewReversal) {
+    return { calls: 0, failed: 0, learned: 0, retired: 0, updated: 0 };
+  }
+  if (cursor.lastInputDigest === batch.inputDigest) {
+    return { calls: 0, failed: 0, learned: 0, retired: 0, updated: 0 };
+  }
+
+  const step = await begin("learned-skills", "main", {
+    prompt: LEARNED_SKILLS_PROMPT,
+  });
+  let learned = 0;
+  let updated = 0;
+  let retired = 0;
+  let failed = 0;
+
+  try {
+    const reply = await step.ask({
+      dir: join(step.dir, "call"),
+      input: {
+        existing: existing.slice(-40).map((s) => ({
+          description: s.description,
+          id: s.id,
+          ownerEdited: s.ownerEdited,
+          reason: s.reason,
+          refs: s.refs,
+          ...(s.scope ? { scope: s.scope } : {}),
+          status: s.status,
+          text: s.text,
+        })),
+        feedback: batch.feedback,
+        instructions: batch.instructions,
+        now: now.toISOString(),
+      },
+      prompt: LEARNED_SKILLS_PROMPT,
+      reads: readsOf([{ source: "memory", unit: "learned-skills" }]),
+    });
+
+    const parsed = ModelReplySchema.parse(reply);
+    const byId = new Map(existing.slice(-40).map((s) => [s.id, s]));
+    const seenKeys = new Set(
+      existing
+        .filter((s) => s.status !== "retired")
+        .map((s) => normalizedKeyOf(s.description, s.scope))
+    );
+    const at = step.now.toISOString();
+    const madeBy = step.madeBy(LEARNED_SKILLS_PROMPT);
+    const events: LearnedSkillEvent[] = [];
+
+    // Explicit instructions can retire a suggestion, but cannot seed or rewrite one.
+    const feedbackRefs = new Set(batch.feedback.map((f) => f.ref));
+    for (const item of parsed.learn) {
+      if (events.length >= MAX_WRITES_PER_RUN) {
+        break;
+      }
+      const validRefs = [...new Set(item.refs)].filter((r) =>
+        feedbackRefs.has(r)
+      );
+      if (validRefs.length === 0) {
+        continue;
+      }
+      const scope = normalizeSkillScope(item.scope);
+      const key = normalizedKeyOf(item.description, scope);
+      if (seenKeys.has(key)) {
+        continue;
+      }
+      seenKeys.add(key);
+      const sources = sourcesForRefs(validRefs, batch.refSources, scope);
+      events.push({
+        at,
+        description: item.description,
+        id: learnedSkillIdOf(`${key}\0${validRefs.toSorted().join(",")}`),
+        kind: "learned",
+        madeBy,
+        reason: item.reason,
+        refs: validRefs,
+        schemaVersion: 1,
+        ...(scope ? { scope } : {}),
+        ...(sources ? { sources } : {}),
+        text: item.text,
+      });
+      learned += 1;
+    }
+
+    for (const item of parsed.update) {
+      if (events.length >= MAX_WRITES_PER_RUN) {
+        break;
+      }
+      const current = byId.get(item.id);
+      if (!current || current.status !== "active" || current.ownerEdited) {
+        continue;
+      }
+      const mergedScope = mergeNonWeakeningSkillScope(
+        current.scope,
+        item.scope
+      );
+      if (!mergedScope.ok) {
+        continue;
+      }
+      const support = item.refs.filter((r) => feedbackRefs.has(r));
+      const validRefs = [...new Set([...current.refs, ...support])];
+      // Never trim provenance to make a revised suggestion fit the stored record.
+      if (!support.length || validRefs.length > 20) {
+        continue;
+      }
+      const mergedSources = [
+        ...new Set([
+          ...current.sources,
+          ...(sourcesForRefs(validRefs, batch.refSources, mergedScope.scope) ??
+            []),
+        ]),
+      ];
+      events.push({
+        at,
+        description: item.description,
+        id: item.id,
+        kind: "learned",
+        madeBy,
+        reason: item.reason,
+        refs: validRefs,
+        schemaVersion: 1,
+        ...(mergedScope.scope ? { scope: mergedScope.scope } : {}),
+        ...(mergedSources.length > 0 ? { sources: mergedSources } : {}),
+        text: item.text,
+      });
+      updated += 1;
+    }
+
+    for (const item of parsed.retire) {
+      if (events.length >= MAX_WRITES_PER_RUN) {
+        break;
+      }
+      const current = byId.get(item.id);
+      if (!current || current.status !== "active" || current.ownerEdited) {
+        continue;
+      }
+      const validRefs = [...new Set(item.refs)].filter((r) =>
+        batch.allowedRefs.has(r)
+      );
+      if (validRefs.length === 0) {
+        continue;
+      }
+      events.push({
+        at,
+        id: item.id,
+        kind: "retired",
+        madeBy,
+        reason: item.reason,
+        refs: validRefs,
+        schemaVersion: 1,
+      });
+      retired += 1;
+    }
+
+    if (events.length > 0) {
+      appendJsonl(LEARNED_SKILLS, LearnedSkillEventSchema, events);
+    }
+
+    // Advance cursor only after a successful pass so failures retry on the next night.
+    writeJson(LEARNED_SKILLS_STATE, {
+      lastFeedbackAt:
+        batch.newestFeedbackAt ?? cursor.lastFeedbackAt ?? now.toISOString(),
+      lastInputDigest: batch.inputDigest,
+      lastRequestEpoch: batch.nextRequestEpoch,
+      lastRequestSeq: batch.nextRequestSeq,
+      lastRunAt: now.toISOString(),
+    } satisfies LearnedSkillsCursor);
+
+    step.end({ learned, retired, updated });
+    return { calls: 1, failed: 0, learned, retired, updated };
+  } catch (error) {
+    failed = 1;
+    step.end({ failed });
+    throw error;
+  }
+}

@@ -6,6 +6,7 @@ import {
   MENTIONS,
   PASSAGES,
   RECORDED_DAYS,
+  SKILL_SELECTIONS,
   VECTORS,
 } from "./store/memory-paths";
 import { PERIOD_CURSORS } from "./units/changed-periods";
@@ -104,5 +105,14 @@ export const DERIVED_STORES: readonly DerivedStore[] = [
     name: "chat-search",
     paths: sqlite(CHAT_SEARCH),
     rebuild: { nextRead: "chat-sync's next passes, in slices" },
+  },
+  {
+    deterministic: false,
+    name: "skill-selections",
+    paths: [SKILL_SELECTIONS],
+    rebuild: {
+      nextRead:
+        "the observer's next passes, selecting in-scope skills for each matter again",
+    },
   },
 ];

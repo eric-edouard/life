@@ -201,3 +201,36 @@ import Testing
     thread.scroll.clear(unpinJump.token)
     #expect(thread.scroll.jump == nil)
 }
+
+@Test func scrollBottomOffsetAccountsForInsetsAndShortContent() {
+    // Tall thread scrolled up above composer + compact tabs bottom inset.
+    #expect(
+        ThreadScrollBottom.offsetY(contentHeight: 2400, boundsHeight: 844, topInset: 98, bottomInset: 132)
+            == 1688
+    )
+    // Keyboard raised: larger bottom inset shifts target offset further down so newest turn stays above composer.
+    #expect(
+        ThreadScrollBottom.offsetY(contentHeight: 2400, boundsHeight: 844, topInset: 98, bottomInset: 420)
+            == 1976
+    )
+    // Short thread fitting inside the viewport clamps to the top inset rather than scrolling past top.
+    #expect(
+        ThreadScrollBottom.offsetY(contentHeight: 200, boundsHeight: 844, topInset: 98, bottomInset: 132)
+            == -98
+    )
+}
+
+@Test func bottomJumpDuringDecelerationDoesNotRevertToReadingWhenNotPlacedByUser() {
+    var state = ThreadScrollState()
+    state.beginUserDrag()
+    state.applyGeometry(isAtBottom: false, isHisScroll: true)
+    #expect(state.mode == .reading)
+
+    // User taps explicit ↓ while still decelerating: `isPlacedByHim` becomes false, so leftover deceleration ticks
+    // report `isHisScroll: false` and cannot revert `.bottom` back to `.reading`.
+    state.applyJump(.bottom)
+    #expect(state.mode == .bottom)
+    state.applyGeometry(isAtBottom: false, isHisScroll: false)
+    #expect(state.mode == .bottom)
+    #expect(state.anchorsBottomOnSizeChanges)
+}

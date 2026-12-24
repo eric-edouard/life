@@ -39,6 +39,7 @@ public struct ThinkingDepth: Sendable, Equatable {
 
     private static func efforts(_ selection: SettingValue) -> [String] {
         guard case .record(let parts) = selection else { return [] }
+        if let main = parts["main"] { return efforts(main) }
         return (parts["options"]?.items ?? []).compactMap { option in
             guard case .record(let option) = option else { return nil }
             return option["value"]?.text

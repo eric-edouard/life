@@ -1,8 +1,18 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, rmSync } from "node:fs";
 
+import { appendJsonl } from "../../core/jsonl";
 import { isObject } from "../../core/settings";
+import { LearnedSkillEvent } from "../../records/learned-skill";
+import { madeBy } from "../../test-data/record-fixtures";
 import { matterNowFixture } from "../../test-data/test-matters";
 import type { MatterBatchItem } from "../matters/matter-candidates";
+import {
+  readSkillSelections,
+  skillContextOf,
+  workerSkillLines,
+} from "../reads/skill-guidance";
+import { LEARNED_SKILLS, SKILL_SELECTIONS } from "../store/memory-paths";
 import { MATTER_OBSERVER_PROMPT, observeMatter } from "./matter-observer";
 import { ObserverAction } from "./matter-observer-actions";
 import type { ObserverReaders } from "./matter-observer-readers";
@@ -1344,4 +1354,201 @@ test("refused-quote-read-then-repaired: the second ask may use the reads left, o
   });
   expect(res.applied.map((m) => m.matterKey)).toEqual(["invoice"]);
   expect(res).toMatchObject({ rejected: [], rounds: 3 });
+});
+
+test("Attention selects a suggestion by ID, then a worker resolves only current in-scope guidance", async () => {
+  const id = "lsk_abcdabcdabcd";
+  const text = "Include a short breakdown in the reply.";
+  try {
+    appendJsonl(LEARNED_SKILLS, LearnedSkillEvent, [
+      {
+        id,
+        at: AT,
+        kind: "learned",
+        schemaVersion: 1,
+        description: "When discussing invoices",
+        madeBy,
+        refs: ["dec_111111111111"],
+        reason: "Repeated edits",
+        text,
+        scope: { person: "person:p-one", channel: "whatsapp" },
+      },
+    ]);
+    const seenPayloads: string[] = [];
+    const result = await observeMatter(
+      { items: [item()], matters: [] },
+      {
+        now: NOW,
+        readers: stubReaders(),
+        ask: (payload, round) => {
+          seenPayloads.push(JSON.stringify(payload));
+          if (round === 1) {
+            return Promise.resolve({
+              need: [
+                { kind: "skill", id },
+                { kind: "skill", id: "lsk_222222222222" },
+              ],
+            });
+          }
+          return Promise.resolve({
+            actions: [
+              {
+                action: "open",
+                benefit: "Avoid fees",
+                delayCost: "Late fee",
+                delivery: "offer",
+                evidence: "strong",
+                goal: "Resolve invoice 42819",
+                impact: "high",
+                matterKey: "invoice-42819",
+                nextStep: { kind: "do", text: "Check invoice 42819" },
+                people: ["person:p-one"],
+                sources: [
+                  {
+                    at: item().at,
+                    channel: "whatsapp",
+                    quote: "Can you pay invoice 42819 (250 EUR) by Friday?",
+                    ref: item().ref,
+                  },
+                ],
+                title: "Check invoice 42819",
+                steps: [
+                  {
+                    kind: "to_do",
+                    ref: item().ref,
+                    text: "Check invoice 42819",
+                  },
+                ],
+              },
+            ],
+          });
+        },
+      }
+    );
+    expect(seenPayloads[0]).toContain(id);
+    expect(seenPayloads[0]).not.toContain(text);
+    expect(seenPayloads[1]).toContain(text);
+    const [matter] = result.applied;
+    expect(matter).toBeDefined();
+    if (!matter) {
+      throw new Error("Expected observed matter");
+    }
+    expect(result.rejected).toEqual([]);
+    const ids = readSkillSelections()[matter.id] ?? [];
+    expect(ids).toEqual([id]);
+    const context = skillContextOf(matter);
+    expect(workerSkillLines([context], ids).join("")).toContain(text);
+    expect(workerSkillLines([{ ...context, people: [] }], ids)).toEqual([]);
+    appendJsonl(LEARNED_SKILLS, LearnedSkillEvent, [
+      { at: AT, id, kind: "disabled", schemaVersion: 1 },
+    ]);
+    expect(workerSkillLines([context], ids)).toEqual([]);
+  } finally {
+    rmSync(LEARNED_SKILLS, { force: true });
+    rmSync(SKILL_SELECTIONS, { force: true });
+  }
+});
+
+test("observer skill index uses actual input matters, never leaking lookup-only byId matters, and survives unwritable cache", async () => {
+  const inScopeId = "lsk_101010101010";
+  const leakedId = "lsk_202020202020";
+  const unrelated = matterNowFixture({
+    id: "matter_999999999999",
+    matterKey: "other-person-matter",
+    people: ["person:p-other"],
+    primary: { at: AT, channel: "whatsapp", ref: "msg:whatsapp|other-1" },
+    title: "Other person invoice",
+  });
+  try {
+    appendJsonl(LEARNED_SKILLS, LearnedSkillEvent, [
+      {
+        at: AT,
+        description: "In-scope invoice guidance",
+        id: inScopeId,
+        kind: "learned",
+        madeBy,
+        reason: "Repeated edits",
+        refs: ["dec_111111111111"],
+        schemaVersion: 1,
+        scope: { channel: "whatsapp", person: "person:p-one" },
+        text: "Keep P One invoice notes concise.",
+      },
+      {
+        at: AT,
+        description: "Unrelated person guidance",
+        id: leakedId,
+        kind: "learned",
+        madeBy,
+        reason: "Repeated edits",
+        refs: ["dec_222222222222"],
+        schemaVersion: 1,
+        scope: { channel: "whatsapp", person: "person:p-other" },
+        text: "Secret P Other guidance.",
+      },
+    ]);
+    // Make SKILL_SELECTIONS unwritable (directory at file path) to prove observation fails safely.
+    rmSync(SKILL_SELECTIONS, { force: true, recursive: true });
+    mkdirSync(SKILL_SELECTIONS, { recursive: true });
+
+    const payloads: string[] = [];
+    const result = await observeMatter(
+      { items: [item()], lookup: [unrelated], matters: [] },
+      {
+        ask: (payload, round) => {
+          payloads.push(JSON.stringify(payload));
+          if (round === 1) {
+            return Promise.resolve({
+              need: [
+                { id: inScopeId, kind: "skill" },
+                { id: leakedId, kind: "skill" },
+              ],
+            });
+          }
+          return Promise.resolve({
+            actions: [
+              {
+                action: "open",
+                benefit: "Avoid fees",
+                delayCost: "Late fee",
+                delivery: "offer",
+                evidence: "strong",
+                goal: "Resolve invoice 42819",
+                impact: "high",
+                matterKey: "invoice-42819",
+                nextStep: { kind: "do", text: "Check invoice 42819" },
+                people: ["person:p-one"],
+                sources: [
+                  {
+                    at: item().at,
+                    channel: "whatsapp",
+                    quote: "Can you pay invoice 42819 (250 EUR) by Friday?",
+                    ref: item().ref,
+                  },
+                ],
+                steps: [
+                  {
+                    kind: "to_do",
+                    ref: item().ref,
+                    text: "Check invoice 42819",
+                  },
+                ],
+                title: "Check invoice 42819",
+              },
+            ],
+          });
+        },
+        now: NOW,
+        readers: stubReaders(),
+      }
+    );
+    expect(payloads[0]).toContain(inScopeId);
+    expect(payloads[0]).not.toContain(leakedId);
+    expect(payloads[1]).toContain("Keep P One invoice notes concise.");
+    expect(payloads[1]).not.toContain("Secret P Other guidance.");
+    expect(result.applied).toHaveLength(1);
+    expect(result.rejected).toEqual([]);
+  } finally {
+    rmSync(LEARNED_SKILLS, { force: true });
+    rmSync(SKILL_SELECTIONS, { force: true, recursive: true });
+  }
 });

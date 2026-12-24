@@ -74,6 +74,54 @@ public struct InstructionsView: Decodable, Sendable, Equatable, ParsedRead, Name
         }
     }
 
+    public enum LearnedSkillStatus: String, Decodable, Sendable {
+        case active
+        case disabled
+        case removed
+    }
+
+    public enum SkillChangeKind: String, Encodable, Sendable {
+        case disabled
+        case edited
+        case enabled
+        case removed
+    }
+
+    public struct LearnedSkill: Decodable, Equatable, Sendable, Identifiable {
+        public let id: String
+        public let at: String
+        public let description: String
+        public let text: String
+        public let reason: String
+        public let refs: [String]
+        public let status: LearnedSkillStatus
+
+        public func request(_ kind: SkillChangeKind, text: String? = nil) -> InstructionRequest {
+            InstructionRequest(
+                scope: id, about: nil, text: description, said: description,
+                effect: nil, until: nil, replaces: nil,
+                skillChange: SkillChange(id: id, revision: at, kind: kind, text: text)
+            )
+        }
+    }
+
+    public struct SkillChange: Encodable, Sendable {
+        public let id: String
+        public let revision: String
+        public let kind: SkillChangeKind
+        public let text: String?
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case defaults
+        case effects
+        case groups
+        case history
+        case preferences
+        case skills
+        case version
+    }
+
     public let groups: [Group]
     public let history: [Instruction]?
     public let effects: [Effect]?
@@ -81,6 +129,18 @@ public struct InstructionsView: Decodable, Sendable, Equatable, ParsedRead, Name
     public let defaults: [DefaultRow]?
     /// Editable response preferences (`personality`, `format`), each with exact server scope, default and active text.
     public let preferences: [Preference]
+    public let skills: [LearnedSkill]
+
+    public init(from decoder: any Decoder) throws {
+        let container: KeyedDecodingContainer<CodingKeys> = try decoder.container(keyedBy: CodingKeys.self)
+        version = try container.decodeIfPresent(String.self, forKey: .version)
+        groups = try container.decode([Group].self, forKey: .groups)
+        history = try container.decodeIfPresent([Instruction].self, forKey: .history)
+        effects = try container.decodeIfPresent([Effect].self, forKey: .effects)
+        defaults = try container.decodeIfPresent([DefaultRow].self, forKey: .defaults)
+        preferences = try container.decode([Preference].self, forKey: .preferences)
+        skills = try container.decodeIfPresent([LearnedSkill].self, forKey: .skills) ?? []
+    }
 
     public var parties: [Party] { [] }
     public var count: Int { groups.reduce(0) { $0 + $1.lines.count } }
@@ -284,6 +344,7 @@ public struct InstructionRequest: Encodable, Sendable {
     public let replaces: String?
     public let restore: String?
     public let via = "tap"
+    public let skillChange: InstructionsView.SkillChange?
 
     /// When a line ends: at a day he picked, or now by Life's clock.
     public enum End: Sendable, Equatable {
@@ -293,7 +354,7 @@ public struct InstructionRequest: Encodable, Sendable {
 
     public init(
         scope: String, about: String?, text: String, said: String, effect: String?, until: End?,
-        replaces: String?, restore: String? = nil
+        replaces: String?, restore: String? = nil, skillChange: InstructionsView.SkillChange? = nil
     ) {
         let end: String? =
             switch until {
@@ -304,6 +365,7 @@ public struct InstructionRequest: Encodable, Sendable {
             }
         (self.scope, self.text, self.said, self.effect, self.until, self.replaces) =
             (scope, text, said, effect, end, replaces)
+        self.skillChange = skillChange
         self.restore = restore
         self.about = effect == nil || effect == "none" ? nil : about
     }
