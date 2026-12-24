@@ -1,13 +1,19 @@
 package com.ericedouard.life.cards
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,6 +32,7 @@ import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.RatingMark
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.UnsureSend
@@ -66,6 +73,8 @@ data class CardPage(val ref: String) : Page {
         var submittedLocally by remember(activeRef) { mutableStateOf(false) }
         var lastSubmittedCard by remember(activeRef) { mutableStateOf<RequestForOwner?>(null) }
         var confirmedTick by remember(activeRef) { mutableStateOf<String?>(null) }
+        var pickedRating by remember(activeRef) { mutableStateOf<RatingMark?>(null) }
+        var ratingDismissed by remember(activeRef) { mutableStateOf(false) }
         val autoReturnTick = pageAutoReturnTick(
             submittedLocally = submittedLocally,
             state = states[activeRef],
@@ -95,7 +104,7 @@ data class CardPage(val ref: String) : Page {
                 when (phase) {
                     CardLoadPhase.Loading -> QuietNote("Reading…")
                     CardLoadPhase.DraftDiscarded -> QuietNote("Draft discarded")
-                    CardLoadPhase.AlreadyHandled -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CardLoadPhase.AlreadyHandled -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (autoReturnTick != null) {
                             QuietNote(autoReturnTick)
                         } else {
@@ -104,6 +113,26 @@ data class CardPage(val ref: String) : Page {
                                 val summary = closedLine(it, states[activeRef], app.store.answers.answerGiven(activeRef), hisClock())
                                 QuietNote(summary.words)
                             }
+                        }
+                        if (shouldRenderUndoSection(ask)) {
+                            UndoSection(
+                                undoLine = ask!!.undoLine,
+                                isRunning = states[activeRef]?.isRunning == true,
+                                onUndo = { app.store.answers.tell(AnswerRequest.undoing(activeRef)) },
+                            )
+                        }
+                        if (ask != null && canShowRating(ask, pickedRating, ratingDismissed)) {
+                            RatingRow(
+                                picked = pickedRating,
+                                onPick = { mark ->
+                                    val next = applyRatingPick(pickedRating, mark) {
+                                        app.store.answers.tell(AnswerRequest.rating(activeRef, mark)) != null
+                                    }
+                                    if (next != null) pickedRating = next
+                                    else app.toasts.say("Rating needs your computer.")
+                                },
+                                onClose = { ratingDismissed = true },
+                            )
                         }
                     }
                     CardLoadPhase.OutOfReach -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -134,6 +163,8 @@ data class CardPage(val ref: String) : Page {
                             discard = { option -> shown.card?.let { app.discard(option, it) } },
                             signIns = app.store.signIns, refresh = app::refresh,
                             onSkip = { app.pages.back() },
+                            everyone = app.people.directory.orEmpty(),
+                            onLoadPeople = { app.people.loadDirectory() },
                             onSubmitted = {
                                 lastSubmittedCard = shown.card
                                 submittedLocally = true
@@ -141,6 +172,13 @@ data class CardPage(val ref: String) : Page {
                             contextContent = { context -> AnswerParts(app, AnswerPart.of(context), say = null) },
                             visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
                         )
+                        if (shouldRenderUndoSection(shown)) {
+                            UndoSection(
+                                undoLine = shown.undoLine,
+                                isRunning = states[activeRef]?.isRunning == true,
+                                onUndo = { app.store.answers.tell(AnswerRequest.undoing(activeRef)) },
+                            )
+                        }
                     }
                 }
             }
@@ -150,21 +188,67 @@ data class CardPage(val ref: String) : Page {
 
 private const val CARD_AUTO_RETURN_MILLIS = 1_200L
 
-/** A card in a list: its title, what it asks or what became of it. A tap opens it whole: nothing is answered from here. */
+/** A card in a list: its title, what it asks or what became of it. A tap opens it whole; optional long-press menu offers Later / Copy title. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun CardRow(ask: RequestThreadItem, answers: Answers, isDiscarded: Boolean = false, onClick: () -> Unit) {
+fun CardRow(
+    ask: RequestThreadItem,
+    answers: Answers,
+    isDiscarded: Boolean = false,
+    laterEffect: String? = null,
+    onLater: (() -> Unit)? = null,
+    onCopyTitle: ((String) -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     val brand = Brand.current
     val states by answers.states.collectAsStateWithLifecycle()
     val unsure by answers.unsureSends.collectAsStateWithLifecycle()
     val queued by answers.queued.collectAsStateWithLifecycle()
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card).clickable(onClickLabel = "Open", onClick = onClick)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        BasicText(ask.title ?: ask.question ?: ask.ref, style = heading(brand.ink))
-        rowLine(ask, states[ask.ref], answers.answerGiven(ask.ref), queued.any { it.request.ref == ask.ref }, unsure, hisClock(), isDiscarded)?.let {
-            BasicText(it.words, style = small(if (it.isProblem) brand.flag else brand.muted), maxLines = 3, overflow = TextOverflow.Ellipsis)
+    val title = ask.title ?: ask.question ?: ask.ref
+    var menuOpen by remember(ask.ref) { mutableStateOf(false) }
+    val hasMenu = (laterEffect != null && onLater != null) || onCopyTitle != null
+    Box {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card)
+                .combinedClickable(
+                    onClickLabel = "Open",
+                    onClick = onClick,
+                    onLongClick = if (hasMenu) ({ menuOpen = true }) else null,
+                )
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            BasicText(title, style = heading(brand.ink))
+            rowLine(ask, states[ask.ref], answers.answerGiven(ask.ref), queued.any { it.request.ref == ask.ref }, unsure, hisClock(), isDiscarded)?.let {
+                BasicText(it.words, style = small(if (it.isProblem) brand.flag else brand.muted), maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (hasMenu) {
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                if (laterEffect != null && onLater != null) {
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text("Later")
+                                BasicText(laterEffect, style = small(brand.muted))
+                            }
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onLater()
+                        },
+                    )
+                }
+                if (onCopyTitle != null) {
+                    DropdownMenuItem(
+                        text = { Text("Copy title") },
+                        onClick = {
+                            menuOpen = false
+                            onCopyTitle(title)
+                        },
+                    )
+                }
+            }
         }
     }
 }
