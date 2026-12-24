@@ -916,12 +916,14 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   sudoers lines (`/etc/sudoers.d/life-unlock`), an authorization plug-in
   (`/Library/Security/SecurityAgentPlugins/LifeUnlock.bundle`), `/var/db/LifeUnlock` and its place in the lock screen's
   right (`system.login.screensaver`). What is left of it is offered for removal in Computer setup, one admin prompt
-  (`REMOVE_SCRIPT`, `host/platform/unlock-mac.ts`), which needs neither that helper nor anything from Life.app: the right
-  is left with Apple's password rule present and one rule enough beside others, read back before any file goes, and put
-  back (read back too) if it reads wrong. While the rule is there the watcher asks the installed helper each minute to
-  take it out when the plug-in is gone or broken. **Our rule without its plug-in, helper or definition may let an empty
-  password in:** he is notified at once and the alert is first in what needs him, as is a right that could not be put
-  back.
+  (`REMOVE_SCRIPT`, `host/platform/unlock-mac.ts`), which needs neither that helper nor anything from Life.app. It never
+  loosens or changes a rule Life didn't write: ours leaves the right; with none left, Apple's password rule alone is
+  written; one rule left stays, without `k-of-n`; two or more stay exactly as found; where others stay and Apple's
+  password is not sure to be enough, it says so. A changed right is read back before any file goes, and put back (read
+  back too) if it reads wrong. While the rule is there the watcher asks the installed helper each minute to take it out
+  when the plug-in is gone or broken. **Our rule without its plug-in or helper, or with a repair that failed, may let
+  an empty password in:** he is notified at once and the alert is first in what needs him, on the phone and the Mac, as
+  is a right that could not be put back. (macOS takes a rule out of the right itself when its definition goes.)
 - See my computer (his "full on, full disk access, full permission" of 22 Dec 2026) lets his iPhone see this Mac's screen
   and use its mouse and keyboard, whole: no app or window is held back, and no Face ID is asked (his choice). Its three routes
   take his phone's app only (the `phone` claim) and only over the Mac link, checked by the socket the link itself

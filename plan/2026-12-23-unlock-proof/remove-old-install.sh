@@ -21,22 +21,26 @@ whole() {
 
 readRight
 /bin/cp "$NOW" "$BEFORE"
-if [ "$(buddy "Print :class")" = rule ]; then
+# Read into a variable first: a class that can't be read stops the script.
+CLASS="$(buddy "Print :class")"
+others=no
+if [ "$CLASS" = rule ]; then
   buddy "Print :rule" >/dev/null 2>&1 || buddy "Add :rule array"
-  i=0
+  left=0
   apple=no
-  while rule="$(buddy "Print :rule:$i" 2>/dev/null)"; do
-    if [ "$rule" = "$RULE" ]; then buddy "Delete :rule:$i"; continue; fi
-    if [ "$rule" = "$APPLE" ]; then apple=yes; fi
-    i=$((i + 1))
+  while rule="$(buddy "Print :rule:$left" 2>/dev/null)"; do
+    if [ "$rule" = "$RULE" ]; then buddy "Delete :rule:$left"; continue; fi
+    if [ "$rule" = "$APPLE" ]; then apple=yes; else others=yes; fi
+    left=$((left + 1))
   done
-  # Without Apple's password rule, or with none left, the lock screen would not ask for the password.
-  if [ $apple = no ]; then
+  # With no rule left the lock screen would not ask for the password.
+  if [ "$left" -eq 0 ]; then
     buddy "Add :rule:0 string $APPLE"
-    i=$((i + 1))
+    apple=yes
   fi
-  buddy "Delete :k-of-n" 2>/dev/null || true
-  if [ "$i" -gt 1 ]; then buddy "Add :k-of-n integer 1"; fi
+  if [ "$left" -le 1 ]; then buddy "Delete :k-of-n" 2>/dev/null || true; fi
+  # Quiet only where Apple's password rule alone is known to be enough.
+  if [ $apple = yes ] && [ "$(buddy "Print :k-of-n" 2>/dev/null)" = 1 ]; then others=no; fi
   whole "$NOW" > "$DIR/wanted"
   whole "$BEFORE" > "$DIR/had"
   if ! /usr/bin/cmp -s "$DIR/had" "$DIR/wanted"; then
@@ -55,3 +59,4 @@ fi
 /usr/bin/security authorizationdb remove "$RULE" 2>/dev/null || true
 /bin/rm -rf /Library/Security/SecurityAgentPlugins/LifeUnlock.bundle /var/db/LifeUnlock
 /bin/rm -f /etc/sudoers.d/life-unlock /Library/PrivilegedHelperTools/app.life.unlock
+if [ $others = yes ]; then echo "Another app’s or your organization’s lock screen rules were left as they were."; fi

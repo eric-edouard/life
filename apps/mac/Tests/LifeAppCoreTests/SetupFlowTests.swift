@@ -298,7 +298,7 @@ struct SetupReplayGateway: WebAddressGateway {
             defer { replay.supervisor.stop() }
             replay.replies["settings never-sleep grant"] = (0, #"{"granted":true}"#, "")
             replay.replies["settings unlock remove"] = (
-                0, #"{"declined":false,"notPutBack":false,"removed":true}"#, ""
+                0, #"{"declined":false,"notPutBack":false,"otherRulesLeft":false,"removed":true}"#, ""
             )
             let setup = replay.setup(pageID: "power")
             await setup.refresh()

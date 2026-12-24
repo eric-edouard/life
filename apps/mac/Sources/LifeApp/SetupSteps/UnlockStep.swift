@@ -13,7 +13,12 @@ struct UnlockStep: View {
             act: { submit() }
         ) {
             Part(at: 0) { Question("Stop your iPhone unlocking this Mac?") }
-            Part(at: 1) { Lead("Your phone's key and Life's lock-screen part come off this Mac.") }
+            Part(at: 1) {
+                Lead(
+                    setup.keptOtherRules
+                        ? "Another app’s or your organization’s lock screen rules were left as they were."
+                        : "Your phone's key and Life's lock-screen part come off this Mac.")
+            }
             if let why = setup.saveWhy {
                 Part(at: 2) { Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag) }
             }

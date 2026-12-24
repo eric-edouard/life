@@ -248,7 +248,11 @@ export async function readMacStepStatuses(
     steps
       .filter((step) => {
         if (step.id === "unlock") {
-          return unlock !== undefined && hasUnlockToRemove(unlock.hasRule);
+          // Also while the alert stands: it may stand on what a removal left, with nothing of ours on the Mac.
+          return (
+            unlock !== undefined &&
+            (unlock.isUnsafe || hasUnlockToRemove(unlock.hasRule))
+          );
         }
         if (step.page !== "messaging") {
           return true;

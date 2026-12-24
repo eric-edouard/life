@@ -164,6 +164,8 @@ public final class Setup {
     public var confirmingDeepSeek = false
     /// The old Unlock's removal: whether its admin prompt is up.
     public internal(set) var changingUnlock = false
+    /// The old Unlock is off and rules Life didn't write stayed: the page says so until he goes on.
+    public internal(set) var keptOtherRules = false
     // Step 8: the copy.
     public internal(set) var folders: [CloudFolder] = []
     public internal(set) var folder: CloudFolder?

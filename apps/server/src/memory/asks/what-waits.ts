@@ -16,6 +16,8 @@ interface Rankable {
 
 /** The fix asks of something that worked, stopped, and Life could not repair (`host/health/broken-setup.ts`); the phone's `isBrokenSetup` is its twin. */
 const BROKEN_SETUP = ["fix:broken/", "fix:signed-out/", "fix:phone-push/"];
+/** Broken setup's ref of the old Unlock's alert, before every other request: the computer may open without a password. */
+export const OLD_UNLOCK_REF = "fix:broken/old-unlock";
 
 /**
  * Whether a check waits on him now, the one rule behind every count and the app's badge (the owner, 23 Dec 2026): a
@@ -71,6 +73,7 @@ const liveDeadlineOf = (c: Orderable, now: number) =>
 const beforeAt = (now: number) => (a: Orderable, b: Orderable) => {
   const [da, db] = [liveDeadlineOf(a, now), liveDeadlineOf(b, now)];
   return (
+    Number(b.ref === OLD_UNLOCK_REF) - Number(a.ref === OLD_UNLOCK_REF) ||
     Number(isQuiet(a)) - Number(isQuiet(b)) ||
     Number(b.group === "fix") - Number(a.group === "fix") ||
     Number(b.group === "agent question") -

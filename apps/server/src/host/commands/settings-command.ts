@@ -89,6 +89,7 @@ export function buildSettingsCommand(slot: ExitSlot): Command {
         return printJson({
           declined: o.isDeclined,
           notPutBack: o.isNotPutBack,
+          otherRulesLeft: o.isOtherRulesLeft,
           removed: o.done,
         });
       }

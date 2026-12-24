@@ -131,15 +131,17 @@ challenge and grant, the phone's signing keys, the trusted key, the number, `POS
 
 - `removeScriptOf`, now needing neither the installed helper nor one from the app: the draft is
   `2026-12-23-unlock-proof/remove-old-install.sh`. Our rule leaves first and is read back gone, then the files go. It
-  never writes a right with no rule left. Other apps' rules stay. With our rule present it leaves what the installer
-  required, Apple's password rule present and `k-of-n 1` beside other rules, and reads the whole right back before any
-  file goes: a right that reads back wrong is put back, that is read back against the copy taken before (if it differs,
-  the urgent alert), and nothing is deleted. This holds for any right made of rules, whether or not ours is still listed
-  (macOS drops it by itself when its definition goes), and for one with no rule left. macOS 27.3 itself drops our rule from the
-  right when its definition is removed, leaving `k-of-n 1` over a single rule: the script takes that off too.
+  never loosens or changes a rule Life didn't write (the #5303 review, 24 Dec 2026): every `app.life.unlock` leaves the
+  list; with nothing left, Apple's password rule alone, without `k-of-n`; one rule left stays as it is, `k-of-n`
+  dropped; two or more keep their rules, order and `k-of-n` as found; Apple's rule is never added beside another; an
+  unchanged right is not written. Where others stay and it isn't Apple's rule with `k-of-n 1`, it finishes and says
+  "Another app’s or your organization’s lock screen rules were left as they were." A changed right is read back whole
+  before any file goes: one that reads back wrong is put back, that is read back against the copy taken before (if it
+  differs, the urgent alert), and nothing is deleted. macOS 27.3 itself drops our rule from the right when its
+  definition is removed.
 - What finds an old install, and its one row in Computer setup ("Remove", one admin prompt).
 - The watcher's repair, which calls the helper **already installed** there, until our rule is gone.
-- **Our rule without its plug-in, its helper or its definition is urgent, never a quiet row:** the lock screen may let an
+- **Our rule without its plug-in or helper, or with a repair that failed, is urgent, never a quiet row:** the lock screen may let an
   empty password in. Today the repair returns early when the helper is missing (`repairUnlockIfNeeded`). It must
   instead notify him at once and put "Remove" first in what needs him, on the phone and the Mac.
 - `start` refuses while any of it is left and says "Remove the old Unlock in Computer setup first."

@@ -90,8 +90,11 @@ removals() {
   for name in {no-k,k-two,apple-gone,only-ours}{,-undefined} no-rule-left; do
     LINE=$(removal "$name"); echo "$LINE"; REMOVAL="$REMOVAL
 $LINE"
-    LINE="$(one opens | tail -1) | after $name"; echo "$LINE"; REMOVAL="$REMOVAL
-$LINE"
+    # Where another rule stays and is required, or stands alone, what opens the screen is that rule's business.
+    case $name in only-ours* | no-rule-left)
+      LINE="$(one opens | tail -1) | after $name"; echo "$LINE"; REMOVAL="$REMOVAL
+$LINE" ;;
+    esac
     removal restore
   done
 }

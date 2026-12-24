@@ -200,9 +200,8 @@ test("settings-read-no-live-status: every setting has its words, value and defau
       hostPower: { battery: 80, isHeld: true, isOnBattery: false, state: "on" },
       hostUnlock: {
         hasRule: true,
-        isInstalled: true,
         isLocked: false,
-        trustedCode: "4821-77",
+        isUnsafe: false,
       },
     })
   );

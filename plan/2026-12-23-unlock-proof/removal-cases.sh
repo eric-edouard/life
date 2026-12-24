@@ -31,13 +31,15 @@ state() {
   case $NAME in *-undefined) security authorizationdb remove app.life.unlock 2>/dev/null; echo "before $NAME: $(rules) $(count)" ;; esac
 }
 # Run as Life runs it: AppleScript's `do shell script`, which is /bin/sh.
-# check <case> <exit> <rules> <k-of-n> <files left>
+# check <case> <exit> <rules> <k-of-n> <files left> [said, when it must say other rules stayed]
 check() {
   osascript -e 'on run argv' -e 'do shell script (read POSIX file (item 1 of argv))' -e 'end run' \
     "$PWD/${SCRIPT:-remove-old-install.sh}" > script.log 2>&1; CODE=$?
   LEFT=0; for f in "${FILES[@]}"; do [ -e "$f" ] && LEFT=$((LEFT + 1)); done
   GOT="$CODE $(rules) $(count) $LEFT"
-  [ "$GOT" = "$2 $3 $4 $5" ] && echo "PASS $1 | $GOT" || echo "FAIL $1 | $GOT, expected $2 $3 $4 $5"
+  grep -q "rules were left as they were" script.log && GOT="$GOT said"
+  WANT="$2 $3 $4 $5${6:+ $6}"
+  [ "$GOT" = "$WANT" ] && echo "PASS $1 | $GOT" || echo "FAIL $1 | $GOT, expected $WANT"
 }
 define app.life.unlock; define proof.other
 APPLE=use-login-window-ui
@@ -45,9 +47,9 @@ CODEX=proof.other # stands in for another app's rule: the owner's Mac has Codex,
 BOTH="[\"$APPLE\",\"proof.other\"]"
 case ${NAME%-undefined} in
 restore) restore; echo "right put back: $(rules)"; exit ;;
-no-k) state none $CODEX $APPLE app.life.unlock; check "$NAME" 0 "[\"$CODEX\",\"$APPLE\"]" 1 0; exit ;;
-k-two) state 2 $CODEX $APPLE app.life.unlock; check "$NAME" 0 "[\"$CODEX\",\"$APPLE\"]" 1 0; exit ;;
-apple-gone) state 1 $CODEX app.life.unlock; check "$NAME" 0 "$BOTH" 1 0; exit ;;
+no-k) state none $CODEX $APPLE app.life.unlock; check "$NAME" 0 "[\"$CODEX\",\"$APPLE\"]" none 0 said; exit ;;
+k-two) state 2 $CODEX $APPLE app.life.unlock; check "$NAME" 0 "[\"$CODEX\",\"$APPLE\"]" 2 0 said; exit ;;
+apple-gone) state 1 $CODEX app.life.unlock; check "$NAME" 0 "[\"$CODEX\"]" none 0 said; exit ;;
 only-ours) state 1 app.life.unlock; check "$NAME" 0 "[\"$APPLE\"]" none 0; exit ;;
 no-rule-left) state none; echo "before $NAME: $(rules) $(count)"; check "$NAME" 0 "[\"$APPLE\"]" none 0; exit ;;
 all) ;;

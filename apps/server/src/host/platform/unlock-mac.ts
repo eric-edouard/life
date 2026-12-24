@@ -9,6 +9,7 @@ import { readJson, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { exec } from "../../core/proc";
 import { pushIdOf } from "../../core/push-id";
+import { OLD_UNLOCK_REF } from "../../memory/asks/what-waits";
 import type { BrokenSetup } from "../../memory/owner-requests/fix-owner-requests";
 import { notifyPhone } from "../../phone-push/voice-server-push";
 
@@ -32,11 +33,17 @@ const RIGHT = "system.login.screensaver";
 /** What the script says when a right it wrote wrong would not go back: the lock screen is then in an unknown state. */
 export const NOT_PUT_BACK = "could not be put back as it was";
 
+/** What the script says when rules Life didn't write stay in the lock screen's right, and his password alone isn't sure to open it. */
+export const OTHER_RULES_LEFT =
+  "Another app’s or your organization’s lock screen rules were left as they were.";
+
 /**
- * The root script his one admin prompt runs (`/bin/sh`), needing nothing of Life's app or the installed helper. Whatever
- * is in the lock screen's right, a right made of rules is left with Apple's password rule present, ours gone and one rule
- * allowing being enough beside others; it is read back whole before any file goes, because our rule without its plug-in
- * lets an empty password in. A right that reads back wrong is put back, that is read back too, and nothing is deleted.
+ * The root script his one admin prompt runs (`/bin/sh`), needing nothing of Life's app or the installed helper. It never
+ * loosens or changes a rule Life didn't write: ours leaves the lock screen's right; with no rule left, Apple's password
+ * rule alone is written; one rule left stays as it is, without `k-of-n`; two or more stay exactly as found, order and
+ * `k-of-n` too; Apple's rule is never added beside another. A changed right is read back whole before any file goes,
+ * because our rule without its plug-in lets an empty password in. One that reads back wrong is put back, that is read
+ * back too, and nothing is deleted.
  */
 export const REMOVE_SCRIPT = String.raw`set -eu
 RIGHT=system.login.screensaver
@@ -59,22 +66,26 @@ whole() {
 
 readRight
 /bin/cp "$NOW" "$BEFORE"
-if [ "$(buddy "Print :class")" = rule ]; then
+# Read into a variable first: a class that can't be read stops the script.
+CLASS="$(buddy "Print :class")"
+others=no
+if [ "$CLASS" = rule ]; then
   buddy "Print :rule" >/dev/null 2>&1 || buddy "Add :rule array"
-  i=0
+  left=0
   apple=no
-  while rule="$(buddy "Print :rule:$i" 2>/dev/null)"; do
-    if [ "$rule" = "$RULE" ]; then buddy "Delete :rule:$i"; continue; fi
-    if [ "$rule" = "$APPLE" ]; then apple=yes; fi
-    i=$((i + 1))
+  while rule="$(buddy "Print :rule:$left" 2>/dev/null)"; do
+    if [ "$rule" = "$RULE" ]; then buddy "Delete :rule:$left"; continue; fi
+    if [ "$rule" = "$APPLE" ]; then apple=yes; else others=yes; fi
+    left=$((left + 1))
   done
-  # Without Apple's password rule, or with none left, the lock screen would not ask for the password.
-  if [ $apple = no ]; then
+  # With no rule left the lock screen would not ask for the password.
+  if [ "$left" -eq 0 ]; then
     buddy "Add :rule:0 string $APPLE"
-    i=$((i + 1))
+    apple=yes
   fi
-  buddy "Delete :k-of-n" 2>/dev/null || true
-  if [ "$i" -gt 1 ]; then buddy "Add :k-of-n integer 1"; fi
+  if [ "$left" -le 1 ]; then buddy "Delete :k-of-n" 2>/dev/null || true; fi
+  # Quiet only where Apple's password rule alone is known to be enough.
+  if [ $apple = yes ] && [ "$(buddy "Print :k-of-n" 2>/dev/null)" = 1 ]; then others=no; fi
   whole "$NOW" > "$DIR/wanted"
   whole "$BEFORE" > "$DIR/had"
   if ! /usr/bin/cmp -s "$DIR/had" "$DIR/wanted"; then
@@ -93,6 +104,7 @@ fi
 /usr/bin/security authorizationdb remove "$RULE" 2>/dev/null || true
 /bin/rm -rf /Library/Security/SecurityAgentPlugins/LifeUnlock.bundle /var/db/LifeUnlock
 /bin/rm -f /etc/sudoers.d/life-unlock /Library/PrivilegedHelperTools/app.life.unlock
+if [ $others = yes ]; then echo "${OTHER_RULES_LEFT}"; fi
 `;
 
 const run = (cmd: string[], stdin?: string, timeout = 20_000) =>
@@ -107,10 +119,15 @@ const appleScriptStringOf = (text: string) =>
 
 /**
  * What his admin prompt's run means (pure): done, or not; whether he declined it (osascript's "User canceled.
- * (-128)"), and whether the lock screen's right was left changed.
+ * (-128)"), whether the lock screen's right was left changed, and whether other rules stayed in it.
  */
-export const adminOutcomeOf = (r: { code: number; stderr: string }) => ({
+export const adminOutcomeOf = (r: {
+  code: number;
+  stderr: string;
+  stdout: string;
+}) => ({
   done: r.code === 0,
+  isOtherRulesLeft: r.code === 0 && r.stdout.includes(OTHER_RULES_LEFT),
   isDeclined: r.code !== 0 && r.stderr.includes("(-128)"),
   isNotPutBack: r.code !== 0 && r.stderr.includes(NOT_PUT_BACK),
 });
@@ -155,9 +172,6 @@ export const hasUnlockToRemove = (
   files: readonly string[] = UNLOCK_FILES
 ) => hasRule || files.some((file) => existsSync(file));
 
-/** Broken setup's ref of the one urgent alert: the lock screen may let an empty password in. */
-export const OLD_UNLOCK_REF = "fix:broken/old-unlock";
-
 /** What the check keeps: written by the watcher and by his removal, read by the fix asks and Settings. */
 interface Kept {
   /** A removal left the lock screen's right changed: only a removal that ends well clears it. */
@@ -192,7 +206,7 @@ export interface OldUnlockHost {
   exists: (path: string) => boolean;
   push: () => Promise<boolean>;
   readAuthorization: (name: string) => Promise<string | null>;
-  repair: () => Promise<unknown>;
+  repair: () => Promise<{ code: number }>;
 }
 
 const local: OldUnlockHost = {
@@ -210,28 +224,28 @@ const local: OldUnlockHost = {
 
 /**
  * The watcher's check, every minute whatever the setting says. Our rule in the lock screen's right is first handed to
- * the installed helper, which takes it out when the plug-in is gone or broken. Our rule still there without its plug-in,
- * helper or definition is urgent: he is told at once, and again only after it was safe. A right that can't be read
- * changes nothing.
+ * the installed helper, which takes it out when the plug-in is gone or broken. Our rule still there without its plug-in
+ * or helper, or with a helper whose repair failed, is urgent: he is told at once, and again only after it was safe. A
+ * right that can't be read changes nothing. (macOS takes a rule out of the right itself when its definition goes.)
  */
 export async function checkOldUnlock(
   host = local,
   at = STATE(),
   change: Partial<Pick<Kept, "isNotPutBack">> = {}
 ) {
-  const before = { ...readKept(at), ...change };
   let right = await host.readAuthorization(RIGHT);
+  let isRepairFailed = false;
   if (right !== null && hasOurRuleOf(right) && host.exists(UNLOCK_HELPER)) {
-    await host.repair();
+    isRepairFailed = (await host.repair()).code !== 0;
     right = await host.readAuthorization(RIGHT);
   }
   const isRuleAlone =
     right === null
       ? undefined
       : hasOurRuleOf(right) &&
-        (!host.exists(BUNDLE) ||
-          !host.exists(UNLOCK_HELPER) ||
-          (await host.readAuthorization(RULE)) === null);
+        (isRepairFailed || !host.exists(BUNDLE) || !host.exists(UNLOCK_HELPER));
+  // Read just before the write: a removal may have ended while the reads above ran.
+  const before = { ...readKept(at), ...change };
   const isUnsafe =
     before.isNotPutBack || (isRuleAlone ?? before.isUnsafe) === true;
   const kept: Kept = {

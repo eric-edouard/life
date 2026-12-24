@@ -12,6 +12,7 @@ import {
   NOT_PUT_BACK,
   type OldUnlockHost,
   readOldUnlockAlert,
+  OTHER_RULES_LEFT,
   REMOVE_SCRIPT,
   removeUnlock,
   UNLOCK_FILES,
@@ -24,11 +25,11 @@ const rightOf = (...rules: string[]) =>
 const ours = rightOf(APPLE, "app.life.unlock");
 const [bundle] = UNLOCK_FILES;
 
-/** A made-up Mac: its right, which of our files and whether our definition are there. */
+/** A made-up Mac: its right, which of our files are there, and how the installed helper's repair ends. */
 const macOf = (o: {
   gone?: string[];
-  hasDefinition?: boolean;
   isPushed?: boolean;
+  repairCode?: number;
   repairs?: boolean;
   right: string | null;
 }) => {
@@ -39,18 +40,13 @@ const macOf = (o: {
       state.pushes += 1;
       return Promise.resolve(o.isPushed ?? true);
     },
-    readAuthorization: (name) => {
-      if (name !== "app.life.unlock") {
-        return Promise.resolve(state.right);
-      }
-      return Promise.resolve(o.hasDefinition === false ? null : "<dict/>");
-    },
+    readAuthorization: () => Promise.resolve(state.right),
     repair: () => {
       state.repairs += 1;
       if (o.repairs === true) {
         state.right = rightOf(APPLE);
       }
-      return Promise.resolve();
+      return Promise.resolve({ code: o.repairCode ?? 0 });
     },
   };
   return { host, state };
@@ -65,11 +61,11 @@ const withState = async (run: (at: string) => Promise<void>) => {
   }
 };
 
-test("unlock-alert: our rule without its plug-in, its helper or its definition is urgent and told once", async () => {
+test("unlock-alert: our rule without its plug-in or helper, or with a repair that failed, is urgent and told once", async () => {
   for (const broken of [
     { gone: [bundle] },
     { gone: [UNLOCK_HELPER] },
-    { hasDefinition: false },
+    { repairCode: 1 },
   ]) {
     await withState(async (at) => {
       const { host, state } = macOf({ right: ours, ...broken });
@@ -134,7 +130,7 @@ test("unlock-not-put-back: a right that couldn't be put back is the urgent alert
   await withState(async (at) => {
     const { host, state } = macOf({ right: rightOf(APPLE) });
     const prompt = (code: number, stderr: string) => () =>
-      Promise.resolve(adminOutcomeOf({ code, stderr }));
+      Promise.resolve(adminOutcomeOf({ code, stderr, stdout: "" }));
     await removeUnlock(prompt(1, `the right ${NOT_PUT_BACK}`), host, at);
     await checkOldUnlock(host, at);
     expect(readOldUnlockAlert(at)).toHaveLength(1);
@@ -159,19 +155,50 @@ test("unlock-reads: the lock state and our rule from macOS' own words", () => {
   ).toBe(true);
 });
 
-test("unlock-admin-outcome: a declined prompt, a refused change and a right left changed read apart", () => {
-  expect(adminOutcomeOf({ code: 0, stderr: "" })).toEqual({
-    done: true,
-    isDeclined: false,
-    isNotPutBack: false,
-  });
-  expect(
-    adminOutcomeOf({ code: 1, stderr: "User canceled. (-128)\n" })
-  ).toEqual({ done: false, isDeclined: true, isNotPutBack: false });
-  expect(adminOutcomeOf({ code: 1, stderr: `it ${NOT_PUT_BACK}` })).toEqual({
+test("unlock-admin-outcome: a declined prompt, a refused change, a right left changed and others' rules read apart", () => {
+  const of = (code: number, stderr: string, stdout = "") =>
+    adminOutcomeOf({ code, stderr, stdout });
+  const none = {
     done: false,
     isDeclined: false,
-    isNotPutBack: true,
+    isNotPutBack: false,
+    isOtherRulesLeft: false,
+  };
+  expect(of(0, "")).toEqual({ ...none, done: true });
+  expect(of(0, "", `${OTHER_RULES_LEFT}\n`)).toEqual({
+    ...none,
+    done: true,
+    isOtherRulesLeft: true,
+  });
+  expect(of(1, "User canceled. (-128)\n")).toEqual({
+    ...none,
+    isDeclined: true,
+  });
+  expect(of(1, `it ${NOT_PUT_BACK}`)).toEqual({ ...none, isNotPutBack: true });
+});
+
+test("unlock-not-put-back-during-check: a removal that fails while the watcher reads is not written over", async () => {
+  await withState(async (at) => {
+    const { host } = macOf({ right: rightOf(APPLE) });
+    const failed = () =>
+      Promise.resolve(
+        adminOutcomeOf({ code: 1, stderr: NOT_PUT_BACK, stdout: "" })
+      );
+    let isRemoved = false;
+    await checkOldUnlock(
+      {
+        ...host,
+        readAuthorization: async (name) => {
+          if (!isRemoved) {
+            isRemoved = true;
+            await removeUnlock(failed, host, at);
+          }
+          return host.readAuthorization(name);
+        },
+      },
+      at
+    );
+    expect(readOldUnlockAlert(at)).toHaveLength(1);
   });
 });
 
@@ -180,21 +207,6 @@ test("unlock-to-remove: our rule, or any one file left without it; nothing of ou
   expect(hasUnlockToRemove(false, [gone])).toBe(false);
   expect(hasUnlockToRemove(true, [gone])).toBe(true);
   expect(hasUnlockToRemove(false, [gone, import.meta.path])).toBe(true);
-});
-
-test("unlock-remove-all: the removal calls no helper, and deletes every file that counts only after the right", () => {
-  expect(REMOVE_SCRIPT).not.toContain("life-unlock' remove");
-  expect(REMOVE_SCRIPT).not.toContain("Life.app");
-  const deleted = REMOVE_SCRIPT.split("\n")
-    .filter((line) => line.startsWith("/bin/rm "))
-    .flatMap((line) => line.split(" "));
-  for (const file of UNLOCK_FILES) {
-    expect(deleted).toContain(file);
-  }
-  expect(REMOVE_SCRIPT.indexOf('writeRight "$NOW"')).toBeGreaterThan(-1);
-  expect(REMOVE_SCRIPT.indexOf('writeRight "$NOW"')).toBeLessThan(
-    REMOVE_SCRIPT.indexOf("/bin/rm -rf /Library")
-  );
 });
 
 test("unlock-remove-shell: the script is valid for /bin/sh", async () => {
