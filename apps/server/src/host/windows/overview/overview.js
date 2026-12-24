@@ -123,10 +123,11 @@ let noticeSeen = "";
 
 /** The first map opens out of the notice: the mark glides from the middle of the window to its place. */
 function draw() {
-  const opens = !notice.hidden && noticeNow() === undefined;
+  const opens = notice.hidden === false && noticeNow() === undefined;
   if (
     opens &&
-    document.startViewTransition &&
+    "startViewTransition" in document &&
+    typeof document.startViewTransition === "function" &&
     !matchMedia("(prefers-reduced-motion: reduce)").matches
   ) {
     document.startViewTransition(drawNow);
