@@ -21,7 +21,9 @@ about them. The main session sees what became of its cards. A chat read never lo
 2. `postedSinceOf` tells the main session a card was posted, never that it was sent, discarded, hand-edited or
    withdrawn because the owner wrote himself.
 3. `read_chat_history` lists oldest first and an agent's read keeps the first 30,000 characters
-   (`withinBudgetOf`), so a long chat loses its newest messages. `before` then pages from the wrong place.
+   (`withinBudgetOf`), so a long chat loses its newest messages. `before` then pages from the wrong place. The model
+   read the same long chat again and again: the conversation grew by about 200,000 tokens in 13 minutes, and Claude
+   compacted it in the middle of a later ask, which held that ask for 42 seconds.
 4. The communication style's header says to follow it when drafting. With a style that notes a usual greeting, every
    message of a live exchange opened with that greeting, and the owner removed it by hand repeatedly.
 
@@ -48,7 +50,8 @@ already covered. No new gate, power, send path or stored field.
 ## Not changed
 
 Dictation mishearing a short name: biasing the recogniser toward it would corrupt a common English word, and the model
-resolved it each time. No prompt rule for one case: context first, a rule only if the replay still fails.
+resolved it each time. It is a separate measurement on recordings. Compaction in the middle of an ask stays Claude's
+own (the owner's ruling of 17 Dec 2026): change 3 makes it rarer, and compacting between asks is his choice. No prompt rule for one case: context first, a rule only if the replay still fails.
 
 ## Proof
 
