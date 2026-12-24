@@ -344,6 +344,7 @@ const V0_14_0_HOST_CONTRACT: Record<
   },
   read_registered_agents: { args: ["ifNot"], paged: false },
   read_settings: { args: ["ifNot", "key", "section"], paged: false },
+  read_system_resource_samples: { args: [], paged: false },
   read_voice_note_transcript: { args: ["message"], paged: false },
   reconnect_messaging_network: {
     args: ["answers", "flow", "loginId", "network", "stepId", "type"],
