@@ -3,39 +3,6 @@
 Reference: how Life runs on a Mac, what it schedules, what a backup holds and how Life is measured. The rules an agent
 must not break are in `AGENTS.md`; this page has the details.
 
-## The build Mac
-
-A second Mac compiles and tests so the owner's Mac does not. Reached only through the `life-build` SSH alias in his
-private config.
-
-```bash
-tools/mini.sh status                        # both slots, who waits, and GitHub's macOS jobs
-tools/mini.sh run swift test --package-path apps/ios/Kit --filter OpenQuestionTests
-tools/mini.sh run --first --limit 90 <cmd>  # jump the queue; the default limit is 45 minutes once running
-```
-
-`run` sends the worktree (uncommitted and untracked files, never ignored ones), checks it out in the free slot, installs
-dependencies and runs the command from the same subfolder. Each slot keeps its `.build` and `node_modules` warm.
-Generated projects are not there: run `xcodegen` in the command when you need one.
-
-**Not there yet** (24 Dec 2026): Xcode builds of the iPhone app, and interactive simulators in T3's Device panel. For an app
-build use the `apple` hosted group. For a simulator or a phone flow (`e2e:phone`, `e2e:demo`, `ios-builder`), say it is
-unverified, or ask the owner to allow his Mac. Until then, the simulator and `xcodebuild` steps elsewhere in the docs
-run only on his ask.
-
-It holds public source and build output only: no secret, owner data, certificate or GitHub sign-in. Never copy one there,
-and never register it as a GitHub runner: this repo is public.
-
-| It says | Do |
-| --- | --- |
-| Unreachable (exit 75) | Use a hosted runner or carry on. Never build on the owner's Mac instead. |
-| `waiting, N in line` | Leave it, or cancel and dispatch a runner if `status` shows they are free. |
-| Exit 124 | The time limit; raise `--limit`. |
-| Disk nearly full | Delete `~/slots/*` there. Nothing on it is the only copy. |
-| Wrong Xcode | Its version must match the owner's Mac. Update both together. |
-
-Never shut it down: nobody may be there to press the button.
-
 ## Where things live
 
 Four folders, defined in `apps/server/src/core/paths.ts` and `apps/server/src/core/platform.ts`:
@@ -134,7 +101,7 @@ The Mac’s **Older WhatsApp chats** action uses `bun life archive whatsapp-hist
 
 ## The check
 
-[Synthetic checks](../.github/workflows/portable.yml) run on manual dispatch and promotion; a push to main only refreshes the Swift cache. Linux runs static, voice and application checks. macOS runs unsigned Apple builds and tests. The local gate and runners share [commands](../scripts/gates/check-commands.ts). Unfiltered, untitled non-protected branch dispatches scope steps against the merge base with `main` (`Life CI [scoped-branch]`), fall back to reading full proof caches, save only `-scoped-` proof keys (never credited by local `--unless-passed`), and compare failed Linux groups against the merge base with matching scope signatures. A failed Mac group is reported as not compared, so it never takes a second Mac. A scoped run can reuse a successful Apple result across base changes when its [inputs](../scripts/gates/hosted-digest.ts) and [selected steps](../scripts/gates/hosted-check.ts) match. Application and voice results stay tied to the base because their test selection can depend on it. Promotion and titled dispatches always run all groups in full without base comparison. Hosted macOS jobs across `portable.yml`, `phone-build.yml` and `release.yml` start on the next Mac GitHub has free, up to 5 at once. Only these wait their turn in a `queue: max` concurrency group, one each: main (`mac-slot-main`), phone builds (`mac-slot-phone`), releases (`mac-slot-release`), a release's Windows `stage` (`mac-slot-release-stage`) and promotions (`mac-slot-promote`). No Mac is held back: when all are busy, a release or a promotion waits in GitHub's line with the branch jobs already in it. A phone build that gets no Mac in 15 minutes compiles on the owner's Mac. For a matching PR head and base, the application job covers the extra static tests selected by the shared scope. The static lint job alone cannot cover them. Both selectors count the old and new paths of a rename. Filtered runs never save proof. Baselines, cases, privacy scans and live evaluations stay local.
+[Synthetic checks](../.github/workflows/portable.yml) run on manual dispatch and promotion; a push to main only refreshes the Swift cache, and [stages the Windows T3](../.github/workflows/windows-t3-stage.yml) when its inputs change. Linux runs static, voice and application checks. macOS runs unsigned Apple builds and tests. The local gate and runners share [commands](../scripts/gates/check-commands.ts). Unfiltered, untitled non-protected branch dispatches scope steps against the merge base with `main` (`Life CI [scoped-branch]`), fall back to reading full proof caches, save only `-scoped-` proof keys (never credited by local `--unless-passed`), and compare failed Linux groups against the merge base with matching scope signatures. A failed Mac group is reported as not compared, so it never takes a second Mac. A scoped run can reuse a successful Apple result across base changes when its [inputs](../scripts/gates/hosted-digest.ts) and [selected steps](../scripts/gates/hosted-check.ts) match. Application and voice results stay tied to the base because their test selection can depend on it. Promotion and titled dispatches always run all groups in full without base comparison. Hosted macOS jobs across `portable.yml`, `phone-build.yml` and `release.yml` start on the next Mac GitHub has free, up to 5 at once. Only these wait their turn in a `queue: max` concurrency group, one each: main (`mac-slot-main`), phone builds (`mac-slot-phone`), releases (`mac-slot-release`), a release's Windows `stage` (`mac-slot-release-stage`) and a promotion's Swift checks (`mac-slot-promote`; its packaged Mac job takes the next free Mac). No Mac is held back: when all are busy, a release or a promotion waits in GitHub's line with the branch jobs already in it. A phone build that gets no Mac in 15 minutes compiles on the owner's Mac. For a matching PR head and base, the application job covers the extra static tests selected by the shared scope. The static lint job alone cannot cover them. Both selectors count the old and new paths of a rename. Filtered runs never save proof. Baselines, cases, privacy scans and live evaluations stay local.
 
 [Windows install & Codex proof](../.github/workflows/windows-codex.yml) runs inside Life CI on promotion, full dispatches and branch dispatches touching Windows, or alone. It builds with local speech and verifies the pinned executable's Authenticode signature, stages it through Life, probes tool refusals on loopback, and rejects an unsigned file and a different signed publisher. It then compares a silent installation with the unsigned build; both must exclude Codex. Installed Life starts without Codex, installs the current stable version, checks its signature and signed-out status, and removes it. It also installs a separate pinned Codex outside the checkout to check discovery, staging, both models and signed-out status, cold reuse of the staged identity, and refusal of junctions, occupied paths and permissive ACLs. It uses no repository secrets, signs nothing and publishes nothing.
 
@@ -167,7 +134,7 @@ his Codex login alone (none of his skills, servers or instructions: `writeCodexH
 as a real install does. The demo's services
 get only the variables a CLI needs and the demo's own, none of his keys.
 
-Run it after a change to the app's flows, the agent service or his open requests, on his Mac only when he asks ([the build Mac](#the-build-mac)), through `HEAVY_LANE=sim tools/heavy.sh`, which runs
+Run it after a change to the app's flows, the agent service or his open requests, on his Mac only when he asks, through `HEAVY_LANE=sim tools/heavy.sh`, which runs
 one simulator job at a time. Never wait for a low load average first: a booted simulator inflates it. It takes about
 5 to 10 minutes (most of it the build and the agent's two turns) and two real Codex turns on his Codex subscription
 (`LIFE_DEMO_INSTANCE` and `LIFE_DEMO_MODEL` default to T3's `codex` instance). Its time and cost keep it outside `bun run check`.
@@ -209,8 +176,9 @@ The night, backup and bridge restart use the Mac's civil date and hour for their
   It sends no report and commits nothing: the night does both.
 - **Life's first message** (step `first-message`, last in both the day pass and the night): one main-tier call when nothing is
   prepared for today, a record the prepared one names changed, its hour passed, or anything else it is shown changed and
-  two hours passed; none once Life spoke first in his day (`ownerDayAt`: it begins when he comes back after a rest, not at midnight). A prepared message that is due again is not said (a failed or skipped pass). `bun life memory first-message` is its dry run: it asks the model
-  and prints what Life would say now (`message`, `refs`, `until`), or `message: null`, and keeps nothing but the run log's lines.
+  two hours passed, at once for a matter, card or owed record or a deadline it has not seen. Once Life spoke first in his day (`ownerDayAt`: it begins when he comes back after a rest, not at midnight) the call still runs, for `tell` alone: code drops any `message`. A prepared message that is due again is not said (a failed or skipped pass). `bun life memory first-message` is its dry run: it asks the model
+  and prints what Life would say now (`message`, `refs`, `until`, `tell`), or `message: null`, and keeps nothing but the run log's lines.
+- **Tell now** (tick step `tell_now`): delivers the prepared `tell` once its records still read the same (`agent-service.tell_now` in the log, with the gate's rules). Late by up to a pass (30 minutes); nothing is chosen after a night that did not end `ok`, nor with the quota under its reserve (`dayPass`).
 - **Today's units** are the watcher's: it builds today's units from every source every 5 minutes
   (`gather`); its one model call describes today's new files (`message-file-description`, at most 100 a day, never
   awaited by the tick): search finds a message by its words within 5 minutes and by its meaning within 10 more (the

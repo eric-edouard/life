@@ -33,6 +33,10 @@ class FakeLife : AutoCloseable {
     var token: ((HttpExchange, Map<String, String>) -> Unit)? = null
     var discovery: String? = null
     var newestVersion: String? = null
+    /** What `/host-update` answers to a read (null) or to his answer: its code and text. */
+    var hostUpdate: (answer: String?) -> Pair<Int, String> = { 204 to "" }
+    /** What a step of a site's sign-in, or 1Password's page, gets: its code and text. */
+    var signIn: (path: String, body: String) -> Pair<Int, String> = { _, _ -> 404 to "" }
 
     /** Each file received, in order; `files` replaces the whole exchange with `/files`. */
     val uploads: MutableList<String> = Collections.synchronizedList(mutableListOf())
@@ -85,7 +89,9 @@ class FakeLife : AutoCloseable {
         server.createContext("/host-update") {
             if (it.requestHeaders.getFirst("authorization") != "Bearer $accessToken") return@createContext it.answer(401)
             if (it.requestURI.query == "phone=android") newestVersion?.let { version -> it.responseHeaders.add("Life-Android-Version", version) }
-            it.answer(204)
+            it.responseHeaders.add("Life-Protocol", "1-1")
+            val (code, text) = hostUpdate(it.requestBody.readBytes().decodeToString().ifEmpty { null })
+            it.answer(code, text)
         }
         server.createContext("/files") {
             if (it.requestHeaders.getFirst("authorization") != "Bearer $accessToken") return@createContext it.answer(401)
@@ -93,6 +99,11 @@ class FakeLife : AutoCloseable {
             if (it.requestMethod == "GET") return@createContext it.answer(200, "the bytes", "image/jpeg")
             val body = it.requestBody.readBytes().decodeToString().also(uploads::add)
             it.answer(200, """{"id":"${idOf(body)}","size":${body.length}}""")
+        }
+        for (path in listOf("/sign-in", "/vault")) server.createContext(path) {
+            if (it.requestHeaders.getFirst("authorization") != "Bearer $accessToken") return@createContext it.answer(401)
+            val (code, text) = signIn(it.requestURI.path, it.requestBody.readBytes().decodeToString())
+            it.answer(code, text)
         }
         server.createContext("/mcp") {
             if (it.requestHeaders.getFirst("authorization") != "Bearer $accessToken") return@createContext it.answer(401)

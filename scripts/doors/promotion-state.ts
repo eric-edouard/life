@@ -78,7 +78,8 @@ interface HostedRun {
   priorRun?: number;
   /** Failed promotion pushes while production stayed at the base (infrastructure, bounded). */
   publishRetries?: number;
-  rerun?: boolean;
+  /** Reruns of this run's never-started jobs. */
+  reruns?: number;
   run?: number;
   /** When GitHub first failed to answer for the dispatched run or its jobs (bounded, then infrastructure). */
   unreadableSince?: number;

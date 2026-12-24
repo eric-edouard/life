@@ -1,8 +1,8 @@
 diff --git a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
-index ac453c9..9866b61 100644
+index 639eb73..f46fdaa 100644
 --- a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
-@@ -3191,6 +3191,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -3192,6 +3192,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
            );
  
          const promptSuggestionsEnabled = input.promptSuggestions ?? Effect.succeed(false);
@@ -10,7 +10,7 @@ index ac453c9..9866b61 100644
          // Best effort: older Codex lacks thread/sample, and a sample fails once the user sends again.
          // Delegated threads share this session but have no one typing, so they never sample.
          const samplePromptSuggestion = Effect.fn("CodexAdapter.samplePromptSuggestion")(
-@@ -3201,6 +3202,10 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -3202,6 +3203,10 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
            ) {
              if (
                isDelegatedAppThread(context.input.appThread) ||
@@ -22,7 +22,7 @@ index ac453c9..9866b61 100644
              ) {
                return;
 diff --git a/apps/server/src/orchestration-v2/ProviderSessionManager.ts b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
-index 61f65d7..dccc7b7 100644
+index 3bc4eb2..c16152a 100644
 --- a/apps/server/src/orchestration-v2/ProviderSessionManager.ts
 +++ b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
 @@ -572,6 +572,21 @@ export const layerWithOptions = (
@@ -47,21 +47,22 @@ index 61f65d7..dccc7b7 100644
        const promptSuggestionsEnabled = Option.isNone(serverSettings)
          ? Effect.succeed(false)
          : serverSettings.value.getSettings.pipe(
-@@ -594,11 +609,13 @@ export const layerWithOptions = (
-         ? Effect.succeed({
+@@ -595,12 +610,14 @@ export const layerWithOptions = (
              personalConfig: true,
+             claudeDisallowedToolsOnThreads: {} as Readonly<Record<string, ReadonlyArray<string>>>,
              hostedWebSearchOffThreads: [] as ReadonlyArray<string>,
 +            promptSuggestionsOnThreads: null as ReadonlyArray<string> | null,
            })
          : serverSettings.value.getSettings.pipe(
              Effect.map((settings) => ({
                personalConfig: settings.personalConfig,
+               claudeDisallowedToolsOnThreads: settings.claudeDisallowedToolsOnThreads,
                hostedWebSearchOffThreads: settings.hostedWebSearchOffThreads,
 +              promptSuggestionsOnThreads: settings.promptSuggestionsOnThreads,
              })),
            );
        // Read per turn, so the feedback instruction follows the setting without a restart.
-@@ -3761,6 +3778,16 @@ export const layerWithOptions = (
+@@ -3763,6 +3780,16 @@ export const layerWithOptions = (
                    cause: `Provider ${adapter.driver} does not run the settings' tool hooks.`,
                  });
                }
@@ -78,7 +79,7 @@ index 61f65d7..dccc7b7 100644
                const prepared = yield* prepareMcpSession(
                  input.threadId,
                  input.modelSelection.instanceId,
-@@ -3806,7 +3833,10 @@ export const layerWithOptions = (
+@@ -3808,7 +3835,10 @@ export const layerWithOptions = (
                      providerSessionId: input.providerSessionId,
                      modelSelection: input.modelSelection,
                      runtimePolicy: input.runtimePolicy,
@@ -91,10 +92,10 @@ index 61f65d7..dccc7b7 100644
                      toolHooks: sessionToolHooks,
                      ...(yield* hostSettings.pipe(
 diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
-index a84fefd..2f397aa 100644
+index 21360fa..598c1d6 100644
 --- a/packages/contracts/src/settings.ts
 +++ b/packages/contracts/src/settings.ts
-@@ -1775,6 +1775,13 @@ export const ServerSettings = Schema.Struct({
+@@ -1783,6 +1783,13 @@ export const ServerSettings = Schema.Struct({
    hostedWebSearchOffThreads: Schema.Array(Schema.String).pipe(
      Schema.withDecodingDefault(Effect.succeed([])),
    ),
@@ -109,11 +110,11 @@ index a84fefd..2f397aa 100644
      Schema.withDecodingDefault(Effect.succeed([])),
    ),
 diff --git a/packages/provider-core/src/server/ProviderAdapter.ts b/packages/provider-core/src/server/ProviderAdapter.ts
-index fc0d597..66f5ce5 100644
+index 68bfcde..aadb834 100644
 --- a/packages/provider-core/src/server/ProviderAdapter.ts
 +++ b/packages/provider-core/src/server/ProviderAdapter.ts
-@@ -604,6 +604,8 @@ export interface ProviderAdapterOpenSessionInput {
-   readonly personalConfig?: boolean;
+@@ -606,6 +606,8 @@ export interface ProviderAdapterOpenSessionInput {
+   readonly claudeDisallowedToolsOnThreads?: Readonly<Record<string, ReadonlyArray<string>>>;
    /** The settings' `hostedWebSearchOffThreads`: threads by id prefix with hosted web search off. */
    readonly hostedWebSearchOffThreads?: ReadonlyArray<string>;
 +  /** The settings' `promptSuggestionsOnThreads`: thread id prefixes allowed to sample prompt suggestions (null: all). */

@@ -260,7 +260,7 @@ describe("owner evidence", () => {
       expect(
         await callRegisteredAgentTool(id, "create_matter", {
           said: "Yes",
-          name: "Different title",
+          name,
         })
       ).toContain("already_open");
       t.fake.hear(r, { kind: "words", text: "Tracking." });

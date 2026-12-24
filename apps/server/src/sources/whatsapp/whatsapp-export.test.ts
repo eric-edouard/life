@@ -130,7 +130,7 @@ it("an imported export reads as messages of its chat, never as arrivals", async 
     copies,
     ownerNames,
   });
-  expect(first).toStrictEqual({ added: 4, failed: [] });
+  expect(first).toStrictEqual({ added: 4, failed: [], left: 0 });
   expect(tried.has(copy.hex)).toBe(true);
 
   const messages = readWhatsapp(new Date(0), undefined, {
@@ -153,7 +153,7 @@ it("an imported export reads as messages of its chat, never as arrivals", async 
     copies,
     ownerNames,
   });
-  expect(second).toStrictEqual({ added: 0, failed: [] });
+  expect(second).toStrictEqual({ added: 0, failed: [], left: 0 });
   expect(
     readWhatsapp(new Date(0), undefined, {
       archive,
@@ -217,7 +217,7 @@ it("only messages before the archive's earliest copied message are written", asy
   const archive = join(dir, "archive");
   const db = openWhatsapp(archive);
   db.run(
-    "insert into messages values ('S9', '120@g.us', 'Team', '+6600000001', 'An', 0, '2025-03-10T09:06:30.000Z', 0, 'live', '', '2025-03-10T09:07:00.000Z')"
+    "insert into messages values ('S9', '120@g.us', 'Jane Doe', '+6600000001', 'An', 0, '2025-03-10T09:06:30.000Z', 0, 'live', '', '2025-03-10T09:07:00.000Z')"
   );
   db.close();
 
@@ -236,6 +236,78 @@ it("only messages before the archive's earliest copied message are written", asy
       whatsapp: join(dir, "wa"),
     }).map((m) => m.text)
   ).toStrictEqual(["morning", "the boiler is broken\nstill dripping", "live"]);
+});
+
+it("whatsapp-export-unheld-chat: a chat the archive doesn't hold is imported whole, whatever older chat it holds", async () => {
+  const dir = tmp("wa-unheld-");
+  const copies = join(dir, "imports", "whatsapp");
+  const file = join(dir, "chat.txt");
+  await writeFile(file, IOS_CHAT);
+  copyWhatsappExport(file, copies);
+  const archive = join(dir, "archive");
+  const db = openWhatsapp(archive);
+  db.run(
+    "insert into messages values ('S9', '120@g.us', 'Team', '+6600000001', 'An', 0, '2019-03-10T09:06:30.000Z', 0, 'live', '', '2019-03-10T09:07:00.000Z')"
+  );
+  db.close();
+
+  expect(
+    importWhatsappExports(new Set<string>(), {
+      archive,
+      atWallOf,
+      copies,
+      windows: false,
+      ownerNames,
+    })
+  ).toMatchObject({ added: 4, left: 0 });
+});
+
+it("whatsapp-export-bridge-tag: a chat the bridge named with its tag is the export's chat, however short its lines", async () => {
+  const dir = tmp("wa-tagged-");
+  const copies = join(dir, "imports", "whatsapp");
+  const file = join(dir, "chat.txt");
+  await writeFile(file, IOS_CHAT);
+  copyWhatsappExport(file, copies);
+  const archive = join(dir, "archive");
+  const db = openWhatsapp(archive);
+  db.run(
+    "insert into messages values ('S9', '66@s.whatsapp.net', 'Jane Doe (WA)', '+6600000001', 'Jane', 0, '2025-03-01T09:00:00.000Z', 0, 'ok', '', '2025-03-10T09:07:00.000Z')"
+  );
+  db.close();
+
+  expect(
+    importWhatsappExports(new Set<string>(), {
+      archive,
+      atWallOf,
+      copies,
+      windows: false,
+      ownerNames,
+    })
+  ).toMatchObject({ added: 0, left: 4 });
+});
+
+it("whatsapp-export-renamed-chat: a held chat under another name is known by its words, and only its earlier lines come", async () => {
+  const dir = tmp("wa-renamed-");
+  const copies = join(dir, "imports", "whatsapp");
+  const file = join(dir, "chat.txt");
+  await writeFile(file, IOS_CHAT);
+  copyWhatsappExport(file, copies);
+  const archive = join(dir, "archive");
+  const db = openWhatsapp(archive);
+  db.run(
+    "insert into messages values ('S9', '66@s.whatsapp.net', 'Jane (work)', '+6600000001', 'Jane', 0, '2025-03-10T09:06:00.000Z', 0, 'the boiler is broken\nstill dripping', '', '2025-03-10T09:07:00.000Z')"
+  );
+  db.close();
+
+  expect(
+    importWhatsappExports(new Set<string>(), {
+      archive,
+      atWallOf,
+      copies,
+      windows: false,
+      ownerNames,
+    })
+  ).toMatchObject({ added: 1, left: 3 });
 });
 
 it("a file of no known shape is a shape report, and no copy of it is kept", async () => {

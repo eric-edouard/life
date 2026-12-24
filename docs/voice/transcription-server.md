@@ -51,6 +51,8 @@ runs.
 The worker reads queued jobs oldest first and checks the transcription switch and quiet ranges again at dispatch.
 The local speech service supplies turns, language labels and words. See [Who transcribes](processing.md#who-transcribes)
 for the boundary between local and paid work. Interactive dictation has priority over waiting requests.
+While nothing listens for the speech service (down, restarting or still installing), a job stays queued and no attempt is
+counted. A service that answers with an error or too late gets three tries, then the job fails.
 
 On Windows and Macs without local speech support, an existing voice archive keeps the server available
 for transcripts, audio and spending even without cloud permission. Without an authorized provider or

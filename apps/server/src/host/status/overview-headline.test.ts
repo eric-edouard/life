@@ -108,3 +108,21 @@ test("a new Life says how to connect more; an unpaired phone is nothing broken",
     needsHim: null,
   });
 });
+
+test("half started comes before everything, a broken source included", () => {
+  const computer = node("computer", "broken", {
+    line: "Your phone can't use it yet.",
+    status: "Life didn't fully start",
+  });
+  const alsoBroken: Record<string, OverviewNode["health"]>[] = [
+    {},
+    { gmail: "broken" },
+  ];
+  for (const states of alsoBroken) {
+    expect(say(states, { computer })).toEqual({
+      detail: computer.line,
+      headline: computer.status,
+      needsHim: "computer",
+    });
+  }
+});

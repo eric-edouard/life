@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import type { GogRunner } from "../../core/gog";
 import { fakeGog, got, ME, T0 } from "../../test-data/gmail-fake";
 import { readGmail } from "./gmail-archive";
 import { gmailCopier } from "./gmail-copy";
@@ -117,6 +118,62 @@ describe("gmail-undated-message-cached", () => {
         firstGets: 1,
         secondGetsDelta: 0,
       });
+    } finally {
+      setSystemTime();
+      await rm(archive, { force: true, recursive: true });
+    }
+  });
+});
+
+const DAY_MS = 24 * 3600 * MS_PER_S;
+const AFTER = /^after:(\d+)/;
+const NEWER = /^newer_than:(\d+)d/;
+
+/** A gog whose searches honour the query's date: only mail Gmail would answer with. */
+const datedGog = (
+  mail: Map<string, number>
+): { g: ReturnType<typeof fakeGog>; run: GogRunner } => {
+  const g = fakeGog();
+  const plain: GogRunner = g.run;
+  const dated: GogRunner = (cmd, options) => {
+    const query = cmd[4] ?? "";
+    const after = AFTER.exec(query);
+    const newer = NEWER.exec(query);
+    if (after !== null || newer !== null) {
+      const from = after
+        ? Number(after[1]) * MS_PER_S
+        : Date.now() - Number(newer?.[1]) * DAY_MS;
+      g.live.set(
+        ME,
+        [...mail].filter(([, when]) => when >= from).map(([id]) => id)
+      );
+    }
+    return plain(cmd, options);
+  };
+  return { g, run: dated };
+};
+
+describe("gmail-rescued-from-spam", () => {
+  it("copies mail taken out of Spam days after it came, on the next day's look back", async (): Promise<void> => {
+    const archive = await mkdtemp(join(tmpdir(), "gmail-copy-rescued-"));
+    try {
+      const mail = new Map<string, number>();
+      const { g, run } = datedGog(mail);
+      const copy = gmailCopier({
+        accounts: (): string[] => ONE_ACCOUNT,
+        archive,
+        run,
+      });
+      at(0);
+      await copy();
+      // It came two days before the last check, into Spam; now he says it is not.
+      mail.set("rescued", T0 - 2 * DAY_MS);
+      g.messages.set(
+        "rescued",
+        got("rescued", { internalDate: T0 - 2 * DAY_MS })
+      );
+      at((DAY_MS + NEXT_PASS_S * MS_PER_S) / MS_PER_S);
+      expect(await copy()).toBe(1);
     } finally {
       setSystemTime();
       await rm(archive, { force: true, recursive: true });

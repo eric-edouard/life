@@ -276,7 +276,10 @@ reverse it, change its entry here in the same commit.
   reads them in time order.
   The phone's own outages are its events: `life.call.failed` (a call that streams no progress, with its tool and kind),
   `maclink.dropped` and `maclink.redialed` (a Mac link the Mac dropped, then the dial the next request made for it, by
-  the Mac's id prefix): `bun run events maclink`, `bun run events life.call`. A card's push the notification extension
+  the Mac's id prefix) and `maclink.dial_failed` (the first dial of an outage that opened no stream, after how
+  many ms), then `maclink.dial_recovered` (how many failed before one worked): `bun run events maclink`, `bun run events
+  life.call`. The Mac logs its own side as `mac-link.relay_changed` (its connection to the
+  relay changed: a burst is a cut). A card's push the notification extension
   showed as it came is `notification.fallback` (`timedOut` or `unread`, after how many ms); the extension's events wait
   in the app group and go with the app's next start in the foreground, each with its own `at`. Each ask of Life ends with
   one `life.ask`: what the phone saw of it (seconds to the first status, step, words and the end, tries, reconnects).

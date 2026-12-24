@@ -52,8 +52,8 @@
     },
     {
       "file": "0006-personal-config-off.patch",
-      "purpose": "The host-held setting personalConfig: false keeps the person's own provider setup out of every driver. On Claude the whole setup (settingSources [] and strictMcpConfig: no settings file, instruction file, skill, plugin, MCP server or claude.ai connector; T3 reads no settings file either, its skill match and sign-in probes included). On Codex the app server starts with features.apps, features.plugins and skills.include_instructions false and project_doc_max_bytes 0, and each listed hook, plugin and skill (by path, so a $name in a message loads none) is switched off; what its CODEX_HOME holds is the host's to choose. Pi runs, in sessions, probes and its title and text generation, with no extension but its own built-ins and T3's (loaded by name), no skill, prompt template, instruction or system prompt file, project-local file or mcp.json (--no-mcp, T3's extension bringing Pi's MCP support for the settings' servers), on the person's existing Pi sign-in and models. T3's tool hooks still run. The host-held setting hostedWebSearchOffThreads (thread-id prefixes) sets Codex's web_search to disabled on those threads alone, and T3 echoes it in its settings. Remove when upstream T3 can keep a person's own setup out of a session and turn Codex's hosted web search off per thread.",
-      "sha256": "35bf01ffca68ade152d58941a46bf0af9f009076fdad8e55e75c07832370c2c5"
+      "purpose": "The host-held setting personalConfig: false keeps the person's own provider setup out of every driver. On Claude the whole setup (settingSources [] and strictMcpConfig: no settings file, instruction file, skill, plugin, MCP server or claude.ai connector; T3 reads no settings file either, its skill match and sign-in probes included). On Codex the app server starts with features.apps, features.plugins and skills.include_instructions false and project_doc_max_bytes 0, and each listed hook, plugin and skill (by path, so a $name in a message loads none) is switched off; what its CODEX_HOME holds is the host's to choose. Pi runs, in sessions, probes and its title and text generation, with no extension but its own built-ins and T3's (loaded by name), no skill, prompt template, instruction or system prompt file, project-local file or mcp.json (--no-mcp, T3's extension bringing Pi's MCP support for the settings' servers), on the person's existing Pi sign-in and models. T3's tool hooks still run. The host-held setting hostedWebSearchOffThreads (thread-id prefixes) sets Codex's web_search to disabled on those threads alone, and T3 echoes it in its settings. The host-held setting claudeDisallowedToolsOnThreads (tool names by thread-id prefix) starts Claude's session on those threads without them (disallowedTools), so a thread carries no tool it has no use for. Remove when upstream T3 can keep a person's own setup out of a session, turn Codex's hosted web search off per thread and leave Claude tools off a thread.",
+      "sha256": "cfb9083df5e11541fcf7c8882be1a2abad43b7ef1fed18c3077c8f3fae09e7d6"
     },
     {
       "file": "0007-add-provider-account.patch",
@@ -73,7 +73,7 @@
     {
       "file": "0010-prompt-suggestions-allowlist.patch",
       "purpose": "The host-held setting promptSuggestionsOnThreads (thread-id prefixes, null for upstream default) scopes T3 prompt suggestions to matching threads only across single-thread adapters and Codex's shared session, so Life's main-session threads predict follow-ups while worker and read-only threads never fire post-turn sampling calls. Remove when upstream T3 supports per-thread prompt suggestion gating.",
-      "sha256": "557ba2c2bbbd8c8f3fa542dfa38bc80dbca052360d21e0c6ddc11b4a7ac3fe27"
+      "sha256": "81ebfb5f235a4b05bcf66a1d46bfe722c91ba9e444653d6996f1df7686c148fa"
     },
     {
       "file": "0011-background-compaction-codex-only.patch",

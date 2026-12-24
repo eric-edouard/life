@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { clock } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { readPreferences } from "../../core/settings";
@@ -119,6 +121,25 @@ export interface MatterRow {
   projects?: string[];
   status: MatterView["status"];
 }
+
+/** What the main session is told of a running matter: fields of the gateway's row, so one renamed there fails the compile. */
+export const RunningMatter = z.object({
+  id: z.string(),
+  lastStep: z.object({ day: z.string(), text: z.string() }).optional(),
+  lastStepAt: z.string().optional(),
+  lastWords: z
+    .object({
+      by: z.string().optional(),
+      day: z.string(),
+      text: z.string(),
+    })
+    .optional(),
+  name: z.string(),
+  needsYou: z.boolean(),
+  nextStep: z.object({ text: z.string().optional() }).optional(),
+  status: z.string(),
+} satisfies Partial<Record<keyof MatterRow | "needsYou", z.ZodType>>);
+export type RunningMatter = z.infer<typeof RunningMatter>;
 
 /** A matter's project as the readers give it: its id, name and status as stored in his directory. */
 type MatterProject = Pick<Project, "id" | "name" | "status">;

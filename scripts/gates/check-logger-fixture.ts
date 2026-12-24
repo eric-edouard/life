@@ -34,6 +34,8 @@ type Logger = "fixture" | "missing" | "broken";
 
 interface Scenario {
   isPromotion?: boolean;
+  /** Hosted groups the promoter verified, as it passes them. */
+  promotedGroups?: string;
   logger?: Logger;
   mode: string;
   v2Logger?: Logger;
@@ -173,6 +175,7 @@ const runCheck = async (scenario: Scenario): Promise<CheckResult> => {
         env: Object.fromEntries([
           ["HEAVY_HELD", "1"],
           ["HOME", home],
+          ["LIFE_PROMOTION_GROUPS", scenario.promotedGroups],
           ["MODE", scenario.mode],
           ["PATH", `${root}/bin:/usr/bin:/bin`],
           ["PRIVATE_FIXTURE", "parent-value"],

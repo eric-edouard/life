@@ -27,3 +27,31 @@ describe("gate logger availability", () => {
     TEST_TIMEOUT_MS
   );
 });
+
+// Regression case: promotion-preflight-reruns-hosted (22 Dec 2026: a lint hosted CI had passed on the commit was
+// killed at preflight's time limit twice, and the promotion escalated).
+describe("promotion preflight", () => {
+  it(
+    "leaves a step the hosted run proved on the commit to that run",
+    async (): Promise<void> => {
+      const run = await runCheck({
+        isPromotion: true,
+        mode: "preflight",
+        promotedGroups: "static,voice,application,apple",
+      });
+      expect(run.exit).toBe(0);
+      expect(run.timings).not.toContain('"name":"lint"');
+    },
+    TEST_TIMEOUT_MS
+  );
+
+  it(
+    "runs it when no hosted group proved it",
+    async (): Promise<void> => {
+      const run = await runCheck({ isPromotion: true, mode: "preflight" });
+      expect(run.exit).toBe(1);
+      expect(run.timings).toContain('"name":"lint"');
+    },
+    TEST_TIMEOUT_MS
+  );
+});
