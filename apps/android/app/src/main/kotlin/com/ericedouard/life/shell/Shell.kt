@@ -85,7 +85,7 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
         // A rail stands beside the page and takes none of its height: only a bar makes room.
         val makesRoom = isBar && (WindowInsets.isImeVisible || app.pages.top.page?.hidesTabs == true)
         val isInSetup = app.isInSetup(pairing)
-        val type = if (pairing.life == null || isInSetup || makesRoom) NavigationSuiteType.None else adaptive
+        val type = if (pairing.life == null || isInSetup || (app.setup.record.isOpen && !app.setup.isPutOff) || makesRoom) NavigationSuiteType.None else adaptive
         NavigationSuiteScaffold(
             navigationItems = {
                 Tab.entries.forEach { tab ->

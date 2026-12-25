@@ -173,11 +173,17 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** Setup's steps, in the order they are asked: a feature adds its own here. */
     val setup: Setup = Setup(
-        listOf(NotificationsStep, PendantStep, LocationStep), { store.setup.record }, { store.setup.record = it }, isDone = { it.isDone(this) },
+        listOf(NotificationsStep, PendantStep, LocationStep),
+        { store.setup.record },
+        { store.setup.record = it },
+        isDone = { it.isDone(this) },
+        loadCursor = { store.setup.cursor },
+        saveCursor = { store.setup.cursor = it },
     )
 
-    /** Setup fills the screen. A pairing link followed from it is answered on its own page instead. */
-    fun isInSetup(pairedWith: PairingStatus) = pairedWith.life != null && setup.record.isOpen && pairing.offer == null
+    /** Setup fills the screen. A pairing link or pushed sub-page (such as chat sign-in) opens over it. */
+    fun isInSetup(pairedWith: PairingStatus) =
+        pairedWith.life != null && setup.record.isOpen && !setup.isPutOff && pairing.offer == null && pages.top.page == null
 
     private val fields = FieldWords(store.askRecords)
 
@@ -462,7 +468,8 @@ class App(application: Application) : AndroidViewModel(application) {
     /** Paired with Life, perhaps another: every page of the last one closes but the pairing page, which says how pairing goes.
      * Why his thread did not read, or null. */
     private suspend fun paired(): String? {
-        setup.begin()
+        val computer = store.pairing.load()?.endpoint?.let { it.macLink?.mac ?: it.origin }
+        setup.begin(on = computer)
         forget(kept = PairPage)
         viewModelScope.launch { store.settingsModel.refresh() }
         viewModelScope.launch { readLook() }
@@ -509,6 +516,7 @@ class App(application: Application) : AndroidViewModel(application) {
         voice.forget()
         store.playback.forget()
         sleptComputer.forget()
+        setup.resetWalk()
         store.pairedApps.forget()
         store.profileChanges.forget()
         withContext(Dispatchers.IO) {

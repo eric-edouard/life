@@ -19,7 +19,20 @@ import kotlinx.serialization.json.JsonPrimitive
     val requirements: List<Requirement> = emptyList(),
     /** Whether a messaging app was ever linked. */
     val bridgeLinked: Boolean? = null, val isHiddenInSetup: Boolean? = null,
+    /** A messaging app the computer can add on his tap here, nothing being there yet. */
+    val canAddFromPhone: Boolean? = null,
+    /** History range choices offered during setup for `ai`. */
+    val howFarBack: HowFarBack? = null,
 ) {
+    @Serializable data class HowFarBack(val choices: List<Choice> = emptyList(), val picked: String? = null) {
+        @Serializable data class Choice(
+            val from: String,
+            val label: String,
+            val hours: Double,
+            val pick: Boolean? = null,
+            val usd: Double? = null,
+        )
+    }
     @Serializable enum class State {
         @SerialName("off") Off,
         @SerialName("waiting_on_user") WaitingOnUser,

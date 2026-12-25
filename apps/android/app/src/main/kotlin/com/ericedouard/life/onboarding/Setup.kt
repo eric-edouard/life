@@ -44,6 +44,8 @@ class Setup(
     private val load: () -> SetupRecord,
     private val save: (SetupRecord) -> Unit,
     private val isDone: (SetupStep) -> Boolean,
+    private val loadCursor: () -> SetupWalkCursor = { SetupWalkCursor() },
+    private val saveCursor: (SetupWalkCursor) -> Unit = {},
 ) {
     private var kept by mutableStateOf(load())
     var record: SetupRecord
@@ -54,6 +56,15 @@ class Setup(
             save(value)
         }
 
+    private var keptCursor by mutableStateOf(loadCursor())
+    var walkCursor: SetupWalkCursor
+        get() = keptCursor
+        private set(value) {
+            if (value == keptCursor) return
+            keptCursor = value
+            saveCursor(value)
+        }
+
     private var done by mutableStateOf(emptySet<String>())
 
     /** The steps the open flow asks, in order. */
@@ -62,6 +73,15 @@ class Setup(
 
     /** What he went through, the stage on screen last: back returns through it. */
     val stages = mutableStateListOf<SetupStage>()
+
+    /** Pages he left for later in the current Day walk. */
+    val laterSetupPages: Set<SetupPage> get() = walkCursor.laterPages.mapNotNull(SetupPage::of).toSet()
+
+    /** Last page shown in the Day walk, for resuming after a close. */
+    val resumePage: SetupPage? get() = SetupPage.of(walkCursor.page)
+
+    /** Temporarily set aside when the computer didn't answer; setup comes back next launch. */
+    var isPutOff by mutableStateOf(false)
 
     init {
         refresh()
@@ -79,12 +99,40 @@ class Setup(
         if (record.isOpen) asked = steps.filter { it in asked || (it in left && it.id !in record.later) }
     }
 
-    /** Paired: the first time, setup opens. */
-    fun begin() {
-        if (record.isBegun) return
-        record = record.begun()
+    /** Paired: the first time (or a different computer), setup opens. */
+    fun begin(on: String? = null) {
+        val next = record.begun(on)
+        val switched = next.computer != record.computer && record.computer != null && on != null
+        if (switched) walkCursor = SetupWalkCursor()
+        if (next == record && !switched) return
+        isPutOff = false
+        record = next
         refresh()
-        start()
+        if (record.isOpen) start()
+    }
+
+    /** Remembers where the Day walk stands so leaving resumes there. */
+    fun stands(page: SetupPage?) {
+        walkCursor = walkCursor.copy(page = page?.id)
+    }
+
+    /** Defers a Day walk page for later; it stays available on the finale. */
+    fun leavePage(page: SetupPage) {
+        val updated = walkCursor.laterPages.filter { it != page.id } + page.id
+        walkCursor = walkCursor.copy(laterPages = updated)
+    }
+
+    /** Clears pairing-bound walk cursor & in-memory session state on unpair/re-pair. */
+    fun resetWalk() {
+        isPutOff = false
+        walkCursor = SetupWalkCursor()
+    }
+
+    /** Marks the Day walk complete and closes setup. */
+    fun completeFlow() {
+        isPutOff = false
+        walkCursor = SetupWalkCursor()
+        record = record.copy(isOpen = false, hasCompletedFlow = true)
     }
 
     /** Paired before this app had setup: what is missing waits in Settings, and nothing covers what he opened. */
@@ -95,6 +143,8 @@ class Setup(
     /** His tap on "Set up your phone": what is left, asked again. Already open, a pairing link stands before it: it goes on after. */
     fun reopen() {
         if (record.isOpen) return
+        isPutOff = false
+        walkCursor = SetupWalkCursor()
         record = record.copy(isOpen = true, isAgain = true, later = emptySet())
         start()
     }
