@@ -8,19 +8,24 @@ import { sliceWellFormedOf } from "../../core/clip-words";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import type { Deletions } from "../../memory/corrections/deletions";
 import { isSourceHidden } from "../../memory/corrections/hidden-sources";
-import { shownVoiceHitsOf } from "../../memory/search/search";
+import {
+  searchScreenWordsForPhone,
+  shownVoiceHitsOf,
+} from "../../memory/search/search";
 import { searchVoice } from "../../voice-server/voice-server-search";
 
 export type PhoneSearchTier = "fast" | "deep";
-export type PhoneSearchKind = "life_turn" | "transcript";
+export type PhoneSearchKind = "life_turn" | "screen" | "transcript";
 
 export interface PhoneSearchHit {
+  appName?: string;
   at: string;
   conversationId?: string;
   firstTurn?: number;
   id: string;
   kind: PhoneSearchKind;
   lastTurn?: number;
+  screenRef?: string;
   snippet: string;
   title: string;
   turnId?: number;
@@ -46,6 +51,7 @@ type SearchableThreadRow = Pick<
 export interface PhoneSearchDeps {
   deletions?: Deletions;
   readThreadRows?: () => SearchableThreadRow[];
+  screenSearch?: typeof searchScreenWordsForPhone;
   voiceSearch?: typeof searchVoice;
 }
 
@@ -179,7 +185,35 @@ async function searchTranscripts(
   }
 }
 
-/** Structured tiered search for the owner's phone: fast (Life thread history) or deep (pendant transcripts). */
+async function searchScreenHits(
+  query: string,
+  limit: number,
+  deletions: Deletions,
+  semantic: boolean,
+  screenSearch: typeof searchScreenWordsForPhone
+): Promise<PhoneSearchHit[]> {
+  try {
+    const found = await screenSearch(query, { deletions, limit, semantic });
+    return found.map((h) => ({
+      appName: h.appName,
+      at: h.at,
+      id: h.ref,
+      kind: "screen" as const,
+      screenRef: h.ref,
+      snippet: clip(h.snippet, 160),
+      title: clip(
+        h.title && h.title !== h.appName
+          ? `${h.appName} · ${h.title}`
+          : h.appName,
+        80
+      ),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/** Structured tiered search for the owner's phone: fast (Life thread + FTS5 screen) or deep (pendant transcripts + semantic screen). */
 export async function searchPhone(
   options: PhoneSearchOptions,
   deps?: PhoneSearchDeps
@@ -193,20 +227,37 @@ export async function searchPhone(
     return { hits: [], tier: options.tier };
   }
   const deletions = deps?.deletions ?? deletionsNow();
+  const screenSearch = deps?.screenSearch ?? searchScreenWordsForPhone;
   if (options.tier === "fast") {
+    const turns = searchLifeTurns(
+      query,
+      limit,
+      deletions,
+      deps?.readThreadRows
+    );
+    const screen = await searchScreenHits(
+      query,
+      limit,
+      deletions,
+      false,
+      screenSearch
+    );
     return {
-      hits: searchLifeTurns(query, limit, deletions, deps?.readThreadRows),
+      hits: [...turns, ...screen],
       tier: "fast",
     };
   }
-  const deep = await searchTranscripts(
-    query,
-    limit,
-    deps?.voiceSearch ?? searchVoice,
-    deletions
-  );
+  const [deep, semanticScreen] = await Promise.all([
+    searchTranscripts(
+      query,
+      limit,
+      deps?.voiceSearch ?? searchVoice,
+      deletions
+    ),
+    searchScreenHits(query, limit, deletions, true, screenSearch),
+  ]);
   return {
-    hits: deep.hits,
+    hits: [...deep.hits, ...semanticScreen],
     ...(deep.notices ? { notices: deep.notices } : {}),
     tier: "deep",
   };

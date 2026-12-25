@@ -12,6 +12,8 @@ import {
   openScreenWords,
   readScreenWordsDaySummary,
   screenWordsFound,
+  screenWordsFoundWithMeaning,
+  searchScreenWordsForPhone,
 } from "./screen-words-read";
 
 // The one read door of screen words, on made-up screens in the test's own archive.
@@ -321,6 +323,62 @@ test("screen-words-day-summary: reading on in one window is one mark at its late
     { app: "com.example.reader", excludedAs: null, name: "Reader" },
     { app: "Diary", excludedAs: "Diary", name: "Diary" },
   ]);
+});
+
+test("screen-words-semantic: local loopback embeddings find conceptually related windows and scrub on deletion", async () => {
+  // Use current dates within the 90-day semantic window.
+  const recent = new Date();
+  keepScreenWords(
+    {
+      app: "com.example.browser",
+      appName: "Arc",
+      lines: ["Lithium-iron-phosphate cathode cycle life study"],
+      title: "Energy Journal",
+    },
+    { dir: ARCHIVE, now: recent }
+  );
+  keepScreenWords(
+    {
+      app: "com.example.notes",
+      appName: "Notes",
+      lines: ["Sourdough starter hydration ratio"],
+      title: "Baking",
+    },
+    { dir: ARCHIVE, now: new Date(recent.getTime() + 1000) }
+  );
+  // Deterministic fake embedder: battery/lithium share dim 0; baking/sourdough share dim 1.
+  const fakeEmbedder = {
+    embed: (texts: string[]) =>
+      Promise.resolve(
+        texts.map((t) =>
+          /battery|lithium|cathode|energy/i.test(t)
+            ? [0.98, 0.1, 0, 0]
+            : [0.1, 0.98, 0, 0]
+        )
+      ),
+    model: "test-embedder-v1",
+  };
+  // Keyword search misses "battery" (only "Lithium-iron-phosphate" is on screen), but semantic finds it!
+  expect(screenWordsFound("battery", {})).toBe("");
+  const found = await screenWordsFoundWithMeaning("battery", {}, fakeEmbedder);
+  expect(found).toContain("Lithium-iron-phosphate cathode cycle life study");
+  expect(found).not.toContain("Sourdough");
+
+  const phoneHits = await searchScreenWordsForPhone("battery", {
+    embedder: fakeEmbedder,
+    semantic: true,
+  });
+  expect(phoneHits).toHaveLength(1);
+  expect(phoneHits[0]?.appName).toBe("Arc");
+
+  // Deleting the row scrubs its vector too.
+  await deleted({ refs: ["screen-words:1"] });
+  expect(
+    await searchScreenWordsForPhone("battery", {
+      embedder: fakeEmbedder,
+      semantic: true,
+    })
+  ).toEqual([]);
 });
 
 test("screen-words-hidden: hiding Screen Time's source hides these too, and showing it again brings them back", () => {

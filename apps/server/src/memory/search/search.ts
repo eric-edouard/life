@@ -715,6 +715,8 @@ export {
   openScreenWords,
   readScreenWordsDaySummary,
   screenWordsFound,
+  screenWordsFoundWithMeaning,
+  searchScreenWordsForPhone,
 } from "./screen-words-read";
 export type { IndexedSource } from "./chat-search-index";
 export {

@@ -2,18 +2,27 @@ import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { DAY } from "../../core/clock";
+import type { Embedder } from "../../core/embedder";
+import {
+  bytesOf,
+  EMBEDDER_URL,
+  embedderAt,
+  similarityOf,
+  vectorOf,
+} from "../../core/embedder";
 import { digest } from "../../core/hash";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { openWritable } from "../../core/sqlite";
 import type { Deletions } from "../corrections/deletions";
 import { readUserVersion } from "../store/projection";
 
-// Rebuildable FTS5 search index over screen words (`archive/screen.sqlite`): never memory, never exported,
-// rebuilt incrementally on read by `screen-words-read.ts` via callbacks so `screen-words-gate` and
+// Rebuildable FTS5 + bounded local-embedding search index over screen words (`archive/screen.sqlite`): never memory,
+// never exported, rebuilt incrementally on read by `screen-words-read.ts` via callbacks so `screen-words-gate` and
 // `memory-read-purity` stay intact. `pragma secure_delete = on` and table reset + `vacuum` on deletion changes
-// scrub cut and deleted terms from free pages and FTS segments in one pass.
+// scrub cut and deleted terms and vectors from free pages and FTS segments in one pass.
 
-const SCREEN_WORDS_INDEX_VERSION = 1;
+const SCREEN_WORDS_INDEX_VERSION = 2;
 export const SCREEN_WORDS_SEARCH = join(
   LIFE_STATE_DIR,
   "screen-words-search.sqlite"
@@ -27,7 +36,16 @@ const SCREEN_WORDS_INDEX_SCHEMA = `create table if not exists docs (id integer p
 create index if not exists docs_by_at on docs (at, id);
 create virtual table if not exists hits using fts5(title, words, appName, tokenize = 'unicode61 remove_diacritics 2', prefix = '1 2 3');
 create virtual table if not exists hits_cjk using fts5(title, words, appName, tokenize = 'trigram');
+create table if not exists stint_vectors (id integer primary key, at text not null, model text not null, vec blob not null);
+create index if not exists stint_vectors_by_at on stint_vectors (at, id);
 create table if not exists meta (key text primary key, value text not null)`;
+
+/** Rolling horizon for local screen-word embeddings so 10 years of screen text stays compact. */
+const SEMANTIC_WINDOW_DAYS = 90;
+/** Maximum unembedded recent rows embedded per semantic query pass (keeps latency bounded). */
+const SEMANTIC_BATCH_LIMIT = 32;
+/** Minimum cosine similarity for a semantic screen-word hit. */
+const SEMANTIC_MIN_SIMILARITY = 0.55;
 
 export interface IndexedScreenRow {
   app: string;
@@ -60,7 +78,7 @@ export interface ScreenIndexSearchOptions {
 }
 
 function resetTablesInTx(db: Database) {
-  for (const table of ["docs", "hits", "hits_cjk", "meta"]) {
+  for (const table of ["docs", "hits", "hits_cjk", "stint_vectors", "meta"]) {
     db.run(`drop table if exists ${table}`);
   }
   db.run(SCREEN_WORDS_INDEX_SCHEMA);
@@ -262,6 +280,117 @@ export function searchScreenWordsIndex(
       )
       .all(matchExpr, options.from ?? "", options.to ?? "9999", options.limit);
     return rows.map((r) => r.id);
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Local semantic search over recent screen-word rows (up to 90 days) using the Mac's loopback embedder.
+ * Embeds up to 32 unembedded recent rows per pass, stores vectors in `stint_vectors` of `screen-words-search.sqlite`
+ * (scrubbed on any deletion/cut), and returns `[]` gracefully when the local embedder is offline (e.g. Windows).
+ */
+export async function searchScreenWordsSemantic(
+  query: string,
+  options: ScreenIndexSearchOptions & {
+    embedder?: Embedder;
+    minSimilarity?: number;
+    now?: Date;
+  }
+): Promise<number[]> {
+  const trimmed = query.trim();
+  if (!trimmed) {
+    return [];
+  }
+  const emb = options.embedder ?? embedderAt(EMBEDDER_URL, 2500);
+  const now = options.now ?? new Date();
+  const minSim = options.minSimilarity ?? SEMANTIC_MIN_SIMILARITY;
+  const horizon = new Date(
+    now.getTime() - SEMANTIC_WINDOW_DAYS * DAY
+  ).toISOString();
+  const effectiveFrom =
+    options.from && options.from > horizon ? options.from : horizon;
+  const effectiveTo = options.to ?? "9999";
+
+  let queryVector: number[];
+  try {
+    const [vec] = await emb.embed([trimmed], "query");
+    if (!vec) {
+      return [];
+    }
+    queryVector = vec;
+  } catch {
+    return [];
+  }
+
+  const db = openIndex(options.path ?? SCREEN_WORDS_SEARCH);
+  try {
+    const hasRows = syncIndex(db, options);
+    if (!hasRows) {
+      return [];
+    }
+    db.query("delete from stint_vectors where at < ? or model != ?").run(
+      horizon,
+      emb.model
+    );
+
+    const missingIds = db
+      .query<{ id: number }, [string, string, number]>(
+        `select d.id from docs d left join stint_vectors v on v.id = d.id
+         where v.id is null and d.at >= ? and d.at < ?
+         order by d.at desc, d.id desc limit ?`
+      )
+      .all(effectiveFrom, effectiveTo, SEMANTIC_BATCH_LIMIT)
+      .map((r) => r.id);
+
+    if (missingIds.length > 0) {
+      const toEmbed: IndexedScreenRow[] = [];
+      options.readRows({ ids: missingIds }, (row) => {
+        const shown = options.transformRow(row);
+        if (shown) {
+          toEmbed.push(shown);
+        }
+        return undefined;
+      });
+      if (toEmbed.length > 0) {
+        try {
+          const texts = toEmbed.map(
+            (r) => `${r.appName} ${r.title}\n${r.words.slice(0, 1200)}`
+          );
+          const vectors = await emb.embed(texts, "passage");
+          db.transaction(() => {
+            const stmt = db.query(
+              "insert or replace into stint_vectors (id, at, model, vec) values (?, ?, ?, ?)"
+            );
+            for (let i = 0; i < toEmbed.length; i += 1) {
+              const row = toEmbed[i];
+              const vec = vectors[i];
+              if (row && vec) {
+                stmt.run(row.id, row.at, emb.model, bytesOf(vec));
+              }
+            }
+          }).immediate();
+        } catch {
+          // Embedder unavailable mid-batch: still score any vectors already stored.
+        }
+      }
+    }
+
+    const stored = db
+      .query<{ id: number; vec: Uint8Array }, [string, string, string]>(
+        "select id, vec from stint_vectors where model = ? and at >= ? and at < ? order by at desc, id desc"
+      )
+      .all(emb.model, effectiveFrom, effectiveTo);
+
+    const scored: { id: number; sim: number }[] = [];
+    for (const item of stored) {
+      const sim = similarityOf(queryVector, vectorOf(item.vec));
+      if (sim >= minSim) {
+        scored.push({ id: item.id, sim });
+      }
+    }
+    scored.sort((a, b) => b.sim - a.sim);
+    return scored.slice(0, options.limit).map((s) => s.id);
   } finally {
     db.close();
   }
