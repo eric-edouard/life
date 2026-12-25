@@ -189,6 +189,7 @@ export function sessionAgentFor(
     !isAgentRuntimePinned(db, a.id);
   return {
     selection,
+    ...(grant ? { turnId: grant.turnId } : {}),
     ...(inherited
       ? {
           recordBackup: ({ instanceId, model }) => {

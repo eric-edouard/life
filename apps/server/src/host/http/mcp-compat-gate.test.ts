@@ -421,6 +421,8 @@ const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
     "v0.14.0 did not accept ownerVerified; sent only on verifiesOwner cards from host >= 0.14.x (omitted when nil).",
   "answer_request_for_owner.stopRevise":
     "added in #4768; sent alone, only when he taps Stop on a draft being changed: an older host refuses it, the change goes on, and answers are unaffected.",
+  "apply_owner_instruction.skillChange":
+    "added in #5462 (learned skills); sent only when managing a learned skill returned by a newer host (omitted when nil); normal instruction changes are unaffected.",
   "ask_life.closed":
     "v0.14.0 MainSessionAskFields was .strict() and rejected closed; sent only with wakeStart on a Hey Life request that ended because he turned to something else (omitted otherwise); normal asks are unaffected.",
   "ask_life.fromNotification":
@@ -437,6 +439,20 @@ const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
     "v0.14.0 MainSessionAskFields was .strict() and rejected speechStart; sent only with wakeStart on Hey Life tap/verified sends (omitted when nil); normal asks are unaffected.",
   "ask_life.wakeStart":
     "v0.14.0 MainSessionAskFields was .strict() and rejected wakeStart; sent only when tapping Send on a Hey Life live bubble (#4327/#4332, omitted when nil); an older host rejects that tap with invalid arguments while normal asks are unaffected.",
+  "change_local_chat_state.hiddenInLife":
+    "added with V10 Hide in Life; sent only when tapping Hide in Life / Show again (omitted when nil); an older host refuses that tap while all other chat marks stay unaffected.",
+  "change_local_chat_state.matter":
+    "added with V10 Hide in Life; sent only when hiding or showing a Matter (omitted when nil); an older host refuses that tap while all other chat marks stay unaffected.",
+  "read_agent_work.includeHidden":
+    "added with V10 temporary Show hidden reveal; omitted unless temporary reveal is active.",
+  "read_chat_list.includeHidden":
+    "added with V10 temporary Show hidden reveal; omitted unless temporary reveal is active.",
+  "read_life_conversation.includeHidden":
+    "added with V10 temporary Show hidden reveal; omitted unless temporary reveal is active.",
+  "read_messaging_chat_page.includeHidden":
+    "added with V10 temporary Show hidden reveal; omitted unless temporary reveal is active.",
+  "read_people_and_organizations.includeHidden":
+    "added with V10 temporary Show hidden reveal; omitted unless temporary reveal is active.",
   "read_registered_agents.cursor":
     "v0.14.0 accepted only { ifNot }; cursor/limit paging added in #4075 (host >= 0.14.1).",
   "read_registered_agents.limit":
@@ -482,9 +498,7 @@ const V0_17_0_SETTINGS = z.object({
   hostPower: z.object({ isHeld: z.boolean(), state: z.string() }).nullish(),
   hostUnlock: z
     .object({
-      // Not `isInstalled`: the old install is gone from Life, and apps update with the host.
-      hasRule: z.boolean(),
-      isLocked: z.boolean(),
+      isLocked: z.boolean().nullable(),
     })
     .nullish(),
   macSteps: z.array(

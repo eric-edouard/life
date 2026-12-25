@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
-import { isInstructionsFile } from "./gate-source.test";
+import { isInstructionsFile, isLearningFile } from "./gate-source.test";
 
 // G9 (`memory.pipeline.cached-reruns`): every memory and add-on stage that calls a model (`begin(`) is listed with the
 // prompt versions it asks and the key its output is kept under, so an unchanged re-run (same key, same prompt version)
@@ -22,6 +22,14 @@ interface Stage {
 }
 
 const MODEL_STAGES: readonly Stage[] = [
+  {
+    file: "memory/observer/learn-skills-writer.ts",
+    key: "feedback cursor and digest of the bounded nightly input",
+    prompts: ["memory-learned-skills.v1"],
+    rerun:
+      "memory/observer/learn-skills-writer.test.ts::captures original vs hand-edited draft delta, deduplicates repeats",
+    stage: "learned-skills",
+  },
   {
     file: "memory/episodes/episodes.ts",
     key: "each unit's verdict by unit hash and prompt: a day is read again only when one of its units has none",
@@ -197,7 +205,9 @@ const modelFilesOf = (files: { path: string; text: string }[]) =>
   files
     .filter(
       ({ path }) =>
-        isInstructionsFile(path) || !OUTSIDE.some((o) => path.startsWith(o))
+        isInstructionsFile(path) ||
+        isLearningFile(path) ||
+        !OUTSIDE.some((o) => path.startsWith(o))
     )
     .filter(({ text }) => STARTS_A_RUN.test(text))
     .map(({ path }) => path);

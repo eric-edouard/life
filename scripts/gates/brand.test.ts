@@ -320,8 +320,11 @@ test("the L is one outline: the icons', the tab's, Android's, the wordmark's and
 
 test("the ask field floats in clear native Liquid Glass (1 Dec 2026 pick, clear since 16 Dec 2026)", async (): Promise<void> => {
   const field = await asset("apps/ios/Life/Field/AskField.swift");
-  expect(field).toContain(
+  const glass = await asset("apps/ios/Life/Field/ComposerGlass.swift");
+  expect(field).toContain("ComposerGlass");
+  expect(glass).toContain(
     ".barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))"
   );
   expect(field).not.toContain(".background(Palette.tile,");
+  expect(glass).not.toContain(".background(Palette.tile,");
 });

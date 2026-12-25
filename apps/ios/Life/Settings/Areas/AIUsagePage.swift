@@ -6,6 +6,7 @@ import SwiftUI
 
 /// What is left on each AI account, what Life itself used month by month, and the way to every choice about both.
 struct AIUsagePage: View {
+    @State private var zoomScope = UUID()
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(OutsideThreadDoor.self) private var door
@@ -34,10 +35,12 @@ struct AIUsagePage: View {
                 if overview != nil {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
                         ForEach(shares) { share in
+                            let shareSource = zoomID(zoomScope, "account-\(share.id)")
                             AIAccountButton(
                                 share: share, product: overview?.product(ofAccount: share.id, named: share.name),
                                 isReading: !hasRead && share.left == nil && share.id == AccountShare.memoryID
-                            ) { door.open(.aiSheet(.account(share.id))) }
+                            ) { door.open(.aiSheet(.account(share.id)), zoom: .from(shareSource)) }
+                            .pageZoomSource(shareSource)
                         }
                         SettingsNoteLine(text: "Whole accounts, including your own chats.")
                     }
@@ -91,19 +94,22 @@ struct AIUsagePage: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             SettingsRowButton(
                 title: view.setting(SettingsMap.memoryAI)?.label ?? "Memory AI",
-                detail: view.setting(SettingsMap.memoryAI)?.now ?? "Unknown", id: AID.settingsRow(SettingsMap.memoryAI)
-            ) { door.openSettings(.ai(.memory)) }
+                detail: view.setting(SettingsMap.memoryAI)?.now ?? "Unknown", id: AID.settingsRow(SettingsMap.memoryAI),
+                zooming: { door.openSettings(.ai(.memory), zoom: .from($0)) }
+            )
             SettingsRowButton(
-                title: view.setting(SettingsMap.agentAI)?.label ?? "Agent AI", detail: view.agentAIWords,
-                id: AID.settingsRow(SettingsMap.agentAI)
-            ) { door.openSettings(.ai(.agents)) }
+                title: "Which AI runs Life", detail: view.agentAIWords,
+                id: AID.settingsRow(SettingsMap.agentAI),
+                zooming: { door.openSettings(.ai(.agents), zoom: .from($0)) }
+            )
             let limit = view.setting(SettingsMap.spendingLimit)
             SettingsRowButton(
                 title: limit?.label ?? "Spending limit",
                 detail: SpendingLimits.words(
                     spent: spending?.month?.amount, limit: limit.flatMap { $0.isUnavailable ? nil : $0.value }),
-                id: AID.settingsRow(SettingsMap.spendingLimit)
-            ) { door.openSettings(.ai(.spendingLimit)) }
+                id: AID.settingsRow(SettingsMap.spendingLimit),
+                zooming: { door.openSettings(.ai(.spendingLimit), zoom: .from($0)) }
+            )
             NamedPlaceRow(area: .aiUsage)
         }
     }
@@ -112,11 +118,7 @@ struct AIUsagePage: View {
 extension SettingsView {
     /// "Claude, Opus, high effort", then Ask Life's when it has its own.
     fileprivate var agentAIWords: String {
-        let choices = setting(SettingsMap.agentAI)?.choices ?? []
-        let agents = setting(SettingsMap.agentAI).flatMap { AISelection($0.value) }
-        let ask = setting(SettingsMap.askLifeAI).flatMap { AISelection($0.value) }
-        let usual = agents?.words(in: choices) ?? aiOverview.map { $0.agents.effectiveWords } ?? "Unknown"
-        return ask == nil || ask == agents ? usual : "\(usual). Ask Life: \(ask?.words(in: choices) ?? "")"
+        AgentModelSummary(settings: self).rowSummary
     }
 
     /// Whether anything Life runs on is paid by use; nil when unknown.

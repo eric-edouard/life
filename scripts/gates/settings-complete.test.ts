@@ -234,15 +234,18 @@ test("settings-complete: every voice server switch and its vocabulary is a defin
       .map(([name]) => name)
   ).toEqual([]);
   // Each takes voice's own values: its enum whole.
-  for (const [name, prop] of switches) {
-    const key = keyOf(name);
-    if (key && prop.enum) {
-      expect([
-        key,
-        prop.enum.every((v) => VOICE_VALUES[key]?.safeParse(v).success),
-      ]).toEqual([key, true]);
-    }
-  }
+  const enumSwitches = switches
+    .map(([name, prop]) => ({ key: keyOf(name), values: prop.enum }))
+    .filter(
+      (entry): entry is { key: string; values: string[] } =>
+        Boolean(entry.key) && Boolean(entry.values)
+    );
+  expect(
+    enumSwitches.map(({ key, values }) => [
+      key,
+      values.every((v) => VOICE_VALUES[key]?.safeParse(v).success),
+    ])
+  ).toEqual(enumSwitches.map(({ key }) => [key, true]));
   expect(api.Vocabulary.properties.terms.maxItems).toBe(100);
   expect(voiceKeys).toContain("vocabulary");
 });
@@ -254,6 +257,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   alertSettings:
     "local applied cache of phone warning settings, followed by PhoneSettings",
   appearance: "local cache of phone.appearance for first paint",
+  "apple-health.restoreSleepObserver":
+    "restores the sleep query at launch after Health setup, never grants access",
   "apple-health.syncedThrough.\\(kind.rawValue)":
     "per-kind Health import cursor",
   "playback.clipSpeed":
@@ -284,6 +289,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   lastLibrarySwitch: "last library export/import result shown locally",
   lastPairedVoiceServerID:
     "last Voice server identity; preserves upload state when reconnecting",
+  "life.hideInLife.explained":
+    "one-time marker that the first Hidden in Life toast explanation has been shown on this phone",
   "life.hostPlatform":
     "whether the paired computer is a Mac or Windows, as it last said; pictures its own window while out of reach",
   "life.hostUpdateAttempt":

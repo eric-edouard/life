@@ -1,15 +1,23 @@
 import { z } from "zod";
 
+import { notDone } from "../../../core/refused";
 import { applyInstruction } from "../../../memory/matters/apply-instruction";
 import { InstructionRequest } from "../../../memory/matters/instructions";
 import { matterOpsOf } from "../../../memory/matters/matter-controls";
+import {
+  changeLearnedSkill,
+  SkillChange,
+} from "../../../memory/observer/change-learned-skill";
 import { readInstructionsView } from "../../../memory/reads/instructions-view";
+import { readLearnedSkillsCatalog } from "../../../memory/reads/learned-skills";
+import { readSkillDetail } from "../../../memory/reads/skill-guidance";
 import { recordToldLife } from "../../../memory/units/record-told-life";
 import { enabledSources } from "../../../memory/units/sources";
 import {
   SaveOwnerWordsToMemoryInput,
   savedLineRefOf,
 } from "../../../memory/units/told-life";
+import { LearnedSkillId } from "../../../records/learned-skill";
 import { hostObserverReaders } from "../../matters/observer-readers";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";
@@ -22,6 +30,9 @@ import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 export const READ_INSTRUCTIONS = connectorTool({
   access: "read",
   input: z.object({
+    skill: LearnedSkillId.optional().describe(
+      "Read a learned suggestion from the current catalog. It never grants permission."
+    ),
     history: z
       .boolean()
       .optional()
@@ -35,12 +46,46 @@ export const READ_INSTRUCTIONS = connectorTool({
   name: "read_instructions",
   paged: "history",
   pagesInRun: true,
-  run: (q, caller) => readInstructionsView(q, undefined, caller.page),
+  run: async ({ skill, ...q }, caller) => {
+    if (skill === undefined) {
+      const view = await readInstructionsView(q, undefined, caller.page);
+      if (
+        caller.isHisPhone !== true ||
+        q.history !== true ||
+        (q.query !== undefined && q.query !== "")
+      ) {
+        return view;
+      }
+      try {
+        const skills = readLearnedSkillsCatalog()
+          .filter((s) => s.status !== "retired")
+          .map(
+            ({ id, description, at, reason, text, status, refs, scope }) => ({
+              id,
+              description,
+              at,
+              reason,
+              text,
+              status,
+              refs,
+              scope,
+            })
+          );
+        return skills.length ? { ...view, skills } : view;
+      } catch {
+        return view;
+      }
+    }
+    const allowed =
+      caller.can.isHisRead || caller.server.isMainSession === true;
+    return { suggestion: allowed ? (readSkillDetail(skill) ?? null) : null };
+  },
   says: [
     "How he told Life to behave, in force now, grouped by scope (JSON); `history` adds the lines replaced or ended.",
     "How he told Life to behave, in force now (JSON `groups` by what a code effect is about: Everything (words alone too), People and organizations, Projects, Matters, Chats, an empty one left out). " +
       "Each line: `id`, `scope` (his words), `about` and its `name` (a code effect's subject), `effect`, `label` (its effect as he reads it; none: Life follows his words), `text`, `understood` (how Life understood it, when recorded), `said` (his words), `at`, `until`, `via` (`tap`: set on his screen), " +
       "`deciding` (it holds on its scope), `overriddenFor` (narrower scopes where a later line holds instead). `history`: the lines replaced (`replacedBy`) or ended. `restoreTarget` is the latest version to replace on restore, absent if unsafe. " +
+      "`preferences`: each editable part of Life’s voice with its scope, defaultText, current wording and active line ID if customized. " +
       "`effects`: every effect he can pick, each `{effect, label}`. `defaults`: his default on Everything as Settings draws it, each `{family, section (Settings' section that leads with it), label, caption, info, choices: [{effect, label}] (one `effect: null`, its default: no line), effect (his pick now; null: the default), line (its id)}`; " +
       "a pick writes `apply_owner_instruction` on `all` replacing `line` with `until` never, the null one ends `line` (`until` now). On his word, one changes through `apply_owner_instruction` and is deleted through `delete_from_memory` on its id.",
   ],
@@ -52,12 +97,23 @@ export const READ_INSTRUCTIONS = connectorTool({
 export const APPLY_OWNER_INSTRUCTION = sharedWrite({
   // Undone by a line that replaces or ends it, a matter it closed by his Undo: not destructive.
   access: "reversible",
-  agentTool: { omit: ["via"] },
+  agentTool: { omit: ["via", "skillChange"] },
   allowedAgentRoles: ["main"],
-  input: InstructionRequest,
+  input: InstructionRequest.safeExtend({ skillChange: SkillChange.optional() }),
   isHisOnly: true,
   name: "apply_owner_instruction",
-  run: async ({ said, ...r }, caller) => {
+  run: async ({ said, skillChange, ...r }, caller) => {
+    if (skillChange) {
+      writeAuthorizationOf(caller);
+      if (
+        r.via !== "tap" ||
+        r.scope !== skillChange.id ||
+        Object.keys(r).some((k) => !["via", "scope", "text"].includes(k))
+      ) {
+        throw notDone("Manage this skill from Preferences.");
+      }
+      return await changeLearnedSkill(skillChange);
+    }
     if (r.via === "tap") {
       writeAuthorizationOf(caller);
     }
@@ -89,7 +145,7 @@ export const APPLY_OWNER_INSTRUCTION = sharedWrite({
       "How he wants Life to behave from now on, held until he ends or replaces it. `text`: the complete current wording. Amend the relevant preference by ID, preserving unaffected details and exceptions. Consolidate overlapping prose with the same expiry in one write using `replaces` and an `alsoReplaces` list of additional IDs. Keep independent preferences separate even in the same scope. Omitting `effect` on an edit keeps the control, subject and filter. Only to remove the control, set `effect` to `none` without `about`. Use `read_instructions` if unsure or stale.",
       '`scope`: where it holds, in his words ("everything", "people whose number ends in 3", "spam mail", a person or a project by name); every model deciding for him reads it with the line and judges where it reaches. A rule on what Life follows takes its topic as scope ("parcels I order"), never "everything".',
       "`effect`, only when it maps cleanly to one that code must enforce without a model, held to `about` (`all`, `person:<id>`, `project:<id>`, `matter:<id>` or `channel:<source or chat key>`; defaults to `scope` when that is one): `quiet` (holds Life's own notifications, no other app's) or `interrupt` (pushes), `batch` (held to set moments: `times`, each HH:MM where he is, the ones his words name; none: one bundle at 9:00), `later` (what Later means: `times`, when his Later ends, and `home: true` when it waits until he is home), `budget`, `sensitive` (a subject never brought up), `alert` (with `alert`, an exact local alert),",
-      '`offer` or `private` (whether a matter reaches the open requests and automatic assignment or stays quiet), `high-impact` or `low-impact` (its importance; low keeps it quiet), `direct` (his "answer their messages directly", or "get on it whenever they ask for something", in any wording or language: each new message of theirs is his request, its work starts at once, even while Only what I ask for is on; sends still only as a card he answers) or `no-direct`, `drafts` or `no-drafts` (whether a card may carry a draft), `send-on-ask` ("Send when I ask": the main session may send what he asks it to send there without his Send) or `ask-before-send` ("Always ask before sending": every message there waits for his Send; with neither, the main session uses its judgment). Everything else (how far Life goes, what to track or drop, what to draft, how to talk) stays words, no `effect`.',
+      '`offer` or `private` (whether a matter reaches the open requests and automatic assignment or stays quiet), `high-impact` or `low-impact` (its importance; low keeps it quiet), `direct` (his "answer their messages directly", or "get on it whenever they ask for something", in any wording or language: each new message of theirs is his request, its work starts at once, even while Only what I ask for is on; notifications still follow Life\'s judgment unless he also sets `interrupt`; sends still only as a card he answers) or `no-direct`, `drafts` or `no-drafts` (whether a card may carry a draft), `send-on-ask` ("Send when I ask": the main session may send what he asks it to send there without his Send) or `ask-before-send` ("Always ask before sending": every message there waits for his Send; with neither, the main session uses its judgment). Everything else (how far Life goes, what to track or drop, what to draft, how to talk) stays words, no `effect`.',
       "`until`, when it ends (ISO, omitted to keep the current expiry, `never` to remove it, `now` to end it on Life's clock); `replaces`, the id of one it corrects. For history, `restore` the old ID with its saved wording, scope and effect, replacing its `restoreTarget`. Words telling Life to drop a topic close at once the open matters they cover. Messages already read are not read again under the new line: when what he wants would also be found in earlier ones (a person, topic or kind of message to follow), `search` them now and `create_matter` what still needs following; a line on how Life writes, shows or works needs no look back. The connector's verified phone only: `via` `tap`, made on his screen. Returns the line kept and the matters it closed: tell him both; his Undo reopens a matter (never closed by this line again) or replaces the line.",
     ].join(" "),
   ],

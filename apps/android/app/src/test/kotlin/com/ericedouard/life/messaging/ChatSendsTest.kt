@@ -224,7 +224,7 @@ class ChatSendsTest {
         while (door.calls.isEmpty()) yield()
         door.endNext(ChatAnswerEnd.Answered("dec_1", notSent("Not sent: Mai wrote since", wroteBy = "Mai")))
         first.await()
-        assertEquals(listOf(listOf(ReturnedSend(listOf(ComposerBubble("Here")), listOf(photo)))), returned)
+        assertEquals(listOf(listOf(ReturnedSend(listOf(ComposerBubble("Here")), listOf(photo), chat = ben))), returned)
 
         val other = ThreadFile(id = "up_2", name = "Photo.jpg", type = "image/jpeg")
         val again = async { sends.send(card("Here", files = listOf(photo, other), seenUpTo = msg(9))) }

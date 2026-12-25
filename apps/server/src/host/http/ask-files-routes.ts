@@ -6,11 +6,13 @@ import { Hono } from "hono";
 
 import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
 import {
+  askFilePathOf,
   isAskFileId,
   liveAskFileOf,
   storeAskFile,
 } from "../../agent-service-reads/ask-files";
 import type { UploadRefusal } from "../../agent-service-reads/ask-files";
+import { isReviewFileIntact } from "../../memory/asks/review-files";
 import { chatOfRef } from "../../memory/communication-styles/style-samples";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { isAsStamped } from "../../memory/owner-requests/draft-send-parts";
@@ -116,6 +118,29 @@ export function askFileRoutes() {
         return text("not found", 404);
       }
       return downloadOf(Bun.file(file.path), file.name, file.type);
+    })
+    .get("/files/:card/review/:n", async (c) => {
+      liftIdleLimit(c);
+      const card = c.req.param("card");
+      const n = Number(c.req.param("n"));
+      const stored =
+        SubmittedRequestId.safeParse(card).success &&
+        Number.isInteger(n) &&
+        n >= 0
+          ? readAll().get(card)
+          : undefined;
+      const file =
+        stored && !isHiddenByDeletion(deletionsNow().refs, stored)
+          ? stored.reviewFiles?.[n]
+          : undefined;
+      // Only the exact stamped bytes bound to this request revision: missing, tampered, or wrong-type files return 404.
+      if (!(file && (await isReviewFileIntact(file)))) {
+        return text("not found", 404);
+      }
+      if (c.req.query("form") === "thumb" && !file.mime.startsWith("image/")) {
+        return text("not found", 404);
+      }
+      return downloadOf(Bun.file(askFilePathOf(file.id)), file.name, file.mime);
     })
     .get("/files/:card/:n", async (c) => {
       liftIdleLimit(c);

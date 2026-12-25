@@ -60,6 +60,22 @@ private func pageText(
     if let newest = page.shown.last?.message.id { await page.shows(newest, true) }
 }
 
+@Test @MainActor func noteShownAdvancesReadOnlyWhenNewestAppears() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try pageText([1, 2, 3], readMine: 1) }
+    life.marksChanged = { _ in try wireText("life/change_local_chat_state.json") }
+    let store = quietMessaging(life)
+    store.follow(isActive: true, tab: .messaging)
+    let page = store.page(.chat(ben))
+    await page.open()
+    page.noteShown(msg(2), true)
+    await settle()
+    #expect(life.markChanges.withLock { $0 }.isEmpty)
+    page.noteShown(msg(3), true)
+    try await until { life.markChanges.withLock { $0.count } == 1 }
+    #expect(life.markChanges.withLock { $0.last?.scope } == .chats([.init(ben, readInLifeThrough: msg(3))]))
+}
+
 private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") throws -> [ChatChanged] {
     try facts(#"[{"at":"2026-12-09T10:00:00Z","changes":[\#(changes)],"chat":"\#(chat)"\#(extra)}]"#)
 }

@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import LocalAuthentication
 import LifeTransport
 import LifeWire
 import MacLink
@@ -8,17 +9,14 @@ import Wire
 
 @testable import LifeNavigation
 
-/// A read with the switch at `isOn` (nil: Life couldn't read it), on a Mac or a Windows computer, `left` when the Mac
-/// still has some of Unlock.
-private func read(_ isOn: Bool?, isMac: Bool = true, left: Bool = false) throws -> SettingsView {
+/// A read with the switch at `isOn` (nil: Life couldn't read it), on a Mac or a Windows computer.
+private func read(_ isOn: Bool?, isMac: Bool = true, isLocked: Bool? = true) throws -> SettingsView {
     let row =
         #"{"key":"host.unlockFromPhone","label":"Unlock from iPhone","section":"host","value":\#(isOn ?? false),"isChanged":true,"isUnavailable":\#(isOn == nil)}"#
-    let step =
-        #"{"id":"unlock","label":"Remove Unlock from iPhone","section":"host","status":"needed","canOpen":true}"#
-    let unlock = isMac ? #","hostUnlock":{"hasRule":\#(left),"isLocked":true}"# : ""
+    let unlock = isMac ? #","hostUnlock":{"isLocked":\#(isLocked.map(String.init) ?? "null")}"# : ""
     return try JSONDecoder.json().decode(
         SettingsView.self,
-        from: Data(#"{"sections":[],"settings":[\#(row)],"macSteps":[\#(left ? step : "")]\#(unlock)}"#.utf8))
+        from: Data(#"{"sections":[],"settings":[\#(row)],"macSteps":[]\#(unlock)}"#.utf8))
 }
 
 private func memory(_ change: (inout UnlockMemory) -> Void = { _ in /* As new. */ }) -> UnlockMemory {
@@ -29,19 +27,36 @@ private func memory(_ change: (inout UnlockMemory) -> Void = { _ in /* As new. *
 
 @Test func unlockStateSaysWhatIsMissing() throws {
     let saved = memory { $0.saved() }
-    let on = try read(true)
-    #expect(UnlockState.of(on, memory: saved, hasFaceID: true) == .ready(isUntried: true, isOpen: false))
-    #expect(UnlockState.of(on, memory: saved, hasFaceID: true).note == "Not tried yet")
-    #expect(UnlockState.of(on, memory: saved, hasFaceID: false).note == "Needs Face ID")
-    #expect(UnlockState.of(on, memory: memory(), hasFaceID: true).note == "Tap to turn on")
+    let onLocked = try read(true, isLocked: true)
+    let onOpen = try read(true, isLocked: false)
+    let readyLocked = UnlockState.of(onLocked, memory: saved, hasBiometry: true)
+    #expect(readyLocked == .ready(isUntried: true, isOpen: false))
+    #expect(readyLocked.keyTitle == "Unlock your computer")
+    #expect(readyLocked.note == nil)
+    #expect(readyLocked.canUnlockNow && !readyLocked.isOpen && readyLocked.isUntried)
+
+    let readyOpen = UnlockState.of(onOpen, memory: saved, hasBiometry: true)
+    #expect(readyOpen == .ready(isUntried: true, isOpen: true))
+    #expect(readyOpen.keyTitle == "Your computer is unlocked")
+    #expect(readyOpen.summary == "Your computer is unlocked")
+    #expect(readyOpen.note == nil)
+    #expect(!readyOpen.canUnlockNow && readyOpen.isOpen && readyOpen.isUntried)
+
+    // Pending post-save confirmation keeps Unlock ready even while a pre-save view still says off.
+    let pendingOpen = UnlockState.of(
+        try read(false, isLocked: false), memory: saved, hasBiometry: true, isSwitchConfirmed: true)
+    #expect(pendingOpen == .ready(isUntried: true, isOpen: true))
+    #expect(pendingOpen.keyTitle == "Your computer is unlocked")
+
+    #expect(UnlockState.of(onLocked, memory: saved, hasBiometry: false).note == UnlockTrouble.noBiometry.title)
+    #expect(UnlockState.of(onLocked, memory: memory(), hasBiometry: true).note == "Tap to turn on")
+    #expect(UnlockState.of(onLocked, memory: memory(), hasBiometry: true).keyTitle == "Unlock")
     let wrong = memory { $0.forgot(.wrong) }
-    #expect(UnlockState.of(on, memory: wrong, hasFaceID: true).note == "Type it again")
-    #expect(UnlockState.of(try read(false), memory: saved, hasFaceID: true) == .off)
-    // The old Unlock comes first, whatever else holds.
-    #expect(UnlockState.of(try read(true, left: true), memory: saved, hasFaceID: true) == .oldUnlockThere)
-    #expect(UnlockState.of(try read(true, isMac: false), memory: saved, hasFaceID: true) == .atComputerOnly)
-    #expect(UnlockState.of(try read(nil), memory: saved, hasFaceID: true) == .unknown)
-    #expect(UnlockState.of(nil, memory: saved, hasFaceID: true) == .unknown)
+    #expect(UnlockState.of(onLocked, memory: wrong, hasBiometry: true).note == "Type it again")
+    #expect(UnlockState.of(try read(false), memory: saved, hasBiometry: true) == .off)
+    #expect(UnlockState.of(try read(true, isMac: false), memory: saved, hasBiometry: true) == .atComputerOnly)
+    #expect(UnlockState.of(try read(nil), memory: saved, hasBiometry: true) == .unknown)
+    #expect(UnlockState.of(nil, memory: saved, hasBiometry: true) == .unknown)
 }
 
 /// The plan's outcomes table (section 9), row by row: what he sees, and whether the password is kept.
@@ -72,7 +87,6 @@ private func memory(_ change: (inout UnlockMemory) -> Void = { _ in /* As new. *
         (.of(refusal: "off"), .off, true),
         (.of(refusal: "no-accessibility"), .allowTyping, false),
         (.of(refusal: "no-post-access"), .allowTyping, false),
-        (.of(refusal: "old-install"), .removeOldUnlock, false),
         (.of(refusal: "unavailable"), .trouble(.unsure), false),
     ]
     for (result, shows, forgets) in rows {
@@ -142,4 +156,21 @@ private func memory(_ change: (inout UnlockMemory) -> Void = { _ in /* As new. *
     #expect(
         SettingsMap.place(of: SettingsMap.unlockFromPhone, in: try read(true))
             == SettingsMap.Place(path: [.area(.computer)], setting: SettingsMap.unlockFromPhone))
+}
+
+@Test func unlockRecognizesBothPhoneSensorsAndKeepsPasscodeOutOfUnlock() throws {
+    let on = try read(true)
+    for (type, name) in [(LABiometryType.touchID, "Touch ID"), (.faceID, "Face ID")] {
+        let ready = PhoneBiometry(type: type, canEvaluate: true, error: nil)
+        #expect(ready.prompt == "Confirm with \(name)")
+        #expect(UnlockState.of(on, memory: memory(), hasBiometry: ready.available) == .noPassword(again: nil))
+        let missing = PhoneBiometry(type: type, canEvaluate: false, error: .biometryNotEnrolled)
+        #expect(!missing.available)
+        #expect(missing.help.contains("\(name) & Passcode"))
+        let locked = PhoneBiometry(type: type, canEvaluate: false, error: .biometryLockout)
+        #expect(!locked.available)
+        #expect(locked.help.contains("passcode"))
+        #expect(locked.help.contains(name))
+    }
+    #expect(!PhoneBiometry(type: .none, canEvaluate: true, error: nil).available)
 }

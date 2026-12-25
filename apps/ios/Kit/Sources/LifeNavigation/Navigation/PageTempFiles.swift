@@ -58,7 +58,7 @@ public struct PageTempFiles: Sendable {
     private static func head(of file: URL) throws -> Data {
         let handle = try FileHandle(forReadingFrom: file)
         defer { try? handle.close() }
-        return try handle.read(upToCount: 12) ?? Data()
+        return try handle.read(upToCount: 64) ?? Data()
     }
 
     /// The extension a file's first bytes say it has: the photo, video and document kinds chats carry; nil for any other.
@@ -80,6 +80,7 @@ public struct PageTempFiles: Sendable {
             return brand == "qt  " ? "mov" : "mp4"
         }
         if starts(Array("OggS".utf8)) { return "ogg" }
+        if AttachmentKind.looksLikeHTML(data) { return "html" }
         return nil
     }
 

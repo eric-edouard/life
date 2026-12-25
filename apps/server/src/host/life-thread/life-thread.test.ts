@@ -12,6 +12,7 @@ import { dirname } from "node:path";
 
 import { z } from "zod";
 
+import * as agentChoices from "../../agent-service-reads/agent-choices";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { estimateOf } from "../../agent-service-reads/agent-service-turn-reads";
 import { parseChatFileToken } from "../../core/chat-file-token";
@@ -316,6 +317,25 @@ it("an entry carries its handed work (kind, estimate, whether it runs, its matte
     { ...page, version: "fixed" },
     true
   );
+  // With T3's catalog read, each row names its provider, for its mark on his phone.
+  spies.push(
+    spyOn(agentChoices, "readAgentChoices").mockReturnValue({
+      at: new Date().toISOString(),
+      instances: [
+        {
+          driver: "claudeAgent",
+          instanceId: "claude",
+          label: "Claude",
+          models: [],
+        },
+      ],
+    })
+  );
+  expect(await readLifeConversation()).toMatchObject({
+    items: [
+      { handed: [{ provider: "claudeAgent" }, { provider: "claudeAgent" }] },
+    ],
+  });
 });
 
 it("handed work runs only during a begun turn, and shows its agent's quiet line: what it does now, its eta as the time from the hand-over", async () => {

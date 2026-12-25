@@ -58,7 +58,7 @@ struct ItemRow: View {
                 isFaded: ask.state == .outdated,
                 accessibilityID: AID.askRow(ask.ref)
             ) {
-                door?.open(.ask(.ref(ask.ref)), zoomFrom: zoomID(row))
+                door?.open(.ask(.ref(ask.ref)), zoom: .from(zoomID(row)))
             }
             .contextMenu { menu }
             .pageZoomSource(zoomID(row))

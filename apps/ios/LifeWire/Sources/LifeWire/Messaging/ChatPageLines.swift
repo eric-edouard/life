@@ -34,19 +34,52 @@ extension ChatPageChat {
 }
 
 extension ChatCall {
-    /// Its line in the chat: "Missed video call · 21:04", "Call · 12 min", "Video call · 1 h 5 min", "Call · 21:04"
-    /// while its length is unknown.
-    public func line(at: Date, calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> String {
-        let kind = video ? "video call" : "call"
-        if missed { return "Missed \(kind) · \(chatTimeOf(at, calendar: calendar, locale: locale))" }
-        let title = kind.prefix(1).uppercased() + kind.dropFirst()
-        guard let seconds, seconds > 0 else {
-            return "\(title) · \(chatTimeOf(at, calendar: calendar, locale: locale))"
-        }
+    /// What a call card in a chat shows: direction, outcome, known duration (distinguishing missed, explicit 0 s,
+    /// and unknown) and time.
+    public struct Presentation: Sendable, Equatable {
+        public let title: String
+        public let detail: String
+        public let isMissedIncoming: Bool
+        public let accessibilityLabel: String
+    }
+
+    /// Known call duration in seconds formatted for display; nil when unknown or negative.
+    public var formattedDuration: String? {
+        guard let seconds, seconds >= 0 else { return nil }
+        if seconds < 60 { return "\(seconds) s" }
         let minutes = Int((Double(seconds) / 60).rounded())
-        let length =
-            seconds < 60 ? "\(seconds) s" : minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h \(minutes % 60) min"
-        return "\(title) · \(length)"
+        if minutes < 60 { return "\(minutes) min" }
+        let hours = minutes / 60
+        let remainder = minutes % 60
+        return remainder == 0 ? "\(hours) h" : "\(hours) h \(remainder) min"
+    }
+
+    /// Direction, outcome, known duration and clock time for a call card.
+    public func presentation(
+        fromMe: Bool, at: Date, calendar: Calendar, locale: Locale = .autoupdatingCurrent
+    ) -> Presentation {
+        let kind = video ? "video call" : "call"
+        let time = unbroken(chatTimeOf(at, calendar: calendar, locale: locale))
+        let isMissedIncoming = missed && !fromMe
+        let title: String
+        let detail: String
+        if isMissedIncoming {
+            title = "Missed \(kind)"
+            detail = time
+        } else if missed {
+            title = "Outgoing \(kind)"
+            detail = "No answer · \(time)"
+        } else {
+            title = "\(fromMe ? "Outgoing" : "Incoming") \(kind)"
+            detail = formattedDuration.map { "\($0) · \(time)" } ?? time
+        }
+        let spokenDetail = detail.replacingOccurrences(of: " · ", with: ", ")
+        return Presentation(
+            title: title,
+            detail: detail,
+            isMissedIncoming: isMissedIncoming,
+            accessibilityLabel: "\(title), \(spokenDetail)"
+        )
     }
 }
 
@@ -81,4 +114,30 @@ public func unbroken(_ words: String) -> String {
 
 private func style(_ calendar: Calendar, _ locale: Locale) -> Date.FormatStyle {
     Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+}
+
+/// The same conversation identity on a row, page, info sheet and forwarding destination.
+/// A stack contains participants, even when only one person has a photo.
+public struct ChatFace: Hashable, Sendable {
+    public let name: String
+    public let kind: Party.Kind?
+    public let pictureID: String?
+    public let isGroup: Bool
+
+    public init(name: String, kind: Party.Kind? = nil, picture: ChatPicture? = nil, isGroup: Bool = false) {
+        self.name = name
+        self.isGroup = isGroup
+        self.kind = isGroup ? nil : kind
+        pictureID = picture?.oneID
+    }
+
+    public func typingLine(_ names: [String]) -> String? {
+        guard let first = names.first else { return nil }
+        guard isGroup else { return "typing…" }
+        return names.count == 1 ? "\(first) is typing…" : "\(names.formatted(.list(type: .and))) are typing…"
+    }
+}
+
+extension ChatPageChat {
+    public var face: ChatFace { ChatFace(name: name, kind: partyKind, picture: picture, isGroup: isGroup) }
 }

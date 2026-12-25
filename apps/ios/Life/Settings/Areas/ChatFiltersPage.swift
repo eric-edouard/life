@@ -26,7 +26,7 @@ struct ChatFiltersPage: View {
                         filters.map { ($0.id, messaging.caught(by: $0.id).rows.prefix(3).map(\.name)) },
                         uniquingKeysWith: { first, _ in first }),
                     isOutOfReach: life.isOutOfReach
-                ) { door.openSettings(.chatFilter(id: $0)) }
+                ) { door.openSettings(.chatFilter(id: $0), zoom: .system) }
                 .task(id: filters) {
                     for filter in filters where filter.on && filter.caught > 0 {
                         await messaging.caught(by: filter.id).refresh()

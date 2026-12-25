@@ -55,6 +55,7 @@ struct TranslationReviewOverlay: View {
             .onTapGesture(perform: review.edit)
             .defaultScrollAnchor(.center, for: .alignment)
             .scrollBounceBehavior(.basedOnSize)
+            .scrollEdgeEffectStyle(.soft, for: .vertical)
             .safeAreaBar(edge: .bottom) { keys }
         }
         .motion(Motion.standard, value: review.isReady)

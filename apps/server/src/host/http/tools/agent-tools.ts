@@ -33,6 +33,10 @@ import {
   MAIN_SESSION_PATH,
 } from "../../connector/connector-http";
 import { localKey } from "../../connector/local-key";
+import {
+  hasAnyHidden,
+  readHiddenSubjectsNow,
+} from "../../messaging/hidden-in-life";
 import { withAgentSpending } from "../../status/spending-read";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite } from "./shared-write";
@@ -218,10 +222,25 @@ export const AGENT_TOOLS = [
   }),
   connectorTool({
     access: "read",
-    input: z.object({}),
+    input: z.object({
+      includeHidden: z.boolean().optional(),
+    }),
     isHisOnly: true,
     name: "read_agent_work",
-    run: () => Promise.resolve({ ...readAgentWork() }),
+    run: async ({ includeHidden }) => {
+      if (includeHidden === true) {
+        return { ...readAgentWork() };
+      }
+      const visibility = await readHiddenSubjectsNow();
+      return {
+        ...readAgentWork(
+          clock(),
+          hasAnyHidden(visibility.hidden)
+            ? visibility.isMatterIdHidden
+            : undefined
+        ),
+      };
+    },
     says: [
       "What his agents are working on now, besides Ask Life's own conversation (JSON); `read_registered_agents`.",
       "`running`, each worker's turn under way (oldest first), and `finished`, those that ended in the last 10 minutes (newest first). Each: `turn`, `title` (its matter's, else his words for it), `doing` (its task list's running step, opening subject before a plan, else its quiet line), `steps` (`done` of `total` from its task list; null: none this turn), `eta`, `since`, `isStarting` (its model not answering yet), `isSilent` (no call heard for over an hour), `matter` (to open), `endedAt` and `outcome` (finished only), `runsOn` (`driver`, `label`, `model`: T3's names for where it runs).",

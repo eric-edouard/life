@@ -9,6 +9,8 @@ struct PageLoadNotice: View {
     let title: String
     var message: String? = nil
     var isDisabled = false
+    /// The connection toast floats under the header whenever Life is out of reach: the notice starts below it.
+    var isUnderToast = false
     let retry: () -> Void
 
     var body: some View {
@@ -18,7 +20,7 @@ struct PageLoadNotice: View {
                 .buttonStyle(.pill(.quiet))
                 .disabled(isDisabled)
         }
-        .padding(.top, Metrics.Spacing.xl)
+        .padding(.top, isUnderToast ? Metrics.tapTarget + Metrics.Spacing.s : Metrics.Spacing.xl)
         .arrivesAfterLoading(1)
     }
 
@@ -27,6 +29,7 @@ struct PageLoadNotice: View {
             title: GlanceCopy.canTReachYourComputer,
             message: "It’ll open once your computer answers.",
             isDisabled: isDisabled,
+            isUnderToast: true,
             retry: retry
         )
     }

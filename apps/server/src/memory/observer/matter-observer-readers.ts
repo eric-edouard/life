@@ -204,9 +204,16 @@ export function defaultObserverReaders(
 
 export async function runRead(
   req: Exclude<ReadRequest, { kind: "matter" }>,
-  readers: ObserverReaders
+  readers: ObserverReaders,
+  skill?: (id: string) => unknown
 ): Promise<ObserverReadResult> {
   switch (req.kind) {
+    case "skill": {
+      const payload = skill?.(req.id);
+      return payload !== undefined
+        ? { request: req, status: "ok", payload, fresh: {} }
+        : unavailable(req);
+    }
     case "unit":
       return await readers.unit(req);
     case "search":

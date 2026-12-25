@@ -1,8 +1,14 @@
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 
 import { DAY } from "../../core/clock";
+import { sha256Of } from "../../core/hash";
 import { OWNER_ASKER } from "../../core/life-names";
+import {
+  ASK_FILES_DIR,
+  askFilePathOf,
+  type StoredReviewFile,
+} from "../../memory/asks/review-files";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
@@ -148,6 +154,59 @@ test("a recipient Life only guesses, or can't tell: held for his confirmation", 
   expect(asUnknown.answered).toBe(false);
   expect("why" in asUnknown && asUnknown.why).toContain("can't tell");
   expect(sends).not.toHaveBeenCalled();
+});
+
+test("a proof-bound draft stays open for inspection on sendNow and refuses via ask", async () => {
+  const bytes = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpEvgAAAABJRU5ErkJggg==",
+    "base64"
+  );
+  mkdirSync(ASK_FILES_DIR, { recursive: true });
+  const tempPath = `${ASK_FILES_DIR}/tmp-send-now-proof.png`;
+  writeFileSync(tempPath, bytes);
+  const sha256 = await sha256Of(tempPath);
+  rmSync(tempPath, { force: true });
+  const id = `file_${sha256}`;
+  const path = askFilePathOf(id);
+  writeFileSync(path, bytes);
+  const proof: StoredReviewFile = {
+    id,
+    mime: "image/png",
+    name: "proof.png",
+    sha256,
+    size: bytes.length,
+  };
+  try {
+    const asked = await submitOwnerRequest(
+      OWNER_ASKER,
+      {
+        context: "He asked to send the approved proof confirmation.",
+        deadline: new Date(Date.now() + DAY).toISOString(),
+        draft,
+        onSilence: null,
+        options: [
+          { id: "send", label: "Send", outgoing: true as const },
+          { icon: "drop", id: "wait", label: "Don't send" },
+        ],
+        question: "Send this to Kit?",
+        reviewFiles: [{ file: proof.id, name: proof.name }],
+        title: "Tell Kit",
+      },
+      undefined,
+      readChat,
+      { resolveReviewFiles: () => Promise.resolve([proof]), silent: true }
+    );
+    const res = await sendCardOnHisAsk(asked, call, peopleOf());
+    expect(res.answered).toBe(false);
+    expect("why" in res && res.why).toContain("review files");
+    expect(sends).not.toHaveBeenCalled();
+    expect(readAll().get(asked.id)?.answer).toBeUndefined();
+    await expect(
+      answerSubmittedRequest(asked.id, ["send"], undefined, { via: "ask" })
+    ).rejects.toThrow("review files");
+  } finally {
+    rmSync(path, { force: true });
+  }
 });
 
 test("a session's `bun life` answer still never sends", async () => {

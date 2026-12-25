@@ -1,6 +1,7 @@
 import LifeActions
 import LifeNavigation
 import LifeReadState
+import LifeThreadState
 import LifeTransport
 import LifeUI
 import LifeWire
@@ -33,10 +34,11 @@ struct ComputerState: Equatable {
 
 /// His computer: how it is, waking and sleeping it, then sleep, backup, updates and the rest.
 struct ComputerPage: View {
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(LifeThread.self) private var thread
     @Environment(OutsideThreadDoor.self) private var door
-    @Environment(\.openURL) private var openURL
     /// Sleep went from this page and nothing has answered since.
     @State private var isAsleep = false
 
@@ -59,11 +61,14 @@ struct ComputerPage: View {
                 ComputerControls(
                     state: state, unlock: life.unlock.state(settings.value), isOutOfReach: isLost,
                     phase: life.unlock.phase, trouble: life.unlock.trouble,
-                    isLeftTyped: life.unlock.memory.isLeftTyped, tapUnlock: tapUnlock, takeWayOn: takeWayOn
+                    isLeftTyped: life.unlock.memory.isLeftTyped, tapUnlock: tapUnlock,
+                    manageUnlock: { door.open(.computerUnlock, zoom: .system) }, takeWayOn: takeWayOn
                 ) {
-                    door.open(.computerSleepNow { isAsleep = true })
+                    door.open(.computerSleepNow { isAsleep = true }, zoom: .system)
                 }
-                if state.power != .asleep { ComputerLoadParts(load: life.computerLoadStore[""].value) }
+                if state.power != .asleep {
+                    ComputerLoadParts(load: life.computerLoadStore[""].value, ask: askAboutLoad)
+                }
             }
         } choices: {
             ComputerRows()
@@ -71,9 +76,12 @@ struct ComputerPage: View {
         .onChange(of: settings[""].loadedAt) { isAsleep = false }
         .task { await life.refreshSettings() }
         .task { await followLoad() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, life.unlock.trouble == .noBiometry { life.unlock.dismiss() }
+        }
         // Something only the computer can allow or take away: the sheet shows it.
         .onChange(of: life.unlock.gate) { _, gate in
-            if gate != nil { door.open(.computerUnlock) }
+            if gate != nil { door.open(.computerUnlock, zoom: .system) }
         }
         .onDisappear { life.unlock.dismiss() }
     }
@@ -81,8 +89,8 @@ struct ComputerPage: View {
     private func tapUnlock() {
         switch life.unlock.state(settings.value) {
         case .ready(_, isOpen: false): unlock()
-        case .noFaceID: life.unlock.show(.noFaceID)
-        default: door.open(.computerUnlock)
+        case .noBiometry: life.unlock.show(.noBiometry)
+        default: door.open(.computerUnlock, zoom: .system)
         }
     }
 
@@ -94,13 +102,18 @@ struct ComputerPage: View {
     private func takeWayOn(_ trouble: UnlockTrouble) {
         life.unlock.dismiss()
         switch trouble.way {
-        case .typeAgain: door.open(.computerUnlock)
+        case .typeAgain: door.open(.computerUnlock, zoom: .system)
         case .tryAgain: unlock()
         case .done: break
-        case .seeWhatToCheck: door.open(.reachComputer)
-        case .openPhoneSettings:
-            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+        case .seeWhatToCheck: door.open(.reachComputer, zoom: .system)
         }
+    }
+
+    private func askAboutLoad(_ prompt: String) {
+        let screen = MainSessionScreen(open: SettingsAsk.computer.screen, tab: "settings")
+        guard thread.ask(prompt, screen: screen) != nil else { return }
+        thread.scroll.go(.bottom)
+        door.closeAll(in: .life)
     }
 
     /// The load is a sample a minute: read as often while this page is in front.
@@ -131,6 +144,7 @@ struct ComputerControls: View {
     var trouble: UnlockTrouble?
     var isLeftTyped = false
     let tapUnlock: () -> Void
+    var manageUnlock: (() -> Void)?
     var takeWayOn: (UnlockTrouble) -> Void = { _ in /* nothing to take in a picture */ }
     let sleep: () -> Void
     @Environment(\.accessibilityReduceMotion) private var isStill
@@ -168,7 +182,7 @@ struct ComputerControls: View {
                             sleepKey
                         }
                     }
-                    .frame(width: Metrics.reachButton)
+                    .frame(width: Metrics.Settings.roundKeyColumn)
                 }
             } else {
                 ComputerStill(state: state, isOutOfReach: isOutOfReach, lock: lock, isUnlocking: isUnlocking)
@@ -209,7 +223,8 @@ struct ComputerControls: View {
 
     private var unlockKey: some View {
         UnlockRoundKey(
-            state: unlock, phase: phase, isDisabled: isOutOfReach, isKeyAway: isKeyAway, act: tapUnlock
+            state: unlock, phase: phase, isDisabled: isOutOfReach, isKeyAway: isKeyAway, manage: manageUnlock,
+            act: tapUnlock
         )
         .allowsHitTesting(phase == .idle || phase == .unlocked)
     }
@@ -252,7 +267,7 @@ struct ComputerControls: View {
     private var isUnlocking: Bool {
         if phase.isSending || phase == .unlocked || isKeyAway || isLeftTyped { return true }
         return switch trouble {
-        case nil, .faceChanged, .noFaceID: false
+        case nil, .faceChanged, .noBiometry: false
         default: true
         }
     }
@@ -280,21 +295,25 @@ struct ComputerRows: View {
         SettingsRowButton(
             title: "Computer sleep",
             detail: sleep.needsSetup ? "Setup not finished" : sleep.choice?.title ?? "Unknown",
-            isFlagged: sleep.needsSetup, id: AID.settingsRow("host.neverSleep")
-        ) { door.openSettings(.computerSleep) }
+            isFlagged: sleep.needsSetup, id: AID.settingsRow("host.neverSleep"),
+            zooming: { door.openSettings(.computerSleep, zoom: .from($0)) }
+        )
         let backup = ComputerBackup(view)
         SettingsRowButton(
-            title: "Backup", detail: backup.words, isFlagged: backup.needsHim, id: AID.settingsRow("backup")
-        ) { door.open(.computerBackup) }
+            title: "Backup", detail: backup.words, isFlagged: backup.needsHim, id: AID.settingsRow("backup"),
+            zooming: { door.open(.computerBackup, zoom: .from($0)) }
+        )
         SettingsRowButton(
             title: "Updates", detail: hostUpdates.trailingSettingsSummary,
-            isFlagged: hostUpdates.needsRecoveryAttention, id: AID.settingsRow("updateChecks")
-        ) { door.open(.computerUpdates) }
+            isFlagged: hostUpdates.needsRecoveryAttention, id: AID.settingsRow("updateChecks"),
+            zooming: { door.open(.computerUpdates, zoom: .from($0)) }
+        )
         let setup = ComputerSetup(view, integrations: integrations.value)
         SettingsRowButton(
             title: SettingsArea.computer.placeTitle, detail: setup.summary, isFlagged: setup.hasStopped,
-            id: AID.connectionAndSetup
-        ) { door.openSettings(.connectionAndSetup) }
+            id: AID.connectionAndSetup,
+            zooming: { door.openSettings(.connectionAndSetup, zoom: .from($0)) }
+        )
     }
 }
 

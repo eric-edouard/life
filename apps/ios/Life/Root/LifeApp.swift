@@ -110,6 +110,7 @@ struct LifeApp: App {
             await appDelegate.capture.becameActive()
             await HeyLifeCue.refreshNotificationSoundSetting()
         }
+        Task { await appDelegate.appleHealth.refreshSleep(appDelegate.sync.client) }
     }
 
 }
@@ -577,7 +578,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     func applicationProtectedDataDidBecomeAvailable(_ application: UIApplication) {
         life.restoreProtectedCachesIfNeeded()
-        Task { await appleHealth.sync(sync.client) }
+        Task { await appleHealth.refreshSleep(sync.client) }
     }
 
     /// Kept for the runs to send (`PushToken`) until the paired server has it, and uploaded immediately on wake.

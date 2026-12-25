@@ -169,6 +169,7 @@ struct DiagnosticsView: View {
                 FakeSection()
             }
             .navigationTitle("Capture dump")
+            .navigationBarTitleDisplayMode(.inline)
         }
     }
 

@@ -111,7 +111,7 @@ struct OwnWordsSheet: View {
                     title: "Remove this?", message: "“\(line.ownWords)”", action: "Remove", isDestructive: true
                 ) {
                     perform { await life.deleteInstruction(line.id, said: line.text) }
-                }))
+                }), zoom: .system)
     }
 
     private func perform(_ action: @escaping @MainActor () async -> String?) {
@@ -175,10 +175,10 @@ struct OwnWordsList: View {
             ForEach(isLong && !showsAll ? Array(lines.prefix(Self.shown)) : lines) { line in
                 SettingsRowButton(
                     title: "“\(line.ownWords)”", detail: detail(line) ?? line.status(at: life.now()),
-                    id: AID.settingsWords(line.id)
-                ) {
-                    door.open(.ownWords(OwnWords(line: line)))
-                }
+                    id: AID.settingsWords(line.id),
+                    zooming: {
+                        door.open(.ownWords(OwnWords(line: line)), zoom: .from($0))
+                    })
             }
             if isLong, !showsAll {
                 Button("Show all \(lines.count)") { Motion.animate { showsAll = true } }

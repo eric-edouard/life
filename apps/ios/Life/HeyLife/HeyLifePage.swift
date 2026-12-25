@@ -25,6 +25,7 @@ struct HeyLifePage: View {
     @Environment(PlaybackStore.self) private var playback
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(OutsideThreadDoor.self) private var door
+    @State private var zoomScope = UUID()
 
     var body: some View {
         if leave == nil {
@@ -61,14 +62,16 @@ struct HeyLifePage: View {
             DayPage(title: "Hey Life", lead: "This iPhone needs to pair with your computer again for this.") {
                 LinkPicture(state: .apart)
             } foot: {
+                let pairID = zoomID(zoomScope, "pair")
                 DayButton(title: "Pair again") {
                     // First setup has no tab to push a page on: there it comes as a sheet.
                     if leave == nil {
-                        door.openSettings(.phone(.pair))
+                        door.openSettings(.phone(.pair), zoom: .from(pairID))
                     } else {
-                        door.open(.settings(.phone(.pair)))
+                        door.open(.settings(.phone(.pair)), zoom: .from(pairID))
                     }
                 }
+                .pageZoomSource(pairID)
                 if let leave { DayQuiet(title: "Go on with my phone") { leave(.later) } }
             }
         }
@@ -117,6 +120,7 @@ private struct HeyLifeStages: View {
     let leave: ((DayLeave) -> Void)?
     /// Made once for this visit: what goes in later is not taken again.
     @State private var flow: HeyLifeFlow
+    @State private var zoomScope = UUID()
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(\.dismiss) private var dismiss
@@ -488,7 +492,9 @@ private struct HeyLifeStages: View {
             DayButton(title: "Teach Life my voice", act: flow.addSample)
             skip
         case .needsPendant:
-            DayButton(title: "Connect a pendant") { door.open(.pendantPair) }
+            let pendantID = zoomID(zoomScope, "pendantPair")
+            DayButton(title: "Connect a pendant") { door.open(.pendantPair, zoom: .from(pendantID)) }
+                .pageZoomSource(pendantID)
             more
         case .off: if isWalk { onward }
         case .pendantAway:
@@ -540,7 +546,11 @@ private struct HeyLifeStages: View {
     private var goOn: some View { DayQuiet(title: "Go on with my phone") { leave?(.later) } }
 
     @ViewBuilder private var signInAgain: some View {
-        DayButton(title: "Sign in again") { door.open(.setupStep(.init(id: "ai", isRepair: true))) }
+        let signInID = zoomID(zoomScope, "aiSignIn")
+        DayButton(title: "Sign in again") {
+            door.open(.setupStep(.init(id: "ai", isRepair: true)), zoom: .from(signInID))
+        }
+        .pageZoomSource(signInID)
         if isWalk { notNow }
     }
 
@@ -549,9 +559,11 @@ private struct HeyLifeStages: View {
         if flow.isLookingForClips {
             DayWait(words: "Looking for clips of you")
         } else if flow.hasClips {
+            let clipsID = zoomID(zoomScope, "voiceClips")
             DayButton(title: "Review clips") {
-                if let clips = flow.clipsToReview() { door.open(.ownerVoiceClips(clips)) }
+                if let clips = flow.clipsToReview() { door.open(.ownerVoiceClips(clips), zoom: .from(clipsID)) }
             }
+            .pageZoomSource(clipsID)
             if flow.canRecord { DayQuiet(title: "Read a few lines more", act: flow.addSample) }
         } else if flow.canRecord {
             DayButton(title: "Read a few lines more", act: flow.addSample)

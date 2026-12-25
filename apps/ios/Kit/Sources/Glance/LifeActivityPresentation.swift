@@ -70,7 +70,7 @@ public struct LifeActivityPresentation: Hashable, Sendable {
         let link = HeyLifePresentation.link(entry: ask?.entry, action: nil)
         if state.needs == .face, !isStale {
             self.init(
-                mark: .needsHim, title: "Confirm with Face ID", detail: "Life waits for you to finish this request",
+                mark: .needsHim, title: "Confirm in Life", detail: "Life waits for you to finish this request",
                 word: "Needs you", link: link)
             return
         }

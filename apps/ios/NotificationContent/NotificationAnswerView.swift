@@ -13,6 +13,7 @@ struct NotificationAnswerView: View {
     /// Opens the exchange, as a tap on the notification does.
     let openLife: () -> Void
     @Environment(\.designCatalog) private var catalog
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
@@ -28,6 +29,8 @@ struct NotificationAnswerView: View {
 
     @ViewBuilder private func draw(_ block: LifeBlock) -> some View {
         switch block {
+        case .contact(let contacts):
+            ContactBlock(contacts: contacts, onCall: { openURL($0) })
         case .place(let place):
             // Apple Maps, or its web page: always there, whatever the phone has.
             if let url = MapsApp.apple.url(for: place) {

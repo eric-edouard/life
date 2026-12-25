@@ -140,6 +140,42 @@ struct DraftWords: View {
     }
 }
 
+/// One outgoing chat draft column, shared by every surface (chat, request card, matter, notification): trailing-aligned
+/// on the owner's side with the chat's own run rhythm (`Metrics.Spacing.optical`), and an optional muted note right
+/// above the outgoing bubbles.
+struct OutgoingDraftStack<Content: View>: View {
+    var note: String?
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
+            if let note {
+                Text(note)
+                    .font(.line)
+                    .foregroundStyle(Palette.muted)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.bottom, Metrics.Spacing.xs)
+            }
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}
+
+/// Run-edge corners for each outgoing bubble in a multi-part draft (files + text bubbles), matching a chat run.
+struct DraftRunLayout: Equatable, Sendable {
+    let total: Int
+    let continuesRun: Bool
+
+    init(total: Int, continuesRun: Bool) {
+        self.total = max(total, 0)
+        self.continuesRun = continuesRun
+    }
+
+    func isFirst(at position: Int) -> Bool { position == 0 && !continuesRun }
+    func isLast(at position: Int) -> Bool { position >= total - 1 }
+}
+
 /// How a draft's words come to the page.
 public enum DraftReveal: Sendable, Equatable {
     /// They were there.

@@ -36,7 +36,7 @@ struct AskHeader: View {
                                 origin: life.pairedOrigin?.absoluteString,
                                 client: life.pairedClientID,
                                 pairing: cards.pairing)),
-                        zoomFrom: zoomID(zoomScope))
+                        zoom: .from(zoomID(zoomScope)))
                 }
                 .pageZoomSource(zoomID(zoomScope))
             }

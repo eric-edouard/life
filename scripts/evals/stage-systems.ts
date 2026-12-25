@@ -183,6 +183,11 @@ export async function readStageSystem(
 ) {
   const { briefText, promptText } =
     await import("@life/server/src/models/prompt-parts");
+  if (stage === "life-voice") {
+    const { lifeVoice } =
+      await import("@life/server/src/memory/matters/instructions");
+    return lifeVoice([]);
+  }
   const agentText = await readAgentStageSystem(stage, item);
   if (agentText !== undefined) {
     return agentText;

@@ -14,8 +14,6 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
 
     /// His password may still be typed on the computer's lock screen: first of all, and it can't be put away.
     case leftTyped
-    /// A part of the old Unlock may let the computer open without a password: before everything else it can fix.
-    case oldUnlock
     // Life doesn't work now.
     /// The iPhone itself has no internet: nothing is known of the computer.
     case offline
@@ -34,8 +32,6 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
     public var id: String {
         switch self {
         case .leftTyped: "leftTyped"
-        // Its fix ask's ref is `fix:broken/old-unlock` (`unsaid`).
-        case .oldUnlock: "step:old-unlock"
         case .offline: "offline"
         case .outOfReach: "outOfReach"
         case .memoryAIStopped: "memoryAI"
@@ -50,7 +46,7 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
     /// Its name in a list of several.
     public var name: String {
         switch self {
-        case .leftTyped, .oldUnlock: "Unlock"
+        case .leftTyped: "Unlock"
         case .offline: "Internet"
         case .outOfReach: "Connection"
         case .memoryAIStopped: "Memory AI"
@@ -64,7 +60,7 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
     /// The same after the first of a list: a product keeps its capital.
     public var nameInside: String {
         switch self {
-        case .leftTyped, .oldUnlock, .memoryAIStopped, .signedOut, .stepStopped: name
+        case .leftTyped, .memoryAIStopped, .signedOut, .stepStopped: name
         case .offline, .outOfReach, .accessGone, .backupStopped, .pendantFull: name.lowercased()
         }
     }
@@ -72,7 +68,7 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
     /// Which of his three things it is about.
     public var thing: SettingsArea {
         switch self {
-        case .leftTyped, .oldUnlock, .outOfReach, .memoryAIStopped, .accessGone, .backupStopped, .stepStopped: .computer
+        case .leftTyped, .outOfReach, .memoryAIStopped, .accessGone, .backupStopped, .stepStopped: .computer
         case .offline, .signedOut: .phone
         case .pendantFull: .pendant
         }
@@ -91,7 +87,7 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
         guard !isOutOfReach else {
             return typed + [isOffline ? .offline : .outOfReach] + (isPendantFull ? [.pendantFull] : [])
         }
-        var alerts: [SettingsAlert] = typed + (view?.hostUnlock?.isUnsafe == true ? [.oldUnlock] : [])
+        var alerts: [SettingsAlert] = typed
         let on = (integrations?.all ?? []).filter { $0.state != .off }
         if let stop = aiStop(on, view, now) { alerts.append(.memoryAIStopped(stop)) }
         // Life already read something of it: the permission was there and went. Its own step says first that it is back.

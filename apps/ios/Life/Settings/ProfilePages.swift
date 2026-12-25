@@ -131,6 +131,7 @@ private struct ProfileWordsEditor: View {
 
 /// His goals in his order: tap to edit (or remove), drag to reorder, swipe to remove, plus "Add a goal".
 private struct GoalsEditor: View {
+    @State private var zoomScope = UUID()
     let goals: [ProfileSummary.Goal]
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
@@ -161,8 +162,9 @@ private struct GoalsEditor: View {
             }
             Section {
                 ForEach(Array(goals.enumerated()), id: \.element.id) { index, goal in
+                    let goalSource = zoomID(zoomScope, "goal-\(goal.id)")
                     Button {
-                        door?.openSettings(.goalEdit(goal.number))
+                        door?.openSettings(.goalEdit(goal.number), zoom: .from(goalSource))
                     } label: {
                         HStack(spacing: Metrics.Spacing.content) {
                             Text("\(index + 1)").font(.settingsFigure).foregroundStyle(Palette.muted)
@@ -176,6 +178,7 @@ private struct GoalsEditor: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+                    .pageZoomSource(goalSource)
                     .listRowInsets(
                         EdgeInsets(
                             top: Metrics.Spacing.xs, leading: Metrics.gutter, bottom: Metrics.Spacing.xs,
@@ -188,8 +191,9 @@ private struct GoalsEditor: View {
                     }
                 }
                 .onMove(perform: move)
+                let addGoalSource = zoomID(zoomScope, "addGoal")
                 Button {
-                    door?.openSettings(.goalEdit(nil))
+                    door?.openSettings(.goalEdit(nil), zoom: .from(addGoalSource))
                 } label: {
                     HStack(spacing: Metrics.Spacing.content) {
                         Text("+").font(.settingsFigure).foregroundStyle(Palette.muted)
@@ -201,6 +205,7 @@ private struct GoalsEditor: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+                .pageZoomSource(addGoalSource)
                 .listRowInsets(
                     EdgeInsets(
                         top: Metrics.Spacing.xs, leading: Metrics.gutter, bottom: Metrics.Spacing.xs,
@@ -232,7 +237,7 @@ private struct GoalsEditor: View {
                 .init(
                     title: "Remove this goal?", message: "Life stops steering toward this goal.",
                     action: GlanceCopy.remove, isDestructive: true
-                ) { write(.removeGoal(goal)) }))
+                ) { write(.removeGoal(goal)) }), zoom: .system)
     }
 
     private func write(_ change: DirectoryEntryChange) {
@@ -336,12 +341,13 @@ private struct GoalEditPage: View {
                         isSaving = false
                         if failure == nil { dismiss() }
                     }
-                }))
+                }), zoom: .system)
     }
 }
 
 /// The languages he speaks and reads, shown by their real names, swipe to remove, plus a searchable picker.
 private struct LanguagesEditor: View {
+    @State private var zoomScope = UUID()
     let initial: [String]
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
@@ -393,8 +399,10 @@ private struct LanguagesEditor: View {
                         }
                     }
                 }
-                Button("Add a language") { door?.openSettings(.addLanguage) }
+                let addLangSource = zoomID(zoomScope, "addLanguage")
+                Button("Add a language") { door?.openSettings(.addLanguage, zoom: .from(addLangSource)) }
                     .buttonStyle(.pill(.quiet))
+                    .pageZoomSource(addLangSource)
                     .listRowInsets(
                         EdgeInsets(
                             top: Metrics.Spacing.l, leading: Metrics.gutter, bottom: Metrics.Spacing.l,
@@ -447,16 +455,18 @@ struct AddLanguageRoute: View {
 
     var body: some View {
         let existing = settings.value?.profile?.languages ?? []
-        LanguagePickerPage(existing: existing, failure: failure) { code in
-            guard !existing.contains(code) else {
-                dismiss()
-                return
-            }
-            failure = nil
-            Task {
-                let error = await life.changeDirectoryEntry(.languages(existing + [code]))
-                if let error { failure = error } else { dismiss() }
-            }
+        LanguagePickerPage(existing: existing, failure: failure) { addLanguage($0, existing: existing) }
+    }
+
+    private func addLanguage(_ code: String, existing: [String]) {
+        guard !existing.contains(code) else {
+            dismiss()
+            return
+        }
+        failure = nil
+        Task {
+            let error = await life.changeDirectoryEntry(.languages(existing + [code]))
+            if let error { failure = error } else { dismiss() }
         }
     }
 }

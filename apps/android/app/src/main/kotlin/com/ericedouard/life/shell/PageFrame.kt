@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -54,7 +55,9 @@ import com.ericedouard.life.ui.small
  */
 @Composable
 fun PageFrame(
-    app: App, title: String, isRoot: Boolean = false, under: String? = null, about: Pair<String, () -> Unit>? = null, field: (@Composable () -> Unit)? = null,
+    app: App, title: String, isRoot: Boolean = false, under: String? = null, about: Pair<String, () -> Unit>? = null,
+    actions: (@Composable RowScope.() -> Unit)? = null,
+    field: (@Composable () -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val brand = Brand.current
@@ -73,7 +76,10 @@ fun PageFrame(
                             IconButton(app.pages::back) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back") }
                         }
                     },
-                    actions = { if (isRoot) PhoneActions(app) },
+                    actions = {
+                        if (isRoot) PhoneActions(app)
+                        actions?.invoke(this)
+                    },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = brand.page, scrolledContainerColor = brand.page),
                 )
                 ToastRoom(app.toasts)

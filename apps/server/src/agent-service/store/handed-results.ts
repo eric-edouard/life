@@ -119,7 +119,7 @@ export interface DeliveredTo {
 /**
  * Delivers `text` for every handed ask `assignment` still owes (of `asks` alone, when named), once to each place it is owed: to every assignment
  * one reports to while that one can take it, and for the rest as one reply following the first of them, with a
- * notification owed. `openCards`, said by every caller: when they `stay`, the result one of them brings (`cardOfResult`) stays
+ * notification owed unless `isQuiet`. `openCards`, said by every caller: when they `stay`, the result one of them brings (`cardOfResult`) stays
  * owed, with that card and the words kept, so exactly one of the two notifies him (`settleCardResults`).
  * Undefined when nothing was owed or written.
  */
@@ -129,12 +129,14 @@ export function deliverHandedWork(
   {
     asks,
     isFailure,
+    isQuiet = false,
     openCards,
     refs,
     text,
   }: {
     asks?: readonly string[] | undefined;
     isFailure: boolean;
+    isQuiet?: boolean;
     openCards: OpenCards;
     refs: readonly string[];
     text: string;
@@ -165,6 +167,7 @@ export function deliverHandedWork(
         refs,
         text,
         ...(isFailure && { isFailure: true as const }),
+        ...(isQuiet && { isQuiet: true as const }),
       };
       cards.add(id);
       saveRecord(db, { ...row, record: { ...row.record, card } });
@@ -203,12 +206,14 @@ export function deliverHandedWork(
     for (const { entry, record } of toHim) {
       saveRecord(db, { entry, record: { ...record, deliveredAt: at } });
     }
-    oweThreadPush(
-      db,
-      isFailure ? "thread.failed" : "thread.answered",
-      reply,
-      clock()
-    );
+    if (!isQuiet) {
+      oweThreadPush(
+        db,
+        isFailure ? "thread.failed" : "thread.answered",
+        reply,
+        clock()
+      );
+    }
   }
   const assignments = [...toAssignments.keys()];
   return assignments.length === 0 && cards.size === 0 && reply === null

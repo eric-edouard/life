@@ -93,7 +93,7 @@ private final class Flag: Sendable {
 
 private func tryOn(
     _ lock: FakeLock, limit: Double = 30, ended: Flag = Flag(),
-    beforeSubmit: @escaping () -> Void = { /* nothing between the two */  }
+    beforeSubmit: @escaping @Sendable () -> Void = { /* nothing between the two */  }
 ) -> (run: UnlockRun<FakeLock>, said: Said) {
     let said = Said()
     let run = UnlockRun(

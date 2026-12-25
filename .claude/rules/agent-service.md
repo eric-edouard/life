@@ -118,8 +118,7 @@ The dated rulings below say what each step may and may not do.
 - His phone's hands-free send (the owner's rulings of 21 Dec 2026: hands-free yes, ship live; and of 22 Dec 2026: "ey Life" and a repeated "Hey Life" count as the greeting too): at his speech end, a wake's words go as his `ask_life` only when the voice server verified them as his (`POST /dictation/hey-life/verified`: a Life wake by name with words after it (`anchoredWakeOf`, the first one anchors), returning only from that greeting onward, each kept word in a clean ≥1.5 s sample his by `ownerTurnOf`; from the first greeting heard, whoever said it, or 1 s into the audio, a turn clearly someone else's is cut and an unsure or too short one, or his own words before his greeting, refuses it all); anything short of that sends nothing and his spoken ask stays the path. Live asks expose the wake instant and, when available from the visible voice feed (excluding hidden sources, dictation, silence, retired and deleted), the latest relevant recording ref for on-demand `fetch` without injecting transcript text or inferring authority. Never loosen that check without his ruling.
 - His spoken ask (`wakeOf` high: only his verified wake and follow-up speech, with a retry after 40 seconds if still unidentified, as `SECURITY.md` says; `host/watcher/hear-wake-words.ts`) wakes no agent: it is an ask of the main session, like Ask Life
   (`agent-service/main-session/spoken-and-told-ask-intake.ts`), which hands work on with `forward_owner_ask_to_agent` (`ask.told`: facts only).
-- His `direct` instruction (his word of 7 Dec 2026, "answer this person directly") quickens: an event on its subject
-  wakes at once (`readIsDirect`, `nextWakeOf`), its matter's watch hears each message of its people; never a send.
+- His `direct` instruction (his word of 7 Dec 2026, "answer this person directly"; refined 24 Dec 2026) quickens: an event on its subject wakes at once (`readIsDirect`, `nextWakeOf`), its matter's active watch never closes by code and respects the worker's own wait filters (no blind person-wide trigger injection; new asks route via observer `isStandingAskOf`); notifications still follow Life's normal gate and push judgment unless an explicit `interrupt` holds; never a send.
 - His `direct` is also a standing ask (22 Dec 2026, `isStandingAskOf`, `memory/matters/matter-direct.ts`): under requests-only,
   observer news whose message was sent by someone he knows, under his `direct` on that sender, chat or matter and no
   older than it, starts and wakes the matter's worker at full power. Code reads the sender from the message or a settled
@@ -284,6 +283,8 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   again (`endTurnsCutByRestart`). An agent ends with its last open assignment.
 - An agent is known by its pairing or its turn's revocable key (`trn_`), never by what it says. Nothing branches on an agent's name.
 
+The local phone overview includes active reminder checks and T3 subtasks. The agent service replaces a private disposable `active-helpers.json` snapshot for the connector, cleared at startup. Only show pending or running helpers while their parent turn is open. Their negative display ids never authorize a turn. Keep prompts, results and progress out of the snapshot and keep Live Activities worker-only.
+
 ## Matters' workers and wakes (#2443, the owner's yes of 6 Dec 2026)
 
 - Registered agents are runtime profiles (runtime, model, permissions, brief): no project, no role but the
@@ -303,7 +304,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 
 His thread entry, a receipt and a separate outcome push (opaque IDs only), then the answer or why
 not. A wake his phone marked that the hearing dropped (another voice, a voice not identified as his, no request, its words never written down) still
-ends as an entry with its reason and no turn (`markedWakeEnd`, `host/watcher/marked-wake-ends.ts`), never anyone's words. One already received never runs again; however old, it runs, told when it was said (`askLife`, `spoken-and-told-asks.test.ts`).
+ends as an entry with its reason and no turn (`markedWakeEnd`, `host/watcher/marked-wake-ends.ts`), never anyone's words, and with no push but for lost words or a voice never taught (`isFalseWake`, the owner, 25 Dec 2026). One already received never runs again; however old, it runs, told when it was said (`askLife`, `spoken-and-told-asks.test.ts`).
 
 Before device delivery, `nightly-qa.ts release-check` runs `spoken-and-told-asks.test.ts` (feed to outcome)
 and `host/watcher/watch.test.ts` (outage recovery) in separate Bun processes. A failure stops delivery.

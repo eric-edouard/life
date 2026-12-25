@@ -3,6 +3,7 @@ import {
   cardResultsOf,
   handedAsksOf,
 } from "../../agent-service-reads/handed-work-reads";
+import { readStandingAskOf } from "../../agent-service-reads/requested-work";
 import { Refused } from "../../core/refused";
 import { isPending } from "../../memory/owner-requests/draft-contest";
 import {
@@ -50,6 +51,20 @@ export function answeredAskProblemOf(
   return owedNow(service.db, s.id).some((r) => r.record.ask === ask)
     ? undefined
     : `ask ${ask} is finished: its result was already reported`;
+}
+
+/** Later messages cannot qualify an older card for a standing request. */
+export function isStandingAskCard(
+  db: AgentService["db"],
+  d: SubmittedRequestForOwner
+) {
+  const work =
+    d.assignment === undefined ? undefined : assignmentOf(db, d.assignment);
+  return Boolean(
+    work &&
+    work.matter_id !== null &&
+    readStandingAskOf(db, work, d.at) === "inForce"
+  );
 }
 
 /**
@@ -122,6 +137,7 @@ export function settleCardResults(
         deliverHandedWork(db, first.assignment, {
           asks: results.map((r) => r.row.record.ask),
           isFailure: first.card.isFailure === true,
+          isQuiet: first.card.isQuiet === true,
           // The card that was to tell him can't any more.
           openCards: "ignored",
           refs: first.card.refs,

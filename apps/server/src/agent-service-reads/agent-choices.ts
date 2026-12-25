@@ -164,7 +164,7 @@ export const builtInProgramNameOf = (
     return "Claude";
   }
   if (instanceId === "pi") {
-    return "Pi";
+    return "OpenRouter";
   }
   return undefined;
 };

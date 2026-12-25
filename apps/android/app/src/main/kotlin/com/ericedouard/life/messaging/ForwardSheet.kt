@@ -165,6 +165,14 @@ internal data class ForwardSheetState(val byChat: Map<String, ForwardSendState> 
     fun canGoBack(chat: ChatRef): Boolean = !of(chat).isSending
 }
 
+/** Merges any persisted `MayHaveGone` lock from `Chats` into the sheet's state for a target chat (A230). */
+internal fun forwardSendStateFor(current: ForwardSendState, persistedUnsureReason: String?): ForwardSendState =
+    if (persistedUnsureReason != null && !current.isUnsure) {
+        current.copy(isSending = false, isUnsure = true, refusal = persistedUnsureReason)
+    } else {
+        current
+    }
+
 /**
  * Forward sheet (`ForwardSheet.swift` + `ForwardPreview.swift`): searchable chat picker, then preview showing the
  * target chat's freshly read newest message, exact outgoing bubble(s), and Send. A refusal shows verbatim and re-reads
@@ -231,15 +239,20 @@ internal fun ForwardSheet(
             }
         } else {
             val (row, into) = current
-            val sendState = sheetState.of(into)
+            val persistedUnsure = app.chats.unsureForwardReason(message.id, into)
+            val sendState = forwardSendStateFor(sheetState.of(into), persistedUnsure)
 
             suspend fun readNewest() {
                 val result = app.chats.newestSecond(into)
                 sheetState = sheetState.update(into) { it.afterRefresh(result) }
             }
 
-            LaunchedEffect(into, app.thread.outOfReachSince != null) {
-                if (sheetState.of(into).newest == null && !sheetState.of(into).isUnsure) readNewest()
+            LaunchedEffect(into, persistedUnsure, app.thread.outOfReachSince != null) {
+                if (persistedUnsure != null) {
+                    sheetState = sheetState.update(into) { forwardSendStateFor(it, persistedUnsure) }
+                } else if (sheetState.of(into).newest == null && !sheetState.of(into).isUnsure) {
+                    readNewest()
+                }
             }
 
             val canSend = MessagingReach.canSend(
@@ -260,7 +273,13 @@ internal fun ForwardSheet(
                 canSend = sendState.canSend(canSend),
                 onBack = { if (sheetState.canGoBack(into)) picked = null },
                 onSend = {
-                    val (started, seen) = sheetState.of(into).tryBeginSend(canSend) ?: return@ForwardPreviewContent
+                    val liveUnsure = app.chats.unsureForwardReason(message.id, into)
+                    val currentState = forwardSendStateFor(sheetState.of(into), liveUnsure)
+                    if (liveUnsure != null) {
+                        sheetState = sheetState.update(into) { currentState }
+                        return@ForwardPreviewContent
+                    }
+                    val (started, seen) = currentState.tryBeginSend(canSend) ?: return@ForwardPreviewContent
                     sheetState = sheetState.update(into) { started }
                     scope.launch {
                         val end = app.chats.forward(message, into, seen)

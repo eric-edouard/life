@@ -61,7 +61,7 @@ struct MacStepRows: View {
 
     private func open(_ step: MacStep) {
         if step.signsInHere, let door {
-            door.open(.setupStep(step.signInOpening))
+            door.open(.setupStep(step.signInOpening), zoom: .system)
             return
         }
         (opening, failure) = (step.id, nil)

@@ -13,7 +13,7 @@ struct InstructionsHistoryPage: View {
     var body: some View {
         SettingsScroll {
             if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
-            let history = instructions.value?.history ?? []
+            let history = instructions.value?.genericHistory ?? []
             if instructions.value == nil {
                 ReadWait(state: instructions[""])
             } else if history.isEmpty {
@@ -54,6 +54,6 @@ struct InstructionsHistoryPage: View {
                         failure = await life.applyOwnerInstruction(request)
                         isSaving = false
                     }
-                }))
+                }), zoom: .system)
     }
 }

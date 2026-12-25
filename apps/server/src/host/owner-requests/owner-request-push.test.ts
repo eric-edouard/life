@@ -219,6 +219,17 @@ test("a delivered card's push: time-sensitive within 3 hours of its deadline, un
   ).toBe("passive");
   expect(pushLevelOf(at(5), [interrupt], now)).toBe("time-sensitive");
   expect(pushLevelOf({ deadline: null }, [], now)).toBe("active");
+  // `direct` alone never escalates to time-sensitive or overrides `quiet`; near deadlines and explicit `interrupt` still do.
+  const direct = {
+    at: "2026-12-03T09:00:00.000Z",
+    effect: { about: "person:kit", kind: "direct" },
+  } as const;
+  expect(pushLevelOf(at(5), [direct], now)).toBe("active");
+  expect(pushLevelOf(at(2), [direct], now)).toBe("time-sensitive");
+  expect(pushLevelOf(at(5), [quiet, direct], now)).toBe("passive");
+  expect(
+    pushLevelOf(at(5), [direct, { ...interrupt, effect: onVisa }], now)
+  ).toBe("time-sensitive");
 });
 
 test("a card that left the open requests (answered, withdrawn, lapsed) is removed from his phone; nothing changed is nothing", async () => {

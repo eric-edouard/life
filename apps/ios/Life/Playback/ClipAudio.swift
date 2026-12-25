@@ -17,6 +17,9 @@ enum ClipAudio {
         return (try? data.write(to: file, options: .atomic)) == nil ? nil : file
     }
 
+    /// Removes cached voice clip files (e.g. when clearing hidden detail/media caches).
+    nonisolated static func clear() { try? FileManager.default.removeItem(at: folder) }
+
     #if DEBUG
         /// A quiet tone of `seconds` as a job's audio, where `file` finds it (previews and fixtures); kept when there.
         nonisolated static func writeTone(job: String, seconds: Int) {

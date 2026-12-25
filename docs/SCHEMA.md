@@ -25,7 +25,7 @@ cross a boundary and are never stored live in `apps/server/src/wire/`):
 | `records/extracted.ts`, `records/unresolved.ts`, `records/supersession.ts`                                                                                                                                              | extraction runs, unresolved mentions and superseding observations (`memory/`)                      |
 | `records/correction.ts`, `records/inferred-person.ts`, `records/contact-person.ts`, `records/imported.ts`, `records/closeness-line.ts`                                                                                  | correction, inferred-person, Contacts, assistant-import and closeness append histories (`memory/`) |
 | `records/appointment-event.ts`, `records/fact-check-answer.ts`, `records/chat-read-through.ts`, `records/chat-filter-reading.ts`                                                                                                                          | appointment events, fact-check answers the derived chat read-through file and the chat filter readings                      |
-| `records/fields.ts`, `records/icon-pick.ts`                                                                                                                                                                             | parts the records share (field shapes); Life's icon picks (`icon-picks.jsonl`)                     |
+| `records/fields.ts`, `records/icon-pick.ts`, `records/learned-skill.ts`                                                                                                                                                 | parts the records share (field shapes); Life's icon picks (`icon-picks.jsonl`); learned skills (`learned-skills.jsonl`) |
 | `wire/agent-status.ts`                                                                                                                                                                                                  | never stored: an agent’s activity projected from its stored lifecycle                              |
 | `wire/answer-icon.ts`, `wire/life-icons.ts`, `wire/matter-id.ts`, `wire/main-session-wire.ts`                                                                                                                           | never stored: the answer icons, Life's icon set, a matter's id shape, the main session's wire      |
 
@@ -492,6 +492,10 @@ History includes `restoreTarget`, the latest reachable revision, even if ended. 
 Read by `instructionsFor` and `instructionsNow` (code effects), as words by `standingInstructionsFor` (every live line,
 newest first, to the observer, agents and the main session), and whole by `read_instructions` (`readInstructionsView`). One he deletes
 is a `deleted` correction naming its `ins_…`.
+
+## learned-skills.jsonl
+
+Situational skills learned from recurring owner feedback (`learnSkills`, `memory/observer/learn-skills-writer.ts`), append-only, single synchronous appends, separate from `instructions.jsonl` and never granting permissions: `{schemaVersion: 1, id: "lsk_…", at, kind: "learned" | "retired" | "edited" | "disabled" | "enabled" | "removed", ...}`. Read through `readLearnedSkills` (`memory/reads/learned-skills.ts`), which honors owner edits, disables and removals across regeneration and excludes deleted or hidden-source evidence at read time.
 
 ## corrections.jsonl
 

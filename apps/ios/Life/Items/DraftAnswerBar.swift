@@ -24,6 +24,8 @@ struct DraftAnswerBar: View {
     var notice: String?
     /// Why Send can't go now; nil: it can. Every other answer works all the same.
     let whyNotSend: String?
+    /// Why an option (Send or `moreMenu`) is disabled (e.g. unavailable bound proof); nil when allowed.
+    var whyNotOption: (RequestForOwner.Option) -> String? = { _ in nil }
     let now: Date
     let pick: (RequestForOwner.Option) -> Void
     var later: () -> Void = { /* no Later in a chat */  }
@@ -150,11 +152,12 @@ struct DraftAnswerBar: View {
 
     @ViewBuilder private func send(_ label: String) -> some View {
         if let option = answers.send {
+            let optionWhy = whyNotOption(option)
             Button(label) { pick(option) }
                 .buttonStyle(DraftPill(filled: look))
-                .disabled(whyNotSend != nil || isBusy || isEditing)
+                .disabled(whyNotSend != nil || optionWhy != nil || isBusy || isEditing)
                 .accessibilityIdentifier(AID.askAnswer(ref, option.id))
-                .accessibilityHint(namesRecipient ? "" : destination.sentTo)
+                .accessibilityHint(optionWhy ?? (namesRecipient ? "" : destination.sentTo))
         }
     }
 
@@ -205,12 +208,14 @@ struct DraftAnswerBar: View {
     private var moreMenu: some View {
         Menu {
             ForEach(more, id: \.id) { option in
+                let optionWhy = whyNotOption(option)
                 Button(role: answers.isDrop(option) ? .destructive : nil) {
                     pick(option)
                 } label: {
                     Text(option.label)
-                    if let effect = answers.effect(of: option, now: now) { Text(effect) }
+                    if let subtitle = optionWhy ?? answers.effect(of: option, now: now) { Text(subtitle) }
                 }
+                .disabled(optionWhy != nil)
             }
         } label: {
             Text("•••").font(.lineStrong).foregroundStyle(Palette.muted)

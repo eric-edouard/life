@@ -11,11 +11,12 @@ import {
   setSettings,
   writeSettings,
 } from "../../core/settings";
+import { recordCorrection } from "../../memory/corrections/record-corrections";
 import { deliveriesFileOf } from "../../memory/matters/matter-delivery";
 import { indexFileOf } from "../../memory/matters/matter-index";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
-import { MATTER_LOG } from "../../memory/store/memory-paths";
+import { CORRECTIONS, MATTER_LOG } from "../../memory/store/memory-paths";
 import {
   draftCardFixture,
   pickedFixture,
@@ -26,6 +27,7 @@ import { openAgentServiceStore } from "../store/agent-service-writes";
 import { blankThreadEntries } from "../store/thread-writes";
 import { seeding } from "../test-support/test-agent-service";
 import { cardOutcomeOf, chatContextLinesOf } from "./chat-context";
+import { readPendingTiming, pendingCardsOf } from "./packet-records";
 
 // What else of Life's is on an assignment's chat. Made-up people, chats and cards.
 
@@ -38,6 +40,7 @@ const at = (minute: number): string =>
 afterEach(() => {
   setSystemTime();
   for (const f of [
+    CORRECTIONS,
     MATTER_LOG,
     indexFileOf(MATTER_LOG),
     deliveriesFileOf(MATTER_LOG),
@@ -218,6 +221,68 @@ test("a wait on the person a reply matter names is the same subject; an assignme
   expect(await textOf(db, own, [], "full")).toContain('"person":"test-ana"');
 });
 
+const readPendingCards = (cards: SubmittedRequestForOwner[]) =>
+  pendingCardsOf(readPendingTiming(cards));
+
+test("pending decisions distinguish an active Later from a lapse that still allows an answer", async () => {
+  setSystemTime(new Date(at(30)));
+  await recordCorrection({ kind: "deferred", ref: "dec_pause", until: at(45) });
+  const paused = card("dec_pause", 7, { deadline: at(1440) });
+  const past = card("dec_past", 8, { deadline: at(20) });
+  expect(readPendingCards([])).toBeUndefined();
+  expect(readPendingCards([paused])).toContain(`"laterUntil":"${at(45)}"`);
+  expect(readPendingCards([past])).toContain(`"deadline":"${at(20)}"`);
+  expect(readPendingCards([past])).toContain(
+    "lapsed unanswered, still his to answer"
+  );
+  setSystemTime(new Date(at(46)));
+  expect(readPendingCards([paused])).not.toContain("laterUntil");
+});
+
+test("pending decisions carry current draft, hand-edit and revision steering on full power while redacting owner words on reads and default/unknown power", () => {
+  setSystemTime(new Date(at(30)));
+  const steered = card("dec_steer", 7, {
+    draft: { channel: "line", chat: CHAT, text: "Guest count is 4", to: "Ana" },
+    revision: {
+      at: at(12),
+      id: "dec_steer",
+      kind: "revision-asked",
+      schemaVersion: OWNER_REQUESTS_VERSION,
+      words: "Add a high chair too",
+    },
+  });
+  const edited = card("dec_hand", 8, {
+    draft: { channel: "line", chat: CHAT, text: "My own wording", to: "Ana" },
+    handEditedAt: at(14),
+    state: "waiting",
+  });
+  const legacyEdited = card("dec_legacy", 9, {
+    changed: ["edit:hand"],
+    draft: { channel: "line", chat: CHAT, text: "Legacy hand edit", to: "Ana" },
+  });
+  const full =
+    pendingCardsOf(readPendingTiming([steered, edited, legacyEdited], true)) ??
+    "";
+  expect(full).toContain("Guest count is 4");
+  expect(full).toContain("Add a high chair too");
+  expect(full).toContain("My own wording");
+  expect(full).toContain("Legacy hand edit");
+  expect(full).toContain(`"editedByHand":"${at(14)}"`);
+  expect(full).toContain('"state":"waiting"');
+
+  for (const redacted of [
+    pendingCardsOf(readPendingTiming([steered, edited, legacyEdited], false)) ??
+      "",
+    pendingCardsOf(readPendingTiming([steered, edited, legacyEdited])) ?? "",
+  ]) {
+    expect(redacted).toContain("Guest count is 4");
+    expect(redacted).not.toContain("Add a high chair too");
+    expect(redacted).not.toContain("My own wording");
+    expect(redacted).not.toContain("Legacy hand edit");
+    expect(redacted).toContain(`"editedByHand":"${at(14)}"`);
+  }
+});
+
 test("each state of a card is told apart, never a send that failed as an answer", () => {
   setSystemTime(new Date(at(30)));
   const line = { id: "dec_a", schemaVersion: OWNER_REQUESTS_VERSION } as const;
@@ -248,6 +313,11 @@ test("each state of a card is told apart, never a send that failed as an answer"
   expect(outcomeOf({ notSent: { ...failed, error: "offline" } })).toBe(
     "open again, his Send failed"
   );
+  const reopened = card("dec_a", 8, {
+    notSent: { ...failed, error: "offline" },
+  });
+  expect(readPendingCards([reopened])).toContain("open again, his Send failed");
+  expect(readPendingCards([reopened])).toContain("offline");
   expect(outcomeOf({ deadline: at(20) })).toContain("lapsed");
 });
 

@@ -88,7 +88,7 @@ struct AttachmentPhotos: View {
                     problem =
                         error.isOutOfSpace ? PhoneCopy.phoneIsFull : "Couldn’t open those files. Choose again."
                 }
-            })
+            }, zoom: .system)
     }
 
     private func cancel() {

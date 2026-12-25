@@ -67,6 +67,8 @@ struct RootView: View {
     /// One shared dictation owner across Life's thread and pushed Matter/overlay pages (never shared with chats).
     @State private var dictationRun = FieldDictationRun()
     @FocusState private var isAsking: Bool
+    @State private var chatInteraction = ChatInteraction.defaultValue
+    private var isComposerFocused: Bool { isAsking || chatInteraction == .typing }
     /// The software keyboard is up (the field's, the search's or a composer's): the compact tabs give it the room.
     @State private var isKeyboardUp = false
     /// The field focused with no software keyboard come up for it (a hardware keyboard, dictation).
@@ -83,6 +85,12 @@ struct RootView: View {
     @State private var voiceRefusalBaselineAt: Date? = nil
     /// Latest newly-arrived unverified spoken refusal surfaced in the composer instead of a ghost thread row.
     @State private var voiceRefusalNoticeID: UUID? = nil
+    /// The native controls stay put while the navigation title can move with the scroll.
+    @State private var settingsCenterY: CGFloat?
+    /// Whether the main session pill is expanded in place.
+    @State private var isSessionPillExpanded = false
+    /// Active setup-line notice, observed without mounting a zero-height top `safeAreaBar`.
+    @State private var setupLine: SetupLine?
 
     /// Read before building either tab. A tab that has not appeared cannot override the current rail.
     @Environment(\.systemRailEdge) private var sideBar
@@ -121,8 +129,9 @@ struct RootView: View {
                 }
                 // The chosen tab in cream (`fg`), never the system's white or blue.
                 .tint(Palette.fg)
-                // Drawn once over the tab view (one bar: its pill slides between tabs); each tab keeps their room.
-                .overlay(alignment: .bottom) { CompactTabs() }
+                // One native bar lets iOS soften scrolling content behind the tabs, even without a composer.
+                // TabView keeps the bar's inset for itself, so each page still reserves its slot.
+                .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { CompactTabs() }
                 .environment(\.areCompactTabsShown, areCompactTabsShown)
                 .environment(\.homeIndicatorRoom, homeIndicatorRoom)
                 .background {
@@ -147,10 +156,11 @@ struct RootView: View {
                     isKeyboardUp = false
                 }
                 // The field focused and no software keyboard came (a hardware keyboard, dictation): hidden all the same.
-                .task(id: isAsking) { await observeHardwareKeyboard() }
+                .task(id: isComposerFocused) { await observeHardwareKeyboard() }
                 // Every toast, over both tabs and every page pushed on them, floating at the top over whatever is there
                 // (the owner's rulings, 17 Dec 2026). Life out of reach is the first to post one.
                 .overlay(alignment: .top) { ToastHost() }
+                .environment(\.isToastHostCovered, !door.modals.isEmpty)
                 .connectionToast()
                 .spokenListeningToast()
                 .transition(.opacity)
@@ -159,6 +169,7 @@ struct RootView: View {
             LaunchSplashOverlay()
         }
         .motion(Motion.onboardingStep, value: showsDedicatedOnboarding)
+        .onPreferenceChange(ChatInteraction.self) { chatInteraction = $0 }
         .onPreferenceChange(PhraseShown.self) { shown in Motion.animate { isPhraseShown = shown } }
         .onPreferenceChange(SecretFieldFocused.self) { typing in Motion.animate { isTypingSecret = typing } }
         // Never keep the keyboard open when presenting a new sheet or full-screen Ask/Matter/Profile view.
@@ -185,6 +196,7 @@ struct RootView: View {
                 thread.wentToBackground()
                 sendQuestionPicks()
                 life.uploads.left()
+                life.resetHiddenStateForBackground(door: door)
             } else if phase == .active {
                 door.cameBack(at: life.now())
                 life.uploads.cameBack()
@@ -207,6 +219,7 @@ struct RootView: View {
             cards.reconcileMountedAskPages(mountedIDs: mountedIDs, mountedRefs: mountedRefs)
         }
         .environment(\.designCatalog, designs.value ?? .builtIn)
+        .environment(\.draftFileOpening, draftFileOpening)
         .environment(\.pageZoom, pageZoom)
         .outsideThreadDoor(door)
         // Around the door, so its sheets and covers read it too: their Close is the system's on that rail.
@@ -267,17 +280,18 @@ struct RootView: View {
         }
         // A draft for the chat he is looking at lands on it: no banner says so again.
         .onAppear {
-            dictationRun.dictation.liveDestination = { [door, cards, matters, person] in
+            dictationRun.dictation.liveDestination = { [door, cards, matters, person, life] in
                 guard door.hasLifeComposer else { return nil }
-                if let edit = cards.draftEdit(), let top = door.topField,
-                    Self.askRef(of: top, fallbackAskPages: door.askPages, cards: cards, matters: matters) == edit.ref
-                {
+                if let edit = Self.activeDraftEdit(door: door, cards: cards, matters: matters, life: life) {
                     return "composer:draft:\(edit.ref):\(edit.isByHand ? "\(edit.bubble)" : "change")"
                 }
                 return ComposerOwner.current(door: door, cards: cards, matters: matters, people: person)
                     .recoveryTargetKey
             }
             capture.notifier.foregroundPairing = { [cards] in cards.pairing }
+            capture.notifier.isHiddenSubject = { [life] route, info in
+                life.isNotificationHidden(route: route, userInfo: info)
+            }
             capture.notifier.refreshCardInFront = { [life, messaging, door, cards] pushId, ref, userInfo in
                 async let asks: Void = life.refreshItems()
                 async let badge: Void = messaging.cardPushed()
@@ -439,14 +453,13 @@ struct RootView: View {
         .tint(Palette.fg)
     }
 
-    /// Routes system `TabView` taps (e.g. Duo vertical rail) through the same root-reselect behavior as `CompactTabs`.
+    /// Routes system `TabView` taps (e.g. Duo vertical rail) through the same tab-switch and root-pop behavior as
+    /// `CompactTabs`, doing nothing when already at a tab's root.
     private var tabSelection: Binding<AppTab> {
         Binding(
             get: { door.selectedTab },
             set: { tab in
-                if door.selectOrReselect(tab) == .scrollToLatest {
-                    thread.scrollToLatestIfNeeded()
-                }
+                door.selectOrReselect(tab)
             }
         )
     }
@@ -454,6 +467,13 @@ struct RootView: View {
     /// The Life tab: the thread at the root of its `NavigationStack`, Asks, Matters, Profiles and files pushed on it.
     private var lifeTab: some View {
         lifeEnvironment(lifeStack)
+            .modifier(
+                MainSessionPillHost(
+                    settingsCenterY: sideBar == nil ? settingsCenterY : nil,
+                    isVisible: door.isTopLayer(nil, in: .life) && !isPhraseShown && !showsDedicatedOnboarding,
+                    isExpanded: $isSessionPillExpanded
+                )
+            )
     }
 
     private var lifeStack: some View {
@@ -474,13 +494,48 @@ struct RootView: View {
             .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(isPhraseShown ? .hidden : .visible, for: .navigationBar)
-            .modifier(PhoneControls(scope: Self.lifeScope))
+            .stationaryNavigationBar()
+            .modifier(SetupLineObserver(shown: $setupLine))
+            .modifier(
+                PhoneControls(scope: Self.lifeScope, isRailOnly: isSessionPillExpanded, centerY: $settingsCenterY)
+            )
             .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                 // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
-                OverlayPage(door: door, page: page)
-                    .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page.what) }
+                if page.what.hidesTabs {
+                    OverlayPage(door: door, page: page)
+                } else {
+                    OverlayPage(door: door, page: page)
+                        .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page.what) }
+                }
             }
         }
+    }
+
+    /// Drafts open the same viewer from either navigation stack.
+    private var draftFileOpening: DraftFileOpening {
+        DraftFileOpening(
+            open: { card, index, name, zoomFrom in
+                door.open(
+                    .file(FilePresentation(name: name, source: .card(card, index: index))),
+                    zoom: .of(zoomFrom))
+            },
+            namespace: pageZoom,
+            openChat: { token, name, zoomFrom in
+                door.open(.file(FilePresentation(name: name, source: .chat(token))), zoom: .of(zoomFrom))
+            },
+            openPhotos: { card, items, initialIndex, zoomFrom in
+                let fileItems = items.map { item in
+                    FileItem(
+                        name: item.name,
+                        source: .card(card, index: item.index),
+                        preview: Thumbnails.image("\(card)/\(item.index)")
+                    )
+                }
+                door.open(
+                    .file(FilePresentation(items: fileItems, initialIndex: initialIndex)),
+                    zoom: .of(zoomFrom))
+            }
+        )
     }
 
     /// On Life's stack, so the thread and every page pushed on it take them.
@@ -488,18 +543,6 @@ struct RootView: View {
         stack
             .environment(\.fillAsk, FillAsk(fill: fillAsk, reply: replyToAnswer, answer: answerInOwnWords))
             .environment(\.messageTranslationOwner, messaging.list.read.value?.owner)
-            .environment(
-                \.draftFileOpening,
-                DraftFileOpening(
-                    open: { card, index, name, zoomFrom in
-                        door.open(
-                            .file(FilePresentation(name: name, source: .card(card, index: index))),
-                            zoomFrom: zoomFrom)
-                    }, namespace: pageZoom
-                ) { token, name, zoomFrom in
-                    door.open(.file(FilePresentation(name: name, source: .chat(token))), zoomFrom: zoomFrom)
-                }
-            )
             .selectionMenu { words in
                 [
                     UIAction(title: "Ask Life about this") { _ in
@@ -510,10 +553,19 @@ struct RootView: View {
     }
 
     @ViewBuilder private var topControls: some View {
-        if !isPhraseShown {
-            SetupLineView()
-                .padding(.horizontal, Metrics.Spacing.l)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        if !isPhraseShown, setupLine != nil || sideBar != nil {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                if sideBar != nil {
+                    // On Duo's vertical rail the nav bar has no horizontal items; reserve the session pill's room so
+                    // iOS renders the native `.soft` top scroll edge blur behind it.
+                    Color.clear.frame(height: Metrics.tapTarget + Metrics.Spacing.s)
+                }
+                if let setupLine {
+                    SetupLineView(shown: setupLine)
+                        .padding(.horizontal, Metrics.Spacing.l)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -619,7 +671,7 @@ struct RootView: View {
             if isShown {
                 Button {
                     Haptics.play(.selection)
-                    thread.scrollToLatestIfNeeded()
+                    thread.scroll.go(.bottom)
                 } label: {
                     Glyph(.arrowDown, size: 18)
                         .foregroundStyle(Palette.fg)
@@ -646,7 +698,7 @@ struct RootView: View {
             }
         Group {
             if isShownHere, let now = agentWork.value, !now.running.isEmpty {
-                AgentWorkPill(now: now) { zoomFrom in door.open(.agentWork, zoomFrom: zoomFrom) }
+                AgentWorkPill(now: now) { zoomFrom in door.open(.agentWork, zoom: .of(zoomFrom)) }
                     .padding(.bottom, Metrics.Spacing.xs)
                     .appears(AnyTransition(GlassTravel(edge: .bottom)))
             }
@@ -664,7 +716,9 @@ struct RootView: View {
     ) -> String? {
         if case .matter(let presentation) = page {
             // The draft its page draws (`MatterFullScreenView`).
-            return matters[presentation.matterId].value?.requestsForOwner.first { $0.draft != nil }?.ref
+            return matters[presentation.matterId].value?.requestsForOwner.first {
+                $0.draft != nil && ($0.reviewFiles ?? []).isEmpty
+            }?.ref
         }
         guard case .ask(let presentation) = page else { return nil }
         return switch presentation.kind {
@@ -675,11 +729,26 @@ struct RootView: View {
         }
     }
 
-    /// The active draft edit only when its Ask or matter page is on top of the selected tab, so a draft edit
-    /// under another page never hijacks Life's own chat field.
+    /// The active draft edit when its Ask or matter page is on top, or when editing a live draft inline on the Life
+    /// thread root; an edit under another page never hijacks Life's chat field.
     private var activeDraftEdit: DraftEdit? {
-        guard let edit = cards.draftEdit(), let top = door.topField,
-            askRef(of: top, fallbackAskPages: door.askPages) == edit.ref
+        Self.activeDraftEdit(door: door, cards: cards, matters: matters, life: life)
+    }
+
+    @MainActor private static func activeDraftEdit(
+        door: OutsideThreadDoor, cards: ThreadRequests, matters: ReadStore<Matter>, life: LifeStore
+    ) -> DraftEdit? {
+        guard let edit = cards.draftEdit() else { return nil }
+        if let top = door.topField {
+            return askRef(of: top, fallbackAskPages: door.askPages, cards: cards, matters: matters) == edit.ref
+                ? edit : nil
+        }
+        guard door.selectedTab == .life,
+            cards.canEditDraftInThread(
+                edit.ref,
+                isDiscarded: { card in
+                    life.isDraftDiscarded(card.ref, cardVersion: card.cardVersion, options: card.options)
+                })
         else { return nil }
         return edit
     }
@@ -823,7 +892,7 @@ struct RootView: View {
             return PendantNotice(
                 id: noticeID,
                 tone: .info,
-                title: "Voice not recognized",
+                title: "Life didn’t recognize your voice",
                 subtitle: "Say Hey Life to try again.",
                 actionLabel: nil,
                 action: nil,
@@ -957,7 +1026,7 @@ struct RootView: View {
         dismissKeyboard()
         if let request = cards.ask(ref)?.requestForOwner, request.isBrokenSetup {
             if replaceAll { toThread(animated: false) }
-            door.openFix(of: request)
+            door.openFix(of: request, zoom: .system)
             return
         }
         let destination: OutsideThread
@@ -967,7 +1036,7 @@ struct RootView: View {
             if replaceAll {
                 door.replace(with: .artifact(ArtifactPresentation(ref: parsed, title: name)))
             } else {
-                door.open(.artifact(ArtifactPresentation(ref: parsed, title: name)))
+                door.open(.artifact(ArtifactPresentation(ref: parsed, title: name)), zoom: .system)
             }
             return
         case .matter:
@@ -994,14 +1063,16 @@ struct RootView: View {
             guard !showsDedicatedOnboarding, let target = ChatPageTarget(ref) else { return }
             destination = .chatPage(ChatPagePresentation(target: target, name: name))
         }
-        if replaceAll { door.replace(with: destination) } else { door.open(destination) }
+        if replaceAll { door.replace(with: destination) } else { door.open(destination, zoom: .system) }
     }
 
     /// Opens a top-level destination named by a `life://open?screen=<screen>` deep link directly with zero flash.
     private func openScreen(_ screen: ScreenLink, isInApp: Bool = false) {
         dismissKeyboard()
         // Tapped in the app, it opens over where he is, and Back returns there.
-        func show(_ page: OutsideThread) { if isInApp { door.open(page) } else { door.replace(with: page) } }
+        func show(_ page: OutsideThread) {
+            if isInApp { door.open(page, zoom: .system) } else { door.replace(with: page) }
+        }
         switch screen {
         case .thread:
             toThread(animated: false)
@@ -1019,11 +1090,11 @@ struct RootView: View {
             guard !showsDedicatedOnboarding else { return }
             show(.pendant)
             // Pairing starts as it opens: a link from another app or a web page stops one tap before.
-            if isInApp { door.open(.pendantPair) }
+            if isInApp { door.open(.pendantPair, zoom: .system) }
         case .pendantLight:
             guard !showsDedicatedOnboarding else { return }
             show(.pendant)
-            door.open(.pendantLightGuide)
+            door.open(.pendantLightGuide, zoom: .system)
         case .voices:
             show(.ask(.voices()))
         case .agentWork:
@@ -1137,23 +1208,27 @@ struct RootView: View {
     /// No vertical bar on the side: Life's compact tabs under the field, on every width (owner, 18 Dec 2026).
     private var isTabBarAtBottom: Bool { sideBar == nil }
     private var areCompactTabsShown: Bool {
-        door.tabsShown(
-            isTabBarAtBottom: isTabBarAtBottom, isKeyboardUp: isKeyboardUp, isFieldFocused: isFocusedWithoutKeyboard
-        ) == .compact
+        chatInteraction != .reviewing
+            && door.tabsShown(
+                isTabBarAtBottom: isTabBarAtBottom, isKeyboardUp: isKeyboardUp, isFieldFocused: isFocusedWithoutKeyboard
+            ) == .compact
     }
     /// Hidden where Life's compact tabs stand in for it (read on each tab's content, not on the tab view).
-    private var systemTabBar: Visibility { isTabBarAtBottom ? .hidden : .automatic }
+    private var systemTabBar: Visibility { isTabBarAtBottom || chatInteraction == .reviewing ? .hidden : .automatic }
 
     private static let lifeScope = "life"
 
     private func observeHardwareKeyboard() async {
         isFocusedWithoutKeyboard = false
         // ponytail: a fixed wait for the keyboard's notice; read GCKeyboard if it misfires.
-        guard isAsking, (try? await Task.sleep(for: .milliseconds(300))) != nil, !isKeyboardUp else {
+        guard isComposerFocused else { return }
+        do {
+            try await Task.sleep(for: .milliseconds(300))
+        } catch {
             return
         }
+        guard !isKeyboardUp else { return }
         isFocusedWithoutKeyboard = true
-
     }
 
     private func reconnected() { Task { await flushOnReconnect() } }
@@ -1172,7 +1247,7 @@ struct RootView: View {
                 request.isBrokenSetup
             {
                 toThread()
-                door.openFix(of: request)
+                door.openFix(of: request, zoom: .system)
             } else {
                 door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
             }
@@ -1254,7 +1329,7 @@ struct RootView: View {
             dismissKeyboard()
             toThread()
             life.pairOffer = offer
-            if life.isPaired { door.open(.settings(.phone(.pair))) }
+            if life.isPaired { door.open(.settings(.phone(.pair)), zoom: .system) }
         case let .open(ref, origin, client, kind):
             guard life.isPaired else { return }
             if !PairingStamp(life: origin, client: client).isMismatched(life.pairedLife) {
@@ -1263,7 +1338,7 @@ struct RootView: View {
         case let .screen(screen):
             guard life.isPaired else { return }
             if isInApp, !showsDedicatedOnboarding, door.modals.isEmpty, case .settings(let key?) = screen {
-                door.openPage(SettingsPlace(key), in: settings.value, zoomFrom: nil)
+                door.openPage(SettingsPlace(key), in: settings.value, zoom: .system)
             } else {
                 openScreen(screen, isInApp: isInApp || (isTalkTap && screen == .talk))
             }

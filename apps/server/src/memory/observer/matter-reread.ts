@@ -4,6 +4,7 @@ import { daysBefore } from "../../core/clock";
 import type { Episode } from "../../records/episode";
 import { LocalTime } from "../../records/episode";
 import { EpisodeId, UnitId } from "../../records/fields";
+import { LearnedSkillId } from "../../records/learned-skill";
 import type { RawRef } from "../../records/matter-event";
 import { ObservationId } from "../../records/observation";
 import { parseTurnRef } from "../../voice-server/voice-turns";
@@ -36,6 +37,7 @@ const isoDay = z.iso.date();
 const windowFields = { from: isoDay.optional(), to: isoDay.optional() };
 
 export const ReadRequest = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("skill"), id: LearnedSkillId }),
   z.strictObject({
     /** A recording's part, in its local time. */
     from: LocalTime.optional(),

@@ -503,3 +503,66 @@ describe("visual block", () => {
     }
   });
 });
+
+describe("contact block", () => {
+  test("keeps verified person refs, strips unverified or wrong-kind refs, and preserves two contacts", async () => {
+    const refs = spyOn(findRefs, "readRefsProblem").mockImplementation((list) =>
+      Promise.resolve(
+        list[0] === "person:lena-moreau/now" ? undefined : "not found"
+      )
+    );
+    try {
+      const twoContacts = {
+        contacts: [
+          {
+            kind: "organization",
+            name: "Hafenblick",
+            number: "+1 555 010 0101",
+            ref: "life:person:missing-place",
+          },
+          {
+            kind: "person",
+            name: "Lena Moreau",
+            number: "+1 555 010 0102",
+            ref: "life:person:lena-moreau",
+          },
+          {
+            kind: "person",
+            name: "Wrong Kind Ref",
+            number: "+1 555 010 0103",
+            ref: "life:matter_aaaaaaaaaaaa",
+          },
+        ],
+      };
+      const checked = await checkedTextOf(
+        t.agentService.db,
+        `Two options.\n\n${fenced("contact", twoContacts)}`
+      );
+      expect(checked.refs).toEqual(["person:lena-moreau"]);
+      expect(checked.text).toBe(
+        `Two options.\n\n${fenced("contact", {
+          contacts: [
+            {
+              kind: "organization",
+              name: "Hafenblick",
+              number: "+1 555 010 0101",
+            },
+            {
+              kind: "person",
+              name: "Lena Moreau",
+              number: "+1 555 010 0102",
+              ref: "life:person:lena-moreau",
+            },
+            {
+              kind: "person",
+              name: "Wrong Kind Ref",
+              number: "+1 555 010 0103",
+            },
+          ],
+        })}`.trim()
+      );
+    } finally {
+      refs.mockRestore();
+    }
+  });
+});

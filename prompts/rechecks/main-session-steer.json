@@ -1,28 +1,49 @@
 {
-  "codeSha256": "6bfad5a41210ada182be3e798a7cc1a55693ebd9b4c79fbe80629204d882eb11",
+  "codeSha256": "1fadf8ee26a79f00dd5ab9797946b6e0107936ad8c5e0351b3a01f0f1a5ca3f5",
   "engine": "openrouter",
-  "file": "main-session-steer.v2.md",
+  "file": "main-session-steer.v3.md",
   "mode": "live",
   "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
   "outcomes": [
+    {
+      "id": "main-session-steer-independent",
+      "inputSha256": "5a5dad0f14b2066ee8214577da192291bfc635a15663c690990bf35b65660d8f",
+      "outputSha256": "cfc988c0da57825a4df3d17c78f0c4e25e780877c28c56ae38bc24784bf68e0b",
+      "passed": true,
+      "systemSha256": "ac220f25bd65b2c62ecb6a35bcf99f7fbcc6ab9257aed123efac5692595a6435"
+    },
+    {
+      "id": "main-session-steer-targeted-stop",
+      "inputSha256": "6275d30da5fafb675d0125ab5b8e15c0cd92d616b2cd332fb97b453d11a10813",
+      "outputSha256": "1ed6b50d00ff2e12ff2db3e31bdbd62c394f438a5e3c88bccd1d66ccec327461",
+      "passed": true,
+      "systemSha256": "7dd4e87a1af3f17742556cef67e5d39aecb60acb82dd7a1f61fd0512b4008826"
+    },
+    {
+      "id": "main-session-steer-replacement",
+      "inputSha256": "9c54c4b3fbe2d8c1b9f42a5e85cb4f658fe50005072eff588dbc6af979ba02c9",
+      "outputSha256": "adf204a0a15f35c0f0aaa05b7c5e88eb220b1640c65b16ac1b52822415506661",
+      "passed": true,
+      "systemSha256": "71042e36d93a549b757bcee50e4c68105a645d53a3b54970b070bc50211c5c66"
+    },
     {
       "id": "main-session-steer-slots-compose",
       "inputSha256": "88b103808310820603210b1dd141f2f328c27aed595ff5fc875e713ef4b8c0b2",
       "outputSha256": "518fb45f1ed4eaf1defcec672794c9046e69bb34a6553110ed71d2136a50c6a2",
       "passed": true,
-      "systemSha256": "818cf973d1574f452aa00112ddf2ca0d01f135d3cfdd8ce30dcad0a66ef5a580"
+      "systemSha256": "be963028d6f61c1dca1a2e822d87ac9e145af746eb49c0dbcd907db516aa7a60"
     },
     {
       "id": "main-session-steer-standing-contract-kept",
       "inputSha256": "4352aaf233c263b8288147376407ada1cde50649eb0fedb010bbad5f5695f921",
       "outputSha256": "6aa20dbb7cca2fd7066272edee576bff66ed44ce94b6586c8f1e2815ca4add8e",
       "passed": true,
-      "systemSha256": "534f73cd713847d45433b04afe79babb8129205e6dd6173ce68de0aad13053b7"
+      "systemSha256": "073eea0cf9984a9d28884ba718d599f905cd7ec4b9bc485145b091c578e1c20f"
     }
   ],
   "outputs": "prompts/rechecks/main-session-steer.calls.json",
-  "outputsSha256": "6ffeac2a98d95669e98d277995cdc9dacf562567c9742cd3e25df59c6fcd60dc",
-  "promptSha256": "092938a48841e1fcab87c98e78fb919522dff2b1839ee5ee5104a057ee61300b",
-  "realCalls": 2,
+  "outputsSha256": "a0b2d14d96afb76eea838274b2dccd7a82e89df6dae9908809b784970244e491",
+  "promptSha256": "91618a46752dbb1b340489c5e75e8263ffccf3475bdfcd48eb2f4ebe00ab6232",
+  "realCalls": 5,
   "routes": ["openrouter:DeepInfra"]
 }

@@ -199,9 +199,7 @@ test("settings-read-no-live-status: every setting has its words, value and defau
     Promise.resolve({
       hostPower: { battery: 80, isHeld: true, isOnBattery: false, state: "on" },
       hostUnlock: {
-        hasRule: true,
         isLocked: false,
-        isUnsafe: false,
       },
     })
   );
@@ -1094,9 +1092,7 @@ test("readSettingsView caches hostPower probes briefly, keeps unlock fresh, and 
     state: "off",
   });
   const unlockProbe = spyOn(unlockMac, "readUnlock").mockResolvedValue({
-    hasRule: false,
     isLocked: false,
-    isUnsafe: false,
   });
   const noSteps = () => Promise.resolve(new Map<string, MacStepStatus>());
   try {
@@ -1140,4 +1136,32 @@ test("unlock-switch: his tap turns it on and off", async () => {
   } finally {
     writeSettings(SETTINGS, was);
   }
+});
+
+test("one-ai-for-all: another AI for agents takes Ask Life and each scope's start with it; who may see a scope stays", async (): Promise<void> => {
+  await set("agentService", true);
+  const on = (instanceId: string) => ({ instanceId, model: "made-up-model" });
+  await set("agentService.defaultSelection", on("codex"));
+  await set("agentService.roleSelections", { main: on("claudeAgent") });
+  setSettings({
+    ...readSettings(),
+    agentService: {
+      ...readSettings().agentService,
+      scopes: {
+        "area:home": { allowed: ["claudeAgent"], selection: on("codex") },
+        "area:work": { selection: on("codex") },
+      },
+    },
+  });
+  // The same AI, another model: his own choices stay.
+  await set("agentService.defaultSelection", {
+    instanceId: "codex",
+    model: "made-up-other",
+  });
+  expect(readSettings().agentService?.roleSelections).toBeDefined();
+  await set("agentService.defaultSelection", on("claudeAgent"));
+  expect(readSettings().agentService).toStrictEqual({
+    defaultSelection: on("claudeAgent"),
+    scopes: { "area:home": { allowed: ["claudeAgent"] } },
+  });
 });

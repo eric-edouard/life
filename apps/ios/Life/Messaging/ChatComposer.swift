@@ -99,6 +99,7 @@ struct ChatComposer: View {
 
     var body: some View {
         field
+            .preference(key: ChatInteraction.self, value: isFocused ? .typing : .idle)
             .padding(.horizontal, Metrics.Spacing.l)
             .padding(.vertical, Metrics.Spacing.s)
             .onChange(of: [handEdit?.ref ?? "", goesTranslated ? "translated" : ""], initial: true) {
@@ -139,8 +140,7 @@ struct ChatComposer: View {
                             DraftTaps.shared.isDiscarded(old.ref, cardVersion: $0)
                         } ?? false
                     if ChatDraftDeletionFocus.shouldKeepFocus(wasFocused: isFocused, isDiscarded: isDiscarded) {
-                        // TextField identity swaps from draftEdit.ref back to "composer": re-assert focus once mounted.
-                        Task { @MainActor in isFocused = true }
+                        reassertFocus()
                     } else {
                         isFocused = false
                     }
@@ -209,7 +209,7 @@ struct ChatComposer: View {
                 title: PhoneCopy.pairAgainToSend,
                 subtitle: nil,
                 actionLabel: GlanceCopy.pairAgain,
-                action: { door.openSettings(.phone(.pair)) },
+                action: { door.openSettings(.phone(.pair), zoom: .system) },
                 dismiss: nil
             )
         }
@@ -518,5 +518,10 @@ struct ChatComposer: View {
         code.flatMap { Locale.current.localizedString(forLanguageCode: $0) } ?? "your language"
     }
     private func reportTyping(_ isOn: Bool) { Task { await act(typing: isOn) } }
+
+    /// TextField identity swaps from draftEdit.ref back to "composer": re-assert focus once mounted.
+    private func reassertFocus() {
+        Task { @MainActor in isFocused = true }
+    }
 
 }

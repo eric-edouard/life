@@ -7,7 +7,7 @@ import com.ericedouard.life.answers.PushLevel
 enum class PushKind(val wire: String, val title: String = "", val body: String = "", val about: About = About.Other) {
     CARD("requestForOwner.new", "Life needs your answer", "Tap to see what it asks.", About.Card),
     ANSWERED("thread.answered", "Life answered you", "Tap to read the answer.", About.Answer),
-    FAILED("thread.failed", "Life couldn’t do what you asked", "Tap to see why.", About.Answer),
+    FAILED("thread.failed", "Life couldn’t finish this", "Open Life to see what happened.", About.Answer),
     HEARD("thread.heard", "Life heard you", "On it.", About.Ask),
     APPOINTMENT("calendar.added", "Life", "Added to your calendar"),
     EXACT_ALERT("exactAlert.matched", "Life alert", "Open Life to see what matched."),

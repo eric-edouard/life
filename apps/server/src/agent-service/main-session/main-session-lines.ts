@@ -12,8 +12,10 @@ import { readLifeConversation } from "../../host/life-thread/life-thread";
 import type { SharedReads } from "../../memory/lookups/find-refs";
 import { readRefsProblem, readsOnce } from "../../memory/lookups/find-refs";
 import { isReminderRef, lifeRefsOf, parseRef } from "../../memory/refs/refs";
+import { SubjectRef } from "../../records/fields";
 import type {
   AnswerBlock,
+  ContactBody,
   FencedBlock,
   VisualBody,
 } from "../../wire/answer-blocks";
@@ -21,6 +23,7 @@ import {
   BLOCKS,
   blockRefsOf,
   blockSplitter,
+  contactOf,
   parseBlock,
   questionWordsOf,
   unsizedRefOf,
@@ -97,6 +100,26 @@ const wordsInsteadOf = (f: FencedBlock): string => {
   return words && `\n${words}\n\n`;
 };
 
+/** A contact block's body with any unverified `ref` (`life:` dropped) removed from its contacts; the contacts stay. */
+const contactWithoutRefsOf = (
+  body: ContactBody,
+  dropped: string[]
+): ContactBody => {
+  if (dropped.length === 0) {
+    return body;
+  }
+  const gone = new Set(dropped);
+  return {
+    contacts: body.contacts.map((c) => {
+      if (c.ref === undefined || !gone.has(c.ref.slice("life:".length))) {
+        return c;
+      }
+      const { ref: _gone, ...rest } = c;
+      return rest;
+    }),
+  };
+};
+
 /** A visual's body with any `ref` among `dropped` (`life:` dropped) removed from its allowed `refs`; the visual stays. */
 const visualWithoutRefsOf = (
   body: VisualBody,
@@ -159,6 +182,15 @@ async function readBlockCheck(
     if (requests.has(r) || isShownReminder(r)) {
       return false;
     }
+    if (b.kind === "contact") {
+      if (!r.startsWith("person:") || !SubjectRef.safeParse(r).success) {
+        return true;
+      }
+      return (
+        (await readRefsProblem([`${r}/now`], reads, (x) => x, "a ref")) !==
+        undefined
+      );
+    }
     const ref = parseRef(r);
     // A made picture is a kept file, not a record of the memory: it opens while its image is kept.
     if (
@@ -186,6 +218,7 @@ async function readBlockCheck(
   }
   const dropped = all.filter((_, i) => bad[i]);
   const visual = visualOf(b);
+  const contact = contactOf(b);
   let block: AnswerBlock = b;
   if (isList) {
     const kept = (b.body as string[]).filter((_, i) => !bad[i]);
@@ -196,6 +229,8 @@ async function readBlockCheck(
     };
   } else if (visual) {
     block = { ...b, body: visualWithoutRefsOf(visual, dropped) };
+  } else if (contact) {
+    block = { ...b, body: contactWithoutRefsOf(contact, dropped) };
   }
   return { block, dropped };
 }
@@ -509,6 +544,10 @@ export function hearAnswer(
   });
   return {
     hear(u: Update) {
+      if (u.kind === "compacting") {
+        say({ active: u.active, kind: "compacting" });
+        return;
+      }
       if (u.kind === "words") {
         splitter.push(u.text);
         return;

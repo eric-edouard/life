@@ -19,23 +19,27 @@ struct AnswerPills: View {
         var effect: String?
         var effectHighlight: String?
         var disabledReason: String?
+        /// Disabled explanation exposed to VoiceOver when an inline error is already shown elsewhere (e.g. beside Retry).
+        var accessibilityDisabledReason: String?
 
         init(
             id: String, label: String, icon: Glyph.Mark? = nil, effect: String? = nil, effectHighlight: String? = nil,
-            disabledReason: String? = nil
+            disabledReason: String? = nil, accessibilityDisabledReason: String? = nil
         ) {
             (self.id, self.label, self.icon) = (id, label, icon)
-            (self.effect, self.effectHighlight, self.disabledReason) = (effect, effectHighlight, disabledReason)
+            (self.effect, self.effectHighlight, self.disabledReason, self.accessibilityDisabledReason) = (
+                effect, effectHighlight, disabledReason, accessibilityDisabledReason
+            )
         }
 
         /// An answer whose words are its id (the gallery's samples).
         init(
             _ label: String, icon: Glyph.Mark? = nil, effect: String? = nil, effectHighlight: String? = nil,
-            disabledReason: String? = nil
+            disabledReason: String? = nil, accessibilityDisabledReason: String? = nil
         ) {
             self.init(
                 id: label, label: label, icon: icon, effect: effect, effectHighlight: effectHighlight,
-                disabledReason: disabledReason)
+                disabledReason: disabledReason, accessibilityDisabledReason: accessibilityDisabledReason)
         }
     }
 
@@ -135,6 +139,9 @@ struct AnswerPills: View {
         if isDisabled, let reason = answer.disabledReason, !reason.isEmpty {
             return Text(reason).foregroundStyle(Palette.muted)
         }
+        if isDisabled, let hiddenReason = answer.accessibilityDisabledReason, !hiddenReason.isEmpty {
+            return nil
+        }
         let highlight = answer.effectHighlight?.trimmingCharacters(in: .whitespacesAndNewlines)
         let effect = answer.effect?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let highlight, !highlight.isEmpty, let effect, !effect.isEmpty {
@@ -151,13 +158,15 @@ struct AnswerPills: View {
     }
 
     private func pill(_ answer: Answer, _ kind: PillStyle.Kind, isPrimarySlot: Bool) -> some View {
+        let isDisabled = disabled.contains(answer.id)
         let isBusy = answer.id == busy
         let isConfirmed = answer.id == confirmed?.id
         let isDimmed = (busy != nil && !isBusy) || (confirmed != nil && !isConfirmed)
         let pillSize: PillStyle.Size = isPrimarySlot && kind == .filled ? .large : .row
         return answerButton(answer, isBusy: isBusy, isConfirmed: isConfirmed)
             .identified(identify(answer.id))
-            .disabled(disabled.contains(answer.id) || isDimmed)
+            .disabled(isDisabled || isDimmed)
+            .accessibilityHint(isDisabled ? (answer.accessibilityDisabledReason ?? "") : "")
             .answerPill(
                 isConfirmed && isUnproven ? .quiet : kind, size: pillSize, isBusy: isBusy,
                 isDone: isConfirmed && !isUnproven, isDimmed: isDimmed)

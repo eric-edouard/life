@@ -39,8 +39,9 @@ struct NamedPlaceRow: View {
 
     var body: some View {
         SettingsRowButton(
-            title: area.placeTitle, detail: area.placeWords, id: AID.settingsMore(area.rawValue)
-        ) { door.openSettings(.more(area)) }
+            title: area.placeTitle, detail: area.placeWords, id: AID.settingsMore(area.rawValue),
+            zooming: { door.openSettings(.more(area), zoom: .from($0)) }
+        )
     }
 }
 
@@ -124,14 +125,37 @@ struct PlaceTile<Picture: View>: View {
     /// What it is now needs him.
     var isFlagged = false
     var isOn: Bool?
-    var act: (() -> Void)?
+    private let zoomKey: String?
+    private let act: ((String?) -> Void)?
     /// `PlacePicture`, or product marks: fitted to 140 by 80, never read aloud.
     @ViewBuilder let picture: Picture
     @Environment(\.dynamicTypeSize) private var size
+    @State private var zoomScope = UUID()
+
+    init(
+        title: String, words: String, isFlagged: Bool = false, isOn: Bool? = nil, act: (() -> Void)? = nil,
+        @ViewBuilder picture: () -> Picture
+    ) {
+        (self.title, self.words, self.isFlagged, self.isOn, self.zoomKey) = (title, words, isFlagged, isOn, nil)
+        self.act = act.map { run in { _ in run() } }
+        self.picture = picture()
+    }
+
+    /// A tile that opens a pushed page or sheet with native source zoom.
+    init(
+        title: String, words: String, isFlagged: Bool = false,
+        zooming act: @escaping (_ zoomFrom: String) -> Void,
+        @ViewBuilder picture: () -> Picture
+    ) {
+        (self.title, self.words, self.isFlagged, self.isOn, self.zoomKey) = (title, words, isFlagged, nil, title)
+        self.act = { if let source = $0 { act(source) } }
+        self.picture = picture()
+    }
 
     var body: some View {
+        let source = zoomKey.map { zoomID(zoomScope, $0) }
         let button = Button {
-            act?()
+            act?(source)
         } label: {
             PlaceTileLayout(isStacked: size.isAccessibilitySize) {
                 picture.frame(maxWidth: .infinity)
@@ -148,10 +172,11 @@ struct PlaceTile<Picture: View>: View {
         }
         .buttonStyle(SpringPressStyle(pressedScale: 0.97))
         .allowsHitTesting(act != nil)
+        .pageZoomSource(source)
 
         if let isOn {
             button.accessibilityRepresentation {
-                Toggle(isOn: Binding(get: { isOn }, set: { _ in act?() })) {
+                Toggle(isOn: Binding(get: { isOn }, set: { _ in act?(source) })) {
                     Text(title)
                     Text(words)
                 }
@@ -247,7 +272,9 @@ struct PlaceSettingTile<Picture: View>: View {
         let name = title ?? setting.label
         if setting.control != .switch {
             let now = setting.isUnavailable ? "Unknown" : words ?? setting.now
-            PlaceTile(title: name, words: now, act: { door.openSetting(setting) }) { picture(setting.value) }
+            PlaceTile(title: name, words: now, zooming: { door.openSetting(setting, zoom: .from($0)) }) {
+                picture(setting.value)
+            }
         } else if setting.isUnavailable {
             PlaceTile(title: name, words: "Unknown") { picture(setting.value) }
         } else {

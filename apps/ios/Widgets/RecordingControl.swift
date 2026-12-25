@@ -7,7 +7,9 @@ import WidgetKit
 struct RecordingControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "RecordingControl", provider: Provider()) { value in
-            ControlWidgetToggle(GlanceCopy.recording, isOn: value.isOn, action: SetRecordingIntent()) { _ in
+            ControlWidgetToggle(isOn: value.isOn, action: SetRecordingIntent()) {
+                Label(GlanceCopy.pendantRecording, systemImage: value.symbol)
+            } valueLabel: { _ in
                 Label(value.label, systemImage: value.symbol)
             }
             .tint(Palette.flag)

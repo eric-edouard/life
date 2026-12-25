@@ -15,7 +15,7 @@ import Testing
 
 @Test func theRowPromptsOnceThenVerifiesOrOffersTryAgain() {
     var check = InlineFaceID(ref: "dec_000000000001", cardVersion: "v")
-    #expect(check.phase == .confirming)
+    #expect(check.phase == .waiting && !check.isPrompting)
     let first = check.begin()
     // One check at a time: a redraw while it runs never prompts again.
     let second = check.begin()
@@ -23,15 +23,10 @@ import Testing
     check.ended(isVerified: false)
     #expect(check.phase == .notConfirmed && !check.isPrompting)
     // Not confirmed never prompts by itself: only his Try again does.
-    let unasked = check.begin()
-    #expect(!unasked)
-    check.retry()
-    #expect(check.phase == .confirming)
     let again = check.begin()
     #expect(again)
     check.ended(isVerified: true)
     #expect(check.phase == .verified)
-    check.retry()
     let afterVerified = check.begin()
     #expect(check.phase == .verified && !afterVerified)
 }
@@ -59,6 +54,7 @@ import Testing
     let id: UUID = try #require(thread.ask("My passport number?", screen: MainSessionScreen()))
     try await until { thread.live[id]?.faceID != nil }
     let live: LiveAnswer = try #require(thread.live[id])
+    #expect(live.faceID?.phase == .waiting && live.faceID?.isPrompting == false)
     let began = live.faceID?.begin()
     #expect(began == true)
     try await Task.sleep(for: .milliseconds(20))

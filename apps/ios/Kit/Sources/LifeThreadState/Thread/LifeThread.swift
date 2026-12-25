@@ -326,19 +326,6 @@ public final class LifeThread {
     /// Whether `ThreadView` anchors `.sizeChanges` to `.bottom` (true at the bottom or while prepending earlier
     /// history above; false when new bottom content arrives while scrolled up).
     public var keepsBottomOnGrowth = true
-    /// Whether `ThreadView` is mid-animation scrolling to `.bottom`, preventing duplicate bounces on rapid taps.
-    public var isScrollingToBottom = false
-
-    /// Jumps to the latest message once when not already settled at or heading to the bottom.
-    @discardableResult
-    public func scrollToLatestIfNeeded() -> Bool {
-        guard scroll.jump?.target != .bottom,
-            !isScrollingToBottom,
-            !(isAtBottom && keepsBottomOnGrowth)
-        else { return false }
-        scroll.go(.bottom)
-        return true
-    }
     /// Independent backward pagination cursor, seeded from live reads and advanced by matching-pairing history page
     /// fetches (never derived from `wire.first`).
     public private(set) var historyCursor: HistoryCursor?
@@ -367,6 +354,12 @@ public final class LifeThread {
     public private(set) var asksFailed = 0
     /// Ephemeral predicted follow-up for the latest completed main-session reply.
     public private(set) var promptSuggestion: ThreadRead.PromptSuggestion?
+    /// Latest main-session status from `read_life_conversation` (provider, model, effort, context, cache, compaction).
+    public private(set) var mainSession: MainSessionStatus?
+    /// Live compaction status streamed from an active turn (`MainSessionLine.compacting`).
+    public private(set) var isLiveCompacting = false
+    /// Confirmed compaction in progress on the main session.
+    public var isCompacting: Bool { isLiveCompacting || mainSession?.compacting == true }
     /// The predicted follow-up offered to the composer while idle on the matching settled reply entry.
     public var offeredPromptSuggestion: String? {
         guard !isWorking,
@@ -627,6 +620,8 @@ public final class LifeThread {
     @ObservationIgnored public var reminderRinger: ReminderRinger?
     /// His tap moved a reminder.
     @ObservationIgnored public var remindersMoved: (@MainActor () -> Void)?
+    /// While temporary reveal is active, thread history stays in memory only and never writes to disk.
+    @ObservationIgnored public var suppressesDiskCache: () -> Bool = { false }
 
     private let api: any LifeAPI
     private let cache: ReadCache?
@@ -727,18 +722,35 @@ public final class LifeThread {
         (
             pending, wire, reacted, live, stopped, retried, changes, known, rowIDs, rowInputs, exchangeReveal,
             pinnedEntryID,
-            latestLandedAnswer, promptSuggestion, keptRead
-        ) = ([], [], [:], [:], [], [], [], [:], [:], [:], nil, nil, nil, nil, nil)
+            latestLandedAnswer, promptSuggestion, mainSession, isLiveCompacting, keptRead
+        ) = ([], [], [:], [:], [], [], [], [:], [:], [:], nil, nil, nil, nil, nil, false, nil)
         (
             historyCursor, seededHeadCursor, contiguousHistoryIDs, hasAdvancedHistoryCursor, isLoadingEarlier,
             isAtBottom,
-            keepsBottomOnGrowth,
-            isScrollingToBottom
-        ) = (nil, nil, [], false, false, true, true, false)
+            keepsBottomOnGrowth
+        ) = (nil, nil, [], false, false, true, true)
         historyCursorGeneration &+= 1
         (openQuestions, questionPicks, questionInputs, reopenedQuestions) = ([], [:], [:], [:])
         scroll = ThreadScroll()
         (replyTarget, changedReminder) = (nil, nil)
+        cache?.clear()
+    }
+
+    /// Clears server-read thread history from memory and `lifelog/life-thread` disk while keeping durable unsent asks
+    /// and local phone changes; bumps cursor generation and clears the cache fence so in-flight loads/writes cannot recache.
+    public func clearRevealedHistory() {
+        restored = true
+        historyCursorGeneration &+= 1
+        writing?.cancel()
+        writing = nil
+        movedRings.removeAll()
+        (wire, exchangeReveal, pinnedEntryID, promptSuggestion, mainSession, keptRead) = (
+            [], nil, nil, nil, nil, nil
+        )
+        (historyCursor, seededHeadCursor, contiguousHistoryIDs, hasAdvancedHistoryCursor, isLoadingEarlier) = (
+            nil, nil, [], false, false
+        )
+        openQuestions = []
         cache?.clear()
     }
 
@@ -828,6 +840,7 @@ public final class LifeThread {
     private(set) var threadRevision: UInt64 = 0
     @ObservationIgnored private var entriesCache: [ThreadEntry]?
     @ObservationIgnored var timelineCache: (Calendar, Set<UUID>, [RequestThreadItem], ThreadTimeline)?
+    @ObservationIgnored private var timelineCacheDismissed: Set<String> = []
     @ObservationIgnored private var lateCache: [Int: [ThreadEntry]]?
     @ObservationIgnored private var answerParts: [UUID: (String, [AnswerPart])] = [:]
     @ObservationIgnored private var shownFilesCache: Set<String>?
@@ -835,23 +848,28 @@ public final class LifeThread {
     private func invalidateTimeline() {
         threadRevision &+= 1
         (entriesCache, timelineCache, lateCache, answerParts) = (nil, nil, nil, [:])
+        timelineCacheDismissed = []
         shownFilesCache = nil
     }
 
     public func timeline(
-        calendar: Calendar, hiding hiddenIDs: Set<UUID> = [], requests: [RequestThreadItem] = []
+        calendar: Calendar, hiding hiddenIDs: Set<UUID> = [], requests: [RequestThreadItem] = [],
+        dismissedIndependent: Set<String> = []
     ) -> ThreadTimeline {
         _ = threadRevision
         if let (heldCalendar, heldHiddenIDs, heldRequests, timeline) = timelineCache,
-            heldCalendar == calendar, heldHiddenIDs == hiddenIDs, heldRequests == requests
+            heldCalendar == calendar, heldHiddenIDs == hiddenIDs, heldRequests == requests,
+            timelineCacheDismissed == dismissedIndependent
         {
             return timeline
         }
         let visibleEntries = hiddenIDs.isEmpty ? entries : entries.filter { !hiddenIDs.contains($0.id) }
         let timeline = ThreadTimeline(
             entries: visibleEntries, lateReplies: lateReplies(to:), calendar: calendar,
-            requests: requests, pendingSpokenWakeID: heyLifeBubble?.id)
+            requests: requests, pendingSpokenWakeID: heyLifeBubble?.id,
+            dismissedIndependent: dismissedIndependent)
         timelineCache = (calendar, hiddenIDs, requests, timeline)
+        timelineCacheDismissed = dismissedIndependent
         return timeline
     }
 
@@ -1085,6 +1103,12 @@ public final class LifeThread {
     /// Updates the ephemeral prompt suggestion from a first-page `read_life_conversation` read.
     public func setPromptSuggestion(_ suggestion: ThreadRead.PromptSuggestion?) {
         promptSuggestion = suggestion
+    }
+
+    /// Updates the main-session status from a first-page `read_life_conversation` read.
+    public func setMainSession(_ status: MainSessionStatus?) {
+        mainSession = status
+        if status?.compacting == false && !isWorking { isLiveCompacting = false }
     }
 
     /// Keeps `read_life_conversation`'s text as Life sent it, asked at `at`.
@@ -1941,7 +1965,11 @@ public final class LifeThread {
             endTrace(running.key, .stopped)
             save()
             guard pairing == currentPairing else { return }
-            _ = try? await api.askLife(.stop, answerKey: running.key) { _ in }
+            do {
+                _ = try await api.askLife(.stop, answerKey: running.key) { _ in }
+            } catch {
+                // Best-effort stop for an unconfirmed local ask already marked stopped locally.
+            }
             return
         }
         stopStates[id] = .stopping
@@ -1950,7 +1978,12 @@ public final class LifeThread {
                 // Stop streams no response body.
             }
             guard pairing == currentPairing, stopStates[id] == .stopping, stoppableKey(for: id) == key else { return }
-            let parsed = try? JSONDecoder().decode(StopResponse.self, from: Data(raw.utf8))
+            let parsed: StopResponse?
+            do {
+                parsed = try JSONDecoder().decode(StopResponse.self, from: Data(raw.utf8))
+            } catch {
+                parsed = nil
+            }
             if parsed?.done != true {
                 // Likely a completion race: refresh to pull the authoritative outcome before showing failure.
                 await refreshConversation?()
@@ -2201,9 +2234,14 @@ public final class LifeThread {
     private func endTrace(ofDelivered id: UUID, _ result: Result<MainSessionResult, MCPError>) {
         guard let ask = pending.first(where: { $0.id == id }) else { return }
         switch ask.phase {
-        case .answered: endTrace(ask.key, ask.replyEntry == nil ? .replied : .steered)
-        case .stopped: endTrace(ask.key, .stopped)
+        case .answered:
+            isLiveCompacting = false
+            endTrace(ask.key, ask.replyEntry == nil ? .replied : .steered)
+        case .stopped:
+            isLiveCompacting = false
+            endTrace(ask.key, .stopped)
         case .failed:
+            isLiveCompacting = false
             switch result {
             case .failure(let error): endTrace(ask.key, .failed, reason: .call(error))
             case .success(.error(_, _, let code, _)): endTrace(ask.key, .failed, reason: .code(code))
@@ -2243,6 +2281,8 @@ public final class LifeThread {
         case .status(let stage):
             if answer.progress == .sending || answer.progress == .received { answer.progress = stage }
         case .thinking: (answer.progress, answer.step) = (.thinking, nil)
+        case .compacting(let active):
+            isLiveCompacting = active
         case .step(let verb, let what):
             // A new tool step clears any unfinished visual-loading slot and starts a fresh answer generation
             // (matching the server's reset of final answer parts when a new tool runs).
@@ -2320,6 +2360,7 @@ public final class LifeThread {
     private func save() {
         restoreIfNeeded()
         guard cache == nil || restored else { return }
+        guard !suppressesDiskCache() else { return }
         // Trim only what is persisted to disk; in-memory scrolled-back history and stable row IDs stay intact for the
         // current session so pagination never loses loaded turns when a save fires.
         if pending.count > Self.kept { pending = Array(pending.suffix(Self.kept)) }

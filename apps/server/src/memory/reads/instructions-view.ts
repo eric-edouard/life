@@ -22,6 +22,7 @@ import {
   NO_EFFECT_LABEL,
   onMattersNow,
   readInstructions,
+  voicePreferencesOf,
 } from "../matters/instructions";
 import { CARD_MAX_HOLD_HOURS } from "../matters/interruption-level";
 import { readMergedInto, readOpenMatters } from "../matters/matter-index-reads";
@@ -271,9 +272,10 @@ export async function readInstructionsView(
       });
     return lines.length > 0 ? [{ kind, lines, title }] : [];
   });
+  const preferences = voicePreferencesOf(live);
   const defaults = defaultsOf(live, decision, readPreferences());
   if (!q.history) {
-    return { defaults, effects: EFFECT_CHOICES, groups };
+    return { defaults, effects: EFFECT_CHOICES, groups, preferences };
   }
   const d = deletionsNow();
   const matterNow = readMergedInto(d);
@@ -288,6 +290,7 @@ export async function readInstructionsView(
     defaults,
     effects: EFFECT_CHOICES,
     groups,
+    preferences,
     history: items.map((i) => Object.assign(shown(i), successor(i.id))),
     ...(next === undefined ? {} : { next }),
   };

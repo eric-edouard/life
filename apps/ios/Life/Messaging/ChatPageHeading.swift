@@ -12,30 +12,34 @@ struct ChatPageHeading: ViewModifier {
     @Environment(LifeStore.self) private var life
     @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
+    @State private var zoomScope = UUID()
 
-    func body(content: Content) -> some View { content.chatPageHead(head) }
+    func body(content: Content) -> some View {
+        content.chatPageHead(head, zoomFrom: zoomID(zoomScope, "chatHead"))
+    }
 
     private var head: ChatPageHead {
         let page = messaging.page(target)
         let party = page.read.value?.chat.personNotify?.person ?? target.person
+        let source = zoomID(zoomScope, "chatHead")
         let tap: () -> Void = {
-            guard let party else { return door.open(.chatInfo(target)) }
+            guard let party else { return door.open(.chatInfo(target), zoom: .from(source)) }
             let known = page.read.value?.chat.name ?? messaging.heldRow(target)?.name ?? name
-            door.open(.profile(ProfilePresentation(ref: party, name: known, chat: target)))
+            door.open(.profile(ProfilePresentation(ref: party, name: known, chat: target)), zoom: .from(source))
         }
         guard let chat = page.read.value?.chat else {
             guard let row = messaging.heldRow(target) else {
-                return ChatPageHead(faces: [], name: name ?? "", subline: "", hasPage: party != nil, tap: tap)
+                return ChatPageHead(avatar: ChatFace(name: name ?? ""), subline: "", hasPage: party != nil, tap: tap)
             }
             return ChatPageHead(
-                faces: ChatFace.of(row.picture, name: row.name, kind: row.partyKind).faces, name: row.name,
+                avatar: row.face,
                 subline: chatSublineOf(networks: row.networks, isGroup: row.isGroup, members: row.members),
                 opens: row.networkOpens, hasPage: party != nil, tap: tap)
         }
         return ChatPageHead(
-            faces: ChatFace.of(chat.picture, name: chat.name, kind: chat.partyKind).faces, name: chat.name,
-            subline: chat.subline,
-            isTyping: !page.typing.isEmpty, typingNames: chat.isGroup ? page.typing : [], opens: chat.networkOpens,
+            avatar: chat.face,
+            subline: chat.subline, memberNames: chat.memberNames ?? [],
+            isTyping: !page.typing.isEmpty, typingNames: page.typing, opens: chat.networkOpens,
             hasPage: party != nil, tap: tap)
     }
 }

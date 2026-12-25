@@ -278,7 +278,7 @@ test("the chat list's wire: merged rows (one per person, a group never merged), 
   });
   expect(mixed.isError).toBe(true);
   expect(mixed.content[0].text).toContain(
-    "name exactly one of chats, person, source or filter"
+    "name exactly one of chats, person, matter, source or filter"
   );
   expectWire(
     "change_local_chat_state_list",

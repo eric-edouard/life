@@ -103,10 +103,11 @@ internal fun ChatMarksMenu(
                 Choice(if (row.marks.archived) "Unarchive" else "Archive", isOn) { tap(row.archiveOrBack) }
                 Choice("Notifications…", isOn) { submenu = Submenu.Notify }
                 val open = row.open
-                if (open != null && openLink != null) {
+                val safeUrl = open?.openableUrl
+                if (open != null && safeUrl != null && openLink != null) {
                     Choice(open.label) {
                         close()
-                        openLink(open.url)
+                        openLink(safeUrl)
                     }
                 }
             }

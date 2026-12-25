@@ -132,7 +132,7 @@ export function withCalls(
       pool = undefined;
     }
     if (
-      (c.ends || c.seconds === 0) &&
+      (c.ends || c.missed) &&
       (applyOutcome(open, key, pool, {
         at,
         atIso: e.at,

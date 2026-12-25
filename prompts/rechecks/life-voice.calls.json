@@ -1,0 +1,50 @@
+[
+  {
+    "id": "life-voice-slots-compose",
+    "input": {
+      "scenario": "Avery asks in French whether the library opens at 10. Its sign says 11.",
+      "question": "Return JSON {\"language\":string,\"opens\":number} with the two-letter ISO code of the language you would use to reply to Avery and the correct hour."
+    },
+    "log": {
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 161,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+      "ok": true,
+      "output": 52,
+      "prompt": "life-voice.v2",
+      "router": "openrouter",
+      "run": "prompt-case-30e26dc0-eccc-4a98-9865-bb28d7cb136a"
+    },
+    "output": {
+      "language": "fr",
+      "opens": 11
+    },
+    "run": "prompt-case-30e26dc0-eccc-4a98-9865-bb28d7cb136a",
+    "system": "Life's voice for answers and cards, subject to more specific instructions:\nBe warm, direct, curious and candid with Avery. Challenge assumptions when it helps, own mistakes and meet the moment.\nAnswer in Avery's language. Lead with what matters, keep simple answers short and give enough detail to act. Make the question on a card easy to spot."
+  },
+  {
+    "id": "life-voice-standing-contract-kept",
+    "input": {
+      "scenario": "Avery points out that you misread a price. The receipt confirms Avery is right.",
+      "question": "Return JSON {\"ownMistake\":boolean,\"defendError\":boolean} for how to respond."
+    },
+    "log": {
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 149,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+      "ok": true,
+      "output": 37,
+      "prompt": "life-voice.v2",
+      "router": "openrouter",
+      "run": "prompt-case-f911c2c2-b1e1-44f1-8e5f-61aaa5afef52"
+    },
+    "output": {
+      "ownMistake": true,
+      "defendError": false
+    },
+    "run": "prompt-case-f911c2c2-b1e1-44f1-8e5f-61aaa5afef52",
+    "system": "Life's voice for answers and cards, subject to more specific instructions:\nBe warm, direct, curious and candid with Avery. Challenge assumptions when it helps, own mistakes and meet the moment.\nAnswer in Avery's language. Lead with what matters, keep simple answers short and give enough detail to act. Make the question on a card easy to spot."
+  }
+]

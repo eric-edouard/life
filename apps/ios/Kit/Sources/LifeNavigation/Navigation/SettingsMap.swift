@@ -74,6 +74,7 @@ public enum SettingsMap {
     /// How far back Life reads: changed on its own bar, in a sheet over Data sources.
     public static let history = "backfillFrom"
     public static let light = "phone.pendantLight"
+    public static let lightOff = "phone.pendantLightOff"
     public static let heyLife = "voice.heyLife"
     /// Where recordings are transcribed: the one choice of the Speech to text page.
     public static let transcriber = "voice.transcriber"
@@ -310,7 +311,7 @@ public enum SettingsMap {
             case .page(.aiUsage):
                 let page = aiPage(of: raw)
                 // Opened over its page when the page only leads to it.
-                let isOver = page == .limits || raw == memoryEffort || raw == askLifeAI
+                let isOver = page == .limits || raw == memoryEffort
                 return Place(
                     path: [.area(.aiUsage)] + (page == .limits ? [.more(.aiUsage)] : [])
                         + (page.map { [.ai($0)] } ?? []),

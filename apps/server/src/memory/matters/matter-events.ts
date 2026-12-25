@@ -66,13 +66,14 @@ const isCorrection = (
 /** Whether `e` may apply to `m` as it stands. */
 const VALID: { [K in Kind]: (m: MatterNow, e: EventOf<K>) => boolean } = {
   closed: (m, e) =>
-    !m.mergedInto &&
+    (m.mergedInto ?? "") === "" &&
     (m.lifecycle !== "closed" ||
       isCorrection(e.by, m.closed?.proof, m.closed?.ending === e.ending)),
   closing: (m, e) =>
     m.lifecycle === "open" ||
     (m.lifecycle === "closing" &&
-      (Boolean(e.ask && !m.closingAskedAt) || e.nextLook !== undefined)),
+      (Boolean(e.ask && (m.closingAskedAt ?? "") === "") ||
+        e.nextLook !== undefined)),
   control: (m, e) => {
     if (e.action === "take") {
       return m.lifecycle !== "closed" && m.control === "life";
@@ -83,7 +84,7 @@ const VALID: { [K in Kind]: (m: MatterNow, e: EventOf<K>) => boolean } = {
   opened: () => false,
   owner_note: () => true,
   // A merged matter stays where it went: its holder carries it.
-  reopened: (m) => m.lifecycle !== "open" && !m.mergedInto,
+  reopened: (m) => m.lifecycle !== "open" && (m.mergedInto ?? "") === "",
   revised: (m, e) => e.by === "owner" || isChangeOf(m, e),
   split: () => true,
   step: (m) => m.lifecycle !== "closed",
@@ -94,7 +95,8 @@ const VALID: { [K in Kind]: (m: MatterNow, e: EventOf<K>) => boolean } = {
         (!s.ending || isCorrection(e.by, s.endedBy, s.ending === e.ending))
     ),
   step_reopened: (m, e) =>
-    e.by === "owner" && m.steps.some((s) => s.id === e.step && s.ending),
+    e.by === "owner" &&
+    m.steps.some((s) => s.id === e.step && s.ending !== undefined),
   watch: (m, e) =>
     m.lifecycle !== "closed" &&
     (e.watch !== null || !!m.watch) &&
@@ -213,7 +215,7 @@ const APPLY: {
       return {
         ...without(m, "heldSince"),
         control: "life",
-        ...(e.by === "owner" && m.heldSince
+        ...(e.by === "owner" && m.heldSince !== undefined && m.heldSince !== ""
           ? { handBack: { at: e.at, heldSince: m.heldSince, id: e.id } }
           : {}),
       };
@@ -295,12 +297,14 @@ const APPLY: {
     steps: [
       ...m.steps,
       {
-        ...(e.askAgainAt && { askAgainAt: e.askAgainAt }),
+        ...(e.askAgainAt !== undefined && e.askAgainAt !== ""
+          ? { askAgainAt: e.askAgainAt }
+          : {}),
         id: e.id,
         owes: e.owes,
         refs: e.refs,
         text: e.text,
-        ...(e.due && { due: e.due }),
+        ...(e.due !== undefined && e.due !== "" ? { due: e.due } : {}),
         ...(e.stepKind && { kind: e.stepKind }),
       },
     ],
@@ -406,7 +410,9 @@ export const recordInstantsNow = (): InstantOf => {
         ),
         ...[...todoItemsOf(ledger).values()].flatMap(
           (it): [string, string][] =>
-            it.lastClosedAt ? [[it.key, it.lastClosedAt]] : []
+            it.lastClosedAt !== undefined && it.lastClosedAt !== ""
+              ? [[it.key, it.lastClosedAt]]
+              : []
         ),
       ]);
     }
@@ -473,9 +479,11 @@ const acceptedEventOf = (e: MatterEvent): AcceptedMatterEvent => ({
   by: e.by,
   id: e.id,
   kind: e.kind,
-  ...(e.opId && { opId: e.opId }),
+  ...(e.opId !== undefined && e.opId !== "" ? { opId: e.opId } : {}),
   ...("step" in e && { step: e.step }),
-  ...("undoes" in e && e.undoes && { undoes: e.undoes }),
+  ...("undoes" in e && e.undoes !== undefined && e.undoes !== ""
+    ? { undoes: e.undoes }
+    : {}),
 });
 
 export const emptyMatterFold = (): MatterFold => ({
@@ -568,11 +576,21 @@ export function projectMatterEvents(
 
 /** Whether `m` is open (not closing, closed, or merged). Pure. */
 export const isOpenMatter = (m: Pick<MatterNow, "lifecycle" | "mergedInto">) =>
-  m.lifecycle === "open" && !m.mergedInto;
+  m.lifecycle === "open" && (m.mergedInto ?? "") === "";
 /** Whether `m` is closing (an indirect ending clue awaiting confirmation, not merged). Pure. */
 export const isClosingMatter = (
   m: Pick<MatterNow, "lifecycle" | "mergedInto">
-) => m.lifecycle === "closing" && !m.mergedInto;
+) => m.lifecycle === "closing" && (m.mergedInto ?? "") === "";
+/** Whether `m` is affirmatively closed (not open, closing, merged, or missing). Pure. */
+export const isClosedMatterNow = <
+  T extends Pick<MatterNow, "lifecycle" | "mergedInto">,
+>(
+  m: T | null | undefined
+): m is T =>
+  m !== null &&
+  m !== undefined &&
+  m.lifecycle === "closed" &&
+  (m.mergedInto ?? "") === "";
 /** Whether `m` is still active in screening: open or closing, never closed or merged. Pure. */
 export const isEligibleForMatterReview = (
   m: Pick<MatterNow, "lifecycle" | "mergedInto">
@@ -654,8 +672,14 @@ export const matterEventsReachedOf = (
 ) =>
   readMatterLog(file).filter((e) => {
     const refs = "refs" in e ? e.refs : [];
-    const quotes = refs.flatMap((r) => (r.quote ? [r.quote] : []));
-    if (e.kind === "opened" && e.primary.quote) {
+    const quotes = refs.flatMap((r) =>
+      r.quote !== undefined && r.quote !== "" ? [r.quote] : []
+    );
+    if (
+      e.kind === "opened" &&
+      e.primary.quote !== undefined &&
+      e.primary.quote !== ""
+    ) {
       quotes.push(e.primary.quote);
     }
     return (

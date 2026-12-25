@@ -19,6 +19,10 @@ import {
 import { faceIdOutcomeOf } from "../../host/owner-requests/face-id-check";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
+import {
+  hasAnyHidden,
+  readHiddenSubjectsNow,
+} from "../../memory/reads/hidden-visibility";
 import type { LiveActivityUpdate } from "../../phone-push/voice-server-push";
 import {
   LIVE_ACTIVITY_LIMITS,
@@ -211,9 +215,16 @@ function needsFaceId(db: Store, e: EntryRow, now: Date) {
 /** The agents at work, as the agents pill shows them. */
 function agentsAround(
   db: Store,
-  now: Date
+  now: Date,
+  isMatterHidden?: (matterId: string) => boolean
 ): Pick<LiveActivityUpdate["around"], "agentCount" | "agents"> {
-  const { running } = agentWorkOf(db, now.getTime());
+  const { running } = agentWorkOf(
+    db,
+    now.getTime(),
+    undefined,
+    false,
+    isMatterHidden
+  );
   const agents = running.slice(0, AGENTS_SHOWN).map((w) => {
     const doing = clippedLineOf(w.doing ?? "", LIVE_ACTIVITY_LIMITS.agentWords);
     const title = clippedLineOf(w.title, LIVE_ACTIVITY_LIMITS.agentWords);
@@ -232,7 +243,8 @@ function agentsAround(
 export function liveActivityOf(
   db: Store,
   { ask, entry }: Row,
-  now: Date
+  now: Date,
+  isMatterHidden?: (matterId: string) => boolean
 ): Omit<LiveActivityUpdate, "isNews"> {
   const e = liveActivityThreadEntryOf(db, entry);
   if (!e || isGoneOf(deletionsNow().refs, e)) {
@@ -258,7 +270,9 @@ export function liveActivityOf(
   return {
     around: {
       // Nothing corrects an ended activity while it stays: it names no agent at work.
-      ...(isEnd ? { agentCount: 0, agents: [] } : agentsAround(db, now)),
+      ...(isEnd
+        ? { agentCount: 0, agents: [] }
+        : agentsAround(db, now, isMatterHidden)),
       agentsLead:
         isSettled &&
         !isEnd &&
@@ -311,7 +325,13 @@ async function postRow(db: Store, name: string) {
     }
     const now = clock();
     const at = now.getTime();
-    const snapshot = liveActivityOf(db, row, now);
+    const visibility = await readHiddenSubjectsNow(now);
+    const snapshot = liveActivityOf(
+      db,
+      row,
+      now,
+      hasAnyHidden(visibility.hidden) ? visibility.isMatterIdHidden : undefined
+    );
     const json = JSON.stringify(snapshot);
     const last = posted.get(name);
     const isSame =

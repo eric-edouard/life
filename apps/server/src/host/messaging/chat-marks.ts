@@ -8,9 +8,10 @@ import { oneAtATimeAcross } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { notDone } from "../../core/refused";
 import { SourceName } from "../../core/source-name";
+import { readPeople } from "../../memory/people/read-people";
 import { chatRefOf, parseRef } from "../../memory/refs/refs";
 import { enabledSources } from "../../memory/units/sources";
-import type { ChatMarks } from "../../records/chat-mark";
+import type { ChatMarks, PersonMarks } from "../../records/chat-mark";
 import {
   CHANGED_KEPT,
   ChatMarksFile,
@@ -30,9 +31,10 @@ import {
 } from "./chat-filter-change";
 
 /**
- * One change of chat marks (`change_local_chat_state`): exactly one scope, `chats`, `person`, `source` or `filter`.
+ * One change of chat marks (`change_local_chat_state`): exactly one scope, `chats`, `person`, `matter`, `source` or `filter`.
  * Each field applies to every chat listed but `readInLifeThrough` (a `msg:` ref), which each chat carries; `null` clears a
- * pin, a mute or a notify (back to the default: a chat's person's, then its network's, then `on`). `filter`, alone,
+ * pin, a mute or a notify (back to the default: a chat's person's, then its network's, then `on`). `hiddenInLife` toggles
+ * reversible visibility for a chat, person or matter without altering data, capture or independent marks. `filter`, alone,
  * changes one of his chat filters (`ChatFilterChange`).
  */
 export const ChatMarksChange = z
@@ -51,7 +53,9 @@ export const ChatMarksChange = z
       .nullish(),
     filter: ChatFilterChange.optional(),
     hide: z.array(z.string().startsWith("msg:")).optional(),
+    hiddenInLife: z.boolean().optional(),
     markedUnread: z.boolean().optional(),
+    matter: z.string().startsWith("matter_").nullish(),
     mutedUntil: z.union([isoDateTime, z.literal("always")]).nullish(),
     notify: ChatNotify.nullish(),
     person: z.string().startsWith("person:").nullish(),
@@ -185,6 +189,7 @@ export function foldedMarksOf(list: readonly ChatMarks[]): ChatMarks {
   return {
     ...(archived === undefined ? {} : { archived }),
     ...(hidden.length > 0 ? { hidden } : {}),
+    ...(list.some((m) => m.hiddenInLife) ? { hiddenInLife: true } : {}),
     ...(list.some((m) => m.markedUnread) ? { markedUnread: true } : {}),
     ...(mutedUntil ? { mutedUntil } : {}),
     ...(notify ? { notify } : {}),
@@ -262,14 +267,16 @@ export function readChatReadThrough(messaging = messagingNow) {
 
 /** Refuses `c` with words when its shape is wrong, before anything is read. */
 function checkChange(c: ChatMarksChange) {
-  const scopes = [c.chats, c.person, c.source, c.filter].filter(Boolean).length;
+  const scopes = [c.chats, c.person, c.matter, c.source, c.filter].filter(
+    Boolean
+  ).length;
   if (scopes !== 1) {
-    throw new Error(
-      "Not done: name exactly one of chats, person, source or filter."
+    throw notDone(
+      "name exactly one of chats, person, matter, source or filter."
     );
   }
   if ((c.hide || c.unhide) && c.chats?.length !== 1) {
-    throw new Error("Not done: hide and unhide take exactly one chat.");
+    throw notDone("hide and unhide take exactly one chat.");
   }
   const isChatOnly = [
     c.archived,
@@ -279,12 +286,27 @@ function checkChange(c: ChatMarksChange) {
     c.pinned,
     c.unhide,
   ].some((v) => v !== undefined);
-  if (c.filter && (isChatOnly || c.notify !== undefined)) {
-    throw new Error("Not done: filter takes no other scope or mark.");
+  if (
+    c.filter &&
+    (isChatOnly || c.notify !== undefined || c.hiddenInLife !== undefined)
+  ) {
+    throw notDone("filter takes no other scope or mark.");
+  }
+  if (
+    c.matter &&
+    (isChatOnly || c.notify !== undefined || c.hiddenInLife === undefined)
+  ) {
+    throw notDone("matter takes only hiddenInLife.");
+  }
+  if (c.source && c.hiddenInLife !== undefined) {
+    throw notDone("source takes only notify.");
+  }
+  if (c.person === "person:me" && c.hiddenInLife === true) {
+    throw notDone("you cannot hide yourself in Life.");
   }
   if (!c.chats && isChatOnly) {
-    throw new Error(
-      "Not done: Marks are per chat; a person or a network takes only notify."
+    throw notDone(
+      "Marks are per chat; a person or a network takes only notify."
     );
   }
 }
@@ -340,6 +362,9 @@ function chatMarksAfter(
   if (c.notify !== undefined) {
     next.notify = c.notify ?? undefined;
   }
+  if (c.hiddenInLife !== undefined) {
+    next.hiddenInLife = c.hiddenInLife ? true : undefined;
+  }
   if (c.hide || c.unhide) {
     const out = new Set((c.unhide ?? []).map((r) => readIdOf(r, source)));
     const hidden = [
@@ -349,8 +374,8 @@ function chatMarksAfter(
       ]),
     ].filter((id) => !out.has(id));
     if (hidden.length > HIDDEN_MAX) {
-      throw new Error(
-        `Not done: a chat hides at most ${HIDDEN_MAX} messages; unhide some first.`
+      throw notDone(
+        `a chat hides at most ${HIDDEN_MAX} messages; unhide some first.`
       );
     }
     next.hidden = hidden.length > 0 ? hidden : undefined;
@@ -382,6 +407,9 @@ function ownerChangeLinesOf(c: ChatMarksChange, before: ChatMarksFile) {
   }
   if (c.hide?.length) {
     lines.push(`hid ${c.hide.length} message(s)`);
+  }
+  if (c.hiddenInLife !== undefined) {
+    lines.push(c.hiddenInLife ? "hidden in Life" : "shown in Life");
   }
   if (c.notify !== undefined) {
     lines.push(`notify set to ${c.notify ?? "default"}`);
@@ -455,8 +483,21 @@ function readThroughAfter(
   return { chats, seq: file.seq + 1 };
 }
 
+/** Drops empty mark keys from one person's record, returning undefined when nothing remains. */
+function compactPersonMarks(m: PersonMarks): PersonMarks | undefined {
+  const next: PersonMarks = {
+    ...(m.hiddenInLife ? { hiddenInLife: true } : {}),
+    ...(m.notify ? { notify: m.notify } : {}),
+  };
+  return Object.keys(next).length > 0 ? next : undefined;
+}
+
 /** The marks after `c` over `before`, refused with words as a whole (a scope, a hide, the ceiling). */
-function marksAfter(before: ChatMarksFile, c: ChatMarksChange): ChatMarksFile {
+function marksAfter(
+  before: ChatMarksFile,
+  c: ChatMarksChange,
+  canonOf?: (ref: string) => string
+): ChatMarksFile {
   checkChange(c);
   const after: ChatMarksFile = structuredClone(before);
   const refs = [...new Set((c.chats ?? []).map((x) => x.chat))];
@@ -473,11 +514,52 @@ function marksAfter(before: ChatMarksFile, c: ChatMarksChange): ChatMarksFile {
   after.chats = Object.fromEntries(
     Object.entries(after.chats).filter(([, m]) => Object.keys(m).length > 0)
   );
-  if (c.person && c.notify !== undefined) {
-    const { [c.person]: _, ...people } = after.people;
-    after.people = c.notify
-      ? { ...people, [c.person]: { notify: c.notify } }
-      : people;
+  if (c.person !== undefined && c.person !== null) {
+    const canon = canonOf ?? ((ref: string) => ref);
+    const target = c.hiddenInLife !== undefined ? canon(c.person) : c.person;
+    if (c.hiddenInLife === false) {
+      // Clear hiddenInLife on the canonical key and any merged aliases while preserving each key's notify choice.
+      for (const [key, entry] of Object.entries(after.people)) {
+        if (key === target || canon(key) === target) {
+          const { hiddenInLife: _, ...rest } = entry;
+          const compact = compactPersonMarks(rest);
+          if (compact) {
+            after.people[key] = compact;
+          } else {
+            Reflect.deleteProperty(after.people, key);
+          }
+        }
+      }
+    }
+    const existing = after.people[target] ?? {};
+    const updated: PersonMarks = {
+      ...existing,
+      ...(c.notify !== undefined ? { notify: c.notify ?? undefined } : {}),
+      ...(c.hiddenInLife === true ? { hiddenInLife: true } : {}),
+    };
+    const compact = compactPersonMarks(updated);
+    if (compact) {
+      after.people[target] = compact;
+    } else {
+      Reflect.deleteProperty(after.people, target);
+    }
+  }
+  if (
+    c.matter !== undefined &&
+    c.matter !== null &&
+    c.hiddenInLife !== undefined
+  ) {
+    const matters = { ...after.matters };
+    if (c.hiddenInLife) {
+      matters[c.matter] = { hiddenInLife: true };
+    } else {
+      Reflect.deleteProperty(matters, c.matter);
+    }
+    if (Object.keys(matters).length > 0) {
+      after.matters = matters;
+    } else {
+      Reflect.deleteProperty(after, "matters");
+    }
   }
   if (c.filter) {
     after.filters = [...filtersAfter(chatFiltersOf(before), c.filter).filters];
@@ -490,8 +572,8 @@ function marksAfter(before: ChatMarksFile, c: ChatMarksChange): ChatMarksFile {
   }
   const marked = (f: ChatMarksFile): number => Object.keys(f.chats).length;
   if (marked(after) > MARKED_CHATS_MAX && marked(after) > marked(before)) {
-    throw new Error(
-      `Not done: too many chats marked (${MARKED_CHATS_MAX} at most); unmark some first.`
+    throw notDone(
+      `too many chats marked (${MARKED_CHATS_MAX} at most); unmark some first.`
     );
   }
   return after;
@@ -500,12 +582,12 @@ function marksAfter(before: ChatMarksFile, c: ChatMarksChange): ChatMarksFile {
 /** The scope a `filter` change names: the whole list. */
 export const LIST_SCOPE = "list";
 
-/** The scopes `c` names: its chats as listed, or its one person or network, or the list. */
+/** The scopes `c` names: its chats as listed, or its one person, matter or network, or the list. */
 const scopesOf = (c: ChatMarksChange) => {
   if (c.chats) {
     return [...new Set(c.chats.map((x) => x.chat))];
   }
-  return [c.filter ? LIST_SCOPE : (c.person ?? c.source ?? "")];
+  return [c.filter ? LIST_SCOPE : (c.person ?? c.matter ?? c.source ?? "")];
 };
 
 /**
@@ -563,25 +645,46 @@ function writeMarks(
  * named in each owner change. Its doors: the connector (his tap), Ask Life (his words) and `bun life chat-marks`.
  * Answers each listed scope's marks now.
  */
-export function changeLocalChatState(
+export async function changeLocalChatState(
   change: ChatMarksChange,
   by: ChatMarksBy,
-  messaging: MessagingOf = messagingNow
+  messaging: MessagingOf = messagingNow,
+  canonOf?: (ref: string) => string
 ) {
-  return inChatMarksTurn(() => {
+  if (
+    change.hiddenInLife !== undefined &&
+    "said" in by &&
+    by.from !== "terminal"
+  ) {
+    throw notDone("Hide in Life can only be changed directly from your app.");
+  }
+  const hasPerson = change.person !== undefined && change.person !== null;
+  const resolvedCanon =
+    hasPerson && change.hiddenInLife !== undefined
+      ? (canonOf ?? (await readPeople()).canon)
+      : canonOf;
+  const normalizedChange: ChatMarksChange =
+    hasPerson &&
+    change.person !== undefined &&
+    change.person !== null &&
+    change.hiddenInLife !== undefined &&
+    resolvedCanon !== undefined
+      ? { ...change, person: resolvedCanon(change.person) }
+      : change;
+  return await inChatMarksTurn(() => {
     const messagingOf = readOnceEach(messaging);
     // Stored keys and the change's refs both as their sources name the chats now, so the write lands on the keys a read shows.
-    const c: ChatMarksChange = change.chats
+    const c: ChatMarksChange = normalizedChange.chats
       ? {
-          ...change,
-          chats: change.chats.map((x) => ({
+          ...normalizedChange,
+          chats: normalizedChange.chats.map((x) => ({
             ...x,
             chat: foldedRefOf(x.chat, messagingOf),
           })),
         }
-      : change;
+      : normalizedChange;
     const before = readChatMarks(clock(), messagingOf);
-    const after = marksAfter(before, c);
+    const after = marksAfter(before, c, resolvedCanon);
     const advances = advancesOf(c, messagingOf);
     // Every read that can throw runs before the first write, so the change lands whole or not at all.
     const kept = readChatReadThrough(messagingOf);
@@ -590,7 +693,13 @@ export function changeLocalChatState(
         ? readThroughAfter(kept, advances, messagingOf)
         : kept;
     const stored = (f: ChatMarksFile): string =>
-      JSON.stringify([chatFiltersOf(f), f.chats, f.people, f.sources]);
+      JSON.stringify([
+        chatFiltersOf(f),
+        f.chats,
+        f.people,
+        f.matters ?? {},
+        f.sources,
+      ]);
     const isMarked = stored(before) !== stored(after);
     if (isMarked) {
       writeMarks(before, after, c, by);
@@ -608,6 +717,7 @@ export function changeLocalChatState(
           : {}),
         ...((after.chats[scope] ??
           after.people[scope] ??
+          after.matters?.[scope] ??
           after.sources[scope as keyof ChatMarksFile["sources"]] ??
           {}) as ChatMarks),
         ...(through.chats[scope]

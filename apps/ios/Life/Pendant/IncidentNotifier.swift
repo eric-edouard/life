@@ -57,6 +57,8 @@ final class IncidentNotifier: NSObject {
     var presentForegroundToast: ((ForegroundNotificationRouter.ToastSpec) -> Void)?
     /// Whether a notification stamped with `(life, client)` belongs to the currently paired Life (or is unstamped).
     var canHandlePairing: ((String?, String?) -> Bool)?
+    /// V10 privacy hook: whether an incoming notification targets a hidden person, chat or matter.
+    var isHiddenSubject: ((_ route: NotificationRoute?, _ userInfo: [AnyHashable: Any]) -> Bool)?
     /// This phone rang a reminder with the thread open: whether its row came within the wait. Set by the app delegate.
     var ringShown: ((_ reminder: String, _ rungAt: Date) async -> Bool)?
     /// Answers a card from its notification, the way its screen does, and says how it went. Set by the app delegate.
@@ -361,6 +363,10 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         let visibility =
             foregroundVisibility?()
             ?? (isPendantVisible: false, isHostUpdatesVisible: false, isSpokenListeningToastShown: false)
+        let isHidden = isHiddenSubject?(route, info) == true
+        if isHidden {
+            center.removeDeliveredNotifications(withIdentifiers: [request.identifier])
+        }
         let event = ForegroundNotificationRouter.Event(
             identifier: request.identifier,
             title: content.title,
@@ -376,7 +382,8 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
             isMacReach: request.identifier == Self.macReachKey,
             isResultReplacement: info[Self.resultKey] != nil,
             isDraftReady: DraftReadyNotification.isDraftReady(info),
-            isPairingMismatched: isPairingMismatched
+            isPairingMismatched: isPairingMismatched,
+            isHiddenSubject: isHidden
         )
         let context = ForegroundNotificationRouter.Context(
             isOnMainThread: isOnMainThread,
@@ -649,7 +656,7 @@ enum HeyLifeCue {
 
     static func follow(_ ask: HeyLifeState?, isOnMainThread: Bool) {
         switch router.follow(ask, context: currentContext(isOnMainThread: isOnMainThread)) {
-        case .none:
+        case .silent:
             return
         case .haptic(.light):
             Haptics.play(.light)

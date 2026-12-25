@@ -350,10 +350,10 @@ const ALERTS: Record<
     title: "Life answered you",
   },
   "thread.failed": {
-    body: "Tap to see why.",
+    body: "Open Life to see what happened.",
     category: "life.thread",
     thread: "life-thread",
-    title: "Life couldn't do what you asked",
+    title: "Life couldn't finish this",
   },
   "thread.heard": {
     body: "On it.",

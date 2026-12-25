@@ -25,8 +25,14 @@ struct SettingsPageView: View {
             case .agent, .privacy(.sharedWith): true
             default: false
             }
+        let isAboutInstructions: Bool =
+            switch page {
+            case .history, .preferences, .preference, .learnedSkill: true
+            default: false
+            }
         let (needsSettings, needsInstructions, needsAgents) = (
-            settings.value == nil, instructions.value == nil || page == .history, agents.value == nil || isAboutAgents
+            settings.value == nil, instructions.value == nil || isAboutInstructions,
+            agents.value == nil || isAboutAgents
         )
         async let first: Void = needsSettings ? life.refreshSettings() : ()
         async let second: Void = needsInstructions ? life.refreshInstructions() : ()
@@ -62,6 +68,9 @@ struct SettingsPageView: View {
         case .value(let key): SettingValuePage(key: key)
         case .phone(let phonePage): phonePage.view
         case .history: InstructionsHistoryPage()
+        case .preferences: PreferencesPage()
+        case .learnedSkill(let id): LearnedSkillPage(id: id)
+        case .preference(let key): PreferenceDetailPage(key: key)
         case .vault: SavedLoginsPage()
         case .updates: UpdatesPage()
         case .ownerVoice: HeyLifePage()
@@ -108,6 +117,7 @@ extension SettingsPath {
         case .privacy, .profile, .vault, .goalEdit, .addLanguage: .privacy
         case .computerSleep, .computerSetup, .connectionAndSetup, .connectionDetails, .updates, .developer: .computer
         case .agents, .agent: .automation
+        case .preferences, .preference, .learnedSkill: .preferences
         default: .home
         }
     }

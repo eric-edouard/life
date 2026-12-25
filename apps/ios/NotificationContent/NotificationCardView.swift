@@ -29,7 +29,9 @@ struct NotificationCardView: View {
         let isChatDraft = isDraftReady || (requestForOwner?.draft.map { !$0.isMail } ?? false)
         ViewThatFits(in: .vertical) {
             cardStack
-            ScrollView { cardStack }.defaultScrollAnchor(isChatDraft ? .bottom : .top)
+            ScrollView { cardStack }
+                .defaultScrollAnchor(isChatDraft ? .bottom : .top)
+                .scrollEdgeEffectStyle(.soft, for: .vertical)
         }
     }
 

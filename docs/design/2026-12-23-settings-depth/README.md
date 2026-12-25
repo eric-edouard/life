@@ -32,7 +32,7 @@ Build "Named places" and "Changed by you" first: the other three groups use both
 | Set up Unlock | 2; "Unlock from iPhone": Set it up, Password too long, Not tried yet | `unlock-set-up`, `-key-half-cut`, `-more-info`, `-saving`, `-saved`, `-too-long`, `-not-tried-yet` |
 | Unlock | 3; "Unlock from iPhone": Unlock; "The computer answers after" | `unlock-look`, `-waiting`, `-open`, `-already-open` |
 | A password that didn't work, and the other failures | 4; "Unlock from iPhone": one button each | `unlock-wrong-password`, `-no-clear-answer`, `-no-password-field`, `-another-user`, `-has-to-wait`, `-still-typed-there`, `-out-of-reach`, `-face-id-changed`, `-no-face-id` |
-| Allow typing, remove the old Unlock | "Unlock from iPhone": Not allowed to type, Old Unlock there, A part of it left | `unlock-not-allowed-to-type`, `-old-unlock-there`, `-part-of-old-unlock-left` |
+| Allow typing | "Unlock from iPhone" when Accessibility is missing | `unlock-not-allowed-to-type` |
 | Manage Unlock | "Unlock from iPhone": Manage, Change it, Turn off | `unlock-manage`, `-change-password`, `-turn-off` |
 | Put a card off | 5 | `computer-put-a-card-off` |
 | Computer out of reach | 6; First time: Computer out of reach | `computer-out-of-reach-trying`, `computer-out-of-reach`, `-again`, `computer-iphone-offline`, `computer-connected-again` |

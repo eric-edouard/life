@@ -78,7 +78,7 @@ class Answers(
     fun answer(request: AnswerRequest, card: RequestForOwner, drawn: Set<String>, cardNow: () -> RequestForOwner? = { null }): Job? {
         follow()
         val isSend = card.isSend(request)
-        if (!isOfCard(request, card) || (isSend && !card.canSend(drawn))) return null
+        if (!isOfCard(request, card) || (isSend && !card.canSend(drawn)) || card.requiresProofReview(request)) return null
         val delivery = SendTap.delivery(request, card)
         if (delivery == DeliveryMode.SEND_NOW && outOfReach.value) return null
         if (card.mayHaveGone(request, runs[request.ref], given[request.ref], unsure.value)) return null

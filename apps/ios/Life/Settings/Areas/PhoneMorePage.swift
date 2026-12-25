@@ -81,18 +81,18 @@ private struct PhoneMoreContent: View {
         PlaceTile(
             title: TextSizePage.title,
             words: changed == 0 ? "Standard" : changed == 1 ? "1 change" : "\(changed) changes",
-            act: { door.openSettings(.textAndSpacing) }
+            zooming: { door.openSettings(.textAndSpacing, zoom: .from($0)) }
         ) { TextSizePicture() }
         PlaceSettingTile(key: SettingsMap.siri) { _ in PhonePlacePicture(what: .siri) }
         PlaceTile(
             title: "Permissions", words: permissions.summary ?? "Unknown", isFlagged: permissions.missing > 0,
-            act: { door.open(.phoneSheet(.permissions)) }
+            zooming: { door.open(.phoneSheet(.permissions), zoom: .from($0)) }
         ) { PermissionsPicture(lines: permissions.lines) }
         PlaceSettingTile(key: SettingsMap.promptSuggestions, title: "Suggestions") { _ in SuggestionPicture() }
         PlaceTile(
             title: "Diagnostics", words: diagnostics ?? "Nothing failing",
             isFlagged: diagnostics == DiagnosticsView.needsAttention,
-            act: { door.openSettings(.phone(.diagnostics)) }
+            zooming: { door.openSettings(.phone(.diagnostics), zoom: .from($0)) }
         ) { PhonePlacePicture(what: .links(computer: computer, pendant: pendant)) }
     }
 
@@ -100,11 +100,11 @@ private struct PhoneMoreContent: View {
         let networks = NetworksNow(networks ?? [])
         PlaceTile(
             title: "Messaging networks", words: self.networks == nil ? Self.notRead : networks.words,
-            isFlagged: networks.isFlagged, act: { door.openSettings(.messagingNetworks) }
+            isFlagged: networks.isFlagged, zooming: { door.openSettings(.messagingNetworks, zoom: .from($0)) }
         ) { NetworksPicture(networks: networks) }
         .accessibilityIdentifier(AID.settingsSection("messaging"))
         PlaceTile(
-            title: "Chat filters", words: filterWords, act: { door.openSettings(.chatFilters) }
+            title: "Chat filters", words: filterWords, zooming: { door.openSettings(.chatFilters, zoom: .from($0)) }
         ) { PhonePlacePicture(what: .filters(isOn: (filters?.on ?? 0) > 0)) }
     }
 

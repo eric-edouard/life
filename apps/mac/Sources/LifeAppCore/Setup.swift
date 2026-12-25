@@ -162,10 +162,6 @@ public final class Setup {
     public var returnFromAgents: SetupStep?
     /// Whether the pre-activation DeepSeek memory-only & cost disclosure is currently shown on `AIStep`.
     public var confirmingDeepSeek = false
-    /// The old Unlock's removal: whether its admin prompt is up.
-    public internal(set) var changingUnlock = false
-    /// The old Unlock is off and rules Life didn't write stayed: the page says so until he goes on.
-    public internal(set) var keptOtherRules = false
     // Step 8: the copy.
     public internal(set) var folders: [CloudFolder] = []
     public internal(set) var folder: CloudFolder?
@@ -671,7 +667,7 @@ public final class Setup {
         case .ai: return supervisor.info?.started == true && ai == nil && aiIntegration?.state == .working
         case .far: return aiIntegration?.howFarBack?.picked != nil
         case .backup: return hasBackup && backupKey == nil
-        case .address, .power, .agents, .unlock, .voice: return true
+        case .address, .power, .agents, .voice: return true
         case .computer, .langs, .sources, .messaging, .pair: return false
         }
     }

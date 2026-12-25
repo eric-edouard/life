@@ -10,6 +10,7 @@ import {
   readAssignmentPower,
 } from "../../agent-service-reads/assignment-power";
 import { OWNER } from "../../memory/identity/read-truth";
+import { lifeVoice } from "../../memory/matters/instructions";
 import { claimAgentTurn } from "../agent-turns/run-agent-turn";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
@@ -206,5 +207,8 @@ describe("a turn's power", () => {
       turnId: turn,
     });
     expect(agent.power).toBe("reads");
+    expect(
+      [agent.rules, agent.inForce].join("\n").split(lifeVoice([]))
+    ).toHaveLength(2);
   });
 });

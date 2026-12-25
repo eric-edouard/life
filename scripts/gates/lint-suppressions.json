@@ -427,9 +427,6 @@
   "apps/server/src/agent-service/assignments/packet-records.ts": {
     "typescript/no-unnecessary-condition": {
       "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 3
     }
   },
   "apps/server/src/agent-service/assignments/reply-assignment.ts": {
@@ -547,9 +544,6 @@
     }
   },
   "apps/server/src/agent-service/main-session/main-session-http.test.ts": {
-    "typescript/no-unsafe-assignment": {
-      "count": 1
-    },
     "typescript/no-unsafe-return": {
       "count": 3
     }
@@ -851,9 +845,6 @@
   "apps/server/src/agent-service/owner-requests/owner-request-asks.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 12
-    },
-    "unicorn/prefer-type-error": {
-      "count": 1
     }
   },
   "apps/server/src/agent-service/owner-requests/owner-request-home.ts": {
@@ -1318,7 +1309,7 @@
   },
   "apps/server/src/agent-service/wakes/direct.test.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 7
+      "count": 5
     }
   },
   "apps/server/src/agent-service/wakes/event-queue.ts": {
@@ -2926,9 +2917,6 @@
     }
   },
   "apps/server/src/host/http/status-reads.test.ts": {
-    "promise/no-promise-in-callback": {
-      "count": 1
-    },
     "typescript/no-unsafe-assignment": {
       "count": 1
     },
@@ -2976,25 +2964,10 @@
   },
   "apps/server/src/host/http/tools/instruction-tools.test.ts": {
     "typescript/no-unsafe-argument": {
-      "count": 9
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 16
-    },
-    "typescript/no-unsafe-call": {
-      "count": 7
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 41
-    },
-    "typescript/no-unsafe-return": {
-      "count": 3
-    },
-    "typescript/no-unsafe-type-assertion": {
       "count": 2
     },
-    "unicorn/prefer-type-error": {
-      "count": 1
+    "typescript/no-unsafe-assignment": {
+      "count": 2
     }
   },
   "apps/server/src/host/http/tools/life-status-tools.ts": {
@@ -3014,9 +2987,6 @@
     }
   },
   "apps/server/src/host/http/tools/memory-read-tools.ts": {
-    "require-await": {
-      "count": 1
-    },
     "typescript/strict-boolean-expressions": {
       "count": 1
     }
@@ -3536,9 +3506,6 @@
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 9
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 11
     }
   },
   "apps/server/src/host/messaging/chat-sync.test.ts": {
@@ -3964,16 +3931,7 @@
   },
   "apps/server/src/host/owner-requests/owner-request-push.ts": {
     "typescript/no-unnecessary-condition": {
-      "count": 2
-    },
-    "typescript/no-unsafe-argument": {
-      "count": 2
-    },
-    "typescript/no-unsafe-assignment": {
       "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 5
     }
   },
   "apps/server/src/host/owner-requests/owner-state.ts": {
@@ -5154,11 +5112,6 @@
       "count": 16
     }
   },
-  "apps/server/src/memory/matters/apply-instruction.ts": {
-    "typescript/strict-boolean-expressions": {
-      "count": 1
-    }
-  },
   "apps/server/src/memory/matters/close-junked-matters.test.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 1
@@ -5253,9 +5206,6 @@
   "apps/server/src/memory/matters/matter-events.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 7
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 14
     },
     "typescript/switch-exhaustiveness-check": {
       "count": 1
@@ -5559,12 +5509,6 @@
   "apps/server/src/memory/needs-owner/submit-owner-request.ts": {
     "require-await": {
       "count": 1
-    },
-    "typescript/prefer-nullish-coalescing": {
-      "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 9
     }
   },
   "apps/server/src/memory/needs-owner/submitted-request-summary.ts": {
@@ -5935,11 +5879,8 @@
     "typescript/no-unsafe-member-access": {
       "count": 1
     },
-    "typescript/prefer-nullish-coalescing": {
-      "count": 11
-    },
     "typescript/strict-boolean-expressions": {
-      "count": 22
+      "count": 13
     }
   },
   "apps/server/src/memory/owner-requests/owner-request-send.ts": {
@@ -8405,7 +8346,7 @@
   },
   "apps/server/src/sources/shared/networks.ts": {
     "typescript/consistent-return": {
-      "count": 2
+      "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 1
@@ -11923,9 +11864,6 @@
     }
   },
   "scripts/gates/settings-complete.test.ts": {
-    "bun:test/no-conditional-expect": {
-      "count": 1
-    },
     "typescript/no-unnecessary-condition": {
       "count": 1
     },
@@ -11945,7 +11883,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 11
+      "count": 10
     }
   },
   "scripts/gates/shared-helpers.test.ts": {

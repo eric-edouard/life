@@ -744,7 +744,7 @@ describe("registered worker composition", () => {
       cases.map(async (item): Promise<boolean> => {
         const system = await readStageSystem(
           stage,
-          "agent-service-brief.v22.md",
+          "agent-service-brief.v24.md",
           item
         );
         const isOwnLife = item.ownLife ?? false;
@@ -798,6 +798,16 @@ for (const [stage, fixture] of Object.entries(STAGES).filter(
         (c) => c.anyOf?.[0] ?? [c]
       )) {
         const [reply, kind, asked = "answers"] = check.path.split(".");
+        if (reply === "reply" && kind === "contact") {
+          const name = check.path.split(".name=")[1] ?? "Example Cafe";
+          const body = JSON.stringify({
+            name,
+            number: "+1 202 555 0146",
+            kind: "organization",
+          });
+          block = `\`\`\`life:contact\n${body}\n\`\`\`\n`;
+          continue;
+        }
         if (reply === "reply" && kind === "question") {
           const body = JSON.stringify({ [asked]: QUESTION_BODIES[asked] });
           block = `\`\`\`life:question\n${body}\n\`\`\`\n`;

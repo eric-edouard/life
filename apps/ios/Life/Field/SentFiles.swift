@@ -10,7 +10,7 @@ struct SentFiles: View {
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: Metrics.Spacing.s) {
-                ForEach(files) { SentFileTile(file: $0) }
+                ForEach(files) { SentFileTile(file: $0, siblings: files) }
             }
         }
         .scrollIndicators(.hidden)

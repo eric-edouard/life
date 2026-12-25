@@ -155,13 +155,8 @@ export function isStandingAskOf(
 
 /** Trigger expansion for one watch's filters (#2254 incoming-only default). Pure. */
 export const expandWatchTriggersOf = (
-  triggers: readonly EventFilter[],
-  people: readonly string[],
-  isDirect: boolean
-): EventFilter[] =>
-  [...triggers, ...(isDirect ? people.map((person) => ({ person })) : [])].map(
-    (f) => ({ from_me: false, ...f })
-  );
+  triggers: readonly EventFilter[]
+): EventFilter[] => triggers.map((f) => ({ from_me: false, ...f }));
 
 /** Who and where an agent service event is about, from its payload's facts (`person`, `people`, `chat`, `source` or its `sender` and `chat`, `matter`). Pure. */
 function payloadSubjectOf(payload: string) {

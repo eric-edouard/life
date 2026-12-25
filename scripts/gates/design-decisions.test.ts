@@ -7,7 +7,7 @@ import { extraDesignDecisionChecksOf } from "./design-decisions-checks";
 const COMPLETE_PICK =
   /if photos\.count == count \{\s+finish\(photos\)\s+\} else \{\s+partial = photos/u;
 const CHAT_HEIGHT =
-  /\.defaultScrollAnchor\(\.bottom\)\s*\}\s*\.frame\(maxHeight: (?!\.infinity)/;
+  /\.defaultScrollAnchor\(\.bottom\)\s*(?:\.scrollEdgeEffectStyle\(\.soft, for: \.vertical\)\s*)?\}\s*\.frame\(maxHeight: (?!\.infinity)/;
 const SCENE_LINK = /^\[.+\](?:\(.+\)|\[.+\])$/;
 /** No tab bar during onboarding or while unpaired: the tab view is drawn only past them. */
 const TABS_ONCE_SET_UP =
@@ -152,7 +152,9 @@ const checks: Record<string, () => void> = {
     expect(strip).toContain("overflow-y:auto");
     expect(strip).toContain("max-height:");
     const chat = ui("DraftView");
-    expect(chat).toContain("ScrollView { chat }.defaultScrollAnchor(.bottom)");
+    expect(chat).toMatch(
+      /ScrollView \{ chat \}\s*\.defaultScrollAnchor\(\.bottom\)/
+    );
     expect(chat).toMatch(CHAT_HEIGHT);
     expect(chat).toContain("openURL(url)");
   },
@@ -165,8 +167,9 @@ const checks: Record<string, () => void> = {
         "public static var bar: Glass { .regular",
         CLEAR_BAR_RECIPE,
       ],
+      ["Life/Field/AskField", "ComposerGlass {", FROSTED_GLASS],
       [
-        "Life/Field/AskField",
+        "Life/Field/ComposerGlass",
         ".barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))",
         FROSTED_GLASS,
       ],
@@ -238,7 +241,7 @@ const checks: Record<string, () => void> = {
     const rootView = app("Root/RootView");
     expect(rootView).toContain("CompactTabsSlot()");
     expect(rootView).toContain(
-      ".overlay(alignment: .bottom) { CompactTabs() }"
+      ".safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { CompactTabs() }"
     );
     expect(rootView).toContain("isFieldFocused: isFocusedWithoutKeyboard");
     expect(rootView).toContain("UIResponder.keyboardWillShowNotification");
@@ -259,8 +262,21 @@ const checks: Record<string, () => void> = {
     // What scrolls behind them softens in the system's own scroll edge, nothing of Life's.
     expect(app("Root/CompactTabsSlot")).not.toContain(".background");
     expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot()");
+    expect(app("Messaging/MessagingTab")).toContain(
+      "if showsTabs { CompactTabsSlot()"
+    );
+    expect(app("Messaging/ChatPage")).toContain(
+      "focus != nil || review != nil"
+    );
+    expect(rootView).toContain("chatInteraction != .reviewing");
+    expect(rootView).toContain("isAsking || chatInteraction == .typing");
+    expect(app("Messaging/ChatPage")).toContain("CompactTabsSlot()");
+    for (const page of ["Messaging/ChatPage", "Messaging/DraftLandingPage"]) {
+      expect(app(page)).not.toContain("for: .tabBar");
+    }
   },
   "settings-left-pendant-right": () => {
+    expect(app("Root/PhoneControls")).not.toContain(".buttonStyle(.glass)");
     // Off the Duo's rail. Titles never fold: a large one over the chat list's filters made it tremble.
     expect(app("Root/PhoneControls")).toContain(
       "ToolbarItem(placement: rail == nil ? .topBarLeading : .topBarTrailing)"
@@ -271,6 +287,14 @@ const checks: Record<string, () => void> = {
     expect(app("Messaging/MessagingTab")).not.toContain("search");
   },
   "native-soft-edges": () => {
+    for (const router of ["PageRouter", "SheetRouter"]) {
+      expect(phone(`Shared/${router}.swift`)).toContain(
+        ".scrollEdgeEffectStyle(.soft, for: .vertical)"
+      );
+    }
+    for (const viewer of ["Items/FilePage", "Items/ArtifactPreviewPage"]) {
+      expect(app(viewer)).toContain(".attachmentHeader(");
+    }
     // Content softens under the top and bottom bars in iOS's own soft edge, which follows each `safeAreaBar` and shows
     // what scrolls under it through the glass; nothing of Life's is drawn over the scroll.
     for (const screen of [
@@ -284,6 +308,17 @@ const checks: Record<string, () => void> = {
       );
       expect(app(screen)).not.toContain("scrollEdgeEffectHidden");
     }
+    for (const screen of [
+      "Settings/SettingsScroll",
+      "Settings/Areas/SettingsPageScaffold",
+    ]) {
+      const page = app(screen);
+      expect(page).toContain(".scrollEdgeEffectStyle(.soft, for: .vertical)");
+      expect(page).toContain(".navigationBarTitleDisplayMode(.inline)");
+      expect(page).not.toMatch(
+        /fadesUnderBar|LinearGradient|scrollEdgeEffectHidden|isTitleAway/
+      );
+    }
     const rootView = app("Root/RootView");
     const bar = rootView.slice(
       rootView.indexOf("private func bottomBar"),
@@ -291,6 +326,35 @@ const checks: Record<string, () => void> = {
     );
     expect(bar).toContain("askField");
     expect(bar).not.toContain(".background");
+    // Stationary native navigation bars never minimize/expand on scroll reversal, and zero-height safeAreaBars never
+    // cancel native top/bottom soft scroll edge blur (no gradients).
+    expect(app("DesignSystem/Sheets")).toContain(
+      "toolbarMinimizationBehavior(.never, for: .navigationBar)"
+    );
+    for (const screen of [
+      "Root/RootView",
+      "Messaging/MessagingTab",
+      "Messaging/ChatPage",
+    ]) {
+      expect(app(screen)).toContain(".stationaryNavigationBar()");
+      expect(app(screen)).not.toContain("LinearGradient");
+    }
+    expect(rootView).toContain(
+      "if !isPhraseShown, setupLine != nil || sideBar != nil"
+    );
+    const messagingTab = app("Messaging/MessagingTab");
+    expect(messagingTab).toContain(".toolbarTitleDisplayMode(.inline)");
+    expect(messagingTab).toContain(
+      "CompactTabsSlot().padding(.top, Metrics.Spacing.l)"
+    );
+    expect(messagingTab).not.toContain(
+      "VStack(spacing: Metrics.Spacing.zero) { if hasFilter"
+    );
+    const threadView = app("Thread/ThreadView");
+    expect(threadView).toContain("place.scrollToBottom(animated: animated)");
+    expect(threadView).toContain(
+      "isHisScroll: place.isPlacedByHim && (place.phase == .interacting || place.phase == .decelerating)"
+    );
   },
   "stacking-toasts": () => {
     // Toasts float at the top over the tab view in clear glass, each swiped away. Life out of reach is one of them,
@@ -362,9 +426,7 @@ const checks: Record<string, () => void> = {
     expect(words).toContain('bubbles.joined(separator: "\\n")');
     const landing = app("Messaging/DraftLandingPage");
     expect(landing).toContain("PageLoading(since: began)");
-    expect(landing).toContain(
-      "ChatPageHead(faces: ChatFace.of(nil, name: name, kind: nil).faces, name: name"
-    );
+    expect(landing).toContain("ChatPageHead(avatar: ChatFace(name: name)");
     expect(landing).toMatch(/door\.replace\(\s*with: \.chatPage\(/);
     expect(landing).toContain("revealsDraft: true");
     expect(app("Root/RootView")).toContain(".draftLanding(");
@@ -382,7 +444,13 @@ const checks: Record<string, () => void> = {
   "files-open-full-page": () => {
     expect(app("Items/FilePage")).toContain("QLPreviewController");
     expect(ui("DraftView")).toContain(".matchedTransitionSource(");
-    expect(app("Field/AskAttachment")).toContain(".file(FilePresentation(");
+    const attachment = app("Field/AskAttachment");
+    expect(attachment).toContain("FilePresentation(");
+    expect(attachment).toContain("door?.open(.file(presentation)");
+    // Both tabs must receive the draft viewer. Otherwise photo taps edit the caption.
+    expect(app("Root/RootView")).toMatch(
+      /\.environment\(\\\.draftFileOpening, draftFileOpening\)\s*\.environment\(\\\.pageZoom, pageZoom\)/
+    );
   },
   "first-design-variants": () => {
     const items = read("docs/design/2026-12-01-thread-items/index.html");

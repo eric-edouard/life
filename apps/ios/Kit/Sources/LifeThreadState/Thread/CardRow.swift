@@ -36,4 +36,14 @@ public enum CardRow: Codable, Hashable, Sendable {
             return .matter(ref)
         }
     }
+
+    /// Resolves ask rows to their latest live revision and deduplicates repeated refs in order.
+    public static func resolved(_ rows: [Self], latestRef: (String) -> String) -> [Self] {
+        var seen = Set<Self>()
+        return rows.compactMap { row in
+            let resolved: Self =
+                if case .ask(let ref) = row { .ask(latestRef(ref)) } else { row }
+            return seen.insert(resolved).inserted ? resolved : nil
+        }
+    }
 }

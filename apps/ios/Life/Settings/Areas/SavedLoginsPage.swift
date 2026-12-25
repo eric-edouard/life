@@ -40,10 +40,11 @@ struct SavedLoginsPage: View {
             SettingsRowButton(
                 title: "1Password", detail: onePassword,
                 tile: ProductTile(product: .onePassword, name: "1Password", isOn: status?.connected != false),
-                id: AID.onePassword
-            ) {
-                door.open(.privacySheet(.onePassword))
-            }
+                id: AID.onePassword,
+                zooming: {
+                    door.open(.privacySheet(.onePassword), zoom: .from($0))
+                }
+            )
             .padding(.top, Metrics.Spacing.l)
         }
         .task { method = await LifeStore.ownerCheckMethod() }
@@ -103,7 +104,7 @@ struct SavedLoginsPage: View {
                 ) {
                     if let link = life.pairedComputer { life.macPassword.forget(link) }
                     isPasswordKept = life.isMacPasswordKept
-                }))
+                }), zoom: .system)
     }
 
     private func row(_ login: SavedLogin) -> some View {
@@ -134,7 +135,7 @@ struct SavedLoginsPage: View {
                 ) {
                     life.savedLogins.delete(login)
                     shown = life.savedLogins.list()
-                }))
+                }), zoom: .system)
     }
 }
 

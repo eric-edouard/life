@@ -172,8 +172,8 @@ export function workToolsOf(
         return endStepsOfWork(s, steps, proof);
       },
       says: [
-        "Mark done the steps of this assignment's Matter (`steps`: ids from `read_matter`) that this work completed, citing `proof`: raw records, never Life's own readings or cards. Ending its last step closes the Matter.",
-        "`proof`: the raw records that show each step done (a message, a mail, a payment, a to-do item), refs as `read_*` gave them; Life's own readings and cards prove nothing. Its last step ended closes the Matter; so does the one step a Matter with no step of its own shows (its goal, on its source). He sees each ended step on the Matter and can reopen it; a step he reopened stays his until a record newer than his reopen shows it done. Refused while words of his wait unread.",
+        "Mark completed Matter steps by id from `read_matter`, citing raw `proof`. Ending the last actionable step or the goal itself closes the Matter, clears its waits and ends its assignments. If the goal still needs follow-up, leave that step open, record progress in `replace_matter_work_notes` and wait with `set_assignment_wake_conditions`.",
+        "Check the goal in `read_matter`: a reply can resolve a request to reply while a repair still needs confirmation. A Matter without steps shows its goal on its source. Cite message, mail, payment or to-do refs from `read_*`, never Life's readings or cards. The owner can reopen a step. Only a newer record can end it again. Refused while the owner's words wait unread.",
       ],
       turnRules: ENDS_WORK,
     }),

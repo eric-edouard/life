@@ -14,6 +14,7 @@ struct ChatRowCell: View {
     let row: ChatRow
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(PartyBook.self) private var parties
     @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
@@ -24,7 +25,7 @@ struct ChatRowCell: View {
     var body: some View {
         Button {
             door.open(
-                .chatPage(ChatPagePresentation(target: row.target, name: row.name)), zoomFrom: zoomID)
+                .chatPage(ChatPagePresentation(target: row.target, name: row.name)), zoom: .from(zoomID))
         } label: {
             label
         }
@@ -65,6 +66,18 @@ struct ChatRowCell: View {
                     }
                 }
                 .disabled(!acts.isEnabled)
+                if let hideAction {
+                    Button {
+                        toggleHidden(hideAction)
+                    } label: {
+                        Label {
+                            Text(hideAction.isHidden ? "Show in Life" : PhoneCopy.hideInLife)
+                        } icon: {
+                            Glyph.image(hideAction.isHidden ? .tick : .hidden)
+                        }
+                    }
+                    .disabled(!acts.isEnabled)
+                }
             }
         }
         .haptic(.selection, trigger: marks)
@@ -75,12 +88,13 @@ struct ChatRowCell: View {
 
     private var label: some View {
         ChatListRow(
-            faces: faces, networks: row.networks, name: row.name,
+            avatar: row.face, networks: row.networks,
             time: chatRowTimeOf(row.last.at, now: list.now, calendar: .autoupdatingCurrent), preview: row.previewLine,
             previewMark: previewMark, unread: list.unread(of: row), isMarkedUnread: marks.markedUnread,
             typing: typing, draft: row.draft?.preview, isPinned: marks.pinned != nil, isMuted: list.isMuted(row),
-            failure: failure, more: more
+            failure: failure, members: row.members
         )
+        .equatable()
     }
 
     private static func isRead(_ act: ChatRowActs.Act) -> Bool { act == .tap(.read) || act == .tap(.unread) }
@@ -145,16 +159,22 @@ struct ChatRowCell: View {
 
     private func tap(_ mark: ChatMarkTap) { Task { await list.mark(row, mark) } }
 
-    /// Its faces, and a group's members past them.
-    private var faces: [ChatFace] { ChatFace.of(row.picture, name: row.name, kind: row.partyKind).faces }
-    private var more: Int { ChatFace.of(row.picture, name: row.name, kind: row.partyKind).more }
-
-    private var typing: String? {
-        let names = list.typing(in: row)
-        guard !names.isEmpty else { return nil }
-        guard row.isGroup else { return "typing…" }
-        return names.count == 1 ? "\(names[0]) is typing" : "\(names.formatted(.list(type: .and))) are typing"
+    /// Aligned Hide/Show target and state for this row (read state always matches the toggled scope).
+    private var hideAction: ChatRowHiddenAction? {
+        row.hiddenInLifeAction(marks: marks, hidden: settingsRead.value?.hiddenInLife)
     }
+
+    private func toggleHidden(_ action: ChatRowHiddenAction) {
+        Task {
+            if action.isHidden {
+                _ = await life.showInLife(action.target)
+            } else {
+                _ = await life.hideInLife(action.target)
+            }
+        }
+    }
+
+    private var typing: String? { row.face.typingLine(list.typing(in: row)) }
 
     private var previewMark: Glyph.Mark? {
         guard row.reaction == nil else { return nil }

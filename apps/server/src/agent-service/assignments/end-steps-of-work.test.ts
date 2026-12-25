@@ -1,11 +1,30 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 
-import { clock } from "../../core/clock";
+import { assignmentOf } from "../../agent-service-reads/agent-service-read";
+import { clock, DAY } from "../../core/clock";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvents } from "../../memory/matters/matter-writer";
 import * as sources from "../../memory/units/sources";
-import { toDo, withBook } from "../test-support/test-agent-service";
-import { endStepsOfWork } from "./assignment-writes";
+import { reconcileAgentService } from "../agent-turns/recover-agent-turns";
+import { assignmentRecordOf } from "../main-session/main-session-handed-work";
+import { openAgentServiceStore } from "../store/agent-service-writes";
+import {
+  ahead,
+  on,
+  setup,
+  toDo,
+  withBook,
+} from "../test-support/test-agent-service";
+import {
+  endAgentsOnOverMatters,
+  MATTER_DONE_OUTCOME,
+} from "../wakes/close-over-matter-assignments";
+import {
+  endStepsOfWork,
+  register,
+  replaceMatterWorkNotes,
+  setAssignmentWakeConditions,
+} from "./assignment-writes";
 
 // An agent closes the steps its work completed (the owner's ruling of 19 Dec 2026: no forced closing card), on raw
 // proof only. Made-up matter, steps and refs.
@@ -145,4 +164,69 @@ test("ending the goal step a step-less matter shows closes it and its watch, nev
     });
     return Promise.resolve();
   });
+});
+
+test("a reply leaves the unpaid bill and its wait alive across restart until proof of payment ends the work", async () => {
+  spyOn(sources, "enabledSources").mockReturnValue(sources.SOURCES);
+  const { agentService, path } = setup();
+  await withBook(
+    [toDo(TELL, "I'll tell Sam"), toDo(PAY, "I'll pay the plumber")],
+    { id: MATTER, steps: [TELL, PAY] },
+    async () => {
+      const worker = register(agentService, {
+        brief: "Pay the plumber",
+        runtime: "fake",
+        matter: MATTER,
+      });
+      const s = on(agentService, worker);
+      const note = "Sam replied. Check the bill before paying.";
+      const until = ahead(DAY);
+      expect(replaceMatterWorkNotes(agentService, s, note)).toMatchObject({
+        persisted: true,
+      });
+      const reason = "The plumber sends the final bill";
+      await setAssignmentWakeConditions(agentService, s, {
+        events: [{ chat: "chat-plumber", from_me: false }],
+        reason,
+        until,
+      });
+      expect(endStepsOfWork(s, [TELL], [TOLD])).toMatchObject({
+        isMatterClosed: false,
+      });
+      const restarted = { ...agentService, db: openAgentServiceStore(path) };
+      try {
+        await reconcileAgentService(restarted);
+        await endAgentsOnOverMatters(restarted);
+        expect(on(restarted, worker).id).toBe(s.id);
+        expect(assignmentRecordOf(restarted, s.id)).toMatchObject({
+          waits: [
+            {
+              matter: MATTER,
+              reason,
+              until,
+              triggers: [{ chat: "chat-plumber" }],
+            },
+          ],
+        });
+        expect(readMatterById(MATTER)).toMatchObject({
+          lifecycle: "open",
+          body: note,
+          watch: { expects: reason, until },
+        });
+        expect(endStepsOfWork(s, [PAY], [PAID])).toMatchObject({
+          isMatterClosed: true,
+        });
+        await endAgentsOnOverMatters(restarted);
+        expect(assignmentOf(restarted.db, s.id)?.outcome).toBe(
+          MATTER_DONE_OUTCOME
+        );
+        expect(assignmentRecordOf(restarted, s.id)).toMatchObject({
+          waits: [],
+        });
+        expect(readMatterById(MATTER)?.watch).toBeUndefined();
+      } finally {
+        restarted.db.close();
+      }
+    }
+  );
 });

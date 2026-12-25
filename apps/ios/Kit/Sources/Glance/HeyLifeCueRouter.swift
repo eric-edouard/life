@@ -18,7 +18,7 @@ public struct HeyLifeCueRouter: Equatable, Sendable {
     }
 
     public enum Output: Equatable, Sendable {
-        case none
+        case silent
         case sound(Kind)
         case haptic(Haptic)
     }
@@ -67,22 +67,22 @@ public struct HeyLifeCueRouter: Equatable, Sendable {
         return true
     }
 
-    /// Evaluates one `HeyLifeState` change and returns the cue to emit (sound, main-thread haptic, or none).
+    /// Evaluates one `HeyLifeState` change and returns the cue to emit (sound, main-thread haptic, or silent).
     public mutating func follow(_ ask: HeyLifeState?, context: Context) -> Output {
-        guard let ask, let kind = Self.kind(for: ask) else { return .none }
+        guard let ask, let kind = Self.kind(for: ask) else { return .silent }
         let key = Key(askID: ask.id, kind: kind)
-        guard played.insert(key).inserted else { return .none }
+        guard played.insert(key).inserted else { return .silent }
         pruneIfNeeded(keeping: ask.id)
 
         if context.isOnMainThread {
             // Main thread uses haptics only; answers and local send failures are already tapped by `ThreadView`.
             switch kind {
             case .wake, .sent: return .haptic(.light)
-            case .answered: return .none
-            case .failure: return ask.sent != nil ? .none : .haptic(.error)
+            case .answered: return .silent
+            case .failure: return ask.sent != nil ? .silent : .haptic(.error)
             }
         }
-        guard !context.isQuiet, !context.isRecording else { return .none }
+        guard !context.isQuiet, !context.isRecording else { return .silent }
         return .sound(kind)
     }
 
@@ -133,8 +133,8 @@ public struct HeyLifeCueRouter: Equatable, Sendable {
     private static func normalize(_ text: String) -> String {
         text
             .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "\u{2019}", with: "'")
-            .replacingOccurrences(of: "\u{2018}", with: "'")
+            .replacingOccurrences(of: "'", with: "\u{2019}")
+            .replacingOccurrences(of: "\u{2018}", with: "\u{2019}")
             .replacingOccurrences(of: "\u{201C}", with: "\"")
             .replacingOccurrences(of: "\u{201D}", with: "\"")
             .lowercased()
@@ -149,15 +149,14 @@ public struct HeyLifeCueRouter: Equatable, Sendable {
     private static let nonFailureEntryLines: Set<String> = [
         "stopped",
         "you stopped this.",
-        "that didn't sound like you, so life didn't act on it.",
-        "life only acts on your voice and couldn't tell this was you.",
-        "life couldn't verify your voice. say \"hey life\" and repeat the request.",
-        "life hasn't recognized your voice yet, so it can't act on \"hey life\". teach it in life's setup on your computer, or in settings › pendant › voice and alerts › voice recognition on iphone.",
-        "life heard someone else right before you pressed the button: say it again if you meant that for life.",
-        "life wasn't sure you were talking to it: say it again.",
-        "life didn't catch a request. say it again.",
-        "this was from earlier: say it again if you still want it.",
-        "life couldn't separate what you said before the press from speech right after it: say it again if you meant that for life.",
+        "that wasn’t your voice, so life did nothing.",
+        "life didn’t recognize your voice. say \"hey life\" to try again.",
+        "life doesn’t know your voice yet. teach it in life’s setup on your computer, or in settings › pendant › voice and alerts › voice recognition on iphone.",
+        "someone else was talking when you pressed. say it again if you meant life.",
+        "life wasn’t sure that was for it. say it again.",
+        "life didn’t hear \"hey life\", so it did nothing.",
+        "that request was too old. say it again if you still want it.",
+        "life couldn’t tell what you said before the press. say it again.",
     ]
 
     private mutating func pruneIfNeeded(keeping askID: UUID) {

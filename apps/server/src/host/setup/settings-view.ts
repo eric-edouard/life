@@ -416,28 +416,20 @@ export async function readSettingsView(
   const reason = autoAddReason(defs) ?? null;
   const choicesNow = reminderChoices(windows);
   const scopeKey = `${settingsProbeGenerationNow()}:${windows ? 1 : 0}:${q.key ?? ""}:${q.section ?? ""}:${JSON.stringify(current)}`;
-  const unlockSteps = steps.filter((m) => m.id === "unlock");
-  const cachedSteps = steps.filter((m) => m.id !== "unlock");
-  const [values, cachedStatuses, unlockStatuses, openRouterOverlay, access] =
-    await Promise.all([
-      readValuesNow(defs, current, reason),
-      cachedSteps.length > 0
-        ? readStatuses === readMacStepStatuses
-          ? cachedStepsProbe(scopeKey, () =>
-              readStatuses(cachedSteps, undefined, current)
-            )
-          : readStatuses(cachedSteps, undefined, current)
-        : new Map<string, MacStepStatus>(),
-      // Unlock step status changes outside changeSettingOf (iPhone sends key), so always read fresh.
-      unlockSteps.length > 0
-        ? readStatuses(unlockSteps, undefined, current)
-        : new Map<string, MacStepStatus>(),
-      cachedOpenRouterProbe(scopeKey, () =>
-        Promise.resolve(readOpenRouterOverlay(defs, current))
-      ),
-      readDestinationAccess(q.key, windows),
-    ]);
-  const statuses = new Map([...cachedStatuses, ...unlockStatuses]);
+  const [values, statuses, openRouterOverlay, access] = await Promise.all([
+    readValuesNow(defs, current, reason),
+    steps.length > 0
+      ? readStatuses === readMacStepStatuses
+        ? cachedStepsProbe(scopeKey, () =>
+            readStatuses(steps, undefined, current)
+          )
+        : readStatuses(steps, undefined, current)
+      : new Map<string, MacStepStatus>(),
+    cachedOpenRouterProbe(scopeKey, () =>
+      Promise.resolve(readOpenRouterOverlay(defs, current))
+    ),
+    readDestinationAccess(q.key, windows),
+  ]);
   const { todoList } = current;
   const listOn = isTodoListAvailable(todoList, windows);
   // A timed alarm rings in this zone.

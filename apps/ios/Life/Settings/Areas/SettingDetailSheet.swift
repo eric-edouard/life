@@ -23,7 +23,7 @@ struct SettingDetailSheet: View {
                         setting: setting, look: settings.count == 1 ? .alone : .line
                     ) {
                         close()
-                        door.openSettings(.value(setting.key))
+                        door.openSettings(.value(setting.key), zoom: .system)
                     }
                 }
             }

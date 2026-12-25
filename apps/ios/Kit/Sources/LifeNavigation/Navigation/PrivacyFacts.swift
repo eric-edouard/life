@@ -2,7 +2,7 @@ import LifeWire
 
 /// A page of the Privacy area.
 public enum PrivacyPart: Hashable, Sendable {
-    case sources, otherSources, aboutYou, connectedApps, receipts, diagnostics
+    case sources, otherSources, aboutYou, connectedApps, receipts, diagnostics, hidden
     /// What one recipient of his data gets, by its id.
     case sharedWith(String)
 }

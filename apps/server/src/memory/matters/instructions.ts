@@ -105,7 +105,7 @@ export const ExactAlertSpec = z
 export type ExactAlertSpec = z.infer<typeof ExactAlertSpec>;
 
 /** The times of day a `batch` line holds cards until, or a `later` line's Later ends at, in his zone, as HH:MM. */
-export const ClockTimes = z
+const ClockTimes = z
   .array(
     z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u, "a time of day as HH:MM")
   )
@@ -504,15 +504,12 @@ export function effectOf(
 }
 
 /**
- * What his `direct` ("answer their messages directly", his decision of 7 Dec 2026) reads as where it holds over
- * `no-direct`: its matters interrupt (`offer`, `high-impact`), its cards go at once (`interrupt`), and its events wake
- * their agent at once (`readIsDirect`, `matter-direct.ts`). Never a send: a card's draft still waits for his answer.
+ * What his `direct` ("Start work on new messages immediately", 7 Dec 2026; refined 24 Dec 2026: start immediately, let
+ * Life judge when to notify) reads as where it holds over `no-direct`: its matters surface (`offer`, `high-impact`), and
+ * its events wake their agent at once (`readIsDirect`, `matter-direct.ts`). Notifications still follow Life's normal
+ * gate and push judgment unless an explicit `interrupt` holds. Never a send: a card's draft still waits for his answer.
  */
-const DIRECT_MEANS: ReadonlySet<Effect> = new Set([
-  "interrupt",
-  "offer",
-  "high-impact",
-]);
+const DIRECT_MEANS: ReadonlySet<Effect> = new Set(["offer", "high-impact"]);
 
 /** Whether his `direct` holds among `list` (one subject's), over `no-direct` (`effectOf`). Pure. */
 export const isDirectOn = (list: readonly Ranked[]) =>
@@ -535,7 +532,7 @@ function withDirectOf<I extends Ranked>(
 }
 
 /** Which model reads his standing instructions: the matter observer, an agent's turn, the main session, Life's first message, the top of a person's page. */
-export type StandingStep =
+type StandingStep =
   | "observer"
   | "agent"
   | "main"
@@ -592,19 +589,57 @@ export function standingInstructionsFor(
   if (lines.length === 0) {
     return { block: "", lines };
   }
-  const block = [
+  const heading = [
     "{{owner}}'s standing instructions, newest first. Each scope is in {{owner}}'s words: judge where it reaches.",
     USE[ctx.step],
     PRECEDENCE,
-    ...lines.map((i) => standingLineOf(i, ctx.step)),
   ]
     .join("\n")
     .replaceAll("{{owner}}", readOwnerName());
+  const block = [
+    heading,
+    ...lines.map((i) => standingLineOf(i, ctx.step)),
+  ].join("\n");
   return { block, lines };
 }
 
-/** Life's voice (`prompts/life-voice.v1.md`), his name in it: how Life talks to him, an ask in the same voice as an answer. */
-export const lifeVoice = () => briefText("life-voice.v1");
+/** These are ordinary instruction revisions. One named scope replaces one paragraph of the shipped voice. */
+const VOICE = [
+  { key: "personality", title: "Personality", scope: "Life personality" },
+  { key: "format", title: "Reply format", scope: "Life reply format" },
+] as const;
+
+export const isVoiceScope = (scope: string) =>
+  VOICE.some((part) => part.scope === scope);
+
+export function voicePreferencesOf(lines: readonly OwnerInstruction[]) {
+  const defaults = briefText("life-voice.v2").trim().split("\n\n");
+  return VOICE.map((part, index) => {
+    const defaultText = defaults[index];
+    if (defaultText === undefined || defaultText === "") {
+      throw new Error("Missing voice default");
+    }
+    const line = lines.find((i) => i.scope === part.scope && !i.effect);
+    return {
+      ...part,
+      defaultText,
+      current: line?.text ?? defaultText,
+      ...(line && { line: line.id }),
+    };
+  });
+}
+
+/** Edited paragraphs already travel with their original scope and id in the standing block. */
+export function lifeVoice(lines: readonly OwnerInstruction[]) {
+  const remaining = voicePreferencesOf(lines).filter(
+    (part) => part.line === undefined
+  );
+  if (remaining.length === 0) return "";
+  return [
+    "Life's voice for answers and cards, subject to more specific instructions:",
+    ...remaining.map((part) => part.defaultText),
+  ].join("\n");
+}
 
 /**
  * What holds on every request a session makes (an agent's or the main session's), read fresh each time so it never
@@ -617,11 +652,13 @@ export const readInForce = (
     "first_message" | "observer" | "person_now"
   > = "agent",
   now = clock()
-) =>
-  [
-    lifeVoice(),
-    standingInstructionsFor({ step }, now).block,
+) => {
+  const { block, lines } = standingInstructionsFor({ step }, now);
+  return [
+    lifeVoice(lines),
+    block,
     step === "agent" ? interruptionLevelLine() : "",
   ]
     .filter(Boolean)
     .join("\n\n");
+};
