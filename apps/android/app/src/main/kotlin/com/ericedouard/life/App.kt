@@ -459,7 +459,7 @@ class App(application: Application) : AndroidViewModel(application) {
         isPersonHidden = { hiddenInLife?.personRefs?.contains(it) == true },
         isHiddenKnown = { hiddenInLife != null },
     ).resetWith { forget(clearDisk = false) }
-    val matters = Matters(store::api, viewModelScope).resetWith { forget() }
+    val matters = Matters(store::api, viewModelScope, hiddenEpoch = { hidden.epoch }).resetWith { forget() }
     val chats = Chats(
         store::api,
         isOutOfReach = { thread.outOfReachSince != null },
@@ -911,6 +911,7 @@ class App(application: Application) : AndroidViewModel(application) {
     /** Toggles temporary "Show hidden for now" inside `Settings > Privacy > Hidden` (#5468). */
     suspend fun setShowsHiddenInLife(show: Boolean) {
         if (!hidden.setRevealing(show)) return
+        if (!show) withContext(Dispatchers.IO) { store.reads.clear() }
         store.settingsModel.refresh()
         refreshAfterVisibilityChange()
     }
@@ -921,6 +922,7 @@ class App(application: Application) : AndroidViewModel(application) {
             val api = store.api() ?: return@launch toasts.say("Life isn’t reachable right now.")
             try {
                 api.changeHiddenInLife(ChatMarksChange(target.scope, hiddenInLife = true))
+                store.clearDeliveredNotifications()
                 store.settingsModel.refresh()
                 hidden.afterHide()
                 refreshAfterVisibilityChange()

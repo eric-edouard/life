@@ -8,7 +8,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /** The matters whose page he opened, in memory only. A tap of his goes on in `scope` once he left the page. */
-class Matters(private val api: () -> LifeAPI?, private val scope: CoroutineScope) {
+class Matters(
+    private val api: () -> LifeAPI?,
+    private val scope: CoroutineScope,
+    private val hiddenEpoch: () -> Long = { 0L },
+) {
     private val pages = mutableStateMapOf<String, Matter>()
 
     /** The ones a tap of his is changing, and which tap. */
@@ -75,10 +79,11 @@ class Matters(private val api: () -> LifeAPI?, private val scope: CoroutineScope
     suspend fun read(id: String): String? {
         val api = api() ?: return null
         val turn = ++started
+        val epoch = hiddenEpoch()
         return try {
             val matter = api.readMatter(id)
-            // Another pairing since: the last one's matter is not kept.
-            if (api()?.pairingId == api.pairingId && turn > newest.getOrDefault(id, 0)) {
+            // Another pairing or visibility change since: the last read's matter is not kept.
+            if (api()?.pairingId == api.pairingId && epoch == hiddenEpoch() && turn > newest.getOrDefault(id, 0)) {
                 newest[id] = turn
                 pages[id] = matter
                 val tapped = lost[id]
