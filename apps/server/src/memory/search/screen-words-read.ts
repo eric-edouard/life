@@ -279,7 +279,7 @@ function readLexicalScreenStints(
     deletions: Deletions;
     indexLimit: number;
     limit: number;
-    ranges?: readonly { from: string; to: string }[];
+    ranges?: readonly { from?: string; to?: string }[];
   }
 ): ScreenStint[] {
   const holds = matcherOf(words);
@@ -345,9 +345,9 @@ export async function searchScreenWordsForPhone(
   if (isSourceHidden("screen")) {
     return [];
   }
-  const spans = goneSpansOf(deletions);
-  const shownRows: ScreenWordRow[] = [];
   if (semantic) {
+    const spans = goneSpansOf(deletions);
+    const shownRows: ScreenWordRow[] = [];
     const ids = await searchScreenWordsSemantic(words, {
       deletions,
       embedder,

@@ -292,7 +292,6 @@ export async function runResticBackupAndTag({
       originalId: string;
       parsed: NonNullable<ReturnType<typeof parseResticSummary>>;
       rewrittenId: string;
-      tagStdout: string;
     }
   | { error: string; ok: false }
 > {
@@ -317,7 +316,7 @@ export async function runResticBackupAndTag({
   );
   if (tagged.code !== 0) {
     return {
-      error: `restic tag failed: ${tagged.stderr.trim()}`,
+      error: `restic tag failed: ${tagged.stderr.trim().slice(-300)}`,
       ok: false,
     };
   }
@@ -330,7 +329,6 @@ export async function runResticBackupAndTag({
     originalId: parsed.snapshot_id,
     parsed,
     rewrittenId,
-    tagStdout: tagged.stdout,
   };
 }
 
