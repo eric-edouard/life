@@ -7,9 +7,9 @@ import XCTest
         askLife("How did the watch repair go?")
         let opens: XCUIElement = app.webViews.links["Shop quoted the repair"]
         appears(opens, "the visual's link to its matter")
-        XCTAssertFalse(text("Getting the watch repaired").exists, "no matter page yet")
+        XCTAssertFalse(text("Mend Gran's watch").exists, "no matter page yet")
         opens.tap()
-        appears(text("Getting the watch repaired"), "the matter's page")
+        appears(text("Mend Gran's watch"), "the matter's page")
     }
 
     deinit { _ = () }

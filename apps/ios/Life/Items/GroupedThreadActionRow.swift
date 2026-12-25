@@ -10,6 +10,7 @@ struct GroupedThreadActionRow: View {
     let card: RequestForOwner
     let info: ThreadRequestPresentation.InlineAction
     var plannedMode: ThreadRequestVolume.Mode = .compact
+    var isOnTheirMatter = false
     var onDismiss: (() -> Void)?
 
     @Environment(LifeStore.self) private var life
@@ -27,16 +28,23 @@ struct GroupedThreadActionRow: View {
     private var heading: String { look.title(fallback: info.title) }
 
     private var subtitle: String? {
-        if let deadline = card.deadline {
+        if !isOnTheirMatter, let deadline = card.deadline {
             return "Due \(deadline.relativeDay(now: life.now()))"
         }
         if let question = info.question, !question.isEmpty { return question }
         if let context = info.context, !context.isEmpty { return context }
-        return card.shownMatter?.name
+        return isOnTheirMatter ? nil : card.shownMatter?.name
     }
 
-    private var face: ItemFace {
-        if let face = look.face { return face }
+    private var shownFace: ItemFace? {
+        if let face = look.face {
+            if !isOnTheirMatter { return face }
+            switch face {
+            case .party, .network: return face
+            default: return nil
+            }
+        }
+        guard !isOnTheirMatter else { return nil }
         if let key = [card.icon, card.shownMatter?.icon].compactMap(\.self).first(where: LifeIcon.has) {
             return .icon(key)
         }
@@ -61,12 +69,13 @@ struct GroupedThreadActionRow: View {
             if showsCompactHeader {
                 ThreadRequestCompactHeader(
                     ref: ask.ref,
-                    face: face,
+                    face: shownFace,
                     faceSize: faceSize,
                     heading: heading,
                     subtitle: subtitle,
                     isExpanded: isExpanded,
                     isToggleDisabled: isExpanded && activity.isBusy,
+                    isOnTheirMatter: isOnTheirMatter,
                     onToggle: {
                         Motion.animate(Motion.standard) {
                             _ = rowState.toggleCompact(
@@ -91,6 +100,8 @@ struct GroupedThreadActionRow: View {
                     tapped: $tapped,
                     isConfirmingUndo: $isConfirmingUndo,
                     inProgress: $inProgress,
+                    isOnTheirMatter: isOnTheirMatter,
+                    hidesTitle: showsCompactHeader && isOnTheirMatter,
                     requestButtonID: showsCompactHeader ? nil : AID.askRow(ask.ref),
                     onDismiss: showsCompactHeader ? nil : onDismiss
                 )

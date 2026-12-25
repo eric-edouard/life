@@ -24,7 +24,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 | Memory · Arrivals | [hey-life-request-end](#hey-life-request-end), [memory-arrival-appointment](#memory-arrival-appointment), [memory-matter-observer](#memory-matter-observer), [memory-meaning-waits](#memory-meaning-waits) |
 | Memory · Night reading | [memory-conversation-summary](#memory-conversation-summary), [memory-day-record](#memory-day-record), [memory-episodes](#memory-episodes), [memory-extract](#memory-extract), [memory-learned-skills](#memory-learned-skills), [memory-pages](#memory-pages), [memory-voice-naming](#memory-voice-naming) |
 | Memory · People | [memory-chat-style](#memory-chat-style), [memory-closeness](#memory-closeness), [memory-communication-style](#memory-communication-style), [memory-history-month](#memory-history-month), [memory-history-story](#memory-history-story), [memory-mentions](#memory-mentions), [memory-owner-situation](#memory-owner-situation), [memory-persona](#memory-persona), [memory-situation](#memory-situation), [person-now](#person-now), [person-portrait](#person-portrait) |
-| Memory · Matters | [life-first-message](#life-first-message), [matter-visual](#matter-visual), [memory-appointments](#memory-appointments), [memory-icons](#memory-icons), [memory-matters-behind](#memory-matters-behind), [memory-owner-step-look](#memory-owner-step-look), [memory-project-situation](#memory-project-situation), [memory-rule-matches](#memory-rule-matches) |
+| Memory · Matters | [life-first-message](#life-first-message), [matter-briefing](#matter-briefing), [memory-appointments](#memory-appointments), [memory-icons](#memory-icons), [memory-matters-behind](#memory-matters-behind), [memory-owner-step-look](#memory-owner-step-look), [memory-project-situation](#memory-project-situation), [memory-rule-matches](#memory-rule-matches) |
 | Memory · Files and photos | [message-file-description](#message-file-description), [photo-description](#photo-description) |
 | Memory · Imports | [import-keep](#import-keep) |
 | Memory · Evals | [eval-judge](#eval-judge) |
@@ -2177,7 +2177,7 @@ Everything you state is in the material. Dates and numbers are exactly as it giv
 | Prompt | Version | Used when |
 |---|---|---|
 | [life-first-message](#life-first-message) | v5 | Last in the day pass and the night, step `first message`: when nothing is prepared, what is prepared no longer holds, a matter, card or owed record or its deadline is new, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run. |
-| [matter-visual](#matter-visual) | v2 | On host startup and watcher ticks for eligible open Matters without a current briefing (`backfillOpenMatterVisuals`, `memory/matters/matter-visual-backfill.ts`). |
+| [matter-briefing](#matter-briefing) | v1 | Every 5 minutes and as a request opens or closes, for each open matter whose words or requests changed or one of whose days passed (`writeMatterBriefingsNow`, `host/matters/matter-briefing-inputs.ts`). |
 | [memory-appointments](#memory-appointments) | v3 | Night step `appointments`, while `appointmentsCalendar` is on; also `life memory appointments`. |
 | [memory-icons](#memory-icons) | v1 | Night step `icons`; by day by the watcher for open matters and asks with none (`pickIconsOnArrival`). |
 | [memory-matters-behind](#memory-matters-behind) | v1 | By day after each pass with a new or changed episode, against those; at night against the whole window (`showEpisodesToMatters`). |
@@ -2191,7 +2191,7 @@ Everything you state is in the material. Dates and numbers are exactly as it giv
 |---|---|
 | File | [prompts/life-first-message.v5.md](../prompts/life-first-message.v5.md), v5 |
 | Used when | Last in the day pass and the night, step `first message`: when nothing is prepared, what is prepared no longer holds, a matter, card or owed record or its deadline is new, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run. |
-| Re-checked | pending live eval recheck after adding voicesToName proactive surfacing (owner requested 25 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage life-first-message: 22/22 passed (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs, 25 Dec 2026). v5: voicesToName proactive surfacing (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/host/life-thread/first-message.ts](../apps/server/src/host/life-thread/first-message.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: `now` with its weekday, `today`, his `situation`, the open `matters`, his agents' open cards (`waitingForAnswer`: `firstMessage` in `DRAFT_READERS`, none on a sensitive subject), what he owes on none (`owed`), what was `noted` since yesterday on none of these, what Life `said` first before and what he did next, his last `asks` and today's, his standing `instructions`, his `interruptions` level, the `moment`, open `reminders`, which open cards `notified` his phone and which reminders `rang` today, what Life `told` him now before, and `mayWrite`. Context: `me`, `areas`, Life's `voice`. |
@@ -2279,33 +2279,37 @@ One JSON object and nothing else. Read `message` once more first: each thing it 
 
 </details>
 
-#### matter-visual
+#### matter-briefing
 
 | | |
 |---|---|
-| File | [prompts/matter-visual.v2.md](../prompts/matter-visual.v2.md), v2 |
-| Used when | On host startup and watcher ticks for eligible open Matters without a current briefing (`backfillOpenMatterVisuals`, `memory/matters/matter-visual-backfill.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage matter-visual: 4/4 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/memory/matters/matter-visual-cache.ts](../apps/server/src/memory/matters/matter-visual-cache.ts) |
+| File | [prompts/matter-briefing.v1.md](../prompts/matter-briefing.v1.md), v1 |
+| Used when | Every 5 minutes and as a request opens or closes, for each open matter whose words or requests changed or one of whose days passed (`writeMatterBriefingsNow`, `host/matters/matter-briefing-inputs.ts`). |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage matter-briefing: 7/7 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs, 25 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Called from | [apps/server/src/memory/pages/matter-briefing-pass.ts](../apps/server/src/memory/pages/matter-briefing-pass.ts) |
 | Frame | [A model call](#ask-frame) |
-| Shown | Input: the open Matter's name, goal, body, status, deadline, next step, visible people, sources and steps, unknowns, watch and `allowedRefs`. |
+| Shown | Input: the open matter's name, goal, body, status, deadline, next step, visible people, sources and steps, unknowns and watch, its open `requests` and `allowedRefs`. |
 | Parts | none |
 | Params | `{{owner}}` |
 
 <details><summary>Full text</summary>
 
 ````md
-{{owner}} opens one Matter's page in Life's iPhone app to catch up on where things stand. The page already shows it in plain, readable parts: the goal, an overview in Markdown, what it waits for, the steps by day with their quotes, the evidence and the open questions. You decide whether a drawing would serve {{owner}} better, and only then make it.
+{{owner}} opens one matter's page in Life's iPhone app. A matter is something Life is getting done with or for {{owner}}. In five seconds {{owner}} must know where it stands, and when it has several pieces, how they fit together. Speak to {{owner}} as "you".
 
-Return JSON only: `{"visual": null}` or `{"visual": {"html": "...", "fallback": "...", "title": "...", "refs": ["life:..."]}}`.
+Life draws the rest of the page itself: the matter's name above your headline; the open `requests` right under it, live, as cards {{owner}} answers there; the history one tap down; and what {{owner}} can do with the matter in a menu. What you write is what Life's own notes cannot give a person: the plain picture.
 
-- **The drawing must earn its place.** It replaces the goal, overview and open questions, and folds the steps and evidence away. Draw when seeing shows what reading makes {{owner}} work out: options weighed on several points, dates that crowd, clash or leave a gap, amounts that add up or fall short, one thing that holds up several others. Draw too when the subject has a natural shape that is a pleasure to look at, like a trip with its flights and nights. Otherwise return `null`: the same goal, next step, history and open questions put in tiles, pills, boxes or a list of dates only make {{owner}} read the page in pieces, however many facts, statuses or steps there are.
-- **Draw what carries the insight, and keep the rest short.** Never lay the page's own parts out again around it. When each box needs its paragraph, it was text: return `null`. Still keep every doubt and catch that changes what {{owner}} would do.
-- **Speak to {{owner}} as "you".** Use only facts in the input: never invent a date, an amount, a cause or how a place is laid out, and never show an id.
-- **Life draws the rest.** Never repeat the Matter's name, an active outgoing draft, or controls as buttons (`Mark done`, `Drop`, `I'm handling it`).
-- **Links:** every `<a href="life:...">` in `html` comes from `allowedRefs` and is listed in `refs`.
-- **HTML:** a fragment of HTML/CSS/SVG (`<= 64,000` UTF-8 bytes; no `<html>`/`<head>`/`<body>`, no external URLs, no network calls). Phone-first (`340–390pt`), zero borders or drop shadows, `tabular-nums`, no em-dashes. Use Life's injected CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`, `--font-mono`) and layout helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`, `.quote`, `.flag`, `.ai`, `.ok`).
-- **Fallback:** a concise plain-text `fallback` (`<= 1,000` UTF-8 bytes, no Markdown links) saying where the Matter stands for {{owner}}.
+Return JSON only:
+{"headline": "", "parts": [{"title": "", "text": "", "date": "2026-12-30" or null}], "visual": null or {"html": "", "fallback": "", "title": "", "refs": ["life:..."]}}
+
+- `headline`: where the matter stands or what decides it, in the one short sentence a friend would say. It is set in large type: about a dozen words, taking in the requests and the parts together, never listing them.
+- `parts`: what else is open beside the requests: the pieces {{owner}} would think of as separate, each able to finish on its own, most pressing first. `title` names the piece in a few words; `text` says in one sentence of at most twenty words or so where it is, and who or what it waits for. A piece an open request is about is already on the page, so it is not a part. When nothing is open beside the requests and the headline, `parts` is empty.
+- `date`: the one day that piece turns on (an appointment, a deadline, when an answer is expected), or null. The page sets it large beside the piece, so `text` never repeats it.
+- Life's own work between two of {{owner}}'s decisions is not a piece: a check it will make, something it builds or fixes. Say what it changes for {{owner}} in the piece it serves, or leave it out.
+- Never show how Life works: its notes, tools, files, branches, cards, or any id or account number. A doubt that changes what {{owner}} would do stays, said plainly.
+- It may be read hours or days after you write, so every sentence must still be true then: name days by day and month only ("30 December"), never "today" or "tomorrow". Use only facts in the input, amounts and dates exactly as given. Short warm words, no em dashes.
+- `visual`: only when seeing shows what reading the parts makes {{owner}} work out: stays or trips that overlap or leave a gap, options weighed on several points, amounts that add up or fall short, one thing holding up several others, or a subject with a natural shape, like a trip with its flights and nights. It draws that one relation and nothing the page already says: the pieces already stand in a list with their dates, so never draw a list of dates or steps. Otherwise `null`: most matters have none.
+- `visual.html`: a fragment of HTML/CSS/SVG, no script, no `<html>`, no external URL. Phone-first (340 to 390 pt wide), no borders or shadows, `tabular-nums`. Use Life's CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`) and helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`). Links: only `life:` refs from `allowedRefs`, listed in `refs`. `fallback`: the same relation in one or two plain sentences.
 ````
 
 </details>
@@ -3132,7 +3136,7 @@ Answer in {{owner}}'s language. Lead with what matters, keep simple answers shor
 |---|---|
 | File | [prompts/main-session.v40.md](../prompts/main-session.v40.md), v40 |
 | Used when | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | pending live eval recheck after nuking retired phrase and which_person block references (owner approved 25 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 77/77 passed (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs, 25 Dec 2026). v40: nuked retired phrase and which_person block references (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/main-brief-prompt.ts](../apps/server/src/agent-service/assignments/main-brief-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -3370,7 +3374,7 @@ This `t3-code` MCP server is Life's own embedded runtime, not {{owner}}'s person
 |---|---|
 | File | [prompts/setup-interview.v4.md](../prompts/setup-interview.v4.md), v4 |
 | Used when | Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `agent-service/main-session/main-session-prompt.ts`). |
-| Re-checked | pending live eval recheck after replacing retired which_person with question (owner approved 25 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs, 25 Dec 2026). v4: replaced retired which_person with question (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/main-session/main-session-prompt.ts](../apps/server/src/agent-service/main-session/main-session-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |

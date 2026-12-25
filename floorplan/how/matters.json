@@ -95,7 +95,7 @@
       "code": [
         "apps/server/src/memory/matters/matter-controls.ts",
         "apps/server/src/host/matters/correct-matter.ts",
-        "apps/ios/Life/Items/MatterControlBar.swift"
+        "apps/ios/Life/Items/MatterFullScreenView.swift"
       ]
     },
     {

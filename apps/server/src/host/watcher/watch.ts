@@ -27,7 +27,6 @@ import {
 } from "../../memory/lookups/find-refs";
 import { convertInstructionsAtStart } from "../../memory/matters/convert-instructions-v2";
 import { recordShownWithoutAgents } from "../../memory/matters/matter-delivery";
-import { backfillOpenMatterVisuals } from "../../memory/matters/matter-direct";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import {
   matterBookStampOf,
@@ -60,6 +59,7 @@ import { openStore } from "../../voice-server/voice-store";
 import { supervisedJob } from "../health/job-status";
 import type { WatcherHealth } from "../health/watcher-health";
 import { WATCHER_HEALTH, readWatcherHealth } from "../health/watcher-health";
+import { writeMatterBriefingsNow } from "../matters/matter-briefing-inputs";
 import {
   hostObserverReaders,
   meaningFilterMatcherOf,
@@ -282,18 +282,7 @@ const startArrivalReader = supervisedJob({
     if (!isOn("agentService")) {
       recordShownWithoutAgents();
     }
-    if (!isMeasuredCopy()) {
-      unlessOverReserve(() =>
-        backfillOpenMatterVisuals({
-          canOpenRef: canOpenRefWith(readsOnce()),
-        })
-      ).catch((error: unknown) =>
-        log("run.error", {
-          ...errorOf(error),
-          step: "watch.matter-visual-arrival",
-        })
-      );
-    }
+    matterBriefings.start();
     if (res.appointmentReads > 0) {
       await appointmentsEvery();
     }
@@ -337,6 +326,14 @@ const cardVisuals = supervisedJob({
     ),
 });
 
+/** Writes what each open matter's page opens with, once its words or requests changed; an unchanged one costs no call. */
+const matterBriefings = supervisedJob({
+  every: TODAY_EVERY,
+  isOn: () => !isMeasuredCopy(),
+  name: "watch.matter-briefing",
+  run: () => unlessOverReserve(writeMatterBriefingsNow),
+});
+
 /** Writes the top of each person's page whose texts changed; an unchanged one costs no call. */
 const personNow = supervisedJob({
   every: TODAY_EVERY,
@@ -376,16 +373,6 @@ export async function watch(
   if (!isMeasuredCopy()) {
     installCodex("startup").catch((error: unknown) =>
       log("run.error", { ...errorOf(error), step: "watch.codex" })
-    );
-    unlessOverReserve(() =>
-      backfillOpenMatterVisuals({
-        canOpenRef: canOpenRefWith(readsOnce()),
-      })
-    ).catch((error: unknown) =>
-      log("run.error", {
-        ...errorOf(error),
-        step: "watch.matter-visual-backfill",
-      })
     );
   }
   const started = clock();
@@ -427,6 +414,18 @@ export async function watch(
             run: async () => {
               await cardVisuals.run();
             },
+          }),
+          // A matter's sentence may count a request he just answered: it is written again at once.
+          onFileChange({
+            debounceMs: OWNER_REQUESTS_SETTLE_MS,
+            fallbackMs: TODAY_EVERY,
+            job: matterBriefings.name,
+            ...fileAt(OWNER_REQUESTS),
+            // One already running (an arrival's) read the requests before this change: it runs again after it.
+            run: async () =>
+              (await matterBriefings.run())
+                ? undefined
+                : { againInMs: MIN / 6 },
           }),
         ]),
     stopTodoListRead,

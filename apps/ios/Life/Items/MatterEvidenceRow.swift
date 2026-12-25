@@ -18,7 +18,7 @@ struct MatterEvidenceRow: View {
     @State private var playToken = 0
 
     private var sourceMeta: String {
-        let channel = source.channel.map { $0.capitalized }
+        let channel = source.channel.map { NetworkName.name($0) }
         return [channel, formatTime(source.at)].compactMap(\.self).joined(separator: " · ")
     }
 
@@ -65,8 +65,8 @@ struct MatterEvidenceRow: View {
                                 .multilineTextAlignment(.leading)
                                 .fixedSize(horizontal: false, vertical: true)
                         } else {
-                            Text(source.ref)
-                                .font(.codeInline)
+                            Text(source.channel?.capitalized ?? "Source")
+                                .font(.body15)
                                 .foregroundStyle(Palette.fg)
                         }
                         HStack(spacing: Metrics.Spacing.compact) {

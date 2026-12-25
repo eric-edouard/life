@@ -3,7 +3,7 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
-/// The Ask screen's head: its matter's link, whom it is about, its title, and where it stands.
+/// The Ask screen's head: whom it is about, its title, and where it stands.
 struct AskHeader: View {
     let requestForOwner: RequestForOwner?
     /// The card as last open, once Life's read no longer holds it.
@@ -17,30 +17,9 @@ struct AskHeader: View {
     var ended: RequestThreadItem.Ended?
     /// How his admin command went wrong, in the same block as a done step.
     var trouble: AnswerOutcome?
-    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-    @Environment(LifeReachability.self) private var reachability
-    @Environment(ThreadRequests.self) private var cards
-    @State private var zoomScope = UUID()
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            // Easy one-tap jump from any Ask into its full-screen Matter view.
-            if let matterId = requestForOwner?.matterID ?? keptRequest?.matterID {
-                let matterName =
-                    requestForOwner?.shownMatter?.name ?? keptRequest?.shownMatter?.name ?? GlanceCopy.matter
-                MatterBreadcrumbLink(title: matterName) {
-                    door?.open(
-                        .matter(
-                            MatterPresentation(
-                                matterId: matterId, title: matterName,
-                                origin: reachability.pairedOrigin?.absoluteString,
-                                client: reachability.pairedClientID,
-                                pairing: cards.pairing)),
-                        zoom: .from(zoomID(zoomScope)))
-                }
-                .pageZoomSource(zoomID(zoomScope))
-            }
-
             // Only show a real person's face or network mark when meaningful (never a generic icon disc).
             // A draft names its chat in its head, a person check its person in its identity row.
             if requestForOwner?.draft == nil,

@@ -94,7 +94,7 @@
   },
   "life-first-message.v5.md": {
     "receipt": "prompts/rechecks/life-first-message.json",
-    "rechecked": "pending live eval recheck after adding voicesToName proactive surfacing (owner requested 25 Dec 2026)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage life-first-message: 22/22 passed (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs, 25 Dec 2026). v5: voicesToName proactive surfacing",
     "sha256": "944992868cd96ff24842bc88e40b2f1697a59fb185dca67960945fa5b6a4b4ce"
   },
   "life-voice.v2.md": {
@@ -119,13 +119,13 @@
   },
   "main-session.v40.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "pending live eval recheck after nuking retired phrase and which_person block references (owner approved 25 Dec 2026)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 77/77 passed (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs, 25 Dec 2026). v40: nuked retired phrase and which_person block references",
     "sha256": "99061ed03a5ec12809bc1520110660c91fcb6e8e98346ebf82edff543db8b8fe"
   },
-  "matter-visual.v2.md": {
-    "receipt": "prompts/rechecks/matter-visual.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage matter-visual: 4/4 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
-    "sha256": "7c96818bd6076fb4e3cb742074d7422b0b9a9d1fe3dad90582f401ecf23cc6ca"
+  "matter-briefing.v1.md": {
+    "receipt": "prompts/rechecks/matter-briefing.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage matter-briefing: 7/7 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs, 25 Dec 2026)",
+    "sha256": "02868a198756ae86273a4721a1de9666bdca8131c6a19d836cb74969a06a3087"
   },
   "memory-appointments.v3.md": {
     "receipt": "prompts/rechecks/memory-appointments.json",
@@ -304,7 +304,7 @@
   },
   "setup-interview.v4.md": {
     "receipt": "prompts/rechecks/setup-interview.json",
-    "rechecked": "pending live eval recheck after replacing retired which_person with question (owner approved 25 Dec 2026)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs, 25 Dec 2026). v4: replaced retired which_person with question",
     "sha256": "d173f841b6e0b7c75a994a92334f3f33e71f77326733e59063bb88203b27b9b8"
   },
   "spending-stop-waiting.v2.md": {

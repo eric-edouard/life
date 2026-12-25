@@ -480,18 +480,18 @@ const checks: Record<string, () => void> = {
     expect(app("Messaging/ChatPageBar")).toContain("ChatOpenLink.follow(open");
     expect(app("Messaging/MessageRow")).toContain("ChatOpenLink.follow(open");
   },
-  "full-screen-matter-and-ask": () => {
+  "matter-page-levels": () => {
     const ask = askScreen();
-    expect(ask).toContain("MatterBreadcrumbLink(");
+    expect(ask).toContain("ask.matterLink(");
     expect(ask).toContain("cards.beginDraftEdit(");
     expect(app("Field/AskField")).toContain("AID.askHandEdit(");
     const matter = app("Items/MatterFullScreenView");
-    expect(matter).toContain("MatterControlBar(");
-    expect(matter).toContain("MatterWaitStrip(");
-    expect(matter).toContain("MatterCodingStrip(");
-    expect(matter).toContain("MatterConversationList(");
-    expect(matter).toContain("MatterStepRow(");
-    expect(matter).toContain("MatterEvidenceRow(");
+    expect(matter).toContain("CardMoreMenu(");
+    expect(matter).toContain(".matterHistory(");
+    const history = app("Items/MatterHistoryView");
+    expect(history).toContain("MatterStepRow(");
+    expect(history).toContain("MatterEvidenceRow(");
+    expect(history).toContain("MatterProof(");
   },
   "indigo-chat-links": () => {
     expect(app("Items/ChatLinkRow")).toContain(

@@ -156,6 +156,62 @@ test("retired phrase, which_person and settings.offer blocks are rejected", () =
   ).toEqual({ error: "shape" });
 });
 
+describe("links block", () => {
+  const LINKS_CATALOG = 7;
+
+  test("normalizes single and multiple web links on catalog 7, drops on catalog 6, and rejects unsafe schemes", () => {
+    const single = JSON.stringify({
+      keyFact: "Open",
+      line: "Review summary",
+      title: "Release check",
+      url: "https://github.com/example/repo/pull/42",
+    });
+    expect(parseBlock({ json: single, kind: "links" }, LINKS_CATALOG)).toEqual({
+      body: {
+        links: [
+          {
+            keyFact: "Open",
+            line: "Review summary",
+            title: "Release check",
+            url: "https://github.com/example/repo/pull/42",
+          },
+        ],
+      },
+      kind: "links",
+    });
+    expect(parseBlock({ json: single, kind: "links" }, 6)).toEqual({
+      error: "kind",
+    });
+    const multiple = JSON.stringify({
+      links: [
+        { title: "Thread", url: "https://app.t3.codes/thread/1" },
+        { url: "https://example.test/report" },
+      ],
+    });
+    expect(
+      parseBlock({ json: multiple, kind: "links" }, LINKS_CATALOG)
+    ).toEqual({
+      body: {
+        links: [
+          { title: "Thread", url: "https://app.t3.codes/thread/1" },
+          { url: "https://example.test/report" },
+        ],
+      },
+      kind: "links",
+    });
+    for (const bad of [
+      '{"url":"javascript:alert(1)"}',
+      '{"url":"life:matter_0a1b2c3d4e5f"}',
+      '{"url":"not a url"}',
+      '{"links":[]}',
+    ]) {
+      expect(parseBlock({ json: bad, kind: "links" }, LINKS_CATALOG)).toEqual({
+        error: "shape",
+      });
+    }
+  });
+});
+
 describe("contact block", () => {
   const CONTACT_CATALOG = 6;
 

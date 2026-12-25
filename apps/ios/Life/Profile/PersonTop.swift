@@ -38,11 +38,7 @@ struct RecentDays: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                 Text("Lately").font(.header).foregroundStyle(Palette.fg).accessibilityAddTraits(.isHeader)
                 LabelledRows(count: top.lately.count) { n in
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                        Text(top.lately[n].date.number()).font(.profileName)
-                        if top.spansMonths { Text(top.lately[n].date.month()).font(.meta) }
-                    }
-                    .foregroundStyle(Palette.muted)
+                    DayNumeral(day: top.lately[n].date, showsMonth: top.spansMonths)
                 } words: { n in
                     words(top.lately[n])
                 }
@@ -86,16 +82,43 @@ struct RowWords: View {
     }
 }
 
-/// Rows in two columns: a narrow label, as wide as the widest, and its words. At the accessibility sizes the label sits
-/// above them. VoiceOver skips the label: the words say it.
-private struct LabelledRows<Label: View, Words: View>: View {
+/// A day's number, large and quiet (or prominent for an active request), with its short month underneath.
+/// A hidden "00" fixes its minimum width so every dated section shares one left edge.
+struct DayNumeral: View {
+    let day: PersonNow.Top.Day
+    var showsMonth = true
+    var isProminent = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+            ZStack(alignment: .leading) {
+                Text("00").font(.profileName).monospacedDigit().hidden()
+                Text(day.number()).font(.profileName).monospacedDigit()
+            }
+            if showsMonth { Text(day.month()).font(.meta) }
+        }
+        .foregroundStyle(isProminent ? Palette.fg : Palette.muted)
+    }
+}
+
+/// Rows in two columns: a narrow label, as wide as the widest, and its words. When `hasLabels` is false, there is no
+/// empty left column. At accessibility sizes the label sits above them. VoiceOver skips the label: the words say it.
+struct LabelledRows<Label: View, Words: View>: View {
     let count: Int
+    var hasLabels = true
+    var alignment: Alignment = .leadingFirstTextBaseline
     @ViewBuilder let label: (Int) -> Label
     @ViewBuilder let words: (Int) -> Words
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        if size.isAccessibilitySize {
+        if !hasLabels {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                ForEach(0..<count, id: \.self) { n in
+                    words(n)
+                }
+            }
+        } else if size.isAccessibilitySize {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                 ForEach(0..<count, id: \.self) { n in
                     VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
@@ -106,7 +129,7 @@ private struct LabelledRows<Label: View, Words: View>: View {
             }
         } else {
             Grid(
-                alignment: .leadingFirstTextBaseline, horizontalSpacing: Metrics.Spacing.l,
+                alignment: alignment, horizontalSpacing: Metrics.Spacing.l,
                 verticalSpacing: Metrics.Spacing.l
             ) {
                 ForEach(0..<count, id: \.self) { n in

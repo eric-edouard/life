@@ -556,7 +556,7 @@ import XCTest
         let watch = app.links["the watch"]
         appears(watch, "the link to the matter")
         watch.tap()
-        appears(text("Getting the watch repaired"), "Life's reading of the matter")
+        appears(text("Mend Gran's watch"), "the matter's page")
         appears(text("Life’s draft · not sent"), "its ask's draft")
         let tools = calls().compactMap { $0["tool"] as? String }
         XCTAssertEqual(tools.filter { $0 == "read_matter" }.count, 1)
@@ -574,7 +574,7 @@ import XCTest
         let row = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Calling the repair shop")).firstMatch
         appears(row, "the row, titled by its agent's quiet line")
         row.tap()
-        appears(text("Getting the watch repaired"), "its matter's page")
+        appears(text("Mend Gran's watch"), "its matter's page")
         XCTAssertEqual(calls().compactMap { $0["tool"] as? String }.filter { $0 == "read_matter" }.count, 1)
     }
 }

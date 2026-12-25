@@ -230,7 +230,7 @@ extension LifeStore {
         case .profile(let presentation):
             return hidden.personRefs.contains(presentation.ref)
                 || (presentation.chat.map { isChatTargetHiddenInLife($0, canonical: canonical) } ?? false)
-        case .matter(let presentation):
+        case .matter(let presentation), .matterHistory(let presentation):
             return hidden.hides(matterID: presentation.matterId)
         case .chatPage(let presentation):
             return isChatTargetHiddenInLife(presentation.target, canonical: canonical)

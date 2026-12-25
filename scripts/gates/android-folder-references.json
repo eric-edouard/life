@@ -9,7 +9,8 @@
     "sealedpage",
     "settings",
     "shell",
-    "ui"
+    "ui",
+    "voice"
   ],
   "cards": [
     "answers",
