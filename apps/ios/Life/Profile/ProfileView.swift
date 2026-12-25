@@ -38,6 +38,10 @@ struct ProfileView: View {
     /// he reads. A top no longer valid goes at once.
     @State private var opensOnText = false
     @State private var portraits = PortraitOpening()
+    /// Whether this opening waited for `/reach` or `<ref>/now`: late sections stagger in with `arrives(after:)`, while
+    /// cached opens draw crisp on frame 0.
+    @State private var didWaitForReach = false
+    @State private var didWaitForLate = false
 
     private var read: PersonNow? { person[ref].value }
     private var hasNoTop: Bool { read.map { $0.top == nil } ?? false }
@@ -50,29 +54,39 @@ struct ProfileView: View {
     private var party: Party? { read?.row.party ?? parties.byRef[ref] }
     private var displayName: String { party?.name ?? name ?? "" }
     private var shownReach: [PersonNow.Reach] { read?.reach ?? personReach[ref].value?.reach ?? [] }
+    private var hasReachRow: Bool { !shownReach.isEmpty || !(read?.members.isEmpty ?? true) }
 
     private var isLoadingLate: Bool { person[ref].isAwaitingFirstValue && !life.isOutOfReach }
     private var isHiddenInLife: Bool { settingsRead.value?.hiddenInLife?.personRefs.contains(ref) == true }
+    private func lateOrder(_ step: Int) -> Int? { didWaitForLate ? step : nil }
 
     var body: some View {
         let top = opensOnText ? nil : read?.top
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if isLoadingLate || party != nil || name != nil { head }
             VStack(alignment: .leading, spacing: top == nil ? Metrics.Spacing.l : Self.leadRoom) {
-                ReachRow(reach: shownReach, members: read?.members ?? [], name: displayName)
+                if hasReachRow {
+                    ReachRow(reach: shownReach, members: read?.members ?? [], name: displayName)
+                        .arrives(after: didWaitForReach ? 1 : nil)
+                }
                 if let read {
-                    if !read.asks.isEmpty { CardList(rows: CardRow.rows(of: read.asks, ask: cards.ask)) }
+                    if !read.asks.isEmpty {
+                        CardList(rows: CardRow.rows(of: read.asks, ask: cards.ask))
+                            .arrives(after: lateOrder(1))
+                    }
                     if let top {
                         VStack(alignment: .leading, spacing: Self.sectionRoom) {
-                            WhereThingsStand(top: top)
-                            RecentDays(top: top)
-                            portrait(read)
-                            matters(read.openShown(isAll: false, all: nil))
+                            WhereThingsStand(top: top).arrives(after: lateOrder(1))
+                            RecentDays(top: top).arrives(after: lateOrder(2))
+                            portrait(read).arrives(after: lateOrder(3))
+                            matters(read.openShown(isAll: false, all: nil)).arrives(after: lateOrder(4))
                         }
                     } else {
-                        matters(read.openShown(isAll: false, all: nil))
-                        SituationView(parts: read.situation)
-                        portrait(read).padding(.top, Self.sectionRoom - Metrics.Spacing.l)
+                        matters(read.openShown(isAll: false, all: nil)).arrives(after: lateOrder(1))
+                        SituationView(parts: read.situation).arrives(after: lateOrder(2))
+                        portrait(read)
+                            .padding(.top, Self.sectionRoom - Metrics.Spacing.l)
+                            .arrives(after: lateOrder(3))
                     }
                 } else if case .failed(let message) = person[ref].phase {
                     PageLoadNotice.failed(message) { refreshProfile() }
@@ -90,6 +104,7 @@ struct ProfileView: View {
             VStack(alignment: .leading, spacing: top == nil ? Metrics.Spacing.l : Self.sectionRoom) {
                 if let read {
                     details([read.row.party.lineBelow].compactMap(\.self) + read.detailsBelow.map(\.text))
+                        .arrives(after: lateOrder(top == nil ? 4 : 5))
                 }
                 if (read?.row.party.ref ?? ref) != "person:me" {
                     HowLifeHandles(
@@ -116,8 +131,20 @@ struct ProfileView: View {
             }
         }
         .motion(Motion.follows, value: read != nil)
-        .motion(Motion.follows, value: !shownReach.isEmpty)
-        .onAppear { life.seedCachedPersonIfNeeded(ref) }
+        .motion(Motion.follows, value: hasReachRow)
+        .onAppear {
+            life.seedCachedPersonIfNeeded(ref)
+            if isLoadingLate {
+                didWaitForLate = true
+                if !hasReachRow { didWaitForReach = true }
+            }
+        }
+        .onChange(of: isLoadingLate) { _, loading in
+            if loading {
+                didWaitForLate = true
+                if !hasReachRow { didWaitForReach = true }
+            }
+        }
         .onChange(of: hasNoTop, initial: true) { if hasNoTop { opensOnText = true } }
         // Doubly optional: a page read with no portrait is an opening too, a page not read yet is not.
         .onChange(of: read.map(\.portrait), initial: true) { _, served in
