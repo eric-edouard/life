@@ -18,12 +18,10 @@ export type NetworkSetup =
 
 /** The facts it rests on. */
 export interface NetworkSetupFacts {
-  /** What its bridge or linked device says; undefined when there was nothing to check. */
+  /** What its bridge says; undefined when there was nothing to check. */
   check: BridgeCheck | undefined;
   /** Whether Life holds messages of it. */
   hasMessages: boolean;
-  /** Read by an old link of its own or by imports, its bridge not added (WhatsApp on Windows). */
-  isLinkedDevice: boolean;
   /** Its source is on. */
   isOn: boolean;
   /** It takes keys the person makes on its own site: this build carries none of Life's for it. */
@@ -34,14 +32,9 @@ export interface NetworkSetupFacts {
 export function networkSetupOf({
   check,
   hasMessages,
-  isLinkedDevice,
   isOn,
   takesOwnKeys,
 }: NetworkSetupFacts): NetworkSetup | undefined {
-  // A device of its own has a check only while it is linked: without one, its messages are an import.
-  if (isLinkedDevice && check === undefined) {
-    return "offered";
-  }
   if (!isOn && (check?.signedIn === true || hasMessages)) {
     return "off";
   }
@@ -55,8 +48,8 @@ export function networkSetupOf({
   if (check !== undefined && check.needsSignIn !== true) {
     return "unknown";
   }
-  if (check !== undefined && (isLinkedDevice || check.isAdded === true)) {
-    return isLinkedDevice || hasMessages ? "sign_in_again" : "finish";
+  if (check !== undefined && check.isAdded === true) {
+    return hasMessages ? "sign_in_again" : "finish";
   }
   return takesOwnKeys ? undefined : "offered";
 }

@@ -31,7 +31,6 @@ test("the two hosts agree across checkout line endings and reject individual sto
       "matrix-synapse",
       "matrix-synapse==2",
     ],
-    ["apps/whatsapp-link/go.mod", "whatsmeow v", "whatsmeow v1"],
     ["scripts/packaging/embedded-t3-pin.json", '"commit": "', '"commit": "f'],
     [
       "apps/server/src/agent-service/store/store-step.ts",

@@ -135,7 +135,7 @@ Each lands alone. "Runner" is GitHub's Windows with made-up data.
 - [x] Browser window · W4: cookie sign-in on Chrome, then Edge. *Runner:* a made-up site's cookies come back from each, the profile is deleted, a wrongly signed browser is refused.
 - [x] Page · W5: the Messaging page and docs. *Runner:* each state drawn from a made-up bridge, compared with the Mac's. **First useful release for users.**
 - [x] WhatsApp · W6: the bridge for new and linked people. *Runner:* a made-up linked archive is adopted with no row lost or doubled, with the old link still writing, its logout failing, or already signed out; Yes adopts, No changes nothing.
-- [ ] Old link gone · W7: a release later, delete the helper, with the small cleanup above. *Runner:* an install that never moved asks for a scan and keeps its chats.
+- [x] Old link gone · W7: a release later, delete the helper, with the small cleanup above. *Runner:* an install that never moved asks for a scan and keeps its chats.
 
 **Needs a real Windows PC**, before the release that carries it: Defender and SmartScreen, memory, sleep and reboot. Windows pilots are paused since 19 Dec 2026, so this is one PC the owner chooses.
 **Needs real accounts** (before W5 and W6 are released): one login per network, a message each way, one deletion, catch-up after a Quit, and one linked WhatsApp moving over.

@@ -44,7 +44,6 @@ import {
 import { hasPhoneLink } from "../platform/phone-link";
 import { isValidBcp47Tag } from "../platform/screen-windows";
 import { hasSpeechBundle, isSpeechModel } from "../platform/speech-windows";
-import type { whatsappLive } from "../platform/whatsapp-live";
 import { SETUP_SETTINGS } from "../settings/setup-settings";
 import { parseSetupLanguages } from "../setup/setup-languages";
 import type { SetupReporter } from "../setup/setup-reporting";
@@ -74,7 +73,6 @@ import setupWhatsappJs from "./setup/setup-whatsapp.js" with { type: "file" };
 import setupJs from "./setup/setup.js" with { type: "file" };
 import { speechInstallation } from "./speech-installation";
 import { importWhatsappUpload } from "./whatsapp-import";
-import { answerWhatsappAccount, readWhatsappSetup } from "./whatsapp-move";
 
 import tokensCss from "../../../../../assets/brand/tokens.css" with { type: "file" };
 import setupCss from "./setup/setup.css" with { type: "file" };
@@ -688,7 +686,6 @@ export function serveSetup(
   run: SetupRunner = runHelper,
   onMutate?: () => void,
   reporter: SetupReporter = createSetupReporter(),
-  whatsapp?: ReturnType<typeof whatsappLive>,
   isAdmitted: () => boolean = () => true,
   overviewHost?: OverviewPageHost,
   signInHost: NetworkSignInHost = NETWORK_SIGN_IN_HOST
@@ -707,7 +704,6 @@ export function serveSetup(
     isOwnPage: (req) => isOwnOrigin(req.headers.get("origin"), port),
     onMutate,
     run,
-    whatsapp,
   });
   // The rows are read again right after: never from the check made before he signed in or out.
   const onSignInChanged = () => {
@@ -744,58 +740,24 @@ export function serveSetup(
         "/overview/press",
         "/overview/import",
         "/status/settings",
-        "/whatsapp/account",
       ],
       bodyLimit({
         maxSize: 1024 * 1024,
         onError: () => text("too large", 413),
       })
     )
-    .get("/whatsapp", () =>
-      Response.json(readWhatsappSetup(whatsapp), {
-        headers: { "cache-control": "no-store" },
-      })
-    )
-    .post("/whatsapp/account", async (c) => {
+    .post("/whatsapp/import", async (c) => {
       if (!isOwnOrigin(c.req.header("origin") ?? null, port)) {
         return text("not this page", 403);
       }
-      if (!whatsapp) {
-        return text("unavailable", 503);
-      }
-      const status = await answerWhatsappAccount(
-        await c.req.json().catch(() => null),
-        whatsapp
-      );
-      if (status === 204) {
-        onSignInChanged();
-      }
-      return new Response(null, { status });
-    })
-    .post("/whatsapp/:action", async (c) => {
-      if (!isOwnOrigin(c.req.header("origin") ?? null, port)) {
-        return text("not this page", 403);
-      }
-      if (!whatsapp) {
-        return text("unavailable", 503);
-      }
-      const action = c.req.param("action");
       try {
-        if (action === "import") {
-          const result = await importWhatsappUpload(c.req.raw);
-          if (result.ok) {
-            onMutate?.();
-          }
-          return result;
+        const result = await importWhatsappUpload(c.req.raw);
+        if (result.ok) {
+          onMutate?.();
         }
-        // Messaging links the bridge: the old text-only link is never made anew.
-        if (action === "link" || !(await whatsapp.command(action))) {
-          return text("not available", 409);
-        }
-        onMutate?.();
-        return new Response(null, { status: 204 });
+        return result;
       } catch {
-        return text("Could not change WhatsApp settings.", 500);
+        return text("Could not import WhatsApp chat.", 500);
       }
     })
     .get("/app", async () => {

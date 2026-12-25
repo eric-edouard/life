@@ -67,12 +67,7 @@ import {
   stepAnswerOf,
 } from "./setup-steps.js";
 import { voiceStep } from "./setup-voice.js";
-import {
-  olderChatsPart,
-  whatsappPanel,
-  whatsappQuestion,
-  whatsappSetup,
-} from "./setup-whatsapp.js";
+import { olderChatsPart, whatsappSetup } from "./setup-whatsapp.js";
 
 /**
  * @typedef {{ path: string, name?: string }} SetupFolder
@@ -404,11 +399,7 @@ const computerScreen = createComputerScreen({
   refresh: () => readState(true),
   writeSetting: (key, value) => actions.writeSetting(key, value),
 });
-const whatsapp = whatsappSetup(
-  draw,
-  () => ["messaging", "sources"].includes(String(shownStep())),
-  () => readState().then(draw)
-);
+const whatsapp = whatsappSetup(draw);
 const messaging = messagingStep({
   apps: messagingApps,
   command,
@@ -417,12 +408,8 @@ const messaging = messagingStep({
     S.settings.sources?.includes("whatsapp") === true ||
     messagingApps().some((x) => x.state !== "off"),
   leave: () => go(1),
+  olderChats: () => olderChatsPart(whatsapp.view),
   refresh: () => readState().then(draw),
-  whatsapp: () => ({
-    canMove: whatsapp.view.canMove,
-    olderChats: olderChatsPart(whatsapp.view),
-    question: whatsappQuestion(whatsapp.view),
-  }),
 });
 const move = createMoveActions({
   command,
@@ -486,8 +473,6 @@ function enterDrawnStep(step) {
     }
   } else if (step === "pair") {
     actions.maybeAutoShowCode();
-  } else if (step === "messaging" || step === "sources") {
-    void whatsapp.poll();
   } else if (step === "voice") {
     voice.enter();
   }
@@ -619,12 +604,7 @@ function draw() {
     messaging.stop();
     enterDrawnStep(step);
   }
-  const chat = step === "sources" ? whatsappPanel(whatsapp.view) : "";
-  patch(
-    body,
-    STEPS_UI[step]() + chat + speechStatusOf(S.app?.speechJob),
-    entering
-  );
+  patch(body, STEPS_UI[step]() + speechStatusOf(S.app?.speechJob), entering);
   whatsapp.wire(body);
   messaging.refill(body);
   handlers.fillProgress();

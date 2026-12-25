@@ -41,11 +41,9 @@ export interface SourcesRead {
     unreadable: readonly string[];
   };
   /** Networks whose last check says their connection is down, and the ones not checked yet. */
-  /** `linked`: those Life reads as a device it linked itself, with no bridge. */
   bridges: {
     checking: readonly string[];
     down: readonly string[];
-    linked: readonly string[];
   };
   engine: { id: Engine; label: string };
   /** The Google accounts signed in; absent when they could not be read. */
@@ -133,8 +131,6 @@ const page = (words: string, name: string) =>
 export const PARTS = {
   archive: () => "archive",
   bridges: () => "chat-sync",
-  /** WhatsApp's own device, linked with no bridge (Windows). */
-  linkedDevice: () => "whatsapp",
   speech: (host: OverviewHost) =>
     host.keepsVoice === "supervisor" ? "voice run server" : "voiceRefresh",
   watcher: () => "watch",
@@ -358,13 +354,7 @@ function brokenStateOf({ i, r, s }: One): State {
   const isBridge =
     r.bridges.down.includes(s.id) && i.why !== archiveWhyOf(i.name);
   return {
-    action: tryAgain(
-      isBridge
-        ? r.bridges.linked.includes(s.id)
-          ? PARTS.linkedDevice()
-          : PARTS.bridges()
-        : PARTS.archive()
-    ),
+    action: tryAgain(isBridge ? PARTS.bridges() : PARTS.archive()),
     health: "broken",
     line: "Stopped",
     status: isBridge

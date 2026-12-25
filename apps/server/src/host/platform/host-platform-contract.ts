@@ -130,7 +130,6 @@ export interface HostPlatform {
       signal?: AbortSignal
     ) => Promise<void>;
   };
-  listenForWhatsapp: (arrived: () => void) => (() => Promise<void>) | undefined;
   /** Whether local transcription waits for the languages he speaks to be written down. */
   localSpeechNeedsLanguages: boolean;
   localVoiceLaunch: <T>(make: () => T) => T | undefined;

@@ -23,7 +23,6 @@ import {
   renameRestic,
   REQUIRED_BUNDLED_GIT_FILES,
   stageLocalSpeech,
-  stageWhatsApp,
   stageWindowsLlama,
   vpkArgs,
 } from "./windows";
@@ -320,27 +319,5 @@ test("pruneAndVerifyBundledGit strips non-CLI bloat and broken POSIX symlinks wh
     );
   } finally {
     await rm(dir, { recursive: true, force: true });
-  }
-});
-
-test("stageWhatsApp gives go env GOROOT the toolchain-download timeout", async () => {
-  const root = await mkdtemp(join(tmpdir(), "life-win-wa-"));
-  const app = join(root, "app");
-  const goRoot = join(root, "goroot");
-  const calls: { cmd: string[]; timeout?: number }[] = [];
-  try {
-    await mkdir(app, { recursive: true });
-    await mkdir(goRoot, { recursive: true });
-    await writeFile(join(goRoot, "LICENSE"), "Go license\n");
-    await stageWhatsApp(app, (cmd, opts) => {
-      calls.push({ cmd, timeout: opts?.timeout });
-      return Promise.resolve(
-        cmd[0] === "go" && cmd[1] === "env" ? `${goRoot}\n` : ""
-      );
-    });
-    const goEnv = calls.find((c) => c.cmd[0] === "go" && c.cmd[1] === "env");
-    expect(goEnv?.timeout).toBe(600_000);
-  } finally {
-    await rm(root, { recursive: true, force: true });
   }
 });

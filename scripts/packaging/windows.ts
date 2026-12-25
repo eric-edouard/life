@@ -337,59 +337,6 @@ export async function stageLocalSpeech(app: string, root = ROOT) {
   );
 }
 
-// Ship the exact source and licenses beside the GPL-linked helper. Build
-// from that tree so a missing dependency breaks packaging immediately.
-export async function stageWhatsApp(app: string, run: typeof execOk = execOk) {
-  const cwd = join(ROOT, "apps", "whatsapp-link");
-  const source = join(app, "whatsapp-link-source");
-  const env = {
-    ...process.env,
-    CGO_ENABLED: "0",
-    GOARCH: "amd64",
-    GOOS: "windows",
-    GOTOOLCHAIN: "auto",
-    GOWORK: "off",
-  };
-  await mkdir(source);
-  for (const name of [
-    "go.mod",
-    "go.sum",
-    "main.go",
-    "main_test.go",
-    "README.md",
-  ]) {
-    await copyFile(join(cwd, name), join(source, name));
-  }
-  await copyFile(join(ROOT, "LICENSE"), join(source, "LICENSE"));
-  const goRoot = (
-    await run(["go", "env", "GOROOT"], { cwd, env, timeout: 600_000 })
-  ).trim();
-  await copyFile(join(goRoot, "LICENSE"), join(source, "LICENSE-Go"));
-  await run(["go", "mod", "vendor", "-o", join(source, "vendor")], {
-    cwd,
-    env,
-    timeout: 600_000,
-  });
-  await run(
-    [
-      "go",
-      "build",
-      "-mod=vendor",
-      "-trimpath",
-      "-buildvcs=false",
-      "-o",
-      join(app, "whatsapp-link.exe"),
-      ".",
-    ],
-    { cwd: source, env, timeout: 600_000 }
-  );
-  await run(
-    [TAR, "-czf", "whatsapp-link-source.tar.gz", "whatsapp-link-source"],
-    { cwd: app, timeout: 300_000 }
-  );
-  await rm(source, { force: true, recursive: true });
-}
-
 /** `life-screen.exe` and `life-listen.exe` beside `life.exe`, from their pinned toolchain and `Cargo.lock`
  * (apps/windows-screen). They build on Windows alone: a package made elsewhere has neither, and Life says so. */
 async function stageScreen(app: string) {
@@ -606,7 +553,6 @@ async function build(version: string) {
       const uv = await cachedDownload(UV_WINDOWS, CACHE);
       await execOk([TAR, "-xf", uv, "-C", APP, "uv.exe"], { timeout: 300_000 });
     })(),
-    stageWhatsApp(APP),
     ...(isWindows
       ? [
           stageScreen(APP),

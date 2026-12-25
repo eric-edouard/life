@@ -25,7 +25,6 @@ import type {
 import { NETWORKS } from "../../sources/shared/networks";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import type { IntegrationTerms } from "../../wire/integration";
-import { isLinkedDevice } from "../bridges/bridge-check";
 import { networkReachOf } from "../messaging/network-reach";
 import type { HoldingSource } from "./backfill-estimate";
 import { googleMissingOf, integrationHealthOf } from "./integration-health";
@@ -1129,10 +1128,7 @@ test("each messaging network reads the source of its own name: Your data hides i
   for (const windows of [false, true]) {
     const sources = registeredSourcesOf(windows);
     for (const n of NETWORKS) {
-      // WhatsApp on Windows is a linked device, under the same name.
-      const reading = sources.filter(
-        (d) => d.bridge === n || (isLinkedDevice(d) && d.name === n.name)
-      );
+      const reading = sources.filter((d) => d.bridge === n);
       expect(reading.map((d) => d.name)).toEqual([n.name]);
     }
   }

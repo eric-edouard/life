@@ -91,7 +91,6 @@ export const MAC_HOST: HostPlatform = {
   isCapableHere,
   keepAppsOpen,
   launchd: MAC_JOBS,
-  listenForWhatsapp: () => undefined,
   localVoiceLaunch: (make) => make(),
   openSetup: async (step, access) => {
     if (step.permission) {

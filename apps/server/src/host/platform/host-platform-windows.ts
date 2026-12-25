@@ -43,7 +43,6 @@ import {
   installSpeech,
   readSpeechModel,
 } from "./speech-windows";
-import { listenForWhatsapp } from "./whatsapp-live";
 
 /** Pages implemented by the Windows setup application. */
 const WINDOWS_PAGES = new Set([
@@ -122,7 +121,6 @@ export const WINDOWS_HOST: HostPlatform = {
     readJobState: () => Promise.resolve(undefined),
     stopRunning: () => Promise.resolve(),
   },
-  listenForWhatsapp,
   localVoiceLaunch: (make) => make(),
   openSetup: async (step) => {
     if (!existsSync(SETUP_PAGE_FILE)) {

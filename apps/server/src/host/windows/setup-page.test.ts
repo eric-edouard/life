@@ -1257,7 +1257,6 @@ test.skipIf(!browser)(
       return;
     }
     const page = await newSetupPage(browser);
-    let state = "paused";
     const actions: string[] = [];
     try {
       page.setDefaultTimeout(4000);
@@ -1270,41 +1269,25 @@ test.skipIf(!browser)(
       await page.route("**/integrations", (route) =>
         route.fulfill({ json: [] })
       );
-      await page.route("**/whatsapp", (route) =>
-        route.fulfill({
-          json: { state },
-        })
-      );
       let importFileName: string | undefined;
       let importBody: string | null | undefined;
-      await page.route("**/whatsapp/*", async (route) => {
+      await page.route("**/whatsapp/import", async (route) => {
         const req = route.request();
-        const action = req.url().split("/").at(-1) ?? "";
-        actions.push(action);
-        if (action === "import") {
-          importFileName = req.headers()["x-file-name"];
-          importBody = req.postData();
-          await route.fulfill({ json: { imported: 1 } });
-          return;
-        }
-        state = action === "sync" ? "connected" : "idle";
-        await route.fulfill({ status: 204 });
+        actions.push("import");
+        importFileName = req.headers()["x-file-name"];
+        importBody = req.postData();
+        await route.fulfill({ json: { imported: 1 } });
       });
-      await page.goto(setupPageUrlOf(setup.url, "sources"));
-      await page.getByText("Resume", { exact: true }).click();
-      await page.getByText("Unlink", { exact: true }).click();
-      await page.getByText(/Connect WhatsApp in Messaging/).waitFor();
+      await page.goto(setupPageUrlOf(setup.url, "messaging"));
       await page.locator("#whatsapp-file").setInputFiles({
         name: "chat.txt",
         mimeType: "text/plain",
         buffer: Buffer.from("example"),
       });
       await page.getByText(/Chat saved/).waitFor();
-      expect(actions).toEqual(["sync", "unlink", "import"]);
+      expect(actions).toEqual(["import"]);
       expect(importFileName).toBe("chat.txt");
       expect(importBody).toBe("example");
-      await page.locator("#go:enabled").click();
-      await page.locator("h2.q", { hasText: "Any messaging apps?" }).waitFor();
     } finally {
       await page.close();
     }

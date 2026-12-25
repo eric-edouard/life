@@ -46,7 +46,7 @@ import type { Descriptor, Holding } from "../../sources/shared/contract";
 import { readCaughtUpStore, storeFiles } from "../../voice-server/voice-store";
 import { conversationsHeldIn } from "../../voice-server/voice-turns";
 import type { Overview } from "../../wire/overview";
-import { isReadByOldLink, latestBridgeChecks } from "../bridges/bridge-check";
+import { latestBridgeChecks } from "../bridges/bridge-check";
 import { connectorOrigin } from "../connector/connector-http";
 import { readConnectedApps, readPairedApps } from "../connector/oauth-store";
 import { readBackup } from "../health/backup-status";
@@ -286,18 +286,13 @@ export const connectionsOf = (
   return {
     checking: sources.flatMap((s) =>
       s.bridge?.hasOwnArchive === true &&
-      // Without a check there, Windows holds an import alone: nothing is being checked.
-      ((!checks.has(s.bridge.name) && s.linked === undefined) ||
-        isWarmingBridge(s.bridge.name))
+      (!checks.has(s.bridge.name) || isWarmingBridge(s.bridge.name))
         ? [s.name]
         : []
     ),
     down: [...checks].flatMap(([name, c]) =>
       c.ok || c.needsKeys === true || isWarmingBridge(name) ? [] : [name]
     ),
-    linked: sources
-      .filter((s) => isReadByOldLink(s, checks.get(s.name)))
-      .map((s) => s.name),
   };
 };
 
@@ -709,7 +704,7 @@ export function createOverview(
         : accounts?.agents.effective;
     const sources = sourceNodesOf(
       {
-        bridges: bridges ?? { checking: [], down: [], linked: [] },
+        bridges: bridges ?? { checking: [], down: [] },
         engine: { id: engine, label },
         ...(google && { google }),
         hidden: hiddenSourcesNow(),
