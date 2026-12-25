@@ -188,8 +188,9 @@ internal fun ChatPageSends(
                     }
                     val stored = draft.draft
                     if (stored != null) {
-                        var failedReviewFileIDs by remember(ref, draft.cardVersion) { mutableStateOf(emptySet<String>()) }
-                        var loadedReviewFileIDs by remember(ref, draft.cardVersion) { mutableStateOf(emptySet<String>()) }
+                        val pairingId = app.store.api()?.pairingId
+                        var failedReviewFileIDs by remember(ref, draft.cardVersion, pairingId) { mutableStateOf(emptySet<String>()) }
+                        var loadedReviewFileIDs by remember(ref, draft.cardVersion, pairingId) { mutableStateOf(emptySet<String>()) }
                         var reviewReloadAttempt by remember(ref) { mutableStateOf(0) }
                         val activeLoadedReviewIDs: Set<String>? = if (draft.reviewFiles.isEmpty()) emptySet() else loadedReviewFileIDs
                         val draftChannel = if (stored.isMail) null else stored.channel

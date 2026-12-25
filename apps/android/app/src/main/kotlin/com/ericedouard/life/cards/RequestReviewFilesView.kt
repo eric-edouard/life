@@ -58,7 +58,7 @@ fun RequestReviewFilesView(
     val documents = remember(allReview) { allReview.items.filterNot { it.isPhoto } }
     val optionLabels = remember(card.options) { card.options.associate { it.id to it.label } }
     val pairingId = api()?.pairingId
-    val reloadToken = "${if (isOutOfReach) "offline" else "online"}:$reloadAttempt"
+    val reloadToken = "${card.cardVersion}:${if (isOutOfReach) "offline" else "online"}:$reloadAttempt"
 
     val unavailable = allReview.items.filter { item ->
         !item.isAvailable || (item.fileID != null && item.fileID in failedFileIDs)

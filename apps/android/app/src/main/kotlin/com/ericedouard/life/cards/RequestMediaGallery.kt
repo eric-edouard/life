@@ -86,10 +86,11 @@ data class RequestMediaGallery(val items: List<RequestMediaItem>) {
             val items = files.mapIndexedNotNull { index, file ->
                 if (!file.isPhoto) return@mapIndexedNotNull null
                 val name = file.name.trim().ifEmpty { "Photo" }
+                val src = RequestMediaItem.Source.DraftFile(card, index)
                 RequestMediaItem(
-                    id = Source.DraftFile(card, index).stableID,
+                    id = src.stableID,
                     name = name,
-                    source = Source.DraftFile(card, index),
+                    source = src,
                     mime = file.mime,
                     size = file.size,
                 )
@@ -106,7 +107,7 @@ data class RequestMediaGallery(val items: List<RequestMediaItem>) {
                 if (link.kind != RequestForOwner.LifeLink.Kind.FILE) continue
                 val file = ThreadFile.madePicture(link.ref) ?: continue
                 if (!seen.add(file.id)) continue
-                val src = Source.RequestFile(card, file.id)
+                val src = RequestMediaItem.Source.RequestFile(card, file.id)
                 items += RequestMediaItem(id = src.stableID, name = "Photo", source = src)
             }
             return RequestMediaGallery(items)
@@ -118,7 +119,7 @@ data class RequestMediaGallery(val items: List<RequestMediaItem>) {
             val ordered = files.filter { it.isChanged } + files.filterNot { it.isChanged }
             val items = ordered.map { file ->
                 val name = file.name.trim().ifEmpty { if (file.isPDF) "Document.pdf" else "Photo" }
-                val src = Source.ReviewFile(card, file.index, file.sha256, file.mime)
+                val src = RequestMediaItem.Source.ReviewFile(card, file.index, file.sha256, file.mime)
                 RequestMediaItem(
                     id = src.stableID,
                     name = name,

@@ -1,19 +1,8 @@
 package com.ericedouard.life.cards
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.graphics.ImageDecoder
-import android.net.Uri
-import android.text.format.Formatter
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateCentroid
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,35 +22,24 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.connector.LifeAPI
@@ -69,13 +47,14 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.readDraftFileBytes
 import com.ericedouard.life.connector.readFileBytes
 import com.ericedouard.life.connector.readReviewFileBytes
-import com.ericedouard.life.files.FileIntake
 import com.ericedouard.life.files.OPENED
+import com.ericedouard.life.files.OtherFile
+import com.ericedouard.life.files.ZoomedPhoto
 import com.ericedouard.life.files.diskName
+import com.ericedouard.life.files.whole
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.ui.Brand
-import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
@@ -198,7 +177,7 @@ private fun RequestMediaTile(
         onLoadStateChange?.invoke(item, RequestMediaLoadState.LOADING)
         val bitmap = try {
             val bytes = readSourceBytes(active, item.source, thumb = true)
-            if (api()?.pairingId != active.pairingId) null else decodeBitmap(bytes, maxEdge = 1024)
+            if (api()?.pairingId != active.pairingId) null else whole(bytes, maxEdge = 1024)
         } catch (_: LifeError) {
             null
         }
@@ -342,11 +321,8 @@ data class RequestMediaPagerPage(
 private fun PagerItemView(app: App, item: RequestMediaItem) {
     val context = LocalContext.current
     val openId = remember(item.id) { "req-${UUID.randomUUID()}" }
-    val folder = remember(openId) { File(context.cacheDir, "$OPENED/$openId") }
-    DisposableEffect(folder) { onDispose { folder.deleteRecursively() } }
-
     val pairingId = app.store.api()?.pairingId
-    var bytesState by remember(item.id, pairingId) { mutableStateOf<ByteArray?>(null) }
+    var docFileState by remember(item.id, pairingId) { mutableStateOf<File?>(null) }
     var imageState by remember(item.id, pairingId) { mutableStateOf<ImageBitmap?>(null) }
     var failed by remember(item.id, pairingId) { mutableStateOf(false) }
 
@@ -368,122 +344,41 @@ private fun PagerItemView(app: App, item: RequestMediaItem) {
             failed = true
             return@LaunchedEffect
         }
-        bytesState = bytes
         if (item.isPhoto && item.mime != "image/gif") {
-            imageState = decodeBitmap(bytes, maxEdge = 4096)
+            imageState = whole(bytes, maxEdge = 4096)
+            if (imageState == null) failed = true
+        } else {
+            val written = withContext(Dispatchers.IO) {
+                try {
+                    val folder = File(context.cacheDir, "$OPENED/$openId").apply { mkdirs() }
+                    File(folder, diskName(item.name)).apply { writeBytes(bytes) }
+                } catch (_: IOException) {
+                    null
+                }
+            }
+            if (app.store.api()?.pairingId != active.pairingId) {
+                written?.parentFile?.deleteRecursively()
+                failed = true
+            } else if (written == null) {
+                failed = true
+            } else {
+                docFileState = written
+            }
         }
     }
 
     Box(Modifier.fillMaxSize(), Alignment.Center) {
         val image = imageState
-        val bytes = bytesState
+        val docFile = docFileState
         when {
-            image != null -> ZoomableMediaImage(image, item.name)
-            bytes != null -> DocumentOpenView(app, folder, item.name, item.mime ?: "application/octet-stream", bytes)
+            image != null -> ZoomedPhoto(image, item.name)
+            docFile != null -> OtherFile(app, openId, item.name, item.mime ?: "application/octet-stream", docFile)
             failed -> QuietNote("Couldn’t load ${item.name}.")
             else -> CircularProgressIndicator(
                 Modifier.size(28.dp).semantics { contentDescription = "Opening the file" },
                 color = Brand.current.muted,
                 strokeWidth = 3.dp,
             )
-        }
-    }
-}
-
-@Composable
-private fun ZoomableMediaImage(picture: ImageBitmap, name: String) {
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
-    fun zoom(to: Float, around: Offset, pan: Offset, size: IntSize) {
-        val next = to.coerceIn(1f, 5f)
-        val from = around - Offset(size.width / 2f, size.height / 2f)
-        val moved = from - (from - offset) * (next / scale) + pan
-        val room = Offset(size.width * (next - 1) / 2, size.height * (next - 1) / 2)
-        scale = next
-        offset = Offset(moved.x.coerceIn(-room.x, room.x), moved.y.coerceIn(-room.y, room.y))
-    }
-    Image(
-        bitmap = picture,
-        contentDescription = name,
-        contentScale = ContentScale.Fit,
-        modifier = Modifier
-            .fillMaxSize()
-            .clipToBounds()
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    do {
-                        val event = awaitPointerEvent()
-                        val zoomChange = event.calculateZoom()
-                        val panChange = event.calculatePan()
-                        val pointerCount = event.changes.count { it.pressed }
-                        // At 1x scale, leave single-finger horizontal drags unconsumed so HorizontalPager can swipe.
-                        if (pointerCount > 1 || scale > 1f) {
-                            val rawCentroid = event.calculateCentroid(useCurrent = false)
-                            val centroid = if (rawCentroid == Offset.Unspecified) {
-                                Offset(size.width / 2f, size.height / 2f)
-                            } else {
-                                rawCentroid
-                            }
-                            if (zoomChange != 1f || panChange != Offset.Zero) {
-                                zoom(scale * zoomChange, centroid, panChange, size)
-                                event.changes.forEach { if (it.positionChanged()) it.consume() }
-                            }
-                        }
-                    } while (event.changes.any { it.pressed })
-                }
-            }
-            .pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = {
-                    zoom(if (scale > 1f) 1f else 2.5f, it, Offset.Zero, size)
-                })
-            }
-            .semantics {
-                onClick(if (scale > 1f) "Zoom out" else "Zoom in") {
-                    scale = if (scale > 1f) 1f else 2.5f
-                    offset = Offset.Zero
-                    true
-                }
-            }
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                translationX = offset.x
-                translationY = offset.y
-            },
-    )
-}
-
-@Composable
-private fun DocumentOpenView(app: App, folder: File, name: String, mime: String, bytes: ByteArray) {
-    val brand = Brand.current
-    val context = LocalContext.current
-    var grantedUri by remember(folder) { mutableStateOf<Uri?>(null) }
-    DisposableEffect(folder) {
-        onDispose {
-            grantedUri?.let { context.revokeUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            folder.deleteRecursively()
-        }
-    }
-    Column(Modifier.padding(24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-        Icon(painterResource(R.drawable.ic_doc), contentDescription = null, Modifier.size(48.dp), tint = brand.muted)
-        BasicText(name, style = heading(brand.ink))
-        BasicText(Formatter.formatShortFileSize(context, bytes.size.toLong()), style = small(brand.muted))
-        Pill("Open", primary = true) {
-            try {
-                folder.mkdirs()
-                val named = File(folder, diskName(name))
-                named.writeBytes(bytes)
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", named)
-                grantedUri = uri
-                context.startActivity(
-                    Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                )
-            } catch (_: ActivityNotFoundException) {
-                app.toasts.say("No app on this phone opens this file.")
-            } catch (_: IOException) {
-                app.toasts.say("Life couldn’t open this file.")
-            }
         }
     }
 }
@@ -496,15 +391,4 @@ internal suspend fun readSourceBytes(
     is RequestMediaItem.Source.DraftFile -> api.readDraftFileBytes(source.card, source.index, thumb = thumb)
     is RequestMediaItem.Source.RequestFile -> api.readFileBytes(source.id)
     is RequestMediaItem.Source.ReviewFile -> api.readReviewFileBytes(source.card, source.index, source.sha256, thumb = thumb)
-}
-
-private suspend fun decodeBitmap(bytes: ByteArray, maxEdge: Int): ImageBitmap? = withContext(Dispatchers.IO) {
-    try {
-        ImageDecoder.decodeBitmap(ImageDecoder.createSource(bytes)) { decoder, info, _ ->
-            val (width, height) = FileIntake.within(info.size.width, info.size.height, maxEdge)
-            decoder.setTargetSize(width, height)
-        }.asImageBitmap()
-    } catch (_: Exception) {
-        null
-    }
 }
