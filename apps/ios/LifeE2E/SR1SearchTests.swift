@@ -66,6 +66,27 @@ import XCTest
         appears(text("When is the dentist?"), "Life's thread, where he came from")
     }
 
+    internal func testWhatWasOnTheScreenIsAskedOfLife() {
+        for appearance in [XCUIDevice.Appearance.light, .dark] {
+            XCUIDevice.shared.appearance = appearance
+            launch("SR1")
+            tap(AID.messagingTab)
+            openSearch()
+            searchField.typeText("trains")
+            appears(text("On your screen"), "the section")
+            appears(text("Safari · Trains"), "the window his computer showed")
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = appearance == .dark ? "on-your-screen-dark" : "on-your-screen-light"
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        text("Safari · Trains").tap()
+        vanishes(searchField, "the search, left")
+        appears(text("About Safari · Trains: What was on my screen?"), "his ask, in Life's thread")
+        appears(text("Dinner is on Friday at 8."), "Life's answer")
+        poll("the ask, once") { self.calls().filter { $0["tool"] as? String == "ask_life" }.count == 1 }
+    }
+
     internal func testAskingLifeFromSearchAsksInTheThread() {
         launch("SR2")
         openSearch()
