@@ -14,7 +14,7 @@ import type { Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
 import { hiddenSourcesLineOf } from "../../memory/corrections/hidden-sources";
 import { readMeSync, readOwnerEntry } from "../../memory/identity/read-truth";
-import { llmFor, providerBySetupInstance, PROVIDERS } from "../../models/llm";
+import { llmFor, providerBySetupInstance, providerOf } from "../../models/llm";
 import {
   DEFAULT_OPENROUTER_MODEL,
   ensureModelEndpoints,
@@ -195,7 +195,7 @@ const overlayRowOf = (
     const lines: string[] = [];
     for (const engine of new Set([current.engine, current.backfillEngine])) {
       if (engine === undefined) continue;
-      const p = PROVIDERS[engine];
+      const p = providerOf(engine);
       if (!p.hasSubscriptionTier) continue;
       const { model, effort } = llmFor("main", engine);
       lines.push(

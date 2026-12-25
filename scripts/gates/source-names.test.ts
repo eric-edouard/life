@@ -6,16 +6,13 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
 import { AGENT_WORD } from "../../apps/server/src/core/life-names";
-import {
-  SOURCE_NAMES,
-  SourceName,
-} from "../../apps/server/src/core/source-name";
+import { SOURCE_NAMES } from "../../apps/server/src/core/source-name";
 import { NETWORKS } from "../../apps/server/src/sources/shared/networks";
 
 // Code asks a source's kind or what it can do, never its name (sources/shared/contract.ts): only sources/ may branch on a
 // source's name. Elsewhere, a step for one source's own feature asks its descriptor's capability (`Descriptor`, contract.ts).
 
-const NAMES = SourceName.options.join("|");
+const NAMES = SOURCE_NAMES.join("|");
 const NAMED =
   "(?:[\\w.]*(?:name|source|id|channel|Name|Source|Id|Channel)\\b|args\\[\\d+\\])";
 // \s spans a line break: the formatter may wrap a branch after its `===`.
@@ -261,7 +258,7 @@ test("source-names-any-variable: no code outside sources/ compares anything with
 
 test("Messaging's host files (host/messaging/chat-*.ts) name no source at all", () => {
   // `AGENT_WORD` is also the role a reader or a draft is by (`by: "agent"`), not a network the files could branch on.
-  const networks = SourceName.options.filter((n) => n !== AGENT_WORD);
+  const networks = SOURCE_NAMES.filter((n) => n !== AGENT_WORD);
   const named = new RegExp(`["'\`](?:${networks.join("|")})["'\`|]`);
   const files = repoFiles(
     LIFE_CODE_DIR,

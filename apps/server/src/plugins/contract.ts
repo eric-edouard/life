@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { PluginId } from "../core/settings-schema";
+import { PluginId } from "../core/plugin-id";
 import type { PaymentsBackend } from "../payments/contract";
 
 /** On-disk manifest (`<pluginDir>/plugin.json`) required for every owner-installed plugin. */

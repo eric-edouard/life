@@ -104,7 +104,7 @@ export const SourceEvent = z
     // When a source's send path returns a different id than `id` (e.g. Gmail's `gmail:<id>`), for deduping Life's own draft sends.
     sendId: z.string().optional(),
     // The voice server has turns in the watcher's store, not events.
-    source: SourceName.exclude(["voice"]),
+    source: SourceName.refine((s) => s !== "voice", 'source cannot be "voice"'),
     text: z.string(),
     // Mail only: Mail sorted it as a transaction (an order, booking, receipt, delivery or bank notice).
     transaction: z.literal(true).optional(),

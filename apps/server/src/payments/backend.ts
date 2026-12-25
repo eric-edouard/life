@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { PluginId } from "../core/plugin-id";
 import { settings } from "../core/settings";
-import { PluginId } from "../core/settings-schema";
 import { IntegrationTermsSchema } from "../wire/integration";
 import type { PaymentsBackend } from "./contract";
 import { Payment, PaymentsSync } from "./contract";

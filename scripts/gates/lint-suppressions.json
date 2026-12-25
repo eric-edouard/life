@@ -7438,9 +7438,6 @@
     "typescript/consistent-return": {
       "count": 2
     },
-    "typescript/no-unnecessary-condition": {
-      "count": 1
-    },
     "typescript/strict-boolean-expressions": {
       "count": 3
     }
