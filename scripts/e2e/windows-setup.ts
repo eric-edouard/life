@@ -473,7 +473,7 @@ try {
   metrics.userInterventions += 1;
 
   // 3. How Life thinks: Claude starts, runs with spinner + clock, cancels cleanly -> "Set up Claude later".
-  await heading(tab, "Which AI should Life use for memory?");
+  await heading(tab, "Which AI should Life use?");
   await settle(tab, "3-ai");
   await tab.click('[data-ai="claude"]');
   await expectProgressLine(tab, "3-ai");
