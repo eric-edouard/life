@@ -4,7 +4,7 @@ import { cliEnv } from "../core/cli-env";
 import { MIN } from "../core/clock";
 import type { Pin } from "../core/pinned";
 import { download } from "../core/pinned";
-import { llamaServer, MACHINE_DIR } from "../core/platform";
+import { llamaServer, MACHINE_DIR, USER_PORT_OFFSET } from "../core/platform";
 import { askOnce } from "./llm";
 
 // The one model Life runs on the Mac instead of a provider (his decision of 11 Nov 2026): Qwen3.5-9B under llama.cpp
@@ -27,7 +27,7 @@ const FILES: Record<"model" | "projector", Pin & { name: string }> = {
     url: `https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/${REVISION}/mmproj-F16.gguf`,
   },
 };
-const PORT = 47_616;
+const PORT = 47_616 + USER_PORT_OFFSET;
 /** Loopback only, like the embedder: the image never leaves the Mac. */
 const URL_BASE = `http://127.0.0.1:${PORT}`;
 const START_TIMEOUT = 5 * MIN;

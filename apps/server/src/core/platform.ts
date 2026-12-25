@@ -40,7 +40,7 @@ export function userPortOffset(
   return slot * USER_PORT_STRIDE;
 }
 
-export const USER_PORT_OFFSET = userPortOffset();
+export const USER_PORT_OFFSET = TEST ? 0 : userPortOffset();
 const SYSTEM_DIRECTORY = /^[A-Za-z]:\\.+/u;
 const MAX_PATH = 260;
 

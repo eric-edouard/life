@@ -13,8 +13,8 @@ describe("userPortOffset", () => {
   test("assigns non-overlapping +100 port blocks per additional macOS user (UID 502+)", () => {
     expect(userPortOffset(502, true)).toBe(100);
     expect(userPortOffset(503, true)).toBe(200);
-    // Clamped so highest port (47615 + 5000 = 52615) stays well below 65531.
+    // Clamped so highest port (47616 + 5000 = 52616) stays well below 65531.
     expect(userPortOffset(999, true)).toBe(5000);
-    expect(47_615 + userPortOffset(999, true)).toBeLessThan(65_531);
+    expect(47_616 + userPortOffset(999, true)).toBeLessThan(65_531);
   });
 });
