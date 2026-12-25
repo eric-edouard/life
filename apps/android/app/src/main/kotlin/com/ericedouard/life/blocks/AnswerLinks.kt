@@ -51,8 +51,13 @@ internal fun AnswerWords(app: App, markdown: String) {
             }
         }
     }
+    val standaloneUrl = remember(markdown) { LinkHost.standaloneWebLink(markdown) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CompositionLocalProvider(LocalOpenLink provides openHere) { MarkdownWords(markdown, isAnswer = true) }
+        if (standaloneUrl != null) {
+            LinkCard(standaloneUrl)
+        } else {
+            CompositionLocalProvider(LocalOpenLink provides openHere) { MarkdownWords(markdown, isAnswer = true) }
+        }
         shown?.let { record -> key(record) { Panel { Evidence(app, record) } } }
     }
 }

@@ -76,10 +76,17 @@ class ReminderRingerStore(private val prefs: SharedPreferences) {
         get() = decodeList(PAST_KEY)
         set(value) = encode(PAST_KEY, value)
 
+    /** Kept in memory too so `forget()` still cancels scheduled alarms after `PairingStore.OF_PAIRING` wiped `prefs`. */
+    @Volatile var knownAlarmIds: Set<String> = held.keys
+        private set
+
     var held: Map<String, HeldMeta>
         get() = prefs.getString(ALARMS_KEY, null)?.let { runCatching { Json.decodeFromString<Map<String, HeldMeta>>(it) }.getOrNull() }.orEmpty()
-        set(value) = prefs.edit(commit = true) {
-            if (value.isEmpty()) remove(ALARMS_KEY) else putString(ALARMS_KEY, Json.encodeToString(value))
+        set(value) {
+            prefs.edit(commit = true) {
+                if (value.isEmpty()) remove(ALARMS_KEY) else putString(ALARMS_KEY, Json.encodeToString(value))
+            }
+            knownAlarmIds = value.keys
         }
 
     var queue: List<ReminderAnswer>
@@ -97,6 +104,7 @@ class ReminderRingerStore(private val prefs: SharedPreferences) {
             remove(ALARMS_KEY)
             remove(WARNED_INEXACT_KEY)
         }
+        knownAlarmIds = emptySet()
     }
 
     private inline fun <reified T> decodeList(key: String): List<T> =
@@ -138,8 +146,6 @@ class ReminderRinger(
     private val lock = Mutex()
     private var lastAnswered = mutableMapOf<String, Result<ReminderAnswered>>()
     private var promptedExactAlarm = false
-    /** Kept in memory too so `forget()` still cancels scheduled alarms after `PairingStore.OF_PAIRING` wiped `prefs`. */
-    @Volatile private var knownAlarmIds: Set<String> = store.held.keys
 
     /** Honest copy for reminders due while the phone was locked before first unlock (credential-encrypted storage). */
     val lockedBootNotice: String = LOCKED_BOOT_NOTICE
@@ -213,14 +219,13 @@ class ReminderRinger(
     }
 
     private fun clearLocked() {
-        val ids = store.held.keys + knownAlarmIds
+        val ids = store.held.keys + store.knownAlarmIds
         if (ids.isNotEmpty()) {
             scheduler.silence(ids)
             scheduler.cancel(ids)
         }
         scheduler.removeAllDelivered()
         store.clearPairingData()
-        knownAlarmIds = emptySet()
         lastAnswered.clear()
         promptedExactAlarm = false
     }
@@ -259,13 +264,12 @@ class ReminderRinger(
         val left = (store.past + store.plan).filter { it.id !in plannedIds && it.id !in reply.gone }
         store.past = left.associateBy { it.id }.values.toList()
         store.plan = reply.plan
-        if (!isAllowed && !exactAllowed) return
         api.ringing(
             PhoneRinging(
                 isAllowed = isAllowed,
                 held = held,
                 pushToken = pushToken,
-                isAlarmRefused = !exactAllowed,
+                isAlarmRefused = !scheduler.canScheduleExact(),
             ),
         )
     }
@@ -330,8 +334,15 @@ class ReminderRinger(
             val existing = oldHeld[ring.identifier]
             val oneShot = ring.oneShotInstant(zone)
 
-            // Same daily/minute repeat already scheduled with identical alarmId and exactness: leave it untouched.
-            if (ring.isRepeating && existing != null && existing.alarmId == ring.alarmId && existing.exact == exact) {
+            // Same daily/minute repeat still pending in the future at the expected instant: leave it untouched.
+            val isSamePendingRepeat = ring.isRepeating && existing != null &&
+                existing.alarmId == ring.alarmId && existing.exact == exact &&
+                when (ring.trigger) {
+                    is LocalRing.Trigger.Daily -> existing.atMillis == fireAt.toEpochMilli() && existing.atMillis > now.toEpochMilli()
+                    LocalRing.Trigger.EveryMinute -> existing.atMillis > now.toEpochMilli()
+                    else -> false
+                }
+            if (isSamePendingRepeat) {
                 newHeld[ring.identifier] = existing
                 if (exact) heldForServer += HeldRing(planned, asAlarm = ring.isAlarm)
                 continue
@@ -351,11 +362,6 @@ class ReminderRinger(
                 newHeld[ring.identifier] = existing
                 if (exact) heldForServer += HeldRing(planned, asAlarm = ring.isAlarm)
                 continue
-            }
-
-            // Moved alarm in the last minute: cancel old before adding replacement to avoid double ring.
-            if (existing != null && existing.alarmId != ring.alarmId) {
-                scheduler.cancel(setOf(existing.identifier))
             }
 
             if (scheduler.schedule(ring, fireAt, exact)) {
@@ -388,7 +394,6 @@ class ReminderRinger(
         }
 
         store.held = newHeld
-        knownAlarmIds = newHeld.keys
         return heldForServer
     }
 
@@ -440,7 +445,6 @@ class ReminderRinger(
                 isAlarm = local.isAlarm,
             )
             store.held = updated
-            knownAlarmIds = updated.keys
         }
     }
 

@@ -223,8 +223,9 @@ class LifeWireTest {
         assertEquals(MainSessionLine.Step("Opening", "the matter"), lines[2])
         assertEquals(MainSessionLine.Words("Done. "), lines[3])
         assertEquals(MainSessionLine.Block, lines[5])
-        // A block on its way, a reaction, a Face ID check: not drawn here yet, and no error.
-        for (index in listOf(4, 6, 7)) assertNull(lines[index])
+        assertEquals(MainSessionLine.Reaction("👀"), lines[6])
+        // A block on its way, a Face ID check: not drawn here yet, and no error.
+        for (index in listOf(4, 7)) assertNull(lines[index])
     }
 
     @Test fun readsTheAskEnd() {

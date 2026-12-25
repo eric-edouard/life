@@ -92,12 +92,14 @@ data class LocalRing(
                 is Trigger.At -> Instant.ofEpochMilli(trigger.epochMillis)
                 Trigger.EveryMinute, is Trigger.Daily -> null
             }
-            val whenKey = if (ring.repeat == null) {
-                val epochSec = oneShot?.epochSecond ?: 0L
-                val isWallClock = trigger is Trigger.Wall && isNextWallTime(trigger, oneShot, now, zone)
-                "${ring.wall ?: ring.at} $epochSec ${!isWallClock}"
-            } else {
-                ring.wall?.takeLast(5).orEmpty()
+            val whenKey = when {
+                ring.repeat == null -> {
+                    val epochSec = oneShot?.epochSecond ?: 0L
+                    val isWallClock = trigger is Trigger.Wall && isNextWallTime(trigger, oneShot, now, zone)
+                    "${ring.wall ?: ring.at} $epochSec ${!isWallClock}"
+                }
+                ring.repeat == PhoneRing.Repeat.DAY -> "${ring.wall?.takeLast(5).orEmpty()} ${zone.id}"
+                else -> ring.wall?.takeLast(5).orEmpty()
             }
             // Exclude `ring` count so daily alarms keep the same identity across days; include zone-resolved instant
             // so moving timezones (e.g. Paris -> New York) produces a new alarm identity and moves the ring.

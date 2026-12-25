@@ -45,7 +45,7 @@ data class Told(val entries: Set<String> = emptySet()) {
 
     /** The reminders that ring in `page` and that he was not told: one stands in the shade until he answers it, the thread in front or not. */
     fun ringsOf(page: ThreadPage, now: Instant): List<News> =
-        page.rings.filter { (entry, ring) -> ring.state == Reminder.State.WAITING && !ring.isOver(now) && entry.key !in entries && !hasRung(ring) }.map { (entry, ring) ->
+        page.rings.filter { (entry, ring) -> ring.state == Reminder.State.WAITING && !ring.isOver(now) && entry.key !in entries }.map { (entry, ring) ->
             val rest = entry.answer.orEmpty().removePrefix(ring.title).trim()
             News(
                 tagOf(ring.id), rest, ring.title,

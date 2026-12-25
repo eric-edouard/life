@@ -35,6 +35,7 @@ class ReminderRingTest {
         val scheduled = linkedMapOf<String, Pair<LocalRing, Instant>>()
         val exactFlags = mutableMapOf<String, Boolean>()
         val log = mutableListOf<String>()
+        val cancelled = mutableListOf<String>()
         val silenced = mutableListOf<Set<String>>()
         val deliveredCleared = mutableSetOf<String>()
         var clearedAll = false
@@ -52,6 +53,7 @@ class ReminderRingTest {
 
         override fun cancel(identifiers: Set<String>) {
             for (id in identifiers) {
+                cancelled += id
                 if (scheduled.remove(id) != null) {
                     exactFlags.remove(id)
                     log += "remove $id"
@@ -256,6 +258,7 @@ class ReminderRingTest {
         assertTrue(ReminderRingerStore.PLAN_KEY in PairingStore.OF_PAIRING)
         assertTrue(ReminderRingerStore.PAST_KEY in PairingStore.OF_PAIRING)
         assertTrue(ReminderRingerStore.ALARMS_KEY in PairingStore.OF_PAIRING)
+        assertTrue(ReminderRingerStore.WARNED_INEXACT_KEY in PairingStore.OF_PAIRING)
     }
 
     @Test fun syncWithNullPairingLeavesExistingRingsUntouched() = runBlocking {
@@ -407,5 +410,69 @@ class ReminderRingTest {
         // Unreported: only the failed probe call ran, no held report.
         assertEquals(sentBefore + 1, rig.api.ringings.size)
         assertNull(rig.api.ringings.last().held)
+    }
+
+    @Test fun coldStartUnpairCancelsAlarmsEvenAfterOfPairingWipe() = runBlocking {
+        val prefs = FakePreferences()
+        val first = Rig(prefs = prefs)
+        first.api.nextRings = plan()
+        first.ringer.sync(paired, now = beforeThePlan, zone = paris)
+        first.api.nextRings = null
+        val row = first.scheduler.scheduled["reminder.rem_a.2026-11-19T08:00:00Z"]!!.first.toReminder()
+        first.ringer.answer(ReminderAnswer(ReminderAnswer.Word.DONE, row), paired, now = beforeThePlan, zone = paris)
+
+        // Fresh process: ReminderRingerStore is eagerly seeded before PairingStore wipes OF_PAIRING prefs.
+        val coldStore = ReminderRingerStore(prefs)
+        val coldScheduler = FakeScheduler()
+        val coldRinger = ReminderRinger(FakeAPI(), coldScheduler, FakePermission(), coldStore)
+        // Simulate PairingStore wiping OF_PAIRING keys before left() runs.
+        prefs.edit().remove(ReminderRingerStore.PLAN_KEY).remove(ReminderRingerStore.PAST_KEY)
+            .remove(ReminderRingerStore.ALARMS_KEY).remove(ReminderRingerStore.WARNED_INEXACT_KEY).commit()
+
+        coldRinger.forget()
+        assertTrue("reminder.rem_b.repeat" in coldScheduler.cancelled)
+        assertTrue(coldStore.knownAlarmIds.isEmpty())
+        assertEquals(1, coldStore.queue.size)
+    }
+
+    @Test fun dailyRepeatingAlarmMovesAcrossTimezonesAndReschedulesAfterFiring() = runBlocking {
+        val rig = Rig()
+        val daily: PhoneRings = Json.decodeFromString(
+            """{"gone":[],"plan":[{"id":"rem_a","at":"2026-11-19T08:00:00Z","due":"2026-11-19T08:00:00Z","pushId":"p1","title":"Wake up","revision":1,"ring":0,"alarm":true,"repeat":"day","wall":"2026-11-19T09:00"}]}""",
+        )
+        rig.api.nextRings = daily
+        rig.ringer.sync(paired, now = beforeThePlan, zone = paris)
+        val parisAt = rig.scheduler.scheduled["reminder.rem_a.repeat"]!!.second
+        val parisId = rig.scheduler.scheduled["reminder.rem_a.repeat"]!!.first.alarmId
+        assertEquals(Instant.parse("2026-11-19T08:00:00Z"), parisAt)
+
+        // Timezone shift: Paris -> New York moves the daily alarm and changes its alarmId.
+        rig.ringer.sync(paired, now = beforeThePlan, zone = newYork)
+        val nyAt = rig.scheduler.scheduled["reminder.rem_a.repeat"]!!.second
+        val nyId = rig.scheduler.scheduled["reminder.rem_a.repeat"]!!.first.alarmId
+        assertNotEquals(parisId, nyId)
+        assertEquals(Instant.parse("2026-11-19T14:00:00Z"), nyAt)
+
+        // After day 1 fires, syncing schedules day 2 in the same zone with the same alarmId.
+        val afterDay1 = Instant.parse("2026-11-19T14:05:00Z")
+        rig.ringer.sync(paired, now = afterDay1, zone = newYork)
+        assertEquals(nyId, rig.scheduler.scheduled["reminder.rem_a.repeat"]!!.first.alarmId)
+        assertEquals(Instant.parse("2026-11-20T14:00:00Z"), rig.scheduler.scheduled["reminder.rem_a.repeat"]!!.second)
+    }
+
+    @Test fun revokingBothNotificationsAndExactAlarmsStillReportsEmptyHeld() = runBlocking {
+        val rig = Rig(exactAllowed = true)
+        rig.api.nextRings = plan()
+        rig.ringer.sync(paired, now = beforeThePlan, zone = paris)
+        assertEquals(3, rig.api.ringings.last().held?.size)
+
+        rig.permission.allowed = false
+        rig.scheduler.exactAllowed = false
+        rig.scheduler.failSchedule = true
+        rig.ringer.sync(paired, now = beforeThePlan, zone = paris)
+        val report = rig.api.ringings.last()
+        assertEquals(emptyList<Any>(), report.held)
+        assertEquals(true, report.isAlarmRefused)
+        assertEquals(false, report.isAllowed)
     }
 }

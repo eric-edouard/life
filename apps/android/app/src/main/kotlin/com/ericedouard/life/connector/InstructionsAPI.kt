@@ -4,6 +4,7 @@ import com.ericedouard.life.settings.InstructionRequest
 import com.ericedouard.life.settings.InstructionsView
 import com.ericedouard.life.settings.Yesterday
 import com.ericedouard.life.settings.text
+import com.ericedouard.life.thread.SavedLineAnswer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
@@ -59,6 +60,17 @@ suspend fun LifeAPI.deleteInstruction(id: String, said: String) {
     val preview = call("delete_from_memory", deletion)
     val confirm = failingAsLifeError { requireNotNull(LifeAPI.json.parseToJsonElement(preview).jsonObject["confirm"]?.text) { "no preview" } }
     call("delete_from_memory", JsonObject(deletion + ("confirm" to JsonPrimitive(confirm))), isChange = true)
+}
+
+/** Removes one saved line (`msg:told-life|…`) via `delete_from_memory`: preview first (`confirm = null`), then delete on its digest. */
+suspend fun LifeAPI.removeSavedLine(ref: String, said: String, confirm: String? = null): SavedLineAnswer {
+    val args = buildJsonObject {
+        putJsonArray("refs") { add(ref) }
+        put("said", said)
+        confirm?.let { put("confirm", it) }
+    }
+    val reply = call("delete_from_memory", args, isChange = confirm != null, silenceSeconds = 60)
+    return failingAsLifeError { SavedLineAnswer.parse(reply, LifeAPI.json) }
 }
 
 /** What Life asked or told him yesterday (`read_settings`, its notifications alone); null when it has no such day. */

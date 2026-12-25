@@ -1,0 +1,356 @@
+package com.ericedouard.life.voice
+
+import com.ericedouard.life.connector.LifeError
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** Cache key scoping a validated recovery candidate to one pairing and voice turn (`OwnerVoiceTurnKey`). */
+data class OwnerVoiceTurnKey(val pairing: String, val jobId: String, val turnIndex: Int) {
+    val normalizedJobId: String = jobId.lowercase()
+
+    override fun equals(other: Any?): Boolean =
+        other is OwnerVoiceTurnKey && pairing == other.pairing && normalizedJobId == other.normalizedJobId && turnIndex == other.turnIndex
+
+    override fun hashCode(): Int {
+        var result = pairing.hashCode()
+        result = 31 * result + normalizedJobId.hashCode()
+        result = 31 * result + turnIndex
+        return result
+    }
+}
+
+/**
+ * Pure visibility rules, retry policy, state machine, and plain copy for inline owner-voice recovery
+ * (`OwnerVoiceRecovery.swift`, rows A036 & C68).
+ */
+object OwnerVoiceRecovery {
+    const val REFUSAL_MESSAGE = "Voice not recognized. Say “Hey Life” to try again."
+    const val ACTION_LABEL = "That was me"
+    const val CONFIRM_PROMPT = "Is this you?"
+    const val CONFIRM_BUTTON_LABEL = "Me"
+    const val ADDED_MESSAGE = "Voice updated"
+
+    /** Pendant inline action applies strictly to owner guesses ("Maybe you"). */
+    fun canConfirmOwnerGuess(isGuess: Boolean, isOwner: Boolean): Boolean = isGuess && isOwner
+
+    /** Eligible only when `jobId` is a valid UUID and `turnIndex` is non-negative. */
+    fun canConfirmTurn(jobId: String, turnIndex: Int): Boolean =
+        turnIndex >= 0 && runCatching { UUID.fromString(jobId) }.isSuccess
+
+    /** Eligible only on a failed, unanswered spoken entry with a valid voice-refusal turn ref on a paired host. */
+    fun canConfirmSpokenRefusal(
+        isFailed: Boolean,
+        hasAnswer: Boolean,
+        jobId: String?,
+        turnIndex: Int?,
+        isHostSupported: Boolean,
+    ): Boolean {
+        if (!isFailed || hasAnswer || !isHostSupported || jobId == null || turnIndex == null) return false
+        return canConfirmTurn(jobId, turnIndex)
+    }
+
+    /** Inline confirmation state machine; failures and rare refusals hide quietly (zero error states). */
+    enum class ConfirmState {
+        Hidden,
+        Ready,
+        Listening,
+        Confirming,
+        Added;
+
+        val resultMessage: String? get() = if (this == Added) ADDED_MESSAGE else null
+    }
+
+    /** Runs confirm with one automatic retry on transient failure; hides quietly on pairing change, cancellation, 403/404, or refusal. */
+    suspend fun confirmWithSingleRetry(
+        stillValid: () -> Boolean = { true },
+        attempt: suspend () -> Boolean,
+    ): ConfirmState {
+        for (index in 0..1) {
+            if (!stillValid()) return ConfirmState.Hidden
+            try {
+                return if (attempt()) ConfirmState.Added else ConfirmState.Hidden
+            } catch (_: CancellationException) {
+                return ConfirmState.Hidden
+            } catch (e: LifeError) {
+                if (e is LifeError.Failed && e.refusesVoiceSetup) return ConfirmState.Hidden
+                if (index == 1) return ConfirmState.Hidden
+            } catch (_: Throwable) {
+                if (index == 1) return ConfirmState.Hidden
+            }
+        }
+        return ConfirmState.Hidden
+    }
+}
+
+/**
+ * Batches `POST /owner-voice/candidates` (`exact: true`) lookups in sequential chunks of `<= 50` turns with at most
+ * one request in flight, bounded LRU cache keyed by `(pairing, jobId, turnIndex)`, 10-minute negative TTL for explicit
+ * `unavailable` turns, and 5-second failure cooldown per pairing (`OwnerVoiceCandidateBatcher` in Swift).
+ */
+class OwnerVoiceCandidateBatcher(
+    private val scope: CoroutineScope,
+    private val capacity: Int = DEFAULT_CAPACITY,
+    private val negativeTtlMillis: Long = DEFAULT_NEGATIVE_TTL_MILLIS,
+    private val failureCooldownMillis: Long = DEFAULT_FAILURE_COOLDOWN_MILLIS,
+    private val batchLimit: Int = OwnerVoiceExactCandidates.MAX_BATCH_SIZE,
+    private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val onChanged: () -> Unit = {},
+) {
+    private sealed interface CacheEntry {
+        data class Candidate(val clip: VoiceClip) : CacheEntry
+        data class Unavailable(val atMillis: Long) : CacheEntry
+    }
+
+    private data class PendingBatch(
+        val pairing: String,
+        val turns: List<VoiceTurn>,
+        val fetch: suspend (List<VoiceTurn>) -> OwnerVoiceExactCandidates,
+    )
+
+    private val cached = LinkedHashMap<OwnerVoiceTurnKey, CacheEntry>()
+    private val maxCapacity = capacity.coerceAtLeast(1)
+    private val maxBatch = batchLimit.coerceIn(1, OwnerVoiceExactCandidates.MAX_BATCH_SIZE)
+    private var inFlight: Job? = null
+    private var inFlightPairing: String? = null
+    private var inFlightTurns: Set<OwnerVoiceTurnKey> = emptySet()
+    private val invalidatedInFlight = mutableSetOf<OwnerVoiceTurnKey>()
+    private var pending: PendingBatch? = null
+    private val lastFailureByPairing = mutableMapOf<String, Long>()
+    private var cooldownJob: Job? = null
+
+    val cachedCount: Int get() = cached.size
+
+    fun candidate(pairing: String, jobId: String, turnIndex: Int): VoiceClip? {
+        val key = OwnerVoiceTurnKey(pairing, jobId, turnIndex)
+        val entry = cached[key] as? CacheEntry.Candidate ?: return null
+        if (!entry.clip.isPlayableWithWords) return null
+        touch(key, entry)
+        return entry.clip
+    }
+
+    fun hasUnavailableResult(pairing: String, jobId: String, turnIndex: Int): Boolean {
+        val key = OwnerVoiceTurnKey(pairing, jobId, turnIndex)
+        val entry = cached[key] as? CacheEntry.Unavailable ?: return false
+        return nowMillis() - entry.atMillis < negativeTtlMillis
+    }
+
+    fun invalidate(pairing: String, jobId: String, turnIndex: Int) {
+        val key = OwnerVoiceTurnKey(pairing, jobId, turnIndex)
+        cached.remove(key)
+        if (inFlight != null) invalidatedInFlight.add(key)
+        onChanged()
+    }
+
+    fun clear() {
+        cooldownJob?.cancel()
+        cooldownJob = null
+        inFlight?.cancel()
+        clearInFlight()
+        pending = null
+        cached.clear()
+        lastFailureByPairing.clear()
+        onChanged()
+    }
+
+    fun resolve(
+        pairing: String,
+        turns: List<VoiceTurn>,
+        fetch: suspend (List<VoiceTurn>) -> OwnerVoiceExactCandidates,
+    ) {
+        val uncached = uncachedTurns(pairing, turns, pruneExpired = true)
+        if (uncached.isEmpty()) return
+
+        if (inFlight != null) {
+            val queued = uncached.filter { turn ->
+                pairing != inFlightPairing || OwnerVoiceTurnKey(pairing, turn.jobId, turn.turnIndex) !in inFlightTurns
+            }
+            if (queued.isNotEmpty()) enqueuePending(pairing, queued, fetch)
+            return
+        }
+
+        val remaining = remainingCooldown(pairing)
+        if (remaining != null) {
+            enqueuePending(pairing, uncached, fetch)
+            scheduleCooldownRetry(remaining)
+            return
+        }
+
+        cooldownJob?.cancel()
+        cooldownJob = null
+        val toStart = pending?.takeIf { it.pairing == pairing }?.let { existing ->
+            pending = null
+            deduplicate(existing.turns + uncached)
+        } ?: uncached
+        start(PendingBatch(pairing, toStart, fetch))
+    }
+
+    suspend fun waitForIdle() {
+        while (true) {
+            val active = inFlight ?: break
+            active.join()
+        }
+    }
+
+    private fun enqueuePending(
+        pairing: String,
+        turns: List<VoiceTurn>,
+        fetch: suspend (List<VoiceTurn>) -> OwnerVoiceExactCandidates,
+    ) {
+        val existing = pending
+        pending = if (existing != null && existing.pairing == pairing) {
+            PendingBatch(pairing, deduplicate(existing.turns + turns), fetch)
+        } else {
+            PendingBatch(pairing, turns, fetch)
+        }
+    }
+
+    private fun remainingCooldown(pairing: String): Long? {
+        if (failureCooldownMillis <= 0L) return null
+        val failedAt = lastFailureByPairing[pairing] ?: return null
+        val elapsed = nowMillis() - failedAt
+        if (elapsed >= failureCooldownMillis) {
+            lastFailureByPairing.remove(pairing)
+            return null
+        }
+        return (failureCooldownMillis - elapsed).coerceAtLeast(0L)
+    }
+
+    private fun scheduleCooldownRetry(delayMillis: Long) {
+        if (cooldownJob != null) return
+        cooldownJob = scope.launch {
+            delay(delayMillis)
+            cooldownJob = null
+            if (inFlight != null) return@launch
+            val next = pending ?: return@launch
+            val waiting = remainingCooldown(next.pairing)
+            if (waiting != null) {
+                scheduleCooldownRetry(waiting)
+                return@launch
+            }
+            pending = null
+            val remaining = uncachedTurns(next.pairing, next.turns, pruneExpired = true)
+            if (remaining.isNotEmpty()) start(PendingBatch(next.pairing, remaining, next.fetch))
+        }
+    }
+
+    private fun start(batch: PendingBatch) {
+        val chunk = batch.turns.take(maxBatch)
+        val remainder = batch.turns.drop(maxBatch)
+        val chunkKeys = chunk.map { OwnerVoiceTurnKey(batch.pairing, it.jobId, it.turnIndex) }.toSet()
+
+        inFlightPairing = batch.pairing
+        inFlightTurns = chunkKeys
+        invalidatedInFlight.clear()
+
+        inFlight = scope.launch {
+            var shouldContinueRemainder = false
+            try {
+                val reply = batch.fetch(chunk)
+                lastFailureByPairing.remove(batch.pairing)
+                if (!reply.isEmpty) {
+                    val recordedAt = nowMillis()
+                    val positiveKeys = mutableSetOf<OwnerVoiceTurnKey>()
+                    for (clip in reply.candidates) {
+                        if (!clip.isPlayableWithWords) continue
+                        val key = OwnerVoiceTurnKey(batch.pairing, clip.jobId, clip.turnIndex)
+                        if (key in invalidatedInFlight) continue
+                        positiveKeys += key
+                        touch(key, CacheEntry.Candidate(clip))
+                    }
+                    for (turn in reply.unavailable) {
+                        val key = OwnerVoiceTurnKey(batch.pairing, turn.jobId, turn.turnIndex)
+                        if (key in chunkKeys && key !in positiveKeys && key !in invalidatedInFlight) {
+                            touch(key, CacheEntry.Unavailable(recordedAt))
+                        }
+                    }
+                    evictIfNeeded()
+                    onChanged()
+                    shouldContinueRemainder = true
+                }
+            } catch (e: CancellationException) {
+                clearInFlight()
+                throw e
+            } catch (_: Throwable) {
+                // Network failure or server error: never cache anything; cool down retries for this pairing.
+                lastFailureByPairing[batch.pairing] = nowMillis()
+            }
+
+            clearInFlight()
+
+            if (shouldContinueRemainder && remainder.isNotEmpty()) {
+                val nextTurns = pending?.takeIf { it.pairing == batch.pairing }?.let { existing ->
+                    pending = null
+                    deduplicate(remainder + existing.turns)
+                } ?: remainder
+                val remaining = uncachedTurns(batch.pairing, nextTurns, pruneExpired = true)
+                if (remaining.isNotEmpty()) {
+                    start(PendingBatch(batch.pairing, remaining, batch.fetch))
+                    return@launch
+                }
+            }
+
+            val next = pending ?: return@launch
+            val waiting = remainingCooldown(next.pairing)
+            if (waiting != null) {
+                scheduleCooldownRetry(waiting)
+            } else {
+                pending = null
+                val remaining = uncachedTurns(next.pairing, next.turns, pruneExpired = true)
+                if (remaining.isNotEmpty()) start(PendingBatch(next.pairing, remaining, next.fetch))
+            }
+        }
+    }
+
+    private fun clearInFlight() {
+        inFlight = null
+        inFlightPairing = null
+        inFlightTurns = emptySet()
+        invalidatedInFlight.clear()
+    }
+
+    private fun touch(key: OwnerVoiceTurnKey, entry: CacheEntry) {
+        cached.remove(key)
+        cached[key] = entry
+    }
+
+    private fun evictIfNeeded() {
+        while (cached.size > maxCapacity) {
+            val oldest = cached.keys.firstOrNull() ?: break
+            cached.remove(oldest)
+        }
+    }
+
+    private fun isExpired(entry: CacheEntry, now: Long): Boolean =
+        entry is CacheEntry.Unavailable && now - entry.atMillis >= negativeTtlMillis
+
+    private fun uncachedTurns(pairing: String, turns: List<VoiceTurn>, pruneExpired: Boolean): List<VoiceTurn> {
+        val now = nowMillis()
+        return deduplicate(turns).filter { turn ->
+            if (!OwnerVoiceRecovery.canConfirmTurn(turn.jobId, turn.turnIndex)) return@filter false
+            val key = OwnerVoiceTurnKey(pairing, turn.jobId, turn.turnIndex)
+            val entry = cached[key] ?: return@filter true
+            if (isExpired(entry, now)) {
+                if (pruneExpired) cached.remove(key)
+                true
+            } else {
+                touch(key, entry)
+                false
+            }
+        }
+    }
+
+    private fun deduplicate(turns: List<VoiceTurn>): List<VoiceTurn> {
+        val seen = mutableSetOf<String>()
+        return turns.filter { seen.add("${it.jobId.lowercase()}#${it.turnIndex}") }
+    }
+
+    companion object {
+        const val DEFAULT_CAPACITY = 500
+        const val DEFAULT_NEGATIVE_TTL_MILLIS = 600_000L
+        const val DEFAULT_FAILURE_COOLDOWN_MILLIS = 5_000L
+    }
+}
