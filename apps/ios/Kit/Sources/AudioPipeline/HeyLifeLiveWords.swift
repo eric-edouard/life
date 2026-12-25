@@ -76,11 +76,13 @@ public final class HeyLifeLiveWords: Sendable {
         public let text: String
         public let audioStart: Date
         public let audioEnd: Date
+        public let isPartlyUnconfirmed: Bool
 
-        public init(text: String, audioStart: Date, audioEnd: Date) {
+        public init(text: String, audioStart: Date, audioEnd: Date, isPartlyUnconfirmed: Bool = false) {
             self.text = text
             self.audioStart = audioStart
             self.audioEnd = audioEnd
+            self.isPartlyUnconfirmed = isPartlyUnconfirmed
         }
     }
 
@@ -127,6 +129,8 @@ public final class HeyLifeLiveWords: Sendable {
     private static let maxPreRollMillis = Int64(maxPreRollSeconds * 1000)
     private static let maxPreRollPackets = Int(maxPreRollMillis / DeviceKind.packetMillis)
     private static let packetSeconds = Double(DeviceKind.packetMillis) / 1000.0
+    /// Total lost audio (above normal single-packet jitter) tolerated across one verified request, and before the wake.
+    public static let maxLostMillis: Int64 = 200
 
     private struct Bounds: Sendable {
         let from: Date
@@ -511,13 +515,17 @@ public final class HeyLifeLiveWords: Sendable {
                 CaptureInstant(millis: packets[0].startMs)..<CaptureInstant(millis: packets[packets.count - 1].endMs)
             if let quiet, !quiet.quietRanges(audioSpan).isEmpty { return .failure(.init("quiet_range")) }
             // Muxing joins packets without silence. A missing word can reverse an instruction.
-            // Allow one packet of clock jitter, then leave the request to the ordinary spoken path.
+            // Ignore single-packet clock jitter, and refuse once real losses add up past 200 ms.
+            var lostMs: Int64 = 0
             for (left, right) in zip(packets, packets.dropFirst()) {
                 guard let gap = Self.lostMillis(between: left, and: right) else {
                     return .failure(.init("pendant_restarted"))
                 }
-                guard gap <= DeviceKind.packetMillis else {
-                    return .failure(.init("packet_gap_\(gap)ms"))
+                if gap > DeviceKind.packetMillis {
+                    lostMs += gap
+                    if lostMs > Self.maxLostMillis {
+                        return .failure(.init("packet_gap_\(lostMs)ms"))
+                    }
                 }
             }
             state.nextGeneration += 1
@@ -867,13 +875,13 @@ public final class HeyLifeLiveWords: Sendable {
             end: instant(word.end, in: Int((word.end / packetSeconds).rounded(.up)) - 1))
     }
 
-    /// The packets from the last gap before the wake `at` on: audio lost before it holds none of his request, so only
-    /// the pre-roll that runs into the wake unbroken is kept. A packet of clock jitter is allowed, as for any gap.
+    /// The packets from the last gap over `maxLostMillis` before the wake `at` on: audio lost before it holds none of
+    /// his request, so a small gap no longer clips "Hey" while a real break or pendant restart still cuts the pre-roll.
     private static func contiguousIntoWake(_ packets: [TimedPacket], at: Date) -> [TimedPacket] {
         let latest = Int64((at.timeIntervalSince1970 * 1000).rounded()) + DeviceKind.packetMillis
         let start = packets.indices.dropFirst().last {
             packets[$0].startMs <= latest
-                && lostMillis(between: packets[$0 - 1], and: packets[$0]) ?? .max > DeviceKind.packetMillis
+                && lostMillis(between: packets[$0 - 1], and: packets[$0]) ?? .max > maxLostMillis
         }
         return Array(packets[(start ?? 0)...])
     }

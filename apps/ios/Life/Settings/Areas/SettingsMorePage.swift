@@ -20,7 +20,7 @@ struct SettingsMorePage: View {
                 case .interruptions: AlertsAndWordingTiles()
                 case .automation: AgentsAndAppsTiles()
                 case .privacy: PeopleAndServicesTiles()
-                case .pendant, .phone, .computer, .aiUsage: EmptyView()
+                case .security, .pendant, .phone, .computer, .aiUsage: EmptyView()
                 }
             }
         } rows: {
@@ -36,7 +36,7 @@ struct SettingsMorePage: View {
                         title: "Earlier instructions", detail: "What you changed or ended", id: AID.instructionsHistory,
                         zooming: { door.openSettings(.history, zoom: .from($0)) }
                     )
-                case .privacy, .pendant, .phone, .computer, .aiUsage: EmptyView()
+                case .privacy, .security, .pendant, .phone, .computer, .aiUsage: EmptyView()
                 }
                 NamedPlaceFoot(area: area, drawn: drawn)
             } else {
@@ -53,7 +53,7 @@ struct SettingsMorePage: View {
         switch area {
         case .interruptions: AlertsAndWordingTiles.drawn
         case .automation: AgentsAndAppsTiles.drawn
-        case .privacy, .pendant, .phone, .computer, .aiUsage: []
+        case .privacy, .security, .pendant, .phone, .computer, .aiUsage: []
         }
     }
 }

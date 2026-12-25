@@ -19,6 +19,10 @@ export const TURN_NEVER_CAME = "another send into this chat didn't end";
 export const TURNED_AWAY =
   "he may have turned to something else right after he asked, so Life may have missed a change of mind: he confirms on the card.";
 
+/** Why the message of a "Hey Life" request with unconfirmed words waits for his own Send (`sendHoldOf`). */
+export const PARTLY_UNCONFIRMED =
+  "some words in this request may have been said by someone near him, so Life waits for his own Send on the card.";
+
 /** Why a send on his ask waits for his own Send after all, else undefined. */
 export type HeldNow = () => string | undefined;
 

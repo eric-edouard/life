@@ -84,7 +84,7 @@ object ArtifactPreviewSecurity {
         if (manifest.artifactId != ref.artifactId || manifest.revisionId != ref.revisionId) return null
         if (contentType?.lowercase()?.startsWith("application/octet-stream") != true) return null
         if (!SealedDigest.matches(previewBytes, manifest.wrapperDigest)) return null
-        if (headerDigest == null || headerDigest != manifest.digest) return null
+        if (!SealedDigest.equalsHex(headerDigest, manifest.digest)) return null
         val html = try {
             previewBytes.decodeToString(throwOnInvalidSequence = true)
         } catch (_: CharacterCodingException) {

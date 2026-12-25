@@ -63,6 +63,8 @@
     "privacy/other-sources",
     "privacy/receipts",
     "privacy/saved-logins",
-    "privacy/sources"
+    "privacy/sources",
+    "security",
+    "security/defaults"
   ]
 }

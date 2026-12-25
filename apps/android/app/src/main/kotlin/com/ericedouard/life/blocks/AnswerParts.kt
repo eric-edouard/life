@@ -72,7 +72,7 @@ fun AnswerParts(app: App, parts: List<AnswerPart>, say: ((String) -> Boolean)?, 
             is LifeBlock.Visual -> SealedVisualBlock(app, block)
             is LifeBlock.Items -> ItemsBlock(app, block.refs)
             is LifeBlock.Pictures -> PicturesBlock(app, block.refs)
-            LifeBlock.Settings -> QuietNote("Life shows settings here. Find them in Settings: here isn’t on Android yet.")
+            is LifeBlock.Settings -> SettingsAnswerBlock(app, block, say)
         }
     }
 }

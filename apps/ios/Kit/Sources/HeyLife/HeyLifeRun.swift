@@ -15,10 +15,12 @@ public final class HeyLifeRun {
     public struct Verdict: Sendable, Equatable {
         public let text: String?
         public let why: String?
+        public let isPartlyUnconfirmed: Bool
 
-        public init(text: String?, why: String?) {
+        public init(text: String?, why: String?, isPartlyUnconfirmed: Bool = false) {
             self.text = text
             self.why = why
+            self.isPartlyUnconfirmed = isPartlyUnconfirmed
         }
     }
 
@@ -419,6 +421,7 @@ public final class HeyLifeRun {
     /// bounds (`LifeThread.sendHeyLifeWords(_:ask:speechEnd:audioStart:audioEnd:)`).
     private func sendVerifiedWords(ask: UUID, speechEnd: Date, through: Date, isContinuation: Bool) async {
         let why = VerdictWhy()
+        let isPartlyUnconfirmed = Mutex(false)
         // Where the wait goes, in milliseconds: `builtMs` from this cut to the request leaving (the audio built),
         // `askedMs` until its answer. Less the computer's own `ms`, `askedMs` is the way there and its queue.
         let timing = VerdictTiming()
@@ -430,6 +433,7 @@ public final class HeyLifeRun {
             // Given up on, its end is no answer.
             if !Task.isCancelled { timing.set("askedMs", ContinuousClock.now - leftAt) }
             if let reason = verdict.why { why.set(reason) }
+            if verdict.isPartlyUnconfirmed { isPartlyUnconfirmed.withLock { $0 = true } }
             return verdict.text
         }
         let localSkip = VerdictWhy()
@@ -462,8 +466,11 @@ public final class HeyLifeRun {
                 timing.fields.merging(["sinceSpeechEndS": since, "why": "resumed_speaking"]) { _, new in new })
             return
         }
+        let marked = HeyLifeLiveWords.VerifiedWords(
+            text: verified.text, audioStart: verified.audioStart, audioEnd: verified.audioEnd,
+            isPartlyUnconfirmed: verified.isPartlyUnconfirmed || isPartlyUnconfirmed.withLock { $0 })
         guard
-            needs.send(verified, ask, speechEnd)
+            needs.send(marked, ask, speechEnd)
         else {
             needs.log(
                 "hey_life.auto_send_skipped",

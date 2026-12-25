@@ -332,27 +332,34 @@ object SealedPolicy {
         """.trimIndent()
     }
 
-    private val HEAD_OPEN = Regex("<head(?:\\s[^>]*)?>", RegexOption.IGNORE_CASE)
-    private val SCRIPT_OR_BODY_OPEN = Regex("<(?:script|body|svg|iframe|img)\\b", RegexOption.IGNORE_CASE)
-    private val DOCTYPE_PREFIX = Regex("^\\s*<!doctype[^>]*>", RegexOption.IGNORE_CASE)
+    /**
+     * Fail-closed post-load check: requires `evaluateJavascript` to return exact `"true"` confirming
+     * that `LOCKDOWN_SCRIPT` ran to completion and every critical lockdown post-condition holds.
+     */
+    const val LOCKDOWN_VERIFY_SCRIPT: String =
+        "(!document.documentElement.hasAttribute('data-life-lockdown-failed') && " +
+            "typeof RTCPeerConnection === 'undefined' && " +
+            "typeof DOMParser === 'undefined' && " +
+            "typeof XSLTProcessor === 'undefined' && " +
+            "typeof navigator.sendBeacon === 'undefined' && " +
+            "typeof document.write === 'undefined' && " +
+            "Object.isFrozen(String.prototype) && " +
+            "Object.isFrozen(RegExp.prototype) && " +
+            "!Object.getOwnPropertyDescriptor(Document.prototype, 'createElement').configurable)"
+
+    private val LEADING_DOCTYPE = Regex("^\uFEFF?\\s*(?:<!doctype[^>]*>\\s*)?", RegexOption.IGNORE_CASE)
 
     /**
      * Wraps a digest-verified inner artifact HTML document for Android's sealed preview origin.
-     * Sanitizes forbidden elements for both markdown and html artifacts, and injects `LOCKDOWN_SCRIPT`
-     * before any artifact tag/script can run when `allowsScripts` is true.
+     * Sanitizes forbidden elements for both markdown and html artifacts. When `allowsScripts` is true,
+     * strips only optional leading BOM/whitespace/`<!doctype ...>` and unconditionally prepends
+     * `LOCKDOWN_SCRIPT` ahead of the untrusted HTML (never regex-splicing into `<head>`).
      */
     fun wrappedArtifactHtml(innerDocument: String, allowsScripts: Boolean): String {
         val sanitized = sanitizeHtml(innerDocument)
         if (!allowsScripts) return sanitized
-        val injection = "<script>\n$LOCKDOWN_SCRIPT\n</script>"
-        val headMatch = HEAD_OPEN.find(sanitized)
-        val firstExecutable = SCRIPT_OR_BODY_OPEN.find(sanitized)
-        return if (headMatch != null && (firstExecutable == null || headMatch.range.first < firstExecutable.range.first)) {
-            sanitized.substring(0, headMatch.range.last + 1) + "\n" + injection + "\n" + sanitized.substring(headMatch.range.last + 1)
-        } else {
-            val withoutDoctype = DOCTYPE_PREFIX.replaceFirst(sanitized, "")
-            "<!doctype html>\n<head>\n$injection\n</head>\n$withoutDoctype"
-        }
+        val body = LEADING_DOCTYPE.replaceFirst(sanitized, "")
+        return "<!doctype html>\n<script>\n$LOCKDOWN_SCRIPT\n</script>\n$body"
     }
 
     /** Matches `RichVisualWebKit.themeUpdateScript`: updates theme and text scale without reloading. */
@@ -366,7 +373,11 @@ object SealedPolicy {
     fun clampedTextScale(textScale: Double): Double =
         if (textScale.isFinite() && textScale > 0.0) textScale.coerceIn(0.75, 2.5) else 1.0
 
-    /** Whether an intercepted request is the one exact document URL we answer with HTML. */
-    fun isAllowedDocumentRequest(method: String?, url: String?, expectedOrigin: String): Boolean =
-        method.equals("GET", ignoreCase = true) && url == expectedOrigin
+    /** Whether an intercepted request is the one exact main-frame GET document URL we answer with HTML. */
+    fun isAllowedDocumentRequest(
+        method: String?,
+        url: String?,
+        expectedOrigin: String,
+        isForMainFrame: Boolean,
+    ): Boolean = isForMainFrame && method.equals("GET", ignoreCase = true) && url == expectedOrigin
 }

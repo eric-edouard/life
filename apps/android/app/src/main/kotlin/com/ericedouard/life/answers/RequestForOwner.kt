@@ -9,6 +9,7 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -433,7 +434,10 @@ enum class AnswerIcon(override val wire: String) : WireWord {
                 }
                 parsed.takeIf { it.size == arr.size && it.size <= MAX_REFS } ?: return null
             } else emptyList()
-            val digest = (o["digest"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.ifEmpty { null }
+            // Explicit blank or non-string digest stays non-null ("") so SealedDigest fails closed to fallback.
+            val digest = o["digest"]?.takeIf { it !is JsonNull }?.let {
+                (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.trim().orEmpty()
+            }
             return CardVisual(html, fallback, title, refs, digest)
         }
 

@@ -91,9 +91,13 @@ class SealedPolicyTest {
         assertEquals("off", SealedPolicy.blockedHeaders()["X-DNS-Prefetch-Control"])
     }
 
-    @Test fun allowedDocumentRequestMatchesOnlyExactGetToSealedOrigin() {
-        assertTrue(SealedPolicy.isAllowedDocumentRequest("GET", SealedPolicy.VISUAL_ORIGIN, SealedPolicy.VISUAL_ORIGIN))
-        assertTrue(SealedPolicy.isAllowedDocumentRequest("get", SealedPolicy.PREVIEW_ORIGIN, SealedPolicy.PREVIEW_ORIGIN))
+    @Test fun allowedDocumentRequestMatchesOnlyExactMainFrameGetToSealedOrigin() {
+        assertTrue(SealedPolicy.isAllowedDocumentRequest("GET", SealedPolicy.VISUAL_ORIGIN, SealedPolicy.VISUAL_ORIGIN, isForMainFrame = true))
+        assertTrue(SealedPolicy.isAllowedDocumentRequest("get", SealedPolicy.PREVIEW_ORIGIN, SealedPolicy.PREVIEW_ORIGIN, isForMainFrame = true))
+
+        // Subframe requests to the sealed origin are strictly blocked.
+        assertFalse(SealedPolicy.isAllowedDocumentRequest("GET", SealedPolicy.VISUAL_ORIGIN, SealedPolicy.VISUAL_ORIGIN, isForMainFrame = false))
+        assertFalse(SealedPolicy.isAllowedDocumentRequest("GET", SealedPolicy.PREVIEW_ORIGIN, SealedPolicy.PREVIEW_ORIGIN, isForMainFrame = false))
 
         for ((method, url) in listOf(
             "POST" to SealedPolicy.VISUAL_ORIGIN,
@@ -106,7 +110,7 @@ class SealedPolicyTest {
             "GET" to null,
             null to SealedPolicy.VISUAL_ORIGIN,
         )) {
-            assertFalse("$method $url", SealedPolicy.isAllowedDocumentRequest(method, url, SealedPolicy.VISUAL_ORIGIN))
+            assertFalse("$method $url", SealedPolicy.isAllowedDocumentRequest(method, url, SealedPolicy.VISUAL_ORIGIN, isForMainFrame = true))
         }
     }
 
@@ -157,13 +161,27 @@ class SealedPolicyTest {
         }
     }
 
-    @Test fun wrappedArtifactInjectsLockdownBeforeAnyScriptAndOmitsScriptsForMarkdown() {
+    @Test fun wrappedArtifactUnconditionallyPrependsLockdownAndDefeatsHeadSpoofing() {
         val htmlWithHead = """<!doctype html><html><head><link rel="preconnect" href="https://x.test"><title>A</title></head><body><script>1</script></body></html>"""
         val wrappedHtml = SealedPolicy.wrappedArtifactHtml(htmlWithHead, allowsScripts = true)
         val lockdownPos = wrappedHtml.indexOf("createPolicy(\"default\"")
         val pageScriptPos = wrappedHtml.indexOf("<script>1</script>")
+        assertTrue(wrappedHtml.startsWith("<!doctype html>\n<script>\n"))
         assertTrue(lockdownPos in 0 until pageScriptPos)
         assertFalse(wrappedHtml.contains("<link "))
+
+        // Regression: `<head>` inside an HTML comment or attribute must never cause lockdown to splice after untrusted markup.
+        for (spoof in listOf(
+            """<!-- <head> --><script>evil()</script>""",
+            """<html title="<head>"><script>evil()</script></html>""",
+            "\uFEFF  <!DOCTYPE html><!-- <head> --><script>evil()</script>",
+        )) {
+            val wrapped = SealedPolicy.wrappedArtifactHtml(spoof, allowsScripts = true)
+            assertTrue("Must start with lockdown script for: $spoof", wrapped.startsWith("<!doctype html>\n<script>\n"))
+            val lockIdx = wrapped.indexOf("createPolicy(\"default\"")
+            val evilIdx = wrapped.indexOf("<script>evil()</script>")
+            assertTrue("Lockdown must precede evil() for: $spoof", lockIdx in 0 until evilIdx)
+        }
 
         val htmlWithoutHead = """<!doctype html><script>alert(1)</script><iframe src="https://x.test"></iframe>"""
         val wrappedNoHead = SealedPolicy.wrappedArtifactHtml(htmlWithoutHead, allowsScripts = true)
@@ -174,6 +192,21 @@ class SealedPolicyTest {
         val wrappedMd = SealedPolicy.wrappedArtifactHtml(markdown, allowsScripts = false)
         assertFalse(wrappedMd.contains("<script"))
         assertFalse(wrappedMd.contains("<link "))
+
+        // Verify fail-closed lockdown verification script checks all critical post-conditions.
+        for (check in listOf(
+            "!document.documentElement.hasAttribute('data-life-lockdown-failed')",
+            "typeof RTCPeerConnection === 'undefined'",
+            "typeof DOMParser === 'undefined'",
+            "typeof XSLTProcessor === 'undefined'",
+            "typeof navigator.sendBeacon === 'undefined'",
+            "typeof document.write === 'undefined'",
+            "Object.isFrozen(String.prototype)",
+            "Object.isFrozen(RegExp.prototype)",
+            "!Object.getOwnPropertyDescriptor(Document.prototype, 'createElement').configurable",
+        )) {
+            assertTrue("Missing lockdown verification check: $check", SealedPolicy.LOCKDOWN_VERIFY_SCRIPT.contains(check))
+        }
     }
 
     @Test fun themeUpdateScriptClampsTextScaleAndUpdatesWithoutReload() {

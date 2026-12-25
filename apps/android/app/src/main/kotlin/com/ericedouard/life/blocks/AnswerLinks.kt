@@ -65,7 +65,12 @@ private fun WithInPlaceLinks(
  * every other link opens as anywhere, those inside the record too. */
 @Composable
 internal fun AnswerWords(app: App, markdown: String) = WithInPlaceLinks(app, markdown) { openHere ->
-    CompositionLocalProvider(LocalOpenLink provides openHere) { MarkdownWords(markdown, isAnswer = true) }
+    val standaloneUrl = remember(markdown) { LinkHost.standaloneWebLink(markdown) }
+    if (standaloneUrl != null) {
+        LinkCard(standaloneUrl)
+    } else {
+        CompositionLocalProvider(LocalOpenLink provides openHere) { MarkdownWords(markdown, isAnswer = true) }
+    }
 }
 
 /** Sealed visual block sharing `AnswerWords`' in-place record opening (`sealed-pages.md`, A094 & A177). */

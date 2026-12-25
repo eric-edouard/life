@@ -18,6 +18,8 @@ import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.Discards
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.isDiscarded
+import com.ericedouard.life.blocks.AnswerPart
+import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.cards.AppointmentPage
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
@@ -25,6 +27,7 @@ import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.ThreadFile
 import com.ericedouard.life.connector.ThreadPage
 import com.ericedouard.life.connector.openComputerSetup
 import com.ericedouard.life.connector.readDesignCatalog
@@ -112,7 +115,18 @@ class App(application: Application) : AndroidViewModel(application) {
         get() = getApplication<Application>().getSystemService(AccessibilityManager::class.java)
             .getRecommendedTimeoutMillis(Discards.UNDO_MILLIS.toInt(), AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
     val discards = Discards(store.answers, store.scope, undoTime = { delay(undoMillis) })
-    val thread = ThreadModel(store::api, store.answers, viewModelScope, store.askRecords, store.reads, { store.network.isThere }) { pairingId, page ->
+    val thread = ThreadModel(
+        store::api,
+        store.answers,
+        viewModelScope,
+        store.askRecords,
+        store.reads,
+        { store.network.isThere },
+        onSettingChanged = { pairingId ->
+            store.pairing.load()?.pairingId == pairingId &&
+                store.settingsModel.refresh()?.let { it.readFrom == pairingId } == true
+        },
+    ) { pairingId, page ->
         val now = System.currentTimeMillis()
         lastHomeThreadRead.value = Triple(pairingId, page, now)
         val inFront = pages.isThreadInFront && !setup.record.isOpen
@@ -330,7 +344,7 @@ class App(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             snapshotFlow { thread.pagesRead }.drop(1).collect {
                 tray.goAgain()
-                tray.keepSent(thread.entries.flatMap { it.files }.map { it.id }.toSet())
+                tray.keepSent(keptFileIds(thread.entries))
             }
         }
         viewModelScope.launch { store.savedLogins.offerOn(toasts, viewModelScope) }
@@ -374,6 +388,7 @@ class App(application: Application) : AndroidViewModel(application) {
             withContext(Dispatchers.IO) {
                 store.reads.dropOthers()
                 store.files.dropOthers()
+                store.clipAudio.clearOthers(store.currentVoicePairingId())
                 // What the app's end cut as it was copied, left open, or kept for a chat page.
                 for (cut in listOf(ADDING, OPENED, CHAT_FILES_DIR)) File(application.cacheDir, cut).deleteRecursively()
                 store.api()?.let { store.reads.read(it.pairingId, DESIGN) }
@@ -439,6 +454,7 @@ class App(application: Application) : AndroidViewModel(application) {
         withContext(Dispatchers.IO) {
             store.reads.dropOthers()
             store.files.dropOthers()
+            store.clipAudio.clear()
             store.homeGlance.clear()
             HomeWidget.refresh(getApplication())
         }
@@ -625,6 +641,18 @@ class App(application: Application) : AndroidViewModel(application) {
         const val DESIGN = "design"
         const val FULL_BYTES = 1L shl 20
         const val ADDING = "adding"
+    }
+}
+
+/** File IDs shown in `entries`: both sent attachments and A086 made pictures referenced in `LifeBlock.Pictures`. */
+internal fun keptFileIds(entries: List<ThreadEntry>): Set<String> = buildSet {
+    for (entry in entries) {
+        for (file in entry.files) add(file.id)
+        val answer = entry.answer ?: continue
+        for (part in AnswerPart.of(answer)) {
+            val pics = (part as? AnswerPart.Block)?.block as? LifeBlock.Pictures ?: continue
+            for (ref in pics.refs) ThreadFile.madePicture(ref)?.id?.let(::add)
+        }
     }
 }
 

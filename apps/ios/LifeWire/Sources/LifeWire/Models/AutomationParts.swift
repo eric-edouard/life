@@ -19,6 +19,11 @@ public struct AutomationParts: Equatable, Sendable {
 
     let works, onlyWhenAsked, drafts, addsTodos: Bool
 
+    /// Whether Life starts small work on its own (not only when asked).
+    public var startsByItself: Bool { works && !onlyWhenAsked }
+    /// Whether Life adds new to-dos on its own without asking first.
+    public var addsTodosByItself: Bool { works && addsTodos }
+
     /// Nil when a part is missing: a picture is never guessed. With no to-do app nothing can add to-dos.
     public init?(_ parts: [String: Bool], needsTodoApp: Bool) {
         let now = Self.keys.map { $0 == "autoAdd" && needsTodoApp ? false : parts[$0] }

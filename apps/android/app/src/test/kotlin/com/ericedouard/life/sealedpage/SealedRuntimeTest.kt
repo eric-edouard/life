@@ -178,6 +178,7 @@ class SealedRuntimeTest {
         assertEquals(VisualHeightStore.MIN_HEIGHT_DP, writer.exactHeight("tiny:352:100"))
         writer.store(99_999, "huge:352:100", "huge")
         assertEquals(VisualHeightStore.MAX_HEIGHT_DP, writer.exactHeight("huge:352:100"))
+        writer.flush()
 
         val store2 = VisualHeightStore(file, capacity = 3)
         assertEquals(3, store2.count)
@@ -265,5 +266,60 @@ class SealedRuntimeTest {
         var unsupportedResult: Boolean? = null
         unsupported.ensureArmed { unsupportedResult = it }
         assertEquals(false, unsupportedResult)
+    }
+
+    @Test fun sealedProxyAwaitsMainThreadTeardownsBeforeClearAndIgnoresStaleArmGeneration() {
+        val events = mutableListOf<String>()
+        val mainQueue = ArrayDeque<() -> Unit>()
+        val setCallbacks = mutableListOf<() -> Unit>()
+        val clearCallbacks = mutableListOf<() -> Unit>()
+        val backend = object : SealedProxy.Backend {
+            override fun isSupported() = true
+            override fun runOnMain(block: () -> Unit) { mainQueue += block }
+            override fun setDeadProxy(onDone: () -> Unit) {
+                events += "setDeadProxy#${setCallbacks.size + 1}"
+                setCallbacks += onDone
+            }
+            override fun clearProxy(onDone: () -> Unit) {
+                events += "clearProxy"
+                clearCallbacks += onDone
+            }
+        }
+
+        val proxy = SealedProxy(backend)
+
+        // Generation 1 starts arming, then C2 suspends before gen 1 finishes.
+        val gen1Results = mutableListOf<Boolean>()
+        proxy.ensureArmed { gen1Results += it }
+        proxy.registerActive { events += "teardown-on-main" }
+
+        var cleared = false
+        proxy.suspendForSiteSignIn { cleared = true }
+        assertEquals(listOf(false), gen1Results)
+        // Teardown is queued for main thread: clearProxy MUST NOT have run yet!
+        assertEquals(listOf("setDeadProxy#1"), events)
+        assertFalse(cleared)
+
+        // Main thread runs teardown -> only THEN clearProxy runs -> then onCleared runs.
+        while (mainQueue.isNotEmpty()) mainQueue.removeFirst().invoke()
+        assertEquals(listOf("setDeadProxy#1", "teardown-on-main", "clearProxy"), events)
+        clearCallbacks.removeFirst().invoke()
+        assertTrue(cleared)
+
+        // Resume and start generation 3 arming.
+        proxy.resumeAfterSiteSignIn()
+        val gen3Results = mutableListOf<Boolean>()
+        proxy.ensureArmed { gen3Results += it }
+        assertEquals(SealedProxy.State.Arming, proxy.state.value)
+
+        // Stale generation 1 callback arrives late: MUST be ignored (state stays Arming, gen3 waiter still waits).
+        setCallbacks[0].invoke()
+        assertEquals(SealedProxy.State.Arming, proxy.state.value)
+        assertTrue(gen3Results.isEmpty())
+
+        // Generation 3 callback completes -> now Armed and waiter resolves true.
+        setCallbacks[1].invoke()
+        assertEquals(SealedProxy.State.Armed, proxy.state.value)
+        assertEquals(listOf(true), gen3Results)
     }
 }

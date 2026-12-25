@@ -20,7 +20,7 @@ struct SavedLoginsPage: View {
 
     var body: some View {
         let count = shown?.count ?? life.savedLogins.list().count
-        SettingsPageScaffold(title: "Saved logins", question: "Which sign-ins can Life use?", ask: .privacy) {
+        SettingsPageScaffold(title: "Saved logins", question: "Which sign-ins can Life use?", ask: .security) {
             if isPasswordKept { passwordRow }
             // "None yet" would deny the password shown right above it.
             if count == 0, !isPasswordKept {

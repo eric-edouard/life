@@ -10,15 +10,19 @@ import com.ericedouard.life.connector.Matter
 import com.ericedouard.life.connector.ThreadFile
 import com.ericedouard.life.connector.evidenceItem
 import com.ericedouard.life.evidence.EvidenceReads
+import com.ericedouard.life.keptFileIds
 import com.ericedouard.life.matters.activeVisual
 import com.ericedouard.life.matters.featuredSources
 import com.ericedouard.life.matters.remainingSources
 import com.ericedouard.life.pageOf
+import com.ericedouard.life.thread.ThreadEntry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 
 /**
  * Pure JVM tests for T4 wiring across A086 (made pictures), A094 (visual digest + evidence visual unfold),
@@ -120,7 +124,7 @@ class SealedWiringTest {
         assertNull(ThreadFile.pictureSize("file:file_$hex64#100x0"))
     }
 
-    @Test fun visualBlockParsesOptionalServerDigestAndPageOfRoutesArtifacts() {
+    @Test fun visualBlockParsesOptionalServerDigestFailsClosedOnBlankAndPageOfRoutesArtifacts() {
         val digest = SealedDigest.sha256Hex("<p>hi</p>")
         val visual = LifeBlock.of(
             "visual",
@@ -129,10 +133,40 @@ class SealedWiringTest {
         assertEquals(digest, visual.digest)
         assertTrue(SealedDigest.verifyVisual(visual.html, visual.digest))
 
+        // Explicit blank or non-string digest MUST fail closed (never collapse to null).
+        for (badDigestJson in listOf("""{"html":"<p>hi</p>","fallback":"hi","digest":""}""", """{"html":"<p>hi</p>","fallback":"hi","digest":"   "}""", """{"html":"<p>hi</p>","fallback":"hi","digest":123}""")) {
+            val badBlock = LifeBlock.of("visual", badDigestJson) as LifeBlock.Visual
+            assertEquals("", badBlock.digest)
+            assertFalse("Explicit bad digest must fail closed: $badDigestJson", SealedDigest.verifyVisual(badBlock.html, badBlock.digest))
+        }
+        val matterWithBlankDigest = LifeAPI.json.decodeFromString<Matter>(
+            """
+            {
+              "id": "matter_aaaaaaaaaaaa", "name": "M", "status": "moving", "lifecycle": "open", "control": "life",
+              "steps": [], "agents": [], "requestsForOwner": [], "sources": [],
+              "visual": {"html": "<p>hi</p>", "fallback": "hi", "digest": ""}
+            }
+            """.trimIndent(),
+        )
+        assertEquals("", matterWithBlankDigest.visual?.digest)
+        assertFalse(SealedDigest.verifyVisual(matterWithBlankDigest.visual!!.html, matterWithBlankDigest.visual!!.digest))
+
         val page = pageOf("artifact:art_0123456789abcdef/rev_fedcba9876543210")
         assertEquals(
             ArtifactPreviewPage(ArtifactRef("art_0123456789abcdef", "rev_fedcba9876543210")),
             page,
         )
+    }
+
+    @Test fun keptFileIdsIncludesBothSentFilesAndMadePicturesFromAnswerBlocks() {
+        val hex64 = "b".repeat(64)
+        val entry = ThreadEntry(
+            id = "e1",
+            at = Instant.EPOCH,
+            phase = ThreadEntry.Phase.Answered,
+            files = listOf(ThreadFile("sent_1", "photo.jpg", "image/jpeg")),
+            answer = "Here it is:\n```life:pictures\n[\"life:file:file_$hex64#800x600\",\"person:ana\"]\n```",
+        )
+        assertEquals(setOf("sent_1", "file_$hex64"), keptFileIds(listOf(entry)))
     }
 }

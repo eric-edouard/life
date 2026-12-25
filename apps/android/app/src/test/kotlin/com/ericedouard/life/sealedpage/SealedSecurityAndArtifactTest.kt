@@ -70,6 +70,9 @@ class SealedSecurityAndArtifactTest {
 
         assertTrue(SealedDigest.matches(html, expected))
         assertTrue(SealedDigest.matches(html, expected.uppercase()))
+        assertTrue(SealedDigest.equalsHex(expected, expected.uppercase()))
+        assertFalse(SealedDigest.equalsHex("", ""))
+        assertFalse(SealedDigest.equalsHex("not-hex", "not-hex"))
         assertFalse(SealedDigest.matches(html, SealedDigest.sha256Hex("tampered")))
         assertFalse(SealedDigest.matches(html, ""))
         assertFalse(SealedDigest.matches(html, "not-a-digest"))
@@ -219,6 +222,18 @@ class SealedSecurityAndArtifactTest {
             try { api.readArtifactPreview(ref) } catch (_: LifeError) { failed = true }
             assertTrue("Mismatched digest header must fail", failed)
             previewDigestHeader = payload.manifest.digest
+
+            // Non-64-hex manifest + header digest fails closed even if strings match.
+            val badManifest = payload.manifest.copy(digest = "not-a-64-char-hex-digest")
+            assertNull(
+                ArtifactPreviewSecurity.verifyDownload(
+                    ref = ref,
+                    manifest = badManifest,
+                    previewBytes = payload.wrapperHTML.toByteArray(Charsets.UTF_8),
+                    contentType = "application/octet-stream",
+                    headerDigest = "not-a-64-char-hex-digest",
+                ),
+            )
 
             // Wrong content-type (e.g. text/html instead of application/octet-stream) fails closed.
             previewContentType = "text/html"

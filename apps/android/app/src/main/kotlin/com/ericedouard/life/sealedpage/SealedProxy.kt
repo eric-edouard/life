@@ -24,6 +24,8 @@ class SealedProxy(private val backend: Backend) {
         fun isSupported(): Boolean
         fun setDeadProxy(onDone: () -> Unit)
         fun clearProxy(onDone: () -> Unit)
+        /** Runs WebView teardowns on the UI thread before `clearProxy` executes. */
+        fun runOnMain(block: () -> Unit) = block()
     }
 
     enum class State {
@@ -41,6 +43,7 @@ class SealedProxy(private val backend: Backend) {
     private val armWaiters = mutableListOf<(Boolean) -> Unit>()
     private val activeTeardowns = LinkedHashMap<Long, () -> Unit>()
     private var nextHandle = 0L
+    private var armGeneration = 0L
 
     val isSupported: Boolean
         get() = _state.value != State.Unsupported
@@ -49,8 +52,8 @@ class SealedProxy(private val backend: Backend) {
         get() = _state.value == State.SuspendedForSignIn
 
     /**
-     * Registers an active sealed WebView's synchronous teardown callback. Invoked immediately before C2's
-     * site sign-in lifts the dead proxy so no sealed WebView ever runs without the dead proxy.
+     * Registers an active sealed WebView's teardown callback. Invoked on the main thread and awaited
+     * before C2's site sign-in lifts the dead proxy so no sealed WebView ever runs without the dead proxy.
      */
     fun registerActive(teardown: () -> Unit): () -> Unit {
         val handle: Long
@@ -66,7 +69,7 @@ class SealedProxy(private val backend: Backend) {
             }
         }
         if (suspendNow) {
-            teardown()
+            backend.runOnMain(teardown)
             return {}
         }
         return {
@@ -86,32 +89,32 @@ class SealedProxy(private val backend: Backend) {
 
     /** Callback entry for [ensureArmed]. */
     fun ensureArmed(onResult: (Boolean) -> Unit) {
-        val startArming: Boolean
+        val armGen: Long?
         val immediate: Boolean?
         synchronized(lock) {
             when (_state.value) {
                 State.Armed -> {
-                    startArming = false
+                    armGen = null
                     immediate = true
                 }
                 State.SuspendedForSignIn, State.Unsupported -> {
-                    startArming = false
+                    armGen = null
                     immediate = false
                 }
                 State.Arming -> {
                     armWaiters += onResult
-                    startArming = false
+                    armGen = null
                     immediate = null
                 }
                 State.Idle -> {
                     if (!backend.isSupported()) {
                         _state.value = State.Unsupported
-                        startArming = false
+                        armGen = null
                         immediate = false
                     } else {
                         _state.value = State.Arming
+                        armGen = ++armGeneration
                         armWaiters += onResult
-                        startArming = true
                         immediate = null
                     }
                 }
@@ -121,28 +124,23 @@ class SealedProxy(private val backend: Backend) {
             onResult(immediate)
             return
         }
-        if (startArming) {
+        if (armGen != null) {
             backend.setDeadProxy {
                 val waiters: List<(Boolean) -> Unit>
-                val armed: Boolean
                 synchronized(lock) {
-                    if (_state.value == State.Arming) {
-                        _state.value = State.Armed
-                        armed = true
-                    } else {
-                        armed = false
-                    }
+                    if (_state.value != State.Arming || armGeneration != armGen) return@setDeadProxy
+                    _state.value = State.Armed
                     waiters = armWaiters.toList()
                     armWaiters.clear()
                 }
-                waiters.forEach { it(armed) }
+                waiters.forEach { it(true) }
             }
         }
     }
 
     /**
-     * C2 lifecycle hook: closes every active sealed WebView first, refuses new sealed loads, then clears the
-     * process-wide dead proxy so C2's site sign-in WebView can reach its network host.
+     * C2 lifecycle hook: closes every active sealed WebView on the main thread first, refuses new sealed loads,
+     * then clears the process-wide dead proxy so C2's site sign-in WebView can reach its network host.
      */
     suspend fun suspendForSiteSignIn() = suspendCancellableCoroutine { cont ->
         suspendForSiteSignIn {
@@ -158,6 +156,7 @@ class SealedProxy(private val backend: Backend) {
         synchronized(lock) {
             val prev = _state.value
             if (prev != State.Unsupported) _state.value = State.SuspendedForSignIn
+            armGeneration++
             needsClear = prev == State.Armed || prev == State.Arming
             teardowns = activeTeardowns.values.toList()
             activeTeardowns.clear()
@@ -165,8 +164,14 @@ class SealedProxy(private val backend: Backend) {
             armWaiters.clear()
         }
         waiters.forEach { it(false) }
-        teardowns.forEach { it() }
-        if (needsClear) backend.clearProxy(onCleared) else onCleared()
+        if (teardowns.isEmpty()) {
+            if (needsClear) backend.clearProxy(onCleared) else onCleared()
+        } else {
+            backend.runOnMain {
+                teardowns.forEach { it() }
+                if (needsClear) backend.clearProxy(onCleared) else onCleared()
+            }
+        }
     }
 
     /**
@@ -194,7 +199,12 @@ object AndroidProxyBackend : SealedProxy.Backend {
         if (Looper.myLooper() == Looper.getMainLooper()) runnable.run() else mainHandler.post(runnable)
     }
 
-    override fun isSupported(): Boolean = WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)
+    override fun isSupported(): Boolean =
+        runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE) }.getOrDefault(false)
+
+    override fun runOnMain(block: () -> Unit) {
+        mainExecutor.execute(block)
+    }
 
     override fun setDeadProxy(onDone: () -> Unit) {
         if (!isSupported()) {

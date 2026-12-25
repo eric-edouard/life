@@ -56,6 +56,7 @@ export async function reconcileVoiceSwitches(
   );
   const body: Record<string, unknown> = {
     ...(VOICE_ENGINES.has(engine) && { engine }),
+    heyLifeCheck: current.voice?.heyLifeCheck ?? "wake",
     heyLifeTranscriber: current.voice?.heyLifeTranscriber ?? "local",
     transcriber,
   };

@@ -6,17 +6,16 @@ struct RepliesPicture: View {
     var body: some View {
         VStack(spacing: Metrics.Spacing.s) {
             HStack {
-                Spacer(minLength: 0)
-                Capsule().fill(Palette.fg).frame(width: 96, height: 26)
+                Spacer(minLength: 24)
+                Capsule().fill(Palette.fg).frame(maxWidth: 76, minHeight: 20, maxHeight: 20)
             }
             HStack(alignment: .top, spacing: Metrics.Spacing.s) {
-                Glyph(.life, size: 22).foregroundStyle(Palette.fg)
-                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                    Capsule().fill(Palette.tint).frame(width: 168, height: 9)
-                    Capsule().fill(Palette.tint).frame(width: 124, height: 9)
+                Glyph(.life, size: 18).foregroundStyle(Palette.fg)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    Capsule().fill(Palette.tint).frame(maxWidth: .infinity, minHeight: 8, maxHeight: 8)
+                    Capsule().fill(Palette.tint).frame(maxWidth: 74, minHeight: 8, maxHeight: 8)
                 }
                 .padding(.top, Metrics.Spacing.xs)
-                Spacer(minLength: 0)
             }
         }
         .frame(maxHeight: .infinity)

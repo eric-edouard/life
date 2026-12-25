@@ -1,5 +1,9 @@
 package com.ericedouard.life.sealedpage
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -14,12 +18,14 @@ import kotlin.math.roundToInt
 class VisualHeightStore(
     private val file: File? = null,
     capacity: Int = DEFAULT_CAPACITY,
+    private val ioScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
     @Serializable
     data class Entry(val key: String, val digest: String, val heightDp: Int)
 
     private val capacity = maxOf(capacity, 1)
     private val lock = Any()
+    private val ioLock = Any()
     private val entries = mutableListOf<Entry>()
     private val indexByKey = mutableMapOf<String, Int>()
 
@@ -41,11 +47,11 @@ class VisualHeightStore(
         exactHeight(key) ?: entries.lastOrNull { it.digest == digest }?.heightDp
     }
 
-    /** Stores a measured height (clamped to 44..2400 dp), updating LRU order and flushing atomically to disk. */
+    /** Stores a measured height (clamped to 44..2400 dp), updating LRU order in memory and persisting on `Dispatchers.IO`. */
     fun store(heightDp: Int, key: String, digest: String) {
         if (heightDp <= 0 || key.isEmpty() || digest.isEmpty()) return
         val clamped = heightDp.coerceIn(MIN_HEIGHT_DP, MAX_HEIGHT_DP)
-        val snapshot = synchronized(lock) {
+        synchronized(lock) {
             indexByKey[key]?.let { existing ->
                 if (existing in entries.indices) entries.removeAt(existing)
             }
@@ -54,18 +60,28 @@ class VisualHeightStore(
                 entries.subList(0, entries.size - capacity).clear()
             }
             rebuildIndex()
-            entries.toList()
         }
-        writeToDisk(snapshot)
+        if (file != null) {
+            ioScope.launch { writeCurrentToDisk() }
+        }
     }
 
-    /** Empties all cached heights (in memory and on disk). */
+    /** Synchronously flushes the current in-memory snapshot to disk (for deterministic tests). */
+    fun flush() {
+        writeCurrentToDisk()
+    }
+
+    /** Empties all cached heights (in memory immediately, and removes disk cache on `Dispatchers.IO`). */
     fun clear() {
         synchronized(lock) {
             entries.clear()
             indexByKey.clear()
         }
-        runCatching { file?.delete() }
+        if (file != null) {
+            ioScope.launch {
+                synchronized(ioLock) { runCatching { file.delete() } }
+            }
+        }
     }
 
     private fun rebuildIndex() {
@@ -88,15 +104,18 @@ class VisualHeightStore(
         }
     }
 
-    private fun writeToDisk(snapshot: List<Entry>) {
+    private fun writeCurrentToDisk() {
         val target = file ?: return
-        runCatching {
-            target.parentFile?.mkdirs()
-            val temp = File(target.parentFile, "${target.name}.tmp")
-            temp.writeText(json.encodeToString(snapshot))
-            if (!temp.renameTo(target)) {
-                temp.copyTo(target, overwrite = true)
-                temp.delete()
+        synchronized(ioLock) {
+            val snapshot = synchronized(lock) { entries.toList() }
+            runCatching {
+                target.parentFile?.mkdirs()
+                val temp = File(target.parentFile, "${target.name}.tmp")
+                temp.writeText(json.encodeToString(snapshot))
+                if (!temp.renameTo(target)) {
+                    temp.copyTo(target, overwrite = true)
+                    temp.delete()
+                }
             }
         }
     }

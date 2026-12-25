@@ -97,6 +97,12 @@ private suspend fun LifeAPI.correctMatter(id: String, vararg correction: Pair<St
     /** `kind` `redraft`: a change he asked of its draft. */
     @Serializable data class Told(val at: WireInstant, val words: String, val kind: String = "")
 
-    /** What it rests on: the words quoted, and the record they are in. */
-    @Serializable data class Source(val at: WireInstant, val ref: String, val channel: String? = null, val quote: String? = null)
+    /** What it rests on: the words quoted, optional pendant audio span, and the record they are in. */
+    @Serializable data class Source(
+        val at: WireInstant,
+        val ref: String,
+        val channel: String? = null,
+        val quote: String? = null,
+        val audio: RequestForOwner.Clip.Audio? = null,
+    )
 }

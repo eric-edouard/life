@@ -107,6 +107,8 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     public var fromNotification: Bool?
     /// How he entered his words in Ask Life's composer (`typed` or `dictated`).
     public var input: Input?
+    /// Some kept words after his confirmed "Hey Life" greeting were not in a turn confirmed as his voice: its message card waits for his Send.
+    public var isPartlyUnconfirmed: Bool?
     /// The matter his words are in the conversation of: told by code to its worker, no main session turn.
     public var matter: String?
     /// He opened the app on the thread, alone: Life may put its first message there.
@@ -142,13 +144,14 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
         input: Input? = nil, wroteAt: Date,
         phoneChanges: [PhoneChange] = [],
         matter: String? = nil, continues: Int? = nil, wakeStart: Date? = nil, speechStart: Date? = nil,
-        closed: Bool = false, fromNotification: Bool = false
+        closed: Bool = false, isPartlyUnconfirmed: Bool = false, fromNotification: Bool = false
     ) -> Self {
         Self(
             catalog: LifeBlock.catalog, closed: wakeStart != nil && closed ? true : nil, continues: continues,
             files: files.isEmpty ? nil : files.map { File(id: $0.id, name: $0.name, type: $0.type) },
             fromNotification: fromNotification ? true : nil,
             input: wakeStart == nil && !tap && !words.isEmpty ? input : nil,
+            isPartlyUnconfirmed: wakeStart != nil && isPartlyUnconfirmed ? true : nil,
             matter: matter,
             phoneChanges: phoneChanges.isEmpty ? nil : phoneChanges,
             screen: screen,

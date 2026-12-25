@@ -5,6 +5,7 @@ import com.ericedouard.life.ui.Markdown
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -46,7 +47,9 @@ sealed interface LifeBlock {
     /** Life's own things, by ref. */
     data class Items(val refs: List<String>) : LifeBlock
     data class Pictures(val refs: List<String>) : LifeBlock
-    data object Settings : LifeBlock
+    data class Settings(val keys: List<String>? = null, val offer: Offer? = null) : LifeBlock {
+        data class Offer(val key: String, val label: String)
+    }
 
     /** A page of its own; `fallback` says it in words. Optional server SHA-256 `digest` checked before drawing. */
     data class Visual(
@@ -71,7 +74,14 @@ sealed interface LifeBlock {
                 "contact" -> contacts(o)?.let(::Contact)
                 "items" -> refs(body)?.ifEmpty { null }?.let(::Items)
                 "pictures" -> refs(body)?.ifEmpty { null }?.let(::Pictures)
-                "settings" -> Settings
+                "settings" -> {
+                    val offer = (o["offer"] as? JsonObject)?.let { off ->
+                        val key = off["key"].words()?.ifEmpty { null } ?: return@let null
+                        val label = off["label"].words()?.ifEmpty { null } ?: return@let null
+                        Settings.Offer(key, label)
+                    }
+                    Settings(keys = strings(o["keys"]), offer = offer)
+                }
                 "place" -> Place(string("name") ?: return null, string("address") ?: return null)
                 "phrase" -> Phrase(string("lang") ?: return null, string("mine") ?: return null, string("text") ?: return null, string("to"))
                 "question" -> questions(o)?.let(::Question)
@@ -79,7 +89,8 @@ sealed interface LifeBlock {
                 "visual" -> {
                     val refs = if ("refs" in o) refs(o["refs"])?.takeIf { it.size <= MAX_REFS } ?: return null else emptyList()
                     val title = string("title")?.trim()?.also { if (it.length > MAX_TITLE) return null }
-                    val digest = string("digest")?.trim()?.ifEmpty { null }
+                    // Explicit blank or non-string digest stays non-null ("") so SealedDigest fails closed to fallback.
+                    val digest = o["digest"]?.takeIf { it !is JsonNull }?.let { it.words()?.trim().orEmpty() }
                     Visual(string("html").within(MAX_HTML_BYTES) ?: return null, string("fallback").within(MAX_FALLBACK_BYTES) ?: return null, title, refs, digest)
                 }
                 else -> null

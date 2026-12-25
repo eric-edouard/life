@@ -428,7 +428,8 @@ private fun SealedWebViewHost(
                     ): WebResourceResponse {
                         val method = request?.method
                         val url = request?.url?.toString()
-                        return if (SealedPolicy.isAllowedDocumentRequest(method, url, origin)) {
+                        val isMainFrame = request?.isForMainFrame == true
+                        return if (SealedPolicy.isAllowedDocumentRequest(method, url, origin, isMainFrame)) {
                             WebResourceResponse(
                                 "text/html",
                                 "utf-8",
@@ -474,10 +475,8 @@ private fun SealedWebViewHost(
                     override fun onPageFinished(view: WebView?, url: String?) {
                         if (view == null || url != origin) return
                         if (allowsScripts) {
-                            view.evaluateJavascript(
-                                "document.documentElement.hasAttribute('data-life-lockdown-failed')",
-                            ) { raw ->
-                                if (raw == "true") {
+                            view.evaluateJavascript(SealedPolicy.LOCKDOWN_VERIFY_SCRIPT) { raw ->
+                                if (raw != "true") {
                                     onFailure()
                                 } else {
                                     holder.pageFinished = true
@@ -515,7 +514,13 @@ private fun SealedWebViewHost(
 
                 holder.lastIsDark = isDark
                 holder.lastFontScale = fontScale
-                loadUrl(origin)
+                if (proxy.state.value == SealedProxy.State.Armed) {
+                    loadUrl(origin)
+                } else {
+                    destroyWebView(this)
+                    holder.view = null
+                    onWebViewChanged(null)
+                }
             }
         },
         update = { webView ->
@@ -601,6 +606,7 @@ private class SealedChromeClient : WebChromeClient() {
 
 private fun destroyWebView(webView: WebView?) {
     if (webView == null) return
+    check(Looper.myLooper() == Looper.getMainLooper()) { "Sealed WebView teardown must run on the main thread" }
     runCatching {
         webView.stopLoading()
         webView.webChromeClient = null
