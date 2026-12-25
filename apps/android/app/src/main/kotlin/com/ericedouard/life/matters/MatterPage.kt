@@ -348,27 +348,32 @@ private fun NeedsYouSection(app: App, matter: Matter, zone: java.time.ZoneId) {
                             }
                         }
                         if (isOpen) {
-                            RequestCard(
-                                card, app.store.answers,
-                                cardNow = { app.thread.page.cardToAnswer(request.ref) },
-                                check = { app.check(request.ref) },
-                                discard = { option -> card.card?.let { app.discard(option, it) } },
-                                signIns = app.store.signIns, refresh = app::refresh,
-                                everyone = app.people.directory.orEmpty(), onLoadPeople = { app.people.loadDirectory() },
-                                contextContent = { context -> AnswerParts(app, AnswerPart.of(context), say = null) },
-                                visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
-                                api = app.store::api,
-                                onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
-                                adminRuns = app.store.adminRuns,
-                                onOpenComputerScreen = { app.pages.open(ComputerScreenPage) },
-                                onSignInNetwork = { net -> app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net))))) },
-                                draftEdits = app.draftEdits, onCommitEdit = { app.commitDraftEdit() },
-                                dictationHost = app.dictationHost,
-                                showHeader = false, framed = false,
-                                showDeadlineLine = day == null, showOwnWordsField = needsTypedOption,
-                            )
-                            // His own words and everything else about it are on its page, as on the iPhone.
-                            QuietLinkRow("View request") { app.pages.open(CardPage(request.ref)) }
+                            // Under its title, never under its day.
+                            DatedRow(day = null, hasDayColumn = hasDays) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    RequestCard(
+                                        card, app.store.answers,
+                                        cardNow = { app.thread.page.cardToAnswer(request.ref) },
+                                        check = { app.check(request.ref) },
+                                        discard = { option -> card.card?.let { app.discard(option, it) } },
+                                        signIns = app.store.signIns, refresh = app::refresh,
+                                        everyone = app.people.directory.orEmpty(), onLoadPeople = { app.people.loadDirectory() },
+                                        contextContent = { context -> AnswerParts(app, AnswerPart.of(context), say = null) },
+                                        visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
+                                        api = app.store::api,
+                                        onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
+                                        adminRuns = app.store.adminRuns,
+                                        onOpenComputerScreen = { app.pages.open(ComputerScreenPage) },
+                                        onSignInNetwork = { net -> app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net))))) },
+                                        draftEdits = app.draftEdits, onCommitEdit = { app.commitDraftEdit() },
+                                        dictationHost = app.dictationHost,
+                                        showHeader = false, framed = false,
+                                        showDeadlineLine = day == null, showOwnWordsField = needsTypedOption,
+                                    )
+                                    // His own words and everything else about it are on its page, as on the iPhone.
+                                    QuietLinkRow("View request") { app.pages.open(CardPage(request.ref)) }
+                                }
+                            }
                         }
                     }
                 } else {

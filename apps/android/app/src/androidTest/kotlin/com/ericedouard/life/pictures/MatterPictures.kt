@@ -119,7 +119,7 @@ class MatterPictures : Pictures() {
 
         val MOVERS_CARD: JsonObject = MadeUpDay.card(
             ref = "dec_movers",
-            at = "08:40",
+            at = "08:10",
             title = "Call the movers before noon",
             question = "Their online form is full until 15 January.",
             context = "Ask for the van with the tail lift.",
@@ -140,7 +140,7 @@ class MatterPictures : Pictures() {
 
         val LIFT_TIMES_CARD: JsonObject = MadeUpDay.card(
             ref = "dec_lift_times",
-            at = "08:45",
+            at = "08:15",
             title = "Send Avery the lift times",
             question = "Send Avery the booked lift window for 30 December?",
             context = "",
@@ -162,7 +162,7 @@ class MatterPictures : Pictures() {
 
         val PERMIT_CARD: JsonObject = MadeUpDay.card(
             ref = "dec_permit_zone",
-            at = "08:50",
+            at = "08:20",
             title = "Pick the resident zone",
             question = "Which zone should go on the renewal form?",
             context = "",
