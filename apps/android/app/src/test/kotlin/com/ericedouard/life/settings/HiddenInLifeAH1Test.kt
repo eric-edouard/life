@@ -285,7 +285,7 @@ class HiddenInLifeAH1Test {
                 life.answer = {
                     entered.complete(Unit)
                     runBlocking { release.await() }
-                    """{"id":"matter_birch","title":"Secret Birch Matter","lifecycle":"open","control":"life"}"""
+                    """{"id":"matter_birch","name":"Secret Birch Matter","status":"moving","lifecycle":"open","control":"life"}"""
                 }
 
                 controller.setRevealing(true)
@@ -295,7 +295,7 @@ class HiddenInLifeAH1Test {
                 controller.resetForBackground()
                 matters.forget()
                 release.complete(Unit)
-                inFlight.await()
+                assertNull("read should decode cleanly and drop silently on epoch mismatch", inFlight.await())
 
                 assertNull("Stale matter read must not repopulate Matters.pages", matters["matter_birch"])
             } finally {
