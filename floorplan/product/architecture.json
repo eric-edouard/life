@@ -73,7 +73,7 @@
         "apps/voice-server/src/thin-phone/**",
         "apps/ios/Watch/**"
       ],
-      "details": "A guide explains the lights of each pendant, and the pendant’s page shows what was just heard. Life can update the firmware of an older Omi CV1. An Apple Watch app shows the recording state and can pause or resume it."
+      "details": "Life works cleanly without a pendant across all platforms; pendant UI stays out of the way when none is connected. When paired, a guide explains the lights of each pendant, and the pendant’s page shows what was just heard. Life can update the firmware of an older Omi CV1. An Apple Watch app shows the recording state and can pause or resume it."
     },
     {
       "id": "capture.transcription",
@@ -175,11 +175,16 @@
       "kind": "feature",
       "summary": "Keeps the words shown on the computer’s screen, so that the owner can ask about them later. It is off by default.",
       "parent": "capture",
-      "details": "Life keeps the words, never the picture. It leaves out password managers and password fields.",
+      "details": "Life keeps the words, never the picture. It leaves out password managers and password fields. Local semantic screen recall lets the owner search “On your screen” in Global Search on iOS and Android.",
       "paths": [
         "apps/server/src/sources/screen/screen-words.ts",
         "apps/server/src/host/processes/remember-screen.ts",
+        "apps/server/src/host/status/screen-words-today.ts",
         "apps/server/src/memory/search/screen-words-read.ts",
+        "apps/server/src/memory/search/screen-words-index.ts",
+        "apps/ios/LifeSettingsUI/Sources/LifeSettingsUI/ScreenTodayView.swift",
+        "apps/ios/LifeSettingsUI/Sources/LifeSettingsCore/ScreenTodayStore.swift",
+        "apps/ios/Kit/Sources/LifeNavigation/Navigation/RememberedScreen.swift",
         "apps/mac/Sources/LifeScreen/WordsReader.swift",
         "apps/mac/Sources/LifeScreen/FrontWindow.swift",
         "apps/mac/Sources/ScreenRules/ScreenLook.swift",
@@ -281,13 +286,15 @@
       "parent": "memory",
       "label": "Search and sources",
       "kind": "feature",
-      "summary": "Finds a fact or a message, and opens its original words.",
+      "summary": "Finds a fact, message, recording or remembered screen text semantically, and opens its original words.",
       "paths": [
         "apps/server/src/memory/search/**",
         "apps/server/src/memory/reads/**",
         "apps/server/src/memory/lookups/**",
         "apps/server/src/memory/refs/**",
-        "apps/server/src/host/search/**"
+        "apps/server/src/host/search/**",
+        "apps/ios/Life/Search/**",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/search/**"
       ]
     },
     {
@@ -333,13 +340,14 @@
       "parent": "ask",
       "label": "Conversation",
       "kind": "feature",
-      "summary": "Keeps one conversation with Life, where the owner can add files, redirect or stop an answer.",
-      "details": "Life can change a setting when the owner asks for it here. After an answer, the message field suggests a next question. The Android app offers this conversation, request answers and recording with an Omi pendant.",
+      "summary": "Keeps one conversation with Life, where the owner can add files, steer or queue follow-ups mid-answer, or stop an answer.",
+      "details": "Life delivers ordered multi-part asks in sequence, keeps persistent in-thread request receipts, and can change a setting when the owner asks for it here. After an answer, the message field suggests a next question. The Android app offers this conversation, request answers, matters and recording with an Omi pendant.",
       "paths": [
         "apps/ios/Life/Thread/**",
         "apps/ios/Life/Blocks/**",
         "apps/ios/Life/Field/**",
         "apps/ios/Kit/Sources/LifeThreadState/**",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/thread/**",
         "apps/server/src/agent-service/main-session/**",
         "apps/server/src/host/life-thread/**"
       ]
@@ -504,9 +512,12 @@
         "apps/server/src/memory/matters/**",
         "apps/server/src/memory/observer/**",
         "apps/server/src/host/matters/**",
-        "apps/server/src/memory/needs-owner/matter-list.ts"
+        "apps/server/src/memory/needs-owner/matter-list.ts",
+        "apps/ios/Life/Items/Matter*.swift",
+        "apps/ios/LifeWire/Sources/LifeWire/Models/Matter.swift",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/matters/**"
       ],
-      "details": "Life opens a matter only for a reason. The owner can take over a matter, which stops Life’s work and notifications about it, or put it off until a time. Life cannot drop a matter about money, law, health or a promise without proof that it ended."
+      "details": "Life opens a matter only for a reason. The Matter page sits one level above a request on iOS and Android, showing history, evidence, steps and links. The owner can take over a matter, which stops Life’s work and notifications about it, or put it off until a time. Life cannot drop a matter about money, law, health or a promise without proof that it ended."
     },
     {
       "id": "commitments.waits",
@@ -632,17 +643,34 @@
       ]
     },
     {
+      "id": "agents.plugins",
+      "parent": "agents",
+      "label": "Plugins",
+      "kind": "feature",
+      "summary": "Runs plugins in separate processes, managed from the command line, giving assistants read-only tools.",
+      "details": "Each plugin runs in its own process with saved lifecycle state, guarded writes and read-only tools in the connector.",
+      "paths": [
+        "apps/server/src/plugins/**",
+        "apps/server/src/host/commands/plugin-command.ts",
+        "apps/server/src/core/plugin-id.ts"
+      ]
+    },
+    {
       "id": "agents.providers",
       "parent": "agents",
       "label": "AI providers",
       "kind": "feature",
-      "summary": "Connects Claude, ChatGPT, OpenRouter or allmodels.io, using the owner’s own account.",
+      "summary": "Connects Claude, ChatGPT, OpenRouter ZDR (Pi stack) or allmodels.io, using the owner’s own account.",
       "paths": [
         "apps/server/src/models/**",
+        "apps/server/src/core/pi-login.ts",
         "apps/server/src/host/setup/provider-*.ts",
-        "apps/server/src/host/connector/provider-*.ts"
+        "apps/server/src/host/connector/provider-*.ts",
+        "apps/ios/Kit/Sources/LifeNavigation/Navigation/BackupAI.swift",
+        "apps/ios/Life/Settings/Areas/OpenRouterModelPickerSheet.swift",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/settings/ai/OpenRouterModelPicker.kt"
       ],
-      "details": "The owner can add several accounts, choose which one works on each area, and set a backup account for when a limit is reached."
+      "details": "Supports full Anthropic/OpenAI-free OpenRouter Zero Data Retention mode with a ZDR model picker, per-area accounts, Backup AI, and a used-up recovery offer on iOS and Android."
     },
     {
       "id": "decisions",
@@ -812,7 +840,7 @@
       "details": "The check reads each tool call before it runs. It cannot recognize every script or program that an agent starts. The owner can also choose which agents work on an area or project.",
       "paths": [
         "apps/server/src/agent-service/runtimes/send-guard*.ts",
-        "apps/server/src/agent-service/assignments/assignment-power.ts",
+        "apps/server/src/agent-service-reads/assignment-power.ts",
         "apps/server/src/agent-service/registered-agent-tools/turn-refusal.ts",
         "apps/server/src/memory/matters/matter-scope.ts"
       ]
@@ -844,7 +872,7 @@
       "summary": "Connects the phone to the computer from any network, with end-to-end encryption and without a VPN.",
       "details": "The Android app uses the same connection as the iPhone app.",
       "paths": [
-        "apps/server/src/host/http/mac-link.ts",
+        "apps/server/src/host/connector/mac-link.ts",
         "apps/ios/Kit/Sources/MacLink/**"
       ]
     },
@@ -902,6 +930,22 @@
       "details": "The owner creates a pairing code on the iPhone, and can choose the web address. A paired assistant can also wait for events, such as a new message."
     },
     {
+      "id": "remote.peers",
+      "parent": "remote",
+      "label": "Peer Link",
+      "kind": "feature",
+      "summary": "Connects two Life instances directly so agents can exchange questions across a trust boundary.",
+      "paths": [
+        "apps/server/src/host/connector/peer-*.ts",
+        "apps/server/src/host/http/tools/peer-connector-tools.ts",
+        "apps/server/src/host/commands/peer-command.ts",
+        "apps/server/src/agent-service/peer-inbox.ts",
+        "apps/server/src/agent-service/registered-agent-tools/peer-tools.ts",
+        "apps/server/src/agent-service-reads/peer-reads.ts"
+      ],
+      "details": "Inbound peer replies wake the open asking agent immediately. Each connected Life enforces its own trust boundary and Hide in Life rules."
+    },
+    {
       "id": "privacy",
       "label": "Privacy & Security",
       "kind": "feature",
@@ -923,7 +967,7 @@
       "id": "privacy.hidden",
       "label": "Hidden sources",
       "kind": "feature",
-      "summary": "Leaves a source out of memory while Life keeps reading it. Showing it again takes effect immediately.",
+      "summary": "Leaves a source out of memory while Life keeps reading it, enforced across Global Search, Matter briefings, Peer Link and mobile. Showing it again takes effect immediately.",
       "parent": "privacy",
       "paths": [
         "apps/server/src/memory/corrections/hidden-sources.ts",
@@ -990,7 +1034,7 @@
         "apps/mac/Sources/LifeAppCore/**",
         "apps/server/src/host/windows/setup*/**",
         "apps/server/src/host/windows/setup*.ts",
-        "apps/server/src/host/http/oauth.ts",
+        "apps/server/src/host/connector/oauth.ts",
         "apps/server/src/host/http/tools/pairing-tools.ts"
       ],
       "details": "After pairing, a short interview on the iPhone fills in the owner’s people and goals."
@@ -1415,6 +1459,18 @@
       "to": "memory.add-ons",
       "kind": "data",
       "label": "facts about people"
+    },
+    {
+      "from": "agents.plugins",
+      "to": "agents.tools",
+      "kind": "call",
+      "label": "read-only tools"
+    },
+    {
+      "from": "remote.peers",
+      "to": "agents.delegation",
+      "kind": "event",
+      "label": "inbound peer reply"
     }
   ],
   "flows": [

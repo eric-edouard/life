@@ -6,8 +6,11 @@ import { join } from "node:path";
 import { testWorkspace } from "../shared/test-workspace";
 import type { NightlyRecord } from "./nightly-qa";
 import {
+  checkInteractiveBusy,
+  flakeRateOf,
   hasNightlyFailedAt,
   lastPassedDemoSha,
+  maybeYieldIfBusy,
   nightlyArgs,
   perfBudgetWarningsOf,
   RELEASE_CHECK_SUITE_TIMEOUT_MS,
@@ -15,8 +18,9 @@ import {
   RELEASE_CHECK_TIMEOUT_MS,
   readNightlyLog,
   releaseCheckArgs,
-  runReleaseChecks,
   runCmd,
+  runReleaseChecks,
+  runStepWithRetry,
   shouldRunDemo,
 } from "./nightly-qa";
 
@@ -229,5 +233,114 @@ describe("nightly-qa release check", () => {
       releaseCheckArgs.map(() => RELEASE_CHECK_SUITE_TIMEOUT_MS)
     );
     expect(RELEASE_CHECK_SUITE_TIMEOUT_MS).toBeGreaterThanOrEqual(5 * 60_000);
+  });
+});
+
+describe("nightly-qa retries, flake rate, and idle yield", () => {
+  it("marks a step flaky only when it fails once and passes on retry", async () => {
+    let calls = 0;
+    const flakyRunner = () => {
+      calls += 1;
+      return Promise.resolve({
+        code: calls === 1 ? 1 : 0,
+        output: calls === 1 ? "transient" : "ok",
+        seconds: 1.2,
+      });
+    };
+    const flaky = await runStepWithRetry(["cmd"], "/repo", 1, flakyRunner);
+    expect(flaky).toStrictEqual({
+      code: 0,
+      flaky: true,
+      output: "ok",
+      retries: 1,
+      seconds: 2.4,
+    });
+
+    const hardFail = await runStepWithRetry(["cmd"], "/repo", 1, () =>
+      Promise.resolve({ code: 1, output: "broken", seconds: 0.5 })
+    );
+    expect(hardFail).toStrictEqual({
+      code: 1,
+      flaky: false,
+      output: "broken",
+      retries: 1,
+      seconds: 1,
+    });
+
+    const clean = await runStepWithRetry(["cmd"], "/repo", 1, () =>
+      Promise.resolve({ code: 0, output: "ok", seconds: 0.5 })
+    );
+    expect(clean).toStrictEqual({
+      code: 0,
+      flaky: false,
+      output: "ok",
+      retries: 0,
+      seconds: 0.5,
+    });
+  });
+
+  it("computes flake rate over recent non-yielded runs", () => {
+    const records: NightlyRecord[] = [
+      { at: "2030-01-01", ok: true, sha: "a", steps: {} },
+      {
+        at: "2030-01-02",
+        flaky: true,
+        ok: true,
+        sha: "b",
+        steps: {
+          "e2e:phone": { code: 0, flaky: true, retries: 1, seconds: 5 },
+        },
+      },
+      {
+        at: "2030-01-03",
+        ok: true,
+        sha: "yielded",
+        steps: {},
+        yielded: true,
+        yieldReason: "active heavy lane: sim",
+      },
+      { at: "2030-01-04", ok: false, sha: "c", steps: {} },
+    ];
+    expect(flakeRateOf(records)).toStrictEqual({
+      flakyRuns: 1,
+      rate: 0.333,
+      totalRuns: 3,
+    });
+    expect(flakeRateOf([])).toStrictEqual({
+      flakyRuns: 0,
+      rate: 0,
+      totalRuns: 0,
+    });
+  });
+
+  it("yields cleanly with a structured record when interactive work is active", async () => {
+    using ws = testWorkspace();
+    expect(await maybeYieldIfBusy(ws.path, () => Promise.resolve(null))).toBe(
+      null
+    );
+    const yielded = await maybeYieldIfBusy(ws.path, () =>
+      Promise.resolve("active heavy lane: sim")
+    );
+    expect(yielded?.ok).toBe(true);
+    expect(yielded?.yielded).toBe(true);
+    expect(yielded?.yieldReason).toBe("active heavy lane: sim");
+    const logged = readNightlyLog(
+      join(ws.path, "derived/check/nightly-qa.jsonl")
+    );
+    expect(logged).toHaveLength(1);
+    expect(logged[0]?.yielded).toBe(true);
+  });
+
+  it("detects live heavy-lane lock PIDs and ignores dead ones", async () => {
+    using ws = testWorkspace();
+    const stateDir = join(ws.path, "tools-state");
+    await mkdir(join(stateDir, "sim"), { recursive: true });
+    await writeFile(join(stateDir, "sim/pid"), String(process.pid));
+    expect(await checkInteractiveBusy(stateDir, "")).toBe(
+      "active heavy lane: sim"
+    );
+
+    await writeFile(join(stateDir, "sim/pid"), "99999999");
+    expect(await checkInteractiveBusy(stateDir, "")).toBe(null);
   });
 });

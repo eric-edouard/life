@@ -167,5 +167,9 @@
   ["capture.calls", "voice.intake"],
   ["system.updates", "desktop.windows-app"],
   ["ask.hey", "voice.speakers"],
-  ["ask.hey", "host.agents.main"]
+  ["ask.hey", "host.agents.main"],
+  ["agents.plugins", "host.configuration.integrations"],
+  ["agents.plugins", "host.agents.tools"],
+  ["remote.peers", "host.connectivity.remote"],
+  ["remote.peers", "host.agents.wakes"]
 ]
